@@ -4,8 +4,8 @@
  * YouTube embeds. Written in Rye's voice. No em-dashes.
  */
 
-import { useState } from "react";
-import { motion } from "framer-motion";
+import { useState, useRef, useEffect } from "react";
+import { motion, useScroll, useTransform } from "framer-motion";
 import { Heart, Sprout, Users, Globe, ExternalLink, ZoomIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
@@ -143,6 +143,17 @@ const timeline = [
   },
 ];
 
+/* The world shifts as you travel the decade. Each chapter has an era tint;
+ * the atmosphere behind the story eases from one to the next as you scroll. */
+const eras = [
+  { name: "The search", tint: "56, 92, 122" }, // Awakening: pre-dawn teal
+  { name: "The first circle", tint: "168, 96, 82" }, // Heart: warm rose
+  { name: "The living economy", tint: "72, 138, 84" }, // SEEDS: green growth
+  { name: "The network", tint: "182, 142, 62" }, // Hypha: gold mycelium
+  { name: "The quiet years", tint: "158, 130, 98" }, // Fatherhood: warm hush
+  { name: "The synthesis", tint: "60, 132, 104" }, // ReGen Civics: emerald + gold
+];
+
 const youtubeVideos = [
   { id: "WXWBSffxT88", title: "What is SEEDS?", views: "9.9K" },
   { id: "h2K_f-E4hJM", title: "A Brief History of SEEDS & The Regenerative Renaissance", views: "237" },
@@ -163,8 +174,53 @@ export default function Journey() {
     setLightboxOpen(true);
   };
 
+  // Which chapter owns the viewport right now. Drives the era atmosphere.
+  const [activeEra, setActiveEra] = useState(0);
+  const chapterRefs = useRef<Array<HTMLDivElement | null>>([]);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        // Pick the most-visible chapter as the active era.
+        let best = -1;
+        let bestRatio = 0;
+        entries.forEach((entry) => {
+          const idx = Number((entry.target as HTMLElement).dataset.era);
+          if (entry.isIntersecting && entry.intersectionRatio > bestRatio) {
+            bestRatio = entry.intersectionRatio;
+            best = idx;
+          }
+        });
+        if (best >= 0) setActiveEra(best);
+      },
+      { rootMargin: "-35% 0px -35% 0px", threshold: [0.1, 0.5, 1] }
+    );
+    chapterRefs.current.forEach((el) => el && observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  // The timeline path fills as you travel it.
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: timelineRef,
+    offset: ["start 60%", "end 60%"],
+  });
+  const pathScale = useTransform(scrollYProgress, [0, 1], [0, 1]);
+
+  const eraTint = eras[activeEra].tint;
+
   return (
     <ParallaxPage bgImage={BG_IMAGE} speed={0.3} overlay="rgba(255,255,255,0.08)" bottomColor="#3d2a1a">
+      {/* Era atmosphere: the world around the story shifts as you travel the
+          decade, easing from one era's light to the next. */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 pointer-events-none day-arc-fade"
+        style={{
+          zIndex: 1,
+          background: `radial-gradient(130% 100% at 50% 12%, rgba(${eraTint}, 0.26) 0%, rgba(${eraTint}, 0.12) 40%, transparent 72%)`,
+        }}
+      />
       {/* Hero */}
       <section className="pt-28 pb-16 md:pt-36 md:pb-20">
         <div className="container">
@@ -203,20 +259,21 @@ export default function Journey() {
       {/* Timeline */}
       <section className="pb-20">
         <div className="container max-w-4xl">
-          <div className="relative">
-            {/* Vertical timeline line with draw animation */}
+          <div className="relative" ref={timelineRef}>
+            {/* Faint full-length track */}
+            <div className="absolute left-4 md:left-8 top-0 bottom-0 w-0.5 bg-gold-warm/20" />
+            {/* Gold path that fills as you travel the decade */}
             <motion.div
-              className="absolute left-4 md:left-8 top-0 bottom-0 w-0.5 bg-gold-warm/30 origin-top"
-              initial={{ scaleY: 0 }}
-              whileInView={{ scaleY: 1 }}
-              viewport={{ once: true }}
-              transition={{ duration: 2, ease: "easeOut" }}
+              className="absolute left-4 md:left-8 top-0 bottom-0 w-0.5 bg-gold-warm origin-top"
+              style={{ scaleY: pathScale }}
             />
 
             <div className="space-y-8 md:space-y-12">
               {timeline.map((item, idx) => (
                 <motion.div
                   key={item.title}
+                  ref={(el) => { chapterRefs.current[idx] = el; }}
+                  data-era={idx}
                   initial="hidden"
                   whileInView="visible"
                   viewport={{ once: true, margin: "-80px" }}
@@ -253,6 +310,12 @@ export default function Journey() {
                         >
                           {item.title}
                         </h2>
+                        <p
+                          className="text-xs uppercase tracking-[0.18em] mt-1 font-semibold"
+                          style={{ color: `rgb(${eras[idx].tint})` }}
+                        >
+                          Level {idx + 1} · {eras[idx].name}
+                        </p>
                       </div>
                     </div>
 
