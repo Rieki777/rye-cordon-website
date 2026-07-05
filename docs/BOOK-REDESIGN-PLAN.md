@@ -53,7 +53,7 @@ Because everything builds from one manuscript and one template, a text fix by Ry
 
 | Phase | Work | Output |
 |---|---|---|
-| B1 | Extract text from rescued PDFs into `BOOK-MANUSCRIPT.md`; Rye settles rhyme vs prose | Editable manuscript |
+| B1 | DONE. Extracted both editions verbatim into `BOOK-MANUSCRIPT.md`: 14 spreads (Prelude through the night Wolf Howl), ~9,845 words complete + a 22-block children's retelling. Finding: neither rescued edition is rhymed, so the AABB/ABAB rewrite noted in the old todo was either lost or never shipped. Rye still settles rhyme vs prose per spread. | Editable manuscript (shipped) |
 | B2 | Character sheets (family, Bear) + style anchor selection + color script table (hour by hour) | Art direction doc + anchor images |
 | B3 | Generate/regrade all illustrations to the color script | Final art set in R2 |
 | B4 | Build the HTML/CSS template + render pipeline; proof the complete edition | Digital PDFs v2 |
