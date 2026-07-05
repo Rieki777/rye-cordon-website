@@ -480,3 +480,24 @@ html {
     transition: none;
   }
 }
+
+/* NeighborGood map markers: a gentle beacon pulse, stilled for reduced motion. */
+@keyframes ng-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(212, 168, 67, 0.5); }
+  50% { box-shadow: 0 0 0 8px rgba(212, 168, 67, 0); }
+}
+.ng-marker-dot {
+  animation: ng-pulse 2.6s ease-in-out infinite;
+}
+.ng-marker:hover .ng-marker-dot,
+.ng-marker:focus-visible .ng-marker-dot {
+  animation: none;
+}
+.ng-marker:focus-visible {
+  outline: 3px solid var(--color-gold-warm);
+  outline-offset: 4px;
+  border-radius: 9999px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ng-marker-dot { animation: none; }
+}

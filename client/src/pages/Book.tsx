@@ -10,6 +10,7 @@ import { BookOpen, BookMarked, Download, Mail, Sparkles, CheckCircle } from "luc
 import { Button } from "@/components/ui/button";
 import ParallaxPage from "@/components/ParallaxPage";
 import GlassCard from "@/components/GlassCard";
+import NeighborGoodMap from "@/components/NeighborGoodMap";
 import { trpc } from "@/lib/trpc";
 
 const ASSETS = "/storage/multiplayer/legacy";
@@ -121,7 +122,7 @@ export default function Book() {
         </div>
       </section>
 
-      {/* Village art */}
+      {/* Explorable village */}
       <section className="pb-12">
         <div className="container max-w-4xl">
           <motion.div
@@ -129,13 +130,10 @@ export default function Book() {
             whileInView={{ opacity: 1, scale: 1 }}
             viewport={{ once: true }}
             transition={{ duration: 0.7 }}
-            className="rounded-2xl overflow-hidden shadow-2xl"
           >
-            <img
+            <NeighborGoodMap
               src={VILLAGE}
-              alt="Watercolor illustration of a ReGen NeighborGood village"
-              className="w-full h-auto"
-              loading="lazy"
+              alt="Illustration of a ReGen NeighborGood: treehouses, food forest, waterfall, and rewilding animals"
             />
           </motion.div>
         </div>
