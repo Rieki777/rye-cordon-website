@@ -86,6 +86,33 @@ A section that pulls live data from regencivics.earth (public tRPC or a small JS
 3. DNS cutover to multiplayer.earth, verify deploy on Railway, submit sitemap.
 4. Announce: LinkedIn post + regencivics.earth cross-link + newsletter to any early list.
 
+## Second pass: design critique (added 2026-07-04)
+
+What holds the Manus build back, beyond the Manus dependencies:
+
+1. **One recipe, eight times.** Every page is glass-cards-on-parallax-watercolor: hero card, grid of cards, CTA card. By page three the wow is wallpaper. Each page needs its own signature moment and fewer cards; let some content sit directly on the art or on solid ground.
+2. **Headings trapped in pills.** Section titles wrapped in inline glass boxes read as UI debris. Headings should own their space.
+3. **Motion noise.** Floating particles, spinning leaf logo, pulsing badges, shimmer sweeps, and a bobbing profile photo all run at once, and there is no `prefers-reduced-motion` handling. Cut to a few meaningful movements, done beautifully.
+4. **Voice tics everywhere.** "..." as a pause on nearly every page, and constant "This isn't X. It's Y." framing. Both violate the writing rules. `SITE-COPY-V1.md` fixes all of it.
+5. **Half-built dark mode.** A theme toggle exists but pages hardcode light glass over fixed images. Remove the toggle for launch; the day-arc concept below is the better ambition.
+6. **Dead weight in the bundle.** ComponentShowcase (1,437 lines) is routed in production; AIChatBox, DashboardLayout, Map, CookieConsent, and ExitIntentPopup are unused or unwanted. Delete.
+7. **Fact drift.** $20M vs $2M funding deployed, "since 2011" vs "15 years in crypto", regencivics.com vs regencivics.earth, 100+ vs 40+ countries. One source of truth, verified by Rye, used everywhere.
+8. **Small correctness issues.** Buttons nested inside links (a11y), Speaking topics marked up as schema.org Events (wrong type), scroll position reset breaking back-button, cream-on-gold button contrast.
+
+### Upgrade ideas adopted into the phases
+
+- **The Day Arc.** The site lives on Earth time: accent palette and background light shift subtly through dawn, midday, dusk, and night, either by scroll position on long pages or by the visitor's local time. The same arc drives the rebuilt book (see `BOOK-REDESIGN-PLAN.md`). This replaces dark mode with something that means something.
+- **Quest-frame conversion.** CTAs become quests ("Start Your Quest"), and the contact page becomes a short choose-your-path flow (land project / health reset / speaking / other) that feels like character creation instead of a form.
+- **The Games shelf.** SEEDS, Hypha, Heart Collaborative, and ReGen Civics presented as game boxes with stats (players, years active, world size) that open into case studies.
+- **One signature interaction per page** instead of five generic ones. Example: a mycelium canvas in the Hypha chapter that grows threads toward the cursor.
+- **Title-screen hero.** The multiplayer.earth wordmark assembles like a game title screen on first load, once, quickly, and never again that session.
+
+## Infrastructure status
+
+- Railway service `multiplayer-earth` created in the ReGen Civics project, linked to the GitHub repo (2026-07-04).
+- Custom domains `multiplayer.earth` and `www.multiplayer.earth` registered on the service; DNS records handed to Rye for Namecheap.
+- Companion docs: `SITE-COPY-V1.md` (all v1 wording, Rye edits), `BOOK-REDESIGN-PLAN.md` (book rebuild).
+
 ## Needs from Rye (only when we hit them)
 
 - DNS access for multiplayer.earth (Phase 0.5).

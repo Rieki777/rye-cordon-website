@@ -1,0 +1,63 @@
+# The Book, Rebuilt — "A Day in the Life of a ReGen NeighborGood"
+
+Plan for redoing both editions from scratch with real design direction, replacing the Manus PDFs. Rye's rule stands: 100% of the text is preserved; Rye edits the manuscript, the pipeline never cuts or rewrites without permission.
+
+## What's wrong with the Manus version
+
+- **No unified art direction.** The illustrations were generated one prompt at a time, so palette, rendering style, character design, and light shift page to page. Bear the bear looks different every appearance. It reads as a stack of AI images, not one illustrated world.
+- **The "ancient scroll" text backgrounds fight the watercolor.** Parchment textures belong to a different book. They lower contrast, add visual noise, and date the design.
+- **Template typography.** Default-feeling fonts, centered text blocks, inconsistent margins, playful "time displays" bolted on. Nothing about the type says this book was designed.
+- **The rhyme-scheme rewrite (AABB/ABAB) forced the prose into meter.** Some pages sing, some limp. The voice question goes back to Rye: keep the rhymes, keep prose, or mix (rhymes for the children's edition, prose for the complete edition).
+- **Two editions, two ad-hoc builds.** The children's and complete editions were produced separately, so fixes in one never reached the other, and the KDP print file was a third one-off.
+
+## Design direction: One Day, One Palette
+
+The book follows a single day. The design should too. This is the organizing idea for the whole rebuild:
+
+**The color script follows the sun.** Every spread is graded to its hour: pre-dawn indigo and rose for waking, gold-green morning light in the gardens, high clear greens and blues at midday, amber and honey through the afternoon market, violet dusk at the shared meal, deep blue night with firelight orange for the ceremony, embers and starlight to close. Flipping through the book fast should look like one day passing. This same arc becomes the site's `/book` web reader and can theme the whole site later.
+
+**Palette anchors** blend the two design worlds Rye owns:
+- From this site: warm cream `#FFF8F0`, deep emerald `#1B4332`, warm gold `#D4A843`, sage `#8FBC8F`
+- From regencivics.earth: the dawn-forest depth, glass surfaces, gold-on-dark accents for the night spreads
+
+**Typography system** (same fonts as the site, so book and site are one world):
+- Chapter marks and drop caps: DM Serif Display
+- Story text: Cormorant Garamond at generous size (children's edition) with real typographic care: hung punctuation, consistent measure, no centered paragraphs
+- Time-of-day marks: small gold sun/moon glyph plus the hour in DM Sans caps, one consistent treatment replacing the "playful time displays"
+
+**Layout system:**
+- Children's edition: full-bleed illustration spreads with short text set into the quietest area of the art, or on a facing page with a soft gradient pulled from that spread's palette. No boxes, no scrolls.
+- Complete edition: alternating spreads (full-bleed art / clean text page). Text pages get the cream background, generous margins, a thin gold rule, and the hour mark. Philosophy and world-building passages set in a slightly smaller size with wider leading.
+- One grid, defined once, used by every page of both editions.
+
+**Illustration consistency.** Pick the 3 or 4 strongest existing watercolors as the style anchor. Regenerate the rest against that anchor with locked style language (one prompt template: medium, palette per hour, character sheets for the recurring family and for Bear). Regrade everything to the color script so even kept art joins the same day. Character sheet first, pages second, so Bear is Bear on every page.
+
+## Single source of truth
+
+`docs/BOOK-MANUSCRIPT.md`: the full text of the book in markdown, one section per spread, with front matter per spread (hour, edition flags, illustration brief). Rye edits this file; every output builds from it.
+
+First step is extracting the complete text from the rescued PDFs (`SYbsbMzlBalxPPVw.pdf`, `QFfHxSeZHaGRfLsE.pdf` in `~/Downloads/rye-cordon-assets/`) into the manuscript, flagged with the rhymed vs prose question for Rye to settle per spread.
+
+## Build pipeline (deterministic, ours)
+
+HTML/CSS print templates rendered to PDF with headless Chromium (Playwright is already in the toolchain). CSS `@page` handles trim, bleed, and margins. One template, four outputs:
+
+1. **Digital complete edition** (screen PDF, RGB, hyperlinked)
+2. **Digital children's edition** (screen PDF, RGB)
+3. **KDP print edition** (8.5x8.5in trim + 0.125in bleed, 300 DPI, CMYK conversion as the final step, spine-aware cover file sized to page count)
+4. **Web reader** at `/book` on multiplayer.earth, reading the same manuscript + art, with the day-arc palette animating as you read
+
+Because everything builds from one manuscript and one template, a text fix by Rye rebuilds all four outputs identically.
+
+## Phases
+
+| Phase | Work | Output |
+|---|---|---|
+| B1 | Extract text from rescued PDFs into `BOOK-MANUSCRIPT.md`; Rye settles rhyme vs prose | Editable manuscript |
+| B2 | Character sheets (family, Bear) + style anchor selection + color script table (hour by hour) | Art direction doc + anchor images |
+| B3 | Generate/regrade all illustrations to the color script | Final art set in R2 |
+| B4 | Build the HTML/CSS template + render pipeline; proof the complete edition | Digital PDFs v2 |
+| B5 | Children's edition layout pass + KDP files (interior + cover) | Print-ready files |
+| B6 | Web reader at /book with email-gated download | Live page |
+
+Rye's only required inputs: the rhyme-vs-prose call (B1), a yes/no on the art direction board (B2), and final proof approval (B4/B5).
