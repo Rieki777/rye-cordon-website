@@ -467,3 +467,16 @@ html {
 .header-cta-glow:hover {
   box-shadow: 0 0 20px 6px oklch(0.72 0.12 75 / 0.6), 0 0 40px 12px oklch(0.45 0.15 155 / 0.3);
 }
+
+/* Day Arc: atmospheric wash that shifts with the visitor's local hour.
+   The gradient backgrounds are recomputed in JS on the hour; this transition
+   makes the color change glide rather than snap. Held static under
+   reduced-motion so the page never animates for those who opt out. */
+.day-arc-fade {
+  transition: background 2.5s ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .day-arc-fade {
+    transition: none;
+  }
+}

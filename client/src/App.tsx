@@ -15,6 +15,7 @@ import Speaking from "./pages/Speaking";
 
 import Layout from "./components/Layout";
 import Book from "./pages/Book";
+import DayArc from "./components/DayArc";
 
 function Router() {
   return (
@@ -40,9 +41,10 @@ function Router() {
 function App() {
   return (
     <ErrorBoundary>
-      <ThemeProvider defaultTheme="light" switchable>
+      <ThemeProvider defaultTheme="light">
         <TooltipProvider>
           <Toaster />
+          <DayArc />
           <Router />
         </TooltipProvider>
       </ThemeProvider>

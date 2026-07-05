@@ -109,3 +109,6 @@ temp/
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
 .r2env
+
+# dev-only visual check output
+scratch-shots/
