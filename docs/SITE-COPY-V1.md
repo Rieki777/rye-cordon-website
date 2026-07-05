@@ -296,8 +296,11 @@ The living platform for regenerative civic infrastructure, village economy desig
 
 ### Hero
 **H1:** Speaking & Media
-**Sub:** I talk about money that heals, governance without bosses, village economies, and health sovereignty. All of it comes from a decade of building real systems with real communities across our Earth.
+**Sub:** I speak about governance, coordination, and how to design infinite Games for whatever beautiful thing you're trying to coordinate humans to do. All of it comes from a decade of building real systems with real communities across our Earth.
 **CTA:** Bring This to Your Stage
+
+### Topic 0 (leads the list) — Designing Infinite Games
+*Coordination design for whatever you're trying to coordinate humans to do.* Finite games are played to win and end. Infinite games are played to keep playing: healthy communities, living economies, thriving ecosystems. This talk teaches the design lens I've used across SEEDS, Hypha, and ReGen Civics: how to turn any coordination challenge into a Game people love to play, with roles, quests, feedback loops, and governance that keeps the play alive. It applies to companies, movements, villages, and families.
 
 ### Featured talk section
 **H2:** See Me in Action

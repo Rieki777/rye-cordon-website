@@ -5,7 +5,7 @@
  */
 
 import { motion } from "framer-motion";
-import { ArrowRight, Sprout, Heart, CheckCircle2, Clock, Calendar, FileText, Globe, Users, Shield, UserPlus, LayoutDashboard } from "lucide-react";
+import { ArrowRight, Sprout, Heart, CheckCircle2, Clock, Calendar, FileText, Globe, Users, Shield, UserPlus, LayoutDashboard, Mic } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import ParallaxPage from "@/components/ParallaxPage";
@@ -242,6 +242,46 @@ export default function WorkWithMe() {
               </motion.div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* Third way to play: speaking */}
+      <section className="py-8 md:py-12">
+        <div className="container max-w-4xl">
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-60px" }}
+            transition={{ duration: 0.5 }}
+          >
+            <GlassCard variant="medium" className="p-6 md:p-8">
+              <div className="flex flex-col md:flex-row md:items-center gap-5">
+                <div className="w-14 h-14 rounded-xl bg-gold-warm/15 flex items-center justify-center shrink-0">
+                  <Mic className="w-6 h-6 text-gold-warm" />
+                </div>
+                <div className="flex-1">
+                  <h2
+                    className="text-xl md:text-2xl text-emerald-deep mb-1"
+                    style={{ fontFamily: "'DM Serif Display', serif" }}
+                  >
+                    A Third Way to Play: Your Stage
+                  </h2>
+                  <p className="text-foreground/80 leading-relaxed">
+                    Book me to speak about governance, coordination, and how to
+                    design infinite Games for whatever beautiful thing you're
+                    trying to coordinate humans to do. Keynotes, workshops,
+                    podcasts, and multi-day intensives.
+                  </p>
+                </div>
+                <Link href="/speaking">
+                  <Button className="bg-gold-warm hover:bg-gold-warm/90 text-cream h-11 px-6 shrink-0">
+                    See Talks & Formats
+                    <ArrowRight className="w-4 h-4 ml-2" />
+                  </Button>
+                </Link>
+              </div>
+            </GlassCard>
+          </motion.div>
         </div>
       </section>
 

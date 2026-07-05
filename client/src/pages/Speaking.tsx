@@ -24,6 +24,12 @@ const BG = "/storage/multiplayer/legacy/lftscCfRnLBcZYjx.png";
 
 const topics = [
   {
+    icon: Lightbulb,
+    title: "Designing Infinite Games",
+    subtitle: "Coordination design for whatever you're trying to coordinate humans to do",
+    description: "Finite games are played to win and end. Infinite games are played to keep playing: healthy communities, living economies, thriving ecosystems. This talk teaches the design lens I've used across SEEDS, Hypha, and ReGen Civics: how to turn any coordination challenge into a Game people love to play, with roles, quests, feedback loops, and governance that keeps the play alive. It applies to companies, movements, villages, and families.",
+  },
+  {
     icon: Coins,
     title: "Designing Cryptocurrency for Regeneration",
     subtitle: "What 15 years in crypto taught me about building money that serves life",
@@ -140,9 +146,10 @@ export default function Speaking() {
               className="text-foreground/85 max-w-xl mx-auto leading-relaxed mb-8 text-shadow-sm"
               style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: "1.35rem" }}
             >
-              I talk about money that heals, governance without bosses, village
-              economies, and health sovereignty. All of it comes from a decade of
-              building real systems with real communities across our Earth.
+              I speak about governance, coordination, and how to design infinite
+              Games for whatever beautiful thing you're trying to coordinate
+              humans to do. All of it comes from a decade of building real
+              systems with real communities across our Earth.
             </motion.p>
             <motion.div variants={fadeUp} custom={3}>
               <Link href="/contact">
