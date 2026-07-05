@@ -1,0 +1,135 @@
+
+- [x] Fix broken backgrounds (all dark, no scene visible)
+- [x] Fix glassmorphic card effects (not showing)
+- [x] Make hero title text visible on first page
+- [ ] Fix images covering text throughout site
+- [ ] Add lightbox to SEEDS concept art gallery on Journey page
+- [ ] Generate dedicated mobile-optimized background for Home hero
+- [x] Reduce hero overlay opacity so aerial village scene shows through
+- [x] Build contact/inquiry form with DB storage + email to Rieki@pm.me
+- [x] Remove all Calendly links, replace with contact form
+- [x] Update Work With Me: Village consulting $20K+ / 3 month minimum, prominently displayed
+- [x] Update Work With Me: 1-on-1 coaching $15K / 1 year minimum, prominently displayed
+- [x] Fix Day in the Life PDF: ## headers, full-bleed images, playful time displays
+- [x] Fix Day in the Life PDF: Bear is a real bear not a dog, remove wrong comments
+- [x] Overhaul NeighbourGood Blueprint PDF with new images and better styling
+- [x] Overhaul Operation Life Hack PDF with images, generalized (removed client-specific details)
+- [x] Rebuild NeighbourGood blog post as summary with PDF download link
+- [x] Push database schema and set up content tables
+- [x] Store contact form submissions in database
+- [x] Send notification to owner on form submission
+- [x] Generate ONE cohesive tall background image for Home page (village to soil hyphae, book style)
+- [x] Generate mobile-optimized version of same cohesive background
+- [x] Fix contact form text readability over background image
+- [x] Build children's book PDF v2 (playful text, tighter spacing, editorial polish)
+- [x] Build full version book PDF (ALL original text, alternating image/text pages, editorial additions)
+- [x] Restore ALL text to NeighbourGood Blueprint PDF with additional imagery
+- [x] Add dual download modal for book (children's vs full version)
+- [x] Update all book download links on site
+- [ ] RULE: Never cut/shorten/summarize user text in PDFs without explicit permission
+- [x] Research regencivics.com for crowd pooling, CCEC, and platform features
+- [x] Gather supporting evidence for Blueprint claims (regen ag, land trusts, cooperatives, biochar, etc.)
+- [x] Write complete updated Blueprint manuscript with ALL original text + research links + bibliography
+- [x] Reference regencivics.com as the purpose-built tool from this Blueprint
+- [x] Add crowd pooling section linking to regencivics.com
+- [x] Add historical note: first published by Rieki in 2015
+- [x] Ensure (R) stays as literal text, not registered trademark symbol
+- [x] Generate additional images for updated Blueprint PDF
+- [x] Build final Blueprint PDF with images and styling
+- [x] Update website with new Blueprint PDF
+
+- [x] Reorganize Writings page: separate LinkedIn posts section from long-form articles section
+- [x] Add RSS feed integration for LinkedIn posts section (Follow on LinkedIn link)
+- [x] Fix Resources page: SEEDS Guide link to https://explore.joinseeds.earth/1.-seeds-foundations-start-here/2.-the-seeds-guide/
+- [x] Fix Resources page: SEEDS Constitution link to https://explore.joinseeds.earth/1.-seeds-foundations-start-here/
+- [x] Fix Resources page: Hypha Handbook link to Google Doc
+- [x] Fix Resources page: Regen Civics links to regencivics.earth website
+- [x] Add website buttons on resource cards: joinseeds.earth for SEEDS, hypha.earth for Hypha, regencivics.earth for Regen Civics
+- [x] Clarify authorship role: Rieki crafted these documents with 100s of people giving feedback
+- [x] Update Work With Me: coaching price to $15K+ (not just $15K), full year program, full life reset, satisfaction guarantee or money back
+- [x] Update Work With Me: village consulting $20K+ for 3 months clarification
+- [x] Generate ONE cohesive tall background image for Journey page (same principles as Home)
+- [x] Fix all YouTube links to https://www.youtube.com/@SEEDSRegenerativeEconomies
+- [x] Create Amazon KDP print-ready PDF: 8.5x8.5 trim, full color, white paper, 0.125" bleed, 300 DPI, CMYK
+- [x] Fix KDP PDF: illustrations must fill entire page edge-to-edge (full bleed)
+- [x] Create Amazon KDP book cover (front + spine + back) sized for 44 pages (0.099" spine, CMYK)
+- [x] Generate new homepage background: community center foreground, 20+ homesteads fading into distance, 2-acre lots with food forests, living fences, river connecting to lake, children and animals playing
+- [x] Connect LinkedIn RSS feed: added embedded LinkedIn post iframes + Follow on LinkedIn link (LinkedIn doesn't offer public RSS feeds, so using embed approach)
+- [x] BOOK REDESIGN: Rewrite ALL text with AABB/ABAB rhyme schemes preserving 100% story content
+- [x] BOOK REDESIGN: Change format to 8.5x11 portrait with alternating spread layout
+- [x] BOOK REDESIGN: Create ancient scroll/parchment text backgrounds
+- [x] BOOK REDESIGN: Create playful time marker chapter break illustrations for all 12 time points
+- [x] BOOK REDESIGN: Remove "Abundant Horizons" banner from all pages except title page
+- [x] BOOK REDESIGN: Implement alternating layout (illustration outer edge, text near spine)
+- [x] BOOK REDESIGN: Typography - large child-friendly font (Quicksand), dark brown/forest green, generous spacing
+- [x] BOOK REDESIGN: Generate print-ready interior PDF (8.5x11, CMYK, 300 DPI, bleed)
+- [x] BOOK REDESIGN: Create updated KDP cover for 8.5x11 format
+- [x] BOOK REDESIGN: Create style guide documenting fonts, colors, design elements
+- [x] Add LinkedIn post https://www.linkedin.com/posts/rieki-cordon777_okay-my-entire-worldview-just-shifted-and-activity-7070814362940121088-4TjH as first LinkedIn post
+- [x] Generate images for all blog posts (21 long-form + 9 LinkedIn = 30 watercolor images)
+- [x] Auto-display blog post images on cards (Blog, Home) and individual post pages
+- [x] Change hero primary CTA to "Work With Me" linking to /work-with-me
+- [x] Make "Free Book" CTA stand out with shimmer sweep + glow effect
+- [x] Add 15 thoughtful animations across the entire site
+- [x] Fix "Regen Civics" to "ReGen Civics" across entire site (all pages, data, components)
+- [x] Replace all red/orange accent colors with green and gold only
+- [x] Update Hypha/SEEDS relationship: picking back up working with them in 2026, ReGen Civics collaborates closely with Hypha and SEEDS using their tools, NOT getting re-involved with those organizations directly
+- [x] Provide 30 site improvement suggestions focused on inspiring, awe, and driving work-with-me inquiries
+- [x] #6 Video testimonials section on Work With Me page (placeholder for future videos)
+- [x] #7 Case study pages for SEEDS, Hypha, and The Heart Collaborative
+- [x] #8 Engagement timelines: health coaching from Operation Life Hack, village consulting 90-day timeline
+- [x] #9 Reading time estimates on all blog post cards and individual post pages
+- [x] #10 "Start Here" guide for new visitors with curated reading path
+- [x] #13 Dark mode toggle with forest green/gold dark theme (already implemented)
+- [x] #15 Animated statistics counter on scroll (citizens, countries, funding)
+- [x] #17 Newsletter signup with DB email capture (infrequent, highest value only)
+- [x] #18 Partner/collaborator logos on Work With Me page
+- [x] Sticky "Work With Me" CTA on mobile (already in Layout)
+- [x] REVERT: Remove case studies page, video testimonials section, partner logos, start here page, animated stats counter
+- [x] #1 Sticky "Work With Me" CTA on mobile (already implemented in Layout)
+- [x] #2 Multi-step conversational inquiry form
+- [x] #3 Exit-intent popup with free book offer
+- [x] #4 Social proof counter (subtle line near hero, replaced animated stats)
+- [x] #5 "Collaborated With" logo strip (SEEDS, Hypha, Heart, ReGen Civics)
+- [x] #11 Parallax depth layers (floating leaves/seeds/particles)
+- [ ] #12 Interactive village map with hover descriptions (deferred - needs design assets)
+- [x] #14 Page transition animations (page-enter CSS animation already in Layout)
+- [x] #16 Speaking & Media page with "Book Me to Speak" CTA
+- [x] #19 FAQ section on Work With Me page (7 questions)
+- [x] #20 Published results & metrics throughout site (integrated into social proof line)
+- [x] #21 Loading skeleton screens (CSS skeleton class added)
+- [x] #22 Image lazy loading with blur-up effect (BlurUpImage component)
+- [x] #23 Keyboard navigation & accessibility audit (skip-to-content, focus-visible, semantic HTML)
+- [x] #24 Open Graph & social sharing cards (OG + Twitter Card meta tags)
+- [x] #25 Performance optimization (CDN-served images, lazy loading, blur-up transitions)
+- [x] #26 Related articles at bottom of blog posts (already in BlogPost.tsx)
+- [x] #27 Reading progress bar on blog posts (ReadingProgressBar component)
+- [ ] #28 Downloadable resource bundle gated behind email (deferred - needs content assets)
+- [ ] #29 Seasonal content rotation on hero (deferred - nice to have)
+- [ ] #30 Community wall / guestbook (deferred - needs moderation system)
+- [x] Fix Speaking page: replace "100+ countries" with "across our Earth"
+- [x] Rewrite Speaking topics to be broader and universally valuable (not just about specific orgs)
+- [x] Add featured talk video (YouTube) to Speaking page: https://youtu.be/XkWgO7bLJxA
+- [x] Move "Work With Me" CTA from sticky bottom bar to header (green/gold/glowing, next to name on mobile)
+- [x] Update social proof: $2M+ to $20M+ in regenerative funding deployed
+- [x] Make "Founded & Collaborated With" logos bigger and more prominent on homepage
+- [x] Remove "Founded & Collaborated With" logo strip from homepage
+- [x] Add SEEDS documentary video (https://youtu.be/h2K_f-E4hJM) to My Journey page under SEEDS in Motion section
+- [x] Readability audit: increase font sizes across all pages
+- [x] Readability audit: improve text contrast over background images (text shadows, backdrops)
+- [x] Readability audit: ensure body text is at least 16px on mobile, 18px on desktop
+- [x] Add lightbox to SEEDS concept art gallery on Journey page (tap to view full-screen)
+- [x] Add "About This Site" footer section with contact form link
+- [x] Add JSON-LD structured data for Speaking page (SpeakingEvent, Person schema)
+- [x] Add JSON-LD structured data to homepage (ProfilePage + Person schema)
+- [x] Add JSON-LD structured data to blog posts (Article schema)
+- [x] Create sitemap.xml with all pages for search engine indexing (+ robots.txt)
+- [x] Create new blog post: "Designing Crypto Systems with a Regenerative Lens"
+- [x] Correct blog post: SEEDS used stability mechanism (not demurrage) - redistribute tokens when demand increases to projects creating local food systems, regenerating land, etc. First version didn't survive volatility period, now working on new version.
+- [x] Add "Subscribe for new articles" CTA at bottom of blog posts
+- [ ] Note: Cross-post blog to LinkedIn and Medium with link back to site
+- [x] Embed YouTube video (https://youtu.be/qF5aEd0d1SI) in the crypto blog post
+- [x] Add GDPR-compliant cookie consent banner
+- [x] Create new blog post: "Governance Without Hierarchy" - grounded in Hypha DAO work since 2017
+- [x] Embed YouTube video (https://youtu.be/A4wkSnXnNdU) in the governance blog post
+- [x] Link to Hypha Handbook PDF in the governance blog post

@@ -1,0 +1,101 @@
+import { COOKIE_NAME } from "@shared/const";
+import { getSessionCookieOptions } from "./_core/cookies";
+import { systemRouter } from "./_core/systemRouter";
+import { publicProcedure, router } from "./_core/trpc";
+import { z } from "zod";
+import { createContactSubmission, subscribeNewsletter } from "./db";
+import { notifyOwner } from "./_core/notification";
+
+export const appRouter = router({
+  system: systemRouter,
+  auth: router({
+    me: publicProcedure.query(opts => opts.ctx.user),
+    logout: publicProcedure.mutation(({ ctx }) => {
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      return {
+        success: true,
+      } as const;
+    }),
+  }),
+
+  contact: router({
+    submit: publicProcedure
+      .input(
+        z.object({
+          name: z.string().min(1, "Name is required").max(255),
+          email: z.string().email("Valid email is required").max(320),
+          inquiryType: z.enum([
+            "village-consulting",
+            "one-on-one-coaching",
+            "speaking",
+            "other",
+          ]),
+          website: z.string().max(500).optional(),
+          budget: z.string().max(100).optional(),
+          message: z.string().min(10, "Please share more about your inquiry").max(5000),
+          goals: z.string().max(3000).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        // Store in database
+        await createContactSubmission({
+          name: input.name,
+          email: input.email,
+          inquiryType: input.inquiryType,
+          website: input.website ?? null,
+          budget: input.budget ?? null,
+          message: input.message,
+          goals: input.goals ?? null,
+        });
+
+        // Build notification content
+        const typeLabels: Record<string, string> = {
+          "village-consulting": "Village Consulting ($20K+ / 3 month minimum)",
+          "one-on-one-coaching": "1-on-1 Coaching ($15K / 1 year minimum)",
+          "speaking": "Speaking / Educational",
+          "other": "Other Inquiry",
+        };
+
+        const notificationContent = [
+          `Name: ${input.name}`,
+          `Email: ${input.email}`,
+          `Type: ${typeLabels[input.inquiryType] || input.inquiryType}`,
+          input.website ? `Website: ${input.website}` : null,
+          input.budget ? `Budget: ${input.budget}` : null,
+          `\nMessage:\n${input.message}`,
+          input.goals ? `\nGoals:\n${input.goals}` : null,
+        ]
+          .filter(Boolean)
+          .join("\n");
+
+        // Notify owner via Manus notification system
+        try {
+          await notifyOwner({
+            title: `New Inquiry: ${typeLabels[input.inquiryType] || input.inquiryType} from ${input.name}`,
+            content: notificationContent,
+          });
+        } catch (e) {
+          console.warn("[Contact] Failed to send owner notification:", e);
+        }
+
+        return { success: true } as const;
+      }),
+  }),
+
+  newsletter: router({
+    subscribe: publicProcedure
+      .input(
+        z.object({
+          email: z.string().email("Valid email is required").max(320),
+          name: z.string().max(255).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        await subscribeNewsletter(input.email, input.name);
+        return { success: true } as const;
+      }),
+  }),
+});
+
+export type AppRouter = typeof appRouter;

@@ -1,0 +1,375 @@
+/*
+ * Writings page: Two distinct sections.
+ * 1. LinkedIn Posts (short reflections) with RSS feed link
+ * 2. Long-Form Articles (Steemit, Medium essays)
+ * Parallax bg. Glassmorphic cards. Rye's voice. No em-dashes.
+ */
+
+import { useState, useMemo } from "react";
+import { Link } from "wouter";
+import { motion } from "framer-motion";
+import { ArrowRight, Filter, Linkedin, FileText, Rss, Clock } from "lucide-react";
+import { blogPosts, categories, getReadingTime } from "@/data/blogPosts";
+import { Button } from "@/components/ui/button";
+import ParallaxPage from "@/components/ParallaxPage";
+import GlassCard from "@/components/GlassCard";
+
+const fadeUp = {
+  hidden: { opacity: 0, y: 24 },
+  visible: (i: number) => ({
+    opacity: 1,
+    y: 0,
+    transition: { delay: i * 0.08, duration: 0.5, ease: "easeOut" as const },
+  }),
+};
+
+const BG = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/lftscCfRnLBcZYjx.png";
+
+/* Split posts into LinkedIn (short) and long-form */
+const linkedinPosts = blogPosts
+  .filter((p) => p.source === "linkedin")
+  .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+const longFormPosts = blogPosts
+  .filter((p) => p.source !== "linkedin")
+  .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+const longFormCategories = [
+  { key: "all", label: "All" },
+  ...Object.entries(categories)
+    .filter(([key]) => key !== "linkedin")
+    .map(([key, val]) => ({ key, label: val.label })),
+];
+
+export default function Blog() {
+  const [activeCategory, setActiveCategory] = useState("all");
+
+  const filteredLongForm = useMemo(() => {
+    if (activeCategory === "all") return longFormPosts;
+    return longFormPosts.filter((p) => p.category === activeCategory);
+  }, [activeCategory]);
+
+  return (
+    <ParallaxPage bgImage={BG} speed={0.3} overlay="rgba(255,255,255,0.12)">
+      {/* Hero */}
+      <section className="pt-28 pb-16 md:pt-36 md:pb-20">
+        <div className="container text-center">
+          <GlassCard variant="light" className="p-8 md:p-12 max-w-3xl mx-auto">
+            <motion.p
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.2 }}
+              className="text-gold-warm text-sm uppercase tracking-[0.25em] mb-3"
+            >
+              Writings & Reflections
+            </motion.p>
+            <motion.h1
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.35 }}
+              className="text-3xl md:text-5xl text-emerald-deep mb-4"
+              style={{ fontFamily: "'DM Serif Display', serif" }}
+            >
+              The Living Library
+            </motion.h1>
+            <motion.p
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.5 }}
+              className="text-foreground/85 max-w-lg mx-auto leading-relaxed"
+              style={{
+                fontFamily: "'Cormorant Garamond', serif",
+                fontSize: "1.3rem",
+              }}
+            >
+              Essays, reflections, and blueprints from a decade of working on
+              regenerative economics, community design, health, and the bigger
+              questions about how we organize ourselves on this planet.
+            </motion.p>
+          </GlassCard>
+        </div>
+      </section>
+
+      {/* ===== LINKEDIN POSTS SECTION ===== */}
+      <section className="py-12 md:py-16">
+        <div className="container">
+          <motion.div
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true }}
+            variants={fadeUp}
+            custom={0}
+            className="mb-8"
+          >
+            <GlassCard variant="light" className="p-5 md:p-6">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-[#0A66C2]/15 flex items-center justify-center shrink-0">
+                    <Linkedin className="w-5 h-5 text-[#0A66C2]" />
+                  </div>
+                  <div>
+                    <h2
+                      className="text-xl md:text-2xl text-emerald-deep"
+                      style={{ fontFamily: "'DM Serif Display', serif" }}
+                    >
+                      LinkedIn Reflections
+                    </h2>
+                    <p className="text-foreground/70">
+                      Short-form thoughts on regeneration, economics, and life
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <a
+                    href="https://www.linkedin.com/in/rieki-cordon777/recent-activity/all/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-[#0A66C2]/40 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white text-xs"
+                    >
+                      <Rss className="w-3.5 h-3.5 mr-1.5" />
+                      Follow on LinkedIn
+                    </Button>
+                  </a>
+                </div>
+              </div>
+            </GlassCard>
+          </motion.div>
+
+          {/* Embedded LinkedIn posts (live from LinkedIn) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            {linkedinPosts.slice(0, 4).map((post, i) => (
+              <motion.div
+                key={post.slug}
+                initial="hidden"
+                whileInView="visible"
+                viewport={{ once: true, margin: "-40px" }}
+                variants={fadeUp}
+                custom={i}
+              >
+                <GlassCard variant="medium" className="overflow-hidden">
+                  <iframe
+                    src={`https://www.linkedin.com/embed/feed/update/${post.sourceUrl.split("activity-")[1]?.split("-")[0] ? `urn:li:activity:${post.sourceUrl.split("activity-")[1]?.split("-")[0]}` : ""}`}
+                    height="400"
+                    width="100%"
+                    frameBorder="0"
+                    allowFullScreen
+                    title={post.title}
+                    className="bg-white rounded-lg"
+                    loading="lazy"
+                  />
+                </GlassCard>
+              </motion.div>
+            ))}
+          </div>
+
+          {/* Remaining LinkedIn posts as cards */}
+          {linkedinPosts.length > 4 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {linkedinPosts.slice(4).map((post, i) => (
+                <motion.div
+                  key={post.slug}
+                  initial="hidden"
+                  whileInView="visible"
+                  viewport={{ once: true, margin: "-40px" }}
+                  variants={fadeUp}
+                  custom={i % 6}
+                >
+                  <Link href={`/blog/${post.slug}`}>
+                    <GlassCard
+                      variant="medium"
+                      className="h-full hover:bg-white/85 transition-all group overflow-hidden"
+                    >
+                      {post.image && (
+                        <div className="w-full h-32 sm:h-36 overflow-hidden">
+                          <img
+                            src={post.image}
+                            alt={post.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                            loading="lazy"
+                          />
+                        </div>
+                      )}
+                      <div className="p-5 flex flex-col h-full">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Linkedin className="w-3.5 h-3.5 text-[#0A66C2]" />
+                          <span className="text-foreground/60 text-sm">
+                            {new Date(post.date).toLocaleDateString("en-US", {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                            })}
+                          </span>
+                          <span className="text-foreground/50">|</span>
+                          <Clock className="w-3.5 h-3.5 text-foreground/60" />
+                          <span className="text-foreground/60 text-sm">{getReadingTime(post.content)} min</span>
+                        </div>
+                        <h3
+                          className="text-base text-emerald-deep mb-2 group-hover:text-gold-warm transition-colors line-clamp-2"
+                          style={{ fontFamily: "'DM Serif Display', serif" }}
+                        >
+                          {post.title}
+                        </h3>
+                        <p className="text-foreground/75 leading-relaxed flex-1 line-clamp-3">
+                          {post.excerpt}
+                        </p>
+                        <div className="mt-3 flex items-center gap-1 text-[#0A66C2] text-xs font-medium group-hover:text-gold-warm transition-colors">
+                          Read <ArrowRight className="w-3 h-3" />
+                        </div>
+                      </div>
+                    </GlassCard>
+                  </Link>
+                </motion.div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ===== DIVIDER ===== */}
+      <div className="container">
+        <div className="sunbeam-line opacity-40" />
+      </div>
+
+      {/* ===== LONG-FORM ARTICLES SECTION ===== */}
+      <section className="py-12 md:py-16">
+        <div className="container">
+          <motion.div
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true }}
+            variants={fadeUp}
+            custom={0}
+            className="mb-8"
+          >
+            <GlassCard variant="light" className="p-5 md:p-6">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-emerald-deep/15 flex items-center justify-center shrink-0">
+                    <FileText className="w-5 h-5 text-emerald-deep" />
+                  </div>
+                  <div>
+                    <h2
+                      className="text-xl md:text-2xl text-emerald-deep"
+                      style={{ fontFamily: "'DM Serif Display', serif" }}
+                    >
+                      Long-Form Articles
+                    </h2>
+                    <p className="text-foreground/70">
+                      Deep dives into regenerative economics, philosophy, health, and village design
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </GlassCard>
+          </motion.div>
+
+          {/* Category filters */}
+          <GlassCard variant="light" className="p-4 mb-8">
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1 md:flex-wrap">
+              <Filter className="w-4 h-4 text-emerald-deep/60 shrink-0" />
+              {longFormCategories.map((cat) => (
+                <motion.button
+                  key={cat.key}
+                  onClick={() => setActiveCategory(cat.key)}
+                  whileTap={{ scale: 0.92 }}
+                  whileHover={{ scale: 1.05 }}
+                  animate={activeCategory === cat.key ? { scale: [1, 1.08, 1] } : {}}
+                  transition={{ duration: 0.3 }}
+                  className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all ${
+                    activeCategory === cat.key
+                      ? "bg-emerald-deep text-cream shadow-sm"
+                      : "bg-white/60 text-foreground/60 hover:text-emerald-deep hover:bg-white/80 border border-white/40"
+                  }`}
+                >
+                  {cat.label}
+                </motion.button>
+              ))}
+            </div>
+          </GlassCard>
+
+          {/* Long-form posts grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredLongForm.map((post, i) => (
+              <motion.div
+                key={post.slug}
+                initial="hidden"
+                whileInView="visible"
+                viewport={{ once: true, margin: "-40px" }}
+                variants={fadeUp}
+                custom={i % 6}
+              >
+                <Link href={`/blog/${post.slug}`}>
+                  <GlassCard
+                    variant="medium"
+                    className="h-full hover:bg-white/85 transition-all group overflow-hidden hover:shadow-xl hover:-translate-y-1 duration-300"
+                  >
+                    {post.image && (
+                      <div className="w-full h-40 sm:h-48 overflow-hidden">
+                        <img
+                          src={post.image}
+                          alt={post.title}
+                          className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 ease-out"
+                          loading="lazy"
+                        />
+                      </div>
+                    )}
+                    <div className="p-6 flex-1 flex flex-col h-full">
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="text-gold-warm text-sm font-semibold uppercase tracking-wider">
+                          {post.category.replace(/-/g, " ")}
+                        </span>
+                        <span className="text-foreground/50">·</span>
+                        <span className="text-foreground/60 text-sm">
+                          {new Date(post.date).toLocaleDateString("en-US", {
+                            year: "numeric",
+                            month: "short",
+                          })}
+                        </span>
+                        <span className="text-foreground/50">·</span>
+                        <span className="text-foreground/60 text-sm flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" />
+                          {getReadingTime(post.content)} min read
+                        </span>
+                      </div>
+                      <h3
+                        className="text-lg text-emerald-deep mb-3 group-hover:text-gold-warm transition-colors line-clamp-2"
+                        style={{ fontFamily: "'DM Serif Display', serif" }}
+                      >
+                        {post.title}
+                      </h3>
+                      <p className="text-foreground/75 leading-relaxed flex-1 line-clamp-3">
+                        {post.excerpt}
+                      </p>
+                      <div className="mt-4 flex items-center justify-between">
+                        <span className="text-sm text-foreground/60 capitalize">
+                          via {post.source}
+                        </span>
+                        <span className="flex items-center gap-1 text-emerald-deep text-sm font-medium group-hover:text-gold-warm transition-colors">
+                          Read <ArrowRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                    </div>
+                  </GlassCard>
+                </Link>
+              </motion.div>
+            ))}
+          </div>
+
+          {filteredLongForm.length === 0 && (
+            <div className="text-center py-20">
+              <GlassCard variant="light" className="inline-block px-8 py-6">
+                <p className="text-foreground/70">No posts in this category yet.</p>
+              </GlassCard>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="h-20" />
+    </ParallaxPage>
+  );
+}

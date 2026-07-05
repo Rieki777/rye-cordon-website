@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1770912979772,
+      "tag": "0000_clever_blue_marvel",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1770913737642,
+      "tag": "0001_clever_the_call",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1771617514325,
+      "tag": "0002_safe_war_machine",
+      "breakpoints": true
+    }
+  ]
+}
