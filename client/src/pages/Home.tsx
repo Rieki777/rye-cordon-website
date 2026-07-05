@@ -11,6 +11,7 @@ import { ArrowRight, BookOpen, Heart, Sprout, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ParallaxPage from "@/components/ParallaxPage";
 import GlassCard from "@/components/GlassCard";
+import LiveGameStrip from "@/components/LiveGameStrip";
 import { blogPosts } from "@/data/blogPosts";
 
 const fadeUp = {
@@ -432,6 +433,9 @@ export default function Home() {
           </motion.div>
         </div>
       </section>
+
+      {/* ===== LIVE GAME STRIP ===== */}
+      <LiveGameStrip />
 
 
       {/* ===== FREE BOOK ===== */}

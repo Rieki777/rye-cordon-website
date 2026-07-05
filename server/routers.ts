@@ -5,6 +5,7 @@ import { publicProcedure, router } from "./_core/trpc";
 import { z } from "zod";
 import { createContactSubmission, subscribeNewsletter } from "./db";
 import { notifyOwner } from "./_core/notification";
+import { getLiveStatus } from "./regencivics";
 
 export const appRouter = router({
   system: systemRouter,
@@ -81,6 +82,12 @@ export const appRouter = router({
 
         return { success: true } as const;
       }),
+  }),
+
+  game: router({
+    // Live signal from regencivics.earth. Fail-silent: returns null when the
+    // other service is unreachable, and the client hides the strip.
+    liveStatus: publicProcedure.query(() => getLiveStatus()),
   }),
 
   newsletter: router({

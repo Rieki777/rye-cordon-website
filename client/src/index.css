@@ -501,3 +501,12 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .ng-marker-dot { animation: none; }
 }
+
+/* Live-status ping for the Game strip. Stilled under reduced motion. */
+@keyframes live-ping {
+  75%, 100% { transform: scale(2.2); opacity: 0; }
+}
+.live-ping { animation: live-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .live-ping { animation: none; }
+}
