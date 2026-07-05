@@ -20,7 +20,7 @@ const fadeUp = {
   }),
 };
 
-const BG = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/lftscCfRnLBcZYjx.png";
+const BG = "/storage/multiplayer/legacy/lftscCfRnLBcZYjx.png";
 
 const topics = [
   {
@@ -39,13 +39,13 @@ const topics = [
     icon: Globe,
     title: "Building Village Economies from Scratch",
     subtitle: "The complete playbook for community-scale economic design",
-    description: "Whether you're starting an intentional community, revitalizing a rural town, or designing a new neighborhood... the economics have to work. This talk walks through the full framework: legal structures, member flows, local currency design, governance, and the coordination systems that hold it all together. Practical enough to start building the next day.",
+    description: "Starting an intentional community, revitalizing a rural town, designing a new neighborhood: in every case the economics have to work. This talk walks the full framework: legal structures, member flows, local currency design, governance, and the coordination systems that hold it together. Practical enough to start building the next day.",
   },
   {
     icon: Leaf,
     title: "The Regenerative Renaissance",
     subtitle: "Why this moment in history matters and what we can do about it",
-    description: "We're living through a civilizational transition. The extractive model is breaking down and something new is emerging. This talk connects the dots between regenerative agriculture, decentralized finance, community governance, and ecological restoration to paint a picture of where we're headed. Grounded in real projects, not wishful thinking.",
+    description: "We're living through a civilizational transition. The extractive model is breaking down and something new is emerging. This talk connects regenerative agriculture, decentralized finance, community governance, and ecological restoration into a picture of where we're headed, grounded in real projects.",
   },
   {
     icon: Heart,
@@ -57,7 +57,7 @@ const topics = [
     icon: Lightbulb,
     title: "From Extraction to Regeneration",
     subtitle: "A practical guide to redesigning systems that serve life",
-    description: "Every system we interact with was designed by someone. Most were designed to extract. This talk is about the mindset shift and practical tools needed to redesign systems (economic, organizational, agricultural, technological) so they regenerate rather than deplete. Applicable whether you're running a startup, a farm, a nonprofit, or a city council.",
+    description: "Every system we live inside was designed by someone, and most were designed to extract. This talk covers the mindset shift and practical tools for redesigning systems, economic, organizational, agricultural, and technological, so they regenerate what they touch. Useful whether you run a startup, a farm, a nonprofit, or a city council.",
   },
 ];
 
@@ -98,14 +98,6 @@ const jsonLd = {
       description: "Book Rye (Rieki) Cordon to speak about cryptocurrency, regenerative economics, decentralized governance, village design, and holistic health.",
       mainEntity: { "@id": "#rye-cordon" },
     },
-    ...topics.map((topic) => ({
-      "@type": "Event",
-      name: topic.title,
-      description: topic.description,
-      performer: { "@id": "#rye-cordon" },
-      eventAttendanceMode: "https://schema.org/MixedEventAttendanceMode",
-      organizer: { "@type": "Person", name: "Rye (Rieki) Cordon" },
-    })),
   ],
 };
 
@@ -148,8 +140,8 @@ export default function Speaking() {
               className="text-foreground/85 max-w-xl mx-auto leading-relaxed mb-8 text-shadow-sm"
               style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: "1.35rem" }}
             >
-              I talk about cryptocurrency, regenerative economics, decentralized governance,
-              village design, and holistic health. Not from theory. From over a decade of
+              I talk about money that heals, governance without bosses, village
+              economies, and health sovereignty. All of it comes from a decade of
               building real systems with real communities across our Earth.
             </motion.p>
             <motion.div variants={fadeUp} custom={3}>
@@ -357,7 +349,7 @@ export default function Speaking() {
                 className="text-3xl md:text-4xl text-cream mb-6"
                 style={{ fontFamily: "'DM Serif Display', serif" }}
               >
-                Let's Bring Regeneration
+                Bring Regeneration
                 <br />
                 to Your Stage
               </motion.h2>
@@ -366,8 +358,9 @@ export default function Speaking() {
                 custom={1}
                 className="text-cream/85 mb-8 leading-relaxed max-w-lg mx-auto text-lg"
               >
-                Whether it's a conference keynote, a community workshop, or a podcast conversation...
-                I'd love to share what I've learned from over a decade of building regenerative systems.
+                A conference keynote, a community workshop, a podcast conversation:
+                I'd love to share what a decade of building regenerative systems
+                has taught me, tuned to your audience.
               </motion.p>
               <motion.div variants={fadeUp} custom={2}>
                 <Link href="/contact">

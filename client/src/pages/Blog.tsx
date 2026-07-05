@@ -23,7 +23,7 @@ const fadeUp = {
   }),
 };
 
-const BG = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/lftscCfRnLBcZYjx.png";
+const BG = "/storage/multiplayer/legacy/lftscCfRnLBcZYjx.png";
 
 /* Split posts into LinkedIn (short) and long-form */
 const linkedinPosts = blogPosts
@@ -61,7 +61,7 @@ export default function Blog() {
               transition={{ delay: 0.2 }}
               className="text-gold-warm text-sm uppercase tracking-[0.25em] mb-3"
             >
-              Writings & Reflections
+              Writings
             </motion.p>
             <motion.h1
               initial={{ opacity: 0, y: 24 }}
@@ -70,7 +70,7 @@ export default function Blog() {
               className="text-3xl md:text-5xl text-emerald-deep mb-4"
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
-              The Living Library
+              Field Notes
             </motion.h1>
             <motion.p
               initial={{ opacity: 0, y: 16 }}
@@ -82,9 +82,8 @@ export default function Blog() {
                 fontSize: "1.3rem",
               }}
             >
-              Essays, reflections, and blueprints from a decade of working on
-              regenerative economics, community design, health, and the bigger
-              questions about how we organize ourselves on this planet.
+              Essays and dispatches on regenerative economics, village design,
+              governance, and health. A decade of thinking in public.
             </motion.p>
           </GlassCard>
         </div>

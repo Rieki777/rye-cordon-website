@@ -30,19 +30,19 @@ const scaleUp = {
   }),
 };
 
-const BG = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/nonIqqwLBIZblDqf.png";
+const BG = "/storage/multiplayer/legacy/nonIqqwLBIZblDqf.png";
 
 const services = [
   {
     icon: Sprout,
-    title: "Regenerative Village Economy Design & Consulting",
-    subtitle: "For communities, organizations, and visionaries",
+    title: "Design Your Infinite Game",
+    subtitle: "Regenerative village economy design, for communities, organizations, and visionaries",
     price: "$20,000+",
     commitment: "3 Month Engagement",
     deliverable:
-      "Full delivery of an economic, legal, organisational, and governance framework (the complete GAME), along with a working website that allows you and all incoming participants to your project to find their place and participate. This is everything you need to get started coordinating as a team.",
+      "Full delivery of your economic, legal, organizational, and governance framework (the complete GAME), plus a working website where you and every incoming player can find their place and start contributing. Everything you need to begin coordinating as a team.",
     description:
-      "I've spent a decade co-creating SEEDS, Hypha DAO, and the NeighbourGood framework. I bring that experience to help communities and organizations design regenerative economic systems, governance structures, and village-scale infrastructure that actually works for real people.",
+      "I spent a decade co-creating SEEDS, Hypha, and the NeighborGood framework. I bring that experience to help communities design regenerative economic systems, governance structures, and village-scale infrastructure that works for real people.",
     features: [
       "Village economy design and currency systems",
       "Decentralized governance frameworks",
@@ -56,14 +56,14 @@ const services = [
   },
   {
     icon: Heart,
-    title: "Private 1-on-1 Holistic Coaching",
-    subtitle: "For individuals ready to reclaim their vitality",
+    title: "The Full Life Reset",
+    subtitle: "Private 1-on-1 holistic coaching, for individuals ready to reclaim their vitality",
     price: "$15,000+",
     commitment: "1 Year Program",
     deliverable:
-      "A complete life reset. My ongoing connection and support with your holistic wellbeing across physical, mental, emotional, and spiritual dimensions. This is a deep, sustained relationship... not a quick fix. Complete satisfaction or your money back.",
+      "A complete life reset. My ongoing connection and support with your holistic wellbeing across physical, mental, emotional, and spiritual dimensions. This is a deep, sustained relationship with a guarantee behind it: complete satisfaction or your money back.",
     description:
-      "Using the terrain model of health, natural hygiene principles, and years of personal practice and study, I guide individuals through holistic health transformation. We address diet, fasting, detoxification, and lifestyle redesign. This isn't about quick fixes. It's about understanding how your body actually works and creating the conditions for it to heal.",
+      "Using the terrain model of health, natural hygiene principles, and years of personal practice and study, I guide people through holistic health transformation. We work through diet, fasting, detoxification, and lifestyle redesign until you understand how your body actually works and have created the conditions for it to heal.",
     features: [
       "Terrain model health assessment",
       "Personalized fasting and detox protocols",
@@ -73,7 +73,7 @@ const services = [
       "Operation Life Hack coaching framework",
     ],
     idealFor:
-      "Individuals dealing with chronic health challenges, those seeking to transition to a whole-food plant-based lifestyle, and anyone ready to take radical responsibility for their health.",
+      "People dealing with chronic health challenges, those transitioning to a whole-food plant-based lifestyle, and anyone ready to take radical responsibility for their health.",
   },
 ];
 
@@ -81,22 +81,22 @@ const processSteps = [
   {
     step: "01",
     title: "Submit an Inquiry",
-    desc: "Fill out the inquiry form with details about your vision, goals, and situation. This helps me understand if we're a good fit before we invest time in a conversation.",
+    desc: "Fill out the inquiry form with your vision, goals, and situation. It helps me understand whether we're a good fit before we invest time in a conversation.",
   },
   {
     step: "02",
     title: "Discovery Conversation",
-    desc: "If there's alignment, I'll reach out to schedule a conversation. No pressure, no sales pitch... just genuine exploration of how we might work together.",
+    desc: "If there's alignment, I'll reach out to schedule a call. No pressure and no sales pitch, just genuine exploration of how we might work together.",
   },
   {
     step: "03",
     title: "Custom Proposal",
-    desc: "Based on our conversation, I'll create a tailored engagement plan with clear deliverables, timeline, and investment. Every engagement is unique because every community and individual is unique.",
+    desc: "From our conversation I'll create a tailored engagement plan with clear deliverables, timeline, and investment. Every engagement is unique because every community and person is unique.",
   },
   {
     step: "04",
     title: "Deep Collaboration",
-    desc: "We work together closely. Whether that's designing your village economy, facilitating community governance, or guiding your health transformation. I bring my full presence and experience to every session.",
+    desc: "We work closely, whether that's designing your village economy, facilitating community governance, or guiding your health transformation. I bring my full presence and experience to every session.",
   },
 ];
 
@@ -113,7 +113,7 @@ export default function WorkWithMe() {
               transition={{ delay: 0.2 }}
               className="text-gold-warm text-sm uppercase tracking-[0.25em] mb-3"
             >
-              Services
+              Play With Me
             </motion.p>
             <motion.h1
               initial={{ opacity: 0, y: 24 }}
@@ -122,7 +122,7 @@ export default function WorkWithMe() {
               className="text-3xl md:text-5xl text-emerald-deep mb-4"
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
-              Work With Me
+              Two Ways to Play
             </motion.h1>
             <motion.p
               initial={{ opacity: 0, y: 16 }}
@@ -134,8 +134,8 @@ export default function WorkWithMe() {
                 fontSize: "1.3rem",
               }}
             >
-              I work with a small number of clients at a time to ensure depth and quality.
-              Below are my two primary offerings with transparent pricing and commitments.
+              I work with a small number of people at a time so every Game gets
+              my full presence. Real prices and real commitments, posted up front.
             </motion.p>
           </GlassCard>
         </div>
@@ -364,38 +364,35 @@ export default function WorkWithMe() {
               </div>
 
               <p className="text-foreground/85 leading-relaxed mb-6">
-                Based on my Operation Life Hack framework. This is a full life reset across physical, mental, emotional, and spiritual dimensions. We start with a complete holistic overview covering hormones, blood work, mindset, habits, nutrition, PH balance, allergies, fat loss inhibitors, relationships, and thought patterns.
+                Based on my Operation Life Hack framework. This is a full life reset across physical, mental, emotional, and spiritual dimensions. We start with a complete holistic overview covering hormones, blood work, mindset, habits, nutrition, pH balance, allergies, relationships, and thought patterns.
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {[
-                  { month: "Month 1", title: "Nutrient Loading & Gut Reset", desc: "Whole-foods plant-based diet, morning detox routines, first 3-5 day fast" },
-                  { month: "Month 2", title: "Fasting & Clearing", desc: "Extended fast (up to 31 days), breath work, colonics, deep rest" },
-                  { month: "Month 3", title: "Intermittent Fasting", desc: "6-hour eating window, berry season, high antioxidant focus" },
-                  { month: "Month 4", title: "Nutrient Loading", desc: "Medicinal mushroom blend, dark leafy greens, fiber-rich foods" },
-                  { month: "Month 5", title: "Fasting & Clearing", desc: "Second extended water fast, enemas as needed" },
-                  { month: "Month 6", title: "Probiotics & Rebuild", desc: "Gut biome rebuilding with kombucha, rejuvelac, sauerkraut" },
-                  { month: "Month 7", title: "Fasting", desc: "Third fasting cycle, deepening the cleanse" },
-                  { month: "Month 8", title: "Juice Fasting", desc: "Vegetable broth and fresh juices, continued detox" },
-                  { month: "Month 9", title: "Raw Foods & Fruits", desc: "Raw foods only, whole fruit, bee pollen and propolis" },
-                  { month: "Month 10", title: "Nutrient Loading", desc: "Reintroducing physical exercise, walking, building strength" },
-                  { month: "Month 11", title: "Final Water Fast", desc: "Up to 40 days, the culminating fast of the year" },
-                  { month: "Month 12", title: "Maintenance", desc: "IF + WFPB keto, probiotic loading, establishing your new baseline" },
+                  { season: "Nourish", title: "Nutrient Loading", desc: "Whole-foods plant-based eating, gut reset, and building the reserves your body heals with" },
+                  { season: "Clear", title: "Fasting & Cleansing", desc: "Guided fasting cycles, breath work, and deep rest, tuned to your body at every step" },
+                  { season: "Rebuild", title: "Gut & Strength", desc: "Probiotic foods, raw seasons, and the return of movement and physical strength" },
+                  { season: "Sustain", title: "Your New Baseline", desc: "A maintenance rhythm you own, with the habits and understanding to keep it" },
                 ].map((item, i) => (
                   <motion.div
-                    key={item.month}
+                    key={item.season}
                     initial={{ opacity: 0, scale: 0.9 }}
                     whileInView={{ opacity: 1, scale: 1 }}
                     viewport={{ once: true }}
                     transition={{ delay: i * 0.05, duration: 0.3 }}
                     className="bg-emerald-deep/5 border border-emerald-deep/10 rounded-lg p-3"
                   >
-                    <span className="text-gold-warm text-sm font-semibold uppercase tracking-wider">{item.month}</span>
+                    <span className="text-gold-warm text-sm font-semibold uppercase tracking-wider">{item.season}</span>
                     <h4 className="text-emerald-deep font-semibold mt-0.5">{item.title}</h4>
                     <p className="text-foreground/75 text-sm leading-relaxed mt-1">{item.desc}</p>
                   </motion.div>
                 ))}
               </div>
+              <p className="text-foreground/60 text-sm leading-relaxed mt-4">
+                The year moves through repeating seasons of nourishing, clearing,
+                and rebuilding. The full month-by-month protocol is personal to
+                your body and history; we map it together in the first weeks.
+              </p>
 
               <div className="mt-6 flex flex-col sm:flex-row gap-4">
                 <GlassCard variant="light" className="p-4 flex-1">
@@ -490,15 +487,15 @@ export default function WorkWithMe() {
             {[
               {
                 q: "What's the time commitment on my end?",
-                a: "For village consulting, expect 2-3 hours per week for meetings and review. For health coaching, plan for a weekly 60-90 minute session plus daily practice integration. Both require your active participation... this is collaborative work, not something done to you.",
+                a: "For village consulting, expect 2 to 3 hours per week for meetings and review. For health coaching, plan a weekly 60 to 90 minute session plus daily practice. Both require your active participation; this is collaborative work.",
               },
               {
                 q: "Do you work with communities outside the US?",
                 a: "Yes. I've worked across 100+ countries through SEEDS and Hypha. Village consulting and coaching happen remotely with occasional in-person visits depending on the project. Time zones are never a barrier.",
               },
               {
-                q: "What if I'm not sure which service I need?",
-                a: "Submit an inquiry and tell me what's on your mind. The discovery conversation is free and there's no obligation. We'll figure out together whether village consulting, coaching, or something else entirely is the right fit.",
+                q: "What if I'm not sure which offering I need?",
+                a: "Submit an inquiry and tell me what's on your mind. The discovery conversation is free and carries no obligation. Together we'll figure out whether village consulting, coaching, or something else entirely is the right fit.",
               },
               {
                 q: "What does the satisfaction guarantee cover?",
@@ -506,15 +503,15 @@ export default function WorkWithMe() {
               },
               {
                 q: "Can I start with a smaller engagement?",
-                a: "The minimums exist because real transformation takes sustained commitment. A 2-week consulting sprint or a 3-month coaching program wouldn't give either of us enough time to do meaningful work. That said, I'm open to speaking engagements and workshops at different price points.",
+                a: "The minimums exist because real transformation takes sustained commitment. A 2-week sprint would shortchange us both. That said, I'm open to speaking engagements and workshops at different price points.",
               },
               {
-                q: "What makes your approach different from other consultants?",
-                a: "I've actually built what I'm teaching. SEEDS, Hypha, The Heart Collaborative... these aren't theoretical frameworks. They're real systems used by real people in real communities. I bring a decade of hands-on experience designing regenerative economies, not just advising on them.",
+                q: "What makes your approach different?",
+                a: "I've built what I teach. SEEDS, Hypha, and The Heart Collaborative are real systems used by real people in real communities. I bring a decade of hands-on experience designing regenerative economies, with the scars and lessons to match.",
               },
               {
                 q: "How quickly can we start?",
-                a: "I work with a small number of clients at a time. After your inquiry, I'll respond within a few business days. If we're a good fit, most engagements begin within 2-4 weeks of the initial conversation.",
+                a: "I work with a small number of clients at a time. After your inquiry I'll respond within a few business days, and most engagements begin within 2 to 4 weeks of the first conversation.",
               },
             ].map((faq, i) => (
               <motion.div
@@ -556,9 +553,9 @@ export default function WorkWithMe() {
                 className="text-3xl md:text-4xl text-cream mb-6"
                 style={{ fontFamily: "'DM Serif Display', serif" }}
               >
-                Let's Build Something
+                Ready When
                 <br />
-                That Serves Life
+                You Are
               </motion.h2>
               <motion.p
                 variants={fadeUp}
@@ -569,8 +566,8 @@ export default function WorkWithMe() {
                   fontSize: "1.3rem",
                 }}
               >
-                The Regenerative Renaissance needs all of us. If you're ready to
-                take the next step... whether for your community or your health...
+                The Regenerative Renaissance needs all of us playing. If you're
+                ready for the next level, for your community or for your health,
                 I'm here to walk alongside you.
               </motion.p>
               <motion.div variants={fadeUp} custom={2}>
@@ -579,7 +576,7 @@ export default function WorkWithMe() {
                     size="lg"
                     className="bg-gold-warm hover:bg-gold-warm/90 text-cream font-semibold px-10 h-12 text-base"
                   >
-                    Start a Conversation
+                    Start Your Quest
                     <ArrowRight className="w-4 h-4 ml-2" />
                   </Button>
                 </Link>

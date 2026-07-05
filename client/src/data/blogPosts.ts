@@ -72,7 +72,7 @@ The radical transparency worked. Every proposal, every vote, every payment was v
 
 The self-employment model worked. Everyone in Hypha was a contractor, not an employee. This wasn't a cost-cutting measure. It was a philosophical commitment. We believed that the employer-employee relationship is inherently hierarchical, and you can't build non-hierarchical governance on top of a hierarchical employment structure.
 
-If you want to see the full depth of how we structured all of this, the Hypha Handbook (V0.3) walks through everything from compensation bands to proposal types to the cultural agreements that held it all together. [Download the Hypha Handbook here](https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/iKjnhQwWfucduwbb.pdf).
+If you want to see the full depth of how we structured all of this, the Hypha Handbook (V0.3) walks through everything from compensation bands to proposal types to the cultural agreements that held it all together. [Download the Hypha Handbook here](/storage/multiplayer/legacy/iKjnhQwWfucduwbb.pdf).
 
 ## What We Got Wrong
 
@@ -114,7 +114,7 @@ If you're experimenting with non-hierarchical governance in your organization, c
     category: "regenerative-economics",
     source: "medium",
     sourceUrl: "",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/WZjCRmDtlnAAJehS.jpg",
+    image: "/storage/multiplayer/legacy/WZjCRmDtlnAAJehS.jpg",
     content: `I've been building in crypto since 2011. That's 15 years of watching this space promise to change the world while mostly just changing who holds the money.
 
 I've seen the early Bitcoin days when we genuinely believed we were building freedom tools. I've watched the ICO mania, the DeFi summer, the NFT frenzy, the meme coin casino. And through all of it I kept coming back to the same question that started my entire journey:
@@ -217,7 +217,7 @@ If you're building in this space or want to explore what a regenerative economic
     category: "village-design",
     source: "steemit",
     sourceUrl: "https://steemit.com/permaculture/@rieki/our-neighbourgood-a-blueprint-for-co-creating-societies-designed-for-the-21st-century-and-beyond",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/owvbnOxfSkHvULCu.jpg",
+    image: "/storage/multiplayer/legacy/owvbnOxfSkHvULCu.jpg",
     content: `Our NeighbourGood: A Blueprint for Co-Creating Societies Designed for the 21st Century and Beyond
 
 This is a summary of the original NeighbourGood Blueprint. For the full document with illustrations, download the PDF below.
@@ -254,7 +254,7 @@ This blueprint laid the groundwork for everything that followed: SEEDS (a regene
 
 The full document covers governance structures, land stewardship models, community organizing frameworks, economic design, and practical steps for getting started.
 
-Download the Full Blueprint PDF: https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/RkIIOGRbRQxLbRuC.pdf
+Download the Full Blueprint PDF: /storage/multiplayer/legacy/RkIIOGRbRQxLbRuC.pdf
 
 Read the original on Steemit: https://steemit.com/permaculture/@rieki/our-neighbourgood-a-blueprint-for-co-creating-societies-designed-for-the-21st-century-and-beyond`
   },
@@ -266,7 +266,7 @@ Read the original on Steemit: https://steemit.com/permaculture/@rieki/our-neighb
     category: "philosophy",
     source: "steemit",
     sourceUrl: "https://steemit.com/nature/@rieki/the-greatest-gift-i-could-ever-give-or-hope-to-give-a-gift-that-can-not-be-bought-nor-paid-for",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/izBZwNmUtEdwSoEB.jpg",
+    image: "/storage/multiplayer/legacy/izBZwNmUtEdwSoEB.jpg",
     content: `The greatest gift I could ever give...
 
 will be the gift I will give to my children! This gift is not a business, nor a bank account and trust fund. This gift is not a family legacy nor an image to uphold. This is a gift that cannot be bought nor paid for. The gift I will give my children will be a space of love on their own piece of mother earth.
@@ -307,7 +307,7 @@ Our NeighbourGood and The HEART Collaborative`
     category: "philosophy",
     source: "steemit",
     sourceUrl: "https://steemit.com/philosophy/@rieki/or-or-over-population-or-or-a-dangerous-myth-or-benevolent-mass-suicide-why-population-growth-is-wonderful-news-a-short-thought",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/SSmCNHeHjMfLGrst.jpg",
+    image: "/storage/multiplayer/legacy/SSmCNHeHjMfLGrst.jpg",
     content: `||Over-Population||A Dangerous Myth or Benevolent Mass Suicide? Why Population Growth Is Wonderful News! A Short Thought Exercise.
 
 After reading this, you may no longer feel guilty about your secret (evil) desire to parent 3 children! I once believed that human population growth was one of the greatest threats to our species (and others') survival. I now believe the exact opposite!
@@ -382,7 +382,7 @@ A crazy idea, I know! I hear far too often people talking about how terrible it 
     category: "philosophy",
     source: "steemit",
     sourceUrl: "https://steemit.com/spirituality/@rieki/lead-with-heart-manage-with-mind-if-you-feel-lost-this-may-help-you-as-much-as-it-helped-me",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/vrGAIidDzIkJxQyR.jpg",
+    image: "/storage/multiplayer/legacy/vrGAIidDzIkJxQyR.jpg",
     content: `Lead with Heart, Manage with Mind
 
 This phrase for me has been one of my greatest insight this year. Learning to listen to my Heart, employing tools to let it speak louder, and making Heart-based decisions has given my life a calm, lucid, clarity, while simultaneously existing in a state of unknowing. This state of unknowing used to be a source of stress, until I realized that I would never conquer that state of unknowing, I discovered that the stress was caused by my Minds's desire to know in order to decide. There are too many decisions to be made in our lives; often times choices have seemingly countless alternatives. I have spent hours/days/weeks/years logically mulling over decisions and still finding myself without a sure answer. When I employ my Mind to logically try to deduce a decision, I can never obtain 100% clarity; it's always a ratio (think, 'ratio'nal decisions) of certainty. Due to this, I never fully got behind any of my rational decisions; I could never fully commit to choices because I spent so much time thinking of all the alternatives. When becoming exhausted, I believed the answer was to make a Mind-less decision and rely on simply guessing, which also turned out to be unsuccessful. As such, what I found was that I was employing my Mind to the wrong task: Mind is not a leader, Mind is a manager! Imagine, the stress I was feeling before, it was simply the Mind stressing out about being in the wrong job! I am now learning to make decisions through Heart! Heart has a higher source connection it pulls its' wisdom from: one which is incomprehensible to the Mind, beyond ration and reason, and beyond the realm of the Mind. I believe this is also why we have so much trouble explaining love.
@@ -403,7 +403,7 @@ Some ways I have found to listen to the Heart more, have been through meditation
     category: "health",
     source: "steemit",
     sourceUrl: "https://steemit.com/health/@rieki/little-known-rediscoveries-and-thoughts-on-food-that-continue-to-amaze-me",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/jpujVgHDsYEmLklA.jpg",
+    image: "/storage/multiplayer/legacy/jpujVgHDsYEmLklA.jpg",
     content: `♪Would The Real Paleo Please Stand Up, Please Stand Up♪!
 
 Before we get started, did you know plants can see?!
@@ -478,7 +478,7 @@ How did humanity evolve for hundreds of thousands of years before the advent of 
     category: "regenerative-economics",
     source: "steemit",
     sourceUrl: "https://steemit.com/money/@rieki/onc-a-new-coin-for-a-new-society-a-solution-for-ubi-decentralization-and-ecological-destruction-all-addressed-in-one-coin",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/lBVfEEvNJImgWcOX.jpg",
+    image: "/storage/multiplayer/legacy/lBVfEEvNJImgWcOX.jpg",
     content: `Challenging the Old Money Gods (Including Bitcoin)! A New Crypto-Currency for a New Society!
 
 "That's okay. I don't need money!"
@@ -563,7 +563,7 @@ A new tool for an old God`
     category: "regenerative-economics",
     source: "medium",
     sourceUrl: "https://rieki.medium.com/the-bitcoin-revolution-and-why-we-dont-want-it-6de8fcf19e90",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/MCXttAQrXWjbrZwu.jpg",
+    image: "/storage/multiplayer/legacy/MCXttAQrXWjbrZwu.jpg",
     content: `The Bitcoin Revolution  -  and why it won’t solve humanity’s crises
 
 Bitcoin is a revolution and like any revolution (rotation) it’s a revolving from one harmful (to most people and our planet) power structure to another.
@@ -590,7 +590,7 @@ Bitcoin created a superior version to gold  -  but we need something else to rep
     category: "regenerative-economics",
     source: "medium",
     sourceUrl: "https://medium.com/joinseeds/financing-subsidizing-and-rewarding-the-regenerative-renaissance-4369b495edb5",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/ialSUkNZAnOktXHn.jpg",
+    image: "/storage/multiplayer/legacy/ialSUkNZAnOktXHn.jpg",
     content: `Seeking financial rewards or support for your cause to grow and serve the Regenerative Renaissance?
 
 Here’s a guide on where to go to get support within the SEEDS ecosystem.
@@ -691,7 +691,7 @@ A premise remains that we can avoid this competition if we focus on funding prop
     category: "regenerative-economics",
     source: "medium",
     sourceUrl: "https://medium.com/joinseeds/join-the-pledge-for-global-regeneration-36233c460e2c",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/umIbylPmPoShBQOU.jpg",
+    image: "/storage/multiplayer/legacy/umIbylPmPoShBQOU.jpg",
     content: `# Join the Pledge for Global Regeneration
 
 28 min readFeb 23, 2020
@@ -847,7 +847,7 @@ They grow bamboo for use as food and raw material. Bamboo draws carbon dioxide f
     category: "regenerative-economics",
     source: "medium",
     sourceUrl: "https://medium.com/joinseeds/decentralizing-our-economies-with-gratitude-8526fb8c6bf8",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/ldXWOlcuMHGoFuvA.jpg",
+    image: "/storage/multiplayer/legacy/ldXWOlcuMHGoFuvA.jpg",
     content: `Title: Decentralizing Our Economies with Gratitude
 Date: June 1, 2021
 
@@ -966,7 +966,7 @@ Contribution Scores are most suited for trackable and quantitative metrics (such
     category: "regenerative-economics",
     source: "medium",
     sourceUrl: "https://medium.com/joinseeds/rainbow-seeds-v1-0-combining-the-best-of-local-and-global-currencies-for-a-regenerative-economy-1fb713efd9b1",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/NVgVuYxAxiGeEtXi.jpg",
+    image: "/storage/multiplayer/legacy/NVgVuYxAxiGeEtXi.jpg",
     content: `Rainbow Seeds! V1.0 Combining the best of local and global currencies for a regenerative economy
 
 Creating local (bioregional, community, etc), topical (local food, regenerative health, etc), and organisational money backed by Seeds for bootstrapping globally regenerative economies.
@@ -1084,7 +1084,7 @@ This means that all local communities have an incentive (and are rewarded) when 
     category: "regenerative-economics",
     source: "medium",
     sourceUrl: "https://medium.com/hyphadao/and-others-join-hypha-going-long-on-civilization-3a3af27e220",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/gdGzKcqoQSnYsHDQ.jpg",
+    image: "/storage/multiplayer/legacy/gdGzKcqoQSnYsHDQ.jpg",
     content: `Hypha’s Going Long on Civilization
 
 Hypha’s building tools and conducting practical experiments in Web3 that are helping us coordinate and scale our efforts to solve systemic challenges like climate breakdown, political instability, depression, and poverty.
@@ -1110,7 +1110,7 @@ Ask almost anyone if they would like these crises to be solved and you’d get a
     category: "linkedin",
     source: "linkedin",
     sourceUrl: "https://www.linkedin.com/posts/rieki-cordon777_okay-my-entire-worldview-just-shifted-and-activity-7070814362940121088-4TjH",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/FSFandVbrUOWvLdw.jpg",
+    image: "/storage/multiplayer/legacy/FSFandVbrUOWvLdw.jpg",
     content: `okay, my entire worldview just shifted and need to share!
 
 researching for an upcoming series on designing bioregional scale regenerative economies and villages (videos coming out over the next year) and learned something absolutely mind boggling.
@@ -1175,7 +1175,7 @@ I'm currently under the opinion that any other way won't actually work and is a 
     category: "linkedin",
     source: "linkedin",
     sourceUrl: "https://www.linkedin.com/posts/rieki-cordon777_thinking-out-loud-about-how-our-biological-activity-7133162824272412672-mGTS",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/hywBIKpCuaiPMQUZ.jpg",
+    image: "/storage/multiplayer/legacy/hywBIKpCuaiPMQUZ.jpg",
     content: `**Author:** Rye (Rieki) Cordon
 **Date:** ~November 2023 (2y ago, edited)
 **Engagement:** 62 Reactions, 28 Comments
@@ -1245,7 +1245,7 @@ What worlds does AI hinder us in creating (what do we give up)?
     category: "linkedin",
     source: "linkedin",
     sourceUrl: "https://www.linkedin.com/posts/rieki-cordon777_do-we-really-need-money-to-co-create-our-activity-7134621556059631616-kZcs",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/nWVIiWkbQDKcNZwA.jpg",
+    image: "/storage/multiplayer/legacy/nWVIiWkbQDKcNZwA.jpg",
     content: `**Author:** Rye (Rieki) Cordon
 **Date:** ~November 2023
 **Engagement:** 42 Reactions, 15 Comments
@@ -1307,7 +1307,7 @@ That's what "Crowdpooling" is all about.`
     category: "linkedin",
     source: "linkedin",
     sourceUrl: "https://www.linkedin.com/posts/rieki-cordon777_how-does-capitalism-help-us-bipedal-mammals-activity-7139671851366051841-34pa",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/KwlhbxEMysoUlOcj.jpg",
+    image: "/storage/multiplayer/legacy/KwlhbxEMysoUlOcj.jpg",
     content: `**Author:** Rye (Rieki) Cordon
 **Date:** ~December 2023
 **Engagement:** 81 Reactions, 45 Comments
@@ -1355,7 +1355,7 @@ Any examples that inspire you or ideas for how we could better house ourselves?`
     category: "linkedin",
     source: "linkedin",
     sourceUrl: "https://www.linkedin.com/posts/rieki-cordon777_can-we-talk-about-parenthood-in-todays-society-activity-7213236814243868673-8fzu",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/JVctVyrXnsNVvywH.jpg",
+    image: "/storage/multiplayer/legacy/JVctVyrXnsNVvywH.jpg",
     content: `**Author:** Rye (Rieki) Cordon
 **Date:** ~July 2024 (1y ago)
 **Engagement:** 8 Reactions, 9 Comments
@@ -1419,7 +1419,7 @@ Or some other way... As I believe it's imperative to design a sustainable cultur
     category: "linkedin",
     source: "linkedin",
     sourceUrl: "https://www.linkedin.com/posts/rieki-cordon777_daniel-schmachtenberger-a-vision-for-betterment-activity-7219465691572170753-MvSd",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/UgwJlgcgwKJsJUWZ.jpg",
+    image: "/storage/multiplayer/legacy/UgwJlgcgwKJsJUWZ.jpg",
     content: `**Author:** Rye (Rieki) Cordon
 **Date:** ~August 2024 (1y ago, edited)
 **Engagement:** 61 Reactions, 41 Comments
@@ -1471,7 +1471,7 @@ Should we re-orient society around the needs of children?`
     category: "linkedin",
     source: "linkedin",
     sourceUrl: "https://www.linkedin.com/posts/rieki-cordon777_olympics-activity-7223349393079345152-M978",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/cBsoHKHdifGPPqMp.jpg",
+    image: "/storage/multiplayer/legacy/cBsoHKHdifGPPqMp.jpg",
     content: `**Author:** Rye (Rieki) Cordon
 **Date:** ~August 2024
 **Engagement:** 54 Reactions, 16 Comments
@@ -1507,7 +1507,7 @@ What "ReGen Olympic" events would you like to see and/or participate in?`
     category: "linkedin",
     source: "linkedin",
     sourceUrl: "https://www.linkedin.com/posts/rieki-cordon777_all-our-businesses-will-continue-to-fail-activity-7233480894911508480-X8BK",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/ZwenuiulUZRUCcvr.jpg",
+    image: "/storage/multiplayer/legacy/ZwenuiulUZRUCcvr.jpg",
     content: `**Author:** Rye (Rieki) Cordon
 **Date:** ~September 2024
 **Engagement:** 301 Reactions, 90 Comments
@@ -1581,7 +1581,7 @@ To realize:
     category: "linkedin",
     source: "linkedin",
     sourceUrl: "https://www.linkedin.com/posts/rieki-cordon777_my-entire-life-trajectory-changed-when-i-activity-7141105884385935360-Uqsw",
-    image: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/JvbCKVMFTNzsMqmV.jpg",
+    image: "/storage/multiplayer/legacy/JvbCKVMFTNzsMqmV.jpg",
     content: `**Author:** Rye (Rieki) Cordon
 **Date:** ~December 2023
 **Engagement:** 24 Reactions, 23 Comments

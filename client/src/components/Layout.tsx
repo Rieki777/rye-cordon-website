@@ -5,11 +5,9 @@
 
 import { useState, useEffect, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { Menu, X, Leaf, ArrowUp, Mail, CheckCircle, Sun, Moon } from "lucide-react";
-import { useTheme } from "@/contexts/ThemeContext";
+import { Menu, X, Leaf, ArrowUp, Mail, CheckCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { trpc } from "@/lib/trpc";
-import FloatingParticles from "@/components/FloatingParticles";
 
 interface LayoutProps {
   children: ReactNode;
@@ -17,11 +15,12 @@ interface LayoutProps {
 
 const navLinks = [
   { href: "/", label: "Home" },
-  { href: "/journey", label: "My Journey" },
+  { href: "/journey", label: "Story" },
   { href: "/blog", label: "Writings" },
-  { href: "/resources", label: "Resources" },
+  { href: "/book", label: "The Book" },
+  { href: "/resources", label: "Toolkit" },
   { href: "/speaking", label: "Speaking" },
-  { href: "/work-with-me", label: "Work With Me" },
+  { href: "/work-with-me", label: "Play With Me" },
 ];
 
 function NewsletterForm() {
@@ -74,7 +73,6 @@ export default function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const { theme, toggleTheme } = useTheme();
   const [showTop, setShowTop] = useState(false);
 
   useEffect(() => {
@@ -96,8 +94,6 @@ export default function Layout({ children }: LayoutProps) {
       {/* Skip to content for accessibility */}
       <a href="#main-content" className="skip-to-content">Skip to content</a>
 
-      {/* Floating particles for depth */}
-      <FloatingParticles count={10} />
       {/* Navigation */}
       <header
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
@@ -119,7 +115,7 @@ export default function Layout({ children }: LayoutProps) {
               }`}
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
-              Rye Cordon
+              multiplayer.earth
             </span>
           </Link>
 
@@ -143,21 +139,13 @@ export default function Layout({ children }: LayoutProps) {
                 />
               </Link>
             ))}
-            {/* Dark mode toggle */}
-            <button
-              onClick={toggleTheme}
-              className="p-2 rounded-lg text-foreground/60 hover:text-emerald-deep hover:bg-emerald-deep/5 transition-all duration-300"
-              aria-label="Toggle dark mode"
-            >
-              {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-            </button>
           </div>
 
           {/* Mobile: Work With Me CTA + hamburger */}
           <div className="md:hidden flex items-center gap-2">
             <Link href="/work-with-me">
               <button className="header-cta-glow text-cream text-xs font-semibold px-3 py-1.5 rounded-full whitespace-nowrap transition-all">
-                Work With Me
+                Play With Me
               </button>
             </Link>
             <button
@@ -197,14 +185,6 @@ export default function Layout({ children }: LayoutProps) {
                     {link.label}
                   </Link>
                 ))}
-                {/* Dark mode toggle in mobile menu */}
-                <button
-                  onClick={toggleTheme}
-                  className="py-3 px-4 rounded-lg text-base font-medium text-foreground/70 hover:bg-sage-light/50 hover:text-emerald-deep transition-colors flex items-center gap-3"
-                >
-                  {theme === 'light' ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
-                  {theme === 'light' ? 'Dark Mode' : 'Light Mode'}
-                </button>
               </div>
             </motion.div>
           )}
@@ -226,13 +206,13 @@ export default function Layout({ children }: LayoutProps) {
                   className="text-xl text-cream"
                   style={{ fontFamily: "'DM Serif Display', serif" }}
                 >
-                  Rye Cordon
+                  multiplayer.earth
                 </span>
               </div>
               <p className="text-cream/70 text-sm leading-relaxed mb-4">
-                Regenerative systems designer, father, and catalyst for the
-                Regenerative Renaissance. Building economies and communities that
-                serve life.
+                Multiplayer Games for Earth. I design economies, communities,
+                and quests that make healing our planet the most fun thing you
+                can do with your one life.
               </p>
               <div className="flex gap-4">
                 <a
@@ -287,10 +267,10 @@ export default function Layout({ children }: LayoutProps) {
                 className="text-gold-warm text-sm font-semibold uppercase tracking-wider mb-4"
                 style={{ fontFamily: "'DM Sans', sans-serif" }}
               >
-                Stay Connected
+                Field Notes
               </h4>
               <p className="text-cream/70 text-sm leading-relaxed mb-3">
-                Infrequent updates. Only the highest value insights on regenerative systems, village design, and the work ahead.
+                Infrequent letters on Game design for Earth: village economies, governance that works, health sovereignty. Only when I have something worth your time.
               </p>
               <NewsletterForm />
               <div className="flex flex-col gap-2 mt-6">
@@ -298,8 +278,16 @@ export default function Layout({ children }: LayoutProps) {
                   className="text-gold-warm text-sm font-semibold uppercase tracking-wider mb-2"
                   style={{ fontFamily: "'DM Sans', sans-serif" }}
                 >
-                  Projects
+                  Games in Play
                 </h4>
+                <a
+                  href="https://regencivics.earth"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-cream/70 hover:text-cream transition-colors text-sm"
+                >
+                  ReGen Civics
+                </a>
                 <a
                   href="https://joinseeds.earth"
                   target="_blank"
@@ -315,14 +303,6 @@ export default function Layout({ children }: LayoutProps) {
                   className="text-cream/70 hover:text-cream transition-colors text-sm"
                 >
                   Hypha
-                </a>
-                <a
-                  href="https://www.regencivics.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-cream/70 hover:text-cream transition-colors text-sm"
-                >
-                  ReGen Civics
                 </a>
                 <a
                   href="/contact"
@@ -345,10 +325,9 @@ export default function Layout({ children }: LayoutProps) {
               About This Site
             </h4>
             <p className="text-cream/75 text-sm leading-relaxed mb-4">
-              This is the personal website of Rye (Rieki) Cordon, a regenerative systems designer,
-              holistic health coach, and father. Here you'll find writings on regenerative economics,
-              village design, and holistic health alongside resources from over a decade of building
-              systems that serve life.
+              This is the home of Rye (Rieki) Cordon: game designer for real life, regenerative
+              systems designer, holistic health coach, and father. Writings, resources, and
+              invitations from a decade of building Games that serve life.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <Link href="/contact" className="text-gold-warm hover:text-cream transition-colors text-sm font-medium">
@@ -356,7 +335,7 @@ export default function Layout({ children }: LayoutProps) {
               </Link>
               <span className="text-cream/30">|</span>
               <Link href="/work-with-me" className="text-gold-warm hover:text-cream transition-colors text-sm font-medium">
-                Work With Me
+                Play With Me
               </Link>
               <span className="text-cream/30">|</span>
               <Link href="/speaking" className="text-gold-warm hover:text-cream transition-colors text-sm font-medium">

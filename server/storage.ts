@@ -1,102 +1,67 @@
-// Preconfigured storage helpers for Manus WebDev templates
-// Uses the Biz-provided storage proxy (Authorization: Bearer <token>)
+/**
+ * R2 read proxy. The R2 custom domain only serves legacy root keys, so the
+ * app streams its own assets from the bucket through GET /storage/*.
+ * Objects under multiplayer/ are immutable; cache hard.
+ */
 
-import { ENV } from './_core/env';
+import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import type { Express, Request, Response } from "express";
+import type { Readable } from "stream";
 
-type StorageConfig = { baseUrl: string; apiKey: string };
+let _client: S3Client | null = null;
 
-function getStorageConfig(): StorageConfig {
-  const baseUrl = ENV.forgeApiUrl;
-  const apiKey = ENV.forgeApiKey;
-
-  if (!baseUrl || !apiKey) {
-    throw new Error(
-      "Storage proxy credentials missing: set BUILT_IN_FORGE_API_URL and BUILT_IN_FORGE_API_KEY"
-    );
+function getClient(): S3Client {
+  if (!_client) {
+    _client = new S3Client({
+      region: process.env.AWS_REGION ?? "auto",
+      endpoint: process.env.AWS_ENDPOINT_URL,
+      credentials: {
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID ?? "",
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY ?? "",
+      },
+    });
   }
-
-  return { baseUrl: baseUrl.replace(/\/+$/, ""), apiKey };
+  return _client;
 }
 
-function buildUploadUrl(baseUrl: string, relKey: string): URL {
-  const url = new URL("v1/storage/upload", ensureTrailingSlash(baseUrl));
-  url.searchParams.set("path", normalizeKey(relKey));
-  return url;
-}
+export function registerStorageRoutes(app: Express) {
+  app.get(/^\/storage\/(.+)$/, async (req: Request, res: Response) => {
+    const raw = req.params[0] ?? "";
+    const key = decodeURIComponent(raw);
 
-async function buildDownloadUrl(
-  baseUrl: string,
-  relKey: string,
-  apiKey: string
-): Promise<string> {
-  const downloadApiUrl = new URL(
-    "v1/storage/downloadUrl",
-    ensureTrailingSlash(baseUrl)
-  );
-  downloadApiUrl.searchParams.set("path", normalizeKey(relKey));
-  const response = await fetch(downloadApiUrl, {
-    method: "GET",
-    headers: buildAuthHeaders(apiKey),
+    // Only serve this site's own prefix, and never traversal keys.
+    if (!key.startsWith("multiplayer/") || key.includes("..")) {
+      res.status(404).send("Not found");
+      return;
+    }
+
+    const bucket = process.env.AWS_BUCKET_NAME;
+    if (!bucket) {
+      res.status(503).send("Storage not configured");
+      return;
+    }
+
+    try {
+      const object = await getClient().send(
+        new GetObjectCommand({ Bucket: bucket, Key: key })
+      );
+      res.setHeader(
+        "Content-Type",
+        object.ContentType ?? "application/octet-stream"
+      );
+      if (object.ContentLength !== undefined) {
+        res.setHeader("Content-Length", String(object.ContentLength));
+      }
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      (object.Body as Readable).pipe(res);
+    } catch (error: unknown) {
+      const name = (error as { name?: string })?.name;
+      if (name === "NoSuchKey") {
+        res.status(404).send("Not found");
+        return;
+      }
+      console.error("[Storage] Failed to stream object:", key, error);
+      res.status(502).send("Storage error");
+    }
   });
-  return (await response.json()).url;
-}
-
-function ensureTrailingSlash(value: string): string {
-  return value.endsWith("/") ? value : `${value}/`;
-}
-
-function normalizeKey(relKey: string): string {
-  return relKey.replace(/^\/+/, "");
-}
-
-function toFormData(
-  data: Buffer | Uint8Array | string,
-  contentType: string,
-  fileName: string
-): FormData {
-  const blob =
-    typeof data === "string"
-      ? new Blob([data], { type: contentType })
-      : new Blob([data as any], { type: contentType });
-  const form = new FormData();
-  form.append("file", blob, fileName || "file");
-  return form;
-}
-
-function buildAuthHeaders(apiKey: string): HeadersInit {
-  return { Authorization: `Bearer ${apiKey}` };
-}
-
-export async function storagePut(
-  relKey: string,
-  data: Buffer | Uint8Array | string,
-  contentType = "application/octet-stream"
-): Promise<{ key: string; url: string }> {
-  const { baseUrl, apiKey } = getStorageConfig();
-  const key = normalizeKey(relKey);
-  const uploadUrl = buildUploadUrl(baseUrl, key);
-  const formData = toFormData(data, contentType, key.split("/").pop() ?? key);
-  const response = await fetch(uploadUrl, {
-    method: "POST",
-    headers: buildAuthHeaders(apiKey),
-    body: formData,
-  });
-
-  if (!response.ok) {
-    const message = await response.text().catch(() => response.statusText);
-    throw new Error(
-      `Storage upload failed (${response.status} ${response.statusText}): ${message}`
-    );
-  }
-  const url = (await response.json()).url;
-  return { key, url };
-}
-
-export async function storageGet(relKey: string): Promise<{ key: string; url: string; }> {
-  const { baseUrl, apiKey } = getStorageConfig();
-  const key = normalizeKey(relKey);
-  return {
-    key,
-    url: await buildDownloadUrl(baseUrl, key, apiKey),
-  };
 }

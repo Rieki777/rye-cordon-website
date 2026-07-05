@@ -61,7 +61,7 @@ function BlogSubscribeForm() {
   );
 }
 
-const BG = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/lftscCfRnLBcZYjx.png";
+const BG = "/storage/multiplayer/legacy/lftscCfRnLBcZYjx.png";
 
 function isLikelyHeading(text: string, nextBlock?: string): boolean {
   const stripped = text.replace(/[^a-zA-Z0-9\s]/g, "").trim();
@@ -412,7 +412,7 @@ export default function BlogPost() {
             {/* Author */}
             <div className="mt-8 p-5 bg-sage-light/50 rounded-xl flex items-center gap-4">
               <img
-                src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/tvFSvySAwRPseRkd.png"
+                src="/storage/multiplayer/legacy/tvFSvySAwRPseRkd.png"
                 alt="Rye Cordon"
                 className="w-14 h-14 rounded-full object-cover"
               />

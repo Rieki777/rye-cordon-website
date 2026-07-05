@@ -3,8 +3,8 @@ import express from "express";
 import { createServer } from "http";
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
-import { registerOAuthRoutes } from "./oauth";
 import { appRouter } from "../routers";
+import { registerStorageRoutes } from "../storage";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 
@@ -33,8 +33,12 @@ async function startServer() {
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
-  // OAuth callback under /api/oauth/callback
-  registerOAuthRoutes(app);
+  // Railway healthcheck gates deploy promotion on this responding.
+  app.get("/health", (_req, res) => {
+    res.json({ ok: true });
+  });
+  // R2 asset proxy (the R2 custom domain only serves legacy root keys).
+  registerStorageRoutes(app);
   // tRPC API
   app.use(
     "/api/trpc",

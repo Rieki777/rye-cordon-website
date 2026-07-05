@@ -14,38 +14,38 @@ import { trpc } from "@/lib/trpc";
 import ParallaxPage from "@/components/ParallaxPage";
 import GlassCard from "@/components/GlassCard";
 
-const BG_IMAGE = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/QXqIXqPsTspsvnHw.jpg";
+const BG_IMAGE = "/storage/multiplayer/legacy/QXqIXqPsTspsvnHw.jpg";
 
 type InquiryType = "village-consulting" | "one-on-one-coaching" | "speaking" | "other";
 
 const inquiryOptions: { value: InquiryType; label: string; minimum: string; icon: typeof Sprout; description: string }[] = [
   {
     value: "village-consulting",
-    label: "Village / Community Consulting",
+    label: "Design a village economy",
     minimum: "$20,000+ | 3 month minimum",
     icon: Sprout,
-    description: "Regenerative village economy design, governance frameworks, and community infrastructure.",
+    description: "I steward land or a community. Regenerative village economy design, governance frameworks, and community infrastructure.",
   },
   {
     value: "one-on-one-coaching",
-    label: "1-on-1 Holistic Coaching",
+    label: "Reset my health",
     minimum: "$15,000+ | 1 year commitment",
     icon: Heart,
-    description: "A complete life reset across physical, mental, emotional, and spiritual dimensions.",
+    description: "Private 1-on-1 coaching. A complete life reset across physical, mental, emotional, and spiritual dimensions.",
   },
   {
     value: "speaking",
-    label: "Speaking / Educational",
+    label: "Book Rye to speak",
     minimum: "Varies by engagement",
     icon: Mic,
-    description: "Keynotes, workshops, and educational sessions on regenerative systems.",
+    description: "Keynotes, workshops, podcasts, and educational sessions on regenerative systems.",
   },
   {
     value: "other",
-    label: "Something Else",
+    label: "Something else",
     minimum: "",
     icon: HelpCircle,
-    description: "Partnerships, collaborations, media inquiries, or anything else on your mind.",
+    description: "Partnerships, collaborations, media inquiries, or a wild idea. Go ahead, I'm listening.",
   },
 ];
 
@@ -137,11 +137,12 @@ export default function Contact() {
                 className="text-2xl md:text-3xl text-emerald-deep mb-4"
                 style={{ fontFamily: "'DM Serif Display', serif" }}
               >
-                Thank You
+                Quest Received
               </h2>
               <p className="text-foreground/85 leading-relaxed mb-6 text-lg">
-                Your inquiry has been received. I review each submission personally
-                and will respond within a few business days if there's a good fit.
+                I read every inquiry myself and reply within a few business days.
+                If we're a fit, the next step is a real conversation, free and
+                without obligation.
               </p>
               <a href="/">
                 <Button className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream">
@@ -169,7 +170,7 @@ export default function Contact() {
               className="text-gold-light text-sm uppercase tracking-[0.2em] mb-3"
               style={{ textShadow: "0 2px 8px rgba(0,0,0,0.6)" }}
             >
-              Work Together
+              Join the Game
             </p>
             <h1
               className="text-3xl md:text-4xl text-cream mb-4"
@@ -178,7 +179,7 @@ export default function Contact() {
                 textShadow: "0 2px 12px rgba(0,0,0,0.7), 0 1px 4px rgba(0,0,0,0.4)",
               }}
             >
-              Start a Conversation
+              Start Your Quest
             </h1>
           </motion.div>
 
@@ -224,10 +225,10 @@ export default function Contact() {
                     className="text-xl md:text-2xl text-emerald-deep mb-2"
                     style={{ fontFamily: "'DM Serif Display', serif" }}
                   >
-                    What brings you here?
+                    What are you playing for?
                   </h2>
                   <p className="text-foreground/75 mb-6">
-                    Select the option that best describes what you're looking for.
+                    Pick the path that fits. I read every inquiry myself.
                   </p>
 
                   <div className="space-y-3">

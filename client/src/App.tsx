@@ -14,8 +14,7 @@ import Contact from "./pages/Contact";
 import Speaking from "./pages/Speaking";
 
 import Layout from "./components/Layout";
-import ExitIntentPopup from "./components/ExitIntentPopup";
-import CookieConsent from "./components/CookieConsent";
+import Book from "./pages/Book";
 
 function Router() {
   return (
@@ -25,6 +24,7 @@ function Router() {
         <Route path="/journey" component={Journey} />
         <Route path="/blog" component={Blog} />
         <Route path="/blog/:slug" component={BlogPost} />
+        <Route path="/book" component={Book} />
         <Route path="/resources" component={Resources} />
         <Route path="/work-with-me" component={WorkWithMe} />
         <Route path="/contact" component={Contact} />
@@ -44,8 +44,6 @@ function App() {
         <TooltipProvider>
           <Toaster />
           <Router />
-          <ExitIntentPopup />
-          <CookieConsent />
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>

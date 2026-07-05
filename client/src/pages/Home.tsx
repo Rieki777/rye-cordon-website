@@ -6,8 +6,8 @@
 
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
-import { motion, AnimatePresence } from "framer-motion";
-import { ArrowRight, BookOpen, Download, Heart, Sprout, Users, X, Sparkles, BookMarked } from "lucide-react";
+import { motion } from "framer-motion";
+import { ArrowRight, BookOpen, Heart, Sprout, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ParallaxPage from "@/components/ParallaxPage";
 import GlassCard from "@/components/GlassCard";
@@ -41,46 +41,44 @@ const scaleIn = {
 };
 
 /* Single cohesive background: homestead village with river, lake, community center */
-const BG_DESKTOP = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/pOzOblpFJJtcclZl.jpg";
-const BG_MOBILE = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/qxoCRCgrXVcVrjMD.jpg";
+const BG_DESKTOP = "/storage/multiplayer/legacy/pOzOblpFJJtcclZl.jpg";
+const BG_MOBILE = "/storage/multiplayer/legacy/qxoCRCgrXVcVrjMD.jpg";
 
-const PROFILE = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/tvFSvySAwRPseRkd.png";
-const VILLAGE = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/pCByqDVmfpRgbzjE.png";
-const BOOK_CHILDRENS = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/QFfHxSeZHaGRfLsE.pdf";
-const BOOK_FULL = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/SYbsbMzlBalxPPVw.pdf";
+const PROFILE = "/storage/multiplayer/legacy/tvFSvySAwRPseRkd.png";
+const VILLAGE = "/storage/multiplayer/legacy/pCByqDVmfpRgbzjE.png";
 
 /* Official org icons */
-const HEART_LOGO = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/QMRFftMcDTGauKFC.jpg";
-const SEEDS_ICON = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/pfLHdeoqhwFlZTQS.png";
-const HYPHA_ICON = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/QaCSHGUgdkQrNwdk.jpg";
-const REGENCIVICS_ICON = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/kUfzmyzTMplHLABt.png";
+const HEART_LOGO = "/storage/multiplayer/legacy/QMRFftMcDTGauKFC.jpg";
+const SEEDS_ICON = "/storage/multiplayer/legacy/pfLHdeoqhwFlZTQS.png";
+const HYPHA_ICON = "/storage/multiplayer/legacy/QaCSHGUgdkQrNwdk.jpg";
+const REGENCIVICS_ICON = "/storage/multiplayer/legacy/kUfzmyzTMplHLABt.png";
 
 const journeyItems = [
   {
     year: "2014 - 2017",
     title: "The Heart Collaborative",
-    desc: "Founded a holistic cooperative rooted in HEART-centric ethics: Holism, Ecocentrism, Altruism, Regenerative, Transformative. This was the laboratory for everything that came after.",
+    desc: "The first campaign. A holistic cooperative built on HEART ethics: Holism, Ecocentrism, Altruism, Regenerative, Transformative. The laboratory where the rules of every later Game got their first playtest.",
     icon: Heart,
     logo: HEART_LOGO,
   },
   {
     year: "2017 - 2021",
     title: "SEEDS",
-    desc: "Co-created a regenerative economic system. Instead of rewarding extraction, we designed money that flows toward ecological stewardship and community building.",
+    desc: "A regenerative economy played across the world. We redesigned money as a game mechanic that rewards healing soil, communities, and watersheds instead of extracting from them.",
     icon: Sprout,
     logo: SEEDS_ICON,
   },
   {
     year: "2019 - 2021",
-    title: "Hypha DAO",
-    desc: "Built decentralized organizational tools for the regenerative movement. Governance, compensation, and coordination... without hierarchy.",
+    title: "Hypha",
+    desc: "The coordination engine. Tools that let hundreds of contributors run organizations with no bosses: proposals, roles, and consent in place of hierarchy.",
     icon: Users,
     logo: HYPHA_ICON,
   },
   {
     year: "2026 - Present",
     title: "ReGen Civics",
-    desc: "Back from a fatherhood sabbatical with deeper clarity. Building regenerative civic infrastructure that collaborates closely with Hypha and SEEDS, using their tools to design village economies.",
+    desc: "The current campaign. Back from the fatherhood sabbatical and building civic infrastructure with the SEEDS and Hypha toolkits, so land projects can design village economies and play them for real.",
     icon: Sprout,
     logo: REGENCIVICS_ICON,
   },
@@ -90,7 +88,6 @@ const journeyItems = [
 export default function Home() {
   const recentPosts = blogPosts.slice(0, 3);
   const [isMobile, setIsMobile] = useState(false);
-  const [showBookModal, setShowBookModal] = useState(false);
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768);
@@ -110,8 +107,8 @@ export default function Home() {
           name: "Rye (Rieki) Cordon",
           alternateName: "Rieki Cordon",
           jobTitle: "Regenerative Systems Designer",
-          description: "Regenerative systems designer, holistic health coach, and father. Over a decade building cryptocurrency systems, decentralized governance, and village economies that serve life.",
-          image: PROFILE,
+          description: "Designer of multiplayer Games for Earth: regenerative economies, village economies, and decentralized governance. Holistic health coach and father.",
+          image: `https://multiplayer.earth${PROFILE}`,
           knowsAbout: [
             "Regenerative Economics",
             "Cryptocurrency Design",
@@ -123,25 +120,26 @@ export default function Home() {
           ],
           sameAs: [
             "https://www.linkedin.com/in/rieki-cordon777/",
-            "https://www.regencivics.com",
+            "https://regencivics.earth",
             "https://www.youtube.com/@SEEDSRegenerativeEconomies",
           ],
           founder: [
             { "@type": "Organization", name: "The Heart Collaborative" },
             { "@type": "Organization", name: "SEEDS", url: "https://joinseeds.earth" },
-            { "@type": "Organization", name: "ReGen Civics", url: "https://www.regencivics.com" },
+            { "@type": "Organization", name: "ReGen Civics", url: "https://regencivics.earth" },
           ],
         },
         {
           "@type": "ProfilePage",
-          name: "Rye Cordon - Catalyzing the Regenerative Renaissance",
-          description: "Personal website of Rye (Rieki) Cordon. Writings, resources, and services for regenerative economics, village design, and holistic health.",
+          name: "multiplayer.earth - Multiplayer Games for Earth",
+          description: "The home of Rye (Rieki) Cordon. Multiplayer Games for Earth: love-based civilizations, village economies, and quests that heal.",
           mainEntity: { "@id": "#rye-cordon" },
         },
         {
           "@type": "WebSite",
-          name: "Rye Cordon",
-          description: "Catalyzing the Regenerative Renaissance. Designing economies, communities, and systems that serve life.",
+          name: "multiplayer.earth",
+          url: "https://multiplayer.earth",
+          description: "Multiplayer Games for Earth. Rye Cordon designs love-based civilizations where coordinating life and healing is fun.",
           author: { "@id": "#rye-cordon" },
         },
       ],
@@ -173,7 +171,7 @@ export default function Home() {
             className="text-gold-light text-sm md:text-base uppercase tracking-[0.25em] mb-4"
             style={{ fontFamily: "'DM Sans', sans-serif" }}
           >
-            Catalyzing the
+            A Game Worth Playing
           </motion.p>
           <motion.h1
             initial={{ opacity: 0, y: 30 }}
@@ -182,9 +180,9 @@ export default function Home() {
             className="text-3xl sm:text-4xl md:text-5xl lg:text-7xl text-cream leading-tight mb-6"
             style={{ fontFamily: "'DM Serif Display', serif" }}
           >
-            Regenerative
+            Multiplayer Games
             <br />
-            Renaissance
+            for Earth
           </motion.h1>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -193,8 +191,9 @@ export default function Home() {
             className="text-cream/90 max-w-xl mx-auto mb-10 leading-relaxed"
             style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: "1.35rem" }}
           >
-            Designing economies, communities, and systems that serve life...
-            from village gardens to global movements.
+            I'm Rye Cordon. I design Games where coordinating life and healing
+            is fun: love-based civilizations, village economies, and quests
+            that turn neighbors into players on the same team.
           </motion.p>
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -207,19 +206,19 @@ export default function Home() {
                 size="lg"
                 className="bg-gold-warm hover:bg-gold-warm/90 text-cream font-semibold px-6 sm:px-8 h-12 sm:h-13 text-base w-full sm:w-auto"
               >
-                Work With Me
+                Play With Me
                 <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
             </Link>
+            <Link href="/book">
               <Button
                 size="lg"
-                className="relative overflow-hidden bg-emerald-deep hover:bg-emerald-deep/90 text-cream font-semibold px-6 sm:px-8 h-12 sm:h-13 text-base w-full sm:w-auto book-shimmer"
-                onClick={() => setShowBookModal(true)}
+                className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream font-semibold px-6 sm:px-8 h-12 sm:h-13 text-base w-full sm:w-auto"
               >
-                <Download className="w-4 h-4 mr-2" />
-                Free Book
-                <span className="absolute inset-0 shimmer-sweep pointer-events-none" />
+                <BookOpen className="w-4 h-4 mr-2" />
+                Read the Free Book
               </Button>
+            </Link>
           </motion.div>
         </div>
 
@@ -274,7 +273,7 @@ export default function Home() {
                   className="text-gold-warm text-sm uppercase tracking-[0.2em] mb-3"
                   style={{ fontFamily: "'DM Sans', sans-serif" }}
                 >
-                  About
+                  Who's Playing
                 </motion.p>
                 <motion.h2
                   variants={fadeUp}
@@ -286,20 +285,22 @@ export default function Home() {
                 </motion.h2>
                 <motion.div variants={fadeUp} custom={2} className="space-y-4 text-foreground/90 leading-relaxed text-base md:text-lg">
                   <p>
-                    I'm a regenerative systems designer, holistic health coach, and father.
-                    For over a decade I've been working on a question that won't leave me alone:
-                    <em> how do we design systems that actually serve life?</em>
+                    I'm a game designer for real life. For over a decade I've been
+                    chasing one question:
+                    <em> what would our systems look like if playing them healed us and our Earth?</em>
                   </p>
                   <p>
-                    That question led me to found <strong>The Heart Collaborative</strong>,
-                    co-create <strong>SEEDS</strong> (a regenerative economic system), and help
-                    build <strong>Hypha DAO</strong> (decentralized governance for the regenerative movement).
+                    Chasing it, I founded <strong>The Heart Collaborative</strong>,
+                    co-created <strong>SEEDS</strong> (a regenerative economy played by
+                    thousands of citizens around the world), and helped build{" "}
+                    <strong>Hypha</strong> (coordination tools for organizations that run
+                    without bosses).
                   </p>
                   <p>
-                    After four years focused on fatherhood (the most regenerative work I've ever done)
-                    I'm back and building <strong>ReGen Civics</strong>, which collaborates closely
-                    with Hypha and SEEDS using their tools and infrastructure to design regenerative
-                    civic systems and village economies.
+                    Then I took the deepest quest of my life: four years focused on raising
+                    my children. I came back with more clarity than I left with. Now I
+                    facilitate <strong>ReGen Civics</strong> and help land projects design
+                    their infinite Games.
                   </p>
                 </motion.div>
                 <motion.div variants={fadeUp} custom={3} className="mt-8">
@@ -360,7 +361,7 @@ export default function Home() {
                 className="text-3xl md:text-4xl text-emerald-deep"
                 style={{ fontFamily: "'DM Serif Display', serif" }}
               >
-                A Decade of Building for Life
+                A Decade of Games for Earth
               </motion.h2>
             </GlassCard>
           </motion.div>
@@ -423,9 +424,9 @@ export default function Home() {
             <GlassCard variant="light" className="px-6 py-5 md:px-10 md:py-6">
               <p className="text-center text-foreground/80 text-base md:text-lg leading-relaxed">
                 <span className="text-emerald-deep font-semibold">10,000+ SEEDS citizens</span> across our Earth.{" "}
-                <span className="text-emerald-deep font-semibold">$20M+</span> in regenerative funding deployed.{" "}
-                <span className="text-emerald-deep font-semibold">4 organizations</span> founded over{" "}
-                <span className="text-emerald-deep font-semibold">10+ years</span> of building.
+                <span className="text-emerald-deep font-semibold">$20M+</span> moved toward regeneration.{" "}
+                <span className="text-emerald-deep font-semibold">4 organizations</span> founded in{" "}
+                <span className="text-emerald-deep font-semibold">a decade</span> of play.
               </p>
             </GlassCard>
           </motion.div>
@@ -457,7 +458,7 @@ export default function Home() {
                   className="text-3xl md:text-4xl text-cream mb-4"
                   style={{ fontFamily: "'DM Serif Display', serif" }}
                 >
-                  Free Book
+                  The Book
                 </motion.h2>
                 <motion.p
                   variants={fadeUp}
@@ -472,19 +473,22 @@ export default function Home() {
                   custom={3}
                   className="text-cream/70 mb-8 leading-relaxed"
                 >
-                  What does daily life actually look like in a regenerative community?
-                  From sunrise garden walks to fire ceremonies under the stars...
-                  this illustrated book paints a picture of the world we're building together.
+                  Spend one day inside a neighborhood designed for life. Sunrise
+                  garden walks, a school that looks like a forest, a market that
+                  runs on gratitude, a fire ceremony under the stars. This
+                  illustrated book is the clearest picture I can paint of the
+                  world these Games build.
                 </motion.p>
                 <motion.div variants={fadeUp} custom={4}>
-                  <Button
-                    size="lg"
-                    className="bg-gold-warm hover:bg-gold-warm/90 text-cream font-semibold px-10 h-12 text-base"
-                    onClick={() => setShowBookModal(true)}
-                  >
-                    <Download className="w-5 h-5 mr-2" />
-                    Download Free PDF
-                  </Button>
+                  <Link href="/book">
+                    <Button
+                      size="lg"
+                      className="bg-gold-warm hover:bg-gold-warm/90 text-cream font-semibold px-10 h-12 text-base"
+                    >
+                      <BookOpen className="w-5 h-5 mr-2" />
+                      Read It Free
+                    </Button>
+                  </Link>
                 </motion.div>
               </motion.div>
             </div>
@@ -591,15 +595,16 @@ export default function Home() {
                 className="text-3xl md:text-4xl text-emerald-deep mb-6"
                 style={{ fontFamily: "'DM Serif Display', serif" }}
               >
-                Want to Build Something Together?
+                Ready to Play?
               </motion.h2>
               <motion.p
                 variants={fadeUp}
                 custom={1}
                 className="text-foreground/80 mb-10 leading-relaxed max-w-xl mx-auto text-base md:text-lg"
               >
-                Whether you're designing a regenerative village economy or looking to
-                reclaim your health... I'd love to explore how we can work together.
+                Maybe you steward land and want a village economy that actually
+                works. Maybe your health needs a full reset. Maybe you want this
+                story on your stage. Tell me what you're playing for.
               </motion.p>
               <motion.div
                 variants={fadeUp}
@@ -611,7 +616,7 @@ export default function Home() {
                     size="lg"
                     className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream font-semibold px-8 h-12 text-base w-full sm:w-auto"
                   >
-                    Start a Conversation
+                    Start Your Quest
                     <ArrowRight className="w-4 h-4 ml-2" />
                   </Button>
                 </Link>
@@ -621,7 +626,7 @@ export default function Home() {
                     variant="outline"
                     className="border-emerald-deep text-emerald-deep hover:bg-emerald-deep hover:text-cream px-8 h-12 text-base w-full sm:w-auto"
                   >
-                    Learn More
+                    See How We Play
                   </Button>
                 </Link>
               </motion.div>
@@ -630,107 +635,6 @@ export default function Home() {
         </div>
       </section>
     </ParallaxPage>
-
-    {/* ===== BOOK DOWNLOAD MODAL ===== */}
-    <AnimatePresence>
-      {showBookModal && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-          onClick={() => setShowBookModal(false)}
-        >
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            transition={{ duration: 0.3, ease: "easeOut" }}
-            className="relative bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl max-w-lg w-full p-6 md:p-8"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              onClick={() => setShowBookModal(false)}
-              className="absolute top-4 right-4 text-foreground/40 hover:text-foreground/70 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="text-center mb-6">
-              <BookOpen className="w-10 h-10 text-gold-warm mx-auto mb-3" />
-              <h3
-                className="text-2xl md:text-3xl text-emerald-deep mb-2"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
-              >
-                Choose Your Edition
-              </h3>
-              <p className="text-foreground/60 text-sm">
-                A Day in the Life of a ReGen NeighborGood
-              </p>
-            </div>
-
-            <div className="space-y-4">
-              {/* Children's Book */}
-              <a
-                href={BOOK_CHILDRENS}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block group"
-              >
-                <div className="border-2 border-sage-light/60 rounded-xl p-5 hover:border-gold-warm hover:bg-gold-warm/5 transition-all">
-                  <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-full bg-gold-warm/15 flex items-center justify-center shrink-0">
-                      <Sparkles className="w-6 h-6 text-gold-warm" />
-                    </div>
-                    <div className="flex-1">
-                      <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-warm transition-colors">
-                        Illustrated Children's Edition
-                      </h4>
-                      <p className="text-foreground/60 text-sm mt-1">
-                        A playful, image-rich version with watercolor illustrations on every page. Great for sharing the vision with all ages.
-                      </p>
-                      <p className="text-gold-warm text-xs font-medium mt-2 flex items-center gap-1">
-                        <Download className="w-3.5 h-3.5" />
-                        44 pages, illustrated PDF
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </a>
-
-              {/* Full Version */}
-              <a
-                href={BOOK_FULL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block group"
-              >
-                <div className="border-2 border-sage-light/60 rounded-xl p-5 hover:border-emerald-deep hover:bg-emerald-deep/5 transition-all">
-                  <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-full bg-emerald-deep/15 flex items-center justify-center shrink-0">
-                      <BookMarked className="w-6 h-6 text-emerald-deep" />
-                    </div>
-                    <div className="flex-1">
-                      <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-warm transition-colors">
-                        Complete Edition
-                      </h4>
-                      <p className="text-foreground/60 text-sm mt-1">
-                        The full manuscript with all the detail, philosophy, and world-building. Alternating illustrated and text pages for an immersive read.
-                      </p>
-                      <p className="text-emerald-deep text-xs font-medium mt-2 flex items-center gap-1">
-                        <Download className="w-3.5 h-3.5" />
-                        46 pages, full text + illustrations PDF
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </a>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
     </>
   );
 }

@@ -33,26 +33,31 @@ const slideInLeft = {
 };
 
 /* Single cohesive background: village > food forest > soil hyphae */
-const BG_IMAGE = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/dTMcristwoqWhtRL.jpg";
+const BG_IMAGE = "/storage/multiplayer/legacy/dTMcristwoqWhtRL.jpg";
 
 /* Official org icons */
-const HEART_LOGO = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/QMRFftMcDTGauKFC.jpg";
-const SEEDS_ICON = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/pfLHdeoqhwFlZTQS.png";
-const HYPHA_ICON = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/QaCSHGUgdkQrNwdk.jpg";
-const REGENCIVICS_ICON = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/kUfzmyzTMplHLABt.png";
+const HEART_LOGO = "/storage/multiplayer/legacy/QMRFftMcDTGauKFC.jpg";
+const SEEDS_ICON = "/storage/multiplayer/legacy/pfLHdeoqhwFlZTQS.png";
+const HYPHA_ICON = "/storage/multiplayer/legacy/QaCSHGUgdkQrNwdk.jpg";
+const REGENCIVICS_ICON = "/storage/multiplayer/legacy/kUfzmyzTMplHLABt.png";
 
 /* SEEDS concept art */
 const SEEDS_ART = [
-  { src: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/RDkAhLQDZBrUQpuk.jpg", alt: "SEEDS Forest Logo" },
-  { src: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/VehvzGPGLJKWyUxX.jpg", alt: "SEEDS Village Concept" },
-  { src: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/LaGaarzvjhAPrdwr.jpg", alt: "SEEDS Landscape Vision" },
-  { src: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/prwSTqZyuBaIUqyc.jpg", alt: "SEEDS Emerald Baya" },
-  { src: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/bQqjjojzxCSPyKos.jpg", alt: "SEEDS Bamboo Architecture" },
+  { src: "/storage/multiplayer/legacy/RDkAhLQDZBrUQpuk.jpg", alt: "SEEDS Forest Logo" },
+  { src: "/storage/multiplayer/legacy/VehvzGPGLJKWyUxX.jpg", alt: "SEEDS Village Concept" },
+  { src: "/storage/multiplayer/legacy/LaGaarzvjhAPrdwr.jpg", alt: "SEEDS Landscape Vision" },
+  { src: "/storage/multiplayer/legacy/prwSTqZyuBaIUqyc.jpg", alt: "SEEDS Emerald Baya" },
+  { src: "/storage/multiplayer/legacy/bQqjjojzxCSPyKos.jpg", alt: "SEEDS Bamboo Architecture" },
 ];
 
-const SEEDS_PDF = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/LmKhJDCVoUNHVxjz.pdf";
-const HYPHA_PDF = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/FRMNNZuSJHCBZlPi.pdf";
-const REGEN_PDF = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/RpUNMbKQHYXKnlqe.pdf";
+/* The original deep-dive PDFs were lost with the Manus CDN. Until they're
+ * rebuilt (see docs/BOOK-REDESIGN-PLAN.md pipeline), link to the living
+ * canonical sources instead. */
+const SEEDS_GUIDE_URL =
+  "https://explore.joinseeds.earth/1.-seeds-foundations-start-here/2.-the-seeds-guide/";
+const HYPHA_HANDBOOK_URL =
+  "https://docs.google.com/document/d/1hFJPe1N0yyntJ9g-iQFvhtf9j2pDsxmmG-ufxqnAt5g/edit?usp=sharing";
+const REGEN_CIVICS_URL = "https://regencivics.earth";
 
 const timeline = [
   {
@@ -61,8 +66,8 @@ const timeline = [
     icon: Globe,
     logo: null,
     content: [
-      "After serving in the United States Marine Corps, I set off on a path of self-discovery that took me across the globe. Living in Guatemala, Bali, and various intentional communities, I immersed myself in permaculture, natural building, and indigenous wisdom traditions.",
-      "These experiences planted the seeds for everything that followed. I started to see clearly that human systems could be designed to work with nature rather than against it. That insight changed my entire trajectory.",
+      "After serving in the United States Marine Corps, I set off on a path of self-discovery that took me across the globe. Living in Guatemala, Bali, and intentional communities along the way, I immersed myself in permaculture, natural building, and indigenous wisdom traditions.",
+      "Somewhere in those years I saw it clearly: human systems can be designed to work with nature. Once I saw that, I couldn't unsee it. Everything since has been building toward it.",
     ],
     link: null,
     website: null,
@@ -75,7 +80,7 @@ const timeline = [
     logo: HEART_LOGO,
     content: [
       "I founded The Heart Collaborative as a holistic cooperative built on HEART-centric ethics: Holism, Ecocentrism, Altruism, Regenerative, and Transformative.",
-      "This became the laboratory for my ideas about regenerative community design. We explored how groups of people could organize around shared values of ecological stewardship and mutual care. It laid the philosophical and practical groundwork for the NeighbourGood concept... a blueprint for intentional communities designed to thrive in harmony with nature.",
+      "It became the laboratory for my ideas about regenerative community design. We explored how groups of people could organize around shared values of ecological stewardship and mutual care, and it laid the groundwork for the NeighborGood concept: a blueprint for communities designed to thrive in harmony with nature.",
     ],
     link: null,
     website: null,
@@ -87,11 +92,11 @@ const timeline = [
     icon: Sprout,
     logo: SEEDS_ICON,
     content: [
-      "SEEDS became my most ambitious project. A complete regenerative economic system designed to reward ecological stewardship and community building.",
-      "As co-founder and lead architect, I designed the economic model, governance systems, and community frameworks that attracted thousands of members worldwide. SEEDS proved that it was possible to create a currency that incentivized regeneration over extraction... providing universal basic income, funding for regenerative projects, and economic rewards for those contributing to the health of communities and ecosystems.",
-      "The SEEDS movement produced extensive educational content, community tools, and a global network of regenerative practitioners. There's so much more to this story.",
+      "SEEDS became my most ambitious Game. A complete regenerative economic system designed to reward ecological stewardship and community building.",
+      "As co-founder and lead architect, I designed the economic model, governance systems, and community frameworks that drew thousands of players worldwide. SEEDS proved a currency can reward regeneration: universal basic income, funding for regenerative projects, and real economic rewards for people healing their communities and ecosystems.",
+      "The movement produced a library of educational content, community tools, and a global network of regenerative practitioners. There's so much more to this story.",
     ],
-    link: { label: "Download SEEDS Guide", url: SEEDS_PDF },
+    link: { label: "Read the SEEDS Guide", url: SEEDS_GUIDE_URL },
     website: "https://joinseeds.earth",
     conceptArt: SEEDS_ART,
   },
@@ -101,11 +106,11 @@ const timeline = [
     icon: Users,
     logo: HYPHA_ICON,
     content: [
-      "While building SEEDS, we realized we needed new organizational structures too. You can't run a regenerative economy with extractive governance. So we built Hypha.",
-      "Hypha is a Decentralized Autonomous Organization that operates like a healthy ecosystem... with distributed intelligence, transparent governance, and compensation determined by the community rather than hierarchy.",
-      "It demonstrated that organizations could function without traditional management structures, using consent-based decision making and role-based compensation to coordinate hundreds of contributors across dozens of countries.",
+      "While building SEEDS we hit a wall every movement hits: you can't run a regenerative economy with extractive governance. So we built Hypha.",
+      "Hypha is a decentralized organization that operates like a healthy ecosystem, with distributed intelligence, transparent governance, and compensation set by the community instead of a hierarchy.",
+      "It coordinated hundreds of contributors across dozens of countries using consent-based decisions and role-based pay, and it proved organizations can thrive without traditional management.",
     ],
-    link: { label: "Download Hypha Handbook", url: HYPHA_PDF },
+    link: { label: "Read the Hypha Handbook", url: HYPHA_HANDBOOK_URL },
     website: "https://hypha.earth",
     conceptArt: null,
   },
@@ -115,8 +120,8 @@ const timeline = [
     icon: Heart,
     logo: null,
     content: [
-      "Becoming a father changed everything. I stepped away from public work to focus on the most regenerative act of all... raising my children with presence, intention, and love.",
-      "This wasn't a departure from the mission. It was a deepening of it. The experience of parenthood brought new wisdom about what regenerative civilization actually means at the most intimate scale. In the daily rhythms of family life. In the patience required to nurture growth. In the understanding that the world we're building must work for families and children first.",
+      "Becoming a father changed the scale of the question. I stepped away from public work to raise my children with presence, intention, and love.",
+      "Parenthood taught me what regenerative civilization means at the most intimate scale. It lives in daily rhythms, in the patience growth demands, and in the truth that whatever world we build has to work for families and children first. I count these as the most regenerative years of my life.",
     ],
     link: null,
     website: null,
@@ -128,12 +133,12 @@ const timeline = [
     icon: Sprout,
     logo: REGENCIVICS_ICON,
     content: [
-      "Now I'm back with renewed purpose and deeper clarity. ReGen Civics represents the synthesis of everything I've learned.",
-      "ReGen Civics collaborates closely with Hypha and SEEDS, using their tools and infrastructure to build regenerative civic systems. I'm not getting back involved with those organizations directly. Instead, I'm picking up where I left off by leveraging the platforms, protocols, and communities we built together to serve a new mission.",
-      "Combining regenerative economics (SEEDS), decentralized governance (Hypha), community design (NeighbourGood), and the grounded wisdom of fatherhood into a comprehensive framework for regenerative civic infrastructure. The focus is on village economy design and consulting... helping communities worldwide transition from extractive to regenerative systems.",
+      "Now I'm back with renewed purpose and deeper clarity. ReGen Civics is the synthesis of everything I've learned.",
+      "ReGen Civics collaborates closely with Hypha and SEEDS, using the platforms, protocols, and communities we built together to serve a new mission. I'm not rejoining those organizations; I'm picking up where I left off with their tools in hand.",
+      "The work combines regenerative economics from SEEDS, decentralized governance from Hypha, community design from the NeighborGood blueprint, and the grounded wisdom of fatherhood. The focus: helping land projects and communities design their village economies and make the shift from extractive to regenerative systems.",
     ],
-    link: { label: "Download ReGen Civics Overview", url: REGEN_PDF },
-    website: "https://www.regencivics.com",
+    link: { label: "Visit ReGen Civics", url: REGEN_CIVICS_URL },
+    website: "https://regencivics.earth",
     conceptArt: null,
   },
 ];
@@ -179,7 +184,7 @@ export default function Journey() {
               className="text-3xl md:text-5xl text-emerald-deep mb-6"
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
-              A Decade of Building for Life
+              How the Game Found Me
             </motion.h1>
             <motion.p
               initial={{ opacity: 0, y: 20 }}
@@ -187,9 +192,9 @@ export default function Journey() {
               transition={{ delay: 0.6 }}
               className="text-foreground/85 leading-relaxed max-w-2xl mx-auto text-base md:text-lg"
             >
-              From Marine to regenerative systems designer. From founding a small
-              holistic cooperative to designing economic systems used by thousands
-              of people around the world. Here's how the work has unfolded.
+              From the Marine Corps to permaculture villages in Guatemala and
+              Bali. From a small holistic cooperative to economies played by
+              thousands. Here's the whole run, level by level.
             </motion.p>
           </GlassCard>
         </div>
@@ -403,22 +408,22 @@ export default function Journey() {
               className="text-2xl md:text-3xl text-emerald-deep mb-4"
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
-              Interested in Working Together?
+              Want In?
             </h2>
             <p className="text-foreground/85 mb-8 max-w-lg mx-auto text-lg">
-              Whether it's regenerative village economy design, health coaching,
-              or just a conversation about building a better world... let's connect.
+              If any level of this story sounds like the Game you want to play,
+              for your land, your community, or your own health, reach out.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Link href="/contact">
                 <Button size="lg" className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream font-semibold px-8 h-12 text-base w-full sm:w-auto">
-                  Start a Conversation
+                  Start Your Quest
                   <ArrowRight className="w-4 h-4 ml-2" />
                 </Button>
               </Link>
               <Link href="/work-with-me">
                 <Button size="lg" variant="outline" className="border-emerald-deep text-emerald-deep hover:bg-emerald-deep hover:text-cream px-8 h-12 text-base w-full sm:w-auto">
-                  View Services
+                  See the Offerings
                 </Button>
               </Link>
             </div>

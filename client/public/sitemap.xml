@@ -2,156 +2,161 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <!-- Main Pages -->
   <url>
-    <loc>https://ryecordon.com/</loc>
+    <loc>https://multiplayer.earth/</loc>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/journey</loc>
+    <loc>https://multiplayer.earth/journey</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog</loc>
+    <loc>https://multiplayer.earth/blog</loc>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/resources</loc>
+    <loc>https://multiplayer.earth/book</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://multiplayer.earth/resources</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/work-with-me</loc>
+    <loc>https://multiplayer.earth/work-with-me</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/contact</loc>
+    <loc>https://multiplayer.earth/contact</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/speaking</loc>
+    <loc>https://multiplayer.earth/speaking</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <!-- Blog Posts -->
   <url>
-    <loc>https://ryecordon.com/blog/governance-without-hierarchy</loc>
+    <loc>https://multiplayer.earth/blog/governance-without-hierarchy</loc>
     <lastmod>2026-02-20</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/designing-crypto-regenerative-lens</loc>
+    <loc>https://multiplayer.earth/blog/designing-crypto-regenerative-lens</loc>
     <lastmod>2026-02-20</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/neighbourgood-blueprint</loc>
+    <loc>https://multiplayer.earth/blog/neighbourgood-blueprint</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/greatest-gift</loc>
+    <loc>https://multiplayer.earth/blog/greatest-gift</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/overpopulation-myth</loc>
+    <loc>https://multiplayer.earth/blog/overpopulation-myth</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/lead-with-heart</loc>
+    <loc>https://multiplayer.earth/blog/lead-with-heart</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/food-rediscoveries</loc>
+    <loc>https://multiplayer.earth/blog/food-rediscoveries</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/onc-new-coin</loc>
+    <loc>https://multiplayer.earth/blog/onc-new-coin</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/bitcoin-revolution</loc>
+    <loc>https://multiplayer.earth/blog/bitcoin-revolution</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/financing-regenerative-renaissance</loc>
+    <loc>https://multiplayer.earth/blog/financing-regenerative-renaissance</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/pledge-global-regeneration</loc>
+    <loc>https://multiplayer.earth/blog/pledge-global-regeneration</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/decentralizing-economies-gratitude</loc>
+    <loc>https://multiplayer.earth/blog/decentralizing-economies-gratitude</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/rainbow-seeds</loc>
+    <loc>https://multiplayer.earth/blog/rainbow-seeds</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/join-hypha-going-long-on-civilization</loc>
+    <loc>https://multiplayer.earth/blog/join-hypha-going-long-on-civilization</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/worldview-shifted-chestnut-trees</loc>
+    <loc>https://multiplayer.earth/blog/worldview-shifted-chestnut-trees</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/biological-capabilities</loc>
+    <loc>https://multiplayer.earth/blog/biological-capabilities</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/crowdpooling-money</loc>
+    <loc>https://multiplayer.earth/blog/crowdpooling-money</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/capitalism-shelter</loc>
+    <loc>https://multiplayer.earth/blog/capitalism-shelter</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/parenthood-modern-society</loc>
+    <loc>https://multiplayer.earth/blog/parenthood-modern-society</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/schmachtenberger-betterment</loc>
+    <loc>https://multiplayer.earth/blog/schmachtenberger-betterment</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/olympics-cooperation</loc>
+    <loc>https://multiplayer.earth/blog/olympics-cooperation</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/businesses-myth-individuality</loc>
+    <loc>https://multiplayer.earth/blog/businesses-myth-individuality</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://ryecordon.com/blog/kins-domain-life-trajectory</loc>
+    <loc>https://multiplayer.earth/blog/kins-domain-life-trajectory</loc>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>

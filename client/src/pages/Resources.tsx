@@ -20,17 +20,17 @@ const fadeUp = {
   }),
 };
 
-const BG = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/DSAsYpXLkiTEhXqR.png";
-const VILLAGE_IMG = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/pCByqDVmfpRgbzjE.png";
-const SEEDS_ICON = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/pfLHdeoqhwFlZTQS.png";
-const HYPHA_ICON = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/QaCSHGUgdkQrNwdk.jpg";
-const REGENCIVICS_ICON = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/kUfzmyzTMplHLABt.png";
+const BG = "/storage/multiplayer/legacy/DSAsYpXLkiTEhXqR.png";
+const VILLAGE_IMG = "/storage/multiplayer/legacy/pCByqDVmfpRgbzjE.png";
+const SEEDS_ICON = "/storage/multiplayer/legacy/pfLHdeoqhwFlZTQS.png";
+const HYPHA_ICON = "/storage/multiplayer/legacy/QaCSHGUgdkQrNwdk.jpg";
+const REGENCIVICS_ICON = "/storage/multiplayer/legacy/kUfzmyzTMplHLABt.png";
 
-const BOOK_CHILDRENS = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/QFfHxSeZHaGRfLsE.pdf";
-const BOOK_FULL = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/SYbsbMzlBalxPPVw.pdf";
-const LIFEHACK_PDF = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/tJDipmbuNVGCXHdm.pdf";
-const TERRAIN_PDF = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/KGuZbIegxKFTRAhi.pdf";
-const HEART_PDF = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/ahfdIElWoYHzPtyh.pdf";
+const BOOK_CHILDRENS = "/storage/multiplayer/legacy/QFfHxSeZHaGRfLsE.pdf";
+const BOOK_FULL = "/storage/multiplayer/legacy/SYbsbMzlBalxPPVw.pdf";
+const LIFEHACK_PDF = "/storage/multiplayer/legacy/tJDipmbuNVGCXHdm.pdf";
+const TERRAIN_PDF = "/storage/multiplayer/legacy/KGuZbIegxKFTRAhi.pdf";
+const HEART_PDF = "/storage/multiplayer/legacy/ahfdIElWoYHzPtyh.pdf";
 
 interface ResourceItem {
   title: string;
@@ -60,7 +60,7 @@ const resources: ResourceGroup[] = [
         title: "A Day in the Life of a ReGen NeighborGood",
         subtitle: "Free Illustrated Book",
         description:
-          "What does daily life actually look like in a regenerative community? From sunrise garden walks to fire ceremonies under the stars... this illustrated book paints a picture of the world we're building together. With original artwork for every chapter.",
+          "Spend one day inside a neighborhood designed for life. Sunrise garden walks, a school that looks like a forest, a market that runs on gratitude, a fire ceremony under the stars. Original artwork for every chapter.",
         icon: BookOpen,
         url: "#book-modal",
         featured: true,
@@ -70,9 +70,9 @@ const resources: ResourceGroup[] = [
         title: "Our NeighbourGood: A Blueprint",
         subtitle: "The Original Vision Document",
         description:
-          "This is where it all started. My original blueprint for co-creating societies designed for the 21st century and beyond. A detailed vision for regenerative village organizing that became the foundation for everything I've built since.",
+          "This is where it all started. My original blueprint for co-creating societies designed for the 21st century and beyond, first published in 2015. A detailed vision for regenerative village organizing that became the foundation for everything I've built since.",
         icon: Star,
-        url: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663294072435/RkIIOGRbRQxLbRuC.pdf",
+        url: "/storage/multiplayer/legacy/RkIIOGRbRQxLbRuC.pdf",
         featured: true,
       },
     ],
@@ -186,7 +186,7 @@ export default function Resources() {
               transition={{ delay: 0.2 }}
               className="text-gold-warm text-sm uppercase tracking-[0.25em] mb-3"
             >
-              Library
+              The Toolkit
             </motion.p>
             <motion.h1
               initial={{ opacity: 0, y: 24 }}
@@ -195,7 +195,7 @@ export default function Resources() {
               className="text-3xl md:text-5xl text-emerald-deep mb-4"
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
-              Resources & Downloads
+              Game Manuals & Blueprints
             </motion.h1>
             <motion.p
               initial={{ opacity: 0, y: 16 }}
@@ -207,8 +207,8 @@ export default function Resources() {
                 fontSize: "1.15rem",
               }}
             >
-              Books, guides, frameworks, and handbooks from a decade of work in
-              regenerative systems design. All free to download and share.
+              Guides, frameworks, and handbooks from a decade of designing Games
+              for Earth. All free to download and share.
             </motion.p>
           </GlassCard>
         </div>
