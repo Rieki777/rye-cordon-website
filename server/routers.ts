@@ -1,4 +1,5 @@
 import { COOKIE_NAME } from "@shared/const";
+import { TRPCError } from "@trpc/server";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
@@ -39,18 +40,6 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input }) => {
-        // Store in database
-        await createContactSubmission({
-          name: input.name,
-          email: input.email,
-          inquiryType: input.inquiryType,
-          website: input.website ?? null,
-          budget: input.budget ?? null,
-          message: input.message,
-          goals: input.goals ?? null,
-        });
-
-        // Build notification content
         const typeLabels: Record<string, string> = {
           "village-consulting": "Village Consulting ($20K+ / 3 month minimum)",
           "one-on-one-coaching": "1-on-1 Coaching ($15K / 1 year minimum)",
@@ -70,14 +59,39 @@ export const appRouter = router({
           .filter(Boolean)
           .join("\n");
 
-        // Notify owner via Manus notification system
-        try {
-          await notifyOwner({
+        // The inquiry must reach Rye. Email is the guaranteed channel; the
+        // database is a best-effort record. Neither failure leaks to the
+        // visitor, and we only error if BOTH the email and the store fail.
+        const [emailed, stored] = await Promise.all([
+          notifyOwner({
             title: `New Inquiry: ${typeLabels[input.inquiryType] || input.inquiryType} from ${input.name}`,
             content: notificationContent,
+          }).catch((e) => {
+            console.error("[Contact] Email notification failed:", e);
+            return false;
+          }),
+          createContactSubmission({
+            name: input.name,
+            email: input.email,
+            inquiryType: input.inquiryType,
+            website: input.website ?? null,
+            budget: input.budget ?? null,
+            message: input.message,
+            goals: input.goals ?? null,
+          })
+            .then(() => true)
+            .catch((e) => {
+              console.error("[Contact] Database store failed:", e);
+              return false;
+            }),
+        ]);
+
+        if (!emailed && !stored) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message:
+              "Something went wrong sending your inquiry. Please email rieki@pm.me directly and I'll get right back to you.",
           });
-        } catch (e) {
-          console.warn("[Contact] Failed to send owner notification:", e);
         }
 
         return { success: true } as const;
