@@ -3,11 +3,9 @@
 *A short story for the Protopian Fiction Prize, Democratic Futures category*
 *By Rieki (Rye) Cordon*
 
-*Draft 5 for Rye to edit. ~5,900 words including epigraph (under the 6,000 limit). Voice of the original "A Day in the Life of a ReGen NeighborGood." Ran a full anti-AI-writing pass: stripped the negative parallelism ("not X, but Y" appeared a dozen times), softened the grand-pronouncement one-liners into first-person processing, cut hollow intensifiers (genuinely, truly, the real thing), trimmed rule-of-three adjective triads, and removed adverb padding (quietly x2). No em-dashes, no argument/debate language. Contains the sweat lodge and shared spiritual practice as governance technology, the feast-first rule, the reframed digital tools, and the corrected surplus. Outcome: the village accepts all thirty families now, sharing surplus by consensus, doubling up temporarily, and breaking ground on a new 144-family village.*
-
 ---
 
-> Democracy only works when no one at the table is hungry. Give every family its own living ground, its water and its food met freely by the land, and you have taken fear off the table. What is left is a people who can think together with open hearts and hands.
+> Democracy only works when no one at the table is hungry. Give every family its own living ground, its water and its food met freely by the land, and you have taken fear off the table. What is left is a people who can dream, think and thrive together with open hearts and hands.
 
 ---
 
@@ -17,11 +15,11 @@ He was curled between us, a year and a half old and still honored to share our b
 
 I tell you all of this, dear reader, because the comfort is the whole political point, and I did not understand that until today.
 
-You see, the first thing I do every morning is walk the garden, because the garden is the point made visible. Abundance is the actual condition of the Earth. Scarcity is a story someone taught us so they could sell us the cure. I like to remind my body of the truth before my mind gets a chance to forget it.
+You see, the first thing I do every morning is walk the garden, because the Garden is the point. Abundance is the actual condition of the Earth. Scarcity is a story someone taught us so they could sell us the cure. I like to remind my body of the truth before my mind gets a chance to forget it.
 
-I took a wicker basket from the base of the stairs and stepped out under the living trellis, seven kinds of apple woven with grape and bean into a ceiling of color. My son had beaten me to breakfast, already stuffing a fistful of berries into his grinning mouth. Blueberry, serviceberry, and one raspberry so dark it was nearly purple, from a cross we bred ourselves over two seasons. I ate the first one right off the cane. The flavor went off in my chest like a small, kind explosion, and I stood there a moment longer than a grown man needs to stand over a berry, letting it be enough.
+I took a wicker basket from the base of the stairs and stepped out under the living trellis, seven kinds of apple woven with grape and bean into a ceiling of color. My son had followed me down as he now beats me to breakfast, running to the first bush and a stuffing a fistful of berries into his grinning mouth. Blueberry, serviceberry, and one raspberry so dark it was nearly purple, from a cross we bred ourselves over two seasons. I ate the first one right off the cane. The flavor went off in my chest like a small, kind explosion, and I stood there a moment longer than a grown man needs to stand over a berry, enjoying the intense flavours and joy.
 
-Every family here holds two hectares. A married couple gets two, a single person one, in exchange for one promise made in writing to the land itself and to the NeighborGood: heal this ground, and let it meet your needs. That promise is the floor under everything. Under the floor, no one negotiates or compromises. Above it, we get to negotiate, and that turns out to make all the difference.
+Every family here holds two hectares. A "space of love" we call it, in exchange for one promise made in writing to the land itself and to the NeighborGood: heal this ground, and let it meet your needs. That promise is the floor under everything. Under the floor, no one negotiates or compromises. Above it, we get to negotiate, and that turns out to make all the difference.
 
 Crow landed on my shoulder as I walked into my food forest, the way he does, riding along to see what I would turn up. At the base of the old oak, three squirrels sat guarding a hill of acorns, waiting, I suspected, for the massage our neighbors had taught them to expect in trade. My son ran to them, laughing. Twenty one animals were gifted to him at his birth, orphans pulled from a fire two ridges over, a bear cub and a fawn and ducks and otters and a goose with real opinions. They grew up as his siblings. He gets more honest greetings in a single morning than most people in the Before Times got in a year, and every one of them is true, because none of these creatures wants anything from him that he is afraid to lose.
 
@@ -47,7 +45,7 @@ That morning was the seed of our first Governance Circle. We had no shared agree
 
 "It was ten years ago," I blurted, grinning, "when I met you right here, screaming at me about Fox."
 
-"Wow." She stopped mid step and let the memory wash over her, and then she laughed from her belly. "We have been through some things, eh?" She stepped in for a long hug, and we breathed together, because we all know by now that the longer hugs pour more of the love cocktail through the blood, so we hug long and we hug often.
+"Wow." She stopped mid step and let the memory wash over her, and then she laughed from her belly. "We have been through some things, eh?" She stepped in for a long hug, and we breathed together, because we all know by now that the longer hugs pour more of the love cocktail (oxytocin, seratonin, names to chemicals we used to give to try and understand this magic) through the blood, so we hug long and we hug often.
 
 Inside the center, under the vaulted circular roof, I stopped at the Game Board, the big touchscreen that runs the software we use to coordinate ourselves. I should tell you plainly how we govern, because it is the part the old world finds hardest to believe.
 
@@ -67,9 +65,9 @@ I told him about the cold thing under my ribs, the whisper of not enough. He did
 
 "You remember the story Djembe carries," he said. "The Siberian one."
 
-I did. Djembe had brought it into the NeighborGood the way climate refugees carry seeds, wrapped and precious. There was a woman, the story goes, named Anastasia, who lived alone in the taiga in a lineage older than any empire. Her people, she said, had kept the peace for tens of thousands of years. They were no gentler than us. What they had was this. Every single family held its own domain of living land, a hectare of tended forest and garden and spring that met every need a body has, freely, through the intelligence of a living system that asked only to be loved and left whole. A people fed like that cannot be ruled by hunger. And a people who cannot be ruled by hunger cannot, in the end, be ruled at all. You can only dominate the frightened.
+I did. Djembe had brought it into the NeighborGood the way climate refugees carry seeds, wrapped and precious. There was a woman, the story goes, named Anastasia, who lived alone in the taiga in a lineage older than any empire. Her people, she said, had kept the peace for tens of thousands of years. They were no gentler than us. What they had was this. Every single family held its own domain of living land, a hectare of tended forest and garden and spring-fed creek that met every need a body has, freely, through the intelligence of a living system that asked only to be loved and left whole. A people fed like that cannot be ruled by hunger. And a people who cannot be ruled by hunger cannot, in the end, be ruled at all. You can only dominate the frightened.
 
-"Every empire in the books ran on the same fuel," Tomas said, driving his tamper down. "Make a person's bread depend on a person's obedience. Anastasia's people simply never handed anyone that lever. And neither did we." He wiped his face and grinned at me. "So when you feel the cold thing, brother, remember it is a memory of a world that put the lever in someone else's hand. It is not news about this one."
+"Every empire in the books ran on the same fuel," Tomas said, driving his tamper down. "Make a person's fruit depend on a person's obedience. Anastasia's people simply never handed anyone that lever. And neither did we." He wiped his face and grinned at me. "So when you feel the cold thing, brother, remember it is a memory of a world that put the lever in someone else's hand. It is not news about this one."
 
 There is a name for what we were building at that first food circle, and what we build every time we gather. The old public health people had it, back before the Change, when they were trying to measure why some places thrived while others only survived. They called it civic muscle. It really is a muscle. You do not inherit it and no one can hand it to you in a deed. You build it the only way a muscle is ever built, by using it, at a Long Table, over and over, through thirteen unglamorous years, until a village can lift something heavy together without tearing.
 
@@ -137,7 +135,7 @@ I lay back on the moss and my son lay down facing me, and we looked at each othe
 
 Every full moon the whole village lays down its tasks and we build a fire big enough to be seen from the far ridge. Tonight the fire carried a second reason. We would not name the new village until the next moon, but we danced for it early, because you do not wait to celebrate the widening of the circle.
 
-The Fire Keepers built the blaze the way we build them now, banked to make biochar and little smoke, so the same fire that warms us also feeds the soil, the way the old Amazonian stewards made their black earth. Someone came around with cacao balls and a wild fermented cup that is like wine if wine were also medicine. I sent them a little Gratitude from my phone, three taps, and then the device back in my pocket where it belongs.
+The Fire Keepers built the blaze the way we build them now, banked to make biochar and little smoke, so the same fire that warms us also feeds the soil, the way the old Amazonian stewards made their black earth. Someone came around with cacao balls and a wild fermented cup that is like wine if wine were also medicine. I sent them a little Gratitude tokens from my phone, three taps, and then the device back in my pocket where it belongs.
 
 Across the fire danced Djembe, who had crossed an ocean and a collapse to set Anastasia's story down in the middle of us like a seed, and who tonight moved like a woman whose whole life had been one long dialogue insisting this was possible, and who had just, at the Long Table, heard the entire village answer her yes one more time.
 
@@ -161,10 +159,10 @@ We are not finished, in case any of this reads to you like a finished thing. The
 
 That is the whole of it, dear reader. Feed them first. Give them the ground. The rest, the freedom and the wisdom and the wolves coming home, follows the way the morning follows the birds.
 
-I went to sleep in the real world. Not one of Plato's shadows. A world still being built, tonight, two ridges to the north, and everywhere that someone is willing to hand another family a floor they cannot fall through.
+I went to sleep in the real world. Not one of Plato's shadows dancing on a cave wall for prisoners. But rather, a world still being built, tonight, two ridges to the north, and everywhere that someone is willing to hand another family a floor they cannot fall through.
 
 You are invited to help build it.
 
 ---
 
-*Written by Rieki Cordon. Learn more at multiplayer.earth.*
+*Written by Rieki Cordon. Learn more at multiplayer.earth and regencivics.earth*
