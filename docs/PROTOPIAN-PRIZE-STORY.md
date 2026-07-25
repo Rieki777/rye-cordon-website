@@ -5,9 +5,13 @@
 
 ---
 
+![The Long Table at Ember Glen](../client/public/images/book/cover-long-table.webp)
+
 > Democracy only works when no one at the table is hungry. Give every family its own living ground, its water and its food met freely by the land, and you have taken fear off the table. What is left is a people who can dream, think and thrive together with open hearts and hands.
 
 ---
+
+![Waking in the greenhouse, first light](../client/public/images/book/ch1-dawn-waking.webp)
 
 I woke as I always do now, without an alarm, to the soft symphony of songbirds and cicadas and a million other lives beckoning me into the day. For the first few years after the Change I still flinched at dawn, my body braced for a sound that never came anymore. Thirteen years is not long enough to unlearn a whole lifetime. My son will never have to unlearn it. That is the first gratitude of most of my mornings, and I let it settle into me before I move.
 
@@ -16,6 +20,8 @@ He was curled between us, a year and a half old and still honored to share our b
 I tell you all of this, dear reader, because the comfort is the whole political point, and I did not understand that until today.
 
 You see, the first thing I do every morning is walk the garden, because the Garden is the point. Abundance is the actual condition of the Earth. Scarcity is a story someone taught us so they could sell us the cure. I like to remind my body of the truth before my mind gets a chance to forget it.
+
+![Breakfast under the living trellis](../client/public/images/book/ch2-garden-trellis.webp)
 
 I took a wicker basket from the base of the stairs and stepped out under the living trellis, seven kinds of apple woven with grape and bean into a ceiling of color. My son had followed me down as he now beats me to breakfast, running to the first bush and a stuffing a fistful of berries into his grinning mouth. Blueberry, serviceberry, and one raspberry so dark it was nearly purple, from a cross we bred ourselves over two seasons. I ate the first one right off the cane. The flavor went off in my chest like a small, kind explosion, and I stood there a moment longer than a grown man needs to stand over a berry, enjoying the intense flavours and joy.
 
@@ -47,6 +53,8 @@ That morning was the seed of our first Governance Circle. We had no shared agree
 
 "Wow." She stopped mid step and let the memory wash over her, and then she laughed from her belly. "We have been through some things, eh?" She stepped in for a long hug, and we breathed together, because we all know by now that the longer hugs pour more of the love cocktail (oxytocin, seratonin, names to chemicals we used to give to try and understand this magic) through the blood, so we hug long and we hug often.
 
+![The Game Board: everything the village holds, visible to everyone](../client/public/images/book/ch3-game-board.webp)
+
 Inside the center, under the vaulted circular roof, I stopped at the Game Board, the big touchscreen that runs the software we use to coordinate ourselves. I should tell you plainly how we govern, because it is the part the old world finds hardest to believe.
 
 Everything is transparent. Every shared coin the community holds, every proposal, every role, visible to every Neighbor, all the time. We learned that lesson from watching the old communities die. Again and again, the ones that failed were the ones where power and money pooled up in one person or one small circle, and the pooling always rotted them from the inside. So we made concentration impossible to hide. The tools exist for exactly two reasons: to coordinate us with less effort, and to govern our shared resources in the open, directly, by all of us.
@@ -58,6 +66,8 @@ I saw a proposal marked completed, the commercial kitchen by the lake, and I mad
 I signed myself up for two hours of tire pounding on the EarthShip build, because my body thinks more clearly when it is tired and my fear talks less when my hands are full.
 
 ---
+
+![Pounding tires for a home no one has met yet](../client/public/images/book/ch4-earthship-build.webp)
 
 At the build I pounded old tires full of earth, walls for a home that some family not yet arrived would one day wake up inside. Sweat is a good confessor. Beside me worked Tomas, who stood at the first food circle thirteen years ago, when there were twelve families and a great deal of tender dialogue and no idea whether any of it would hold.
 
@@ -73,6 +83,8 @@ There is a name for what we were building at that first food circle, and what we
 
 ---
 
+![The lodge: how we arrive at the Table already forgiven](../client/public/images/book/ch5-sweat-lodge.webp)
+
 Before the food circle, on the days we carry something heavy, we sweat.
 
 I walked down to the lodge from the build with a handful of the crew, our bodies already loose and aching from the work. The sweat lodge sits low by the water, a dome of bent saplings under heavy blankets, over a pit of stones that had been drinking fire since noon. We call it a governance technology, and we are not being cute. The old world kept its cleansing and its deciding in separate buildings, the lodge or the church on one side and the council chamber on the other, and I have come to think that was one of its deep mistakes. We put them back together.
@@ -84,6 +96,8 @@ This is a piece the old world never counted. A people has to tend the water of i
 We eat and we decide at the same long table, and that is not an accident either. In the old world the people who made the decisions never had to look in the eyes of the people the decisions fell upon. Here, the family you might be tempted to turn away is handing you a bowl of soup. And we always feast before we choose. That is a rule older than our written agreements. We never take up a heavy question on an empty stomach or a tired heart. We eat first, together, until the last person is full and warm and glad to be alive, and only then, our bellies satisfied and our blood sweetened with good food and easy laughter, do we turn to the hard thing. We learned it the plain way. A hungry circle makes frightened choices, and a full one can afford to be kind, so we cook the kindness and love right into our meals.
 
 The Long Table runs the length of the pavilion, under a molded roof of hemp and ceramic that cleans the air as we breathe it. By the time I arrived it was crowded with the day's gifts, food no one was assigned to bring and everyone brought, Chicken of the Woods on skewers, crackers dried from Lion's Mane, a stew someone had been tending since morning. Hundreds of us paused and went quiet over the food together for a moment, sending our gratitude into it. We ate until we were full and loose, the way we always do first. Only when the last plate was scraped clean did Maren stand, and the room settled into its own soft order, the attentive hush of people who have done this a thousand times and still hold it sacred.
+
+![Four hundred people deciding together, after the feast](../client/public/images/book/ch6-assembly-decision.webp)
 
 There is no seat at the head of the Long Table. The role of holding the circle rotates by season, chosen partly by lot and partly by who carries the gift for it, because we learned early that whoever keeps the gavel too long begins to mistake the gavel for the truth. Maren held it tonight. She will not hold it next spring.
 
@@ -133,6 +147,8 @@ I lay back on the moss and my son lay down facing me, and we looked at each othe
 
 ---
 
+![The wolves answer from the ridge](../client/public/images/book/ch7-fire-wolf-howl.webp)
+
 Every full moon the whole village lays down its tasks and we build a fire big enough to be seen from the far ridge. Tonight the fire carried a second reason. We would not name the new village until the next moon, but we danced for it early, because you do not wait to celebrate the widening of the circle.
 
 The Fire Keepers built the blaze the way we build them now, banked to make biochar and little smoke, so the same fire that warms us also feeds the soil, the way the old Amazonian stewards made their black earth. Someone came around with cacao balls and a wild fermented cup that is like wine if wine were also medicine. I sent them a little Gratitude tokens from my phone, three taps, and then the device back in my pocket where it belongs.
@@ -148,6 +164,8 @@ They howled, and a few of us howled back, and then all of us did. I brought my a
 We walked home under a sky with no light to spoil it, counting shooting stars, five before we reached our door, my son already heavy and warm and asleep against my shoulder.
 
 ---
+
+![Walking home under a sky with no light to spoil it](../client/public/images/book/ch8-walking-home.webp)
 
 He slept. My wife and I lay in the dark and did the small tender accounting of the day that people who love each other do. And then, the way my mind wanders at the edge of sleep, an old game floated up.
 

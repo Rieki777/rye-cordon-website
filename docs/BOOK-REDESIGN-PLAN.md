@@ -1,6 +1,20 @@
-# The Book, Rebuilt — "A Day in the Life of a ReGen NeighborGood"
+# The Books, Rebuilt — "A Day in the Life" series
 
-Plan for redoing both editions from scratch with real design direction, replacing the Manus PDFs. Rye's rule stands: 100% of the text is preserved; Rye edits the manuscript, the pipeline never cuts or rewrites without permission.
+Plan for redoing the books from scratch with real design direction, replacing the Manus PDFs. Rye's rule stands: 100% of the text is preserved; Rye edits the manuscript, the pipeline never cuts or rewrites without permission.
+
+## The series (decided 2026-07-24)
+
+This is no longer one book. It is a series of day-in-the-life volumes, each entering the same world through a different door, sharing one painted style, one color script, and one set of characters.
+
+| Volume | Working title | POV / lens | Source | Status |
+|---|---|---|---|---|
+| I | A Day in the Life of a ReGen NeighborGood | A new parent, the whole day, sunrise to fire | `BOOK-MANUSCRIPT.md` (14 spreads, ~9,845 words) | Manuscript ready, art pending |
+| II | The Long Table at Ember Glen | The governance story: how a free people decide together | `PROTOPIAN-PRIZE-STORY.md` (~5,900 words) | Text drafted, 9 illustrations done |
+| III+ | Open | Other POVs (a child, an elder, a newcomer, a land steward) and other themes (health, economy, the wild) | The Quest invites readers to write their own | Future |
+
+**The governance volume (II)** exists because the original day-in-the-life is rich on living and light on deciding. This one slows down on the machinery a free people use to choose together: the transparent Game Board, async proposals in the early years giving way to in-person circles, conflict evolution, the sweat lodge as governance technology, the feast before the hard question, consensus, and the two-hectare floor that makes all of it possible.
+
+Note on provenance: volume II's current prose was drafted with AI assistance and is therefore not eligible for the Protopian Prize (their rules bar LLM-written text). It stays in the series as a Rye-owned work to be rewritten or edited in his own hand before any publication that requires human-authorship attestation.
 
 ## What's wrong with the Manus version
 
@@ -55,7 +69,7 @@ Because everything builds from one manuscript and one template, a text fix by Ry
 |---|---|---|
 | B1 | DONE. Extracted both editions verbatim into `BOOK-MANUSCRIPT.md`: 14 spreads (Prelude through the night Wolf Howl), ~9,845 words complete + a 22-block children's retelling. Finding: neither rescued edition is rhymed, so the AABB/ABAB rewrite noted in the old todo was either lost or never shipped. Rye still settles rhyme vs prose per spread. | Editable manuscript (shipped) |
 | B2 | Character sheets (family, Bear) + style anchor selection + color script table (hour by hour) | Art direction doc + anchor images |
-| B3 | Generate/regrade all illustrations to the color script | Final art set in R2 |
+| B3 | Generate/regrade all illustrations to the color script | Final art set in R2. **Volume II done 2026-07-24**: 9 images in `client/public/images/book/`, one style anchor prompt reused across all of them, each graded to its hour (dawn rose, gold-green morning, clear midday, amber afternoon, violet dusk, deep blue night, starlight). Regenerate or extend with `scripts/gen-book-art.sh`, convert with `scripts/to-webp.py`. |
 | B4 | Build the HTML/CSS template + render pipeline; proof the complete edition | Digital PDFs v2 |
 | B5 | Children's edition layout pass + KDP files (interior + cover) | Print-ready files |
 | B6 | Web reader at /book with email-gated download | Live page |
