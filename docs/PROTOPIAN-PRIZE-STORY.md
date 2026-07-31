@@ -12,7 +12,7 @@
 ---
 
 ![Premise]
-This story is a transmission from a future, but not so distant, community - the author chose not to disclose the exact date this story takes place as they didn't want to mess with the future outcome and our timelines by sending this story back into the past. The author wishes his ancestors to learn from the future to help create more of these stories sooner and avoid some of the unnessessary suffering of their timeline.
+This story is a transmission from a future, but not so distant, community - the author chose not to disclose the exact date this story takes place as they didn't want to mess with the future outcome and our timelines by sending this story back into the past. The author wishes his ancestors to learn from the future to help create more of these stories sooner and avoid some of the unnecessary suffering of their timeline.
 
 ![Waking in the 'greenhouse', first light](../client/public/images/book/ch1-dawn-waking.webp)
 
@@ -22,17 +22,17 @@ He was curled between us, a 4 year old and still honored to share our bed. My wi
 
 As I finally get out of bed my feet are greeted by a thick layer of soft moss that thrives on the clay floors I shaped with my own hands, still holding yesterday's sun.
 
-The moss ensures our floors are always clean, soft, and providing our house with an abundance of fresh oxygen.
+The moss ensures our floors are always clean and soft, and provides our house with an abundance of fresh air and beauty.
 
-I tell you all of this, dear reader, because the comfort of my morning start is the foundations to our political and governance system, and I did not fully understand until today. Which inspired me to send this story back to you.
+I tell you all of this, dear reader, because the comfort of my morning start is the foundation to our political and governance system, and I did not fully understand until today. Which inspired me to send this story back to you.
 
-You see, the first thing I do every morning is walk the garden, because the Garden is our foundations. Abundance is the initial condition of life on Earth. As stewards our role is to tend to this abundance. Scarcity was something engineered through generations of trauma. 
+You see, the first thing I do every morning is walk the garden, because the Garden is our foundation. Abundance is the initial condition of life on Earth. As stewards our role is to tend to this abundance. Scarcity was something engineered through generations of trauma. 
 
 Its vital for me to remind my body of this truth before my mind gets a chance to forget it.
 
 ![Breakfast under the living trellis](../client/public/images/book/ch2-garden-trellis.webp)
 
-I took a wicker basket from the base of the stairs and stepped under our the living trellis that arches over and at the base of our staircase. Seven kinds of apple woven with grapes, beans, flowers and more into a caliedescope of color. My son had followed me down as he now beats me to breakfast, running to the first bush and a stuffing a fistful of berries into his grinning mouth. Blueberry, serviceberry, and one raspberry so dark it was nearly purple, from a cross we bred ourselves over two seasons. I ate the first one right off the cane. The flavor went off in my chest like a small, kind explosion, and I stood there a moment longer than a grown man needs to stand over a berry, enjoying the intense flavours and joy.
+I took a wicker basket from the base of the stairs and stepped under our the living trellis that arches over and at the base of our staircase. Seven kinds of apple woven with grapes, beans, flowers and more into a kaleidoscope of color. My son followed me down and beat me to breakfast, as he ran to the first bush and stuffed a fistful of berries into his grinning mouth. Blueberry, serviceberry, and one raspberry so dark it was nearly purple, from a cross we bred ourselves over two seasons. I ate the first one right off the vine - the flavor exploded in my mouth, so intense were the flavors that it literally stopped me mid-step and I had to pause and I stood there a moment longer than a grown man needs to stand over a berry, enjoying the intense flavours and joy.
 
 Every family here holds two hectares. A "space of love" we call it, in exchange for one promise made in writing to the land itself and to the NeighborGood: heal this ground, and let it meet your needs. That promise is the floor under everything. Under the floor, no one negotiates or compromises. Above it, we get to negotiate, and that turns out to make all the difference.
 
@@ -193,3 +193,5 @@ You are invited to help build it.
 ---
 
 *Written by Rieki Cordon. Learn more at multiplayer.earth and regencivics.earth*
+
+
