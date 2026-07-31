@@ -1,29 +1,38 @@
 # The Long Table at Ember Glen
 
-*A short story for the Protopian Fiction Prize, Democratic Futures category*
+*A short story for Protopian Fiction Prize*
 *By Rieki (Rye) Cordon*
 
 ---
 
 ![The Long Table at Ember Glen](../client/public/images/book/cover-long-table.webp)
 
-> Democracy only works when no one at the table is hungry. Give every family its own living ground, its water and its food met freely by the land, and you have taken fear off the table. What is left is a people who can dream, think and thrive together with open hearts and hands.
+> Democracy works best when no one at the table is hungry. Give every family its own living ground - their 'space of love', our waters and nourishment met freely by the land, and you have taken fear off the table. What is left is a people who can dream, think and thrive together with open hearts and hands.
 
 ---
 
-![Waking in the greenhouse, first light](../client/public/images/book/ch1-dawn-waking.webp)
+![Premise]
+This story is a transmission from a future, but not so distant, community - the author chose not to disclose the exact date this story takes place as they didn't want to mess with the future outcome and our timelines by sending this story back into the past. The author wishes his ancestors to learn from the future to help create more of these stories sooner and avoid some of the unnessessary suffering of their timeline.
 
-I woke as I always do now, without an alarm, to the soft symphony of songbirds and cicadas and a million other lives beckoning me into the day. For the first few years after the Change I still flinched at dawn, my body braced for a sound that never came anymore. Thirteen years is not long enough to unlearn a whole lifetime. My son will never have to unlearn it. That is the first gratitude of most of my mornings, and I let it settle into me before I move.
+![Waking in the 'greenhouse', first light](../client/public/images/book/ch1-dawn-waking.webp)
 
-He was curled between us, a year and a half old and still honored to share our bed. My wife slept with one hand open on the blanket, the way you sleep when nothing is coming for you. I lay there and let the house breathe on me. We share our bedroom air with the greenhouse that wraps the south wall, so waking here is like waking inside a slow green lung. Moss cool under my feet when I finally rose. Clay floors I shaped with my own hands, still holding yesterday's sun.
+Today I woke as I always do now, without an alarm, to the soft symphony of songbirds and cicadas and a million other lives beckoning me into the day. For the first few years after "The Change" (which for you dear reader, I won't bother you with the details of) I still flinched at dawn, my body braced for a sound that never came anymore. Thirteen years is not long enough to unlearn a whole lifetime of conditioning. My son will never have to unlearn it. That is the first gratitude of most of my mornings, and I let it settle into me before I move.
 
-I tell you all of this, dear reader, because the comfort is the whole political point, and I did not understand that until today.
+He was curled between us, a 4 year old and still honored to share our bed. My wife slept with one hand open on the blanket, the way you sleep when nothing is coming for you. I lay there and let the house breathe on me. We share our bedroom air with the greenhouse that wraps the south wall, so waking here is like waking inside a slow green lung. 
 
-You see, the first thing I do every morning is walk the garden, because the Garden is the point. Abundance is the actual condition of the Earth. Scarcity is a story someone taught us so they could sell us the cure. I like to remind my body of the truth before my mind gets a chance to forget it.
+As I finally get out of bed my feet are greeted by a thick layer of soft moss that thrives on the clay floors I shaped with my own hands, still holding yesterday's sun.
+
+The moss ensures our floors are always clean, soft, and providing our house with an abundance of fresh oxygen.
+
+I tell you all of this, dear reader, because the comfort of my morning start is the foundations to our political and governance system, and I did not fully understand until today. Which inspired me to send this story back to you.
+
+You see, the first thing I do every morning is walk the garden, because the Garden is our foundations. Abundance is the initial condition of life on Earth. As stewards our role is to tend to this abundance. Scarcity was something engineered through generations of trauma. 
+
+Its vital for me to remind my body of this truth before my mind gets a chance to forget it.
 
 ![Breakfast under the living trellis](../client/public/images/book/ch2-garden-trellis.webp)
 
-I took a wicker basket from the base of the stairs and stepped out under the living trellis, seven kinds of apple woven with grape and bean into a ceiling of color. My son had followed me down as he now beats me to breakfast, running to the first bush and a stuffing a fistful of berries into his grinning mouth. Blueberry, serviceberry, and one raspberry so dark it was nearly purple, from a cross we bred ourselves over two seasons. I ate the first one right off the cane. The flavor went off in my chest like a small, kind explosion, and I stood there a moment longer than a grown man needs to stand over a berry, enjoying the intense flavours and joy.
+I took a wicker basket from the base of the stairs and stepped under our the living trellis that arches over and at the base of our staircase. Seven kinds of apple woven with grapes, beans, flowers and more into a caliedescope of color. My son had followed me down as he now beats me to breakfast, running to the first bush and a stuffing a fistful of berries into his grinning mouth. Blueberry, serviceberry, and one raspberry so dark it was nearly purple, from a cross we bred ourselves over two seasons. I ate the first one right off the cane. The flavor went off in my chest like a small, kind explosion, and I stood there a moment longer than a grown man needs to stand over a berry, enjoying the intense flavours and joy.
 
 Every family here holds two hectares. A "space of love" we call it, in exchange for one promise made in writing to the land itself and to the NeighborGood: heal this ground, and let it meet your needs. That promise is the floor under everything. Under the floor, no one negotiates or compromises. Above it, we get to negotiate, and that turns out to make all the difference.
 
