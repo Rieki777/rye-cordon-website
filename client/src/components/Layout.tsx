@@ -103,14 +103,14 @@ export default function Layout({ children }: LayoutProps) {
         }`}
       >
         <nav className="container flex items-center justify-between h-16 md:h-20">
-          <Link href="/" className="flex items-center gap-2 group leaf-spin">
+          <Link href="/" className="flex items-center gap-2 group leaf-spin min-w-0">
             <Leaf
-              className={`w-6 h-6 transition-colors duration-300 ${
+              className={`w-6 h-6 shrink-0 transition-colors duration-300 ${
                 scrolled ? "text-emerald-deep" : "text-emerald-deep"
               } group-hover:text-gold-warm`}
             />
             <span
-              className={`font-display text-xl md:text-2xl transition-colors duration-300 ${
+              className={`font-display text-lg sm:text-xl md:text-2xl truncate transition-colors duration-300 ${
                 scrolled ? "text-emerald-deep" : "text-emerald-deep"
               }`}
               style={{ fontFamily: "'DM Serif Display', serif" }}
@@ -142,16 +142,17 @@ export default function Layout({ children }: LayoutProps) {
           </div>
 
           {/* Mobile: Work With Me CTA + hamburger */}
-          <div className="md:hidden flex items-center gap-2">
+          <div className="md:hidden flex items-center gap-2 shrink-0 pl-2">
             <Link href="/work-with-me">
-              <button className="header-cta-glow text-cream text-xs font-semibold px-3 py-1.5 rounded-full whitespace-nowrap transition-all">
+              <button className="header-cta-glow text-cream text-xs font-semibold px-4 py-2.5 min-h-[40px] rounded-full whitespace-nowrap transition-all">
                 Play With Me
               </button>
             </Link>
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
-              className="p-2 text-emerald-deep"
+              className="p-3 -mr-1 min-w-[44px] min-h-[44px] flex items-center justify-center text-emerald-deep"
               aria-label="Toggle menu"
+              aria-expanded={mobileOpen}
             >
               {mobileOpen ? (
                 <X className="w-6 h-6" />

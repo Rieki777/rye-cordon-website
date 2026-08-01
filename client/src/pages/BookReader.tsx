@@ -109,10 +109,11 @@ export default function BookReader() {
 
       <div className="relative z-10 container max-w-3xl pt-24 pb-32 md:pt-28">
         {/* Header row */}
-        <div className="flex items-center justify-between gap-4 mb-8">
+        {/* Tap targets sized for thumbs: min 44px high on touch. */}
+        <div className="flex items-center justify-between gap-4 mb-6 md:mb-8 -mx-2">
           <Link
             href="/book"
-            className="inline-flex items-center gap-1.5 text-emerald-deep hover:text-gold-warm transition-colors text-sm font-medium"
+            className="inline-flex items-center gap-1.5 px-2 py-3 min-h-[44px] rounded-lg text-emerald-deep hover:text-gold-warm hover:bg-emerald-deep/5 transition-colors text-sm font-medium"
           >
             <ArrowLeft className="w-4 h-4" />
             All books
@@ -120,7 +121,8 @@ export default function BookReader() {
           <button
             type="button"
             onClick={() => setShowContents((s) => !s)}
-            className="inline-flex items-center gap-1.5 text-emerald-deep hover:text-gold-warm transition-colors text-sm font-medium"
+            aria-expanded={showContents}
+            className="inline-flex items-center gap-1.5 px-2 py-3 min-h-[44px] rounded-lg text-emerald-deep hover:text-gold-warm hover:bg-emerald-deep/5 transition-colors text-sm font-medium"
           >
             <List className="w-4 h-4" />
             Contents
@@ -157,7 +159,7 @@ export default function BookReader() {
                       <button
                         type="button"
                         onClick={() => go(i)}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors ${
+                        className={`w-full text-left px-3 py-3 min-h-[44px] rounded-lg text-sm transition-colors ${
                           i === page
                             ? "bg-sage-light text-emerald-deep font-semibold"
                             : "text-foreground/75 hover:bg-sage-light/50"
@@ -206,11 +208,8 @@ export default function BookReader() {
               {spread.paragraphs.map((p, i) => (
                 <p
                   key={i}
-                  className="text-foreground/85 leading-relaxed"
-                  style={{
-                    fontFamily: "'Cormorant Garamond', serif",
-                    fontSize: "1.3rem",
-                  }}
+                  className="text-foreground/85 text-[1.18rem] md:text-[1.3rem] leading-[1.75] md:leading-relaxed"
+                  style={{ fontFamily: "'Cormorant Garamond', serif" }}
                 >
                   {p}
                 </p>
@@ -220,12 +219,12 @@ export default function BookReader() {
         </AnimatePresence>
 
         {/* Page turn */}
-        <div className="flex items-center justify-between gap-4 mt-14">
+        <div className="flex items-center justify-between gap-3 mt-14">
           <Button
             variant="outline"
             onClick={() => go(page - 1)}
             disabled={page === 0}
-            className="border-emerald-deep/30 text-emerald-deep hover:bg-emerald-deep/5 disabled:opacity-30"
+            className="border-emerald-deep/30 text-emerald-deep hover:bg-emerald-deep/5 disabled:opacity-30 h-12 px-5"
           >
             <ArrowLeft className="w-4 h-4 mr-2" />
             Back
@@ -233,14 +232,14 @@ export default function BookReader() {
 
           {page === total - 1 ? (
             <Link href="/book">
-              <Button className="bg-gold-warm hover:bg-gold-warm/90 text-cream font-semibold">
-                The end. Back to the books
+              <Button className="bg-gold-warm hover:bg-gold-warm/90 text-cream font-semibold h-12 px-5">
+                Back to the books
               </Button>
             </Link>
           ) : (
             <Button
               onClick={() => go(page + 1)}
-              className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream font-semibold"
+              className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream font-semibold h-12 px-6"
             >
               Next
               <ArrowRight className="w-4 h-4 ml-2" />

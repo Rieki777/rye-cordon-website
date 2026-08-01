@@ -55,7 +55,14 @@ function cleanParagraphs(body) {
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/\*\*Complete edition\*\*/g, "")
     .split(/\n\s*\n/)
-    .map((p) => p.replace(/\s+/g, " ").trim())
+    .map((p) =>
+      p
+        .replace(/\s+/g, " ")
+        // The PDF extraction turned Rye's em-dashes into double hyphens.
+        // Restore them so the book reads as written instead of showing "--".
+        .replace(/\s--\s/g, "—")
+        .trim()
+    )
     .filter((p) => p && !p.startsWith("#") && !p.startsWith(">") && p !== "---");
 }
 
@@ -82,18 +89,68 @@ function stripEchoedTitle(paragraphs, title) {
 
 // Complete edition spreads.
 const spreadChunks = completeRaw.split(/^## Spread \d+:\s*/m).slice(1);
+/* Some spreads carry their clock time in the heading ("0600 - Wake Up!"),
+ * others only in the opening words of the body ("1100 Journey to the
+ * Center...", "1630-1700 Food Circle Meal..."). Pull the time from wherever
+ * it lives so every chapter is stamped with its hour. Two scenes have no
+ * time anywhere in the manuscript; place them by where they sit in the day. */
+const IMPLIED_HOURS = {
+  "Stepping into the Food Forest": "0630",
+  "The Wolf Howl": "2100",
+};
+
+function extractTime(rawTitle, paragraphs) {
+  // Range ("1630-1700") or single ("1100"), from the title or the body head.
+  const pattern = /^(\d{4})\s*(?:[-–—]\s*(\d{4}))?\s*/;
+
+  const fromTitle = rawTitle.match(/^(\d{4})\s*[-–—]?\s*/);
+  if (fromTitle) {
+    return { hour: fromTitle[1], title: rawTitle.slice(fromTitle[0].length).trim(), paragraphs };
+  }
+
+  const first = paragraphs[0] ?? "";
+  const fromBody = first.match(pattern);
+  if (fromBody) {
+    const rest = first.slice(fromBody[0].length).trimStart();
+    return {
+      hour: fromBody[1],
+      title: rawTitle,
+      paragraphs: rest ? [rest, ...paragraphs.slice(1)] : paragraphs.slice(1),
+    };
+  }
+
+  return { hour: IMPLIED_HOURS[rawTitle] ?? null, title: rawTitle, paragraphs };
+}
+
 const spreads = spreadChunks.map((chunk, i) => {
   const nl = chunk.indexOf("\n");
   const rawTitle = chunk.slice(0, nl).trim();
-  // Spread 1 is the manuscript's title page; give it the book's real name.
-  const title = i === 0 ? "A Day in the Life of a ReGen NeighborGood" : rawTitle;
-  const hourMatch = chunk.match(/hour:\s*(\d{4})/);
+
+  // Spread 1 is the manuscript's title page: real name, clean byline, no clock.
+  if (i === 0) {
+    return {
+      id: "spread-1",
+      title: "A Day in the Life of a ReGen NeighborGood",
+      hour: null,
+      image: SPREAD_IMAGES[0] ?? null,
+      paragraphs: [
+        "Written by Rieki Cordon.",
+        "One full day, sunrise to fire, in a world that works.",
+      ],
+    };
+  }
+
+  const body = stripEchoedTitle(cleanParagraphs(chunk.slice(nl)), rawTitle);
+  const t = extractTime(rawTitle, body);
+  // Strip the heading again: on body-time spreads the title trailed the clock.
+  const paragraphs = stripEchoedTitle(t.paragraphs, t.title);
+
   return {
     id: `spread-${i + 1}`,
-    title,
-    hour: hourMatch ? hourMatch[1] : null,
+    title: t.hour ? `${t.hour} - ${t.title}` : t.title,
+    hour: t.hour,
     image: SPREAD_IMAGES[i] ?? null,
-    paragraphs: stripEchoedTitle(cleanParagraphs(chunk.slice(nl)), rawTitle),
+    paragraphs,
   };
 });
 
@@ -134,8 +191,47 @@ const kidsSpreads = kidsChunks.map((chunk, i) => ({
   paragraphs: stripEchoedTitle(cleanParagraphs(chunk), KIDS_TITLES[i] ?? ""),
 }));
 
+/* The last spread of the manuscript holds three things at once: the wolf
+ * howl, the 2130 bedtime reflection, and the book's back matter. Split them
+ * into their own chapters so the reader ends the way the book does. */
+const SPLIT_RULES = [
+  {
+    at: /^2130 Our Son Sleeps and My Wife and I Talk About Our Day\s*/,
+    title: "Our Son Sleeps",
+    hour: "2130",
+  },
+  { at: /^Closing Thoughts\s*/, title: "Closing Thoughts", hour: null },
+];
+
+function splitSections(spreads) {
+  const out = [];
+  for (const sp of spreads) {
+    let current = { ...sp, paragraphs: [] };
+    for (const para of sp.paragraphs) {
+      const rule = SPLIT_RULES.find((r) => r.at.test(para));
+      if (rule && current.paragraphs.length) {
+        out.push(current);
+        const rest = para.replace(rule.at, "").trim();
+        current = {
+          id: `${sp.id}-${out.length}`,
+          title: rule.hour ? `${rule.hour} - ${rule.title}` : rule.title,
+          hour: rule.hour,
+          image: null,
+          paragraphs: rest ? [rest] : [],
+        };
+      } else {
+        current.paragraphs.push(para);
+      }
+    }
+    if (current.paragraphs.length) out.push(current);
+  }
+  return out;
+}
+
 const countWords = (s) =>
   s.reduce((n, sp) => n + sp.paragraphs.join(" ").split(/\s+/).filter(Boolean).length, 0);
+
+const completeSpreads = splitSections(spreads);
 
 const editions = [
   {
@@ -147,8 +243,8 @@ const editions = [
       "One full day inside a village designed for life, from the first birdsong to the wolves answering the fire. The whole world in Rye's own words.",
     cover: `${IMG}/v1-cover-neighborgood.webp`,
     status: "published",
-    spreads,
-    wordCount: countWords(spreads),
+    spreads: completeSpreads,
+    wordCount: countWords(completeSpreads),
   },
   {
     slug: "neighborgood-illustrated",

@@ -104,7 +104,7 @@ export default function NeighborGoodMap({
             aria-label={`${spot.title}. ${isActive ? "Close" : "Open"} vignette.`}
             aria-pressed={isActive}
             onClick={() => setActive(isActive ? null : spot.id)}
-            className="ng-marker absolute -translate-x-1/2 -translate-y-1/2 group"
+            className="ng-marker absolute -translate-x-1/2 -translate-y-1/2 group flex items-center justify-center w-11 h-11"
             style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
           >
             <span
