@@ -9,20 +9,25 @@ const IMG = "/images/book";
 
 // Spread order in the manuscript mapped to its illustration.
 const SPREAD_IMAGES = [
-  `${IMG}/v1-cover-neighborgood.webp`,
-  `${IMG}/v1-01-prelude.webp`,
-  `${IMG}/v1-02-wake-up.webp`,
-  `${IMG}/v1-03-garden-greenhouse.webp`,
-  `${IMG}/v1-04-food-forest.webp`,
-  `${IMG}/v1-05-sunrise-tower.webp`,
-  `${IMG}/v1-06-morning-swim.webp`,
-  `${IMG}/v1-07-play-bear.webp`,
-  `${IMG}/v1-09-journey-center.webp`,
-  `${IMG}/v1-11-food-circle.webp`,
-  `${IMG}/v1-12-play-with-son.webp`,
-  `${IMG}/v1-13-sunset-climb.webp`,
-  `${IMG}/v1-14-fire-ceremony.webp`,
-  `${IMG}/v1-15-wolf-howl-night.webp`,
+  `${IMG}/v1-cover-neighborgood.webp`, // title page
+  `${IMG}/v1-01-prelude.webp`, // Prelude
+  `${IMG}/v1-02-wake-up.webp`, // 0600
+  `${IMG}/v1-03-garden-greenhouse.webp`, // 0615
+  `${IMG}/v1-04-food-forest.webp`, // 0630 food forest
+  `${IMG}/v1-05-sunrise-tower.webp`, // 0717
+  `${IMG}/v1-06-morning-swim.webp`, // 0900
+  `${IMG}/v1-07-play-bear.webp`, // 0930
+  `${IMG}/v1-09-journey-center.webp`, // 1100 journey
+  `${IMG}/v1-08-massage-pergola.webp`, // 1200 massage
+  null, // 1400 walk to community center
+  `${IMG}/v1-10-community-center.webp`, // 1430 workout and build
+  `${IMG}/v1-11-food-circle.webp`, // 1630 food circle
+  `${IMG}/v1-12-play-with-son.webp`, // 1700 play with my son
+  `${IMG}/v1-13-sunset-climb.webp`, // 1926 sunset climb
+  `${IMG}/v1-14-fire-ceremony.webp`, // 2000 fire ceremony
+  `${IMG}/v1-15-wolf-howl-night.webp`, // 2130 our son sleeps
+  null, // Closing thoughts
+  null, // What about The State
 ];
 
 // Children's edition blocks, paired to the hour they belong to.
@@ -99,11 +104,12 @@ const IMPLIED_HOURS = {
   "The Wolf Howl": "2100",
 };
 
-function extractTime(rawTitle, paragraphs) {
+function extractTime(rawTitle, paragraphs, frontMatterHour) {
   // Range ("1630-1700") or single ("1100"), from the title or the body head.
   const pattern = /^(\d{4})\s*(?:[-–—]\s*(\d{4}))?\s*/;
 
-  const fromTitle = rawTitle.match(/^(\d{4})\s*[-–—]?\s*/);
+  // Handles "0600 - Wake Up!" and ranges like "1430-1630 Workout and Build".
+  const fromTitle = rawTitle.match(/^(\d{4})(?:\s*[-–—]\s*\d{4})?\s*[-–—]?\s*/);
   if (fromTitle) {
     return { hour: fromTitle[1], title: rawTitle.slice(fromTitle[0].length).trim(), paragraphs };
   }
@@ -119,7 +125,11 @@ function extractTime(rawTitle, paragraphs) {
     };
   }
 
-  return { hour: IMPLIED_HOURS[rawTitle] ?? null, title: rawTitle, paragraphs };
+  return {
+    hour: frontMatterHour ?? IMPLIED_HOURS[rawTitle] ?? null,
+    title: rawTitle,
+    paragraphs,
+  };
 }
 
 const spreads = spreadChunks.map((chunk, i) => {
@@ -140,8 +150,9 @@ const spreads = spreadChunks.map((chunk, i) => {
     };
   }
 
+  const fmHour = (chunk.match(/hour:\s*(\d{4})/) ?? [])[1] ?? null;
   const body = stripEchoedTitle(cleanParagraphs(chunk.slice(nl)), rawTitle);
-  const t = extractTime(rawTitle, body);
+  const t = extractTime(rawTitle, body, fmHour);
   // Strip the heading again: on body-time spreads the title trailed the clock.
   const paragraphs = stripEchoedTitle(t.paragraphs, t.title);
 
