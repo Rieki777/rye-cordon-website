@@ -15,6 +15,7 @@ import Speaking from "./pages/Speaking";
 
 import Layout from "./components/Layout";
 import Book from "./pages/Book";
+import BookReader from "./pages/BookReader";
 import DayArc from "./components/DayArc";
 
 function Router() {
@@ -26,6 +27,7 @@ function Router() {
         <Route path="/blog" component={Blog} />
         <Route path="/blog/:slug" component={BlogPost} />
         <Route path="/book" component={Book} />
+        <Route path="/book/:slug" component={BookReader} />
         <Route path="/resources" component={Resources} />
         <Route path="/work-with-me" component={WorkWithMe} />
         <Route path="/contact" component={Contact} />

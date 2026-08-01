@@ -1,0 +1,253 @@
+/*
+ * The reader. One spread at a time, the page light graded to that spread's
+ * hour so reading the book walks you through a day. Keyboard: left/right
+ * arrows turn pages. Free to read; the PDF download is the only email gate.
+ */
+
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "wouter";
+import { motion, AnimatePresence } from "framer-motion";
+import { ArrowLeft, ArrowRight, BookOpen, List, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { getEdition } from "@/data/books";
+import { daypartForHour } from "@/hooks/useDaypart";
+
+/* Tint per daypart, matching the site's Day Arc. */
+const TINTS: Record<string, { sky: string; ground: string; strength: number }> = {
+  night: { sky: "28, 42, 105", ground: "12, 18, 48", strength: 0.5 },
+  dawn: { sky: "240, 170, 150", ground: "150, 120, 130", strength: 0.28 },
+  morning: { sky: "210, 190, 120", ground: "150, 170, 120", strength: 0.18 },
+  midday: { sky: "225, 210, 160", ground: "170, 180, 150", strength: 0.12 },
+  golden: { sky: "240, 185, 120", ground: "180, 130, 90", strength: 0.26 },
+  dusk: { sky: "160, 105, 165", ground: "58, 42, 92", strength: 0.4 },
+};
+
+/* Spreads without an explicit hour inherit the arc by their position. */
+function tintForSpread(hour: string | null, index: number, total: number) {
+  if (hour) {
+    return TINTS[daypartForHour(parseInt(hour.slice(0, 2), 10))];
+  }
+  const progress = total > 1 ? index / (total - 1) : 0;
+  const order = ["dawn", "morning", "midday", "golden", "dusk", "night"];
+  return TINTS[order[Math.min(order.length - 1, Math.floor(progress * order.length))]];
+}
+
+export default function BookReader() {
+  const params = useParams<{ slug: string }>();
+  const edition = getEdition(params.slug ?? "");
+  const [page, setPage] = useState(0);
+  const [showContents, setShowContents] = useState(false);
+  const topRef = useRef<HTMLDivElement>(null);
+
+  const total = edition?.spreads.length ?? 0;
+
+  const go = (next: number) => {
+    if (next < 0 || next >= total) return;
+    setPage(next);
+    setShowContents(false);
+    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowRight") setPage((p) => Math.min(total - 1, p + 1));
+      if (e.key === "ArrowLeft") setPage((p) => Math.max(0, p - 1));
+      if (e.key === "Escape") setShowContents(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [total]);
+
+  if (!edition || edition.status !== "published") {
+    return (
+      <div className="min-h-screen flex items-center justify-center px-4 bg-background">
+        <div className="text-center max-w-md">
+          <BookOpen className="w-10 h-10 text-gold-warm mx-auto mb-4" />
+          <h1
+            className="text-2xl text-emerald-deep mb-3"
+            style={{ fontFamily: "'DM Serif Display', serif" }}
+          >
+            Not on the shelf yet
+          </h1>
+          <p className="text-foreground/70 mb-6">
+            This edition is not available to read here right now.
+          </p>
+          <Link href="/book">
+            <Button className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream">
+              Back to the books
+            </Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const spread = edition.spreads[page];
+  const tint = tintForSpread(spread.hour, page, total);
+  const progress = ((page + 1) / total) * 100;
+
+  return (
+    <div ref={topRef} className="relative min-h-screen bg-background">
+      {/* Hour light for this spread */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 pointer-events-none day-arc-fade"
+        style={{
+          zIndex: 0,
+          background: `radial-gradient(120% 80% at 50% 0%, rgba(${tint.sky}, ${tint.strength * 0.5}) 0%, transparent 65%), linear-gradient(to top, rgba(${tint.ground}, ${tint.strength * 0.35}) 0%, transparent 45%)`,
+        }}
+      />
+
+      {/* Reading progress */}
+      <div className="fixed top-0 left-0 right-0 h-1 z-40 bg-emerald-deep/10">
+        <motion.div
+          className="h-full bg-gold-warm"
+          animate={{ width: `${progress}%` }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+        />
+      </div>
+
+      <div className="relative z-10 container max-w-3xl pt-24 pb-32 md:pt-28">
+        {/* Header row */}
+        <div className="flex items-center justify-between gap-4 mb-8">
+          <Link
+            href="/book"
+            className="inline-flex items-center gap-1.5 text-emerald-deep hover:text-gold-warm transition-colors text-sm font-medium"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            All books
+          </Link>
+          <button
+            type="button"
+            onClick={() => setShowContents((s) => !s)}
+            className="inline-flex items-center gap-1.5 text-emerald-deep hover:text-gold-warm transition-colors text-sm font-medium"
+          >
+            <List className="w-4 h-4" />
+            Contents
+          </button>
+        </div>
+
+        {/* Contents drawer */}
+        <AnimatePresence>
+          {showContents && (
+            <motion.nav
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden mb-8"
+              aria-label="Table of contents"
+            >
+              <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 md:p-5 shadow-lg">
+                <div className="flex items-center justify-between mb-3">
+                  <p className="text-gold-warm text-xs uppercase tracking-[0.18em] font-semibold">
+                    Contents
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowContents(false)}
+                    aria-label="Close contents"
+                    className="text-foreground/40 hover:text-foreground/70"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <ol className="space-y-1">
+                  {edition.spreads.map((s, i) => (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        onClick={() => go(i)}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors ${
+                          i === page
+                            ? "bg-sage-light text-emerald-deep font-semibold"
+                            : "text-foreground/75 hover:bg-sage-light/50"
+                        }`}
+                      >
+                        <span className="text-gold-warm mr-2">{i + 1}</span>
+                        {s.title}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </motion.nav>
+          )}
+        </AnimatePresence>
+
+        {/* The spread */}
+        <AnimatePresence mode="wait">
+          <motion.article
+            key={spread.id}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.4, ease: "easeOut" }}
+          >
+            {spread.image && (
+              <img
+                src={spread.image}
+                alt={spread.title}
+                className="w-full h-auto rounded-2xl shadow-2xl mb-8"
+                loading={page === 0 ? "eager" : "lazy"}
+              />
+            )}
+
+            <p className="text-gold-warm text-xs uppercase tracking-[0.2em] font-semibold mb-2">
+              {edition.volume} · {page + 1} of {total}
+            </p>
+            <h1
+              className="text-3xl md:text-4xl text-emerald-deep mb-6 leading-tight"
+              style={{ fontFamily: "'DM Serif Display', serif" }}
+            >
+              {spread.title}
+            </h1>
+
+            <div className="space-y-5">
+              {spread.paragraphs.map((p, i) => (
+                <p
+                  key={i}
+                  className="text-foreground/85 leading-relaxed"
+                  style={{
+                    fontFamily: "'Cormorant Garamond', serif",
+                    fontSize: "1.3rem",
+                  }}
+                >
+                  {p}
+                </p>
+              ))}
+            </div>
+          </motion.article>
+        </AnimatePresence>
+
+        {/* Page turn */}
+        <div className="flex items-center justify-between gap-4 mt-14">
+          <Button
+            variant="outline"
+            onClick={() => go(page - 1)}
+            disabled={page === 0}
+            className="border-emerald-deep/30 text-emerald-deep hover:bg-emerald-deep/5 disabled:opacity-30"
+          >
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back
+          </Button>
+
+          {page === total - 1 ? (
+            <Link href="/book">
+              <Button className="bg-gold-warm hover:bg-gold-warm/90 text-cream font-semibold">
+                The end. Back to the books
+              </Button>
+            </Link>
+          ) : (
+            <Button
+              onClick={() => go(page + 1)}
+              className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream font-semibold"
+            >
+              Next
+              <ArrowRight className="w-4 h-4 ml-2" />
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
