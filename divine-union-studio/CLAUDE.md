@@ -14,6 +14,7 @@ Rye records raw material on his phone. This system does everything else.
 - `docs/kayfabe.md`: hard rules. Violating these is a production incident.
 - `docs/canon.md`, `docs/voice.md`, `docs/what-works.md`: the learning
   layer. Prompts read these at runtime. Never inline their contents.
+- `docs/real-offers.md`: the only things ever actually sold. Rye edits it.
 
 ## Non-negotiables
 
@@ -50,7 +51,8 @@ stations/
   08-analytics/  weekly metrics, what-works, shoot sheet (v4)
 shared/          db schema, r2 client, contract validator, telegram sender
 prompts/         story-brain.md, community.md, shoot-sheet.md, analytics.md
-docs/            canon.md, voice.md, what-works.md, kayfabe.md, contract.md
+docs/            canon.md, voice.md, what-works.md, kayfabe.md, contract.md,
+                 real-offers.md
 docs/plans/      implementation plans (writing-plans output)
 tests/           one file per acceptance test in PLAN.md section 6
 ```

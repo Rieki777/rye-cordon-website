@@ -114,6 +114,7 @@ A Claude Agent SDK run with the prompt in `prompts/story-brain.md`. Inputs:
 - `docs/what-works.md`
 - `docs/voice.md`
 - `docs/kayfabe.md`
+- `docs/real-offers.md` (so `cta: real_offer` only points at real things)
 - the last 20 `brief.json` files (for arc continuity)
 - Rye's note, if any
 
@@ -122,7 +123,8 @@ is retried once with the validation errors appended to the prompt, then
 fails loudly to Telegram.
 
 Budget caps: `maxTurns: 12`, `maxBudgetUsd: 2.00` per run. Model: Sonnet by
-default, Opus if `duration_sec > 1800`.
+default, Opus if `duration_sec > 1800`. Model IDs come from env
+(`STORY_BRAIN_MODEL`, `STORY_BRAIN_MODEL_LONG`), never from code.
 
 The story brain also writes `canon_updates[]` and `shoot_gaps[]`. Canon
 updates land in `docs/canon-inbox.md`, never directly in `docs/canon.md`.
@@ -173,8 +175,8 @@ per week on YouTube (default Thursday 3pm). Scheduled posts write to
 `platform_post_id`, `url`).
 
 **Bio guard.** Before any publish, fetch the account bio and refuse if it
-does not contain the string in `KAYFABE_BIO_TELL` (default: "comedy
-ministry"). Post to Telegram: "Refused to publish: bio tell missing on
+does not contain the string in `KAYFABE_BIO_TELL` (default: "a comedy
+ministry", as in `docs/kayfabe.md`). Post to Telegram: "Refused to publish: bio tell missing on
 {platform}."
 
 ### Station 7: Community (v3)
@@ -220,7 +222,7 @@ Every station validates on read and on write.
 
 ## 4. The learning system
 
-The code should rarely change. These four files are what change:
+The code should rarely change. These five files are what change:
 
 | File | What it is | Who edits |
 |------|-----------|-----------|
@@ -228,6 +230,7 @@ The code should rarely change. These four files are what change:
 | `docs/voice.md` | How the characters write, per platform | Rye + Claude (chat project) |
 | `docs/what-works.md` | Ranked patterns from analytics, dated | Station 8, pruned by Rye |
 | `docs/kayfabe.md` | Hard rules and flag definitions | Rye only |
+| `docs/real-offers.md` | The only things actually sold, honest prices | Rye only |
 
 The story brain, community, and shoot-sheet prompts all read these files at
 runtime. Do not bake their contents into code or prompts.
@@ -292,9 +295,10 @@ DU_TELEGRAM_BOT_TOKEN, DU_TELEGRAM_OWNER_CHAT_ID
 GOOGLE_SERVICE_ACCOUNT_JSON (base64), DIVINE_UNION_DRIVE_FOLDER_ID
 DEEPGRAM_API_KEY
 ANTHROPIC_API_KEY
+STORY_BRAIN_MODEL, STORY_BRAIN_MODEL_LONG   (current Sonnet / current Opus)
 UPLOAD_POST_API_KEY, UPLOAD_POST_PROFILE
 OPUSCLIP_API_KEY            (v2)
-KAYFABE_BIO_TELL="comedy ministry"
+KAYFABE_BIO_TELL="a comedy ministry"
 TZ=America/Los_Angeles
 ```
 
@@ -306,7 +310,7 @@ TZ=America/Los_Angeles
 
 | # | Task | Why only you | Where |
 |---|------|-------------|-------|
-| H1 | Create new Telegram bot via BotFather, save token | Needs your Telegram account | BotFather → `/newbot` |
+| H1 | Create new Telegram bot via BotFather, save token, and note your numeric Telegram chat ID for `DU_TELEGRAM_OWNER_CHAT_ID` | Needs your Telegram account | BotFather → `/newbot` |
 | H2 | Create the Railway project `divine-union-studio` with MySQL | Railway login | Railway dashboard |
 | H3 | Create R2 bucket `divine-union` and API token | Cloudflare login | Cloudflare → R2 |
 | H4 | Create a Google Cloud service account, enable Drive API, share the Drive folder with the service account email | Google login | console.cloud.google.com |
@@ -316,6 +320,7 @@ TZ=America/Los_Angeles
 | H8 | Set all env vars in Railway | Dashboard | Railway → Variables |
 | H9 | Approve first deploy, send the first test video | Browser + phone | Railway, Telegram |
 | H10 | Fill in `docs/canon.md` character names and the partner's character | Only you know the characters | `docs/canon.md` |
+| H11 | Create an Anthropic API key for this project only, and set a monthly spend limit on it | Billing | console.anthropic.com → API Keys, then Limits |
 
 ### CLAUDE CODE: can be done without you
 
@@ -334,6 +339,6 @@ TZ=America/Los_Angeles
 
 ### WAITING ON YOU before Claude Code can proceed
 
-- H1 through H8 (all env vars). Claude Code can scaffold and write tests
+- H1 through H8 and H11 (all env vars). Claude Code can scaffold and write tests
   against mocks, but nothing runs end to end until the keys exist.
 - H10 for the story brain to produce useful output rather than placeholders.

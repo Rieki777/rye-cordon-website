@@ -16,8 +16,10 @@ how it should be packaged, and tell Rye what is missing.
 3. `docs/voice.md` (how the characters write, per platform)
 4. `docs/what-works.md` (ranked patterns from analytics)
 5. `docs/kayfabe.md` (flags and hard blocks)
-6. The last 20 briefs (for continuity)
-7. Rye's note, if any. Rye's note wins over everything except kayfabe.
+6. `docs/real-offers.md` (the only things actually sold; if its table has
+   no real rows, never set `cta: real_offer`)
+7. The last 20 briefs (for continuity)
+8. Rye's note, if any. Rye's note wins over everything except kayfabe.
 
 ## How to think
 

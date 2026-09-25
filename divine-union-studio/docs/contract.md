@@ -56,7 +56,8 @@ schema version bump and a migration note.
     "thumbnail_concepts": ["...", "...", "..."],
     "edit_notes": "Open on the price. Cut the setup at 0:00-0:40. ...",
     "risk_flags": [],
-    "hard_block": false
+    "hard_block": false,
+    "block_reason": null
   } | null,
 
   "canon_updates": [
@@ -73,7 +74,7 @@ schema version bump and a migration note.
   "status": "drafted" | "cut" | "reviewed" | "scheduled" | "live" | "killed",
 
   "run": {
-    "model": "claude-sonnet-4-6",
+    "model": "...",                     // resolved STORY_BRAIN_MODEL(_LONG)
     "turns": 7,
     "cost_usd": 0.41,
     "engine_transcribe": "deepgram" | "whisper",
