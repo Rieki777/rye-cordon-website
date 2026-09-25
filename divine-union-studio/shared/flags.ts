@@ -1,0 +1,14 @@
+// Mirrors the two tables in docs/kayfabe.md. tests/unit/kayfabe.test.ts
+// fails if the doc and this list disagree.
+export const RED_FLAGS = ["health_claim", "financial_instruction", "minor", "real_person_target", "emergency"] as const;
+export const YELLOW_FLAGS = [
+  "money_mention",
+  "pseudo_medical",
+  "religious_target",
+  "audience_deception",
+  "partner_consent",
+] as const;
+export const FLAGS = [...RED_FLAGS, ...YELLOW_FLAGS] as const;
+export type Flag = (typeof FLAGS)[number];
+
+export const isRedFlag = (flag: Flag): boolean => (RED_FLAGS as readonly string[]).includes(flag);
