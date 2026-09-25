@@ -1,0 +1,146 @@
+import { eq } from "drizzle-orm";
+import { spentTodayUsd } from "../shared/budget.ts";
+import { canonWithStatus, decideCanon, addCanonItems, type CanonType } from "../shared/canon.ts";
+import { CANON_TYPES, uploads } from "../shared/db/schema.ts";
+import { clipCode, parseCode } from "../shared/ids.ts";
+import { STAGE_LABEL } from "../shared/notify.ts";
+import { clipsOf, findUploadByAck, findUploadBySeq, recentUploads, type UploadRow } from "../shared/repo.ts";
+import { killUpload, retryUpload, type Stage } from "../shared/status.ts";
+import type { Inbound } from "../stations/01-capture/telegram.ts";
+import { ingestIdea } from "../stations/01-capture/ingest.ts";
+import { saturdayBatch, sendCards } from "../stations/05-review/review.ts";
+import type { Ctx } from "./context.ts";
+
+type Command = Extract<Inbound, { type: "command" }>;
+
+export const HELP = [
+  "Send video, voice notes, or text. Files over 20 MB go in the Drive folder.",
+  "/status  the last 10 uploads",
+  "/rush 42  send #42's review cards now",
+  "/reel  send every waiting card now, without waiting for Saturday",
+  "/kill 42  stop #42 and drop it",
+  "/retry 42  re-run #42 from where it failed",
+  "/idea <text>  save a standalone idea",
+  "/canon  list the canon inbox. /canon <text> adds one; /canon approve 3, /canon reject 3",
+].join("\n");
+
+/** The code in the args ("42", "#42"), else the upload whose ack was replied to. */
+async function target(ctx: Ctx, c: Command, allowLatest: boolean): Promise<UploadRow | null> {
+  const { db } = ctx.deps;
+  const code = parseCode(c.args.split(/\s+/)[0] ?? "");
+  if (code) return findUploadBySeq(db, code.seq);
+  if (c.replyTo !== null) return findUploadByAck(db, c.replyTo);
+  if (allowLatest) return (await recentUploads(db, 1))[0] ?? null;
+  return null;
+}
+
+const stageLabel = (stage: string | null): string => STAGE_LABEL[stage as Stage] ?? String(stage);
+
+async function status(ctx: Ctx): Promise<void> {
+  const { db, config, messenger } = ctx.deps;
+  const rows = await recentUploads(db, 10);
+  const lines = await Promise.all(
+    rows.map(async (u) => {
+      const states = (await clipsOf(db, u.sourceId)).map((c) => c.state);
+      const counts = [...new Set(states)].map((s) => `${states.filter((x) => x === s).length} ${s.replace("_", " ")}`);
+      const what = u.kind === "idea" ? "idea" : (u.mime.split("/")[0] ?? "file");
+      const failed = u.status === "failed" ? ` at ${stageLabel(u.failedStage)} (/retry ${u.seq})` : "";
+      return `#${u.seq} ${what}: ${u.status}${failed}${counts.length ? `, clips ${counts.join(", ")}` : ""}`;
+    }),
+  );
+  const spent = await spentTodayUsd(db, config.timezone);
+  await messenger.send(
+    [
+      rows.length ? "Last 10 uploads:" : "No uploads yet.",
+      ...lines,
+      `Claude today: $${spent.toFixed(2)} of $${config.dailyClaudeBudgetUsd.toFixed(2)}`,
+    ].join("\n"),
+  );
+}
+
+async function rush(ctx: Ctx, c: Command): Promise<void> {
+  const { db, messenger } = ctx.deps;
+  const up = await target(ctx, c, true);
+  if (!up) return void (await messenger.send("Nothing to rush yet."));
+  await db.update(uploads).set({ rush: true }).where(eq(uploads.sourceId, up.sourceId));
+  if (up.status === "briefed") {
+    const sent = await sendCards(ctx.deps, up.sourceId);
+    if (sent === 0) await messenger.send(`#${up.seq} has no cards waiting.`);
+    return;
+  }
+  await messenger.send(`#${up.seq} is ${up.status}. Its cards go out the moment the brief is ready.`);
+}
+
+async function kill(ctx: Ctx, c: Command): Promise<void> {
+  const { db, messenger } = ctx.deps;
+  const code = parseCode(c.args.split(/\s+/)[0] ?? "");
+  if (code && code.n !== null) {
+    return void (await messenger.send(`/kill stops a whole upload. To drop just ${clipCode(code.seq, code.n)}, tap Kill on its card.`));
+  }
+  const up = await target(ctx, c, false);
+  if (!up) return void (await messenger.send("Which one? /kill 42, or reply /kill to its message."));
+  // Kill first, then abort: the aborted run then finds the upload killed and stays quiet.
+  const killed = await killUpload(db, up.sourceId);
+  ctx.inflight.get(up.sourceId)?.abort();
+  await messenger.send(killed ? `Killed #${up.seq}.` : `#${up.seq} was already ${up.status}.`);
+}
+
+async function retry(ctx: Ctx, c: Command): Promise<void> {
+  const { db, messenger } = ctx.deps;
+  const up = await target(ctx, c, false);
+  if (!up) return void (await messenger.send("Which one? /retry 42"));
+  if (up.status !== "failed") return void (await messenger.send(`#${up.seq} is ${up.status}, not failed.`));
+  await retryUpload(db, up.sourceId);
+  await messenger.send(`Retrying #${up.seq} from the ${stageLabel(up.failedStage)}.`);
+}
+
+const TYPED = new RegExp(`^(${CANON_TYPES.join("|")}):\\s*`, "i");
+
+async function canon(ctx: Ctx, args: string): Promise<void> {
+  const { db, messenger } = ctx.deps;
+  const [verb = "", rest = ""] = args.split(/\s+(.*)/s);
+  if (!args) {
+    const pending = await canonWithStatus(db, "pending");
+    await messenger.send(
+      pending.length
+        ? ["Canon inbox:", ...pending.map((i) => `${i.id}. [${i.type}] ${i.text}`), "/canon approve 3 or /canon reject 3"].join("\n")
+        : "Canon inbox is empty.",
+    );
+    return;
+  }
+  if (verb === "approve" || verb === "reject") {
+    const id = Number(rest.trim());
+    const ok = Number.isInteger(id) && (await decideCanon(db, id, verb === "approve" ? "approved" : "rejected"));
+    await messenger.send(ok ? `Canon item ${id} ${verb === "approve" ? "approved" : "rejected"}.` : `No pending canon item ${rest.trim()}.`);
+    return;
+  }
+  const typed = TYPED.exec(args);
+  const type = (typed?.[1]?.toLowerCase() ?? "lore") as CanonType;
+  const text = typed ? args.slice(typed[0].length) : args;
+  await addCanonItems(db, null, [{ type, text }]);
+  await messenger.send(`Added to the canon inbox as ${type}.`);
+}
+
+export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
+  switch (c.name) {
+    case "status":
+      return status(ctx);
+    case "rush":
+      return rush(ctx, c);
+    case "reel":
+      await saturdayBatch(ctx.deps);
+      return;
+    case "kill":
+      return kill(ctx, c);
+    case "retry":
+      return retry(ctx, c);
+    case "idea":
+      if (!c.args) return void (await ctx.deps.messenger.send("Usage: /idea <text>"));
+      await ingestIdea(ctx.deps, c.messageId, c.args);
+      return;
+    case "canon":
+      return canon(ctx, c.args);
+    default:
+      await ctx.deps.messenger.send(HELP);
+  }
+}

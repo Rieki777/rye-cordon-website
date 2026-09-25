@@ -1,0 +1,162 @@
+// Stage runners. Each claims one row with a lease, runs its station, and
+// fails loudly to Telegram on any error.
+import { DailyBudgetExceeded } from "../shared/budget.ts";
+import { emergencyNote } from "../shared/kayfabe.ts";
+import { errorText, failLoudly } from "../shared/notify.ts";
+import { claimRedoClip, claimUpload, deferUpload, releaseClip, releaseUpload } from "../shared/queue.ts";
+import { getBrief, getClip, getUpload } from "../shared/repo.ts";
+import { transitionClip, transitionUpload, type Stage, type UploadStatus } from "../shared/status.ts";
+import { captureStation } from "../stations/01-capture/capture.ts";
+import { transcribeStation } from "../stations/02-transcribe/station.ts";
+import { redoStation } from "../stations/03-story-brain/redo.ts";
+import { storyBrainStation, type StoryBrainResult } from "../stations/03-story-brain/station.ts";
+import { sendCard, sendCards } from "../stations/05-review/review.ts";
+import type { Ctx } from "./context.ts";
+
+const MINUTE = 60_000;
+// How long a claim lasts. Shutdown hands claims back, so a lease only runs
+// out after a crash. Each is longer than its stage's slowest normal run.
+const LEASE_MS: Record<Stage | "redo", number> = {
+  capture: 15 * MINUTE,
+  transcribe: 30 * MINUTE,
+  // Two attempts, each capped at AGENT_TIMEOUT_MS (15 minutes).
+  story_brain: 35 * MINUTE,
+  redo: 35 * MINUTE,
+};
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+async function runUploadStage(
+  ctx: Ctx,
+  from: UploadStatus,
+  stage: Stage,
+  run: (sourceId: string) => Promise<void>,
+): Promise<boolean> {
+  const { db } = ctx.deps;
+  const sourceId = await claimUpload(db, from, LEASE_MS[stage]);
+  if (!sourceId) return false;
+  ctx.claimed.uploads.add(sourceId);
+  try {
+    await run(sourceId);
+  } catch (err) {
+    if (ctx.shuttingDown) {
+      // Stopped for a deploy. The next process picks it up at once.
+      await releaseUpload(db, sourceId);
+    } else if (err instanceof DailyBudgetExceeded) {
+      await deferUpload(db, sourceId, 15 * MINUTE);
+      await ctx.alerter.alert(`daily-budget:${new Date().toDateString()}`, err.message, 24 * 60 * MINUTE);
+    } else if (!(await failLoudly(ctx.deps, sourceId, stage, err))) {
+      await laterStepFailed(ctx, sourceId, err);
+    }
+  } finally {
+    ctx.claimed.uploads.delete(sourceId);
+  }
+  return true;
+}
+
+/** The stage finished, then something after it failed (say, sending the cards). */
+async function laterStepFailed(ctx: Ctx, sourceId: string, err: unknown): Promise<void> {
+  const up = await getUpload(ctx.deps.db, sourceId);
+  if (up.status === "killed") return; // /kill stopped it on purpose.
+  await ctx.deps.messenger.send(
+    `#${up.seq} is ${up.status}, but a step after that failed: ${errorText(err)}. The cards are saved; /rush ${up.seq} sends them now.`,
+  );
+}
+
+async function afterBrief(ctx: Ctx, sourceId: string, { brief }: StoryBrainResult): Promise<void> {
+  const { db, messenger } = ctx.deps;
+  const up = await getUpload(db, sourceId);
+  // A note that arrived mid-run missed the prompt. No card is out yet, so run again with it.
+  if (up.note !== brief.rye_note) {
+    await transitionUpload(db, sourceId, "transcribed");
+    await messenger.send(`Your note on #${up.seq} came in mid-run. Running the story brain again with it.`);
+    return;
+  }
+  const notShow = brief.shoot_gaps.find((g) => g.need.startsWith("NOT_SHOW_MATERIAL:"));
+  if (notShow) {
+    await messenger.send(`#${up.seq} is not show material: ${notShow.need.slice("NOT_SHOW_MATERIAL:".length).trim()}`);
+    return;
+  }
+  const cards = brief.clips.length + (brief.longform?.worth_it ? 1 : 0);
+  if (cards === 0) {
+    await messenger.send(`#${up.seq} briefed: no clips, ${plural(brief.shoot_gaps.length, "shoot gap")} saved.`);
+    return;
+  }
+  if (up.rush) {
+    await sendCards(ctx.deps, sourceId);
+    return;
+  }
+  await messenger.send(`#${up.seq} briefed: ${plural(cards, "card")}. They go out Saturday 9:00, or now with /rush ${up.seq}.`);
+}
+
+export const runCapture = (ctx: Ctx) =>
+  runUploadStage(ctx, "receiving", "capture", (id) => captureStation(ctx.deps, id));
+
+export const runTranscribe = (ctx: Ctx) =>
+  runUploadStage(ctx, "received", "transcribe", async (id) => {
+    const transcript = await transcribeStation(ctx.deps, id);
+    // docs/kayfabe.md: an emergency goes to Rye at once, before any brief.
+    const emergency = emergencyNote(transcript);
+    if (emergency) {
+      const up = await getUpload(ctx.deps.db, id);
+      await ctx.deps.messenger.send(`Emergency flag in #${up.seq}: ${emergency}. Look at this one yourself.`);
+    }
+  });
+
+export const runStoryBrain = (ctx: Ctx) =>
+  runUploadStage(ctx, "transcribed", "story_brain", async (id) => {
+    const controller = new AbortController();
+    ctx.inflight.set(id, controller);
+    try {
+      const result = await storyBrainStation(ctx.deps, id, { signal: controller.signal });
+      await afterBrief(ctx, id, result);
+    } finally {
+      ctx.inflight.delete(id);
+    }
+  });
+
+export async function runRedo(ctx: Ctx): Promise<boolean> {
+  const { db, messenger } = ctx.deps;
+  const clipId = await claimRedoClip(db, LEASE_MS.redo);
+  if (!clipId) return false;
+  ctx.claimed.clips.add(clipId);
+  const row = await getClip(db, clipId);
+  const up = await getUpload(db, row.sourceId);
+  const controller = new AbortController();
+  ctx.inflight.set(row.sourceId, controller);
+  try {
+    await redoStation(ctx.deps, clipId, { signal: controller.signal });
+    await transitionClip(db, clipId, "drafted", { redoNote: null, redoPromptMessageId: null, incrementRedo: true });
+    await sendCard(ctx.deps, up.seq, await getBrief(db, row.sourceId), await getClip(db, clipId));
+  } catch (err) {
+    if (ctx.shuttingDown) {
+      await releaseClip(db, clipId);
+      return true;
+    }
+    if ((await getClip(db, clipId)).state === "killed") return true;
+    if (err instanceof DailyBudgetExceeded) {
+      await ctx.alerter.alert(`daily-budget:${new Date().toDateString()}`, err.message, 24 * 60 * MINUTE);
+    }
+    await transitionClip(db, clipId, "in_review", { redoNote: null, redoPromptMessageId: null });
+    await messenger.send(`Redo failed for #${up.seq}-${row.n}: ${errorText(err)}. The original card still works.`);
+  } finally {
+    ctx.inflight.delete(row.sourceId);
+    ctx.claimed.clips.delete(clipId);
+  }
+  return true;
+}
+
+export const STAGES = [runCapture, runTranscribe, runStoryBrain, runRedo] as const;
+
+/** One pass over every stage. True if any stage did work. */
+export async function tick(ctx: Ctx): Promise<boolean> {
+  let worked = false;
+  for (const stage of STAGES) worked = (await stage(ctx)) || worked;
+  return worked;
+}
+
+/** On shutdown: hands every row this process still holds to the next process. */
+export async function releaseClaims(ctx: Ctx): Promise<void> {
+  for (const id of ctx.claimed.uploads) await releaseUpload(ctx.deps.db, id);
+  for (const id of ctx.claimed.clips) await releaseClip(ctx.deps.db, id);
+}

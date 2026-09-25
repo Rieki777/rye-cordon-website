@@ -1,0 +1,31 @@
+import type { AgentRunner } from "../shared/agent.ts";
+import type { BlobStore } from "../shared/blob.ts";
+import type { Config } from "../shared/config.ts";
+import type { Db } from "../shared/db/client.ts";
+import type { Messenger, TelegramFiles } from "../shared/messenger.ts";
+import type { Alerter } from "../shared/notify.ts";
+import type { DriveClient } from "../stations/01-capture/drive.ts";
+import type { Transcriber } from "../stations/02-transcribe/transcriber.ts";
+
+/** Every external system, behind an interface. Tests swap in fakes. */
+export type Deps = {
+  config: Config;
+  db: Db;
+  blobs: BlobStore;
+  messenger: Messenger;
+  telegramFiles: TelegramFiles;
+  drive: DriveClient;
+  transcriber: Transcriber;
+  agent: AgentRunner;
+};
+
+export type Ctx = {
+  deps: Deps;
+  /** Running Claude calls by source_id, so /kill and shutdown can stop them mid-flight. */
+  inflight: Map<string, AbortController>;
+  /** Rows this process holds a lease on, so shutdown can hand them back. */
+  claimed: { uploads: Set<string>; clips: Set<string> };
+  /** Set on SIGTERM: stop claiming work, and release instead of failing. */
+  shuttingDown: boolean;
+  alerter: Alerter;
+};

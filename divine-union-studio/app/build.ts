@@ -1,0 +1,94 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { Alerter, errorText } from "../shared/notify.ts";
+import { pollDrive } from "../stations/01-capture/drive.ts";
+import type { Inbound } from "../stations/01-capture/telegram.ts";
+import { saturdayBatch } from "../stations/05-review/review.ts";
+import type { Ctx, Deps } from "./context.ts";
+import { handleInbound } from "./inbound.ts";
+import { STAGES, releaseClaims, tick } from "./worker.ts";
+
+export type App = {
+  ctx: Ctx;
+  /** Handles one Telegram event. Never throws: errors go to Telegram. */
+  handle(i: Inbound): Promise<void>;
+  /** One pass over every stage. True if any stage did work. */
+  tick(): Promise<boolean>;
+  /** Ticks until nothing is left to do. For tests and scripts. */
+  drain(maxTicks?: number): Promise<void>;
+  /** Runs one loop per stage, so a long story-brain run never holds up a new ack or download. */
+  start(idleMs?: number): void;
+  /**
+   * Stops claiming work and gives running stages graceMs to finish. Then it
+   * aborts Claude runs and hands every lease it still holds to the next process.
+   */
+  stop(graceMs: number): Promise<void>;
+  pollDrive(): Promise<number>;
+  saturdayBatch(): Promise<number>;
+  /** Tells Rye at boot if the Drive folder can't be read. */
+  checkDrive(): Promise<boolean>;
+};
+
+/** True if the promise settles within ms. The timer never keeps the process alive. */
+async function within(p: Promise<unknown>, ms: number): Promise<boolean> {
+  return Promise.race([p.then(() => true), sleep(ms, false, { ref: false })]);
+}
+
+export function buildApp(deps: Deps): App {
+  const ctx: Ctx = {
+    deps,
+    inflight: new Map(),
+    claimed: { uploads: new Set(), clips: new Set() },
+    shuttingDown: false,
+    alerter: new Alerter(deps.messenger),
+  };
+  let loops: Promise<void>[] = [];
+  return {
+    ctx,
+    handle: async (i) => {
+      try {
+        await handleInbound(ctx, i);
+      } catch (err) {
+        await ctx.alerter.alert(`inbound:${errorText(err)}`, `Something broke handling your message: ${errorText(err)}`);
+      }
+    },
+    tick: () => tick(ctx),
+    drain: async (maxTicks = 50) => {
+      for (let i = 0; i < maxTicks; i++) if (!(await tick(ctx))) return;
+      throw new Error(`drain: still busy after ${maxTicks} ticks`);
+    },
+    start: (idleMs = 2000) => {
+      loops = STAGES.map(async (stage, i) => {
+        while (!ctx.shuttingDown) {
+          let worked = false;
+          try {
+            worked = await stage(ctx);
+          } catch (err) {
+            await ctx.alerter
+              .alert(`stage-${i}`, `Worker error: ${errorText(err)}`)
+              .catch((alertErr) => console.error("Worker error, and the alert failed too:", err, alertErr));
+          }
+          if (!worked && !ctx.shuttingDown) await sleep(idleMs);
+        }
+      });
+    },
+    stop: async (graceMs) => {
+      ctx.shuttingDown = true;
+      const settled = Promise.allSettled(loops);
+      if (await within(settled, graceMs)) return;
+      for (const run of ctx.inflight.values()) run.abort();
+      await within(settled, 10_000);
+      await releaseClaims(ctx);
+    },
+    pollDrive: () => pollDrive({ ...deps, alerter: ctx.alerter, folderId: deps.config.drive.folderId }),
+    saturdayBatch: () => saturdayBatch(deps),
+    checkDrive: async () => {
+      try {
+        await deps.drive.checkFolder(deps.config.drive.folderId);
+        return true;
+      } catch (err) {
+        await ctx.alerter.alert("drive-folder", `Can't read the Drive folder, so Drive uploads won't arrive: ${errorText(err)}`);
+        return false;
+      }
+    },
+  };
+}

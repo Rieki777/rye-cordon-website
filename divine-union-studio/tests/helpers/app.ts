@@ -1,0 +1,28 @@
+import type { Config } from "../../shared/config.ts";
+import type { Transcript } from "../../shared/transcript.ts";
+import { buildApp } from "../../app/build.ts";
+import { AURA_TAX } from "./builders.ts";
+import { createTestDb } from "./db.ts";
+import { testConfig } from "./config.ts";
+import { FakeAgent } from "./fake-agent.ts";
+import { FakeDrive } from "./fake-drive.ts";
+import { MemoryBlobStore } from "./fake-storage.ts";
+import { FakeMessenger, FakeTelegramFiles } from "./fake-telegram.ts";
+import { FakeTranscriber } from "./fake-transcriber.ts";
+
+/** The whole pipeline wired to fakes and a fresh database. Call cleanup() in afterEach. */
+export async function makeTestApp(opts: { transcript?: Transcript; config?: Partial<Config> } = {}) {
+  const { db, drop } = await createTestDb();
+  const messenger = new FakeMessenger();
+  const blobs = new MemoryBlobStore();
+  const telegramFiles = new FakeTelegramFiles();
+  const drive = new FakeDrive();
+  const transcriber = new FakeTranscriber(opts.transcript ?? AURA_TAX);
+  const agent = new FakeAgent();
+  const config = testConfig(opts.config);
+  const app = buildApp({ config, db, blobs, messenger, telegramFiles, drive, transcriber, agent });
+  telegramFiles.files.set("file-1", Buffer.from("fake mp4 bytes"));
+  return { app, db, messenger, blobs, telegramFiles, drive, transcriber, agent, config, cleanup: drop };
+}
+
+export type TestApp = Awaited<ReturnType<typeof makeTestApp>>;
