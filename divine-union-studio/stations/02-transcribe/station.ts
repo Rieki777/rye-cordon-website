@@ -1,0 +1,29 @@
+import { putJson, type BlobStore } from "../../shared/blob.ts";
+import type { Db } from "../../shared/db/client.ts";
+import { transcripts } from "../../shared/db/schema.ts";
+import { getUpload } from "../../shared/repo.ts";
+import { transitionUpload } from "../../shared/status.ts";
+import { Transcript, syntheticTranscript, wordCountOf } from "../../shared/transcript.ts";
+import type { Transcriber } from "./transcriber.ts";
+
+export type TranscribeDeps = { db: Db; blobs: BlobStore; transcriber: Transcriber };
+
+export const transcriptKey = (sourceId: string): string => `transcripts/${sourceId}.json`;
+
+export async function transcribeStation(deps: TranscribeDeps, sourceId: string): Promise<Transcript> {
+  const up = await getUpload(deps.db, sourceId);
+  const raw =
+    up.kind === "idea" || up.mime.startsWith("text/")
+      ? syntheticTranscript((await deps.blobs.get(up.r2Key)).toString("utf8"))
+      : await deps.transcriber.transcribeUrl(await deps.blobs.presignGet(up.r2Key, 3600));
+  const t = Transcript.parse(raw);
+  const key = transcriptKey(sourceId);
+  await putJson(deps.blobs, key, t);
+  const row = { r2Key: key, engine: t.engine, durationSec: t.duration_sec, wordCount: wordCountOf(t), speakers: t.speakers };
+  await deps.db
+    .insert(transcripts)
+    .values({ sourceId, ...row })
+    .onDuplicateKeyUpdate({ set: row });
+  await transitionUpload(deps.db, sourceId, "transcribed");
+  return t;
+}

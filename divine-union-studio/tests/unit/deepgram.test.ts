@@ -1,0 +1,53 @@
+import { expect, test } from "vitest";
+import { DeepgramTranscriber, normalizeDeepgram } from "../../stations/02-transcribe/deepgram.ts";
+
+const RESPONSE = {
+  metadata: { duration: 31.2 },
+  results: {
+    utterances: [
+      {
+        start: 0.5,
+        end: 2.1,
+        speaker: 0,
+        transcript: "There is a tax.",
+        words: [
+          { word: "there", punctuated_word: "There", start: 0.5, end: 0.8 },
+          { word: "is", punctuated_word: "is", start: 0.8, end: 1.0 },
+          { word: "a", punctuated_word: "a", start: 1.0, end: 1.1 },
+          { word: "tax", punctuated_word: "tax.", start: 1.1, end: 2.1 },
+        ],
+      },
+      { start: 3.0, end: 3.4, speaker: 1, transcript: "Per aura.", words: [{ word: "per", start: 3.0, end: 3.2 }, { word: "aura", start: 3.2, end: 3.4 }] },
+    ],
+  },
+};
+
+test("normalizes utterances, punctuated words, and speakers", () => {
+  const t = normalizeDeepgram(RESPONSE);
+  expect(t.engine).toBe("deepgram");
+  expect(t.duration_sec).toBe(31.2);
+  expect(t.speakers).toBe(2);
+  expect(t.utterances[0]?.words.map((w) => w.word)).toEqual(["There", "is", "a", "tax."]);
+  expect(t.utterances[1]?.words[0]).toEqual({ word: "per", start: 3.0, end: 3.2 });
+});
+
+test("sends the R2 link with diarization and utterances on", async () => {
+  let request: { url: string; init: RequestInit } | null = null;
+  const fetchStub = (async (url: string, init: RequestInit) => {
+    request = { url, init };
+    return new Response(JSON.stringify(RESPONSE), { status: 200 });
+  }) as unknown as typeof fetch;
+  await new DeepgramTranscriber("dg-key", "nova-3", fetchStub).transcribeUrl("https://r2.test/inbox/x.mp4");
+  const sent = request as unknown as { url: string; init: RequestInit };
+  const url = new URL(sent.url);
+  expect(url.searchParams.get("model")).toBe("nova-3");
+  expect(url.searchParams.get("diarize")).toBe("true");
+  expect(url.searchParams.get("utterances")).toBe("true");
+  expect((sent.init.headers as Record<string, string>).Authorization).toBe("Token dg-key");
+  expect(JSON.parse(String(sent.init.body))).toEqual({ url: "https://r2.test/inbox/x.mp4" });
+});
+
+test("an API error names the status", async () => {
+  const fetchStub = (async () => new Response("bad key", { status: 401 })) as unknown as typeof fetch;
+  await expect(new DeepgramTranscriber("x", "nova-3", fetchStub).transcribeUrl("u")).rejects.toThrow("Deepgram 401: bad key");
+});
