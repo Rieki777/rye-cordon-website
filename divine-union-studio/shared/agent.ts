@@ -1,0 +1,148 @@
+// The only file that imports the Claude Agent SDK. Every unattended Claude
+// run goes through runAgent(), which requires budget caps, enforces the
+// daily ceiling, times out hung runs, and logs every run.
+import { eq } from "drizzle-orm";
+import { assertDailyBudget } from "./budget.ts";
+import type { Db } from "./db/client.ts";
+import { agentRuns } from "./db/schema.ts";
+
+export type AgentOutcome =
+  | "success"
+  | "error_max_turns"
+  | "error_max_budget_usd"
+  | "error_during_execution"
+  | "error_max_structured_output_retries"
+  | "aborted"
+  | "timed_out";
+
+export type AgentRequest = {
+  purpose: "story_brain" | "redo";
+  sourceId: string | null;
+  model: string;
+  systemPrompt: string;
+  prompt: string;
+  jsonSchema: Record<string, unknown>;
+  /** Required on every call. There is no default. */
+  maxTurns: number;
+  /** Required on every call. There is no default. */
+  maxBudgetUsd: number;
+  signal?: AbortSignal;
+};
+
+export type AgentResult = { outcome: AgentOutcome; output: unknown; costUsd: number; turns: number };
+
+export interface AgentRunner {
+  run(req: AgentRequest): Promise<AgentResult>;
+}
+
+type QueryFn = typeof import("@anthropic-ai/claude-agent-sdk").query;
+
+const ABORTED: AgentResult = { outcome: "aborted", output: null, costUsd: 0, turns: 0 };
+
+// The CLI retries every API error up to 10 times, for minutes. Retrying
+// can't fix these, so the first one ends the run.
+const FATAL_API_ERRORS = new Set([
+  "authentication_failed",
+  "oauth_org_not_allowed",
+  "account_on_hold",
+  "verification_required",
+  "billing_error",
+  "invalid_request",
+  "model_not_found",
+  "cloud_credential_error",
+]);
+
+/** The API refused the request before any tokens were spent. */
+export class ApiRejected extends Error {}
+
+export class SdkAgentRunner implements AgentRunner {
+  private readonly queryFn: QueryFn | undefined;
+
+  /** Tests pass a fake query function; production loads the SDK lazily. */
+  constructor(queryFn?: QueryFn) {
+    this.queryFn = queryFn;
+  }
+
+  async run(req: AgentRequest): Promise<AgentResult> {
+    if (req.signal?.aborted) return ABORTED;
+    const query = this.queryFn ?? (await import("@anthropic-ai/claude-agent-sdk")).query;
+    const abortController = new AbortController();
+    const onAbort = () => abortController.abort();
+    req.signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      const run = query({
+        prompt: req.prompt,
+        options: {
+          model: req.model,
+          systemPrompt: req.systemPrompt,
+          maxTurns: req.maxTurns,
+          maxBudgetUsd: req.maxBudgetUsd,
+          outputFormat: { type: "json_schema", schema: req.jsonSchema },
+          tools: [],
+          settingSources: [],
+          persistSession: false,
+          abortController,
+        },
+      });
+      for await (const msg of run) {
+        if (msg.type === "system" && msg.subtype === "api_retry" && FATAL_API_ERRORS.has(msg.error)) {
+          abortController.abort();
+          throw new ApiRejected(`Anthropic API refused the run: ${msg.error} (HTTP ${msg.error_status}). Check ANTHROPIC_API_KEY and the model IDs.`);
+        }
+        if (msg.type !== "result") continue;
+        if (msg.subtype === "success") {
+          return { outcome: "success", output: msg.structured_output ?? null, costUsd: msg.total_cost_usd, turns: msg.num_turns };
+        }
+        return { outcome: msg.subtype, output: null, costUsd: msg.total_cost_usd, turns: msg.num_turns };
+      }
+      throw new Error("Agent SDK finished without a result message");
+    } catch (err) {
+      if (err instanceof ApiRejected) throw err;
+      if (abortController.signal.aborted) return ABORTED;
+      throw err;
+    } finally {
+      req.signal?.removeEventListener("abort", onAbort);
+    }
+  }
+}
+
+/** A hung CLI must not stall a stage loop forever. */
+export const AGENT_TIMEOUT_MS = 15 * 60_000;
+
+export type AgentDeps = { db: Db; agent: AgentRunner; dailyBudgetUsd: number; timeZone: string; timeoutMs?: number };
+
+/** For failure messages. Aborted and timed-out runs never report a cost. */
+export function describeStop(res: AgentResult): string {
+  if (res.outcome === "aborted" || res.outcome === "timed_out") return res.outcome;
+  return `${res.outcome} after $${res.costUsd.toFixed(2)} and ${res.turns} turns`;
+}
+
+export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<AgentResult> {
+  if (!(req.maxTurns > 0) || !(req.maxBudgetUsd > 0)) {
+    throw new Error("runAgent: maxTurns and maxBudgetUsd must be positive numbers");
+  }
+  await assertDailyBudget(deps.db, deps.dailyBudgetUsd, deps.timeZone);
+  // Log the run before it starts, at its full cap. The daily ceiling then
+  // counts runs still in flight, and runs that never report a cost keep it.
+  const [run] = await deps.db
+    .insert(agentRuns)
+    .values({ sourceId: req.sourceId, purpose: req.purpose, model: req.model, turns: 0, costUsd: req.maxBudgetUsd, outcome: "running" })
+    .$returningId();
+  const settle = (outcome: string, costUsd: number, turns: number) =>
+    deps.db.update(agentRuns).set({ outcome, costUsd, turns }).where(eq(agentRuns.id, run.id));
+  const timeout = AbortSignal.timeout(deps.timeoutMs ?? AGENT_TIMEOUT_MS);
+  const signal = req.signal ? AbortSignal.any([req.signal, timeout]) : timeout;
+  let result: AgentResult;
+  try {
+    result = await deps.agent.run({ ...req, signal });
+  } catch (err) {
+    // A refused run cost nothing. Anything else keeps its reservation.
+    if (err instanceof ApiRejected) await settle("rejected", 0, 0);
+    else await settle("threw", req.maxBudgetUsd, 0);
+    throw err;
+  }
+  if (result.outcome === "aborted" && timeout.aborted) result = { ...result, outcome: "timed_out" };
+  const reported = result.outcome !== "aborted" && result.outcome !== "timed_out";
+  await settle(result.outcome, reported ? result.costUsd : req.maxBudgetUsd, result.turns);
+  return result;
+}
