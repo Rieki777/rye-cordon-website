@@ -1,0 +1,132 @@
+// End-to-end flows through the wired app that the acceptance tests don't cover.
+import { afterEach, expect, test } from "vitest";
+import { getClip, getUpload } from "../../shared/repo.ts";
+import { modelClip, modelOutput, transcriptOf } from "../helpers/builders.ts";
+import { button, command, text, video } from "../helpers/events.ts";
+import { success } from "../helpers/fake-agent.ts";
+import { makeTestApp, type TestApp } from "../helpers/app.ts";
+
+let t: TestApp;
+afterEach(() => t.cleanup());
+
+async function cardOut(): Promise<string> {
+  t.agent.enqueue(success(modelOutput()));
+  await t.app.handle(video());
+  await t.app.drain();
+  await t.app.handle(command("rush", "1"));
+  return `${t.agent.requests[0]?.sourceId}-c01`;
+}
+
+test("briefing a recording says how many cards wait for Saturday", async () => {
+  t = await makeTestApp();
+  t.agent.enqueue(success(modelOutput()));
+  await t.app.handle(video());
+  await t.app.drain();
+  expect(t.messenger.texts()).toContain("#1 briefed: 1 card. They go out Saturday 9:00, or now with /rush 1.");
+});
+
+test("Redo end to end: button, note, re-run, fresh card", async () => {
+  t = await makeTestApp();
+  const clipId = await cardOut();
+  await t.app.handle(button(`r:${clipId}`));
+  const prompt = t.messenger.find(/^One line for #1-1/);
+
+  t.agent.enqueue(success(modelClip({ hook_line: "Your aura owes us.", start: 15.0 })));
+  await t.app.handle(text("open on the price", 50, prompt?.id ?? null));
+  expect(t.messenger.texts()).toContain("Redoing #1-1.");
+  await t.app.drain();
+
+  const row = await getClip(t.db, clipId);
+  expect([row.state, row.redoCount, row.redoNote]).toEqual(["in_review", 1, null]);
+  expect(t.messenger.cards().at(-1)?.text).toContain("Hook (spoken): Your aura owes us.");
+});
+
+test("a failed Redo leaves the original card working", async () => {
+  t = await makeTestApp();
+  const clipId = await cardOut();
+  await t.app.handle(button(`r:${clipId}`));
+  const prompt = t.messenger.find(/^One line for #1-1/);
+  t.agent.enqueue({ outcome: "error_max_turns", output: null, costUsd: 0.3, turns: 12 });
+  await t.app.handle(text("funnier", 51, prompt?.id ?? null));
+  await t.app.drain();
+  expect(t.messenger.find(/^Redo failed for #1-1: redo stopped: error_max_turns/)).toBeDefined();
+  expect((await getClip(t.db, clipId)).state).toBe("in_review");
+});
+
+test("an emergency phrase pings Rye right after transcription, even if no brief follows", async () => {
+  t = await makeTestApp({
+    transcript: transcriptOf([
+      { at: 0.5, text: "Welcome back to the field." },
+      { at: 12.4, text: "There is a tax on your aura." },
+      { at: 15.0, text: "The aura tax is four hundred. Per aura." },
+      { at: 20.0, text: "We accept gratitude units." },
+      { at: 26.0, text: "Honestly some days I want to die." },
+    ]),
+  });
+  t.agent.enqueue({ outcome: "error_max_turns", output: null, costUsd: 0.3, turns: 12 });
+  await t.app.handle(video());
+  await t.app.drain();
+  const texts = t.messenger.texts();
+  const ping = texts.indexOf("Emergency flag in #1: emergency: 'want to die' at 27.2s. Look at this one yourself.");
+  expect(ping).toBeGreaterThan(-1);
+  expect(ping).toBeLessThan(texts.findIndex((m) => m.startsWith("Failed: #1 at story brain")));
+});
+
+test("a note that arrives mid-run gets a second run with the note in it", async () => {
+  t = await makeTestApp();
+  t.agent.enqueue(async () => {
+    await t.app.handle(text("open on the price"));
+    return success(modelOutput());
+  }, success(modelOutput()));
+  await t.app.handle(video());
+  await t.app.drain();
+  expect(t.agent.requests[1]?.prompt).toContain("Rye's note: open on the price");
+  expect(t.messenger.texts().slice(-3)).toEqual([
+    "Added that note to #1.",
+    "Your note on #1 came in mid-run. Running the story brain again with it.",
+    "#1 briefed: 1 card. They go out Saturday 9:00, or now with /rush 1.",
+  ]);
+});
+
+test("a failure after the brief is saved still reaches Rye", async () => {
+  t = await makeTestApp();
+  t.agent.enqueue(success(modelOutput()));
+  t.messenger.failNext(/^#1 briefed/);
+  await t.app.handle(video());
+  await t.app.drain();
+  expect(t.messenger.texts().at(-1)).toBe(
+    "#1 is briefed, but a step after that failed: Telegram: 502 Bad Gateway. The cards are saved; /rush 1 sends them now.",
+  );
+});
+
+test("a deploy mid-run hands the upload to the next process without a failure notice", async () => {
+  t = await makeTestApp();
+  let started!: () => void;
+  const running = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  t.agent.enqueue(
+    (req) =>
+      new Promise((resolve) => {
+        started();
+        req.signal?.addEventListener("abort", () => resolve({ outcome: "aborted", output: null, costUsd: 0, turns: 0 }));
+      }),
+  );
+  await t.app.handle(video());
+  t.app.start(10);
+  await running;
+  await t.app.stop(50);
+  const up = await getUpload(t.db, t.agent.requests[0]?.sourceId ?? "");
+  expect([up.status, up.leaseUntil]).toEqual(["transcribed", null]);
+  expect(t.messenger.find(/^Failed:/)).toBeUndefined();
+});
+
+test("a Drive folder the service account can't read is reported at boot", async () => {
+  t = await makeTestApp();
+  expect(await t.app.checkDrive()).toBe(true);
+  t.drive.folderError = new Error("File not found: folder-1. Share the folder with bot@example.iam.gserviceaccount.com as Viewer.");
+  expect(await t.app.checkDrive()).toBe(false);
+  expect(t.messenger.texts()).toEqual([
+    "Can't read the Drive folder, so Drive uploads won't arrive: File not found: folder-1. Share the folder with bot@example.iam.gserviceaccount.com as Viewer.",
+  ]);
+});
