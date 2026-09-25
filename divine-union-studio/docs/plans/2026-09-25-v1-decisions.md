@@ -48,7 +48,20 @@ Answer: _pending_
 
 ### A3. How the bio guard reads bios
 
-_Pending the Upload-Post API check._
+Upload-Post can read the TikTok bio: its audience endpoint returns
+`bio_description` when the TikTok connection has the profile-analytics
+capability. It cannot read Instagram or YouTube bios.
+
+- **Live check on all three (recommended).** TikTok through Upload-Post.
+  YouTube with a Google API key from the same Google Cloud project as the
+  Drive service account (a few minutes). Instagram through your own Meta
+  developer app for your professional account (about an hour of setup;
+  the service refreshes its token). Every publish reads the live bio and
+  refuses if the tell is missing or the read fails.
+- **Live on TikTok and YouTube, Instagram by check-in.** No Meta app. Each
+  Monday the bot asks you to confirm the Instagram bio still has the tell.
+  A Yes covers 7 days; after that, Instagram posts wait until you tap Yes
+  again. The Meta app can be added later without touching the rest.
 
 Answer: _pending_
 
@@ -220,8 +233,10 @@ Answer: _pending_
   GitHub Action. It is deterministic, and running it elsewhere copies DB
   and R2 credentials into more places. Each post is held until its slot,
   checked by the bio guard, then handed to Upload-Post, so `/kill` works
-  until the last minute. Claude Routines stay the plan for v2+ jobs that
-  need judgment (shoot sheet, analytics).
+  until the last minute. (Upload-Post can schedule and cancel posts too,
+  but then the bio check would run days before the post goes out.)
+  Claude Routines stay the plan for v2+ jobs that need judgment (shoot
+  sheet, analytics).
 - **B31.** The bio tell match is case-insensitive, anywhere in the bio.
   Default "a comedy ministry", matching `kayfabe.md`.
 - **B32. Long-form** publishes through Upload-Post only after Approve on
@@ -230,6 +245,14 @@ Answer: _pending_
   it and record the URL Rye sends instead.
 - **B33. Platforms** as assumed: YouTube (Shorts and long-form), TikTok,
   Instagram Reels. X and Threads flags off.
+- **B38. Upload-Post specifics** (from its SDK source and docs). Auth is
+  `Authorization: Apikey <key>` plus `user=<profile>`. Captions go in the
+  per-platform fields (`tiktok_title`, `instagram_title`, `youtube_title`,
+  `youtube_description`). YouTube decides Shorts vs long-form from the
+  video's shape and length, and custom thumbnails do not apply to Shorts.
+  Uploads are async, so a post counts as live only once the status
+  endpoint returns its URL. A TikTok result with `fallback_to_inbox: true`
+  landed as a draft; that post is marked failed and Rye gets pinged.
 
 ### Learning docs
 
@@ -276,7 +299,16 @@ Answer: _pending_
 
 ## D. Later versions: check before building
 
-- _Pending the Upload-Post API check (comments for v3, metrics for v4)._
+- **v3, comments:** Upload-Post reads and replies to comments on
+  Instagram, YouTube, and TikTok (TikTok needs the `comments` capability
+  on its connection). No need to switch to Ayrshare.
+- **v4, metrics:** through Upload-Post, only TikTok returns a per-second
+  retention curve (so a 3-second hook rate can be computed), plus average
+  watch time and new followers. Instagram returns views, reach, saves, and
+  shares, but no retention or follows. YouTube returns views, likes,
+  shares, and subscribers; retention would need our own YouTube Analytics
+  API access. Until then, hook and hold in `what-works.md` are TikTok-only.
+  Share rate works everywhere.
 - **v2, OpusClip:** confirm API access and pricing for Rye's account
   before planning v2.
 - **v4, `what-works.md` write-back:** the analytics Routine runs with the
@@ -316,3 +348,6 @@ Consistency fixes only. `docs/kayfabe.md` is untouched.
   it whenever `hard_block` is true). The `run.model` example no longer
   hardcodes a model ID.
 - `CLAUDE.md`: `real-offers.md` added to "Read first" and the layout.
+- `PLAN.md` handoff H6: Upload-Post needs the Basic plan or higher (the
+  free plan excludes TikTok), and the TikTok connection needs profile
+  analytics so the bio guard can read the TikTok bio.

@@ -315,7 +315,7 @@ TZ=America/Los_Angeles
 | H3 | Create R2 bucket `divine-union` and API token | Cloudflare login | Cloudflare → R2 |
 | H4 | Create a Google Cloud service account, enable Drive API, share the Drive folder with the service account email | Google login | console.cloud.google.com |
 | H5 | Create platform accounts (YouTube channel, TikTok, Instagram Business/Creator), put "a comedy ministry" in every bio | Platform logins, identity | Each platform |
-| H6 | Sign up for Upload-Post, connect the three accounts, copy API key | Platform OAuth flows | upload-post.com |
+| H6 | Sign up for Upload-Post on the Basic plan or higher (the free plan excludes TikTok), connect the three accounts (grant TikTok profile analytics, which the bio guard reads), copy API key and profile name | Platform OAuth flows, billing | upload-post.com |
 | H7 | Sign up for Deepgram, copy API key | Billing | deepgram.com |
 | H8 | Set all env vars in Railway | Dashboard | Railway → Variables |
 | H9 | Approve first deploy, send the first test video | Browser + phone | Railway, Telegram |
