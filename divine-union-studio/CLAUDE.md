@@ -57,7 +57,7 @@ stations/
   08-analytics/  weekly metrics, what-works, shoot sheet (v4)
 shared/          db schema, contract, status, queue, agent wrapper, kayfabe
 app/             wiring: inbound routing, commands, worker loops, main.ts
-scripts/         brief-validate, brain-dry, canon-merge
+scripts/         brief-validate, brain-dry, canon-merge, smoke
 drizzle/         generated migrations (pnpm db:generate)
 prompts/         story-brain.md, community.md, shoot-sheet.md, analytics.md
 docs/            canon.md, voice.md, what-works.md, kayfabe.md, contract.md,
@@ -91,10 +91,11 @@ pnpm test             run all tests (offline; starts a throwaway MySQL)
 pnpm test:accept      run only tests/acceptance (live staging is deferred)
 pnpm typecheck        tsc, no emit (Node runs the .ts files directly)
 pnpm db:generate      drizzle migration from schema changes
-pnpm db:migrate       apply migrations (Rye runs this; needs DATABASE_URL)
+pnpm db:migrate       apply migrations by hand (the app also runs them at boot)
 pnpm brief:validate <path>   validate a brief.json against the contract
 pnpm brain:dry <source_id>   run the story brain and print the brief, no writes
 pnpm canon:merge      fold approved canon-inbox items into docs/canon.md
+pnpm smoke            one live call to each outside service (keys in .env)
 ```
 
 ## Human handoff

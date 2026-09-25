@@ -135,13 +135,17 @@ answer; Rye can reword it.
   spec's own `uploads` and `posts` tables already work this way.
 - **B3. `failed` is a real state.** A station error sets `failed` with the
   stage and the error, posts once to Telegram (no repeats for the same
-  upload and stage), and `/retry 42` re-queues from that stage.
+  upload and stage), and `/retry 42` re-queues from that stage. A failure
+  after the brief is saved (say, sending the cards) can't be undone that
+  way, so it gets its own message pointing at `/rush 42`.
 - **B4. One process.** One Node service on Railway runs every station as a
   worker loop on a lease-based queue in MySQL (one `UPDATE ... LIMIT 1`
   claims a row), plus an in-process scheduler for the Drive poll and the
-  Saturday batch. A crash or deploy just lets the lease expire and the
-  next loop picks the row up, so nothing is stranded. Ships as a
-  Dockerfile (ffmpeg, whisper.cpp).
+  Saturday batch. On a deploy the old process gets 90 seconds to finish
+  running work, then aborts what's left and hands its leases to the new
+  process (B42). After a crash, a lease simply expires and the next loop
+  picks the row up, so nothing is stranded. Ships as a Dockerfile
+  (ffmpeg, whisper.cpp).
 
 ### Capture
 
@@ -158,8 +162,9 @@ answer; Rye can reword it.
   so it lands within 5 seconds even for a 20 MB file.
 - **B9. Notes and ideas.** A caption on a video is its note. Plain text
   within 60 minutes of an upload attaches to it; if that upload is already
-  briefed, the story brain re-runs once with the note. `/idea <text>`
-  always makes a standalone idea.
+  briefed, the story brain re-runs once with the note. A note that lands
+  while the story brain is running gets the same re-run, before any card
+  goes out. `/idea <text>` always makes a standalone idea.
 - **B10. Duplicates.** Unique on `origin + origin_ref` as specified, plus
   a content check: Drive `md5Checksum` and Telegram `file_unique_id`
   (stable for the same file, unlike `file_id`). Re-uploading a video to
@@ -169,12 +174,16 @@ answer; Rye can reword it.
   folder never announces a file twice.
 - **B11. Drive polling.** `files.list` on the folder every 5 minutes (15
   leaves too little of test 2's 20 minutes). Google Docs in the folder
-  count as text ideas, exported as plain text. Files stream from Drive to
-  R2; a 400 MB file is never held in memory.
+  count as text ideas, exported as plain text once they have sat untouched
+  for 10 minutes. Files stream from Drive to R2; a 400 MB file is never
+  held in memory. A file that fails is reported and retried at the next
+  poll without holding up the rest, and the service checks at boot that
+  it can read the folder (an unshared folder otherwise just looks empty).
 - **B12. `/rush` before the brief exists** marks the upload; its cards go
   out the moment the brief is written.
 - **B13. `/kill 42`** aborts an in-flight story-brain run and kills every
-  clip of that upload. The Kill button on a card kills one clip.
+  clip of that upload. The Kill button on a card kills one clip;
+  `/kill 42-1` says so instead of killing all of #42.
 
 ### Transcribe
 
@@ -193,7 +202,9 @@ answer; Rye can reword it.
   reads the docs and passes them in. Output is forced to the contract's JSON schema
   (`outputFormat`). A cap hit returns `error_max_turns` or
   `error_max_budget_usd` with `total_cost_usd`, which is what test 9
-  asserts.
+  asserts. A run that hangs ends after 15 minutes. An API error that
+  retrying can't fix (a bad key, billing, an unknown model) ends the run
+  at once instead of after the CLI's 10 retries.
   Note for Rye: a one-shot JSON job does not need an agent loop. A single
   Messages API call with structured output is lighter (the SDK runs a
   bundled Claude Code binary; Anthropic's hosting guide starts at about
@@ -206,7 +217,10 @@ answer; Rye can reword it.
   lines, canon updates, open shoot gaps.
 - **B19. Daily ceiling.** On top of the per-run cap,
   `DAILY_CLAUDE_BUDGET_USD` (default 10). When the day's logged spend
-  passes it, unattended runs stop and Rye gets one message.
+  passes it, unattended runs stop and Rye gets one message. Each run is
+  logged at its full cap when it starts and settled at its real cost when
+  it ends, so runs in flight count, and runs that never report a cost
+  (aborted, timed out, crashed) keep the cap.
 - **B20.** The $2 cap applies per attempt. The one validation retry is a
   second attempt, logged separately.
 - **B21.** A `NOT_SHOW_MATERIAL` brief gets a one-line Telegram note and
@@ -220,8 +234,9 @@ answer; Rye can reword it.
   (room for "one beat after the laugh"), `hook_line` at most 10 words,
   exactly 3 titles, platforms limited to enabled ones with a caption each,
   a note for every flag, `#satire` or the bio tell in every caption of a
-  `money_mention` clip (`kayfabe.md`), no em-dashes (`voice.md`), and
-  `cta: real_offer` only when `real-offers.md` has a real row.
+  `money_mention` clip (`kayfabe.md`), no em-dashes (`voice.md`, long-form
+  included), and `cta: real_offer` only when `real-offers.md` has a real
+  row.
 - **B23. Two additions.** `clips[].hook_mode` (`spoken` or `overlay`, so
   the cutter knows whether to burn the hook in as text) and
   `longform.description` (YouTube long-form needs one; `voice.md` only
@@ -240,12 +255,17 @@ answer; Rye can reword it.
   transcript for long-form) and adds flags. It can add, never remove. That
   is what makes test 5 pass with a mocked model. The trigger list lives in
   code, and a test fails if `kayfabe.md`'s flag tables and the code's flag
-  enum disagree. Per A4, flags are notes: nothing blocks.
+  enum disagree. Per A4, flags are notes: nothing blocks. Code also makes
+  the text fixes the docs require before validating (`#satire` on
+  `money_mention` captions that lack a tell, commas for em-dashes), so a
+  model slip never costs a paid retry. "Pay attention" and "pay respects"
+  are not money mentions.
 - **B25. Transcript only.** The checker cannot see video. `minor` in
   frame and `audience_deception` are Rye's to catch; every card carries a
   one-line reminder.
 - **B26. No Override flow** (A4). An `emergency` flag in a transcript
-  also sends Rye an immediate Telegram message, separate from the card.
+  also sends Rye an immediate Telegram message, separate from the card,
+  right after transcription (before any brief).
 
 ### Review
 
@@ -254,12 +274,14 @@ answer; Rye can reword it.
   brief. Prior versions are kept under `ext.review`. After three Redos the
   card offers only Approve or Kill.
 - **B28. Saturday 9:00** sends every clip that is ready. The rest wait for
-  the next Saturday or `/rush`.
+  the next Saturday or `/rush`. `/reel` sends every waiting card at once,
+  for a week the scheduler missed (it doesn't catch up after a restart).
 - **B39. Approve in v1** marks the clip approved and replies with
-  copy-ready text, one message per platform (caption and hashtags, plus
-  the title for YouTube Shorts), so each can be long-pressed and copied.
-  Approving the long-form card replies with its titles, description,
-  thumbnail concepts, and edit notes.
+  copy-ready text: one header naming the fields in order, then one bare
+  message per field (the YouTube Shorts title, then each platform's
+  caption), so a long-press copies only the text. Approving the long-form
+  card sends its three title options and its description the same way,
+  then its thumbnail ideas.
 
 ### Publish (moved to v2 by A2; kept here for the v2 plan)
 
@@ -314,6 +336,23 @@ answer; Rye can reword it.
   code avoids enums and constructor parameter properties. Tests start a
   throwaway MySQL with `mysql-memory-server`: no Docker, no Railway.
 
+- **B42. Deploys and restarts.** Migrations run at boot, so new code never
+  meets an old schema (`pnpm db:migrate` stays for doing it by hand).
+  `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=120` gives a deploying process time
+  to finish (B4). Telegram rate limits are waited out, and a failed
+  scheduled job or stray promise is logged and reported instead of
+  crashing the process. Dependency versions are pinned exactly.
+- **B43. A live check before the story brain.** `pnpm smoke` makes one
+  live call to Telegram, R2, Deepgram (reading from a presigned R2 link),
+  and the Agent SDK with the real brief schema. It needs no database and
+  skips any service whose keys aren't set. The plan runs it as soon as the
+  keys exist, before the story brain is built.
+- **B44. Long recordings.** Past 30 minutes, the story brain's transcript
+  carries utterance times only, not every word's. A 2-hour word list is
+  about 110k tokens per attempt, which could overrun the $2 cap in one
+  turn. Utterance bounds are word times, so clips cut on them still pass
+  the 1-second rule.
+
 ### Tests
 
 - **B36. Offline first.** The v1 acceptance tests (1 to 7 and 9; 8 moves
@@ -323,7 +362,8 @@ answer; Rye can reword it.
   no Docker and no Railway access. The live `pnpm test:accept` against
   staging is deferred: staging needs a second bot, a second Upload-Post
   profile, and throwaway social accounts. The first deploy gets a manual
-  smoke checklist instead (H9).
+  checklist instead (H9), and `pnpm smoke` (B43) covers each service
+  before that.
 - **B37. Test 9 is read two ways**, and both get a test: a runaway run hits
   the cap (brief not written, upload `failed` at the story brain, Telegram
   notice with the code), and `/kill` during a run aborts it.
@@ -421,3 +461,13 @@ After the Group A answers:
   `pnpm dev` no longer needs a tunnel (B7).
 - `docs/kayfabe.md`: A4 transcribed in its own commit so Rye can reword or
   revert it on its own.
+
+After the plan review (see the review section of
+`2026-09-27-v1-pipeline.md`):
+
+- B3, B4, B9, B11, B13, B16, B19, B22, B24, B26, B28, and B39 updated;
+  B42 to B44 added.
+- `prompts/story-brain.md`: the transcript description matches what the
+  prompt now sends (utterance lines, then words; utterances only past 30
+  minutes), and `kayfabe.md` is described as flags and notes, not hard
+  blocks.

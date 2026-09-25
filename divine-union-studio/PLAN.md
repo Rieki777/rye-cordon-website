@@ -157,7 +157,8 @@ Saturday 9am (or immediately if `rush`), send one Telegram message per clip:
 - inline buttons: **Approve**, **Redo**, **Kill**
 
 Approve in v1 (no publishing) marks the clip `approved` and replies with
-copy-ready text, one message per platform, for Rye to post by hand. In v2,
+copy-ready text for Rye to post by hand: a header naming the fields, then
+one bare message per field, so a long-press copies only the text. In v2,
 Approve also schedules the clip into the next open slot per platform
 (Station 6). Redo prompts for a one-line note and re-runs the story brain
 on that clip window only with the note appended. Kill sets `killed`.

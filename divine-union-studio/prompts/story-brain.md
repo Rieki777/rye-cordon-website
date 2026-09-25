@@ -11,11 +11,13 @@ how it should be packaged, and tell Rye what is missing.
 
 ## Inputs you will be given
 
-1. The transcript (JSON, utterances with start/end and words)
+1. The transcript: one line per utterance with its start and end in
+   seconds, then its words with their start times. Recordings over 30
+   minutes list utterances only; start and end clips on utterance bounds.
 2. `docs/canon.md` (lore, arcs, running bits)
 3. `docs/voice.md` (how the characters write, per platform)
 4. `docs/what-works.md` (ranked patterns from analytics)
-5. `docs/kayfabe.md` (flags and hard blocks)
+5. `docs/kayfabe.md` (the flags, and the note each one needs)
 6. `docs/real-offers.md` (the only things actually sold; if its table has
    no real rows, never set `cta: real_offer`)
 7. A digest of the last 20 briefs: arcs touched, hook lines, canon
