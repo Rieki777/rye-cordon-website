@@ -1,0 +1,97 @@
+# CLAUDE.md: Divine Union Studio
+
+Content pipeline for The Most Divine Union, a deadpan satirical comedy show
+(a "supremely divine union" couple: 11,111 incarnations, field-transmission
+healing, abundance by proximity). The characters never wink. The joke is
+total sincerity applied to absurd claims.
+
+Rye records raw material on his phone. This system does everything else.
+
+## Read first
+
+- `PLAN.md`: the spec. Stations, contract, build order, acceptance tests.
+- `docs/contract.md`: the `brief.json` schema every station obeys.
+- `docs/kayfabe.md`: hard rules. Violating these is a production incident.
+- `docs/canon.md`, `docs/voice.md`, `docs/what-works.md`: the learning
+  layer. Prompts read these at runtime. Never inline their contents.
+
+## Non-negotiables
+
+1. **Kayfabe.** Characters may pitch absurd prices on camera. The system
+   never sells the fake services. Health claims are hard-blocked. Sincere
+   believers, distressed people, and money intent are always routed to Rye,
+   never to the in-character reply bot. See `docs/kayfabe.md`.
+2. **Bio guard.** No publish to any account whose bio lacks
+   `KAYFABE_BIO_TELL`.
+3. **Human gate on long-form.** Shorts may auto-schedule after approval.
+   Long-form never publishes without Rye's Approve on that specific cut.
+4. **Separate from ReGen Civics.** No shared tokens, buckets, bots, or
+   accounts. If you find yourself importing from that repo, stop.
+5. **Budget caps on every unattended Claude run.** `maxTurns` and
+   `maxBudgetUsd` are required parameters, not defaults.
+
+## Stack
+
+TypeScript, Node 22 (fnm), Railway service + MySQL, Drizzle ORM, Cloudflare
+R2, grammY, Google Drive API, Deepgram, Claude Agent SDK, Upload-Post API,
+OpusClip API (v2), ffmpeg (fallback).
+
+## Layout
+
+```
+stations/
+  01-capture/    telegram bot + drive poller -> uploads table + R2 inbox
+  02-transcribe/ deepgram + whisper fallback
+  03-story-brain/ agent sdk run -> brief.json
+  04-cut/        opusclip (v2), ffmpeg fallback
+  05-review/     telegram review cards, state machine
+  06-publish/    upload-post client, slot scheduler, bio guard
+  07-community/  comment sweep + classification (v3)
+  08-analytics/  weekly metrics, what-works, shoot sheet (v4)
+shared/          db schema, r2 client, contract validator, telegram sender
+prompts/         story-brain.md, community.md, shoot-sheet.md, analytics.md
+docs/            canon.md, voice.md, what-works.md, kayfabe.md, contract.md
+docs/plans/      implementation plans (writing-plans output)
+tests/           one file per acceptance test in PLAN.md section 6
+```
+
+## Operating principles
+
+- Planning happens in one session, execution in another. Gate every plan
+  with `/plan-ceo-review` before executing.
+- Parallel work runs in separate git worktrees.
+- TDD. Every acceptance test in `PLAN.md` gets a real test before the
+  station is considered done. Mock external APIs; never mock the contract
+  validator.
+- Every station reads and writes `brief.json` and nothing else across
+  station boundaries. If two stations need to share state, it goes in the
+  contract, not in a side channel.
+- Status transitions live in one place: `shared/status.ts`. No station
+  writes `uploads.status` directly.
+- Log every unattended Claude run: `source_id`, model, turns, cost, outcome.
+- Fail loudly to Telegram. Silent failures are worse than crashes.
+
+## Commands
+
+```
+pnpm dev              run all stations locally with a tunnel for Telegram
+pnpm test             run all tests
+pnpm test:accept      run acceptance tests against a live staging env
+pnpm db:generate      drizzle migration from schema changes
+pnpm db:migrate       apply migrations (Rye runs this; needs DATABASE_URL)
+pnpm brief:validate <path>   validate a brief.json against the contract
+pnpm brain:dry <source_id>   run the story brain and print the brief, no writes
+```
+
+## Human handoff
+
+Rye does anything needing Railway, Cloudflare, Google Cloud, Telegram
+BotFather, platform logins, or env vars. End every session summary with a
+Handoff Breakdown table: YOU / CLAUDE CODE / WAITING ON YOU. See
+`PLAN.md` for the pattern.
+
+## Writing style for anything Rye sees
+
+No em-dashes. American spelling. No AI-writing tells (no "delve", no
+"it's worth noting", no triple adjectives). Telegram messages are short:
+lead with the fact, one line of context, done.
