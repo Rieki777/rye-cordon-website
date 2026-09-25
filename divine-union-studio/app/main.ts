@@ -13,6 +13,7 @@ import { GoogleDriveClient } from "../stations/01-capture/drive.ts";
 import { registerTelegramEar } from "../stations/01-capture/telegram.ts";
 import { DeepgramTranscriber } from "../stations/02-transcribe/deepgram.ts";
 import { FallbackTranscriber } from "../stations/02-transcribe/transcriber.ts";
+import { WhisperTranscriber } from "../stations/02-transcribe/whisper.ts";
 import { buildApp } from "./build.ts";
 
 // Railway waits RAILWAY_DEPLOYMENT_DRAINING_SECONDS (120) between SIGTERM and
@@ -26,6 +27,7 @@ const bot = new Bot(config.telegram.botToken);
 // Waits out Telegram's rate limit instead of failing (the Saturday reel sends many cards at once).
 bot.api.config.use(autoRetry({ maxRetryAttempts: 5, maxDelaySeconds: 300 }));
 const messenger = new GrammyMessenger(bot.api, config.telegram.ownerChatId);
+const whisper = config.whisper ? new WhisperTranscriber(config.whisper.bin, config.whisper.model) : null;
 
 const app = buildApp({
   config,
@@ -34,7 +36,7 @@ const app = buildApp({
   blobs: new R2BlobStore(config.r2),
   telegramFiles: new TelegramFileDownloader(bot.api, config.telegram.botToken),
   drive: GoogleDriveClient.fromServiceAccount(config.drive.serviceAccountJson),
-  transcriber: new FallbackTranscriber(new DeepgramTranscriber(config.deepgram.apiKey, config.deepgram.model), null),
+  transcriber: new FallbackTranscriber(new DeepgramTranscriber(config.deepgram.apiKey, config.deepgram.model), whisper),
   agent: new SdkAgentRunner(),
 });
 
