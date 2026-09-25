@@ -120,7 +120,7 @@ Answer: _pending_
   always makes a standalone idea.
 - **B10. Duplicates.** Unique on `origin + origin_ref` as specified, plus
   a content check: Drive `md5Checksum` and Telegram `file_unique_id`
-  (stable across re-sends, unlike `file_id`). Re-uploading a video to
+  (stable for the same file, unlike `file_id`). Re-uploading a video to
   Drive creates a new file ID, so without the checksum acceptance test 3
   fails. A duplicate gets "Already have that: #42."
 - **B11. Drive polling.** `files.list` on the folder every 5 minutes (15
@@ -146,9 +146,9 @@ Answer: _pending_
 
 - **B16. Agent SDK, as specified.** One wrapper is the only file that
   imports the SDK. Its types make `maxTurns` and `maxBudgetUsd` required,
-  and a test fails the build if the SDK is imported anywhere else. Runs
-  with no tools and no project settings loaded; code reads the docs and
-  passes them in. Output is forced to the contract's JSON schema
+  and a test fails the build if the SDK is imported anywhere else. The
+  run gets no tools (it needs none) and loads no project settings; code
+  reads the docs and passes them in. Output is forced to the contract's JSON schema
   (`outputFormat`). A cap hit returns `error_max_turns` or
   `error_max_budget_usd` with `total_cost_usd`, which is what test 9
   asserts.
@@ -159,9 +159,9 @@ Answer: _pending_
   carry over directly if you want the lighter path.
 - **B17.** Model IDs come from env (`STORY_BRAIN_MODEL`,
   `STORY_BRAIN_MODEL_LONG`), never from code.
-- **B18. Continuity digest.** Instead of the last 20 full briefs (50k+
-  tokens per run), pass a digest of them: arcs touched, hook lines, canon
-  updates, open shoot gaps.
+- **B18. Continuity digest.** Instead of the last 20 full briefs (tens of
+  thousands of tokens per run), pass a digest of them: arcs touched, hook
+  lines, canon updates, open shoot gaps.
 - **B19. Daily ceiling.** On top of the per-run cap,
   `DAILY_CLAUDE_BUDGET_USD` (default 10). When the day's logged spend
   passes it, unattended runs stop and Rye gets one message.
