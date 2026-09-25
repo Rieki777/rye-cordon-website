@@ -1,0 +1,38 @@
+import { asc, sql } from "drizzle-orm";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import type { Db } from "../../shared/db/client.ts";
+import { uploads } from "../../shared/db/schema.ts";
+import { createTestDb } from "../helpers/db.ts";
+
+let db: Db;
+let drop: () => Promise<void>;
+beforeAll(async () => ({ db, drop } = await createTestDb()));
+afterAll(() => drop());
+
+const upload = (sourceId: string, originRef: string) => ({
+  sourceId,
+  origin: "telegram" as const,
+  originRef,
+  kind: "media" as const,
+  r2Key: "k",
+  mime: "video/mp4",
+  status: "receiving" as const,
+});
+
+test("the migration creates every table", async () => {
+  const [rows] = await db.execute(sql`SHOW TABLES`);
+  const names = (rows as unknown as Record<string, string>[]).map((r) => Object.values(r)[0]).sort();
+  expect(names).toEqual(["__drizzle_migrations", "agent_runs", "briefs", "canon_inbox", "clips", "drive_seen", "transcripts", "uploads"]);
+});
+
+test("uploads get sequential numbers, and a repeated origin_ref is refused", async () => {
+  await db.insert(uploads).values([upload("A".padEnd(26, "0"), "f1"), upload("B".padEnd(26, "0"), "f2")]);
+  const rows = await db.select({ seq: uploads.seq }).from(uploads).orderBy(asc(uploads.seq));
+  expect(rows.map((r) => r.seq)).toEqual([1, 2]);
+  await expect(db.insert(uploads).values(upload("C".padEnd(26, "0"), "f1"))).rejects.toThrow();
+});
+
+test("timestamps are written from JS, in UTC", async () => {
+  const [row] = await db.select({ createdAt: uploads.createdAt }).from(uploads).limit(1);
+  expect(Math.abs(Date.now() - (row?.createdAt.getTime() ?? 0))).toBeLessThan(60_000);
+});
