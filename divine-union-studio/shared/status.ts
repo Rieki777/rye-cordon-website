@@ -1,0 +1,111 @@
+// The only module that changes uploads.status or clips.state.
+import { and, eq, inArray, sql } from "drizzle-orm";
+import type { Db } from "./db/client.ts";
+import { CLIP_STATES, UPLOAD_STATUSES, clips, uploads } from "./db/schema.ts";
+
+export type UploadStatus = (typeof UPLOAD_STATUSES)[number];
+export type ClipState = (typeof CLIP_STATES)[number];
+export type Stage = "capture" | "transcribe" | "story_brain";
+
+type Settled = Exclude<UploadStatus, "failed">;
+
+// For each target: the statuses it may be entered from.
+const UPLOAD_FROM: Record<UploadStatus, readonly UploadStatus[]> = {
+  receiving: ["failed"],
+  received: ["receiving", "failed"],
+  // briefed -> transcribed re-runs the story brain after a late note.
+  transcribed: ["received", "briefed", "failed"],
+  briefed: ["transcribed"],
+  failed: ["receiving", "received", "transcribed"],
+  killed: ["receiving", "received", "transcribed", "briefed", "failed"],
+};
+
+const CLIP_FROM: Record<ClipState, readonly ClipState[]> = {
+  drafted: ["redo"],
+  // redo -> in_review puts a card back when a Redo run fails.
+  in_review: ["drafted", "redo"],
+  redo: ["in_review"],
+  approved: ["in_review"],
+  killed: ["drafted", "in_review", "redo"],
+};
+
+const RETRY_TO: Record<Stage, Settled> = {
+  capture: "receiving",
+  transcribe: "received",
+  story_brain: "transcribed",
+};
+
+export class IllegalTransition extends Error {}
+
+export function initialUploadStatus(kind: "media" | "idea"): UploadStatus {
+  return kind === "idea" ? "received" : "receiving";
+}
+
+export async function transitionUpload(db: Db, sourceId: string, to: Settled): Promise<void> {
+  const [res] = await db
+    .update(uploads)
+    .set({ status: to, failedStage: null, lastError: null, leaseUntil: null, leaseToken: null })
+    .where(and(eq(uploads.sourceId, sourceId), inArray(uploads.status, [...UPLOAD_FROM[to]])));
+  if (res.affectedRows !== 1) throw new IllegalTransition(`upload ${sourceId} cannot move to ${to}`);
+}
+
+/** Returns false when the upload was already failed or killed, so the caller stays quiet. */
+export async function failUpload(db: Db, sourceId: string, stage: Stage, error: string): Promise<boolean> {
+  const [res] = await db
+    .update(uploads)
+    .set({ status: "failed", failedStage: stage, lastError: error.slice(0, 4000), leaseUntil: null, leaseToken: null })
+    .where(and(eq(uploads.sourceId, sourceId), inArray(uploads.status, [...UPLOAD_FROM.failed])));
+  return res.affectedRows === 1;
+}
+
+/** Returns false when there was nothing left to kill. */
+export async function killUpload(db: Db, sourceId: string): Promise<boolean> {
+  const [res] = await db
+    .update(uploads)
+    .set({ status: "killed", leaseUntil: null, leaseToken: null })
+    .where(and(eq(uploads.sourceId, sourceId), inArray(uploads.status, [...UPLOAD_FROM.killed])));
+  await killClipsOf(db, sourceId);
+  return res.affectedRows === 1;
+}
+
+export async function retryUpload(db: Db, sourceId: string): Promise<Settled> {
+  const [row] = await db
+    .select({ status: uploads.status, failedStage: uploads.failedStage })
+    .from(uploads)
+    .where(eq(uploads.sourceId, sourceId));
+  if (!row || row.status !== "failed") throw new IllegalTransition(`upload ${sourceId} is not failed`);
+  const to = RETRY_TO[row.failedStage as Stage];
+  if (!to) throw new IllegalTransition(`upload ${sourceId} failed at unknown stage ${row.failedStage}`);
+  await transitionUpload(db, sourceId, to);
+  return to;
+}
+
+export type ClipUpdate = {
+  cardMessageId?: number;
+  redoPromptMessageId?: number | null;
+  redoNote?: string | null;
+  incrementRedo?: boolean;
+};
+
+export async function transitionClip(db: Db, clipId: string, to: ClipState, update: ClipUpdate = {}): Promise<void> {
+  const { incrementRedo, ...fields } = update;
+  const [res] = await db
+    .update(clips)
+    .set({
+      state: to,
+      leaseUntil: null,
+      leaseToken: null,
+      ...fields,
+      ...(incrementRedo ? { redoCount: sql`${clips.redoCount} + 1` } : {}),
+    })
+    .where(and(eq(clips.clipId, clipId), inArray(clips.state, [...CLIP_FROM[to]])));
+  if (res.affectedRows !== 1) throw new IllegalTransition(`clip ${clipId} cannot move to ${to}`);
+}
+
+export async function killClipsOf(db: Db, sourceId: string): Promise<number> {
+  const [res] = await db
+    .update(clips)
+    .set({ state: "killed", leaseUntil: null, leaseToken: null })
+    .where(and(eq(clips.sourceId, sourceId), inArray(clips.state, [...CLIP_FROM.killed])));
+  return res.affectedRows;
+}

@@ -1,0 +1,112 @@
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import type { Db } from "../../shared/db/client.ts";
+import { clips, uploads } from "../../shared/db/schema.ts";
+import { getClip, getUpload } from "../../shared/repo.ts";
+import {
+  IllegalTransition,
+  failUpload,
+  killUpload,
+  retryUpload,
+  transitionClip,
+  transitionUpload,
+} from "../../shared/status.ts";
+import { createTestDb } from "../helpers/db.ts";
+
+let db: Db;
+let drop: () => Promise<void>;
+beforeAll(async () => ({ db, drop } = await createTestDb()));
+afterAll(() => drop());
+
+const ID = "01J8X0000000000000000000ST";
+
+beforeEach(async () => {
+  await db.delete(clips);
+  await db.delete(uploads);
+  await db.insert(uploads).values({
+    sourceId: ID,
+    origin: "telegram",
+    originRef: "f",
+    kind: "media",
+    r2Key: "inbox/x",
+    mime: "video/mp4",
+    status: "receiving",
+  });
+});
+
+describe("uploads", () => {
+  test("follows the pipeline order", async () => {
+    await transitionUpload(db, ID, "received");
+    await transitionUpload(db, ID, "transcribed");
+    await transitionUpload(db, ID, "briefed");
+    expect((await getUpload(db, ID)).status).toBe("briefed");
+  });
+
+  test("refuses to skip a stage", async () => {
+    await expect(transitionUpload(db, ID, "briefed")).rejects.toThrow(IllegalTransition);
+  });
+
+  test("fails once, then stays quiet", async () => {
+    expect(await failUpload(db, ID, "capture", "boom")).toBe(true);
+    expect(await failUpload(db, ID, "capture", "boom again")).toBe(false);
+    expect((await getUpload(db, ID)).lastError).toBe("boom");
+  });
+
+  test("retry goes back to the stage that failed", async () => {
+    await transitionUpload(db, ID, "received");
+    await transitionUpload(db, ID, "transcribed");
+    await failUpload(db, ID, "story_brain", "cap");
+    expect(await retryUpload(db, ID)).toBe("transcribed");
+    const up = await getUpload(db, ID);
+    expect([up.status, up.failedStage, up.lastError]).toEqual(["transcribed", null, null]);
+  });
+
+  test("a killed upload cannot be failed or revived", async () => {
+    expect(await killUpload(db, ID)).toBe(true);
+    expect(await failUpload(db, ID, "capture", "late error")).toBe(false);
+    await expect(transitionUpload(db, ID, "received")).rejects.toThrow(IllegalTransition);
+  });
+});
+
+describe("clips", () => {
+  const CLIP = `${ID}-c01`;
+  beforeEach(async () => {
+    await db.insert(clips).values({ clipId: CLIP, sourceId: ID, n: 1, state: "drafted" });
+  });
+
+  test("review, redo, and approve", async () => {
+    await transitionClip(db, CLIP, "in_review", { cardMessageId: 7 });
+    await transitionClip(db, CLIP, "redo", { redoPromptMessageId: 8 });
+    await transitionClip(db, CLIP, "drafted", { redoNote: null, incrementRedo: true });
+    await transitionClip(db, CLIP, "in_review", { cardMessageId: 9 });
+    await transitionClip(db, CLIP, "approved");
+    const clip = await getClip(db, CLIP);
+    expect([clip.state, clip.redoCount, clip.cardMessageId]).toEqual(["approved", 1, 9]);
+  });
+
+  test("an approved clip cannot be killed", async () => {
+    await transitionClip(db, CLIP, "in_review");
+    await transitionClip(db, CLIP, "approved");
+    await expect(transitionClip(db, CLIP, "killed")).rejects.toThrow(IllegalTransition);
+  });
+
+  test("killing an upload kills its open clips", async () => {
+    await killUpload(db, ID);
+    expect((await getClip(db, CLIP)).state).toBe("killed");
+  });
+});
+
+test("nothing outside shared/status.ts writes uploads.status or clips.state", async () => {
+  const root = path.resolve(import.meta.dirname, "../..");
+  const offenders: string[] = [];
+  for (const dir of ["app", "shared", "stations", "scripts"]) {
+    for (const entry of await readdir(path.join(root, dir), { recursive: true }).catch(() => [])) {
+      const file = path.join(dir, entry);
+      if (!file.endsWith(".ts") || file === path.join("shared", "status.ts")) continue;
+      const source = await readFile(path.join(root, file), "utf8");
+      if (/update\((uploads|clips)\)\s*\.set\(\{[^})]*\b(status|state)\s*:/s.test(source)) offenders.push(file);
+    }
+  }
+  expect(offenders).toEqual([]);
+});
