@@ -12,7 +12,10 @@ ever sells things people knowingly buy: tickets, merch, memberships, comedy
 products, and the real services listed in `docs/real-offers.md`. No one
 who sincerely believes the bit is ever sold the bit.
 
-## Hard blocks (no Approve button, Override requires typed phrase)
+## Red flags (shown first on the review card)
+
+Rye, 2026-09-25: no flag blocks Approve. It's all parody. Flags tell the
+reviewer what to look at; they never stop a clip.
 
 | flag | trigger | why |
 |------|---------|-----|
@@ -22,10 +25,7 @@ who sincerely believes the bit is ever sold the bit.
 | `real_person_target` | a named real guru, influencer, or private individual as the butt of the bit | Defamation |
 | `emergency` | suicide, self-harm, crisis, "want to die", abuse, in transcript or comments | Route to Rye immediately, never in character |
 
-Override phrase: `I HAVE READ THE FLAG AND I ACCEPT IT` typed in full.
-Overrides are logged with `source_id`, flag, and timestamp.
-
-## Soft flags (shown on the review card, Approve still allowed)
+## Yellow flags (shown on the review card)
 
 | flag | trigger | required handling |
 |------|---------|------------------|
