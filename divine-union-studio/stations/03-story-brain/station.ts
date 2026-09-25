@@ -1,0 +1,160 @@
+import { and, eq } from "drizzle-orm";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { describeStop, runAgent, type AgentRunner } from "../../shared/agent.ts";
+import { getJson, putJson, type BlobStore } from "../../shared/blob.ts";
+import { addCanonItems, clearPendingFor } from "../../shared/canon.ts";
+import type { Config } from "../../shared/config.ts";
+import {
+  ModelOutput,
+  modelOutputJsonSchema,
+  validateBrief,
+  type Brief,
+  type ValidationContext,
+} from "../../shared/contract.ts";
+import type { Db } from "../../shared/db/client.ts";
+import { briefs, clips } from "../../shared/db/schema.ts";
+import { clipIdFor } from "../../shared/ids.ts";
+import { applyKayfabe, applyRequiredHandling } from "../../shared/kayfabe.ts";
+import { loadLearningDocs } from "../../shared/learning-docs.ts";
+import { getUpload, type UploadRow } from "../../shared/repo.ts";
+import { transitionUpload } from "../../shared/status.ts";
+import { Transcript } from "../../shared/transcript.ts";
+import { continuityDigest } from "./digest.ts";
+import { LONG_RECORDING_SEC, buildStoryBrainPrompt } from "./prompt.ts";
+
+/** PLAN.md station 3. Required on every run; never defaults. */
+export const STORY_BRAIN_CAPS = { maxTurns: 12, maxBudgetUsd: 2.0 } as const;
+
+export type StoryBrainDeps = { db: Db; blobs: BlobStore; agent: AgentRunner; config: Config };
+
+export class StoryBrainFailed extends Error {}
+
+export const briefKey = (sourceId: string): string => `briefs/${sourceId}.json`;
+
+export function modelFor(config: Config, t: Transcript): string {
+  return t.duration_sec > LONG_RECORDING_SEC ? config.storyBrain.modelLong : config.storyBrain.model;
+}
+
+export const agentDeps = (deps: StoryBrainDeps) => ({
+  db: deps.db,
+  agent: deps.agent,
+  dailyBudgetUsd: deps.config.dailyClaudeBudgetUsd,
+  timeZone: deps.config.timezone,
+});
+
+export async function readSystemPrompt(config: Config): Promise<string> {
+  return readFile(path.join(config.promptsDir, "story-brain.md"), "utf8");
+}
+
+export function assembleBrief(
+  up: UploadRow,
+  t: Transcript,
+  out: ModelOutput,
+  run: { model: string; turns: number; costUsd: number; retries: number },
+): Brief {
+  return {
+    schema_version: 1,
+    source_id: up.sourceId,
+    origin: up.origin,
+    transcript_path: `transcripts/${up.sourceId}.json`,
+    duration_sec: t.duration_sec,
+    rye_note: up.note,
+    arcs_touched: out.arcs_touched,
+    gold: out.gold,
+    clips: out.clips.map((c, i) => ({ ...c, clip_id: clipIdFor(up.sourceId, i + 1), ext: {} })),
+    longform: out.longform,
+    canon_updates: out.canon_updates,
+    shoot_gaps: out.shoot_gaps,
+    run: {
+      model: run.model,
+      turns: run.turns,
+      cost_usd: run.costUsd,
+      engine_transcribe: t.engine,
+      validated_at: new Date().toISOString(),
+      retries: run.retries,
+    },
+    ext: {},
+  };
+}
+
+/** Writes brief.json to R2 and the briefs table. */
+export async function storeBrief(deps: { db: Db; blobs: BlobStore }, brief: Brief): Promise<void> {
+  const key = briefKey(brief.source_id);
+  await putJson(deps.blobs, key, brief);
+  await deps.db
+    .insert(briefs)
+    .values({ sourceId: brief.source_id, r2Key: key, brief })
+    .onDuplicateKeyUpdate({ set: { r2Key: key, brief } });
+}
+
+async function saveNewBrief(deps: StoryBrainDeps, brief: Brief): Promise<void> {
+  const sourceId = brief.source_id;
+  await storeBrief(deps, brief);
+  // A re-run replaces clips nobody has reviewed yet.
+  await deps.db.delete(clips).where(and(eq(clips.sourceId, sourceId), eq(clips.state, "drafted")));
+  const rows = brief.clips.map((c, i) => ({ clipId: c.clip_id, sourceId, n: i + 1, state: "drafted" as const }));
+  if (brief.longform?.worth_it) rows.push({ clipId: clipIdFor(sourceId, 0), sourceId, n: 0, state: "drafted" });
+  if (rows.length) await deps.db.insert(clips).values(rows);
+  await clearPendingFor(deps.db, sourceId);
+  await addCanonItems(deps.db, sourceId, brief.canon_updates);
+  await transitionUpload(deps.db, sourceId, "briefed");
+}
+
+export type StoryBrainOptions = { signal?: AbortSignal; dryRun?: boolean };
+export type StoryBrainResult = { brief: Brief; transcript: Transcript };
+
+export async function storyBrainStation(
+  deps: StoryBrainDeps,
+  sourceId: string,
+  opts: StoryBrainOptions = {},
+): Promise<StoryBrainResult> {
+  const up = await getUpload(deps.db, sourceId);
+  const transcript = Transcript.parse(await getJson(deps.blobs, `transcripts/${sourceId}.json`));
+  const docs = await loadLearningDocs(deps.db, deps.config.docsDir);
+  const systemPrompt = await readSystemPrompt(deps.config);
+  const model = modelFor(deps.config, transcript);
+  const ctx: ValidationContext = {
+    enabledPlatforms: deps.config.enabledPlatforms,
+    realOffersAvailable: docs.realOffersAvailable,
+    transcript,
+  };
+  let prompt = buildStoryBrainPrompt({
+    transcript,
+    docs,
+    digest: await continuityDigest(deps.db, sourceId),
+    note: up.note,
+    kind: up.kind,
+    enabledPlatforms: deps.config.enabledPlatforms,
+  });
+  let errors: string[] = [];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await runAgent(agentDeps(deps), {
+      purpose: "story_brain",
+      sourceId,
+      model,
+      systemPrompt,
+      prompt,
+      jsonSchema: modelOutputJsonSchema(),
+      ...STORY_BRAIN_CAPS,
+      signal: opts.signal,
+    });
+    if (res.outcome !== "success") throw new StoryBrainFailed(`story brain stopped: ${describeStop(res)}`);
+    const out = ModelOutput.safeParse(res.output);
+    if (out.success) {
+      const brief = assembleBrief(up, transcript, out.data, { model, turns: res.turns, costUsd: res.costUsd, retries: attempt });
+      applyKayfabe(brief, transcript);
+      applyRequiredHandling(brief);
+      const v = validateBrief(brief, ctx);
+      if (v.ok) {
+        if (!opts.dryRun) await saveNewBrief(deps, v.brief);
+        return { brief: v.brief, transcript };
+      }
+      errors = v.errors;
+    } else {
+      errors = out.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);
+    }
+    prompt = `${prompt}\n\n# Your previous output failed validation\n${errors.map((e) => `- ${e}`).join("\n")}\nReturn a corrected brief.`;
+  }
+  throw new StoryBrainFailed(`story brain output failed validation twice: ${errors.slice(0, 5).join("; ")}`);
+}
