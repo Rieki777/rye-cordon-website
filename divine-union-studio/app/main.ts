@@ -1,8 +1,7 @@
 // Production entry: `node app/main.ts` (Node 22 runs TypeScript directly).
 import { autoRetry } from "@grammyjs/auto-retry";
 import { Cron } from "croner";
-import { Bot, GrammyError } from "grammy";
-import { setTimeout as sleep } from "node:timers/promises";
+import { Bot } from "grammy";
 import { SdkAgentRunner } from "../shared/agent.ts";
 import { R2BlobStore } from "../shared/blob.ts";
 import { loadConfig } from "../shared/config.ts";
@@ -15,6 +14,7 @@ import { DeepgramTranscriber } from "../stations/02-transcribe/deepgram.ts";
 import { FallbackTranscriber } from "../stations/02-transcribe/transcriber.ts";
 import { WhisperTranscriber } from "../stations/02-transcribe/whisper.ts";
 import { buildApp } from "./build.ts";
+import { pollTelegram, shutdownSequence } from "./lifecycle.ts";
 
 // Railway waits RAILWAY_DEPLOYMENT_DRAINING_SECONDS (120) between SIGTERM and
 // SIGKILL. Running stages get 90 seconds of that to finish.
@@ -73,10 +73,19 @@ async function shutdown(signal: string): Promise<void> {
   if (stopping) return;
   stopping = true;
   console.log(`${signal}: finishing running work, then exiting.`);
-  for (const job of jobs) job.stop();
-  await bot.stop();
-  await app.stop(SHUTDOWN_GRACE_MS);
-  await pool.end();
+  // Whatever hangs below, never outlive Railway's drain window.
+  setTimeout(() => process.exit(1), SHUTDOWN_GRACE_MS + 25_000).unref();
+  await shutdownSequence(
+    {
+      stopJobs: () => {
+        for (const job of jobs) job.stop();
+      },
+      stopBot: () => bot.stop(),
+      stopApp: (graceMs) => app.stop(graceMs),
+      closeDb: () => pool.end(),
+    },
+    SHUTDOWN_GRACE_MS,
+  );
   process.exit(0);
 }
 const onSignal = (signal: string) =>
@@ -87,19 +96,7 @@ const onSignal = (signal: string) =>
 process.once("SIGTERM", () => void onSignal("SIGTERM"));
 process.once("SIGINT", () => void onSignal("SIGINT"));
 
-// During a deploy the old and new instances overlap for a moment, and
-// Telegram answers the second poller with 409. Wait for the old one to stop.
-async function pollTelegram(): Promise<void> {
-  while (!stopping) {
-    try {
-      await bot.start({ onStart: (me) => console.log(`Divine Union Studio listening as @${me.username}`) });
-      return;
-    } catch (err) {
-      if (stopping || !(err instanceof GrammyError && err.error_code === 409)) throw err;
-      console.warn("Another instance is still polling Telegram; retrying in 5 seconds.");
-      await sleep(5000);
-    }
-  }
-}
-
-await pollTelegram();
+await pollTelegram(
+  () => bot.start({ onStart: (me) => console.log(`Divine Union Studio listening as @${me.username}`) }),
+  () => stopping,
+);
