@@ -332,7 +332,7 @@ OPUSCLIP_API_KEY
 | # | Task | Why only you | Where |
 |---|------|-------------|-------|
 | H1 | Create new Telegram bot via BotFather, save token, and note your numeric Telegram chat ID for `DU_TELEGRAM_OWNER_CHAT_ID` | Needs your Telegram account | BotFather → `/newbot` |
-| H2 | Create the Railway project `divine-union-studio` with MySQL | Railway login | Railway dashboard |
+| H2 | Create the Railway project `divine-union-studio` with MySQL, deploying from the `rye-cordon-website` repo with Root Directory `/divine-union-studio` | Railway login | Railway dashboard |
 | H3 | Create R2 bucket `divine-union` and API token | Cloudflare login | Cloudflare → R2 |
 | H4 | Create a Google Cloud service account, enable Drive API, share the Drive folder with the service account email | Google login | console.cloud.google.com |
 | H5 | Create platform accounts (YouTube channel, TikTok, Instagram Business/Creator), put "a comedy ministry" in every bio (the guard that checks it arrives in v2) | Platform logins, identity | Each platform |
@@ -342,7 +342,6 @@ OPUSCLIP_API_KEY
 | H9 | Approve first deploy, send the first test video | Browser + phone | Railway, Telegram |
 | H10 | Fill in `docs/canon.md` character names and the partner's character | Only you know the characters | `docs/canon.md` |
 | H11 | Create an Anthropic API key for this project only, and set a monthly spend limit on it | Billing | console.anthropic.com → API Keys, then Limits |
-| H12 | Create the empty private GitHub repo `divine-union-studio` and give the Claude GitHub App access to it | The app can't create repos on your account | github.com/new, then github.com/apps/claude |
 | H13 | (v2) Create a YouTube Data API key in the same Google Cloud project as H4 | Google login | console.cloud.google.com → APIs & Services → Credentials |
 | H14 | (v2) Create a Meta developer app with your Instagram professional account, for the Instagram bio read | Meta login | developers.facebook.com |
 
@@ -363,7 +362,6 @@ OPUSCLIP_API_KEY
 
 ### WAITING ON YOU before Claude Code can proceed
 
-- H12 before anything else, so the kit can move to its own repo.
 - H1 to H4, H7, H8, and H11 (all v1 env vars). Claude Code can scaffold and
   write tests against mocks, but nothing runs end to end until the keys
   exist.

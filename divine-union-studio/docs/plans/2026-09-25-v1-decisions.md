@@ -11,7 +11,7 @@ Anything in B can be overruled by one line from Rye.
 
 Group A was answered on 2026-09-25. The answers change v1's scope: v1 ends
 at the review card and Rye posts by hand. Publishing, the bio guard, and
-Upload-Post move to v2.
+Upload-Post move to v2. The project stays in the website repo for now.
 
 ---
 
@@ -28,8 +28,20 @@ there on a branch.
 - **Stay inside the website repo.** One repo to manage, but pipeline
   commits share history, CI, and a Railway trigger surface with the site.
 
-**Answer: new private repo.** Creating it through the API returned 403, so
-Rye creates the empty repo and the kit moves there with its history.
+**Answer: stay in the website repo for now** (Rye, after first choosing a
+new repo). The project lives in `divine-union-studio/` inside
+`rye-cordon-website`, as its own pnpm project. What that means:
+
+- Run every command from `divine-union-studio/`. Every path in the plan is
+  relative to it.
+- Nothing in it imports from the website's code, and nothing in the
+  website imports from it.
+- Railway: the pipeline service uses Root Directory `/divine-union-studio`
+  and watch paths `/divine-union-studio/**`, so website commits don't
+  redeploy the pipeline. The website service's watch paths should cover
+  only the website's own folders, so pipeline commits don't redeploy the
+  site.
+- Moving to its own repo later is a `git subtree split` away.
 
 ### A2. How hand cuts get back in (v1)
 

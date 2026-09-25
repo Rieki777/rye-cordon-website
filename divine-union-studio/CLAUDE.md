@@ -7,6 +7,10 @@ total sincerity applied to absurd claims.
 
 Rye records raw material on his phone. This system does everything else.
 
+For now this project lives in `divine-union-studio/` inside the
+rye-cordon-website repo. Run every command from this folder, and never
+import anything from outside it.
+
 ## Read first
 
 - `PLAN.md`: the spec. Stations, contract, build order, acceptance tests.
