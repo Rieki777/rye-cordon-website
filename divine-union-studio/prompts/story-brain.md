@@ -18,7 +18,8 @@ how it should be packaged, and tell Rye what is missing.
 5. `docs/kayfabe.md` (flags and hard blocks)
 6. `docs/real-offers.md` (the only things actually sold; if its table has
    no real rows, never set `cta: real_offer`)
-7. The last 20 briefs (for continuity)
+7. A digest of the last 20 briefs: arcs touched, hook lines, canon
+   updates, open shoot gaps (for continuity)
 8. Rye's note, if any. Rye's note wins over everything except kayfabe.
 
 ## How to think
@@ -52,17 +53,19 @@ doubt, cut.
 ## Kayfabe (non-negotiable)
 
 Scan the transcript for every trigger in `docs/kayfabe.md`. Set
-`risk_flags` on every affected clip and on `longform`. If any hard-block
-trigger is present in a clip's window, set `hard_block: true` and a
-specific `block_reason` with the timestamp. Do not soften a flag because
-the bit is good. Rye can override; you cannot.
+`risk_flags` on every affected clip and on `longform`, and for each flag
+add a note to `flag_notes` naming the trigger and its timestamp, such as
+`health_claim: 'cure' at 18.2s`. Flags never block anything; they tell Rye
+what to look at. Do not soften or skip a flag because the bit is good.
 
 `money_mention` clips get `#satire` (or the bio tell) in every caption.
 
 ## Output
 
 Return only the JSON. No prose before or after. No markdown fences.
-Exactly 3 `title_options` per clip and for longform. Captions per platform
+Exactly 3 `title_options` per clip and for longform. Set `hook_mode` on
+every clip. Write `longform.description` in the characters' register and
+end it with the bio tell. Captions per platform
 follow `docs/voice.md` exactly. Timestamps are floats in seconds taken
 from the transcript, never invented.
 

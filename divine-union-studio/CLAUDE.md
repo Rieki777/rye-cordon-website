@@ -19,11 +19,13 @@ Rye records raw material on his phone. This system does everything else.
 ## Non-negotiables
 
 1. **Kayfabe.** Characters may pitch absurd prices on camera. The system
-   never sells the fake services. Health claims are hard-blocked. Sincere
-   believers, distressed people, and money intent are always routed to Rye,
-   never to the in-character reply bot. See `docs/kayfabe.md`.
-2. **Bio guard.** No publish to any account whose bio lacks
-   `KAYFABE_BIO_TELL`.
+   never sells the fake services. Health claims and the other kayfabe
+   triggers are flagged on the review card, never silently passed; no flag
+   blocks Approve (Rye's call: it's all parody). Sincere believers,
+   distressed people, and money intent are always routed to Rye, never to
+   the in-character reply bot. See `docs/kayfabe.md`.
+2. **Bio guard (v2, with publishing).** No publish to any account whose
+   bio lacks `KAYFABE_BIO_TELL`.
 3. **Human gate on long-form.** Shorts may auto-schedule after approval.
    Long-form never publishes without Rye's Approve on that specific cut.
 4. **Separate from ReGen Civics.** No shared tokens, buckets, bots, or
@@ -34,8 +36,8 @@ Rye records raw material on his phone. This system does everything else.
 ## Stack
 
 TypeScript, Node 22 (fnm), Railway service + MySQL, Drizzle ORM, Cloudflare
-R2, grammY, Google Drive API, Deepgram, Claude Agent SDK, Upload-Post API,
-OpusClip API (v2), ffmpeg (fallback).
+R2, grammY, Google Drive API, Deepgram, Claude Agent SDK, Upload-Post API
+(v2), OpusClip API (v2), ffmpeg (fallback).
 
 ## Layout
 
@@ -46,7 +48,7 @@ stations/
   03-story-brain/ agent sdk run -> brief.json
   04-cut/        opusclip (v2), ffmpeg fallback
   05-review/     telegram review cards, state machine
-  06-publish/    upload-post client, slot scheduler, bio guard
+  06-publish/    upload-post client, slot scheduler, bio guard (v2)
   07-community/  comment sweep + classification (v3)
   08-analytics/  weekly metrics, what-works, shoot sheet (v4)
 shared/          db schema, r2 client, contract validator, telegram sender
@@ -76,7 +78,7 @@ tests/           one file per acceptance test in PLAN.md section 6
 ## Commands
 
 ```
-pnpm dev              run all stations locally with a tunnel for Telegram
+pnpm dev              run all stations locally (long polling on a dev bot)
 pnpm test             run all tests
 pnpm test:accept      run acceptance tests against a live staging env
 pnpm db:generate      drizzle migration from schema changes

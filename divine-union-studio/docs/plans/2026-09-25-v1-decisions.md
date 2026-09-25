@@ -6,9 +6,12 @@ pass over `PLAN.md`, `docs/contract.md`, `docs/kayfabe.md`, and the prompts.
 
 Three groups, as the kickoff asks: decisions only Rye can make (A),
 decisions Claude makes with a stated default (B), and things that are fine
-as written (C). The implementation plan (step 2) is written from this file
-once the Group A answers are in. Anything in B can be overruled by one line
-from Rye.
+as written (C). The implementation plan (step 2) is written from this file.
+Anything in B can be overruled by one line from Rye.
+
+Group A was answered on 2026-09-25. The answers change v1's scope: v1 ends
+at the review card and Rye posts by hand. Publishing, the bio guard, and
+Upload-Post move to v2.
 
 ---
 
@@ -25,7 +28,8 @@ there on a branch.
 - **Stay inside the website repo.** One repo to manage, but pipeline
   commits share history, CI, and a Railway trigger surface with the site.
 
-Answer: _pending_
+**Answer: new private repo.** Creating it through the API returned 403, so
+Rye creates the empty repo and the kit moves there with its history.
 
 ### A2. How hand cuts get back in (v1)
 
@@ -44,7 +48,10 @@ publish. The spec never says how a hand cut returns to the system.
 - **No publishing in v1.** v1 stops at the review card and you post by
   hand. Station 6 and the bio guard move to v2.
 
-Answer: _pending_
+**Answer: no publishing in v1.** Approve marks the clip approved and
+replies with copy-ready text for each platform (B39). Station 6, the bio
+guard, Upload-Post, and acceptance test 8 move to v2. Acceptance test 7 is
+reworded for v1.
 
 ### A3. How the bio guard reads bios
 
@@ -63,7 +70,8 @@ capability. It cannot read Instagram or YouTube bios.
   A Yes covers 7 days; after that, Instagram posts wait until you tap Yes
   again. The Meta app can be added later without touching the rest.
 
-Answer: _pending_
+**Answer: live check on all three,** built in v2 with publishing. v1 needs
+no Upload-Post account, YouTube API key, or Meta app.
 
 ### A4. How strict the kayfabe checker is
 
@@ -83,7 +91,14 @@ real problem gets waved through.
 - **Strict, as written.** Every trigger word hard-blocks. No change to
   `kayfabe.md`.
 
-Answer: _pending_
+**Answer: "No blocks, it's all parody."** Nothing removes Approve. Every
+flag still shows on the card in plain language with its timestamp, red
+flags (the former hard blocks) first. There is no Override flow. An
+`emergency` flag in a transcript still pings Rye right away, because that
+is routing, not a block. Before v2 turns publishing on, ask once more
+about `minor` and `emergency`: those are about real people, not the bit.
+`kayfabe.md` is updated to match in its own commit, transcribing this
+answer; Rye can reword it.
 
 ---
 
@@ -95,7 +110,8 @@ Answer: _pending_
   publishing happen per clip and per platform, but `uploads.status` is one
   value per upload. Default: `uploads.status` covers the pipeline only
   (`received`, `transcribed`, `briefed`, plus new `failed` and `killed`).
-  A new `clips` table holds each clip's state (exact states follow A2).
+  A new `clips` table holds each clip's state: `drafted`, `in_review`,
+  `redo`, `approved`, `killed` (v2 adds `scheduled` and `live`).
   Each platform post is a `posts` row. All transitions go through
   `shared/status.ts`. `brief.json` drops its top-level `status`: state is
   not content, and two copies would drift. Contract changes are free until
@@ -142,10 +158,8 @@ Answer: _pending_
   R2; a 400 MB file is never held in memory.
 - **B12. `/rush` before the brief exists** marks the upload; its cards go
   out the moment the brief is written.
-- **B13. `/kill 42`** aborts an in-flight story-brain run, cancels posts
-  that have not gone out, and kills every clip. Posts already live stay up
-  (v1 does not delete); the reply says so. The Kill button on a card kills
-  one clip.
+- **B13. `/kill 42`** aborts an in-flight story-brain run and kills every
+  clip of that upload. The Kill button on a card kills one clip.
 
 ### Transcribe
 
@@ -196,6 +210,11 @@ Answer: _pending_
   `longform.description` (YouTube long-form needs one; `voice.md` only
   covers Shorts). Top-level and per-clip `ext` objects are declared in the
   schema.
+- **B40. Flags instead of blocks** (A4). `hard_block` and `block_reason`
+  leave the contract. Each clip and the long-form get `flag_notes`: one
+  plain-language note per flag with its timestamp, such as
+  `health_claim: 'cure' at 18.2s`. The validator requires a note for every
+  flag in `risk_flags`.
 
 ### Kayfabe checker
 
@@ -204,13 +223,12 @@ Answer: _pending_
   transcript for long-form) and adds flags. It can add, never remove. That
   is what makes test 5 pass with a mocked model. The trigger list lives in
   code, and a test fails if `kayfabe.md`'s flag tables and the code's flag
-  enum disagree. Its tiers follow A4.
+  enum disagree. Per A4, flags are notes: nothing blocks.
 - **B25. Transcript only.** The checker cannot see video. `minor` in
   frame and `audience_deception` are Rye's to catch; every card carries a
   one-line reminder.
-- **B26. Overrides.** `minor` gets no Override button (`kayfabe.md` says
-  "Never"). Other hard blocks take the exact phrase, typed as a reply
-  within 10 minutes, logged to an `overrides` table.
+- **B26. No Override flow** (A4). An `emergency` flag in a transcript
+  also sends Rye an immediate Telegram message, separate from the card.
 
 ### Review
 
@@ -220,8 +238,13 @@ Answer: _pending_
   card offers only Approve or Kill.
 - **B28. Saturday 9:00** sends every clip that is ready. The rest wait for
   the next Saturday or `/rush`.
+- **B39. Approve in v1** marks the clip approved and replies with
+  copy-ready text, one message per platform (caption and hashtags, plus
+  the title for YouTube Shorts), so each can be long-pressed and copied.
+  Approving the long-form card replies with its titles, description,
+  thumbnail concepts, and edit notes.
 
-### Publish
+### Publish (moved to v2 by A2; kept here for the v2 plan)
 
 - **B29. Slots are computed, not stored.** No separate `schedule` table.
   Open slots come from the "Best posting hours" lines in `what-works.md`
@@ -244,7 +267,8 @@ Answer: _pending_
   long-form in YouTube Studio (custom thumbnail, end screens), v1 can skip
   it and record the URL Rye sends instead.
 - **B33. Platforms** as assumed: YouTube (Shorts and long-form), TikTok,
-  Instagram Reels. X and Threads flags off.
+  Instagram Reels. X and Threads flags off. In v1 the story brain writes
+  captions for these and Rye posts them by hand.
 - **B38. Upload-Post specifics** (from its SDK source and docs). Auth is
   `Authorization: Apikey <key>` plus `user=<profile>`. Captions go in the
   per-platform fields (`tiktok_title`, `instagram_title`, `youtube_title`,
@@ -268,8 +292,9 @@ Answer: _pending_
 
 ### Tests
 
-- **B36. Offline first.** All nine acceptance tests run offline against
-  mocks, one file each in `tests/`, per the kickoff. Tests use a
+- **B36. Offline first.** The v1 acceptance tests (1 to 7 and 9; 8 moves
+  to v2 with publishing) run offline against mocks, one file each in
+  `tests/`, per the kickoff. Tests use a
   throwaway local MySQL started by the test runner, so `pnpm test` needs
   no Docker and no Railway access. The live `pnpm test:accept` against
   staging is deferred: staging needs a second bot, a second Upload-Post
@@ -309,6 +334,10 @@ Answer: _pending_
   shares, and subscribers; retention would need our own YouTube Analytics
   API access. Until then, hook and hold in `what-works.md` are TikTok-only.
   Share rate works everywhere.
+- **v2, publishing:** Station 6, the bio guard per A3, Upload-Post (B29 to
+  B32, B38), acceptance test 8, and the original test 7 (Approve schedules
+  into the next open slot). Ask Rye about `minor` and `emergency` flags
+  before auto-publishing exists (A4).
 - **v2, OpusClip:** confirm API access and pricing for Rye's account
   before planning v2.
 - **v4, `what-works.md` write-back:** the analytics Routine runs with the
@@ -333,7 +362,8 @@ they exist.
 
 ## F. Edits made in this pass
 
-Consistency fixes only. `docs/kayfabe.md` is untouched.
+First pass, before the answers: consistency fixes only, `docs/kayfabe.md`
+untouched.
 
 - `PLAN.md` and `prompts/story-brain.md`: the story brain now reads
   `docs/real-offers.md`. It could not tag `cta: real_offer` correctly
@@ -351,3 +381,19 @@ Consistency fixes only. `docs/kayfabe.md` is untouched.
 - `PLAN.md` handoff H6: Upload-Post needs the Basic plan or higher (the
   free plan excludes TikTok), and the TikTok connection needs profile
   analytics so the bio guard can read the TikTok bio.
+
+After the Group A answers:
+
+- `PLAN.md`: publishing (Station 6, bio guard, Upload-Post) moves to v2.
+  Station 5's Approve follows B39. Acceptance tests 5 and 7 are reworded
+  for v1, and 8 moves to v2. The v2-only env vars and handoff rows are
+  marked.
+- `docs/contract.md`: B1, B23, and B40 applied (no top-level `status`,
+  `hook_mode`, `longform.description`, `flag_notes` instead of
+  `hard_block` and `block_reason`).
+- `prompts/story-brain.md`: kayfabe section follows A4. Continuity input
+  is the digest (B18).
+- `CLAUDE.md`: non-negotiable 1 follows A4, publishing marked v2, and
+  `pnpm dev` no longer needs a tunnel (B7).
+- `docs/kayfabe.md`: A4 transcribed in its own commit so Rye can reword or
+  revert it on its own.

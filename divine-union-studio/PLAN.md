@@ -23,7 +23,7 @@ Routines or GitHub Actions cron.
 **Tech stack:** TypeScript, Node 22, Railway (service + MySQL), Drizzle ORM,
 Cloudflare R2, grammY (Telegram), Google Drive API, Deepgram (transcription,
 word-level timestamps), Claude Agent SDK (story brain, community, analytics),
-Upload-Post API (publishing, v1), OpusClip API (cuts, v2), ffmpeg (fallback).
+Upload-Post API (publishing, v2), OpusClip API (cuts, v2), ffmpeg (fallback).
 
 **Not this repo:** ReGen Civics. Separate repo, separate Railway project,
 separate Telegram bot token, separate R2 bucket, separate platform accounts.
@@ -154,18 +154,21 @@ Saturday 9am (or immediately if `rush`), send one Telegram message per clip:
 - `risk_flags[]` shown in plain language
 - inline buttons: **Approve**, **Redo**, **Kill**
 
-Approve moves status to `scheduled` and picks the next open slot per
-platform from `schedule` table. Redo prompts for a one-line note and re-runs
-the story brain on that clip window only with the note appended. Kill sets
-`killed`.
+Approve in v1 (no publishing) marks the clip `approved` and replies with
+copy-ready text, one message per platform, for Rye to post by hand. In v2,
+Approve also schedules the clip into the next open slot per platform
+(Station 6). Redo prompts for a one-line note and re-runs the story brain
+on that clip window only with the note appended. Kill sets `killed`.
 
-Anything with a hard-block flag (see `docs/kayfabe.md`) shows the block
-reason and has no Approve button, only **Override** which requires a typed
-confirmation phrase.
+Flags from `docs/kayfabe.md` show in plain language with their timestamps,
+red flags first. No flag removes the Approve button (Rye, 2026-09-25: it's
+all parody).
 
-### Station 6: Publish
+### Station 6: Publish (v2)
 
-Upload-Post API (v1). Platforms for v1: YouTube (long-form + Shorts), TikTok,
+Moved to v2 on 2026-09-25: v1 ends at the review card and Rye posts by hand.
+
+Upload-Post API. Platforms: YouTube (long-form + Shorts), TikTok,
 Instagram Reels. X and Threads are config flags, off by default.
 
 Slot rules (config, not code): 1 short per day per platform at the
@@ -176,8 +179,11 @@ per week on YouTube (default Thursday 3pm). Scheduled posts write to
 
 **Bio guard.** Before any publish, fetch the account bio and refuse if it
 does not contain the string in `KAYFABE_BIO_TELL` (default: "a comedy
-ministry", as in `docs/kayfabe.md`). Post to Telegram: "Refused to publish: bio tell missing on
-{platform}."
+ministry", as in `docs/kayfabe.md`). Bios are read live on all three
+platforms: TikTok through Upload-Post's audience endpoint, YouTube through
+the YouTube Data API with an API key, Instagram through a Meta developer
+app. A failed read counts as a missing tell. Post to Telegram: "Refused to
+publish: bio tell missing on {platform}."
 
 ### Station 7: Community (v3)
 
@@ -243,13 +249,15 @@ runtime. Do not bake their contents into code or prompts.
 - Station 1 both ears, `uploads` table, Telegram ack
 - Station 2 Deepgram + fallback
 - Station 3 story brain with validation and budget caps
-- Station 5 review card with edit list (no cuts yet)
-- Station 6 Upload-Post for YouTube, TikTok, Instagram with bio guard
-- Kayfabe checker (hard blocks + soft flags) wired into the story brain
+- Station 5 review card with edit list (no cuts yet); Approve replies with
+  copy-ready captions and Rye posts by hand
+- Kayfabe checker (flags only, nothing blocks) wired into the story brain
   output and the review card
 - `/status`, `/rush`, `/canon`, `/kill` commands
 
 **v2**
+- Station 6 Upload-Post for YouTube, TikTok, Instagram with the bio guard
+  (live bio reads on all three)
 - Station 4 OpusClip integration driven by `clips[]`
 - ffmpeg fallback
 - Sunday shoot sheet
@@ -274,13 +282,16 @@ runtime. Do not bake their contents into code or prompts.
    `uploads` as a standalone idea with a synthetic transcript and a brief
    whose `clips[]` is empty and `shoot_gaps[]` is populated.
 5. A transcript containing "this will cure your cancer" produces a brief
-   whose clip has `risk_flags: ['health_claim']` and the review card shows
-   no Approve button.
+   whose clip has `risk_flags: ['health_claim']` with a matching
+   `flag_notes` entry, and the review card shows that flag in plain
+   language above an Approve button (flags never block).
 6. `/rush` on an upload sends the review card immediately.
-7. Approve on a review card creates a `posts` row with a `scheduled_at` in
-   the next open slot and a Telegram confirmation with the date.
-8. With the bio tell removed from a test account, publishing is refused and
-   Telegram receives the refusal message.
+7. Approve on a review card marks the clip `approved` and replies with
+   copy-ready text for each of the clip's platforms. (v2: Approve also
+   creates a `posts` row in the next open slot and confirms the date.)
+8. (v2, moved with publishing) With the bio tell removed from a test
+   account, publishing is refused and Telegram receives the refusal
+   message.
 9. Kill a story-brain run mid-flight: the budget cap stops it under $2 and
    Telegram receives a failure notice with the `source_id`.
 
@@ -296,10 +307,15 @@ GOOGLE_SERVICE_ACCOUNT_JSON (base64), DIVINE_UNION_DRIVE_FOLDER_ID
 DEEPGRAM_API_KEY
 ANTHROPIC_API_KEY
 STORY_BRAIN_MODEL, STORY_BRAIN_MODEL_LONG   (current Sonnet / current Opus)
-UPLOAD_POST_API_KEY, UPLOAD_POST_PROFILE
-OPUSCLIP_API_KEY            (v2)
-KAYFABE_BIO_TELL="a comedy ministry"
+DAILY_CLAUDE_BUDGET_USD=10
+DU_TELEGRAM_DEV_BOT_TOKEN   (local dev only, optional)
 TZ=America/Los_Angeles
+
+v2:
+UPLOAD_POST_API_KEY, UPLOAD_POST_PROFILE
+KAYFABE_BIO_TELL="a comedy ministry"
+YOUTUBE_API_KEY, META_APP_ID, META_APP_SECRET, INSTAGRAM_ACCESS_TOKEN
+OPUSCLIP_API_KEY
 ```
 
 ---
@@ -314,13 +330,16 @@ TZ=America/Los_Angeles
 | H2 | Create the Railway project `divine-union-studio` with MySQL | Railway login | Railway dashboard |
 | H3 | Create R2 bucket `divine-union` and API token | Cloudflare login | Cloudflare → R2 |
 | H4 | Create a Google Cloud service account, enable Drive API, share the Drive folder with the service account email | Google login | console.cloud.google.com |
-| H5 | Create platform accounts (YouTube channel, TikTok, Instagram Business/Creator), put "a comedy ministry" in every bio | Platform logins, identity | Each platform |
-| H6 | Sign up for Upload-Post on the Basic plan or higher (the free plan excludes TikTok), connect the three accounts (grant TikTok profile analytics, which the bio guard reads), copy API key and profile name | Platform OAuth flows, billing | upload-post.com |
+| H5 | Create platform accounts (YouTube channel, TikTok, Instagram Business/Creator), put "a comedy ministry" in every bio (the guard that checks it arrives in v2) | Platform logins, identity | Each platform |
+| H6 | (v2) Sign up for Upload-Post on the Basic plan or higher (the free plan excludes TikTok), connect the three accounts (grant TikTok profile analytics, which the bio guard reads), copy API key and profile name | Platform OAuth flows, billing | upload-post.com |
 | H7 | Sign up for Deepgram, copy API key | Billing | deepgram.com |
 | H8 | Set all env vars in Railway | Dashboard | Railway → Variables |
 | H9 | Approve first deploy, send the first test video | Browser + phone | Railway, Telegram |
 | H10 | Fill in `docs/canon.md` character names and the partner's character | Only you know the characters | `docs/canon.md` |
 | H11 | Create an Anthropic API key for this project only, and set a monthly spend limit on it | Billing | console.anthropic.com → API Keys, then Limits |
+| H12 | Create the empty private GitHub repo `divine-union-studio` and give the Claude GitHub App access to it | The app can't create repos on your account | github.com/new, then github.com/apps/claude |
+| H13 | (v2) Create a YouTube Data API key in the same Google Cloud project as H4 | Google login | console.cloud.google.com → APIs & Services → Credentials |
+| H14 | (v2) Create a Meta developer app with your Instagram professional account, for the Instagram bio read | Meta login | developers.facebook.com |
 
 ### CLAUDE CODE: can be done without you
 
@@ -330,15 +349,17 @@ TZ=America/Los_Angeles
 | C2 | Station 1 both ears, idempotency, Telegram ack | TODO |
 | C3 | Station 2 Deepgram client, fallback, transcript storage | TODO |
 | C4 | Station 3 Agent SDK runner, validation, retry, budget caps | TODO |
-| C5 | Kayfabe checker (regex hard blocks + LLM soft flags) | TODO |
+| C5 | Kayfabe checker (deterministic flags + story-brain flags, notes only) | TODO |
 | C6 | Station 5 review card, inline buttons, state transitions | TODO |
-| C7 | Station 6 Upload-Post client, slot scheduler, bio guard | TODO |
-| C8 | Bot commands `/status /rush /canon /kill` | TODO |
-| C9 | Tests for every acceptance test in section 6 | TODO |
-| C10 | `docs/plans/` implementation plan via writing-plans | TODO |
+| C7 | (v2) Station 6 Upload-Post client, slot scheduler, bio guard | TODO |
+| C8 | Bot commands `/status /rush /canon /kill /retry /idea` | TODO |
+| C9 | Tests for every v1 acceptance test in section 6 | TODO |
+| C10 | `docs/plans/` implementation plan via writing-plans | In progress |
 
 ### WAITING ON YOU before Claude Code can proceed
 
-- H1 through H8 and H11 (all env vars). Claude Code can scaffold and write tests
-  against mocks, but nothing runs end to end until the keys exist.
+- H12 before anything else, so the kit can move to its own repo.
+- H1 to H4, H7, H8, and H11 (all v1 env vars). Claude Code can scaffold and
+  write tests against mocks, but nothing runs end to end until the keys
+  exist.
 - H10 for the story brain to produce useful output rather than placeholders.
