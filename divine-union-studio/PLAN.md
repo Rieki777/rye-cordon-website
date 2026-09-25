@@ -127,8 +127,10 @@ default, Opus if `duration_sec > 1800`. Model IDs come from env
 (`STORY_BRAIN_MODEL`, `STORY_BRAIN_MODEL_LONG`), never from code.
 
 The story brain also writes `canon_updates[]` and `shoot_gaps[]`. Canon
-updates land in `docs/canon-inbox.md`, never directly in `docs/canon.md`.
-Rye merges the inbox weekly (or approves via `/canon approve`).
+updates land in the canon inbox (a database table, listed by `/canon`),
+never directly in `docs/canon.md`. `/canon approve 3` makes an item live on
+the next run; `pnpm canon:merge` folds approved items into `docs/canon.md`
+for a normal commit (decision B35).
 
 ### Station 4: Cut
 
@@ -232,7 +234,7 @@ The code should rarely change. These five files are what change:
 
 | File | What it is | Who edits |
 |------|-----------|-----------|
-| `docs/canon.md` | Characters, lore, running bits, callbacks | Rye, via canon-inbox |
+| `docs/canon.md` | Characters, lore, running bits, callbacks | Rye, via the canon inbox |
 | `docs/voice.md` | How the characters write, per platform | Rye + Claude (chat project) |
 | `docs/what-works.md` | Ranked patterns from analytics, dated | Station 8, pruned by Rye |
 | `docs/kayfabe.md` | Hard rules and flag definitions | Rye only |
@@ -307,9 +309,12 @@ GOOGLE_SERVICE_ACCOUNT_JSON (base64), DIVINE_UNION_DRIVE_FOLDER_ID
 DEEPGRAM_API_KEY
 ANTHROPIC_API_KEY
 STORY_BRAIN_MODEL, STORY_BRAIN_MODEL_LONG   (current Sonnet / current Opus)
+DEEPGRAM_MODEL=nova-3
 DAILY_CLAUDE_BUDGET_USD=10
-DU_TELEGRAM_DEV_BOT_TOKEN   (local dev only, optional)
+ENABLED_PLATFORMS=youtube_shorts,tiktok,instagram
+DRIVE_POLL_MINUTES=5
 TZ=America/Los_Angeles
+WHISPER_BIN, WHISPER_MODEL   (set by the Dockerfile)
 
 v2:
 UPLOAD_POST_API_KEY, UPLOAD_POST_PROFILE

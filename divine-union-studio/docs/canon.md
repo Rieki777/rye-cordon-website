@@ -1,8 +1,9 @@
 # Canon: The Most Divine Union
 
 The lore compounds. Every bit that lands becomes a callback. The story brain
-reads this file on every run and proposes additions to `canon-inbox.md`,
-which Rye merges here.
+reads this file on every run and proposes additions to the canon inbox
+(`/canon` in Telegram). Approved items get merged here with
+`pnpm canon:merge`.
 
 Arc slugs in `[brackets]` are what `brief.json.arcs_touched` references.
 

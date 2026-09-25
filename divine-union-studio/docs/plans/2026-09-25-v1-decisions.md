@@ -125,10 +125,11 @@ answer; Rye can reword it.
   stage and the error, posts once to Telegram (no repeats for the same
   upload and stage), and `/retry 42` re-queues from that stage.
 - **B4. One process.** One Node service on Railway runs every station as a
-  worker loop on a DB-backed queue (MySQL 8 `SKIP LOCKED`), plus an
-  in-process scheduler for the Drive poll, the Saturday batch, and
-  publishing. On boot it resumes anything left mid-stage, so a deploy never
-  strands an upload. Ships as a Dockerfile (ffmpeg, whisper.cpp).
+  worker loop on a lease-based queue in MySQL (one `UPDATE ... LIMIT 1`
+  claims a row), plus an in-process scheduler for the Drive poll and the
+  Saturday batch. A crash or deploy just lets the lease expire and the
+  next loop picks the row up, so nothing is stranded. Ships as a
+  Dockerfile (ffmpeg, whisper.cpp).
 
 ### Capture
 
@@ -138,8 +139,8 @@ answer; Rye can reword it.
 - **B6. Owner only.** The bot ignores every message and button press that
   is not from `DU_TELEGRAM_OWNER_CHAT_ID`.
 - **B7. Long polling.** Production uses long polling, so there is no
-  public URL or webhook secret. Local dev uses a second bot token
-  (optional `DU_TELEGRAM_DEV_BOT_TOKEN`) so dev and prod never fight over
+  public URL or webhook secret. Local dev puts a second bot's token in its
+  own `.env` as `DU_TELEGRAM_BOT_TOKEN`, so dev and prod never fight over
   updates, and `pnpm dev` needs no tunnel.
 - **B8. Ack first.** The Telegram ack goes out before the download starts,
   so it lands within 5 seconds even for a 20 MB file.
@@ -151,7 +152,9 @@ answer; Rye can reword it.
   a content check: Drive `md5Checksum` and Telegram `file_unique_id`
   (stable for the same file, unlike `file_id`). Re-uploading a video to
   Drive creates a new file ID, so without the checksum acceptance test 3
-  fails. A duplicate gets "Already have that: #42."
+  fails. A duplicate gets "Already have that: #42." A `drive_seen` table
+  remembers every Drive file id the poller has handled, so re-listing the
+  folder never announces a file twice.
 - **B11. Drive polling.** `files.list` on the folder every 5 minutes (15
   leaves too little of test 2's 20 minutes). Google Docs in the folder
   count as text ideas, exported as plain text. Files stream from Drive to
@@ -201,9 +204,11 @@ answer; Rye can reword it.
 
 - **B22. The validator checks meaning, not just shape** (zod, never
   mocked): clip length 5 to 90 seconds (the prompt aims for 8 to 40),
-  `start < end <= duration_sec`, timestamps within 0.5 s of a word
-  boundary, `hook_line` at most 10 words, exactly 3 titles, platforms
-  limited to enabled ones, `hard_block` requires `block_reason`, and
+  `start < end <= duration_sec`, timestamps within 1 s of a real word
+  (room for "one beat after the laugh"), `hook_line` at most 10 words,
+  exactly 3 titles, platforms limited to enabled ones with a caption each,
+  a note for every flag, `#satire` or the bio tell in every caption of a
+  `money_mention` clip (`kayfabe.md`), no em-dashes (`voice.md`), and
   `cta: real_offer` only when `real-offers.md` has a real row.
 - **B23. Two additions.** `clips[].hook_mode` (`spoken` or `overlay`, so
   the cutter knows whether to burn the hook in as text) and
@@ -288,7 +293,14 @@ answer; Rye can reword it.
   pending items; `/canon approve 3` makes item 3 live on the next story
   brain run (approved items are appended to canon at read time). Weekly,
   `pnpm canon:merge` folds approved items into `docs/canon.md` for a
-  normal commit. `docs/canon-inbox.md` is retired.
+  normal commit. `docs/canon-inbox.md` is deleted.
+
+### Build and run
+
+- **B41. No build step.** Node 22 runs the TypeScript sources directly
+  (type stripping), so the Docker image runs `node app/main.ts` and the
+  code avoids enums and constructor parameter properties. Tests start a
+  throwaway MySQL with `mysql-memory-server`: no Docker, no Railway.
 
 ### Tests
 

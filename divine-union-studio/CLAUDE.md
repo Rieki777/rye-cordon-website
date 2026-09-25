@@ -51,12 +51,16 @@ stations/
   06-publish/    upload-post client, slot scheduler, bio guard (v2)
   07-community/  comment sweep + classification (v3)
   08-analytics/  weekly metrics, what-works, shoot sheet (v4)
-shared/          db schema, r2 client, contract validator, telegram sender
+shared/          db schema, contract, status, queue, agent wrapper, kayfabe
+app/             wiring: inbound routing, commands, worker loops, main.ts
+scripts/         brief-validate, brain-dry, canon-merge
+drizzle/         generated migrations (pnpm db:generate)
 prompts/         story-brain.md, community.md, shoot-sheet.md, analytics.md
 docs/            canon.md, voice.md, what-works.md, kayfabe.md, contract.md,
                  real-offers.md
-docs/plans/      implementation plans (writing-plans output)
-tests/           one file per acceptance test in PLAN.md section 6
+docs/plans/      decisions and implementation plans (writing-plans output)
+tests/           unit/, acceptance/ (one file per PLAN.md section 6 test),
+                 helpers/ (fakes for every external API)
 ```
 
 ## Operating principles
@@ -79,12 +83,14 @@ tests/           one file per acceptance test in PLAN.md section 6
 
 ```
 pnpm dev              run all stations locally (long polling on a dev bot)
-pnpm test             run all tests
-pnpm test:accept      run acceptance tests against a live staging env
+pnpm test             run all tests (offline; starts a throwaway MySQL)
+pnpm test:accept      run only tests/acceptance (live staging is deferred)
+pnpm typecheck        tsc, no emit (Node runs the .ts files directly)
 pnpm db:generate      drizzle migration from schema changes
 pnpm db:migrate       apply migrations (Rye runs this; needs DATABASE_URL)
 pnpm brief:validate <path>   validate a brief.json against the contract
 pnpm brain:dry <source_id>   run the story brain and print the brief, no writes
+pnpm canon:merge      fold approved canon-inbox items into docs/canon.md
 ```
 
 ## Human handoff
