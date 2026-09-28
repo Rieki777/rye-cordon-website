@@ -7,7 +7,8 @@ RUN apt-get update \
 RUN git clone --depth 1 --branch v1.7.6 https://github.com/ggml-org/whisper.cpp /whisper \
  && cmake -S /whisper -B /whisper/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DWHISPER_BUILD_TESTS=OFF \
    && cmake --build /whisper/build --config Release -j2 --target whisper-cli \
- && sh /whisper/models/download-ggml-model.sh base.en /models
+   && mkdir -p /models \
+     && sh /whisper/models/download-ggml-model.sh base.en /models
 
 # Stage 2: Telegram's own Bot API server, for big-file mode (files up to 2 GB
 # instead of 20 MB). Built from Telegram's source at a pinned commit (Bot API
