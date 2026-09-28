@@ -55,10 +55,19 @@ export class FakeMessenger implements Messenger {
 
 export class FakeTelegramFiles implements TelegramFiles {
   readonly files = new Map<string, Buffer>();
+  /** Files too big to hold in memory, made on demand. */
+  readonly streams = new Map<string, () => Readable>();
+  readonly released: string[] = [];
 
   async download(fileId: string): Promise<Readable> {
+    const make = this.streams.get(fileId);
+    if (make) return make();
     const file = this.files.get(fileId);
     if (!file) throw new Error(`FakeTelegramFiles: no file ${fileId}`);
     return Readable.from([file]);
+  }
+
+  async release(fileId: string): Promise<void> {
+    this.released.push(fileId);
   }
 }

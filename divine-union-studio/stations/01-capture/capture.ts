@@ -17,8 +17,9 @@ function fromDrive(drive: DriveClient | null, fileId: string): Promise<Readable>
 
 export async function captureStation(deps: CaptureDeps, sourceId: string): Promise<void> {
   const up = await getUpload(deps.db, sourceId);
-  const body =
-    up.origin === "telegram" ? await deps.telegramFiles.download(up.originRef) : await fromDrive(deps.drive, up.originRef);
+  const fromTelegram = up.origin === "telegram";
+  const body = fromTelegram ? await deps.telegramFiles.download(up.originRef) : await fromDrive(deps.drive, up.originRef);
   await deps.blobs.putStream(up.r2Key, body, up.mime);
+  if (fromTelegram) await deps.telegramFiles.release?.(up.originRef);
   await transitionUpload(deps.db, sourceId, "received");
 }

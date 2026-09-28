@@ -17,7 +17,8 @@ const MINUTE = 60_000;
 // How long a claim lasts. Shutdown hands claims back, so a lease only runs
 // out after a crash. Each is longer than its stage's slowest normal run.
 const LEASE_MS: Record<Stage | "redo", number> = {
-  capture: 15 * MINUTE,
+  // Big-file mode: Telegram's server fetches up to 2 GB (getFile allows 25 minutes), then it streams to R2.
+  capture: 30 * MINUTE,
   transcribe: 30 * MINUTE,
   // Two attempts, each capped at AGENT_TIMEOUT_MS (15 minutes).
   story_brain: 35 * MINUTE,

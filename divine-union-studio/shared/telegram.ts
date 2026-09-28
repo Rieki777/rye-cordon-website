@@ -1,8 +1,12 @@
 // grammY implementations of the Messenger and TelegramFiles interfaces.
 import { type Api, InlineKeyboard } from "grammy";
+import { open, rm } from "node:fs/promises";
+import { basename } from "node:path";
 import { Readable } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import type { Button, Messenger, SendOptions, TelegramFiles } from "./messenger.ts";
+import { errorText } from "./notify.ts";
 
 const MAX_TEXT = 4000;
 
@@ -63,5 +67,85 @@ export class TelegramFileDownloader implements TelegramFiles {
     const res = await fetch(`https://api.telegram.org/file/bot${this.token}/${file.file_path}`);
     if (!res.ok || !res.body) throw new Error(`Telegram file download failed: ${res.status}`);
     return Readable.fromWeb(res.body as unknown as WebReadableStream);
+  }
+}
+
+type GetFileReply = { ok: boolean; description?: string; result?: { file_path?: string } };
+
+export type LocalFilesOptions = {
+  fetchFn?: typeof fetch;
+  /** One getFile call. Under Node's 5-minute wait for a reply and the server's 500-second idle limit. */
+  attemptMs?: number;
+  /** How long a file may take in all. Inside the capture stage's 30-minute lease. */
+  deadlineMs?: number;
+  retryDelayMs?: number;
+};
+
+/**
+ * Big-file mode. Telegram's Bot API server (--local) fetches the file itself
+ * and answers getFile with a path on this machine, so the file is read
+ * straight off disk. getFile answers only once the whole file is there, which
+ * for a big file can outlast one HTTP request, so it asks again every few
+ * minutes: each ask joins the same download, which keeps going in between.
+ */
+export class LocalTelegramFiles implements TelegramFiles {
+  private readonly apiRoot: string;
+  private readonly token: string;
+  private readonly fetchFn: typeof fetch;
+  private readonly attemptMs: number;
+  private readonly deadlineMs: number;
+  private readonly retryDelayMs: number;
+  private readonly paths = new Map<string, string>();
+
+  constructor(apiRoot: string, token: string, opts: LocalFilesOptions = {}) {
+    this.apiRoot = apiRoot;
+    this.token = token;
+    this.fetchFn = opts.fetchFn ?? fetch;
+    this.attemptMs = opts.attemptMs ?? 4 * 60_000;
+    this.deadlineMs = opts.deadlineMs ?? 25 * 60_000;
+    this.retryDelayMs = opts.retryDelayMs ?? 1000;
+  }
+
+  async download(fileId: string): Promise<Readable> {
+    const path = await this.localPath(fileId);
+    this.paths.set(fileId, path);
+    try {
+      return (await open(path)).createReadStream();
+    } catch (err) {
+      // The server names the bot's folder after its token, so the path never goes in an error.
+      throw new Error(`can't read the downloaded file ${basename(path)}: ${(err as NodeJS.ErrnoException).code ?? errorText(err)}`);
+    }
+  }
+
+  private async localPath(fileId: string): Promise<string> {
+    const url = `${this.apiRoot}/bot${this.token}/getFile?file_id=${encodeURIComponent(fileId)}`;
+    const deadline = Date.now() + this.deadlineMs;
+    for (;;) {
+      let body: GetFileReply;
+      try {
+        const res = await this.fetchFn(url, { signal: AbortSignal.timeout(this.attemptMs) });
+        body = (await res.json()) as GetFileReply;
+      } catch (err) {
+        // Timed out or dropped: the server is still downloading. Asking again joins that download.
+        if (Date.now() >= deadline) {
+          throw new Error(`Telegram's server still didn't have the file after ${Math.round(this.deadlineMs / 60_000)} minutes (${errorText(err)})`);
+        }
+        await sleep(this.retryDelayMs);
+        continue;
+      }
+      const path = body.result?.file_path;
+      if (!body.ok || !path) throw new Error(`Telegram getFile failed: ${body.description ?? "no file_path"}`);
+      return path;
+    }
+  }
+
+  async release(fileId: string): Promise<void> {
+    const path = this.paths.get(fileId);
+    if (!path) return;
+    this.paths.delete(fileId);
+    // The upload already worked; a file left behind only costs disk until the next deploy.
+    await rm(path, { force: true }).catch((err) =>
+      console.warn(`Couldn't delete the downloaded file ${basename(path)}: ${(err as NodeJS.ErrnoException).code ?? errorText(err)}`),
+    );
   }
 }

@@ -26,6 +26,8 @@ test("a Telegram upload is copied into R2 and moves to received", async () => {
   const up = await getUpload(db, sourceId);
   expect(up.status).toBe("received");
   expect((await d.blobs.get(up.r2Key)).toString()).toBe("mp4 bytes");
+  // Once it is in R2, big-file mode can delete its local copy.
+  expect(d.telegramFiles.released).toEqual(["tg-file"]);
 });
 
 test("a Drive upload is streamed from Drive", async () => {
@@ -41,4 +43,5 @@ test("a download failure throws and leaves the upload where it was", async () =>
   const { sourceId } = await ingest(d, { origin: "telegram", originRef: "gone", contentHash: "tg:u3", kind: "media", filename: "c.mp4", mime: "video/mp4", bytes: 1, note: null });
   await expect(captureStation(d, sourceId)).rejects.toThrow("FakeTelegramFiles: no file gone");
   expect((await getUpload(db, sourceId)).status).toBe("receiving");
+  expect(d.telegramFiles.released).toEqual([]);
 });

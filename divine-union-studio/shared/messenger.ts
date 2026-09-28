@@ -18,7 +18,9 @@ export interface Messenger {
   answerButton(callbackId: string, text?: string): Promise<void>;
 }
 
-/** Downloads a file Rye sent to the bot (Telegram caps these at 20 MB). */
+/** Downloads a file sent to the bot: up to 20 MB from Telegram's cloud server, up to 2 GB in big-file mode. */
 export interface TelegramFiles {
   download(fileId: string): Promise<Readable>;
+  /** Called once the file is safely in R2. Big-file mode deletes its local copy. */
+  release?(fileId: string): Promise<void>;
 }
