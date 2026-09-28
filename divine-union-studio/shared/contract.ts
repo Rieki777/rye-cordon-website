@@ -20,7 +20,44 @@ const Captions = z.object({
   threads: z.string().optional(),
 });
 
-// What the model writes for one clip. Code adds clip_id and ext.
+/** A range of the recording, in seconds. */
+export const Segment = z.object({ start: z.number(), end: z.number() });
+export type Segment = z.infer<typeof Segment>;
+
+// How Station 4 cuts a clip. The story brain decides it; the renderer carries it out.
+export const Edit = z.object({
+  pace: z.enum(["natural", "tight", "tighter"]),
+  keep_pauses: z.array(Segment),
+  framing: z.enum(["auto", "fit", "center"]),
+  captions: z.enum(["karaoke", "plain", "none"]),
+  caption_position: z.enum(["low", "center", "high"]),
+});
+export type Edit = z.infer<typeof Edit>;
+
+/** The edit a v1 clip upgrades to. Copy it (structuredClone) before changing anything. */
+export const DEFAULT_EDIT: Edit = {
+  pace: "natural",
+  keep_pauses: [],
+  framing: "auto",
+  captions: "karaoke",
+  caption_position: "low",
+};
+
+// A rendered file in R2. Only Station 4 writes one; the model never does.
+export const Render = z.object({
+  path: z.string().min(1),
+  duration_sec: z.number().positive(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  bytes: z.number().int().min(0),
+  rendered_at: z.string(),
+});
+export type Render = z.infer<typeof Render>;
+
+export const LongformRender = Render.extend({ srt_path: z.string().min(1) });
+export type LongformRender = z.infer<typeof LongformRender>;
+
+// What the model writes for one clip. Code adds clip_id and ext; Station 4 adds render.
 export const ModelClip = z.object({
   start: z.number(),
   end: z.number(),
@@ -33,10 +70,12 @@ export const ModelClip = z.object({
   cta: z.enum(["none", "follow", "longform", "real_offer"]),
   risk_flags: z.array(Flag),
   flag_notes: z.array(z.string()),
+  edit: Edit,
 });
 export type ModelClip = z.infer<typeof ModelClip>;
 
-export const Longform = z.object({
+// What the model writes for the long-form. segments are the kept ranges, in playback order.
+export const LongformModel = z.object({
   worth_it: z.boolean(),
   target_length_sec: z.number(),
   title_options: z.array(z.string()),
@@ -45,7 +84,11 @@ export const Longform = z.object({
   edit_notes: z.string(),
   risk_flags: z.array(Flag),
   flag_notes: z.array(z.string()),
+  segments: z.array(Segment),
 });
+export type LongformModel = z.infer<typeof LongformModel>;
+
+export const Longform = LongformModel.extend({ render: LongformRender.optional() });
 export type Longform = z.infer<typeof Longform>;
 
 // Everything the story brain decides. Code fills in the rest of the brief.
@@ -62,23 +105,24 @@ export const ModelOutput = z.object({
     }),
   ),
   clips: z.array(ModelClip),
-  longform: Longform.nullable(),
+  longform: LongformModel.nullable(),
   canon_updates: z.array(z.object({ type: z.enum(CANON_TYPES), text: z.string() })),
   shoot_gaps: z.array(z.object({ arc: z.string(), need: z.string(), priority: z.number().int() })),
 });
 export type ModelOutput = z.infer<typeof ModelOutput>;
 
-export const Clip = ModelClip.extend({ clip_id: z.string().min(1), ext: Ext.default({}) });
+export const Clip = ModelClip.extend({ clip_id: z.string().min(1), ext: Ext.default({}), render: Render.optional() });
 export type Clip = z.infer<typeof Clip>;
 
-export const Brief = ModelOutput.extend({
-  schema_version: z.literal(1),
+const BriefV2 = ModelOutput.extend({
+  schema_version: z.literal(2),
   source_id: z.string().length(26),
   origin: z.enum(["telegram", "drive"]),
   transcript_path: z.string().min(1),
   duration_sec: z.number().min(0),
   rye_note: z.string().nullable(),
   clips: z.array(Clip),
+  longform: Longform.nullable(),
   run: z.object({
     model: z.string(),
     turns: z.number().int(),
@@ -89,12 +133,38 @@ export const Brief = ModelOutput.extend({
   }),
   ext: Ext.default({}),
 });
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Reads a stored v1 brief as v2: every clip gets the default edit, and the
+ * long-form gets no segments, so it keeps its v1 text card. Anything else
+ * passes through untouched for the schema to judge. Never changes its input.
+ */
+export function upgradeBrief(input: unknown): unknown {
+  if (!isRecord(input) || input.schema_version !== 1) return input;
+  const clips = Array.isArray(input.clips)
+    ? input.clips.map((c: unknown) => (isRecord(c) && c.edit === undefined ? { ...c, edit: structuredClone(DEFAULT_EDIT) } : c))
+    : input.clips;
+  const lf = input.longform;
+  const longform = isRecord(lf) && lf.segments === undefined ? { ...lf, segments: [] } : lf;
+  return { ...input, schema_version: 2, clips, longform };
+}
+
+// A v2 brief, or a stored v1 brief upgraded on the way in.
+export const Brief = z.preprocess(upgradeBrief, BriefV2);
 export type Brief = z.infer<typeof Brief>;
 
 export type ValidationContext = {
   enabledPlatforms: readonly Platform[];
   realOffersAvailable: boolean;
   transcript?: Transcript;
+  /**
+   * A worthwhile long-form must list its segments. The story brain sets this
+   * for the briefs it writes; stored briefs skip it, since an upgraded v1
+   * long-form has none.
+   */
+  requireLongformSegments?: boolean;
 };
 
 export type ValidationResult = { ok: true; brief: Brief } | { ok: false; errors: string[] };
@@ -164,13 +234,37 @@ export function checkBrief(brief: Brief, ctx: ValidationContext): string[] {
       if (!nearWordBoundary(ctx.transcript, c.start)) errors.push(`${at}: start ${c.start} is not near any word`);
       if (!nearWordBoundary(ctx.transcript, c.end)) errors.push(`${at}: end ${c.end} is not near any word`);
     }
+    c.edit.keep_pauses.forEach((p, j) => {
+      if (!(p.start < p.end)) errors.push(`${at}: keep_pauses[${j}]: start must be before end`);
+      if (p.start < c.start - BOUNDARY_TOLERANCE_SEC || p.end > c.end + BOUNDARY_TOLERANCE_SEC) {
+        errors.push(`${at}: keep_pauses[${j}] ${p.start} to ${p.end} is outside the clip (${c.start} to ${c.end})`);
+      }
+    });
   });
   if (brief.longform) {
-    if (brief.longform.title_options.length !== 3) errors.push("longform: title_options must have exactly 3 entries");
-    if ([...brief.longform.title_options, brief.longform.description].some((s) => s.includes("\u2014"))) {
+    const lf = brief.longform;
+    if (lf.title_options.length !== 3) errors.push("longform: title_options must have exactly 3 entries");
+    if ([...lf.title_options, lf.description].some((s) => s.includes("\u2014"))) {
       errors.push("longform: no em-dashes in titles or the description");
     }
-    errors.push(...flagNoteErrors("longform", brief.longform.risk_flags, brief.longform.flag_notes));
+    errors.push(...flagNoteErrors("longform", lf.risk_flags, lf.flag_notes));
+    if (ctx.requireLongformSegments && lf.worth_it && lf.segments.length === 0) {
+      errors.push("longform: worth_it is true, so segments must list the ranges to keep");
+    }
+    lf.segments.forEach((s, i) => {
+      const at = `longform.segments[${i}]`;
+      if (!(s.start >= 0 && s.start < s.end)) errors.push(`${at}: start must be >= 0 and before end`);
+      if (s.end > brief.duration_sec + 0.5) {
+        errors.push(`${at}: end ${s.end} is past the end of the recording (${brief.duration_sec}s)`);
+      }
+      const prev = lf.segments[i - 1];
+      if (prev && s.start < prev.start) errors.push(`${at}: starts before segments[${i - 1}]; segments go in playback order`);
+      else if (prev && s.start < prev.end) errors.push(`${at}: overlaps segments[${i - 1}]`);
+      if (timed && ctx.transcript) {
+        if (!nearWordBoundary(ctx.transcript, s.start)) errors.push(`${at}: start ${s.start} is not near any word`);
+        if (!nearWordBoundary(ctx.transcript, s.end)) errors.push(`${at}: end ${s.end} is not near any word`);
+      }
+    });
   }
   brief.gold.forEach((g, i) => {
     if (!(g.start < g.end)) errors.push(`gold[${i}]: start must be before end`);

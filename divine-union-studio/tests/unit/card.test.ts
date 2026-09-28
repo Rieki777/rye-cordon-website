@@ -39,12 +39,12 @@ test("button data fits Telegram's 64-byte limit and parses back", () => {
 
 test("long-form card and copy-ready text", () => {
   const card = renderLongformCard(42, `${SOURCE}-long`, {
-    worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d", thumbnail_concepts: ["t"], edit_notes: "Open on the price.", risk_flags: [], flag_notes: [],
+    worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d", thumbnail_concepts: ["t"], edit_notes: "Open on the price.", risk_flags: [], flag_notes: [], segments: [],
   });
   expect(card.text.split("\n")[0]).toBe("#42-long  long-form, about 8 min");
   expect(card.text.split("\n").at(-1)).toBe("Check the frame: no minors, no audience faces without a release.");
   expect(card.buttons[0]?.map((b) => b.text)).toEqual(["Approve", "Kill"]);
-  const lf = longformParts({ worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d", thumbnail_concepts: [], edit_notes: "", risk_flags: [], flag_notes: [] });
+  const lf = longformParts({ worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d", thumbnail_concepts: [], edit_notes: "", risk_flags: [], flag_notes: [], segments: [] });
   expect(copyHeader("#42-long", lf)).toBe("Approved #42-long. Copy-ready, one message each: title option 1, title option 2, title option 3, description.");
 });
 

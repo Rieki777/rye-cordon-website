@@ -1,4 +1,4 @@
-import type { Brief, ModelClip, ModelOutput } from "../../shared/contract.ts";
+import { DEFAULT_EDIT, type Brief, type Longform, type ModelClip, type ModelOutput } from "../../shared/contract.ts";
 import type { Transcript } from "../../shared/transcript.ts";
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -53,6 +53,26 @@ export function modelClip(overrides: Partial<ModelClip> = {}): ModelClip {
     cta: "follow",
     risk_flags: ["money_mention"],
     flag_notes: ["money_mention: 'four hundred' at 15.0s"],
+    edit: structuredClone(DEFAULT_EDIT),
+    ...overrides,
+  };
+}
+
+/** A worthwhile long-form of AURA_TAX: two kept ranges, each starting and ending on a word. */
+export function longformOf(overrides: Partial<Longform> = {}): Longform {
+  return {
+    worth_it: true,
+    target_length_sec: 480,
+    title_options: ["A", "B", "C"],
+    description: "d. a comedy ministry",
+    thumbnail_concepts: ["t"],
+    edit_notes: "e",
+    risk_flags: [],
+    flag_notes: [],
+    segments: [
+      { start: 0.5, end: 1.95 },
+      { start: 12.4, end: 28.95 },
+    ],
     ...overrides,
   };
 }
@@ -92,7 +112,7 @@ export function ideaOutput(): ModelOutput {
 export function briefOf(sourceId: string, overrides: Partial<Brief> = {}): Brief {
   const out = modelOutput();
   return {
-    schema_version: 1,
+    schema_version: 2,
     source_id: sourceId,
     origin: "telegram",
     transcript_path: `transcripts/${sourceId}.json`,
@@ -110,5 +130,17 @@ export function briefOf(sourceId: string, overrides: Partial<Brief> = {}): Brief
     },
     ext: {},
     ...overrides,
+  };
+}
+
+/** The same brief as v1 stored it: no edit on its clips, no segments on its long-form. */
+export function v1BriefOf(sourceId: string, overrides: Partial<Brief> = {}): Record<string, unknown> {
+  const { clips, longform, ...rest } = briefOf(sourceId, overrides);
+  const withoutSegments = ({ segments: _segments, ...lf }: Longform) => lf;
+  return {
+    ...rest,
+    schema_version: 1,
+    clips: clips.map(({ edit: _edit, ...clip }) => clip),
+    longform: longform && withoutSegments(longform),
   };
 }

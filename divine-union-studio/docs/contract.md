@@ -3,13 +3,15 @@
 One brief per upload (`source_id`). Stored at `briefs/{source_id}.json` in
 R2 and mirrored in the `briefs` table. Every station validates on read and
 write using `shared/contract.ts` (zod). Changes to this file require a
-schema version bump and a migration note, once v1 ships. The pre-v1 edits
-of 2026-09-25 (B1, B23, B40 in `docs/plans/2026-09-25-v1-decisions.md`)
-keep version 1.
+schema version bump and a migration note. The pre-v1 edits of 2026-09-25
+(B1, B23, B40 in `docs/plans/2026-09-25-v1-decisions.md`) kept version 1.
+Version 2 (E11 in `docs/plans/2026-09-28-v2-cut-and-learn.md`) adds each
+clip's edit, the long-form's segments, and the rendered files. See
+"Migration from v1" below.
 
 ```jsonc
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "source_id": "01J8X...",             // ulid, matches uploads.source_id
   "origin": "telegram" | "drive",
   "transcript_path": "transcripts/01J8X....json",
@@ -48,6 +50,26 @@ keep version 1.
       "cta": "none" | "follow" | "longform" | "real_offer",
       "risk_flags": ["money_mention"],   // see kayfabe.md for the enum
       "flag_notes": ["money_mention: 'four hundred' at 14.1s"],
+      "edit": {                          // how Station 4 cuts it; the story brain decides
+        "pace": "natural" | "tight" | "tighter",
+        // natural keeps every pause; tight shortens gaps over 0.7 s to 0.25 s;
+        // tighter shortens gaps over 0.45 s to 0.15 s
+        "keep_pauses": [{ "start": 16.9, "end": 18.4 }],  // pauses that are the joke; never shortened
+        "framing": "auto" | "fit" | "center",
+        // auto: a portrait source fills the frame; a landscape one is "fit"
+        // fit: the whole picture, full width, on a blurred copy of itself
+        // center: center crop to 9:16
+        "captions": "karaoke" | "plain" | "none",          // karaoke highlights the spoken word
+        "caption_position": "low" | "center" | "high"
+      },
+      "render": {                        // written only by Station 4; absent until then
+        "path": "cuts/01J8X.../01J8X...-c01-r0.mp4",
+        "duration_sec": 17.2,
+        "width": 1080,
+        "height": 1920,
+        "bytes": 4412311,
+        "rendered_at": "2026-09-28T20:11:02Z"
+      },
       "ext": {}                          // per-station keys, e.g. ext.review
     }
   ],
@@ -60,7 +82,17 @@ keep version 1.
     "thumbnail_concepts": ["...", "...", "..."],
     "edit_notes": "Open on the price. Cut the setup at 0:00-0:40. ...",
     "risk_flags": [],
-    "flag_notes": []
+    "flag_notes": [],
+    "segments": [{ "start": 12.4, "end": 58.0 }],   // kept ranges, in playback order
+    "render": {                          // written only by Station 4; absent until then
+      "path": "cuts/01J8X.../01J8X...-longform-r0.mp4",
+      "srt_path": "cuts/01J8X.../01J8X...-longform-r0.srt",
+      "duration_sec": 481.0,
+      "width": 1920,
+      "height": 1080,
+      "bytes": 90412311,
+      "rendered_at": "2026-09-28T20:19:40Z"
+    }
   } | null,
 
   "canon_updates": [
@@ -103,7 +135,35 @@ keep version 1.
 - A text-only upload has `duration_sec: 0`, `gold: []`, `clips: []`, and
   usually non-empty `shoot_gaps`.
 - `clips[].platforms` may only contain platforms enabled in config.
+- Each range in `edit.keep_pauses` starts before it ends and lies inside
+  the clip (within 1 s, the same tolerance as word boundaries).
+- A worthwhile long-form (`worth_it: true`) from the story brain lists at
+  least one segment. Segments are in order, don't overlap, lie inside the
+  recording, and start and end near a word (the same 1 s tolerance as
+  clips). A text-only brief has no long-form, so no segments.
+- `render` is written only by Station 4, after it cuts the file. When
+  present it has a non-empty `path` (and `srt_path` on the long-form), a
+  positive `duration_sec`, `width`, and `height`, and a `bytes` count. The
+  JSON schema the model gets has `edit` and `segments` but never `render`.
+  A Redo replaces the clip without its `render`, so it is rendered again.
 - Stations may add keys under `ext.{station}` (top level or per clip) for
   their own use. Nothing outside `ext` is written by any station except
   the story brain, which creates the brief and, on Redo, replaces one
-  clip. Pipeline and clip state live in the database, not in the brief.
+  clip, and Station 4, which writes `render`. Pipeline and clip state live
+  in the database, not in the brief.
+
+## Migration from v1
+
+A stored brief with `schema_version: 1` still parses. It is read as
+version 2 (`upgradeBrief` in `shared/contract.ts`), with:
+
+- every clip's `edit` set to the default: `{ "pace": "natural",
+  "keep_pauses": [], "framing": "auto", "captions": "karaoke",
+  "caption_position": "low" }`
+- `segments: []` on its long-form
+
+Nothing is rewritten in bulk. The brief is saved as version 2 the next time
+a station writes it. A v1 long-form with `worth_it` and no segments keeps
+the v1 text card (its edit notes) and gets no rough cut. The rule that a
+worthwhile long-form lists segments applies only to new briefs from the
+story brain, so an upgraded v1 brief still passes a Redo.

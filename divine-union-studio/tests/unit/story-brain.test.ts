@@ -6,7 +6,7 @@ import { agentRuns, briefs, canonInbox, clips, uploads } from "../../shared/db/s
 import { getUpload } from "../../shared/repo.ts";
 import { continuityDigest } from "../../stations/03-story-brain/digest.ts";
 import { StoryBrainFailed, storeBrief, storyBrainStation } from "../../stations/03-story-brain/station.ts";
-import { AURA_TAX, briefOf, modelClip, modelOutput } from "../helpers/builders.ts";
+import { AURA_TAX, briefOf, longformOf, modelClip, modelOutput } from "../helpers/builders.ts";
 import { testConfig } from "../helpers/config.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { FakeAgent, success } from "../helpers/fake-agent.ts";
@@ -44,11 +44,11 @@ test("the prompt carries the learning docs, Rye's note, and word timings", async
 
 test("a valid brief is saved everywhere it belongs", async () => {
   const id = await seedTranscribed(db, blobs);
-  const longform = { worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d. a comedy ministry", thumbnail_concepts: ["t"], edit_notes: "e", risk_flags: [], flag_notes: [] };
-  agent.enqueue(success(modelOutput({ longform })));
+  agent.enqueue(success(modelOutput({ longform: longformOf() })));
 
   const { brief } = await storyBrainStation(deps(), id);
 
+  expect(brief.schema_version).toBe(2);
   expect(Brief.parse(await getJson(blobs, `briefs/${id}.json`))).toEqual(brief);
   expect((await db.select().from(briefs)).map((b) => b.sourceId)).toEqual([id]);
   expect((await db.select().from(clips)).map((c) => [c.clipId, c.n, c.state])).toEqual([
@@ -65,6 +65,14 @@ test("an invalid brief is retried once with the errors appended", async () => {
   await storyBrainStation(deps(), id);
   expect(agent.requests[1]?.prompt).toContain("# Your previous output failed validation\n- clips[0]: title_options must have exactly 3 entries");
   expect((await getUpload(db, id)).status).toBe("briefed");
+});
+
+test("a worthwhile long-form with no segments goes back to the model", async () => {
+  const id = await seedTranscribed(db, blobs);
+  agent.enqueue(success(modelOutput({ longform: longformOf({ segments: [] }) })), success(modelOutput({ longform: longformOf() })));
+  const { brief } = await storyBrainStation(deps(), id);
+  expect(agent.requests[1]?.prompt).toContain("- longform: worth_it is true, so segments must list the ranges to keep");
+  expect(brief.longform?.segments).toEqual(longformOf().segments);
 });
 
 test("two invalid briefs throw, and nothing is saved", async () => {

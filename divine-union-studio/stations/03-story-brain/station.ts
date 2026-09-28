@@ -54,7 +54,7 @@ export function assembleBrief(
   run: { model: string; turns: number; costUsd: number; retries: number },
 ): Brief {
   return {
-    schema_version: 1,
+    schema_version: 2,
     source_id: up.sourceId,
     origin: up.origin,
     transcript_path: `transcripts/${up.sourceId}.json`,
@@ -118,6 +118,7 @@ export async function storyBrainStation(
     enabledPlatforms: deps.config.enabledPlatforms,
     realOffersAvailable: docs.realOffersAvailable,
     transcript,
+    requireLongformSegments: true,
   };
   let prompt = buildStoryBrainPrompt({
     transcript,

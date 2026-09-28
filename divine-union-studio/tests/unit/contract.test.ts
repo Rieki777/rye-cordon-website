@@ -1,6 +1,16 @@
 import { describe, expect, test } from "vitest";
-import { modelClipJsonSchema, modelOutputJsonSchema, validateBrief, type Brief, type ValidationContext } from "../../shared/contract.ts";
-import { AURA_TAX, briefOf } from "../helpers/builders.ts";
+import {
+  Brief,
+  DEFAULT_EDIT,
+  modelClipJsonSchema,
+  modelOutputJsonSchema,
+  upgradeBrief,
+  validateBrief,
+  type Render,
+  type Segment,
+  type ValidationContext,
+} from "../../shared/contract.ts";
+import { AURA_TAX, briefOf, longformOf, v1BriefOf } from "../helpers/builders.ts";
 
 const SOURCE = "01J8X0000000000000000000AA";
 const ctx: ValidationContext = {
@@ -16,19 +26,19 @@ function errorsFor(mutate: (b: Brief) => void, context = ctx): string[] {
   return v.ok ? [] : v.errors;
 }
 
+const clip0 = (b: Brief) => b.clips[0] as Brief["clips"][number];
+
 test("a well-formed brief passes", () => {
   expect(validateBrief(briefOf(SOURCE), ctx).ok).toBe(true);
 });
 
 test("shape errors name the path", () => {
-  const v = validateBrief({ ...briefOf(SOURCE), schema_version: 2 }, ctx);
+  const v = validateBrief({ ...briefOf(SOURCE), schema_version: 3 }, ctx);
   expect(v.ok).toBe(false);
   expect(!v.ok && v.errors[0]).toMatch(/^schema_version:/);
 });
 
 describe("rules docs/contract.md states in prose", () => {
-  const clip0 = (b: Brief) => b.clips[0] as Brief["clips"][number];
-
   test("exactly 3 title options", () => {
     expect(errorsFor((b) => void clip0(b).title_options.pop())).toContain("clips[0]: title_options must have exactly 3 entries");
   });
@@ -75,11 +85,101 @@ describe("rules docs/contract.md states in prose", () => {
     );
   });
   test("no em-dashes in the long-form either", () => {
-    const longform = { worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "The tax \u2014 explained.", thumbnail_concepts: [], edit_notes: "", risk_flags: [], flag_notes: [] };
+    const longform = { worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "The tax \u2014 explained.", thumbnail_concepts: [], edit_notes: "", risk_flags: [], flag_notes: [], segments: [] };
     expect(errorsFor((b) => void (b.longform = longform))).toContain("longform: no em-dashes in titles or the description");
   });
   test("clip ids belong to the brief", () => {
     expect(errorsFor((b) => void (clip0(b).clip_id = "someone-else-c01"))).toContain("clips[0]: clip_id must start with the source_id");
+  });
+  test("keep_pauses lie inside the clip, each starting before it ends", () => {
+    expect(errorsFor((b) => void (clip0(b).edit.keep_pauses = [{ start: 16.9, end: 18.4 }, { start: 20.5, end: 22.0 }]))).toEqual([]);
+    expect(errorsFor((b) => void (clip0(b).edit.keep_pauses = [{ start: 25, end: 26 }]))).toContain(
+      "clips[0]: keep_pauses[0] 25 to 26 is outside the clip (12.4 to 21.15)",
+    );
+    expect(errorsFor((b) => void (clip0(b).edit.keep_pauses = [{ start: 18.4, end: 16.9 }]))).toContain(
+      "clips[0]: keep_pauses[0]: start must be before end",
+    );
+  });
+});
+
+describe("long-form segments", () => {
+  const withSegments = (segments: Segment[]) => (b: Brief) => void (b.longform = longformOf({ segments }));
+
+  test("kept ranges in order, inside the recording, on words", () => {
+    expect(errorsFor(withSegments([{ start: 0.5, end: 1.95 }, { start: 12.4, end: 28.95 }]))).toEqual([]);
+  });
+  test("out of order or overlapping fails", () => {
+    expect(errorsFor(withSegments([{ start: 12.4, end: 28.95 }, { start: 0.5, end: 1.95 }]))).toContain(
+      "longform.segments[1]: starts before segments[0]; segments go in playback order",
+    );
+    expect(errorsFor(withSegments([{ start: 0.5, end: 17.35 }, { start: 12.4, end: 28.95 }]))).toContain(
+      "longform.segments[1]: overlaps segments[0]",
+    );
+  });
+  test("each segment starts before it ends and stays inside the recording", () => {
+    expect(errorsFor(withSegments([{ start: 20.0, end: 12.4 }]))).toContain("longform.segments[0]: start must be >= 0 and before end");
+    expect(errorsFor(withSegments([{ start: 12.4, end: 99 }]))).toContain(
+      "longform.segments[0]: end 99 is past the end of the recording (30s)",
+    );
+  });
+  test("segments start and end near a word", () => {
+    expect(errorsFor(withSegments([{ start: 7.5, end: 28.95 }]))).toContain("longform.segments[0]: start 7.5 is not near any word");
+  });
+  test("a worthwhile long-form needs segments only when the story brain asks for them", () => {
+    const strict = { ...ctx, requireLongformSegments: true };
+    expect(errorsFor(withSegments([]))).toEqual([]);
+    expect(errorsFor(withSegments([]), strict)).toEqual(["longform: worth_it is true, so segments must list the ranges to keep"]);
+    expect(errorsFor((b) => void (b.longform = longformOf({ worth_it: false, segments: [] })), strict)).toEqual([]);
+  });
+});
+
+describe("v1 briefs", () => {
+  test("a stored v1 brief parses as v2, with default edits and no segments", () => {
+    const v1 = v1BriefOf(SOURCE, { longform: longformOf() });
+    const brief = Brief.parse(v1);
+    expect(brief.schema_version).toBe(2);
+    expect(brief.clips.map((c) => c.edit)).toEqual([DEFAULT_EDIT]);
+    expect(brief.longform?.segments).toEqual([]);
+    expect(validateBrief(v1, ctx).ok).toBe(true);
+  });
+  test("the upgrade copies the default edit and leaves its input alone", () => {
+    const v1 = v1BriefOf(SOURCE);
+    const upgraded = upgradeBrief(v1) as { clips: Brief["clips"] };
+    expect(upgraded.clips[0]?.edit.keep_pauses).not.toBe(DEFAULT_EDIT.keep_pauses);
+    expect(v1.schema_version).toBe(1);
+  });
+  test("only v1 is upgraded: a v2 clip without an edit fails", () => {
+    const { edit: _edit, ...clip } = clip0(briefOf(SOURCE));
+    const v = validateBrief({ ...briefOf(SOURCE), clips: [clip] }, ctx);
+    expect(!v.ok && v.errors[0]).toMatch(/^clips\.0\.edit:/);
+  });
+});
+
+describe("renders", () => {
+  const RENDER: Render = {
+    path: `cuts/${SOURCE}/${SOURCE}-c01-r0.mp4`,
+    duration_sec: 17.2,
+    width: 1080,
+    height: 1920,
+    bytes: 4412311,
+    rendered_at: "2026-09-28T20:11:02Z",
+  };
+
+  test("a render on a clip and on the long-form parses", () => {
+    const brief = briefOf(SOURCE);
+    const longform = longformOf({ render: { ...RENDER, path: `cuts/${SOURCE}/${SOURCE}-longform-r0.mp4`, srt_path: `cuts/${SOURCE}/${SOURCE}-longform-r0.srt` } });
+    const v = validateBrief({ ...brief, clips: [{ ...clip0(brief), render: RENDER }], longform }, ctx);
+    expect(v.ok && v.brief.clips[0]?.render).toEqual(RENDER);
+    expect(v.ok && v.brief.longform?.render?.srt_path).toBe(`cuts/${SOURCE}/${SOURCE}-longform-r0.srt`);
+  });
+  test("a render needs a path and a real size", () => {
+    expect(errorsFor((b) => void (clip0(b).render = { ...RENDER, path: "", width: 0 }))).toEqual([
+      expect.stringMatching(/^clips\.0\.render\.path:/),
+      expect.stringMatching(/^clips\.0\.render\.width:/),
+    ]);
+    expect(errorsFor((b) => void (b.longform = longformOf({ render: { ...RENDER, srt_path: "" } })))).toEqual([
+      expect.stringMatching(/^longform\.render\.srt_path:/),
+    ]);
   });
 });
 
@@ -90,4 +190,13 @@ test("the model-facing JSON schema comes from the same zod schema, in plain keyw
   const text = JSON.stringify(schema);
   for (const keyword of ["$schema", "minimum", "maximum"]) expect(text).not.toContain(`"${keyword}"`);
   expect(JSON.stringify(modelClipJsonSchema())).toContain('"hook_mode"');
+});
+
+test("the model writes each clip's edit and the long-form's segments, never a render", () => {
+  type ObjectSchema = { required: string[] };
+  const out = modelOutputJsonSchema() as { properties: { clips: { items: ObjectSchema }; longform: { anyOf: ObjectSchema[] } } };
+  expect(out.properties.clips.items.required).toContain("edit");
+  expect(out.properties.longform.anyOf[0]?.required).toContain("segments");
+  expect((modelClipJsonSchema() as ObjectSchema).required).toContain("edit");
+  for (const schema of [modelOutputJsonSchema(), modelClipJsonSchema()]) expect(JSON.stringify(schema)).not.toContain('"render"');
 });
