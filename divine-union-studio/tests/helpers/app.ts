@@ -20,7 +20,8 @@ export async function makeTestApp(opts: { transcript?: Transcript; config?: Part
   const transcriber = new FakeTranscriber(opts.transcript ?? AURA_TAX);
   const agent = new FakeAgent();
   const config = testConfig(opts.config);
-  const app = buildApp({ config, db, blobs, messenger, telegramFiles, drive, transcriber, agent });
+  // The fake Drive always exists so tests can fill it; the app only sees it when the door is on.
+  const app = buildApp({ config, db, blobs, messenger, telegramFiles, drive: config.drive ? drive : null, transcriber, agent });
   telegramFiles.files.set("file-1", Buffer.from("fake mp4 bytes"));
   return { app, db, messenger, blobs, telegramFiles, drive, transcriber, agent, config, cleanup: drop };
 }

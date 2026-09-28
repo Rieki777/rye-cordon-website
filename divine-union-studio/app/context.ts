@@ -14,7 +14,8 @@ export type Deps = {
   blobs: BlobStore;
   messenger: Messenger;
   telegramFiles: TelegramFiles;
-  drive: DriveClient;
+  /** Null when the Drive door is off (config.drive is null). */
+  drive: DriveClient | null;
   transcriber: Transcriber;
   agent: AgentRunner;
 };

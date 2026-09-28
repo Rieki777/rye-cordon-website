@@ -26,7 +26,7 @@ afterEach(() => t.cleanup());
 
 test("a 400 MB Drive video streams to R2 and is briefed, acked as origin: drive", async () => {
   // A poll every 5 minutes leaves 15 of the 20 minutes for the pipeline.
-  expect(t.config.drive.pollMinutes).toBeLessThanOrEqual(5);
+  expect(t.config.drive?.pollMinutes).toBeLessThanOrEqual(5);
   t.blobs.keepStreams = false;
   t.drive.add({ id: "drive-big", name: "long-take.mov", mimeType: "video/quicktime", size: SIZE }, fourHundredMegabytes);
   t.agent.enqueue(success(modelOutput()));

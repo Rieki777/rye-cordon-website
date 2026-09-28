@@ -79,11 +79,17 @@ export function buildApp(deps: Deps): App {
       await within(settled, 10_000);
       await releaseClaims(ctx);
     },
-    pollDrive: () => pollDrive({ ...deps, alerter: ctx.alerter, folderId: deps.config.drive.folderId }),
+    pollDrive: async () => {
+      const { drive, config } = deps;
+      if (!drive || !config.drive) return 0;
+      return pollDrive({ ...deps, drive, alerter: ctx.alerter, folderId: config.drive.folderId });
+    },
     saturdayBatch: () => saturdayBatch(deps),
     checkDrive: async () => {
+      const { drive, config } = deps;
+      if (!drive || !config.drive) return true;
       try {
-        await deps.drive.checkFolder(deps.config.drive.folderId);
+        await drive.checkFolder(config.drive.folderId);
         return true;
       } catch (err) {
         await ctx.alerter.alert("drive-folder", `Can't read the Drive folder, so Drive uploads won't arrive: ${errorText(err)}`);

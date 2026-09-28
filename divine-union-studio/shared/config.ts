@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
@@ -11,9 +12,14 @@ const Env = z.object({
   R2_SECRET_ACCESS_KEY: z.string().min(1),
   R2_BUCKET: z.string().min(1).default("divine-union"),
   DU_TELEGRAM_BOT_TOKEN: z.string().min(1),
-  DU_TELEGRAM_OWNER_CHAT_ID: z.coerce.number().int(),
-  GOOGLE_SERVICE_ACCOUNT_JSON: z.string().min(1),
-  DIVINE_UNION_DRIVE_FOLDER_ID: z.string().min(1),
+  DU_TELEGRAM_OWNER_CHAT_ID: z.coerce.number().int().positive(),
+  DU_TELEGRAM_SENDER_IDS: z.string().default(""),
+  DU_TELEGRAM_API_ID: z.coerce.number().int().positive().optional(),
+  DU_TELEGRAM_API_HASH: z.string().optional(),
+  GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),
+  DIVINE_UNION_DRIVE_FOLDER_ID: z.string().optional(),
+  // Railway sets this when a volume is attached to the service.
+  RAILWAY_VOLUME_MOUNT_PATH: z.string().optional(),
   DEEPGRAM_API_KEY: z.string().min(1),
   DEEPGRAM_MODEL: z.string().min(1).default("nova-3"),
   ANTHROPIC_API_KEY: z.string().min(1),
@@ -30,8 +36,20 @@ const Env = z.object({
 export type Config = {
   databaseUrl: string;
   r2: { accountId: string; accessKeyId: string; secretAccessKey: string; bucket: string };
-  telegram: { botToken: string; ownerChatId: number };
-  drive: { serviceAccountJson: string; folderId: string; pollMinutes: number };
+  telegram: {
+    botToken: string;
+    ownerChatId: number;
+    /** Others who may send material, such as Rye's partner. Only Rye runs commands and gets cards. */
+    senderIds: number[];
+    /**
+     * Big-file mode: Telegram's own Bot API server runs next to the app, so
+     * files up to 2 GB come through. stateDir is where it keeps its login and
+     * message queue: a Railway volume if there is one, so both survive deploys.
+     */
+    localServer: { apiId: number; apiHash: string; stateDir: string | null } | null;
+  };
+  /** The optional second door. Null unless both Drive variables are set. */
+  drive: { serviceAccountJson: string; folderId: string; pollMinutes: number } | null;
   deepgram: { apiKey: string; model: string };
   storyBrain: { model: string; modelLong: string };
   dailyClaudeBudgetUsd: number;
@@ -55,13 +73,42 @@ export function parsePlatforms(list: string): Platform[] {
   return names as Platform[];
 }
 
+/** "111, 222" to [111, 222]. A private chat's id is the person's Telegram user ID. */
+export function parseSenderIds(list: string): number[] {
+  const ids = list.split(",").map((s) => s.trim()).filter(Boolean);
+  for (const id of ids) {
+    if (!/^\d+$/.test(id)) throw new Error(`DU_TELEGRAM_SENDER_IDS: "${id}" is not a numeric Telegram user ID`);
+  }
+  return ids.map(Number);
+}
+
+/** Two variables that only work together: both set, or neither. */
+function pair<T>(a: [string, T | undefined], b: [string, unknown]): T | undefined {
+  if ((a[1] === undefined) !== (b[1] === undefined)) throw new Error(`Set both ${a[0]} and ${b[0]}, or neither.`);
+  return a[1];
+}
+
+/**
+ * Railway's raw editor leaves a variable with no value as NAME=. A blank or
+ * all-space value counts as unset, for every variable: a required one is
+ * named as missing, and an optional one falls back to its default.
+ */
+function withoutBlanks(env: NodeJS.ProcessEnv): Record<string, string> {
+  return Object.fromEntries(Object.entries(env).filter((kv): kv is [string, string] => (kv[1] ?? "").trim() !== ""));
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const parsed = Env.safeParse(env);
+  const parsed = Env.safeParse(withoutBlanks(env));
   if (!parsed.success) {
     const missing = parsed.error.issues.map((i) => i.path.join(".")).join(", ");
     throw new Error(`Bad or missing env vars: ${missing}`);
   }
   const e = parsed.data;
+  const apiId = pair(["DU_TELEGRAM_API_ID", e.DU_TELEGRAM_API_ID], ["DU_TELEGRAM_API_HASH", e.DU_TELEGRAM_API_HASH]);
+  const serviceAccountJson = pair(
+    ["GOOGLE_SERVICE_ACCOUNT_JSON", e.GOOGLE_SERVICE_ACCOUNT_JSON],
+    ["DIVINE_UNION_DRIVE_FOLDER_ID", e.DIVINE_UNION_DRIVE_FOLDER_ID],
+  );
   return {
     databaseUrl: e.DATABASE_URL,
     r2: {
@@ -70,12 +117,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       secretAccessKey: e.R2_SECRET_ACCESS_KEY,
       bucket: e.R2_BUCKET,
     },
-    telegram: { botToken: e.DU_TELEGRAM_BOT_TOKEN, ownerChatId: e.DU_TELEGRAM_OWNER_CHAT_ID },
-    drive: {
-      serviceAccountJson: e.GOOGLE_SERVICE_ACCOUNT_JSON,
-      folderId: e.DIVINE_UNION_DRIVE_FOLDER_ID,
-      pollMinutes: e.DRIVE_POLL_MINUTES,
+    telegram: {
+      botToken: e.DU_TELEGRAM_BOT_TOKEN,
+      ownerChatId: e.DU_TELEGRAM_OWNER_CHAT_ID,
+      senderIds: parseSenderIds(e.DU_TELEGRAM_SENDER_IDS),
+      localServer:
+        apiId !== undefined && e.DU_TELEGRAM_API_HASH
+          ? {
+              apiId,
+              apiHash: e.DU_TELEGRAM_API_HASH,
+              stateDir: e.RAILWAY_VOLUME_MOUNT_PATH ? join(e.RAILWAY_VOLUME_MOUNT_PATH, "telegram-bot-api") : null,
+            }
+          : null,
     },
+    drive:
+      serviceAccountJson && e.DIVINE_UNION_DRIVE_FOLDER_ID
+        ? { serviceAccountJson, folderId: e.DIVINE_UNION_DRIVE_FOLDER_ID, pollMinutes: e.DRIVE_POLL_MINUTES }
+        : null,
     deepgram: { apiKey: e.DEEPGRAM_API_KEY, model: e.DEEPGRAM_MODEL },
     storyBrain: { model: e.STORY_BRAIN_MODEL, modelLong: e.STORY_BRAIN_MODEL_LONG },
     dailyClaudeBudgetUsd: e.DAILY_CLAUDE_BUDGET_USD,

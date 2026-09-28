@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { loadConfig, parsePlatforms } from "../../shared/config.ts";
+import { loadConfig, parsePlatforms, parseSenderIds } from "../../shared/config.ts";
 
 const ENV = {
   DATABASE_URL: "mysql://root@localhost/du",
@@ -22,7 +22,7 @@ test("loads a full env with defaults filled in", () => {
   expect(c.r2.bucket).toBe("divine-union");
   expect(c.dailyClaudeBudgetUsd).toBe(10);
   expect(c.enabledPlatforms).toEqual(["youtube_shorts", "tiktok", "instagram"]);
-  expect(c.drive.pollMinutes).toBe(5);
+  expect(c.drive?.pollMinutes).toBe(5);
   expect(c.whisper).toBeNull();
   expect(c.docsDir.endsWith("/docs/")).toBe(true);
 });
@@ -34,4 +34,51 @@ test("names every missing variable", () => {
 
 test("rejects a platform the system does not know", () => {
   expect(() => parsePlatforms("tiktok,myspace")).toThrow(/myspace/);
+});
+
+test("the Drive door, big-file mode, and the partner list are all optional", () => {
+  const { GOOGLE_SERVICE_ACCOUNT_JSON: _a, DIVINE_UNION_DRIVE_FOLDER_ID: _b, ...noDrive } = ENV;
+  const c = loadConfig(noDrive);
+  expect(c.drive).toBeNull();
+  expect(c.telegram.localServer).toBeNull();
+  expect(c.telegram.senderIds).toEqual([]);
+});
+
+test("a blank variable counts as unset, the way Railway's raw editor leaves NAME=", () => {
+  const c = loadConfig({ ...ENV, GOOGLE_SERVICE_ACCOUNT_JSON: "", DIVINE_UNION_DRIVE_FOLDER_ID: "", DU_TELEGRAM_API_ID: "", DU_TELEGRAM_API_HASH: "" });
+  expect(c.drive).toBeNull();
+  expect(c.telegram.localServer).toBeNull();
+});
+
+test("big-file mode and the partner list load", () => {
+  const c = loadConfig({ ...ENV, DU_TELEGRAM_API_ID: "123456", DU_TELEGRAM_API_HASH: "0123abcd", DU_TELEGRAM_SENDER_IDS: "111, 222" });
+  expect(c.telegram.localServer).toEqual({ apiId: 123456, apiHash: "0123abcd", stateDir: null });
+  expect(c.telegram.senderIds).toEqual([111, 222]);
+});
+
+test("with a Railway volume, Telegram's server keeps its state on it", () => {
+  const c = loadConfig({ ...ENV, DU_TELEGRAM_API_ID: "123456", DU_TELEGRAM_API_HASH: "0123abcd", RAILWAY_VOLUME_MOUNT_PATH: "/data" });
+  expect(c.telegram.localServer?.stateDir).toBe("/data/telegram-bot-api");
+});
+
+test("a blank owner chat ID is named as missing, not read as 0", () => {
+  expect(() => loadConfig({ ...ENV, DU_TELEGRAM_OWNER_CHAT_ID: "" })).toThrow(/DU_TELEGRAM_OWNER_CHAT_ID/);
+  expect(() => loadConfig({ ...ENV, DU_TELEGRAM_OWNER_CHAT_ID: " " })).toThrow(/DU_TELEGRAM_OWNER_CHAT_ID/);
+});
+
+test("a blank setting that has a default gets the default", () => {
+  const c = loadConfig({ ...ENV, DAILY_CLAUDE_BUDGET_USD: "", ENABLED_PLATFORMS: " " });
+  expect(c.dailyClaudeBudgetUsd).toBe(10);
+  expect(c.enabledPlatforms).toEqual(["youtube_shorts", "tiktok", "instagram"]);
+});
+
+test("half of a pair is an error that names the other half", () => {
+  expect(() => loadConfig({ ...ENV, DU_TELEGRAM_API_ID: "123456" })).toThrow(/DU_TELEGRAM_API_HASH/);
+  const { DIVINE_UNION_DRIVE_FOLDER_ID: _b, ...halfDrive } = ENV;
+  expect(() => loadConfig(halfDrive)).toThrow(/DIVINE_UNION_DRIVE_FOLDER_ID/);
+});
+
+test("a sender that isn't a numeric Telegram ID is an error", () => {
+  expect(parseSenderIds("")).toEqual([]);
+  expect(() => parseSenderIds("111,@jess")).toThrow(/@jess/);
 });

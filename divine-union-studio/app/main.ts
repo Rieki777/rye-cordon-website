@@ -35,7 +35,7 @@ const app = buildApp({
   messenger,
   blobs: new R2BlobStore(config.r2),
   telegramFiles: new TelegramFileDownloader(bot.api, config.telegram.botToken),
-  drive: GoogleDriveClient.fromServiceAccount(config.drive.serviceAccountJson),
+  drive: config.drive ? GoogleDriveClient.fromServiceAccount(config.drive.serviceAccountJson) : null,
   transcriber: new FallbackTranscriber(new DeepgramTranscriber(config.deepgram.apiKey, config.deepgram.model), whisper),
   agent: new SdkAgentRunner(),
 });
@@ -58,9 +58,14 @@ app.checkDrive().catch(logAlertFailure);
 
 const onJobError = (err: unknown) => console.error("Scheduled job failed:", err);
 const jobs = [
-  new Cron(`*/${config.drive.pollMinutes} * * * *`, { protect: true, catch: onJobError }, async () => {
-    await app.pollDrive().catch((err) => app.ctx.alerter.alert("drive", `Drive poll failed: ${errorText(err)}`));
-  }),
+  // The Drive door is optional; with it off there is nothing to poll.
+  ...(config.drive
+    ? [
+        new Cron(`*/${config.drive.pollMinutes} * * * *`, { protect: true, catch: onJobError }, async () => {
+          await app.pollDrive().catch((err) => app.ctx.alerter.alert("drive", `Drive poll failed: ${errorText(err)}`));
+        }),
+      ]
+    : []),
   new Cron("0 9 * * 6", { timezone: config.timezone, protect: true, catch: onJobError }, async () => {
     await app
       .saturdayBatch()

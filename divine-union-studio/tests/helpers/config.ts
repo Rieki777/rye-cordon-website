@@ -4,7 +4,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
   return {
     databaseUrl: "set-by-tests",
     r2: { accountId: "test", accessKeyId: "test", secretAccessKey: "test", bucket: "divine-union-test" },
-    telegram: { botToken: "test-token", ownerChatId: 4242 },
+    telegram: { botToken: "test-token", ownerChatId: 4242, senderIds: [], localServer: null },
     drive: { serviceAccountJson: "", folderId: "folder-1", pollMinutes: 5 },
     deepgram: { apiKey: "test", model: "nova-3" },
     storyBrain: { model: "test-model", modelLong: "test-model-long" },
@@ -16,4 +16,9 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     promptsDir: REPO_PROMPTS_DIR,
     ...overrides,
   };
+}
+
+/** Changes part of the telegram block and keeps the rest of the test values. */
+export function telegramConfig(over: Partial<Config["telegram"]>): Pick<Config, "telegram"> {
+  return { telegram: { ...testConfig().telegram, ...over } };
 }
