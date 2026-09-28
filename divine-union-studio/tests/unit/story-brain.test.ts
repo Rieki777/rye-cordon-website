@@ -2,16 +2,16 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { getJson } from "../../shared/blob.ts";
 import { Brief } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { agentRuns, briefs, canonInbox, clips, uploads } from "../../shared/db/schema.ts";
+import { agentRuns, briefs, canonInbox, clips, feedback, lessons, uploads } from "../../shared/db/schema.ts";
 import { getUpload } from "../../shared/repo.ts";
 import { continuityDigest } from "../../stations/03-story-brain/digest.ts";
 import { StoryBrainFailed, storeBrief, storyBrainStation } from "../../stations/03-story-brain/station.ts";
-import { AURA_TAX, briefOf, longformOf, modelClip, modelOutput } from "../helpers/builders.ts";
+import { AURA_TAX, briefOf, longformOf, modelClip, modelOutput, snapshotOf } from "../helpers/builders.ts";
 import { testConfig } from "../helpers/config.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { FakeAgent, success } from "../helpers/fake-agent.ts";
 import { MemoryBlobStore } from "../helpers/fake-storage.ts";
-import { seedTranscribed } from "../helpers/seed.ts";
+import { seedFeedback, seedTranscribed } from "../helpers/seed.ts";
 
 let db: Db;
 let drop: () => Promise<void>;
@@ -21,7 +21,7 @@ afterAll(() => drop());
 let blobs: MemoryBlobStore;
 let agent: FakeAgent;
 beforeEach(async () => {
-  for (const table of [uploads, clips, briefs, canonInbox, agentRuns]) await db.delete(table);
+  for (const table of [uploads, clips, briefs, canonInbox, agentRuns, feedback, lessons]) await db.delete(table);
   blobs = new MemoryBlobStore();
   agent = new FakeAgent();
 });
@@ -33,6 +33,8 @@ test("the prompt carries the learning docs, Rye's note, and word timings", async
   await storyBrainStation(deps(), id);
   const req = agent.requests[0];
   expect(req?.systemPrompt).toContain("You are the head writer");
+  for (const heading of ["## Edit decisions", "## Long-form rough cut", "## Rye's taste"]) expect(req?.systemPrompt).toContain(heading);
+  expect(req?.systemPrompt).toContain("Set `approve_odds` on every clip and on the long-form");
   for (const heading of ["# docs/canon.md", "# docs/voice.md", "# docs/what-works.md", "# docs/kayfabe.md", "# docs/real-offers.md"]) {
     expect(req?.prompt).toContain(heading);
   }
@@ -40,6 +42,46 @@ test("the prompt carries the learning docs, Rye's note, and word timings", async
   expect(req?.prompt).toContain("There@12.40 is@12.70");
   expect(req?.prompt).toContain("Real offers exist for cta real_offer: no, never use real_offer");
   expect([req?.model, req?.maxTurns, req?.maxBudgetUsd]).toEqual(["test-model", 12, 2]);
+});
+
+test("before any review, the prompt says there are no lessons or reviews yet", async () => {
+  const id = await seedTranscribed(db, blobs);
+  agent.enqueue(success(modelOutput()));
+  await storyBrainStation(deps(), id);
+  expect(agent.requests[0]?.prompt).toContain("# Rye's taste: lessons from reviews\n\n(no lessons yet)\n\n# Recent reviews\n\n(none yet)\n\n");
+});
+
+test("the prompt carries Rye's taste and recent reviews, below kayfabe", async () => {
+  await db.insert(lessons).values([
+    { text: "Keep the stare after a price.", scope: "edit", source: "learned", helpful: 4, evidence: [] },
+    { text: "Never start on the setup.", scope: "clips", source: "rye", helpful: 1, evidence: [] },
+    { text: "Karaoke captions on everything.", scope: "edit", source: "learned", helpful: 1, harmful: 1, evidence: [] },
+  ]);
+  await seedFeedback(db);
+  await seedFeedback(db, {
+    verdict: "kill",
+    text: "ran on into the explanation",
+    clip: snapshotOf({ code: "#1-2", hook_line: "We accept gratitude units.", length_sec: 8.9, laugh_type: null }),
+  });
+  await seedFeedback(db, { clip: { code: "#1-long", n: 0, length_sec: 18, segments: longformOf().segments, title: "A", approve_odds: 0.6 } });
+  await seedFeedback(db, { verdict: "note", text: "love the stare" });
+  const id = await seedTranscribed(db, blobs);
+  agent.enqueue(success(modelOutput()));
+
+  await storyBrainStation(deps(), id);
+
+  const prompt = agent.requests[0]?.prompt ?? "";
+  expect(prompt).toContain(
+    [
+      "# Rye's taste: lessons from reviews",
+      "- [edit] Keep the stare after a price. (4 for, 0 against)\n- [clips] Never start on the setup. (Rye's own words, 1 for, 0 against)",
+      "# Recent reviews",
+      '- #1-1 note: "love the stare"\n- #1-long approved\n- #1-2 killed: "ran on into the explanation"\n- #1-1 approved',
+      'Approved examples:\n- #1-long: long-form rough cut, 18s, title "A"\n- #1-1: hook "There is a tax on your aura." (spoken), 8.7s, deadpan',
+      'Killed examples:\n- #1-2: hook "We accept gratitude units." (spoken), 8.9s, no gold moment. Rye: "ran on into the explanation"',
+    ].join("\n\n"),
+  );
+  expect(prompt.indexOf("# docs/kayfabe.md")).toBeLessThan(prompt.indexOf("# Rye's taste"));
 });
 
 test("a valid brief is saved everywhere it belongs", async () => {

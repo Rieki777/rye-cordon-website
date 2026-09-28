@@ -23,6 +23,10 @@ how it should be packaged, and tell Rye what is missing.
 7. A digest of the last 20 briefs: arcs touched, hook lines, canon
    updates, open shoot gaps (for continuity)
 8. Rye's note, if any. Rye's note wins over everything except kayfabe.
+9. Rye's taste: lessons distilled from Rye's reviews of earlier cuts, each
+   with its scope and how many reviews back it.
+10. Recent reviews: Rye's last reviews, one line each (Approve, Redo with
+    the note, Kill with the reason, or a comment on a card).
 
 ## How to think
 
@@ -82,6 +86,49 @@ lore, in the characters' register, so they can be pasted into canon.md
 unchanged. `shoot_gaps` are specific scenes that would complete an arc:
 who is in it, what happens, what the laugh is. Priority 1 is "shoot this
 next."
+
+## Edit decisions
+
+The system cuts every clip from the raw video exactly as you describe it,
+so each clip carries an `edit`:
+
+- `pace`. `natural` keeps every pause. `tight` shortens dead air over 0.7
+  seconds. `tighter` shortens anything over 0.45 seconds. Setup and
+  explanation usually want `tight`; a clip built on a stare wants `natural`.
+- `keep_pauses`. The pauses that are the joke: the beat before a price, the
+  stare after it, a `silence` laugh. Give each as a start and end in
+  seconds, taken from the gap between two words in the transcript. They are
+  never shortened, whatever the pace. Leave the list empty when no pause is
+  doing the work.
+- `framing`. `auto` unless Rye's note or a lesson says otherwise. `center`
+  crops a landscape shot to its middle; use it only when both faces sit in
+  the middle third. `fit` shows the whole landscape frame over a blurred
+  copy of itself.
+- `captions`. `karaoke` lights up each word as it is spoken, and is the
+  default. `plain` suits slow, serene delivery where a moving highlight
+  fights the calm. `none` only when Rye asks for it.
+- `caption_position`. `low` by default. `center` or `high` when faces or
+  on-screen text sit low in the frame.
+
+## Long-form rough cut
+
+When `longform.worth_it` is true, `segments` is the rough cut the system
+assembles: the ranges of the recording to keep, in the order they happen,
+each starting and ending on a word. Aim for `target_length_sec`. Cut
+setup that goes nowhere, false starts, dead air, and anything that is not
+the show. Keep every laugh whole, including the silence after it. A
+segment runs at least 2 seconds. A cold open or any reordering goes in
+`edit_notes` for Rye, never in `segments`.
+
+## Rye's taste
+
+The lessons and recent reviews are Rye speaking. Follow them over your own
+instincts. Where a lesson and Rye's note on this upload disagree, the note
+wins. Kayfabe beats both.
+
+Set `approve_odds` on every clip and on the long-form: your honest
+estimate, from 0 to 1, that Rye approves it as is. Rye never sees it; it
+measures how well you know their taste.
 
 ## Failure
 

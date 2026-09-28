@@ -113,9 +113,12 @@ export async function earlierFeedback(db: Db, limit: number): Promise<FeedbackRo
 
 const DID: Record<Verdict, string> = { approve: "approved", redo: "Redo", kill: "killed", note: "note" };
 
+/** Rye's words in quotes, on one line. */
+export const quoted = (text: string): string => `"${text.replace(/\s*\n\s*/g, " / ")}"`;
+
 /** One review on one line: #3-2 killed: "ran on into the explanation" */
 export function reviewLine(r: FeedbackRow): string {
-  return `${r.clip.code} ${DID[r.verdict]}${r.text ? `: "${r.text.replace(/\s*\n\s*/g, " / ")}"` : ""}`;
+  return `${r.clip.code} ${DID[r.verdict]}${r.text ? `: ${quoted(r.text)}` : ""}`;
 }
 
 export type ReviewStats = { clips: number; approved: number; killed: number; redos: number; guessed: number; right: number };
@@ -145,4 +148,14 @@ export async function reviewStats(db: Db, limit = 30): Promise<ReviewStats> {
     guessed: guesses.length,
     right: guesses.filter((f) => ((f.approveOdds ?? 0) >= 0.5) === (f.verdict === "approve")).length,
   };
+}
+
+/** Rye's last reviews, newest first. */
+export async function recentFeedback(db: Db, limit: number): Promise<FeedbackRow[]> {
+  return db.select().from(feedback).orderBy(desc(feedback.id)).limit(limit);
+}
+
+/** The latest reviews with one verdict, newest first: the approved or killed examples in the story brain's prompt. */
+export async function examples(db: Db, verdict: Verdict, limit: number): Promise<FeedbackRow[]> {
+  return db.select().from(feedback).where(eq(feedback.verdict, verdict)).orderBy(desc(feedback.id)).limit(limit);
 }

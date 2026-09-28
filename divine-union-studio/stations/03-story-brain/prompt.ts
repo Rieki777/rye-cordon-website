@@ -26,6 +26,7 @@ export function renderTranscript(t: Transcript, { from = 0, to = Number.POSITIVE
     .join("\n");
 }
 
+/** The learning docs, then what Rye's reviews taught, which never outranks kayfabe. */
 function docSections(docs: LearningDocs): string[] {
   return [
     "# docs/canon.md",
@@ -38,6 +39,10 @@ function docSections(docs: LearningDocs): string[] {
     docs.kayfabe,
     "# docs/real-offers.md",
     docs.realOffers,
+    "# Rye's taste: lessons from reviews",
+    docs.taste,
+    "# Recent reviews",
+    docs.reviews,
   ];
 }
 

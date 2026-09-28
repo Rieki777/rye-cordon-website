@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Brief } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { clips } from "../../shared/db/schema.ts";
+import { clips, lessons } from "../../shared/db/schema.ts";
 import { getBrief } from "../../shared/repo.ts";
 import { redoStation } from "../../stations/03-story-brain/redo.ts";
 import { briefOf, longformOf, modelClip, v1BriefOf } from "../helpers/builders.ts";
@@ -11,6 +11,7 @@ import { createTestDb } from "../helpers/db.ts";
 import { FakeAgent, success } from "../helpers/fake-agent.ts";
 import { MemoryBlobStore } from "../helpers/fake-storage.ts";
 import { seedBriefed } from "../helpers/seed-brief.ts";
+import { seedFeedback } from "../helpers/seed.ts";
 
 let db: Db;
 let drop: () => Promise<void>;
@@ -43,6 +44,19 @@ test("Redo replaces one clip and keeps the old version, in a brief it leaves for
   ]);
   // The worker cuts the new clip first, then saves: until then the card that is out still matches.
   expect((await getBrief(db, sourceId)).clips[0]?.hook_line).toBe("There is a tax on your aura.");
+});
+
+test("the Redo prompt carries Rye's taste and recent reviews too", async () => {
+  const { deps, agent, clipId } = await setup();
+  await db.insert(lessons).values({ text: "Keep the stare after a price.", scope: "edit", source: "learned", helpful: 4, evidence: [] });
+  await seedFeedback(db, { verdict: "kill", text: "ran on into the explanation" });
+  agent.enqueue(success(modelClip({ start: 15.0 })));
+
+  await redoStation(deps, clipId);
+
+  const prompt = agent.requests[0]?.prompt ?? "";
+  expect(prompt).toContain("# Rye's taste: lessons from reviews\n\n- [edit] Keep the stare after a price. (4 for, 0 against)");
+  expect(prompt).toContain('# Recent reviews\n\n- #1-1 killed: "ran on into the explanation"');
 });
 
 test("the replacement clip has no render, so Station 4 renders it again", async () => {
