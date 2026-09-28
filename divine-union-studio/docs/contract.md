@@ -6,8 +6,8 @@ write using `shared/contract.ts` (zod). Changes to this file require a
 schema version bump and a migration note. The pre-v1 edits of 2026-09-25
 (B1, B23, B40 in `docs/plans/2026-09-25-v1-decisions.md`) kept version 1.
 Version 2 (E11 in `docs/plans/2026-09-28-v2-cut-and-learn.md`) adds each
-clip's edit, the long-form's segments, and the rendered files. See
-"Migration from v1" below.
+clip's edit, the long-form's segments, the rendered files, and the story
+brain's `approve_odds`. See "Migration from v1" below.
 
 ```jsonc
 {
@@ -62,6 +62,7 @@ clip's edit, the long-form's segments, and the rendered files. See
         "captions": "karaoke" | "plain" | "none",          // karaoke highlights the spoken word
         "caption_position": "low" | "center" | "high"
       },
+      "approve_odds": 0.72,              // 0-1: the story brain's guess that Rye approves it as is
       "render": {                        // written only by Station 4; absent until then
         "path": "cuts/01J8X.../01J8X...-c01-r0.mp4",
         "duration_sec": 17.2,
@@ -84,6 +85,7 @@ clip's edit, the long-form's segments, and the rendered files. See
     "risk_flags": [],
     "flag_notes": [],
     "segments": [{ "start": 12.4, "end": 58.0 }],   // kept ranges, in playback order
+    "approve_odds": 0.6,                 // 0-1, as on clips
     "render": {                          // written only by Station 4; absent until then
       "path": "cuts/01J8X.../01J8X...-longform-r0.mp4",
       "srt_path": "cuts/01J8X.../01J8X...-longform-r0.srt",
@@ -141,11 +143,16 @@ clip's edit, the long-form's segments, and the rendered files. See
   least one segment. Segments are in order, don't overlap, lie inside the
   recording, and start and end near a word (the same 1 s tolerance as
   clips). A text-only brief has no long-form, so no segments.
+- `approve_odds`, on every clip and on the long-form, is between 0 and 1:
+  the story brain's guess that Rye approves it as is. It never shows on a
+  card. Each review saves it next to Rye's verdict, so `/stats` can say
+  how often the guess was right. A Redo's clip carries a fresh guess.
 - `render` is written only by Station 4, after it cuts the file. When
   present it has a non-empty `path` (and `srt_path` on the long-form), a
   positive `duration_sec`, `width`, and `height`, and a `bytes` count. The
-  JSON schema the model gets has `edit` and `segments` but never `render`.
-  A Redo replaces the clip without its `render`, so it is rendered again.
+  JSON schema the model gets has `edit`, `segments` and `approve_odds` but
+  never `render`. A Redo replaces the clip without its `render`, so it is
+  rendered again.
 - Stations may add keys under `ext.{station}` (top level or per clip) for
   their own use. Nothing outside `ext` is written by any station except
   the story brain, which creates the brief and, on Redo, replaces one
@@ -161,6 +168,8 @@ version 2 (`upgradeBrief` in `shared/contract.ts`), with:
   "keep_pauses": [], "framing": "auto", "captions": "karaoke",
   "caption_position": "low" }`
 - `segments: []` on its long-form
+- `approve_odds: 0.5` on every clip and on its long-form, where it is
+  missing or null (v1 never guessed)
 
 Nothing is rewritten in bulk. The brief is saved as version 2 the next time
 a station writes it. A v1 long-form with `worth_it` and no segments keeps

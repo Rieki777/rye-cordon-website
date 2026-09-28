@@ -58,6 +58,8 @@ export const LongformRender = Render.extend({ srt_path: z.string().min(1) });
 export type LongformRender = z.infer<typeof LongformRender>;
 
 // What the model writes for one clip. Code adds clip_id and ext; Station 4 adds render.
+// approve_odds is the story brain's guess that Rye approves the clip as is.
+// It never shows on a card; feedback compares it with Rye's verdict.
 export const ModelClip = z.object({
   start: z.number(),
   end: z.number(),
@@ -71,6 +73,7 @@ export const ModelClip = z.object({
   risk_flags: z.array(Flag),
   flag_notes: z.array(z.string()),
   edit: Edit,
+  approve_odds: z.number(),
 });
 export type ModelClip = z.infer<typeof ModelClip>;
 
@@ -85,6 +88,7 @@ export const LongformModel = z.object({
   risk_flags: z.array(Flag),
   flag_notes: z.array(z.string()),
   segments: z.array(Segment),
+  approve_odds: z.number(),
 });
 export type LongformModel = z.infer<typeof LongformModel>;
 
@@ -136,18 +140,26 @@ const BriefV2 = ModelOutput.extend({
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** v1 never guessed whether Rye would approve, so its clips and long-forms get even odds. */
+const V1_APPROVE_ODDS = 0.5;
+
 /**
- * Reads a stored v1 brief as v2: every clip gets the default edit, and the
- * long-form gets no segments, so it keeps its v1 text card. Anything else
- * passes through untouched for the schema to judge. Never changes its input.
+ * Reads a stored v1 brief as v2: every clip gets the default edit, the
+ * long-form gets no segments, so it keeps its v1 text card, and both get
+ * even approve_odds. Anything else passes through untouched for the schema
+ * to judge. Never changes its input.
  */
 export function upgradeBrief(input: unknown): unknown {
   if (!isRecord(input) || input.schema_version !== 1) return input;
   const clips = Array.isArray(input.clips)
-    ? input.clips.map((c: unknown) => (isRecord(c) && c.edit === undefined ? { ...c, edit: structuredClone(DEFAULT_EDIT) } : c))
+    ? input.clips.map((c: unknown) =>
+        isRecord(c)
+          ? { ...c, edit: c.edit ?? structuredClone(DEFAULT_EDIT), approve_odds: c.approve_odds ?? V1_APPROVE_ODDS }
+          : c,
+      )
     : input.clips;
   const lf = input.longform;
-  const longform = isRecord(lf) && lf.segments === undefined ? { ...lf, segments: [] } : lf;
+  const longform = isRecord(lf) ? { ...lf, segments: lf.segments ?? [], approve_odds: lf.approve_odds ?? V1_APPROVE_ODDS } : lf;
   return { ...input, schema_version: 2, clips, longform };
 }
 
@@ -240,10 +252,12 @@ export function checkBrief(brief: Brief, ctx: ValidationContext): string[] {
         errors.push(`${at}: keep_pauses[${j}] ${p.start} to ${p.end} is outside the clip (${c.start} to ${c.end})`);
       }
     });
+    if (c.approve_odds < 0 || c.approve_odds > 1) errors.push(`${at}: approve_odds must be between 0 and 1`);
   });
   if (brief.longform) {
     const lf = brief.longform;
     if (lf.title_options.length !== 3) errors.push("longform: title_options must have exactly 3 entries");
+    if (lf.approve_odds < 0 || lf.approve_odds > 1) errors.push("longform: approve_odds must be between 0 and 1");
     if ([...lf.title_options, lf.description].some((s) => s.includes("\u2014"))) {
       errors.push("longform: no em-dashes in titles or the description");
     }

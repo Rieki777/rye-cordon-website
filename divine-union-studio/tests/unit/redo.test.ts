@@ -80,7 +80,7 @@ test("an invalid Redo is retried once, then throws", async () => {
 
 test("the long-form has no Redo", async () => {
   const blobs = new MemoryBlobStore();
-  const longform = { worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d", thumbnail_concepts: [], edit_notes: "e", risk_flags: [], flag_notes: [], segments: [] };
+  const longform = { worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d", thumbnail_concepts: [], edit_notes: "e", risk_flags: [], flag_notes: [], segments: [], approve_odds: 0.5 };
   const { sourceId } = await seedBriefed(db, blobs, (id) => ({ ...briefOf(id), longform }));
   const deps = { db, blobs, agent: new FakeAgent(), config: testConfig() };
   await expect(redoStation(deps, `${sourceId}-long`)).rejects.toThrow(/long-form has no Redo/);

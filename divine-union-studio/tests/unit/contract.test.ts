@@ -85,8 +85,15 @@ describe("rules docs/contract.md states in prose", () => {
     );
   });
   test("no em-dashes in the long-form either", () => {
-    const longform = { worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "The tax \u2014 explained.", thumbnail_concepts: [], edit_notes: "", risk_flags: [], flag_notes: [], segments: [] };
+    const longform = { worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "The tax \u2014 explained.", thumbnail_concepts: [], edit_notes: "", risk_flags: [], flag_notes: [], segments: [], approve_odds: 0.5 };
     expect(errorsFor((b) => void (b.longform = longform))).toContain("longform: no em-dashes in titles or the description");
+  });
+  test("approve_odds lie between 0 and 1, on every clip and on the long-form", () => {
+    expect(errorsFor((b) => void (clip0(b).approve_odds = 0))).toEqual([]);
+    expect(errorsFor((b) => void (clip0(b).approve_odds = 1))).toEqual([]);
+    expect(errorsFor((b) => void (clip0(b).approve_odds = 1.2))).toEqual(["clips[0]: approve_odds must be between 0 and 1"]);
+    expect(errorsFor((b) => void (clip0(b).approve_odds = -0.1))).toEqual(["clips[0]: approve_odds must be between 0 and 1"]);
+    expect(errorsFor((b) => void (b.longform = longformOf({ approve_odds: 2 })))).toEqual(["longform: approve_odds must be between 0 and 1"]);
   });
   test("clip ids belong to the brief", () => {
     expect(errorsFor((b) => void (clip0(b).clip_id = "someone-else-c01"))).toContain("clips[0]: clip_id must start with the source_id");
@@ -134,13 +141,19 @@ describe("long-form segments", () => {
 });
 
 describe("v1 briefs", () => {
-  test("a stored v1 brief parses as v2, with default edits and no segments", () => {
+  test("a stored v1 brief parses as v2, with default edits, no segments, and even approve_odds", () => {
     const v1 = v1BriefOf(SOURCE, { longform: longformOf() });
     const brief = Brief.parse(v1);
     expect(brief.schema_version).toBe(2);
     expect(brief.clips.map((c) => c.edit)).toEqual([DEFAULT_EDIT]);
     expect(brief.longform?.segments).toEqual([]);
+    expect([brief.clips[0]?.approve_odds, brief.longform?.approve_odds]).toEqual([0.5, 0.5]);
     expect(validateBrief(v1, ctx).ok).toBe(true);
+  });
+  test("a v1 clip or long-form with approve_odds set to null gets even odds too", () => {
+    const v1 = v1BriefOf(SOURCE, { longform: longformOf() }) as { clips: Record<string, unknown>[]; longform: Record<string, unknown> };
+    const brief = Brief.parse({ ...v1, clips: v1.clips.map((c) => ({ ...c, approve_odds: null })), longform: { ...v1.longform, approve_odds: null } });
+    expect([brief.clips[0]?.approve_odds, brief.longform?.approve_odds]).toEqual([0.5, 0.5]);
   });
   test("the upgrade copies the default edit and leaves its input alone", () => {
     const v1 = v1BriefOf(SOURCE);
@@ -152,6 +165,14 @@ describe("v1 briefs", () => {
     const { edit: _edit, ...clip } = clip0(briefOf(SOURCE));
     const v = validateBrief({ ...briefOf(SOURCE), clips: [clip] }, ctx);
     expect(!v.ok && v.errors[0]).toMatch(/^clips\.0\.edit:/);
+  });
+  test("only v1 is upgraded: a v2 clip or long-form without approve_odds fails", () => {
+    const { approve_odds: _odds, ...clip } = clip0(briefOf(SOURCE));
+    const v = validateBrief({ ...briefOf(SOURCE), clips: [clip] }, ctx);
+    expect(!v.ok && v.errors[0]).toMatch(/^clips\.0\.approve_odds:/);
+    const { approve_odds: _lfOdds, ...longform } = longformOf();
+    const lf = validateBrief({ ...briefOf(SOURCE), longform }, ctx);
+    expect(!lf.ok && lf.errors[0]).toMatch(/^longform\.approve_odds:/);
   });
 });
 
@@ -199,4 +220,14 @@ test("the model writes each clip's edit and the long-form's segments, never a re
   expect(out.properties.longform.anyOf[0]?.required).toContain("segments");
   expect((modelClipJsonSchema() as ObjectSchema).required).toContain("edit");
   for (const schema of [modelOutputJsonSchema(), modelClipJsonSchema()]) expect(JSON.stringify(schema)).not.toContain('"render"');
+});
+
+test("the model sets approve_odds on every clip, the long-form, and a Redo's clip", () => {
+  type ObjectSchema = { required: string[]; properties: Record<string, unknown> };
+  const out = modelOutputJsonSchema() as { properties: { clips: { items: ObjectSchema }; longform: { anyOf: ObjectSchema[] } } };
+  const redo = modelClipJsonSchema() as ObjectSchema;
+  for (const schema of [out.properties.clips.items, out.properties.longform.anyOf[0], redo]) {
+    expect(schema?.required).toContain("approve_odds");
+    expect(schema?.properties.approve_odds).toEqual({ type: "number" });
+  }
 });

@@ -52,12 +52,12 @@ test("button data fits Telegram's 64-byte limit and parses back", () => {
 
 test("long-form card and copy-ready text", () => {
   const card = renderLongformCard(42, `${SOURCE}-long`, {
-    worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d", thumbnail_concepts: ["t"], edit_notes: "Open on the price.", risk_flags: [], flag_notes: [], segments: [],
+    worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d", thumbnail_concepts: ["t"], edit_notes: "Open on the price.", risk_flags: [], flag_notes: [], segments: [], approve_odds: 0.5,
   });
   expect(card.text.split("\n")[0]).toBe("#42-long  long-form, about 8 min");
   expect(card.text.split("\n").at(-1)).toBe("Check the frame: no minors, no audience faces without a release.");
   expect(card.buttons[0]?.map((b) => b.text)).toEqual(["Approve", "Kill"]);
-  const lf = longformParts({ worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d", thumbnail_concepts: [], edit_notes: "", risk_flags: [], flag_notes: [], segments: [] });
+  const lf = longformParts({ worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d", thumbnail_concepts: [], edit_notes: "", risk_flags: [], flag_notes: [], segments: [], approve_odds: 0.5 });
   expect(copyHeader("#42-long", lf)).toBe("Approved #42-long. Copy-ready, one message each: title option 1, title option 2, title option 3, description.");
 });
 
@@ -120,6 +120,19 @@ test("the long-form's rough cut card: its running time, the titles, and edit not
   expect(lines[5]).toMatch(/^Edit notes: Open on the price\. .*\.\.\.$/);
   expect(lines.at(-1)).toBe("Check the frame: no minors, no audience faces without a release.");
   expect(card.buttons).toEqual([[{ text: "Approve", data: `a:${SOURCE}-long` }, { text: "Kill", data: `k:${SOURCE}-long` }]]);
+});
+
+test("approve_odds never shows on a card", () => {
+  const odds = { ...clip, approve_odds: 0.37 };
+  const lf = longformOf({ approve_odds: 0.37 });
+  const render = { path: "x.mp4", srt_path: "x.srt", duration_sec: 481.4, width: 1920, height: 1080, bytes: 1, rendered_at: "2026-09-28T20:19:40Z" };
+  const texts = [
+    renderClipCard(42, 1, odds, brief, 0).text,
+    renderClipVideoCard(42, 1, odds, brief, 0).text,
+    renderLongformCard(42, `${SOURCE}-long`, lf).text,
+    renderLongformVideoCard(42, `${SOURCE}-long`, lf, render).text,
+  ];
+  for (const text of texts) expect(text).not.toMatch(/0\.37|37%|odds/i);
 });
 
 test("fitLines cuts the longest lines first, to one length, and leaves the short ones whole", () => {

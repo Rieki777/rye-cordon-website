@@ -103,7 +103,7 @@ test("Saturday sends every drafted card, then has none waiting", async () => {
 });
 
 test("Approve on the long-form sends its titles and description bare, then thumbnail ideas", async () => {
-  const longform = { worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d. a comedy ministry", thumbnail_concepts: ["both faces, calm"], edit_notes: "e", risk_flags: [], flag_notes: [], segments: [] };
+  const longform = { worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d. a comedy ministry", thumbnail_concepts: ["both faces, calm"], edit_notes: "e", risk_flags: [], flag_notes: [], segments: [], approve_odds: 0.5 };
   const { sourceId } = await seedCut(db, blobs, (id) => briefOf(id, { clips: [], longform }));
   const { seq } = await getUpload(db, sourceId);
   await sendCards(deps(), sourceId);

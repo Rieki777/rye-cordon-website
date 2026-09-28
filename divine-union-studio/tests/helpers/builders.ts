@@ -54,6 +54,7 @@ export function modelClip(overrides: Partial<ModelClip> = {}): ModelClip {
     risk_flags: ["money_mention"],
     flag_notes: ["money_mention: 'four hundred' at 15.0s"],
     edit: structuredClone(DEFAULT_EDIT),
+    approve_odds: 0.7,
     ...overrides,
   };
 }
@@ -73,6 +74,7 @@ export function longformOf(overrides: Partial<Longform> = {}): Longform {
       { start: 0.5, end: 1.95 },
       { start: 12.4, end: 28.95 },
     ],
+    approve_odds: 0.6,
     ...overrides,
   };
 }
@@ -133,14 +135,14 @@ export function briefOf(sourceId: string, overrides: Partial<Brief> = {}): Brief
   };
 }
 
-/** The same brief as v1 stored it: no edit on its clips, no segments on its long-form. */
+/** The same brief as v1 stored it: no edit or approve_odds on its clips, no segments or approve_odds on its long-form. */
 export function v1BriefOf(sourceId: string, overrides: Partial<Brief> = {}): Record<string, unknown> {
   const { clips, longform, ...rest } = briefOf(sourceId, overrides);
-  const withoutSegments = ({ segments: _segments, ...lf }: Longform) => lf;
+  const v1Longform = ({ segments: _segments, approve_odds: _odds, ...lf }: Longform) => lf;
   return {
     ...rest,
     schema_version: 1,
-    clips: clips.map(({ edit: _edit, ...clip }) => clip),
-    longform: longform && withoutSegments(longform),
+    clips: clips.map(({ edit: _edit, approve_odds: _odds, ...clip }) => clip),
+    longform: longform && v1Longform(longform),
   };
 }
