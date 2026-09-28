@@ -48,7 +48,7 @@ process.on("unhandledRejection", (reason) => {
   app.ctx.alerter.alert("unhandled", `Unexpected error: ${errorText(reason)}`).catch(logAlertFailure);
 });
 
-registerTelegramEar(bot, config.telegram.ownerChatId, app.handle);
+registerTelegramEar(bot, { ownerChatId: config.telegram.ownerChatId, senderIds: config.telegram.senderIds }, app.handle);
 bot.catch((err) =>
   app.ctx.alerter.alert("telegram", `Telegram handler error: ${errorText(err.error)}`).catch(logAlertFailure),
 );

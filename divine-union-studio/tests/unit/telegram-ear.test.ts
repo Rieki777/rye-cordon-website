@@ -28,14 +28,45 @@ test("commands drop the bot mention; replies keep the replied-to id", () => {
   expect(toInbound(msg({ text: "the aura tax bit" }))).toEqual({ type: "text", messageId: 10, text: "the aura tax bit", replyTo: null });
 });
 
-test("updates from anyone but the owner never reach a handler", async () => {
+const PARTNER = 555;
+
+/** A bot wired to the ear, and every event the ear hands on. */
+function ear() {
   const bot = new Bot("123:test", { botInfo: { id: 1, is_bot: true, first_name: "DU", username: "DivineUnionBot", can_join_groups: false, can_read_all_group_messages: false, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false } as never });
   bot.api.config.use(async () => ({ ok: true, result: true }) as never);
   const seen: Inbound[] = [];
-  registerTelegramEar(bot, OWNER, async (i) => void seen.push(i));
-  const update = (chatId: number, id: number) =>
-    ({ update_id: id, message: { ...base, chat: { ...base.chat, id: chatId }, text: "hello" } }) as unknown as Update;
-  await bot.handleUpdate(update(999, 1));
-  await bot.handleUpdate(update(OWNER, 2));
+  registerTelegramEar(bot, { ownerChatId: OWNER, senderIds: [PARTNER] }, async (i) => void seen.push(i));
+  return { bot, seen };
+}
+
+let nextUpdate = 1;
+function message(chat: { id: number; type: "private" | "group" }, from: { first_name: string; username?: string }): Update {
+  return {
+    update_id: nextUpdate++,
+    message: { ...base, chat: { ...chat, first_name: from.first_name }, from: { id: chat.id, is_bot: false, ...from }, text: "hello" },
+  } as unknown as Update;
+}
+
+test("Rye's chat comes through untouched", async () => {
+  const { bot, seen } = ear();
+  await bot.handleUpdate(message({ id: OWNER, type: "private" }, { first_name: "Rye" }));
   expect(seen).toEqual([{ type: "text", messageId: 10, text: "hello", replyTo: null }]);
+});
+
+test("a listed sender's messages come through tagged with who sent them", async () => {
+  const { bot, seen } = ear();
+  await bot.handleUpdate(message({ id: PARTNER, type: "private" }, { first_name: "Jess" }));
+  expect(seen).toEqual([{ type: "text", messageId: 10, text: "hello", replyTo: null, from: { chatId: PARTNER, name: "Jess" } }]);
+});
+
+test("anyone else in a private chat is reported by name and ID, and nothing they sent is read", async () => {
+  const { bot, seen } = ear();
+  await bot.handleUpdate(message({ id: 999, type: "private" }, { first_name: "Sam", username: "sam" }));
+  expect(seen).toEqual([{ type: "stranger", chatId: 999, name: "Sam", username: "sam" }]);
+});
+
+test("groups never reach a handler", async () => {
+  const { bot, seen } = ear();
+  await bot.handleUpdate(message({ id: -100, type: "group" }, { first_name: "Sam" }));
+  expect(seen).toEqual([]);
 });

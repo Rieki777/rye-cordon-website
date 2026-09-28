@@ -3,8 +3,8 @@ import { uploads } from "../shared/db/schema.ts";
 import { clipCode } from "../shared/ids.ts";
 import { clipsOf, findClipByRedoPrompt, findUploadByAck, latestMediaSince, type UploadRow } from "../shared/repo.ts";
 import { transitionUpload } from "../shared/status.ts";
-import { ingest, ingestIdea } from "../stations/01-capture/ingest.ts";
-import { captureHint, sizeRefusal, type Inbound } from "../stations/01-capture/telegram.ts";
+import { ingest, ingestIdea, type NewUpload } from "../stations/01-capture/ingest.ts";
+import { captureHint, sizeRefusal, type Inbound, type MessageInbound, type Sender } from "../stations/01-capture/telegram.ts";
 import { onButton, setRedoNote } from "../stations/05-review/review.ts";
 import { runCommand } from "./commands.ts";
 import type { Ctx } from "./context.ts";
@@ -54,22 +54,81 @@ function extensionFor(mime: string): string {
   return sub === "quicktime" ? "mov" : sub === "mpeg" ? "mp3" : sub.replace(/[^a-z0-9]/g, "") || "bin";
 }
 
+type Media = Extract<MessageInbound, { type: "media" }>;
+
+function mediaUpload(i: Media, note: string | null, from?: string): NewUpload {
+  return {
+    origin: "telegram",
+    originRef: i.fileId,
+    contentHash: `tg:${i.fileUniqueId}`,
+    kind: "media",
+    filename: i.fileName ?? `telegram-${i.messageId}.${extensionFor(i.mime)}`,
+    mime: i.mime,
+    bytes: i.fileSize ?? 0,
+    note,
+    from,
+  };
+}
+
+/** Rye's partner: material goes in, they get a one-line receipt, and Rye keeps the controls. */
+async function fromPartner(ctx: Ctx, i: MessageInbound, from: Sender): Promise<void> {
+  const reply = (text: string) => ctx.deps.messenger.sendTo(from.chatId, text);
+  switch (i.type) {
+    case "media": {
+      const refusal = sizeRefusal(ctx.deps.config, i.fileSize);
+      if (refusal) return reply(refusal);
+      const note = i.caption ? `From ${from.name}: ${i.caption}` : `From ${from.name}.`;
+      const res = await ingest(ctx.deps, mediaUpload(i, note, from.name));
+      return reply(res.created ? `Got it. #${res.seq}. Rye gets the cards.` : `Already have that one: #${res.seq}.`);
+    }
+    case "text": {
+      // Never a note on the latest upload, which may be Rye's.
+      const res = await ingestIdea(ctx.deps, i.messageId, i.text, from);
+      return reply(res.created ? `Saved as idea #${res.seq}.` : `Already have that one: #${res.seq}.`);
+    }
+    case "command":
+      return reply("Commands are Rye's. Send video, voice notes, audio, or text.");
+    case "unsupported":
+      return reply(`I take video, voice notes, audio, and text. ${captureHint(ctx.deps.config)}`);
+  }
+}
+
+/** A bot's username can be found, so a burst of strangers must not flood Rye's chat. */
+export const STRANGER_NOTES_PER_DAY = 5;
+
+/**
+ * Tells Rye who it was, once a day per person, so they can be added to
+ * DU_TELEGRAM_SENDER_IDS. After five people in a day, one line says more came.
+ */
+function stranger(ctx: Ctx, s: Extract<Inbound, { type: "stranger" }>): void {
+  const today = new Date().toISOString().slice(0, 10);
+  if (ctx.strangers.day !== today) ctx.strangers = { day: today, told: new Set(), capped: false };
+  const seen = ctx.strangers;
+  if (seen.told.has(s.chatId)) return;
+  let text: string;
+  if (seen.told.size < STRANGER_NOTES_PER_DAY) {
+    seen.told.add(s.chatId);
+    const who = s.username ? `${s.name} (@${s.username})` : s.name;
+    text = `${who} messaged the bot. Their Telegram ID is ${s.chatId}. To let them send material, add it to DU_TELEGRAM_SENDER_IDS in Railway.`;
+  } else if (!seen.capped) {
+    seen.capped = true;
+    text = "More people are messaging the bot. No more notes about them today.";
+  } else {
+    return;
+  }
+  // Not awaited: the bot handles one update at a time, and a slow send would hold up real acks.
+  ctx.deps.messenger.send(text).catch((err) => console.error("Couldn't tell Rye about a stranger:", err));
+}
+
 export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
   const { messenger } = ctx.deps;
+  if (i.type === "stranger") return stranger(ctx, i);
+  if (i.type !== "button" && i.from) return fromPartner(ctx, i, i.from);
   switch (i.type) {
     case "media": {
       const refusal = sizeRefusal(ctx.deps.config, i.fileSize);
       if (refusal) return void (await messenger.send(refusal));
-      await ingest(ctx.deps, {
-        origin: "telegram",
-        originRef: i.fileId,
-        contentHash: `tg:${i.fileUniqueId}`,
-        kind: "media",
-        filename: i.fileName ?? `telegram-${i.messageId}.${extensionFor(i.mime)}`,
-        mime: i.mime,
-        bytes: i.fileSize ?? 0,
-        note: i.caption,
-      });
+      await ingest(ctx.deps, mediaUpload(i, i.caption));
       return;
     }
     case "text":

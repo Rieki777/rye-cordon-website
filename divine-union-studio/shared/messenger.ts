@@ -9,10 +9,12 @@ export type SendOptions = {
   forceReply?: boolean;
 };
 
-/** Everything the system says to Rye. There is only one chat: the owner's. */
+/** Everything the system says. Acks, cards, and alerts all go to Rye's chat. */
 export interface Messenger {
-  /** Returns the Telegram message id. */
+  /** To Rye. Returns the Telegram message id. */
   send(text: string, opts?: SendOptions): Promise<number>;
+  /** A one-line receipt in someone else's chat, such as Rye's partner's. */
+  sendTo(chatId: number, text: string): Promise<void>;
   answerButton(callbackId: string, text?: string): Promise<void>;
 }
 

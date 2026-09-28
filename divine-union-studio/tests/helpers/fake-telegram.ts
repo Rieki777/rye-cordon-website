@@ -5,6 +5,8 @@ export type SentMessage = { id: number; text: string; opts: SendOptions };
 
 export class FakeMessenger implements Messenger {
   readonly sent: SentMessage[] = [];
+  /** Receipts sent to chats other than Rye's. */
+  readonly sentTo: { chatId: number; text: string }[] = [];
   readonly answers: { callbackId: string; text?: string }[] = [];
   private nextId = 1000;
   private failing: RegExp | null = null;
@@ -22,6 +24,10 @@ export class FakeMessenger implements Messenger {
     const id = this.nextId++;
     this.sent.push({ id, text, opts });
     return id;
+  }
+
+  async sendTo(chatId: number, text: string): Promise<void> {
+    this.sentTo.push({ chatId, text });
   }
 
   async answerButton(callbackId: string, text?: string): Promise<void> {
@@ -42,6 +48,7 @@ export class FakeMessenger implements Messenger {
 
   clear(): void {
     this.sent.length = 0;
+    this.sentTo.length = 0;
     this.answers.length = 0;
   }
 }

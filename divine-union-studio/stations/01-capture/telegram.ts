@@ -22,7 +22,11 @@ export function captureHint(config: Config): string {
   return "Files over 20 MB need big-file mode.";
 }
 
-export type Inbound =
+/** Who sent a message, when it wasn't Rye. A private chat's id is the sender's user ID. */
+export type Sender = { chatId: number; name: string };
+
+/** A message's contents. `from` is set only when someone other than Rye sent it. */
+export type MessageInbound =
   | {
       type: "media";
       messageId: number;
@@ -32,11 +36,17 @@ export type Inbound =
       mime: string;
       fileName: string | null;
       caption: string | null;
+      from?: Sender;
     }
-  | { type: "text"; messageId: number; text: string; replyTo: number | null }
-  | { type: "command"; messageId: number; name: string; args: string; replyTo: number | null }
+  | { type: "text"; messageId: number; text: string; replyTo: number | null; from?: Sender }
+  | { type: "command"; messageId: number; name: string; args: string; replyTo: number | null; from?: Sender }
+  | { type: "unsupported"; messageId: number; from?: Sender };
+
+export type Inbound =
+  | MessageInbound
   | { type: "button"; callbackId: string; data: string }
-  | { type: "unsupported"; messageId: number };
+  /** A private message from someone not on the list. Only who they are is kept. */
+  | { type: "stranger"; chatId: number; name: string; username: string | null };
 
 type FileLike = { file_id: string; file_unique_id: string; file_size?: number; mime_type?: string; file_name?: string };
 
@@ -50,7 +60,7 @@ function mediaOf(msg: Message): { file: FileLike; defaultMime: string } | null {
   return null;
 }
 
-export function toInbound(msg: Message): Inbound {
+export function toInbound(msg: Message): MessageInbound {
   const replyTo = msg.reply_to_message?.message_id ?? null;
   const media = mediaOf(msg);
   if (media) {
@@ -74,10 +84,23 @@ export function toInbound(msg: Message): Inbound {
   return { type: "unsupported", messageId: msg.message_id };
 }
 
-/** Owner only: every update from any other chat is dropped before it is read. */
-export function registerTelegramEar(bot: Bot, ownerChatId: number, handle: (i: Inbound) => Promise<void>): void {
+/** Rye's chat, plus the people Rye has let send material (DU_TELEGRAM_SENDER_IDS). */
+export type Access = { ownerChatId: number; senderIds: readonly number[] };
+
+/**
+ * Rye's chat gets everything. A listed sender's private messages come through
+ * tagged with who sent them. Any other private message becomes a "stranger"
+ * event carrying only the sender's name and ID, so Rye can add them.
+ * Groups, channels, and everything else are dropped unread.
+ */
+export function registerTelegramEar(bot: Bot, access: Access, handle: (i: Inbound) => Promise<void>): void {
   bot.use(async (ctx, next) => {
-    if (ctx.chat?.id === ownerChatId) await next();
+    const chat = ctx.chat;
+    if (chat?.id === access.ownerChatId) return next();
+    if (chat?.type !== "private" || !ctx.message) return;
+    const name = ctx.from?.first_name ?? "Someone";
+    if (access.senderIds.includes(chat.id)) return handle({ ...toInbound(ctx.message), from: { chatId: chat.id, name } });
+    return handle({ type: "stranger", chatId: chat.id, name, username: ctx.from?.username ?? null });
   });
   bot.on("message", (ctx) => handle(toInbound(ctx.message)));
   bot.on("callback_query:data", (ctx) =>

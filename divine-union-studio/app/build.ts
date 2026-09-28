@@ -40,6 +40,7 @@ export function buildApp(deps: Deps): App {
     claimed: { uploads: new Set(), clips: new Set() },
     shuttingDown: false,
     alerter: new Alerter(deps.messenger),
+    strangers: { day: "", told: new Set(), capped: false },
   };
   let loops: Promise<void>[] = [];
   return {

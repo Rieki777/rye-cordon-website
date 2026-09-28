@@ -39,6 +39,10 @@ export class GrammyMessenger implements Messenger {
     return msg.message_id;
   }
 
+  async sendTo(chatId: number, text: string): Promise<void> {
+    await this.api.sendMessage(chatId, text, { link_preview_options: { is_disabled: true } });
+  }
+
   async answerButton(callbackId: string, text?: string): Promise<void> {
     await this.api.answerCallbackQuery(callbackId, text ? { text } : undefined);
   }

@@ -29,4 +29,6 @@ export type Ctx = {
   /** Set on SIGTERM: stop claiming work, and release instead of failing. */
   shuttingDown: boolean;
   alerter: Alerter;
+  /** Strangers Rye has been told about today (UTC), so each is named once and the notes stop at a cap. */
+  strangers: { day: string; told: Set<number>; capped: boolean };
 };

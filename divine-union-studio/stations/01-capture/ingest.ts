@@ -7,6 +7,7 @@ import { newSourceId } from "../../shared/ids.ts";
 import type { Messenger } from "../../shared/messenger.ts";
 import { findDuplicate, getUpload } from "../../shared/repo.ts";
 import { initialUploadStatus } from "../../shared/status.ts";
+import type { Sender } from "./telegram.ts";
 
 export type NewUpload = {
   origin: "telegram" | "drive";
@@ -21,6 +22,8 @@ export type NewUpload = {
   note: string | null;
   /** Idea text. Ideas are stored at once; there is nothing to download. */
   text?: string;
+  /** The sender's name when it wasn't Rye. Named in Rye's ack; the sender hears about duplicates, not Rye. */
+  from?: string;
 };
 
 export type IngestResult = { created: boolean; sourceId: string; seq: number };
@@ -32,10 +35,11 @@ export function safeFilename(name: string): string {
   return cleaned.slice(-120) || "upload";
 }
 
-export function ackText(seq: number, sourceId: string, input: Pick<NewUpload, "origin" | "kind">): string {
-  if (input.kind === "idea") return `Got it. #${seq} (${sourceId}). Saved as an idea.`;
+export function ackText(seq: number, sourceId: string, input: Pick<NewUpload, "origin" | "kind" | "from">): string {
+  const by = input.from ? ` from ${input.from}` : "";
+  if (input.kind === "idea") return `Got it. #${seq} (${sourceId})${by}. Saved as an idea.`;
   if (input.origin === "drive") return `Got it. #${seq} (${sourceId}), origin: drive. Transcribing.`;
-  return `Got it. #${seq} (${sourceId}). Transcribing.`;
+  return `Got it. #${seq} (${sourceId})${by}. Transcribing.`;
 }
 
 function isDuplicateKey(err: unknown): boolean {
@@ -46,7 +50,8 @@ function isDuplicateKey(err: unknown): boolean {
 async function alreadyHave(deps: IngestDeps, input: NewUpload): Promise<IngestResult | null> {
   const existing = await findDuplicate(deps.db, input.origin, input.originRef, input.contentHash);
   if (!existing) return null;
-  await deps.messenger.send(`Already have that: #${existing.seq}.`);
+  // Someone else's duplicate is theirs to hear about; the caller replies to them.
+  if (!input.from) await deps.messenger.send(`Already have that: #${existing.seq}.`);
   return { created: false, sourceId: existing.sourceId, seq: existing.seq };
 }
 
@@ -88,10 +93,11 @@ export async function ingest(deps: IngestDeps, input: NewUpload): Promise<Ingest
 }
 
 /** A text message that is not a note on a recent upload. */
-export async function ingestIdea(deps: IngestDeps, messageId: number, text: string): Promise<IngestResult> {
+export async function ingestIdea(deps: IngestDeps, messageId: number, text: string, from?: Sender): Promise<IngestResult> {
   return ingest(deps, {
     origin: "telegram",
-    originRef: `msg:${messageId}`,
+    // Message ids count up separately in each chat, so someone else's carry their chat id.
+    originRef: from ? `msg:${from.chatId}:${messageId}` : `msg:${messageId}`,
     contentHash: null,
     kind: "idea",
     filename: null,
@@ -99,5 +105,6 @@ export async function ingestIdea(deps: IngestDeps, messageId: number, text: stri
     bytes: Buffer.byteLength(text),
     note: null,
     text,
+    from: from?.name,
   });
 }
