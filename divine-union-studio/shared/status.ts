@@ -1,5 +1,5 @@
 // The only module that changes uploads.status or clips.state.
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { CLIP_STATES, UPLOAD_STATUSES, clips, uploads } from "./db/schema.ts";
 
@@ -51,6 +51,31 @@ export async function transitionUpload(db: Db, sourceId: string, to: Settled): P
     .set({ status: to, failedStage: null, lastError: null, leaseUntil: null, leaseToken: null })
     .where(and(eq(uploads.sourceId, sourceId), inArray(uploads.status, [...UPLOAD_FROM[to]])));
   if (res.affectedRows !== 1) throw new IllegalTransition(`upload ${sourceId} cannot move to ${to}`);
+}
+
+/**
+ * transcribed -> briefed, but only while Rye's note is still the one the
+ * brief was written with. Returns false when a note came in mid-run: the
+ * upload stays transcribed and its claim is handed back, so the story brain
+ * runs again at once. One statement decides it, so the cut stage never
+ * claims a brief that is already stale.
+ */
+export async function briefUpload(db: Db, sourceId: string, note: string | null): Promise<boolean> {
+  const [res] = await db
+    .update(uploads)
+    .set({ status: "briefed", failedStage: null, lastError: null, leaseUntil: null, leaseToken: null })
+    .where(
+      and(
+        eq(uploads.sourceId, sourceId),
+        eq(uploads.status, "transcribed"),
+        note === null ? isNull(uploads.note) : eq(uploads.note, note),
+      ),
+    );
+  if (res.affectedRows === 1) return true;
+  const [row] = await db.select({ status: uploads.status, note: uploads.note }).from(uploads).where(eq(uploads.sourceId, sourceId));
+  if (row?.status !== "transcribed" || row.note === note) throw new IllegalTransition(`upload ${sourceId} cannot move to briefed`);
+  await db.update(uploads).set({ leaseUntil: null, leaseToken: null }).where(eq(uploads.sourceId, sourceId));
+  return false;
 }
 
 /**

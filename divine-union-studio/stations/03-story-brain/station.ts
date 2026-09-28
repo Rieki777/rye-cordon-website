@@ -18,7 +18,7 @@ import { clipIdFor } from "../../shared/ids.ts";
 import { applyKayfabe, applyRequiredHandling } from "../../shared/kayfabe.ts";
 import { loadLearningDocs } from "../../shared/learning-docs.ts";
 import { getUpload, type UploadRow } from "../../shared/repo.ts";
-import { transitionUpload } from "../../shared/status.ts";
+import { briefUpload } from "../../shared/status.ts";
 import { Transcript } from "../../shared/transcript.ts";
 import { continuityDigest } from "./digest.ts";
 import { LONG_RECORDING_SEC, buildStoryBrainPrompt } from "./prompt.ts";
@@ -88,7 +88,8 @@ export async function storeBrief(deps: { db: Db; blobs: BlobStore }, brief: Brie
     .onDuplicateKeyUpdate({ set: { r2Key: key, brief } });
 }
 
-async function saveNewBrief(deps: StoryBrainDeps, brief: Brief): Promise<void> {
+/** Saves the brief and its clip rows. False when Rye's note changed mid-run, so the upload stays with the story brain. */
+async function saveNewBrief(deps: StoryBrainDeps, brief: Brief): Promise<boolean> {
   const sourceId = brief.source_id;
   await storeBrief(deps, brief);
   // A re-run replaces clips nobody has reviewed yet.
@@ -98,11 +99,12 @@ async function saveNewBrief(deps: StoryBrainDeps, brief: Brief): Promise<void> {
   if (rows.length) await deps.db.insert(clips).values(rows);
   await clearPendingFor(deps.db, sourceId);
   await addCanonItems(deps.db, sourceId, brief.canon_updates);
-  await transitionUpload(deps.db, sourceId, "briefed");
+  return briefUpload(deps.db, sourceId, brief.rye_note);
 }
 
 export type StoryBrainOptions = { signal?: AbortSignal; dryRun?: boolean };
-export type StoryBrainResult = { brief: Brief; transcript: Transcript };
+/** noteChanged: a note came in mid-run, so this brief never reached the cut and the story brain runs again. */
+export type StoryBrainResult = { brief: Brief; transcript: Transcript; noteChanged: boolean };
 
 export async function storyBrainStation(
   deps: StoryBrainDeps,
@@ -148,8 +150,8 @@ export async function storyBrainStation(
       applyRequiredHandling(brief);
       const v = validateBrief(brief, ctx);
       if (v.ok) {
-        if (!opts.dryRun) await saveNewBrief(deps, v.brief);
-        return { brief: v.brief, transcript };
+        const briefed = opts.dryRun ? true : await saveNewBrief(deps, v.brief);
+        return { brief: v.brief, transcript, noteChanged: !briefed };
       }
       errors = v.errors;
     } else {

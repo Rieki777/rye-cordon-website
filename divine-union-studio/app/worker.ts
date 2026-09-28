@@ -68,12 +68,11 @@ async function laterStepFailed(ctx: Ctx, sourceId: string, err: unknown): Promis
   );
 }
 
-async function afterBrief(ctx: Ctx, sourceId: string, { brief }: StoryBrainResult): Promise<void> {
+async function afterBrief(ctx: Ctx, sourceId: string, { brief, noteChanged }: StoryBrainResult): Promise<void> {
   const { db, messenger } = ctx.deps;
   const up = await getUpload(db, sourceId);
-  // A note that arrived mid-run missed the prompt. No card is out yet, so run again with it.
-  if (up.note !== brief.rye_note) {
-    await transitionUpload(db, sourceId, "transcribed");
+  // A note that arrived mid-run missed the prompt. The upload is still with the story brain, which runs again with it.
+  if (noteChanged) {
     await messenger.send(`Your note on #${up.seq} came in mid-run. Running the story brain again with it.`);
     return;
   }

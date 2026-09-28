@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
@@ -6,6 +7,7 @@ import { clips, uploads } from "../../shared/db/schema.ts";
 import { getClip, getUpload } from "../../shared/repo.ts";
 import {
   IllegalTransition,
+  briefUpload,
   failUpload,
   killUpload,
   retryUpload,
@@ -90,6 +92,34 @@ describe("uploads", () => {
     await transitionUpload(db, ID, "cut");
     expect(await killUpload(db, ID)).toBe(true);
     expect((await getUpload(db, ID)).status).toBe("killed");
+  });
+
+  test("a brief lands only while Rye's note is the one it was written with", async () => {
+    await transitionUpload(db, ID, "received");
+    await transitionUpload(db, ID, "transcribed");
+    await db.update(uploads).set({ note: "open on the price" }).where(eq(uploads.sourceId, ID));
+    expect(await briefUpload(db, ID, "open on the price")).toBe(true);
+    expect((await getUpload(db, ID)).status).toBe("briefed");
+  });
+
+  test("a note that came in mid-run keeps the upload with the story brain and hands its claim back", async () => {
+    await transitionUpload(db, ID, "received");
+    await transitionUpload(db, ID, "transcribed");
+    await db
+      .update(uploads)
+      .set({ note: "open on the price", leaseUntil: new Date(Date.now() + 60_000), leaseToken: "01J8X0000000000000000LEASE" })
+      .where(eq(uploads.sourceId, ID));
+    // The brief was written before the note arrived, so the cut stage must never see it.
+    expect(await briefUpload(db, ID, null)).toBe(false);
+    const up = await getUpload(db, ID);
+    expect([up.status, up.leaseUntil, up.leaseToken]).toEqual(["transcribed", null, null]);
+  });
+
+  test("a brief for a killed upload is refused", async () => {
+    await transitionUpload(db, ID, "received");
+    await transitionUpload(db, ID, "transcribed");
+    await killUpload(db, ID);
+    await expect(briefUpload(db, ID, null)).rejects.toThrow(IllegalTransition);
   });
 
   test("fails once, then stays quiet", async () => {
