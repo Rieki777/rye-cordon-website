@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import type { Readable } from "node:stream";
 import type { BlobStore } from "../../shared/blob.ts";
 
@@ -27,6 +28,12 @@ export class MemoryBlobStore implements BlobStore {
     const obj = this.objects.get(key);
     if (!obj) throw new Error(`MemoryBlobStore: no object ${key}`);
     return obj.body;
+  }
+
+  async download(key: string, destPath: string): Promise<number> {
+    const body = await this.get(key);
+    await writeFile(destPath, body);
+    return body.length;
   }
 
   async presignGet(key: string, ttlSeconds: number): Promise<string> {
