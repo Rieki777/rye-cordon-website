@@ -1,10 +1,29 @@
 import path from "node:path";
 import { tmpdir } from "node:os";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { Segment } from "../../shared/contract.ts";
+import {
+  FADE_SAMPLES,
+  buildGraph,
+  cutFades,
+  ffmpegArgs,
+  framingGraph,
+  inputPlan,
+  longformFraming,
+  parseLoudnorm,
+  parseProbe,
+  runProcess,
+  shortFraming,
+  stderrTail,
+  toneMapFor,
+  toneMapSize,
+  type GraphOptions,
+} from "../../stations/04-cut/ffmpeg.ts";
 import {
   FPS,
   LAYOUT,
+  LONGFORM_SIZE,
+  SHORT_SIZE,
   buildAss,
   buildSrt,
   escapeFilterValue,
@@ -22,7 +41,7 @@ import {
   subtractRanges,
   totalDuration,
 } from "../../stations/04-cut/plan.ts";
-import type { TimedWord } from "../../stations/04-cut/renderer.ts";
+import type { Probe, TimedWord } from "../../stations/04-cut/renderer.ts";
 
 const FRAME = 1 / FPS;
 const W: TimedWord[] = [
@@ -387,5 +406,252 @@ describe("filtergraph paths", () => {
     const unescaped = filterPath(p).replace(/\\\\:/g, ":");
     expect(unescaped).toBe(path.resolve(p).replace(/\\/g, "/"));
     expect(unescaped).not.toContain("\\");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ffmpeg.ts: the parts that need no ffmpeg
+// ---------------------------------------------------------------------------
+
+describe("parseProbe", () => {
+  const video = { codec_type: "video", width: 1920, height: 1080, avg_frame_rate: "30000/1001" };
+
+  test("a quarter-turn display matrix swaps width and height", () => {
+    const p = parseProbe({ streams: [{ ...video, side_data_list: [{ rotation: -90 }] }], format: { duration: "12.5" } });
+    expect(p).toMatchObject({ width: 1080, height: 1920, durationSec: 12.5, hasAudio: false, hdr: false });
+    expect(p.fps).toBeCloseTo(29.97, 2);
+  });
+  test("so does the old rotate tag; a half turn doesn't", () => {
+    expect(parseProbe({ streams: [{ ...video, tags: { rotate: "90" } }] })).toMatchObject({ width: 1080, height: 1920 });
+    expect(parseProbe({ streams: [{ ...video, side_data_list: [{ rotation: 180 }] }] })).toMatchObject({ width: 1920, height: 1080 });
+  });
+  test("non-square pixels stretch the width; the first audio stream counts", () => {
+    const p = parseProbe({ streams: [{ ...video, width: 1440, sample_aspect_ratio: "4:3" }, { codec_type: "audio" }], format: {} });
+    expect(p).toMatchObject({ width: 1920, height: 1080, hasAudio: true });
+  });
+  test("PQ, HLG, or BT.2020 primaries mean HDR", () => {
+    expect(parseProbe({ streams: [{ ...video, color_transfer: "smpte2084" }] }).hdr).toBe(true);
+    expect(parseProbe({ streams: [{ ...video, color_transfer: "arib-std-b67" }] }).hdr).toBe(true);
+    expect(parseProbe({ streams: [{ ...video, color_primaries: "bt2020", color_transfer: "bt2020-10" }] }).hdr).toBe(true);
+    expect(parseProbe({ streams: [{ ...video, color_primaries: "bt709", color_transfer: "bt709" }] }).hdr).toBe(false);
+  });
+  test("cover art is not the video; no video at all is an error", () => {
+    const art = { codec_type: "video", width: 600, height: 600, disposition: { attached_pic: 1 } };
+    expect(parseProbe({ streams: [art, video] }).width).toBe(1920);
+    expect(() => parseProbe({ streams: [art, { codec_type: "audio" }] })).toThrow(/no video/);
+  });
+});
+
+const LANDSCAPE: Probe = { width: 1920, height: 1080, durationSec: 60, fps: 30, hasAudio: true };
+const PORTRAIT: Probe = { width: 1080, height: 1920, durationSec: 60, fps: 30, hasAudio: true };
+
+describe("framing", () => {
+  test("auto fits a landscape source and fills with a portrait one; the long-form does the opposite", () => {
+    expect(shortFraming("auto", LANDSCAPE)).toBe("fit");
+    expect(shortFraming("auto", PORTRAIT)).toBe("fill");
+    expect(shortFraming("center", PORTRAIT)).toBe("center");
+    expect(longformFraming(LANDSCAPE)).toBe("fill");
+    expect(longformFraming(PORTRAIT)).toBe("fit");
+  });
+  test("fit blurs the background at a quarter size (270x480) before scaling it back up", () => {
+    const g = framingGraph("fit", SHORT_SIZE, "[vcat]", "[vfr]");
+    expect(g).toMatch(/\[bgin\]scale=w=270:h=480:[^;]*crop=w=270:h=480,boxblur=[^;]*,scale=w=1080:h=1920/);
+    expect(g).toContain("[fgin]scale=w=1080:h=1920:force_original_aspect_ratio=decrease");
+    expect(framingGraph("fit", LONGFORM_SIZE, "[vcat]", "[vfr]")).toMatch(/scale=w=480:h=270:[^;]*boxblur/);
+  });
+  test("center crops to the frame's shape; fill scales and pads", () => {
+    expect(framingGraph("center", SHORT_SIZE, "[vcat]", "[vfr]")).toContain("crop=w=2*trunc(min(iw\\,ih*1080/1920)/2)");
+    expect(framingGraph("fill", LONGFORM_SIZE, "[vcat]", "[vfr]")).toContain("pad=w=1920:h=1080");
+  });
+});
+
+describe("HDR", () => {
+  const hdr = { ...LANDSCAPE, width: 3840, height: 2160, hdr: true };
+
+  test("tone-maps at the smallest size the framing needs", () => {
+    expect(toneMapSize("fit", hdr, SHORT_SIZE)).toEqual({ width: 1080, height: 608 });
+    expect(toneMapSize("center", hdr, SHORT_SIZE)).toEqual({ width: 3414, height: 1920 });
+    expect(toneMapSize("fill", { ...hdr, width: 2160, height: 3840 }, SHORT_SIZE)).toEqual({ width: 1080, height: 1920 });
+    expect(toneMapSize("fit", { ...hdr, width: 1280, height: 720 }, LONGFORM_SIZE)).toBeNull();
+  });
+  test("an HDR source gets zscale and mobius; SDR gets nothing", () => {
+    const chain = toneMapFor(hdr, new Set(["zscale", "tonemap"]), "fit", SHORT_SIZE) ?? "";
+    expect(chain).toBe(
+      "zscale=w=1080:h=608:f=spline36:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709," +
+        "tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p",
+    );
+    expect(toneMapFor({ ...hdr, hdr: false }, new Set(), "fit", SHORT_SIZE)).toBeNull();
+  });
+  test("without zscale it warns and renders untouched", () => {
+    const warn = vi.fn();
+    expect(toneMapFor(hdr, new Set(["tonemap"]), "fit", SHORT_SIZE, warn)).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/no zscale/));
+  });
+});
+
+describe("ffmpeg argv", () => {
+  const segments = [
+    { start: 4, end: 5 },
+    { start: 6, end: 7.5 },
+    { start: 9, end: 10 },
+  ];
+  const short: GraphOptions = {
+    inputs: [inputPlan(4, segments)],
+    hasAudio: true,
+    toneMap: null,
+    framing: "fit",
+    size: SHORT_SIZE,
+    subtitles: { path: "/tmp/job/c01.mp4.ass", fontsDir: "/usr/share/fonts/opentype/inter" },
+    loudnorm: { input_i: -23.1, input_tp: -6.2, input_lra: 4.1, input_thresh: -33.5, target_offset: 0.4 },
+  };
+
+  test("one input seeked to the clip, read just past its last kept frame", () => {
+    const args = ffmpegArgs("/tmp/job/source.mp4", short, "/tmp/job/c01.mp4");
+    expect(args.slice(0, 10)).toEqual(["-hide_banner", "-nostdin", "-nostats", "-y", "-ss", "4.000000", "-t", "6.500000", "-i", "/tmp/job/source.mp4"]);
+    expect(args.at(-1)).toBe("/tmp/job/c01.mp4");
+  });
+
+  test("frame-exact trims, 1600 samples a frame, joined by concat", () => {
+    const g = buildGraph(short);
+    expect(g).toContain("[0:v:0]fps=30:start_time=0,tpad=stop=-1:stop_mode=clone,format=yuv420p,split=3[s0][s1][s2]");
+    expect(g).toContain("[s0]trim=start_frame=0:end_frame=30,setpts=PTS-STARTPTS[v0]");
+    expect(g).toContain("[s1]trim=start_frame=60:end_frame=105,setpts=PTS-STARTPTS[v1]");
+    expect(g).toMatch(/\[t0\]atrim=start_sample=0:end_sample=48000,asetpts=PTS-STARTPTS/);
+    expect(g).toMatch(/\[t1\]atrim=start_sample=96000:end_sample=168000,asetpts=PTS-STARTPTS/);
+    expect(g).toContain("[0:a:0]aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,asplit=3");
+    expect(g).toContain("[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[vcat][acat]");
+    expect(g).not.toMatch(/select|aselect/);
+  });
+
+  test("12 ms fades at every cut, none at the very start or end", () => {
+    const g = buildGraph(short);
+    expect(g).toContain(`asetpts=PTS-STARTPTS,afade=t=out:ss=${48_000 - FADE_SAMPLES}:ns=${FADE_SAMPLES}[a0]`);
+    expect(g).toContain(`asetpts=PTS-STARTPTS,afade=t=in:ss=0:ns=${FADE_SAMPLES},afade=t=out:ss=${72_000 - FADE_SAMPLES}:ns=${FADE_SAMPLES}[a1]`);
+    expect(g).toContain(`asetpts=PTS-STARTPTS,afade=t=in:ss=0:ns=${FADE_SAMPLES}[a2]`);
+    expect(FADE_SAMPLES / 48_000).toBe(0.012);
+    const single = buildGraph({ ...short, inputs: [inputPlan(4, [{ start: 4, end: 9 }])] });
+    expect(single).not.toContain("afade");
+    expect(cutFades(0, 1, 48_000)).toBe("");
+  });
+
+  test("captions burn in with the fonts folder; frames are tagged BT.709", () => {
+    const g = buildGraph(short);
+    // On Linux these are the plain paths; on a Windows test machine the drive colon comes escaped.
+    const ass = filterPath("/tmp/job/c01.mp4.ass");
+    expect(g).toContain(`[vfr]ass=filename=${ass}:fontsdir=${filterPath("/usr/share/fonts/opentype/inter")},`);
+    expect(g).toContain("setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv[vout]");
+    const bare = buildGraph({ ...short, subtitles: null });
+    expect(bare).not.toContain("ass=");
+    expect(bare).toContain("[vfr]setparams=");
+  });
+
+  test("pass 2 normalizes linearly with pass 1's numbers and encodes the one master", () => {
+    const g = buildGraph(short);
+    expect(g).toContain(
+      "[acat]loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-23.1:measured_TP=-6.2:measured_LRA=4.1:measured_thresh=-33.5:offset=0.4:linear=true,aresample=48000[aout]",
+    );
+    const args = ffmpegArgs("/in.mp4", short, "/out.mp4");
+    const joined = args.join(" ");
+    expect(joined).toContain("-map [vout] -map [aout] -c:v libx264 -preset veryfast -crf 21 -pix_fmt yuv420p -r 30");
+    expect(joined).toContain("-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv");
+    expect(joined).toContain("-c:a aac -b:a 160k -ar 48000 -ac 2 -movflags +faststart");
+  });
+
+  test("pass 1 is audio only and ends in loudnorm's JSON", () => {
+    const args = ffmpegArgs("/in.mp4", short, null);
+    const g = args[args.indexOf("-filter_complex") + 1] ?? "";
+    expect(g).not.toContain(":v:0]");
+    expect(g).toContain("concat=n=3:v=0:a=1[acat]");
+    expect(g).toContain("loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json");
+    expect(args.slice(-5)).toEqual(["-map", "[aout]", "-f", "null", "-"]);
+  });
+
+  test("one range needs no concat", () => {
+    const g = buildGraph({ ...short, inputs: [inputPlan(0, [{ start: 0, end: 8 }])] });
+    expect(g).not.toContain("concat");
+    expect(g).toContain("[v0]null[vcat]");
+    expect(g).toContain("[a0]anull[acat]");
+  });
+
+  test("a silent source gets anullsrc per range and no loudnorm", () => {
+    const g = buildGraph({ ...short, hasAudio: false, loudnorm: null });
+    expect(g).not.toContain(":a:0]");
+    expect(g).toContain("anullsrc=r=48000:cl=stereo,atrim=end_sample=48000[a0]");
+    expect(g).toContain("anullsrc=r=48000:cl=stereo,atrim=end_sample=72000[a1]");
+    expect(g).toContain("[acat]anull[aout]");
+    expect(g).not.toContain("loudnorm");
+  });
+
+  test("an HDR source stays 10-bit through the cuts and is tone-mapped once, before framing", () => {
+    const chain = toneMapFor({ ...LANDSCAPE, hdr: true }, new Set(["zscale", "tonemap"]), "fit", SHORT_SIZE) ?? "";
+    const g = buildGraph({ ...short, toneMap: chain });
+    expect(g).toContain("tpad=stop=-1:stop_mode=clone,split=3");
+    expect(g).toContain(`[vcat]${chain},scale=w=trunc(iw*sar/2)*2:h=ih,setsar=1,split=2[fgin][bgin]`);
+  });
+
+  test("the long-form seeks one input per segment and fills 1920x1080", () => {
+    const groups = longformInputs(gridSegments([{ start: 12.4, end: 58 }, { start: 1800, end: 1830.5 }], 3600));
+    const long: GraphOptions = { ...short, inputs: groups.map((g) => inputPlan(g.at, g.segments)), framing: "fill", size: LONGFORM_SIZE, subtitles: null };
+    const args = ffmpegArgs("/in.mp4", long, "/lf.mp4");
+    expect(args.filter((a) => a === "-i")).toHaveLength(2);
+    expect(args.slice(4, 10)).toEqual(["-ss", "12.400000", "-t", "46.100000", "-i", "/in.mp4"]);
+    expect(args.slice(10, 16)).toEqual(["-ss", "1800.000000", "-t", "31.000000", "-i", "/in.mp4"]);
+    const g = args[args.indexOf("-filter_complex") + 1] ?? "";
+    expect(g).toContain("[0:v:0]fps=30:start_time=0");
+    expect(g).toContain("[1:v:0]fps=30:start_time=0");
+    expect(g).toContain("[s1]trim=start_frame=0:end_frame=915,");
+    expect(g).toContain("pad=w=1920:h=1080");
+    expect(g).not.toContain("ass=");
+  });
+});
+
+describe("loudnorm and stderr", () => {
+  const report = (i: string) =>
+    `[Parsed_loudnorm_12 @ 0x55]\n{\n\t"input_i" : "${i}",\n\t"input_tp" : "-6.20",\n\t"input_lra" : "4.10",\n\t"input_thresh" : "-33.52",\n\t"output_i" : "-14.02",\n\t"normalization_type" : "dynamic",\n\t"target_offset" : "0.02"\n}\n`;
+  test("reads pass 1's report", () => {
+    expect(parseLoudnorm(`frame= 10\n${report("-23.10")}`)).toEqual({ input_i: -23.1, input_tp: -6.2, input_lra: 4.1, input_thresh: -33.52, target_offset: 0.02 });
+  });
+  test("silence measures -inf, which pass 2 can't use; no report at all is the same", () => {
+    expect(parseLoudnorm(report("-inf"))).toBeNull();
+    expect(parseLoudnorm("nothing here")).toBeNull();
+  });
+  test("an error keeps the last 15 lines", () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n");
+    expect(stderrTail(`${lines}\n\n`).split("\n")).toEqual(Array.from({ length: 15 }, (_, i) => `line ${25 + i}`));
+  });
+});
+
+describe("runProcess", () => {
+  const node = process.execPath;
+  const far = { deadline: Date.now() + 60_000, limit: "1-minute" };
+
+  test("resolves with stdout", async () => {
+    await expect(runProcess(node, ["-e", "process.stdout.write('hi')"], far)).resolves.toMatchObject({ stdout: "hi" });
+  });
+  test("a failure carries the last 15 lines of stderr", async () => {
+    const script = "for (let i = 0; i < 30; i++) console.error('err ' + i); process.exit(3)";
+    const err = (await runProcess(node, ["-e", script], far).catch((e: unknown) => e)) as Error;
+    expect(err.message).toMatch(/^node(\.exe)? exited with code 3\n/);
+    expect(err.message).toContain("err 29");
+    expect(err.message).toContain("err 15");
+    expect(err.message).not.toContain("err 14\n");
+  });
+  test("the signal kills it and rejects with an AbortError", async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    const run = runProcess(node, ["-e", "setTimeout(() => {}, 60000)"], { ...far, signal: controller.signal });
+    setTimeout(() => controller.abort(), 200);
+    await expect(run).rejects.toMatchObject({ name: "AbortError" });
+    expect(Date.now() - started).toBeLessThan(10_000);
+  });
+  test("an aborted signal never starts the process", async () => {
+    await expect(runProcess(node, ["-e", ""], { ...far, signal: AbortSignal.abort() })).rejects.toThrow(/aborted before it started/);
+  });
+  test("past the deadline it is killed", async () => {
+    const run = runProcess(node, ["-e", "setTimeout(() => {}, 60000)"], { deadline: Date.now() + 300, limit: "0.3-second" });
+    await expect(run).rejects.toThrow(/ran past the 0\.3-second limit and was killed/);
+  });
+  test("a binary that isn't there says so", async () => {
+    await expect(runProcess("no-such-ffmpeg-binary", [], far)).rejects.toThrow(/no-such-ffmpeg-binary could not run/);
   });
 });
