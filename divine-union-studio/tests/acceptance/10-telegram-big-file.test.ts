@@ -40,7 +40,7 @@ test("a 400 MB video sent as a file is acked in under 5 seconds, streamed to R2,
   await t.app.drain();
 
   const up = await getUpload(t.db, /\(([0-9A-Z]{26})\)/.exec(ack?.text ?? "")?.[1] ?? "");
-  expect(up.status).toBe("briefed");
+  expect(up.status).toBe("cut");
   expect(up.bytes).toBe(SIZE);
   expect(t.blobs.streamedBytes.get(up.r2Key)).toBe(SIZE);
   expect(t.telegramFiles.released).toEqual(["big-file"]);

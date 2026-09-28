@@ -19,7 +19,7 @@ test("/status lists recent uploads and today's Claude spend", async () => {
   await t.app.drain();
   t.messenger.clear();
   await t.app.handle(command("status"));
-  expect(t.messenger.texts()).toEqual(["Last 10 uploads:\n#1 video: briefed, clips 1 drafted\nClaude today: $0.40 of $10.00"]);
+  expect(t.messenger.texts()).toEqual(["Last 10 uploads:\n#1 video: cut, clips 1 drafted\nClaude today: $0.40 of $10.00"]);
 });
 
 test("/retry re-runs a failed upload from its stage", async () => {
@@ -30,7 +30,7 @@ test("/retry re-runs a failed upload from its stage", async () => {
   expect(t.messenger.texts()).toContain("Retrying #1 from the story brain.");
   await t.app.drain();
   const [up] = await t.db.select().from(uploads);
-  expect((await getUpload(t.db, up?.sourceId ?? "")).status).toBe("briefed");
+  expect((await getUpload(t.db, up?.sourceId ?? "")).status).toBe("cut");
   expect(await t.db.select().from(agentRuns)).toHaveLength(2);
 });
 

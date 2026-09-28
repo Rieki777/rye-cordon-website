@@ -22,6 +22,7 @@ import { registerTelegramEar } from "../stations/01-capture/telegram.ts";
 import { DeepgramTranscriber } from "../stations/02-transcribe/deepgram.ts";
 import { FallbackTranscriber } from "../stations/02-transcribe/transcriber.ts";
 import { WhisperTranscriber } from "../stations/02-transcribe/whisper.ts";
+import { FfmpegRenderer } from "../stations/04-cut/ffmpeg.ts";
 import { buildApp } from "./build.ts";
 import { pollTelegram, shutdownSequence } from "./lifecycle.ts";
 
@@ -107,6 +108,7 @@ const app = buildApp({
   drive,
   transcriber: new FallbackTranscriber(deepgram, whisper),
   agent,
+  renderer: new FfmpegRenderer(),
   checks: () => [
     // /check arriving at all proves the bot works; this line says which mode it is in.
     { name: "telegram", run: async () => (telegramServer ? "big-file mode, files up to 2 GB" : "files up to 20 MB") },

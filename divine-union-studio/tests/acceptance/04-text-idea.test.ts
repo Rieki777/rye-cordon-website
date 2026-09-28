@@ -26,7 +26,8 @@ test("a text-only message becomes an idea with shoot gaps and no clips", async (
 
   const [up] = await t.db.select().from(uploads);
   expect(up?.kind).toBe("idea");
-  expect(up?.status).toBe("briefed");
+  // Nothing to cut, so it passes straight through the cut.
+  expect(up?.status).toBe("cut");
   expect(t.transcriber.calls).toHaveLength(0);
 
   const transcript = Transcript.parse(await getJson(t.blobs, `transcripts/${up?.sourceId}.json`));

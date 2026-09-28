@@ -22,11 +22,14 @@ async function attachNote(ctx: Ctx, up: UploadRow, text: string): Promise<void> 
     return;
   }
   const unreviewed = (await clipsOf(db, up.sourceId)).every((c) => c.state === "drafted");
-  if (unreviewed) {
+  if (!unreviewed) {
+    await messenger.send(`Saved the note on #${up.seq}, but its cards are already out. Use Redo on a card to apply it.`);
+  } else if (up.status === "briefed") {
+    // The cut is running. When it finishes, it sees the note and runs the story brain again.
+    await messenger.send(`Added that note to #${up.seq}. Re-running the story brain with it once the cut finishes.`);
+  } else {
     await transitionUpload(db, up.sourceId, "transcribed");
     await messenger.send(`Added that note to #${up.seq}. Re-running the story brain with it.`);
-  } else {
-    await messenger.send(`Saved the note on #${up.seq}, but its cards are already out. Use Redo on a card to apply it.`);
   }
 }
 

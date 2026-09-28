@@ -1,7 +1,7 @@
 // End-to-end flows through the wired app that the acceptance tests don't cover.
 import { afterEach, expect, test } from "vitest";
 import { getClip, getUpload } from "../../shared/repo.ts";
-import { modelClip, modelOutput, transcriptOf } from "../helpers/builders.ts";
+import { longformOf, modelClip, modelOutput, transcriptOf } from "../helpers/builders.ts";
 import { button, command, text, video } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
@@ -17,12 +17,56 @@ async function cardOut(): Promise<string> {
   return `${t.agent.requests[0]?.sourceId}-c01`;
 }
 
-test("briefing a recording says how many cards wait for Saturday", async () => {
+test("a recording, once cut, says how many cards wait for Saturday", async () => {
   t = await makeTestApp();
   t.agent.enqueue(success(modelOutput()));
   await t.app.handle(video());
   await t.app.drain();
-  expect(t.messenger.texts()).toContain("#1 briefed: 1 card. They go out Saturday 9:00, or now with /rush 1.");
+  expect(t.messenger.texts()).toContain("#1 ready: 1 card. They go out Saturday 9:00, or now with /rush 1.");
+});
+
+test("a failed cut is announced, and /retry picks up after the last saved file", async () => {
+  t = await makeTestApp();
+  t.agent.enqueue(success(modelOutput({ longform: longformOf() })));
+  t.renderer.failNext(/-longform-/);
+  await t.app.handle(video());
+  await t.app.drain();
+  const sourceId = t.agent.requests[0]?.sourceId ?? "";
+  expect(t.messenger.texts().at(-1)).toBe(
+    `Failed: #1 at cut (${sourceId}).\nffmpeg exited with code 1: Invalid data found when processing input\n/retry 1`,
+  );
+
+  await t.app.handle(command("retry", "1"));
+  expect(t.messenger.texts().at(-1)).toBe("Retrying #1 from the cut.");
+  await t.app.drain();
+
+  expect([t.renderer.shorts.length, t.renderer.longforms.length]).toEqual([1, 2]);
+  expect((await getUpload(t.db, sourceId)).status).toBe("cut");
+  expect(t.messenger.texts().at(-1)).toBe("#1 ready: 2 cards. They go out Saturday 9:00, or now with /rush 1.");
+});
+
+test("/kill stops a cut in flight and stays quiet about it", async () => {
+  t = await makeTestApp();
+  t.agent.enqueue(success(modelOutput()));
+  let started!: () => void;
+  const rendering = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  t.renderer.renderShort = (req) =>
+    new Promise((_resolve, reject) => {
+      started();
+      req.signal?.addEventListener("abort", () => reject(new Error("ffmpeg was stopped")));
+    });
+  await t.app.handle(video());
+
+  const draining = t.app.drain();
+  await rendering;
+  await t.app.handle(command("kill", "1"));
+  await draining;
+
+  expect((await getUpload(t.db, t.agent.requests[0]?.sourceId ?? "")).status).toBe("killed");
+  expect(t.messenger.texts().at(-1)).toBe("Killed #1.");
+  expect(t.messenger.find(/failed/i)).toBeUndefined();
 });
 
 test("Redo end to end: button, note, re-run, fresh card", async () => {
@@ -84,18 +128,18 @@ test("a note that arrives mid-run gets a second run with the note in it", async 
   expect(t.messenger.texts().slice(-3)).toEqual([
     "Added that note to #1.",
     "Your note on #1 came in mid-run. Running the story brain again with it.",
-    "#1 briefed: 1 card. They go out Saturday 9:00, or now with /rush 1.",
+    "#1 ready: 1 card. They go out Saturday 9:00, or now with /rush 1.",
   ]);
 });
 
-test("a failure after the brief is saved still reaches Rye", async () => {
+test("a failure after the cut still reaches Rye", async () => {
   t = await makeTestApp();
   t.agent.enqueue(success(modelOutput()));
-  t.messenger.failNext(/^#1 briefed/);
+  t.messenger.failNext(/^#1 ready/);
   await t.app.handle(video());
   await t.app.drain();
   expect(t.messenger.texts().at(-1)).toBe(
-    "#1 is briefed, but a step after that failed: Telegram: 502 Bad Gateway. The cards are saved; /rush 1 sends them now.",
+    "#1 is cut, but a step after that failed: Telegram: 502 Bad Gateway. The cards are saved; /rush 1 sends them now.",
   );
 });
 

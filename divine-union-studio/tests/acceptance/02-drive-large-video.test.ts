@@ -39,7 +39,7 @@ test("a 400 MB Drive video streams to R2 and is briefed, acked as origin: drive"
 
   const sourceId = /\(([0-9A-Z]{26})\)/.exec(ack?.text ?? "")?.[1] ?? "";
   const up = await getUpload(t.db, sourceId);
-  expect(up.status).toBe("briefed");
+  expect(up.status).toBe("cut");
   expect(up.bytes).toBe(SIZE);
   expect(t.blobs.streamedBytes.get(up.r2Key)).toBe(SIZE);
 });

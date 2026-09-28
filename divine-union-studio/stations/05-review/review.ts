@@ -33,7 +33,7 @@ function missingLongform(brief: Brief): never {
 /** Sends every drafted card for one upload. Returns how many went out. */
 export async function sendCards(deps: ReviewDeps, sourceId: string): Promise<number> {
   const up = await getUpload(deps.db, sourceId);
-  if (up.status !== "briefed") return 0;
+  if (up.status !== "cut") return 0;
   const drafted = (await clipsOf(deps.db, sourceId)).filter((r) => r.state === "drafted");
   if (drafted.length === 0) return 0;
   const brief = await getBrief(deps.db, sourceId);
@@ -46,7 +46,7 @@ export async function saturdayBatch(deps: ReviewDeps): Promise<number> {
     .selectDistinct({ sourceId: clips.sourceId })
     .from(clips)
     .innerJoin(uploads, eq(uploads.sourceId, clips.sourceId))
-    .where(and(eq(clips.state, "drafted"), eq(uploads.status, "briefed")));
+    .where(and(eq(clips.state, "drafted"), eq(uploads.status, "cut")));
   if (ready.length === 0) {
     await deps.messenger.send("Review reel: no cards waiting.");
     return 0;

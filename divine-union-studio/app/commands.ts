@@ -83,12 +83,12 @@ async function rush(ctx: Ctx, c: Command): Promise<void> {
   const up = await target(ctx, c, true);
   if (!up) return void (await messenger.send("Nothing to rush yet."));
   await db.update(uploads).set({ rush: true }).where(eq(uploads.sourceId, up.sourceId));
-  if (up.status === "briefed") {
+  if (up.status === "cut") {
     const sent = await sendCards(ctx.deps, up.sourceId);
     if (sent === 0) await messenger.send(`#${up.seq} has no cards waiting.`);
     return;
   }
-  await messenger.send(`#${up.seq} is ${up.status}. Its cards go out the moment the brief is ready.`);
+  await messenger.send(`#${up.seq} is ${up.status}. Its cards go out once the cut is ready.`);
 }
 
 async function kill(ctx: Ctx, c: Command): Promise<void> {

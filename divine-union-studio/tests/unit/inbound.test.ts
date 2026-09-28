@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { uploads } from "../../shared/db/schema.ts";
 import { getUpload } from "../../shared/repo.ts";
-import { transitionUpload } from "../../shared/status.ts";
 import { modelOutput } from "../helpers/builders.ts";
 import { command, text, video } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
@@ -21,7 +20,7 @@ test("text within an hour of a video is that video's note", async () => {
   expect(t.messenger.texts()).toContain("Added that note to #1.");
 });
 
-test("a late note on a briefed upload re-runs the story brain if no card has gone out", async () => {
+test("a late note on a cut upload re-runs the story brain if no card has gone out", async () => {
   t.agent.enqueue(success(modelOutput()), success(modelOutput()));
   await t.app.handle(video());
   await t.app.drain();
@@ -42,27 +41,37 @@ test("a late note after cards went out says to use Redo", async () => {
   expect(t.messenger.texts()).toContain("Saved the note on #1, but its cards are already out. Use Redo on a card to apply it.");
 });
 
-test("a late note on a cut upload re-runs the story brain if no card has gone out", async () => {
+test("a note that comes in mid-cut re-runs the story brain once the cut finishes", async () => {
   t.agent.enqueue(success(modelOutput()), success(modelOutput()));
+  const renderShort = t.renderer.renderShort.bind(t.renderer);
+  let noted = false;
+  t.renderer.renderShort = async (req) => {
+    if (!noted) {
+      noted = true;
+      await t.app.handle(text("open on the price"));
+    }
+    return renderShort(req);
+  };
   await t.app.handle(video());
   await t.app.drain();
-  const [up] = await t.db.select().from(uploads);
-  await transitionUpload(t.db, up?.sourceId ?? "", "cut");
-  await t.app.handle(text("make it about the late fee"));
-  expect(t.messenger.texts()).toContain("Added that note to #1. Re-running the story brain with it.");
-  await t.app.drain();
-  expect(t.agent.requests[1]?.prompt).toContain("Rye's note: make it about the late fee");
+  expect(t.agent.requests[1]?.prompt).toContain("Rye's note: open on the price");
+  expect(t.messenger.texts().slice(-3)).toEqual([
+    "Added that note to #1. Re-running the story brain with it once the cut finishes.",
+    "Your note on #1 came in mid-cut. Running the story brain again with it.",
+    "#1 ready: 1 card. They go out Saturday 9:00, or now with /rush 1.",
+  ]);
+  expect(t.renderer.shorts).toHaveLength(2);
 });
 
-test("a late note on a cut upload whose cards are out says to use Redo", async () => {
+test("a note on a v1 upload whose cards went out before the cut existed says to use Redo", async () => {
   t.agent.enqueue(success(modelOutput()));
   await t.app.handle(video());
   await t.app.drain();
   await t.app.handle(command("rush", "1"));
-  const [up] = await t.db.select().from(uploads);
-  await transitionUpload(t.db, up?.sourceId ?? "", "cut");
+  // A fixture: v1 left uploads briefed with their cards out.
+  await t.db.update(uploads).set({ status: "briefed" });
   await t.app.handle(text("tighter"));
-  expect(t.messenger.texts()).toContain("Saved the note on #1, but its cards are already out. Use Redo on a card to apply it.");
+  expect(t.messenger.texts().at(-1)).toBe("Saved the note on #1, but its cards are already out. Use Redo on a card to apply it.");
 });
 
 test("a file over 20 MB is sent to the Drive folder instead", async () => {

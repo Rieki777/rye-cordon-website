@@ -7,6 +7,7 @@ import { createTestDb } from "./db.ts";
 import { testConfig } from "./config.ts";
 import { FakeAgent } from "./fake-agent.ts";
 import { FakeDrive } from "./fake-drive.ts";
+import { FakeRenderer } from "./fake-renderer.ts";
 import { MemoryBlobStore } from "./fake-storage.ts";
 import { FakeMessenger, FakeTelegramFiles } from "./fake-telegram.ts";
 import { FakeTranscriber } from "./fake-transcriber.ts";
@@ -20,6 +21,7 @@ export async function makeTestApp(opts: { transcript?: Transcript; config?: Part
   const drive = new FakeDrive();
   const transcriber = new FakeTranscriber(opts.transcript ?? AURA_TAX);
   const agent = new FakeAgent();
+  const renderer = new FakeRenderer();
   const config = testConfig(opts.config);
   /** What /check runs. Tests push fakes. */
   const checks: Check[] = [];
@@ -33,10 +35,11 @@ export async function makeTestApp(opts: { transcript?: Transcript; config?: Part
     drive: config.drive ? drive : null,
     transcriber,
     agent,
+    renderer,
     checks: () => checks,
   });
   telegramFiles.files.set("file-1", Buffer.from("fake mp4 bytes"));
-  return { app, db, messenger, blobs, telegramFiles, drive, transcriber, agent, config, checks, cleanup: drop };
+  return { app, db, messenger, blobs, telegramFiles, drive, transcriber, agent, renderer, config, checks, cleanup: drop };
 }
 
 export type TestApp = Awaited<ReturnType<typeof makeTestApp>>;

@@ -14,7 +14,7 @@ beforeEach(async () => {
 });
 afterEach(() => t.cleanup());
 
-test("/rush on a briefed upload sends its cards now", async () => {
+test("/rush on a cut upload sends its cards now", async () => {
   await t.app.handle(video());
   await t.app.drain();
   expect(t.messenger.cards()).toHaveLength(0);
@@ -26,10 +26,10 @@ test("/rush on a briefed upload sends its cards now", async () => {
   expect((await clipsOf(t.db, sourceId)).map((c) => c.state)).toEqual(["in_review"]);
 });
 
-test("/rush before the brief exists sends the cards the moment it is written", async () => {
+test("/rush before the cut is ready sends the cards the moment it is", async () => {
   await t.app.handle(video());
   await t.app.handle(command("rush", "1"));
-  expect(t.messenger.texts()).toContain("#1 is receiving. Its cards go out the moment the brief is ready.");
+  expect(t.messenger.texts()).toContain("#1 is receiving. Its cards go out once the cut is ready.");
   expect(t.messenger.cards()).toHaveLength(0);
 
   await t.app.drain();

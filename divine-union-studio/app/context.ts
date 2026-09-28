@@ -7,6 +7,7 @@ import type { Messenger, TelegramFiles } from "../shared/messenger.ts";
 import type { Alerter } from "../shared/notify.ts";
 import type { DriveClient } from "../stations/01-capture/drive.ts";
 import type { Transcriber } from "../stations/02-transcribe/transcriber.ts";
+import type { Renderer } from "../stations/04-cut/renderer.ts";
 
 /** Every external system, behind an interface. Tests swap in fakes. */
 export type Deps = {
@@ -19,13 +20,15 @@ export type Deps = {
   drive: DriveClient | null;
   transcriber: Transcriber;
   agent: AgentRunner;
+  /** Cuts clips and long-form rough cuts (ffmpeg in production). */
+  renderer: Renderer;
   /** The live checks /check runs: one real call to each outside service. */
   checks: () => Check[];
 };
 
 export type Ctx = {
   deps: Deps;
-  /** Running Claude calls by source_id, so /kill and shutdown can stop them mid-flight. */
+  /** Running Claude calls and renders by source_id, so /kill and shutdown can stop them mid-flight. */
   inflight: Map<string, AbortController>;
   /** Rows this process holds a lease on, so shutdown can hand them back. */
   claimed: { uploads: Set<string>; clips: Set<string> };

@@ -7,7 +7,7 @@ import { newSourceId } from "../../shared/ids.ts";
 import type { Transcript } from "../../shared/transcript.ts";
 import { AURA_TAX } from "./builders.ts";
 
-type UploadFields = Partial<typeof uploads.$inferInsert>;
+export type UploadFields = Partial<typeof uploads.$inferInsert>;
 
 export async function seedUpload(db: Db, over: UploadFields = {}): Promise<string> {
   const sourceId = over.sourceId ?? newSourceId();

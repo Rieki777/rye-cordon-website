@@ -1,5 +1,6 @@
 // PLAN.md acceptance test 1: a 30-second video via Telegram is acked within
 // 5 seconds and briefed, with a valid brief.json in R2, within 5 minutes.
+// (v2: the cut follows the brief, so the upload ends up cut.)
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { getJson } from "../../shared/blob.ts";
 import { validateBrief } from "../../shared/contract.ts";
@@ -28,7 +29,7 @@ test("a Telegram video is acked in under 5 seconds and briefed", async () => {
   await t.app.drain();
 
   const up = await getUpload(t.db, sourceId);
-  expect(up.status).toBe("briefed");
+  expect(up.status).toBe("cut");
   expect(up.note).toBe("this is the aura tax bit, cut it hard");
   expect(t.blobs.objects.has(up.r2Key)).toBe(true);
   const stored = await getJson(t.blobs, `briefs/${sourceId}.json`);

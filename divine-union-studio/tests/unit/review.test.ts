@@ -7,7 +7,7 @@ import { createTestDb } from "../helpers/db.ts";
 import { MemoryBlobStore } from "../helpers/fake-storage.ts";
 import { FakeMessenger } from "../helpers/fake-telegram.ts";
 import { briefOf } from "../helpers/builders.ts";
-import { seedBriefed } from "../helpers/seed-brief.ts";
+import { seedBriefed, seedCut } from "../helpers/seed-brief.ts";
 import { seedUpload } from "../helpers/seed.ts";
 
 let db: Db;
@@ -25,19 +25,22 @@ beforeEach(async () => {
 const deps = () => ({ db, messenger });
 
 test("sendCards sends each drafted card and moves it to in_review", async () => {
-  const { sourceId } = await seedBriefed(db, blobs);
+  const { sourceId } = await seedCut(db, blobs);
   expect(await sendCards(deps(), sourceId)).toBe(1);
   const [row] = await clipsOf(db, sourceId);
   expect([row?.state, row?.cardMessageId]).toEqual(["in_review", messenger.sent[0]?.id]);
   expect(await sendCards(deps(), sourceId)).toBe(0);
 });
 
-test("an upload that is not briefed has no cards to send", async () => {
+test("an upload that is not cut yet has no cards to send", async () => {
   expect(await sendCards(deps(), await seedUpload(db, { status: "transcribed" }))).toBe(0);
+  // Briefed: the cut is still running.
+  expect(await sendCards(deps(), (await seedBriefed(db, blobs)).sourceId)).toBe(0);
 });
 
 test("Saturday sends every drafted card, then has none waiting", async () => {
-  await seedBriefed(db, blobs);
+  await seedCut(db, blobs);
+  await seedCut(db, blobs);
   await seedBriefed(db, blobs);
   expect(await saturdayBatch(deps())).toBe(2);
   expect(messenger.texts()[0]).toBe("Review reel. One card per clip: Approve, Redo, or Kill.");
@@ -49,7 +52,7 @@ test("Saturday sends every drafted card, then has none waiting", async () => {
 
 test("Approve on the long-form sends its titles and description bare, then thumbnail ideas", async () => {
   const longform = { worth_it: true, target_length_sec: 480, title_options: ["A", "B", "C"], description: "d. a comedy ministry", thumbnail_concepts: ["both faces, calm"], edit_notes: "e", risk_flags: [], flag_notes: [], segments: [] };
-  const { sourceId } = await seedBriefed(db, blobs, (id) => briefOf(id, { clips: [], longform }));
+  const { sourceId } = await seedCut(db, blobs, (id) => briefOf(id, { clips: [], longform }));
   const { seq } = await getUpload(db, sourceId);
   await sendCards(deps(), sourceId);
   messenger.clear();
@@ -65,7 +68,7 @@ test("Approve on the long-form sends its titles and description bare, then thumb
 });
 
 test("Kill on a card kills that clip only", async () => {
-  const { sourceId } = await seedBriefed(db, blobs);
+  const { sourceId } = await seedCut(db, blobs);
   await sendCards(deps(), sourceId);
   await onButton(deps(), "cb", `k:${sourceId}-c01`);
   expect((await getClip(db, `${sourceId}-c01`)).state).toBe("killed");
@@ -73,7 +76,7 @@ test("Kill on a card kills that clip only", async () => {
 });
 
 test("Redo opens a reply box and waits for the note", async () => {
-  const { sourceId } = await seedBriefed(db, blobs);
+  const { sourceId } = await seedCut(db, blobs);
   const { seq } = await getUpload(db, sourceId);
   await sendCards(deps(), sourceId);
   await onButton(deps(), "cb", `r:${sourceId}-c01`);
@@ -86,7 +89,7 @@ test("Redo opens a reply box and waits for the note", async () => {
 });
 
 test("unknown or out-of-turn buttons are answered, never ignored", async () => {
-  const { sourceId } = await seedBriefed(db, blobs);
+  const { sourceId } = await seedCut(db, blobs);
   const { seq } = await getUpload(db, sourceId);
   await onButton(deps(), "cb1", "zz");
   await onButton(deps(), "cb2", `a:${sourceId}-c01`);

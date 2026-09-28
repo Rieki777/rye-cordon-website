@@ -4,12 +4,13 @@ import { DailyBudgetExceeded } from "../shared/budget.ts";
 import { emergencyNote } from "../shared/kayfabe.ts";
 import { errorText, failLoudly } from "../shared/notify.ts";
 import { claimRedoClip, claimUpload, deferUpload, releaseClip, releaseUpload } from "../shared/queue.ts";
-import { getBrief, getClip, getUpload } from "../shared/repo.ts";
+import { clipsOf, getBrief, getClip, getUpload } from "../shared/repo.ts";
 import { transitionClip, transitionUpload, type Stage, type UploadStatus } from "../shared/status.ts";
 import { captureStation } from "../stations/01-capture/capture.ts";
 import { transcribeStation } from "../stations/02-transcribe/station.ts";
 import { redoStation } from "../stations/03-story-brain/redo.ts";
 import { storyBrainStation, type StoryBrainResult } from "../stations/03-story-brain/station.ts";
+import { cutStation } from "../stations/04-cut/station.ts";
 import { sendCard, sendCards } from "../stations/05-review/review.ts";
 import type { Ctx } from "./context.ts";
 
@@ -83,13 +84,28 @@ async function afterBrief(ctx: Ctx, sourceId: string, { brief }: StoryBrainResul
   const cards = brief.clips.length + (brief.longform?.worth_it ? 1 : 0);
   if (cards === 0) {
     await messenger.send(`#${up.seq} briefed: no clips, ${plural(brief.shoot_gaps.length, "shoot gap")} saved.`);
+  }
+  // Otherwise the cut comes next, and says when the cards are ready.
+}
+
+async function afterCut(ctx: Ctx, sourceId: string): Promise<void> {
+  const { db, messenger } = ctx.deps;
+  const up = await getUpload(db, sourceId);
+  const brief = await getBrief(db, sourceId);
+  const rows = await clipsOf(db, sourceId);
+  // A note that arrived mid-cut missed the brief. If no card is out yet, run the story brain again with it.
+  if (up.note !== brief.rye_note && rows.every((c) => c.state === "drafted")) {
+    await transitionUpload(db, sourceId, "transcribed");
+    await messenger.send(`Your note on #${up.seq} came in mid-cut. Running the story brain again with it.`);
     return;
   }
+  const cards = rows.filter((c) => c.state === "drafted").length;
+  if (cards === 0) return;
   if (up.rush) {
     await sendCards(ctx.deps, sourceId);
     return;
   }
-  await messenger.send(`#${up.seq} briefed: ${plural(cards, "card")}. They go out Saturday 9:00, or now with /rush ${up.seq}.`);
+  await messenger.send(`#${up.seq} ready: ${plural(cards, "card")}. They go out Saturday 9:00, or now with /rush ${up.seq}.`);
 }
 
 export const runCapture = (ctx: Ctx) =>
@@ -113,6 +129,18 @@ export const runStoryBrain = (ctx: Ctx) =>
     try {
       const result = await storyBrainStation(ctx.deps, id, { signal: controller.signal });
       await afterBrief(ctx, id, result);
+    } finally {
+      ctx.inflight.delete(id);
+    }
+  });
+
+export const runCut = (ctx: Ctx) =>
+  runUploadStage(ctx, "briefed", "cut", async (id) => {
+    const controller = new AbortController();
+    ctx.inflight.set(id, controller);
+    try {
+      await cutStation(ctx.deps, id, { signal: controller.signal });
+      await afterCut(ctx, id);
     } finally {
       ctx.inflight.delete(id);
     }
@@ -149,7 +177,7 @@ export async function runRedo(ctx: Ctx): Promise<boolean> {
   return true;
 }
 
-export const STAGES = [runCapture, runTranscribe, runStoryBrain, runRedo] as const;
+export const STAGES = [runCapture, runTranscribe, runStoryBrain, runCut, runRedo] as const;
 
 /** One pass over every stage. True if any stage did work. */
 export async function tick(ctx: Ctx): Promise<boolean> {

@@ -26,7 +26,7 @@ test("the partner's video gets a receipt, Rye's ack names them, and it is briefe
   expect(t.messenger.find(/^Got it\. #1 \([0-9A-Z]{26}\) from Jess\. Transcribing\.$/)).toBeDefined();
   await t.app.drain();
   const [up] = await t.db.select().from(uploads);
-  expect(up?.status).toBe("briefed");
+  expect(up?.status).toBe("cut");
   expect(up?.note).toBe("From Jess: the late fee bit");
   expect(t.agent.requests[0]?.prompt).toContain("From Jess: the late fee bit");
 });
