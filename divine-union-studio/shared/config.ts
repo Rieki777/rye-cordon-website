@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
@@ -126,7 +126,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
           ? {
               apiId,
               apiHash: e.DU_TELEGRAM_API_HASH,
-              stateDir: e.RAILWAY_VOLUME_MOUNT_PATH ? join(e.RAILWAY_VOLUME_MOUNT_PATH, "telegram-bot-api") : null,
+              // The volume is always a Linux path, even when this runs on Windows.
+              stateDir: e.RAILWAY_VOLUME_MOUNT_PATH ? path.posix.join(e.RAILWAY_VOLUME_MOUNT_PATH, "telegram-bot-api") : null,
             }
           : null,
     },

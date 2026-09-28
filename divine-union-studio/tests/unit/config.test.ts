@@ -1,3 +1,4 @@
+import path from "node:path";
 import { expect, test } from "vitest";
 import { loadConfig, parsePlatforms, parseSenderIds } from "../../shared/config.ts";
 
@@ -24,7 +25,7 @@ test("loads a full env with defaults filled in", () => {
   expect(c.enabledPlatforms).toEqual(["youtube_shorts", "tiktok", "instagram"]);
   expect(c.drive?.pollMinutes).toBe(5);
   expect(c.whisper).toBeNull();
-  expect(c.docsDir.endsWith("/docs/")).toBe(true);
+  expect(c.docsDir.endsWith(`${path.sep}docs${path.sep}`)).toBe(true);
 });
 
 test("names every missing variable", () => {
