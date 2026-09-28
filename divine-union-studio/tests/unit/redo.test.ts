@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { getJson } from "../../shared/blob.ts";
 import type { Brief } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { clips } from "../../shared/db/schema.ts";
@@ -27,48 +26,48 @@ async function setup(make?: (sourceId: string) => Brief) {
   return { deps: { db, blobs, agent, config: testConfig() }, agent, sourceId, clipId };
 }
 
-test("Redo replaces one clip, keeps the old version, and saves the brief", async () => {
+test("Redo replaces one clip and keeps the old version, in a brief it leaves for the caller to save", async () => {
   const { deps, agent, sourceId, clipId } = await setup();
   agent.enqueue(success(modelClip({ hook_line: "Your aura owes us.", start: 15.0 })));
 
-  const clip = await redoStation(deps, clipId);
+  const { clip, brief } = await redoStation(deps, clipId);
 
   const req = agent.requests[0];
   expect([req?.purpose, req?.maxTurns, req?.maxBudgetUsd]).toEqual(["redo", 12, 2]);
   expect(req?.prompt).toContain('Rye pressed Redo on this clip and wrote: "open on the price"');
   expect(req?.prompt).toContain("# Transcript window (2.4s to 30.0s)");
-  const saved = (await getBrief(db, sourceId)).clips[0];
-  expect(saved).toEqual(clip);
-  expect([saved?.clip_id, saved?.hook_line]).toEqual([clipId, "Your aura owes us."]);
-  expect((saved?.ext.review as { history: { hook_line: string; note: string }[] }).history).toMatchObject([
+  expect(brief.clips[0]).toEqual(clip);
+  expect([clip.clip_id, clip.hook_line]).toEqual([clipId, "Your aura owes us."]);
+  expect((clip.ext.review as { history: { hook_line: string; note: string }[] }).history).toMatchObject([
     { hook_line: "There is a tax on your aura.", note: "open on the price" },
   ]);
+  // The worker cuts the new clip first, then saves: until then the card that is out still matches.
+  expect((await getBrief(db, sourceId)).clips[0]?.hook_line).toBe("There is a tax on your aura.");
 });
 
 test("the replacement clip has no render, so Station 4 renders it again", async () => {
   const render = { path: "cuts/x/x-c01-r0.mp4", duration_sec: 8.8, width: 1080, height: 1920, bytes: 1000, rendered_at: "2026-09-28T20:11:02Z" };
-  const { deps, agent, sourceId, clipId } = await setup((id) => {
+  const { deps, agent, clipId } = await setup((id) => {
     const brief = briefOf(id);
     return { ...brief, clips: brief.clips.map((c) => ({ ...c, render })) };
   });
   // Even a model that echoes the render back from the prompt can't carry it over.
   agent.enqueue(success({ ...modelClip({ start: 15.0 }), render }));
 
-  const clip = await redoStation(deps, clipId);
+  const { clip, brief } = await redoStation(deps, clipId);
 
   expect(clip).not.toHaveProperty("render");
-  expect((await getBrief(db, sourceId)).clips[0]).not.toHaveProperty("render");
+  expect(brief.clips[0]).not.toHaveProperty("render");
 });
 
-test("a v1 brief takes a Redo, and is saved as v2", async () => {
+test("a v1 brief takes a Redo, and comes back as v2", async () => {
   // A worthwhile v1 long-form has no segments. A Redo doesn't ask for them.
-  const { deps, agent, sourceId, clipId } = await setup((id) => v1BriefOf(id, { longform: longformOf() }) as Brief);
+  const { deps, agent, clipId } = await setup((id) => v1BriefOf(id, { longform: longformOf() }) as Brief);
   agent.enqueue(success(modelClip({ start: 15.0 })));
 
-  await redoStation(deps, clipId);
+  const { brief } = await redoStation(deps, clipId);
 
-  const stored = (await getJson(deps.blobs, `briefs/${sourceId}.json`)) as Brief;
-  expect([stored.schema_version, stored.longform?.segments, stored.clips[0]?.start]).toEqual([2, [], 15.0]);
+  expect([brief.schema_version, brief.longform?.segments, brief.clips[0]?.start]).toEqual([2, [], 15.0]);
 });
 
 test("an invalid Redo is retried once, then throws", async () => {

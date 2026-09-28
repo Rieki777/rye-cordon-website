@@ -95,6 +95,9 @@ async function cutLongform(deps: CutDeps, src: Source, sourceId: string, lf: Lon
   };
 }
 
+const withRender = (brief: Brief, clipId: string, render: Render): Brief =>
+  Brief.parse({ ...brief, clips: brief.clips.map((c) => (c.clip_id === clipId ? { ...c, render } : c)) });
+
 /**
  * Cuts every waiting clip of a video, then its long-form, and moves the
  * upload to cut. The brief is saved after each file, so a crash or /retry
@@ -119,7 +122,7 @@ export async function cutStation(deps: CutDeps, sourceId: string, opts: CutOptio
       for (const clip of shorts) {
         opts.signal?.throwIfAborted();
         const render = await cutShort(deps, src, sourceId, clip, waiting.get(clip.clip_id) ?? 0, opts.signal);
-        brief = Brief.parse({ ...brief, clips: brief.clips.map((c) => (c.clip_id === clip.clip_id ? { ...c, render } : c)) });
+        brief = withRender(brief, clip.clip_id, render);
         await storeBrief(deps, brief);
         rendered++;
       }
@@ -134,4 +137,17 @@ export async function cutStation(deps: CutDeps, sourceId: string, opts: CutOptio
   }
   await transitionUpload(deps.db, sourceId, "cut");
   return { rendered };
+}
+
+/**
+ * Cuts a Redo's new clip under render number n, so the card already out
+ * keeps its file. Returns the brief with the render, unsaved. An upload with
+ * no picture gets its brief back as it was.
+ */
+export async function cutRedo(deps: CutDeps, up: UploadRow, brief: Brief, clipId: string, n: number, opts: CutOptions = {}): Promise<Brief> {
+  if (!hasPicture(up)) return brief;
+  const clip = brief.clips.find((c) => c.clip_id === clipId);
+  if (!clip) throw new Error(`Clip ${clipId} is not in brief ${brief.source_id}`);
+  const render = await withSource(deps, up, brief, opts.signal, (src) => cutShort(deps, src, up.sourceId, clip, n, opts.signal));
+  return withRender(brief, clipId, render);
 }

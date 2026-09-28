@@ -9,8 +9,8 @@ import { transitionClip, transitionUpload, type Stage, type UploadStatus } from 
 import { captureStation } from "../stations/01-capture/capture.ts";
 import { transcribeStation } from "../stations/02-transcribe/station.ts";
 import { redoStation } from "../stations/03-story-brain/redo.ts";
-import { storyBrainStation, type StoryBrainResult } from "../stations/03-story-brain/station.ts";
-import { cutStation } from "../stations/04-cut/station.ts";
+import { storeBrief, storyBrainStation, type StoryBrainResult } from "../stations/03-story-brain/station.ts";
+import { cutRedo, cutStation } from "../stations/04-cut/station.ts";
 import { sendCard, sendCards } from "../stations/05-review/review.ts";
 import type { Ctx } from "./context.ts";
 
@@ -25,7 +25,8 @@ const LEASE_MS: Record<Stage | "redo", number> = {
   story_brain: 35 * MINUTE,
   // One download of the source, then every clip and the long-form rendered and uploaded.
   cut: 60 * MINUTE,
-  redo: 35 * MINUTE,
+  // A story-brain run on one clip, then that clip cut again from the source.
+  redo: 45 * MINUTE,
 };
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -156,9 +157,12 @@ export async function runRedo(ctx: Ctx): Promise<boolean> {
   const controller = new AbortController();
   ctx.inflight.set(row.sourceId, controller);
   try {
-    await redoStation(ctx.deps, clipId, { signal: controller.signal });
+    const redone = await redoStation(ctx.deps, clipId, { signal: controller.signal });
+    // Cut before anything is saved: if the render fails, the card that is out still matches the brief.
+    const brief = await cutRedo(ctx.deps, up, redone.brief, clipId, row.redoCount + 1, { signal: controller.signal });
+    await storeBrief(ctx.deps, brief);
     await transitionClip(db, clipId, "drafted", { redoNote: null, redoPromptMessageId: null, incrementRedo: true });
-    await sendCard(ctx.deps, up.seq, await getBrief(db, row.sourceId), await getClip(db, clipId));
+    await sendCard(ctx.deps, up.seq, brief, await getClip(db, clipId));
   } catch (err) {
     if (ctx.shuttingDown) {
       await releaseClip(db, clipId);

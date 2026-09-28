@@ -7,7 +7,7 @@ import { Brief, DEFAULT_EDIT } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { briefs, clips, uploads } from "../../shared/db/schema.ts";
 import { getBrief, getUpload } from "../../shared/repo.ts";
-import { cutStation } from "../../stations/04-cut/station.ts";
+import { cutRedo, cutStation } from "../../stations/04-cut/station.ts";
 import { AURA_TAX, briefOf, ideaOutput, longformOf, modelClip } from "../helpers/builders.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { FakeRenderer, LANDSCAPE } from "../helpers/fake-renderer.ts";
@@ -136,6 +136,24 @@ test("voice notes, audio files and ideas have no picture: nothing is cut, and th
   const brief = await getBrief(db, voice);
   expect(brief.clips.some((c) => c.render)).toBe(false);
   expect(brief.longform).not.toHaveProperty("render");
+});
+
+test("a Redo's new clip is cut under the next number and handed back unsaved; with no picture, nothing is cut", async () => {
+  const sourceId = await seedVideo();
+  const brief = await getBrief(db, sourceId);
+
+  const next = await cutRedo(deps(), await getUpload(db, sourceId), brief, `${sourceId}-c02`, 1);
+
+  expect(renderer.shorts.map((s) => s.start)).toEqual([20.0]);
+  expect(existsSync(path.dirname(renderer.shorts[0]?.out ?? ""))).toBe(false);
+  expect(next.clips.map((c) => c.render?.path)).toEqual([undefined, `cuts/${sourceId}/${sourceId}-c02-r1.mp4`]);
+  expect(blobs.objects.has(`cuts/${sourceId}/${sourceId}-c02-r1.mp4`)).toBe(true);
+  expect(await getBrief(db, sourceId)).toEqual(brief);
+
+  const { sourceId: voice } = await seedBriefed(db, blobs, twoClips, { mime: "audio/ogg", r2Key: "inbox/v/voice.ogg" });
+  const voiceBrief = await getBrief(db, voice);
+  expect(await cutRedo(deps(), await getUpload(db, voice), voiceBrief, `${voice}-c01`, 1)).toEqual(voiceBrief);
+  expect(renderer.shorts).toHaveLength(1);
 });
 
 test("an abort stops the cut and removes the temp folder", async () => {

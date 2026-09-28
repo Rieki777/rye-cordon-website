@@ -1,25 +1,23 @@
 // Redo: re-run the story brain on one clip's window with Rye's note.
 import { describeStop, runAgent } from "../../shared/agent.ts";
 import { getJson } from "../../shared/blob.ts";
-import { ModelClip, modelClipJsonSchema, validateBrief, type Clip } from "../../shared/contract.ts";
+import { ModelClip, modelClipJsonSchema, validateBrief, type Brief, type Clip } from "../../shared/contract.ts";
 import { applyKayfabeToClip, applyRequiredHandlingToClip } from "../../shared/kayfabe.ts";
 import { loadLearningDocs } from "../../shared/learning-docs.ts";
 import { getBrief, getClip } from "../../shared/repo.ts";
 import { Transcript } from "../../shared/transcript.ts";
 import { buildRedoPrompt } from "./prompt.ts";
-import {
-  STORY_BRAIN_CAPS,
-  StoryBrainFailed,
-  agentDeps,
-  modelFor,
-  readSystemPrompt,
-  storeBrief,
-  type StoryBrainDeps,
-} from "./station.ts";
+import { STORY_BRAIN_CAPS, StoryBrainFailed, agentDeps, modelFor, readSystemPrompt, type StoryBrainDeps } from "./station.ts";
 
 const PAD_SEC = 10;
 
-export async function redoStation(deps: StoryBrainDeps, clipId: string, opts: { signal?: AbortSignal } = {}): Promise<Clip> {
+export type RedoResult = { clip: Clip; brief: Brief };
+
+/**
+ * The new clip, and the brief with it in place. Nothing is saved: the worker
+ * cuts the clip first, so a failed render leaves the card that is out as it was.
+ */
+export async function redoStation(deps: StoryBrainDeps, clipId: string, opts: { signal?: AbortSignal } = {}): Promise<RedoResult> {
   const row = await getClip(deps.db, clipId);
   const brief = await getBrief(deps.db, row.sourceId);
   const index = brief.clips.findIndex((c) => c.clip_id === clipId);
@@ -72,10 +70,7 @@ export async function redoStation(deps: StoryBrainDeps, clipId: string, opts: { 
         realOffersAvailable: docs.realOffersAvailable,
         transcript,
       });
-      if (v.ok) {
-        await storeBrief(deps, v.brief);
-        return clip;
-      }
+      if (v.ok) return { clip, brief: v.brief };
       errors = v.errors;
     } else {
       errors = parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);
