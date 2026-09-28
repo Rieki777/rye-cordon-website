@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import type { Db } from "../../shared/db/client.ts";
 import { briefs, clips, uploads } from "../../shared/db/schema.ts";
@@ -22,7 +23,19 @@ beforeEach(async () => {
   messenger = new FakeMessenger();
   blobs = new MemoryBlobStore();
 });
-const deps = () => ({ db, messenger });
+const deps = () => ({ db, messenger, blobs });
+
+/** A cut upload whose clip has a render in R2. bytes is the size the brief records. */
+async function seedRendered(bytes?: number) {
+  const body = Buffer.from("rendered short");
+  const { sourceId } = await seedCut(db, blobs, (id) => {
+    const brief = briefOf(id);
+    const render = { path: `cuts/${id}/${id}-c01-r0.mp4`, duration_sec: 8.7, width: 1080, height: 1920, bytes: bytes ?? body.length, rendered_at: "2026-09-28T20:11:02Z" };
+    return { ...brief, clips: brief.clips.map((c) => ({ ...c, render })) };
+  });
+  await blobs.put(`cuts/${sourceId}/${sourceId}-c01-r0.mp4`, body, "video/mp4");
+  return { sourceId, seq: (await getUpload(db, sourceId)).seq };
+}
 
 test("sendCards sends each drafted card and moves it to in_review", async () => {
   const { sourceId } = await seedCut(db, blobs);
@@ -30,6 +43,32 @@ test("sendCards sends each drafted card and moves it to in_review", async () => 
   const [row] = await clipsOf(db, sourceId);
   expect([row?.state, row?.cardMessageId]).toEqual(["in_review", messenger.sent[0]?.id]);
   expect(await sendCards(deps(), sourceId)).toBe(0);
+});
+
+test("a rendered clip's card is the video itself, and its temp copy is deleted once sent", async () => {
+  const { sourceId, seq } = await seedRendered();
+  expect(await sendCards(deps(), sourceId)).toBe(1);
+  const [card] = messenger.videos();
+  expect(card?.file).toMatchObject({ filename: `divine-union-${seq}-1.mp4`, bytes: 14 });
+  expect(existsSync(card?.file?.path ?? "")).toBe(false);
+  expect(card?.video).toEqual({ width: 1080, height: 1920, durationSec: 8.7 });
+  expect(card?.text.split("\n")[0]).toBe(`#${seq}-1  0:12.4 to 0:21.1 (8.7s), deadpan`);
+  expect(card?.opts.buttons?.[0]?.map((b) => b.text)).toEqual(["Approve", "Redo", "Kill"]);
+  expect((await getClip(db, `${sourceId}-c01`)).cardMessageId).toBe(card?.id);
+});
+
+test("a render too big for Telegram goes out as a text card with a 7-day link", async () => {
+  const { sourceId } = await seedRendered(61 * 1024 * 1024);
+  await sendCards(deps(), sourceId);
+  expect(messenger.videos()).toEqual([]);
+  const [card] = messenger.cards();
+  const lines = card?.text.split("\n") ?? [];
+  expect(lines.at(-1)).toBe(
+    `Too big to send in Telegram (61 MB). Watch it here for 7 days: https://r2.test/cuts/${sourceId}/${sourceId}-c01-r0.mp4?ttl=604800`,
+  );
+  expect(lines.some((l) => l.startsWith("TikTok:"))).toBe(false);
+  expect(card?.opts.buttons?.[0]?.map((b) => b.text)).toEqual(["Approve", "Redo", "Kill"]);
+  expect((await getClip(db, `${sourceId}-c01`)).state).toBe("in_review");
 });
 
 test("an upload that is not cut yet has no cards to send", async () => {

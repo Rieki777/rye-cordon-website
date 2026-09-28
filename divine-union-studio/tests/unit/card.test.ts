@@ -1,7 +1,20 @@
 import { expect, test } from "vitest";
-import { copyHeader, copyParts, flagLines, longformParts, renderClipCard, renderLongformCard, timecode } from "../../stations/05-review/card.ts";
+import type { Clip } from "../../shared/contract.ts";
+import {
+  copyHeader,
+  copyParts,
+  fitLines,
+  flagLines,
+  longformParts,
+  renderClipCard,
+  renderClipVideoCard,
+  renderLongformCard,
+  renderLongformVideoCard,
+  runningTime,
+  timecode,
+} from "../../stations/05-review/card.ts";
 import { parseButton } from "../../stations/05-review/review.ts";
-import { briefOf } from "../helpers/builders.ts";
+import { briefOf, longformOf } from "../helpers/builders.ts";
 
 const SOURCE = "01J8X0000000000000000000CD";
 const brief = briefOf(SOURCE);
@@ -59,5 +72,57 @@ test("copy-ready parts are bare text, in posting order", () => {
 
 test("small helpers", () => {
   expect(timecode(75.25)).toBe("1:15.3");
+  expect(runningTime(481.4)).toBe("8:01");
+  expect(runningTime(59.6)).toBe("1:00");
   expect(flagLines(["pseudo_medical"], [])).toEqual(["Flag: pseudo_medical"]);
+});
+
+test("a video card's caption is the card without the per-platform captions, which come with Approve", () => {
+  const card = renderClipVideoCard(42, 1, clip, brief, 0);
+  expect(card.text).toBe(
+    [
+      "#42-1  0:12.4 to 0:21.1 (8.7s), deadpan",
+      "Hook (spoken): There is a tax on your aura.",
+      "Title: A Gentle Transmission on the Aura Tax",
+      "",
+      "Flag: money_mention: 'four hundred' at 15.0s",
+      "",
+      "Check the frame: no minors, no audience faces without a release.",
+    ].join("\n"),
+  );
+  expect(card.buttons).toEqual(renderClipCard(42, 1, clip, brief, 0).buttons);
+  expect(renderClipVideoCard(42, 1, clip, brief, 3).buttons[0]?.map((b) => b.text)).toEqual(["Approve", "Kill"]);
+});
+
+test("a video card's caption fits Telegram's 1024 characters and keeps every flag", () => {
+  const long: Clip = {
+    ...clip,
+    title_options: ["T".repeat(300), "B", "C"],
+    risk_flags: ["money_mention", "health_claim"],
+    flag_notes: [`money_mention: ${"a very long note ".repeat(60)}`, "health_claim: 'cure' at 14.0s"],
+  };
+  const lines = renderClipVideoCard(42, 1, long, brief, 0).text.split("\n");
+  expect(lines.join("\n").length).toBeLessThanOrEqual(1024);
+  expect(lines[0]).toBe("#42-1  0:12.4 to 0:21.1 (8.7s), deadpan");
+  expect(lines).toContain("RED FLAG: health_claim: 'cure' at 14.0s");
+  expect(lines.find((l) => l.startsWith("Flag: money_mention: a very long note"))?.endsWith("...")).toBe(true);
+  expect(lines.at(-1)).toBe("Check the frame: no minors, no audience faces without a release.");
+  expect(lines.some((l) => /^(YouTube Shorts|TikTok|Instagram):/.test(l))).toBe(false);
+});
+
+test("the long-form's rough cut card: its running time, the titles, and edit notes cut to fit", () => {
+  const lf = longformOf({ edit_notes: "Open on the price. ".repeat(100) });
+  const render = { path: "x.mp4", srt_path: "x.srt", duration_sec: 481.4, width: 1920, height: 1080, bytes: 1, rendered_at: "2026-09-28T20:19:40Z" };
+  const card = renderLongformVideoCard(42, `${SOURCE}-long`, lf, render);
+  const lines = card.text.split("\n");
+  expect(card.text.length).toBeLessThanOrEqual(1024);
+  expect(lines.slice(0, 4)).toEqual(["#42-long  rough cut, 8:01", "Titles:", "1. A", "2. B"]);
+  expect(lines[5]).toMatch(/^Edit notes: Open on the price\. .*\.\.\.$/);
+  expect(lines.at(-1)).toBe("Check the frame: no minors, no audience faces without a release.");
+  expect(card.buttons).toEqual([[{ text: "Approve", data: `a:${SOURCE}-long` }, { text: "Kill", data: `k:${SOURCE}-long` }]]);
+});
+
+test("fitLines cuts the longest lines first, to one length, and leaves the short ones whole", () => {
+  expect(fitLines(["a", "b"], 10)).toBe("a\nb");
+  expect(fitLines(["short", "x".repeat(50), "y".repeat(30)], 40)).toBe(`short\n${"x".repeat(13)}...\n${"y".repeat(13)}...`);
 });

@@ -1,15 +1,32 @@
 // Station 5: review cards, the Saturday batch, and the three buttons.
 import { and, eq } from "drizzle-orm";
-import type { Brief, Clip } from "../../shared/contract.ts";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { BlobStore } from "../../shared/blob.ts";
+import type { Brief, Clip, Render } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { clips, uploads } from "../../shared/db/schema.ts";
 import { clipCode } from "../../shared/ids.ts";
-import type { Messenger } from "../../shared/messenger.ts";
+import type { LocalFile, Messenger } from "../../shared/messenger.ts";
+import { errorText } from "../../shared/notify.ts";
 import { clipsOf, getBrief, getClip, getUpload, type ClipRow } from "../../shared/repo.ts";
 import { IllegalTransition, transitionClip } from "../../shared/status.ts";
-import { copyHeader, copyParts, longformParts, renderClipCard, renderLongformCard } from "./card.ts";
+import {
+  copyHeader,
+  copyParts,
+  longformParts,
+  renderClipCard,
+  renderClipVideoCard,
+  renderLongformCard,
+  renderLongformVideoCard,
+  type Card,
+} from "./card.ts";
 
-export type ReviewDeps = { db: Db; messenger: Messenger };
+export type ReviewDeps = { db: Db; messenger: Messenger; blobs: BlobStore };
+
+/** The longest an R2 link can last. */
+const LINK_TTL_SEC = 7 * 24 * 60 * 60;
 
 function clipOf(brief: Brief, clipId: string): Clip {
   const clip = brief.clips.find((c) => c.clip_id === clipId);
@@ -17,12 +34,61 @@ function clipOf(brief: Brief, clipId: string): Clip {
   return clip;
 }
 
+/** A local copy of an R2 object for as long as run takes. Renders can be big, so it never outlives the call. */
+async function withLocalCopy<T>(blobs: BlobStore, key: string, filename: string, run: (file: LocalFile) => Promise<T>): Promise<T> {
+  const dir = await mkdtemp(path.join(tmpdir(), "du-send-"));
+  try {
+    const file = path.join(dir, filename);
+    await blobs.download(key, file);
+    return await run({ path: file, filename });
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch((err) =>
+      console.warn(`Couldn't delete the temp folder ${dir}: ${errorText(err)}`),
+    );
+  }
+}
+
+/** The card as the video itself. A render too big for Telegram goes out as a text card with a link instead. */
+async function sendVideoCard(deps: ReviewDeps, card: Card, render: Render, filename: string): Promise<number> {
+  if (render.bytes > deps.messenger.maxUploadBytes) {
+    const url = await deps.blobs.presignGet(render.path, LINK_TTL_SEC);
+    const mb = Math.round(render.bytes / (1024 * 1024));
+    return deps.messenger.send(`${card.text}\n\nToo big to send in Telegram (${mb} MB). Watch it here for 7 days: ${url}`, {
+      buttons: card.buttons,
+    });
+  }
+  return withLocalCopy(deps.blobs, render.path, filename, (file) =>
+    deps.messenger.sendVideo(file, {
+      caption: card.text,
+      buttons: card.buttons,
+      width: render.width,
+      height: render.height,
+      durationSec: render.duration_sec,
+    }),
+  );
+}
+
+/** What Rye's saved copy is called: divine-union-42-1.mp4. */
+const fileName = (seq: number, n: number, ext: string): string => `divine-union-${clipCode(seq, n).slice(1)}.${ext}`;
+
+/** A clip or long-form with a render gets a video card; without one (audio, v1), the text card. */
+async function deliverCard(deps: ReviewDeps, seq: number, brief: Brief, row: ClipRow): Promise<number> {
+  if (row.n === 0) {
+    const lf = brief.longform ?? missingLongform(brief);
+    if (lf.render) return sendVideoCard(deps, renderLongformVideoCard(seq, row.clipId, lf, lf.render), lf.render, fileName(seq, 0, "mp4"));
+    const card = renderLongformCard(seq, row.clipId, lf);
+    return deps.messenger.send(card.text, { buttons: card.buttons });
+  }
+  const clip = clipOf(brief, row.clipId);
+  if (clip.render) {
+    return sendVideoCard(deps, renderClipVideoCard(seq, row.n, clip, brief, row.redoCount), clip.render, fileName(seq, row.n, "mp4"));
+  }
+  const card = renderClipCard(seq, row.n, clip, brief, row.redoCount);
+  return deps.messenger.send(card.text, { buttons: card.buttons });
+}
+
 export async function sendCard(deps: ReviewDeps, seq: number, brief: Brief, row: ClipRow): Promise<void> {
-  const card =
-    row.n === 0
-      ? renderLongformCard(seq, row.clipId, brief.longform ?? missingLongform(brief))
-      : renderClipCard(seq, row.n, clipOf(brief, row.clipId), brief, row.redoCount);
-  const messageId = await deps.messenger.send(card.text, { buttons: card.buttons });
+  const messageId = await deliverCard(deps, seq, brief, row);
   await transitionClip(deps.db, row.clipId, "in_review", { cardMessageId: messageId });
 }
 
@@ -80,6 +146,11 @@ async function sendApproval(deps: ReviewDeps, seq: number, row: ClipRow): Promis
   await deps.messenger.send(`${copyHeader(code, parts)} Then the thumbnail ideas.`);
   for (const part of parts) await deps.messenger.send(part.text);
   await deps.messenger.send(`Thumbnail ideas:\n${lf.thumbnail_concepts.map((t) => `- ${t}`).join("\n")}`);
+  if (lf.render) {
+    await withLocalCopy(deps.blobs, lf.render.srt_path, fileName(seq, 0, "srt"), (file) =>
+      deps.messenger.sendDocument(file, { caption: "Captions for YouTube: upload this .srt" }),
+    );
+  }
 }
 
 export async function onButton(deps: ReviewDeps, callbackId: string, data: string): Promise<void> {

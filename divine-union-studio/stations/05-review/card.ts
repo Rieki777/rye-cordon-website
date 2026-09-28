@@ -1,9 +1,9 @@
 // What Rye sees on Telegram. Plain text: no markup to escape.
 import type { Platform } from "../../shared/config.ts";
-import type { Brief, Clip, Longform } from "../../shared/contract.ts";
+import type { Brief, Clip, Longform, LongformRender } from "../../shared/contract.ts";
 import { isRedFlag, type Flag } from "../../shared/flags.ts";
 import { clipCode } from "../../shared/ids.ts";
-import type { Button } from "../../shared/messenger.ts";
+import { MAX_CAPTION, type Button } from "../../shared/messenger.ts";
 
 export const MAX_REDOS = 3;
 
@@ -24,6 +24,12 @@ export function timecode(sec: number): string {
   return `${m}:${(sec - m * 60).toFixed(1).padStart(4, "0")}`;
 }
 
+/** A video's length to the second: 481.4 is "8:01". */
+export function runningTime(sec: number): string {
+  const s = Math.round(sec);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 /** Red flags first. Each line is the flag's note, with its timestamp. */
 export function flagLines(flags: readonly Flag[], notes: readonly string[]): string[] {
   return [...flags]
@@ -34,37 +40,90 @@ export function flagLines(flags: readonly Flag[], notes: readonly string[]): str
     });
 }
 
-export function renderClipCard(seq: number, n: number, clip: Clip, brief: Brief, redoCount: number): Card {
+/**
+ * Joins the lines. If the whole is over max characters, the longest lines are
+ * cut first, all to one length and ending in "...", so every line keeps its start.
+ */
+export function fitLines(lines: readonly string[], max: number): string {
+  const whole = lines.join("\n");
+  if (whole.length <= max) return whole;
+  const room = max - (lines.length - 1);
+  let cap = Math.max(...lines.map((l) => l.length));
+  while (cap > 0 && lines.reduce((sum, l) => sum + Math.min(l.length, cap), 0) > room) cap--;
+  return lines.map((l) => (l.length > cap ? `${l.slice(0, Math.max(0, cap - 3))}...` : l)).join("\n");
+}
+
+/** Code, in and out points, length and laugh type, then the hook and the title. */
+function clipHead(seq: number, n: number, clip: Clip, brief: Brief): string[] {
   const gold = brief.gold.find((g) => g.start < clip.end && g.end > clip.start);
-  const lines = [
+  return [
     `${clipCode(seq, n)}  ${timecode(clip.start)} to ${timecode(clip.end)} (${(clip.end - clip.start).toFixed(1)}s)${gold ? `, ${gold.laugh_type}` : ""}`,
     `Hook (${clip.hook_mode}): ${clip.hook_line}`,
     `Title: ${clip.title_options[0] ?? ""}`,
-    ...clip.platforms.map((p) => `${PLATFORM_LABEL[p]}: ${clip.caption_by_platform[p] ?? ""}`),
   ];
-  const flags = flagLines(clip.risk_flags, clip.flag_notes);
-  if (flags.length) lines.push("", ...flags);
-  lines.push("", FRAME_CHECK);
-  const buttons: Button[] = [{ text: "Approve", data: `a:${clip.clip_id}` }];
-  if (redoCount < MAX_REDOS) buttons.push({ text: "Redo", data: `r:${clip.clip_id}` });
-  buttons.push({ text: "Kill", data: `k:${clip.clip_id}` });
-  return { text: lines.join("\n"), buttons: [buttons] };
+}
+
+/** Every card ends with its flags in plain language, then the frame check. */
+function cardEnd(flags: readonly Flag[], notes: readonly string[]): string[] {
+  const lines = flagLines(flags, notes);
+  return [...(lines.length ? ["", ...lines] : []), "", FRAME_CHECK];
+}
+
+function clipButtons(clipId: string, redoCount: number): Button[][] {
+  const buttons: Button[] = [{ text: "Approve", data: `a:${clipId}` }];
+  if (redoCount < MAX_REDOS) buttons.push({ text: "Redo", data: `r:${clipId}` });
+  buttons.push({ text: "Kill", data: `k:${clipId}` });
+  return [buttons];
+}
+
+const longformButtons = (clipId: string): Button[][] => [
+  [
+    { text: "Approve", data: `a:${clipId}` },
+    { text: "Kill", data: `k:${clipId}` },
+  ],
+];
+
+const longformBody = (lf: Longform): string[] => [
+  "Titles:",
+  ...lf.title_options.map((t, i) => `${i + 1}. ${t}`),
+  `Edit notes: ${lf.edit_notes}`,
+];
+
+export function renderClipCard(seq: number, n: number, clip: Clip, brief: Brief, redoCount: number): Card {
+  const lines = [
+    ...clipHead(seq, n, clip, brief),
+    ...clip.platforms.map((p) => `${PLATFORM_LABEL[p]}: ${clip.caption_by_platform[p] ?? ""}`),
+    ...cardEnd(clip.risk_flags, clip.flag_notes),
+  ];
+  return { text: lines.join("\n"), buttons: clipButtons(clip.clip_id, redoCount) };
+}
+
+/**
+ * The caption on a clip's video card, within Telegram's 1024 characters. It
+ * leaves out the per-platform captions; Approve sends those copy-ready.
+ */
+export function renderClipVideoCard(seq: number, n: number, clip: Clip, brief: Brief, redoCount: number): Card {
+  const lines = [...clipHead(seq, n, clip, brief), ...cardEnd(clip.risk_flags, clip.flag_notes)];
+  return { text: fitLines(lines, MAX_CAPTION), buttons: clipButtons(clip.clip_id, redoCount) };
 }
 
 export function renderLongformCard(seq: number, clipId: string, lf: Longform): Card {
   const lines = [
     `${clipCode(seq, 0)}  long-form, about ${Math.round(lf.target_length_sec / 60)} min`,
-    "Titles:",
-    ...lf.title_options.map((t, i) => `${i + 1}. ${t}`),
-    `Edit notes: ${lf.edit_notes}`,
+    ...longformBody(lf),
+    ...cardEnd(lf.risk_flags, lf.flag_notes),
   ];
-  const flags = flagLines(lf.risk_flags, lf.flag_notes);
-  if (flags.length) lines.push("", ...flags);
-  lines.push("", FRAME_CHECK);
-  return {
-    text: lines.join("\n"),
-    buttons: [[{ text: "Approve", data: `a:${clipId}` }, { text: "Kill", data: `k:${clipId}` }]],
-  };
+  return { text: lines.join("\n"), buttons: longformButtons(clipId) };
+}
+
+/** The caption on the long-form's rough cut, within Telegram's 1024 characters. */
+export function renderLongformVideoCard(seq: number, clipId: string, lf: Longform, render: LongformRender): Card {
+  const lines = [
+    `${clipCode(seq, 0)}  rough cut, ${runningTime(render.duration_sec)}`,
+    ...longformBody(lf),
+    ...cardEnd(lf.risk_flags, lf.flag_notes),
+  ];
+  return { text: fitLines(lines, MAX_CAPTION), buttons: longformButtons(clipId) };
 }
 
 /** One field Rye pastes. Its label goes in the header message, never in the text to copy. */
