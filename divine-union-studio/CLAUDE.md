@@ -40,14 +40,15 @@ import anything from outside it.
 ## Stack
 
 TypeScript, Node 22 (fnm), Railway service + MySQL, Drizzle ORM, Cloudflare
-R2, grammY, Google Drive API, Deepgram, Claude Agent SDK, Upload-Post API
-(v2), OpusClip API (v2), ffmpeg (fallback).
+R2, grammY with Telegram's own Bot API server (big-file mode), Google Drive
+API (optional door), Deepgram, Claude Agent SDK, Upload-Post API (v2),
+OpusClip API (v2), ffmpeg (fallback).
 
 ## Layout
 
 ```
 stations/
-  01-capture/    telegram bot + drive poller -> uploads table + R2 inbox
+  01-capture/    telegram bot (+ optional drive poller) -> uploads table + R2 inbox
   02-transcribe/ deepgram + whisper fallback
   03-story-brain/ agent sdk run -> brief.json
   04-cut/        opusclip (v2), ffmpeg fallback
@@ -98,10 +99,14 @@ pnpm canon:merge      fold approved canon-inbox items into docs/canon.md
 pnpm smoke            one live call to each outside service (keys in .env)
 ```
 
+In Telegram, `/check` runs the same live checks from inside the deployed app.
+Once the production bot runs in big-file mode, never use its token anywhere
+but Railway: a call to Telegram's cloud server pulls it off its own server.
+
 ## Human handoff
 
 Rye does anything needing Railway, Cloudflare, Google Cloud, Telegram
-BotFather, platform logins, or env vars. End every session summary with a
+BotFather, my.telegram.org, platform logins, or env vars. End every session summary with a
 Handoff Breakdown table: YOU / CLAUDE CODE / WAITING ON YOU. See
 `PLAN.md` for the pattern.
 

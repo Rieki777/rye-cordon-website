@@ -6,8 +6,9 @@
 > bite-sized TDD tasks, then `executing-plans` in a fresh session. Gate the
 > plan with `/plan-ceo-review` before executing.
 
-**Goal:** Rye records raw material on his phone and sends it through one of
-two doors (Telegram bot or Google Drive folder). Everything after that is
+**Goal:** Rye records raw material on a phone and sends it to the Telegram
+bot, and so can Rye's partner. A Google Drive folder is an optional second
+door. Everything after that is
 automated: transcription, storyline extraction, packaging, cuts, a weekly
 review card on Telegram, scheduled publishing, in-character community
 replies, and an analytics loop that makes the system funnier over time.
@@ -39,7 +40,7 @@ shoot, the shoot feeds cuts, cuts feed data.
 | When | What | Who |
 |------|------|-----|
 | Sunday 8am | **Shoot sheet** lands on Telegram: what to record this week, driven by arcs, gaps, and `what-works.md` | System |
-| Any day | **Capture**: Rye sends video, voice memo, or text via Telegram or Drive | Rye |
+| Any day | **Capture**: Rye or Rye's partner sends video, voice memo, or text via Telegram (or the optional Drive folder) | Rye, partner |
 | On upload | **Transcribe, story brain, cut, package** run automatically | System |
 | Saturday 9am | **Review reel**: one Telegram message per cut with Approve / Redo / Kill | Rye, 15 min |
 | All week | **Publish, reply, measure** on schedule, unattended | System |
@@ -53,7 +54,9 @@ batch and sends the review card immediately.
 
 ### Station 1: Capture (two ears, one mouth)
 
-**Drive ear.** Poll the folder `DIVINE_UNION_DRIVE_FOLDER_ID` every 15
+**Drive ear (optional).** Runs only when `GOOGLE_SERVICE_ACCOUNT_JSON` and
+`DIVINE_UNION_DRIVE_FOLDER_ID` are both set. Poll the folder
+`DIVINE_UNION_DRIVE_FOLDER_ID` every 15
 minutes (Drive `changes.list` with a stored page token; push notifications
 are a v2 nicety). Any new file with `video/*`, `audio/*`, or `text/*` mime
 type is copied to R2 at `inbox/{source_id}/{original_filename}`.
@@ -66,9 +69,22 @@ type is copied to R2 at `inbox/{source_id}/{original_filename}`.
 - commands: `/rush`, `/status`, `/canon <text>` (appends to canon inbox),
   `/kill <source_id>`
 
-Files over Telegram's bot download limit (20 MB via getFile) trigger a reply
-telling Rye to use the Drive folder for that one. Do not try to work around
-this; Drive is the big-file door.
+**Big files (big-file mode).** Telegram's cloud Bot API lets a bot fetch
+only 20 MB. With `DU_TELEGRAM_API_ID` and `DU_TELEGRAM_API_HASH` set, the
+app runs Telegram's own Bot API server next to itself in `--local` mode, so
+the bot takes anything Telegram does (2 GB a file). With a Railway volume
+attached, that server keeps its login and message queue on the volume, so
+deploys and restarts lose nothing. Without big-file mode, a file over 20 MB
+gets a reply pointing at the Drive folder, or at big-file mode when there is
+no folder. (Changed 2026-09-28: Drive used to be the only big-file door; see
+`docs/plans/2026-09-28-telegram-inbox-and-railway.md`.)
+
+**Who can send.** Rye's chat, plus the numeric Telegram user IDs in
+`DU_TELEGRAM_SENDER_IDS` (Rye's partner). A partner's material gets a
+one-line receipt in their chat, and a partner's plain text is always a
+standalone idea. Rye gets every ack and card, and only Rye runs commands.
+Anyone else is ignored, and Rye is told their name and ID so they can be
+added: once a day per person, at most five people a day.
 
 **One mouth.** Both ears write a row to `uploads`:
 
@@ -297,6 +313,14 @@ runtime. Do not bake their contents into code or prompts.
    message.
 9. Kill a story-brain run mid-flight: the budget cap stops it under $2 and
    Telegram receives a failure notice with the `source_id`.
+10. In big-file mode, send a 400 MB video to the bot as a file. Within 5
+    seconds: ack. Within 20 minutes: briefed, and the server's local copy
+    is deleted once the video is in R2.
+11. Rye's partner (in `DU_TELEGRAM_SENDER_IDS`) sends a video: the partner
+    gets a receipt, Rye's ack names them, and it is briefed. The partner's
+    plain text becomes an idea, never a note on Rye's upload; the partner
+    can't run commands. A message from anyone else stores nothing and tells
+    Rye the sender's ID once.
 
 ---
 
@@ -306,7 +330,10 @@ runtime. Do not bake their contents into code or prompts.
 DATABASE_URL
 R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET=divine-union
 DU_TELEGRAM_BOT_TOKEN, DU_TELEGRAM_OWNER_CHAT_ID
-GOOGLE_SERVICE_ACCOUNT_JSON (base64), DIVINE_UNION_DRIVE_FOLDER_ID
+DU_TELEGRAM_API_ID, DU_TELEGRAM_API_HASH   (big-file mode; from my.telegram.org)
+DU_TELEGRAM_SENDER_IDS   (optional: the partner's numeric Telegram ID)
+RAILWAY_VOLUME_MOUNT_PATH   (set by Railway when a volume is attached; big-file mode keeps the server's login there)
+GOOGLE_SERVICE_ACCOUNT_JSON (base64), DIVINE_UNION_DRIVE_FOLDER_ID   (optional pair)
 DEEPGRAM_API_KEY
 ANTHROPIC_API_KEY
 STORY_BRAIN_MODEL, STORY_BRAIN_MODEL_LONG   (current Sonnet / current Opus)
@@ -335,7 +362,9 @@ OPUSCLIP_API_KEY
 | H1 | Create new Telegram bot via BotFather, save token, and note your numeric Telegram chat ID for `DU_TELEGRAM_OWNER_CHAT_ID` | Needs your Telegram account | BotFather → `/newbot` |
 | H2 | Create the Railway project `divine-union-studio` with MySQL, deploying from the `rye-cordon-website` repo with Root Directory `/divine-union-studio` | Railway login | Railway dashboard |
 | H3 | Create R2 bucket `divine-union` and API token | Cloudflare login | Cloudflare → R2 |
-| H4 | Create a Google Cloud service account, enable Drive API, share the Drive folder with the service account email | Google login | console.cloud.google.com |
+| H4 | (Optional, only for the Drive door) Create a Google Cloud service account, enable Drive API, share the Drive folder with the service account email | Google login | console.cloud.google.com |
+| H12 | Create a Telegram API app for big-file mode and copy its api_id and api_hash | Needs your Telegram account | my.telegram.org → API development tools |
+| H15 | Have your partner message the bot once; add the ID the bot reports to `DU_TELEGRAM_SENDER_IDS` | Needs your partner's Telegram | Telegram, then Railway → Variables |
 | H5 | Create platform accounts (YouTube channel, TikTok, Instagram Business/Creator), put "a comedy ministry" in every bio (the guard that checks it arrives in v2) | Platform logins, identity | Each platform |
 | H6 | (v2) Sign up for Upload-Post on the Basic plan or higher (the free plan excludes TikTok), connect the three accounts (grant TikTok profile analytics, which the bio guard reads), copy API key and profile name | Platform OAuth flows, billing | upload-post.com |
 | H7 | Sign up for Deepgram, copy API key | Billing | deepgram.com |
@@ -363,7 +392,7 @@ OPUSCLIP_API_KEY
 
 ### WAITING ON YOU before Claude Code can proceed
 
-- H1 to H4, H7, H8, and H11 (all v1 env vars). Claude Code can scaffold and
-  write tests against mocks, but nothing runs end to end until the keys
-  exist.
+- H1 to H3, H7, H8, H11, and H12 (all v1 env vars; H4 only if you want the
+  Drive door). Claude Code can scaffold and write tests against mocks, but
+  nothing runs end to end until the keys exist.
 - H10 for the story brain to produce useful output rather than placeholders.
