@@ -10,7 +10,13 @@ import { briefSchemaCheck, claudeCheck, deepgramCheck, driveCheck, r2Check, type
 import { loadConfig } from "../shared/config.ts";
 import { makeDb, migrateDb } from "../shared/db/client.ts";
 import { errorText } from "../shared/notify.ts";
-import { GrammyMessenger, LocalTelegramFiles, TelegramFileDownloader } from "../shared/telegram.ts";
+import {
+  BIG_FILE_UPLOAD_BYTES,
+  CLOUD_UPLOAD_BYTES,
+  GrammyMessenger,
+  LocalTelegramFiles,
+  TelegramFileDownloader,
+} from "../shared/telegram.ts";
 import { GoogleDriveClient } from "../stations/01-capture/drive.ts";
 import { registerTelegramEar } from "../stations/01-capture/telegram.ts";
 import { DeepgramTranscriber } from "../stations/02-transcribe/deepgram.ts";
@@ -62,7 +68,8 @@ if (telegramServer) {
     process.exit(1);
   });
 }
-const messenger = new GrammyMessenger(bot.api, config.telegram.ownerChatId);
+// Big-file mode also lifts what the bot can send, so a long-form rough cut goes out as a video.
+const messenger = new GrammyMessenger(bot.api, config.telegram.ownerChatId, telegramServer ? BIG_FILE_UPLOAD_BYTES : CLOUD_UPLOAD_BYTES);
 const whisper = config.whisper ? new WhisperTranscriber(config.whisper.bin, config.whisper.model) : null;
 const blobs = new R2BlobStore(config.r2);
 const deepgram = new DeepgramTranscriber(config.deepgram.apiKey, config.deepgram.model);

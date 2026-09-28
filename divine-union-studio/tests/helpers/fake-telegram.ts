@@ -1,29 +1,58 @@
+import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
-import type { Messenger, SendOptions, TelegramFiles } from "../../shared/messenger.ts";
+import type { LocalFile, Messenger, SendOptions, TelegramFiles, VideoOptions } from "../../shared/messenger.ts";
 
-export type SentMessage = { id: number; text: string; opts: SendOptions };
+/** A file as it was when sent. Cards delete their temp files right after, so its size is read at once. */
+export type SentFile = LocalFile & { bytes: number };
+
+export type SentMessage = {
+  id: number;
+  kind: "text" | "video" | "document";
+  /** The message, or a video's or document's caption. */
+  text: string;
+  opts: SendOptions;
+  file?: SentFile;
+  video?: { width?: number; height?: number; durationSec?: number };
+};
 
 export class FakeMessenger implements Messenger {
   readonly sent: SentMessage[] = [];
   /** Receipts sent to chats other than Rye's. */
   readonly sentTo: { chatId: number; text: string }[] = [];
   readonly answers: { callbackId: string; text?: string }[] = [];
+  /** Telegram's cloud server. Lower it to see what happens to a file too big to send. */
+  maxUploadBytes = 50 * 1024 * 1024;
   private nextId = 1000;
   private failing: RegExp | null = null;
 
-  /** The next send whose text matches throws, as Telegram does on a network error. */
+  /** The next send whose text (or caption) matches throws, as Telegram does on a network error. */
   failNext(pattern: RegExp): void {
     this.failing = pattern;
   }
 
-  async send(text: string, opts: SendOptions = {}): Promise<number> {
-    if (this.failing?.test(text)) {
+  private record(message: Omit<SentMessage, "id">): number {
+    if (this.failing?.test(message.text)) {
       this.failing = null;
       throw new Error("Telegram: 502 Bad Gateway");
     }
     const id = this.nextId++;
-    this.sent.push({ id, text, opts });
+    this.sent.push({ id, ...message });
     return id;
+  }
+
+  async send(text: string, opts: SendOptions = {}): Promise<number> {
+    return this.record({ kind: "text", text, opts });
+  }
+
+  async sendVideo(file: LocalFile, opts: VideoOptions): Promise<number> {
+    const { caption, width, height, durationSec, ...rest } = opts;
+    const { size } = await stat(file.path);
+    return this.record({ kind: "video", text: caption, opts: rest, file: { ...file, bytes: size }, video: { width, height, durationSec } });
+  }
+
+  async sendDocument(file: LocalFile, opts: { caption?: string } = {}): Promise<number> {
+    const { size } = await stat(file.path);
+    return this.record({ kind: "document", text: opts.caption ?? "", opts: {}, file: { ...file, bytes: size } });
   }
 
   async sendTo(chatId: number, text: string): Promise<void> {
@@ -42,8 +71,17 @@ export class FakeMessenger implements Messenger {
     return this.sent.find((m) => pattern.test(m.text));
   }
 
+  /** Everything sent with buttons: text cards and video cards. */
   cards(): SentMessage[] {
     return this.sent.filter((m) => m.opts.buttons !== undefined);
+  }
+
+  videos(): SentMessage[] {
+    return this.sent.filter((m) => m.kind === "video");
+  }
+
+  documents(): SentMessage[] {
+    return this.sent.filter((m) => m.kind === "document");
   }
 
   clear(): void {

@@ -1,14 +1,19 @@
 // grammY implementations of the Messenger and TelegramFiles interfaces.
-import { type Api, InlineKeyboard } from "grammy";
+import { type Api, InlineKeyboard, InputFile } from "grammy";
 import { open, rm } from "node:fs/promises";
 import { basename } from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
-import type { Button, Messenger, SendOptions, TelegramFiles } from "./messenger.ts";
+import { MAX_CAPTION, type Button, type LocalFile, type Messenger, type SendOptions, type TelegramFiles, type VideoOptions } from "./messenger.ts";
 import { errorText } from "./notify.ts";
 
 const MAX_TEXT = 4000;
+const CUT_NOTE = "\n(cut for length)";
+
+/** What a bot may send: 50 MB through Telegram's cloud server, 2000 MB through its own Bot API server (big-file mode). */
+export const CLOUD_UPLOAD_BYTES = 50 * 1024 * 1024;
+export const BIG_FILE_UPLOAD_BYTES = 2000 * 1024 * 1024;
 
 function keyboard(rows: Button[][]): InlineKeyboard {
   const kb = new InlineKeyboard();
@@ -19,26 +24,55 @@ function keyboard(rows: Button[][]): InlineKeyboard {
   return kb;
 }
 
+function replyMarkup(opts: SendOptions) {
+  return opts.forceReply ? { force_reply: true as const } : opts.buttons ? keyboard(opts.buttons) : undefined;
+}
+
+function replyParameters(opts: SendOptions) {
+  return opts.replyTo ? { message_id: opts.replyTo, allow_sending_without_reply: true } : undefined;
+}
+
+const caption = (text: string): string =>
+  text.length > MAX_CAPTION ? `${text.slice(0, MAX_CAPTION - CUT_NOTE.length)}${CUT_NOTE}` : text;
+
 export class GrammyMessenger implements Messenger {
   private readonly api: Api;
   private readonly chatId: number;
+  readonly maxUploadBytes: number;
 
-  constructor(api: Api, chatId: number) {
+  constructor(api: Api, chatId: number, maxUploadBytes = CLOUD_UPLOAD_BYTES) {
     this.api = api;
     this.chatId = chatId;
+    this.maxUploadBytes = maxUploadBytes;
   }
 
   async send(text: string, opts: SendOptions = {}): Promise<number> {
-    const body = text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\n(cut for length)` : text;
-    const reply_markup = opts.forceReply
-      ? { force_reply: true as const }
-      : opts.buttons
-        ? keyboard(opts.buttons)
-        : undefined;
+    const body = text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}${CUT_NOTE}` : text;
     const msg = await this.api.sendMessage(this.chatId, body, {
-      reply_markup,
-      reply_parameters: opts.replyTo ? { message_id: opts.replyTo, allow_sending_without_reply: true } : undefined,
+      reply_markup: replyMarkup(opts),
+      reply_parameters: replyParameters(opts),
       link_preview_options: { is_disabled: true },
+    });
+    return msg.message_id;
+  }
+
+  async sendVideo(file: LocalFile, opts: VideoOptions): Promise<number> {
+    const msg = await this.api.sendVideo(this.chatId, new InputFile(file.path, file.filename), {
+      caption: caption(opts.caption),
+      width: opts.width,
+      height: opts.height,
+      duration: opts.durationSec === undefined ? undefined : Math.round(opts.durationSec),
+      // Starts playing before the whole file has loaded.
+      supports_streaming: true,
+      reply_markup: replyMarkup(opts),
+      reply_parameters: replyParameters(opts),
+    });
+    return msg.message_id;
+  }
+
+  async sendDocument(file: LocalFile, opts: { caption?: string } = {}): Promise<number> {
+    const msg = await this.api.sendDocument(this.chatId, new InputFile(file.path, file.filename), {
+      caption: opts.caption === undefined ? undefined : caption(opts.caption),
     });
     return msg.message_id;
   }
