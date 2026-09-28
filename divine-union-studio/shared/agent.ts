@@ -16,8 +16,8 @@ export type AgentOutcome =
   | "timed_out";
 
 export type AgentRequest = {
-  /** "check" is /check's tiny test calls. */
-  purpose: "story_brain" | "redo" | "check";
+  /** "lessons" folds Rye's reviews into the lessons. "check" is /check's tiny test calls. */
+  purpose: "story_brain" | "redo" | "lessons" | "check";
   sourceId: string | null;
   model: string;
   systemPrompt: string;

@@ -1,4 +1,5 @@
 import { DEFAULT_EDIT, type Brief, type Longform, type ModelClip, type ModelOutput } from "../../shared/contract.ts";
+import type { ClipSnapshot } from "../../shared/feedback.ts";
 import type { Transcript } from "../../shared/transcript.ts";
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -144,5 +145,23 @@ export function v1BriefOf(sourceId: string, overrides: Partial<Brief> = {}): Rec
     schema_version: 1,
     clips: clips.map(({ edit: _edit, approve_odds: _odds, ...clip }) => clip),
     longform: longform && v1Longform(longform),
+  };
+}
+
+/** The aura-tax clip as Rye saw it on its card. */
+export function snapshotOf(overrides: Partial<ClipSnapshot> = {}): ClipSnapshot {
+  return {
+    code: "#1-1",
+    n: 1,
+    hook_line: "There is a tax on your aura.",
+    hook_mode: "spoken",
+    length_sec: 8.7,
+    laugh_type: "deadpan",
+    edit: structuredClone(DEFAULT_EDIT),
+    title: "A Gentle Transmission on the Aura Tax",
+    approve_odds: 0.7,
+    rendered: true,
+    redos: 0,
+    ...overrides,
   };
 }

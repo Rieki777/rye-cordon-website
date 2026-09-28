@@ -11,10 +11,17 @@ import { transcribeStation } from "../stations/02-transcribe/station.ts";
 import { redoStation } from "../stations/03-story-brain/redo.ts";
 import { storeBrief, storyBrainStation, type StoryBrainResult } from "../stations/03-story-brain/station.ts";
 import { cutRedo, cutStation } from "../stations/04-cut/station.ts";
+import { learn } from "../stations/05-review/learn.ts";
 import { sendCard, sendCards } from "../stations/05-review/review.ts";
 import type { Ctx } from "./context.ts";
 
 const MINUTE = 60_000;
+/** How often the live loop looks for reviews to learn from. */
+export const LESSONS_CHECK_MS = MINUTE;
+/** After a failed lessons run, the next one waits this long, unless Rye asks with /lessons refresh. */
+const LESSONS_RETRY_HOURS = 6;
+/** The lessons run's key in ctx.inflight, so shutdown can stop it. */
+const LESSONS = "lessons";
 // How long a claim lasts. Shutdown hands claims back, so a lease only runs
 // out after a crash. Each is longer than its stage's slowest normal run.
 const LEASE_MS: Record<Stage | "redo", number> = {
@@ -180,7 +187,54 @@ export async function runRedo(ctx: Ctx): Promise<boolean> {
   return true;
 }
 
-export const STAGES = [runCapture, runTranscribe, runStoryBrain, runCut, runRedo] as const;
+/**
+ * Folds Rye's waiting reviews into the lessons, one run at a time. Rye hears
+ * only when a lesson changed, or the answer to a /lessons refresh. A failed
+ * run tells Rye and waits hours before the next try, so a broken run can't
+ * spend the day's Claude budget.
+ */
+export async function runLessons(ctx: Ctx): Promise<boolean> {
+  const state = ctx.lessons;
+  if (state.running || (!state.forced && Date.now() < state.nextCheck)) return false;
+  const forced = state.forced;
+  state.forced = false;
+  state.running = true;
+  state.nextCheck = Date.now() + state.everyMs;
+  const { messenger } = ctx.deps;
+  const controller = new AbortController();
+  ctx.inflight.set(LESSONS, controller);
+  try {
+    const result = await learn(ctx.deps, { forced, signal: controller.signal });
+    if (result && result.changed > 0) {
+      const summary = result.summary ? `: ${result.summary}` : ".";
+      await messenger.send(`Learned from ${plural(result.reviews, "review")}${summary}\n/lessons shows them all.`);
+    } else if (forced) {
+      await messenger.send("Nothing new to learn.");
+    }
+    return result !== null || forced;
+  } catch (err) {
+    // Stopped for a deploy: the reviews wait for the next process.
+    if (ctx.shuttingDown) return true;
+    // Rye asked, so Rye always hears back; otherwise the usual alerts, muted as usual.
+    const tell = (key: string, text: string, muteMs?: number) => (forced ? messenger.send(text) : ctx.alerter.alert(key, text, muteMs));
+    if (err instanceof DailyBudgetExceeded) {
+      state.nextCheck = Date.now() + 15 * MINUTE;
+      await tell(`daily-budget:${new Date().toDateString()}`, err.message, 24 * 60 * MINUTE);
+    } else {
+      state.nextCheck = Date.now() + LESSONS_RETRY_HOURS * 60 * MINUTE;
+      await tell(
+        "lessons",
+        `Lessons run failed: ${errorText(err)}. It tries again in ${LESSONS_RETRY_HOURS} hours, or now with /lessons refresh.`,
+      );
+    }
+    return true;
+  } finally {
+    ctx.inflight.delete(LESSONS);
+    state.running = false;
+  }
+}
+
+export const STAGES = [runCapture, runTranscribe, runStoryBrain, runCut, runRedo, runLessons] as const;
 
 /** One pass over every stage. True if any stage did work. */
 export async function tick(ctx: Ctx): Promise<boolean> {

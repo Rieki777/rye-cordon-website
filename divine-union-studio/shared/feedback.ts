@@ -1,7 +1,7 @@
 // Rye's reviews: every Approve, Redo note, Kill (with its reason) and reply
 // to a card, each saved with a snapshot of the card as Rye saw it. The
 // lessons stage learns from them.
-import { eq, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import type { Brief, Clip, Edit, LAUGH_TYPES, Longform, Segment } from "./contract.ts";
 import type { Db } from "./db/client.ts";
 import { feedback, type VERDICTS } from "./db/schema.ts";
@@ -86,4 +86,63 @@ export async function attachFeedbackText(db: Db, promptMessageId: number, text: 
     .set({ text: sql`CONCAT_WS(${"\n"}, ${feedback.text}, ${text})` })
     .where(eq(feedback.promptMessageId, promptMessageId));
   return res.affectedRows > 0;
+}
+
+/** A Kill waits this long for Rye's reason before a lessons run reads it without one. */
+export const REASON_WAIT_MS = 10 * 60_000;
+
+/**
+ * Reviews no lessons run has read yet, oldest first. A Kill still waiting
+ * for its reason is held back for up to REASON_WAIT_MS, unless all is set.
+ */
+export async function unfoldedFeedback(db: Db, opts: { now?: Date; all?: boolean } = {}): Promise<FeedbackRow[]> {
+  const cutoff = new Date((opts.now ?? new Date()).getTime() - REASON_WAIT_MS);
+  const ready = or(ne(feedback.verdict, "kill"), isNotNull(feedback.text), lte(feedback.createdAt, cutoff));
+  return db
+    .select()
+    .from(feedback)
+    .where(opts.all ? isNull(feedback.foldedAt) : and(isNull(feedback.foldedAt), ready))
+    .orderBy(asc(feedback.id));
+}
+
+/** The last reviews earlier lessons runs read, oldest first. */
+export async function earlierFeedback(db: Db, limit: number): Promise<FeedbackRow[]> {
+  const rows = await db.select().from(feedback).where(isNotNull(feedback.foldedAt)).orderBy(desc(feedback.id)).limit(limit);
+  return rows.reverse();
+}
+
+const DID: Record<Verdict, string> = { approve: "approved", redo: "Redo", kill: "killed", note: "note" };
+
+/** One review on one line: #3-2 killed: "ran on into the explanation" */
+export function reviewLine(r: FeedbackRow): string {
+  return `${r.clip.code} ${DID[r.verdict]}${r.text ? `: "${r.text.replace(/\s*\n\s*/g, " / ")}"` : ""}`;
+}
+
+export type ReviewStats = { clips: number; approved: number; killed: number; redos: number; guessed: number; right: number };
+
+/**
+ * Rye's first call on each of the last clips: notes and anything after a
+ * Redo don't count. redos is every Redo those clips got. A guess is right
+ * when approve_odds of 0.5 or more met an Approve, or less met anything else.
+ */
+export async function reviewStats(db: Db, limit = 30): Promise<ReviewStats> {
+  const first = await db
+    .select()
+    .from(feedback)
+    .where(and(eq(feedback.firstPass, true), ne(feedback.verdict, "note")))
+    .orderBy(desc(feedback.id))
+    .limit(limit);
+  const clipIds = [...new Set(first.map((f) => f.clipId))];
+  const [redos] = clipIds.length
+    ? await db.select({ n: count() }).from(feedback).where(and(eq(feedback.verdict, "redo"), inArray(feedback.clipId, clipIds)))
+    : [];
+  const guesses = first.filter((f) => f.approveOdds !== null);
+  return {
+    clips: first.length,
+    approved: first.filter((f) => f.verdict === "approve").length,
+    killed: first.filter((f) => f.verdict === "kill").length,
+    redos: redos?.n ?? 0,
+    guessed: guesses.length,
+    right: guesses.filter((f) => ((f.approveOdds ?? 0) >= 0.5) === (f.verdict === "approve")).length,
+  };
 }

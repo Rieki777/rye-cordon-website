@@ -5,7 +5,7 @@ import type { Inbound } from "../stations/01-capture/telegram.ts";
 import { saturdayBatch } from "../stations/05-review/review.ts";
 import type { Ctx, Deps } from "./context.ts";
 import { handleInbound } from "./inbound.ts";
-import { STAGES, releaseClaims, tick } from "./worker.ts";
+import { LESSONS_CHECK_MS, STAGES, releaseClaims, tick } from "./worker.ts";
 
 export type App = {
   ctx: Ctx;
@@ -41,6 +41,7 @@ export function buildApp(deps: Deps): App {
     shuttingDown: false,
     alerter: new Alerter(deps.messenger),
     strangers: { day: "", told: new Set(), capped: false },
+    lessons: { running: false, forced: false, nextCheck: 0, everyMs: 0 },
   };
   let loops: Promise<void>[] = [];
   return {
@@ -58,6 +59,8 @@ export function buildApp(deps: Deps): App {
       throw new Error(`drain: still busy after ${maxTicks} ticks`);
     },
     start: (idleMs = 2000) => {
+      // Live, the lessons stage looks for new reviews once a minute (a /lessons refresh at once).
+      ctx.lessons.everyMs = LESSONS_CHECK_MS;
       loops = STAGES.map(async (stage, i) => {
         while (!ctx.shuttingDown) {
           let worked = false;

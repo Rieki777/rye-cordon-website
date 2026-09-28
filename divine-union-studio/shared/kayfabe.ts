@@ -86,7 +86,8 @@ export function emergencyNote(t: Transcript): string | null {
 }
 
 const EM_DASH = /\s*\u2014\s*/g;
-const noEmDash = (text: string): string => text.replace(EM_DASH, ", ");
+/** docs/voice.md: no em-dashes anywhere Rye or an audience reads. */
+export const noEmDash = (text: string): string => text.replace(EM_DASH, ", ");
 
 /**
  * The fixes docs/kayfabe.md and docs/voice.md require, applied in code so a

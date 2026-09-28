@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { agentRuns, uploads } from "../../shared/db/schema.ts";
+import { agentRuns, lessons, uploads } from "../../shared/db/schema.ts";
 import { getUpload } from "../../shared/repo.ts";
 import { helpText } from "../../app/commands.ts";
 import { modelOutput } from "../helpers/builders.ts";
 import { command, video } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
+import { seedFeedback } from "../helpers/seed.ts";
 
 let t: TestApp;
 beforeEach(async () => {
@@ -106,4 +107,68 @@ test("/reel sends every waiting card now", async () => {
   expect(t.messenger.cards()).toHaveLength(1);
   await t.app.handle(command("reel"));
   expect(t.messenger.texts().at(-1)).toBe("Review reel: no cards waiting.");
+});
+
+test("/lessons lists what the story brain follows; /lessons drop retires any of them", async () => {
+  await t.app.handle(command("lessons"));
+  expect(t.messenger.texts()).toEqual(["No lessons yet. The first ones come after 5 reviews."]);
+  const add = async (row: Omit<typeof lessons.$inferInsert, "evidence">) => (await t.db.insert(lessons).values({ ...row, evidence: [] }).$returningId())[0]?.id;
+  const stare = await add({ text: "Keep the stare after a price.", scope: "edit", source: "learned", helpful: 4 });
+  const setup = await add({ text: "Never start on the setup.", scope: "clips", source: "rye", helpful: 1, harmful: 2 });
+  await add({ text: "Karaoke captions on everything.", scope: "edit", source: "learned", helpful: 1, harmful: 1 });
+  t.messenger.clear();
+
+  await t.app.handle(command("lessons"));
+  expect(t.messenger.texts()).toEqual([
+    [
+      "Lessons from your reviews:",
+      `${stare}. [edit] Keep the stare after a price. (4 for, 0 against)`,
+      `${setup}. [clips] Never start on the setup. (yours, 1 for, 2 against)`,
+      "/lessons drop <number> removes one.",
+    ].join("\n"),
+  ]);
+
+  await t.app.handle(command("lessons", `drop ${setup}`));
+  await t.app.handle(command("lessons", `drop ${setup}`));
+  await t.app.handle(command("lessons", "drop"));
+  await t.app.handle(command("lessons", "forget everything"));
+  expect(t.messenger.texts().slice(1)).toEqual([
+    `Dropped lesson ${setup}.`,
+    `No active lesson ${setup}.`,
+    "Which one? /lessons drop 3",
+    "Usage: /lessons, /lessons drop 3, or /lessons refresh",
+  ]);
+});
+
+test("/stats: Rye's first call on the last 30 clips, and how often the story brain guessed it", async () => {
+  await t.app.handle(command("stats"));
+  expect(t.messenger.texts()).toEqual(["No reviews yet."]);
+  const review = (clip: string, verdict: "approve" | "redo" | "kill" | "note", approveOdds: number, firstPass = true) =>
+    seedFeedback(t.db, { clipId: `01J8X0000000000000000000FD-${clip}`, verdict, approveOdds, firstPass });
+  await review("c01", "approve", 0.8);
+  await review("c02", "approve", 0.3);
+  await review("c03", "kill", 0.2);
+  await review("c04", "redo", 0.6);
+  await review("c04", "redo", 0.5, false);
+  await review("c04", "approve", 0.9, false);
+  await review("c02", "note", 0.3);
+  t.messenger.clear();
+
+  await t.app.handle(command("stats"));
+
+  expect(t.messenger.texts()).toEqual([
+    [
+      "Your first call on the last 4 clips:",
+      "Approved as is: 2 (50%)",
+      "Killed: 1 (25%)",
+      "Redos per clip: 0.5",
+      "The story brain guessed Approve or not: right on 2 of 4 (50%).",
+    ].join("\n"),
+  ]);
+});
+
+test("the help text lists /lessons and /stats", async () => {
+  const help = helpText(t.config).split("\n");
+  expect(help).toContain("/lessons  what your reviews taught the story brain. /lessons drop 3, /lessons refresh");
+  expect(help).toContain("/stats  how your last 30 first calls went, and how well the story brain guessed them");
 });

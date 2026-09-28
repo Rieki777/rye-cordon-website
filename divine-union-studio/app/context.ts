@@ -37,4 +37,10 @@ export type Ctx = {
   alerter: Alerter;
   /** Strangers Rye has been told about today (UTC), so each is named once and the notes stop at a cap. */
   strangers: { day: string; told: Set<number>; capped: boolean };
+  /**
+   * The lessons stage: one run at a time, a /lessons refresh waiting (forced),
+   * and when it next looks for reviews (a ms timestamp). The live loops look
+   * every everyMs; tick() and drain() look on every pass.
+   */
+  lessons: { running: boolean; forced: boolean; nextCheck: number; everyMs: number };
 };

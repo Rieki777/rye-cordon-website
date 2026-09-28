@@ -304,8 +304,8 @@ export function validateBrief(input: unknown, ctx: ValidationContext): Validatio
 
 const UNSUPPORTED_KEYWORDS = new Set(["$schema", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"]);
 
-/** The JSON schema handed to the model: plain keywords only. checkBrief enforces the rest. */
-function plainJsonSchema(schema: z.ZodType): Record<string, unknown> {
+/** The JSON schema handed to the model: plain keywords only. checkBrief (or the caller) enforces the rest. */
+export function plainJsonSchema(schema: z.ZodType): Record<string, unknown> {
   const strip = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(strip);
     if (!node || typeof node !== "object") return node;

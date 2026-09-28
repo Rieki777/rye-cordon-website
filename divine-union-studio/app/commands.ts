@@ -4,7 +4,9 @@ import type { Config } from "../shared/config.ts";
 import { canonWithStatus, decideCanon, addCanonItems, type CanonType } from "../shared/canon.ts";
 import { runChecks } from "../shared/checks.ts";
 import { CANON_TYPES, uploads } from "../shared/db/schema.ts";
+import { reviewStats } from "../shared/feedback.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
+import { activeLessons, dropLesson, lessonText } from "../shared/lessons.ts";
 import { STAGE_LABEL } from "../shared/notify.ts";
 import { clipsOf, findUploadByAck, findUploadBySeq, recentUploads, type UploadRow } from "../shared/repo.ts";
 import { killUpload, retryUpload, type Stage } from "../shared/status.ts";
@@ -25,6 +27,8 @@ export function helpText(config: Config): string {
     "/retry 42  re-run #42 from where it failed",
     "/idea <text>  save a standalone idea",
     "/canon  list the canon inbox. /canon <text> adds one; /canon approve 3, /canon reject 3",
+    "/lessons  what your reviews taught the story brain. /lessons drop 3, /lessons refresh",
+    "/stats  how your last 30 first calls went, and how well the story brain guessed them",
     "/check  test every outside service live (a few cents)",
   ].join("\n");
 }
@@ -141,6 +145,50 @@ async function canon(ctx: Ctx, args: string): Promise<void> {
   await messenger.send(`Added to the canon inbox as ${type}.`);
 }
 
+async function lessonsCommand(ctx: Ctx, args: string): Promise<void> {
+  const { db, messenger } = ctx.deps;
+  const [verb = "", rest = ""] = args.split(/\s+(.*)/s);
+  if (!args) {
+    const active = await activeLessons(db);
+    await messenger.send(
+      active.length
+        ? ["Lessons from your reviews:", ...active.map((l) => `${l.id}. ${lessonText(l, "yours")}`), "/lessons drop <number> removes one."].join("\n")
+        : "No lessons yet. The first ones come after 5 reviews.",
+    );
+    return;
+  }
+  if (verb === "drop") {
+    const id = Number(rest.trim());
+    if (!rest.trim() || !Number.isInteger(id)) return void (await messenger.send("Which one? /lessons drop 3"));
+    await messenger.send((await dropLesson(db, id)) ? `Dropped lesson ${id}.` : `No active lesson ${id}.`);
+    return;
+  }
+  if (verb === "refresh") {
+    // The lessons stage picks this up on its next pass, within seconds.
+    ctx.lessons.forced = true;
+    await messenger.send("Reading your reviews now.");
+    return;
+  }
+  await messenger.send("Usage: /lessons, /lessons drop 3, or /lessons refresh");
+}
+
+const percent = (part: number, whole: number): string => `${Math.round((part / whole) * 100)}%`;
+
+async function stats(ctx: Ctx): Promise<void> {
+  const s = await reviewStats(ctx.deps.db);
+  if (s.clips === 0) return void (await ctx.deps.messenger.send("No reviews yet."));
+  const lines = [
+    s.clips === 1 ? "Your first call on the last clip:" : `Your first call on the last ${s.clips} clips:`,
+    `Approved as is: ${s.approved} (${percent(s.approved, s.clips)})`,
+    `Killed: ${s.killed} (${percent(s.killed, s.clips)})`,
+    `Redos per clip: ${(s.redos / s.clips).toFixed(1)}`,
+  ];
+  if (s.guessed > 0) {
+    lines.push(`The story brain guessed Approve or not: right on ${s.right} of ${s.guessed} (${percent(s.right, s.guessed)}).`);
+  }
+  await ctx.deps.messenger.send(lines.join("\n"));
+}
+
 export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
   switch (c.name) {
     case "status":
@@ -160,6 +208,10 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return;
     case "canon":
       return canon(ctx, c.args);
+    case "lessons":
+      return lessonsCommand(ctx, c.args);
+    case "stats":
+      return stats(ctx);
     case "check":
       return check(ctx);
     default:
