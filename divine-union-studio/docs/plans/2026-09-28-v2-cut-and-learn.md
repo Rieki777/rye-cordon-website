@@ -225,10 +225,60 @@ commit, one commit per logical change.
    description and the SRT file.
 9. `/status`: the Claude line matches the Anthropic console.
 
-## Prototype
+## Prototype, and the renderer as built
 
-(Filled in from the renderer prototype: filtergraphs, caption layout,
-timings on Rye's machine, and anything that differs in ffmpeg 5.1.)
+A standalone prototype (2026-09-28, ffmpeg 8.1 on Rye's Windows machine,
+generated test sources) settled the design before any repo code, and
+package 2 carried it into `stations/04-cut/`:
+
+- **Cuts.** Each input is seeked with `-ss` just before its range, then
+  `trim`/`atrim` per kept segment and `concat`. Every cut is rounded to the
+  30 fps grid (one frame is 1600 samples at 48 kHz); `aresample` with
+  `async=1:first_pts=0`, `apad` and `tpad` keep both streams whole to the
+  last frame. `select`/`aselect` was rejected: `aselect` works on whole
+  1024-sample frames and drifts. Every cut gets a 12 ms audio fade (576
+  samples) so jump cuts don't click, except the very start and end.
+- **Framing.** Fit (the full frame over a copy of itself, blurred at
+  270x480 and darkened, then scaled up; blurring at full size measured 42 to
+  92 s per minute of footage), center (9:16 crop), and portrait (scale and
+  pad).
+- **Captions.** libass. Karaoke is one Dialogue per word state (the whole
+  phrase redrawn with the current word in yellow), not `\k`, which leaves
+  spoken words lit. Inter Bold 84, outline 7, shadow 3, side margins 140.
+  Low captions sit at MarginV 470, above the apps' bottom UI zone. The hook
+  is a boxed title on its own layer for the first 3 seconds, and high
+  captions move below it while it shows. Spaces carry extra letter spacing
+  so the thick outline doesn't close the gaps. The font is Debian's
+  `fonts-inter` (static `Inter-Bold.otf`), loaded with `fontsdir`.
+- **Loudness.** Two-pass `loudnorm` to -14 LUFS (pass 1 measures audio only,
+  pass 2 is linear).
+- **HDR.** An HDR source (PQ or HLG, as iPhones record by default) is
+  tone-mapped once after the cuts, at the smallest size the framing needs:
+  `zscale` to linear, BT.709 primaries, `tonemap=mobius`, back to yuv420p.
+  Mobius measured 3% darker than the SDR original, against 19% for hable.
+  Output is tagged BT.709 by the `-color_*` options and by `setparams`.
+  Without `zscale` it warns and renders untouched.
+- **Long-form.** One seeked input per segment plus `concat`: 4 segments of a
+  5-minute source rendered in 4.6 s against 18.3 s through one input.
+  Inputs are capped at 32 (about 15 MB each at 1080p); beyond that the
+  closest segments share one.
+- **Results.** Integration tests on generated sources (landscape with a
+  hook, a turned phone clip with mono audio and a kept pause, a silent
+  source, 10-bit HEVC HDR, a long-form of 4 far-apart segments): durations
+  exact to the frame, 0 ms audio/video drift, 1.4 to 5.7 s per render on
+  Rye's machine.
+- **ffmpeg 5.1.** Every filter and option was checked against the 5.1
+  sources; `-fps_mode`, `-display_rotation` and the `-/filter_complex` file
+  syntax are deliberately not used. The first Railway render is the real
+  check.
+
+## Research and what comes after v2
+
+`docs/research/2026-09-28-social-pipeline.md` (six research tracks, with the
+notes in `docs/research/2026-09-28/`) sets the roadmap after this plan:
+multi-pass clip mining for dozens of clips per recording, the studio audio
+chain and face-tracked reframing (v2.1), posting (v2.2), comments (v3),
+analytics (v3.1), and gated automation (v4).
 
 ## Handoff Breakdown: Who Does What
 
