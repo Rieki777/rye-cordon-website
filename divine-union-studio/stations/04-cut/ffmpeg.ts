@@ -1,20 +1,605 @@
 // The production Renderer: ffmpeg and ffprobe, which the image already has.
+// A render is two passes over the kept ranges only. Pass 1 decodes just the
+// audio and measures its loudness; pass 2 cuts, frames, captions and encodes
+// in one go, normalizing with that measurement (linear, so no pumping).
+// Everything here runs on Debian bookworm's ffmpeg 5.1: no newer option or
+// filter is used (see the notes at the bottom).
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { rm, stat, writeFile } from "node:fs/promises";
+import type { Segment } from "../../shared/contract.ts";
+import {
+  FPS,
+  LONGFORM_SIZE,
+  SAMPLE_RATE,
+  SHORT_SIZE,
+  buildAss,
+  buildSrt,
+  filterPath,
+  framesBetween,
+  framesToSamples,
+  gridSegments,
+  keepSegments,
+  longformInputs,
+  retime,
+  totalDuration,
+  type Size,
+} from "./plan.ts";
 import type { LongformRequest, Probe, Rendered, Renderer, ShortRequest } from "./renderer.ts";
 
-export type FfmpegOptions = { ffmpeg?: string; ffprobe?: string };
+export type FfmpegOptions = {
+  ffmpeg?: string;
+  ffprobe?: string;
+  /** A folder libass loads fonts from. Default: Debian's fonts-inter folder when it is there. */
+  fontsDir?: string | null;
+  /** How long one render may run before ffmpeg is killed. Defaults: 20 minutes for a short, 90 for the long-form. */
+  shortTimeoutMs?: number;
+  longformTimeoutMs?: number;
+};
+
+/** What probe() returns: the interface's fields, plus whether the picture is HDR and must be tone-mapped. */
+export type SourceProbe = Probe & { hdr?: boolean };
+
+/** Where Debian's fonts-inter puts Inter-Bold.otf (E13). */
+export const DEBIAN_INTER_DIR = "/usr/share/fonts/opentype/inter";
+
+const SHORT_LIMIT_MS = 20 * 60_000;
+const LONGFORM_LIMIT_MS = 90 * 60_000;
+const PROBE_LIMIT_MS = 60_000;
+const STDERR_LINES = 15;
+
+// ---------------------------------------------------------------------------
+// Probe
+// ---------------------------------------------------------------------------
+
+type FfprobeStream = {
+  codec_type?: string;
+  width?: number;
+  height?: number;
+  sample_aspect_ratio?: string;
+  avg_frame_rate?: string;
+  r_frame_rate?: string;
+  duration?: string;
+  color_transfer?: string;
+  color_primaries?: string;
+  tags?: Record<string, string>;
+  side_data_list?: { rotation?: number | string }[];
+  disposition?: { attached_pic?: number };
+};
+export type FfprobeJson = { streams?: FfprobeStream[]; format?: { duration?: string } };
+
+const ratio = (s: string | undefined): number => {
+  const m = /^(-?\d+(?:\.\d+)?)[:/](\d+(?:\.\d+)?)$/.exec(s ?? "");
+  if (!m) return Number(s) || 0;
+  return Number(m[2]) ? Number(m[1]) / Number(m[2]) : 0;
+};
+
+const seconds = (s: string | undefined): number | null => {
+  const n = Number(s);
+  return s === undefined || s === "N/A" || !Number.isFinite(n) ? null : n;
+};
+
+/** PQ (HDR10, Dolby Vision 5) or HLG (iPhone, Dolby Vision 8.4), or the BT.2020 gamut that comes with them. */
+export function isHdr(v: Pick<FfprobeStream, "color_transfer" | "color_primaries">): boolean {
+  return v.color_transfer === "smpte2084" || v.color_transfer === "arib-std-b67" || v.color_primaries === "bt2020";
+}
+
+/**
+ * The first real video stream as displayed: a quarter-turn rotation (display
+ * matrix, or the old rotate tag) swaps width and height, and a non-square
+ * pixel aspect stretches the width. hasAudio means the first audio stream.
+ */
+export function parseProbe(json: FfprobeJson): SourceProbe & { hdr: boolean } {
+  const streams = json.streams ?? [];
+  const v = streams.find((s) => s.codec_type === "video" && !s.disposition?.attached_pic);
+  if (!v) throw new Error("the source has no video stream");
+  let rotation: number | null = null;
+  for (const sd of v.side_data_list ?? []) if (sd.rotation !== undefined) rotation = Number(sd.rotation);
+  if (rotation === null && v.tags?.rotate !== undefined) rotation = Number(v.tags.rotate);
+  const quarterTurn = Math.abs(Math.round((rotation ?? 0) / 90)) % 2 === 1;
+  const sar = ratio(v.sample_aspect_ratio) || 1;
+  const w = Math.round(Number(v.width ?? 0) * sar);
+  const h = Number(v.height ?? 0);
+  if (!(w > 0 && h > 0)) throw new Error("the source's video has no size");
+  return {
+    width: quarterTurn ? h : w,
+    height: quarterTurn ? w : h,
+    durationSec: seconds(json.format?.duration) ?? seconds(v.duration) ?? 0,
+    fps: ratio(v.avg_frame_rate) || ratio(v.r_frame_rate) || FPS,
+    hasAudio: streams.some((s) => s.codec_type === "audio"),
+    hdr: isHdr(v),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Filtergraph
+// ---------------------------------------------------------------------------
+
+/** fit: the whole picture on a blurred, darker copy of itself. center: a centered crop to the frame's shape. fill: scaled to fit, black bars if the shapes differ. */
+export type Framing = "fit" | "center" | "fill";
+
+/** A short's framing: "auto" fills with a portrait source and fits a landscape one. */
+export function shortFraming(framing: "auto" | "fit" | "center", probe: Probe): Framing {
+  if (framing !== "auto") return framing;
+  return probe.height > probe.width ? "fill" : "fit";
+}
+
+/** The long-form is 16:9: a landscape source fills it (bars if it isn't 16:9), a portrait one fits on a blurred copy. */
+export function longformFraming(probe: Probe): Framing {
+  return probe.height > probe.width ? "fit" : "fill";
+}
+
+/** [in] to [out] at the output size. Pixels are made square first, so a stretched source frames right. */
+export function framingGraph(mode: Framing, size: Size, input: string, output: string): string {
+  const { width: W, height: H } = size;
+  const square = "scale=w=trunc(iw*sar/2)*2:h=ih,setsar=1";
+  if (mode === "fit") {
+    // The background is shrunk to a quarter first, where the blur is cheap, then scaled back up.
+    const bw = W / 4;
+    const bh = H / 4;
+    return (
+      `${input}${square},split=2[fgin][bgin];` +
+      `[bgin]scale=w=${bw}:h=${bh}:force_original_aspect_ratio=increase:flags=bilinear,crop=w=${bw}:h=${bh},` +
+      `boxblur=luma_radius=10:luma_power=2,lutyuv=y=val*0.62,scale=w=${W}:h=${H}:flags=bilinear[bg];` +
+      `[fgin]scale=w=${W}:h=${H}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos[fg];` +
+      `[bg][fg]overlay=x=(W-w)/2:y=(H-h)/2,setsar=1${output}`
+    );
+  }
+  if (mode === "center") {
+    return (
+      `${input}${square},crop=w=2*trunc(min(iw\\,ih*${W}/${H})/2):h=2*trunc(min(ih\\,iw*${H}/${W})/2),` +
+      `scale=w=${W}:h=${H}:flags=lanczos,setsar=1${output}`
+    );
+  }
+  return (
+    `${input}${square},scale=w=${W}:h=${H}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,` +
+    `pad=w=${W}:h=${H}:x=(ow-iw)/2:y=(oh-ih)/2:color=black,setsar=1${output}`
+  );
+}
+
+/**
+ * The size an HDR picture is tone-mapped at: as small as the framing allows
+ * without losing detail, since the float math per pixel is the slow part.
+ * Null when the source is already no bigger than that.
+ */
+export function toneMapSize(mode: Framing, probe: Probe, size: Size): Size | null {
+  const sx = size.width / probe.width;
+  const sy = size.height / probe.height;
+  const scale = mode === "center" ? Math.max(sx, sy) : Math.min(sx, sy);
+  if (scale >= 1) return null;
+  const even = (x: number): number => Math.max(2, 2 * Math.round(x / 2));
+  return { width: even(probe.width * scale), height: even(probe.height * scale) };
+}
+
+/**
+ * HDR (PQ or HLG) to SDR BT.709 with zimg: to linear light, to BT.709
+ * primaries, highlights rolled off with mobius (which leaves skin tones and
+ * shadows alone, unlike hable, which darkens them), then back to 8-bit 4:2:0.
+ */
+export function toneMapChain(size: Size | null): string {
+  const resize = size ? `w=${size.width}:h=${size.height}:f=spline36:` : "";
+  return (
+    `zscale=${resize}t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,` +
+    "tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+  );
+}
+
+/**
+ * The tone-map chain an HDR source needs, or null for SDR. Without zscale
+ * (ffmpeg built without libzimg) or tonemap it renders untouched, with a
+ * warning: washed out, but still a video.
+ */
+export function toneMapFor(
+  probe: SourceProbe,
+  filters: ReadonlySet<string>,
+  framing: Framing,
+  size: Size,
+  warn: (message: string) => void = console.warn,
+): string | null {
+  if (!probe.hdr) return null;
+  if (!filters.has("zscale") || !filters.has("tonemap")) {
+    warn("ffmpeg has no zscale or tonemap filter, so this HDR source is not tone-mapped and will look washed out.");
+    return null;
+  }
+  return toneMapChain(toneMapSize(framing, probe, size));
+}
+
+/** One ffmpeg input: the source seeked to `at` and read for `span` seconds. `keep` are frame ranges on its 30 fps grid. */
+export type InputPlan = { at: number; span: number; keep: readonly { from: number; to: number }[] };
+
+/** An input seeked to `at` that keeps `segments` (already on the grid anchored at `at`). */
+export function inputPlan(at: number, segments: readonly Segment[]): InputPlan {
+  const last = segments.at(-1);
+  if (!last) throw new Error("an input needs at least one segment");
+  return {
+    at,
+    // Half a second past the last kept frame, so no read ever comes up short.
+    span: last.end - at + 0.5,
+    keep: segments.map((s) => ({ from: framesBetween(at, s.start), to: framesBetween(at, s.end) })),
+  };
+}
+
+export const LOUDNESS_TARGET = "I=-14:TP=-1.5:LRA=11";
+const BT709_FRAMES = "color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv";
+export type LoudnormMeasure = { input_i: number; input_tp: number; input_lra: number; input_thresh: number; target_offset: number };
+
+export type GraphOptions = {
+  inputs: readonly InputPlan[];
+  hasAudio: boolean;
+  /** An HDR source's tone-map chain, run once on the joined cut, before framing. */
+  toneMap: string | null;
+  framing: Framing;
+  size: Size;
+  subtitles: { path: string; fontsDir: string | null } | null;
+  /** Pass 2 applies pass 1's measurement; null falls back to one-pass loudnorm. */
+  loudnorm: LoudnormMeasure | null;
+  /** Pass 1: audio only, ending in loudnorm's JSON report. */
+  analyze?: boolean;
+};
+
+/** 12 ms at 48 kHz: too short to hear as a fade, long enough that a cut never clicks. */
+export const FADE_SAMPLES = 576;
+
+/**
+ * Fades on the audio of range `index` of `count`, `samples` long: in after
+ * every cut and out before every cut. The very start and end stay as they
+ * are. Fades, unlike a crossfade, keep every range its exact length.
+ */
+export function cutFades(index: number, count: number, samples: number): string {
+  const fades: string[] = [];
+  if (index > 0) fades.push(`afade=t=in:ss=0:ns=${FADE_SAMPLES}`);
+  if (index < count - 1) fades.push(`afade=t=out:ss=${Math.max(0, samples - FADE_SAMPLES)}:ns=${FADE_SAMPLES}`);
+  return fades.map((f) => `,${f}`).join("");
+}
+
+function loudnormFilter(o: GraphOptions): string {
+  if (o.analyze) return `loudnorm=${LOUDNESS_TARGET}:print_format=json`;
+  const m = o.loudnorm;
+  if (!m) return `loudnorm=${LOUDNESS_TARGET}`;
+  return (
+    `loudnorm=${LOUDNESS_TARGET}:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}` +
+    `:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`
+  );
+}
+
+/**
+ * The -filter_complex graph. Each input is made constant 30 fps on a grid
+ * anchored at its seek point and 48 kHz stereo from sample 0, so a range of
+ * frames and its range of samples (1600 per frame) are cut exactly alike.
+ * tpad and apad make both streams endless, so the last range never runs
+ * short. Each range's audio fades for 12 ms at every cut, and the ranges join
+ * with concat; then tone-mapping, framing, captions, and the loudness pass.
+ */
+export function buildGraph(o: GraphOptions): string {
+  const parts: string[] = [];
+  const pairs: string[] = [];
+  const count = o.inputs.reduce((n, input) => n + input.keep.length, 0);
+  let next = 0;
+  o.inputs.forEach((input, i) => {
+    const ids = input.keep.map((_, k) => next + k);
+    next += ids.length;
+    // One range takes the stream as it is; several share it through split.
+    const fan = (label: string, split: string): string =>
+      ids.length === 1 ? `[${label}${ids[0]}]` : `,${split}=${ids.length}${ids.map((id) => `[${label}${id}]`).join("")}`;
+    if (!o.analyze) {
+      const pixels = o.toneMap ? "" : ",format=yuv420p";
+      parts.push(`[${i}:v:0]fps=${FPS}:start_time=0,tpad=stop=-1:stop_mode=clone${pixels}${fan("s", "split")}`);
+    }
+    if (o.hasAudio) {
+      parts.push(
+        `[${i}:a:0]aresample=${SAMPLE_RATE}:async=1:first_pts=0,` +
+          `aformat=sample_fmts=fltp:sample_rates=${SAMPLE_RATE}:channel_layouts=stereo,apad${fan("t", "asplit")}`,
+      );
+    }
+    input.keep.forEach((k, n) => {
+      const id = ids[n] as number;
+      const samples = framesToSamples(k.to - k.from);
+      if (!o.analyze) parts.push(`[s${id}]trim=start_frame=${k.from}:end_frame=${k.to},setpts=PTS-STARTPTS[v${id}]`);
+      parts.push(
+        o.hasAudio
+          ? `[t${id}]atrim=start_sample=${framesToSamples(k.from)}:end_sample=${framesToSamples(k.to)},asetpts=PTS-STARTPTS` +
+              `${cutFades(id, count, samples)}[a${id}]`
+          : // A source with no audio gets silence, so every output has an AAC track.
+            `anullsrc=r=${SAMPLE_RATE}:cl=stereo,atrim=end_sample=${samples}[a${id}]`,
+      );
+      pairs.push(o.analyze ? `[a${id}]` : `[v${id}][a${id}]`);
+    });
+  });
+  if (next === 0) throw new Error("nothing to render: no ranges kept");
+  if (next === 1) {
+    if (!o.analyze) parts.push("[v0]null[vcat]");
+    parts.push("[a0]anull[acat]");
+  } else {
+    parts.push(`${pairs.join("")}concat=n=${next}:v=${o.analyze ? 0 : 1}:a=1${o.analyze ? "" : "[vcat]"}[acat]`);
+  }
+  if (!o.analyze) {
+    parts.push(framingGraph(o.framing, o.size, o.toneMap ? `[vcat]${o.toneMap},` : "[vcat]", "[vfr]"));
+    const fonts = o.subtitles?.fontsDir ? `:fontsdir=${filterPath(o.subtitles.fontsDir)}` : "";
+    const subtitles = o.subtitles ? `ass=filename=${filterPath(o.subtitles.path)}${fonts},` : "";
+    // Newer ffmpeg tags the file from the frames, 5.1 from the encoder options: set both.
+    parts.push(`[vfr]${subtitles}setparams=${BT709_FRAMES}[vout]`);
+  }
+  // loudnorm works at 192 kHz inside; the resample brings it back to 48 kHz.
+  parts.push(o.hasAudio ? `[acat]${loudnormFilter(o)},aresample=${SAMPLE_RATE}[aout]` : "[acat]anull[aout]");
+  return parts.join(";");
+}
+
+/** One master for TikTok, Reels and Shorts (E2), and the same settings for the long-form. Tagged BT.709. */
+export const ENCODE_ARGS: readonly string[] = [
+  "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-r", String(FPS),
+  "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+  "-c:a", "aac", "-b:a", "160k", "-ar", String(SAMPLE_RATE), "-ac", "2",
+  "-movflags", "+faststart", "-map_metadata", "-1", "-map_chapters", "-1",
+];
+
+/** The ffmpeg argv for one pass. With no output it is pass 1: the audio is measured and thrown away. */
+export function ffmpegArgs(source: string, o: GraphOptions, out: string | null): string[] {
+  const args = ["-hide_banner", "-nostdin", "-nostats", "-y"];
+  // -ss before -i seeks the input, so a clip at minute 25 never decodes minutes 0 to 25.
+  for (const input of o.inputs) args.push("-ss", input.at.toFixed(6), "-t", input.span.toFixed(6), "-i", source);
+  const graph = buildGraph({ ...o, analyze: out === null });
+  if (out === null) return [...args, "-filter_complex", graph, "-map", "[aout]", "-f", "null", "-"];
+  return [...args, "-filter_complex", graph, "-map", "[vout]", "-map", "[aout]", ...ENCODE_ARGS, out];
+}
+
+/** loudnorm's pass-1 report, or null when it can't be used (silence measures -inf), so pass 2 goes one-pass. */
+export function parseLoudnorm(stderr: string): LoudnormMeasure | null {
+  const at = stderr.lastIndexOf('"input_i"');
+  if (at < 0) return null;
+  const open = stderr.lastIndexOf("{", at);
+  const close = stderr.indexOf("}", at);
+  if (open < 0 || close < 0) return null;
+  let j: Record<string, string>;
+  try {
+    j = JSON.parse(stderr.slice(open, close + 1)) as Record<string, string>;
+  } catch {
+    return null;
+  }
+  const m: LoudnormMeasure = {
+    input_i: Number(j.input_i),
+    input_tp: Number(j.input_tp),
+    input_lra: Number(j.input_lra),
+    input_thresh: Number(j.input_thresh),
+    target_offset: Number(j.target_offset),
+  };
+  return Object.values(m).every(Number.isFinite) ? m : null;
+}
+
+/** The last lines of ffmpeg's stderr: enough to see why it failed. */
+export function stderrTail(stderr: string, lines = STDERR_LINES): string {
+  return stderr
+    .split(/\r?\n/)
+    .map((l) => l.trimEnd())
+    .filter(Boolean)
+    .slice(-lines)
+    .join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Processes
+// ---------------------------------------------------------------------------
+
+export type RunLimits = {
+  signal?: AbortSignal;
+  /** Epoch ms after which the process is killed. */
+  deadline: number;
+  /** For the timeout message, such as "20-minute". */
+  limit: string;
+};
+
+/**
+ * Runs a binary with an argv array (never a shell) and resolves with its
+ * output. The signal or the deadline kills it with SIGKILL, and the promise
+ * rejects once it is gone, so its files can be deleted. Every failure carries
+ * the last 15 lines of stderr.
+ */
+export function runProcess(cmd: string, args: readonly string[], limits: RunLimits): Promise<{ stdout: string; stderr: string }> {
+  const { signal } = limits;
+  const name = cmd.split(/[\\/]/).pop() ?? cmd;
+  if (signal?.aborted) return Promise.reject(abortError(`${name} was aborted before it started`, signal));
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    const out: Buffer[] = [];
+    // Only the tail is kept: a long render can log a lot.
+    let err = "";
+    let why: "aborted" | "timed out" | null = null;
+    let settled = false;
+    child.stdout.on("data", (d: Buffer) => out.push(d));
+    child.stderr.on("data", (d: Buffer) => {
+      err = (err + d.toString("utf8")).slice(-64 * 1024);
+    });
+    const kill = (reason: "aborted" | "timed out"): void => {
+      why ??= reason;
+      child.kill("SIGKILL");
+    };
+    const onAbort = (): void => kill("aborted");
+    signal?.addEventListener("abort", onAbort, { once: true });
+    const timer = setTimeout(() => kill("timed out"), Math.max(0, limits.deadline - Date.now()));
+    const finish = (fail: Error | null): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      if (fail) reject(fail);
+      else resolve({ stdout: Buffer.concat(out).toString("utf8"), stderr: err });
+    };
+    child.on("error", (e) => finish(new Error(`${name} could not run: ${e.message}`)));
+    child.on("close", (code, sig) => {
+      const tail = stderrTail(err);
+      const detail = tail ? `\n${tail}` : "";
+      if (why === "aborted") finish(abortError(`${name} was aborted${detail}`, signal));
+      else if (why === "timed out") finish(new Error(`${name} ran past the ${limits.limit} limit and was killed${detail}`));
+      else if (code !== 0) finish(new Error(`${name} exited with ${code === null ? `signal ${sig}` : `code ${code}`}${detail}`));
+      else finish(null);
+    });
+  });
+}
+
+function abortError(message: string, signal: AbortSignal | undefined): Error {
+  const e = new Error(message, { cause: signal?.reason });
+  e.name = "AbortError";
+  return e;
+}
+
+/** The filters this ffmpeg build has, read once per process. */
+const filterSets = new Map<string, Promise<Set<string>>>();
+export function ffmpegFilters(ffmpeg: string): Promise<Set<string>> {
+  let found = filterSets.get(ffmpeg);
+  if (!found) {
+    found = runProcess(ffmpeg, ["-hide_banner", "-filters"], { deadline: Date.now() + PROBE_LIMIT_MS, limit: "1-minute" }).then(
+      ({ stdout }) => {
+        const names = new Set<string>();
+        for (const line of stdout.split(/\r?\n/)) {
+          const m = /^\s*[A-Z.|]{2,3}\s+(\S+)\s+\S+->\S+/.exec(line);
+          if (m?.[1]) names.add(m[1]);
+        }
+        return names;
+      },
+    );
+    // A failed read is retried next time instead of sticking.
+    found.catch(() => filterSets.delete(ffmpeg));
+    filterSets.set(ffmpeg, found);
+  }
+  return found;
+}
+
+// ---------------------------------------------------------------------------
+// The renderer
+// ---------------------------------------------------------------------------
+
+type Job = { signal?: AbortSignal; deadline: number; limit: string };
 
 export class FfmpegRenderer implements Renderer {
-  constructor(_opts: FfmpegOptions = {}) {}
+  private readonly ffmpeg: string;
+  private readonly ffprobe: string;
+  private readonly fontsDir: string | null;
+  private readonly shortLimitMs: number;
+  private readonly longformLimitMs: number;
 
-  async probe(_source: string, _signal?: AbortSignal): Promise<Probe> {
-    throw new Error("FfmpegRenderer.probe is not built yet");
+  constructor(opts: FfmpegOptions = {}) {
+    this.ffmpeg = opts.ffmpeg ?? "ffmpeg";
+    this.ffprobe = opts.ffprobe ?? "ffprobe";
+    this.fontsDir = opts.fontsDir !== undefined ? opts.fontsDir : existsSync(DEBIAN_INTER_DIR) ? DEBIAN_INTER_DIR : null;
+    this.shortLimitMs = opts.shortTimeoutMs ?? SHORT_LIMIT_MS;
+    this.longformLimitMs = opts.longformTimeoutMs ?? LONGFORM_LIMIT_MS;
   }
 
-  async renderShort(_req: ShortRequest): Promise<Rendered> {
-    throw new Error("FfmpegRenderer.renderShort is not built yet");
+  async probe(source: string, signal?: AbortSignal): Promise<SourceProbe> {
+    const job = { signal, deadline: Date.now() + PROBE_LIMIT_MS, limit: "1-minute" };
+    const { stdout } = await runProcess(this.ffprobe, ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", source], job);
+    return parseProbe(JSON.parse(stdout) as FfprobeJson);
   }
 
-  async renderLongform(_req: LongformRequest): Promise<Rendered & { srtPath: string }> {
-    throw new Error("FfmpegRenderer.renderLongform is not built yet");
+  async renderShort(req: ShortRequest): Promise<Rendered> {
+    const job = this.job(req.signal, this.shortLimitMs);
+    const probe = await this.sourceProbe(req.source, req.probe, job);
+    const start = Math.max(0, req.start);
+    const end = probe.durationSec > 0 ? Math.min(req.end, probe.durationSec) : req.end;
+    const segments = keepSegments(req.words, start, end, req.edit);
+    const ass = buildAss(retime(req.words, segments), {
+      captions: req.edit.captions,
+      position: req.edit.caption_position,
+      duration: totalDuration(segments),
+      hook: req.hook,
+    });
+    const framing = shortFraming(req.edit.framing, probe);
+    const assPath = `${req.out}.ass`;
+    try {
+      if (ass) await writeFile(assPath, ass, "utf8");
+      const graph: GraphOptions = {
+        inputs: [inputPlan(start, segments)],
+        hasAudio: probe.hasAudio,
+        toneMap: await this.toneMap(probe, framing, SHORT_SIZE),
+        framing,
+        size: SHORT_SIZE,
+        subtitles: ass ? { path: assPath, fontsDir: this.fontsDir } : null,
+        loudnorm: null,
+      };
+      await this.encode(req.source, graph, req.out, job);
+      return await this.describe(req.out, job);
+    } catch (err) {
+      await rm(req.out, { force: true });
+      throw err;
+    } finally {
+      await rm(assPath, { force: true });
+    }
+  }
+
+  async renderLongform(req: LongformRequest): Promise<Rendered & { srtPath: string }> {
+    const job = this.job(req.signal, this.longformLimitMs);
+    const probe = await this.sourceProbe(req.source, req.probe, job);
+    const groups = longformInputs(gridSegments(req.segments, probe.durationSec));
+    const segments = groups.flatMap((g) => g.segments);
+    if (segments.length === 0) throw new Error("the long-form has no segments inside the recording");
+    try {
+      // Captions go next to the video for YouTube, never burned in.
+      await writeFile(req.srtOut, buildSrt(retime(req.words, segments)), "utf8");
+      const framing = longformFraming(probe);
+      const graph: GraphOptions = {
+        inputs: groups.map((g) => inputPlan(g.at, g.segments)),
+        hasAudio: probe.hasAudio,
+        toneMap: await this.toneMap(probe, framing, LONGFORM_SIZE),
+        framing,
+        size: LONGFORM_SIZE,
+        subtitles: null,
+        loudnorm: null,
+      };
+      await this.encode(req.source, graph, req.out, job);
+      return { ...(await this.describe(req.out, job)), srtPath: req.srtOut };
+    } catch (err) {
+      await rm(req.out, { force: true });
+      await rm(req.srtOut, { force: true });
+      throw err;
+    }
+  }
+
+  private job(signal: AbortSignal | undefined, limitMs: number): Job {
+    const limit = limitMs % 60_000 === 0 ? `${limitMs / 60_000}-minute` : `${limitMs / 1000}-second`;
+    return { signal, deadline: Date.now() + limitMs, limit };
+  }
+
+  /** The request's probe when it came from probe() here; anything else is read again, since HDR changes the render. */
+  private async sourceProbe(source: string, given: Probe, job: Job): Promise<SourceProbe> {
+    if ((given as SourceProbe).hdr !== undefined) return given;
+    return this.probe(source, job.signal);
+  }
+
+  private async toneMap(probe: SourceProbe, framing: Framing, size: Size): Promise<string | null> {
+    // Only an HDR source needs the filter list, so SDR renders never pay for the lookup.
+    return probe.hdr ? toneMapFor(probe, await ffmpegFilters(this.ffmpeg), framing, size) : null;
+  }
+
+  /** Pass 1 measures the kept audio's loudness, pass 2 renders with it. A silent source skips pass 1. */
+  private async encode(source: string, graph: GraphOptions, out: string, job: Job): Promise<void> {
+    let loudnorm: LoudnormMeasure | null = null;
+    if (graph.hasAudio) {
+      const pass1 = await runProcess(this.ffmpeg, ffmpegArgs(source, graph, null), job);
+      loudnorm = parseLoudnorm(pass1.stderr);
+    }
+    await runProcess(this.ffmpeg, ffmpegArgs(source, { ...graph, loudnorm }, out), job);
+  }
+
+  /** The finished file as it really is: duration and size from ffprobe, bytes from the file system. */
+  private async describe(out: string, job: Job): Promise<Rendered> {
+    const { stdout } = await runProcess(this.ffprobe, ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", out], job);
+    const p = parseProbe(JSON.parse(stdout) as FfprobeJson);
+    return { path: out, durationSec: p.durationSec, width: p.width, height: p.height, bytes: (await stat(out)).size };
   }
 }
+
+// ffmpeg 5.1 notes (Debian bookworm, 7:5.1.x, built with libx264, libass,
+// libfontconfig and libzimg). The argv uses only: input -ss and -t,
+// -filter_complex with fps(start_time), tpad(stop=-1, stop_mode), format,
+// split, trim(start_frame, end_frame), setpts, aresample(async, first_pts),
+// aformat, apad, asplit, atrim(start_sample, end_sample), asetpts,
+// afade(ss, ns), anullsrc, concat, null, anull,
+// scale(force_original_aspect_ratio, force_divisible_by), crop, boxblur,
+// lutyuv, overlay, pad, setsar, setparams(color_primaries, color_trc,
+// colorspace, range), ass(fontsdir), loudnorm(measured_*, linear,
+// print_format), zscale(t, p, m, r, npl, w, h, f), tonemap(mobius, desat);
+// and -color_primaries, -color_trc, -colorspace, -color_range on the encoder.
+// All exist in 5.1 (tpad and setparams checked against the release/5.1
+// sources: tpad never counts stop=-1 down, so it pads for good). 5.1 tags the
+// file from those encoder options; newer ffmpeg tags it from the frames,
+// hence setparams too. Deliberately not used: -fps_mode, -display_rotation,
+// and the "-/filter_complex" file syntax.
