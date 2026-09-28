@@ -1,13 +1,15 @@
 // Production entry: `node app/main.ts` (Node 22 runs TypeScript directly).
 import { autoRetry } from "@grammyjs/auto-retry";
 import { Cron } from "croner";
-import { Bot } from "grammy";
+import { Api, Bot } from "grammy";
+import { setTimeout as sleep } from "node:timers/promises";
 import { SdkAgentRunner } from "../shared/agent.ts";
 import { R2BlobStore } from "../shared/blob.ts";
+import { BotApiServer, botIdOf, forgetCloudLogout, moveToLocalServer } from "../shared/bot-api-server.ts";
 import { loadConfig } from "../shared/config.ts";
 import { makeDb, migrateDb } from "../shared/db/client.ts";
 import { errorText } from "../shared/notify.ts";
-import { GrammyMessenger, TelegramFileDownloader } from "../shared/telegram.ts";
+import { GrammyMessenger, LocalTelegramFiles, TelegramFileDownloader } from "../shared/telegram.ts";
 import { GoogleDriveClient } from "../stations/01-capture/drive.ts";
 import { registerTelegramEar } from "../stations/01-capture/telegram.ts";
 import { DeepgramTranscriber } from "../stations/02-transcribe/deepgram.ts";
@@ -23,9 +25,42 @@ const SHUTDOWN_GRACE_MS = 90_000;
 const config = loadConfig();
 const { db, pool } = makeDb(config.databaseUrl);
 await migrateDb(db);
-const bot = new Bot(config.telegram.botToken);
+
+// Big-file mode: Telegram's own Bot API server runs next to the app, so files
+// up to 2 GB come through. On a Railway volume its login and message queue
+// survive deploys and restarts; without one, each start logs in fresh.
+const botId = botIdOf(config.telegram.botToken);
+const local = config.telegram.localServer;
+// If the server keeps crashing, exit 1 so Railway restarts the service. Until
+// the app is up there is no work to finish, so it exits at once; once it is
+// up, it shuts down cleanly first (set below, next to the signal handlers).
+let serverGaveUp = (): void => {
+  console.error("Telegram's Bot API server keeps crashing. Exiting so Railway restarts the service.");
+  process.exit(1);
+};
+const telegramServer = local
+  ? new BotApiServer({
+      apiId: local.apiId,
+      apiHash: local.apiHash,
+      ...(local.stateDir ? { dir: local.stateDir } : {}),
+      onGiveUp: () => serverGaveUp(),
+    })
+  : null;
+if (telegramServer) await telegramServer.start();
+// Back on Telegram's cloud server: a later switch to big-file mode must log out of the cloud again.
+else await forgetCloudLogout(db, botId);
+
+const bot = new Bot(config.telegram.botToken, telegramServer ? { client: { apiRoot: telegramServer.apiRoot } } : undefined);
 // Waits out Telegram's rate limit instead of failing (the Saturday reel sends many cards at once).
 bot.api.config.use(autoRetry({ maxRetryAttempts: 5, maxDelaySeconds: 300 }));
+if (telegramServer) {
+  // Proves the keys work on the local server before the bot leaves the cloud one.
+  await moveToLocalServer(db, botId, () => bot.init(), () => new Api(config.telegram.botToken).logOut()).catch(async (err) => {
+    console.error(errorText(err));
+    await telegramServer.stop();
+    process.exit(1);
+  });
+}
 const messenger = new GrammyMessenger(bot.api, config.telegram.ownerChatId);
 const whisper = config.whisper ? new WhisperTranscriber(config.whisper.bin, config.whisper.model) : null;
 
@@ -34,7 +69,9 @@ const app = buildApp({
   db,
   messenger,
   blobs: new R2BlobStore(config.r2),
-  telegramFiles: new TelegramFileDownloader(bot.api, config.telegram.botToken),
+  telegramFiles: telegramServer
+    ? new LocalTelegramFiles(telegramServer.apiRoot, config.telegram.botToken)
+    : new TelegramFileDownloader(bot.api, config.telegram.botToken),
   drive: config.drive ? GoogleDriveClient.fromServiceAccount(config.drive.serviceAccountJson) : null,
   transcriber: new FallbackTranscriber(new DeepgramTranscriber(config.deepgram.apiKey, config.deepgram.model), whisper),
   agent: new SdkAgentRunner(),
@@ -74,10 +111,10 @@ const jobs = [
 ];
 
 let stopping = false;
-async function shutdown(signal: string): Promise<void> {
+async function shutdown(reason: string, exitCode: number): Promise<void> {
   if (stopping) return;
   stopping = true;
-  console.log(`${signal}: finishing running work, then exiting.`);
+  console.log(`${reason}: finishing running work, then exiting.`);
   // Whatever hangs below, never outlive Railway's drain window.
   setTimeout(() => process.exit(1), SHUTDOWN_GRACE_MS + 25_000).unref();
   await shutdownSequence(
@@ -87,21 +124,39 @@ async function shutdown(signal: string): Promise<void> {
       },
       stopBot: () => bot.stop(),
       stopApp: (graceMs) => app.stop(graceMs),
+      releaseTelegram: async () => {
+        if (!telegramServer) return;
+        try {
+          // Without a volume, the next deployment's server logs in fresh, and Telegram only
+          // promises updates to one server, so this one logs out. On a volume the login stays.
+          if (!local?.stateDir) {
+            const loggedOut = bot.api
+              .logOut()
+              .catch((err) => console.warn(`Logging out of the local Bot API server failed: ${errorText(err)}`));
+            await Promise.race([loggedOut, sleep(5000, undefined, { ref: false })]);
+          }
+        } finally {
+          await telegramServer.stop(2500);
+        }
+      },
       closeDb: () => pool.end(),
     },
     SHUTDOWN_GRACE_MS,
+    { keepPollingWhileDraining: telegramServer !== null },
   );
-  process.exit(0);
+  process.exit(exitCode);
 }
-const onSignal = (signal: string) =>
-  shutdown(signal).catch((err) => {
+const onSignal = (reason: string, exitCode = 0) =>
+  shutdown(reason, exitCode).catch((err) => {
     console.error("Shutdown failed:", err);
     process.exit(1);
   });
 process.once("SIGTERM", () => void onSignal("SIGTERM"));
 process.once("SIGINT", () => void onSignal("SIGINT"));
+serverGaveUp = () => void onSignal("Telegram's Bot API server keeps crashing", 1);
 
+const mode = !telegramServer ? "files up to 20 MB" : local?.stateDir ? "big-file mode, login kept on the volume" : "big-file mode";
 await pollTelegram(
-  () => bot.start({ onStart: (me) => console.log(`Divine Union Studio listening as @${me.username}`) }),
+  () => bot.start({ onStart: (me) => console.log(`Divine Union Studio listening as @${me.username} (${mode})`) }),
   () => stopping,
 );

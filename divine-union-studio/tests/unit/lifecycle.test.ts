@@ -42,10 +42,35 @@ test("a Telegram stop that hangs never holds up releasing leases", async () => {
         return new Promise<void>(() => {});
       },
       stopApp: async (graceMs) => void order.push(`app ${graceMs}`),
+      releaseTelegram: async () => void order.push("telegram"),
       closeDb: async () => void order.push("db"),
     },
     90_000,
-    10,
+    { botWaitMs: 10 },
   );
-  expect(order).toEqual(["jobs", "bot", "app 90000", "db"]);
+  expect(order).toEqual(["jobs", "bot", "app 90000", "telegram", "db"]);
+});
+
+test("big-file mode keeps polling until running work is done, then releases the server, and a hang there can't block the exit", async () => {
+  const order: string[] = [];
+  let polling = true;
+  await shutdownSequence(
+    {
+      stopJobs: () => void order.push("jobs"),
+      stopBot: async () => {
+        polling = false;
+        order.push("bot");
+      },
+      // Messages still arrive while the work finishes, and running work can still send a failure notice.
+      stopApp: async () => void order.push(polling ? "app while polling" : "app"),
+      releaseTelegram: () => {
+        order.push("telegram");
+        return new Promise<void>(() => {});
+      },
+      closeDb: async () => void order.push("db"),
+    },
+    90_000,
+    { keepPollingWhileDraining: true, botWaitMs: 10, telegramWaitMs: 10 },
+  );
+  expect(order).toEqual(["jobs", "app while polling", "bot", "telegram", "db"]);
 });

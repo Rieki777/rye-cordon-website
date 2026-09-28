@@ -27,19 +27,48 @@ export type ShutdownParts = {
   stopJobs(): void;
   stopBot(): Promise<void>;
   stopApp(graceMs: number): Promise<void>;
+  /**
+   * Big-file mode: stop this machine's Bot API server, first logging the bot
+   * out of it unless its login lives on a volume. A no-op otherwise.
+   */
+  releaseTelegram(): Promise<void>;
   closeDb(): Promise<void>;
 };
 
+export type ShutdownOptions = {
+  /**
+   * Big-file mode: keep taking messages while running work finishes. Each
+   * deployment runs its own Bot API server, so there is no cloud 409 to make
+   * way for, and anything Telegram hands this server is lost if nobody polls it.
+   */
+  keepPollingWhileDraining?: boolean;
+  botWaitMs?: number;
+  telegramWaitMs?: number;
+};
+
 /**
- * Stops polling first, so the new instance can take over, then gives running
- * work its grace period and hands back leases. bot.stop() confirms the update
- * offset with one more Telegram call, which retries for minutes when Telegram
- * is unreachable, so it never holds up the rest.
+ * Gives running work its grace period and hands back leases. In cloud mode
+ * polling stops first, so the new instance can take over; in big-file mode
+ * it stops after the work does. bot.stop() confirms the update offset with
+ * one more Telegram call, which retries for minutes when Telegram is
+ * unreachable, so it never holds up the rest. The server is released only
+ * after running work has sent its last message. Worst case: 90 + 10 s for
+ * the work, 5 s for the bot, 8 s for the server, inside the 115 s watchdog.
  */
-export async function shutdownSequence(parts: ShutdownParts, graceMs: number, botWaitMs = 5000): Promise<void> {
+export async function shutdownSequence(parts: ShutdownParts, graceMs: number, opts: ShutdownOptions = {}): Promise<void> {
+  const { keepPollingWhileDraining = false, botWaitMs = 5000, telegramWaitMs = 8000 } = opts;
+  const stopBot = () => parts.stopBot().catch((err) => console.error("Telegram stop failed:", err));
   parts.stopJobs();
-  const botStopped = parts.stopBot().catch((err) => console.error("Telegram stop failed:", err));
-  await parts.stopApp(graceMs);
+  let botStopped: Promise<void>;
+  if (keepPollingWhileDraining) {
+    await parts.stopApp(graceMs);
+    botStopped = stopBot();
+  } else {
+    botStopped = stopBot();
+    await parts.stopApp(graceMs);
+  }
   await Promise.race([botStopped, sleep(botWaitMs, undefined, { ref: false })]);
+  const released = parts.releaseTelegram().catch((err) => console.error("Releasing Telegram's server failed:", err));
+  await Promise.race([released, sleep(telegramWaitMs, undefined, { ref: false })]);
   await parts.closeDb();
 }
