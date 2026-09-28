@@ -1,7 +1,17 @@
 import { eq } from "drizzle-orm";
+import type { Db } from "../shared/db/client.ts";
 import { uploads } from "../shared/db/schema.ts";
+import { attachFeedbackText, recordFeedback } from "../shared/feedback.ts";
 import { clipCode } from "../shared/ids.ts";
-import { clipsOf, findClipByRedoPrompt, findUploadByAck, latestMediaSince, type UploadRow } from "../shared/repo.ts";
+import {
+  clipsOf,
+  findClipByCard,
+  findClipByRedoPrompt,
+  findUploadByAck,
+  latestMediaSince,
+  type ClipRow,
+  type UploadRow,
+} from "../shared/repo.ts";
 import { transitionUpload } from "../shared/status.ts";
 import { ingest, ingestIdea, type NewUpload } from "../stations/01-capture/ingest.ts";
 import { captureHint, sizeRefusal, type Inbound, type MessageInbound, type Sender } from "../stations/01-capture/telegram.ts";
@@ -33,15 +43,31 @@ async function attachNote(ctx: Ctx, up: UploadRow, text: string): Promise<void> 
   }
 }
 
+/** "#3-2", or the clip id if its upload is gone. */
+async function codeOf(db: Db, row: ClipRow): Promise<string> {
+  const [upload] = await db.select({ seq: uploads.seq }).from(uploads).where(eq(uploads.sourceId, row.sourceId));
+  return upload ? clipCode(upload.seq, row.n) : row.clipId;
+}
+
 async function onText(ctx: Ctx, i: Extract<Inbound, { type: "text" }>): Promise<void> {
   const { db, messenger } = ctx.deps;
+  // A reply answers, in this order: a Redo prompt, the "why?" after a Kill, a card, an upload's ack.
   if (i.replyTo !== null) {
     const redo = await findClipByRedoPrompt(db, i.replyTo);
     if (redo) {
-      const upload = (await db.select().from(uploads).where(eq(uploads.sourceId, redo.sourceId)))[0];
-      const code = upload ? clipCode(upload.seq, redo.n) : redo.clipId;
+      const code = await codeOf(db, redo);
       const ok = await setRedoNote(db, redo.clipId, i.text);
       await messenger.send(ok ? `Redoing ${code}.` : `${code} is no longer waiting for a redo note.`);
+      return;
+    }
+    if (await attachFeedbackText(db, i.replyTo, i.text)) {
+      await messenger.send("Got it. That goes into the lessons.");
+      return;
+    }
+    const carded = await findClipByCard(db, i.replyTo);
+    if (carded) {
+      await recordFeedback(db, carded, "note", i.text);
+      await messenger.send(`Noted for ${await codeOf(db, carded)}.`);
       return;
     }
     const acked = await findUploadByAck(db, i.replyTo);

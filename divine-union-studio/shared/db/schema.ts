@@ -12,10 +12,14 @@ import {
   uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
+import type { Snapshot } from "../feedback.ts";
 
 export const UPLOAD_STATUSES = ["receiving", "received", "transcribed", "briefed", "cut", "failed", "killed"] as const;
 export const CLIP_STATES = ["drafted", "in_review", "redo", "approved", "killed"] as const;
 export const CANON_TYPES = ["lore", "catchphrase", "bit", "character", "callback"] as const;
+export const VERDICTS = ["approve", "redo", "kill", "note"] as const;
+export const LESSON_SCOPES = ["clips", "edit", "captions", "longform", "general"] as const;
+export const LESSON_SOURCES = ["learned", "rye"] as const;
 
 // Every timestamp is set from JS (UTC), never by a MySQL default, so the
 // server's time zone can never skew them.
@@ -132,5 +136,48 @@ export const driveSeen = mysqlTable("drive_seen", {
 export const appState = mysqlTable("app_state", {
   key: varchar("key", { length: 64 }).primaryKey(),
   value: text("value").notNull(),
+  updatedAt: updatedAt(),
+});
+
+// Rye's reviews: every Approve, Redo note, Kill and reply to a card, with
+// the card as Rye saw it. The lessons stage reads the ones not yet folded in.
+export const feedback = mysqlTable(
+  "feedback",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    clipId: varchar("clip_id", { length: 40 }).notNull(),
+    sourceId: varchar("source_id", { length: 26 }).notNull(),
+    verdict: mysqlEnum("verdict", VERDICTS).notNull(),
+    // The Redo note, the Kill's reason, or the reply to the card.
+    text: text("text"),
+    // The "why?" asked after a Kill, so Rye's answer finds its row.
+    promptMessageId: int("prompt_message_id"),
+    clip: json("clip").$type<Snapshot>().notNull(),
+    // The story brain's guess that Rye approves the clip as is, copied at review time.
+    approveOdds: double("approve_odds"),
+    // No Redo came before this verdict: Rye's first call on the clip.
+    firstPass: boolean("first_pass").notNull(),
+    // When a lessons run read it.
+    foldedAt: datetime("folded_at", { fsp: 3 }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("feedback_folded").on(t.foldedAt), index("feedback_created").on(t.createdAt)],
+);
+
+// What the story brain has learned from the reviews, one rule per row. Runs
+// change it by small operations; nothing is rewritten wholesale.
+export const lessons = mysqlTable("lessons", {
+  id: int("id").autoincrement().primaryKey(),
+  text: text("text").notNull(),
+  scope: mysqlEnum("scope", LESSON_SCOPES).notNull(),
+  // rye: Rye's own words, kept word for word. learned: the lessons run's.
+  source: mysqlEnum("source", LESSON_SOURCES).notNull(),
+  // Reviews for and against it.
+  helpful: int("helpful").notNull().default(0),
+  harmful: int("harmful").notNull().default(0),
+  // The feedback ids behind it.
+  evidence: json("evidence").$type<number[]>().notNull(),
+  status: mysqlEnum("status", ["active", "retired"]).notNull().default("active"),
+  createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

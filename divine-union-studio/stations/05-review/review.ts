@@ -7,6 +7,7 @@ import type { BlobStore } from "../../shared/blob.ts";
 import type { Brief, Clip, Render } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { clips, uploads } from "../../shared/db/schema.ts";
+import { askedWhy, recordFeedback } from "../../shared/feedback.ts";
 import { clipCode } from "../../shared/ids.ts";
 import { MessageRejected, type LocalFile, type Messenger } from "../../shared/messenger.ts";
 import { errorText } from "../../shared/notify.ts";
@@ -174,14 +175,18 @@ export async function onButton(deps: ReviewDeps, callbackId: string, data: strin
   const up = await getUpload(deps.db, row.sourceId);
   const code = clipCode(up.seq, row.n);
   try {
+    // Each verdict is saved before anything else is sent, so a failed send never loses it.
     if (parsed.action === "approve") {
       await transitionClip(deps.db, row.clipId, "approved");
       await deps.messenger.answerButton(callbackId, "Approved");
+      await recordFeedback(deps.db, row, "approve");
       await sendApproval(deps, up.seq, row);
     } else if (parsed.action === "kill") {
       await transitionClip(deps.db, row.clipId, "killed");
       await deps.messenger.answerButton(callbackId, "Killed");
-      await deps.messenger.send(`Killed ${code}.`);
+      const id = await recordFeedback(deps.db, row, "kill");
+      const why = await deps.messenger.send(`Killed ${code}. Why? One line teaches the system. Or skip it.`, { forceReply: true });
+      await askedWhy(deps.db, id, why);
     } else {
       if (row.state !== "in_review" || row.n === 0) throw new IllegalTransition(`clip ${row.clipId} cannot be redone`);
       const promptId = await deps.messenger.send(`One line for ${code}: what should change?`, { forceReply: true });
@@ -194,12 +199,14 @@ export async function onButton(deps: ReviewDeps, callbackId: string, data: strin
   }
 }
 
-/** Rye's reply to the Redo prompt. The redo worker picks it up. */
+/** Rye's reply to the Redo prompt, saved as a review of the clip it replaces. The redo worker picks it up. */
 export async function setRedoNote(db: Db, clipId: string, note: string): Promise<boolean> {
   const [res] = await db
     .update(clips)
     .set({ redoNote: note })
     .where(and(eq(clips.clipId, clipId), eq(clips.state, "redo")));
-  return res.affectedRows === 1;
+  if (res.affectedRows !== 1) return false;
+  await recordFeedback(db, await getClip(db, clipId), "redo", note);
+  return true;
 }
 

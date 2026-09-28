@@ -67,6 +67,12 @@ export async function findClipByRedoPrompt(db: Db, messageId: number): Promise<C
   return row ?? null;
 }
 
+/** The clip whose review card is this message. */
+export async function findClipByCard(db: Db, messageId: number): Promise<ClipRow | null> {
+  const [row] = await db.select().from(clips).where(eq(clips.cardMessageId, messageId));
+  return row ?? null;
+}
+
 /** Validates on read, as the contract requires. */
 export async function getBrief(db: Db, sourceId: string): Promise<Brief> {
   const [row] = await db.select({ brief: briefs.brief }).from(briefs).where(eq(briefs.sourceId, sourceId));
