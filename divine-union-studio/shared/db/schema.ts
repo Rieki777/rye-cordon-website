@@ -13,7 +13,7 @@ import {
   varchar,
 } from "drizzle-orm/mysql-core";
 
-export const UPLOAD_STATUSES = ["receiving", "received", "transcribed", "briefed", "failed", "killed"] as const;
+export const UPLOAD_STATUSES = ["receiving", "received", "transcribed", "briefed", "cut", "failed", "killed"] as const;
 export const CLIP_STATES = ["drafted", "in_review", "redo", "approved", "killed"] as const;
 export const CANON_TYPES = ["lore", "catchphrase", "bit", "character", "callback"] as const;
 

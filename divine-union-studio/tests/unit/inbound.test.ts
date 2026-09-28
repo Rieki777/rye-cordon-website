@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { uploads } from "../../shared/db/schema.ts";
 import { getUpload } from "../../shared/repo.ts";
+import { transitionUpload } from "../../shared/status.ts";
 import { modelOutput } from "../helpers/builders.ts";
 import { command, text, video } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
@@ -37,6 +38,29 @@ test("a late note after cards went out says to use Redo", async () => {
   await t.app.handle(video());
   await t.app.drain();
   await t.app.handle(command("rush", "1"));
+  await t.app.handle(text("tighter"));
+  expect(t.messenger.texts()).toContain("Saved the note on #1, but its cards are already out. Use Redo on a card to apply it.");
+});
+
+test("a late note on a cut upload re-runs the story brain if no card has gone out", async () => {
+  t.agent.enqueue(success(modelOutput()), success(modelOutput()));
+  await t.app.handle(video());
+  await t.app.drain();
+  const [up] = await t.db.select().from(uploads);
+  await transitionUpload(t.db, up?.sourceId ?? "", "cut");
+  await t.app.handle(text("make it about the late fee"));
+  expect(t.messenger.texts()).toContain("Added that note to #1. Re-running the story brain with it.");
+  await t.app.drain();
+  expect(t.agent.requests[1]?.prompt).toContain("Rye's note: make it about the late fee");
+});
+
+test("a late note on a cut upload whose cards are out says to use Redo", async () => {
+  t.agent.enqueue(success(modelOutput()));
+  await t.app.handle(video());
+  await t.app.drain();
+  await t.app.handle(command("rush", "1"));
+  const [up] = await t.db.select().from(uploads);
+  await transitionUpload(t.db, up?.sourceId ?? "", "cut");
   await t.app.handle(text("tighter"));
   expect(t.messenger.texts()).toContain("Saved the note on #1, but its cards are already out. Use Redo on a card to apply it.");
 });

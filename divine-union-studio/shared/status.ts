@@ -5,7 +5,7 @@ import { CLIP_STATES, UPLOAD_STATUSES, clips, uploads } from "./db/schema.ts";
 
 export type UploadStatus = (typeof UPLOAD_STATUSES)[number];
 export type ClipState = (typeof CLIP_STATES)[number];
-export type Stage = "capture" | "transcribe" | "story_brain";
+export type Stage = "capture" | "transcribe" | "story_brain" | "cut";
 
 type Settled = Exclude<UploadStatus, "failed">;
 
@@ -13,11 +13,14 @@ type Settled = Exclude<UploadStatus, "failed">;
 const UPLOAD_FROM: Record<UploadStatus, readonly UploadStatus[]> = {
   receiving: ["failed"],
   received: ["receiving", "failed"],
-  // briefed -> transcribed re-runs the story brain after a late note.
-  transcribed: ["received", "briefed", "failed"],
-  briefed: ["transcribed"],
+  // briefed or cut -> transcribed re-runs the story brain after a late note.
+  transcribed: ["received", "briefed", "cut", "failed"],
+  // failed -> briefed retries a failed cut.
+  briefed: ["transcribed", "failed"],
+  cut: ["briefed"],
+  // The cut stage fails from briefed instead; see failUpload.
   failed: ["receiving", "received", "transcribed"],
-  killed: ["receiving", "received", "transcribed", "briefed", "failed"],
+  killed: ["receiving", "received", "transcribed", "briefed", "cut", "failed"],
 };
 
 const CLIP_FROM: Record<ClipState, readonly ClipState[]> = {
@@ -33,6 +36,7 @@ const RETRY_TO: Record<Stage, Settled> = {
   capture: "receiving",
   transcribe: "received",
   story_brain: "transcribed",
+  cut: "briefed",
 };
 
 export class IllegalTransition extends Error {}
@@ -49,12 +53,18 @@ export async function transitionUpload(db: Db, sourceId: string, to: Settled): P
   if (res.affectedRows !== 1) throw new IllegalTransition(`upload ${sourceId} cannot move to ${to}`);
 }
 
-/** Returns false when the upload was already failed or killed, so the caller stays quiet. */
+/**
+ * Returns false when the upload was already failed or killed, or had moved
+ * past the stage, so the caller stays quiet. Only the cut stage fails a
+ * briefed upload: a story-brain error thrown after the brief was saved
+ * leaves the upload briefed.
+ */
 export async function failUpload(db: Db, sourceId: string, stage: Stage, error: string): Promise<boolean> {
+  const from: readonly UploadStatus[] = stage === "cut" ? ["briefed"] : UPLOAD_FROM.failed;
   const [res] = await db
     .update(uploads)
     .set({ status: "failed", failedStage: stage, lastError: error.slice(0, 4000), leaseUntil: null, leaseToken: null })
-    .where(and(eq(uploads.sourceId, sourceId), inArray(uploads.status, [...UPLOAD_FROM.failed])));
+    .where(and(eq(uploads.sourceId, sourceId), inArray(uploads.status, [...from])));
   return res.affectedRows === 1;
 }
 

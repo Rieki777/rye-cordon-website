@@ -8,6 +8,7 @@ export const STAGE_LABEL: Record<Stage, string> = {
   capture: "download",
   transcribe: "transcription",
   story_brain: "story brain",
+  cut: "cut",
 };
 
 export function errorText(err: unknown): string {

@@ -35,16 +35,61 @@ beforeEach(async () => {
   });
 });
 
+async function toBriefed(): Promise<void> {
+  for (const to of ["received", "transcribed", "briefed"] as const) await transitionUpload(db, ID, to);
+}
+
 describe("uploads", () => {
   test("follows the pipeline order", async () => {
     await transitionUpload(db, ID, "received");
     await transitionUpload(db, ID, "transcribed");
     await transitionUpload(db, ID, "briefed");
-    expect((await getUpload(db, ID)).status).toBe("briefed");
+    await transitionUpload(db, ID, "cut");
+    expect((await getUpload(db, ID)).status).toBe("cut");
   });
 
   test("refuses to skip a stage", async () => {
     await expect(transitionUpload(db, ID, "briefed")).rejects.toThrow(IllegalTransition);
+    await transitionUpload(db, ID, "received");
+    await transitionUpload(db, ID, "transcribed");
+    await expect(transitionUpload(db, ID, "cut")).rejects.toThrow(IllegalTransition);
+  });
+
+  test("a failed cut retries from briefed", async () => {
+    await toBriefed();
+    expect(await failUpload(db, ID, "cut", "ffmpeg exited with code 1")).toBe(true);
+    expect((await getUpload(db, ID)).failedStage).toBe("cut");
+    expect(await retryUpload(db, ID)).toBe("briefed");
+    await transitionUpload(db, ID, "cut");
+  });
+
+  test("only the cut stage fails a briefed upload", async () => {
+    await toBriefed();
+    // An error after the brief was saved (say, sending the cards) is not a failed story brain.
+    for (const stage of ["capture", "transcribe", "story_brain"] as const) {
+      expect(await failUpload(db, ID, stage, "a later step failed")).toBe(false);
+    }
+    expect((await getUpload(db, ID)).status).toBe("briefed");
+  });
+
+  test("the cut stage fails nothing but a briefed upload", async () => {
+    await transitionUpload(db, ID, "received");
+    await transitionUpload(db, ID, "transcribed");
+    expect(await failUpload(db, ID, "cut", "not cutting this one")).toBe(false);
+    await transitionUpload(db, ID, "briefed");
+    await transitionUpload(db, ID, "cut");
+    expect(await failUpload(db, ID, "cut", "a step after the cut failed")).toBe(false);
+    expect((await getUpload(db, ID)).status).toBe("cut");
+  });
+
+  test("a cut upload goes back to the story brain for a late note, and can be killed", async () => {
+    await toBriefed();
+    await transitionUpload(db, ID, "cut");
+    await transitionUpload(db, ID, "transcribed");
+    await transitionUpload(db, ID, "briefed");
+    await transitionUpload(db, ID, "cut");
+    expect(await killUpload(db, ID)).toBe(true);
+    expect((await getUpload(db, ID)).status).toBe("killed");
   });
 
   test("fails once, then stays quiet", async () => {

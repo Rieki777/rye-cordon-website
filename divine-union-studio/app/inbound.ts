@@ -17,7 +17,7 @@ async function attachNote(ctx: Ctx, up: UploadRow, text: string): Promise<void> 
     .update(uploads)
     .set({ note: up.note ? `${up.note}\n${text}` : text })
     .where(eq(uploads.sourceId, up.sourceId));
-  if (up.status !== "briefed") {
+  if (up.status !== "briefed" && up.status !== "cut") {
     await messenger.send(`Added that note to #${up.seq}.`);
     return;
   }

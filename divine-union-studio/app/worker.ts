@@ -22,6 +22,8 @@ const LEASE_MS: Record<Stage | "redo", number> = {
   transcribe: 30 * MINUTE,
   // Two attempts, each capped at AGENT_TIMEOUT_MS (15 minutes).
   story_brain: 35 * MINUTE,
+  // One download of the source, then every clip and the long-form rendered and uploaded.
+  cut: 60 * MINUTE,
   redo: 35 * MINUTE,
 };
 

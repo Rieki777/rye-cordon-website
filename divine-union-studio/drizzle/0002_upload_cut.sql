@@ -1,0 +1,1 @@
+ALTER TABLE `uploads` MODIFY COLUMN `status` enum('receiving','received','transcribed','briefed','cut','failed','killed') NOT NULL;

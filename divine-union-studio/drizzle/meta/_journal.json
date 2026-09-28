@@ -15,6 +15,13 @@
       "when": 1790605947563,
       "tag": "0001_app_state",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1790622031525,
+      "tag": "0002_upload_cut",
+      "breakpoints": true
     }
   ]
 }
