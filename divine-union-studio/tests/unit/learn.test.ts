@@ -44,6 +44,7 @@ async function get(id: number): Promise<Lesson> {
 
 const all = () => db.select().from(lessons).orderBy(asc(lessons.id));
 const ids = (rows: { id: number }[]) => rows.map((r) => r.id);
+const EM_DASH = String.fromCharCode(0x2014);
 
 describe("when a run is due", () => {
   test("five waiting reviews, or one a day old, or a /lessons refresh with any waiting", () => {
@@ -73,7 +74,7 @@ describe("when a run is due", () => {
 describe("a run's operations", () => {
   test("add: a new learned lesson, backed by the new reviews it cites; em-dashes become commas", async () => {
     const [a, b] = [await review({ verdict: "kill" }), await review({ verdict: "kill" })];
-    const op = { op: "add" as const, text: "End one beat after the laugh — never on the explanation.", scope: "clips" as const, source: "learned" as const, review_ids: [a.id, b.id, b.id, 999] };
+    const op = { op: "add" as const, text: `End one beat after the laugh ${EM_DASH} never on the explanation.`, scope: "clips" as const, source: "learned" as const, review_ids: [a.id, b.id, b.id, 999] };
 
     expect(await applyLessonOps(db, [op], [a, b])).toBe(1);
 
@@ -203,7 +204,7 @@ describe("a run", () => {
       await review(),
     ];
     const agent = new FakeAgent().enqueue(
-      success({ ops: [{ op: "confirm", id: current.id, review_ids: [fresh[0]?.id] }], summary: "Clips end on the laugh — confirmed." }, 0.12, 2),
+      success({ ops: [{ op: "confirm", id: current.id, review_ids: [fresh[0]?.id] }], summary: `Clips end on the laugh ${EM_DASH} confirmed.` }, 0.12, 2),
     );
 
     const result = await learn(deps(agent));
