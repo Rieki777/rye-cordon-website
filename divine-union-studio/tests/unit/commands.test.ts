@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { agentRuns, uploads } from "../../shared/db/schema.ts";
 import { getUpload } from "../../shared/repo.ts";
 import { helpText } from "../../app/commands.ts";
@@ -61,6 +61,39 @@ test("/kill needs a whole upload; unknown commands get the help text", async () 
     "/kill stops a whole upload. To drop just #42-1, tap Kill on its card.",
     helpText(t.config),
   ]);
+});
+
+test("/check answers at once, then reports each check; a failure doesn't stop the rest", async () => {
+  t.checks.push(
+    { name: "r2", run: async () => "put and get work" },
+    {
+      name: "deepgram",
+      run: async () => {
+        throw new Error("401: invalid credentials");
+      },
+    },
+    { name: "claude", run: async () => "structured output works ($0.004)" },
+  );
+  await t.app.handle(command("check"));
+  expect(t.messenger.texts()[0]).toBe("Checking every service. The results come in about a minute and cost a few cents.");
+  await vi.waitFor(() => expect(t.messenger.texts()).toHaveLength(2));
+  expect(t.messenger.texts()[1]).toBe(
+    "Something needs fixing:\nPASS  r2: put and get work\nFAIL  deepgram: 401: invalid credentials\nPASS  claude: structured output works ($0.004)",
+  );
+});
+
+test("/check says so when everything passes", async () => {
+  t.checks.push({ name: "r2", run: async () => "put and get work" });
+  await t.app.handle(command("check"));
+  await vi.waitFor(() => expect(t.messenger.texts().at(-1)).toBe("All good.\nPASS  r2: put and get work"));
+});
+
+test("/check never holds up the next message", async () => {
+  // The bot handles one update at a time; a check still running must not delay the next ack.
+  t.checks.push({ name: "slow", run: () => new Promise<string>(() => {}) });
+  await t.app.handle(command("check"));
+  await t.app.handle(video());
+  expect(t.messenger.texts()[1]).toMatch(/^Got it\. #1 /);
 });
 
 test("/reel sends every waiting card now", async () => {

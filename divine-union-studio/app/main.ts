@@ -3,9 +3,10 @@ import { autoRetry } from "@grammyjs/auto-retry";
 import { Cron } from "croner";
 import { Api, Bot } from "grammy";
 import { setTimeout as sleep } from "node:timers/promises";
-import { SdkAgentRunner } from "../shared/agent.ts";
+import { SdkAgentRunner, describeStop, runAgent } from "../shared/agent.ts";
 import { R2BlobStore } from "../shared/blob.ts";
 import { BotApiServer, botIdOf, forgetCloudLogout, moveToLocalServer } from "../shared/bot-api-server.ts";
+import { briefSchemaCheck, claudeCheck, deepgramCheck, driveCheck, r2Check, type AskClaude } from "../shared/checks.ts";
 import { loadConfig } from "../shared/config.ts";
 import { makeDb, migrateDb } from "../shared/db/client.ts";
 import { errorText } from "../shared/notify.ts";
@@ -63,18 +64,52 @@ if (telegramServer) {
 }
 const messenger = new GrammyMessenger(bot.api, config.telegram.ownerChatId);
 const whisper = config.whisper ? new WhisperTranscriber(config.whisper.bin, config.whisper.model) : null;
+const blobs = new R2BlobStore(config.r2);
+const deepgram = new DeepgramTranscriber(config.deepgram.apiKey, config.deepgram.model);
+const drive = config.drive ? GoogleDriveClient.fromServiceAccount(config.drive.serviceAccountJson) : null;
+const agent = new SdkAgentRunner();
+
+// /check's Claude calls go through runAgent, so they count toward the daily
+// budget and show in /status. Each is cut off after 2 minutes.
+const askClaude: AskClaude = async (prompt, jsonSchema, caps) => {
+  const res = await runAgent(
+    { db, agent, dailyBudgetUsd: config.dailyClaudeBudgetUsd, timeZone: config.timezone },
+    {
+      purpose: "check",
+      sourceId: null,
+      model: config.storyBrain.model,
+      systemPrompt: "You are a smoke test. Follow the instructions exactly.",
+      prompt,
+      jsonSchema,
+      ...caps,
+      signal: AbortSignal.timeout(2 * 60_000),
+    },
+  );
+  if (res.outcome !== "success") throw new Error(`run ended with ${describeStop(res)}`);
+  return res;
+};
 
 const app = buildApp({
   config,
   db,
   messenger,
-  blobs: new R2BlobStore(config.r2),
+  blobs,
   telegramFiles: telegramServer
     ? new LocalTelegramFiles(telegramServer.apiRoot, config.telegram.botToken)
     : new TelegramFileDownloader(bot.api, config.telegram.botToken),
-  drive: config.drive ? GoogleDriveClient.fromServiceAccount(config.drive.serviceAccountJson) : null,
-  transcriber: new FallbackTranscriber(new DeepgramTranscriber(config.deepgram.apiKey, config.deepgram.model), whisper),
-  agent: new SdkAgentRunner(),
+  drive,
+  transcriber: new FallbackTranscriber(deepgram, whisper),
+  agent,
+  checks: () => [
+    // /check arriving at all proves the bot works; this line says which mode it is in.
+    { name: "telegram", run: async () => (telegramServer ? "big-file mode, files up to 2 GB" : "files up to 20 MB") },
+    r2Check(blobs, config.r2.bucket),
+    // Deepgram on its own: through the fallback, a bad key would hide behind whisper.
+    deepgramCheck(blobs, deepgram),
+    claudeCheck(askClaude),
+    briefSchemaCheck(askClaude),
+    ...(drive && config.drive ? [driveCheck(drive, config.drive.folderId)] : []),
+  ],
 });
 
 const logAlertFailure = (err: unknown) => console.error("Could not send an alert to Telegram:", err);

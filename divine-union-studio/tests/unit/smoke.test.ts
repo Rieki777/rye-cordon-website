@@ -14,3 +14,11 @@ test("pnpm smoke skips every check whose keys are missing, and exits 0", async (
     "SKIP  claude-brief-schema: set ANTHROPIC_API_KEY, STORY_BRAIN_MODEL",
   ]);
 });
+
+test("in big-file mode pnpm smoke never calls Telegram's cloud server", async () => {
+  const env = { PATH: process.env.PATH, DU_TELEGRAM_BOT_TOKEN: "123:abc", DU_TELEGRAM_OWNER_CHAT_ID: "4242", DU_TELEGRAM_API_ID: "12345" };
+  const { stdout } = await run("node", ["scripts/smoke.ts"], { env });
+  expect(stdout.split("\n")[0]).toBe(
+    "SKIP  telegram: big-file mode is on, and a cloud call would pull the bot off its own server. Send /check in Telegram instead.",
+  );
+});

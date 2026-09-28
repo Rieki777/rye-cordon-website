@@ -1,3 +1,4 @@
+import type { Check } from "../../shared/checks.ts";
 import type { Config } from "../../shared/config.ts";
 import type { Transcript } from "../../shared/transcript.ts";
 import { buildApp } from "../../app/build.ts";
@@ -20,10 +21,22 @@ export async function makeTestApp(opts: { transcript?: Transcript; config?: Part
   const transcriber = new FakeTranscriber(opts.transcript ?? AURA_TAX);
   const agent = new FakeAgent();
   const config = testConfig(opts.config);
-  // The fake Drive always exists so tests can fill it; the app only sees it when the door is on.
-  const app = buildApp({ config, db, blobs, messenger, telegramFiles, drive: config.drive ? drive : null, transcriber, agent });
+  /** What /check runs. Tests push fakes. */
+  const checks: Check[] = [];
+  const app = buildApp({
+    config,
+    db,
+    blobs,
+    messenger,
+    telegramFiles,
+    // The fake Drive always exists so tests can fill it; the app only sees it when the door is on.
+    drive: config.drive ? drive : null,
+    transcriber,
+    agent,
+    checks: () => checks,
+  });
   telegramFiles.files.set("file-1", Buffer.from("fake mp4 bytes"));
-  return { app, db, messenger, blobs, telegramFiles, drive, transcriber, agent, config, cleanup: drop };
+  return { app, db, messenger, blobs, telegramFiles, drive, transcriber, agent, config, checks, cleanup: drop };
 }
 
 export type TestApp = Awaited<ReturnType<typeof makeTestApp>>;

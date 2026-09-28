@@ -1,5 +1,6 @@
 import type { AgentRunner } from "../shared/agent.ts";
 import type { BlobStore } from "../shared/blob.ts";
+import type { Check } from "../shared/checks.ts";
 import type { Config } from "../shared/config.ts";
 import type { Db } from "../shared/db/client.ts";
 import type { Messenger, TelegramFiles } from "../shared/messenger.ts";
@@ -18,6 +19,8 @@ export type Deps = {
   drive: DriveClient | null;
   transcriber: Transcriber;
   agent: AgentRunner;
+  /** The live checks /check runs: one real call to each outside service. */
+  checks: () => Check[];
 };
 
 export type Ctx = {

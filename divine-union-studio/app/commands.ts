@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { spentTodayUsd } from "../shared/budget.ts";
 import type { Config } from "../shared/config.ts";
 import { canonWithStatus, decideCanon, addCanonItems, type CanonType } from "../shared/canon.ts";
+import { runChecks } from "../shared/checks.ts";
 import { CANON_TYPES, uploads } from "../shared/db/schema.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
 import { STAGE_LABEL } from "../shared/notify.ts";
@@ -24,7 +25,23 @@ export function helpText(config: Config): string {
     "/retry 42  re-run #42 from where it failed",
     "/idea <text>  save a standalone idea",
     "/canon  list the canon inbox. /canon <text> adds one; /canon approve 3, /canon reject 3",
+    "/check  test every outside service live (a few cents)",
   ].join("\n");
+}
+
+/**
+ * The checks run in the background: the bot handles one update at a time,
+ * and a minute of checks would hold up every ack behind them.
+ */
+async function check(ctx: Ctx): Promise<void> {
+  const { messenger } = ctx.deps;
+  await messenger.send("Checking every service. The results come in about a minute and cost a few cents.");
+  void runChecks(ctx.deps.checks())
+    .then((results) => {
+      const lines = results.map((r) => `${r.ok ? "PASS" : "FAIL"}  ${r.name}: ${r.detail}`);
+      return messenger.send([results.every((r) => r.ok) ? "All good." : "Something needs fixing:", ...lines].join("\n"));
+    })
+    .catch((err) => console.error("Couldn't send the /check results:", err));
 }
 
 /** The code in the args ("42", "#42"), else the upload whose ack was replied to. */
@@ -143,6 +160,8 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return;
     case "canon":
       return canon(ctx, c.args);
+    case "check":
+      return check(ctx);
     default:
       await ctx.deps.messenger.send(helpText(ctx.deps.config));
   }
