@@ -13,6 +13,8 @@ import anything from outside it.
 
 ## Read first
 
+- `docs/HANDOFF.md`: where the build stands and what to do next. It is
+  dated; check `git log` for anything newer.
 - `PLAN.md`: the spec. Stations, contract, build order, acceptance tests.
 - `docs/contract.md`: the `brief.json` schema every station obeys.
 - `docs/kayfabe.md`: hard rules. Violating these is a production incident.
