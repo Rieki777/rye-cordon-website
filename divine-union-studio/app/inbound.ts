@@ -4,7 +4,7 @@ import { clipCode } from "../shared/ids.ts";
 import { clipsOf, findClipByRedoPrompt, findUploadByAck, latestMediaSince, type UploadRow } from "../shared/repo.ts";
 import { transitionUpload } from "../shared/status.ts";
 import { ingest, ingestIdea } from "../stations/01-capture/ingest.ts";
-import { TELEGRAM_BOT_FILE_LIMIT, type Inbound } from "../stations/01-capture/telegram.ts";
+import { captureHint, sizeRefusal, type Inbound } from "../stations/01-capture/telegram.ts";
 import { onButton, setRedoNote } from "../stations/05-review/review.ts";
 import { runCommand } from "./commands.ts";
 import type { Ctx } from "./context.ts";
@@ -58,11 +58,8 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
   const { messenger } = ctx.deps;
   switch (i.type) {
     case "media": {
-      if (i.fileSize !== null && i.fileSize > TELEGRAM_BOT_FILE_LIMIT) {
-        const mb = Math.round(i.fileSize / (1024 * 1024));
-        await messenger.send(`That file is ${mb} MB. Telegram bots can only fetch 20 MB, so drop this one in the Drive folder.`);
-        return;
-      }
+      const refusal = sizeRefusal(ctx.deps.config, i.fileSize);
+      if (refusal) return void (await messenger.send(refusal));
       await ingest(ctx.deps, {
         origin: "telegram",
         originRef: i.fileId,
@@ -82,6 +79,6 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
     case "button":
       return onButton(ctx.deps, i.callbackId, i.data);
     case "unsupported":
-      await messenger.send("I take video, voice notes, audio, and text. Big files go in the Drive folder.");
+      await messenger.send(`I take video, voice notes, audio, and text. ${captureHint(ctx.deps.config)}`);
   }
 }

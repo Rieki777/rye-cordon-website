@@ -1,8 +1,26 @@
 // The Telegram ear: turns grammY updates into plain Inbound events.
 import type { Bot } from "grammy";
 import type { Message } from "grammy/types";
+import type { Config } from "../../shared/config.ts";
 
+/** The cloud Bot API's getFile cap. Big-file mode has none (Telegram itself caps files at 2 GB). */
 export const TELEGRAM_BOT_FILE_LIMIT = 20 * 1024 * 1024;
+
+/** Why the bot can't take a file this size, or null if it can. */
+export function sizeRefusal(config: Config, fileSize: number | null): string | null {
+  if (config.telegram.localServer || fileSize === null || fileSize <= TELEGRAM_BOT_FILE_LIMIT) return null;
+  const mb = Math.round(fileSize / (1024 * 1024));
+  return config.drive
+    ? `That file is ${mb} MB. Telegram bots can only fetch 20 MB, so drop this one in the Drive folder.`
+    : `That file is ${mb} MB. The bot can only fetch 20 MB until big-file mode is on.`;
+}
+
+/** How to send big files in this setup, for the help text and the "I take..." reply. */
+export function captureHint(config: Config): string {
+  if (config.telegram.localServer) return "Send videos as a file (paperclip, then File) to keep full quality. Up to 2 GB.";
+  if (config.drive) return "Files over 20 MB go in the Drive folder.";
+  return "Files over 20 MB need big-file mode.";
+}
 
 export type Inbound =
   | {

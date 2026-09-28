@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { agentRuns, uploads } from "../../shared/db/schema.ts";
 import { getUpload } from "../../shared/repo.ts";
-import { HELP } from "../../app/commands.ts";
+import { helpText } from "../../app/commands.ts";
 import { modelOutput } from "../helpers/builders.ts";
 import { command, video } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
@@ -59,7 +59,7 @@ test("/kill needs a whole upload; unknown commands get the help text", async () 
   expect(t.messenger.texts()).toEqual([
     "Which one? /kill 42, or reply /kill to its message.",
     "/kill stops a whole upload. To drop just #42-1, tap Kill on its card.",
-    HELP,
+    helpText(t.config),
   ]);
 });
 

@@ -1,28 +1,31 @@
 import { eq } from "drizzle-orm";
 import { spentTodayUsd } from "../shared/budget.ts";
+import type { Config } from "../shared/config.ts";
 import { canonWithStatus, decideCanon, addCanonItems, type CanonType } from "../shared/canon.ts";
 import { CANON_TYPES, uploads } from "../shared/db/schema.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
 import { STAGE_LABEL } from "../shared/notify.ts";
 import { clipsOf, findUploadByAck, findUploadBySeq, recentUploads, type UploadRow } from "../shared/repo.ts";
 import { killUpload, retryUpload, type Stage } from "../shared/status.ts";
-import type { Inbound } from "../stations/01-capture/telegram.ts";
+import { captureHint, type Inbound } from "../stations/01-capture/telegram.ts";
 import { ingestIdea } from "../stations/01-capture/ingest.ts";
 import { saturdayBatch, sendCards } from "../stations/05-review/review.ts";
 import type { Ctx } from "./context.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
-export const HELP = [
-  "Send video, voice notes, or text. Files over 20 MB go in the Drive folder.",
-  "/status  the last 10 uploads",
-  "/rush 42  send #42's review cards now",
-  "/reel  send every waiting card now, without waiting for Saturday",
-  "/kill 42  stop #42 and drop it",
-  "/retry 42  re-run #42 from where it failed",
-  "/idea <text>  save a standalone idea",
-  "/canon  list the canon inbox. /canon <text> adds one; /canon approve 3, /canon reject 3",
-].join("\n");
+export function helpText(config: Config): string {
+  return [
+    `Send video, voice notes, or text. ${captureHint(config)}`,
+    "/status  the last 10 uploads",
+    "/rush 42  send #42's review cards now",
+    "/reel  send every waiting card now, without waiting for Saturday",
+    "/kill 42  stop #42 and drop it",
+    "/retry 42  re-run #42 from where it failed",
+    "/idea <text>  save a standalone idea",
+    "/canon  list the canon inbox. /canon <text> adds one; /canon approve 3, /canon reject 3",
+  ].join("\n");
+}
 
 /** The code in the args ("42", "#42"), else the upload whose ack was replied to. */
 async function target(ctx: Ctx, c: Command, allowLatest: boolean): Promise<UploadRow | null> {
@@ -141,6 +144,6 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
     case "canon":
       return canon(ctx, c.args);
     default:
-      await ctx.deps.messenger.send(HELP);
+      await ctx.deps.messenger.send(helpText(ctx.deps.config));
   }
 }
