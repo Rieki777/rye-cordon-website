@@ -28,7 +28,7 @@ RUN git clone https://github.com/tdlib/telegram-bot-api /botapi \
 # Stage 3: the service.
 FROM node:22-bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg ca-certificates libssl3 zlib1g \
+ && apt-get install -y --no-install-recommends ffmpeg fonts-inter ca-certificates libssl3 zlib1g \
  && rm -rf /var/lib/apt/lists/*
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NODE_ENV=production \
     WHISPER_BIN=/usr/local/bin/whisper-cli WHISPER_MODEL=/models/ggml-base.en.bin
