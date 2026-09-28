@@ -8,7 +8,7 @@ import type { Brief, Clip, Render } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { clips, uploads } from "../../shared/db/schema.ts";
 import { clipCode } from "../../shared/ids.ts";
-import type { LocalFile, Messenger } from "../../shared/messenger.ts";
+import { MessageRejected, type LocalFile, type Messenger } from "../../shared/messenger.ts";
 import { errorText } from "../../shared/notify.ts";
 import { clipsOf, getBrief, getClip, getUpload, type ClipRow } from "../../shared/repo.ts";
 import { IllegalTransition, transitionClip } from "../../shared/status.ts";
@@ -48,24 +48,35 @@ async function withLocalCopy<T>(blobs: BlobStore, key: string, filename: string,
   }
 }
 
-/** The card as the video itself. A render too big for Telegram goes out as a text card with a link instead. */
+/** The text card with a link to the render in R2, for a video Telegram can't carry. */
+async function sendLinkCard(deps: ReviewDeps, card: Card, render: Render, why: string): Promise<number> {
+  const url = await deps.blobs.presignGet(render.path, LINK_TTL_SEC);
+  return deps.messenger.send(`${card.text}\n\n${why}. Watch it here for 7 days: ${url}`, { buttons: card.buttons });
+}
+
+/**
+ * The card as the video itself. A render too big for Telegram, or one
+ * Telegram refuses, goes out as a text card with a link instead, so the card
+ * never gets stuck.
+ */
 async function sendVideoCard(deps: ReviewDeps, card: Card, render: Render, filename: string): Promise<number> {
   if (render.bytes > deps.messenger.maxUploadBytes) {
-    const url = await deps.blobs.presignGet(render.path, LINK_TTL_SEC);
-    const mb = Math.round(render.bytes / (1024 * 1024));
-    return deps.messenger.send(`${card.text}\n\nToo big to send in Telegram (${mb} MB). Watch it here for 7 days: ${url}`, {
-      buttons: card.buttons,
-    });
+    return sendLinkCard(deps, card, render, `Too big to send in Telegram (${Math.round(render.bytes / 1_000_000)} MB)`);
   }
-  return withLocalCopy(deps.blobs, render.path, filename, (file) =>
-    deps.messenger.sendVideo(file, {
-      caption: card.text,
-      buttons: card.buttons,
-      width: render.width,
-      height: render.height,
-      durationSec: render.duration_sec,
-    }),
-  );
+  try {
+    return await withLocalCopy(deps.blobs, render.path, filename, (file) =>
+      deps.messenger.sendVideo(file, {
+        caption: card.text,
+        buttons: card.buttons,
+        width: render.width,
+        height: render.height,
+        durationSec: render.duration_sec,
+      }),
+    );
+  } catch (err) {
+    if (!(err instanceof MessageRejected)) throw err;
+    return sendLinkCard(deps, card, render, `Telegram wouldn't take the video (${err.message})`);
+  }
 }
 
 /** What Rye's saved copy is called: divine-union-42-1.mp4. */

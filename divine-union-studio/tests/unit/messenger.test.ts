@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
-import { MAX_CAPTION } from "../../shared/messenger.ts";
+import { MAX_CAPTION, MessageRejected } from "../../shared/messenger.ts";
 import { BIG_FILE_UPLOAD_BYTES, CLOUD_UPLOAD_BYTES, GrammyMessenger } from "../../shared/telegram.ts";
 import { FakeMessenger } from "../helpers/fake-telegram.ts";
 
@@ -58,8 +58,31 @@ test("a document goes up with its caption; a short caption is left alone", async
 
 test("big-file mode lets the bot send 2000 MB; Telegram's cloud server, 50 MB", () => {
   const { api } = recordingApi();
-  expect(new GrammyMessenger(api, 1, BIG_FILE_UPLOAD_BYTES).maxUploadBytes).toBe(2000 * 1024 * 1024);
-  expect(new GrammyMessenger(api, 1).maxUploadBytes).toBe(50 * 1024 * 1024);
+  // Decimal megabytes, the smaller reading of Telegram's limits, so a file near the line gets the link instead of an error.
+  expect(new GrammyMessenger(api, 1, BIG_FILE_UPLOAD_BYTES).maxUploadBytes).toBe(2_000_000_000);
+  expect(new GrammyMessenger(api, 1).maxUploadBytes).toBe(50_000_000);
+});
+
+/** An Api that answers every call with the given Telegram error. */
+function failingApi(error_code: number, description: string): Api {
+  const api = new Api("123:test");
+  api.config.use(async () => ({ ok: false, error_code, description }) as never);
+  return api;
+}
+
+test("Telegram refusing a video or a file is a MessageRejected; a server error is not", async () => {
+  const clip = await tempFile("c01.mp4", "fake short");
+  const refused = new GrammyMessenger(failingApi(400, "Bad Request: file must be non-empty"), 4242);
+  await expect(refused.sendVideo({ path: clip }, { caption: "#3-1" })).rejects.toThrow(
+    new MessageRejected("Bad Request: file must be non-empty"),
+  );
+  await expect(refused.sendDocument({ path: clip })).rejects.toBeInstanceOf(MessageRejected);
+  const tooBig = new GrammyMessenger(failingApi(413, "Request Entity Too Large"), 4242);
+  await expect(tooBig.sendVideo({ path: clip }, { caption: "#3-1" })).rejects.toBeInstanceOf(MessageRejected);
+  const down = new GrammyMessenger(failingApi(502, "Bad Gateway"), 4242);
+  const err = await down.sendVideo({ path: clip }, { caption: "#3-1" }).catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(Error);
+  expect(err).not.toBeInstanceOf(MessageRejected);
 });
 
 test("the fake keeps videos and documents with the texts, sizing each file when it is sent", async () => {
@@ -85,7 +108,16 @@ test("the fake keeps videos and documents with the texts, sizing each file when 
     },
   ]);
   expect(messenger.documents().map((m) => [m.kind, m.file?.filename, m.file?.bytes])).toEqual([["document", "divine-union-3-long.srt", 2]]);
-  expect(messenger.maxUploadBytes).toBe(50 * 1024 * 1024);
+  expect(messenger.maxUploadBytes).toBe(50_000_000);
+});
+
+test("the fake refuses the next video when told to, as Telegram does with a bad file", async () => {
+  const messenger = new FakeMessenger();
+  const clip = await tempFile("c01.mp4", "fake short");
+  messenger.rejectNextVideo("Bad Request: file must be non-empty");
+  await expect(messenger.sendVideo({ path: clip }, { caption: "#3-1  card" })).rejects.toBeInstanceOf(MessageRejected);
+  await messenger.sendVideo({ path: clip }, { caption: "#3-1  card" });
+  expect(messenger.videos()).toHaveLength(1);
 });
 
 test("the fake fails a video whose caption matches, as Telegram can", async () => {

@@ -57,8 +57,21 @@ test("a rendered clip's card is the video itself, and its temp copy is deleted o
   expect((await getClip(db, `${sourceId}-c01`)).cardMessageId).toBe(card?.id);
 });
 
+test("a video Telegram refuses goes out as a text card with a 7-day link", async () => {
+  const { sourceId } = await seedRendered();
+  messenger.rejectNextVideo("Bad Request: file must be non-empty");
+  await sendCards(deps(), sourceId);
+  expect(messenger.videos()).toEqual([]);
+  const [card] = messenger.cards();
+  expect(card?.text.split("\n").at(-1)).toBe(
+    `Telegram wouldn't take the video (Bad Request: file must be non-empty). Watch it here for 7 days: https://r2.test/cuts/${sourceId}/${sourceId}-c01-r0.mp4?ttl=604800`,
+  );
+  expect(card?.opts.buttons?.[0]?.map((b) => b.text)).toEqual(["Approve", "Redo", "Kill"]);
+  expect((await getClip(db, `${sourceId}-c01`)).state).toBe("in_review");
+});
+
 test("a render too big for Telegram goes out as a text card with a 7-day link", async () => {
-  const { sourceId } = await seedRendered(61 * 1024 * 1024);
+  const { sourceId } = await seedRendered(61_000_000);
   await sendCards(deps(), sourceId);
   expect(messenger.videos()).toEqual([]);
   const [card] = messenger.cards();

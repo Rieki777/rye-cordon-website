@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
-import type { LocalFile, Messenger, SendOptions, TelegramFiles, VideoOptions } from "../../shared/messenger.ts";
+import { MessageRejected, type LocalFile, type Messenger, type SendOptions, type TelegramFiles, type VideoOptions } from "../../shared/messenger.ts";
 
 /** A file as it was when sent. Cards delete their temp files right after, so its size is read at once. */
 export type SentFile = LocalFile & { bytes: number };
@@ -21,13 +21,19 @@ export class FakeMessenger implements Messenger {
   readonly sentTo: { chatId: number; text: string }[] = [];
   readonly answers: { callbackId: string; text?: string }[] = [];
   /** Telegram's cloud server. Lower it to see what happens to a file too big to send. */
-  maxUploadBytes = 50 * 1024 * 1024;
+  maxUploadBytes = 50_000_000;
   private nextId = 1000;
   private failing: RegExp | null = null;
+  private refusal: string | null = null;
 
   /** The next send whose text (or caption) matches throws, as Telegram does on a network error. */
   failNext(pattern: RegExp): void {
     this.failing = pattern;
+  }
+
+  /** The next video is refused, as Telegram refuses a bad or oversized file. */
+  rejectNextVideo(description: string): void {
+    this.refusal = description;
   }
 
   private record(message: Omit<SentMessage, "id">): number {
@@ -45,6 +51,11 @@ export class FakeMessenger implements Messenger {
   }
 
   async sendVideo(file: LocalFile, opts: VideoOptions): Promise<number> {
+    if (this.refusal !== null) {
+      const description = this.refusal;
+      this.refusal = null;
+      throw new MessageRejected(description);
+    }
     const { caption, width, height, durationSec, ...rest } = opts;
     const { size } = await stat(file.path);
     return this.record({ kind: "video", text: caption, opts: rest, file: { ...file, bytes: size }, video: { width, height, durationSec } });

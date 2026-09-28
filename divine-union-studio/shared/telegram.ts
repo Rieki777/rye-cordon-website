@@ -1,19 +1,42 @@
 // grammY implementations of the Messenger and TelegramFiles interfaces.
-import { type Api, InlineKeyboard, InputFile } from "grammy";
+import { type Api, GrammyError, InlineKeyboard, InputFile } from "grammy";
 import { open, rm } from "node:fs/promises";
 import { basename } from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
-import { MAX_CAPTION, type Button, type LocalFile, type Messenger, type SendOptions, type TelegramFiles, type VideoOptions } from "./messenger.ts";
+import {
+  MAX_CAPTION,
+  MessageRejected,
+  type Button,
+  type LocalFile,
+  type Messenger,
+  type SendOptions,
+  type TelegramFiles,
+  type VideoOptions,
+} from "./messenger.ts";
 import { errorText } from "./notify.ts";
 
 const MAX_TEXT = 4000;
 const CUT_NOTE = "\n(cut for length)";
 
-/** What a bot may send: 50 MB through Telegram's cloud server, 2000 MB through its own Bot API server (big-file mode). */
-export const CLOUD_UPLOAD_BYTES = 50 * 1024 * 1024;
-export const BIG_FILE_UPLOAD_BYTES = 2000 * 1024 * 1024;
+/**
+ * What a bot may send: 50 MB through Telegram's cloud server, 2000 MB through
+ * its own Bot API server (big-file mode). Decimal megabytes, the smaller
+ * reading, so a file near the line gets a link instead of an error.
+ */
+export const CLOUD_UPLOAD_BYTES = 50_000_000;
+export const BIG_FILE_UPLOAD_BYTES = 2_000_000_000;
+
+/** Telegram's 400 and 413 mean it refused the message itself, not that it was unreachable. */
+async function refusedAsRejected<T>(call: Promise<T>): Promise<T> {
+  try {
+    return await call;
+  } catch (err) {
+    if (err instanceof GrammyError && (err.error_code === 400 || err.error_code === 413)) throw new MessageRejected(err.description);
+    throw err;
+  }
+}
 
 function keyboard(rows: Button[][]): InlineKeyboard {
   const kb = new InlineKeyboard();
@@ -57,23 +80,27 @@ export class GrammyMessenger implements Messenger {
   }
 
   async sendVideo(file: LocalFile, opts: VideoOptions): Promise<number> {
-    const msg = await this.api.sendVideo(this.chatId, new InputFile(file.path, file.filename), {
-      caption: caption(opts.caption),
-      width: opts.width,
-      height: opts.height,
-      duration: opts.durationSec === undefined ? undefined : Math.round(opts.durationSec),
-      // Starts playing before the whole file has loaded.
-      supports_streaming: true,
-      reply_markup: replyMarkup(opts),
-      reply_parameters: replyParameters(opts),
-    });
+    const msg = await refusedAsRejected(
+      this.api.sendVideo(this.chatId, new InputFile(file.path, file.filename), {
+        caption: caption(opts.caption),
+        width: opts.width,
+        height: opts.height,
+        duration: opts.durationSec === undefined ? undefined : Math.round(opts.durationSec),
+        // Starts playing before the whole file has loaded.
+        supports_streaming: true,
+        reply_markup: replyMarkup(opts),
+        reply_parameters: replyParameters(opts),
+      }),
+    );
     return msg.message_id;
   }
 
   async sendDocument(file: LocalFile, opts: { caption?: string } = {}): Promise<number> {
-    const msg = await this.api.sendDocument(this.chatId, new InputFile(file.path, file.filename), {
-      caption: opts.caption === undefined ? undefined : caption(opts.caption),
-    });
+    const msg = await refusedAsRejected(
+      this.api.sendDocument(this.chatId, new InputFile(file.path, file.filename), {
+        caption: opts.caption === undefined ? undefined : caption(opts.caption),
+      }),
+    );
     return msg.message_id;
   }
 

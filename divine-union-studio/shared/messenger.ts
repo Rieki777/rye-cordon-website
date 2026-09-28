@@ -17,6 +17,12 @@ export type LocalFile = { path: string; filename?: string };
 
 export type VideoOptions = SendOptions & { caption: string; width?: number; height?: number; durationSec?: number };
 
+/**
+ * Telegram refused the message itself (a bad or oversized file), so sending
+ * it again won't help. A network or server error stays a plain Error.
+ */
+export class MessageRejected extends Error {}
+
 /** Everything the system says. Acks, cards, and alerts all go to Rye's chat. */
 export interface Messenger {
   /** To Rye. Returns the Telegram message id. */
