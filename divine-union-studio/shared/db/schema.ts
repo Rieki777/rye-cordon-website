@@ -126,3 +126,11 @@ export const driveSeen = mysqlTable("drive_seen", {
   fileId: varchar("file_id", { length: 128 }).primaryKey(),
   createdAt: createdAt(),
 });
+
+// Small facts the app keeps between runs, such as having moved the bot off
+// Telegram's cloud server.
+export const appState = mysqlTable("app_state", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: updatedAt(),
+});

@@ -22,7 +22,7 @@ const upload = (sourceId: string, originRef: string) => ({
 test("the migration creates every table", async () => {
   const [rows] = await db.execute(sql`SHOW TABLES`);
   const names = (rows as unknown as Record<string, string>[]).map((r) => Object.values(r)[0]).sort();
-  expect(names).toEqual(["__drizzle_migrations", "agent_runs", "briefs", "canon_inbox", "clips", "drive_seen", "transcripts", "uploads"]);
+  expect(names).toEqual(["__drizzle_migrations", "agent_runs", "app_state", "briefs", "canon_inbox", "clips", "drive_seen", "transcripts", "uploads"]);
 });
 
 test("uploads get sequential numbers, and a repeated origin_ref is refused", async () => {
