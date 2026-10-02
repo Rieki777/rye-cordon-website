@@ -1,8 +1,10 @@
 // Test sources made with ffmpeg's lavfi: a testsrc2 picture and one sine tone
-// per "word", so a render can be checked against known word timings. Used only
-// by the integration tests, which skip when ffmpeg is not on PATH.
+// per "word", so a render can be checked against known word timings. Used by
+// the integration tests and acceptance test 17, which skip when ffmpeg is not
+// on PATH.
 import { spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
+import type { Transcript } from "../../shared/transcript.ts";
 import type { TimedWord } from "../../stations/04-cut/renderer.ts";
 
 const run = (cmd: string, args: string[]): { ok: boolean; out: string } => {
@@ -58,6 +60,24 @@ export function speech(from: number, to: number): TimedWord[] {
     }
   }
   return words;
+}
+
+/**
+ * What Deepgram would return for a source made with `speech`: the same words
+ * at the same times, one utterance per sentence, one speaker.
+ */
+export function speechTranscript(s: Speech, seconds: number): Transcript {
+  const utterances: Transcript["utterances"] = [];
+  let sentence: TimedWord[] = [];
+  const said = speech(s.from, s.to);
+  for (const [i, w] of said.entries()) {
+    sentence.push(w);
+    if (!/[.!?]$/.test(w.word) && i < said.length - 1) continue;
+    const first = sentence[0] as TimedWord;
+    utterances.push({ start: first.start, end: w.end, speaker: 0, text: sentence.map((x) => x.word).join(" "), words: sentence });
+    sentence = [];
+  }
+  return { engine: "deepgram", duration_sec: seconds, speakers: 1, utterances };
 }
 
 /** A tone while each word sounds, over a faint noise floor, so the pauses sound like a room. */
