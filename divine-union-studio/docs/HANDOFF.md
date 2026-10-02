@@ -1,5 +1,14 @@
 # Divine Union Studio: handoff to the next session
 
+> **Update, 2026-10-01.** Much of the state below is out of date. Since it was
+> written: v1 deployed on Railway and passed `/check` (2026-09-28), the stray
+> ReGen Civics service was deleted, and v2 was built: in-house ffmpeg cuts,
+> video review cards, the long-form rough cut, and learning from Rye's
+> reviews (`docs/plans/2026-09-28-v2-cut-and-learn.md`). The roadmap after v2
+> is `docs/research/2026-09-28-social-pipeline.md`. Check `git log` and the
+> top of this file for the newest state; the rest of this file is the
+> 2026-09-28 handoff, and its rules and gotchas still hold.
+
 *Written 2026-09-28 by the Claude Code session that planned and built v1 and big-file mode. That session ran in a Claude cloud container, and it has stopped watching PR #2. Check `git log` for anything newer than this file.*
 
 ## Start here

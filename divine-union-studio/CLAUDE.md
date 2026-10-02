@@ -19,7 +19,12 @@ import anything from outside it.
 - `docs/contract.md`: the `brief.json` schema every station obeys.
 - `docs/kayfabe.md`: hard rules. Violating these is a production incident.
 - `docs/canon.md`, `docs/voice.md`, `docs/what-works.md`: the learning
-  layer. Prompts read these at runtime. Never inline their contents.
+  layer. Prompts read these at runtime. Never inline their contents. The
+  lessons learned from Rye's reviews live in the database (`feedback` and
+  `lessons` tables) and are read at runtime the same way.
+- `docs/plans/2026-09-28-v2-cut-and-learn.md`: v2 (cuts, video cards,
+  learning), and `docs/research/2026-09-28-social-pipeline.md`: the roadmap
+  after it.
 - `docs/real-offers.md`: the only things ever actually sold. Rye edits it.
 
 ## Non-negotiables
@@ -43,8 +48,9 @@ import anything from outside it.
 
 TypeScript, Node 22 (fnm), Railway service + MySQL, Drizzle ORM, Cloudflare
 R2, grammY with Telegram's own Bot API server (big-file mode), Google Drive
-API (optional door), Deepgram, Claude Agent SDK, Upload-Post API (v2),
-OpusClip API (v2), ffmpeg (fallback).
+API (optional door), Deepgram, Claude Agent SDK, ffmpeg with libass and the
+Inter font (Station 4 cuts, v2). Posting (v2.2) is being re-planned; see the
+research doc.
 
 ## Layout
 
@@ -53,21 +59,23 @@ stations/
   01-capture/    telegram bot (+ optional drive poller) -> uploads table + R2 inbox
   02-transcribe/ deepgram + whisper fallback
   03-story-brain/ agent sdk run -> brief.json
-  04-cut/        opusclip (v2), ffmpeg fallback
-  05-review/     telegram review cards, state machine
-  06-publish/    upload-post client, slot scheduler, bio guard (v2)
+  04-cut/        ffmpeg renderer behind a Renderer interface: shorts, long-form rough cut (v2)
+  05-review/     telegram video cards, state machine, feedback, the lessons stage
+  06-publish/    posting client, slot scheduler, bio guard (v2.2, being re-planned)
   07-community/  comment sweep + classification (v3)
   08-analytics/  weekly metrics, what-works, shoot sheet (v4)
 shared/          db schema, contract, status, queue, agent wrapper, kayfabe
 app/             wiring: inbound routing, commands, worker loops, main.ts
 scripts/         brief-validate, brain-dry, canon-merge, smoke
 drizzle/         generated migrations (pnpm db:generate)
-prompts/         story-brain.md, community.md, shoot-sheet.md, analytics.md
+prompts/         story-brain.md, lessons.md, community.md, shoot-sheet.md, analytics.md
 docs/            canon.md, voice.md, what-works.md, kayfabe.md, contract.md,
                  real-offers.md
 docs/plans/      decisions and implementation plans (writing-plans output)
+docs/research/   dated research with sources (what to build next, and with what)
 tests/           unit/, acceptance/ (one file per PLAN.md section 6 test),
-                 helpers/ (fakes for every external API)
+                 integration/ (real ffmpeg on generated media; skipped
+                 without ffmpeg), helpers/ (fakes for every external API)
 ```
 
 ## Operating principles
@@ -101,7 +109,15 @@ pnpm canon:merge      fold approved canon-inbox items into docs/canon.md
 pnpm smoke            one live call to each outside service (keys in .env)
 ```
 
-In Telegram, `/check` runs the same live checks from inside the deployed app.
+In Telegram, `/check` runs the same live checks from inside the deployed app,
+plus a real 3-second render on the image's ffmpeg. `/lessons` and `/stats`
+show what Rye's reviews taught the story brain and how well it guesses
+Rye's calls.
+
+Local renders need ffmpeg and ffprobe on PATH (the integration tests skip
+without them). Production is Debian bookworm's ffmpeg 5.1: use no filter or
+option newer than that, and check `stations/04-cut/ffmpeg.ts`'s notes before
+adding one.
 Once the production bot runs in big-file mode, never use its token anywhere
 but Railway: a call to Telegram's cloud server pulls it off its own server.
 

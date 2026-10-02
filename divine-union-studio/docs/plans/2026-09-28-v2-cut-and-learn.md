@@ -31,10 +31,10 @@ Railway and passing `/check` on 2026-09-28.
 | E4 | Long-form: a 1920x1080 rough cut assembled from `longform.segments`, with an SRT caption file. Approve still gates it (CLAUDE.md rule 3). | Replaces "Long-form always stays human-edited" (PLAN.md, v1) at Rye's request. |
 | E5 | A new upload status, `cut`, sits between `briefed` and review. Cards go out only from `cut`. A failed cut retries from `briefed`. | Cards now carry the video, so they wait for it. Status changes still live only in `shared/status.ts`. |
 | E6 | The renderer sits behind a `Renderer` interface, like every outside system. Tests use a fake, except the ffmpeg integration tests, which render real files. | The existing tests stay fast and offline. |
-| E7 | Cards become video messages: the clip, a short caption (Telegram caps it at 1024 characters) and the three buttons. The per-platform captions move to Approve, which already sends them copy-ready. | A card Rye can watch in place, one message per clip. |
+| E7 | Cards become video messages: the clip, a short caption (Telegram caps it at 1024 characters) and the three buttons. The per-platform captions move to Approve, which already sends them copy-ready. A render too big for Telegram, or one Telegram refuses, becomes a text card with a 7-day R2 link. | A card Rye can watch in place, one message per clip, and never a card stuck behind a bad file. |
 | E8 | Voice notes and audio files have no picture: no render, and text cards as in v1. | Nothing to cut. |
 | E9 | Feedback is saved: every Approve, every Redo note, every Kill with an optional one-line reason, and any reply to a card, each with a snapshot of the clip it was about. | The raw material for learning. |
-| E10 | Learning runs at two speeds. Fast: the last 12 reviews go into every story-brain and Redo prompt at once. Slow: after every 5 new reviews (or once a day if any are waiting), one capped Claude run distills all of it into at most 12 short lessons, kept in the database. Prompts read the active lessons at runtime. `/lessons` lists them, `/lessons drop 3` removes one, `/lessons refresh` runs the distill now. | Rye's feedback changes the next brief immediately, and patterns stick. Lessons are data, never inlined in code or prompts (the learning-doc rule). |
+| E10 | Learning runs at two speeds. Fast: the last 8 reviews, plus the 3 most recent approved and killed clips, go into every story-brain and Redo prompt at once. Slow: after every 5 new reviews (or a day after one), one capped Claude run changes the lessons by small operations (add, edit, confirm, contradict, retire), never by rewriting the list. Each lesson keeps counts of the reviews for and against it; Rye's own rules are stored word for word and only Rye retires them. Prompts read the best 12 at runtime. Every clip also carries a hidden `approve_odds`, the story brain's guess that Rye approves it, so `/stats` can show how well it knows Rye's taste. `/lessons` lists the lessons, `/lessons drop 3` removes one, `/lessons refresh` runs now. | Rye's feedback changes the next brief immediately, and patterns stick. Rewriting a whole lesson list collapses it (research, 2026-09-28: the ACE paper, arXiv 2510.04618). Lessons are data, never inlined in code or prompts (the learning-doc rule). |
 | E11 | Contract v2 (`schema_version: 2`) adds `clips[].edit`, `longform.segments`, and `render` on clips and on the long-form. Only Station 4 writes `render`. A v1 brief upgrades on read with default edits and no segments. | Station 4 and Station 5 share the rendered file through the contract, not a side channel. |
 | E12 | Riverside exports come in through the bot as files. Export at 1080p to stay under Telegram's 2 GB. | Rye's call. The long model already handles recordings over 30 minutes. |
 | E13 | Captions use a Debian font package installed in the image. Caption layout is fixed in code: bold sans, thick outline, kept out of the bottom 22% and the right 12% where the apps draw their buttons. | Deterministic renders with no binary blobs in the repo. |
@@ -96,9 +96,16 @@ receiving -> received -> transcribed -> briefed -> cut -> (cards)
 ```
 
 - `UPLOAD_STATUSES` gains `cut` (migration `0002`). `Stage` gains `cut`
-  (label "cut", lease 60 minutes, retry to `briefed`).
-- `briefed -> transcribed` (a late note re-runs the brain) also works from
-  `cut` while every clip is still drafted.
+  (label "cut", lease 60 minutes, retry to `briefed`). Only the cut stage
+  fails a `briefed` upload.
+- The story brain moves `transcribed -> briefed` in one statement that also
+  checks Rye's note is still the one the brief was written with
+  (`briefUpload`). A note that came in mid-run keeps the upload with the
+  story brain, so the cut stage never claims a stale brief.
+- A late note on a `briefed` upload (the cut is about to run or running)
+  re-runs the story brain once the cut finishes; on a `cut` upload with
+  every clip still drafted it re-runs at once; with cards out, Redo applies
+  it.
 - `killed` can be entered from `cut`.
 - The cut stage claims `briefed` uploads. For a video upload with clips or a
   worthwhile long-form, it downloads the source once from R2 to a temp
@@ -110,8 +117,9 @@ receiving -> received -> transcribed -> briefed -> cut -> (cards)
   cards go out at once. The "not show material" and "no clips" messages stay
   right after the brief.
 - `sendCards`, `/rush`, `/reel` and the Saturday batch read uploads in `cut`.
-- Redo: after the Redo run replaces the clip, the Redo worker renders that
-  one clip before sending the new card.
+- Redo: the Redo run computes the replacement clip without saving it, the
+  Redo worker renders it (lease 45 minutes), and only then is the brief
+  saved and the new card sent. A failed render leaves the old card working.
 
 ## Renderer (Station 4)
 
@@ -138,44 +146,50 @@ Verified numbers and filtergraphs come from the prototype run of
 
 ## Feedback and lessons
 
-Tables (migration `0003`):
+As built (package 4). Tables (migration `0003_feedback_lessons`):
 
 ```
 feedback
-  id            int pk auto
-  clip_id       varchar(40)
-  source_id     varchar(26)
+  id, clip_id, source_id
   verdict       enum('approve','redo','kill','note')
   text          text null        -- Redo note, Kill reason, or a reply to the card
   prompt_message_id int null     -- the "why?" question after a Kill
-  clip          json             -- snapshot: hook, length, laugh type, edit, title
+  clip          json             -- snapshot of the card as Rye saw it: hook,
+                                 -- length, laugh type, edit, title, redos
+  approve_odds  double null      -- the story brain's hidden guess
+  first_pass    boolean          -- no Redo before this verdict
   folded_at     datetime null    -- when a lessons run read it
   created_at
 
 lessons
-  id            int pk auto
-  text          text             -- one plain-language rule
+  id, text
   scope         enum('clips','edit','captions','longform','general')
-  evidence      int              -- reviews behind it
-  status        enum('active','dropped')
+  source        enum('learned','rye')   -- rye: Rye's own words, kept verbatim
+  helpful, harmful  int          -- reviews for and against
+  evidence      json             -- the feedback ids behind it
+  status        enum('active','retired')
   created_at, updated_at
 ```
 
 - Approve saves `approve`. A Redo note saves `redo` with the note.
-- Kill saves `kill`, then asks: "Killed #3-2. Why? One line teaches the
-  system. Or skip it." (force reply). A reply to that question fills in
-  `text`.
-- Any other reply to a card saves `note` with the text and says
-  "Noted for #3-2."
-- Prompts: `buildStoryBrainPrompt` and `buildRedoPrompt` gain two sections,
-  "Rye's taste: lessons from reviews" (active lessons) and "Recent reviews"
-  (the last 12 feedback rows, one line each). Empty sections say so.
-- The lessons stage runs when 5 or more rows are unfolded, or when the
-  oldest unfolded row is a day old, or on `/lessons refresh`. It is one
-  `runAgent` call with purpose `lessons`, `maxTurns: 4`, `maxBudgetUsd:
-  0.5`, the story-brain model, and `prompts/lessons.md`. It returns the whole
-  new set (at most 12). Rows missing from the set are dropped; the feedback
-  it read is marked folded. Rye gets a short note only when the set changed.
+- Kill saves `kill`, then asks "Killed #3-2. Why? One line teaches the
+  system. Or skip it." (force reply). A reply fills in `text` ("Got it. That
+  goes into the lessons."). A run waits up to 10 minutes for that reason.
+- Any other reply to a card saves `note` ("Noted for #3-2.").
+- Prompts: `buildStoryBrainPrompt` and `buildRedoPrompt` carry "Rye's taste:
+  lessons from reviews" (the active set) and "Recent reviews" (the last 8,
+  then 3 approved and 3 killed examples). Empty sections say so.
+- The lessons stage (`stations/05-review/learn.ts`) runs when 5 or more rows
+  are unfolded, a day after the oldest one, or on `/lessons refresh`. It is
+  one `runAgent` call with purpose `lessons`, `maxTurns: 4`, `maxBudgetUsd:
+  0.5`, the story-brain model and `prompts/lessons.md`, returning
+  operations. Applying them is one transaction: add, edit (learned only),
+  confirm, contradict, retire (learned only); a `rye` lesson must quote the
+  cited review's words, or it is stored as learned. The active set is the
+  best 12 by helpful minus harmful. A failed run alerts once and waits 6
+  hours. Rye hears only when something changed.
+- `/stats`: over the last 30 first calls, the approval and kill rates, Redos
+  per clip, and how often `approve_odds` guessed Approve right.
 
 ## Acceptance tests added (PLAN.md section 6, v2)
 
@@ -211,7 +225,8 @@ commit, one commit per logical change.
 
 ## Live test (Rye, with Claude Code reading along)
 
-1. `/check`: five PASS lines.
+1. `/check`: six PASS lines, including `render` (a real 3-second render on
+   Railway's ffmpeg, which proves the filters and the font are there).
 2. Send a 1 to 3 minute raw video as a file. Expected: the ack, then
    "#N ready: K cards..." within about 10 minutes.
 3. `/rush N`: one video card per clip. Watch each one.
@@ -219,7 +234,8 @@ commit, one commit per logical change.
 5. Redo one with a note ("start later", "keep the pause", "no captions"):
    a new video card arrives with the change.
 6. Kill one and answer the "why?".
-7. Two more reviews, then `/lessons`: lessons listed.
+7. Two more reviews, then `/lessons`: lessons listed. `/stats`: the first
+   numbers on how well the story brain guesses Rye's calls.
 8. Send a longer recording or a Riverside export (1080p, as a file). The
    long-form card is a rough-cut video; Approve sends the titles, the
    description and the SRT file.
