@@ -89,13 +89,20 @@ describe.skipIf(!tools.ffmpeg)("FfmpegRenderer on real files", () => {
     // The source's long pauses make tight cut something.
     expect(expected).toBeLessThan(13);
     const out = path.join(dir, "landscape-short.mp4");
+    let fonts: string[] | undefined;
     await renderAndCheck(
       "landscape, tight, fit, karaoke low, hook",
-      () => renderer.renderShort({ source: landscape, probe, words, start: 2, end: 16, edit, hook: { line: "Nobody tells you this", mode: "overlay" }, out }),
+      async () => {
+        const r = await renderer.renderShort({ source: landscape, probe, words, start: 2, end: 16, edit, hook: { line: "Nobody tells you this", mode: "overlay" }, out });
+        fonts = r.fonts;
+        return r;
+      },
       expected,
       SHORT,
     );
     expect(existsSync(`${out}.ass`)).toBe(false);
+    // Captions and hook share one font: Inter Bold where it is installed, this machine's stand-in elsewhere.
+    expect(fonts).toHaveLength(1);
   });
 
   test("a phone clip stored turned with mono audio: upright, filling the frame, stereo out, the kept pause intact", SLOW, async () => {
@@ -129,12 +136,19 @@ describe.skipIf(!tools.ffmpeg)("FfmpegRenderer on real files", () => {
     const probe = await renderer.probe(silent);
     expect(probe.hasAudio).toBe(false);
     const edit: Edit = { pace: "tighter", keep_pauses: [], framing: "center", captions: "karaoke", caption_position: "low" };
+    let fonts: string[] | undefined;
     await renderAndCheck(
       "silent source, no words, center",
-      () => renderer.renderShort({ source: silent, probe, words: [], start: 1, end: 7, edit, hook: { line: "Hook", mode: "spoken" }, out: path.join(dir, "silent-short.mp4") }),
+      async () => {
+        const r = await renderer.renderShort({ source: silent, probe, words: [], start: 1, end: 7, edit, hook: { line: "Hook", mode: "spoken" }, out: path.join(dir, "silent-short.mp4") });
+        fonts = r.fonts;
+        return r;
+      },
       6,
       SHORT,
     );
+    // Nothing to draw, so no font was needed.
+    expect(fonts).toEqual([]);
   });
 
   test.skipIf(!tools.x265)("an HDR source (10-bit HEVC, PQ, BT.2020) is tone-mapped to BT.709", SLOW, async () => {

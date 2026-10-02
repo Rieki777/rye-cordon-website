@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { SdkAgentRunner, describeStop, runAgent } from "../shared/agent.ts";
 import { R2BlobStore } from "../shared/blob.ts";
 import { BotApiServer, botIdOf, forgetCloudLogout, moveToLocalServer } from "../shared/bot-api-server.ts";
-import { briefSchemaCheck, claudeCheck, deepgramCheck, driveCheck, r2Check, type AskClaude } from "../shared/checks.ts";
+import { briefSchemaCheck, claudeCheck, deepgramCheck, driveCheck, r2Check, renderCheck, type AskClaude } from "../shared/checks.ts";
 import { loadConfig } from "../shared/config.ts";
 import { makeDb, migrateDb } from "../shared/db/client.ts";
 import { errorText } from "../shared/notify.ts";
@@ -76,6 +76,7 @@ const blobs = new R2BlobStore(config.r2);
 const deepgram = new DeepgramTranscriber(config.deepgram.apiKey, config.deepgram.model);
 const drive = config.drive ? GoogleDriveClient.fromServiceAccount(config.drive.serviceAccountJson) : null;
 const agent = new SdkAgentRunner();
+const renderer = new FfmpegRenderer();
 
 // /check's Claude calls go through runAgent, so they count toward the daily
 // budget and show in /status. Each is cut off after 2 minutes.
@@ -108,7 +109,7 @@ const app = buildApp({
   drive,
   transcriber: new FallbackTranscriber(deepgram, whisper),
   agent,
-  renderer: new FfmpegRenderer(),
+  renderer,
   checks: () => [
     // /check arriving at all proves the bot works; this line says which mode it is in.
     { name: "telegram", run: async () => (telegramServer ? "big-file mode, files up to 2 GB" : "files up to 20 MB") },
@@ -117,6 +118,8 @@ const app = buildApp({
     deepgramCheck(blobs, deepgram),
     claudeCheck(askClaude),
     briefSchemaCheck(askClaude),
+    // A real 3-second render on the image's ffmpeg (5.1 on Railway), with the font libass picked.
+    renderCheck(renderer),
     ...(drive && config.drive ? [driveCheck(drive, config.drive.folderId)] : []),
   ],
 });

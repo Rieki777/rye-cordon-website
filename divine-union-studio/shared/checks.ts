@@ -1,10 +1,16 @@
 // One live call to each outside service, so a wrong key shows up before
 // anything is built on top of it. `pnpm smoke` runs these from a laptop;
-// `/check` runs them from inside the deployed app.
+// `/check` runs them from inside the deployed app, plus a real render.
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { Readable } from "node:stream";
 import type { DriveClient } from "../stations/01-capture/drive.ts";
+import { runProcess } from "../stations/04-cut/ffmpeg.ts";
+import { SHORT_SIZE, keepSegments, totalDuration } from "../stations/04-cut/plan.ts";
+import type { Renderer, TimedWord } from "../stations/04-cut/renderer.ts";
 import type { BlobStore } from "./blob.ts";
-import { ModelOutput, modelOutputJsonSchema } from "./contract.ts";
+import { ModelOutput, modelOutputJsonSchema, type Edit } from "./contract.ts";
 import { errorText } from "./notify.ts";
 
 /** Resolves with a line saying what worked, or throws saying what didn't. */
@@ -123,6 +129,103 @@ export function driveCheck(drive: DriveClient, folderId: string): Check {
     run: async () => {
       await drive.checkFolder(folderId);
       return "the folder is shared and readable";
+    },
+  };
+}
+
+/** "ffmpeg version 5.1.6-0+deb12u1 Copyright ..." is 5.1.6. A build with no plain version number keeps its own name. */
+export function ffmpegVersion(versionOutput: string): string | null {
+  const name = /^ffmpeg version (\S+)/.exec(versionOutput)?.[1];
+  if (!name) return null;
+  return /^n?(\d+(?:\.\d+)+)/.exec(name)?.[1] ?? name;
+}
+
+/** The test render: 3 seconds, two words far enough apart that tight cuts between them. */
+const RENDER_CHECK_SEC = 3;
+const RENDER_CHECK_WORDS: readonly TimedWord[] = [
+  { word: "Divine", start: 0.3, end: 0.8 },
+  { word: "union.", start: 1.9, end: 2.5 },
+];
+const RENDER_CHECK_EDIT: Edit = { pace: "tight", keep_pauses: [], framing: "fit", captions: "karaoke", caption_position: "low" };
+
+/** A landscape 1080p test picture with a 440 Hz tone, made with lavfi. */
+const testSourceArgs = (file: string): string[] => [
+  "-hide_banner", "-nostdin", "-v", "error", "-y",
+  "-f", "lavfi", "-i", `testsrc2=s=1920x1080:r=30:d=${RENDER_CHECK_SEC}`,
+  "-f", "lavfi", "-i", `sine=frequency=440:sample_rate=48000:duration=${RENDER_CHECK_SEC}`,
+  "-map", "0:v", "-map", "1:a",
+  "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+  "-c:a", "aac", "-movflags", "+faststart", file,
+];
+
+export type RenderCheckOptions = {
+  /** The ffmpeg that makes the test source and reports its version. Default: the one on PATH, which the renderer uses. */
+  ffmpeg?: string;
+  /** Where the temp folder goes. Default: the system's. */
+  tmpDir?: string;
+  /** When the check gives up and stops ffmpeg. Default: 150 seconds, inside /check's 3 minutes. */
+  timeoutMs?: number;
+};
+
+/**
+ * A real render on this machine's ffmpeg, through the production renderer:
+ * a 3-second test source cut tight, framed fit, with karaoke captions and an
+ * overlay hook, then probed. It proves the filters, the encoders and the
+ * caption font work before Rye sends anything, and names the font libass
+ * picked. It touches nothing outside its temp folder, which is always deleted.
+ */
+export function renderCheck(renderer: Renderer, opts: RenderCheckOptions = {}): Check {
+  const ffmpeg = opts.ffmpeg ?? "ffmpeg";
+  const limitMs = opts.timeoutMs ?? 150_000;
+  return {
+    name: "render",
+    run: async () => {
+      const signal = AbortSignal.timeout(limitMs);
+      const deadline = Date.now() + limitMs;
+      const limits = { signal, deadline, limit: `${limitMs / 1000}-second` };
+      try {
+        const version = ffmpegVersion((await runProcess(ffmpeg, ["-version"], limits)).stdout);
+        const dir = await mkdtemp(path.join(opts.tmpDir ?? tmpdir(), "du-check-"));
+        try {
+          const source = path.join(dir, "source.mp4");
+          await runProcess(ffmpeg, testSourceArgs(source), limits);
+          const probe = await renderer.probe(source, signal);
+          const started = Date.now();
+          const out = await renderer.renderShort({
+            source,
+            probe,
+            words: RENDER_CHECK_WORDS,
+            start: 0,
+            end: RENDER_CHECK_SEC,
+            edit: RENDER_CHECK_EDIT,
+            hook: { line: "Render check", mode: "overlay" },
+            out: path.join(dir, "short.mp4"),
+            signal,
+          });
+          const took = (Date.now() - started) / 1000;
+          const made = await renderer.probe(out.path, signal);
+          const expected = totalDuration(keepSegments(RENDER_CHECK_WORDS, 0, RENDER_CHECK_SEC, RENDER_CHECK_EDIT));
+          const size = `${made.width}x${made.height}`;
+          if (made.width !== SHORT_SIZE.width || made.height !== SHORT_SIZE.height) {
+            throw new Error(`the short came out ${size}, not ${SHORT_SIZE.width}x${SHORT_SIZE.height}`);
+          }
+          if (!made.hasAudio) throw new Error("the short came out with no sound");
+          if (Math.abs(made.durationSec - expected) > 0.15) {
+            throw new Error(`the short came out ${made.durationSec.toFixed(1)} s long, not ${expected.toFixed(1)} s`);
+          }
+          const font = out.fonts?.length ? `font ${out.fonts.join("/")}` : null;
+          return [size, `${made.durationSec.toFixed(1)} s in ${took.toFixed(1)} s`, font, version && `ffmpeg ${version}`]
+            .filter(Boolean)
+            .join(", ");
+        } finally {
+          await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch((err) =>
+            console.warn(`Couldn't delete the temp folder ${dir}: ${errorText(err)}`),
+          );
+        }
+      } catch (err) {
+        if (signal.aborted || Date.now() >= deadline) throw new Error(`the test render took over ${limitMs / 1000} s and was stopped`);
+        throw err;
+      }
     },
   };
 }

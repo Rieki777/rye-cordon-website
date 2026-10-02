@@ -22,7 +22,7 @@ export type Deps = {
   agent: AgentRunner;
   /** Cuts clips and long-form rough cuts (ffmpeg in production). */
   renderer: Renderer;
-  /** The live checks /check runs: one real call to each outside service. */
+  /** The live checks /check runs: one real call to each outside service, and a real render. */
   checks: () => Check[];
 };
 

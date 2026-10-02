@@ -7,6 +7,7 @@ import {
   buildGraph,
   cutFades,
   ffmpegArgs,
+  fontsSelected,
   framingGraph,
   inputPlan,
   longformFraming,
@@ -618,6 +619,17 @@ describe("loudnorm and stderr", () => {
   test("an error keeps the last 15 lines", () => {
     const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n");
     expect(stderrTail(`${lines}\n\n`).split("\n")).toEqual(Array.from({ length: 15 }, (_, i) => `line ${25 + i}`));
+  });
+  test("names each font libass picked, once, from fontconfig's paths or Windows' font names", () => {
+    const log = [
+      "[Parsed_ass_9 @ 0x55d5c8a0b2c0] Added subtitle file: 'c01-r0.mp4.ass' (2 styles, 12 events)",
+      "[Parsed_ass_9 @ 0x55d5c8a0b2c0] fontselect: (Inter, 700, 0) -> /usr/share/fonts/opentype/inter/Inter-Bold.otf, 0, Inter-Bold",
+      "[Parsed_ass_9 @ 0x55d5c8a0b2c0] fontselect: (Inter, 700, 0) -> /usr/share/fonts/opentype/inter/Inter-Bold.otf, 0, Inter-Bold",
+      "[Parsed_ass_9 @ 0000025eee1d2000] fontselect: (Inter, 700, 0) -> Arial-BoldMT, 0, Arial-BoldMT\r",
+      "[libx264 @ 0x55d5c8a0c000] frame I:1     Avg QP:18.00  size: 41234",
+    ].join("\n");
+    expect(fontsSelected(log)).toEqual(["Inter-Bold", "Arial-BoldMT"]);
+    expect(fontsSelected("[Parsed_ass_9 @ 0x1] fontselect: failed to find any fallback with glyph 0x44 for font: (Inter, 700, 0)")).toEqual([]);
   });
 });
 

@@ -365,6 +365,16 @@ export function parseLoudnorm(stderr: string): LoudnormMeasure | null {
   return Object.values(m).every(Number.isFinite) ? m : null;
 }
 
+/**
+ * Each font libass picked, once, from ffmpeg's log at its default level:
+ * "fontselect: (Inter, 700, 0) -> /usr/share/fonts/opentype/inter/Inter-Bold.otf, 0, Inter-Bold".
+ * The last field is the font's PostScript name.
+ */
+export function fontsSelected(stderr: string): string[] {
+  const names = [...stderr.matchAll(/fontselect: \(.*?\) -> .*, \d+, (\S+)\s*$/gm)].map((m) => m[1] as string);
+  return [...new Set(names)];
+}
+
 /** The last lines of ffmpeg's stderr: enough to see why it failed. */
 export function stderrTail(stderr: string, lines = STDERR_LINES): string {
   return stderr
@@ -515,8 +525,8 @@ export class FfmpegRenderer implements Renderer {
         subtitles: ass ? { path: assPath, fontsDir: this.fontsDir } : null,
         loudnorm: null,
       };
-      await this.encode(req.source, graph, req.out, job);
-      return await this.describe(req.out, job);
+      const log = await this.encode(req.source, graph, req.out, job);
+      return { ...(await this.describe(req.out, job)), fonts: fontsSelected(log) };
     } catch (err) {
       await rm(req.out, { force: true });
       throw err;
@@ -569,14 +579,14 @@ export class FfmpegRenderer implements Renderer {
     return probe.hdr ? toneMapFor(probe, await ffmpegFilters(this.ffmpeg), framing, size) : null;
   }
 
-  /** Pass 1 measures the kept audio's loudness, pass 2 renders with it. A silent source skips pass 1. */
-  private async encode(source: string, graph: GraphOptions, out: string, job: Job): Promise<void> {
+  /** Pass 1 measures the kept audio's loudness, pass 2 renders with it. A silent source skips pass 1. Returns pass 2's log. */
+  private async encode(source: string, graph: GraphOptions, out: string, job: Job): Promise<string> {
     let loudnorm: LoudnormMeasure | null = null;
     if (graph.hasAudio) {
       const pass1 = await runProcess(this.ffmpeg, ffmpegArgs(source, graph, null), job);
       loudnorm = parseLoudnorm(pass1.stderr);
     }
-    await runProcess(this.ffmpeg, ffmpegArgs(source, { ...graph, loudnorm }, out), job);
+    return (await runProcess(this.ffmpeg, ffmpegArgs(source, { ...graph, loudnorm }, out), job)).stderr;
   }
 
   /** The finished file as it really is: duration and size from ffprobe, bytes from the file system. */

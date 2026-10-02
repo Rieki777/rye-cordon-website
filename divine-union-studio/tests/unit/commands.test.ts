@@ -172,3 +172,7 @@ test("the help text lists /lessons and /stats", async () => {
   expect(help).toContain("/lessons  what your reviews taught the story brain. /lessons drop 3, /lessons refresh");
   expect(help).toContain("/stats  how your last 30 first calls went, and how well the story brain guessed them");
 });
+
+test("the help text says /check also runs a test render", async () => {
+  expect(helpText(t.config).split("\n")).toContain("/check  test every outside service live, plus a test render (a few cents)");
+});

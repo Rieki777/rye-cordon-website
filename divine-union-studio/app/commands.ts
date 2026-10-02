@@ -29,7 +29,7 @@ export function helpText(config: Config): string {
     "/canon  list the canon inbox. /canon <text> adds one; /canon approve 3, /canon reject 3",
     "/lessons  what your reviews taught the story brain. /lessons drop 3, /lessons refresh",
     "/stats  how your last 30 first calls went, and how well the story brain guessed them",
-    "/check  test every outside service live (a few cents)",
+    "/check  test every outside service live, plus a test render (a few cents)",
   ].join("\n");
 }
 

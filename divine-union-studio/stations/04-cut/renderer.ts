@@ -37,7 +37,15 @@ export type LongformRequest = {
   signal?: AbortSignal;
 };
 
-export type Rendered = { path: string; durationSec: number; width: number; height: number; bytes: number };
+export type Rendered = {
+  path: string;
+  durationSec: number;
+  width: number;
+  height: number;
+  bytes: number;
+  /** The fonts the captions and hook were drawn in (PostScript names, such as Inter-Bold), when the renderer can tell. */
+  fonts?: string[];
+};
 
 export interface Renderer {
   probe(source: string, signal?: AbortSignal): Promise<Probe>;
