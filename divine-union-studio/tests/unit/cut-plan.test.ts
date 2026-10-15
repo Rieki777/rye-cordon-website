@@ -1,9 +1,12 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
-import { describe, expect, test, vi } from "vitest";
-import type { Segment } from "../../shared/contract.ts";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Edit, Segment } from "../../shared/contract.ts";
 import {
   FADE_SAMPLES,
+  FfmpegRenderer,
   buildGraph,
   cutFades,
   ffmpegArgs,
@@ -16,9 +19,13 @@ import {
   runProcess,
   shortFraming,
   stderrTail,
+  stereoStep,
   toneMapFor,
   toneMapSize,
   type GraphOptions,
+  type RunLimits,
+  type Runner,
+  type SourceProbe,
 } from "../../stations/04-cut/ffmpeg.ts";
 import {
   FPS,
@@ -466,6 +473,39 @@ describe("parseProbe", () => {
   });
 });
 
+describe("every source goes stereo by channel index, chosen from the probe", () => {
+  const DUPLICATE = "pan=stereo|c0=c0|c1=c0";
+  const FIRST_TWO = "pan=stereo|c0=c0|c1=c1";
+  const DOWNMIX = "aformat=channel_layouts=stereo";
+  test.each([
+    [1, "mono", DUPLICATE],
+    [1, null, DUPLICATE],
+    [2, "stereo", null],
+    [2, null, FIRST_TWO],
+    [2, "downmix", FIRST_TWO],
+    [3, "2.1", DOWNMIX],
+    [3, "3.0", DOWNMIX],
+    [4, null, FIRST_TWO],
+    [4, "4.0", DOWNMIX],
+    [4, "quad", DOWNMIX],
+    [4, "4 channels (FL+FR+FLC+FRC)", FIRST_TWO],
+    [4, "ambisonic 1", FIRST_TWO],
+    [6, "5.1", DOWNMIX],
+    [6, "5.1(side)", DOWNMIX],
+    [6, "6 channels (FL+FR+FC+LFE+USR0+USR1)", FIRST_TWO],
+    [8, "7.1", DOWNMIX],
+    [8, "7.1(wide-side)", DOWNMIX],
+    [10, "5.1.4", DOWNMIX],
+    [24, "22.2", DOWNMIX],
+  ] as const)("%i channels, layout %s: %s", (channels, channelLayout, step) => {
+    expect(stereoStep({ channels, channelLayout })).toBe(step);
+  });
+  test("a probe that can't tell the channels leaves it to the resampler", () => {
+    expect(stereoStep({})).toBeNull();
+    expect(stereoStep({ channels: 0, channelLayout: null })).toBeNull();
+  });
+});
+
 const LANDSCAPE: Probe = { width: 1920, height: 1080, durationSec: 60, fps: 30, hasAudio: true };
 const PORTRAIT: Probe = { width: 1080, height: 1920, durationSec: 60, fps: 30, hasAudio: true };
 
@@ -522,22 +562,51 @@ describe("ffmpeg argv", () => {
   const short: GraphOptions = {
     inputs: [inputPlan(4, segments)],
     hasAudio: true,
+    toStereo: null,
     toneMap: null,
     framing: "fit",
     size: SHORT_SIZE,
     subtitles: { path: "/tmp/job/c01.mp4.ass", fontsDir: "/usr/share/fonts/opentype/inter" },
     loudnorm: { input_i: -23.1, input_tp: -6.2, input_lra: 4.1, input_thresh: -33.5, target_offset: 0.4 },
   };
+  const STEREO_OUT = "aformat=sample_rates=48000:channel_layouts=stereo[aout]";
 
-  test("one input seeked to the clip, read just past its last kept frame", () => {
+  test("one input seeked to the clip, read just past its last kept frame, its data and subtitle streams dropped", () => {
     const args = ffmpegArgs("/tmp/job/source.mp4", short, "/tmp/job/c01.mp4");
-    expect(args.slice(0, 10)).toEqual(["-hide_banner", "-nostdin", "-nostats", "-y", "-ss", "4.000000", "-t", "6.500000", "-i", "/tmp/job/source.mp4"]);
+    expect(args.slice(0, 12)).toEqual([
+      "-hide_banner", "-nostdin", "-nostats", "-y",
+      // An iPhone file's metadata tracks never reach the demuxer's output.
+      "-dn", "-sn", "-ss", "4.000000", "-t", "6.500000", "-i", "/tmp/job/source.mp4",
+    ]);
     expect(args.at(-1)).toBe("/tmp/job/c01.mp4");
+  });
+
+  test("the picture is the first video stream that isn't cover art, as the probe reads it", () => {
+    expect(buildGraph(short)).toMatch(/^\[0:V:0\]fps=30/);
+    expect(buildGraph(short)).not.toContain(":v:0]");
+  });
+
+  test("the stereo step runs first in every input's audio chain", () => {
+    const g = buildGraph({ ...short, toStereo: "pan=stereo|c0=c0|c1=c0" });
+    expect(g).toContain("[0:a:0]pan=stereo|c0=c0|c1=c0,aresample=48000:async=1:first_pts=0,aformat=");
+    const groups = longformInputs(gridSegments([{ start: 10, end: 20 }, { start: 900, end: 930 }], 3600));
+    const long = buildGraph({ ...short, toStereo: "pan=stereo|c0=c0|c1=c1", inputs: groups.map((x) => inputPlan(x.at, x.segments)) });
+    expect(long).toContain("[0:a:0]pan=stereo|c0=c0|c1=c1,aresample=");
+    expect(long).toContain("[1:a:0]pan=stereo|c0=c0|c1=c1,aresample=");
+    // A stereo source passes as it is.
+    expect(buildGraph(short)).toContain("[0:a:0]aresample=48000:async=1:first_pts=0,");
+  });
+
+  test("both passes end pinned to 48 kHz stereo: ffmpeg 5.1 never settles that last link by itself", () => {
+    // The production failure: pass 1 on 5.1 stopped at "Cannot select channel layout for the link between filters Parsed_aresample_7 and format_out_0_0".
+    const pass1 = ffmpegArgs("/in.mp4", short, null);
+    expect(pass1[pass1.indexOf("-filter_complex") + 1]).toMatch(/loudnorm=[^;]*:print_format=json,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo\[aout\]$/);
+    expect(buildGraph({ ...short, loudnorm: null })).toContain(`[acat]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,${STEREO_OUT}`);
   });
 
   test("frame-exact trims, 1600 samples a frame, joined by concat", () => {
     const g = buildGraph(short);
-    expect(g).toContain("[0:v:0]fps=30:start_time=0,tpad=stop=-1:stop_mode=clone,format=yuv420p,split=3[s0][s1][s2]");
+    expect(g).toContain("[0:V:0]fps=30:start_time=0,tpad=stop=-1:stop_mode=clone,format=yuv420p,split=3[s0][s1][s2]");
     expect(g).toContain("[s0]trim=start_frame=0:end_frame=30,setpts=PTS-STARTPTS[v0]");
     expect(g).toContain("[s1]trim=start_frame=60:end_frame=105,setpts=PTS-STARTPTS[v1]");
     expect(g).toMatch(/\[t0\]atrim=start_sample=0:end_sample=48000,asetpts=PTS-STARTPTS/);
@@ -572,7 +641,7 @@ describe("ffmpeg argv", () => {
   test("pass 2 normalizes linearly with pass 1's numbers and encodes the one master", () => {
     const g = buildGraph(short);
     expect(g).toContain(
-      "[acat]loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-23.1:measured_TP=-6.2:measured_LRA=4.1:measured_thresh=-33.5:offset=0.4:linear=true,aresample=48000[aout]",
+      `[acat]loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-23.1:measured_TP=-6.2:measured_LRA=4.1:measured_thresh=-33.5:offset=0.4:linear=true,aresample=48000,${STEREO_OUT}`,
     );
     const args = ffmpegArgs("/in.mp4", short, "/out.mp4");
     const joined = args.join(" ");
@@ -584,7 +653,7 @@ describe("ffmpeg argv", () => {
   test("pass 1 is audio only and ends in loudnorm's JSON", () => {
     const args = ffmpegArgs("/in.mp4", short, null);
     const g = args[args.indexOf("-filter_complex") + 1] ?? "";
-    expect(g).not.toContain(":v:0]");
+    expect(g).not.toContain(":V:0]");
     expect(g).toContain("concat=n=3:v=0:a=1[acat]");
     expect(g).toContain("loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json");
     expect(args.slice(-5)).toEqual(["-map", "[aout]", "-f", "null", "-"]);
@@ -618,11 +687,11 @@ describe("ffmpeg argv", () => {
     const long: GraphOptions = { ...short, inputs: groups.map((g) => inputPlan(g.at, g.segments)), framing: "fill", size: LONGFORM_SIZE, subtitles: null };
     const args = ffmpegArgs("/in.mp4", long, "/lf.mp4");
     expect(args.filter((a) => a === "-i")).toHaveLength(2);
-    expect(args.slice(4, 10)).toEqual(["-ss", "12.400000", "-t", "46.100000", "-i", "/in.mp4"]);
-    expect(args.slice(10, 16)).toEqual(["-ss", "1800.000000", "-t", "31.000000", "-i", "/in.mp4"]);
+    expect(args.slice(4, 12)).toEqual(["-dn", "-sn", "-ss", "12.400000", "-t", "46.100000", "-i", "/in.mp4"]);
+    expect(args.slice(12, 20)).toEqual(["-dn", "-sn", "-ss", "1800.000000", "-t", "31.000000", "-i", "/in.mp4"]);
     const g = args[args.indexOf("-filter_complex") + 1] ?? "";
-    expect(g).toContain("[0:v:0]fps=30:start_time=0");
-    expect(g).toContain("[1:v:0]fps=30:start_time=0");
+    expect(g).toContain("[0:V:0]fps=30:start_time=0");
+    expect(g).toContain("[1:V:0]fps=30:start_time=0");
     expect(g).toContain("[s1]trim=start_frame=0:end_frame=915,");
     expect(g).toContain("pad=w=1920:h=1080");
     expect(g).not.toContain("ass=");
@@ -653,6 +722,62 @@ describe("loudnorm and stderr", () => {
     ].join("\n");
     expect(fontsSelected(log)).toEqual(["Inter-Bold", "Arial-BoldMT"]);
     expect(fontsSelected("[Parsed_ass_9 @ 0x1] fontselect: failed to find any fallback with glyph 0x44 for font: (Inter, 700, 0)")).toEqual([]);
+  });
+});
+
+describe("FfmpegRenderer, with ffmpeg faked", () => {
+  /** A phone-sized source whose AAC has four channels and no layout. */
+  const FOUR: SourceProbe = { width: 1920, height: 1080, durationSec: 52, fps: 30, hasAudio: true, hdr: false, channels: 4, channelLayout: null };
+  // What ffprobe says about the finished short.
+  const MADE = JSON.stringify({
+    streams: [
+      { codec_type: "video", codec_name: "h264", width: 1080, height: 1920, avg_frame_rate: "30/1" },
+      { codec_type: "audio", codec_name: "aac", channels: 2, channel_layout: "stereo" },
+    ],
+    format: { duration: "5.000000" },
+  });
+  const EDIT: Edit = { pace: "natural", keep_pauses: [], framing: "auto", captions: "none", caption_position: "low" };
+  let dir = "";
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "fake-ffmpeg-"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  type Pass = (args: readonly string[], limits: RunLimits) => Promise<{ stdout: string; stderr: string }>;
+  const quiet: Pass = async () => ({ stdout: "", stderr: "" });
+  const writesFile: Pass = async (args) => {
+    await writeFile(args.at(-1) as string, "mp4");
+    return { stdout: "", stderr: "" };
+  };
+
+  /** ffmpeg and ffprobe, faked: every call recorded, the two passes as given, ffprobe describing the finished short. */
+  function fake(pass1: Pass, pass2: Pass = writesFile): { run: Runner; calls: string[][] } {
+    const calls: string[][] = [];
+    const run: Runner = async (cmd, args, limits) => {
+      calls.push([cmd, ...args]);
+      if (cmd === "ffprobe") return { stdout: MADE, stderr: "" };
+      return args.at(-1) === "-" ? pass1(args, limits) : pass2(args, limits);
+    };
+    return { run, calls };
+  }
+  const passes = (calls: string[][]): string[][] => calls.filter((c) => c[0] === "ffmpeg");
+  const graphOf = (call: readonly string[] | undefined): string => call?.[call.indexOf("-filter_complex") + 1] ?? "";
+  const render = (renderer: FfmpegRenderer, probe: SourceProbe = FOUR, signal?: AbortSignal) =>
+    renderer.renderShort({ source: "/in.mp4", probe, words: [], start: 0, end: 5, edit: EDIT, hook: { line: "", mode: "spoken" }, out: path.join(dir, "c01.mp4"), signal });
+
+  test("four channels with no layout keep their first two, in both passes", async () => {
+    const { run, calls } = fake(quiet);
+    await render(new FfmpegRenderer({ run, fontsDir: null }));
+    expect(passes(calls)).toHaveLength(2);
+    for (const pass of passes(calls)) expect(graphOf(pass)).toContain("[0:a:0]pan=stereo|c0=c0|c1=c1,aresample=48000:async=1:first_pts=0,");
+  });
+
+  test("a probe that doesn't say how many channels the audio has is read again first", async () => {
+    const { run, calls } = fake(quiet);
+    await render(new FfmpegRenderer({ run, fontsDir: null }), { width: 1920, height: 1080, durationSec: 60, fps: 30, hasAudio: true, hdr: false });
+    expect(calls[0]?.slice(0, 2)).toEqual(["ffprobe", "-v"]);
+    // ffprobe found plain stereo, which passes as it is.
+    expect(graphOf(passes(calls)[0])).toContain("[0:a:0]aresample=48000:async=1:first_pts=0,");
   });
 });
 

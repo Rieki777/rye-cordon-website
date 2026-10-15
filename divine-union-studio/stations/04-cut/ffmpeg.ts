@@ -35,6 +35,8 @@ export type FfmpegOptions = {
   /** How long one render may run before ffmpeg is killed. Defaults: 20 minutes for a short, 90 for the long-form. */
   shortTimeoutMs?: number;
   longformTimeoutMs?: number;
+  /** Runs ffmpeg and ffprobe. Default: runProcess. */
+  run?: Runner;
 };
 
 /** What probe() returns: the interface's fields, plus whether the picture is HDR and must be tone-mapped. */
@@ -126,6 +128,34 @@ export function parseProbe(json: FfprobeJson): SourceProbe & { hdr: boolean } {
     hdr: isHdr(v),
     ...audioOf(a),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Stereo, from any source
+// ---------------------------------------------------------------------------
+
+/** Mono plays on both sides, at full level. */
+const DUPLICATE_MONO = "pan=stereo|c0=c0|c1=c0";
+/** Channels 0 and 1, by index, whatever the layout says about them. */
+const FIRST_TWO = "pan=stereo|c0=c0|c1=c1";
+/** A layout ffmpeg can place, downmixed by where each channel sits (the center into both sides). */
+const DOWNMIX = "aformat=channel_layouts=stereo";
+
+/**
+ * The first step of every input's audio chain, chosen from the probe, so the
+ * rest of the chain only ever sees stereo. Mono is duplicated, stereo passes,
+ * and more channels with a layout ffmpeg has a name for ("5.1", "quad";
+ * names never hold a space) are downmixed. Anything else, a layout the file
+ * leaves unspecified or one ffmpeg can't place ("4 channels (FL+FR+FLC+FRC)",
+ * "ambisonic 1"), keeps channels 0 and 1. Null when there is nothing to do,
+ * or when the probe can't tell the channels (the resampler then converts).
+ */
+export function stereoStep(probe: Pick<Probe, "channels" | "channelLayout">): string | null {
+  const { channels, channelLayout: layout } = probe;
+  if (channels === undefined || !(channels > 0)) return null;
+  if (channels === 1) return DUPLICATE_MONO;
+  if (channels === 2) return layout === "stereo" ? null : FIRST_TWO;
+  return layout && !/\s/.test(layout) ? DOWNMIX : FIRST_TWO;
 }
 
 // ---------------------------------------------------------------------------
@@ -243,6 +273,8 @@ export type LoudnormMeasure = { input_i: number; input_tp: number; input_lra: nu
 export type GraphOptions = {
   inputs: readonly InputPlan[];
   hasAudio: boolean;
+  /** The source's stereo step (stereoStep), first in every input's audio chain; null when it is stereo already. */
+  toStereo: string | null;
   /** An HDR source's tone-map chain, run once on the joined cut, before framing. */
   toneMap: string | null;
   framing: Framing;
@@ -280,12 +312,24 @@ function loudnormFilter(o: GraphOptions): string {
 }
 
 /**
+ * Where the audio ends: 48 kHz stereo, said outright. ffmpeg 5.1 works out a
+ * link's channel layout from its neighbors in one sweep over the graph, and
+ * the converter it adds in front of loudnorm comes last in that sweep, so the
+ * link after loudnorm's resample was never settled: pass 1 stopped with
+ * "Cannot select channel layout" on every source with sound. 7.1 sweeps until
+ * nothing changes.
+ */
+const AUDIO_OUT = `aformat=sample_rates=${SAMPLE_RATE}:channel_layouts=stereo`;
+
+/**
  * The -filter_complex graph. Each input is made constant 30 fps on a grid
- * anchored at its seek point and 48 kHz stereo from sample 0, so a range of
- * frames and its range of samples (1600 per frame) are cut exactly alike.
- * tpad and apad make both streams endless, so the last range never runs
- * short. Each range's audio fades for 12 ms at every cut, and the ranges join
- * with concat; then tone-mapping, framing, captions, and the loudness pass.
+ * anchored at its seek point and 48 kHz stereo from sample 0 (by channel
+ * index first, see stereoStep), so a range of frames and its range of samples
+ * (1600 per frame) are cut exactly alike. tpad and apad make both streams
+ * endless, so the last range never runs short. Each range's audio fades for
+ * 12 ms at every cut, and the ranges join with concat; then tone-mapping,
+ * framing, captions, and the loudness pass. The picture is the first video
+ * stream that isn't cover art (V), the one the probe describes.
  */
 export function buildGraph(o: GraphOptions): string {
   const parts: string[] = [];
@@ -300,11 +344,12 @@ export function buildGraph(o: GraphOptions): string {
       ids.length === 1 ? `[${label}${ids[0]}]` : `,${split}=${ids.length}${ids.map((id) => `[${label}${id}]`).join("")}`;
     if (!o.analyze) {
       const pixels = o.toneMap ? "" : ",format=yuv420p";
-      parts.push(`[${i}:v:0]fps=${FPS}:start_time=0,tpad=stop=-1:stop_mode=clone${pixels}${fan("s", "split")}`);
+      parts.push(`[${i}:V:0]fps=${FPS}:start_time=0,tpad=stop=-1:stop_mode=clone${pixels}${fan("s", "split")}`);
     }
     if (o.hasAudio) {
+      const stereo = o.toStereo ? `${o.toStereo},` : "";
       parts.push(
-        `[${i}:a:0]aresample=${SAMPLE_RATE}:async=1:first_pts=0,` +
+        `[${i}:a:0]${stereo}aresample=${SAMPLE_RATE}:async=1:first_pts=0,` +
           `aformat=sample_fmts=fltp:sample_rates=${SAMPLE_RATE}:channel_layouts=stereo,apad${fan("t", "asplit")}`,
       );
     }
@@ -337,7 +382,7 @@ export function buildGraph(o: GraphOptions): string {
     parts.push(`[vfr]${subtitles}setparams=${BT709_FRAMES}[vout]`);
   }
   // loudnorm works at 192 kHz inside; the resample brings it back to 48 kHz.
-  parts.push(o.hasAudio ? `[acat]${loudnormFilter(o)},aresample=${SAMPLE_RATE}[aout]` : "[acat]anull[aout]");
+  parts.push(o.hasAudio ? `[acat]${loudnormFilter(o)},aresample=${SAMPLE_RATE},${AUDIO_OUT}[aout]` : "[acat]anull[aout]");
   return parts.join(";");
 }
 
@@ -349,11 +394,16 @@ export const ENCODE_ARGS: readonly string[] = [
   "-movflags", "+faststart", "-map_metadata", "-1", "-map_chapters", "-1",
 ];
 
-/** The ffmpeg argv for one pass. With no output it is pass 1: the audio is measured and thrown away. */
+/**
+ * The ffmpeg argv for one pass. With no output it is pass 1: the audio is
+ * measured and thrown away. The graph picks the streams it plays (V:0 and
+ * a:0); -dn and -sn before each -i drop the data and subtitle streams (an
+ * iPhone's mebx metadata tracks) as the file is opened.
+ */
 export function ffmpegArgs(source: string, o: GraphOptions, out: string | null): string[] {
   const args = ["-hide_banner", "-nostdin", "-nostats", "-y"];
   // -ss before -i seeks the input, so a clip at minute 25 never decodes minutes 0 to 25.
-  for (const input of o.inputs) args.push("-ss", input.at.toFixed(6), "-t", input.span.toFixed(6), "-i", source);
+  for (const input of o.inputs) args.push("-dn", "-sn", "-ss", input.at.toFixed(6), "-t", input.span.toFixed(6), "-i", source);
   const graph = buildGraph({ ...o, analyze: out === null });
   if (out === null) return [...args, "-filter_complex", graph, "-map", "[aout]", "-f", "null", "-"];
   return [...args, "-filter_complex", graph, "-map", "[vout]", "-map", "[aout]", ...ENCODE_ARGS, out];
@@ -413,6 +463,9 @@ export type RunLimits = {
   /** For the timeout message, such as "20-minute". */
   limit: string;
 };
+
+/** How the renderer runs ffmpeg and ffprobe: runProcess, or a fake in the tests. */
+export type Runner = (cmd: string, args: readonly string[], limits: RunLimits) => Promise<{ stdout: string; stderr: string }>;
 
 /**
  * Runs a binary with an argv array (never a shell) and resolves with its
@@ -502,6 +555,7 @@ export class FfmpegRenderer implements Renderer {
   private readonly fontsDir: string | null;
   private readonly shortLimitMs: number;
   private readonly longformLimitMs: number;
+  private readonly run: Runner;
 
   constructor(opts: FfmpegOptions = {}) {
     this.ffmpeg = opts.ffmpeg ?? "ffmpeg";
@@ -509,11 +563,12 @@ export class FfmpegRenderer implements Renderer {
     this.fontsDir = opts.fontsDir !== undefined ? opts.fontsDir : existsSync(DEBIAN_INTER_DIR) ? DEBIAN_INTER_DIR : null;
     this.shortLimitMs = opts.shortTimeoutMs ?? SHORT_LIMIT_MS;
     this.longformLimitMs = opts.longformTimeoutMs ?? LONGFORM_LIMIT_MS;
+    this.run = opts.run ?? runProcess;
   }
 
   async probe(source: string, signal?: AbortSignal): Promise<SourceProbe> {
     const job = { signal, deadline: Date.now() + PROBE_LIMIT_MS, limit: "1-minute" };
-    const { stdout } = await runProcess(this.ffprobe, ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", source], job);
+    const { stdout } = await this.run(this.ffprobe, ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", source], job);
     return parseProbe(JSON.parse(stdout) as FfprobeJson);
   }
 
@@ -536,6 +591,7 @@ export class FfmpegRenderer implements Renderer {
       const graph: GraphOptions = {
         inputs: [inputPlan(start, segments)],
         hasAudio: probe.hasAudio,
+        toStereo: stereoStep(probe),
         toneMap: await this.toneMap(probe, framing, SHORT_SIZE),
         framing,
         size: SHORT_SIZE,
@@ -565,6 +621,7 @@ export class FfmpegRenderer implements Renderer {
       const graph: GraphOptions = {
         inputs: groups.map((g) => inputPlan(g.at, g.segments)),
         hasAudio: probe.hasAudio,
+        toStereo: stereoStep(probe),
         toneMap: await this.toneMap(probe, framing, LONGFORM_SIZE),
         framing,
         size: LONGFORM_SIZE,
@@ -585,10 +642,10 @@ export class FfmpegRenderer implements Renderer {
     return { signal, deadline: Date.now() + limitMs, limit };
   }
 
-  /** The request's probe when it came from probe() here; anything else is read again, since HDR changes the render. */
+  /** The request's probe when it came from probe() here; anything else is read again, since HDR and the audio's channels change the render. */
   private async sourceProbe(source: string, given: Probe, job: Job): Promise<SourceProbe> {
-    if ((given as SourceProbe).hdr !== undefined) return given;
-    return this.probe(source, job.signal);
+    const ours = (given as SourceProbe).hdr !== undefined && (!given.hasAudio || given.channels !== undefined);
+    return ours ? given : this.probe(source, job.signal);
   }
 
   private async toneMap(probe: SourceProbe, framing: Framing, size: Size): Promise<string | null> {
@@ -600,33 +657,40 @@ export class FfmpegRenderer implements Renderer {
   private async encode(source: string, graph: GraphOptions, out: string, job: Job): Promise<string> {
     let loudnorm: LoudnormMeasure | null = null;
     if (graph.hasAudio) {
-      const pass1 = await runProcess(this.ffmpeg, ffmpegArgs(source, graph, null), job);
+      const pass1 = await this.run(this.ffmpeg, ffmpegArgs(source, graph, null), job);
       loudnorm = parseLoudnorm(pass1.stderr);
     }
-    return (await runProcess(this.ffmpeg, ffmpegArgs(source, { ...graph, loudnorm }, out), job)).stderr;
+    return (await this.run(this.ffmpeg, ffmpegArgs(source, { ...graph, loudnorm }, out), job)).stderr;
   }
 
   /** The finished file as it really is: duration and size from ffprobe, bytes from the file system. */
   private async describe(out: string, job: Job): Promise<Rendered> {
-    const { stdout } = await runProcess(this.ffprobe, ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", out], job);
+    const { stdout } = await this.run(this.ffprobe, ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", out], job);
     const p = parseProbe(JSON.parse(stdout) as FfprobeJson);
     return { path: out, durationSec: p.durationSec, width: p.width, height: p.height, bytes: (await stat(out)).size };
   }
 }
 
 // ffmpeg 5.1 notes (Debian bookworm, 7:5.1.x, built with libx264, libass,
-// libfontconfig and libzimg). The argv uses only: input -ss and -t,
-// -filter_complex with fps(start_time), tpad(stop=-1, stop_mode), format,
-// split, trim(start_frame, end_frame), setpts, aresample(async, first_pts),
-// aformat, apad, asplit, atrim(start_sample, end_sample), asetpts,
-// afade(ss, ns), anullsrc, concat, null, anull,
-// scale(force_original_aspect_ratio, force_divisible_by), crop, boxblur,
-// lutyuv, overlay, pad, setsar, setparams(color_primaries, color_trc,
-// colorspace, range), ass(fontsdir), loudnorm(measured_*, linear,
+// libfontconfig and libzimg). The argv uses only: input -dn, -sn, -ss and
+// -t, -filter_complex with the stream specifiers V:0 and a:0,
+// fps(start_time), tpad(stop=-1, stop_mode), format, split,
+// trim(start_frame, end_frame), setpts, pan(c0, c1 by index),
+// aresample(async, first_pts), aformat, apad, asplit,
+// atrim(start_sample, end_sample), asetpts, afade(ss, ns), anullsrc, concat,
+// null, anull, scale(force_original_aspect_ratio, force_divisible_by), crop,
+// boxblur, lutyuv, overlay, pad, setsar, setparams(color_primaries,
+// color_trc, colorspace, range), ass(fontsdir), loudnorm(measured_*, linear,
 // print_format), zscale(t, p, m, r, npl, w, h, f), tonemap(mobius, desat);
 // and -color_primaries, -color_trc, -colorspace, -color_range on the encoder.
-// All exist in 5.1 (tpad and setparams checked against the release/5.1
-// sources: tpad never counts stop=-1 down, so it pads for good). 5.1 tags the
-// file from those encoder options; newer ffmpeg tags it from the frames,
-// hence setparams too. Deliberately not used: -fps_mode, -display_rotation,
-// and the "-/filter_complex" file syntax.
+// All exist in 5.1 (tpad, setparams, pan, the input -dn and -sn, and the V
+// specifier checked against the release/5.1 sources: tpad never counts
+// stop=-1 down, so it pads for good). 5.1 tags the file from those encoder
+// options; newer ffmpeg tags it from the frames, hence setparams too.
+// Negotiation: 5.1's avfiltergraph.c settles a link's channel layout in one
+// sweep in filter order, and the converters it inserts go last, so a filter
+// after an auto-inserted converter (loudnorm's resample) can be left with
+// none. So every aresample here is followed by an aformat that names stereo
+// (AUDIO_OUT at the end), and pan names its own. 7.1 sweeps until nothing
+// changes. Deliberately not used: -fps_mode, -display_rotation, the
+// aresample ochl option, and the "-/filter_complex" file syntax.
