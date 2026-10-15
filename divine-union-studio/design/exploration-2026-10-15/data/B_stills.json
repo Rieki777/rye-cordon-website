@@ -1,0 +1,83 @@
+{
+  "template": "B-retreat",
+  "duration": 15.0,
+  "fps": 4,
+  "variables": {
+    "hook_show": true,
+    "hook_in": -1,
+    "hook_enter": 1.4,
+    "hook_out": 2.0,
+    "hook_kicker": "The Most Divine Union",
+    "hook_title": "Your aura has been *assessed.*",
+    "cap_words": [
+      {
+        "w": "There",
+        "s": 4.2,
+        "e": 4.25
+      },
+      {
+        "w": "is",
+        "s": 4.25,
+        "e": 4.28
+      },
+      {
+        "w": "a",
+        "s": 4.28,
+        "e": 4.3
+      },
+      {
+        "w": "tax",
+        "s": 4.3,
+        "e": 4.33
+      },
+      {
+        "w": "on",
+        "s": 4.33,
+        "e": 4.36
+      },
+      {
+        "w": "your",
+        "s": 4.36,
+        "e": 4.38
+      },
+      {
+        "w": "aura.",
+        "s": 4.38,
+        "e": 4.4,
+        "em": true
+      }
+    ],
+    "cap_lead_frames": 2,
+    "cap_hold": 0.6,
+    "lt_show": true,
+    "lt_in": 3.0,
+    "lt_enter": 0.7,
+    "lt_out": 6.25,
+    "lt_name": "Divine Father",
+    "lt_title": "11,111 lifetimes together",
+    "chapter_show": true,
+    "sig_show": true,
+    "sig_kind": "counter",
+    "sig_in": 7.0,
+    "sig_enter": 1.4,
+    "sig_out": -1,
+    "end_show": true,
+    "end_in": 10.0,
+    "end_enter": 1.4,
+    "end_out": 12.0,
+    "end_kicker": "Now booking",
+    "end_title": "Book a Field Adjacency *Session*",
+    "end_detail": "Four hours. You sit near us.",
+    "end_wordmark": "The Most Divine Union",
+    "end_tell": "a comedy ministry",
+    "sig_place": "upper",
+    "count_from": 11000,
+    "count_to": 11111,
+    "sig_label": "lifetimes together",
+    "chapter_in": 12.85,
+    "chapter_enter": 1.4,
+    "chapter_out": -1,
+    "chapter_numeral": "II",
+    "chapter_title": "On the Aura Tax"
+  }
+}
