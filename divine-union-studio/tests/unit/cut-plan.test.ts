@@ -441,6 +441,29 @@ describe("parseProbe", () => {
     expect(parseProbe({ streams: [art, video] }).width).toBe(1920);
     expect(() => parseProbe({ streams: [art, { codec_type: "audio" }] })).toThrow(/no video/);
   });
+  test("an iPhone file: the first audio stream's channels and layout", () => {
+    const p = parseProbe({
+      streams: [
+        { ...video, color_transfer: "arib-std-b67", color_primaries: "bt2020" },
+        { codec_type: "audio", channels: 2, channel_layout: "stereo" },
+        // The spatial audio track and the metadata tracks come after it.
+        { codec_type: "audio", channels: 4 },
+        { codec_type: "data" },
+      ],
+    });
+    expect(p).toMatchObject({ hasAudio: true, hdr: true, channels: 2, channelLayout: "stereo" });
+  });
+  test("a layout the file leaves unspecified is null, however ffprobe leaves it out", () => {
+    const four = { codec_type: "audio", channels: 4 };
+    expect(parseProbe({ streams: [video, four] })).toMatchObject({ channels: 4, channelLayout: null });
+    expect(parseProbe({ streams: [video, { ...four, channel_layout: "unknown" }] }).channelLayout).toBeNull();
+  });
+  test("no audio means no audio fields", () => {
+    const silent = parseProbe({ streams: [video] });
+    expect(silent).toMatchObject({ hasAudio: false });
+    expect(Object.keys(silent)).not.toContain("channels");
+    expect(Object.keys(silent)).not.toContain("channelLayout");
+  });
 });
 
 const LANDSCAPE: Probe = { width: 1920, height: 1080, durationSec: 60, fps: 30, hasAudio: true };

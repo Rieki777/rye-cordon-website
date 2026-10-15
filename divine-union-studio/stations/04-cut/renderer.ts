@@ -6,7 +6,17 @@ import type { Edit, Segment } from "../../shared/contract.ts";
 export type TimedWord = { word: string; start: number; end: number };
 
 /** What the renderer needs to know about a source file. Width and height are as displayed, after rotation. */
-export type Probe = { width: number; height: number; durationSec: number; fps: number; hasAudio: boolean };
+export type Probe = {
+  width: number;
+  height: number;
+  durationSec: number;
+  fps: number;
+  hasAudio: boolean;
+  /** The first audio stream's channel count, when the renderer can tell. */
+  channels?: number;
+  /** Its channel layout as ffmpeg names it ("stereo", "5.1"), or null when the file leaves it unspecified. */
+  channelLayout?: string | null;
+};
 
 /** One vertical short: the clip window, cut and captioned as its edit says. */
 export type ShortRequest = {

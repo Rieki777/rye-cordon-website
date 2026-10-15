@@ -54,6 +54,9 @@ const STDERR_LINES = 15;
 
 type FfprobeStream = {
   codec_type?: string;
+  channels?: number;
+  /** Left out (or "unknown") when the file doesn't specify one. */
+  channel_layout?: string;
   width?: number;
   height?: number;
   sample_aspect_ratio?: string;
@@ -84,15 +87,28 @@ export function isHdr(v: Pick<FfprobeStream, "color_transfer" | "color_primaries
   return v.color_transfer === "smpte2084" || v.color_transfer === "arib-std-b67" || v.color_primaries === "bt2020";
 }
 
+/** The first audio stream's channel count and layout: what the render needs to bring it to stereo. */
+function audioOf(a: FfprobeStream | undefined): Pick<SourceProbe, "channels" | "channelLayout"> {
+  if (!a) return {};
+  const layout = a.channel_layout;
+  return {
+    ...(Number.isFinite(Number(a.channels)) ? { channels: Number(a.channels) } : {}),
+    channelLayout: layout && layout !== "unknown" ? layout : null,
+  };
+}
+
 /**
  * The first real video stream as displayed: a quarter-turn rotation (display
  * matrix, or the old rotate tag) swaps width and height, and a non-square
- * pixel aspect stretches the width. hasAudio means the first audio stream.
+ * pixel aspect stretches the width. The audio fields describe the first
+ * audio stream, the one the render plays (an iPhone's spatial audio track
+ * comes after it).
  */
 export function parseProbe(json: FfprobeJson): SourceProbe & { hdr: boolean } {
   const streams = json.streams ?? [];
   const v = streams.find((s) => s.codec_type === "video" && !s.disposition?.attached_pic);
   if (!v) throw new Error("the source has no video stream");
+  const a = streams.find((s) => s.codec_type === "audio");
   let rotation: number | null = null;
   for (const sd of v.side_data_list ?? []) if (sd.rotation !== undefined) rotation = Number(sd.rotation);
   if (rotation === null && v.tags?.rotate !== undefined) rotation = Number(v.tags.rotate);
@@ -106,8 +122,9 @@ export function parseProbe(json: FfprobeJson): SourceProbe & { hdr: boolean } {
     height: quarterTurn ? w : h,
     durationSec: seconds(json.format?.duration) ?? seconds(v.duration) ?? 0,
     fps: ratio(v.avg_frame_rate) || ratio(v.r_frame_rate) || FPS,
-    hasAudio: streams.some((s) => s.codec_type === "audio"),
+    hasAudio: a !== undefined,
     hdr: isHdr(v),
+    ...audioOf(a),
   };
 }
 
