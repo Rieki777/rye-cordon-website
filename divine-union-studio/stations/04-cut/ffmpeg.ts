@@ -2,8 +2,9 @@
 // A render is two passes over the kept ranges only. Pass 1 decodes just the
 // audio and measures its loudness; pass 2 cuts, frames, captions and encodes
 // in one go, normalizing with that measurement (linear, so no pumping).
-// Everything here runs on Debian bookworm's ffmpeg 5.1: no newer option or
-// filter is used (see the notes at the bottom).
+// The image runs Debian trixie's ffmpeg 7.1, and everything here also runs on
+// bookworm's 5.1: no option or filter newer than 5.1 is used (see the notes
+// at the bottom).
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { rm, stat, writeFile } from "node:fs/promises";
@@ -737,12 +738,12 @@ export class FfmpegRenderer implements Renderer {
   }
 }
 
-// ffmpeg 5.1 notes (Debian bookworm, 7:5.1.x, built with libx264, libass,
-// libfontconfig and libzimg). The argv uses only: input -dn, -sn, -ss and
-// -t, -filter_complex with the stream specifiers V:0 and a:0,
-// fps(start_time), tpad(stop=-1, stop_mode), format, split,
-// trim(start_frame, end_frame), setpts, pan(c0, c1 by index),
-// aresample(async, first_pts), aformat, apad, asplit,
+// ffmpeg notes. The image runs Debian trixie's 7:7.1.x; everything also runs
+// on bookworm's 7:5.1.x (both built with libx264, libass, libfontconfig and
+// libzimg). The argv uses only: input -dn, -sn, -ss and -t, -filter_complex
+// with the stream specifiers V:0 and a:0, fps(start_time), tpad(stop=-1,
+// stop_mode), format, split, trim(start_frame, end_frame), setpts,
+// pan(c0, c1 by index), aresample(async, first_pts), aformat, apad, asplit,
 // atrim(start_sample, end_sample), asetpts, afade(ss, ns), anullsrc, concat,
 // null, anull, scale(force_original_aspect_ratio, force_divisible_by), crop,
 // boxblur, lutyuv, overlay, pad, setsar, setparams(color_primaries,

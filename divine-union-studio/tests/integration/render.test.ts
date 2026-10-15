@@ -1,6 +1,8 @@
 // FfmpegRenderer on real files: generated sources, real ffmpeg, every output
 // checked with ffprobe. The whole file skips when ffmpeg or ffprobe is not on
-// PATH; the HDR cases also need libx265 to make their sources.
+// PATH; the HDR cases also need libx265 to make their sources. The image's
+// verify stage runs this file on the image's own ffmpeg, where nothing may
+// skip (pnpm test:integration, DU_REQUIRE_MEDIA_TOOLS=1).
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";

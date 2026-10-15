@@ -13,10 +13,18 @@ const run = (cmd: string, args: string[]): { ok: boolean; out: string } => {
   return { ok: r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 };
 
-/** Whether ffmpeg and ffprobe run at all, and which optional encoders this build has. */
+/**
+ * Whether ffmpeg and ffprobe run at all, and which optional encoders this
+ * build has. With DU_REQUIRE_MEDIA_TOOLS=1 (the image's verify stage) a
+ * missing one is an error instead of a skip, so the build can't pass by
+ * testing nothing.
+ */
 export function mediaTools(): { ffmpeg: boolean; x265: boolean } {
   const ffmpeg = run("ffmpeg", ["-hide_banner", "-version"]).ok && run("ffprobe", ["-hide_banner", "-version"]).ok;
   const x265 = ffmpeg && /\blibx265\b/.test(run("ffmpeg", ["-hide_banner", "-encoders"]).out);
+  if (process.env.DU_REQUIRE_MEDIA_TOOLS === "1" && !(ffmpeg && x265)) {
+    throw new Error(`DU_REQUIRE_MEDIA_TOOLS is set, but ${ffmpeg ? "ffmpeg has no libx265" : "ffmpeg or ffprobe won't run"}`);
+  }
   return { ffmpeg, x265 };
 }
 

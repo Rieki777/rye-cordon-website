@@ -100,6 +100,8 @@ tests/           unit/, acceptance/ (one file per PLAN.md section 6 test),
 pnpm dev              run all stations locally (long polling on a dev bot)
 pnpm test             run all tests (offline; starts a throwaway MySQL)
 pnpm test:accept      run only tests/acceptance (live staging is deferred)
+pnpm test:integration run only tests/integration: real ffmpeg, no database
+                      (every Railway build runs it on the image's own ffmpeg)
 pnpm typecheck        tsc, no emit (Node runs the .ts files directly)
 pnpm db:generate      drizzle migration from schema changes
 pnpm db:migrate       apply migrations by hand (the app also runs them at boot)
@@ -115,9 +117,11 @@ show what Rye's reviews taught the story brain and how well it guesses
 Rye's calls.
 
 Local renders need ffmpeg and ffprobe on PATH (the integration tests skip
-without them). Production is Debian bookworm's ffmpeg 5.1: use no filter or
-option newer than that, and check `stations/04-cut/ffmpeg.ts`'s notes before
-adding one.
+without them). Production is Debian trixie's ffmpeg 7.1, and the renderer
+stays valid on bookworm's 5.1 too: use no filter or option newer than 5.1, and
+check `stations/04-cut/ffmpeg.ts`'s notes before adding one. The Dockerfile's
+verify stage runs the integration tests on the image's own ffmpeg, so a
+renderer that fails there fails the build and never deploys.
 Once the production bot runs in big-file mode, never use its token anywhere
 but Railway: a call to Telegram's cloud server pulls it off its own server.
 

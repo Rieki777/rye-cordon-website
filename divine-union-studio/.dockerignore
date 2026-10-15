@@ -2,4 +2,6 @@ node_modules
 .env
 .env.*
 .git
-tests
+# The image's verify stage runs tests/integration; the other tests stay out.
+tests/*
+!tests/integration
