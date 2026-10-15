@@ -7,6 +7,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { rm, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
 import type { Segment } from "../../shared/contract.ts";
 import {
   FPS,
@@ -37,6 +38,8 @@ export type FfmpegOptions = {
   longformTimeoutMs?: number;
   /** Runs ffmpeg and ffprobe. Default: runProcess. */
   run?: Runner;
+  /** Where warnings go. Default: console.warn. */
+  warn?: (message: string) => void;
 };
 
 /**
@@ -607,6 +610,7 @@ export class FfmpegRenderer implements Renderer {
   private readonly shortLimitMs: number;
   private readonly longformLimitMs: number;
   private readonly run: Runner;
+  private readonly warn: (message: string) => void;
 
   constructor(opts: FfmpegOptions = {}) {
     this.ffmpeg = opts.ffmpeg ?? "ffmpeg";
@@ -615,6 +619,7 @@ export class FfmpegRenderer implements Renderer {
     this.shortLimitMs = opts.shortTimeoutMs ?? SHORT_LIMIT_MS;
     this.longformLimitMs = opts.longformTimeoutMs ?? LONGFORM_LIMIT_MS;
     this.run = opts.run ?? runProcess;
+    this.warn = opts.warn ?? console.warn;
   }
 
   async probe(source: string, signal?: AbortSignal): Promise<SourceProbe> {
@@ -649,7 +654,7 @@ export class FfmpegRenderer implements Renderer {
         subtitles: ass ? { path: assPath, fontsDir: this.fontsDir } : null,
         loudnorm: null,
       };
-      const log = await this.encode(req.source, graph, req.out, job);
+      const log = await this.encode(req.source, probe, graph, req.out, job);
       return { ...(await this.describe(req.out, job)), fonts: fontsSelected(log) };
     } catch (err) {
       await rm(req.out, { force: true });
@@ -679,7 +684,7 @@ export class FfmpegRenderer implements Renderer {
         subtitles: null,
         loudnorm: null,
       };
-      await this.encode(req.source, graph, req.out, job);
+      await this.encode(req.source, probe, graph, req.out, job);
       return { ...(await this.describe(req.out, job)), srtPath: req.srtOut };
     } catch (err) {
       await rm(req.out, { force: true });
@@ -701,15 +706,25 @@ export class FfmpegRenderer implements Renderer {
 
   private async toneMap(probe: SourceProbe, framing: Framing, size: Size): Promise<string | null> {
     // Only an HDR source needs the filter list, so SDR renders never pay for the lookup.
-    return probe.hdr ? toneMapFor(probe, await ffmpegFilters(this.ffmpeg), framing, size) : null;
+    return probe.hdr ? toneMapFor(probe, await ffmpegFilters(this.ffmpeg), framing, size, this.warn) : null;
   }
 
-  /** Pass 1 measures the kept audio's loudness, pass 2 renders with it. A silent source skips pass 1. Returns pass 2's log. */
-  private async encode(source: string, graph: GraphOptions, out: string, job: Job): Promise<string> {
+  /**
+   * Pass 1 measures the kept audio's loudness, pass 2 renders with it. A
+   * silent source skips pass 1. A pass 1 that fails costs only the linear
+   * normalization: pass 2 normalizes in one pass instead, and the log says
+   * why. An abort or the time limit still stops the render. Returns pass 2's
+   * log.
+   */
+  private async encode(source: string, probe: SourceProbe, graph: GraphOptions, out: string, job: Job): Promise<string> {
     let loudnorm: LoudnormMeasure | null = null;
     if (graph.hasAudio) {
-      const pass1 = await this.run(this.ffmpeg, ffmpegArgs(source, graph, null), job);
-      loudnorm = parseLoudnorm(pass1.stderr);
+      try {
+        loudnorm = parseLoudnorm((await this.run(this.ffmpeg, ffmpegArgs(source, graph, null), job)).stderr);
+      } catch (err) {
+        if (job.signal?.aborted || Date.now() >= job.deadline) throw err;
+        this.warn(`The loudness pass failed, so ${path.basename(out)} is normalized in one pass.\n${renderFailure(err, probe).message}`);
+      }
     }
     return (await this.run(this.ffmpeg, ffmpegArgs(source, { ...graph, loudnorm }, out), job)).stderr;
   }

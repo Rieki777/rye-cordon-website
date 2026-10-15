@@ -847,6 +847,43 @@ describe("FfmpegRenderer, with ffmpeg faked", () => {
     for (const pass of passes(calls)) expect(graphOf(pass)).toContain("[0:a:0]pan=stereo|c0=c0|c1=c1,aresample=48000:async=1:first_pts=0,");
   });
 
+  test("a loudness pass that fails renders in one pass instead, with a warning in the log", async () => {
+    const warn = vi.fn();
+    const { run, calls } = fake(async () => {
+      throw new Error("ffmpeg exited with code 1\n[Parsed_aresample_7 @ 0x55cd0dae8100] Cannot select channel layout");
+    });
+    const made = await render(new FfmpegRenderer({ run, warn, fontsDir: null }));
+    expect(made).toMatchObject({ width: 1080, height: 1920, durationSec: 5, bytes: 3 });
+    const pass2 = passes(calls).find((c) => c.at(-1) === made.path);
+    expect(graphOf(pass2)).toContain("[acat]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,aformat=");
+    expect(graphOf(pass2)).not.toContain("measured_I");
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]?.[0]).toBe(
+      "The loudness pass failed, so c01.mp4 is normalized in one pass.\nSource: h264 1920x1080 SDR, aac 4 ch unknown layout\nffmpeg exited with code 1\n[Parsed_aresample_7] Cannot select channel layout",
+    );
+  });
+
+  test("an abort during the loudness pass stops the render; nothing runs after it", async () => {
+    const controller = new AbortController();
+    const { run, calls } = fake(async () => {
+      controller.abort();
+      throw Object.assign(new Error("ffmpeg was aborted"), { name: "AbortError" });
+    });
+    await expect(render(new FfmpegRenderer({ run, warn: vi.fn(), fontsDir: null }), FOUR, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    expect(passes(calls)).toHaveLength(1);
+  });
+
+  test("a loudness pass cut off by the time limit stops the render too", async () => {
+    const { run, calls } = fake(async (_, limits) => {
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, limits.deadline - Date.now()) + 5));
+      throw new Error("ffmpeg ran past the 0.05-second limit and was killed");
+    });
+    await expect(render(new FfmpegRenderer({ run, warn: vi.fn(), fontsDir: null, shortTimeoutMs: 50 }))).rejects.toThrow(
+      /^Source: h264 1920x1080 SDR, aac 4 ch unknown layout\nffmpeg ran past the 0\.05-second limit/,
+    );
+    expect(passes(calls)).toHaveLength(1);
+  });
+
   test("a failed render leads with the source and leaves no file", async () => {
     const { run } = fake(quiet, async () => {
       throw new Error("ffmpeg exited with code 1\n  Stream #0:0: Video: h264\n[vist#0:0/h264 @ 0x5601] Decoding error");
