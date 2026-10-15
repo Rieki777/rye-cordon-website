@@ -1,15 +1,15 @@
 // FfmpegRenderer on real files: generated sources, real ffmpeg, every output
 // checked with ffprobe. The whole file skips when ffmpeg or ffprobe is not on
-// PATH; the HDR case also needs libx265 to make its source.
+// PATH; the HDR cases also need libx265 to make their sources.
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Edit, Segment } from "../../shared/contract.ts";
-import { FfmpegRenderer } from "../../stations/04-cut/ffmpeg.ts";
+import { FfmpegRenderer, type SourceProbe } from "../../stations/04-cut/ffmpeg.ts";
 import { buildSrt, gridSegments, keepSegments, longformInputs, retime, srtCues, totalDuration } from "../../stations/04-cut/plan.ts";
-import type { Rendered, ShortRequest } from "../../stations/04-cut/renderer.ts";
-import { makeSource, mediaInfo, mediaTools, speech } from "./media.ts";
+import type { Rendered, ShortRequest, TimedWord } from "../../stations/04-cut/renderer.ts";
+import { firstSound, makeSource, mediaInfo, mediaTools, speech, type SourceSpec } from "./media.ts";
 
 const tools = mediaTools();
 const SLOW = { timeout: 120_000 };
@@ -245,5 +245,80 @@ describe.skipIf(!tools.ffmpeg)("FfmpegRenderer on real files", () => {
     const bad = path.join(dir, "not-a-video.mp4");
     writeFileSync(bad, "this is not a video");
     await expect(renderer.probe(bad)).rejects.toThrow(/ffprobe(\.exe)? exited with code 1\n.*Invalid data found/s);
+  });
+
+  // What phones hand over. Each source goes through a short and the long-form,
+  // and each is checked where it could go wrong: the sound must start at the
+  // first word (1 s in), which a wrong track, a wrong channel or lost sync
+  // would move.
+  const PHONE_SPEECH = { from: 1, to: 5.6 };
+  type PhoneCase = { name: string; file: string; spec: SourceSpec; probe: Partial<SourceProbe>; x265?: boolean };
+  const phones: PhoneCase[] = [
+    {
+      name: "an iPhone MOV (10-bit HLG HEVC stored turned, AAC at 44.1 kHz, a silent four-channel second track, a timecode track)",
+      file: "iphone.mov",
+      spec: { width: 720, height: 1280, seconds: 6, speech: PHONE_SPEECH, rotate: true, hdr: "hlg", phoneTracks: true },
+      probe: { width: 720, height: 1280, hdr: true, videoCodec: "hevc", transfer: "arib-std-b67", audioCodec: "aac", channels: 2, channelLayout: "stereo" },
+      x265: true,
+    },
+    {
+      name: "four AAC channels in a layout ffmpeg can't place",
+      file: "four.mp4",
+      spec: { width: 1280, height: 720, seconds: 6, speech: PHONE_SPEECH, audio: "4ch" },
+      probe: { videoCodec: "h264", audioCodec: "aac", channels: 4, channelLayout: null },
+    },
+    {
+      name: "mono AAC",
+      file: "mono.mp4",
+      spec: { width: 720, height: 1280, seconds: 6, speech: PHONE_SPEECH, audio: "mono" },
+      probe: { audioCodec: "aac", channels: 1, channelLayout: "mono" },
+    },
+    {
+      name: "audio that starts 0.7 s after the picture",
+      file: "late.mp4",
+      spec: { width: 1280, height: 720, seconds: 6, speech: PHONE_SPEECH, audioDelay: 0.7 },
+      probe: { audioCodec: "aac", channels: 2, channelLayout: "stereo" },
+    },
+  ];
+
+  describe.each(phones)("$name", (c) => {
+    const skip = c.x265 === true && !tools.x265;
+    const words: TimedWord[] = speech(PHONE_SPEECH.from, PHONE_SPEECH.to);
+    // A warning here would be an HDR source left washed out, or a loudness pass that failed.
+    const warn = vi.fn();
+    const phoneRenderer = new FfmpegRenderer({ warn });
+    let source = "";
+    beforeAll(() => {
+      if (!skip) source = makeSource(path.join(dir, c.file), c.spec);
+    });
+
+    test.skipIf(skip)("as a short: probed as it is, then cut to 1080x1920 stereo with the speech in step", SLOW, async () => {
+      const probe = await phoneRenderer.probe(source);
+      expect(probe).toMatchObject({ ...c.probe, hasAudio: true });
+      const edit: Edit = { pace: "natural", keep_pauses: [], framing: "auto", captions: "karaoke", caption_position: "low" };
+      const out = path.join(dir, `${c.file}-short.mp4`);
+      const hook = { line: "Nobody tells you this", mode: "overlay" } as const;
+      await renderAndCheck(`${c.file} short`, () => phoneRenderer.renderShort({ source, probe, words, start: 0, end: 5, edit, hook, out }), 5, SHORT);
+      expect(firstSound(out)).toBeCloseTo(1, 1);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    test.skipIf(skip)("as the long-form: two segments at 1920x1080, the speech in step", SLOW, async () => {
+      const probe = await phoneRenderer.probe(source);
+      const segments = [
+        { start: 0, end: 2.4 },
+        { start: 3, end: 5.4 },
+      ];
+      const played = longformInputs(gridSegments(segments, probe.durationSec)).flatMap((g) => g.segments);
+      const out = path.join(dir, `${c.file}-long.mp4`);
+      await renderAndCheck(
+        `${c.file} long-form`,
+        () => phoneRenderer.renderLongform({ source, probe, words, segments, out, srtOut: `${out}.srt` }),
+        totalDuration(played),
+        { width: 1920, height: 1080 },
+      );
+      expect(firstSound(out)).toBeCloseTo((retime(words, played)[0] as TimedWord).start, 1);
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 });

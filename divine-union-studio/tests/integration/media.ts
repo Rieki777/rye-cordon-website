@@ -4,6 +4,7 @@
 // on PATH.
 import { spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
+import path from "node:path";
 import type { Transcript } from "../../shared/transcript.ts";
 import type { TimedWord } from "../../stations/04-cut/renderer.ts";
 
@@ -80,14 +81,19 @@ export function speechTranscript(s: Speech, seconds: number): Transcript {
   return { engine: "deepgram", duration_sec: seconds, speakers: 1, utterances };
 }
 
-/** A tone while each word sounds, over a faint noise floor, so the pauses sound like a room. */
-function voice(s: Speech | undefined): string {
+/**
+ * A tone while each word sounds, over a faint noise floor, so the pauses
+ * sound like a room. `delay` is where the track starts in the file, so the
+ * words still sound at their times in the file.
+ */
+function voice(s: Speech | undefined, delay = 0): string {
   const said = s ? speech(s.from, s.to) : [];
   const last = said.at(-1);
   if (!s || !last) return NOISE;
-  const phase = `mod(t-${s.from},${BLOCK_SEC})`;
+  const t = delay ? `(t+${delay})` : "t";
+  const phase = `mod(${t}-${s.from},${BLOCK_SEC})`;
   const pitch = BLOCK.map((w, i) => `${TONES[i % TONES.length]}*between(${phase},${w.start},${w.end})`).join("+");
-  return `0.3*sin(2*PI*t*(${pitch}))*between(t,${s.from},${last.end})+${NOISE}`;
+  return `0.3*sin(2*PI*${t}*(${pitch}))*between(${t},${s.from},${last.end})+${NOISE}`;
 }
 
 export type SourceSpec = {
@@ -96,44 +102,93 @@ export type SourceSpec = {
   height: number;
   seconds: number;
   speech?: Speech;
-  audio?: "stereo" | "mono" | "none";
+  /**
+   * stereo and mono are plain AAC. 4ch is four AAC channels in a layout
+   * ffmpeg can't place (its encoder's program config lists the center after
+   * the front pair), so it reads back unspecified, as some phone files do.
+   * Its speech is on channels 0 and 1, a steady 1 kHz tone on 2, silence on
+   * 3: a render that plays anything but channels 0 and 1 hums between words.
+   */
+  audio?: "stereo" | "mono" | "4ch" | "none";
+  /** The audio track starts this many seconds after the picture. */
+  audioDelay?: number;
   /** Stored a quarter-turn clockwise with a display matrix that turns it back, as a phone does. */
   rotate?: boolean;
-  /** 10-bit HEVC, converted to PQ and tagged BT.2020, as HDR phones record (needs libx265). */
-  hdr?: boolean;
+  /** 10-bit HEVC tagged BT.2020, as HDR phones record: PQ (true or "pq") or HLG ("hlg", as iPhones do). Needs libx265. */
+  hdr?: boolean | "pq" | "hlg";
+  /**
+   * What an iPhone adds besides its picture and AAC (write a .mov): a second,
+   * silent, four-channel audio track standing in for its spatial audio, a
+   * timecode track standing in for its metadata tracks (ffmpeg can't write
+   * mebx), and Core Media's handler names.
+   */
+  phoneTracks?: boolean;
 };
 
 /** Writes a test source to `file` and returns it. */
 export function makeSource(file: string, spec: SourceSpec): string {
   const audio = spec.audio ?? "stereo";
+  const delay = spec.audioDelay ?? 0;
   const inputs = ["-f", "lavfi", "-i", `testsrc2=s=${spec.width}x${spec.height}:r=30:d=${spec.seconds}`];
-  if (audio !== "none") inputs.push("-f", "lavfi", "-i", `aevalsrc=exprs='${voice(spec.speech)}':s=48000:d=${spec.seconds}`);
-  const sound =
-    audio === "none" ? ["-an"] : ["-map", "1:a", "-c:a", "aac", "-b:a", "128k", "-ac", audio === "mono" ? "1" : "2", "-ar", "44100"];
-  const picture = spec.hdr
+  const streams = ["-map", "0:v:0"];
+  if (audio !== "none") {
+    const said = voice(spec.speech, delay);
+    const exprs = audio === "4ch" ? `${said}|${said}|0.3*sin(2*PI*1000*t)|0` : said;
+    // -itsoffset moves the track's timestamps, so the file starts its audio late.
+    inputs.push(...(delay ? ["-itsoffset", String(delay)] : []), "-f", "lavfi", "-i", `aevalsrc=exprs='${exprs}':s=48000:d=${spec.seconds - delay}`);
+    // A program config element for 4.0 is what leaves the layout unspecified on the way back in.
+    const channels = audio === "4ch" ? ["-aac_pce:a:0", "1"] : ["-ac:a:0", audio === "mono" ? "1" : "2"];
+    streams.push("-map", "1:a:0", "-c:a:0", "aac", "-b:a:0", "128k", "-ar:a:0", "44100", ...channels);
+  }
+  if (spec.phoneTracks) {
+    inputs.push("-f", "lavfi", "-i", `anullsrc=r=48000:cl=4.0:d=${spec.seconds}`);
+    streams.push("-map", `${inputs.filter((a) => a === "-i").length - 1}:a:0`, "-c:a:1", "aac", "-b:a:1", "96k");
+  }
+  const tracks = spec.phoneTracks
+    ? [
+        "-timecode", "00:00:00:00", "-metadata", "creation_time=2026-09-29T21:40:03Z",
+        "-metadata:s:v:0", "handler_name=Core Media Video", "-metadata:s:a", "handler_name=Core Media Audio",
+      ]
+    : [];
+  const transfer = spec.hdr === "hlg" ? "arib-std-b67" : spec.hdr ? "smpte2084" : null;
+  const turn = spec.rotate ? ",transpose=clock" : "";
+  const picture = transfer
     ? [
         "-vf",
-        "zscale=tin=709:pin=709:min=709:t=smpte2084:p=2020:m=2020_ncl:npl=203,format=yuv420p10le",
-        "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc",
-        "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-tag:v", "hvc1",
+        `zscale=tin=709:pin=709:min=709:t=${transfer}:p=2020:m=2020_ncl:npl=203,format=yuv420p10le${turn}`,
+        "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", `log-level=error:colorprim=bt2020:transfer=${transfer}:colormatrix=bt2020nc`,
+        "-color_primaries", "bt2020", "-color_trc", transfer, "-colorspace", "bt2020nc", "-tag:v", "hvc1",
       ]
     : ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-g", "30", "-pix_fmt", "yuv420p", ...(spec.rotate ? ["-vf", "transpose=clock"] : [])];
   if (!spec.rotate) {
-    ffmpeg([...inputs, "-map", "0:v", ...picture, ...sound, "-movflags", "+faststart", file]);
+    ffmpeg([...inputs, ...streams, ...picture, ...tracks, "-movflags", "+faststart", file]);
     return file;
   }
-  // The picture is stored turned, then the display matrix is added while copying.
-  const turned = `${file}.turned.mp4`;
-  ffmpeg([...inputs, "-map", "0:v", ...picture, ...sound, turned]);
+  // The picture is stored turned, then the display matrix (and any timecode track) is added while copying.
+  const turned = `${file}.turned${path.extname(file)}`;
+  ffmpeg([...inputs, ...streams, ...picture, turned]);
   try {
-    ffmpeg(["-display_rotation:v:0", "90", "-i", turned, "-c", "copy", "-movflags", "+faststart", file]);
+    ffmpeg(["-display_rotation:v:0", "90", "-i", turned, "-map", "0", "-c", "copy", ...tracks, "-movflags", "+faststart", file]);
   } catch {
     // ffmpeg before 6.1 has no -display_rotation; the old rotate tag makes the same matrix.
-    ffmpeg(["-i", turned, "-c", "copy", "-metadata:s:v:0", "rotate=270", "-movflags", "+faststart", file]);
+    ffmpeg(["-i", turned, "-map", "0", "-c", "copy", "-metadata:s:v:0", "rotate=270", ...tracks, "-movflags", "+faststart", file]);
   } finally {
     rmSync(turned, { force: true });
   }
   return file;
+}
+
+/**
+ * When sound starts in a file's first audio stream, in seconds: the end of
+ * its leading silence, or 0 when it has none. A file silent throughout ends
+ * its silence at its end.
+ */
+export function firstSound(file: string): number {
+  const r = run("ffmpeg", ["-hide_banner", "-nostdin", "-i", file, "-map", "0:a:0", "-af", "silencedetect=noise=-30dB:d=0.1", "-f", "null", "-"]);
+  if (!r.ok) throw new Error(`ffmpeg couldn't read the sound of ${file}:\n${r.out.slice(-2000)}`);
+  const start = /silence_start: (-?[\d.]+)/.exec(r.out);
+  if (!start || Number(start[1]) > 0.02) return 0;
+  return Number(/silence_end: ([\d.]+)/.exec(r.out)?.[1] ?? Number.NaN);
 }
 
 /** ffprobe's view of a rendered file: what the tests assert on. */
