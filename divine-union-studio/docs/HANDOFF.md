@@ -56,9 +56,13 @@ this file.*
   SRT. Approve still gates it.
 - Renders go to `cuts/{source_id}/...` in R2 and `render` in the brief
   points at them. Voice notes and audio files are not cut.
-- Production runs Debian bookworm's ffmpeg 5.1. Every filter used was
-  checked against 5.1's sources; the notes at the bottom of `ffmpeg.ts` list
-  them. `/check` renders a real 3-second short and names the font libass
+- Production runs Debian trixie's ffmpeg 7.1 (since 2026-10-15), and the
+  renderer stays valid on 5.1: every filter used was checked against 5.1's
+  sources; the notes at the bottom of `ffmpeg.ts` list them. The Dockerfile's
+  verify stage renders the integration tests on the image's own ffmpeg, so a
+  renderer that fails there never deploys. (On 2026-10-03, bookworm's 5.1
+  failed Rye's first real video in the loudness pass; see `git log`.)
+  `/check` renders a real 3-second short and names the font libass
   used, which should be `Inter-Bold`.
 
 **Station 5, review** (`stations/05-review/`)
@@ -156,7 +160,7 @@ anywhere but Railway, or messages can go missing.
 - Model IDs live only in env vars: never in code, docs, commits or PRs.
 - In anything Rye reads: no em-dashes, American spelling, short and plain.
   Telegram messages lead with the fact.
-- Production ffmpeg is 5.1: nothing newer.
+- Production ffmpeg is 7.1, but keep the renderer valid on 5.1: nothing newer.
 
 **From working with Rye:**
 
