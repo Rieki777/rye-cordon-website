@@ -39,8 +39,17 @@ export type FfmpegOptions = {
   run?: Runner;
 };
 
-/** What probe() returns: the interface's fields, plus whether the picture is HDR and must be tone-mapped. */
-export type SourceProbe = Probe & { hdr?: boolean };
+/**
+ * What probe() returns: the interface's fields, plus whether the picture is
+ * HDR and must be tone-mapped, and the codecs and transfer a failure names.
+ */
+export type SourceProbe = Probe & {
+  hdr?: boolean;
+  videoCodec?: string;
+  /** The picture's transfer as ffprobe names it: arib-std-b67 is HLG, smpte2084 is PQ. */
+  transfer?: string | null;
+  audioCodec?: string;
+};
 
 /** Where Debian's fonts-inter puts Inter-Bold.otf (E13). */
 export const DEBIAN_INTER_DIR = "/usr/share/fonts/opentype/inter";
@@ -56,6 +65,9 @@ const STDERR_LINES = 15;
 
 type FfprobeStream = {
   codec_type?: string;
+  codec_name?: string;
+  /** The fourcc, there even when ffmpeg has no decoder for the stream (an iPhone's apac spatial audio, its mebx metadata). */
+  codec_tag_string?: string;
   channels?: number;
   /** Left out (or "unknown") when the file doesn't specify one. */
   channel_layout?: string;
@@ -89,11 +101,12 @@ export function isHdr(v: Pick<FfprobeStream, "color_transfer" | "color_primaries
   return v.color_transfer === "smpte2084" || v.color_transfer === "arib-std-b67" || v.color_primaries === "bt2020";
 }
 
-/** The first audio stream's channel count and layout: what the render needs to bring it to stereo. */
-function audioOf(a: FfprobeStream | undefined): Pick<SourceProbe, "channels" | "channelLayout"> {
+/** The first audio stream's codec, channels and layout, which choose the stereo step (stereoStep). */
+function audioOf(a: FfprobeStream | undefined): Pick<SourceProbe, "audioCodec" | "channels" | "channelLayout"> {
   if (!a) return {};
   const layout = a.channel_layout;
   return {
+    audioCodec: a.codec_name ?? a.codec_tag_string ?? "unknown",
     ...(Number.isFinite(Number(a.channels)) ? { channels: Number(a.channels) } : {}),
     channelLayout: layout && layout !== "unknown" ? layout : null,
   };
@@ -126,6 +139,8 @@ export function parseProbe(json: FfprobeJson): SourceProbe & { hdr: boolean } {
     fps: ratio(v.avg_frame_rate) || ratio(v.r_frame_rate) || FPS,
     hasAudio: a !== undefined,
     hdr: isHdr(v),
+    videoCodec: v.codec_name ?? v.codec_tag_string ?? "unknown",
+    transfer: v.color_transfer ?? null,
     ...audioOf(a),
   };
 }
@@ -453,6 +468,42 @@ export function stderrTail(stderr: string, lines = STDERR_LINES): string {
 }
 
 // ---------------------------------------------------------------------------
+// Failures, as Rye reads them
+// ---------------------------------------------------------------------------
+
+const HDR_NAMES: Readonly<Record<string, string>> = { "arib-std-b67": "HLG", smpte2084: "PQ" };
+
+/**
+ * The source in one line, "Source: hevc 1080x1920 HDR (HLG), aac 2 ch
+ * stereo": the video codec, the size as displayed, HDR or not, then the
+ * audio's codec, channels and layout.
+ */
+export function sourceSummary(p: SourceProbe): string {
+  const kind = HDR_NAMES[p.transfer ?? ""];
+  const picture = `${p.videoCodec ?? "video"} ${p.width}x${p.height} ${p.hdr ? `HDR${kind ? ` (${kind})` : ""}` : "SDR"}`;
+  const sound = p.hasAudio ? `${p.audioCodec ?? "audio"} ${p.channels ?? "?"} ch ${p.channelLayout ?? "unknown layout"}` : "no audio";
+  return `Source: ${picture}, ${sound}`;
+}
+
+/** ffmpeg's dump of the files it opened: the indented lines, and the "Input #0" and "Stream mapping:" headings. */
+const DUMP_LINE = /^(\s|(Input|Output) #\d|Stream mapping:)/;
+/** "[Parsed_aresample_7 @ 0x55cd0dae8100]": the address says nothing to Rye. */
+const LOG_ADDRESS = /\[([^\]@]+?) @ (?:0x)?[0-9a-f]+\]/gi;
+
+/**
+ * A failed render's error as Rye reads it, cut to 300 characters in
+ * Telegram: the source in one line, then why ffmpeg stopped, without its
+ * dump of the file (the first line already says what is in it). An abort
+ * passes through as it is.
+ */
+export function renderFailure(err: unknown, probe: SourceProbe): Error {
+  if (err instanceof Error && err.name === "AbortError") return err;
+  const [first = "", ...rest] = (err instanceof Error ? err.message : String(err)).split("\n");
+  const reason = rest.filter((l) => !DUMP_LINE.test(l)).map((l) => l.replace(LOG_ADDRESS, "[$1]"));
+  return new Error([sourceSummary(probe), first, ...reason].join("\n"), { cause: err });
+}
+
+// ---------------------------------------------------------------------------
 // Processes
 // ---------------------------------------------------------------------------
 
@@ -602,7 +653,7 @@ export class FfmpegRenderer implements Renderer {
       return { ...(await this.describe(req.out, job)), fonts: fontsSelected(log) };
     } catch (err) {
       await rm(req.out, { force: true });
-      throw err;
+      throw renderFailure(err, probe);
     } finally {
       await rm(assPath, { force: true });
     }
@@ -633,7 +684,7 @@ export class FfmpegRenderer implements Renderer {
     } catch (err) {
       await rm(req.out, { force: true });
       await rm(req.srtOut, { force: true });
-      throw err;
+      throw renderFailure(err, probe);
     }
   }
 

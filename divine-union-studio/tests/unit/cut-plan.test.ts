@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
@@ -16,8 +16,10 @@ import {
   longformFraming,
   parseLoudnorm,
   parseProbe,
+  renderFailure,
   runProcess,
   shortFraming,
+  sourceSummary,
   stderrTail,
   stereoStep,
   toneMapFor,
@@ -448,28 +450,29 @@ describe("parseProbe", () => {
     expect(parseProbe({ streams: [art, video] }).width).toBe(1920);
     expect(() => parseProbe({ streams: [art, { codec_type: "audio" }] })).toThrow(/no video/);
   });
-  test("an iPhone file: the first audio stream's channels and layout", () => {
+  test("an iPhone file: both codecs, the transfer, and the first audio stream's channels and layout", () => {
     const p = parseProbe({
       streams: [
-        { ...video, color_transfer: "arib-std-b67", color_primaries: "bt2020" },
-        { codec_type: "audio", channels: 2, channel_layout: "stereo" },
+        { ...video, codec_name: "hevc", color_transfer: "arib-std-b67", color_primaries: "bt2020" },
+        { codec_type: "audio", codec_name: "aac", channels: 2, channel_layout: "stereo" },
         // The spatial audio track and the metadata tracks come after it.
-        { codec_type: "audio", channels: 4 },
-        { codec_type: "data" },
+        { codec_type: "audio", codec_tag_string: "apac", channels: 4 },
+        { codec_type: "data", codec_tag_string: "mebx" },
       ],
     });
-    expect(p).toMatchObject({ hasAudio: true, hdr: true, channels: 2, channelLayout: "stereo" });
+    expect(p).toMatchObject({ hasAudio: true, hdr: true, videoCodec: "hevc", transfer: "arib-std-b67", audioCodec: "aac", channels: 2, channelLayout: "stereo" });
   });
   test("a layout the file leaves unspecified is null, however ffprobe leaves it out", () => {
-    const four = { codec_type: "audio", channels: 4 };
+    const four = { codec_type: "audio", codec_name: "aac", channels: 4 };
     expect(parseProbe({ streams: [video, four] })).toMatchObject({ channels: 4, channelLayout: null });
     expect(parseProbe({ streams: [video, { ...four, channel_layout: "unknown" }] }).channelLayout).toBeNull();
   });
-  test("no audio means no audio fields", () => {
+  test("a stream ffmpeg can't decode is named by its tag; no audio means no audio fields", () => {
+    expect(parseProbe({ streams: [video, { codec_type: "audio", codec_tag_string: "apac", channels: 4 }] }).audioCodec).toBe("apac");
     const silent = parseProbe({ streams: [video] });
-    expect(silent).toMatchObject({ hasAudio: false });
+    expect(silent).toMatchObject({ hasAudio: false, transfer: null });
     expect(Object.keys(silent)).not.toContain("channels");
-    expect(Object.keys(silent)).not.toContain("channelLayout");
+    expect(Object.keys(silent)).not.toContain("audioCodec");
   });
 });
 
@@ -725,9 +728,81 @@ describe("loudnorm and stderr", () => {
   });
 });
 
+const IPHONE: SourceProbe = {
+  width: 1080,
+  height: 1920,
+  durationSec: 52,
+  fps: 30,
+  hasAudio: true,
+  hdr: true,
+  videoCodec: "hevc",
+  transfer: "arib-std-b67",
+  audioCodec: "aac",
+  channels: 2,
+  channelLayout: "stereo",
+};
+
+describe("a failed render tells Rye what the source was first", () => {
+  test("one line: video codec, size, HDR or not; audio codec, channels, layout", () => {
+    expect(sourceSummary(IPHONE)).toBe("Source: hevc 1080x1920 HDR (HLG), aac 2 ch stereo");
+    expect(sourceSummary({ ...IPHONE, transfer: "smpte2084" })).toBe("Source: hevc 1080x1920 HDR (PQ), aac 2 ch stereo");
+    expect(sourceSummary({ ...IPHONE, hdr: false, videoCodec: "h264", transfer: "bt709", channels: 4, channelLayout: null })).toBe(
+      "Source: h264 1080x1920 SDR, aac 4 ch unknown layout",
+    );
+    expect(sourceSummary({ width: 640, height: 360, durationSec: 8, fps: 30, hasAudio: false, hdr: false, videoCodec: "h264" })).toBe(
+      "Source: h264 640x360 SDR, no audio",
+    );
+  });
+
+  // The production failure of 2026-10-03 (pass 1 on ffmpeg 5.1), as runProcess reported it.
+  const PRODUCTION = [
+    "ffmpeg exited with code 1",
+    "    Metadata:",
+    "      creation_time   : 2026-09-29T21:40:03.000000Z",
+    "      handler_name    : Core Media Metadata",
+    "  Stream #0:8[0x9](und): Data: none (mebx / 0x7862656D), 0 kb/s (default)",
+    "    Metadata:",
+    "      creation_time   : 2026-09-29T21:40:03.000000Z",
+    "      handler_name    : Core Media Metadata",
+    "Stream mapping:",
+    "  Stream #0:1 (aac) -> aresample:default",
+    "  aresample:default -> Stream #0:0 (pcm_s16le)",
+    "[Parsed_aresample_7 @ 0x55cd0dae8100] Cannot select channel layout for the link between filters Parsed_aresample_7 and format_out_0_0.",
+    "Error reinitializing filters!",
+    "Failed to inject frame into filter network: Invalid argument",
+    "Error while processing the decoded data for stream #0:1",
+    "Conversion failed!",
+  ].join("\n");
+
+  test("then why ffmpeg stopped, without its dump of the file, inside the 300 characters Telegram shows", () => {
+    const err = renderFailure(new Error(PRODUCTION), IPHONE);
+    expect(err.message.split("\n")).toEqual([
+      "Source: hevc 1080x1920 HDR (HLG), aac 2 ch stereo",
+      "ffmpeg exited with code 1",
+      "[Parsed_aresample_7] Cannot select channel layout for the link between filters Parsed_aresample_7 and format_out_0_0.",
+      "Error reinitializing filters!",
+      "Failed to inject frame into filter network: Invalid argument",
+      "Error while processing the decoded data for stream #0:1",
+      "Conversion failed!",
+    ]);
+    expect(err.message.slice(0, 300)).toContain("Cannot select channel layout for the link");
+    expect(err.cause).toBeInstanceOf(Error);
+  });
+
+  test("log prefixes lose their addresses, as newer ffmpeg and Windows print them", () => {
+    const err = renderFailure(new Error("ffmpeg exited with code 1\n[aist#0:1/aac @ 0x5601] [dec:aac @ 000001fd73a56a80] Decoding error"), IPHONE);
+    expect(err.message.split("\n").at(-1)).toBe("[aist#0:1/aac] [dec:aac] Decoding error");
+  });
+
+  test("an abort passes through untouched", () => {
+    const abort = Object.assign(new Error("ffmpeg was aborted"), { name: "AbortError" });
+    expect(renderFailure(abort, IPHONE)).toBe(abort);
+  });
+});
+
 describe("FfmpegRenderer, with ffmpeg faked", () => {
-  /** A phone-sized source whose AAC has four channels and no layout. */
-  const FOUR: SourceProbe = { width: 1920, height: 1080, durationSec: 52, fps: 30, hasAudio: true, hdr: false, channels: 4, channelLayout: null };
+  /** An iPhone-like source whose AAC has four channels and no layout. */
+  const FOUR: SourceProbe = { ...IPHONE, width: 1920, height: 1080, hdr: false, videoCodec: "h264", transfer: "bt709", channels: 4, channelLayout: null };
   // What ffprobe says about the finished short.
   const MADE = JSON.stringify({
     streams: [
@@ -770,6 +845,15 @@ describe("FfmpegRenderer, with ffmpeg faked", () => {
     await render(new FfmpegRenderer({ run, fontsDir: null }));
     expect(passes(calls)).toHaveLength(2);
     for (const pass of passes(calls)) expect(graphOf(pass)).toContain("[0:a:0]pan=stereo|c0=c0|c1=c1,aresample=48000:async=1:first_pts=0,");
+  });
+
+  test("a failed render leads with the source and leaves no file", async () => {
+    const { run } = fake(quiet, async () => {
+      throw new Error("ffmpeg exited with code 1\n  Stream #0:0: Video: h264\n[vist#0:0/h264 @ 0x5601] Decoding error");
+    });
+    const err = (await render(new FfmpegRenderer({ run, fontsDir: null })).catch((e: unknown) => e)) as Error;
+    expect(err.message).toBe("Source: h264 1920x1080 SDR, aac 4 ch unknown layout\nffmpeg exited with code 1\n[vist#0:0/h264] Decoding error");
+    expect(existsSync(path.join(dir, "c01.mp4"))).toBe(false);
   });
 
   test("a probe that doesn't say how many channels the audio has is read again first", async () => {
