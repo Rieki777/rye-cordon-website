@@ -7,7 +7,7 @@ import { CANON_TYPES, uploads } from "../shared/db/schema.ts";
 import { reviewStats } from "../shared/feedback.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
 import { prioritize } from "../shared/jobs.ts";
-import { LANES, laneFromText, laneOf, parseLaneArg, type LaneId } from "../shared/lanes.ts";
+import { LANES, laneFromText, laneLabel, laneOf, parseLaneArg, type LaneId } from "../shared/lanes.ts";
 import { activeLessons, dropLesson, lessonText } from "../shared/lessons.ts";
 import { STAGE_LABEL } from "../shared/notify.ts";
 import { clipsOf, findUploadByAck, findUploadBySeq, recentUploads, type UploadRow } from "../shared/repo.ts";
@@ -74,7 +74,9 @@ async function status(ctx: Ctx): Promise<void> {
       const counts = [...new Set(states)].map((s) => `${states.filter((x) => x === s).length} ${s.replace("_", " ")}`);
       const what = u.kind === "idea" ? "idea" : (u.mime.split("/")[0] ?? "file");
       const failed = u.status === "failed" ? ` at ${stageLabel(u.failedStage)} (/retry ${u.seq})` : "";
-      return `#${u.seq} ${what}: ${u.status}${failed}${counts.length ? `, clips ${counts.join(", ")}` : ""}`;
+      const lane = laneOf(u.lane);
+      const where = lane.id !== config.defaultLane || u.series ? ` (${laneLabel({ lane: lane.id, series: u.series })})` : "";
+      return `#${u.seq} ${what}${where}: ${u.status}${failed}${counts.length ? `, clips ${counts.join(", ")}` : ""}`;
     }),
   );
   const spent = await spentTodayUsd(db, config.timezone);

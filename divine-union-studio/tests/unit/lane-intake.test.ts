@@ -2,11 +2,11 @@
 // it; without one, DEFAULT_LANE does, so untagged uploads go where they
 // always went. The lane then rides on the brief to the review card.
 import { afterEach, expect, test } from "vitest";
-import { uploads } from "../../shared/db/schema.ts";
+import { feedback, uploads } from "../../shared/db/schema.ts";
 import type { Sender } from "../../stations/01-capture/telegram.ts";
 import { modelOutput } from "../helpers/builders.ts";
 import { telegramConfig } from "../helpers/config.ts";
-import { command, text, video } from "../helpers/events.ts";
+import { button, command, text, video } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 
@@ -82,4 +82,11 @@ test("the lane rides on the brief to the story brain and the review card", async
   await t.app.handle(command("rush", "1"));
   const [card] = t.messenger.cards();
   expect(card?.text.split("\n")[0]).toBe("#1-1  SEEDS: ReGen Ship  0:12.4 to 0:21.1 (8.7s)");
+  // Rye's verdict on a SEEDS card is a SEEDS review, for SEEDS lessons only.
+  const [clipButton] = card?.opts.buttons?.[0] ?? [];
+  await t.app.handle(button(clipButton?.data ?? ""));
+  expect((await t.db.select().from(feedback)).map((f) => [f.verdict, f.lane])).toEqual([["approve", "seeds"]]);
+  t.messenger.clear();
+  await t.app.handle(command("status"));
+  expect(t.messenger.texts()[0]?.split("\n")[1]).toBe("#1 video (SEEDS: ReGen Ship): cut, clips 1 approved");
 });
