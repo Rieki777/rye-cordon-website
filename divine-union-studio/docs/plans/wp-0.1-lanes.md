@@ -49,7 +49,7 @@ inside it), `regen-civics` (Amora content may come through it for now),
 - `docs/lanes/{seeds,regen-civics,rye}/bible.md`: DRAFT bibles (audience,
   promise, tone, banned moves, voice notes, flag triggers), drawn from the
   plan docs only.
-- `drizzle/0004_*.sql`: one migration, all lane columns together.
+- `drizzle/0005_lanes.sql`: one migration, all lane columns together (after 0.2's `0004_jobs`).
 - Tests: `tests/unit/lanes.test.ts`, `tests/unit/lane-walls.test.ts`,
   `tests/unit/lane-intake.test.ts`.
 
