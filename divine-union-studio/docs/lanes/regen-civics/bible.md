@@ -22,11 +22,11 @@ A viewer understands one idea and knows one next step.
 
 ## Tone
 
-Sincere. Clear. Hopeful without hype. No satire and no kayfabe.
+Sincere. Clear. Hopeful without hype. No satire.
 
 ## Banned moves
 
-- No satire or deadpan bits from Divine Union. No laugh-type labels.
+- No satire, no parody, no irony aimed at the audience.
 - No fundraising or investment pitch unless it is in `real-offers.md`
   (this lane has none yet).
 - Nothing that speaks for the ReGen Civics platform or its team without

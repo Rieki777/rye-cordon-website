@@ -15,17 +15,17 @@ beforeEach(async () => {
 });
 
 test("only pending items can be approved or rejected", async () => {
-  await addCanonItems(db, null, [{ type: "lore", text: "Gratitude units do not expire." }]);
+  await addCanonItems(db, null, [{ type: "lore", text: "Gratitude units do not expire." }], "divine-union");
   const [item] = await canonWithStatus(db, "pending");
   expect(await decideCanon(db, item?.id ?? 0, "approved")).toBe(true);
   expect(await decideCanon(db, item?.id ?? 0, "rejected")).toBe(false);
 });
 
 test("approved items are live in canon before they are merged", async () => {
-  await addCanonItems(db, null, [{ type: "catchphrase", text: "Is anything, until it is." }]);
+  await addCanonItems(db, null, [{ type: "catchphrase", text: "Is anything, until it is." }], "divine-union");
   const [item] = await canonWithStatus(db, "pending");
   await decideCanon(db, item?.id ?? 0, "approved");
-  const docs = await loadLearningDocs(db, REPO_DOCS_DIR);
+  const docs = await loadLearningDocs(db, REPO_DOCS_DIR, "divine-union");
   expect(docs.canon).toContain("## Approved from the canon inbox (not yet merged)\n\n- [catchphrase] Is anything, until it is.");
 });
 

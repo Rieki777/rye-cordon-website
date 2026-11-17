@@ -65,9 +65,9 @@ describe("when a run is due", () => {
     await review({ foldedAt: new Date() });
     const now = new Date();
 
-    expect(ids(await unfoldedFeedback(db, { now }))).toEqual([reasoned.id, approve.id]);
-    expect(ids(await unfoldedFeedback(db, { now: new Date(now.getTime() + REASON_WAIT_MS) }))).toEqual([kill.id, reasoned.id, approve.id]);
-    expect(ids(await unfoldedFeedback(db, { now, all: true }))).toEqual([kill.id, reasoned.id, approve.id]);
+    expect(ids(await unfoldedFeedback(db, { lane: "divine-union", now }))).toEqual([reasoned.id, approve.id]);
+    expect(ids(await unfoldedFeedback(db, { lane: "divine-union", now: new Date(now.getTime() + REASON_WAIT_MS) }))).toEqual([kill.id, reasoned.id, approve.id]);
+    expect(ids(await unfoldedFeedback(db, { lane: "divine-union", now, all: true }))).toEqual([kill.id, reasoned.id, approve.id]);
   });
 });
 
@@ -169,7 +169,7 @@ describe("a run's operations", () => {
     expect(await applyLessonOps(db, [add], [r])).toBe(0);
 
     expect(await all()).toHaveLength(1);
-    expect(await unfoldedFeedback(db, { all: true })).toEqual([]);
+    expect(await unfoldedFeedback(db, { lane: "divine-union", all: true })).toEqual([]);
   });
 });
 
@@ -183,10 +183,10 @@ describe("the active set", () => {
     const newer = await lesson({ helpful: 3 });
     await db.update(lessons).set({ updatedAt: new Date(Date.now() - 60_000) }).where(eq(lessons.id, older.id));
 
-    expect(ids(await activeLessons(db))).toEqual([strong.id, newer.id, older.id, rye.id]);
+    expect(ids(await activeLessons(db, { lane: "divine-union" }))).toEqual([strong.id, newer.id, older.id, rye.id]);
 
     for (let i = 0; i < 12; i++) await lesson({ helpful: 1 });
-    expect(await activeLessons(db)).toHaveLength(12);
+    expect(await activeLessons(db, { lane: "divine-union" })).toHaveLength(12);
   });
 });
 
@@ -207,37 +207,37 @@ describe("a run", () => {
       success({ ops: [{ op: "confirm", id: current.id, review_ids: [fresh[0]?.id] }], summary: `Clips end on the laugh ${EM_DASH} confirmed.` }, 0.12, 2),
     );
 
-    const result = await learn(deps(agent));
+    const result = await learn(deps(agent), { lane: "divine-union" });
 
-    expect(result).toEqual({ reviews: 5, changed: 1, summary: "Clips end on the laugh, confirmed." });
+    expect(result).toEqual({ lane: "divine-union", reviews: 5, changed: 1, summary: "Clips end on the laugh, confirmed." });
     const req = agent.requests[0];
     expect([req?.purpose, req?.sourceId, req?.model, req?.maxTurns, req?.maxBudgetUsd]).toEqual(["lessons", null, "test-model", 4, 0.5]);
     expect(req?.systemPrompt).toContain("You keep the taste notes");
     expect(req?.jsonSchema).toEqual(lessonsJsonSchema());
-    expect(req?.prompt).toContain(`# Current lessons\n\n- id ${current.id} (learned, clips, helpful 2, harmful 0): End one beat after the laugh.`);
+    expect(req?.prompt).toContain(`# Current lessons\n\n- id ${current.id} (learned, clips, stage story, helpful 2, harmful 0): End one beat after the laugh.`);
     expect(req?.prompt).toContain(
       `# New reviews\n\nOldest first. Cite these ids in review_ids.\n\n- review ${fresh[0]?.id}: kill. Rye's words: "ran on into the explanation"\n  clip: ${JSON.stringify(fresh[0]?.clip)}`,
     );
     expect(req?.prompt).toContain(`- review ${fresh[1]?.id}: approve. Rye's words: none`);
     expect(req?.prompt).toContain(`# Earlier reviews\n\nFor context only.\n\n- review ${earlier.id}: #1-1 note: "love the stare"`);
     expect((await get(current.id)).helpful).toBe(3);
-    expect(await unfoldedFeedback(db, { all: true })).toEqual([]);
+    expect(await unfoldedFeedback(db, { lane: "divine-union", all: true })).toEqual([]);
     expect((await db.select().from(agentRuns)).map((r) => [r.purpose, r.outcome])).toEqual([["lessons", "success"]]);
   });
 
   test("with nothing due it doesn't run", async () => {
     await review();
     const agent = new FakeAgent();
-    expect(await learn(deps(agent))).toBeNull();
+    expect(await learn(deps(agent), { lane: "divine-union" })).toBeNull();
     expect(agent.requests).toEqual([]);
   });
 
   test("a run that stops, or returns something else, throws and leaves the reviews waiting", async () => {
     await review();
     const agent = new FakeAgent().enqueue({ outcome: "error_max_turns", output: null, costUsd: 0.5, turns: 4 }, success({ ops: "none" }));
-    await expect(learn(deps(agent), { forced: true })).rejects.toThrow(new LessonsFailed("error_max_turns after $0.50 and 4 turns"));
-    await expect(learn(deps(agent), { forced: true })).rejects.toThrow(/^the output didn't match the schema: /);
-    expect(await unfoldedFeedback(db, { all: true })).toHaveLength(1);
+    await expect(learn(deps(agent), { lane: "divine-union", forced: true })).rejects.toThrow(new LessonsFailed("error_max_turns after $0.50 and 4 turns"));
+    await expect(learn(deps(agent), { lane: "divine-union", forced: true })).rejects.toThrow(/^the output didn't match the schema: /);
+    expect(await unfoldedFeedback(db, { lane: "divine-union", all: true })).toHaveLength(1);
   });
 
   test("the schema the model gets is one object per operation, in plain keywords", () => {

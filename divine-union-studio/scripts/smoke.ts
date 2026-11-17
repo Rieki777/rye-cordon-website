@@ -31,6 +31,7 @@ const askClaude: AskClaude = async (prompt, jsonSchema, caps) => {
   const res = await new SdkAgentRunner().run({
     purpose: "check",
     sourceId: null,
+    lane: null,
     model: env.STORY_BRAIN_MODEL ?? "",
     systemPrompt: "You are a smoke test. Follow the instructions exactly.",
     prompt,

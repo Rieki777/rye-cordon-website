@@ -36,12 +36,12 @@ notice or try.
 
 ## Tone
 
-Sincere. Warm. Made for family co-viewing. No satire, no irony aimed at
-the audience, no kayfabe. ReGen Ship pieces can be playful.
+Sincere. Warm. Made for family co-viewing. No satire, and no irony aimed
+at the audience. ReGen Ship pieces can be playful.
 
 ## Banned moves
 
-- No satire or deadpan bits from Divine Union. No laugh-type labels.
+- No satire, no parody, no irony aimed at the audience.
 - No health claims. Plants, food and land are never sold as cures.
 - Nothing a parent would not want a child to copy without them.
 - No real minors transformed or put into generated shots. Generated

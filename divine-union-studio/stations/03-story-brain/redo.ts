@@ -8,7 +8,15 @@ import { loadLearningDocs } from "../../shared/learning-docs.ts";
 import { getBrief, getClip } from "../../shared/repo.ts";
 import { Transcript } from "../../shared/transcript.ts";
 import { buildRedoPrompt } from "./prompt.ts";
-import { STORY_BRAIN_CAPS, StoryBrainFailed, agentDeps, modelFor, readSystemPrompt, type StoryBrainDeps } from "./station.ts";
+import {
+  STORY_BRAIN_CAPS,
+  StoryBrainFailed,
+  agentDeps,
+  laneHandling,
+  modelFor,
+  readSystemPrompt,
+  type StoryBrainDeps,
+} from "./station.ts";
 
 const PAD_SEC = 10;
 
@@ -30,8 +38,10 @@ export async function redoStation(
   const current = brief.clips[index];
   if (!current) throw new StoryBrainFailed(`clip ${clipId} is not in the brief (long-form has no Redo)`);
   const transcript = Transcript.parse(await getJson(deps.blobs, brief.transcript_path));
-  const docs = await loadLearningDocs(deps.db, deps.config.docsDir);
-  const systemPrompt = await readSystemPrompt(deps.config);
+  // The wall: the brief's lane, and only its docs and lessons.
+  const docs = await loadLearningDocs(deps.db, deps.config.docsDir, brief.lane);
+  const systemPrompt = await readSystemPrompt(deps.config, docs);
+  const { flags, handling } = laneHandling(docs);
   const model = modelFor(deps.config, transcript);
   const from = Math.max(0, current.start - PAD_SEC);
   const to = Math.min(transcript.duration_sec, current.end + PAD_SEC);
@@ -42,6 +52,7 @@ export async function redoStation(
     from,
     to,
     note: row.redoNote ?? "",
+    series: brief.series,
     enabledPlatforms: deps.config.enabledPlatforms,
   });
   const history = Array.isArray((current.ext.review as { history?: unknown[] } | undefined)?.history)
@@ -52,6 +63,7 @@ export async function redoStation(
     const res = await runAgent(agentDeps(deps), {
       purpose: "redo",
       sourceId: row.sourceId,
+      lane: brief.lane,
       model,
       systemPrompt,
       prompt,
@@ -69,8 +81,8 @@ export async function redoStation(
         clip_id: clipId,
         ext: { ...current.ext, review: { history: [...history, { ...previous, note: row.redoNote }] } },
       };
-      applyKayfabeToClip(clip, transcript);
-      applyRequiredHandlingToClip(clip);
+      applyKayfabeToClip(clip, transcript, flags);
+      applyRequiredHandlingToClip(clip, handling);
       const next = { ...brief, clips: brief.clips.map((c, i) => (i === index ? clip : c)) };
       const v = validateBrief(next, {
         enabledPlatforms: deps.config.enabledPlatforms,

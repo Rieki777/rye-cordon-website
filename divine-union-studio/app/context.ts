@@ -4,6 +4,7 @@ import type { Check } from "../shared/checks.ts";
 import type { Config } from "../shared/config.ts";
 import type { Db } from "../shared/db/client.ts";
 import type { Job } from "../shared/jobs.ts";
+import type { LaneId } from "../shared/lanes.ts";
 import type { Messenger, TelegramFiles } from "../shared/messenger.ts";
 import type { Alerter } from "../shared/notify.ts";
 import type { DriveClient } from "../stations/01-capture/drive.ts";

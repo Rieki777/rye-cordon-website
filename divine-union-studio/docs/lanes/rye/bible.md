@@ -16,13 +16,13 @@ promise in his own words.)
 
 ## Tone
 
-Personal. First person. Sincere. No satire and no kayfabe.
+Personal. First person. Sincere. No satire.
 
 ## Banned moves
 
 - Never put words in Rye's mouth: pick and package what he said, and
   never write lines as if he said them.
-- No satire or deadpan bits from Divine Union. No laugh-type labels.
+- No satire, no parody, no irony aimed at the audience.
 - Nothing from another lane's private material unless Rye's note asks
   for it.
 - No em-dashes. American spelling.
