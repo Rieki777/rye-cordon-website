@@ -43,6 +43,9 @@ to Rye.
 ## Picking a lane
 
 A hashtag in the Telegram caption, a note, or an idea picks the lane:
-`#du`, `#seeds`, `#ship` (SEEDS, series ReGen Ship), `#civics`, `#rye`.
+`#du`, `#seeds`, `#ship` (SEEDS, series ReGen Ship), `#civics` or `#regen`,
+`#rye`, or a lane's full id (`#divine-union`, `#regen-civics`). A tag after a
+slash is part of a link (`site.com/#seeds`) and is not a lane tag. When tags
+pick different lanes, the first one wins and the ack says which was ignored.
 Without one, the upload goes to `DEFAULT_LANE` (Divine Union unless Rye sets
 it). Amora is on hold; Amora material goes through `#civics` for now.

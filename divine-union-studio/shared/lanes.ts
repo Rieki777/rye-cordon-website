@@ -28,7 +28,7 @@ export type Lane = {
   /** Where its bible lives, from the project folder. */
   docsDir: string;
   defaultFormats: readonly Format[];
-  /** Hashtags (without #) that send an upload here. */
+  /** Hashtags (without #) that send an upload here, besides the lane's id. The first is the one replies use. */
   tags: readonly string[];
   /** Series that run inside the lane, each with the tag that picks it. */
   series: readonly string[];
@@ -73,7 +73,7 @@ export const LANES: readonly Lane[] = [
     satire: false,
     docsDir: "docs/lanes/regen-civics",
     defaultFormats: ["explainer", "short"],
-    tags: ["civics"],
+    tags: ["civics", "regen"],
     series: [],
   },
   {
@@ -109,21 +109,48 @@ export function laneDir(docsDir: string, lane: Lane): string {
 /** A lane and, inside it, a series (or null). What uploads, briefs and cards carry. */
 export type LaneTag = { lane: LaneId; series: string | null };
 
+/** A tag (without #): a series tag, a lane's id, or one of its tags. */
 function tagged(tag: string): LaneTag | null {
   const t = tag.toLowerCase();
   const series = SERIES_TAGS[t];
   if (series) return { lane: series.lane, series: series.series };
-  const lane = LANES.find((l) => l.tags.includes(t));
+  const lane = LANES.find((l) => l.id === t || l.tags.includes(t));
   return lane ? { lane: lane.id, series: null } : null;
 }
 
-/** The first lane hashtag in a caption or note (#du, #seeds, #ship, #civics, #rye), or null. */
-export function laneFromText(text: string | null | undefined): LaneTag | null {
-  for (const m of (text ?? "").matchAll(/(?<![\p{L}\p{N}_#])#([\p{L}\p{N}_-]+)/gu)) {
+/** One lane hashtag found in a text, as written. */
+export type FoundTag = LaneTag & { tag: string };
+
+/**
+ * Every lane hashtag in a caption or note, in order. A tag stuck to a word,
+ * another #, or a slash (site.com/#seeds) is not a lane tag.
+ */
+export function laneTagsIn(text: string | null | undefined): FoundTag[] {
+  const found: FoundTag[] = [];
+  for (const m of (text ?? "").matchAll(/(?<![\p{L}\p{N}_#/])#([\p{L}\p{N}_-]+)/gu)) {
     const hit = tagged(m[1] ?? "");
-    if (hit) return hit;
+    if (hit) found.push({ tag: m[0], ...hit });
   }
-  return null;
+  return found;
+}
+
+/**
+ * The lane the tags pick: the first tag's lane, with a series from any tag
+ * in that lane (#seeds ... #ship is the ReGen Ship). Null without a tag.
+ */
+export function laneFromText(text: string | null | undefined): LaneTag | null {
+  const found = laneTagsIn(text);
+  const first = found[0];
+  if (!first) return null;
+  const series = found.find((f) => f.lane === first.lane && f.series !== null)?.series ?? null;
+  return { lane: first.lane, series };
+}
+
+/** Tags that picked another lane than the winner's, and so were ignored. */
+export function ignoredTags(text: string | null | undefined): string[] {
+  const found = laneTagsIn(text);
+  const first = found[0];
+  return first ? [...new Set(found.filter((f) => f.lane !== first.lane).map((f) => f.tag))] : [];
 }
 
 /** A lane named in a command: its id or its tag, with or without #. */

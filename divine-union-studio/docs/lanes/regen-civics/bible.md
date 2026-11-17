@@ -45,4 +45,8 @@ Sincere. Clear. Hopeful without hype. No satire.
 
 ## Flags
 
-Flag triggers: none
+DRAFT for Rye: a safety net while this lane is new. These word checks flag
+a clip for Rye's eye; they never block it. Change the line or set it to
+"none".
+
+Flag triggers: financial_instruction, health_claim

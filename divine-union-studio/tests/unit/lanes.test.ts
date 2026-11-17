@@ -2,7 +2,7 @@ import { access } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { REPO_DOCS_DIR, loadConfig } from "../../shared/config.ts";
-import { DEFAULT_LANE_ID, LANES, LANE_IDS, laneDir, laneFromText, laneLabel, laneOf, parseLaneArg } from "../../shared/lanes.ts";
+import { DEFAULT_LANE_ID, LANES, LANE_IDS, laneDir, laneFromText, laneLabel, laneOf, laneTagsIn, parseLaneArg } from "../../shared/lanes.ts";
 
 test("four lanes, and only Divine Union has kayfabe and satire on", () => {
   expect(LANE_IDS).toEqual(["divine-union", "seeds", "regen-civics", "rye"]);
@@ -68,4 +68,43 @@ test("DEFAULT_LANE picks the lane for untagged uploads, and must be a lane", () 
   expect(loadConfig(env).defaultLane).toBe("divine-union");
   expect(loadConfig({ ...env, DEFAULT_LANE: "seeds" }).defaultLane).toBe("seeds");
   expect(() => loadConfig({ ...env, DEFAULT_LANE: "amora" })).toThrow("DEFAULT_LANE");
+});
+
+test("the full lane ids and #regen work as tags too, in captions and commands alike", () => {
+  expect(laneFromText("#divine-union the aura tax")).toEqual({ lane: "divine-union", series: null });
+  expect(laneFromText("#regen-civics town hall")).toEqual({ lane: "regen-civics", series: null });
+  expect(laneFromText("#regen town hall")).toEqual({ lane: "regen-civics", series: null });
+  expect(laneFromText("#seeds")).toEqual({ lane: "seeds", series: null });
+  expect(laneFromText("#rye")).toEqual({ lane: "rye", series: null });
+  for (const arg of ["regen", "#regen", "regen-civics", "#regen-civics"]) expect(parseLaneArg(arg)).toBe("regen-civics");
+  expect(parseLaneArg("#divine-union")).toBe("divine-union");
+  expect(laneFromText("#regenship")).toBeNull();
+});
+
+test("a tag after a slash is part of a link, not a lane", () => {
+  expect(laneFromText("see site.com/#seeds")).toBeNull();
+  expect(laneFromText("site.com/#seeds and #civics")).toEqual({ lane: "regen-civics", series: null });
+});
+
+test("every tag in the text, in order: the first lane wins, and a series tag in that lane still counts", () => {
+  expect(laneTagsIn("#seeds then #du")).toEqual([
+    { tag: "#seeds", lane: "seeds", series: null },
+    { tag: "#du", lane: "divine-union", series: null },
+  ]);
+  expect(laneFromText("#seeds the mast #ship")).toEqual({ lane: "seeds", series: "ReGen Ship" });
+  expect(laneTagsIn("no tags")).toEqual([]);
+});
+
+test("the draft bibles keep a safety net: Regen Civics flags money and health, SEEDS flags health", async () => {
+  const { loadLearningDocs } = await import("../../shared/learning-docs.ts");
+  const { createTestDb } = await import("../helpers/db.ts");
+  const { db, drop } = await createTestDb();
+  try {
+    const triggers = async (lane: "seeds" | "regen-civics" | "rye") => (await loadLearningDocs(db, REPO_DOCS_DIR, lane)).flagTriggers;
+    expect(await triggers("regen-civics")).toEqual(["financial_instruction", "health_claim"]);
+    expect(await triggers("seeds")).toEqual(["health_claim"]);
+    expect(await triggers("rye")).toEqual([]);
+  } finally {
+    await drop();
+  }
 });

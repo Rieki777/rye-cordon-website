@@ -5,7 +5,7 @@ import type { Config } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { uploads } from "../../shared/db/schema.ts";
 import { newSourceId } from "../../shared/ids.ts";
-import { DEFAULT_LANE_ID, laneFromText, laneLabel, type LaneTag } from "../../shared/lanes.ts";
+import { DEFAULT_LANE_ID, ignoredTags, laneFromText, laneLabel, laneTagsIn, type LaneTag } from "../../shared/lanes.ts";
 import type { Messenger } from "../../shared/messenger.ts";
 import { findDuplicate, getUpload } from "../../shared/repo.ts";
 import { initialUploadStatus } from "../../shared/status.ts";
@@ -46,6 +46,10 @@ export function ackText(seq: number, sourceId: string, input: Pick<NewUpload, "o
   return `Got it. #${seq} (${sourceId})${by}. Transcribing.`;
 }
 
+/** "#du", "#du and #rye", "#du, #rye and #civics". */
+const andList = (items: readonly string[]): string =>
+  items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
 function isDuplicateKey(err: unknown): boolean {
   const e = err as { code?: string; cause?: { code?: string } } | null;
   return e?.code === "ER_DUP_ENTRY" || e?.cause?.code === "ER_DUP_ENTRY";
@@ -63,11 +67,14 @@ export async function ingest(deps: IngestDeps, input: NewUpload): Promise<Ingest
   const dup = await alreadyHave(deps, input);
   if (dup) return dup;
   // A hashtag in the caption, note or idea picks the lane; otherwise DEFAULT_LANE.
-  const tagged = laneFromText(input.note) ?? laneFromText(input.text);
+  const tagText = laneTagsIn(input.note).length ? input.note : input.text;
+  const tagged = laneFromText(tagText);
+  const ignored = ignoredTags(tagText);
   const defaultLane = deps.config?.defaultLane ?? DEFAULT_LANE_ID;
   const lane = tagged ?? { lane: defaultLane, series: null };
-  // The ack names a lane a hashtag picked, unless it is just the default lane.
-  const named = tagged && (tagged.lane !== defaultLane || tagged.series !== null) ? tagged : null;
+  // The ack names a lane a hashtag picked, unless it is just the default lane
+  // with nothing else tagged. When tags disagree, it says which one won.
+  const named = tagged && (tagged.lane !== defaultLane || tagged.series !== null || ignored.length) ? tagged : null;
   const sourceId = newSourceId();
   const r2Key =
     input.kind === "idea"
@@ -99,7 +106,9 @@ export async function ingest(deps: IngestDeps, input: NewUpload): Promise<Ingest
     throw err;
   }
   const { seq } = await getUpload(deps.db, sourceId);
-  const ackMessageId = await deps.messenger.send(ackText(seq, sourceId, input, named));
+  const winner = laneTagsIn(tagText)[0]?.tag;
+  const conflict = ignored.length && winner ? ` Two lanes tagged: went with ${winner}, ignored ${andList(ignored)}.` : "";
+  const ackMessageId = await deps.messenger.send(ackText(seq, sourceId, input, named) + conflict);
   await deps.db.update(uploads).set({ ackMessageId }).where(eq(uploads.sourceId, sourceId));
   return { created: true, sourceId, seq };
 }

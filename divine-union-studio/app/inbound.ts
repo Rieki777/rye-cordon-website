@@ -3,7 +3,7 @@ import type { Db } from "../shared/db/client.ts";
 import { uploads } from "../shared/db/schema.ts";
 import { attachFeedbackText, recordFeedback } from "../shared/feedback.ts";
 import { clipCode } from "../shared/ids.ts";
-import { laneFromText, laneLabel } from "../shared/lanes.ts";
+import { laneFromText, laneLabel, laneOf } from "../shared/lanes.ts";
 import {
   clipsOf,
   findClipByCard,
@@ -39,7 +39,9 @@ async function attachNote(ctx: Ctx, up: UploadRow, text: string): Promise<void> 
     return;
   }
   if (!unreviewed) {
-    await send(`Saved the note on #${up.seq}, but its cards are already out. Use Redo on a card to apply it.`);
+    // A lane tag can't move an upload whose cards are out, so Rye hears that it didn't.
+    const stays = tag && (tag.lane !== up.lane || tag.series !== up.series) ? ` The lane stays ${laneLabel({ lane: laneOf(up.lane).id, series: up.series })}.` : "";
+    await send(`Saved the note on #${up.seq}, but its cards are already out. Use Redo on a card to apply it.${stays}`);
   } else if (up.status === "briefed") {
     // The cut is running. When it finishes, it sees the note and runs the story brain again.
     await send(`Added that note to #${up.seq}. Re-running the story brain with it once the cut finishes.`);

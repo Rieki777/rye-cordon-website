@@ -90,3 +90,34 @@ test("the lane rides on the brief to the story brain and the review card", async
   await t.app.handle(command("status"));
   expect(t.messenger.texts()[0]?.split("\n")[1]).toBe("#1 video (SEEDS: ReGen Ship): cut, clips 1 approved");
 });
+
+test("when tags pick different lanes, the ack says which won and which was ignored", async () => {
+  t = await makeTestApp();
+  await t.app.handle(video({ caption: "#seeds the hedge, not #du" }));
+  await t.app.handle(video({ caption: "#du first, then #civics #rye", fileId: "file-2", fileUniqueId: "uniq-2", messageId: 5 }));
+  await t.app.handle(video({ caption: "link: site.com/#seeds", fileId: "file-3", fileUniqueId: "uniq-3", messageId: 6 }));
+  expect(await lanes()).toEqual([
+    ["media", "seeds", null],
+    ["media", "divine-union", null],
+    ["media", "divine-union", null],
+  ]);
+  expect(t.messenger.texts().map((m) => m.replace(/\([0-9A-Z]{26}\)/, "(id)"))).toEqual([
+    "Got it. #1 (id) for SEEDS. Transcribing. Two lanes tagged: went with #seeds, ignored #du.",
+    "Got it. #2 (id) for Divine Union. Transcribing. Two lanes tagged: went with #du, ignored #civics and #rye.",
+    "Got it. #3 (id). Transcribing.",
+  ]);
+});
+
+test("a note with a lane tag after the cards are out says the lane stays", async () => {
+  t = await makeTestApp();
+  t.agent.enqueue(success(modelOutput()));
+  await t.app.handle(video());
+  await t.app.drain();
+  await t.app.handle(command("rush", "1"));
+  t.messenger.clear();
+  await t.app.handle(text("actually #seeds", 20));
+  expect(await lanes()).toEqual([["media", "divine-union", null]]);
+  expect(t.messenger.texts()).toEqual([
+    "Saved the note on #1, but its cards are already out. Use Redo on a card to apply it. The lane stays Divine Union.",
+  ]);
+});
