@@ -510,3 +510,193 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .live-ping { animation: none; }
 }
+
+/* =====================================================================
+ * multiplayer.earth v2: the night world. Scoped under .mpe so the older
+ * light pages keep their look. Deep forest night, gold and bioluminescent
+ * threads, HUD labels in mono. Honors prefers-reduced-motion throughout.
+ * ===================================================================== */
+.mpe {
+  --night: #06110e;
+  --night-2: #0a1915;
+  --night-3: #10241e;
+  --ink: #eef3ea;
+  --ink-soft: rgba(238, 243, 234, 0.74);
+  --ink-faint: rgba(238, 243, 234, 0.5);
+  --line: rgba(238, 243, 234, 0.12);
+  --gold: #e8c27a;
+  --teal: #5fe3c0;
+  --coral: #f2a07b;
+  --sea: #7cc4ff;
+  background: var(--night);
+  color: var(--ink);
+  position: relative;
+  z-index: 2;
+  overflow-x: clip;
+}
+.mpe ::selection { background: rgba(232, 194, 122, 0.35); color: #fff; }
+
+.mpe-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.mpe-display {
+  font-family: 'DM Serif Display', serif;
+  letter-spacing: -0.015em;
+  line-height: 1.02;
+}
+.mpe-serif-italic {
+  font-family: 'Cormorant Garamond', serif;
+  font-style: italic;
+}
+.mpe-soft { color: var(--ink-soft); }
+.mpe-faint { color: var(--ink-faint); }
+.mpe-gold { color: var(--gold); }
+
+.mpe-gold-text {
+  background: linear-gradient(100deg, #f6dfa8 0%, #e8c27a 40%, #5fe3c0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Section rhythm */
+.mpe-section { position: relative; padding: 6rem 0; }
+@media (min-width: 768px) { .mpe-section { padding: 8.5rem 0; } }
+
+/* Aurora washes behind sections */
+.mpe-aurora::before {
+  content: "";
+  position: absolute;
+  inset: -10% -20% auto;
+  height: 70%;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 50% at 20% 40%, rgba(95, 227, 192, 0.10), transparent 70%),
+    radial-gradient(35% 45% at 80% 30%, rgba(232, 194, 122, 0.10), transparent 70%);
+  filter: blur(10px);
+}
+
+/* Film grain so the dark never feels flat */
+.mpe-grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* Cards: dark glass with a hairline that lights up on hover */
+.mpe-card {
+  position: relative;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: border-color 0.4s ease, transform 0.4s ease, box-shadow 0.4s ease;
+}
+.mpe-card:hover { border-color: rgba(232, 194, 122, 0.35); }
+
+/* HUD chip */
+.mpe-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(6, 17, 14, 0.55);
+  font-size: 0.68rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mpe-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: currentColor;
+  box-shadow: 0 0 10px currentColor;
+}
+
+/* Buttons */
+.mpe-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 48px;
+  padding: 0 1.4rem;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+.mpe-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.mpe-btn-gold {
+  background: linear-gradient(180deg, #f3d595, #e0b462);
+  color: #1d1406;
+  box-shadow: 0 10px 30px -10px rgba(232, 194, 122, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.mpe-btn-gold:hover { transform: translateY(-2px); box-shadow: 0 16px 40px -12px rgba(232, 194, 122, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+.mpe-btn-ghost {
+  border: 1px solid rgba(238, 243, 234, 0.25);
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.03);
+}
+.mpe-btn-ghost:hover { border-color: var(--gold); color: var(--gold); transform: translateY(-2px); }
+
+/* Text link with drawn underline */
+.mpe-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--ink);
+  font-weight: 500;
+}
+.mpe-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -3px;
+  height: 1px;
+  width: 100%;
+  background: currentColor;
+  opacity: 0.35;
+  transform-origin: left;
+  transition: opacity 0.3s ease;
+}
+.mpe-link:hover { color: var(--gold); }
+.mpe-link:hover::after { opacity: 1; }
+
+/* Hairline divider with a glowing center */
+.mpe-rule {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(232, 194, 122, 0.5), transparent);
+}
+
+/* Marquee of words */
+@keyframes mpe-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.mpe-marquee-track { display: flex; width: max-content; animation: mpe-marquee 48s linear infinite; }
+
+/* Slow breathing glow */
+@keyframes mpe-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+.mpe-breathe { animation: mpe-breathe 4s ease-in-out infinite; }
+
+/* Knowledge weave sim: threads flowing into the codex */
+@keyframes mpe-flow { to { stroke-dashoffset: -40; } }
+.mpe-flow { stroke-dasharray: 4 6; animation: mpe-flow 1.4s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mpe-marquee-track, .mpe-breathe, .mpe-flow { animation: none; }
+  .mpe-btn, .mpe-card { transition: none; }
+}
+
+html:has(.mpe) { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html:has(.mpe) { scroll-behavior: auto; } }
+
+html.mpe-night, html.mpe-night body { background: #06110e; }

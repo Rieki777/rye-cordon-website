@@ -12,6 +12,7 @@ import Resources from "./pages/Resources";
 import WorkWithMe from "./pages/WorkWithMe";
 import Contact from "./pages/Contact";
 import Speaking from "./pages/Speaking";
+import Games from "./pages/Games";
 
 import Layout from "./components/Layout";
 import Book from "./pages/Book";
@@ -23,6 +24,7 @@ function Router() {
     <Layout>
       <Switch>
         <Route path="/" component={Home} />
+        <Route path="/games" component={Games} />
         <Route path="/journey" component={Journey} />
         <Route path="/blog" component={Blog} />
         <Route path="/blog/:slug" component={BlogPost} />
