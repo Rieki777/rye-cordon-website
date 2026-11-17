@@ -1,5 +1,6 @@
 ALTER TABLE `agent_runs` ADD `lane` varchar(32) DEFAULT 'divine-union';--> statement-breakpoint
 ALTER TABLE `briefs` ADD `lane` varchar(32) DEFAULT 'divine-union' NOT NULL;--> statement-breakpoint
+ALTER TABLE `briefs` ADD `series` varchar(64);--> statement-breakpoint
 ALTER TABLE `canon_inbox` ADD `lane` varchar(32) DEFAULT 'divine-union' NOT NULL;--> statement-breakpoint
 ALTER TABLE `feedback` ADD `lane` varchar(32) DEFAULT 'divine-union' NOT NULL;--> statement-breakpoint
 ALTER TABLE `lessons` ADD `lane` varchar(32) DEFAULT 'divine-union' NOT NULL;--> statement-breakpoint

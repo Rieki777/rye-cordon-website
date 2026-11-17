@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "9b53bc38-2354-4d49-9041-24241cf7ac2d",
+  "id": "a9541074-9512-46a6-8f76-8f137682c61d",
   "prevId": "5cfc5fa3-a7b8-493a-b89e-07dee27f3b91",
   "tables": {
     "agent_runs": {
@@ -155,6 +155,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'divine-union'"
+        },
+        "series": {
+          "name": "series",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "brief": {
           "name": "brief",

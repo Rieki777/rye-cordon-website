@@ -1,6 +1,7 @@
 // Read queries shared by the stations. Writes to status live in status.ts.
 import { and, asc, desc, eq, gte, or } from "drizzle-orm";
 import { Brief } from "./contract.ts";
+import { laneOf } from "./lanes.ts";
 import type { Db } from "./db/client.ts";
 import { briefs, clips, uploads } from "./db/schema.ts";
 
@@ -73,9 +74,17 @@ export async function findClipByCard(db: Db, messageId: number): Promise<ClipRow
   return row ?? null;
 }
 
-/** Validates on read, as the contract requires. */
+/**
+ * Validates on read, as the contract requires. The row's lane and series win
+ * over the JSON's: pre-lanes code running during a deploy overlap rewrites
+ * the JSON without them and leaves the columns alone.
+ */
 export async function getBrief(db: Db, sourceId: string): Promise<Brief> {
-  const [row] = await db.select({ brief: briefs.brief }).from(briefs).where(eq(briefs.sourceId, sourceId));
+  const [row] = await db
+    .select({ brief: briefs.brief, lane: briefs.lane, series: briefs.series })
+    .from(briefs)
+    .where(eq(briefs.sourceId, sourceId));
   if (!row) throw new Error(`No brief for ${sourceId}`);
-  return Brief.parse(row.brief);
+  const brief = Brief.parse(row.brief);
+  return { ...brief, lane: laneOf(row.lane).id, series: row.series };
 }

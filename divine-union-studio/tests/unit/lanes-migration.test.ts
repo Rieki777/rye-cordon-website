@@ -74,6 +74,7 @@ test("every row from before lanes is Divine Union's", async () => {
   }
   expect(await db.select({ lane: agentRuns.lane }).from(agentRuns)).toEqual([{ lane: "divine-union" }]);
   expect(await db.select({ series: uploads.series }).from(uploads)).toEqual([{ series: null }]);
+  expect(await db.select({ series: briefs.series }).from(briefs)).toEqual([{ series: null }]);
 });
 
 test("each lesson gets the stage its scope implies", async () => {

@@ -85,10 +85,12 @@ export const DEFAULT_LANE_RULES =
  * and {{lane_rules}}. Throws on any placeholder left over.
  */
 export function lanePrompt(template: string, docs: Pick<LearningDocs, "lane" | "rules">): string {
+  // Replacement functions, so "$&" or "$'" in a lane's text is never read as a pattern.
+  const rules = docs.rules.trim() || DEFAULT_LANE_RULES;
   const filled = template
-    .replaceAll("{{lane_name}}", docs.lane.name)
-    .replaceAll("{{lane_tone}}", docs.lane.tone)
-    .replaceAll("{{lane_rules}}", docs.rules.trim() || DEFAULT_LANE_RULES);
+    .replaceAll("{{lane_name}}", () => docs.lane.name)
+    .replaceAll("{{lane_tone}}", () => docs.lane.tone)
+    .replaceAll("{{lane_rules}}", () => rules);
   const left = /\{\{[^}]*\}\}/.exec(filled);
   if (left) throw new Error(`Prompt placeholder ${left[0]} has no value`);
   return filled;

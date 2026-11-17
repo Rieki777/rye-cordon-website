@@ -84,7 +84,10 @@ export const transcripts = mysqlTable("transcripts", {
 export const briefs = mysqlTable("briefs", {
   sourceId: varchar("source_id", { length: 26 }).primaryKey(),
   r2Key: varchar("r2_key", { length: 512 }).notNull(),
+  // lane and series mirror the brief's. getBrief trusts these over the JSON,
+  // so a brief rewritten by pre-lanes code keeps its lane.
   lane: lane(),
+  series: varchar("series", { length: 64 }),
   brief: json("brief").notNull(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

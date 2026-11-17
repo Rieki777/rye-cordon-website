@@ -94,8 +94,8 @@ export async function storeBrief(deps: { db: Db; blobs: BlobStore }, brief: Brie
   await putJson(deps.blobs, key, brief);
   await deps.db
     .insert(briefs)
-    .values({ sourceId: brief.source_id, r2Key: key, lane: brief.lane, brief })
-    .onDuplicateKeyUpdate({ set: { r2Key: key, lane: brief.lane, brief } });
+    .values({ sourceId: brief.source_id, r2Key: key, lane: brief.lane, series: brief.series, brief })
+    .onDuplicateKeyUpdate({ set: { r2Key: key, lane: brief.lane, series: brief.series, brief } });
 }
 
 /** Saves the brief and its clip rows. False when Rye's note changed mid-run, so the upload stays with the story brain. */
