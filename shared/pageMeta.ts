@@ -6,6 +6,14 @@
  */
 
 export const SITE = "https://multiplayer.earth";
+
+/** Paths the app actually serves. Anything else is a 404 (served in the night style). */
+export const KNOWN_ROUTES =
+  /^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking)?\/?$/;
+
+/** Pages drawn in the night world: home, /games, and the 404. */
+export const isNightRoute = (pathname: string) =>
+  pathname === "/" || pathname === "/games" || !KNOWN_ROUTES.test(pathname);
 export const OG_IMAGE = `${SITE}/images/og-cover.jpg`;
 
 export interface PageMeta {

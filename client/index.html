@@ -32,7 +32,7 @@
 
   <body>
     <script>
-      if (location.pathname === "/" || location.pathname === "/games") document.documentElement.classList.add("mpe-night");
+      if (!/^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking)?\/?$/.test(location.pathname) || location.pathname === "/" || location.pathname === "/games") document.documentElement.classList.add("mpe-night");
     </script>
     <div id="root"></div>
     <noscript>

@@ -18,7 +18,6 @@ import {
   GamesGrid,
   Marquee,
   PlaySection,
-  QuestLog,
   Reveal,
   ShipFeature,
   Thesis,
@@ -85,9 +84,9 @@ function Hero() {
             Play the 60 second demo
             <ArrowDown className="w-4 h-4" />
           </a>
-          <a href="#games" className="mpe-btn mpe-btn-ghost">
-            See the games in play
-          </a>
+          <Link href="/games" className="mpe-btn mpe-btn-ghost">
+            See all the games
+          </Link>
         </motion.div>
       </div>
 
@@ -142,8 +141,7 @@ function WhoIsPlaying() {
               </p>
               <p>
                 I co-created SEEDS, helped build Hypha, took four years to raise my children, and came back to build
-                ReGen Civics, Village OS, Amora's game and a regenerative pirate ship. I can step in and out of these
-                games now without them falling apart, and that's the whole point.
+                ReGen Civics, Village OS, the Amora Game and the ReGen Ship. Right now most of my days go to Amora.
               </p>
             </div>
             <dl className="flex flex-wrap gap-x-10 gap-y-5 mt-8">
@@ -288,15 +286,19 @@ export default function Home() {
     <div className="mpe mpe-grain">
       <Hero />
       <Marquee />
-      <Thesis />
-      <GamesGrid />
+      <AmoraFeature />
+      <ShipFeature />
       <PlaySection>
         <KnowledgeWeave />
       </PlaySection>
-      <AmoraFeature />
-      <ShipFeature />
+      <Thesis />
+      <GamesGrid
+        only={["regencivics", "village-os"]}
+        eyebrow="Also in play"
+        title="The board and the engine"
+        blurb="Every village I work with plays on these two. One is the civic game board, the other is the open source software underneath."
+      />
       <WhoIsPlaying />
-      <QuestLog />
       <Reading />
       <FinalCTA />
     </div>

@@ -23,6 +23,7 @@ export interface Game {
   accent: string; // CSS color used for glows and chips
   links: GameLink[];
   image?: string;
+  imageAlt?: string;
 }
 
 export const games: Game[] = [
@@ -55,6 +56,7 @@ export const games: Game[] = [
     where: "Cascadia, from Ashland, Oregon",
     accent: "#7cc4ff",
     image: "/images/games/ship-crater-lake.webp",
+    imageAlt: "The ReGen Ship parked on the rim above Crater Lake",
     links: [
       { label: "Board the ship", href: "https://regencivics.earth/ship" },
       { label: "The ReGen Ship Quest", href: "https://regencivics.earth/ship/quest" },
@@ -85,7 +87,7 @@ export const games: Game[] = [
     kind: "The engine underneath",
     tagline: "Free, open source software for running a village.",
     blurb:
-      "Quests, visible gratitude, proposals and votes, and a clear record of who holds which power and how to hand it back. Amora and the ReGen Ship both run on it. It's AGPL licensed, so any village can run its own.",
+      "Quests, visible gratitude, proposals and votes, and a clear record of who holds which power and how to hand it back. Amora runs on it today, and the ReGen Ship's crew is setting up its own village on it. It's AGPL licensed, so any village can run its own.",
     status: "open-source",
     statusLabel: "Open source",
     where: "Self-hosted, anywhere",

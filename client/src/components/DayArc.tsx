@@ -9,9 +9,7 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 import { useDaypart } from "@/hooks/useDaypart";
-
-/* The night-world pages (home, /games) carry their own sky. */
-const NIGHT_ROUTES = ["/", "/games"];
+import { isNightRoute } from "@shared/pageMeta";
 
 export default function DayArc() {
   const { daypart, sky, ground, intensity } = useDaypart();
@@ -23,7 +21,7 @@ export default function DayArc() {
   }, [daypart]);
 
   const [location] = useLocation();
-  if (NIGHT_ROUTES.includes(location)) return null;
+  if (isNightRoute(location)) return null;
 
   return (
     <div

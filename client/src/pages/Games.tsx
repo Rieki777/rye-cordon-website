@@ -13,6 +13,7 @@ import {
   FinalCTA,
   GamesGrid,
   PlaySection,
+  QuestLog,
   ShipFeature,
 } from "@/components/games/GameSections";
 
@@ -36,8 +37,8 @@ export default function Games() {
               Villages, ships and <span className="mpe-gold-text">the engine</span> underneath.
             </h1>
             <p className="mpe-soft text-lg md:text-xl leading-relaxed mt-6 max-w-2xl">
-              Collaborative, economic and financial governance games, played for real by people who want to live in a
-              civilization grounded in love, truth and freedom. Here's every game I'm in right now, and how I build them.
+              Economic, governance and financial games that people play for real, to live in a civilization built on
+              love, truth and freedom. Here's every game I'm in right now, and how I build them.
             </p>
           </motion.div>
         </div>
@@ -46,6 +47,7 @@ export default function Games() {
       <AmoraFeature />
       <ShipFeature />
       <BuildSteps />
+      <QuestLog />
       <PlaySection>
         <KnowledgeWeave />
       </PlaySection>

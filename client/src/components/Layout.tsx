@@ -9,7 +9,7 @@ import { Menu, X, Leaf, ArrowUp, Mail, CheckCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { trpc } from "@/lib/trpc";
 import { games } from "@/components/games/gamesData";
-import { metaFor } from "@shared/pageMeta";
+import { isNightRoute, metaFor } from "@shared/pageMeta";
 
 interface LayoutProps {
   children: ReactNode;
@@ -27,8 +27,7 @@ const navLinks = [
 
 const footerLinks = [...navLinks.slice(0, 5), { href: "/resources", label: "Toolkit" }, ...navLinks.slice(5)];
 
-/* Routes drawn in the night world: the header goes light-on-dark there. */
-const NIGHT_ROUTES = ["/", "/games"];
+
 
 function NewsletterForm() {
   const [email, setEmail] = useState("");
@@ -81,7 +80,7 @@ export default function Layout({ children }: LayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [showTop, setShowTop] = useState(false);
-  const night = NIGHT_ROUTES.includes(location);
+  const night = isNightRoute(location);
 
   useEffect(() => {
     document.documentElement.classList.toggle("mpe-night", night);
@@ -90,6 +89,10 @@ export default function Layout({ children }: LayoutProps) {
   // Blog posts and book editions set their own titles; everything else follows the shared table.
   useEffect(() => {
     if (/^\/(blog|book)\/./.test(location)) return;
+    if (location === "/404") {
+      document.title = metaFor("/__not-found__").title;
+      return;
+    }
     document.title = metaFor(location).title;
   }, [location]);
 
@@ -190,12 +193,21 @@ export default function Layout({ children }: LayoutProps) {
 
           {/* Mobile: Work With Me CTA + hamburger */}
           <div className="lg:hidden flex items-center gap-2 shrink-0 pl-2">
-            <Link
-              href="/work-with-me"
-              className="header-cta-glow hidden min-[360px]:inline-flex items-center text-cream text-xs font-semibold px-4 py-2.5 min-h-[40px] rounded-full whitespace-nowrap transition-all"
-            >
-              Play With Me
-            </Link>
+            {night ? (
+              <a
+                href="/#amora"
+                className="hidden min-[360px]:inline-flex items-center gap-1.5 text-[#1d1406] bg-[#f2a07b] text-xs font-semibold px-4 py-2.5 min-h-[40px] rounded-full whitespace-nowrap"
+              >
+                We're hiring
+              </a>
+            ) : (
+              <Link
+                href="/work-with-me"
+                className="header-cta-glow hidden min-[360px]:inline-flex items-center text-cream text-xs font-semibold px-4 py-2.5 min-h-[40px] rounded-full whitespace-nowrap transition-all"
+              >
+                Play With Me
+              </Link>
+            )}
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
               className={`p-3 -mr-1 min-w-[44px] min-h-[44px] flex items-center justify-center ${night ? "text-[#eef3ea]" : "text-emerald-deep"}`}
@@ -326,7 +338,7 @@ export default function Layout({ children }: LayoutProps) {
                 Field Notes
               </h2>
               <p className="text-cream/70 text-sm leading-relaxed mb-3">
-                Infrequent letters on Game design for Earth: village economies, governance that works, health sovereignty. Only when I have something worth your time.
+                Infrequent letters on game design for Earth: village economies, governance that works, health sovereignty. Only when I have something worth your time.
               </p>
               <NewsletterForm />
               <div className="flex flex-col gap-2 mt-6">
@@ -354,7 +366,7 @@ export default function Layout({ children }: LayoutProps) {
                   href="/contact"
                   className="text-cream/70 hover:text-cream transition-colors text-sm"
                 >
-                  Start a Conversation
+                  Start a conversation
                 </Link>
               </div>
             </div>
@@ -417,7 +429,9 @@ export default function Layout({ children }: LayoutProps) {
             whileHover={{ scale: 1.1, boxShadow: "0 0 20px 4px rgba(180,160,80,0.3)" }}
             whileTap={{ scale: 0.9 }}
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            className="fixed bottom-6 right-6 z-40 w-12 h-12 rounded-full bg-emerald-deep/80 backdrop-blur-sm text-cream shadow-lg hover:bg-emerald-deep transition-colors flex items-center justify-center"
+            className={`fixed bottom-6 right-6 z-40 w-12 h-12 rounded-full shadow-lg transition-colors flex items-center justify-center ${
+              night ? "bg-[#e8c27a] text-[#1d1406] hover:brightness-110" : "bg-emerald-deep/80 backdrop-blur-sm text-cream hover:bg-emerald-deep"
+            }`}
             aria-label="Back to top"
           >
             <ArrowUp className="w-5 h-5" />
