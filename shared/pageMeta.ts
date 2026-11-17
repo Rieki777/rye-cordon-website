@@ -9,11 +9,15 @@ export const SITE = "https://multiplayer.earth";
 
 /** Paths the app actually serves. Anything else is a 404 (served in the night style). */
 export const KNOWN_ROUTES =
-  /^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking)?\/?$/;
+  /^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking|inbox)?\/?$/;
 
 /** Pages drawn in the night world: home, /games, and the 404. */
 export const isNightRoute = (pathname: string) =>
-  pathname === "/" || pathname === "/games" || !KNOWN_ROUTES.test(pathname);
+  pathname === "/" ||
+  pathname === "/games" ||
+  pathname === "/contact" ||
+  pathname === "/inbox" ||
+  !KNOWN_ROUTES.test(pathname);
 export const OG_IMAGE = `${SITE}/images/og-cover.jpg`;
 
 export interface PageMeta {
@@ -59,8 +63,13 @@ const ROUTES: Record<string, { title: string; description: string }> = {
     description: "Ways to work with Rye Cordon: designing your village's infinite game, its economy and its governance.",
   },
   "/contact": {
-    title: "Contact | multiplayer.earth",
-    description: "Start a conversation with Rye Cordon.",
+    title: "Choose your path | multiplayer.earth",
+    description:
+      "Pick your character and talk it out with Rye: book him to speak, design your village's infinite game, a full life reset, or join the crew at Amora or the ReGen Ship.",
+  },
+  "/inbox": {
+    title: "Voice inbox | multiplayer.earth",
+    description: "Rye's private voice inbox.",
   },
 };
 

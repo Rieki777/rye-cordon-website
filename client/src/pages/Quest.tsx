@@ -1,0 +1,391 @@
+/*
+ * /contact as a character select. A visitor chooses who they are in the game
+ * (each with big art), fills a short character sheet, answers two or three
+ * quests by voice (or writing), and sends it all to Rye. Voice notes land in
+ * Rye's email and his private /inbox. Rye's voice. No em-dashes.
+ */
+
+import { useEffect, useRef, useState } from "react";
+import { Link } from "wouter";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Leaf, Mic, Send, Sun } from "lucide-react";
+import { characters, characterById, type PathId } from "@/components/quest/questData";
+import VoiceAnswer, { type AnswerValue } from "@/components/quest/VoiceAnswer";
+import { Eyebrow } from "@/components/games/GameSections";
+
+type Step = "choose" | "sheet" | "quests" | "review" | "sent";
+
+const blobToBase64 = (b: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(b);
+  });
+
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function CharacterCard({ id, onPick }: { id: PathId; onPick: (id: PathId) => void }) {
+  const c = characterById(id);
+  return (
+    <article
+      className={`group mpe-card overflow-hidden flex flex-col hover:-translate-y-1.5 ${c.featured ? "md:col-span-2 md:flex-row" : ""}`}
+      style={{ boxShadow: `0 30px 80px -55px ${c.accent}` }}
+    >
+      <div className={`relative overflow-hidden ${c.featured ? "md:w-[55%] aspect-[16/10] md:aspect-auto" : "aspect-[16/11]"}`}>
+        <img
+          src={c.image}
+          alt={c.imageAlt}
+          loading="lazy"
+          className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1.4s] ease-out group-hover:scale-105"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#06110e]/80 via-transparent to-transparent" />
+        <div className="absolute top-4 left-4 flex flex-wrap gap-2">
+          {c.tags.map((t) => (
+            <span key={t} className="mpe-chip mpe-mono" style={{ color: c.accent }}>
+              {t}
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className={`p-6 md:p-7 flex flex-col flex-1 ${c.featured ? "md:justify-center md:p-10" : ""}`}>
+        <p className="mpe-mono text-[0.7rem] mb-2" style={{ color: c.accent }}>
+          {c.calling}
+        </p>
+        <h2 className={`mpe-display ${c.featured ? "text-4xl md:text-5xl" : "text-3xl"} mb-3`}>{c.name}</h2>
+        <p className="mpe-soft leading-relaxed flex-1">{c.blurb}</p>
+        {c.links && (
+          <div className="flex flex-wrap gap-x-4 gap-y-2 mt-4 text-sm">
+            {c.links.map((l) => (
+              <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="mpe-link">
+                {l.label} <ArrowUpRight className="w-3.5 h-3.5" />
+              </a>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => onPick(c.id)}
+          className="mpe-btn mt-6 self-start"
+          style={{ background: c.accent, color: "#1d1406" }}
+        >
+          Choose {c.name}
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function Steps({ step }: { step: Step }) {
+  const order: Step[] = ["sheet", "quests", "review"];
+  const labels = { sheet: "Your character", quests: "Voice quests", review: "Send" } as const;
+  const at = order.indexOf(step);
+  return (
+    <ol className="flex flex-wrap items-center gap-2 mb-10" aria-label="Progress">
+      {order.map((s, i) => (
+        <li key={s} className="flex items-center gap-2">
+          <span
+            className="mpe-chip mpe-mono"
+            style={{ color: i <= at ? "var(--gold)" : "var(--ink-faint)" }}
+            aria-current={i === at ? "step" : undefined}
+          >
+            {i < at ? <Check className="w-3 h-3" /> : <span className="mpe-dot" />}
+            {labels[s as keyof typeof labels]}
+          </span>
+          {i < order.length - 1 && <span className="w-6 h-px bg-[color:var(--line)]" aria-hidden="true" />}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export default function Quest() {
+  const reduce = useReducedMotion();
+  const [step, setStep] = useState<Step>("choose");
+  const [path, setPath] = useState<PathId | null>(null);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [place, setPlace] = useState("");
+  const [link, setLink] = useState("");
+  const [company, setCompany] = useState(""); // honeypot
+  const [answers, setAnswers] = useState<AnswerValue[]>([]);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const startedAt = useRef(Date.now());
+  const topRef = useRef<HTMLDivElement>(null);
+
+  const c = path ? characterById(path) : null;
+  const answered = answers.filter((a) => a.audio || a.text?.trim() || a.transcript?.trim()).length;
+  const voiceSecs = answers.reduce((s, a) => s + (a.audio?.seconds ?? 0), 0);
+
+  useEffect(() => {
+    if (step !== "choose") topRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, [step, reduce]);
+
+  const pick = (id: PathId) => {
+    setPath(id);
+    setAnswers(characterById(id).prompts.map(() => ({})));
+    setStep("sheet");
+  };
+
+  const sheetValid = name.trim().length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+
+  async function send() {
+    if (!c) return;
+    setSending(true);
+    setError(null);
+    try {
+      const payload = {
+        path: c.id,
+        name: name.trim(),
+        email: email.trim(),
+        place: place.trim() || undefined,
+        link: link.trim() || undefined,
+        company,
+        startedAt: startedAt.current,
+        answers: await Promise.all(
+          c.prompts.map(async (prompt, i) => {
+            const a = answers[i] ?? {};
+            return {
+              prompt,
+              text: a.text?.trim() || undefined,
+              transcript: a.transcript?.trim() || undefined,
+              audio: a.audio
+                ? { mime: a.audio.mime, base64: await blobToBase64(a.audio.blob), seconds: a.audio.seconds }
+                : undefined,
+            };
+          }),
+        ),
+      };
+      const res = await fetch("/api/quest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.ok) throw new Error(body.error || "Something went wrong. Please try again.");
+      setStep("sent");
+    } catch (e: any) {
+      setError(e?.message || "Something went wrong. Please try again, or email rieki@pm.me.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const fade = reduce
+    ? {}
+    : { initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -12 }, transition: { duration: 0.45 } };
+
+  return (
+    <div className="mpe mpe-grain min-h-screen">
+      <div ref={topRef} className="scroll-mt-24" />
+      <AnimatePresence mode="wait">
+        {step === "choose" && (
+          <motion.div key="choose" {...fade}>
+            <section className="relative pt-32 pb-12 md:pt-40 md:pb-16 overflow-hidden">
+              <div className="container relative">
+                <Eyebrow>Start a conversation</Eyebrow>
+                <h1 className="mpe-display text-5xl sm:text-7xl md:text-8xl max-w-4xl">
+                  Choose your <span className="mpe-gold-text">character</span>.
+                </h1>
+                <p className="mpe-soft text-lg md:text-xl leading-relaxed mt-6 max-w-2xl">
+                  Pick the path that fits, then talk it out with me. I listen to every voice note myself, and so much more
+                  comes through in a voice than in a form.
+                </p>
+                <div className="mt-8 max-w-2xl rounded-2xl border border-[color:var(--line)] bg-white/[0.03] p-5 flex gap-4 items-start">
+                  <Sun className="w-6 h-6 mpe-gold shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">
+                    <strong className="text-white">Best played outside.</strong>{" "}
+                    <span className="mpe-soft">
+                      Take your phone somewhere beautiful, look at something alive, and just talk to me like a friend. You
+                      can always type instead.
+                    </span>
+                  </p>
+                </div>
+              </div>
+            </section>
+            <section className="pb-28">
+              <div className="container grid md:grid-cols-2 gap-6 md:gap-7">
+                {characters.map((ch) => (
+                  <CharacterCard key={ch.id} id={ch.id} onPick={pick} />
+                ))}
+              </div>
+            </section>
+          </motion.div>
+        )}
+
+        {step !== "choose" && c && (
+          <motion.section key="journey" {...fade} className="pt-28 md:pt-32 pb-28">
+            <div className="container grid lg:grid-cols-[380px_1fr] gap-10 lg:gap-14 items-start">
+              {/* the chosen character */}
+              <aside className="lg:sticky lg:top-24">
+                <div className="mpe-card overflow-hidden">
+                  <div className="relative aspect-[16/10] lg:aspect-[4/5]">
+                    <img src={c.image} alt={c.imageAlt} className="absolute inset-0 w-full h-full object-cover" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#06110e] via-[#06110e]/20 to-transparent" />
+                    <div className="absolute inset-x-0 bottom-0 p-6">
+                      <p className="mpe-mono text-[0.7rem] mb-1" style={{ color: c.accent }}>
+                        You chose
+                      </p>
+                      <p className="mpe-display text-3xl">{c.name}</p>
+                      <p className="mpe-soft text-sm mt-1">{c.calling}</p>
+                    </div>
+                  </div>
+                  {step !== "sent" && (
+                    <button type="button" onClick={() => setStep("choose")} className="mpe-link text-sm m-5">
+                      <ArrowLeft className="w-4 h-4" /> Choose a different path
+                    </button>
+                  )}
+                </div>
+              </aside>
+
+              <div className="min-w-0">
+                {step !== "sent" && <Steps step={step} />}
+
+                {step === "sheet" && (
+                  <form
+                    className="max-w-xl"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (sheetValid) setStep("quests");
+                    }}
+                  >
+                    <h2 className="mpe-display text-4xl md:text-5xl mb-3">Your character sheet</h2>
+                    <p className="mpe-soft text-lg mb-8">So I know who's speaking and how to reach you.</p>
+                    <div className="space-y-5">
+                      {[
+                        { id: "q-name", label: "Your name", value: name, set: setName, type: "text", req: true, auto: "name" },
+                        { id: "q-email", label: "Your email", value: email, set: setEmail, type: "email", req: true, auto: "email" },
+                        { id: "q-place", label: "Where in the world are you? (optional)", value: place, set: setPlace, type: "text", req: false, auto: "address-level2" },
+                        { id: "q-link", label: "A link about you or your project (optional)", value: link, set: setLink, type: "url", req: false, auto: "url" },
+                      ].map((f) => (
+                        <label key={f.id} htmlFor={f.id} className="block">
+                          <span className="mpe-mono text-[0.7rem] mpe-soft">{f.label}</span>
+                          <input
+                            id={f.id}
+                            type={f.type}
+                            required={f.req}
+                            autoComplete={f.auto}
+                            value={f.value}
+                            onChange={(e) => f.set(e.target.value)}
+                            className="mt-2 w-full h-12 rounded-xl bg-white/[0.04] border border-[color:var(--line)] px-4 text-[1rem] focus:outline-none focus:border-[color:var(--gold)]"
+                          />
+                        </label>
+                      ))}
+                      <label className="hidden" aria-hidden="true">
+                        Company
+                        <input tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} />
+                      </label>
+                    </div>
+                    <button type="submit" disabled={!sheetValid} className="mpe-btn mpe-btn-gold mt-8 disabled:opacity-40">
+                      <Mic className="w-4 h-4" /> On to the voice quests
+                    </button>
+                  </form>
+                )}
+
+                {step === "quests" && (
+                  <div>
+                    <h2 className="mpe-display text-4xl md:text-5xl mb-3">Talk it out with me</h2>
+                    <p className="mpe-soft text-lg mb-8 max-w-2xl">
+                      Answer one, two or all of them. Speak the way you would to a friend on a walk. Nothing needs to be
+                      polished.
+                    </p>
+                    <div className="space-y-6">
+                      {c.prompts.map((p, i) => (
+                        <VoiceAnswer
+                          key={`${c.id}-${i}`}
+                          index={i}
+                          prompt={p}
+                          accent={c.accent}
+                          value={answers[i] ?? {}}
+                          onChange={(v) => setAnswers((list) => list.map((x, k) => (k === i ? v : x)))}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4 mt-8">
+                      <button type="button" onClick={() => setStep("sheet")} className="mpe-btn mpe-btn-ghost">
+                        <ArrowLeft className="w-4 h-4" /> Back
+                      </button>
+                      <button
+                        type="button"
+                        disabled={answered === 0}
+                        onClick={() => setStep("review")}
+                        className="mpe-btn mpe-btn-gold disabled:opacity-40"
+                      >
+                        Review and send <ArrowRight className="w-4 h-4" />
+                      </button>
+                      <span className="mpe-faint text-sm">
+                        {answered} of {c.prompts.length} answered{voiceSecs ? ` · ${fmt(voiceSecs)} of voice` : ""}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {step === "review" && (
+                  <div className="max-w-2xl">
+                    <h2 className="mpe-display text-4xl md:text-5xl mb-3">Ready to send?</h2>
+                    <p className="mpe-soft text-lg mb-8">
+                      {name} · {email}
+                      {place ? ` · ${place}` : ""}
+                    </p>
+                    <div className="space-y-4 mb-8">
+                      {c.prompts.map((p, i) => {
+                        const a = answers[i] ?? {};
+                        const empty = !(a.audio || a.text?.trim() || a.transcript?.trim());
+                        return (
+                          <div key={i} className="mpe-card p-5" style={{ opacity: empty ? 0.55 : 1 }}>
+                            <p className="mpe-serif-italic text-xl mb-2">{p}</p>
+                            {empty && <p className="mpe-faint text-sm">Skipped</p>}
+                            {a.audio && <audio controls src={a.audio.url} className="w-full my-2" />}
+                            {a.transcript && <p className="mpe-soft text-[0.95rem] leading-relaxed">{a.transcript}</p>}
+                            {a.text && <p className="text-[0.98rem] leading-relaxed mt-2 whitespace-pre-wrap">{a.text}</p>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {error && (
+                      <p role="alert" className="mb-5" style={{ color: "#ffb4a8" }}>
+                        {error}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-4">
+                      <button type="button" onClick={() => setStep("quests")} className="mpe-btn mpe-btn-ghost" disabled={sending}>
+                        <ArrowLeft className="w-4 h-4" /> Back
+                      </button>
+                      <button type="button" onClick={send} disabled={sending} className="mpe-btn mpe-btn-gold disabled:opacity-60">
+                        <Send className="w-4 h-4" />
+                        {sending ? "Sending your voice to Rye..." : "Send it to Rye"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {step === "sent" && (
+                  <div className="max-w-2xl" role="status">
+                    <Leaf className="w-10 h-10 mpe-gold mb-6" />
+                    <h2 className="mpe-display text-5xl md:text-6xl mb-5">
+                      Your voice is on its way to <span className="mpe-gold-text">Rye</span>.
+                    </h2>
+                    <p className="text-lg md:text-xl mpe-soft leading-relaxed mb-8">
+                      Thank you for taking the time to speak. I listen to every message myself, and I'll write back to{" "}
+                      {email} as soon as I can.
+                    </p>
+                    <div className="flex flex-wrap gap-3">
+                      <Link href="/" className="mpe-btn mpe-btn-gold">
+                        Back to the village
+                      </Link>
+                      <Link href="/games" className="mpe-btn mpe-btn-ghost">
+                        See the games in play
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

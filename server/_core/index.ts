@@ -5,6 +5,7 @@ import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "../routers";
 import { registerStorageRoutes } from "../storage";
+import { registerVoiceQuestRoutes } from "../voiceQuest";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 
@@ -39,6 +40,8 @@ async function startServer() {
   });
   // R2 asset proxy (the R2 custom domain only serves legacy root keys).
   registerStorageRoutes(app);
+  // Voice quest inquiries and Rye's private voice inbox.
+  registerVoiceQuestRoutes(app);
   // tRPC API
   app.use(
     "/api/trpc",
