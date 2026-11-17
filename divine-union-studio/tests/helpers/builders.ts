@@ -121,6 +121,8 @@ export function briefOf(sourceId: string, overrides: Partial<Brief> = {}): Brief
     transcript_path: `transcripts/${sourceId}.json`,
     duration_sec: AURA_TAX.duration_sec,
     rye_note: null,
+    lane: "divine-union",
+    series: null,
     ...out,
     clips: out.clips.map((c, i) => ({ ...c, clip_id: `${sourceId}-c0${i + 1}`, ext: {} })),
     run: {

@@ -3,7 +3,8 @@ import path from "node:path";
 import { expect, test } from "vitest";
 import { REPO_DOCS_DIR } from "../../shared/config.ts";
 import { FLAGS, RED_FLAGS } from "../../shared/flags.ts";
-import { applyKayfabe, applyRequiredHandlingToClip, emergencyNote, scanWindow } from "../../shared/kayfabe.ts";
+import { TRIGGERS, applyKayfabe, applyRequiredHandlingToClip, emergencyNote, flagTriggersFor, scanWindow } from "../../shared/kayfabe.ts";
+import { laneOf } from "../../shared/lanes.ts";
 import { syntheticTranscript } from "../../shared/transcript.ts";
 import { AURA_TAX, briefOf, transcriptOf } from "../helpers/builders.ts";
 
@@ -75,4 +76,45 @@ test("the flag list matches both tables in docs/lanes/divine-union/kayfabe.md", 
   expect(inDoc).toEqual([...FLAGS]);
   const red = doc.slice(doc.indexOf("## Red flags"), doc.indexOf("## Yellow flags"));
   expect([...red.matchAll(/^\| `([a-z_]+)` \|/gm)].map((m) => m[1])).toEqual([...RED_FLAGS]);
+});
+
+/** Sincere SEEDS narration: the words that read as pseudo-medical in Divine Union. */
+const SEEDS_NARRATION = transcriptOf([
+  { at: 0.5, text: "The morning sun puts energy into the field." },
+  { at: 6.0, text: "Every leaf takes in that energy and grows." },
+]);
+
+test("Divine Union runs every trigger; a sincere lane runs none unless its bible opts in", () => {
+  const all = TRIGGERS.map((t) => t.flag);
+  expect(flagTriggersFor(laneOf("divine-union"), "")).toEqual(all);
+  expect(flagTriggersFor(laneOf("seeds"), "## Flags\n\nFlag triggers: none\n")).toEqual([]);
+  expect(flagTriggersFor(laneOf("seeds"), "# SEEDS\n")).toEqual([]);
+  expect(flagTriggersFor(laneOf("regen-civics"), "Flag triggers: health_claim, financial_instruction")).toEqual([
+    "health_claim",
+    "financial_instruction",
+  ]);
+  expect(() => flagTriggersFor(laneOf("rye"), "Flag triggers: minor")).toThrow("Flag triggers: minor has no word trigger");
+  expect(() => flagTriggersFor(laneOf("rye"), "Flag triggers: cures")).toThrow("Flag triggers: cures is not a flag");
+});
+
+test("pseudo_medical never fires on a sincere lane's narration, unless its bible opts in", () => {
+  expect(scanWindow(SEEDS_NARRATION, 0, 99, []).map((h) => h.flag)).toEqual([]);
+  expect(scanWindow(SEEDS_NARRATION, 0, 99, flagTriggersFor(laneOf("seeds"), "Flag triggers: none"))).toEqual([]);
+  expect(scanWindow(SEEDS_NARRATION, 0, 99, ["pseudo_medical"]).map((h) => h.flag)).toEqual(["pseudo_medical"]);
+  // The same words in Divine Union are flagged, as always.
+  expect(scanWindow(SEEDS_NARRATION, 0, 99).map((h) => h.flag)).toEqual(["pseudo_medical"]);
+  const brief = { ...briefOf("01J8X0000000000000000000KF"), lane: "seeds" as const };
+  const clip = brief.clips[0];
+  if (!clip) throw new Error("fixture has a clip");
+  Object.assign(clip, { start: 0.5, end: 8.0, risk_flags: [], flag_notes: [] });
+  applyKayfabe(brief, SEEDS_NARRATION, []);
+  expect([clip.risk_flags, clip.flag_notes]).toEqual([[], []]);
+});
+
+test("a sincere lane's money captions never get #satire, and still lose em-dashes", () => {
+  const clip = structuredClone(briefOf("01J8X0000000000000000000KF").clips[0]);
+  if (!clip) throw new Error("fixture has a clip");
+  clip.caption_by_platform.tiktok = "Four hundred seeds \u2014 one bed.";
+  applyRequiredHandlingToClip(clip, { satireTell: false });
+  expect(clip.caption_by_platform.tiktok).toBe("Four hundred seeds, one bed.");
 });

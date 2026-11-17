@@ -57,7 +57,7 @@ export function fitLines(lines: readonly string[], max: number): string {
 function clipHead(seq: number, n: number, clip: Clip, brief: Brief): string[] {
   const gold = brief.gold.find((g) => g.start < clip.end && g.end > clip.start);
   return [
-    `${clipCode(seq, n)}  ${timecode(clip.start)} to ${timecode(clip.end)} (${(clip.end - clip.start).toFixed(1)}s)${gold ? `, ${gold.laugh_type}` : ""}`,
+    `${clipCode(seq, n)}  ${timecode(clip.start)} to ${timecode(clip.end)} (${(clip.end - clip.start).toFixed(1)}s)${gold?.laugh_type ? `, ${gold.laugh_type}` : ""}`,
     `Hook (${clip.hook_mode}): ${clip.hook_line}`,
     `Title: ${clip.title_options[0] ?? ""}`,
   ];

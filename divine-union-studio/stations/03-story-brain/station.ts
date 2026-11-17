@@ -17,6 +17,7 @@ import { briefs, clips } from "../../shared/db/schema.ts";
 import { clipIdFor } from "../../shared/ids.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
 import { applyKayfabe, applyRequiredHandling } from "../../shared/kayfabe.ts";
+import { laneOf } from "../../shared/lanes.ts";
 import { loadLearningDocs } from "../../shared/learning-docs.ts";
 import { getUpload, type UploadRow } from "../../shared/repo.ts";
 import { briefUpload } from "../../shared/status.ts";
@@ -61,6 +62,8 @@ export function assembleBrief(
     transcript_path: `transcripts/${up.sourceId}.json`,
     duration_sec: t.duration_sec,
     rye_note: up.note,
+    lane: laneOf(up.lane).id,
+    series: up.series,
     arcs_touched: out.arcs_touched,
     gold: out.gold,
     clips: out.clips.map((c, i) => ({ ...c, clip_id: clipIdFor(up.sourceId, i + 1), ext: {} })),
@@ -85,8 +88,8 @@ export async function storeBrief(deps: { db: Db; blobs: BlobStore }, brief: Brie
   await putJson(deps.blobs, key, brief);
   await deps.db
     .insert(briefs)
-    .values({ sourceId: brief.source_id, r2Key: key, brief })
-    .onDuplicateKeyUpdate({ set: { r2Key: key, brief } });
+    .values({ sourceId: brief.source_id, r2Key: key, lane: brief.lane, brief })
+    .onDuplicateKeyUpdate({ set: { r2Key: key, lane: brief.lane, brief } });
 }
 
 /** Saves the brief and its clip rows. False when Rye's note changed mid-run, so the upload stays with the story brain. */

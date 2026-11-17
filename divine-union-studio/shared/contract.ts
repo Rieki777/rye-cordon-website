@@ -4,6 +4,7 @@ import { z } from "zod";
 import { PLATFORMS, type Platform } from "./config.ts";
 import { CANON_TYPES } from "./db/schema.ts";
 import { FLAGS } from "./flags.ts";
+import { DEFAULT_LANE_ID, LANE_IDS, laneOf, type LaneId } from "./lanes.ts";
 import { hasWordTimings, type Transcript } from "./transcript.ts";
 
 const Flag = z.enum(FLAGS);
@@ -11,6 +12,20 @@ const PlatformName = z.enum(PLATFORMS);
 const Ext = z.record(z.string(), z.unknown());
 
 export const LAUGH_TYPES = ["deadpan", "escalation", "callback", "corpse", "audience_reaction", "visual", "silence"] as const;
+
+// A gold moment: the best stretch of the recording. In a satire lane
+// (Divine Union) it names its laugh type; checkBrief requires it there, and
+// the model's schema for that lane asks for it. Sincere lanes never see it.
+const Gold = z.object({
+  start: z.number(),
+  end: z.number(),
+  why: z.string(),
+  laugh_type: z.enum(LAUGH_TYPES).optional(),
+  clip_score: z.number(),
+  quote: z.string(),
+});
+const SatireGold = Gold.extend({ laugh_type: z.enum(LAUGH_TYPES) });
+const SincereGold = Gold.omit({ laugh_type: true });
 
 const Captions = z.object({
   youtube_shorts: z.string().optional(),
@@ -98,16 +113,7 @@ export type Longform = z.infer<typeof Longform>;
 // Everything the story brain decides. Code fills in the rest of the brief.
 export const ModelOutput = z.object({
   arcs_touched: z.array(z.string()),
-  gold: z.array(
-    z.object({
-      start: z.number(),
-      end: z.number(),
-      why: z.string(),
-      laugh_type: z.enum(LAUGH_TYPES),
-      clip_score: z.number(),
-      quote: z.string(),
-    }),
-  ),
+  gold: z.array(Gold),
   clips: z.array(ModelClip),
   longform: LongformModel.nullable(),
   canon_updates: z.array(z.object({ type: z.enum(CANON_TYPES), text: z.string() })),
@@ -125,6 +131,9 @@ const BriefV2 = ModelOutput.extend({
   transcript_path: z.string().min(1),
   duration_sec: z.number().min(0),
   rye_note: z.string().nullable(),
+  // The lane, and a series inside it. Briefs from before lanes are Divine Union's.
+  lane: z.enum(LANE_IDS).default(DEFAULT_LANE_ID),
+  series: z.string().min(1).nullable().default(null),
   clips: z.array(Clip),
   longform: Longform.nullable(),
   run: z.object({
@@ -184,7 +193,7 @@ export type ValidationResult = { ok: true; brief: Brief } | { ok: false; errors:
 const BOUNDARY_TOLERANCE_SEC = 1.0;
 
 const words = (s: string): number => s.split(/\s+/).filter(Boolean).length;
-/** docs/kayfabe.md: what a money_mention caption must carry. */
+/** docs/lanes/divine-union/kayfabe.md: what a money_mention caption must carry, in a kayfabe lane. */
 export const SATIRE_TELL = /#satire|comedy ministry/i;
 
 function flagNoteErrors(at: string, flags: readonly string[], notes: readonly string[]): string[] {
@@ -204,6 +213,7 @@ function nearWordBoundary(t: Transcript, time: number): boolean {
 /** Rules docs/contract.md states in prose, which a schema alone cannot check. */
 export function checkBrief(brief: Brief, ctx: ValidationContext): string[] {
   const errors: string[] = [];
+  const lane = laneOf(brief.lane);
   const textOnly = brief.duration_sec === 0;
   if (textOnly) {
     if (brief.gold.length) errors.push("text-only upload: gold must be empty");
@@ -230,17 +240,17 @@ export function checkBrief(brief: Brief, ctx: ValidationContext): string[] {
       if (!ctx.enabledPlatforms.includes(p)) errors.push(`${at}: platform ${p} is not enabled`);
       const caption = c.caption_by_platform[p];
       if (!caption) errors.push(`${at}: no caption for ${p}`);
-      // docs/kayfabe.md: money_mention captions carry #satire or the bio tell.
-      else if (c.risk_flags.includes("money_mention") && !SATIRE_TELL.test(caption)) {
+      // docs/lanes/divine-union/kayfabe.md: money_mention captions carry #satire or the bio tell.
+      else if (lane.kayfabe && c.risk_flags.includes("money_mention") && !SATIRE_TELL.test(caption)) {
         errors.push(`${at}: money_mention, so the ${p} caption needs #satire or "a comedy ministry"`);
       }
     }
-    // docs/voice.md: no em-dashes anywhere.
+    // docs/lanes/divine-union/voice.md: no em-dashes anywhere.
     const texts = [c.hook_line, ...c.title_options, ...Object.values(c.caption_by_platform)];
     if (texts.some((s) => s?.includes("\u2014"))) errors.push(`${at}: no em-dashes in hooks, titles, or captions`);
     errors.push(...flagNoteErrors(at, c.risk_flags, c.flag_notes));
     if (c.cta === "real_offer" && !ctx.realOffersAvailable) {
-      errors.push(`${at}: cta real_offer, but docs/real-offers.md has no real offers yet`);
+      errors.push(`${at}: cta real_offer, but ${lane.docsDir}/real-offers.md has no real offers yet`);
     }
     if (timed && ctx.transcript) {
       if (!nearWordBoundary(ctx.transcript, c.start)) errors.push(`${at}: start ${c.start} is not near any word`);
@@ -283,6 +293,7 @@ export function checkBrief(brief: Brief, ctx: ValidationContext): string[] {
   brief.gold.forEach((g, i) => {
     if (!(g.start < g.end)) errors.push(`gold[${i}]: start must be before end`);
     if (g.clip_score < 0 || g.clip_score > 1) errors.push(`gold[${i}]: clip_score must be between 0 and 1`);
+    if (lane.satire && g.laugh_type === undefined) errors.push(`gold[${i}]: laugh_type is required in the ${lane.label} lane`);
   });
   brief.shoot_gaps.forEach((g, i) => {
     if (g.priority < 1) errors.push(`shoot_gaps[${i}]: priority starts at 1`);
@@ -318,5 +329,7 @@ export function plainJsonSchema(schema: z.ZodType): Record<string, unknown> {
   return strip(z.toJSONSchema(schema)) as Record<string, unknown>;
 }
 
-export const modelOutputJsonSchema = (): Record<string, unknown> => plainJsonSchema(ModelOutput);
+/** What the model fills in for one lane: laugh types only where the lane is satire. */
+export const modelOutputJsonSchema = (lane: LaneId = DEFAULT_LANE_ID): Record<string, unknown> =>
+  plainJsonSchema(ModelOutput.extend({ gold: z.array(laneOf(lane).satire ? SatireGold : SincereGold) }));
 export const modelClipJsonSchema = (): Record<string, unknown> => plainJsonSchema(ModelClip);
