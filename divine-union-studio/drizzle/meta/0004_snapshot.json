@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "a7b0a54f-d0a8-49bd-a6a5-f5e9af465d60",
+  "id": "5cfc5fa3-a7b8-493a-b89e-07dee27f3b91",
   "prevId": "5db0947b-2b80-4a5c-a600-c1ba0ec8f829",
   "tables": {
     "agent_runs": {
@@ -619,6 +619,13 @@
         },
         "last_error": {
           "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dead_note": {
+          "name": "dead_note",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

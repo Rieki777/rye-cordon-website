@@ -16,7 +16,7 @@
 // Every write that finishes or hands back a claim checks the lease token, so
 // a worker that lost its lease can't overwrite the run that replaced it.
 // Times come from JS (`now`), like every other timestamp in the schema.
-import { and, asc, count, desc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { monotonicFactory } from "ulid";
 import type { Db } from "./db/client.ts";
 import { JOB_STATUSES, jobs } from "./db/schema.ts";
@@ -53,7 +53,7 @@ export const DEFAULT_MAX_ATTEMPTS = 5;
 /** The first retry waits about this long, then each one doubles. */
 export const BACKOFF_BASE_MS = 30_000;
 export const BACKOFF_MAX_MS = 60 * 60_000;
-const LIVE: readonly JobStatus[] = ["queued", "failed", "running"];
+const LIVE: JobStatus[] = ["queued", "failed", "running"];
 const CLAIMABLE: JobStatus[] = ["queued", "failed"];
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -361,6 +361,22 @@ export async function deadToAlert(db: Db, limit = 20): Promise<Job[]> {
     .orderBy(asc(jobs.finishedAt), asc(jobs.id))
     .limit(limit);
 }
+
+/** Saves what a dead job's consequences add to its alert. Only the first call counts. */
+export async function setDeadNote(db: Db, id: string, note: string): Promise<boolean> {
+  const res = await db
+    .update(jobs)
+    .set({ deadNote: note })
+    .where(and(eq(jobs.id, id), eq(jobs.status, "dead"), isNull(jobs.deadNote)));
+  return affected(res) === 1;
+}
+
+/**
+ * Still holds its subject: queued, failed, running, or dead with Rye not yet
+ * told (its consequences, such as failing the upload, may not have run).
+ */
+export const holdsSubject = () =>
+  or(inArray(jobs.status, LIVE), and(eq(jobs.status, "dead"), isNull(jobs.alertedAt)));
 
 /** True for exactly one caller: the one that sends the alert. */
 export async function claimDeadAlert(db: Db, id: string, now = new Date()): Promise<boolean> {

@@ -14,10 +14,12 @@ import {
   defer,
   ensureJob,
   fail,
+  getJob,
   heartbeat,
   reclaimExpired,
   release,
   rerun,
+  setDeadNote,
   unclaimDeadAlert,
   type Job,
   type JobKind,
@@ -146,11 +148,13 @@ function uploadStage(
       }
       return DONE;
     },
-    // The upload can't stay waiting with no job, so it fails at its stage and /retry works.
+    // The upload can't stay waiting with no job, so it fails at its stage and
+    // /retry works. Safe to run twice: the hint comes from where the upload is.
     onDead: async (ctx, job) => {
-      const error = job.lastError ?? "the job died";
-      if (!(await failUpload(ctx.deps.db, job.subject, stage, error, { onlyFrom: from }))) return "";
-      return ` /retry ${(await getUpload(ctx.deps.db, job.subject)).seq}`;
+      const { db } = ctx.deps;
+      await failUpload(db, job.subject, stage, job.lastError ?? "the job died", { onlyFrom: from });
+      const up = await getUpload(db, job.subject);
+      return up.status === "failed" && up.failedStage === stage ? ` /retry ${up.seq}` : "";
     },
   };
 }
@@ -268,15 +272,14 @@ export const redoSpec: JobSpec = {
     }
     return DONE;
   },
-  // Put the card back, as a failed Redo does.
+  // Put the card back, as a failed Redo does. Safe to run twice.
   onDead: async (ctx, job) => {
     try {
       await transitionClip(ctx.deps.db, job.subject, "in_review", { redoNote: null, redoPromptMessageId: null });
-      return " The original card still works.";
     } catch (err) {
-      if (err instanceof IllegalTransition) return "";
-      throw err;
+      if (!(err instanceof IllegalTransition)) throw err;
     }
+    return (await getClip(ctx.deps.db, job.subject)).state === "in_review" ? " The original card still works." : "";
   },
 };
 
@@ -394,6 +397,9 @@ export async function runOne(ctx: Ctx, spec: JobSpec): Promise<boolean> {
       } else {
         const result = await fail(db, job, errorText(err));
         console.error(`${job.kind} job ${job.id} (${job.subject}) attempt ${job.attempts} failed, now ${result}:`, err);
+        // Handle it now, before this loop's next pass schedules anything: the
+        // scheduler leaves the subject alone until Rye has been told.
+        if (result === "dead") await tellDeadById(ctx, job.id);
       }
       return true;
     }
@@ -412,25 +418,52 @@ export function deadLine(job: Job): string {
   return `Dead job: ${job.kind} on ${job.subject} after ${tries}: ${error.replace(/\.$/, "")}.`;
 }
 
-/** Tells Rye about every dead job he hasn't heard about. A send that fails is tried again next pass. */
-export async function alertDead(ctx: Ctx): Promise<number> {
+/**
+ * A dead job's two steps, each done once. First its consequences (onDead:
+ * fail the upload, put the card back), whose words for the alert are saved
+ * on the job. Then the alert, sent once; a send that fails is tried again on
+ * the next pass with the saved words, without running onDead again.
+ * Returns true if the alert went out now.
+ */
+async function tellDead(ctx: Ctx, job: Job): Promise<boolean> {
   const { db, messenger } = ctx.deps;
-  let sent = 0;
-  for (const job of await deadToAlert(db)) {
-    if (!(await claimDeadAlert(db, job.id))) continue;
+  if (job.deadNote === null) {
+    let note = "";
     try {
-      const extra = (await SPEC_OF.get(job.kind)?.onDead?.(ctx, job)) ?? "";
-      await messenger.send(`${deadLine(job)}${extra}`);
-      sent++;
+      note = (await SPEC_OF.get(job.kind)?.onDead?.(ctx, job)) ?? "";
     } catch (err) {
-      await unclaimDeadAlert(db, job.id);
-      console.error(`Couldn't send the dead-job alert for ${job.id}:`, err);
+      // Rye still hears about the job; the line says the cleanup didn't happen.
+      console.error(`The dead ${job.kind} job ${job.id} couldn't be cleaned up:`, err);
+      note = ` Cleaning up after it failed too: ${errorText(err).slice(0, 120)}`;
     }
+    await setDeadNote(db, job.id, note);
   }
+  const saved = (await getJob(db, job.id))?.deadNote ?? "";
+  if (!(await claimDeadAlert(db, job.id))) return false;
+  try {
+    await messenger.send(`${deadLine(job)}${saved}`);
+    return true;
+  } catch (err) {
+    await unclaimDeadAlert(db, job.id);
+    console.error(`Couldn't send the dead-job alert for ${job.id}:`, err);
+    return false;
+  }
+}
+
+async function tellDeadById(ctx: Ctx, id: string): Promise<void> {
+  const job = await getJob(ctx.deps.db, id);
+  // Housekeeping tries again if this throws.
+  if (job?.status === "dead") await tellDead(ctx, job).catch((err) => console.error(`Dead job ${id}:`, err));
+}
+
+/** Tells Rye about every dead job he hasn't heard about. */
+export async function alertDead(ctx: Ctx): Promise<number> {
+  let sent = 0;
+  for (const job of await deadToAlert(ctx.deps.db)) if (await tellDead(ctx, job)) sent++;
   return sent;
 }
 
-/** Reclaims jobs whose worker died, and reports dead ones. */
+/** Reclaims jobs whose worker died, and handles and reports the ones that died with it. */
 export async function housekeeping(ctx: Ctx): Promise<void> {
   await reclaimExpired(ctx.deps.db);
   await alertDead(ctx);

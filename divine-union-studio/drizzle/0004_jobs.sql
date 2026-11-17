@@ -16,6 +16,7 @@ CREATE TABLE `jobs` (
 	`parent_id` varchar(26),
 	`pending_children` int NOT NULL DEFAULT 0,
 	`last_error` text,
+	`dead_note` text,
 	`alerted_at` datetime(3),
 	`finished_at` datetime(3),
 	`created_at` datetime(3) NOT NULL,

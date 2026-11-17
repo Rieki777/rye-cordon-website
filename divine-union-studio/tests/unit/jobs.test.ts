@@ -23,6 +23,7 @@ import {
   reclaimExpired,
   release,
   rerun,
+  setDeadNote,
   unclaimDeadAlert,
   waitForChildren,
   type NewJob,
@@ -138,6 +139,15 @@ test("a non-serial kind runs side by side", async () => {
   await enqueue(db, job({ kind: "cut" }), T0);
   expect(await claim(db, { kinds: ["cut"], leaseMs: MINUTE, now: T0 })).not.toBeNull();
   expect(await claim(db, { kinds: ["cut"], leaseMs: MINUTE, now: T0 })).not.toBeNull();
+});
+
+test("a dead job's note is saved once, so a resent alert says the same thing", async () => {
+  await enqueue(db, job({ maxAttempts: 1 }), T0);
+  const c = (await claim(db, { kinds: ["transcribe"], leaseMs: MINUTE, now: T0 }))!;
+  await fail(db, c, "boom", { now: T0 });
+  expect(await setDeadNote(db, c.id, " /retry 4")).toBe(true);
+  expect(await setDeadNote(db, c.id, "")).toBe(false);
+  expect((await getJob(db, c.id))?.deadNote).toBe(" /retry 4");
 });
 
 test("claim filters by kind, so each worker role takes only its own", async () => {

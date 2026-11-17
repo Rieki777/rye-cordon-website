@@ -213,6 +213,9 @@ export const jobs = mysqlTable(
     // Children not yet done or dead. A parent is claimable only at 0.
     pendingChildren: int("pending_children").notNull().default(0),
     lastError: text("last_error"),
+    // What a dead job's consequences add to its alert (" /retry 42"), saved
+    // once they have run, so a resent alert says the same thing.
+    deadNote: text("dead_note"),
     // When Rye was told this job is dead, so he is told once.
     alertedAt: datetime("alerted_at", { fsp: 3 }),
     finishedAt: datetime("finished_at", { fsp: 3 }),

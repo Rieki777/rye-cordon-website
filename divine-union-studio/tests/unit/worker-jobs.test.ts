@@ -13,6 +13,7 @@ import { command, video } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { seedTranscribed, seedUpload } from "../helpers/seed.ts";
+import { runOne, transcribeSpec, type JobSpec } from "../../app/worker.ts";
 
 let t: TestApp;
 afterEach(() => t.cleanup());
@@ -65,6 +66,24 @@ test("a dead alert that can't be sent goes out on the next pass, still once", as
   await t.app.tick();
   await t.app.tick();
   expect(t.messenger.texts().filter((m) => m.startsWith("Dead job"))).toHaveLength(1);
+  // The resend still tells Rye how to retry, though the upload was failed on the first pass.
+  expect(t.messenger.find(/^Dead job/)?.text).toMatch(/\/retry 1$/);
+});
+
+test("in the live loop's order, a dead stage job isn't replaced before Rye hears, and its cap holds", async () => {
+  t = await makeTestApp();
+  const id = await received();
+  // One attempt left, then an error that escapes the stage (the database blinked, say).
+  await enqueue(t.db, { kind: "transcribe", subject: id, idempotencyKey: `transcribe:${id}:0`, maxAttempts: 1 });
+  const broken: JobSpec = { ...transcribeSpec, run: async () => Promise.reject(new Error("Lost connection to MySQL server")) };
+  // A stage loop runs runOne back to back, with no housekeeping in between.
+  expect(await runOne(t.app.ctx, broken)).toBe(true);
+  expect(await runOne(t.app.ctx, broken)).toBe(false);
+  expect((await jobsOf(id)).map((j) => [j.idempotencyKey, j.status])).toEqual([[`transcribe:${id}:0`, "dead"]]);
+  expect(await getUpload(t.db, id)).toMatchObject({ status: "failed", failedStage: "transcribe" });
+  expect(t.messenger.texts()).toEqual([`Dead job: transcribe on ${id} after 1 try: Lost connection to MySQL server. /retry 1`]);
+  await t.app.tick();
+  expect(t.messenger.texts()).toHaveLength(1);
 });
 
 test("an error that escapes a stage is the job's to retry, with backoff, not drain's to throw", async () => {

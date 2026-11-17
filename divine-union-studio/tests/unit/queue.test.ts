@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import type { Db } from "../../shared/db/client.ts";
 import { clips, jobs, uploads } from "../../shared/db/schema.ts";
-import { claim, complete, reclaimExpired } from "../../shared/jobs.ts";
+import { claim, claimDeadAlert, complete, fail, reclaimExpired } from "../../shared/jobs.ts";
 import { holdClip, holdUpload, releaseClip, releaseUpload, scheduleRedoJobs, scheduleUploadJobs } from "../../shared/queue.ts";
 import { getClip, getUpload } from "../../shared/repo.ts";
 import { createTestDb } from "../helpers/db.ts";
@@ -80,6 +80,18 @@ test("scheduling twice makes one job; a row that comes back to the status gets a
   // Still received after its job ended (say, /retry put it back): it needs another run.
   expect(await scheduleUploadJobs(db, TRANSCRIBE)).toBe(1);
   expect((await db.select().from(jobs)).map((j) => j.idempotencyKey).sort()).toEqual([`transcribe:${id}:0`, `transcribe:${id}:1`]);
+});
+
+test("a dead job Rye hasn't been told about still holds its row, so the row gets no fresh job", async () => {
+  const id = "G".padEnd(26, "0");
+  await db.insert(uploads).values(upload(id, new Date()));
+  await scheduleUploadJobs(db, { ...TRANSCRIBE, maxAttempts: 1 });
+  const c = (await claim(db, { kinds: ["transcribe"], leaseMs: MINUTE }))!;
+  expect(await fail(db, c, "boom")).toBe("dead");
+  // The upload still says received until the dead job's consequences run, and that is no reason to start over.
+  expect(await scheduleUploadJobs(db, TRANSCRIBE)).toBe(0);
+  expect(await claimDeadAlert(db, c.id)).toBe(true);
+  expect(await scheduleUploadJobs(db, TRANSCRIBE)).toBe(1);
 });
 
 test("deploy overlap: a row a pre-0.2 process holds gets no job until its lease runs out", async () => {

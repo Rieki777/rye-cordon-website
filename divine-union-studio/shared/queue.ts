@@ -10,17 +10,19 @@
 // them: a scheduler skips a row an old process holds, and a running job holds
 // its row so an old process can't start it too. Once no pre-0.2 process can
 // be alive, they can go.
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, notExists, or } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, lt, notExists, or } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { clips, jobs, uploads } from "./db/schema.ts";
-import { ensureJob, type JobKind } from "./jobs.ts";
+import { ensureJob, holdsSubject, type JobKind } from "./jobs.ts";
 import type { UploadStatus } from "./status.ts";
 
 /** At most this many rows get a job per pass; the rest get theirs on the next one. */
 const BATCH = 50;
 
+// A dead job Rye hasn't heard about still counts: its row may still look
+// like it is waiting, because failing it is part of the dead job's handling.
 const liveJob = (kind: JobKind, subject: typeof uploads.sourceId | typeof clips.clipId) =>
-  and(eq(jobs.kind, kind), eq(jobs.subject, subject), inArray(jobs.status, ["queued", "failed", "running"]));
+  and(eq(jobs.kind, kind), eq(jobs.subject, subject), holdsSubject());
 
 /**
  * Gives each upload waiting in `status` a `kind` job, rushed ones at
@@ -84,15 +86,15 @@ export type Hold = "held" | "busy" | "moved";
 const affected = (res: unknown): number => (res as [{ affectedRows: number }])[0].affectedRows;
 
 /** Takes (or renews) the upload's row lease for a job, while the upload is still in `status`. */
-export async function holdUpload(db: Db, sourceId: string, status: UploadStatus, jobId: string, until: Date, now = new Date()): Promise<Hold> {
+export async function holdUpload(db: Db, sourceId: string, status: UploadStatus, token: string, until: Date, now = new Date()): Promise<Hold> {
   const res = await db
     .update(uploads)
-    .set({ leaseUntil: until, leaseToken: jobId })
+    .set({ leaseUntil: until, leaseToken: token })
     .where(
       and(
         eq(uploads.sourceId, sourceId),
         eq(uploads.status, status),
-        or(isNull(uploads.leaseUntil), lt(uploads.leaseUntil, now), eq(uploads.leaseToken, jobId)),
+        or(isNull(uploads.leaseUntil), lt(uploads.leaseUntil, now), eq(uploads.leaseToken, token)),
       ),
     );
   if (affected(res) === 1) return "held";
@@ -101,24 +103,24 @@ export async function holdUpload(db: Db, sourceId: string, status: UploadStatus,
 }
 
 /** Lets go of the upload's row lease, if this job still holds it. */
-export async function releaseUpload(db: Db, sourceId: string, jobId: string): Promise<void> {
+export async function releaseUpload(db: Db, sourceId: string, token: string): Promise<void> {
   await db
     .update(uploads)
     .set({ leaseUntil: null, leaseToken: null })
-    .where(and(eq(uploads.sourceId, sourceId), eq(uploads.leaseToken, jobId)));
+    .where(and(eq(uploads.sourceId, sourceId), eq(uploads.leaseToken, token)));
 }
 
 /** The same for a clip waiting on a Redo run. */
-export async function holdClip(db: Db, clipId: string, jobId: string, until: Date, now = new Date()): Promise<Hold> {
+export async function holdClip(db: Db, clipId: string, token: string, until: Date, now = new Date()): Promise<Hold> {
   const res = await db
     .update(clips)
-    .set({ leaseUntil: until, leaseToken: jobId })
+    .set({ leaseUntil: until, leaseToken: token })
     .where(
       and(
         eq(clips.clipId, clipId),
         eq(clips.state, "redo"),
         isNotNull(clips.redoNote),
-        or(isNull(clips.leaseUntil), lt(clips.leaseUntil, now), eq(clips.leaseToken, jobId)),
+        or(isNull(clips.leaseUntil), lt(clips.leaseUntil, now), eq(clips.leaseToken, token)),
       ),
     );
   if (affected(res) === 1) return "held";
@@ -126,9 +128,9 @@ export async function holdClip(db: Db, clipId: string, jobId: string, until: Dat
   return row?.state === "redo" && row.redoNote !== null ? "busy" : "moved";
 }
 
-export async function releaseClip(db: Db, clipId: string, jobId: string): Promise<void> {
+export async function releaseClip(db: Db, clipId: string, token: string): Promise<void> {
   await db
     .update(clips)
     .set({ leaseUntil: null, leaseToken: null })
-    .where(and(eq(clips.clipId, clipId), eq(clips.leaseToken, jobId)));
+    .where(and(eq(clips.clipId, clipId), eq(clips.leaseToken, token)));
 }
