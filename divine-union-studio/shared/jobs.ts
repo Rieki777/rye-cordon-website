@@ -404,6 +404,6 @@ export async function jobStats(db: Db, now = new Date()): Promise<JobStats> {
  * ledger (WP 0.3) can reserve under it once and hand back a settled result
  * instead of paying twice.
  */
-export function paidCallKey(job: Pick<Job, "idempotencyKey">, step: string): string {
-  return `${job.idempotencyKey}:${step}`;
+export function paidCallKey(job: Pick<Job, "idempotencyKey"> | string, step: string): string {
+  return `${typeof job === "string" ? job : job.idempotencyKey}:${step}`;
 }
