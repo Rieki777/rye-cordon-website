@@ -161,6 +161,7 @@ function GameArt({ game }: { game: Game }) {
       <img
         src={game.image}
         alt={game.imageAlt ?? ""}
+        style={{ objectPosition: game.imagePosition ?? "center" }}
         loading="lazy"
         className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1.2s] ease-out group-hover:scale-105"
       />
@@ -375,6 +376,13 @@ export function HiringCard() {
         background: "radial-gradient(120% 120% at 100% 0%, rgba(242,160,123,0.22), rgba(242,160,123,0.04) 55%, rgba(6,17,14,0.4))",
       }}
     >
+      <img
+        src="/images/games/amora-ridge.webp"
+        alt="Two people sitting on the ridge at Amora looking out over the forest to the ocean"
+        loading="lazy"
+        className="w-full h-48 md:h-56 object-cover rounded-2xl mb-6"
+        style={{ objectPosition: "center 70%" }}
+      />
       <span className="mpe-chip mpe-mono mb-5" style={{ color: "var(--coral)" }}>
         <span className="mpe-dot mpe-breathe" />
         We're hiring
@@ -390,6 +398,10 @@ export function HiringCard() {
           See the open roles
           <ArrowUpRight className="w-4 h-4" />
         </a>
+        <a href="https://amora.cr/work-with-us/" target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-ghost whitespace-nowrap">
+          Work with us
+          <ArrowUpRight className="w-4 h-4" />
+        </a>
         <Link href="/contact" className="mpe-btn mpe-btn-ghost whitespace-nowrap">
           Write to me
         </Link>
@@ -403,8 +415,12 @@ export function AmoraFeature() {
   return (
     <section id="amora" className="relative scroll-mt-20 overflow-hidden">
       {/* scene header */}
-      <div className="relative h-[46vh] min-h-[320px] max-h-[520px]">
-        <GameArt game={g} />
+      <div className="relative h-[52vh] min-h-[360px] max-h-[600px]">
+        <div className="absolute inset-0 grid grid-cols-1 sm:grid-cols-3 gap-1">
+          <img src="/images/games/amora-sunset-1.webp" alt="Acro yoga silhouetted against the sun setting over the ocean at Amora" className="w-full h-full object-cover" style={{ objectPosition: "center 30%" }} loading="lazy" />
+          <img src="/images/games/amora-sunset-2.webp" alt="A child on a parent's shoulders under a pink sunset sky at Amora" className="hidden sm:block w-full h-full object-cover" loading="lazy" />
+          <img src="/images/games/amora-sunset-3.webp" alt="Two acro yoga poses silhouetted on the ridge at dusk at Amora" className="hidden sm:block w-full h-full object-cover" style={{ objectPosition: "center 40%" }} loading="lazy" />
+        </div>
         <div className="absolute inset-0 bg-gradient-to-b from-[#06110e]/70 via-transparent to-[#06110e]" />
         <div className="absolute inset-x-0 bottom-0 container pb-6">
           <Reveal>
@@ -484,6 +500,34 @@ export function AmoraFeature() {
                 </ul>
               </div>
             </Reveal>
+            <Reveal delay={0.08}>
+              <a
+                href="https://amora.regencivics.earth/roles"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group block mpe-card overflow-hidden hover:-translate-y-1"
+              >
+                <div className="relative aspect-[16/9] overflow-hidden border-b border-[color:var(--line)]">
+                  <img
+                    src="/images/games/amora-onboarding-roles.webp"
+                    alt="The Join the founding team page in the Amora Game, showing open and filled roles"
+                    loading="lazy"
+                    className="w-full h-full object-cover object-top transition-transform duration-[1.2s] group-hover:scale-105"
+                  />
+                </div>
+                <div className="p-6 md:p-7">
+                  <p className="mpe-mono text-[0.7rem] mb-2" style={{ color: "var(--coral)" }}>An example of my work</p>
+                  <h3 className="mpe-display text-2xl md:text-3xl mb-2">Amora's onboarding journey</h3>
+                  <p className="mpe-soft leading-relaxed">
+                    I designed and built how people find their place at Amora: every role written down with its purpose
+                    and powers, open seats shown live, and a path from curious visitor to founding team.
+                  </p>
+                  <span className="mpe-link mt-4">
+                    Walk the journey <ArrowUpRight className="w-4 h-4" />
+                  </span>
+                </div>
+              </a>
+            </Reveal>
             <Reveal delay={0.12}>
               <HiringCard />
             </Reveal>
@@ -498,6 +542,11 @@ export function AmoraFeature() {
 
 const DECK = [
   {
+    Icon: Sprout,
+    title: "Seeds, spring water, compost",
+    body: "The ship carries all three wherever it goes, to heal tired ground across Cascadia: pine plantations turning back toward food forests, one voyage at a time.",
+  },
+  {
     Icon: Sun,
     title: "A power plant that drives to the job",
     body: "By one in the afternoon the batteries are full and the panels are still pulling. We point that surplus at pumps on wells, tools on builds, and the lights of a work camp.",
@@ -506,11 +555,6 @@ const DECK = [
     Icon: Anchor,
     title: "Run on Ship's Articles",
     body: "Real pirate ships ran on written articles. The crew voted on them, elected the captain and shared the work and the say. That's a village vote on wheels, so that's how we sail.",
-  },
-  {
-    Icon: Sprout,
-    title: "Plant as you go",
-    body: "Every voyage plants seeds along the way, helping pine plantations turn back toward food forests. The crew keeps its own record of every planting.",
   },
 ];
 
@@ -537,8 +581,9 @@ export function ShipFeature() {
         <div className="mb-14">
           <Reveal className="max-w-3xl mb-12">
             <p className="text-lg md:text-xl mpe-soft leading-relaxed">
-              The ship is a 40 foot solar land yacht with Starlink and a full galley. You can rent a voyage, from a week
-              to a full lunar cycle, and spend it planting. It's also the flagship of a fleet: a crew of regenerative
+              The ReGen Ship regenerates landscapes wherever it goes. It carries seeds, spring water and compost to
+              heal land across the Cascadia bioregion, where it does most of its voyaging. You can rent a voyage, from
+              a week to a full lunar cycle, and spend it planting. It's also the flagship of a fleet: regenerative
               pirates who roll onto land projects together, help raise the first gardens and structures, and leave a
               stronger village behind.
             </p>

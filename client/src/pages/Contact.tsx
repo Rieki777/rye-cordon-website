@@ -20,25 +20,25 @@ type InquiryType = "village-consulting" | "one-on-one-coaching" | "speaking" | "
 
 const inquiryOptions: { value: InquiryType; label: string; minimum: string; icon: typeof Sprout; description: string }[] = [
   {
+    value: "speaking",
+    label: "Book Rye to speak",
+    minimum: "Most common · varies by engagement",
+    icon: Mic,
+    description: "Keynotes, workshops, podcasts, and educational sessions on regenerative systems.",
+  },
+  {
     value: "village-consulting",
     label: "Design a village economy",
-    minimum: "$20,000+ | 3 month minimum",
+    minimum: "$20,000+ | 3 month minimum | very limited spots",
     icon: Sprout,
     description: "I steward land or a community. Regenerative village economy design, governance frameworks, and community infrastructure.",
   },
   {
     value: "one-on-one-coaching",
     label: "Reset my health",
-    minimum: "$15,000+ | 1 year commitment",
+    minimum: "$15,000+ | 1 year commitment | very limited spots",
     icon: Heart,
     description: "Private 1-on-1 coaching. A complete life reset across physical, mental, emotional, and spiritual dimensions.",
-  },
-  {
-    value: "speaking",
-    label: "Book Rye to speak",
-    minimum: "Varies by engagement",
-    icon: Mic,
-    description: "Keynotes, workshops, podcasts, and educational sessions on regenerative systems.",
   },
   {
     value: "other",
@@ -239,6 +239,15 @@ export default function Contact() {
                       className="underline underline-offset-2 text-emerald-deep hover:text-gold-warm"
                     >
                       open roles in the Amora Game
+                    </a>
+                    {" "}or{" "}
+                    <a
+                      href="https://amora.cr/work-with-us/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline underline-offset-2 text-emerald-deep hover:text-gold-warm"
+                    >
+                      propose your own work
                     </a>
                     , or pick <em>Something else</em> below and tell me what you'd bring.
                   </div>
