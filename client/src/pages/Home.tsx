@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, ArrowDown, BookOpen } from "lucide-react";
-import WeaveCanvas from "@/components/games/WeaveCanvas";
+import ScrollPainting from "@/components/ScrollPainting";
 import KnowledgeWeave from "@/components/games/KnowledgeWeave";
 import {
   AmoraFeature,
@@ -27,77 +27,62 @@ const PROFILE = "/images/rye-profile.webp";
 
 function Hero() {
   const reduce = useReducedMotion();
-  const [touch, setTouch] = useState(false);
-  useEffect(() => setTouch(window.matchMedia("(hover: none)").matches), []);
-
-  const rise = (d: number, fade = true) =>
+  const rise = (d: number) =>
     reduce
       ? {}
       : {
-          initial: { opacity: fade ? 0 : 1, y: 26 },
+          initial: { opacity: 1, y: 22 },
           animate: { opacity: 1, y: 0 },
           transition: { delay: d, duration: 0.9, ease: [0.22, 1, 0.36, 1] as const },
         };
 
   return (
-    <section className="relative min-h-[100svh] flex flex-col overflow-hidden">
-      <div className="absolute inset-0">
-        <WeaveCanvas />
-      </div>
-      <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(60%_50%_at_50%_40%,rgba(6,17,14,0.55),transparent_75%)]" />
-
-      <div className="relative z-10 flex-1 container flex flex-col justify-center pt-24 pb-12 md:pt-28 pointer-events-none">
-        <motion.div {...rise(0.1)} className="flex flex-wrap gap-2 mb-6 md:mb-8">
-          <span className="mpe-chip mpe-mono" style={{ color: "var(--teal)" }}>
-            <span className="mpe-dot mpe-breathe" />4 games in play
-          </span>
-          <a href="#amora" className="mpe-chip mpe-mono pointer-events-auto hover:border-[color:var(--coral)]" style={{ color: "var(--coral)" }}>
-            <span className="mpe-dot mpe-breathe" />
-            Hiring at Amora
-          </a>
-          <a href="#ship" className="mpe-chip mpe-mono pointer-events-auto hover:border-[color:var(--sea)]" style={{ color: "var(--sea)" }}>
-            <span className="mpe-dot" />
-            The ship is sailing
-          </a>
+    <section className="relative min-h-[100svh] flex flex-col justify-center pt-28 pb-16 md:pt-32">
+      <div className="container">
+        <motion.div {...rise(0.05)} className="fj-page !mx-0 !w-full max-w-3xl fj-ruled">
+          <span className="fj-tape -top-3 left-8 -rotate-6" aria-hidden="true" />
+          <span className="fj-tape -top-3 right-10 rotate-3" aria-hidden="true" />
+          <p className="mpe-mono text-[0.72rem] mb-5" style={{ color: "var(--teal)" }}>
+            Field guide No. 1 · Rye (Rieki) Cordon · game designer for real life
+          </p>
+          <h1 className="mpe-display [overflow-wrap:anywhere] text-[3rem] leading-[0.95] sm:text-7xl md:text-[5.5rem]">
+            Earth is a multiplayer <span className="mpe-gold-text">game.</span>
+          </h1>
+          <p className="mpe-serif-italic text-2xl sm:text-3xl mt-5 leading-snug">
+            Let's design one worth playing, built on love, truth and freedom.
+          </p>
+          <p className="mpe-soft text-lg leading-relaxed mt-5 max-w-2xl">
+            I build infinite games and serious games: economic, governance and financial games that real people play to
+            grow real villages. Each one is woven on a living knowledge base, so the game keeps playing whoever comes and
+            goes.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3 mt-8">
+            <a href="#play" className="mpe-btn mpe-btn-gold">
+              Run the 60 second experiment
+              <ArrowDown className="w-4 h-4" />
+            </a>
+            <Link href="/games" className="mpe-btn mpe-btn-ghost">
+              Browse the specimens
+            </Link>
+          </div>
+          <div className="flex flex-wrap gap-2 mt-8">
+            <span className="mpe-chip mpe-mono" style={{ color: "var(--teal)" }}>
+              <span className="mpe-dot" />4 games in play
+            </span>
+            <a href="#amora" className="mpe-chip mpe-mono -rotate-1" style={{ color: "var(--coral)" }}>
+              <span className="mpe-dot" />
+              Hiring at Amora
+            </a>
+            <a href="#ship" className="mpe-chip mpe-mono rotate-1" style={{ color: "var(--sea)" }}>
+              <span className="mpe-dot" />
+              The ship is sailing
+            </a>
+          </div>
         </motion.div>
-
-        <motion.p {...rise(0.2)} className="mpe-mono text-[0.72rem] mpe-gold mb-6">
-          Rye (Rieki) Cordon · Game designer for real life
-        </motion.p>
-
-        <motion.h1 {...rise(0.05, false)} className="mpe-display [overflow-wrap:anywhere] text-[2.9rem] leading-[0.98] sm:text-7xl md:text-8xl lg:text-[6.5rem] 2xl:text-[7.5rem] max-w-5xl">
-          Earth is a <span className="mpe-gold-text">multiplayer</span> game.
-        </motion.h1>
-
-        <motion.p {...rise(0.1, false)} className="mpe-serif-italic text-2xl sm:text-3xl md:text-4xl mt-6 max-w-3xl text-[color:var(--ink)]">
-          Let's design one worth playing, built on love, truth and freedom.
-        </motion.p>
-
-        <motion.p {...rise(0.15, false)} className="mpe-soft text-lg md:text-xl leading-relaxed mt-6 max-w-2xl">
-          I build infinite games and serious games: economic, governance and financial games that real people play to
-          grow real villages. Each one is woven on a living knowledge base, so the game keeps playing whoever comes and
-          goes.
-        </motion.p>
-
-        <motion.div {...rise(0.75)} className="flex flex-col sm:flex-row gap-3 mt-8 pointer-events-auto">
-          <a href="#play" className="mpe-btn mpe-btn-gold">
-            Play the 60 second demo
-            <ArrowDown className="w-4 h-4" />
-          </a>
-          <Link href="/games" className="mpe-btn mpe-btn-ghost">
-            See all the games
-          </Link>
-        </motion.div>
+        <p className="mpe-hand text-2xl md:text-3xl mt-6 ml-2 -rotate-2 [text-shadow:0_0_14px_#f8f2e3,0_0_4px_#f8f2e3]">
+          scroll down, from the sky to the roots ↓
+        </p>
       </div>
-
-      <motion.p
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 1.6, duration: 1 }}
-        className="relative z-10 container pb-8 mpe-mono text-[0.7rem] mpe-faint pointer-events-none"
-      >
-        {touch ? "Touch the sky." : "Move your cursor."} You just joined the weave.
-      </motion.p>
     </section>
   );
 }
@@ -115,7 +100,7 @@ function WhoIsPlaying() {
         <div className="grid md:grid-cols-[auto_1fr] gap-10 md:gap-16 items-center">
           <Reveal>
             <div className="relative w-56 h-56 md:w-72 md:h-72 mx-auto md:mx-0">
-              <div className="absolute -inset-3 rounded-[2rem] border border-[color:var(--gold)]/30 rotate-3" />
+              <span className="fj-tape -top-3 left-1/2 -translate-x-1/2 rotate-2 z-10" aria-hidden="true" />
               {imgOk ? (
                 <img
                   src={PROFILE}
@@ -124,10 +109,10 @@ function WhoIsPlaying() {
                   loading="lazy"
                   width={288}
                   height={288}
-                  className="relative w-full h-full object-cover rounded-[1.75rem] shadow-2xl"
+                  className="relative w-full h-full object-cover rounded-full border-[1.5px] border-[color:var(--ink)] shadow-[8px_10px_0_var(--tan)]"
                 />
               ) : (
-                <div className="relative w-full h-full rounded-[1.75rem] grid place-items-center bg-[color:var(--night-3)] mpe-display text-7xl mpe-gold">R</div>
+                <div className="relative w-full h-full rounded-[1.75rem] grid place-items-center bg-[color:var(--paper)] border-[1.5px] border-[color:var(--ink)] mpe-display text-7xl mpe-gold">R</div>
               )}
             </div>
           </Reveal>
@@ -137,7 +122,7 @@ function WhoIsPlaying() {
             <div className="space-y-4 text-lg mpe-soft leading-relaxed max-w-2xl">
               <p>
                 I'm a game designer for real life. For over a decade I've been chasing one question:{" "}
-                <em className="text-white">what would our systems look like if playing them healed us and our Earth?</em>
+                <em className="text-[color:var(--ink)]">what would our systems look like if playing them healed us and our Earth?</em>
               </p>
               <p>
                 I co-created SEEDS, helped build Hypha, took four years to raise my children, and came back to build
@@ -179,18 +164,17 @@ function Reading() {
     <section className="mpe-section">
       <div className="container grid lg:grid-cols-[1fr_1.3fr] gap-8 lg:gap-10">
         <Reveal className="h-full">
-          <Link href="/book" className="group block relative h-full min-h-[420px] rounded-[1.5rem] overflow-hidden border border-[color:var(--line)]">
+          <Link href="/book" className="group block relative h-full min-h-[460px] rounded-lg overflow-hidden border-[1.5px] border-[color:var(--ink)]">
             <img
               src="/images/book/cover-long-table-sm.webp"
               alt="Illustration of a village gathered around a long table"
               loading="lazy"
               className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1.2s] group-hover:scale-105"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#06110e] via-[#06110e]/40 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 p-7 md:p-9">
+            <div className="absolute inset-x-3 bottom-3 p-6 md:p-7 bg-[color:var(--paper)] border-[1.5px] border-[color:var(--ink)] rounded-md">
               <p className="mpe-mono text-[0.65rem] mpe-gold mb-3">The free book</p>
               <h3 className="mpe-display text-3xl md:text-4xl mb-3">A Day in the Life of a ReGen NeighborGood</h3>
-              <p className="mpe-soft mb-5 max-w-md">One day inside a neighborhood designed for life. The clearest picture I can paint of the world these games build.</p>
+              <p className="mpe-soft mb-4 max-w-md">One day inside a neighborhood designed for life. The clearest picture I can paint of the world these games build.</p>
               <span className="mpe-btn mpe-btn-gold">
                 <BookOpen className="w-4 h-4" />
                 Read it free
@@ -284,7 +268,9 @@ export default function Home() {
   }, []);
 
   return (
-    <div className="mpe mpe-grain">
+    <>
+    <ScrollPainting painting="golden" />
+    <div className="mpe">
       <Hero />
       <Marquee />
       <AmoraFeature />
@@ -303,5 +289,6 @@ export default function Home() {
       <Reading />
       <FinalCTA />
     </div>
+    </>
   );
 }

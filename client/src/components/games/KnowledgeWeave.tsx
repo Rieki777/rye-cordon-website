@@ -245,14 +245,14 @@ export default function KnowledgeWeave() {
         <svg ref={boardRef} viewBox={`0 0 ${VB} ${VB}`} className="w-full h-auto select-none" role="group" aria-label="Village board. Players around the edge, practices in the middle ring, the codex at the center.">
           <defs>
             <radialGradient id="kw-codex" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor={status === "stalled" ? "#3a1c18" : "#1f4a3d"} />
-              <stop offset="100%" stopColor="#06110e" />
+              <stop offset="0%" stopColor={status === "stalled" ? "#f3d9cf" : "#fbf3dc"} />
+              <stop offset="100%" stopColor="#efe4cc" />
             </radialGradient>
           </defs>
 
           {/* orbit rings */}
-          <circle cx={C} cy={C} r={PLAYER_R} fill="none" stroke="rgba(238,243,234,0.07)" strokeDasharray="2 6" />
-          <circle cx={C} cy={C} r={RUNE_R} fill="none" stroke="rgba(238,243,234,0.06)" />
+          <circle cx={C} cy={C} r={PLAYER_R} fill="none" stroke="rgba(36,38,29,0.25)" strokeDasharray="2 6" />
+          <circle cx={C} cy={C} r={RUNE_R} fill="none" stroke="rgba(36,38,29,0.15)" />
 
           {/* player to practice threads */}
           {players.map((pl, i) => {
@@ -287,7 +287,7 @@ export default function KnowledgeWeave() {
                   y1={rp.y}
                   x2={C}
                   y2={C}
-                  stroke="#e8c27a"
+                  stroke="#9a4a26"
                   strokeOpacity={justWoven?.endsWith(k) ? 1 : 0.7}
                   strokeWidth={2}
                   className="mpe-flow"
@@ -296,12 +296,12 @@ export default function KnowledgeWeave() {
             })}
 
           {/* codex */}
-          <circle cx={C} cy={C} r={64} fill="url(#kw-codex)" stroke={mode === "woven" ? "#e8c27a" : "rgba(238,243,234,0.18)"} strokeWidth={mode === "woven" ? 2 : 1} />
-          {mode === "woven" && <circle cx={C} cy={C} r={74} fill="none" stroke="#e8c27a" strokeOpacity={0.25} className="mpe-breathe" />}
-          <text x={C} y={C - 6} textAnchor="middle" fill="#eef3ea" fontSize={15 * fs} fontFamily="JetBrains Mono, monospace" letterSpacing="3">
+          <circle cx={C} cy={C} r={64} fill="url(#kw-codex)" stroke={mode === "woven" ? "#9a4a26" : "rgba(36,38,29,0.5)"} strokeWidth={mode === "woven" ? 2 : 1} />
+          {mode === "woven" && <circle cx={C} cy={C} r={74} fill="none" stroke="#9a4a26" strokeOpacity={0.3} className="mpe-breathe" />}
+          <text x={C} y={C - 6} textAnchor="middle" fill="#24261d" fontSize={15 * fs} fontFamily="JetBrains Mono, monospace" letterSpacing="3">
             {status === "stalled" ? "STALLED" : "CODEX"}
           </text>
-          <text x={C} y={C + 6 + 14 * fs} textAnchor="middle" fill="rgba(238,243,234,0.6)" fontSize={13 * fs} fontFamily="JetBrains Mono, monospace">
+          <text x={C} y={C + 6 + 14 * fs} textAnchor="middle" fill="rgba(36,38,29,0.7)" fontSize={13 * fs} fontFamily="JetBrains Mono, monospace">
             {mode === "woven" ? `${codex.length}/6 woven` : "empty"}
           </text>
 
@@ -311,7 +311,7 @@ export default function KnowledgeWeave() {
             const on = available.has(p.id);
             return (
               <g key={p.id}>
-                <circle cx={x} cy={y} r={on ? 15 : 12} fill={on ? p.color : "#0a1915"} stroke={p.color} strokeOpacity={on ? 1 : 0.35} strokeWidth={1.5} style={{ transition: "all .5s" }} />
+                <circle cx={x} cy={y} r={on ? 15 : 12} fill={on ? p.color : "#f8f2e3"} stroke={p.color} strokeOpacity={on ? 1 : 0.35} strokeWidth={1.5} style={{ transition: "all .5s" }} />
                 {on && <circle cx={x} cy={y} r={24} fill={p.color} opacity={0.14} />}
               </g>
             );
@@ -320,7 +320,7 @@ export default function KnowledgeWeave() {
           {/* players */}
           {players.map((pl, i) => {
             const { x, y } = playerPos(i, Math.max(players.length, 5));
-            const ring = pl.isRye ? "#e8c27a" : "#eef3ea";
+            const ring = pl.isRye ? "#9a4a26" : "#24261d";
             return (
               <g
                 key={pl.id}
@@ -337,12 +337,12 @@ export default function KnowledgeWeave() {
                 className="cursor-pointer outline-none [&:focus-visible>circle:first-child]:stroke-[3]"
                 style={{ opacity: pl.present ? 1 : 0.62, transition: "opacity .4s" }}
               >
-                <circle cx={x} cy={y} r={pl.isRye ? 31 : 26} fill="#0a1915" stroke={ring} strokeWidth={pl.isRye ? 2.5 : 1.5} strokeDasharray={pl.present ? undefined : "4 4"} />
-                {pl.isRye && pl.present && <circle cx={x} cy={y} r={40} fill="#e8c27a" fillOpacity={0.14} className="mpe-breathe" />}
+                <circle cx={x} cy={y} r={pl.isRye ? 31 : 26} fill={pl.isRye ? "#f6e3c4" : "#fbf7ec"} stroke={ring} strokeWidth={pl.isRye ? 2.5 : 1.5} strokeDasharray={pl.present ? undefined : "4 4"} />
+                {pl.isRye && pl.present && <circle cx={x} cy={y} r={40} fill="#c9902f" fillOpacity={0.18} className="mpe-breathe" />}
                 <text aria-hidden="true" x={x} y={y + 6} textAnchor="middle" fill={ring} fontSize={(pl.isRye ? 19 : 17) * Math.min(fs, 1.3)} fontFamily="DM Serif Display, serif">
                   {pl.name[0]}
                 </text>
-                <text x={x} y={y + (y > C ? 36 + 16 * fs : -(30 + 10 * fs))} textAnchor="middle" fill="rgba(238,243,234,0.85)" fontSize={16 * fs} fontFamily="DM Sans, sans-serif">
+                <text x={x} y={y + (y > C ? 36 + 16 * fs : -(30 + 10 * fs))} textAnchor="middle" fill="#24261d" fontSize={16 * fs} fontFamily="DM Sans, sans-serif">
                   {pl.present ? pl.name : `${pl.name} (away)`}
                 </text>
               </g>
@@ -353,7 +353,7 @@ export default function KnowledgeWeave() {
 
       {/* Controls and story */}
       <div>
-        <div role="group" aria-label="Where the knowledge lives" className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl border border-[color:var(--line)] bg-white/[0.03] mb-6">
+        <div role="group" aria-label="Where the knowledge lives" className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl border-[1.5px] border-[color:var(--ink)] bg-[color:var(--paper)] mb-6">
           {([
             { m: "heads" as Mode, label: "In heads", Icon: Brain },
             { m: "woven" as Mode, label: "Woven", Icon: Network },
@@ -363,7 +363,7 @@ export default function KnowledgeWeave() {
               aria-pressed={mode === m}
               onClick={() => switchMode(m)}
               className={`flex items-center justify-center gap-2 min-h-[48px] rounded-xl text-sm font-semibold transition-all ${
-                mode === m ? "bg-[color:var(--gold)] text-[#1d1406] shadow-lg" : "text-[color:var(--ink-soft)] hover:text-white"
+                mode === m ? "bg-[color:var(--ink)] text-[color:var(--paper)]" : "text-[color:var(--ink-soft)] hover:text-[color:var(--ink)]"
               }`}
             >
               <Icon className="w-4 h-4" />

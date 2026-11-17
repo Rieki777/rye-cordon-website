@@ -30,7 +30,7 @@ export const characters: Character[] = [
       "Keynotes, workshops, podcasts and multi-day intensives on governance, coordination and designing infinite games. This is the most common way to play with me.",
     image: "/images/quest/stage.webp",
     imageAlt: "Watercolor of a village gathered at a long table under lanterns, listening and deciding together",
-    accent: "#e8c27a",
+    accent: "#7a5312",
     tags: ["Most common", "Keynote · workshop · podcast"],
     featured: true,
     prompts: [
@@ -47,7 +47,7 @@ export const characters: Character[] = [
       "The economy, governance, legal and land structure for your village, plus a working platform where every player finds their place.",
     image: "/images/quest/village.webp",
     imageAlt: "Watercolor of a regenerative village at golden hour with living roofs, a stone tower and a river",
-    accent: "#8fe3b0",
+    accent: "#4b6b3a",
     tags: ["Very limited", "$20K+ · 3 months"],
     limited: true,
     prompts: [
@@ -64,7 +64,7 @@ export const characters: Character[] = [
       "Private 1-on-1 holistic coaching across body, mind and spirit, for one year. I take very few of these at a time.",
     image: "/images/quest/seeker.webp",
     imageAlt: "Watercolor of two people at sunrise on top of a mossy stone tower above a village",
-    accent: "#f2a07b",
+    accent: "#a3462a",
     tags: ["Very limited", "$15K+ · 1 year"],
     limited: true,
     prompts: [
@@ -81,7 +81,7 @@ export const characters: Character[] = [
       "Builders, growers, stewards, finance minds and game designers. Tell me what you love creating and which crew is calling you.",
     image: "/images/quest/crew.webp",
     imageAlt: "Watercolor of neighbors building an earthship together from earth, tires and timber",
-    accent: "#7cc4ff",
+    accent: "#2b5672",
     tags: ["We're hiring", "Amora · the ship"],
     prompts: [
       "Which crew is calling you: Amora, the ReGen Ship, or something we haven't named yet?",
@@ -101,7 +101,7 @@ export const characters: Character[] = [
     blurb: "Partnerships, media, a collaboration, or a wild idea that doesn't fit a box. Go ahead, I'm listening.",
     image: "/images/quest/wildcard.webp",
     imageAlt: "Watercolor of a round window looking out over terraced gardens and a village",
-    accent: "#c9a7ff",
+    accent: "#6a4a8a",
     tags: ["Open door"],
     prompts: ["What's on your mind?", "Why now?"],
   },

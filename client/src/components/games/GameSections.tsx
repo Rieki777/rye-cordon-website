@@ -63,12 +63,12 @@ const WORDS = [
 export function Marquee() {
   const row = [...WORDS, ...WORDS];
   return (
-    <div className="relative border-y border-[color:var(--line)] py-5 overflow-hidden" aria-hidden="true">
+    <div className="relative border-y-[1.5px] border-[color:var(--ink)] bg-[color:var(--paper)] py-4 overflow-hidden" aria-hidden="true">
       <div className="mpe-marquee-track">
         {row.map((w, i) => (
           <span key={i} className="flex items-center">
             <span className="mpe-display text-2xl md:text-3xl px-6 text-[color:var(--ink-soft)]">{w}</span>
-            <span className="text-[color:var(--gold)]">✦</span>
+            <span className="text-[color:var(--teal)]">✦</span>
           </span>
         ))}
       </div>
@@ -127,7 +127,7 @@ export function Thesis() {
           {PILLARS.map(({ Icon, title, body }, i) => (
             <Reveal key={title} delay={i * 0.08}>
               <div className="mpe-card p-7 md:p-8 h-full hover:-translate-y-1">
-                <div className="w-11 h-11 rounded-xl grid place-items-center mb-6 border border-[color:var(--line)] bg-white/[0.04]">
+                <div className="w-11 h-11 rounded-xl grid place-items-center mb-6 border border-[color:var(--line)] bg-[color:var(--paper)]">
                   <Icon className="w-5 h-5 mpe-gold" />
                 </div>
                 <h3 className="mpe-display text-2xl mb-3">{title}</h3>
@@ -216,7 +216,7 @@ function GameArt({ game }: { game: Game }) {
     }
     return (
       <svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full" aria-hidden="true">
-        <rect width="400" height="240" fill="#0b1f18" />
+        <rect width="400" height="240" fill="#f3ead2" />
         {hexes}
       </svg>
     );
@@ -228,7 +228,7 @@ function GameArt({ game }: { game: Game }) {
   });
   return (
     <svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full" aria-hidden="true">
-      <rect width="400" height="240" fill="#14140c" />
+      <rect width="400" height="240" fill="#f3ead2" />
       {ring.map((p, i) => (
         <g key={i}>
           <line x1="200" y1="120" x2={p.x} y2={p.y} stroke={a} strokeOpacity="0.25" />
@@ -246,7 +246,7 @@ function LiveSeasonLine() {
   const { data } = trpc.game.liveStatus.useQuery(undefined, { staleTime: 5 * 60 * 1000, retry: false });
   if (!data?.season && !data?.projectCount) return null;
   return (
-    <p className="mpe-mono text-[0.7rem] mt-3" style={{ color: "#8fe3b0" }}>
+    <p className="mpe-mono text-[0.7rem] mt-3" style={{ color: "var(--teal)" }}>
       Now: {data.season?.name}
       {data.projectCount ? ` · ${data.projectCount} land project${data.projectCount === 1 ? "" : "s"}` : ""}
     </p>
@@ -264,7 +264,7 @@ export function GameCard({ game, i }: { game: Game; i: number }) {
       >
         <div className="relative aspect-[16/10] overflow-hidden">
           <GameArt game={game} />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#06110e] via-transparent to-transparent" />
+          <div className="absolute inset-x-0 bottom-0 h-px bg-[color:var(--ink)]" />
           <span className="absolute top-4 left-4 mpe-chip mpe-mono" style={{ color: game.accent }}>
             <span className={`mpe-dot ${game.status === "hiring" || game.status === "live" ? "mpe-breathe" : ""}`} />
             {game.statusLabel}
@@ -331,7 +331,7 @@ export function GamesGrid({
 
 export function PlaySection({ children }: { children: ReactNode }) {
   return (
-    <section id="play" className="mpe-section mpe-aurora scroll-mt-20 bg-[color:var(--night-2)]">
+    <section id="play" className="mpe-section scroll-mt-20">
       <div className="container relative">
         <div className="max-w-3xl mb-12 md:mb-14">
           <Reveal>
@@ -370,10 +370,10 @@ const ROLES = [
 export function HiringCard() {
   return (
     <div
-      className="relative overflow-hidden rounded-[1.5rem] p-7 md:p-9 border"
+      className="relative overflow-hidden rounded-lg p-7 md:p-9 border-[1.5px] shadow-[5px_7px_0_var(--tan)]"
       style={{
-        borderColor: "rgba(242,160,123,0.45)",
-        background: "radial-gradient(120% 120% at 100% 0%, rgba(242,160,123,0.22), rgba(242,160,123,0.04) 55%, rgba(6,17,14,0.4))",
+        borderColor: "var(--ink)",
+        background: "#fbf3e8",
       }}
     >
       <img
@@ -413,26 +413,28 @@ export function HiringCard() {
 export function AmoraFeature() {
   const g = gameById("amora");
   return (
-    <section id="amora" className="relative scroll-mt-20 overflow-hidden">
-      {/* scene header */}
-      <div className="relative h-[52vh] min-h-[360px] max-h-[600px]">
-        <div className="absolute inset-0 grid grid-cols-1 sm:grid-cols-3 gap-1">
+    <section id="amora" className="relative scroll-mt-20 py-10 md:py-14">
+      <div className="fj-page container">
+      <span className="fj-tape -top-3 left-10 -rotate-3" aria-hidden="true" />
+      <Reveal>
+        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+          <div>
+            <Eyebrow color="var(--coral)">Now playing · Specimen No. 01 · Costa Rica</Eyebrow>
+            <h2 className="mpe-display text-5xl sm:text-6xl md:text-7xl">Amora</h2>
+          </div>
+          <span className="mpe-chip mpe-mono rotate-3" style={{ color: "var(--coral)" }}>Hiring</span>
+        </div>
+      </Reveal>
+      <div className="relative h-[42vh] min-h-[300px] max-h-[520px] rounded-lg overflow-hidden border-[1.5px] border-[color:var(--ink)]">
+        <div className="absolute inset-0 grid grid-cols-1 sm:grid-cols-3 gap-[3px] bg-[color:var(--ink)]">
           <img src="/images/games/amora-sunset-1.webp" alt="Acro yoga silhouetted against the sun setting over the ocean at Amora" className="w-full h-full object-cover" style={{ objectPosition: "center 30%" }} loading="lazy" />
           <img src="/images/games/amora-sunset-2.webp" alt="A child on a parent's shoulders under a pink sunset sky at Amora" className="hidden sm:block w-full h-full object-cover" loading="lazy" />
           <img src="/images/games/amora-sunset-3.webp" alt="Two acro yoga poses silhouetted on the ridge at dusk at Amora" className="hidden sm:block w-full h-full object-cover" style={{ objectPosition: "center 40%" }} loading="lazy" />
         </div>
-        <div className="absolute inset-0 bg-gradient-to-b from-[#06110e]/70 via-transparent to-[#06110e]" />
-        <div className="absolute inset-x-0 bottom-0 container pb-6">
-          <Reveal>
-            <div className="[text-shadow:0_1px_10px_#06110e]">
-              <Eyebrow color="var(--coral)">Now playing · Costa Rica</Eyebrow>
-            </div>
-            <h2 className="mpe-display text-5xl sm:text-6xl md:text-8xl">Amora</h2>
-          </Reveal>
-        </div>
       </div>
+      <p className="mpe-hand text-2xl mt-3 text-right">sunsets on the ridge at Amora</p>
 
-      <div className="container pb-24 md:pb-32 pt-10">
+      <div className="pt-8">
         <div className="grid lg:grid-cols-[1.1fr_1fr] gap-12 lg:gap-16">
           <div>
             <Reveal>
@@ -445,7 +447,7 @@ export function AmoraFeature() {
                   their homes, and every resident is a co-steward of the land, which we hold as a whole.
                 </p>
                 <p>
-                  <strong className="text-white">The Amora Game</strong> is how we organize ourselves. Each person finds
+                  <strong className="text-[color:var(--ink)]">The Amora Game</strong> is how we organize ourselves. Each person finds
                   where what they love, what they're good at, and what the village needs all meet. Then they take up
                   roles in circles, take quests, and plan their part each season. There are no bosses. Decisions move
                   by proposal and consent, and every member can read the ledger.
@@ -492,7 +494,7 @@ export function AmoraFeature() {
                         <Icon className="w-4.5 h-4.5" />
                       </span>
                       <div>
-                        <p className="font-semibold text-white">{title}</p>
+                        <p className="font-semibold text-[color:var(--ink)]">{title}</p>
                         <p className="mpe-soft text-[0.95rem]">{body}</p>
                       </div>
                     </li>
@@ -534,6 +536,7 @@ export function AmoraFeature() {
           </div>
         </div>
       </div>
+      </div>
     </section>
   );
 }
@@ -561,23 +564,25 @@ const DECK = [
 export function ShipFeature() {
   const g = gameById("ship");
   return (
-    <section id="ship" className="relative scroll-mt-20 bg-[color:var(--night-2)]">
-      <div className="relative h-[70vh] min-h-[440px] max-h-[760px] overflow-hidden">
-        <img src="/images/games/ship-crater-lake.webp" alt="The ReGen Ship parked on the rim above Crater Lake at golden hour" className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#0a1915]/70 via-transparent to-[#0a1915]" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0a1915]/70 via-[#0a1915]/10 to-transparent" />
-        <div className="relative h-full container flex flex-col justify-end pb-14 md:pb-20">
-          <Reveal>
-            <Eyebrow color="var(--sea)">Now sailing · {g.where}</Eyebrow>
-            <h2 className="mpe-display text-5xl sm:text-6xl md:text-8xl max-w-3xl">The ReGen Ship</h2>
-            <p className="mpe-serif-italic text-2xl md:text-3xl mt-4 max-w-xl" style={{ color: "var(--sea)" }}>
-              A regenerative pirate ship. Sail Cascadia, plant as you go.
-            </p>
-          </Reveal>
-        </div>
-      </div>
+    <section id="ship" className="relative scroll-mt-20 py-10 md:py-14">
+      <div className="fj-page container">
+        <span className="fj-tape -top-3 right-12 rotate-2" aria-hidden="true" />
+        <Reveal>
+          <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+            <div>
+              <Eyebrow color="var(--sea)">Now sailing · Specimen No. 02 · {g.where}</Eyebrow>
+              <h2 className="mpe-display text-5xl sm:text-6xl md:text-7xl">The ReGen Ship</h2>
+              <p className="mpe-serif-italic text-2xl md:text-3xl mt-3" style={{ color: "var(--sea)" }}>
+                A regenerative pirate ship. Sail Cascadia, plant as you go.
+              </p>
+            </div>
+            <span className="mpe-chip mpe-mono -rotate-3" style={{ color: "var(--sea)" }}>Sailing</span>
+          </div>
+        </Reveal>
+        <figure className="relative rounded-lg overflow-hidden border-[1.5px] border-[color:var(--ink)] h-[46vh] min-h-[300px] max-h-[560px] mb-10">
+          <img src="/images/games/ship-crater-lake.webp" alt="The ReGen Ship parked on the rim above Crater Lake at golden hour" className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+        </figure>
 
-      <div className="container pb-24 md:pb-32 pt-12 md:pt-16">
         <div className="mb-14">
           <Reveal className="max-w-3xl mb-12">
             <p className="text-lg md:text-xl mpe-soft leading-relaxed">
@@ -610,9 +615,9 @@ export function ShipFeature() {
           </div>
         </div>
         <Reveal>
-          <figure className="relative rounded-2xl overflow-hidden border border-[color:var(--line)]">
+          <figure className="relative rounded-lg overflow-hidden border-[1.5px] border-[color:var(--ink)]">
             <img src="/images/games/ship-panorama.webp" alt="Panorama of the ReGen Ship on the road around Crater Lake under a blue sky" loading="lazy" width={1280} height={366} className="w-full h-auto" />
-            <figcaption className="absolute bottom-3 left-4 mpe-mono text-[0.7rem] text-white/80">Crater Lake, Oregon · July 2026</figcaption>
+            <figcaption className="absolute bottom-2 left-3 mpe-mono text-[0.7rem] bg-[color:var(--paper)] px-2 py-1 rounded">Crater Lake, Oregon · July 2026</figcaption>
           </figure>
         </Reveal>
       </div>

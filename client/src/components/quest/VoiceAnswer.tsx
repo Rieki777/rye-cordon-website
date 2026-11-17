@@ -224,9 +224,9 @@ export default function VoiceAnswer({
             onClick={recording ? stop : start}
             aria-label={recording ? "Stop recording" : "Start recording your answer"}
             className="relative shrink-0 w-24 h-24 rounded-full grid place-items-center transition-transform active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4"
-            style={{ background: recording ? "#ff7a6b" : accent, color: "#1d1406", outlineColor: accent }}
+            style={{ background: recording ? "#a3462a" : accent, color: "#f8f2e3", outlineColor: accent, boxShadow: "4px 5px 0 var(--tan)" }}
           >
-            {recording && <span className="absolute inset-0 rounded-full animate-ping opacity-30" style={{ background: "#ff7a6b" }} />}
+            {recording && <span className="absolute inset-0 rounded-full animate-ping opacity-30" style={{ background: "#a3462a" }} />}
             {recording ? <Square className="w-8 h-8 relative" /> : <Mic className="w-9 h-9 relative" />}
           </button>
           <div className="flex-1 min-w-0">
@@ -281,14 +281,14 @@ export default function VoiceAnswer({
               value={value.transcript ?? ""}
               onChange={(e) => onChange({ ...value, transcript: e.target.value })}
               rows={value.transcript ? 4 : 2}
-              className="mt-2 w-full rounded-xl bg-white/[0.04] border border-[color:var(--line)] p-3 text-[0.98rem] leading-relaxed focus:outline-none focus:border-[color:var(--gold)]"
+              className="mt-2 w-full rounded-md bg-[#fffdf6] border-[1.5px] border-[color:var(--ink)] p-3 text-[0.98rem] leading-relaxed focus:outline-none focus:border-[color:var(--gold)]"
             />
           </label>
         </div>
       )}
 
       {error && (
-        <p className="mt-4 text-[0.95rem]" style={{ color: "#ffb4a8" }} role="alert">
+        <p className="mt-4 text-[0.95rem]" style={{ color: "#a3462a" }} role="alert">
           {error}
         </p>
       )}
@@ -306,7 +306,7 @@ export default function VoiceAnswer({
               onChange={(e) => onChange({ ...value, text: e.target.value })}
               rows={4}
               placeholder="Write as much or as little as you like."
-              className="mt-2 w-full rounded-xl bg-white/[0.04] border border-[color:var(--line)] p-3 text-[0.98rem] leading-relaxed focus:outline-none focus:border-[color:var(--gold)]"
+              className="mt-2 w-full rounded-md bg-[#fffdf6] border-[1.5px] border-[color:var(--ink)] p-3 text-[0.98rem] leading-relaxed focus:outline-none focus:border-[color:var(--gold)]"
             />
           </label>
         )}

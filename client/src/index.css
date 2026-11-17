@@ -704,3 +704,98 @@ html.mpe-night, html.mpe-night body { background: #06110e; }
 
 .mpe-display { text-wrap: balance; }
 .mpe-serif-italic { text-wrap: pretty; }
+
+/* =====================================================================
+ * Field Journal (v3). Overrides the night-world tokens above: kraft paper,
+ * ink, sap green, rust and blue ink, Newsreader + IBM Plex Mono + Caveat.
+ * Each page's content sits on paper "journal pages" that float over a
+ * full-length watercolor painting (ScrollPainting) which scrolls slowly
+ * from sky to roots as you read.
+ * ===================================================================== */
+.mpe {
+  --night: #efe4cc;          /* page ground (kraft) */
+  --night-2: #e9dcbf;
+  --night-3: #f8f2e3;        /* paper */
+  --paper: #f8f2e3;
+  --ink: #24261d;
+  --ink-soft: rgba(36, 38, 29, 0.8);
+  --ink-faint: rgba(36, 38, 29, 0.64);
+  --line: rgba(36, 38, 29, 0.2);
+  --gold: #9a4a26;           /* rust: the main accent */
+  --teal: #4b6b3a;           /* sap green */
+  --coral: #a3462a;
+  --sea: #2b5672;            /* blue ink */
+  --tan: #c9b88f;
+  background: transparent;
+  color: var(--ink);
+  font-family: 'Work Sans', system-ui, sans-serif;
+}
+.mpe ::selection { background: rgba(154, 74, 38, 0.25); color: var(--ink); }
+.mpe-display { font-family: 'Newsreader', 'DM Serif Display', serif; font-weight: 500; letter-spacing: -0.02em; line-height: 1; }
+.mpe-serif-italic { font-family: 'Newsreader', serif; font-style: italic; }
+.mpe-mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: 0.12em; }
+.mpe-hand { font-family: 'Caveat', cursive; letter-spacing: 0; text-transform: none; color: var(--sea); }
+.mpe-gold-text { background: none; -webkit-background-clip: initial; background-clip: initial; color: var(--teal); font-style: italic; }
+.mpe-grain::after { display: none; }
+.mpe-aurora::before { display: none; }
+
+/* paper pages over the painting */
+.mpe-section { padding: 2.5rem 0; }
+@media (min-width: 768px) { .mpe-section { padding: 3.5rem 0; } }
+.mpe-section > .container,
+.fj-page {
+  position: relative;
+  background: rgba(248, 242, 227, 0.96);
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 8px 10px 0 rgba(201, 184, 143, 0.9);
+  padding-top: 2.5rem;
+  padding-bottom: 2.75rem;
+  max-width: 1200px;
+  width: calc(100% - 2rem);
+}
+@media (min-width: 640px) { .mpe-section > .container, .fj-page { width: calc(100% - 3rem); } }
+@media (min-width: 768px) {
+  .mpe-section > .container, .fj-page { padding: 3.5rem 3.25rem 3.75rem; }
+}
+/* faint ruled lines like a field notebook */
+.fj-ruled { background-image: repeating-linear-gradient(transparent 0 31px, rgba(43, 86, 114, 0.1) 31px 32px); }
+/* washi tape */
+.fj-tape { position: absolute; width: 110px; height: 26px; background: rgba(232, 214, 160, 0.85); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+.mpe-card {
+  background: #fbf7ec;
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 5px 7px 0 var(--tan);
+  backdrop-filter: none;
+}
+.mpe-card:hover { border-color: var(--ink); box-shadow: 7px 10px 0 var(--tan); }
+
+.mpe-chip {
+  border: 1.5px solid currentColor;
+  background: rgba(248, 242, 227, 0.92);
+  border-radius: 4px;
+  font-weight: 500;
+}
+.mpe-dot { box-shadow: none; }
+
+.mpe-btn { border-radius: 6px; font-family: 'IBM Plex Mono', monospace; font-size: 0.82rem; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 500; }
+.mpe-btn-gold { background: var(--ink); color: var(--paper); box-shadow: 4px 5px 0 var(--tan); }
+.mpe-btn-gold:hover { background: #3a3c2e; box-shadow: 5px 7px 0 var(--tan); }
+.mpe-btn-ghost { border: 1.5px solid var(--ink); color: var(--ink); background: rgba(248, 242, 227, 0.9); }
+.mpe-btn-ghost:hover { border-color: var(--gold); color: var(--gold); }
+.mpe-btn:focus-visible { outline: 2px solid var(--sea); outline-offset: 3px; }
+.mpe-link { color: var(--ink); }
+.mpe-link:hover { color: var(--gold); }
+.mpe-rule { background: linear-gradient(90deg, transparent, rgba(75, 107, 58, 0.6), transparent); }
+
+/* the scroll painting */
+.fj-painting { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: #efe4cc; }
+.fj-painting img { position: absolute; left: 0; top: 0; width: 100%; height: auto; will-change: transform; user-select: none; }
+.fj-painting::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(239,228,204,0.08), rgba(239,228,204,0.18)); }
+
+html.mpe-night, html.mpe-night body { background: #efe4cc; }
+
+.fj-page { padding-left: 1.25rem; padding-right: 1.25rem; }
+@media (min-width: 768px) { .fj-page { padding-left: 3.25rem; padding-right: 3.25rem; } }
