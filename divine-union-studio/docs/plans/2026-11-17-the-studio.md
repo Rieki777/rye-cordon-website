@@ -353,7 +353,55 @@ generation spend is close to zero, so the real bill runs about $200.
 - two hardware security keys, about $110;
 - Upload-Post billed yearly, $312 up front (or $39 a month, billed monthly).
 
-## 10. Decisions for Rye
+## 10. A Studio that keeps getting better
+
+*Rye's addition, 2026-11-17: the whole system should learn from him and
+keep evolving as new tools come out.*
+
+**1. Built in swappable pieces.**
+- Every station sits behind an interface: Enhance, Direct, Graphics, Voice, Music, B-roll, Generate, Package, Publish.
+- Each has a versioned recipe and a routing entry in config, so a better tool replaces an old one in one place.
+- **New tools are tried before they're trusted.** A candidate runs in shadow mode on a slice of real work next to the current tool. Rye sees both side by side in the review room, and the better one wins on his eye and the numbers, not on a vendor's claims.
+
+**2. Feedback everywhere.** Rye can react at every point, by tap, text or voice note:
+- the order sheet;
+- the enhance before/after;
+- each edit;
+- each piece;
+- the titles, covers and thumbnails;
+- the posting times;
+- after posting ("how did that land?").
+
+There's also a standing "process" door: `/feedback` in Telegram, or a button on every review room page, for notes about the workflow itself. For example "too many cards", "captions feel cheap", or "I want to approve whole orders at once".
+
+The Studio sorts each note:
+- **Taste** becomes a lesson.
+- **Process** goes on the build backlog.
+- **A bug** goes on the fix list.
+
+It confirms what it heard in one line.
+
+**3. A memory engine.**
+- Every piece of feedback is stored as an event, with lane, platform, stage, the exact thing it was about, and the words or voice note.
+- Events are distilled into lessons through small, reviewable edits (add, edit, confirm, contradict, retire), each scoped by lane, platform and stage.
+- Every agent run loads the lessons for its scope. Each lesson keeps a helpful-or-harmful count from Rye's later calls, so weak lessons fade and strong ones stick.
+- Per stage, the Studio tracks:
+  - first-pass approve rate;
+  - redo rate;
+  - time to approve;
+  - cost per piece;
+  - how posted pieces perform.
+- `/lessons` shows and edits the memory per lane. Nothing in it is hidden from Rye.
+
+**4. A monthly evolution review.** On the 1st of every month, a scheduled Claude session runs the Evolve review:
+- It reads the month's digest: feedback, lessons, stage metrics, costs, platform numbers.
+- It scouts for new tools, models and prices for every station.
+- It checks the platforms' rule changes.
+- It writes `docs/evolve/<year-month>.md`: what worked, what Rye kept correcting, and ranked upgrade proposals with cost, risk and a shadow-test plan for each.
+
+Rye approves proposals, and approved ones become build packages on the board. The review proposes; it never changes the live Studio by itself.
+
+## 11. Decisions for Rye
 
 1. **Regen Civics accounts:**
    - (a) a new Studio-owned set, or
