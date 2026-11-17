@@ -700,3 +700,7 @@ html:has(.mpe) { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html:has(.mpe) { scroll-behavior: auto; } }
 
 html.mpe-night, html.mpe-night body { background: #06110e; }
+
+@media (prefers-reduced-motion: reduce) {
+  .header-cta-glow, .sunbeam-line { animation: none; }
+}

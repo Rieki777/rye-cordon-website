@@ -97,7 +97,21 @@ export default function Layout({ children }: LayoutProps) {
 
   useEffect(() => {
     setMobileOpen(false);
-    window.scrollTo(0, 0);
+    // "instant" so html { scroll-behavior: smooth } can't animate (or get
+    // cancelled) on a route change. Deep links like /#amora land on their
+    // section once the page has rendered.
+    const hash = window.location.hash.slice(1);
+    if (hash) {
+      let tries = 0;
+      const seek = () => {
+        const el = document.getElementById(hash);
+        if (el) el.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "start" });
+        else if (tries++ < 20) window.setTimeout(seek, 50);
+      };
+      window.setTimeout(seek, 0);
+    } else {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+    }
   }, [location]);
 
   return (
@@ -135,7 +149,7 @@ export default function Layout({ children }: LayoutProps) {
           </Link>
 
           {/* Desktop nav */}
-          <div className="hidden md:flex items-center gap-6 lg:gap-8">
+          <div className="hidden lg:flex items-center gap-7 xl:gap-8">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
@@ -161,11 +175,12 @@ export default function Layout({ children }: LayoutProps) {
           </div>
 
           {/* Mobile: Work With Me CTA + hamburger */}
-          <div className="md:hidden flex items-center gap-2 shrink-0 pl-2">
-            <Link href="/work-with-me">
-              <button className="header-cta-glow text-cream text-xs font-semibold px-4 py-2.5 min-h-[40px] rounded-full whitespace-nowrap transition-all">
-                Play With Me
-              </button>
+          <div className="lg:hidden flex items-center gap-2 shrink-0 pl-2">
+            <Link
+              href="/work-with-me"
+              className="header-cta-glow hidden min-[360px]:inline-flex items-center text-cream text-xs font-semibold px-4 py-2.5 min-h-[40px] rounded-full whitespace-nowrap transition-all"
+            >
+              Play With Me
             </Link>
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
@@ -189,13 +204,14 @@ export default function Layout({ children }: LayoutProps) {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className={`md:hidden backdrop-blur-xl border-b overflow-hidden ${night ? "bg-[#06110e]/95 border-white/10" : "bg-background/95 border-gold-warm/20"}`}
+              className={`lg:hidden backdrop-blur-xl border-b overflow-hidden ${night ? "bg-[#06110e]/95 border-white/10" : "bg-background/95 border-gold-warm/20"}`}
             >
               <div className="container py-4 flex flex-col gap-1">
                 {navLinks.map((link) => (
                   <Link
                     key={link.href}
                     href={link.href}
+                    onClick={() => setMobileOpen(false)}
                     className={`py-3 px-4 rounded-lg text-base font-medium transition-colors ${
                       night
                         ? location === link.href
@@ -318,12 +334,12 @@ export default function Layout({ children }: LayoutProps) {
                     )}
                   </a>
                 ))}
-                <a
+                <Link
                   href="/contact"
                   className="text-cream/70 hover:text-cream transition-colors text-sm"
                 >
                   Start a Conversation
-                </a>
+                </Link>
               </div>
             </div>
           </div>

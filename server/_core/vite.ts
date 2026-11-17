@@ -60,8 +60,13 @@ export function serveStatic(app: Express) {
 
   app.use(express.static(distPath));
 
-  // fall through to index.html if the file doesn't exist
-  app.use("*", (_req, res) => {
+  // Fall through to index.html so the SPA renders every route, but answer
+  // unknown paths with a real 404 status so search engines don't index them.
+  const KNOWN_ROUTES =
+    /^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking)?\/?$/;
+  app.use("*", (req, res) => {
+    const pathname = req.originalUrl.split("?")[0];
+    if (!KNOWN_ROUTES.test(pathname)) res.status(404);
     res.sendFile(path.resolve(distPath, "index.html"));
   });
 }

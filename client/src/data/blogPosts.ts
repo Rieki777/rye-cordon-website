@@ -33,7 +33,7 @@ export const blogPosts: BlogPost[] = [
     category: "regenerative-economics",
     source: "medium",
     sourceUrl: "",
-    image: "https://private-us-east-1.manuscdn.com/sessionFile/UcVFqTO1oH877881GGg4pF/sandbox/hk6l8z12wcAkCZvOeU9Ox0-img-1_1771642451000_na1fn_Z292ZXJuYW5jZS1ibG9nLWhlcm8.jpg?x-oss-process=image/resize,w_1920,h_1920/format,webp/quality,q_80&Expires=1798761600&Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9wcml2YXRlLXVzLWVhc3QtMS5tYW51c2Nkbi5jb20vc2Vzc2lvbkZpbGUvVWNWRnFUTzFvSDg3Nzg4MUdHZzRwRi9zYW5kYm94L2hrNmw4ejEyd2NBa0Nadk9lVTlPeDAtaW1nLTFfMTc3MTY0MjQ1MTAwMF9uYTFmbl9aMjkyWlhKdVlXNWpaUzFpYkc5bkxXaGxjbTguanBnP3gtb3NzLXByb2Nlc3M9aW1hZ2UvcmVzaXplLHdfMTkyMCxoXzE5MjAvZm9ybWF0LHdlYnAvcXVhbGl0eSxxXzgwIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk4NzYxNjAwfX19XX0_&Key-Pair-Id=K2HSFNDJXOU9YS&Signature=Fjd4ptwM4my1tJl1L-FlLylCFkh~9Zp1agIrUANjpgjdnp98PW7pr5UGl64N8LtjwfIeAhf~xgSUXAAzDdyQ~6oj0Xb1FUFxZi82RRJxY7M97KKXXBirCbI3~5EgKyktrlMmHItB4ADtO8FEkvcrwtPxNZ54ecaXshXtud9MqqYE6VKNHG5umZRhI9Y0n3iXfj5yfbmcpjMeA-~vHhQ6FO2tYrThRZm6d8bD0DJGkxnkC4n5kpJdmgAd6IA4RrC8dmNZBV0TJrcwdLRY8HpMp-fZqB6eMlDL0BcqBDuVHYtwze-B4zVBWvd1YC7h4kyK0umr624F8JYRGav~l90NNQ__",
+    image: "/images/book/ch6-assembly-decision.webp",
     content: `I've been working on the problem of governance without hierarchy since 2017. Not as a thought experiment. As a daily practice with real people, real money, and real consequences when we got it wrong.
 
 The question that started it was simple enough: can a group of people scattered across the planet coordinate complex work, allocate real resources, and make binding decisions without anyone being in charge?
