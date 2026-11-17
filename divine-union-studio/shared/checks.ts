@@ -11,6 +11,9 @@ import { SHORT_SIZE, keepSegments, totalDuration } from "../stations/04-cut/plan
 import type { Renderer, TimedWord } from "../stations/04-cut/renderer.ts";
 import type { BlobStore } from "./blob.ts";
 import { ModelOutput, modelOutputJsonSchema, type Edit } from "./contract.ts";
+import type { Db } from "./db/client.ts";
+import { JOB_STATUSES } from "./db/schema.ts";
+import { jobStats } from "./jobs.ts";
 import { errorText } from "./notify.ts";
 
 /** Resolves with a line saying what worked, or throws saying what didn't. */
@@ -119,6 +122,43 @@ export function briefSchemaCheck(ask: AskClaude): Check {
       const parsed = ModelOutput.safeParse(res.output);
       if (!parsed.success) throw new Error(parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
       return `the real brief schema is accepted ($${res.costUsd.toFixed(3)})`;
+    },
+  };
+}
+
+/** "under a minute", "12 min", "3 h", "2 days". */
+export function ageText(ms: number): string {
+  const min = Math.floor(ms / 60_000);
+  if (min < 1) return "under a minute";
+  if (min < 60) return `${min} min`;
+  const hours = Math.floor(min / 60);
+  if (hours < 48) return `${hours} h`;
+  return `${Math.floor(hours / 24)} days`;
+}
+
+/**
+ * The jobs line: counts by status and the oldest queued job. It fails when a
+ * job is dead or a running job's lease ran out with nobody reclaiming it.
+ */
+export function jobsCheck(db: Db, clock: () => Date = () => new Date()): Check {
+  return {
+    name: "jobs",
+    run: async () => {
+      const now = clock();
+      const s = await jobStats(db, now);
+      const counts = JOB_STATUSES.map((st) => `${s.counts[st]} ${st}`).join(", ");
+      const oldest = s.oldestQueued
+        ? `oldest queued: ${s.oldestQueued.kind} on ${s.oldestQueued.subject}, ${ageText(now.getTime() - s.oldestQueued.createdAt.getTime())}`
+        : "nothing queued";
+      const problems: string[] = [];
+      if (s.counts.dead > 0) {
+        const named = s.dead.slice(0, 3).map((j) => `${j.kind} on ${j.subject}`).join(", ");
+        problems.push(`dead: ${named}${s.counts.dead > 3 ? `, and ${s.counts.dead - 3} more` : ""}`);
+      }
+      if (s.expired > 0) problems.push(`${s.expired} running past their lease`);
+      const line = [counts, oldest, ...problems].join("; ");
+      if (problems.length) throw new Error(line);
+      return line;
     },
   };
 }
