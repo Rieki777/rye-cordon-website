@@ -26,8 +26,8 @@ const liveJob = (kind: JobKind, subject: typeof uploads.sourceId | typeof clips.
   and(eq(jobs.kind, kind), eq(jobs.subject, subject), holdsSubject());
 
 /**
- * Gives each upload waiting in `status` a `kind` job, rushed ones at
- * priority 1, oldest first. Returns how many jobs it added.
+ * Gives each upload waiting in `status` a `kind` job in the upload's lane,
+ * rushed ones at priority 1, oldest first. Returns how many jobs it added.
  */
 export async function scheduleUploadJobs(
   db: Db,
@@ -35,7 +35,7 @@ export async function scheduleUploadJobs(
   now = new Date(),
 ): Promise<number> {
   const rows = await db
-    .select({ sourceId: uploads.sourceId, rush: uploads.rush })
+    .select({ sourceId: uploads.sourceId, rush: uploads.rush, lane: uploads.lane })
     .from(uploads)
     .where(
       and(
@@ -50,7 +50,7 @@ export async function scheduleUploadJobs(
   for (const row of rows) {
     const { created } = await ensureJob(
       db,
-      { kind: stage.kind, subject: row.sourceId, priority: row.rush ? 1 : 0, maxAttempts: stage.maxAttempts },
+      { kind: stage.kind, subject: row.sourceId, laneId: row.lane, priority: row.rush ? 1 : 0, maxAttempts: stage.maxAttempts },
       {},
       now,
     );
@@ -59,11 +59,12 @@ export async function scheduleUploadJobs(
   return added;
 }
 
-/** Gives each clip waiting for a Redo, with its note in, a redo job. Returns how many it added. */
+/** Gives each clip waiting for a Redo, with its note in, a redo job in its upload's lane. Returns how many it added. */
 export async function scheduleRedoJobs(db: Db, opts: { maxAttempts: number }, now = new Date()): Promise<number> {
   const rows = await db
-    .select({ clipId: clips.clipId })
+    .select({ clipId: clips.clipId, lane: uploads.lane })
     .from(clips)
+    .leftJoin(uploads, eq(uploads.sourceId, clips.sourceId))
     .where(
       and(
         eq(clips.state, "redo"),
@@ -76,7 +77,8 @@ export async function scheduleRedoJobs(db: Db, opts: { maxAttempts: number }, no
     .limit(BATCH);
   let added = 0;
   for (const row of rows) {
-    if ((await ensureJob(db, { kind: "redo", subject: row.clipId, maxAttempts: opts.maxAttempts }, {}, now)).created) added++;
+    const job = { kind: "redo" as const, subject: row.clipId, laneId: row.lane, maxAttempts: opts.maxAttempts };
+    if ((await ensureJob(db, job, {}, now)).created) added++;
   }
   return added;
 }

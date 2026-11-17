@@ -215,7 +215,8 @@ export const jobs = mysqlTable(
     kind: varchar("kind", { length: 32 }).notNull(),
     // What the job works on: an upload's source_id, a clip id, "all".
     subject: varchar("subject", { length: 64 }).notNull(),
-    // Null until lanes land (WP 0.1).
+    // The lane of the upload or clip it works on (shared/lanes.ts). Null for
+    // work outside one lane: the recurring lessons run, which visits each lane.
     laneId: varchar("lane_id", { length: 64 }),
     payload: json("payload").$type<Record<string, unknown>>().notNull(),
     status: mysqlEnum("status", JOB_STATUSES).notNull(),
