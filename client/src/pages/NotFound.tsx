@@ -22,11 +22,11 @@ export default function NotFound() {
             You've wandered off the <span className="mpe-gold-text">map</span>.
           </h1>
           <p className="mpe-serif-italic text-2xl md:text-3xl mt-6 max-w-2xl mpe-soft">
-            No quest markers out here. The village is back the other way.
+            No waypoints out here. The trail is back the other way.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 mt-10 pointer-events-auto">
             <Link href="/" className="mpe-btn mpe-btn-gold">
-              Back to the village
+              Back to the trailhead
               <ArrowRight className="w-4 h-4" />
             </Link>
             <Link href="/games" className="mpe-btn mpe-btn-ghost">

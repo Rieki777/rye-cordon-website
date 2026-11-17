@@ -1,31 +1,43 @@
 /*
- * Home, v2: the night world. A living weave hero, then the case for games,
- * the games in play, a playable demo of woven knowledge, Amora (hiring),
- * the ReGen Ship, Rye's quest log, reading, and an invitation.
+ * Home, v4: the Expedition Map. A trailhead, then a dotted trail that winds
+ * down the painting through six waypoints: Amora (hiring), the ReGen Ship,
+ * a rest stop with the playable experiment, ReGen Civics, Village OS, and the
+ * visitor's own path. A lookout over the whole trail, then base camp.
  * Rye's voice. No em-dashes.
  */
 
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, ArrowDown, BookOpen } from "lucide-react";
+import { ArrowRight, ArrowDown, ArrowUpRight, BookOpen } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
 import KnowledgeWeave from "@/components/games/KnowledgeWeave";
-import {
-  AmoraFeature,
-  Eyebrow,
-  FinalCTA,
-  GamesGrid,
-  Marquee,
-  PlaySection,
-  Reveal,
-  ShipFeature,
-  Thesis,
-} from "@/components/games/GameSections";
+import { Eyebrow, Reveal, AMORA_FACTS, ROLES, DECK, TRIAD, PILLARS, LiveSeasonLine } from "@/components/games/GameSections";
+import { gameById } from "@/components/games/gamesData";
+import { characters } from "@/components/quest/questData";
+import { TrailMap, Waypoint, Coord, Legend, TrailIndex } from "@/components/expedition/Trail";
 
 const PROFILE = "/images/rye-profile.webp";
 
-function Hero() {
+const STOPS = [
+  { id: "amora", n: "I", name: "Amora" },
+  { id: "ship", n: "II", name: "The ReGen Ship" },
+  { id: "play", n: "III", name: "Rest stop" },
+  { id: "regencivics", n: "IV", name: "ReGen Civics" },
+  { id: "village-os", n: "V", name: "Village OS" },
+  { id: "your-path", n: "VI", name: "Your path" },
+];
+
+function Ext({ href, className, children }: { href: string; className: string; children: React.ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={`${className} whitespace-nowrap`}>
+      {children}
+      <ArrowUpRight className="w-4 h-4" />
+    </a>
+  );
+}
+
+function Trailhead() {
   const reduce = useReducedMotion();
   const rise = (d: number) =>
     reduce
@@ -35,55 +47,348 @@ function Hero() {
           animate: { opacity: 1, y: 0 },
           transition: { delay: d, duration: 0.9, ease: [0.22, 1, 0.36, 1] as const },
         };
-
   return (
-    <section className="relative min-h-[100svh] flex flex-col justify-center pt-28 pb-16 md:pt-32">
-      <div className="container">
-        <motion.div {...rise(0.05)} className="fj-page !mx-0 !w-full max-w-3xl fj-ruled">
-          <span className="fj-tape -top-3 left-8 -rotate-6" aria-hidden="true" />
-          <span className="fj-tape -top-3 right-10 rotate-3" aria-hidden="true" />
-          <p className="mpe-mono text-[0.72rem] mb-5" style={{ color: "var(--teal)" }}>
-            Field guide No. 1 · Rye (Rieki) Cordon · game designer for real life
+    <section className="relative pt-28 md:pt-32 mb-20 md:mb-28" aria-labelledby="trailhead-title">
+      <motion.div {...rise(0.05)} className="ex-card fj-ruled md:max-w-[780px] !pt-9">
+        <p className="mpe-mono text-[0.72rem] mb-5" style={{ color: "var(--teal)" }}>
+          Trailhead · Rye (Rieki) Cordon · game designer for real life
+        </p>
+        <h1 id="trailhead-title" className="mpe-display [overflow-wrap:anywhere] text-[3rem] leading-[0.95] sm:text-7xl md:text-[5.4rem]">
+          Earth is a multiplayer <span className="mpe-gold-text">game.</span>
+        </h1>
+        <p className="mpe-serif-italic text-2xl sm:text-[1.7rem] mt-5 leading-snug">
+          Let's design one worth playing, built on love, truth and freedom.
+        </p>
+        <p className="mpe-soft text-lg leading-relaxed mt-5 max-w-2xl">
+          I build infinite games and serious games: economic, governance and financial games that real people play to
+          grow real villages. Each one is woven on a living knowledge base, so the game keeps playing whoever comes and
+          goes. Follow the trail down through the games I'm playing right now.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-3 mt-8">
+          <a href="#amora" className="mpe-btn mpe-btn-gold">
+            Start the trail
+            <ArrowDown className="w-4 h-4" />
+          </a>
+          <a href="#your-path" className="mpe-btn mpe-btn-ghost">
+            Skip to your path
+          </a>
+        </div>
+        {/* where the trail begins */}
+        <span className="absolute -bottom-[13px] left-[58px] md:left-[62%] w-[26px] h-[26px] rounded-full bg-[#f8f2e3] border-[3px] border-[#9a4a26]" data-pin="center" aria-hidden="true" />
+        <p className="mpe-hand absolute -bottom-10 left-[92px] md:left-[calc(62%+34px)] text-2xl -rotate-2 [text-shadow:0_0_10px_#f8f2e3,0_0_3px_#f8f2e3]" aria-hidden="true">
+          start here
+        </p>
+      </motion.div>
+      <Legend className="mt-14 md:max-w-[340px] min-[1100px]:mt-0" />
+    </section>
+  );
+}
+
+function AmoraStop() {
+  const g = gameById("amora");
+  return (
+    <Waypoint id="amora" n="I" color="#a3462a" side="right" width={860} label="Waypoint one: Amora">
+      <Coord>9.2°N · 83.8°W · Dominicalito, Costa Rica</Coord>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 className="mpe-display text-5xl md:text-6xl">Amora</h2>
+        <span className="mpe-chip mpe-mono rotate-2 mb-1" style={{ color: "var(--coral)" }}>
+          <span className="mpe-dot mpe-breathe" />
+          Hiring now
+        </span>
+      </div>
+      <p className="mpe-serif-italic text-2xl leading-snug mt-3 mb-5" style={{ color: "var(--coral)" }}>
+        A regenerative village on the South Pacific coast of Costa Rica, organized as one infinite game.
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+        <img src="/images/games/amora-sunset-1.webp" alt="Acro yoga silhouetted against the sun setting over the ocean at Amora" className="ex-shot block h-52 sm:h-48" style={{ objectPosition: "center 30%" }} loading="lazy" />
+        <img src="/images/games/amora-sunset-2.webp" alt="A child on a parent's shoulders under a pink sunset sky at Amora" className="ex-shot h-48 hidden sm:block" loading="lazy" />
+        <img src="/images/games/amora-sunset-3.webp" alt="Two acro yoga poses silhouetted on the ridge at dusk at Amora" className="ex-shot h-48 hidden sm:block" style={{ objectPosition: "center 40%" }} loading="lazy" />
+      </div>
+      <p className="mpe-hand text-2xl mt-2 text-right">sunsets on the ridge at Amora</p>
+
+      <div className="grid md:grid-cols-[1.15fr_1fr] gap-8 mt-5">
+        <div className="space-y-4 mpe-soft leading-relaxed">
+          <p>
+            Amora is a multigenerational village in Dominicalito, a ten minute walk from the beach. Residents own their
+            homes, and every resident is a co-steward of the land, which we hold as a whole.
           </p>
-          <h1 className="mpe-display [overflow-wrap:anywhere] text-[3rem] leading-[0.95] sm:text-7xl md:text-[5.5rem]">
-            Earth is a multiplayer <span className="mpe-gold-text">game.</span>
-          </h1>
-          <p className="mpe-serif-italic text-2xl sm:text-3xl mt-5 leading-snug">
-            Let's design one worth playing, built on love, truth and freedom.
+          <p>
+            <strong className="text-[color:var(--ink)]">The Amora Game</strong> is how we organize ourselves. Each person
+            finds where what they love, what they're good at, and what the village needs all meet. Then they take up roles
+            in circles, take quests, and plan their part each season. Decisions move by proposal and consent, and every
+            member can read the ledger.
           </p>
-          <p className="mpe-soft text-lg leading-relaxed mt-5 max-w-2xl">
-            I build infinite games and serious games: economic, governance and financial games that real people play to
-            grow real villages. Each one is woven on a living knowledge base, so the game keeps playing whoever comes and
-            goes.
+          <p>
+            This is my active role right now. I hold three roles here, and my whole job is to build the human structures
+            and the interfaces so Amora runs without any one of us holding all the threads.
           </p>
-          <div className="flex flex-col sm:flex-row gap-3 mt-8">
-            <a href="#play" className="mpe-btn mpe-btn-gold">
-              Run the 60 second experiment
-              <ArrowDown className="w-4 h-4" />
-            </a>
-            <Link href="/games" className="mpe-btn mpe-btn-ghost">
-              Browse the specimens
-            </Link>
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-4 pt-2">
+            {AMORA_FACTS.map((f) => (
+              <div key={f.v}>
+                <dt className="mpe-display text-3xl" style={{ color: "var(--coral)" }}>{f.k}</dt>
+                <dd className="text-sm leading-snug">{f.v}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div className="space-y-5">
+          <div className="mpe-card p-5">
+            <p className="mpe-mono text-[0.65rem] mpe-faint mb-3">My roles at Amora</p>
+            <ul className="space-y-3">
+              {ROLES.map(({ Icon, title, body }) => (
+                <li key={title} className="flex gap-3">
+                  <Icon className="w-4 h-4 mt-1 shrink-0" style={{ color: "var(--coral)" }} />
+                  <div>
+                    <p className="font-semibold text-[0.95rem] leading-snug">{title}</p>
+                    <p className="mpe-soft text-sm">{body}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="flex flex-wrap gap-2 mt-8">
-            <span className="mpe-chip mpe-mono" style={{ color: "var(--teal)" }}>
-              <span className="mpe-dot" />4 games in play
+          <a
+            href="https://amora.regencivics.earth/roles"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group flex gap-4 items-center rounded-lg border-[1.5px] border-dashed border-[color:var(--ink)] bg-[#fbf7ec] p-3 hover:border-[color:var(--coral)]"
+          >
+            <img
+              src="/images/games/amora-onboarding-roles.webp"
+              alt="The Join the founding team page in the Amora Game, showing open and filled roles"
+              loading="lazy"
+              className="w-32 h-20 object-cover object-top rounded border border-[color:var(--ink)] shrink-0"
+            />
+            <span className="text-[0.95rem] leading-snug">
+              <span className="mpe-mono text-[0.62rem] block mb-1" style={{ color: "var(--coral)" }}>An example of my work</span>
+              <span className="mpe-display text-xl block">Amora's onboarding journey</span>
+              <span className="mpe-soft text-sm">Every role, its purpose and powers, open seats live. Walk it →</span>
             </span>
-            <a href="#amora" className="mpe-chip mpe-mono -rotate-1" style={{ color: "var(--coral)" }}>
-              <span className="mpe-dot" />
-              Hiring at Amora
-            </a>
-            <a href="#ship" className="mpe-chip mpe-mono rotate-1" style={{ color: "var(--sea)" }}>
-              <span className="mpe-dot" />
-              The ship is sailing
-            </a>
+          </a>
+        </div>
+      </div>
+
+      <div className="mt-8 rounded-lg border-[1.5px] border-[color:var(--ink)] bg-[#fbf3e8] p-5 md:p-6">
+        <h3 className="mpe-display text-3xl mb-2">Come build Amora with us.</h3>
+        <p className="mpe-soft leading-relaxed mb-5">
+          We're growing the team for amora.cr and for the Amora Game. Builders, growers, stewards, finance minds and game
+          designers: pick a role in the Amora Game and tell us what you'd bring, or write to me directly.
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <Ext href="https://amora.regencivics.earth/roles" className="mpe-btn mpe-btn-gold !bg-[#a3462a] hover:!bg-[#8d3a22]">See the open roles</Ext>
+          <Ext href="https://amora.cr/work-with-us/" className="mpe-btn mpe-btn-ghost">Work with us</Ext>
+          <Link href="/contact?path=crew" className="mpe-btn mpe-btn-ghost whitespace-nowrap">Write to me</Link>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-x-6 gap-y-2 mt-5 text-sm">
+        {g.links.filter((l) => !/roles|work-with-us/.test(l.href)).map((l) => (
+          <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="mpe-link">
+            {l.label} <ArrowUpRight className="w-4 h-4" />
+          </a>
+        ))}
+      </div>
+    </Waypoint>
+  );
+}
+
+function ShipStop() {
+  return (
+    <Waypoint id="ship" n="II" color="#2b5672" side="left" width={800} label="Waypoint two: the ReGen Ship">
+      <Coord>42.2°N · 122.7°W · Cascadia, from Ashland, Oregon</Coord>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 className="mpe-display text-5xl md:text-6xl">The ReGen Ship</h2>
+        <span className="mpe-chip mpe-mono -rotate-2 mb-1" style={{ color: "var(--sea)" }}>
+          <span className="mpe-dot" />
+          Booking voyages
+        </span>
+      </div>
+      <p className="mpe-serif-italic text-2xl leading-snug mt-3 mb-5" style={{ color: "var(--sea)" }}>
+        A regenerative pirate ship. Sail Cascadia, plant as you go.
+      </p>
+      <img src="/images/games/ship-crater-lake.webp" alt="The ReGen Ship parked on the rim above Crater Lake at golden hour" className="ex-shot block h-64 md:h-72" loading="lazy" />
+      <p className="mpe-soft leading-relaxed mt-5">
+        The ReGen Ship regenerates landscapes wherever it goes. It's a 40 foot solar land yacht that carries seeds, spring
+        water and compost to heal land across the Cascadia bioregion, where it does most of its voyaging. Rent a voyage,
+        from a week to a full lunar cycle, and spend it planting. It's also the flagship of a fleet: regenerative pirates
+        who roll onto land projects together and leave a stronger village behind.
+      </p>
+      <p className="mpe-hand text-[1.6rem] leading-tight mt-4">field kit: seeds · spring water · compost · solar surplus · Ship's Articles</p>
+      <div className="grid sm:grid-cols-3 gap-4 mt-6">
+        {DECK.map(({ Icon, title, body }) => (
+          <div key={title} className="border-t-[1.5px] border-[color:var(--ink)] pt-3">
+            <Icon className="w-4 h-4 mb-2" style={{ color: "var(--sea)" }} />
+            <h3 className="mpe-display text-xl leading-tight mb-1.5">{title}</h3>
+            <p className="mpe-soft text-sm leading-relaxed">{body}</p>
           </div>
-        </motion.div>
-        <p className="mpe-hand text-2xl md:text-3xl mt-6 ml-2 -rotate-2 [text-shadow:0_0_14px_#f8f2e3,0_0_4px_#f8f2e3]">
-          scroll down, from the sky to the roots ↓
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-3 mt-7">
+        <Ext href="https://regencivics.earth/ship" className="mpe-btn mpe-btn-gold !bg-[#2b5672] hover:!bg-[#22465d]">Board the ship</Ext>
+        <Ext href="https://regencivics.earth/ship/quest" className="mpe-btn mpe-btn-ghost">The ReGen Ship Quest</Ext>
+      </div>
+      <figure className="relative mt-7">
+        <img src="/images/games/ship-panorama.webp" alt="Panorama of the ReGen Ship on the road around Crater Lake under a blue sky" loading="lazy" width={1280} height={366} className="ex-shot block h-auto" />
+        <figcaption className="absolute bottom-2 left-3 mpe-mono text-[0.65rem] bg-[color:var(--paper)] px-2 py-1 rounded">Crater Lake, Oregon · July 2026</figcaption>
+      </figure>
+    </Waypoint>
+  );
+}
+
+function RestStop() {
+  return (
+    <Waypoint id="play" n="III" color="#9a4a26" side="center" width={1120} label="Waypoint three: a rest stop with a 60 second experiment">
+      <div className="text-center max-w-3xl mx-auto mb-8 pt-2">
+        <p className="mpe-mono text-[0.72rem] mb-3" style={{ color: "var(--teal)" }}>Rest stop · a 60 second experiment</p>
+        <h2 className="mpe-display text-4xl sm:text-5xl md:text-6xl mb-4">
+          The game that <span className="mpe-gold-text">remembers</span>.
+        </h2>
+        <p className="mpe-soft text-lg leading-relaxed">
+          My latest obsession is weaving games on top of living knowledge bases. Most communities quietly depend on one or
+          two people who hold everything in their heads. When those people burn out or move on, the game collapses. Send me
+          on sabbatical and try it both ways.
         </p>
       </div>
+      <KnowledgeWeave />
+    </Waypoint>
+  );
+}
+
+function BoardStop() {
+  const g = gameById("regencivics");
+  return (
+    <Waypoint id="regencivics" n="IV" color="#4b6b3a" side="left" width={700} label="Waypoint four: ReGen Civics">
+      <Coord>Online, everywhere · the civic game board</Coord>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 className="mpe-display text-5xl">ReGen Civics</h2>
+        <span className="mpe-chip mpe-mono rotate-1 mb-1" style={{ color: "var(--teal)" }}>
+          <span className="mpe-dot mpe-breathe" />
+          {g.statusLabel}
+        </span>
+      </div>
+      <p className="mpe-serif-italic text-[1.4rem] leading-snug mt-3 mb-4" style={{ color: "var(--teal)" }}>
+        {g.tagline}
+      </p>
+      <img src="/images/book/ch3-game-board.webp" alt="Watercolor of villagers gathered around a game board map of their village" className="ex-shot block h-56" loading="lazy" />
+      <p className="mpe-soft leading-relaxed mt-4">{g.blurb}</p>
+      <LiveSeasonLine />
+      <div className="flex flex-wrap gap-3 mt-6">
+        {g.links.slice(0, 1).map((l) => (
+          <Ext key={l.href} href={l.href} className="mpe-btn mpe-btn-gold !bg-[#4b6b3a] hover:!bg-[#3c5730]">{l.label}</Ext>
+        ))}
+        {g.links.slice(1, 3).map((l) => (
+          <Ext key={l.href} href={l.href} className="mpe-btn mpe-btn-ghost">{l.label}</Ext>
+        ))}
+      </div>
+    </Waypoint>
+  );
+}
+
+function EngineStop() {
+  const g = gameById("village-os");
+  return (
+    <Waypoint id="village-os" n="V" color="#7a5312" side="right" width={700} label="Waypoint five: Village OS">
+      <Coord>Self-hosted, anywhere · AGPL</Coord>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 className="mpe-display text-5xl">Village OS</h2>
+        <span className="mpe-chip mpe-mono -rotate-1 mb-1" style={{ color: "#7a5312" }}>
+          <span className="mpe-dot" />
+          {g.statusLabel}
+        </span>
+      </div>
+      <p className="mpe-serif-italic text-[1.4rem] leading-snug mt-3 mb-4" style={{ color: "#7a5312" }}>
+        The engine underneath. Power you can always hand back.
+      </p>
+      <img src={g.image} alt={g.imageAlt ?? ""} className="ex-shot block h-60 object-top" loading="lazy" />
+      <p className="mpe-soft leading-relaxed mt-4">{g.blurb}</p>
+      <div className="flex flex-wrap gap-3 mt-6">
+        {g.links.slice(0, 1).map((l) => (
+          <Ext key={l.href} href={l.href} className="mpe-btn mpe-btn-gold !bg-[#7a5312] hover:!bg-[#62420e]">{l.label}</Ext>
+        ))}
+        {g.links.slice(1, 3).map((l) => (
+          <Ext key={l.href} href={l.href} className="mpe-btn mpe-btn-ghost">{l.label}</Ext>
+        ))}
+      </div>
+    </Waypoint>
+  );
+}
+
+function Lookout() {
+  return (
+    <section className="ex-card ex-off ex-stop ex-center" style={{ ["--ex-w" as string]: "980px" }} aria-labelledby="lookout-title">
+      <p className="mpe-hand text-3xl -rotate-2 mb-2">a lookout over the whole trail</p>
+      <div className="grid lg:grid-cols-[1fr_1.1fr] gap-8 items-end mb-8">
+        <div>
+          <Eyebrow>Why games</Eyebrow>
+          <h2 id="lookout-title" className="mpe-display text-4xl sm:text-5xl">
+            The most joyful way I know to build a <span className="mpe-gold-text">new civilization</span>.
+          </h2>
+        </div>
+        <p className="mpe-soft text-lg leading-relaxed">
+          My ultimate passion is helping us build civilizations based on love, truth and freedom. Games are the most
+          effective way I've found, especially games built on economics, governance and finance that hold up in the real
+          world. When the rules are fair and the play is fun, people show up again tomorrow.
+        </p>
+      </div>
+      <div className="grid md:grid-cols-3 gap-4">
+        {PILLARS.map(({ Icon, title, body }) => (
+          <div key={title} className="mpe-card p-5">
+            <Icon className="w-5 h-5 mpe-gold mb-3" />
+            <h3 className="mpe-display text-2xl mb-2">{title}</h3>
+            <p className="mpe-soft text-[0.95rem] leading-relaxed">{body}</p>
+          </div>
+        ))}
+      </div>
+      <div className="mt-8 grid sm:grid-cols-3 gap-6 text-center">
+        {TRIAD.map(({ Icon, word, line }) => (
+          <div key={word}>
+            <Icon className="w-5 h-5 mx-auto mb-2 mpe-gold" />
+            <p className="mpe-display text-3xl">{word}</p>
+            <p className="mpe-serif-italic text-lg mpe-soft">{line}</p>
+          </div>
+        ))}
+      </div>
     </section>
+  );
+}
+
+function YourPath() {
+  return (
+    <Waypoint id="your-path" n="VI" color="#24261d" side="center" width={980} label="Waypoint six: your path" className="text-center !mb-16">
+      <p className="mpe-mono text-[0.72rem] mt-3 mb-3" style={{ color: "var(--gold)" }}>The last waypoint is yours</p>
+      <h2 className="mpe-display text-5xl md:text-6xl">Choose your path.</h2>
+      <p className="mpe-soft text-lg leading-relaxed mt-4 mb-8 max-w-2xl mx-auto">
+        Pick your character, then talk it out with me by voice. Best played outside, looking at something beautiful. I
+        listen to every voice note myself.
+      </p>
+      <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-left">
+        {characters.map((c) => (
+          <li key={c.id}>
+            <Link
+              href={`/contact?path=${c.id}`}
+              className="group block rounded-lg overflow-hidden border-[1.5px] border-[color:var(--ink)] bg-[#fbf7ec] shadow-[4px_5px_0_var(--tan)] hover:-translate-y-1 transition-transform h-full"
+            >
+              <span className="block relative aspect-[4/3] overflow-hidden border-b-[1.5px] border-[color:var(--ink)]">
+                <img src={c.image} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+              </span>
+              <span className="block p-3">
+                <span className="mpe-mono text-[0.58rem] block mb-1" style={{ color: c.accent }}>{c.tags[0]}</span>
+                <span className="mpe-display text-lg leading-tight block">{c.name}</span>
+                <span className="mpe-soft text-xs block mt-0.5">{c.calling}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-col sm:flex-row gap-3 justify-center mt-8">
+        <Link href="/contact" className="mpe-btn mpe-btn-gold">
+          Start a conversation
+          <ArrowRight className="w-4 h-4" />
+        </Link>
+        <Link href="/work-with-me" className="mpe-btn mpe-btn-ghost">
+          Ways to play with me
+        </Link>
+      </div>
+      <p className="mpe-hand text-2xl mt-6">end of the trail. base camp is just below.</p>
+    </Waypoint>
   );
 }
 
@@ -117,7 +422,7 @@ function WhoIsPlaying() {
             </div>
           </Reveal>
           <Reveal delay={0.1}>
-            <Eyebrow>Who's playing</Eyebrow>
+            <Eyebrow>Base camp · your guide</Eyebrow>
             <h2 className="mpe-display text-4xl md:text-5xl mb-6">Hi, I'm Rye.</h2>
             <div className="space-y-4 text-lg mpe-soft leading-relaxed max-w-2xl">
               <p>
@@ -269,26 +574,26 @@ export default function Home() {
 
   return (
     <>
-    <ScrollPainting painting="golden" />
-    <div className="mpe">
-      <Hero />
-      <Marquee />
-      <AmoraFeature />
-      <ShipFeature />
-      <PlaySection>
-        <KnowledgeWeave />
-      </PlaySection>
-      <Thesis />
-      <GamesGrid
-        only={["regencivics", "village-os"]}
-        eyebrow="Also in play"
-        title="The board and the engine"
-        blurb="Every village I work with plays on these two. One is the civic game board, the other is the open source software underneath."
-      />
-      <WhoIsPlaying />
-      <Reading />
-      <FinalCTA />
-    </div>
+      <ScrollPainting painting="coastal" />
+      <div className="mpe">
+        <TrailIndex stops={STOPS} />
+        <div className="ex-wrap">
+          <TrailMap>
+            <Trailhead />
+            <AmoraStop />
+            <ShipStop />
+            <RestStop />
+            <BoardStop />
+            <EngineStop />
+            <Lookout />
+            <YourPath />
+          </TrailMap>
+        </div>
+        <div id="base-camp">
+          <WhoIsPlaying />
+          <Reading />
+        </div>
+      </div>
     </>
   );
 }

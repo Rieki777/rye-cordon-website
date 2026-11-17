@@ -799,3 +799,68 @@ html.mpe-night, html.mpe-night body { background: #efe4cc; }
 
 .fj-page { padding-left: 1.25rem; padding-right: 1.25rem; }
 @media (min-width: 768px) { .fj-page { padding-left: 3.25rem; padding-right: 3.25rem; } }
+
+/* =====================================================================
+ * Expedition Map (v4). The home page is a trail: a dotted rust path winds
+ * down the painting through numbered waypoint cards (see expedition/Trail).
+ * ===================================================================== */
+.ex-wrap { position: relative; max-width: 1240px; margin: 0 auto; padding: 0 14px; }
+@media (min-width: 640px) { .ex-wrap { padding: 0 28px; } }
+.ex-trail { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; overflow: visible; }
+.ex-card {
+  position: relative;
+  z-index: 1;
+  background: rgba(248, 242, 227, 0.97);
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 8px 10px 0 rgba(201, 184, 143, 0.95);
+  padding: 2.4rem 1.25rem 1.9rem;
+  width: 100%;
+}
+@media (min-width: 640px) { .ex-card { padding: 2.25rem 2.25rem 2.1rem; } }
+.ex-stop { margin-bottom: 4.5rem; }
+@media (min-width: 860px) {
+  .ex-stop { margin-bottom: 7.5rem; width: min(var(--ex-w, 660px), 100%); }
+  .ex-left { margin-right: auto; }
+  .ex-right { margin-left: auto; }
+  .ex-center { margin-left: auto; margin-right: auto; }
+}
+.ex-pin {
+  position: absolute;
+  top: -24px;
+  left: 18px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: #f8f2e3;
+  display: grid;
+  place-items: center;
+  font: 600 19px 'Newsreader', serif;
+  border: 3px solid #f8f2e3;
+  box-shadow: 0 0 0 1.5px var(--ink);
+  z-index: 2;
+}
+@media (min-width: 860px) {
+  .ex-pin { width: 54px; height: 54px; top: -27px; font-size: 21px; }
+  .ex-pin-right { left: -27px; }
+  .ex-pin-left { left: auto; right: -27px; }
+  .ex-pin-center { left: 50%; transform: translateX(-50%); }
+  .ex-card { padding: 2.4rem 2.5rem 2.3rem; }
+}
+.ex-coord { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: #5b5a48; }
+.ex-legend { padding: 1.25rem 1.4rem; width: 100%; }
+@media (min-width: 1100px) { .ex-legend { position: absolute; right: 0; top: 8rem; width: 290px; } }
+.ex-shot { width: 100%; object-fit: cover; border-radius: 6px; border: 1.5px solid var(--ink); }
+.ex-off { border-style: dashed; box-shadow: 6px 8px 0 rgba(201, 184, 143, 0.7); }
+
+/* the fixed waypoint index on wide screens */
+.ex-index { display: none; }
+@media (min-width: 1440px) {
+  .ex-index { display: block; position: fixed; right: 18px; top: 50%; transform: translateY(-50%); z-index: 40; }
+  .ex-index ol { display: grid; gap: 8px; }
+  .ex-index a { display: flex; align-items: center; gap: 8px; flex-direction: row-reverse; text-decoration: none; color: var(--ink); }
+  .ex-index-n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 600 12px 'Newsreader', serif; background: rgba(248,242,227,.95); border: 1.5px solid var(--ink); transition: background .25s, color .25s; }
+  .ex-index-name { font: 500 11px 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; background: rgba(248,242,227,.95); border: 1px solid var(--ink); border-radius: 4px; padding: 3px 7px; opacity: 0; transform: translateX(6px); transition: opacity .2s, transform .2s; pointer-events: none; white-space: nowrap; }
+  .ex-index a:hover .ex-index-name, .ex-index a:focus-visible .ex-index-name { opacity: 1; transform: none; }
+  .ex-index a[aria-current] .ex-index-n { background: #9a4a26; color: #f8f2e3; border-color: #9a4a26; }
+}

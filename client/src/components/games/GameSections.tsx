@@ -78,7 +78,7 @@ export function Marquee() {
 
 /* ---------- thesis ---------- */
 
-const PILLARS = [
+export const PILLARS = [
   {
     Icon: Compass,
     title: "Infinite games",
@@ -96,7 +96,7 @@ const PILLARS = [
   },
 ];
 
-const TRIAD = [
+export const TRIAD = [
   { Icon: Heart, word: "Love", line: "is why we play." },
   { Icon: Eye, word: "Truth", line: "is a ledger anyone can read." },
   { Icon: Sun, word: "Freedom", line: "is power you can always hand back." },
@@ -242,7 +242,7 @@ function GameArt({ game }: { game: Game }) {
   );
 }
 
-function LiveSeasonLine() {
+export function LiveSeasonLine() {
   const { data } = trpc.game.liveStatus.useQuery(undefined, { staleTime: 5 * 60 * 1000, retry: false });
   if (!data?.season && !data?.projectCount) return null;
   return (
@@ -354,14 +354,14 @@ export function PlaySection({ children }: { children: ReactNode }) {
 
 /* ---------- Amora ---------- */
 
-const AMORA_FACTS = [
+export const AMORA_FACTS = [
   { k: "100+", v: "hectares of protected land" },
   { k: "1,500+", v: "fruit trees and hardwoods planted since 2024" },
   { k: "90%", v: "of the forest kept standing" },
   { k: "4", v: "shared centers planned: community, education, retreat, wellness" },
 ];
 
-const ROLES = [
+export const ROLES = [
   { Icon: Users, title: "Human Operations and Onboarding", body: "How people arrive, find their role and grow into it." },
   { Icon: Layers, title: "Front-End and Game Platform", body: "The Amora Game itself, the screens every player touches." },
   { Icon: Scale, title: "Organizational Design and Governance", body: "Circles, roles, seasons and how power moves." },
@@ -543,7 +543,7 @@ export function AmoraFeature() {
 
 /* ---------- The ReGen Ship ---------- */
 
-const DECK = [
+export const DECK = [
   {
     Icon: Sprout,
     title: "Seeds, spring water, compost",
