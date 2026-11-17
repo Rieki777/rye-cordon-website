@@ -1,0 +1,58 @@
+# Build board: the Studio
+
+The coordinator session keeps this board. The plan behind it is
+`docs/plans/2026-11-17-the-studio.md`, section 8.
+
+**Every package moves through these columns:**
+1. `planned`: a plan exists in `docs/plans/wp-<id>.md`.
+2. `building`: an agent is working in its own worktree.
+3. `review`: tests and the in-build render tests pass; code review is under way.
+4. `merged`: merged into the Studio branch.
+5. `live`: deployed and checked on Railway.
+
+**Rules for every package:**
+- Tests come first.
+- Outside APIs are mocked; the contract validator is never mocked.
+- Every render test runs on the image's own ffmpeg inside the Docker build.
+- No package changes another package's files without the coordinator's say.
+
+## Status, 2026-11-17
+
+M0 started 2026-11-17. Waiting on Rye:
+- the provider keys;
+- the Regen Civics accounts choice (a new Studio set, or partner access);
+- raw retention.
+
+| ID | Package | Depends on | Status | Notes |
+|---|---|---|---|---|
+| 0.1 | Lanes in the code: lane id on uploads, briefs, lessons and agent runs; Divine Union rules (kayfabe, laugh types, prompts) scoped to its lane; lessons by lane and stage; `docs/lanes/<lane>/` bibles | n/a | not started | The inventory (section 5.2) lists every hardcoded spot |
+| 0.2 | Jobs table: claim with SKIP LOCKED, heartbeat, backoff, dead letters, fan-in, idempotency keys; port the station loops | n/a | not started | infrastructure.md, section 3.3 |
+| 0.3 | Ledger for every paid call (estimate, reserve, actual, release); per-lane monthly budgets; `/costs` | 0.1 | not started | Extends `runAgent`'s reserve and settle |
+| 0.4 | `decideGate()` out of the Telegram handlers; a `gates` table with versions | 0.2 | not started | The review room and MCP call the same function |
+| 0.5 | Split into studio-api, studio-worker and studio-render (one image, a ROLE variable); Sentry | 0.2 | not started | Rye creates the Railway services |
+| 0.6 | Provider layer: interfaces, routing table, fakes; adapters for ElevenLabs, Gemini, Replicate, fal, Auphonic, Modal | 0.3 | not started | Real calls need the keys |
+| 1.1 | Drop page at studio.multiplayer.earth/drop: Uppy multipart to R2, resume, voice or text brief, magic link | 0.5 | not started | Rye adds the domain and the DNS record |
+| 1.2 | Orders and the order planner; G0 order sheet | 0.1, 0.4 | not started | |
+| 1.3 | Normalize, sound sync, the Enhance station (voice and picture), Auphonic routing | 0.6 | not started | enhance.md, section 6; bake-off on Rye's clips |
+| 1.4 | Multi-video mining; the lane-aware Director, its edit list (contract v3) and the Check validators; per-lane brand kits in HyperFrames | 0.1, 1.2 | not started | Ports the video-use and IT Reelsmaker rules |
+| 1.5 | Render service: master plus platform variants, the graphics composite | 0.5, 1.4 | not started | |
+| 1.6 | Platform profiles and the packaging station | 1.5 | not started | distribution.md, section 2 |
+| 1.7 | Review room v1: phone feed, desktop board, batch approve, frame notes, per-order Telegram pings | 0.4, 1.5 | not started | |
+| 1.8 | QC (technical) and the vision critic on contact sheets | 1.5 | not started | |
+| M2 | Library and `/find`, B-roll, voiceover and clone, music and sound, AI cutaways, hook variants | M1 | not started | |
+| M3 | Publishing adapters, calendar, analytics, comment intake, our MCP server | M1 | not started | |
+| M4 | Film engine (originals); P0 pilot first | M2 | not started | 2026-11-08 plan |
+| M5 | Transforms (ReGen Ship) | M4 | not started | |
+
+## Decisions log
+
+| Date | Decision | By |
+|---|---|---|
+| 2026-11-08 | Studio budget tier, cap about $450 a month | Rye |
+| 2026-11-08 | Lanes, with walls between them | Rye |
+| 2026-11-08 | Raise memory 3 to 6 GB (Rye applies it himself) | Rye |
+| 2026-11-17 | The Studio serves every engagement under multiplayer.earth; this session coordinates the build to production | Rye |
+| 2026-11-17 | Standing permission: push and deploy the Studio branch when all tests and in-build render tests pass. Still ask before destructive steps, account or billing changes, and merges into main | Rye |
+| 2026-11-17 | ReGen Ship runs as a series on SEEDS | Rye |
+| 2026-11-17 | Amora lane on hold; any Amora content comes through the Regen Civics lane for now | Rye |
+| 2026-11-17 | Start M0 | Rye |
