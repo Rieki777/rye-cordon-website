@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { assertDailyBudget } from "./budget.ts";
 import type { Db } from "./db/client.ts";
 import { agentRuns } from "./db/schema.ts";
+import type { LaneId } from "./lanes.ts";
 
 export type AgentOutcome =
   | "success"
@@ -19,6 +20,8 @@ export type AgentRequest = {
   /** "lessons" folds Rye's reviews into the lessons. "check" is /check's tiny test calls. */
   purpose: "story_brain" | "redo" | "lessons" | "check";
   sourceId: string | null;
+  /** The one lane whose docs and lessons this run read. Null only for a run outside every lane (/check). */
+  lane: LaneId | null;
   model: string;
   systemPrompt: string;
   prompt: string;
@@ -136,7 +139,7 @@ export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<Agen
   // counts runs still in flight, and runs that never report a cost keep it.
   const [run] = await deps.db
     .insert(agentRuns)
-    .values({ sourceId: req.sourceId, purpose: req.purpose, model: req.model, turns: 0, costUsd: req.maxBudgetUsd, outcome: "running" })
+    .values({ sourceId: req.sourceId, lane: req.lane, purpose: req.purpose, model: req.model, turns: 0, costUsd: req.maxBudgetUsd, outcome: "running" })
     .$returningId();
   const settle = (outcome: string, costUsd: number, turns: number) =>
     deps.db.update(agentRuns).set({ outcome, costUsd, turns }).where(eq(agentRuns.id, run.id));

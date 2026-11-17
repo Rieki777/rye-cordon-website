@@ -17,24 +17,30 @@ import anything from outside it.
   dated; check `git log` for anything newer.
 - `PLAN.md`: the spec. Stations, contract, build order, acceptance tests.
 - `docs/contract.md`: the `brief.json` schema every station obeys.
-- `docs/kayfabe.md`: hard rules. Violating these is a production incident.
-- `docs/canon.md`, `docs/voice.md`, `docs/what-works.md`: the learning
-  layer. Prompts read these at runtime. Never inline their contents. The
-  lessons learned from Rye's reviews live in the database (`feedback` and
-  `lessons` tables) and are read at runtime the same way.
+- `docs/lanes/README.md` and `shared/lanes.ts`: the lanes (Divine Union,
+  SEEDS, Regen Civics, Rye). Each lane's bible lives in `docs/lanes/<lane>/`.
+  Every agent run reads exactly one lane's folder and that lane's lessons.
+- `docs/lanes/divine-union/kayfabe.md`: hard rules for the Divine Union
+  lane. Violating these is a production incident.
+- `docs/lanes/<lane>/` (canon, voice, what-works, bible, story-brain): the
+  learning layer. Prompts read these at runtime. Never inline their
+  contents. The lessons learned from Rye's reviews live in the database
+  (`feedback` and `lessons` tables, scoped by lane and stage) and are read
+  at runtime the same way.
 - `docs/plans/2026-09-28-v2-cut-and-learn.md`: v2 (cuts, video cards,
   learning), and `docs/research/2026-09-28-social-pipeline.md`: the roadmap
   after it.
-- `docs/real-offers.md`: the only things ever actually sold. Rye edits it.
+- `docs/lanes/<lane>/real-offers.md`: the only things a lane ever actually
+  sells. Rye edits it.
 
 ## Non-negotiables
 
-1. **Kayfabe.** Characters may pitch absurd prices on camera. The system
+1. **Kayfabe (Divine Union lane only).** Characters may pitch absurd prices on camera. The system
    never sells the fake services. Health claims and the other kayfabe
    triggers are flagged on the review card, never silently passed; no flag
    blocks Approve (Rye's call: it's all parody). Sincere believers,
    distressed people, and money intent are always routed to Rye, never to
-   the in-character reply bot. See `docs/kayfabe.md`.
+   the in-character reply bot. See `docs/lanes/divine-union/kayfabe.md`.
 2. **Bio guard (v2, with publishing).** No publish to any account whose
    bio lacks `KAYFABE_BIO_TELL`.
 3. **Human gate on long-form.** Shorts may auto-schedule after approval.
@@ -69,8 +75,9 @@ app/             wiring: inbound routing, commands, worker loops, main.ts
 scripts/         brief-validate, brain-dry, canon-merge, smoke
 drizzle/         generated migrations (pnpm db:generate)
 prompts/         story-brain.md, lessons.md, community.md, shoot-sheet.md, analytics.md
-docs/            canon.md, voice.md, what-works.md, kayfabe.md, contract.md,
-                 real-offers.md
+docs/            contract.md, BUILD.md, HANDOFF.md
+docs/lanes/      one folder per lane: its bible (Divine Union: canon, voice,
+                 what-works, kayfabe, real-offers, story-brain)
 docs/plans/      decisions and implementation plans (writing-plans output)
 docs/research/   dated research with sources (what to build next, and with what)
 tests/           unit/, acceptance/ (one file per PLAN.md section 6 test),
@@ -107,14 +114,16 @@ pnpm db:generate      drizzle migration from schema changes
 pnpm db:migrate       apply migrations by hand (the app also runs them at boot)
 pnpm brief:validate <path>   validate a brief.json against the contract
 pnpm brain:dry <source_id>   run the story brain and print the brief, no writes
-pnpm canon:merge      fold approved canon-inbox items into docs/canon.md
+pnpm canon:merge      fold approved canon-inbox items into each lane's canon.md
 pnpm smoke            one live call to each outside service (keys in .env)
 ```
 
 In Telegram, `/check` runs the same live checks from inside the deployed app,
 plus a real 3-second render on the image's ffmpeg. `/lessons` and `/stats`
 show what Rye's reviews taught the story brain and how well it guesses
-Rye's calls.
+Rye's calls; both take a lane (`/lessons seeds`). A hashtag in a caption or
+note picks an upload's lane (`#du`, `#seeds`, `#ship`, `#civics`, `#rye`);
+without one it goes to `DEFAULT_LANE`.
 
 Local renders need ffmpeg and ffprobe on PATH (the integration tests skip
 without them). Production is Debian trixie's ffmpeg 7.1, and the renderer

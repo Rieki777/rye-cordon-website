@@ -1,20 +1,23 @@
 // The canon inbox. Story-brain canon_updates and /canon land here; Rye
 // approves them; approved items are live at read time until canon:merge
-// folds them into docs/canon.md.
+// folds them into docs/lanes/divine-union/canon.md.
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { CANON_TYPES, canonInbox } from "./db/schema.ts";
+import type { LaneId } from "./lanes.ts";
 
 export type CanonType = (typeof CANON_TYPES)[number];
 export type CanonItem = typeof canonInbox.$inferSelect;
 
+/** Canon belongs to one lane, and only that lane's runs read it. */
 export async function addCanonItems(
   db: Db,
   sourceId: string | null,
   items: { type: CanonType; text: string }[],
+  lane: LaneId,
 ): Promise<void> {
   if (items.length === 0) return;
-  await db.insert(canonInbox).values(items.map((i) => ({ sourceId, type: i.type, text: i.text })));
+  await db.insert(canonInbox).values(items.map((i) => ({ sourceId, lane, type: i.type, text: i.text })));
 }
 
 /** Drops a brief's still-pending items before its story brain runs again. */
@@ -22,8 +25,13 @@ export async function clearPendingFor(db: Db, sourceId: string): Promise<void> {
   await db.delete(canonInbox).where(and(eq(canonInbox.sourceId, sourceId), eq(canonInbox.status, "pending")));
 }
 
-export async function canonWithStatus(db: Db, status: CanonItem["status"]): Promise<CanonItem[]> {
-  return db.select().from(canonInbox).where(eq(canonInbox.status, status)).orderBy(asc(canonInbox.id));
+/** Items with this status: in one lane, or in every lane (for /canon and canon:merge, which keep them apart by item.lane). */
+export async function canonWithStatus(db: Db, status: CanonItem["status"], lane?: LaneId): Promise<CanonItem[]> {
+  return db
+    .select()
+    .from(canonInbox)
+    .where(and(eq(canonInbox.status, status), lane ? eq(canonInbox.lane, lane) : undefined))
+    .orderBy(asc(canonInbox.id));
 }
 
 /** Only pending items can be approved or rejected. */

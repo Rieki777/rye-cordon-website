@@ -95,6 +95,7 @@ const askClaude: AskClaude = async (prompt, jsonSchema, caps) => {
     {
       purpose: "check",
       sourceId: null,
+      lane: null,
       model: config.storyBrain.model,
       systemPrompt: "You are a smoke test. Follow the instructions exactly.",
       prompt,

@@ -74,7 +74,7 @@ Date | Bit | Where it was called back
 - Field Adjacency Session
 - (add as invented)
 
-## Real offerings (see docs/real-offers.md)
+## Real offerings (see docs/lanes/divine-union/real-offers.md)
 
 The only things ever actually sold. Keep this pointer here so the story
 brain can tag `cta: real_offer` correctly.

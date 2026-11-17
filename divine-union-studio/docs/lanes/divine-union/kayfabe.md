@@ -9,7 +9,7 @@ Only Rye edits this file.
 
 The characters may claim anything and pitch any price. The business only
 ever sells things people knowingly buy: tickets, merch, memberships, comedy
-products, and the real services listed in `docs/real-offers.md`. No one
+products, and the real services listed in `docs/lanes/divine-union/real-offers.md`. No one
 who sincerely believes the bit is ever sold the bit.
 
 ## Red flags (shown first on the review card)

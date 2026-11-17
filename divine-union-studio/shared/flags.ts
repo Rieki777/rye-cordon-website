@@ -1,4 +1,4 @@
-// Mirrors the two tables in docs/kayfabe.md. tests/unit/kayfabe.test.ts
+// Mirrors the two tables in docs/lanes/divine-union/kayfabe.md. tests/unit/kayfabe.test.ts
 // fails if the doc and this list disagree.
 export const RED_FLAGS = ["health_claim", "financial_instruction", "minor", "real_person_target", "emergency"] as const;
 export const YELLOW_FLAGS = [

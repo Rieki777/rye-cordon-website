@@ -7,7 +7,9 @@ schema version bump and a migration note. The pre-v1 edits of 2026-09-25
 (B1, B23, B40 in `docs/plans/2026-09-25-v1-decisions.md`) kept version 1.
 Version 2 (E11 in `docs/plans/2026-09-28-v2-cut-and-learn.md`) adds each
 clip's edit, the long-form's segments, the rendered files, and the story
-brain's `approve_odds`. See "Migration from v1" below.
+brain's `approve_odds`. See "Migration from v1" below. Lanes (WP 0.1,
+`docs/plans/wp-0.1-lanes.md`) add `lane` and `series` within version 2:
+both have defaults, so every stored brief still parses unchanged.
 
 ```jsonc
 {
@@ -17,6 +19,8 @@ brain's `approve_odds`. See "Migration from v1" below.
   "transcript_path": "transcripts/01J8X....json",
   "duration_sec": 742,
   "rye_note": "this is the aura tax bit, cut it hard" | null,
+  "lane": "divine-union" | "seeds" | "regen-civics" | "rye",  // shared/lanes.ts; default divine-union
+  "series": "ReGen Ship" | null,       // a series inside the lane; default null
 
   "arcs_touched": ["aura-tax", "past-life-amnesia"],   // slugs from canon.md
 
@@ -27,6 +31,7 @@ brain's `approve_odds`. See "Migration from v1" below.
       "why": "Divine Father names a price with total calm",
       "laugh_type": "deadpan" | "escalation" | "callback" | "corpse" |
                     "audience_reaction" | "visual" | "silence",
+                                        // satire lanes only (Divine Union); omitted elsewhere
       "clip_score": 0.0-1.0,            // story brain's confidence
       "quote": "The aura tax is four hundred. Per aura."
     }
@@ -128,12 +133,19 @@ brain's `approve_odds`. See "Migration from v1" below.
 - `hook_line` must be sayable in under 3 seconds and must appear in the
   clip's first utterance (`hook_mode: spoken`) or be a caption overlay on
   it (`hook_mode: overlay`).
-- `risk_flags` values are the enum in `docs/kayfabe.md`. Unknown values fail
-  validation.
+- `lane` is a lane in `shared/lanes.ts`. A brief without one is Divine
+  Union's. Every station reads the lane from the brief.
+- `gold[].laugh_type` is required in a satire lane (Divine Union) and
+  absent from the model's schema in every other lane.
+- `risk_flags` values are the enum in `docs/lanes/divine-union/kayfabe.md`. Unknown values fail
+  validation. The word triggers run only in a kayfabe lane, or in a lane
+  whose `bible.md` opts in (`docs/lanes/README.md`).
 - Every flag in `risk_flags` has a note in `flag_notes` that starts with
-  the flag name. Flags never block anything (see `docs/kayfabe.md`).
-- `cta: real_offer` is valid only when `docs/real-offers.md` has a real
-  row.
+  the flag name. Flags never block anything (see `docs/lanes/divine-union/kayfabe.md`).
+- `cta: real_offer` is valid only when the lane's `real-offers.md`
+  (`docs/lanes/<lane>/real-offers.md`) has a real row.
+- In a kayfabe lane, a `money_mention` clip's captions carry `#satire` or
+  "a comedy ministry". Other lanes have no such rule.
 - A text-only upload has `duration_sec: 0`, `gold: []`, `clips: []`, and
   usually non-empty `shoot_gaps`.
 - `clips[].platforms` may only contain platforms enabled in config.

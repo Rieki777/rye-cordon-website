@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { agentRuns, lessons, uploads } from "../../shared/db/schema.ts";
+import { eq } from "drizzle-orm";
+import { agentRuns, canonInbox, jobs, lessons, uploads } from "../../shared/db/schema.ts";
 import { getUpload } from "../../shared/repo.ts";
 import { helpText } from "../../app/commands.ts";
 import { modelOutput } from "../helpers/builders.ts";
@@ -175,4 +176,61 @@ test("the help text lists /lessons and /stats", async () => {
 
 test("the help text says /check also runs a test render", async () => {
   expect(helpText(t.config).split("\n")).toContain("/check  test every outside service live, plus a test render (a few cents)");
+});
+
+test("/lessons and /stats take a lane, and the default lane reads as before", async () => {
+  await t.db.insert(lessons).values([
+    { text: "Open on the land itself.", lane: "seeds", scope: "clips", source: "rye", helpful: 1, evidence: [] },
+    { text: "Keep the stare after a price.", lane: "divine-union", scope: "edit", source: "learned", helpful: 4, evidence: [] },
+  ]);
+  const [seedsLesson] = await t.db.select().from(lessons).where(eq(lessons.lane, "seeds"));
+  await seedFeedback(t.db, { lane: "seeds", verdict: "approve", approveOdds: 0.8 });
+
+  await t.app.handle(command("lessons", "seeds"));
+  await t.app.handle(command("lessons", "#civics"));
+  await t.app.handle(command("stats", "seeds"));
+  await t.app.handle(command("stats", "du"));
+  await t.app.handle(command("stats", "amora"));
+  await t.app.handle(command("lessons", "refresh seeds"));
+  await t.app.handle(command("lessons", "refresh amora"));
+
+  expect(t.messenger.texts()).toEqual([
+    ["Lessons from your SEEDS reviews:", `${seedsLesson?.id}. [clips] Open on the land itself. (yours, 1 for, 0 against)`, "/lessons drop <number> removes one."].join("\n"),
+    "No Regen Civics lessons yet. The first ones come after 5 reviews.",
+    [
+      "Your first call on the last SEEDS clip:",
+      "Approved as is: 1 (100%)",
+      "Killed: 0 (0%)",
+      "Redos per clip: 0.0",
+      "The story brain guessed Approve or not: right on 1 of 1 (100%).",
+    ].join("\n"),
+    "No reviews yet.",
+    "No lane amora. Lanes: du, seeds, civics, rye.",
+    "Reading your SEEDS reviews now.",
+    "No lane amora. Lanes: du, seeds, civics, rye.",
+  ]);
+  // The refresh is a forced lessons job for SEEDS alone.
+  const refresh = (await t.db.select().from(jobs)).filter((j) => j.kind === "lessons" && j.status === "queued" && j.payload.forced === true);
+  expect(refresh.map((j) => [j.subject, j.laneId, j.payload.lane])).toEqual([["refresh:seeds", "seeds", "seeds"]]);
+});
+
+test("/canon files an item under a tagged lane", async () => {
+  await t.app.handle(command("canon", "The grove keeps its own calendar. #seeds"));
+  await t.app.handle(command("canon", "lore: Gratitude units never expire."));
+  await t.app.handle(command("canon"));
+  const items = await t.db.select().from(canonInbox);
+  expect(items.map((i) => [i.lane, i.text])).toEqual([
+    ["seeds", "The grove keeps its own calendar. #seeds"],
+    ["divine-union", "Gratitude units never expire."],
+  ]);
+  expect(t.messenger.texts()).toEqual([
+    "Added to the canon inbox as lore for SEEDS.",
+    "Added to the canon inbox as lore.",
+    [
+      "Canon inbox:",
+      `${items[0]?.id}. [lore] (SEEDS) The grove keeps its own calendar. #seeds`,
+      `${items[1]?.id}. [lore] Gratitude units never expire.`,
+      "/canon approve 3 or /canon reject 3",
+    ].join("\n"),
+  ]);
 });

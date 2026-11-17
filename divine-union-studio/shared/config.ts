@@ -2,6 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { JOB_KINDS, SERIAL_KINDS, type JobKind } from "./jobs.ts";
+import { DEFAULT_LANE_ID, LANE_IDS, type LaneId } from "./lanes.ts";
 
 export const PLATFORMS = ["youtube_shorts", "tiktok", "instagram", "x", "threads"] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -30,6 +31,8 @@ const Env = z.object({
   ENABLED_PLATFORMS: z.string().default("youtube_shorts,tiktok,instagram"),
   DRIVE_POLL_MINUTES: z.coerce.number().int().min(1).max(59).default(5),
   TZ: z.string().default("America/Los_Angeles"),
+  // The lane for uploads with no lane hashtag in the caption or note.
+  DEFAULT_LANE: z.enum(LANE_IDS).default(DEFAULT_LANE_ID),
   WHISPER_BIN: z.string().optional(),
   WHISPER_MODEL: z.string().optional(),
   // "cut=1,transcribe=3": how many jobs of each kind one process runs at once.
@@ -58,6 +61,8 @@ export type Config = {
   dailyClaudeBudgetUsd: number;
   enabledPlatforms: Platform[];
   timezone: string;
+  /** Where an upload goes when no hashtag picks a lane. */
+  defaultLane: LaneId;
   whisper: { bin: string; model: string } | null;
   /** Jobs of a kind this process runs at once. A kind not listed runs one at a time. */
   jobConcurrency: Partial<Record<JobKind, number>>;
@@ -163,6 +168,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dailyClaudeBudgetUsd: e.DAILY_CLAUDE_BUDGET_USD,
     enabledPlatforms: parsePlatforms(e.ENABLED_PLATFORMS),
     timezone: e.TZ,
+    defaultLane: e.DEFAULT_LANE,
     whisper: e.WHISPER_BIN && e.WHISPER_MODEL ? { bin: e.WHISPER_BIN, model: e.WHISPER_MODEL } : null,
     jobConcurrency: parseConcurrency(e.JOB_CONCURRENCY),
     docsDir: REPO_DOCS_DIR,

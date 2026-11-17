@@ -17,7 +17,8 @@ import { briefs, clips } from "../../shared/db/schema.ts";
 import { clipIdFor } from "../../shared/ids.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
 import { applyKayfabe, applyRequiredHandling } from "../../shared/kayfabe.ts";
-import { loadLearningDocs } from "../../shared/learning-docs.ts";
+import { laneOf } from "../../shared/lanes.ts";
+import { lanePrompt, loadLearningDocs, type LearningDocs } from "../../shared/learning-docs.ts";
 import { getUpload, type UploadRow } from "../../shared/repo.ts";
 import { briefUpload } from "../../shared/status.ts";
 import { Transcript } from "../../shared/transcript.ts";
@@ -44,8 +45,14 @@ export const agentDeps = (deps: StoryBrainDeps) => ({
   timeZone: deps.config.timezone,
 });
 
-export async function readSystemPrompt(config: Config): Promise<string> {
-  return readFile(path.join(config.promptsDir, "story-brain.md"), "utf8");
+/** prompts/story-brain.md, filled in for the lane whose docs these are. */
+export async function readSystemPrompt(config: Config, docs: LearningDocs): Promise<string> {
+  return lanePrompt(await readFile(path.join(config.promptsDir, "story-brain.md"), "utf8"), docs);
+}
+
+/** The lane's fixes in code: its flag triggers, and #satire only where kayfabe is on. */
+export function laneHandling(docs: LearningDocs) {
+  return { flags: docs.flagTriggers, handling: { satireTell: docs.lane.kayfabe } };
 }
 
 export function assembleBrief(
@@ -61,6 +68,8 @@ export function assembleBrief(
     transcript_path: `transcripts/${up.sourceId}.json`,
     duration_sec: t.duration_sec,
     rye_note: up.note,
+    lane: laneOf(up.lane).id,
+    series: up.series,
     arcs_touched: out.arcs_touched,
     gold: out.gold,
     clips: out.clips.map((c, i) => ({ ...c, clip_id: clipIdFor(up.sourceId, i + 1), ext: {} })),
@@ -85,8 +94,8 @@ export async function storeBrief(deps: { db: Db; blobs: BlobStore }, brief: Brie
   await putJson(deps.blobs, key, brief);
   await deps.db
     .insert(briefs)
-    .values({ sourceId: brief.source_id, r2Key: key, brief })
-    .onDuplicateKeyUpdate({ set: { r2Key: key, brief } });
+    .values({ sourceId: brief.source_id, r2Key: key, lane: brief.lane, series: brief.series, brief })
+    .onDuplicateKeyUpdate({ set: { r2Key: key, lane: brief.lane, series: brief.series, brief } });
 }
 
 /** Saves the brief and its clip rows. False when Rye's note changed mid-run, so the upload stays with the story brain. */
@@ -99,7 +108,7 @@ async function saveNewBrief(deps: StoryBrainDeps, brief: Brief): Promise<boolean
   if (brief.longform?.worth_it) rows.push({ clipId: clipIdFor(sourceId, 0), sourceId, n: 0, state: "drafted" });
   if (rows.length) await deps.db.insert(clips).values(rows);
   await clearPendingFor(deps.db, sourceId);
-  await addCanonItems(deps.db, sourceId, brief.canon_updates);
+  await addCanonItems(deps.db, sourceId, brief.canon_updates, brief.lane);
   return briefUpload(deps.db, sourceId, brief.rye_note);
 }
 
@@ -115,8 +124,11 @@ export async function storyBrainStation(
 ): Promise<StoryBrainResult> {
   const up = await getUpload(deps.db, sourceId);
   const transcript = Transcript.parse(await getJson(deps.blobs, `transcripts/${sourceId}.json`));
-  const docs = await loadLearningDocs(deps.db, deps.config.docsDir);
-  const systemPrompt = await readSystemPrompt(deps.config);
+  const lane = laneOf(up.lane);
+  // The wall: this run reads this lane's docs, lessons, reviews and briefs, and nothing else.
+  const docs = await loadLearningDocs(deps.db, deps.config.docsDir, lane.id);
+  const systemPrompt = await readSystemPrompt(deps.config, docs);
+  const { flags, handling } = laneHandling(docs);
   const model = modelFor(deps.config, transcript);
   const ctx: ValidationContext = {
     enabledPlatforms: deps.config.enabledPlatforms,
@@ -127,9 +139,10 @@ export async function storyBrainStation(
   let prompt = buildStoryBrainPrompt({
     transcript,
     docs,
-    digest: await continuityDigest(deps.db, sourceId),
+    digest: await continuityDigest(deps.db, sourceId, lane.id),
     note: up.note,
     kind: up.kind,
+    series: up.series,
     enabledPlatforms: deps.config.enabledPlatforms,
   });
   let errors: string[] = [];
@@ -137,10 +150,11 @@ export async function storyBrainStation(
     const res = await runAgent(agentDeps(deps), {
       purpose: "story_brain",
       sourceId,
+      lane: lane.id,
       model,
       systemPrompt,
       prompt,
-      jsonSchema: modelOutputJsonSchema(),
+      jsonSchema: modelOutputJsonSchema(lane.id),
       ...STORY_BRAIN_CAPS,
       signal: opts.signal,
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `claude-${attempt + 1}`) } : {}),
@@ -149,8 +163,8 @@ export async function storyBrainStation(
     const out = ModelOutput.safeParse(res.output);
     if (out.success) {
       const brief = assembleBrief(up, transcript, out.data, { model, turns: res.turns, costUsd: res.costUsd, retries: attempt });
-      applyKayfabe(brief, transcript);
-      applyRequiredHandling(brief);
+      applyKayfabe(brief, transcript, flags);
+      applyRequiredHandling(brief, handling);
       const v = validateBrief(brief, ctx);
       if (v.ok) {
         const briefed = opts.dryRun ? true : await saveNewBrief(deps, v.brief);

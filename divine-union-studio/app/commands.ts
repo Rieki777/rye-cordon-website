@@ -7,6 +7,7 @@ import { CANON_TYPES, uploads } from "../shared/db/schema.ts";
 import { reviewStats } from "../shared/feedback.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
 import { prioritize } from "../shared/jobs.ts";
+import { LANES, laneFromText, laneLabel, laneOf, parseLaneArg, type LaneId } from "../shared/lanes.ts";
 import { activeLessons, dropLesson, lessonText } from "../shared/lessons.ts";
 import { STAGE_LABEL } from "../shared/notify.ts";
 import { clipsOf, findUploadByAck, findUploadBySeq, recentUploads, type UploadRow } from "../shared/repo.ts";
@@ -31,6 +32,8 @@ export function helpText(config: Config): string {
     "/canon  list the canon inbox. /canon <text> adds one; /canon approve 3, /canon reject 3",
     "/lessons  what your reviews taught the story brain. /lessons drop 3, /lessons refresh",
     "/stats  how your last 30 first calls went, and how well the story brain guessed them",
+    "/lessons seeds, /stats seeds, /lessons refresh seeds  the same for one lane",
+    `Lanes: ${LANES.map((l) => `#${l.tags[0]} ${l.label}`).join(", ")}, #ship ReGen Ship on SEEDS. Put one in a caption or note.`,
     "/check  test every outside service live, plus a test render (a few cents)",
   ].join("\n");
 }
@@ -71,7 +74,9 @@ async function status(ctx: Ctx): Promise<void> {
       const counts = [...new Set(states)].map((s) => `${states.filter((x) => x === s).length} ${s.replace("_", " ")}`);
       const what = u.kind === "idea" ? "idea" : (u.mime.split("/")[0] ?? "file");
       const failed = u.status === "failed" ? ` at ${stageLabel(u.failedStage)} (/retry ${u.seq})` : "";
-      return `#${u.seq} ${what}: ${u.status}${failed}${counts.length ? `, clips ${counts.join(", ")}` : ""}`;
+      const lane = laneOf(u.lane);
+      const where = lane.id !== config.defaultLane || u.series ? ` (${laneLabel({ lane: lane.id, series: u.series })})` : "";
+      return `#${u.seq} ${what}${where}: ${u.status}${failed}${counts.length ? `, clips ${counts.join(", ")}` : ""}`;
     }),
   );
   const spent = await spentTodayUsd(db, config.timezone);
@@ -122,6 +127,12 @@ async function retry(ctx: Ctx, c: Command): Promise<void> {
   await messenger.send(`Retrying #${up.seq} from the ${stageLabel(up.failedStage)}.`);
 }
 
+/** Lane names for a reply: "du, seeds, civics, rye". */
+const LANE_ARGS = LANES.map((l) => l.tags[0]).join(", ");
+
+/** A lane outside the default lane is named in replies; the default lane reads as it always has. */
+const named = (ctx: Ctx, lane: LaneId): string | null => (lane === ctx.deps.config.defaultLane ? null : laneOf(lane).label);
+
 const TYPED = new RegExp(`^(${CANON_TYPES.join("|")}):\\s*`, "i");
 
 async function canon(ctx: Ctx, args: string): Promise<void> {
@@ -131,7 +142,14 @@ async function canon(ctx: Ctx, args: string): Promise<void> {
     const pending = await canonWithStatus(db, "pending");
     await messenger.send(
       pending.length
-        ? ["Canon inbox:", ...pending.map((i) => `${i.id}. [${i.type}] ${i.text}`), "/canon approve 3 or /canon reject 3"].join("\n")
+        ? [
+            "Canon inbox:",
+            ...pending.map((i) => {
+              const lane = named(ctx, laneOf(i.lane).id);
+              return `${i.id}. [${i.type}]${lane ? ` (${lane})` : ""} ${i.text}`;
+            }),
+            "/canon approve 3 or /canon reject 3",
+          ].join("\n")
         : "Canon inbox is empty.",
     );
     return;
@@ -145,22 +163,34 @@ async function canon(ctx: Ctx, args: string): Promise<void> {
   const typed = TYPED.exec(args);
   const type = (typed?.[1]?.toLowerCase() ?? "lore") as CanonType;
   const text = typed ? args.slice(typed[0].length) : args;
-  await addCanonItems(db, null, [{ type, text }]);
-  await messenger.send(`Added to the canon inbox as ${type}.`);
+  // A lane hashtag files it under that lane; otherwise the default lane.
+  const lane = laneFromText(text)?.lane ?? ctx.deps.config.defaultLane;
+  await addCanonItems(db, null, [{ type, text }], lane);
+  const where = named(ctx, lane);
+  await messenger.send(`Added to the canon inbox as ${type}${where ? ` for ${where}` : ""}.`);
+}
+
+/** /lessons [lane]: a lane's lessons, the default lane's without one. */
+async function listLessons(ctx: Ctx, lane: LaneId): Promise<void> {
+  const where = named(ctx, lane);
+  const active = await activeLessons(ctx.deps.db, { lane });
+  await ctx.deps.messenger.send(
+    active.length
+      ? [
+          `Lessons from your${where ? ` ${where}` : ""} reviews:`,
+          ...active.map((l) => `${l.id}. ${lessonText(l, "yours")}`),
+          "/lessons drop <number> removes one.",
+        ].join("\n")
+      : `No${where ? ` ${where}` : ""} lessons yet. The first ones come after 5 reviews.`,
+  );
 }
 
 async function lessonsCommand(ctx: Ctx, args: string): Promise<void> {
   const { db, messenger } = ctx.deps;
   const [verb = "", rest = ""] = args.split(/\s+(.*)/s);
-  if (!args) {
-    const active = await activeLessons(db);
-    await messenger.send(
-      active.length
-        ? ["Lessons from your reviews:", ...active.map((l) => `${l.id}. ${lessonText(l, "yours")}`), "/lessons drop <number> removes one."].join("\n")
-        : "No lessons yet. The first ones come after 5 reviews.",
-    );
-    return;
-  }
+  if (!args) return listLessons(ctx, ctx.deps.config.defaultLane);
+  const lane = parseLaneArg(verb);
+  if (lane && !rest.trim()) return listLessons(ctx, lane);
   if (verb === "drop") {
     const id = Number(rest.trim());
     if (!rest.trim() || !Number.isInteger(id)) return void (await messenger.send("Which one? /lessons drop 3"));
@@ -168,9 +198,12 @@ async function lessonsCommand(ctx: Ctx, args: string): Promise<void> {
     return;
   }
   if (verb === "refresh") {
-    // The lessons job picks this up on its next pass, within seconds.
-    await requestLessonsRefresh(ctx.deps.db);
-    await messenger.send("Reading your reviews now.");
+    const only = rest.trim() ? parseLaneArg(rest) : null;
+    if (rest.trim() && !only) return void (await messenger.send(`No lane ${rest.trim()}. Lanes: ${LANE_ARGS}.`));
+    // The lessons job picks this up on its next pass, within seconds: one lane, or every lane.
+    await requestLessonsRefresh(ctx.deps.db, only);
+    const where = only ? named(ctx, only) : null;
+    await messenger.send(`Reading your${where ? ` ${where}` : ""} reviews now.`);
     return;
   }
   await messenger.send("Usage: /lessons, /lessons drop 3, or /lessons refresh");
@@ -178,11 +211,17 @@ async function lessonsCommand(ctx: Ctx, args: string): Promise<void> {
 
 const percent = (part: number, whole: number): string => `${Math.round((part / whole) * 100)}%`;
 
-async function stats(ctx: Ctx): Promise<void> {
-  const s = await reviewStats(ctx.deps.db);
-  if (s.clips === 0) return void (await ctx.deps.messenger.send("No reviews yet."));
+/** /stats [lane]: the default lane's numbers without one. */
+async function stats(ctx: Ctx, args: string): Promise<void> {
+  const arg = args.trim();
+  const lane = arg ? parseLaneArg(arg) : ctx.deps.config.defaultLane;
+  if (!lane) return void (await ctx.deps.messenger.send(`No lane ${arg}. Lanes: ${LANE_ARGS}.`));
+  const where = named(ctx, lane);
+  const s = await reviewStats(ctx.deps.db, { lane });
+  if (s.clips === 0) return void (await ctx.deps.messenger.send(where ? `No ${where} reviews yet.` : "No reviews yet."));
+  const of = where ? ` ${where}` : "";
   const lines = [
-    s.clips === 1 ? "Your first call on the last clip:" : `Your first call on the last ${s.clips} clips:`,
+    s.clips === 1 ? `Your first call on the last${of} clip:` : `Your first call on the last ${s.clips}${of} clips:`,
     `Approved as is: ${s.approved} (${percent(s.approved, s.clips)})`,
     `Killed: ${s.killed} (${percent(s.killed, s.clips)})`,
     `Redos per clip: ${(s.redos / s.clips).toFixed(1)}`,
@@ -215,7 +254,7 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
     case "lessons":
       return lessonsCommand(ctx, c.args);
     case "stats":
-      return stats(ctx);
+      return stats(ctx, c.args);
     case "check":
       return check(ctx);
     default:

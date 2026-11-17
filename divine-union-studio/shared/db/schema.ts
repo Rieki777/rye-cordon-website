@@ -13,6 +13,7 @@ import {
   varchar,
 } from "drizzle-orm/mysql-core";
 import type { Snapshot } from "../feedback.ts";
+import { DEFAULT_LANE_ID } from "../lanes.ts";
 
 export const UPLOAD_STATUSES = ["receiving", "received", "transcribed", "briefed", "cut", "failed", "killed"] as const;
 export const CLIP_STATES = ["drafted", "in_review", "redo", "approved", "killed"] as const;
@@ -20,6 +21,8 @@ export const CANON_TYPES = ["lore", "catchphrase", "bit", "character", "callback
 export const VERDICTS = ["approve", "redo", "kill", "note"] as const;
 export const LESSON_SCOPES = ["clips", "edit", "captions", "longform", "general"] as const;
 export const LESSON_SOURCES = ["learned", "rye"] as const;
+/** Where in the making a lesson applies. The story brain reads story, edit and package. */
+export const LESSON_STAGES = ["story", "bible", "board", "shot", "edit", "package"] as const;
 
 // Every timestamp is set from JS (UTC), never by a MySQL default, so the
 // server's time zone can never skew them.
@@ -29,6 +32,10 @@ const updatedAt = () =>
     .notNull()
     .$defaultFn(() => new Date())
     .$onUpdate(() => new Date());
+
+// Lanes (WP 0.1). Every row that feeds or comes from an agent run names its
+// lane (shared/lanes.ts); rows from before lanes are Divine Union's.
+const lane = () => varchar("lane", { length: 32 }).notNull().default(DEFAULT_LANE_ID);
 
 export const uploads = mysqlTable(
   "uploads",
@@ -44,6 +51,9 @@ export const uploads = mysqlTable(
     mime: varchar("mime", { length: 128 }).notNull(),
     bytes: bigint("bytes", { mode: "number" }).notNull().default(0),
     note: text("note"),
+    lane: lane(),
+    // A series inside the lane, such as "ReGen Ship" on SEEDS.
+    series: varchar("series", { length: 64 }),
     status: mysqlEnum("status", UPLOAD_STATUSES).notNull(),
     failedStage: varchar("failed_stage", { length: 32 }),
     lastError: text("last_error"),
@@ -74,6 +84,10 @@ export const transcripts = mysqlTable("transcripts", {
 export const briefs = mysqlTable("briefs", {
   sourceId: varchar("source_id", { length: 26 }).primaryKey(),
   r2Key: varchar("r2_key", { length: 512 }).notNull(),
+  // lane and series mirror the brief's. getBrief trusts these over the JSON,
+  // so a brief rewritten by pre-lanes code keeps its lane.
+  lane: lane(),
+  series: varchar("series", { length: 64 }),
   brief: json("brief").notNull(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -104,6 +118,8 @@ export const agentRuns = mysqlTable(
   {
     id: int("id").autoincrement().primaryKey(),
     sourceId: varchar("source_id", { length: 26 }),
+    // Null for a run that belongs to no lane, such as /check's.
+    lane: varchar("lane", { length: 32 }).default(DEFAULT_LANE_ID),
     purpose: varchar("purpose", { length: 32 }).notNull(),
     model: varchar("model", { length: 64 }).notNull(),
     turns: int("turns").notNull(),
@@ -117,6 +133,7 @@ export const agentRuns = mysqlTable(
 export const canonInbox = mysqlTable("canon_inbox", {
   id: int("id").autoincrement().primaryKey(),
   sourceId: varchar("source_id", { length: 26 }),
+  lane: lane(),
   type: mysqlEnum("type", CANON_TYPES).notNull(),
   text: text("text").notNull(),
   status: mysqlEnum("status", ["pending", "approved", "rejected", "merged"]).notNull().default("pending"),
@@ -147,6 +164,7 @@ export const feedback = mysqlTable(
     id: int("id").autoincrement().primaryKey(),
     clipId: varchar("clip_id", { length: 40 }).notNull(),
     sourceId: varchar("source_id", { length: 26 }).notNull(),
+    lane: lane(),
     verdict: mysqlEnum("verdict", VERDICTS).notNull(),
     // The Redo note, the Kill's reason, or the reply to the card.
     text: text("text"),
@@ -169,7 +187,9 @@ export const feedback = mysqlTable(
 export const lessons = mysqlTable("lessons", {
   id: int("id").autoincrement().primaryKey(),
   text: text("text").notNull(),
+  lane: lane(),
   scope: mysqlEnum("scope", LESSON_SCOPES).notNull(),
+  stage: mysqlEnum("stage", LESSON_STAGES).notNull().default("story"),
   // rye: Rye's own words, kept word for word. learned: the lessons run's.
   source: mysqlEnum("source", LESSON_SOURCES).notNull(),
   // Reviews for and against it.
@@ -195,7 +215,8 @@ export const jobs = mysqlTable(
     kind: varchar("kind", { length: 32 }).notNull(),
     // What the job works on: an upload's source_id, a clip id, "all".
     subject: varchar("subject", { length: 64 }).notNull(),
-    // Null until lanes land (WP 0.1).
+    // The lane of the upload or clip it works on (shared/lanes.ts). Null for
+    // work outside one lane: the recurring lessons run, which visits each lane.
     laneId: varchar("lane_id", { length: 64 }),
     payload: json("payload").$type<Record<string, unknown>>().notNull(),
     status: mysqlEnum("status", JOB_STATUSES).notNull(),

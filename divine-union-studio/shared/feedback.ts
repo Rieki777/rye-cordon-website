@@ -6,6 +6,7 @@ import type { Brief, Clip, Edit, LAUGH_TYPES, Longform, Segment } from "./contra
 import type { Db } from "./db/client.ts";
 import { feedback, type VERDICTS } from "./db/schema.ts";
 import { clipCode } from "./ids.ts";
+import type { LaneId } from "./lanes.ts";
 import { getBrief, getUpload, type ClipRow } from "./repo.ts";
 
 export type Verdict = (typeof VERDICTS)[number];
@@ -61,7 +62,7 @@ export function clipSnapshot(brief: Brief, item: Clip | Longform, n: number, seq
   };
 }
 
-/** Saves Rye's verdict on one card, with the card as it is now. Returns the row's id. */
+/** Saves Rye's verdict on one card, with the card as it is now, in the brief's lane. Returns the row's id. */
 export async function recordFeedback(db: Db, row: ClipRow, verdict: Verdict, text: string | null = null): Promise<number> {
   const [up, brief] = await Promise.all([getUpload(db, row.sourceId), getBrief(db, row.sourceId)]);
   const item = row.n === 0 ? brief.longform : brief.clips.find((c) => c.clip_id === row.clipId);
@@ -69,7 +70,16 @@ export async function recordFeedback(db: Db, row: ClipRow, verdict: Verdict, tex
   const clip = clipSnapshot(brief, item, row.n, up.seq, row.redoCount);
   const [saved] = await db
     .insert(feedback)
-    .values({ clipId: row.clipId, sourceId: row.sourceId, verdict, text, clip, approveOdds: clip.approve_odds, firstPass: row.redoCount === 0 })
+    .values({
+      clipId: row.clipId,
+      sourceId: row.sourceId,
+      lane: brief.lane,
+      verdict,
+      text,
+      clip,
+      approveOdds: clip.approve_odds,
+      firstPass: row.redoCount === 0,
+    })
     .$returningId();
   return saved.id;
 }
@@ -92,22 +102,28 @@ export async function attachFeedbackText(db: Db, promptMessageId: number, text: 
 export const REASON_WAIT_MS = 10 * 60_000;
 
 /**
- * Reviews no lessons run has read yet, oldest first. A Kill still waiting
- * for its reason is held back for up to REASON_WAIT_MS, unless all is set.
+ * The lane's reviews no lessons run has read yet, oldest first. A Kill still
+ * waiting for its reason is held back for up to REASON_WAIT_MS, unless all is set.
  */
-export async function unfoldedFeedback(db: Db, opts: { now?: Date; all?: boolean } = {}): Promise<FeedbackRow[]> {
+export async function unfoldedFeedback(db: Db, opts: { lane: LaneId; now?: Date; all?: boolean }): Promise<FeedbackRow[]> {
   const cutoff = new Date((opts.now ?? new Date()).getTime() - REASON_WAIT_MS);
   const ready = or(ne(feedback.verdict, "kill"), isNotNull(feedback.text), lte(feedback.createdAt, cutoff));
+  const waiting = and(eq(feedback.lane, opts.lane), isNull(feedback.foldedAt));
   return db
     .select()
     .from(feedback)
-    .where(opts.all ? isNull(feedback.foldedAt) : and(isNull(feedback.foldedAt), ready))
+    .where(opts.all ? waiting : and(waiting, ready))
     .orderBy(asc(feedback.id));
 }
 
-/** The last reviews earlier lessons runs read, oldest first. */
-export async function earlierFeedback(db: Db, limit: number): Promise<FeedbackRow[]> {
-  const rows = await db.select().from(feedback).where(isNotNull(feedback.foldedAt)).orderBy(desc(feedback.id)).limit(limit);
+/** The lane's last reviews that earlier lessons runs read, oldest first. */
+export async function earlierFeedback(db: Db, lane: LaneId, limit: number): Promise<FeedbackRow[]> {
+  const rows = await db
+    .select()
+    .from(feedback)
+    .where(and(eq(feedback.lane, lane), isNotNull(feedback.foldedAt)))
+    .orderBy(desc(feedback.id))
+    .limit(limit);
   return rows.reverse();
 }
 
@@ -124,15 +140,15 @@ export function reviewLine(r: FeedbackRow): string {
 export type ReviewStats = { clips: number; approved: number; killed: number; redos: number; guessed: number; right: number };
 
 /**
- * Rye's first call on each of the last clips: notes and anything after a
- * Redo don't count. redos is every Redo those clips got. A guess is right
- * when approve_odds of 0.5 or more met an Approve, or less met anything else.
+ * Rye's first call on each of the lane's last clips: notes and anything
+ * after a Redo don't count. redos is every Redo those clips got. A guess is
+ * right when approve_odds of 0.5 or more met an Approve, or less met anything else.
  */
-export async function reviewStats(db: Db, limit = 30): Promise<ReviewStats> {
+export async function reviewStats(db: Db, { lane, limit = 30 }: { lane: LaneId; limit?: number }): Promise<ReviewStats> {
   const first = await db
     .select()
     .from(feedback)
-    .where(and(eq(feedback.firstPass, true), ne(feedback.verdict, "note")))
+    .where(and(eq(feedback.lane, lane), eq(feedback.firstPass, true), ne(feedback.verdict, "note")))
     .orderBy(desc(feedback.id))
     .limit(limit);
   const clipIds = [...new Set(first.map((f) => f.clipId))];
@@ -150,12 +166,17 @@ export async function reviewStats(db: Db, limit = 30): Promise<ReviewStats> {
   };
 }
 
-/** Rye's last reviews, newest first. */
-export async function recentFeedback(db: Db, limit: number): Promise<FeedbackRow[]> {
-  return db.select().from(feedback).orderBy(desc(feedback.id)).limit(limit);
+/** Rye's last reviews in the lane, newest first. */
+export async function recentFeedback(db: Db, lane: LaneId, limit: number): Promise<FeedbackRow[]> {
+  return db.select().from(feedback).where(eq(feedback.lane, lane)).orderBy(desc(feedback.id)).limit(limit);
 }
 
-/** The latest reviews with one verdict, newest first: the approved or killed examples in the story brain's prompt. */
-export async function examples(db: Db, verdict: Verdict, limit: number): Promise<FeedbackRow[]> {
-  return db.select().from(feedback).where(eq(feedback.verdict, verdict)).orderBy(desc(feedback.id)).limit(limit);
+/** The lane's latest reviews with one verdict, newest first: the approved or killed examples in the story brain's prompt. */
+export async function examples(db: Db, lane: LaneId, verdict: Verdict, limit: number): Promise<FeedbackRow[]> {
+  return db
+    .select()
+    .from(feedback)
+    .where(and(eq(feedback.lane, lane), eq(feedback.verdict, verdict)))
+    .orderBy(desc(feedback.id))
+    .limit(limit);
 }

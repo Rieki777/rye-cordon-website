@@ -135,3 +135,18 @@ test("a Redo job holds its clip's row lease the same way", async () => {
   await db.update(clips).set({ state: "in_review" });
   expect(await holdClip(db, "c-1", job, until, now)).toBe("moved");
 });
+
+test("upload and Redo jobs carry their upload's lane", async () => {
+  await db.insert(uploads).values([
+    { ...upload("S-SEEDS", new Date(1000)), lane: "seeds" },
+    upload("S-DU", new Date(2000)),
+  ]);
+  await db.insert(clips).values([
+    { clipId: "c-seeds", sourceId: "S-SEEDS", n: 1, state: "redo", redoNote: "tighter" },
+    { clipId: "c-orphan", sourceId: "gone", n: 1, state: "redo", redoNote: "tighter" },
+  ]);
+  expect(await scheduleUploadJobs(db, TRANSCRIBE)).toBe(2);
+  expect(await scheduleRedoJobs(db, { maxAttempts: 5 })).toBe(2);
+  const lanes = Object.fromEntries((await db.select().from(jobs)).map((j) => [j.subject, j.laneId]));
+  expect(lanes).toEqual({ "S-SEEDS": "seeds", "S-DU": "divine-union", "c-seeds": "seeds", "c-orphan": null });
+});

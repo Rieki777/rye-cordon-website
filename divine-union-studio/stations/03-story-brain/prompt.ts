@@ -26,19 +26,10 @@ export function renderTranscript(t: Transcript, { from = 0, to = Number.POSITIVE
     .join("\n");
 }
 
-/** The learning docs, then what Rye's reviews taught, which never outranks kayfabe. */
+/** The lane's bible files, then what Rye's reviews in that lane taught, which never outranks the lane's hard rules. */
 function docSections(docs: LearningDocs): string[] {
   return [
-    "# docs/canon.md",
-    docs.canon,
-    "# docs/voice.md",
-    docs.voice,
-    "# docs/what-works.md",
-    docs.whatWorks,
-    "# docs/kayfabe.md",
-    docs.kayfabe,
-    "# docs/real-offers.md",
-    docs.realOffers,
+    ...docs.sections.flatMap((s) => [s.heading, s.body]),
     "# Rye's taste: lessons from reviews",
     docs.taste,
     "# Recent reviews",
@@ -52,12 +43,24 @@ export type StoryBrainPromptInput = {
   digest: string;
   note: string | null;
   kind: "media" | "idea";
+  /** A series inside the lane, such as "ReGen Ship" on SEEDS. */
+  series: string | null;
   enabledPlatforms: readonly Platform[];
 };
+
+/** The lane, its tone and default formats, and the series if there is one. */
+function laneLines(docs: LearningDocs, series: string | null): string[] {
+  const { lane } = docs;
+  return [
+    `Lane: ${lane.name} (${lane.tone}); makes ${lane.defaultFormats.join(", ")} by default`,
+    ...(series ? [`Series: ${series}`] : []),
+  ];
+}
 
 export function buildStoryBrainPrompt(i: StoryBrainPromptInput): string {
   return [
     "# This upload",
+    ...laneLines(i.docs, i.series),
     `Kind: ${i.kind === "idea" ? "text-only idea (no timestamps)" : "recording"}`,
     `Duration: ${i.transcript.duration_sec.toFixed(1)} seconds`,
     `Speakers: ${i.transcript.speakers}`,
@@ -79,6 +82,7 @@ export type RedoPromptInput = {
   from: number;
   to: number;
   note: string;
+  series: string | null;
   enabledPlatforms: readonly Platform[];
 };
 
@@ -88,6 +92,7 @@ export function buildRedoPrompt(i: RedoPromptInput): string {
     "# Redo one clip",
     `Rye pressed Redo on this clip and wrote: "${i.note}"`,
     "Return one replacement clip object, not a whole brief. Follow the note. Keep start and end inside the transcript window below, on real word timestamps.",
+    ...laneLines(i.docs, i.series),
     `Enabled platforms: ${i.enabledPlatforms.join(", ")}`,
     `Real offers exist for cta real_offer: ${i.docs.realOffersAvailable ? "yes" : "no, never use real_offer"}`,
     "# Current clip",

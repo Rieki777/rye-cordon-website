@@ -1,9 +1,11 @@
 // The one mouth: both ears create uploads here.
 import { eq } from "drizzle-orm";
 import type { BlobStore } from "../../shared/blob.ts";
+import type { Config } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { uploads } from "../../shared/db/schema.ts";
 import { newSourceId } from "../../shared/ids.ts";
+import { DEFAULT_LANE_ID, ignoredTags, laneFromText, laneLabel, laneTagsIn, type LaneTag } from "../../shared/lanes.ts";
 import type { Messenger } from "../../shared/messenger.ts";
 import { findDuplicate, getUpload } from "../../shared/repo.ts";
 import { initialUploadStatus } from "../../shared/status.ts";
@@ -28,19 +30,25 @@ export type NewUpload = {
 
 export type IngestResult = { created: boolean; sourceId: string; seq: number };
 
-export type IngestDeps = { db: Db; blobs: BlobStore; messenger: Messenger };
+/** config gives the lane for uploads with no lane hashtag (DEFAULT_LANE); without it, Divine Union. */
+export type IngestDeps = { db: Db; blobs: BlobStore; messenger: Messenger; config?: Pick<Config, "defaultLane"> };
 
 export function safeFilename(name: string): string {
   const cleaned = name.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "");
   return cleaned.slice(-120) || "upload";
 }
 
-export function ackText(seq: number, sourceId: string, input: Pick<NewUpload, "origin" | "kind" | "from">): string {
-  const by = input.from ? ` from ${input.from}` : "";
+/** tagged: the lane a hashtag picked, named in the ack so Rye sees it took (the default lane goes unnamed). */
+export function ackText(seq: number, sourceId: string, input: Pick<NewUpload, "origin" | "kind" | "from">, tagged: LaneTag | null = null): string {
+  const by = `${input.from ? ` from ${input.from}` : ""}${tagged ? ` for ${laneLabel(tagged)}` : ""}`;
   if (input.kind === "idea") return `Got it. #${seq} (${sourceId})${by}. Saved as an idea.`;
   if (input.origin === "drive") return `Got it. #${seq} (${sourceId}), origin: drive. Transcribing.`;
   return `Got it. #${seq} (${sourceId})${by}. Transcribing.`;
 }
+
+/** "#du", "#du and #rye", "#du, #rye and #civics". */
+const andList = (items: readonly string[]): string =>
+  items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
 function isDuplicateKey(err: unknown): boolean {
   const e = err as { code?: string; cause?: { code?: string } } | null;
@@ -58,6 +66,15 @@ async function alreadyHave(deps: IngestDeps, input: NewUpload): Promise<IngestRe
 export async function ingest(deps: IngestDeps, input: NewUpload): Promise<IngestResult> {
   const dup = await alreadyHave(deps, input);
   if (dup) return dup;
+  // A hashtag in the caption, note or idea picks the lane; otherwise DEFAULT_LANE.
+  const tagText = laneTagsIn(input.note).length ? input.note : input.text;
+  const tagged = laneFromText(tagText);
+  const ignored = ignoredTags(tagText);
+  const defaultLane = deps.config?.defaultLane ?? DEFAULT_LANE_ID;
+  const lane = tagged ?? { lane: defaultLane, series: null };
+  // The ack names a lane a hashtag picked, unless it is just the default lane
+  // with nothing else tagged. When tags disagree, it says which one won.
+  const named = tagged && (tagged.lane !== defaultLane || tagged.series !== null || ignored.length) ? tagged : null;
   const sourceId = newSourceId();
   const r2Key =
     input.kind === "idea"
@@ -76,6 +93,8 @@ export async function ingest(deps: IngestDeps, input: NewUpload): Promise<Ingest
       mime: input.mime,
       bytes: input.bytes,
       note: input.note,
+      lane: lane.lane,
+      series: lane.series,
       status: initialUploadStatus(input.kind),
     });
   } catch (err) {
@@ -87,7 +106,9 @@ export async function ingest(deps: IngestDeps, input: NewUpload): Promise<Ingest
     throw err;
   }
   const { seq } = await getUpload(deps.db, sourceId);
-  const ackMessageId = await deps.messenger.send(ackText(seq, sourceId, input));
+  const winner = laneTagsIn(tagText)[0]?.tag;
+  const conflict = ignored.length && winner ? ` Two lanes tagged: went with ${winner}, ignored ${andList(ignored)}.` : "";
+  const ackMessageId = await deps.messenger.send(ackText(seq, sourceId, input, named) + conflict);
   await deps.db.update(uploads).set({ ackMessageId }).where(eq(uploads.sourceId, sourceId));
   return { created: true, sourceId, seq };
 }

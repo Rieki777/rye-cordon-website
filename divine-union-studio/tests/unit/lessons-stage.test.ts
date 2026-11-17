@@ -115,3 +115,34 @@ test("the live loop looks for reviews once a minute, and at once after /lessons 
     await t.app.stop(5000);
   }
 });
+
+test("each lane gets its own run on its own reviews, and Rye hears which lane learned", async () => {
+  const du = await reviews(5);
+  const seeds: number[] = [];
+  for (let i = 0; i < 5; i++) seeds.push(await seedFeedback(t.db, { lane: "seeds" }));
+  t.agent.enqueue(addLesson(du), addLesson(seeds));
+
+  await t.app.drain();
+
+  expect(t.agent.requests.map((r) => [r.purpose, r.lane])).toEqual([
+    ["lessons", "divine-union"],
+    ["lessons", "seeds"],
+  ]);
+  expect(t.messenger.texts()).toEqual([
+    "Learned from 5 reviews: New: keep the stare after a price.\n/lessons shows them all.",
+    "Learned from 5 SEEDS reviews: New: keep the stare after a price.\n/lessons seeds shows them all.",
+  ]);
+  expect((await t.db.select().from(lessons)).map((l) => [l.lane, l.stage]).sort()).toEqual([
+    ["divine-union", "edit"],
+    ["seeds", "edit"],
+  ]);
+});
+
+test("/lessons refresh seeds runs only SEEDS", async () => {
+  await reviews(1);
+  const seeds = [await seedFeedback(t.db, { lane: "seeds" })];
+  t.agent.enqueue(addLesson(seeds));
+  await t.app.handle(command("lessons", "refresh seeds"));
+  await t.app.drain();
+  expect(t.agent.requests.map((r) => r.lane)).toEqual(["seeds"]);
+});

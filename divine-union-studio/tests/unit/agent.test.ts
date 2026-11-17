@@ -18,6 +18,7 @@ beforeEach(async () => {
 
 const REQ: AgentRequest = {
   purpose: "story_brain",
+  lane: "divine-union",
   sourceId: "01J8X0000000000000000000AG",
   model: "test-model",
   systemPrompt: "system",

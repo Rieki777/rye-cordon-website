@@ -3,6 +3,7 @@ import type { Platform } from "../../shared/config.ts";
 import type { Brief, Clip, Longform, LongformRender } from "../../shared/contract.ts";
 import { isRedFlag, type Flag } from "../../shared/flags.ts";
 import { clipCode } from "../../shared/ids.ts";
+import { laneLabel, type LaneTag } from "../../shared/lanes.ts";
 import { MAX_CAPTION, type Button } from "../../shared/messenger.ts";
 
 export const MAX_REDOS = 3;
@@ -53,11 +54,14 @@ export function fitLines(lines: readonly string[], max: number): string {
   return lines.map((l) => (l.length > cap ? `${l.slice(0, Math.max(0, cap - 3))}...` : l)).join("\n");
 }
 
-/** Code, in and out points, length and laugh type, then the hook and the title. */
+/** "#42-1  Divine Union": every card opens with its code and its lane (and series). */
+const codeAndLane = (seq: number, n: number, lane: LaneTag): string => `${clipCode(seq, n)}  ${laneLabel(lane)}`;
+
+/** Code, lane, in and out points, length and laugh type, then the hook and the title. */
 function clipHead(seq: number, n: number, clip: Clip, brief: Brief): string[] {
   const gold = brief.gold.find((g) => g.start < clip.end && g.end > clip.start);
   return [
-    `${clipCode(seq, n)}  ${timecode(clip.start)} to ${timecode(clip.end)} (${(clip.end - clip.start).toFixed(1)}s)${gold ? `, ${gold.laugh_type}` : ""}`,
+    `${codeAndLane(seq, n, brief)}  ${timecode(clip.start)} to ${timecode(clip.end)} (${(clip.end - clip.start).toFixed(1)}s)${gold?.laugh_type ? `, ${gold.laugh_type}` : ""}`,
     `Hook (${clip.hook_mode}): ${clip.hook_line}`,
     `Title: ${clip.title_options[0] ?? ""}`,
   ];
@@ -107,9 +111,9 @@ export function renderClipVideoCard(seq: number, n: number, clip: Clip, brief: B
   return { text: fitLines(lines, MAX_CAPTION), buttons: clipButtons(clip.clip_id, redoCount) };
 }
 
-export function renderLongformCard(seq: number, clipId: string, lf: Longform): Card {
+export function renderLongformCard(seq: number, clipId: string, lf: Longform, lane: LaneTag): Card {
   const lines = [
-    `${clipCode(seq, 0)}  long-form, about ${Math.round(lf.target_length_sec / 60)} min`,
+    `${codeAndLane(seq, 0, lane)}  long-form, about ${Math.round(lf.target_length_sec / 60)} min`,
     ...longformBody(lf),
     ...cardEnd(lf.risk_flags, lf.flag_notes),
   ];
@@ -117,9 +121,9 @@ export function renderLongformCard(seq: number, clipId: string, lf: Longform): C
 }
 
 /** The caption on the long-form's rough cut, within Telegram's 1024 characters. */
-export function renderLongformVideoCard(seq: number, clipId: string, lf: Longform, render: LongformRender): Card {
+export function renderLongformVideoCard(seq: number, clipId: string, lf: Longform, render: LongformRender, lane: LaneTag): Card {
   const lines = [
-    `${clipCode(seq, 0)}  rough cut, ${runningTime(render.duration_sec)}`,
+    `${codeAndLane(seq, 0, lane)}  rough cut, ${runningTime(render.duration_sec)}`,
     ...longformBody(lf),
     ...cardEnd(lf.risk_flags, lf.flag_notes),
   ];

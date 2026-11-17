@@ -35,7 +35,13 @@ test("the prompt carries the learning docs, Rye's note, and word timings", async
   expect(req?.systemPrompt).toContain("You are the head writer");
   for (const heading of ["## Edit decisions", "## Long-form rough cut", "## Rye's taste"]) expect(req?.systemPrompt).toContain(heading);
   expect(req?.systemPrompt).toContain("Set `approve_odds` on every clip and on the long-form");
-  for (const heading of ["# docs/canon.md", "# docs/voice.md", "# docs/what-works.md", "# docs/kayfabe.md", "# docs/real-offers.md"]) {
+  for (const heading of [
+    "# docs/lanes/divine-union/canon.md",
+    "# docs/lanes/divine-union/voice.md",
+    "# docs/lanes/divine-union/what-works.md",
+    "# docs/lanes/divine-union/kayfabe.md",
+    "# docs/lanes/divine-union/real-offers.md",
+  ]) {
     expect(req?.prompt).toContain(heading);
   }
   expect(req?.prompt).toContain("Rye's note: cut it hard");
@@ -81,7 +87,7 @@ test("the prompt carries Rye's taste and recent reviews, below kayfabe", async (
       'Killed examples:\n- #1-2: hook "We accept gratitude units." (spoken), 8.9s, no gold moment. Rye: "ran on into the explanation"',
     ].join("\n\n"),
   );
-  expect(prompt.indexOf("# docs/kayfabe.md")).toBeLessThan(prompt.indexOf("# Rye's taste"));
+  expect(prompt.indexOf("# docs/lanes/divine-union/kayfabe.md")).toBeLessThan(prompt.indexOf("# Rye's taste"));
 });
 
 test("a valid brief is saved everywhere it belongs", async () => {
@@ -165,8 +171,55 @@ test("a dry run returns the brief and saves nothing", async () => {
 test("the continuity digest lists earlier briefs, never the current one", async () => {
   const earlier = "01J8X0000000000000000000E1";
   await storeBrief({ db, blobs }, briefOf(earlier));
-  expect(await continuityDigest(db, "01J8X0000000000000000000ZZ")).toMatch(
+  expect(await continuityDigest(db, "01J8X0000000000000000000ZZ", "divine-union")).toMatch(
     /^- \d{4}-\d{2}-\d{2} 01J8X0000000000000000000E1: arcs \[aura-tax\]; hooks: "There is a tax on your aura."; canon: The aura tax is four hundred per aura\.; open gaps: aura-tax: A client asks what happens if they don't pay\.$/,
   );
-  expect(await continuityDigest(db, earlier)).toBe("(no earlier briefs)");
+  expect(await continuityDigest(db, earlier, "divine-union")).toBe("(no earlier briefs)");
+});
+
+test("the system prompt is filled in from the lane: its name, tone and rules, with no placeholder left", async () => {
+  const du = await seedTranscribed(db, blobs);
+  const civics = await seedTranscribed(db, blobs, AURA_TAX, { lane: "regen-civics" });
+  agent.enqueue(success(modelOutput()), success(modelOutput({ gold: [] })));
+  await storyBrainStation(deps(), du);
+  await storyBrainStation(deps(), civics);
+  const [duReq, civicsReq] = agent.requests;
+  // A Windows checkout gives the prompt file CRLF line ends; the words are what count.
+  const unix = (text: string | undefined) => (text ?? "").replace(/\r\n/g, "\n");
+  expect(unix(duReq?.systemPrompt)).toContain("continuity editor for\nThe Most Divine Union. Its tone: deadpan satire.");
+  expect(duReq?.systemPrompt).toContain("**Kayfabe (non-negotiable).**");
+  expect(unix(civicsReq?.systemPrompt)).toContain("continuity editor for\nRegen Civics. Its tone: sincere.");
+  expect(civicsReq?.systemPrompt).toContain("Follow this lane's bible.");
+  for (const req of [duReq, civicsReq]) expect(req?.systemPrompt).not.toContain("{{");
+  expect(civicsReq?.prompt).toContain("Lane: Regen Civics (sincere); makes explainer, short by default");
+  expect(civicsReq?.prompt).toContain("# docs/lanes/regen-civics/bible.md");
+  expect(JSON.stringify(civicsReq?.jsonSchema)).not.toContain("laugh_type");
+});
+
+test("a ReGen Ship upload tells the story brain its series", async () => {
+  const id = await seedTranscribed(db, blobs, AURA_TAX, { lane: "seeds", series: "ReGen Ship" });
+  agent.enqueue(success(modelOutput({ gold: [] })));
+  const { brief } = await storyBrainStation(deps(), id);
+  expect(agent.requests[0]?.prompt).toContain("Lane: SEEDS (sincere, made for family co-viewing)");
+  expect(agent.requests[0]?.prompt).toContain("Series: ReGen Ship");
+  expect([brief.lane, brief.series]).toEqual(["seeds", "ReGen Ship"]);
+});
+
+test("a lane's rules go into the prompt word for word, dollar signs and all", async () => {
+  const { lanePrompt } = await import("../../shared/learning-docs.ts");
+  const { laneOf } = await import("../../shared/lanes.ts");
+  const rules = "Prices like $& or $' or $1 stay as written.";
+  expect(lanePrompt("A {{lane_name}}. {{lane_rules}}", { lane: laneOf("seeds"), rules })).toBe(`A SEEDS. ${rules}`);
+});
+
+test("getBrief trusts the briefs row's lane and series over a brief JSON rewritten without them", async () => {
+  const { getBrief } = await import("../../shared/repo.ts");
+  const { eq } = await import("drizzle-orm");
+  const id = await seedTranscribed(db, blobs, AURA_TAX, { lane: "seeds", series: "ReGen Ship" });
+  await storeBrief({ db, blobs }, briefOf(id, { lane: "seeds", series: "ReGen Ship" }));
+  // Old code during a deploy overlap rewrites the JSON with no lane and leaves the columns alone.
+  const { lane: _lane, series: _series, ...old } = briefOf(id);
+  await db.update(briefs).set({ brief: old }).where(eq(briefs.sourceId, id));
+  const brief = await getBrief(db, id);
+  expect([brief.lane, brief.series]).toEqual(["seeds", "ReGen Ship"]);
 });

@@ -25,6 +25,7 @@ import {
   type JobKind,
 } from "../shared/jobs.ts";
 import { emergencyNote } from "../shared/kayfabe.ts";
+import { LANE_IDS, isLaneId, laneOf, type LaneId } from "../shared/lanes.ts";
 import { errorText, failLoudly } from "../shared/notify.ts";
 import { holdClip, holdUpload, releaseClip, releaseUpload, scheduleRedoJobs, scheduleUploadJobs, type Hold } from "../shared/queue.ts";
 import { clipsOf, getBrief, getClip, getUpload } from "../shared/repo.ts";
@@ -34,7 +35,7 @@ import { transcribeStation } from "../stations/02-transcribe/station.ts";
 import { redoStation } from "../stations/03-story-brain/redo.ts";
 import { storeBrief, storyBrainStation, type StoryBrainResult } from "../stations/03-story-brain/station.ts";
 import { cutRedo, cutStation } from "../stations/04-cut/station.ts";
-import { learn } from "../stations/05-review/learn.ts";
+import { learn, type LearnResult } from "../stations/05-review/learn.ts";
 import { sendCard, sendCards } from "../stations/05-review/review.ts";
 import type { Ctx } from "./context.ts";
 
@@ -223,7 +224,7 @@ export const captureSpec = uploadStage("capture", "receiving", "capture", (ctx, 
 
 export const transcribeSpec = uploadStage("transcribe", "received", "transcribe", async (ctx, id, job, signal) => {
   const transcript = await transcribeStation(ctx.deps, id, { jobKey: job.idempotencyKey, signal });
-  // docs/kayfabe.md: an emergency goes to Rye at once, before any brief.
+  // docs/lanes/divine-union/kayfabe.md: an emergency goes to Rye at once, before any brief.
   const emergency = emergencyNote(transcript);
   if (emergency) {
     const up = await getUpload(ctx.deps.db, id);
@@ -298,35 +299,72 @@ export const redoSpec: JobSpec = {
 const LESSONS_EVERY = "all";
 const LESSONS_REFRESH = "refresh";
 
-/** /lessons refresh: a forced run, next in line. One waiting refresh covers any number of taps. */
-export async function requestLessonsRefresh(db: Db): Promise<void> {
-  await ensureJob(db, { kind: "lessons", subject: LESSONS_REFRESH, payload: { forced: true }, priority: 1, maxAttempts: 1 }, { reuse: ["queued"] });
+/**
+ * /lessons refresh: a forced run, next in line, for every lane or one. One
+ * waiting refresh per lane (or for all) covers any number of taps.
+ */
+export async function requestLessonsRefresh(db: Db, lane: LaneId | null = null): Promise<void> {
+  await ensureJob(
+    db,
+    {
+      kind: "lessons",
+      subject: lane ? `${LESSONS_REFRESH}:${lane}` : LESSONS_REFRESH,
+      laneId: lane,
+      payload: lane ? { forced: true, lane } : { forced: true },
+      priority: 1,
+      maxAttempts: 1,
+    },
+    { reuse: ["queued"] },
+  );
 }
 
+/** "5 reviews", or "5 SEEDS reviews" outside the default lane. */
+function reviewsIn(ctx: Ctx, lane: LaneId, n: number): string {
+  if (lane === ctx.deps.config.defaultLane) return plural(n, "review");
+  return `${n} ${laneOf(lane).label} ${n === 1 ? "review" : "reviews"}`;
+}
+
+/** "/lessons", or "/lessons seeds" outside the default lane. */
+const lessonsCommand = (ctx: Ctx, lane: LaneId): string =>
+  lane === ctx.deps.config.defaultLane ? "/lessons" : `/lessons ${laneOf(lane).tags[0] ?? lane}`;
+
 /**
- * Folds Rye's waiting reviews into the lessons, one run at a time (both kinds
- * of lessons job share the kind, so its concurrency of 1 keeps them apart).
- * Rye hears only when a lesson changed, or the answer to a /lessons refresh.
- * A failed run tells Rye and waits hours before the next try, so a broken run
- * can't spend the day's Claude budget.
+ * Folds Rye's waiting reviews into the lessons: one capped run per lane
+ * that is due, each on that lane's reviews and lessons only, one job at a
+ * time (both kinds of lessons job share the kind, so its concurrency of 1
+ * keeps them apart). A refresh can name one lane. Rye hears only when a
+ * lesson changed, or the answer to a /lessons refresh. One lane's broken run
+ * doesn't hold back the others; a failed run tells Rye and waits hours
+ * before the next try, so a broken run can't spend the day's Claude budget.
  */
 export const lessonsSpec: JobSpec = {
   kind: "lessons",
   schedule: (ctx) => ensureJob(ctx.deps.db, { kind: "lessons", subject: LESSONS_EVERY }),
   run: async (ctx, job, signal) => {
     const forced = job.payload.forced === true;
+    const only = typeof job.payload.lane === "string" && isLaneId(job.payload.lane) ? job.payload.lane : null;
     const next = (ms: number, worked: boolean): Outcome => (forced ? { done: true, worked } : { rerun: later(ms), worked });
     const { messenger } = ctx.deps;
     const run = inflight(ctx, LESSONS, signal);
     try {
-      const result = await learn(ctx.deps, { forced, signal: run.controller.signal, jobKey: job.idempotencyKey });
-      if (result && result.changed > 0) {
-        const summary = result.summary ? `: ${result.summary}` : ".";
-        await messenger.send(`Learned from ${plural(result.reviews, "review")}${summary}\n/lessons shows them all.`);
-      } else if (forced) {
-        await messenger.send("Nothing new to learn.");
+      const results: LearnResult[] = [];
+      let failure: unknown = null;
+      for (const lane of only ? [only] : LANE_IDS) {
+        try {
+          const result = await learn(ctx.deps, { lane, forced, signal: run.controller.signal, jobKey: job.idempotencyKey });
+          if (result) results.push(result);
+        } catch (err) {
+          failure ??= err;
+          if (err instanceof DailyBudgetExceeded || stopping(ctx, signal)) break;
+        }
       }
-      return next(ctx.lessons.everyMs, result !== null || forced);
+      for (const result of results.filter((r) => r.changed > 0)) {
+        const summary = result.summary ? `: ${result.summary}` : ".";
+        await messenger.send(`Learned from ${reviewsIn(ctx, result.lane, result.reviews)}${summary}\n${lessonsCommand(ctx, result.lane)} shows them all.`);
+      }
+      if (failure) throw failure;
+      if (forced && !results.some((r) => r.changed > 0)) await messenger.send("Nothing new to learn.");
+      return next(ctx.lessons.everyMs, results.length > 0 || forced);
     } catch (err) {
       // Stopped for a deploy: the reviews wait for the next process.
       if (stopping(ctx, signal)) return RELEASE;
