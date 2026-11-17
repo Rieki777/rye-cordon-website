@@ -7,7 +7,7 @@
  * them away or bring them back. Rye's voice. No em-dashes.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, RotateCcw, UserPlus, Brain, Network } from "lucide-react";
 
 type Mode = "heads" | "woven";
@@ -64,6 +64,11 @@ function playerPos(i: number, total: number) {
   return { x: C + PLAYER_R * Math.cos(a), y: C + PLAYER_R * Math.sin(a) };
 }
 
+function andList(items: string[]) {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
 function orList(items: string[]) {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
@@ -82,6 +87,19 @@ export default function KnowledgeWeave() {
   const [codex, setCodex] = useState<string[]>([]);
   const [story, setStory] = useState(INTRO.heads);
   const [justWoven, setJustWoven] = useState<string | null>(null);
+  // SVG text is in viewBox units; on a phone-width board scale it up so it stays legible.
+  const boardRef = useRef<SVGSVGElement>(null);
+  const [fs, setFs] = useState(1);
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => {
+      const w = e.contentRect.width;
+      setFs(w < 380 ? 1.6 : w < 480 ? 1.35 : 1);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const present = players.filter((p) => p.present);
   const available = useMemo(() => {
@@ -116,7 +134,9 @@ export default function KnowledgeWeave() {
         const source =
           mode === "woven"
             ? codex
-            : Array.from(new Set(ps.filter((p) => p.present && p.id !== learner.id).flatMap((p) => p.knows)));
+            : Array.from(
+                new Set(ps.filter((p) => p.present && p.id !== learner.id && !p.isRye).flatMap((p) => p.knows)),
+              );
         const next = source.find((k) => !learner.knows.includes(k));
         if (!next) return ps;
         return ps.map((p) => (p.id === learner.id ? { ...p, knows: [...p.knows, next] } : p));
@@ -136,9 +156,14 @@ export default function KnowledgeWeave() {
 
         if (target.present) {
           if (lost.length === 0) {
+            const held = PRACTICES.filter((pr) => codex.includes(pr.id) && target.knows.includes(pr.id)).map((pr) =>
+              pr.label.toLowerCase(),
+            );
             setStory(
               target.isRye
-                ? "I step away for a season. The codex still holds how we decide, the treasury and the ledger. Play continues without me."
+                ? mode === "woven" && held.length
+                  ? `I step away for a season. The codex still holds ${andList(held)}. Play continues without me.`
+                  : "I step away for a season. Someone else still knows every practice. Play continues without me."
                 : `${target.name} steps away. Nothing is lost. The game keeps playing.`,
             );
           } else {
@@ -151,7 +176,9 @@ export default function KnowledgeWeave() {
         } else {
           setStory(
             target.isRye
-              ? "I'm back. In a woven game I come home to a village that kept playing."
+              ? mode === "woven"
+                ? "I'm back. In a woven game I come home to a village that kept playing."
+                : "I'm back, and the village can move again. Everything still runs through me."
               : `${target.name} comes back to the table.`,
           );
         }
@@ -168,7 +195,7 @@ export default function KnowledgeWeave() {
     setStory(
       mode === "woven"
         ? `${name} joins and learns from the codex, not from whoever happens to be around.`
-        : `${name} joins. They can only learn from whoever is here and has time to teach.`,
+        : `${name} joins. They can only learn from whoever is here and has time to teach, and I'm too stretched to teach anyone.`,
     );
   };
 
@@ -215,7 +242,7 @@ export default function KnowledgeWeave() {
           ))}
         </div>
 
-        <svg viewBox={`0 0 ${VB} ${VB}`} className="w-full h-auto select-none" role="group" aria-label="Village board. Players around the edge, practices in the middle ring, the codex at the center.">
+        <svg ref={boardRef} viewBox={`0 0 ${VB} ${VB}`} className="w-full h-auto select-none" role="group" aria-label="Village board. Players around the edge, practices in the middle ring, the codex at the center.">
           <defs>
             <radialGradient id="kw-codex" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor={status === "stalled" ? "#3a1c18" : "#1f4a3d"} />
@@ -271,10 +298,10 @@ export default function KnowledgeWeave() {
           {/* codex */}
           <circle cx={C} cy={C} r={64} fill="url(#kw-codex)" stroke={mode === "woven" ? "#e8c27a" : "rgba(238,243,234,0.18)"} strokeWidth={mode === "woven" ? 2 : 1} />
           {mode === "woven" && <circle cx={C} cy={C} r={74} fill="none" stroke="#e8c27a" strokeOpacity={0.25} className="mpe-breathe" />}
-          <text x={C} y={C - 6} textAnchor="middle" fill="#eef3ea" fontSize="15" fontFamily="JetBrains Mono, monospace" letterSpacing="3">
+          <text x={C} y={C - 6} textAnchor="middle" fill="#eef3ea" fontSize={15 * fs} fontFamily="JetBrains Mono, monospace" letterSpacing="3">
             {status === "stalled" ? "STALLED" : "CODEX"}
           </text>
-          <text x={C} y={C + 18} textAnchor="middle" fill="rgba(238,243,234,0.6)" fontSize="13" fontFamily="JetBrains Mono, monospace">
+          <text x={C} y={C + 6 + 14 * fs} textAnchor="middle" fill="rgba(238,243,234,0.6)" fontSize={13 * fs} fontFamily="JetBrains Mono, monospace">
             {mode === "woven" ? `${codex.length}/6 woven` : "empty"}
           </text>
 
@@ -312,11 +339,11 @@ export default function KnowledgeWeave() {
                 style={{ opacity: pl.present ? 1 : 0.4, transition: "opacity .4s" }}
               >
                 <circle cx={x} cy={y} r={pl.isRye ? 31 : 26} fill="#0a1915" stroke={ring} strokeWidth={pl.isRye ? 2.5 : 1.5} strokeDasharray={pl.present ? undefined : "4 4"} />
-                {pl.isRye && pl.present && <circle cx={x} cy={y} r={40} fill="#e8c27a" opacity={0.12} className="mpe-breathe" />}
-                <text x={x} y={y + 6} textAnchor="middle" fill={ring} fontSize={pl.isRye ? 19 : 17} fontFamily="DM Serif Display, serif">
+                {pl.isRye && pl.present && <circle cx={x} cy={y} r={40} fill="#e8c27a" fillOpacity={0.14} className="mpe-breathe" />}
+                <text x={x} y={y + 6} textAnchor="middle" fill={ring} fontSize={(pl.isRye ? 19 : 17) * Math.min(fs, 1.3)} fontFamily="DM Serif Display, serif">
                   {pl.name[0]}
                 </text>
-                <text x={x} y={y + (y > C ? 52 : -40)} textAnchor="middle" fill="rgba(238,243,234,0.85)" fontSize="16" fontFamily="DM Sans, sans-serif">
+                <text x={x} y={y + (y > C ? 36 + 16 * fs : -(30 + 10 * fs))} textAnchor="middle" fill="rgba(238,243,234,0.85)" fontSize={16 * fs} fontFamily="DM Sans, sans-serif">
                   {pl.present ? pl.name : `${pl.name} (away)`}
                 </text>
               </g>

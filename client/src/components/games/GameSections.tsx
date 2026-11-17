@@ -349,7 +349,7 @@ const AMORA_FACTS = [
   { k: "4", v: "shared centers: community, education, retreat, wellness" },
 ];
 
-const SEATS = [
+const ROLES = [
   { Icon: Users, title: "Human Operations and Onboarding", body: "How people arrive, find their role and grow into it." },
   { Icon: Layers, title: "Front-End and Game Platform", body: "The Amora Game itself, the screens every player touches." },
   { Icon: Scale, title: "Organizational Design and Governance", body: "Circles, roles, seasons and how power moves." },
@@ -372,6 +372,7 @@ export function HiringCard() {
       <p className="mpe-soft leading-relaxed mb-7 text-lg">
         We're growing the team for Amora.cr and for the Amora Game. If you're a builder, a grower, a steward, a finance
         mind or a game designer, and you want your work to become a living village, I want to hear from you.
+        Tell us what you'd bring through Amora's Work With Us form, or write to me directly.
       </p>
       <div className="flex flex-wrap gap-3">
         <a href="https://amora.cr/work-with-us/" target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold whitespace-nowrap">
@@ -417,11 +418,11 @@ export function AmoraFeature() {
                 <p>
                   <strong className="text-white">The Amora Game</strong> is how we organize ourselves. Each person finds
                   where what they love, what they're good at, and what the village needs all meet. Then they take up
-                  roles in circles, claim quests, and plan their part each season. There are no bosses. Decisions move
-                  by proposal and consent, and the ledger is open to everyone.
+                  roles in circles, take quests, and plan their part each season. There are no bosses. Decisions move
+                  by proposal and consent, and every member can read the ledger.
                 </p>
                 <p>
-                  This is my active role right now. I hold three seats at Amora, and my whole job is to build the human
+                  This is my active role right now. I hold three roles at Amora, and my whole job is to build the human
                   structures and the interfaces so Amora runs without any one of us holding all the threads.
                 </p>
               </div>
@@ -454,9 +455,9 @@ export function AmoraFeature() {
           <div className="space-y-6">
             <Reveal delay={0.05}>
               <div className="mpe-card p-7 md:p-8">
-                <p className="mpe-mono text-[0.65rem] mpe-faint mb-5">My seats at the table</p>
+                <p className="mpe-mono text-[0.65rem] mpe-faint mb-5">My roles at Amora</p>
                 <ul className="space-y-5">
-                  {SEATS.map(({ Icon, title, body }) => (
+                  {ROLES.map(({ Icon, title, body }) => (
                     <li key={title} className="flex gap-4">
                       <span className="w-10 h-10 rounded-xl shrink-0 grid place-items-center border border-[color:var(--line)]" style={{ color: "var(--coral)" }}>
                         <Icon className="w-4.5 h-4.5" />
@@ -491,12 +492,12 @@ const DECK = [
   {
     Icon: Anchor,
     title: "Run on Ship's Articles",
-    body: "Real pirate ships ran on written articles. The crew voted on them, elected the captain and shared the take. That's a village vote on wheels, so that's how we sail.",
+    body: "Real pirate ships ran on written articles. The crew voted on them, elected the captain and shared the work and the say. That's a village vote on wheels, so that's how we sail.",
   },
   {
     Icon: Sprout,
     title: "Plant as you go",
-    body: "Every voyage plants seeds along the way, helping pine plantations turn back toward food forests. The fleet keeps a map of every place it has planted.",
+    body: "Every voyage plants seeds along the way, helping pine plantations turn back toward food forests. The crew keeps its own record of every planting.",
   },
 ];
 

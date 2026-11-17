@@ -50,7 +50,7 @@ export default function Games() {
           </motion.div>
         </div>
       </section>
-      <GamesGrid id="all-games" />
+      <GamesGrid />
       <AmoraFeature />
       <ShipFeature />
       <BuildSteps />

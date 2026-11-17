@@ -32,7 +32,7 @@ export const games: Game[] = [
     kind: "Regenerative village game",
     tagline: "A village on the Costa Rican coast, played as one infinite game.",
     blurb:
-      "Over 100 hectares of protected land in Dominicalito, held as a whole by the people who live there. The Amora Game is how we organize: circles, roles, quests, moons and seasons, and a ledger everyone can read.",
+      "Over 100 hectares of protected land in Dominicalito, held as a whole by the people who live there. The Amora Game is how we organize: circles, roles, quests, moons and seasons, and a ledger every member can read.",
     status: "hiring",
     statusLabel: "Hiring now",
     where: "Dominicalito, Costa Rica",
@@ -72,7 +72,12 @@ export const games: Game[] = [
     statusLabel: "Season in play",
     where: "Online, everywhere",
     accent: "#8fe3b0",
-    links: [{ label: "regencivics.earth", href: "https://regencivics.earth" }],
+    links: [
+      { label: "regencivics.earth", href: "https://regencivics.earth" },
+      { label: "Take a quest", href: "https://regencivics.earth/quest" },
+      { label: "The map", href: "https://regencivics.earth/map" },
+      { label: "Game mechanics", href: "https://regencivics.earth/game-mechanics" },
+    ],
   },
   {
     id: "village-os",
@@ -80,7 +85,7 @@ export const games: Game[] = [
     kind: "The engine underneath",
     tagline: "Free, open source software for running a village.",
     blurb:
-      "Quests, visible gratitude, proposals and votes, and a clear record of who holds which power and how to hand it back. Amora and the ReGen Ship both run on it. Any village can run its own.",
+      "Quests, visible gratitude, proposals and votes, and a clear record of who holds which power and how to hand it back. Amora and the ReGen Ship both run on it. It's AGPL licensed, so any village can run its own.",
     status: "open-source",
     statusLabel: "Open source",
     where: "Self-hosted, anywhere",
