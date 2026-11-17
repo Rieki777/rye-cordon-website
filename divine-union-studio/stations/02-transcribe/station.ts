@@ -11,14 +11,25 @@ export type TranscribeDeps = { db: Db; blobs: BlobStore; transcriber: Transcribe
 
 export const transcriptKey = (sourceId: string): string => `transcripts/${sourceId}.json`;
 
-/** jobKey: the running job's idempotency key, so a retry of the job pays under the same key. */
-export async function transcribeStation(deps: TranscribeDeps, sourceId: string, opts: { jobKey?: string } = {}): Promise<Transcript> {
+/**
+ * jobKey: the running job's idempotency key, so a retry of the job pays under
+ * the same key. signal stops the transcription; the upload stays received.
+ */
+export async function transcribeStation(
+  deps: TranscribeDeps,
+  sourceId: string,
+  opts: { jobKey?: string; signal?: AbortSignal } = {},
+): Promise<Transcript> {
   const up = await getUpload(deps.db, sourceId);
-  const paid = opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, "transcribe") } : {};
+  const call = {
+    ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, "transcribe") } : {}),
+    ...(opts.signal ? { signal: opts.signal } : {}),
+  };
   const raw =
     up.kind === "idea" || up.mime.startsWith("text/")
       ? syntheticTranscript((await deps.blobs.get(up.r2Key)).toString("utf8"))
-      : await deps.transcriber.transcribeUrl(await deps.blobs.presignGet(up.r2Key, 3600), paid);
+      : await deps.transcriber.transcribeUrl(await deps.blobs.presignGet(up.r2Key, 3600), call);
+  opts.signal?.throwIfAborted();
   const t = Transcript.parse(raw);
   const key = transcriptKey(sourceId);
   await putJson(deps.blobs, key, t);

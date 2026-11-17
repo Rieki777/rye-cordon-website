@@ -45,3 +45,18 @@ test("a download failure throws and leaves the upload where it was", async () =>
   expect((await getUpload(db, sourceId)).status).toBe("receiving");
   expect(d.telegramFiles.released).toEqual([]);
 });
+
+test("an abort mid-download (the worker lost its job) stops the copy and leaves the upload where it was", async () => {
+  const d = deps();
+  const stop = new AbortController();
+  // A Drive stream that sends one chunk and then hangs, as a slow download does.
+  d.drive.add({ id: "slow-file" }, () => {
+    const s = new Readable({ read() {} });
+    s.push(Buffer.from("first chunk"));
+    setTimeout(() => stop.abort(), 20);
+    return s;
+  });
+  const { sourceId } = await ingest(d, { origin: "drive", originRef: "slow-file", contentHash: "md5:slow", kind: "media", filename: "d.mp4", mime: "video/mp4", bytes: 1, note: null });
+  await expect(captureStation(d, sourceId, { signal: stop.signal })).rejects.toThrow(/abort/i);
+  expect((await getUpload(db, sourceId)).status).toBe("receiving");
+});

@@ -1,5 +1,5 @@
 import { Transcript } from "../../shared/transcript.ts";
-import type { Transcriber } from "./transcriber.ts";
+import type { TranscribeOptions, Transcriber } from "./transcriber.ts";
 
 type DeepgramWord = { word: string; punctuated_word?: string; start: number; end: number };
 type DeepgramResponse = {
@@ -50,7 +50,8 @@ export class DeepgramTranscriber implements Transcriber {
     this.fetchImpl = fetchImpl;
   }
 
-  async transcribeUrl(url: string): Promise<Transcript> {
+  async transcribeUrl(url: string, opts: TranscribeOptions = {}): Promise<Transcript> {
+    const timeout = AbortSignal.timeout(15 * 60_000);
     const params = new URLSearchParams({
       model: this.model,
       punctuate: "true",
@@ -62,7 +63,7 @@ export class DeepgramTranscriber implements Transcriber {
       method: "POST",
       headers: { Authorization: `Token ${this.apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({ url }),
-      signal: AbortSignal.timeout(15 * 60_000),
+      signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
     });
     if (!res.ok) throw new Error(`Deepgram ${res.status}: ${(await res.text()).slice(0, 300)}`);
     return normalizeDeepgram((await res.json()) as DeepgramResponse);

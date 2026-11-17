@@ -107,7 +107,8 @@ test("a running job holds its upload's row lease, so a pre-0.2 process can't cla
   const now = new Date("2026-11-17T12:00:00Z");
   const until = new Date(now.getTime() + 3 * MINUTE);
   await db.insert(uploads).values(upload(id, now));
-  const job = "JOB0000000000000000000000A";
+  // The token is the job's lease token, not its id: a worker that lost the job can't hold the row.
+  const job = "LEASETOKEN000000000000000A";
   expect(await holdUpload(db, id, "received", job, until, now)).toBe("held");
   expect(await getUpload(db, id)).toMatchObject({ leaseUntil: until, leaseToken: job });
   // Another job, or an old process, is kept off while the lease is live.

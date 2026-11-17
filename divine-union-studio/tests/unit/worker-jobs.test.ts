@@ -86,6 +86,37 @@ test("in the live loop's order, a dead stage job isn't replaced before Rye hears
   expect(t.messenger.texts()).toHaveLength(1);
 });
 
+test("a worker that lost its job can't hold the upload's row: the row lease is the job's lease token", async () => {
+  t = await makeTestApp();
+  const id = await received();
+  await scheduleUploadJobs(t.db, { kind: "transcribe", status: "received", maxAttempts: 5 });
+  const mine = (await claim(t.db, { kinds: ["transcribe"], leaseMs: 60_000 }))!;
+  const until = new Date(Date.now() + 60_000);
+  expect(await transcribeSpec.heartbeat!(t.app.ctx, mine, until)).toBe("held");
+  // The same job id, reclaimed by another worker with a new lease token.
+  const theirs = { ...mine, leaseToken: "SOMEONEELSE000000000000000" };
+  expect(await transcribeSpec.heartbeat!(t.app.ctx, theirs, until)).toBe("busy");
+});
+
+test("a lost lease stops a transcription, and the job is handed back quietly", async () => {
+  t = await makeTestApp();
+  const id = await received();
+  t.transcriber.transcribeUrl = (url, opts = {}) =>
+    new Promise((_resolve, reject) => {
+      t.transcriber.calls.push(url);
+      opts.signal?.addEventListener("abort", () => reject(new Error("The operation was aborted")));
+    });
+  await scheduleUploadJobs(t.db, { kind: "transcribe", status: "received", maxAttempts: 5 });
+  const job = (await claim(t.db, { kinds: ["transcribe"], leaseMs: 60_000 }))!;
+  const lost = new AbortController();
+  const running = transcribeSpec.run(t.app.ctx, job, lost.signal);
+  await vi.waitFor(() => expect(t.transcriber.calls).toHaveLength(1));
+  lost.abort();
+  expect(await running).toEqual({ release: true });
+  expect((await getUpload(t.db, id)).status).toBe("received");
+  expect(t.messenger.texts()).toEqual([]);
+});
+
 test("an error that escapes a stage is the job's to retry, with backoff, not drain's to throw", async () => {
   t = await makeTestApp();
   const id = await seedUpload(t.db, { status: "received" });

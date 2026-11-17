@@ -7,7 +7,11 @@ import type { Transcript } from "../../shared/transcript.ts";
  * the call; Deepgram itself takes no key, so the ledger is what stops a retry
  * paying twice.
  */
-export type TranscribeOptions = { idempotencyKey?: string };
+export type TranscribeOptions = {
+  idempotencyKey?: string;
+  /** Stops the call (the worker lost its job, or is shutting down). */
+  signal?: AbortSignal;
+};
 
 export interface Transcriber {
   /** `url` is a short-lived presigned R2 link to the media file. */
@@ -32,6 +36,8 @@ export class FallbackTranscriber implements Transcriber {
       try {
         return await this.primary.transcribeUrl(url, opts);
       } catch (err) {
+        // Stopped on purpose: no retry, no fallback.
+        if (opts.signal?.aborted) throw err;
         lastError = err;
         if (attempt === 1) await sleep(this.retryDelayMs);
       }

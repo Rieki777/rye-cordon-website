@@ -110,6 +110,15 @@ function inflight(ctx: Ctx, key: string, signal: AbortSignal): { controller: Abo
 const budgetAlert = (ctx: Ctx, err: DailyBudgetExceeded) =>
   ctx.alerter.alert(`daily-budget:${new Date().toDateString()}`, err.message, 24 * 60 * MINUTE);
 
+/**
+ * The token a job holds its row with: its lease token, which changes on every
+ * claim, so a worker that lost the job can't hold the row too.
+ */
+const tokenOf = (job: Job): string => {
+  if (!job.leaseToken) throw new Error(`${job.kind} job ${job.id} has no lease token; only a claimed job can hold a row`);
+  return job.leaseToken;
+};
+
 /** What to do with a job whose row is moved, held, or ours. */
 function holdOutcome(hold: Hold): Outcome | null {
   // Moved on (killed, retried, briefed) since the job was made: nothing to do.
@@ -129,11 +138,11 @@ function uploadStage(
   return {
     kind,
     schedule: (ctx) => scheduleUploadJobs(ctx.deps.db, { kind, status: from, maxAttempts: STAGE_MAX_ATTEMPTS }),
-    heartbeat: (ctx, job, until) => holdUpload(ctx.deps.db, job.subject, from, job.id, until),
-    cleanup: (ctx, job) => releaseUpload(ctx.deps.db, job.subject, job.id),
+    heartbeat: (ctx, job, until) => holdUpload(ctx.deps.db, job.subject, from, tokenOf(job), until),
+    cleanup: (ctx, job) => releaseUpload(ctx.deps.db, job.subject, tokenOf(job)),
     run: async (ctx, job, signal) => {
       const sourceId = job.subject;
-      const held = holdOutcome(await holdUpload(ctx.deps.db, sourceId, from, job.id, later(JOB_LEASE_MS)));
+      const held = holdOutcome(await holdUpload(ctx.deps.db, sourceId, from, tokenOf(job), later(JOB_LEASE_MS)));
       if (held) return held;
       try {
         await body(ctx, sourceId, job, signal);
@@ -208,10 +217,12 @@ async function afterCut(ctx: Ctx, sourceId: string): Promise<void> {
   await messenger.send(`#${up.seq} ready: ${plural(cards, "card")}. They go out Saturday 9:00, or now with /rush ${up.seq}.`);
 }
 
-export const captureSpec = uploadStage("capture", "receiving", "capture", (ctx, id) => captureStation(ctx.deps, id));
+export const captureSpec = uploadStage("capture", "receiving", "capture", (ctx, id, _job, signal) =>
+  captureStation(ctx.deps, id, { signal }),
+);
 
-export const transcribeSpec = uploadStage("transcribe", "received", "transcribe", async (ctx, id, job) => {
-  const transcript = await transcribeStation(ctx.deps, id, { jobKey: job.idempotencyKey });
+export const transcribeSpec = uploadStage("transcribe", "received", "transcribe", async (ctx, id, job, signal) => {
+  const transcript = await transcribeStation(ctx.deps, id, { jobKey: job.idempotencyKey, signal });
   // docs/kayfabe.md: an emergency goes to Rye at once, before any brief.
   const emergency = emergencyNote(transcript);
   if (emergency) {
@@ -243,12 +254,12 @@ export const cutSpec = uploadStage("cut", "briefed", "cut", async (ctx, id, _job
 export const redoSpec: JobSpec = {
   kind: "redo",
   schedule: (ctx) => scheduleRedoJobs(ctx.deps.db, { maxAttempts: STAGE_MAX_ATTEMPTS }),
-  heartbeat: (ctx, job, until) => holdClip(ctx.deps.db, job.subject, job.id, until),
-  cleanup: (ctx, job) => releaseClip(ctx.deps.db, job.subject, job.id),
+  heartbeat: (ctx, job, until) => holdClip(ctx.deps.db, job.subject, tokenOf(job), until),
+  cleanup: (ctx, job) => releaseClip(ctx.deps.db, job.subject, tokenOf(job)),
   run: async (ctx, job, signal) => {
     const { db, messenger } = ctx.deps;
     const clipId = job.subject;
-    const held = holdOutcome(await holdClip(db, clipId, job.id, later(JOB_LEASE_MS)));
+    const held = holdOutcome(await holdClip(db, clipId, tokenOf(job), later(JOB_LEASE_MS)));
     if (held) return held;
     const row = await getClip(db, clipId);
     const up = await getUpload(db, row.sourceId);

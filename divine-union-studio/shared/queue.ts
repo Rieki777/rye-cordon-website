@@ -8,8 +8,9 @@
 // The row leases (lease_until, lease_token) are kept only for the deploy that
 // introduces the jobs table, when a pre-0.2 process may still be claiming by
 // them: a scheduler skips a row an old process holds, and a running job holds
-// its row so an old process can't start it too. Once no pre-0.2 process can
-// be alive, they can go.
+// its row so an old process can't start it too. The row's token is the job's
+// lease token, not its id, so a worker that lost the job's lease can't hold
+// the row either. Once no pre-0.2 process can be alive, they can go.
 import { and, asc, desc, eq, isNotNull, isNull, lt, notExists, or } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { clips, jobs, uploads } from "./db/schema.ts";
