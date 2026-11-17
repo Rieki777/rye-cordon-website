@@ -3,7 +3,9 @@
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\set-provider-keys.ps1
 #
-# Press Enter at a prompt to skip that key (for example, one already set).
+# At each prompt: paste the key (nothing shows while you paste; that's normal)
+# and press Enter, or copy the key first and type c then Enter to read it from
+# the clipboard (the clipboard is cleared after). Press Enter alone to skip.
 # The keys take effect on the service's next deploy.
 
 $ErrorActionPreference = 'Stop'
@@ -32,8 +34,12 @@ $lines = @()
 if (Test-Path $envPath) { $lines = @(Get-Content $envPath) }
 
 foreach ($name in $names) {
-    $secure = Read-Host "Paste $name (Enter to skip)" -AsSecureString
+    $secure = Read-Host "Paste $name, or type c to use the clipboard (Enter to skip)" -AsSecureString
     $plain = [System.Net.NetworkCredential]::new('', $secure).Password
+    if ($plain -eq 'c') {
+        $plain = (Get-Clipboard -Raw)
+        Set-Clipboard -Value ' '   # clear the key off the clipboard
+    }
     if ([string]::IsNullOrWhiteSpace($plain)) { Write-Host "  skipped $name"; continue }
     $plain = $plain.Trim()
     railway variable set "$name=$plain" --service $service --skip-deploys *> $null
