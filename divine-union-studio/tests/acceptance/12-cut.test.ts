@@ -45,7 +45,7 @@ test("a landscape video is cut into one vertical short per clip, and /rush sends
   const cards = t.messenger.videos();
   expect(cards).toHaveLength(2);
   expect(t.messenger.cards()).toEqual(cards);
-  expect(cards.map((c) => c.text.split("\n")[0])).toEqual(["#1-1  0:12.4 to 0:21.1 (8.7s), deadpan", "#1-2  0:20.0 to 0:28.9 (8.9s)"]);
+  expect(cards.map((c) => c.text.split("\n")[0])).toEqual(["#1-1  Divine Union  0:12.4 to 0:21.1 (8.7s), deadpan", "#1-2  Divine Union  0:20.0 to 0:28.9 (8.9s)"]);
   for (const card of cards) expect(card.opts.buttons?.[0]?.map((b) => b.text)).toEqual(["Approve", "Redo", "Kill"]);
   // Each card carries its own render.
   expect(cards.map((c) => c.file?.bytes)).toEqual(brief.clips.map((c) => c.render?.bytes));

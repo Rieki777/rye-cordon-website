@@ -34,7 +34,7 @@ test("a worthwhile long-form gets a rough cut and a video card, and Approve send
   await t.app.handle(command("rush", "1"));
 
   const card = t.messenger.videos().find((c) => c.text.startsWith("#1-long"));
-  expect(card?.text.split("\n").slice(0, 6)).toEqual(["#1-long  rough cut, 0:18", "Titles:", "1. A", "2. B", "3. C", "Edit notes: e"]);
+  expect(card?.text.split("\n").slice(0, 6)).toEqual(["#1-long  Divine Union  rough cut, 0:18", "Titles:", "1. A", "2. B", "3. C", "Edit notes: e"]);
   expect(card?.opts.buttons?.[0]?.map((b) => b.text)).toEqual(["Approve", "Kill"]);
   expect([card?.video?.width, card?.video?.height, card?.file?.bytes]).toEqual([1920, 1080, render?.bytes]);
 

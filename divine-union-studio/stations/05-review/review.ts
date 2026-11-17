@@ -80,20 +80,22 @@ async function sendVideoCard(deps: ReviewDeps, card: Card, render: Render, filen
   }
 }
 
-/** What Rye's saved copy is called: divine-union-42-1.mp4. */
-const fileName = (seq: number, n: number, ext: string): string => `divine-union-${clipCode(seq, n).slice(1)}.${ext}`;
+/** What Rye's saved copy is called, after its lane: divine-union-42-1.mp4, seeds-42-1.mp4. */
+const fileName = (brief: Brief, seq: number, n: number, ext: string): string => `${brief.lane}-${clipCode(seq, n).slice(1)}.${ext}`;
 
 /** A clip or long-form with a render gets a video card; without one (audio, v1), the text card. */
 async function deliverCard(deps: ReviewDeps, seq: number, brief: Brief, row: ClipRow): Promise<number> {
   if (row.n === 0) {
     const lf = brief.longform ?? missingLongform(brief);
-    if (lf.render) return sendVideoCard(deps, renderLongformVideoCard(seq, row.clipId, lf, lf.render), lf.render, fileName(seq, 0, "mp4"));
-    const card = renderLongformCard(seq, row.clipId, lf);
+    if (lf.render) {
+      return sendVideoCard(deps, renderLongformVideoCard(seq, row.clipId, lf, lf.render, brief), lf.render, fileName(brief, seq, 0, "mp4"));
+    }
+    const card = renderLongformCard(seq, row.clipId, lf, brief);
     return deps.messenger.send(card.text, { buttons: card.buttons });
   }
   const clip = clipOf(brief, row.clipId);
   if (clip.render) {
-    return sendVideoCard(deps, renderClipVideoCard(seq, row.n, clip, brief, row.redoCount), clip.render, fileName(seq, row.n, "mp4"));
+    return sendVideoCard(deps, renderClipVideoCard(seq, row.n, clip, brief, row.redoCount), clip.render, fileName(brief, seq, row.n, "mp4"));
   }
   const card = renderClipCard(seq, row.n, clip, brief, row.redoCount);
   return deps.messenger.send(card.text, { buttons: card.buttons });
@@ -159,7 +161,7 @@ async function sendApproval(deps: ReviewDeps, seq: number, row: ClipRow): Promis
   for (const part of parts) await deps.messenger.send(part.text);
   await deps.messenger.send(`Thumbnail ideas:\n${lf.thumbnail_concepts.map((t) => `- ${t}`).join("\n")}`);
   if (lf.render) {
-    await withLocalCopy(deps.blobs, lf.render.srt_path, fileName(seq, 0, "srt"), (file) =>
+    await withLocalCopy(deps.blobs, lf.render.srt_path, fileName(brief, seq, 0, "srt"), (file) =>
       deps.messenger.sendDocument(file, { caption: "Captions for YouTube: upload this .srt" }),
     );
   }

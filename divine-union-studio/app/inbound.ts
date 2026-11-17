@@ -3,6 +3,7 @@ import type { Db } from "../shared/db/client.ts";
 import { uploads } from "../shared/db/schema.ts";
 import { attachFeedbackText, recordFeedback } from "../shared/feedback.ts";
 import { clipCode } from "../shared/ids.ts";
+import { laneFromText, laneLabel } from "../shared/lanes.ts";
 import {
   clipsOf,
   findClipByCard,
@@ -23,23 +24,28 @@ const NOTE_WINDOW_MS = 60 * 60_000;
 
 async function attachNote(ctx: Ctx, up: UploadRow, text: string): Promise<void> {
   const { db, messenger } = ctx.deps;
+  const unreviewed = (await clipsOf(db, up.sourceId)).every((c) => c.state === "drafted");
+  // A lane hashtag in the note moves the upload, but only while no card is out:
+  // the story brain then runs again in the new lane, as it does for any note.
+  const tag = laneFromText(text);
+  const moved = tag && unreviewed && (tag.lane !== up.lane || tag.series !== up.series) ? tag : null;
   await db
     .update(uploads)
-    .set({ note: up.note ? `${up.note}\n${text}` : text })
+    .set({ note: up.note ? `${up.note}\n${text}` : text, ...(moved ? { lane: moved.lane, series: moved.series } : {}) })
     .where(eq(uploads.sourceId, up.sourceId));
+  const send = (line: string) => messenger.send(moved ? `${line} It's in ${laneLabel(moved)} now.` : line);
   if (up.status !== "briefed" && up.status !== "cut") {
-    await messenger.send(`Added that note to #${up.seq}.`);
+    await send(`Added that note to #${up.seq}.`);
     return;
   }
-  const unreviewed = (await clipsOf(db, up.sourceId)).every((c) => c.state === "drafted");
   if (!unreviewed) {
-    await messenger.send(`Saved the note on #${up.seq}, but its cards are already out. Use Redo on a card to apply it.`);
+    await send(`Saved the note on #${up.seq}, but its cards are already out. Use Redo on a card to apply it.`);
   } else if (up.status === "briefed") {
     // The cut is running. When it finishes, it sees the note and runs the story brain again.
-    await messenger.send(`Added that note to #${up.seq}. Re-running the story brain with it once the cut finishes.`);
+    await send(`Added that note to #${up.seq}. Re-running the story brain with it once the cut finishes.`);
   } else {
     await transitionUpload(db, up.sourceId, "transcribed");
-    await messenger.send(`Added that note to #${up.seq}. Re-running the story brain with it.`);
+    await send(`Added that note to #${up.seq}. Re-running the story brain with it.`);
   }
 }
 

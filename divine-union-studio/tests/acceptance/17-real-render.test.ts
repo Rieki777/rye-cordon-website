@@ -170,9 +170,9 @@ describe.skipIf(!tools.ffmpeg)("the whole pipeline on a real video", () => {
     const cards = t.messenger.videos();
     expect(t.messenger.cards()).toEqual(cards);
     expect(cards.map((c) => [c.text.split("\n")[0], c.opts.buttons?.[0]?.map((b) => b.text)])).toEqual([
-      ["#1-long  rough cut, 0:16", ["Approve", "Kill"]],
-      ["#1-1  0:10.5 to 0:20.0 (9.5s), silence", ["Approve", "Redo", "Kill"]],
-      ["#1-2  0:20.5 to 0:29.7 (9.2s)", ["Approve", "Redo", "Kill"]],
+      ["#1-long  Divine Union  rough cut, 0:16", ["Approve", "Kill"]],
+      ["#1-1  Divine Union  0:10.5 to 0:20.0 (9.5s), silence", ["Approve", "Redo", "Kill"]],
+      ["#1-2  Divine Union  0:20.5 to 0:29.7 (9.2s)", ["Approve", "Redo", "Kill"]],
     ]);
     const renders = [longform, ...brief.clips.map((c) => c.render)];
     expect(cards.map((c) => [c.file?.bytes, c.video?.width, c.video?.height])).toEqual(renders.map((r) => [r?.bytes, r?.width, r?.height]));

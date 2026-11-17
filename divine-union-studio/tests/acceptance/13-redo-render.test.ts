@@ -44,7 +44,7 @@ test("Redo with a note re-renders that clip and sends a new video card", async (
   const cards = t.messenger.videos();
   expect(cards).toHaveLength(2);
   const card = cards[1];
-  expect(card?.text.split("\n").slice(0, 2)).toEqual(["#1-1  0:15.0 to 0:21.1 (6.1s), deadpan", "Hook (spoken): The aura tax is four hundred."]);
+  expect(card?.text.split("\n").slice(0, 2)).toEqual(["#1-1  Divine Union  0:15.0 to 0:21.1 (6.1s), deadpan", "Hook (spoken): The aura tax is four hundred."]);
   expect(card?.opts.buttons?.[0]?.map((b) => b.text)).toEqual(["Approve", "Redo", "Kill"]);
   expect(card?.file?.bytes).toBe(clip?.render?.bytes);
   const row = await getClip(t.db, clipId);

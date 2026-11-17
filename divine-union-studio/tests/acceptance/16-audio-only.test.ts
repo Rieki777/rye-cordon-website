@@ -33,8 +33,8 @@ test("a voice note gets text cards and no render", async () => {
   expect(t.messenger.videos()).toEqual([]);
   const cards = t.messenger.cards();
   expect(cards.map((c) => [c.kind, c.text.split("\n")[0]])).toEqual([
-    ["text", "#1-long  long-form, about 8 min"],
-    ["text", "#1-1  0:12.4 to 0:21.1 (8.7s), deadpan"],
+    ["text", "#1-long  Divine Union  long-form, about 8 min"],
+    ["text", "#1-1  Divine Union  0:12.4 to 0:21.1 (8.7s), deadpan"],
   ]);
   // The v1 card, with the captions to post.
   expect(cards[1]?.text).toContain("TikTok: You have been avoiding this video for four lifetimes. #satire");

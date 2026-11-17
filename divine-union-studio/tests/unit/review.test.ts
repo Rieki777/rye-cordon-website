@@ -52,7 +52,7 @@ test("a rendered clip's card is the video itself, and its temp copy is deleted o
   expect(card?.file).toMatchObject({ filename: `divine-union-${seq}-1.mp4`, bytes: 14 });
   expect(existsSync(card?.file?.path ?? "")).toBe(false);
   expect(card?.video).toEqual({ width: 1080, height: 1920, durationSec: 8.7 });
-  expect(card?.text.split("\n")[0]).toBe(`#${seq}-1  0:12.4 to 0:21.1 (8.7s), deadpan`);
+  expect(card?.text.split("\n")[0]).toBe(`#${seq}-1  Divine Union  0:12.4 to 0:21.1 (8.7s), deadpan`);
   expect(card?.opts.buttons?.[0]?.map((b) => b.text)).toEqual(["Approve", "Redo", "Kill"]);
   expect((await getClip(db, `${sourceId}-c01`)).cardMessageId).toBe(card?.id);
 });
