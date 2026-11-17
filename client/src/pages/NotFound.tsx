@@ -1,52 +1,40 @@
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { AlertCircle, Home } from "lucide-react";
-import { useLocation } from "wouter";
+/*
+ * 404 in the night world. Rye's voice. No em-dashes.
+ */
+
+import { Link } from "wouter";
+import { ArrowRight } from "lucide-react";
+import WeaveCanvas from "@/components/games/WeaveCanvas";
 
 export default function NotFound() {
-  const [, setLocation] = useLocation();
-
-  const handleGoHome = () => {
-    setLocation("/");
-  };
-
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100">
-      <Card className="w-full max-w-lg mx-4 shadow-lg border-0 bg-white/80 backdrop-blur-sm">
-        <CardContent className="pt-8 pb-8 text-center">
-          <div className="flex justify-center mb-6">
-            <div className="relative">
-              <div className="absolute inset-0 bg-sage-light rounded-full animate-pulse" />
-              <AlertCircle className="relative h-16 w-16 text-gold-warm" />
-            </div>
-          </div>
-
-          <h1 className="text-4xl font-bold text-slate-900 mb-2">404</h1>
-
-          <h2 className="text-xl font-semibold text-slate-700 mb-4">
-            You've wandered off the map
-          </h2>
-
-          <p className="text-slate-600 mb-8 leading-relaxed">
-            No quest markers out here.
-            <br />
-            The village is back the other way.
+    <div className="mpe mpe-grain">
+      <section className="relative min-h-[100svh] flex items-center overflow-hidden">
+        <div className="absolute inset-0 opacity-70">
+          <WeaveCanvas />
+        </div>
+        <div className="relative z-10 container py-32 pointer-events-none">
+          <p className="mpe-mono text-[0.7rem] mb-5 flex items-center gap-3" style={{ color: "var(--gold)" }}>
+            <span className="h-px w-8" style={{ background: "currentColor", opacity: 0.6 }} />
+            Off the map · 404
           </p>
-
-          <div
-            id="not-found-button-group"
-            className="flex flex-col sm:flex-row gap-3 justify-center"
-          >
-            <Button
-              onClick={handleGoHome}
-              className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream px-6 py-2.5 rounded-lg transition-all duration-200 shadow-md hover:shadow-lg"
-            >
-              <Home className="w-4 h-4 mr-2" />
-              Go Home
-            </Button>
+          <h1 className="mpe-display text-5xl sm:text-7xl md:text-8xl max-w-4xl">
+            You've wandered off the <span className="mpe-gold-text">map</span>.
+          </h1>
+          <p className="mpe-serif-italic text-2xl md:text-3xl mt-6 max-w-2xl mpe-soft">
+            No quest markers out here. The village is back the other way.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3 mt-10 pointer-events-auto">
+            <Link href="/" className="mpe-btn mpe-btn-gold">
+              Back to the village
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link href="/games" className="mpe-btn mpe-btn-ghost">
+              See the games in play
+            </Link>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </div>
   );
 }

@@ -194,7 +194,7 @@ export default function KnowledgeWeave() {
     setPlayers((ps) => [...ps, { id: name.toLowerCase(), name, role: "Newcomer", knows: [], present: true }]);
     setStory(
       mode === "woven"
-        ? `${name} joins and learns from the codex, not from whoever happens to be around.`
+        ? `${name} joins and learns straight from the codex.`
         : `${name} joins. They can only learn from whoever is here and has time to teach, and I'm too stretched to teach anyone.`,
     );
   };

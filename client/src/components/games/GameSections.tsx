@@ -82,17 +82,17 @@ const PILLARS = [
   {
     Icon: Compass,
     title: "Infinite games",
-    body: "Played to keep the game going, not to win it. New players arrive, old players rest, and the game goes on for generations.",
+    body: "The point is to keep playing. New players arrive, old players rest, and the game goes on for generations.",
   },
   {
     Icon: Scale,
     title: "Serious games",
-    body: "Real land, real money, real decisions. The rules are economic agreements and governance, and the score is soil, water and trust.",
+    body: "These games move actual land and actual money. The rules are economic agreements and governance, and the score is soil, water and trust.",
   },
   {
     Icon: Network,
     title: "Woven knowledge",
-    body: "Every game I build sits on a living knowledge base. The rules, the ledger and the lessons live in the commons, not in any one head.",
+    body: "Every game I build sits on a living knowledge base: the rules, the ledger and every lesson, written where the whole village can read them.",
   },
 ];
 
@@ -116,8 +116,8 @@ export function Thesis() {
           <Reveal delay={0.1}>
             <p className="text-lg md:text-xl mpe-soft leading-relaxed">
               My ultimate passion is helping us build civilizations based on love, truth and freedom. I've tried a lot
-              of ways to get there. Games are the most effective one I've found, especially games grounded in real
-              economics, real governance and real financial foundations. When the rules are fair and the play is fun,
+              of ways to get there. Games are the most effective one I've found, especially games built on economics,
+              governance and finance that hold up in the real world. When the rules are fair and the play is fun,
               people show up again tomorrow.
             </p>
           </Reveal>
@@ -160,7 +160,7 @@ function GameArt({ game }: { game: Game }) {
     return (
       <img
         src={game.image}
-        alt="The ReGen Ship parked on the rim above Crater Lake"
+        alt={game.imageAlt ?? ""}
         loading="lazy"
         className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1.2s] ease-out group-hover:scale-105"
       />
@@ -290,23 +290,34 @@ export function GameCard({ game, i }: { game: Game; i: number }) {
   );
 }
 
-export function GamesGrid({ id = "games" }: { id?: string }) {
+export function GamesGrid({
+  id = "games",
+  only,
+  eyebrow = "Choose your game",
+  title = "Games I'm playing right now",
+  blurb = "Regenerative village games are my favorite games of all. These are the ones I wake up inside of every day.",
+}: {
+  id?: string;
+  only?: string[];
+  eyebrow?: string;
+  title?: string;
+  blurb?: string;
+}) {
+  const list = only ? games.filter((g) => only.includes(g.id)) : games;
   return (
     <section id={id} className="mpe-section scroll-mt-20">
       <div className="container">
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-12 md:mb-16">
           <Reveal>
-            <Eyebrow>Choose your game</Eyebrow>
-            <h2 className="mpe-display text-4xl sm:text-5xl md:text-6xl max-w-2xl">Games I'm playing right now</h2>
+            <Eyebrow>{eyebrow}</Eyebrow>
+            <h2 className="mpe-display text-4xl sm:text-5xl md:text-6xl max-w-2xl">{title}</h2>
           </Reveal>
           <Reveal delay={0.1}>
-            <p className="mpe-soft max-w-md text-lg leading-relaxed">
-              Regenerative village games are my favorite games of all. These are the ones I wake up inside of every day.
-            </p>
+            <p className="mpe-soft max-w-md text-lg leading-relaxed">{blurb}</p>
           </Reveal>
         </div>
         <div className="grid md:grid-cols-2 gap-6 md:gap-7">
-          {games.map((g, i) => (
+          {list.map((g, i) => (
             <GameCard key={g.id} game={g} i={i} />
           ))}
         </div>
@@ -346,7 +357,7 @@ const AMORA_FACTS = [
   { k: "100+", v: "hectares of protected land" },
   { k: "1,500+", v: "fruit trees and hardwoods planted since 2024" },
   { k: "90%", v: "of the forest kept standing" },
-  { k: "4", v: "shared centers: community, education, retreat, wellness" },
+  { k: "4", v: "shared centers planned: community, education, retreat, wellness" },
 ];
 
 const ROLES = [
@@ -370,7 +381,7 @@ export function HiringCard() {
       </span>
       <h3 className="mpe-display text-3xl md:text-4xl mb-4">Come build Amora with us.</h3>
       <p className="mpe-soft leading-relaxed mb-7 text-lg">
-        We're growing the team for Amora.cr and for the Amora Game. If you're a builder, a grower, a steward, a finance
+        We're growing the team for amora.cr and for the Amora Game. If you're a builder, a grower, a steward, a finance
         mind or a game designer, and you want your work to become a living village, I want to hear from you.
         Tell us what you'd bring through Amora's Work With Us form, or write to me directly.
       </p>
@@ -397,7 +408,9 @@ export function AmoraFeature() {
         <div className="absolute inset-0 bg-gradient-to-b from-[#06110e]/70 via-transparent to-[#06110e]" />
         <div className="absolute inset-x-0 bottom-0 container pb-6">
           <Reveal>
-            <Eyebrow color="var(--coral)">Now playing · {g.where}</Eyebrow>
+            <div className="[text-shadow:0_1px_10px_#06110e]">
+              <Eyebrow color="var(--coral)">Now playing · Costa Rica</Eyebrow>
+            </div>
             <h2 className="mpe-display text-5xl sm:text-6xl md:text-8xl">Amora</h2>
           </Reveal>
         </div>
@@ -656,8 +669,8 @@ export function FinalCTA() {
             Pull up a chair. <span className="mpe-gold-text">There's a seat for you.</span>
           </h2>
           <p className="text-lg md:text-xl mpe-soft leading-relaxed max-w-2xl mx-auto mb-10">
-            Maybe you steward land and want a village economy that works. Maybe you want to join the crew at Amora or on
-            the ship. Maybe you want to build a game of your own. Tell me what you're playing for.
+            If you steward land and want a village economy that works, or you want to join the crew at Amora or on the
+            ship, write to me. Tell me what you're playing for.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link href="/contact" className="mpe-btn mpe-btn-gold">

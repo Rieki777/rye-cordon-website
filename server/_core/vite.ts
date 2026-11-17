@@ -5,7 +5,7 @@ import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
-import { injectMeta, metaFor } from "../../shared/pageMeta";
+import { injectMeta, KNOWN_ROUTES, metaFor } from "../../shared/pageMeta";
 import { getBlogPostBySlug } from "../../client/src/data/blogPosts";
 import { getEdition } from "../../client/src/data/books";
 
@@ -68,8 +68,6 @@ export function serveStatic(app: Express) {
 
   // Fall through to index.html so the SPA renders every route, but answer
   // unknown paths with a real 404 status so search engines don't index them.
-  const KNOWN_ROUTES =
-    /^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking)?\/?$/;
   const indexPath = path.resolve(distPath, "index.html");
   let template: string | null = null;
   app.use("*", (req, res) => {

@@ -45,7 +45,7 @@ const inquiryOptions: { value: InquiryType; label: string; minimum: string; icon
     label: "Something else",
     minimum: "",
     icon: HelpCircle,
-    description: "Partnerships, collaborations, media inquiries, or a wild idea. Go ahead, I'm listening.",
+    description: "Joining Amora or the ship crew, partnerships, media, or a wild idea. Go ahead, I'm listening.",
   },
 ];
 
@@ -230,6 +230,19 @@ export default function Contact() {
                   <p className="text-foreground/75 mb-6">
                     Pick the path that fits. I read every inquiry myself.
                   </p>
+                  <div className="mb-6 rounded-xl border border-[#f2a07b]/50 bg-[#f2a07b]/10 px-4 py-3 text-sm text-foreground/85 leading-relaxed">
+                    <strong className="text-emerald-deep">Want to work at Amora?</strong> We're hiring. Propose your work
+                    through{" "}
+                    <a
+                      href="https://amora.cr/work-with-us/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline underline-offset-2 text-emerald-deep hover:text-gold-warm"
+                    >
+                      Amora's Work With Us form
+                    </a>
+                    , or pick <em>Something else</em> below and tell me what you'd bring.
+                  </div>
 
                   <div className="space-y-3">
                     {inquiryOptions.map((option) => {

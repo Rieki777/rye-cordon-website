@@ -701,3 +701,6 @@ html.mpe-night, html.mpe-night body { background: #06110e; }
 @media (prefers-reduced-motion: reduce) {
   .header-cta-glow, .sunbeam-line { animation: none; }
 }
+
+.mpe-display { text-wrap: balance; }
+.mpe-serif-italic { text-wrap: pretty; }
