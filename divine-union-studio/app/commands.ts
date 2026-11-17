@@ -6,6 +6,7 @@ import { runChecks } from "../shared/checks.ts";
 import { CANON_TYPES, uploads } from "../shared/db/schema.ts";
 import { reviewStats } from "../shared/feedback.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
+import { prioritize } from "../shared/jobs.ts";
 import { activeLessons, dropLesson, lessonText } from "../shared/lessons.ts";
 import { STAGE_LABEL } from "../shared/notify.ts";
 import { clipsOf, findUploadByAck, findUploadBySeq, recentUploads, type UploadRow } from "../shared/repo.ts";
@@ -14,6 +15,7 @@ import { captureHint, type Inbound } from "../stations/01-capture/telegram.ts";
 import { ingestIdea } from "../stations/01-capture/ingest.ts";
 import { saturdayBatch, sendCards } from "../stations/05-review/review.ts";
 import type { Ctx } from "./context.ts";
+import { requestLessonsRefresh } from "./worker.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
@@ -87,6 +89,8 @@ async function rush(ctx: Ctx, c: Command): Promise<void> {
   const up = await target(ctx, c, true);
   if (!up) return void (await messenger.send("Nothing to rush yet."));
   await db.update(uploads).set({ rush: true }).where(eq(uploads.sourceId, up.sourceId));
+  // Its waiting jobs go to the front of the line.
+  await prioritize(db, up.sourceId, 1);
   if (up.status === "cut") {
     const sent = await sendCards(ctx.deps, up.sourceId);
     if (sent === 0) await messenger.send(`#${up.seq} has no cards waiting.`);
@@ -164,8 +168,8 @@ async function lessonsCommand(ctx: Ctx, args: string): Promise<void> {
     return;
   }
   if (verb === "refresh") {
-    // The lessons stage picks this up on its next pass, within seconds.
-    ctx.lessons.forced = true;
+    // The lessons job picks this up on its next pass, within seconds.
+    await requestLessonsRefresh(ctx.deps.db);
     await messenger.send("Reading your reviews now.");
     return;
   }

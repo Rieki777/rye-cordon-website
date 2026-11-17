@@ -1,11 +1,32 @@
-// Stage runners. Each claims one row with a lease, runs its station, and
-// fails loudly to Telegram on any error.
+// Job runners. One spec per job kind: how its jobs get made, the station it
+// runs, and what a dead job means. The runner claims a job from the jobs
+// table, heartbeats while it runs, and settles it. A stage still catches its
+// own errors and fails loudly to Telegram with /retry, exactly as before; the
+// job's own retries are for errors that escape it (the database down, say),
+// and a job that runs out of them is told to Rye once.
 import { DailyBudgetExceeded } from "../shared/budget.ts";
+import type { Db } from "../shared/db/client.ts";
+import {
+  claim,
+  claimDeadAlert,
+  complete,
+  deadToAlert,
+  defer,
+  ensureJob,
+  fail,
+  heartbeat,
+  reclaimExpired,
+  release,
+  rerun,
+  unclaimDeadAlert,
+  type Job,
+  type JobKind,
+} from "../shared/jobs.ts";
 import { emergencyNote } from "../shared/kayfabe.ts";
 import { errorText, failLoudly } from "../shared/notify.ts";
-import { claimRedoClip, claimUpload, deferUpload, releaseClip, releaseUpload } from "../shared/queue.ts";
+import { holdClip, holdUpload, releaseClip, releaseUpload, scheduleRedoJobs, scheduleUploadJobs, type Hold } from "../shared/queue.ts";
 import { clipsOf, getBrief, getClip, getUpload } from "../shared/repo.ts";
-import { transitionClip, transitionUpload, type Stage, type UploadStatus } from "../shared/status.ts";
+import { IllegalTransition, failUpload, transitionClip, transitionUpload, type Stage, type UploadStatus } from "../shared/status.ts";
 import { captureStation } from "../stations/01-capture/capture.ts";
 import { transcribeStation } from "../stations/02-transcribe/station.ts";
 import { redoStation } from "../stations/03-story-brain/redo.ts";
@@ -22,48 +43,116 @@ export const LESSONS_CHECK_MS = MINUTE;
 const LESSONS_RETRY_HOURS = 6;
 /** The lessons run's key in ctx.inflight, so shutdown can stop it. */
 const LESSONS = "lessons";
-// How long a claim lasts. Shutdown hands claims back, so a lease only runs
-// out after a crash. Each is longer than its stage's slowest normal run.
-const LEASE_MS: Record<Stage | "redo", number> = {
-  // Big-file mode: Telegram's server fetches up to 2 GB (getFile allows 25 minutes), then it streams to R2.
-  capture: 30 * MINUTE,
-  transcribe: 30 * MINUTE,
-  // Two attempts, each capped at AGENT_TIMEOUT_MS (15 minutes).
-  story_brain: 35 * MINUTE,
-  // One download of the source, then every clip and the long-form rendered and uploaded.
-  cut: 60 * MINUTE,
-  // A story-brain run on one clip, then that clip cut again from the source.
-  redo: 45 * MINUTE,
+/**
+ * A running job's lease. Heartbeats renew it every HEARTBEAT_MS, so a long
+ * render holds no fixed lease, and a crash frees its job within this long.
+ * Shutdown hands jobs back at once.
+ */
+export const JOB_LEASE_MS = 3 * MINUTE;
+export const HEARTBEAT_MS = 30_000;
+/** Claims of a stage job before it is dead. A stage handles its own errors, so these are mostly crashes. */
+const STAGE_MAX_ATTEMPTS = 5;
+/** A row a pre-0.2 process still holds (a deploy overlap) is tried again after this. */
+const BUSY_WAIT_MS = MINUTE;
+
+/**
+ * How a run ended. done: finished (worked false when there was nothing to
+ * do). release: hand it back now (shutdown). defer: run it again at `until`
+ * without counting the attempt. rerun: a recurring job's next round.
+ */
+export type Outcome =
+  | { done: true; worked?: boolean }
+  | { release: true }
+  | { defer: Date }
+  | { rerun: Date; worked: boolean };
+
+const DONE: Outcome = { done: true };
+const RELEASE: Outcome = { release: true };
+const later = (ms: number): Date => new Date(Date.now() + ms);
+
+export type JobSpec = {
+  kind: JobKind;
+  /** Makes this kind's jobs for work waiting in the station tables. Runs before every claim. */
+  schedule(ctx: Ctx): Promise<unknown>;
+  /** signal aborts if this worker loses the job's lease. */
+  run(ctx: Ctx, job: Job, signal: AbortSignal): Promise<Outcome>;
+  /** On each heartbeat, renews whatever else the job holds (its row lease). */
+  heartbeat?(ctx: Ctx, job: Job, until: Date): Promise<unknown>;
+  /** After every run, however it ended. */
+  cleanup?(ctx: Ctx, job: Job): Promise<unknown>;
+  /** A dead job's consequences. Returns words to add to its alert. */
+  onDead?(ctx: Ctx, job: Job): Promise<string>;
 };
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-async function runUploadStage(
-  ctx: Ctx,
+/** Stopping for a deploy, or this worker lost the job: hand it back, say nothing. */
+const stopping = (ctx: Ctx, signal: AbortSignal): boolean => ctx.shuttingDown || signal.aborted;
+
+/** An AbortController for /kill and shutdown, under ctx.inflight[key], that also aborts with signal. */
+function inflight(ctx: Ctx, key: string, signal: AbortSignal): { controller: AbortController; done(): void } {
+  const controller = new AbortController();
+  const onLost = () => controller.abort();
+  signal.addEventListener("abort", onLost, { once: true });
+  ctx.inflight.set(key, controller);
+  return {
+    controller,
+    done: () => {
+      signal.removeEventListener("abort", onLost);
+      if (ctx.inflight.get(key) === controller) ctx.inflight.delete(key);
+    },
+  };
+}
+
+/** A daily-budget stop: the usual one alert a day. */
+const budgetAlert = (ctx: Ctx, err: DailyBudgetExceeded) =>
+  ctx.alerter.alert(`daily-budget:${new Date().toDateString()}`, err.message, 24 * 60 * MINUTE);
+
+/** What to do with a job whose row is moved, held, or ours. */
+function holdOutcome(hold: Hold): Outcome | null {
+  // Moved on (killed, retried, briefed) since the job was made: nothing to do.
+  if (hold === "moved") return { done: true, worked: false };
+  // A pre-0.2 process is still running it during a deploy.
+  if (hold === "busy") return { defer: later(BUSY_WAIT_MS) };
+  return null;
+}
+
+/** A job for one upload stage: runs while the upload sits in `from`, fails loudly at `stage`. */
+function uploadStage(
+  kind: JobKind,
   from: UploadStatus,
   stage: Stage,
-  run: (sourceId: string) => Promise<void>,
-): Promise<boolean> {
-  const { db } = ctx.deps;
-  const sourceId = await claimUpload(db, from, LEASE_MS[stage]);
-  if (!sourceId) return false;
-  ctx.claimed.uploads.add(sourceId);
-  try {
-    await run(sourceId);
-  } catch (err) {
-    if (ctx.shuttingDown) {
-      // Stopped for a deploy. The next process picks it up at once.
-      await releaseUpload(db, sourceId);
-    } else if (err instanceof DailyBudgetExceeded) {
-      await deferUpload(db, sourceId, 15 * MINUTE);
-      await ctx.alerter.alert(`daily-budget:${new Date().toDateString()}`, err.message, 24 * 60 * MINUTE);
-    } else if (!(await failLoudly(ctx.deps, sourceId, stage, err))) {
-      await laterStepFailed(ctx, sourceId, err);
-    }
-  } finally {
-    ctx.claimed.uploads.delete(sourceId);
-  }
-  return true;
+  body: (ctx: Ctx, sourceId: string, job: Job, signal: AbortSignal) => Promise<void>,
+): JobSpec {
+  return {
+    kind,
+    schedule: (ctx) => scheduleUploadJobs(ctx.deps.db, { kind, status: from, maxAttempts: STAGE_MAX_ATTEMPTS }),
+    heartbeat: (ctx, job, until) => holdUpload(ctx.deps.db, job.subject, from, job.id, until),
+    cleanup: (ctx, job) => releaseUpload(ctx.deps.db, job.subject, job.id),
+    run: async (ctx, job, signal) => {
+      const sourceId = job.subject;
+      const held = holdOutcome(await holdUpload(ctx.deps.db, sourceId, from, job.id, later(JOB_LEASE_MS)));
+      if (held) return held;
+      try {
+        await body(ctx, sourceId, job, signal);
+      } catch (err) {
+        // Stopped for a deploy. The next process picks it up at once.
+        if (stopping(ctx, signal)) return RELEASE;
+        if (err instanceof DailyBudgetExceeded) {
+          await budgetAlert(ctx, err);
+          return { defer: later(15 * MINUTE) };
+        }
+        if (!(await failLoudly(ctx.deps, sourceId, stage, err))) await laterStepFailed(ctx, sourceId, err);
+      }
+      return DONE;
+    },
+    // The upload can't stay waiting with no job, so it fails at its stage and /retry works.
+    onDead: async (ctx, job) => {
+      const error = job.lastError ?? "the job died";
+      if (!(await failUpload(ctx.deps.db, job.subject, stage, error, { onlyFrom: from }))) return "";
+      return ` /retry ${(await getUpload(ctx.deps.db, job.subject)).seq}`;
+    },
+  };
 }
 
 /** The stage finished, then something after it failed (say, sending the cards). */
@@ -115,136 +204,247 @@ async function afterCut(ctx: Ctx, sourceId: string): Promise<void> {
   await messenger.send(`#${up.seq} ready: ${plural(cards, "card")}. They go out Saturday 9:00, or now with /rush ${up.seq}.`);
 }
 
-export const runCapture = (ctx: Ctx) =>
-  runUploadStage(ctx, "receiving", "capture", (id) => captureStation(ctx.deps, id));
+export const captureSpec = uploadStage("capture", "receiving", "capture", (ctx, id) => captureStation(ctx.deps, id));
 
-export const runTranscribe = (ctx: Ctx) =>
-  runUploadStage(ctx, "received", "transcribe", async (id) => {
-    const transcript = await transcribeStation(ctx.deps, id);
-    // docs/kayfabe.md: an emergency goes to Rye at once, before any brief.
-    const emergency = emergencyNote(transcript);
-    if (emergency) {
-      const up = await getUpload(ctx.deps.db, id);
-      await ctx.deps.messenger.send(`Emergency flag in #${up.seq}: ${emergency}. Look at this one yourself.`);
-    }
-  });
-
-export const runStoryBrain = (ctx: Ctx) =>
-  runUploadStage(ctx, "transcribed", "story_brain", async (id) => {
-    const controller = new AbortController();
-    ctx.inflight.set(id, controller);
-    try {
-      const result = await storyBrainStation(ctx.deps, id, { signal: controller.signal });
-      await afterBrief(ctx, id, result);
-    } finally {
-      ctx.inflight.delete(id);
-    }
-  });
-
-export const runCut = (ctx: Ctx) =>
-  runUploadStage(ctx, "briefed", "cut", async (id) => {
-    const controller = new AbortController();
-    ctx.inflight.set(id, controller);
-    try {
-      await cutStation(ctx.deps, id, { signal: controller.signal });
-      await afterCut(ctx, id);
-    } finally {
-      ctx.inflight.delete(id);
-    }
-  });
-
-export async function runRedo(ctx: Ctx): Promise<boolean> {
-  const { db, messenger } = ctx.deps;
-  const clipId = await claimRedoClip(db, LEASE_MS.redo);
-  if (!clipId) return false;
-  ctx.claimed.clips.add(clipId);
-  const row = await getClip(db, clipId);
-  const up = await getUpload(db, row.sourceId);
-  const controller = new AbortController();
-  ctx.inflight.set(row.sourceId, controller);
-  try {
-    const redone = await redoStation(ctx.deps, clipId, { signal: controller.signal });
-    // Cut before anything is saved: if the render fails, the card that is out still matches the brief.
-    const brief = await cutRedo(ctx.deps, up, redone.brief, clipId, row.redoCount + 1, { signal: controller.signal });
-    await storeBrief(ctx.deps, brief);
-    await transitionClip(db, clipId, "drafted", { redoNote: null, redoPromptMessageId: null, incrementRedo: true });
-    await sendCard(ctx.deps, up.seq, brief, await getClip(db, clipId));
-  } catch (err) {
-    if (ctx.shuttingDown) {
-      await releaseClip(db, clipId);
-      return true;
-    }
-    if ((await getClip(db, clipId)).state === "killed") return true;
-    if (err instanceof DailyBudgetExceeded) {
-      await ctx.alerter.alert(`daily-budget:${new Date().toDateString()}`, err.message, 24 * 60 * MINUTE);
-    }
-    await transitionClip(db, clipId, "in_review", { redoNote: null, redoPromptMessageId: null });
-    await messenger.send(`Redo failed for #${up.seq}-${row.n}: ${errorText(err)}. The original card still works.`);
-  } finally {
-    ctx.inflight.delete(row.sourceId);
-    ctx.claimed.clips.delete(clipId);
+export const transcribeSpec = uploadStage("transcribe", "received", "transcribe", async (ctx, id, job) => {
+  const transcript = await transcribeStation(ctx.deps, id, { jobKey: job.idempotencyKey });
+  // docs/kayfabe.md: an emergency goes to Rye at once, before any brief.
+  const emergency = emergencyNote(transcript);
+  if (emergency) {
+    const up = await getUpload(ctx.deps.db, id);
+    await ctx.deps.messenger.send(`Emergency flag in #${up.seq}: ${emergency}. Look at this one yourself.`);
   }
-  return true;
+});
+
+export const storyBrainSpec = uploadStage("story_brain", "transcribed", "story_brain", async (ctx, id, job, signal) => {
+  const run = inflight(ctx, id, signal);
+  try {
+    const result = await storyBrainStation(ctx.deps, id, { signal: run.controller.signal, jobKey: job.idempotencyKey });
+    await afterBrief(ctx, id, result);
+  } finally {
+    run.done();
+  }
+});
+
+export const cutSpec = uploadStage("cut", "briefed", "cut", async (ctx, id, _job, signal) => {
+  const run = inflight(ctx, id, signal);
+  try {
+    await cutStation(ctx.deps, id, { signal: run.controller.signal });
+    await afterCut(ctx, id);
+  } finally {
+    run.done();
+  }
+});
+
+export const redoSpec: JobSpec = {
+  kind: "redo",
+  schedule: (ctx) => scheduleRedoJobs(ctx.deps.db, { maxAttempts: STAGE_MAX_ATTEMPTS }),
+  heartbeat: (ctx, job, until) => holdClip(ctx.deps.db, job.subject, job.id, until),
+  cleanup: (ctx, job) => releaseClip(ctx.deps.db, job.subject, job.id),
+  run: async (ctx, job, signal) => {
+    const { db, messenger } = ctx.deps;
+    const clipId = job.subject;
+    const held = holdOutcome(await holdClip(db, clipId, job.id, later(JOB_LEASE_MS)));
+    if (held) return held;
+    const row = await getClip(db, clipId);
+    const up = await getUpload(db, row.sourceId);
+    const run = inflight(ctx, row.sourceId, signal);
+    const opts = { signal: run.controller.signal };
+    try {
+      const redone = await redoStation(ctx.deps, clipId, { ...opts, jobKey: job.idempotencyKey });
+      // Cut before anything is saved: if the render fails, the card that is out still matches the brief.
+      const brief = await cutRedo(ctx.deps, up, redone.brief, clipId, row.redoCount + 1, opts);
+      await storeBrief(ctx.deps, brief);
+      await transitionClip(db, clipId, "drafted", { redoNote: null, redoPromptMessageId: null, incrementRedo: true });
+      await sendCard(ctx.deps, up.seq, brief, await getClip(db, clipId));
+    } catch (err) {
+      if (stopping(ctx, signal)) return RELEASE;
+      if ((await getClip(db, clipId)).state === "killed") return DONE;
+      if (err instanceof DailyBudgetExceeded) await budgetAlert(ctx, err);
+      await transitionClip(db, clipId, "in_review", { redoNote: null, redoPromptMessageId: null });
+      await messenger.send(`Redo failed for #${up.seq}-${row.n}: ${errorText(err)}. The original card still works.`);
+    } finally {
+      run.done();
+    }
+    return DONE;
+  },
+  // Put the card back, as a failed Redo does.
+  onDead: async (ctx, job) => {
+    try {
+      await transitionClip(ctx.deps.db, job.subject, "in_review", { redoNote: null, redoPromptMessageId: null });
+      return " The original card still works.";
+    } catch (err) {
+      if (err instanceof IllegalTransition) return "";
+      throw err;
+    }
+  },
+};
+
+/** The recurring lessons job's subject; a /lessons refresh is a one-off job under "refresh". */
+const LESSONS_EVERY = "all";
+const LESSONS_REFRESH = "refresh";
+
+/** /lessons refresh: a forced run, next in line. One waiting refresh covers any number of taps. */
+export async function requestLessonsRefresh(db: Db): Promise<void> {
+  await ensureJob(db, { kind: "lessons", subject: LESSONS_REFRESH, payload: { forced: true }, priority: 1, maxAttempts: 1 }, { reuse: ["queued"] });
 }
 
 /**
- * Folds Rye's waiting reviews into the lessons, one run at a time. Rye hears
- * only when a lesson changed, or the answer to a /lessons refresh. A failed
- * run tells Rye and waits hours before the next try, so a broken run can't
- * spend the day's Claude budget.
+ * Folds Rye's waiting reviews into the lessons, one run at a time (both kinds
+ * of lessons job share the kind, so its concurrency of 1 keeps them apart).
+ * Rye hears only when a lesson changed, or the answer to a /lessons refresh.
+ * A failed run tells Rye and waits hours before the next try, so a broken run
+ * can't spend the day's Claude budget.
  */
-export async function runLessons(ctx: Ctx): Promise<boolean> {
-  const state = ctx.lessons;
-  if (state.running || (!state.forced && Date.now() < state.nextCheck)) return false;
-  const forced = state.forced;
-  state.forced = false;
-  state.running = true;
-  state.nextCheck = Date.now() + state.everyMs;
-  const { messenger } = ctx.deps;
-  const controller = new AbortController();
-  ctx.inflight.set(LESSONS, controller);
-  try {
-    const result = await learn(ctx.deps, { forced, signal: controller.signal });
-    if (result && result.changed > 0) {
-      const summary = result.summary ? `: ${result.summary}` : ".";
-      await messenger.send(`Learned from ${plural(result.reviews, "review")}${summary}\n/lessons shows them all.`);
-    } else if (forced) {
-      await messenger.send("Nothing new to learn.");
-    }
-    return result !== null || forced;
-  } catch (err) {
-    // Stopped for a deploy: the reviews wait for the next process.
-    if (ctx.shuttingDown) return true;
-    // Rye asked, so Rye always hears back; otherwise the usual alerts, muted as usual.
-    const tell = (key: string, text: string, muteMs?: number) => (forced ? messenger.send(text) : ctx.alerter.alert(key, text, muteMs));
-    if (err instanceof DailyBudgetExceeded) {
-      state.nextCheck = Date.now() + 15 * MINUTE;
-      await tell(`daily-budget:${new Date().toDateString()}`, err.message, 24 * 60 * MINUTE);
-    } else {
-      state.nextCheck = Date.now() + LESSONS_RETRY_HOURS * 60 * MINUTE;
+export const lessonsSpec: JobSpec = {
+  kind: "lessons",
+  schedule: (ctx) => ensureJob(ctx.deps.db, { kind: "lessons", subject: LESSONS_EVERY }),
+  run: async (ctx, job, signal) => {
+    const forced = job.payload.forced === true;
+    const next = (ms: number, worked: boolean): Outcome => (forced ? { done: true, worked } : { rerun: later(ms), worked });
+    const { messenger } = ctx.deps;
+    const run = inflight(ctx, LESSONS, signal);
+    try {
+      const result = await learn(ctx.deps, { forced, signal: run.controller.signal, jobKey: job.idempotencyKey });
+      if (result && result.changed > 0) {
+        const summary = result.summary ? `: ${result.summary}` : ".";
+        await messenger.send(`Learned from ${plural(result.reviews, "review")}${summary}\n/lessons shows them all.`);
+      } else if (forced) {
+        await messenger.send("Nothing new to learn.");
+      }
+      return next(ctx.lessons.everyMs, result !== null || forced);
+    } catch (err) {
+      // Stopped for a deploy: the reviews wait for the next process.
+      if (stopping(ctx, signal)) return RELEASE;
+      // Rye asked, so Rye always hears back; otherwise the usual alerts, muted as usual.
+      const tell = (key: string, text: string, muteMs?: number) => (forced ? messenger.send(text) : ctx.alerter.alert(key, text, muteMs));
+      if (err instanceof DailyBudgetExceeded) {
+        await tell(`daily-budget:${new Date().toDateString()}`, err.message, 24 * 60 * MINUTE);
+        return next(15 * MINUTE, true);
+      }
       await tell(
         "lessons",
         `Lessons run failed: ${errorText(err)}. It tries again in ${LESSONS_RETRY_HOURS} hours, or now with /lessons refresh.`,
       );
+      return next(LESSONS_RETRY_HOURS * 60 * MINUTE, true);
+    } finally {
+      run.done();
     }
+  },
+};
+
+/** Every kind, in pipeline order: one tick() moves an upload as far as it can go. */
+export const SPECS: readonly JobSpec[] = [captureSpec, transcribeSpec, storyBrainSpec, cutSpec, redoSpec, lessonsSpec];
+const SPEC_OF = new Map<string, JobSpec>(SPECS.map((s) => [s.kind, s]));
+
+async function settle(db: Db, job: Job, outcome: Outcome): Promise<boolean> {
+  if ("release" in outcome) {
+    await release(db, job);
     return true;
+  }
+  if ("defer" in outcome) {
+    await defer(db, job, outcome.defer);
+    return true;
+  }
+  if ("rerun" in outcome) {
+    await rerun(db, job, outcome.rerun);
+    return outcome.worked;
+  }
+  await complete(db, job);
+  return outcome.worked ?? true;
+}
+
+/** Keeps the lease while the job runs. If another worker has it now, this run stops. */
+function keepAlive(ctx: Ctx, spec: JobSpec, job: Job, lost: AbortController): NodeJS.Timeout {
+  const timer = setInterval(() => {
+    const until = later(JOB_LEASE_MS);
+    void heartbeat(ctx.deps.db, job, JOB_LEASE_MS)
+      .then(async (ok) => {
+        if (!ok) {
+          clearInterval(timer);
+          console.error(`Lost the lease on ${job.kind} job ${job.id} (${job.subject}); stopping this run.`);
+          lost.abort();
+          return;
+        }
+        await spec.heartbeat?.(ctx, job, until);
+      })
+      .catch((err) => console.error(`Heartbeat failed for ${job.kind} job ${job.id}:`, err));
+  }, HEARTBEAT_MS);
+  timer.unref();
+  return timer;
+}
+
+/** Schedules, claims and runs one job of this kind. True if it did work. */
+export async function runOne(ctx: Ctx, spec: JobSpec): Promise<boolean> {
+  if (ctx.shuttingDown) return false;
+  const { db } = ctx.deps;
+  await spec.schedule(ctx);
+  const job = await claim(db, { kinds: [spec.kind], leaseMs: JOB_LEASE_MS });
+  if (!job) return false;
+  const lost = new AbortController();
+  ctx.running.set(job.id, { job, release: async () => (await release(db, job), await spec.cleanup?.(ctx, job)) });
+  const timer = keepAlive(ctx, spec, job, lost);
+  try {
+    let outcome: Outcome;
+    try {
+      outcome = await spec.run(ctx, job, lost.signal);
+    } catch (err) {
+      if (ctx.shuttingDown) {
+        await release(db, job);
+      } else {
+        const result = await fail(db, job, errorText(err));
+        console.error(`${job.kind} job ${job.id} (${job.subject}) attempt ${job.attempts} failed, now ${result}:`, err);
+      }
+      return true;
+    }
+    return await settle(db, job, outcome);
   } finally {
-    ctx.inflight.delete(LESSONS);
-    state.running = false;
+    clearInterval(timer);
+    ctx.running.delete(job.id);
+    await spec.cleanup?.(ctx, job);
   }
 }
 
-export const STAGES = [runCapture, runTranscribe, runStoryBrain, runCut, runRedo, runLessons] as const;
+/** One line per dead job, told once: what kind, on what, and the last error. */
+export function deadLine(job: Job): string {
+  const error = (job.lastError ?? "no error recorded").replace(/\s+/g, " ").slice(0, 200);
+  const tries = `${job.attempts} ${job.attempts === 1 ? "try" : "tries"}`;
+  return `Dead job: ${job.kind} on ${job.subject} after ${tries}: ${error.replace(/\.$/, "")}.`;
+}
 
-/** One pass over every stage. True if any stage did work. */
+/** Tells Rye about every dead job he hasn't heard about. A send that fails is tried again next pass. */
+export async function alertDead(ctx: Ctx): Promise<number> {
+  const { db, messenger } = ctx.deps;
+  let sent = 0;
+  for (const job of await deadToAlert(db)) {
+    if (!(await claimDeadAlert(db, job.id))) continue;
+    try {
+      const extra = (await SPEC_OF.get(job.kind)?.onDead?.(ctx, job)) ?? "";
+      await messenger.send(`${deadLine(job)}${extra}`);
+      sent++;
+    } catch (err) {
+      await unclaimDeadAlert(db, job.id);
+      console.error(`Couldn't send the dead-job alert for ${job.id}:`, err);
+    }
+  }
+  return sent;
+}
+
+/** Reclaims jobs whose worker died, and reports dead ones. */
+export async function housekeeping(ctx: Ctx): Promise<void> {
+  await reclaimExpired(ctx.deps.db);
+  await alertDead(ctx);
+}
+
+/** One pass over every kind. True if any did work. */
 export async function tick(ctx: Ctx): Promise<boolean> {
+  await housekeeping(ctx);
   let worked = false;
-  for (const stage of STAGES) worked = (await stage(ctx)) || worked;
+  for (const spec of SPECS) worked = (await runOne(ctx, spec)) || worked;
   return worked;
 }
 
-/** On shutdown: hands every row this process still holds to the next process. */
+/** On shutdown: hands every job this process still holds to the next process. */
 export async function releaseClaims(ctx: Ctx): Promise<void> {
-  for (const id of ctx.claimed.uploads) await releaseUpload(ctx.deps.db, id);
-  for (const id of ctx.claimed.clips) await releaseClip(ctx.deps.db, id);
+  for (const { release: hand } of ctx.running.values()) await hand();
 }
