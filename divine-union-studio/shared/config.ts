@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { JOB_KINDS, type JobKind } from "./jobs.ts";
+import { JOB_KINDS, SERIAL_KINDS, type JobKind } from "./jobs.ts";
 
 export const PLATFORMS = ["youtube_shorts", "tiktok", "instagram", "x", "threads"] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -87,6 +87,7 @@ export function parseConcurrency(list: string): Partial<Record<JobKind, number>>
     if (!m || Number(m[2]) < 1) throw new Error(`JOB_CONCURRENCY: "${entry}" is not kind=count with a count of 1 or more`);
     const kind = m[1] as JobKind;
     if (!JOB_KINDS.includes(kind)) throw new Error(`JOB_CONCURRENCY: unknown job kind "${kind}" (kinds: ${JOB_KINDS.join(", ")})`);
+    if (SERIAL_KINDS.has(kind) && Number(m[2]) > 1) throw new Error(`JOB_CONCURRENCY: ${kind} runs one job at a time; "${entry}" can't be set`);
     out[kind] = Number(m[2]);
   }
   return out;

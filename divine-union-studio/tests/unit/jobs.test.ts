@@ -110,6 +110,36 @@ test("two processes on separate connection pools never double-claim", async () =
   }
 });
 
+test("a serial kind runs one job at a time across every worker, even from two pools at once", async () => {
+  const [rows] = (await db.execute(sql`SELECT DATABASE() AS name`)) as unknown as [{ name: string }[]];
+  const other = makeDb(`mysql://${inject("mysqlUser")}@127.0.0.1:${inject("mysqlPort")}/${rows[0]!.name}`);
+  try {
+    for (let round = 0; round < 5; round++) {
+      await db.delete(jobs);
+      await enqueue(db, job({ kind: "lessons", subject: "all" }), T0);
+      await enqueue(db, job({ kind: "lessons", subject: "refresh", priority: 1 }), T0);
+      const both = await Promise.all([
+        claim(db, { kinds: ["lessons"], leaseMs: MINUTE, now: T0 }),
+        claim(other.db, { kinds: ["lessons"], leaseMs: MINUTE, now: T0 }),
+      ]);
+      expect(both.filter((c) => c !== null)).toHaveLength(1);
+      // The next one waits for it to finish, then runs.
+      expect(await claim(db, { kinds: ["lessons"], leaseMs: MINUTE, now: T0 })).toBeNull();
+      await complete(db, both.find((c) => c !== null)!, T0);
+      expect(await claim(db, { kinds: ["lessons"], leaseMs: MINUTE, now: T0 })).not.toBeNull();
+    }
+  } finally {
+    await other.pool.end();
+  }
+});
+
+test("a non-serial kind runs side by side", async () => {
+  await enqueue(db, job({ kind: "cut" }), T0);
+  await enqueue(db, job({ kind: "cut" }), T0);
+  expect(await claim(db, { kinds: ["cut"], leaseMs: MINUTE, now: T0 })).not.toBeNull();
+  expect(await claim(db, { kinds: ["cut"], leaseMs: MINUTE, now: T0 })).not.toBeNull();
+});
+
 test("claim filters by kind, so each worker role takes only its own", async () => {
   await enqueue(db, job({ kind: "cut" }), T0);
   await enqueue(db, job({ kind: "transcribe" }), T0);

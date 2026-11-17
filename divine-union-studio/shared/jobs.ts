@@ -24,6 +24,12 @@ import { JOB_STATUSES, jobs } from "./db/schema.ts";
 /** Every kind of job. A new kind is added here, like AgentRequest's purposes. */
 export const JOB_KINDS = ["capture", "transcribe", "story_brain", "cut", "redo", "lessons"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
+/**
+ * Kinds that run one job at a time across every worker and replica. Lessons:
+ * the recurring run and a /lessons refresh are separate rows, and two runs at
+ * once would fold the same reviews twice.
+ */
+export const SERIAL_KINDS: ReadonlySet<JobKind> = new Set<JobKind>(["lessons"]);
 export type JobStatus = (typeof JOB_STATUSES)[number];
 export type Job = typeof jobs.$inferSelect;
 /** What a worker holds while it runs a job. */
@@ -168,13 +174,13 @@ export async function claim(
   // few in order without locks, then lock one at a time by primary key,
   // skipping any another worker holds or has just taken.
   const candidates = await db
-    .select({ id: jobs.id })
+    .select({ id: jobs.id, kind: jobs.kind })
     .from(jobs)
     .where(claimable)
     .orderBy(desc(jobs.priority), asc(jobs.runAfter), asc(jobs.id))
     .limit(CLAIM_CANDIDATES);
-  for (const { id } of candidates) {
-    const job = await claimOne(db, id, claimable, opts.leaseMs, now);
+  for (const { id, kind } of candidates) {
+    const job = await claimOne(db, id, kind as JobKind, claimable, opts.leaseMs, now);
     if (job) return job;
   }
   return null;
@@ -183,8 +189,22 @@ export async function claim(
 /** How many of the next jobs a claim tries before saying there's nothing (they're all being taken). */
 const CLAIM_CANDIDATES = 20;
 
-async function claimOne(db: Db, id: string, claimable: ReturnType<typeof and>, leaseMs: number, now: Date): Promise<Job | null> {
+async function claimOne(
+  db: Db,
+  id: string,
+  kind: JobKind,
+  claimable: ReturnType<typeof and>,
+  leaseMs: number,
+  now: Date,
+): Promise<Job | null> {
   return db.transaction(async (tx) => {
+    if (SERIAL_KINDS.has(kind)) {
+      // Every claim of a serial kind locks all of that kind's rows first (no
+      // skipping), so claims of it queue up behind each other; then any one
+      // already running means this one waits its turn.
+      const all = await tx.select({ id: jobs.id, status: jobs.status }).from(jobs).where(eq(jobs.kind, kind)).for("update");
+      if (all.some((r) => r.status === "running")) return null;
+    }
     const [row] = await tx
       .select()
       .from(jobs)

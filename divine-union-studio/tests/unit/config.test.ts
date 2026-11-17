@@ -98,3 +98,8 @@ test("a JOB_CONCURRENCY entry with an unknown kind or a bad count is an error", 
   expect(() => parseConcurrency("cut=0")).toThrow(/"cut=0"/);
   expect(() => parseConcurrency("cut")).toThrow(/"cut"/);
 });
+
+test("JOB_CONCURRENCY refuses more than one at a time for a kind that must run alone", () => {
+  expect(parseConcurrency("lessons=1")).toEqual({ lessons: 1 });
+  expect(() => parseConcurrency("lessons=2")).toThrow(/lessons runs one job at a time/);
+});
