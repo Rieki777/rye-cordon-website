@@ -3,7 +3,6 @@
  * Rye's voice. No em-dashes.
  */
 
-import { useEffect } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import WeaveCanvas from "@/components/games/WeaveCanvas";
 import KnowledgeWeave from "@/components/games/KnowledgeWeave";
@@ -19,13 +18,6 @@ import {
 
 export default function Games() {
   const reduce = useReducedMotion();
-  useEffect(() => {
-    const prev = document.title;
-    document.title = "The games in play | multiplayer.earth";
-    return () => {
-      document.title = prev;
-    };
-  }, []);
 
   return (
     <div className="mpe mpe-grain">
@@ -35,7 +27,7 @@ export default function Games() {
         </div>
         <div className="relative z-10 container pt-32 pb-16 md:pb-20 pointer-events-none">
           <motion.div
-            initial={reduce ? false : { opacity: 0, y: 24 }}
+            initial={reduce ? false : { opacity: 1, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
           >

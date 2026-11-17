@@ -23,20 +23,19 @@ import {
   ShipFeature,
   Thesis,
 } from "@/components/games/GameSections";
-import { blogPosts } from "@/data/blogPosts";
 
-const PROFILE = "/storage/multiplayer/legacy/tvFSvySAwRPseRkd.png";
+const PROFILE = "/images/rye-profile.webp";
 
 function Hero() {
   const reduce = useReducedMotion();
   const [touch, setTouch] = useState(false);
   useEffect(() => setTouch(window.matchMedia("(hover: none)").matches), []);
 
-  const rise = (d: number) =>
+  const rise = (d: number, fade = true) =>
     reduce
       ? {}
       : {
-          initial: { opacity: 0, y: 26 },
+          initial: { opacity: fade ? 0 : 1, y: 26 },
           animate: { opacity: 1, y: 0 },
           transition: { delay: d, duration: 0.9, ease: [0.22, 1, 0.36, 1] as const },
         };
@@ -48,8 +47,8 @@ function Hero() {
       </div>
       <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(60%_50%_at_50%_40%,rgba(6,17,14,0.55),transparent_75%)]" />
 
-      <div className="relative z-10 flex-1 container flex flex-col justify-center pt-28 pb-16 md:pt-32 pointer-events-none">
-        <motion.div {...rise(0.1)} className="flex flex-wrap gap-2 mb-8">
+      <div className="relative z-10 flex-1 container flex flex-col justify-center pt-24 pb-12 md:pt-28 pointer-events-none">
+        <motion.div {...rise(0.1)} className="flex flex-wrap gap-2 mb-6 md:mb-8">
           <span className="mpe-chip mpe-mono" style={{ color: "var(--teal)" }}>
             <span className="mpe-dot mpe-breathe" />4 games in play
           </span>
@@ -67,21 +66,21 @@ function Hero() {
           Rye (Rieki) Cordon · Game designer for real life
         </motion.p>
 
-        <motion.h1 {...rise(0.3)} className="mpe-display text-[2.9rem] leading-[0.98] sm:text-7xl md:text-8xl lg:text-[7.5rem] max-w-5xl">
+        <motion.h1 {...rise(0.05, false)} className="mpe-display [overflow-wrap:anywhere] text-[2.9rem] leading-[0.98] sm:text-7xl md:text-8xl lg:text-[6.5rem] 2xl:text-[7.5rem] max-w-5xl">
           Earth is a <span className="mpe-gold-text">multiplayer</span> game.
         </motion.h1>
 
-        <motion.p {...rise(0.45)} className="mpe-serif-italic text-2xl sm:text-3xl md:text-4xl mt-6 max-w-3xl text-[color:var(--ink)]">
+        <motion.p {...rise(0.1, false)} className="mpe-serif-italic text-2xl sm:text-3xl md:text-4xl mt-6 max-w-3xl text-[color:var(--ink)]">
           Let's design one worth playing, built on love, truth and freedom.
         </motion.p>
 
-        <motion.p {...rise(0.6)} className="mpe-soft text-lg md:text-xl leading-relaxed mt-6 max-w-2xl">
+        <motion.p {...rise(0.15, false)} className="mpe-soft text-lg md:text-xl leading-relaxed mt-6 max-w-2xl">
           I build infinite games and serious games: economic, governance and financial games that real people play to
           grow real villages. Each one is woven on a living knowledge base, so the game keeps playing whoever comes and
           goes.
         </motion.p>
 
-        <motion.div {...rise(0.75)} className="flex flex-col sm:flex-row gap-3 mt-10 pointer-events-auto">
+        <motion.div {...rise(0.75)} className="flex flex-col sm:flex-row gap-3 mt-8 pointer-events-auto">
           <a href="#play" className="mpe-btn mpe-btn-gold">
             Play the 60 second demo
             <ArrowDown className="w-4 h-4" />
@@ -96,7 +95,7 @@ function Hero() {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 1.6, duration: 1 }}
-        className="relative z-10 container pb-8 mpe-mono text-[0.62rem] mpe-faint pointer-events-none"
+        className="relative z-10 container pb-8 mpe-mono text-[0.7rem] mpe-faint pointer-events-none"
       >
         {touch ? "Touch the sky." : "Move your cursor."} You just joined the weave.
       </motion.p>
@@ -123,6 +122,9 @@ function WhoIsPlaying() {
                   src={PROFILE}
                   alt="Rye Cordon"
                   onError={() => setImgOk(false)}
+                  loading="lazy"
+                  width={288}
+                  height={288}
                   className="relative w-full h-full object-cover rounded-[1.75rem] shadow-2xl"
                 />
               ) : (
@@ -162,15 +164,26 @@ function WhoIsPlaying() {
   );
 }
 
+type Teaser = { slug: string; title: string; excerpt: string; category: string };
+
 function Reading() {
-  const posts = blogPosts.slice(0, 3);
+  const [posts, setPosts] = useState<Teaser[]>([]);
+  useEffect(() => {
+    let live = true;
+    import("@/data/blogPosts").then((m) => {
+      if (live) setPosts(m.blogPosts.slice(0, 3));
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   return (
     <section className="mpe-section">
       <div className="container grid lg:grid-cols-[1fr_1.3fr] gap-8 lg:gap-10">
         <Reveal className="h-full">
           <Link href="/book" className="group block relative h-full min-h-[420px] rounded-[1.5rem] overflow-hidden border border-[color:var(--line)]">
             <img
-              src="/images/book/cover-long-table.webp"
+              src="/images/book/cover-long-table-sm.webp"
               alt="Illustration of a village gathered around a long table"
               loading="lazy"
               className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1.2s] group-hover:scale-105"
@@ -205,7 +218,7 @@ function Reading() {
                 <Link href={`/blog/${p.slug}`} className="group flex gap-6 py-6 items-start">
                   <span className="mpe-mono text-xs mpe-faint pt-1.5">0{i + 1}</span>
                   <div className="flex-1">
-                    <p className="mpe-mono text-[0.6rem] mpe-gold mb-2">{p.category.replace(/-/g, " ")}</p>
+                    <p className="mpe-mono text-[0.7rem] mpe-gold mb-2">{p.category.replace(/-/g, " ")}</p>
                     <h3 className="mpe-display text-xl md:text-2xl leading-snug group-hover:text-[color:var(--gold)] transition-colors">{p.title}</h3>
                     <p className="mpe-soft text-[0.95rem] mt-2 line-clamp-2">{p.excerpt}</p>
                   </div>
@@ -227,7 +240,7 @@ export default function Home() {
       "@graph": [
         {
           "@type": "Person",
-          "@id": "#rye-cordon",
+          "@id": "https://multiplayer.earth/#rye-cordon",
           name: "Rye (Rieki) Cordon",
           alternateName: "Rieki Cordon",
           jobTitle: "Game designer for regenerative villages",
@@ -259,7 +272,7 @@ export default function Home() {
           name: "multiplayer.earth",
           url: "https://multiplayer.earth",
           description: "Earth is a multiplayer game. Rye Cordon designs infinite games for civilizations built on love, truth and freedom.",
-          author: { "@id": "#rye-cordon" },
+          author: { "@id": "https://multiplayer.earth/#rye-cordon" },
         },
       ],
     };

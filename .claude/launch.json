@@ -4,14 +4,28 @@
     {
       "name": "dev",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["dev"],
+      "runtimeArgs": [
+        "dev"
+      ],
       "port": 3000
     },
     {
       "name": "dev-windows",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "set NODE_ENV=development&& pnpm exec tsx server/_core/index.ts"],
+      "runtimeArgs": [
+        "/c",
+        "set NODE_ENV=development&& pnpm exec tsx server/_core/index.ts"
+      ],
       "port": 3000
+    },
+    {
+      "name": "prod-windows",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set NODE_ENV=production&& set PORT=3100&& node dist/index.js"
+      ],
+      "port": 3100
     }
   ]
 }

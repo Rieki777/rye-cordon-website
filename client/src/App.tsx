@@ -1,27 +1,31 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import NotFound from "@/pages/NotFound";
+import { lazy, Suspense } from "react";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
-import Journey from "./pages/Journey";
-import Blog from "./pages/Blog";
-import BlogPost from "./pages/BlogPost";
-import Resources from "./pages/Resources";
-import WorkWithMe from "./pages/WorkWithMe";
-import Contact from "./pages/Contact";
-import Speaking from "./pages/Speaking";
 import Games from "./pages/Games";
 
+// The night-world pages ship in the main bundle; everything else loads on visit.
+const Journey = lazy(() => import("./pages/Journey"));
+const Blog = lazy(() => import("./pages/Blog"));
+const BlogPost = lazy(() => import("./pages/BlogPost"));
+const Resources = lazy(() => import("./pages/Resources"));
+const WorkWithMe = lazy(() => import("./pages/WorkWithMe"));
+const Contact = lazy(() => import("./pages/Contact"));
+const Speaking = lazy(() => import("./pages/Speaking"));
+const Book = lazy(() => import("./pages/Book"));
+const BookReader = lazy(() => import("./pages/BookReader"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+
 import Layout from "./components/Layout";
-import Book from "./pages/Book";
-import BookReader from "./pages/BookReader";
 import DayArc from "./components/DayArc";
 
 function Router() {
   return (
     <Layout>
+      <Suspense fallback={<div className="min-h-screen" />}>
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/games" component={Games} />
@@ -38,6 +42,7 @@ function Router() {
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />
       </Switch>
+      </Suspense>
     </Layout>
   );
 }

@@ -227,7 +227,7 @@ export default function KnowledgeWeave() {
       <div className="relative mpe-card p-3 sm:p-5 overflow-hidden">
         <div className="flex items-center justify-between gap-3 px-1 pb-3">
           <span className="mpe-mono text-[0.65rem] mpe-faint">Village vitality</span>
-          <span className="mpe-chip mpe-mono" style={{ color: statusCopy.color }} aria-live="polite">
+          <span className="mpe-chip mpe-mono" style={{ color: statusCopy.color }}>
             <span className="mpe-dot" />
             {statusCopy.label} {alive}/6
           </span>
@@ -326,8 +326,7 @@ export default function KnowledgeWeave() {
                 key={pl.id}
                 role="button"
                 tabIndex={0}
-                aria-pressed={!pl.present}
-                aria-label={`${pl.name}, ${pl.role}. ${pl.present ? "Playing. Press to send away." : "Away. Press to bring back."}`}
+                aria-label={`${pl.present ? pl.name : `${pl.name} (away)`}, ${pl.role}. ${pl.present ? "Press to send away." : "Press to bring back."}`}
                 onClick={() => toggle(pl.id)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -336,11 +335,11 @@ export default function KnowledgeWeave() {
                   }
                 }}
                 className="cursor-pointer outline-none [&:focus-visible>circle:first-child]:stroke-[3]"
-                style={{ opacity: pl.present ? 1 : 0.4, transition: "opacity .4s" }}
+                style={{ opacity: pl.present ? 1 : 0.62, transition: "opacity .4s" }}
               >
                 <circle cx={x} cy={y} r={pl.isRye ? 31 : 26} fill="#0a1915" stroke={ring} strokeWidth={pl.isRye ? 2.5 : 1.5} strokeDasharray={pl.present ? undefined : "4 4"} />
                 {pl.isRye && pl.present && <circle cx={x} cy={y} r={40} fill="#e8c27a" fillOpacity={0.14} className="mpe-breathe" />}
-                <text x={x} y={y + 6} textAnchor="middle" fill={ring} fontSize={(pl.isRye ? 19 : 17) * Math.min(fs, 1.3)} fontFamily="DM Serif Display, serif">
+                <text aria-hidden="true" x={x} y={y + 6} textAnchor="middle" fill={ring} fontSize={(pl.isRye ? 19 : 17) * Math.min(fs, 1.3)} fontFamily="DM Serif Display, serif">
                   {pl.name[0]}
                 </text>
                 <text x={x} y={y + (y > C ? 36 + 16 * fs : -(30 + 10 * fs))} textAnchor="middle" fill="rgba(238,243,234,0.85)" fontSize={16 * fs} fontFamily="DM Sans, sans-serif">
@@ -354,15 +353,14 @@ export default function KnowledgeWeave() {
 
       {/* Controls and story */}
       <div>
-        <div role="radiogroup" aria-label="Where the knowledge lives" className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl border border-[color:var(--line)] bg-white/[0.03] mb-6">
+        <div role="group" aria-label="Where the knowledge lives" className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl border border-[color:var(--line)] bg-white/[0.03] mb-6">
           {([
             { m: "heads" as Mode, label: "In heads", Icon: Brain },
             { m: "woven" as Mode, label: "Woven", Icon: Network },
           ]).map(({ m, label, Icon }) => (
             <button
               key={m}
-              role="radio"
-              aria-checked={mode === m}
+              aria-pressed={mode === m}
               onClick={() => switchMode(m)}
               className={`flex items-center justify-center gap-2 min-h-[48px] rounded-xl text-sm font-semibold transition-all ${
                 mode === m ? "bg-[color:var(--gold)] text-[#1d1406] shadow-lg" : "text-[color:var(--ink-soft)] hover:text-white"
@@ -385,7 +383,7 @@ export default function KnowledgeWeave() {
           {PRACTICES.map((p) => {
             const on = available.has(p.id);
             return (
-              <li key={p.id} className="flex items-center gap-2.5" style={{ opacity: on ? 1 : 0.45 }}>
+              <li key={p.id} className="flex items-center gap-2.5" style={{ opacity: on ? 1 : 0.62 }}>
                 <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: on ? p.color : "transparent", border: `1.5px solid ${p.color}` }} />
                 <span className={on ? "" : "line-through"}>{p.label}</span>
                 {mode === "woven" && codex.includes(p.id) && <BookOpen className="w-3.5 h-3.5 mpe-gold shrink-0" aria-label="woven" />}
@@ -398,7 +396,11 @@ export default function KnowledgeWeave() {
           <button onClick={() => toggle("rye")} className="mpe-btn mpe-btn-gold">
             {players.find((p) => p.id === "rye")?.present ? "Send Rye on sabbatical" : "Bring Rye back"}
           </button>
-          <button onClick={invite} disabled={players.length >= MAX_PLAYERS} className="mpe-btn mpe-btn-ghost disabled:opacity-40">
+          <button
+            onClick={invite}
+            aria-disabled={players.length >= MAX_PLAYERS}
+            className="mpe-btn mpe-btn-ghost aria-disabled:opacity-40 aria-disabled:cursor-not-allowed"
+          >
             <UserPlus className="w-4 h-4" />
             Invite a player
           </button>
