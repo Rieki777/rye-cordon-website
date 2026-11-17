@@ -4,16 +4,16 @@
 
 import { Link } from "wouter";
 import { ArrowRight } from "lucide-react";
-import WeaveCanvas from "@/components/games/WeaveCanvas";
+import ScrollPainting from "@/components/ScrollPainting";
 
 export default function NotFound() {
   return (
-    <div className="mpe mpe-grain">
-      <section className="relative min-h-[100svh] flex items-center overflow-hidden">
-        <div className="absolute inset-0 opacity-70">
-          <WeaveCanvas />
-        </div>
-        <div className="relative z-10 container py-32 pointer-events-none">
+    <>
+    <ScrollPainting painting="golden" />
+    <div className="mpe">
+      <section className="relative min-h-[100svh] flex items-center">
+        <div className="relative z-10 fj-page container fj-ruled my-32 pointer-events-none">
+          <span className="fj-tape -top-3 left-10 -rotate-3" aria-hidden="true" />
           <p className="mpe-mono text-[0.7rem] mb-5 flex items-center gap-3" style={{ color: "var(--gold)" }}>
             <span className="h-px w-8" style={{ background: "currentColor", opacity: 0.6 }} />
             Off the map · 404
@@ -36,5 +36,6 @@ export default function NotFound() {
         </div>
       </section>
     </div>
+    </>
   );
 }

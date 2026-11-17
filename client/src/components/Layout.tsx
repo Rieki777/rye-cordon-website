@@ -141,8 +141,8 @@ export default function Layout({ children }: LayoutProps) {
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
           night
             ? scrolled
-              ? "bg-[#06110e]/75 backdrop-blur-xl border-b border-white/10"
-              : "bg-transparent"
+              ? "bg-[#f8f2e3]/95 backdrop-blur border-b-[1.5px] border-[#24261d]"
+              : "bg-[#f8f2e3]/70 backdrop-blur-sm"
             : scrolled
               ? "bg-white/70 dark:bg-background/80 backdrop-blur-xl shadow-sm border-b border-gold-warm/15 dark:border-gold-warm/10"
               : "bg-white/20 dark:bg-transparent backdrop-blur-sm"
@@ -152,12 +152,12 @@ export default function Layout({ children }: LayoutProps) {
           <Link href="/" className="flex items-center gap-2 group leaf-spin min-w-0">
             <Leaf
               className={`w-6 h-6 shrink-0 transition-colors duration-300 ${
-                night ? "text-[#e8c27a]" : "text-emerald-deep"
+                night ? "text-[#4b6b3a]" : "text-emerald-deep"
               } group-hover:text-gold-warm`}
             />
             <span
               className={`font-display text-lg sm:text-xl md:text-2xl truncate transition-colors duration-300 ${
-                night ? "text-[#eef3ea]" : "text-emerald-deep"
+                night ? "text-[#24261d]" : "text-emerald-deep"
               }`}
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
@@ -174,8 +174,8 @@ export default function Layout({ children }: LayoutProps) {
                 className={`text-sm font-medium transition-colors duration-300 relative group ${
                   night
                     ? location === link.href
-                      ? "text-[#eef3ea]"
-                      : "text-[#eef3ea]/65 hover:text-[#eef3ea]"
+                      ? "text-[#24261d]"
+                      : "text-[#24261d]/70 hover:text-[#9a4a26]"
                     : location === link.href
                       ? "text-emerald-deep"
                       : "text-foreground/70 hover:text-emerald-deep"
@@ -196,7 +196,7 @@ export default function Layout({ children }: LayoutProps) {
             {night ? (
               <a
                 href="/#amora"
-                className="hidden min-[360px]:inline-flex items-center gap-1.5 text-[#1d1406] bg-[#f2a07b] text-xs font-semibold px-4 py-2.5 min-h-[40px] rounded-full whitespace-nowrap"
+                className="hidden min-[360px]:inline-flex items-center gap-1.5 text-[#f8f2e3] bg-[#a3462a] text-xs font-semibold px-4 py-2.5 min-h-[40px] rounded-md -rotate-2 whitespace-nowrap"
               >
                 We're hiring
               </a>
@@ -210,7 +210,7 @@ export default function Layout({ children }: LayoutProps) {
             )}
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
-              className={`p-3 -mr-1 min-w-[44px] min-h-[44px] flex items-center justify-center ${night ? "text-[#eef3ea]" : "text-emerald-deep"}`}
+              className={`p-3 -mr-1 min-w-[44px] min-h-[44px] flex items-center justify-center ${night ? "text-[#24261d]" : "text-emerald-deep"}`}
               aria-label="Toggle menu"
               aria-expanded={mobileOpen}
               aria-controls="mobile-menu"
@@ -232,7 +232,7 @@ export default function Layout({ children }: LayoutProps) {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className={`lg:hidden backdrop-blur-xl border-b overflow-hidden ${night ? "bg-[#06110e]/95 border-white/10" : "bg-background/95 border-gold-warm/20"}`}
+              className={`lg:hidden backdrop-blur-xl border-b overflow-hidden ${night ? "bg-[#f8f2e3]/97 border-[#24261d]" : "bg-background/95 border-gold-warm/20"}`}
             >
               <div className="container py-4 flex flex-col gap-1">
                 {navLinks.map((link) => (
@@ -243,8 +243,8 @@ export default function Layout({ children }: LayoutProps) {
                     className={`py-3 px-4 rounded-lg text-base font-medium transition-colors ${
                       night
                         ? location === link.href
-                          ? "bg-white/10 text-[#eef3ea]"
-                          : "text-[#eef3ea]/70 hover:bg-white/5 hover:text-[#eef3ea]"
+                          ? "bg-[#24261d]/10 text-[#24261d]"
+                          : "text-[#24261d]/75 hover:bg-[#24261d]/5 hover:text-[#24261d]"
                         : location === link.href
                           ? "bg-sage-light text-emerald-deep"
                           : "text-foreground/70 hover:bg-sage-light/50 hover:text-emerald-deep"
@@ -263,7 +263,7 @@ export default function Layout({ children }: LayoutProps) {
       <main id="main-content" className="flex-1 page-enter" key={location}>{children}</main>
 
       {/* Footer */}
-      <footer className={`text-cream/90 relative z-10 ${night ? "bg-[#040c0a] border-t border-white/10" : "bg-emerald-deep"}`}>
+      <footer className={`text-cream/90 relative z-10 ${night ? "bg-[#24261d] border-t-[1.5px] border-[#24261d]" : "bg-emerald-deep"}`}>
         <div className="container py-12 md:py-16">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-12">
             {/* Brand */}
@@ -430,7 +430,7 @@ export default function Layout({ children }: LayoutProps) {
             whileTap={{ scale: 0.9 }}
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
             className={`fixed bottom-6 right-6 z-40 w-12 h-12 rounded-full shadow-lg transition-colors flex items-center justify-center ${
-              night ? "bg-[#e8c27a] text-[#1d1406] hover:brightness-110" : "bg-emerald-deep/80 backdrop-blur-sm text-cream hover:bg-emerald-deep"
+              night ? "bg-[#24261d] text-[#f8f2e3] hover:bg-[#9a4a26]" : "bg-emerald-deep/80 backdrop-blur-sm text-cream hover:bg-emerald-deep"
             }`}
             aria-label="Back to top"
           >

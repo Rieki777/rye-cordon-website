@@ -12,6 +12,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Leaf, Mic, Send, Sun } from
 import { characters, characterById, type PathId } from "@/components/quest/questData";
 import VoiceAnswer, { type AnswerValue } from "@/components/quest/VoiceAnswer";
 import { Eyebrow } from "@/components/games/GameSections";
+import ScrollPainting from "@/components/ScrollPainting";
 
 type Step = "choose" | "sheet" | "quests" | "review" | "sent";
 
@@ -39,7 +40,7 @@ function CharacterCard({ id, onPick }: { id: PathId; onPick: (id: PathId) => voi
           loading="lazy"
           className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1.4s] ease-out group-hover:scale-105"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#06110e]/80 via-transparent to-transparent" />
+
         <div className="absolute top-4 left-4 flex flex-wrap gap-2">
           {c.tags.map((t) => (
             <span key={t} className="mpe-chip mpe-mono" style={{ color: c.accent }}>
@@ -67,7 +68,7 @@ function CharacterCard({ id, onPick }: { id: PathId; onPick: (id: PathId) => voi
           type="button"
           onClick={() => onPick(c.id)}
           className="mpe-btn mt-6 self-start"
-          style={{ background: c.accent, color: "#1d1406" }}
+          style={{ background: c.accent, color: "#f8f2e3", boxShadow: "4px 5px 0 var(--tan)" }}
         >
           Choose {c.name}
           <ArrowRight className="w-4 h-4" />
@@ -178,13 +179,16 @@ export default function Quest() {
     : { initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -12 }, transition: { duration: 0.45 } };
 
   return (
-    <div className="mpe mpe-grain min-h-screen">
+    <>
+    <ScrollPainting painting="cascadia" />
+    <div className="mpe min-h-screen">
       <div ref={topRef} className="scroll-mt-24" />
       <AnimatePresence mode="wait">
         {step === "choose" && (
           <motion.div key="choose" {...fade}>
-            <section className="relative pt-32 pb-12 md:pt-40 md:pb-16 overflow-hidden">
-              <div className="container relative">
+            <section className="relative pt-28 pb-10 md:pt-32 md:pb-12">
+              <div className="fj-page container fj-ruled">
+                <span className="fj-tape -top-3 left-10 -rotate-3" aria-hidden="true" />
                 <Eyebrow>Start a conversation</Eyebrow>
                 <h1 className="mpe-display text-5xl sm:text-7xl md:text-8xl max-w-4xl">
                   Choose your <span className="mpe-gold-text">character</span>.
@@ -193,10 +197,10 @@ export default function Quest() {
                   Pick the path that fits, then talk it out with me. I listen to every voice note myself, and so much more
                   comes through in a voice than in a form.
                 </p>
-                <div className="mt-8 max-w-2xl rounded-2xl border border-[color:var(--line)] bg-white/[0.03] p-5 flex gap-4 items-start">
+                <div className="mt-8 max-w-2xl rounded-md border-[1.5px] border-dashed border-[color:var(--ink)] bg-[#fbf3dc] p-5 flex gap-4 items-start">
                   <Sun className="w-6 h-6 mpe-gold shrink-0 mt-0.5" />
                   <p className="leading-relaxed">
-                    <strong className="text-white">Best played outside.</strong>{" "}
+                    <strong className="text-[color:var(--ink)]">Best played outside.</strong>{" "}
                     <span className="mpe-soft">
                       Take your phone somewhere beautiful, look at something alive, and just talk to me like a friend. You
                       can always type instead.
@@ -223,8 +227,7 @@ export default function Quest() {
                 <div className="mpe-card overflow-hidden">
                   <div className="relative aspect-[16/10] lg:aspect-[4/5]">
                     <img src={c.image} alt={c.imageAlt} className="absolute inset-0 w-full h-full object-cover" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#06110e] via-[#06110e]/20 to-transparent" />
-                    <div className="absolute inset-x-0 bottom-0 p-6">
+                    <div className="absolute inset-x-3 bottom-3 p-5 bg-[color:var(--paper)] border-[1.5px] border-[color:var(--ink)] rounded-md">
                       <p className="mpe-mono text-[0.7rem] mb-1" style={{ color: c.accent }}>
                         You chose
                       </p>
@@ -240,7 +243,7 @@ export default function Quest() {
                 </div>
               </aside>
 
-              <div className="min-w-0">
+              <div className="min-w-0 fj-page !w-full !mx-0">
                 {step !== "sent" && <Steps step={step} />}
 
                 {step === "sheet" && (
@@ -269,7 +272,7 @@ export default function Quest() {
                             autoComplete={f.auto}
                             value={f.value}
                             onChange={(e) => f.set(e.target.value)}
-                            className="mt-2 w-full h-12 rounded-xl bg-white/[0.04] border border-[color:var(--line)] px-4 text-[1rem] focus:outline-none focus:border-[color:var(--gold)]"
+                            className="mt-2 w-full h-12 rounded-md bg-[#fffdf6] border-[1.5px] border-[color:var(--ink)] px-4 text-[1rem] focus:outline-none focus:border-[color:var(--gold)]"
                           />
                         </label>
                       ))}
@@ -387,5 +390,6 @@ export default function Quest() {
         )}
       </AnimatePresence>
     </div>
+    </>
   );
 }

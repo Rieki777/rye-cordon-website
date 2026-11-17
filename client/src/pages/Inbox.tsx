@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { Inbox as InboxIcon, Lock, Mail, Check, Headphones } from "lucide-react";
 import { characterById, type PathId } from "@/components/quest/questData";
+import ScrollPainting from "@/components/ScrollPainting";
 
 interface Msg {
   id: string;
@@ -68,9 +69,11 @@ export default function Inbox() {
   };
 
   return (
-    <div className="mpe mpe-grain min-h-screen">
-      <section className="pt-32 pb-24">
-        <div className="container max-w-4xl">
+    <>
+    <ScrollPainting painting="golden" />
+    <div className="mpe min-h-screen">
+      <section className="pt-28 pb-24">
+        <div className="fj-page container !max-w-4xl">
           <p className="mpe-mono text-[0.7rem] mpe-gold mb-4 flex items-center gap-2">
             <InboxIcon className="w-4 h-4" /> Private
           </p>
@@ -127,7 +130,7 @@ export default function Inbox() {
                         <div className="flex-1 min-w-0">
                           <p className="mpe-mono text-[0.7rem]" style={{ color: ch.accent }}>
                             {ch.name} · {new Date(m.createdAt).toLocaleString()}
-                            {!m.heard && <span className="ml-2" style={{ color: "#ff9f8e" }}>● new</span>}
+                            {!m.heard && <span className="ml-2" style={{ color: "#a3462a" }}>● new</span>}
                           </p>
                           <h2 className="mpe-display text-2xl md:text-3xl truncate">{m.name}</h2>
                           <p className="mpe-soft text-sm mt-1 break-words">
@@ -181,5 +184,6 @@ export default function Inbox() {
         </div>
       </section>
     </div>
+    </>
   );
 }
