@@ -25,8 +25,8 @@ M0 started 2026-11-17. Waiting on Rye:
 
 | ID | Package | Depends on | Status | Notes |
 |---|---|---|---|---|
-| 0.1 | Lanes in the code: lane id on uploads, briefs, lessons and agent runs; Divine Union rules (kayfabe, laugh types, prompts) scoped to its lane; lessons by lane and stage; `docs/lanes/<lane>/` bibles | n/a | not started | The inventory (section 5.2) lists every hardcoded spot |
-| 0.2 | Jobs table: claim with SKIP LOCKED, heartbeat, backoff, dead letters, fan-in, idempotency keys; port the station loops | n/a | not started | infrastructure.md, section 3.3 |
+| 0.1 | Lanes in the code: lane id on uploads, briefs, lessons and agent runs; Divine Union rules (kayfabe, laugh types, prompts) scoped to its lane; lessons by lane and stage; `docs/lanes/<lane>/` bibles | n/a | review passed; rebasing onto 0.2 | The inventory (section 5.2) lists every hardcoded spot |
+| 0.2 | Jobs table: claim with SKIP LOCKED, heartbeat, backoff, dead letters, fan-in, idempotency keys; port the station loops | n/a | merged (dabeb12), deploying | infrastructure.md, section 3.3 |
 | 0.3 | Ledger for every paid call (estimate, reserve, actual, release); per-lane monthly budgets; `/costs` | 0.1 | not started | Extends `runAgent`'s reserve and settle |
 | 0.4 | `decideGate()` out of the Telegram handlers; a `gates` table with versions | 0.2 | not started | The review room and MCP call the same function |
 | 0.5 | Split into studio-api, studio-worker and studio-render (one image, a ROLE variable); Sentry | 0.2 | not started | Rye creates the Railway services |
