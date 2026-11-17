@@ -9,6 +9,7 @@ import { Menu, X, Leaf, ArrowUp, Mail, CheckCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { trpc } from "@/lib/trpc";
 import { games } from "@/components/games/gamesData";
+import { metaFor } from "@shared/pageMeta";
 
 interface LayoutProps {
   children: ReactNode;
@@ -67,7 +68,7 @@ function NewsletterForm() {
       <button
         type="submit"
         disabled={subscribe.isPending}
-        className="px-4 py-2.5 bg-gold-warm hover:bg-gold-warm/90 text-cream text-sm font-medium rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap"
+        className="px-4 py-2.5 bg-gold-warm hover:bg-gold-warm/90 text-[#1d1406] text-sm font-semibold rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap"
       >
         {subscribe.isPending ? "..." : "Join"}
       </button>
@@ -85,6 +86,19 @@ export default function Layout({ children }: LayoutProps) {
   useEffect(() => {
     document.documentElement.classList.toggle("mpe-night", night);
   }, [night]);
+
+  // Blog posts and book editions set their own titles; everything else follows the shared table.
+  useEffect(() => {
+    if (/^\/(blog|book)\/./.test(location)) return;
+    document.title = metaFor(location).title;
+  }, [location]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMobileOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -187,6 +201,7 @@ export default function Layout({ children }: LayoutProps) {
               className={`p-3 -mr-1 min-w-[44px] min-h-[44px] flex items-center justify-center ${night ? "text-[#eef3ea]" : "text-emerald-deep"}`}
               aria-label="Toggle menu"
               aria-expanded={mobileOpen}
+              aria-controls="mobile-menu"
             >
               {mobileOpen ? (
                 <X className="w-6 h-6" />
@@ -201,6 +216,7 @@ export default function Layout({ children }: LayoutProps) {
         <AnimatePresence>
           {mobileOpen && (
             <motion.div
+              id="mobile-menu"
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
@@ -282,12 +298,12 @@ export default function Layout({ children }: LayoutProps) {
 
             {/* Quick Links */}
             <div>
-              <h4
+              <h2
                 className="text-gold-warm text-sm font-semibold uppercase tracking-wider mb-4"
                 style={{ fontFamily: "'DM Sans', sans-serif" }}
               >
                 Explore
-              </h4>
+              </h2>
               <div className="flex flex-col gap-2">
                 {footerLinks.map((link) => (
                   <Link
@@ -303,23 +319,23 @@ export default function Layout({ children }: LayoutProps) {
 
             {/* Newsletter */}
             <div>
-              <h4
+              <h2
                 className="text-gold-warm text-sm font-semibold uppercase tracking-wider mb-4"
                 style={{ fontFamily: "'DM Sans', sans-serif" }}
               >
                 Field Notes
-              </h4>
+              </h2>
               <p className="text-cream/70 text-sm leading-relaxed mb-3">
                 Infrequent letters on Game design for Earth: village economies, governance that works, health sovereignty. Only when I have something worth your time.
               </p>
               <NewsletterForm />
               <div className="flex flex-col gap-2 mt-6">
-                <h4
+                <h2
                   className="text-gold-warm text-sm font-semibold uppercase tracking-wider mb-2"
                   style={{ fontFamily: "'DM Sans', sans-serif" }}
                 >
                   Games in Play
-                </h4>
+                </h2>
                 {games.map((g) => (
                   <a
                     key={g.id}
@@ -348,12 +364,12 @@ export default function Layout({ children }: LayoutProps) {
 
           {/* About This Site */}
           <div className="mb-8 text-center max-w-2xl mx-auto">
-            <h4
+            <h2
               className="text-gold-warm text-sm font-semibold uppercase tracking-wider mb-3"
               style={{ fontFamily: "'DM Sans', sans-serif" }}
             >
               About This Site
-            </h4>
+            </h2>
             <p className="text-cream/75 text-sm leading-relaxed mb-4">
               This is the home of Rye (Rieki) Cordon: game designer for real life, builder of
               regenerative village games, holistic health coach, and father. The games in play,

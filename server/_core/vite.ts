@@ -5,6 +5,11 @@ import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
+import { injectMeta, metaFor } from "../../shared/pageMeta";
+import { getBlogPostBySlug } from "../../client/src/data/blogPosts";
+import { getEdition } from "../../client/src/data/books";
+
+const lookups = { blogPost: getBlogPostBySlug, bookEdition: getEdition };
 
 export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
@@ -58,15 +63,25 @@ export function serveStatic(app: Express) {
     );
   }
 
-  app.use(express.static(distPath));
+  // index: false so "/" also goes through the meta-writing fallback below.
+  app.use(express.static(distPath, { index: false }));
 
   // Fall through to index.html so the SPA renders every route, but answer
   // unknown paths with a real 404 status so search engines don't index them.
   const KNOWN_ROUTES =
     /^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking)?\/?$/;
+  const indexPath = path.resolve(distPath, "index.html");
+  let template: string | null = null;
   app.use("*", (req, res) => {
     const pathname = req.originalUrl.split("?")[0];
-    if (!KNOWN_ROUTES.test(pathname)) res.status(404);
-    res.sendFile(path.resolve(distPath, "index.html"));
+    const known = KNOWN_ROUTES.test(pathname);
+    if (!known) res.status(404);
+    try {
+      template ??= fs.readFileSync(indexPath, "utf-8");
+      res.set("Content-Type", "text/html; charset=utf-8");
+      res.send(injectMeta(template, metaFor(known ? pathname : "/__not-found__", lookups)));
+    } catch {
+      res.sendFile(indexPath);
+    }
   });
 }

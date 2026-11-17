@@ -150,7 +150,19 @@ function vitePluginManusDebugCollector(): Plugin {
   };
 }
 
-const plugins = [react(), tailwindcss(), jsxLocPlugin(), vitePluginManusRuntime(), vitePluginManusDebugCollector()];
+// jsx-loc, the Manus runtime and the debug collector are dev tools. Applied at
+// build time they inlined a ~367 KB previewer into every page and stamped
+// data-loc on every element, so they run under `serve` only.
+const devOnly = (p: Plugin | Plugin[]): Plugin[] =>
+  (Array.isArray(p) ? p : [p]).map((x) => ({ ...x, apply: "serve" as const }));
+
+const plugins = [
+  react(),
+  tailwindcss(),
+  ...devOnly(jsxLocPlugin() as Plugin),
+  ...devOnly(vitePluginManusRuntime() as Plugin),
+  ...devOnly(vitePluginManusDebugCollector()),
+];
 
 export default defineConfig({
   plugins,

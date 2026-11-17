@@ -245,7 +245,7 @@ function LiveSeasonLine() {
   const { data } = trpc.game.liveStatus.useQuery(undefined, { staleTime: 5 * 60 * 1000, retry: false });
   if (!data?.season && !data?.projectCount) return null;
   return (
-    <p className="mpe-mono text-[0.62rem] mt-3" style={{ color: "#8fe3b0" }}>
+    <p className="mpe-mono text-[0.7rem] mt-3" style={{ color: "#8fe3b0" }}>
       Now: {data.season?.name}
       {data.projectCount ? ` · ${data.projectCount} land project${data.projectCount === 1 ? "" : "s"}` : ""}
     </p>
@@ -270,7 +270,7 @@ export function GameCard({ game, i }: { game: Game; i: number }) {
           </span>
         </div>
         <div className="p-6 md:p-7 flex flex-col flex-1">
-          <p className="mpe-mono text-[0.62rem] mpe-faint mb-2">{game.kind}</p>
+          <p className="mpe-mono text-[0.7rem] mpe-faint mb-2">{game.kind}</p>
           <h3 className="mpe-display text-3xl mb-2">{game.name}</h3>
           <p className="mpe-serif-italic text-xl leading-snug mb-4" style={{ color: game.accent }}>
             {game.tagline}
@@ -553,8 +553,8 @@ export function ShipFeature() {
         </div>
         <Reveal>
           <figure className="relative rounded-2xl overflow-hidden border border-[color:var(--line)]">
-            <img src="/images/games/ship-panorama.webp" alt="Panorama of the ReGen Ship on the road around Crater Lake under a blue sky" loading="lazy" className="w-full h-auto" />
-            <figcaption className="absolute bottom-3 left-4 mpe-mono text-[0.6rem] text-white/80">Crater Lake, Oregon · July 2026</figcaption>
+            <img src="/images/games/ship-panorama.webp" alt="Panorama of the ReGen Ship on the road around Crater Lake under a blue sky" loading="lazy" width={1280} height={366} className="w-full h-auto" />
+            <figcaption className="absolute bottom-3 left-4 mpe-mono text-[0.7rem] text-white/80">Crater Lake, Oregon · July 2026</figcaption>
           </figure>
         </Reveal>
       </div>
@@ -581,11 +581,18 @@ export function QuestLog() {
           <Eyebrow>Quest log</Eyebrow>
           <h2 className="mpe-display text-4xl sm:text-5xl md:text-6xl mb-14 max-w-3xl">Twelve years of games for Earth.</h2>
         </Reveal>
+        <div className="relative">
+        <div className="hidden lg:block absolute left-0 right-0 top-[11px] mpe-rule" aria-hidden="true" />
         <ol className="relative grid md:grid-cols-3 lg:grid-cols-6 gap-6 lg:gap-4">
-          <div className="hidden lg:block absolute left-0 right-0 top-[11px] mpe-rule" aria-hidden="true" />
           {QUESTS.map((q, i) => (
-            <Reveal key={q.title} delay={i * 0.06}>
-              <li className="relative pl-8 lg:pl-0 lg:pt-10">
+              <motion.li
+                key={q.title}
+                className="relative pl-8 lg:pl-0 lg:pt-10"
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-80px" }}
+                transition={{ duration: 0.7, delay: i * 0.06, ease: [0.22, 1, 0.36, 1] }}
+              >
                 <span
                   className={`absolute left-0 top-1 lg:top-0 w-[22px] h-[22px] rounded-full border-2 grid place-items-center ${q.now ? "mpe-breathe" : ""}`}
                   style={{ borderColor: "var(--gold)", background: q.now ? "var(--gold)" : "var(--night)" }}
@@ -594,10 +601,10 @@ export function QuestLog() {
                 <p className="mpe-mono text-[0.68rem] mpe-gold mb-2">{q.year}</p>
                 <h3 className="mpe-display text-xl mb-2 leading-tight">{q.title}</h3>
                 <p className="mpe-soft text-[0.93rem] leading-relaxed">{q.body}</p>
-              </li>
-            </Reveal>
+              </motion.li>
           ))}
         </ol>
+        </div>
       </div>
     </section>
   );
