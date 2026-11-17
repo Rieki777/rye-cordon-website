@@ -84,6 +84,16 @@ describe("uploads", () => {
     expect((await getUpload(db, ID)).status).toBe("cut");
   });
 
+  test("onlyFrom fails an upload only while it still waits for that stage (a dead job's upload)", async () => {
+    await transitionUpload(db, ID, "received");
+    await transitionUpload(db, ID, "transcribed");
+    // A transcribe job that died late must not fail an upload the story brain now has.
+    expect(await failUpload(db, ID, "transcribe", "lease expired", { onlyFrom: "received" })).toBe(false);
+    expect((await getUpload(db, ID)).status).toBe("transcribed");
+    expect(await failUpload(db, ID, "story_brain", "lease expired", { onlyFrom: "transcribed" })).toBe(true);
+    expect(await getUpload(db, ID)).toMatchObject({ status: "failed", failedStage: "story_brain" });
+  });
+
   test("a cut upload goes back to the story brain for a late note, and can be killed", async () => {
     await toBriefed();
     await transitionUpload(db, ID, "cut");
