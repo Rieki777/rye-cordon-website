@@ -1,0 +1,141 @@
+// The lanes: one engagement each, with its own audience, bible and lessons.
+// Lanes share the engine and nothing the audience sees. Every agent run
+// loads exactly one lane's docs and lessons (docs/plans/2026-11-17-the-studio.md,
+// section 3). A lane's bible lives in docs/lanes/<id>/.
+import path from "node:path";
+
+export const LANE_IDS = ["divine-union", "seeds", "regen-civics", "rye"] as const;
+export type LaneId = (typeof LANE_IDS)[number];
+
+/** What a lane makes by default. The order planner (1.2) picks per piece. */
+export const FORMATS = ["short", "longform", "episode", "explainer"] as const;
+export type Format = (typeof FORMATS)[number];
+
+export type Lane = {
+  id: LaneId;
+  /** The full name, as the prompts say it. */
+  name: string;
+  /** The short name on cards and in replies. */
+  label: string;
+  tone: string;
+  /**
+   * The kayfabe rules: the deterministic flag scan, #satire on money
+   * captions, the satire-tell contract rule and kayfabe.md in the prompt.
+   */
+  kayfabe: boolean;
+  /** Satire fields: every gold moment names its laugh type. */
+  satire: boolean;
+  /** Where its bible lives, from the project folder. */
+  docsDir: string;
+  defaultFormats: readonly Format[];
+  /** Hashtags (without #) that send an upload here. */
+  tags: readonly string[];
+  /** Series that run inside the lane, each with the tag that picks it. */
+  series: readonly string[];
+};
+
+/** The tag that picks a series, and the series and lane it means. */
+const SERIES_TAGS: Record<string, { lane: LaneId; series: string }> = {
+  ship: { lane: "seeds", series: "ReGen Ship" },
+};
+
+export const LANES: readonly Lane[] = [
+  {
+    id: "divine-union",
+    name: "The Most Divine Union",
+    label: "Divine Union",
+    tone: "deadpan satire",
+    kayfabe: true,
+    satire: true,
+    docsDir: "docs/lanes/divine-union",
+    defaultFormats: ["short", "longform"],
+    tags: ["du"],
+    series: [],
+  },
+  {
+    id: "seeds",
+    name: "SEEDS",
+    label: "SEEDS",
+    tone: "sincere, made for family co-viewing",
+    kayfabe: false,
+    satire: false,
+    docsDir: "docs/lanes/seeds",
+    defaultFormats: ["longform", "short", "episode"],
+    tags: ["seeds"],
+    series: ["ReGen Ship"],
+  },
+  {
+    id: "regen-civics",
+    name: "Regen Civics",
+    label: "Regen Civics",
+    tone: "sincere",
+    kayfabe: false,
+    satire: false,
+    docsDir: "docs/lanes/regen-civics",
+    defaultFormats: ["explainer", "short"],
+    tags: ["civics"],
+    series: [],
+  },
+  {
+    id: "rye",
+    name: "Rye / multiplayer.earth",
+    label: "Rye",
+    tone: "personal",
+    kayfabe: false,
+    satire: false,
+    docsDir: "docs/lanes/rye",
+    defaultFormats: ["short"],
+    tags: ["rye"],
+    series: [],
+  },
+];
+
+/** Untagged uploads go here unless DEFAULT_LANE says otherwise. */
+export const DEFAULT_LANE_ID: LaneId = "divine-union";
+
+export const isLaneId = (id: string): id is LaneId => (LANE_IDS as readonly string[]).includes(id);
+
+export function laneOf(id: string): Lane {
+  const lane = LANES.find((l) => l.id === id);
+  if (!lane) throw new Error(`Unknown lane ${id}. Lanes: ${LANE_IDS.join(", ")}`);
+  return lane;
+}
+
+/** The lane's folder: docsDir is the project's docs/ folder (config.docsDir). */
+export function laneDir(docsDir: string, lane: Lane): string {
+  return path.join(docsDir, ...lane.docsDir.split("/").slice(1));
+}
+
+/** A lane and, inside it, a series (or null). What uploads, briefs and cards carry. */
+export type LaneTag = { lane: LaneId; series: string | null };
+
+function tagged(tag: string): LaneTag | null {
+  const t = tag.toLowerCase();
+  const series = SERIES_TAGS[t];
+  if (series) return { lane: series.lane, series: series.series };
+  const lane = LANES.find((l) => l.tags.includes(t));
+  return lane ? { lane: lane.id, series: null } : null;
+}
+
+/** The first lane hashtag in a caption or note (#du, #seeds, #ship, #civics, #rye), or null. */
+export function laneFromText(text: string | null | undefined): LaneTag | null {
+  for (const m of (text ?? "").matchAll(/(?<![\p{L}\p{N}_#])#([\p{L}\p{N}_-]+)/gu)) {
+    const hit = tagged(m[1] ?? "");
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** A lane named in a command: its id or its tag, with or without #. */
+export function parseLaneArg(arg: string): LaneId | null {
+  const a = arg.trim().replace(/^#/, "").toLowerCase();
+  if (!a) return null;
+  if (isLaneId(a)) return a;
+  return tagged(a)?.lane ?? null;
+}
+
+/** "Divine Union", or "SEEDS: ReGen Ship" for a series. */
+export function laneLabel(tag: LaneTag): string {
+  const label = laneOf(tag.lane).label;
+  return tag.series ? `${label}: ${tag.series}` : label;
+}

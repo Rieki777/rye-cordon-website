@@ -1,6 +1,6 @@
-// Deterministic flags from docs/kayfabe.md. Runs after the story brain on
+// Deterministic flags from docs/lanes/divine-union/kayfabe.md. Runs after the story brain on
 // every clip and the long-form. It adds flags the model missed and never
-// removes one. Flags are notes for Rye; nothing blocks (docs/kayfabe.md).
+// removes one. Flags are notes for Rye; nothing blocks (docs/lanes/divine-union/kayfabe.md).
 import { SATIRE_TELL, type Brief, type Clip, type Longform } from "./contract.ts";
 import type { Flag } from "./flags.ts";
 import { hasWordTimings, type Transcript } from "./transcript.ts";
@@ -86,11 +86,11 @@ export function emergencyNote(t: Transcript): string | null {
 }
 
 const EM_DASH = /\s*\u2014\s*/g;
-/** docs/voice.md: no em-dashes anywhere Rye or an audience reads. */
+/** docs/lanes/divine-union/voice.md: no em-dashes anywhere Rye or an audience reads. */
 export const noEmDash = (text: string): string => text.replace(EM_DASH, ", ");
 
 /**
- * The fixes docs/kayfabe.md and docs/voice.md require, applied in code so a
+ * The fixes docs/lanes/divine-union/kayfabe.md and docs/lanes/divine-union/voice.md require, applied in code so a
  * model slip never costs a paid retry: money_mention captions get #satire,
  * and em-dashes become commas.
  */

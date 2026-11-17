@@ -127,11 +127,11 @@ extraction. Log which engine ran.
 A Claude Agent SDK run with the prompt in `prompts/story-brain.md`. Inputs:
 
 - the transcript
-- `docs/canon.md`
-- `docs/what-works.md`
-- `docs/voice.md`
-- `docs/kayfabe.md`
-- `docs/real-offers.md` (so `cta: real_offer` only points at real things)
+- `docs/lanes/divine-union/canon.md`
+- `docs/lanes/divine-union/what-works.md`
+- `docs/lanes/divine-union/voice.md`
+- `docs/lanes/divine-union/kayfabe.md`
+- `docs/lanes/divine-union/real-offers.md` (so `cta: real_offer` only points at real things)
 - the last 20 `brief.json` files (for arc continuity)
 - Rye's note, if any
 
@@ -145,8 +145,8 @@ default, Opus if `duration_sec > 1800`. Model IDs come from env
 
 The story brain also writes `canon_updates[]` and `shoot_gaps[]`. Canon
 updates land in the canon inbox (a database table, listed by `/canon`),
-never directly in `docs/canon.md`. `/canon approve 3` makes an item live on
-the next run; `pnpm canon:merge` folds approved items into `docs/canon.md`
+never directly in `docs/lanes/divine-union/canon.md`. `/canon approve 3` makes an item live on
+the next run; `pnpm canon:merge` folds approved items into `docs/lanes/divine-union/canon.md`
 for a normal commit (decision B35).
 
 ### Station 4: Cut
@@ -203,7 +203,7 @@ one line; the answer is optional.
 Every review is saved and teaches the system (section 4): Approve, the Redo
 note, the Kill reason, and any reply to a card.
 
-Flags from `docs/kayfabe.md` show in plain language with their timestamps,
+Flags from `docs/lanes/divine-union/kayfabe.md` show in plain language with their timestamps,
 red flags first. No flag removes the Approve button (Rye, 2026-09-25: it's
 all parody).
 
@@ -228,7 +228,7 @@ per week on YouTube (default Thursday 3pm). Scheduled posts write to
 
 **Bio guard.** Before any publish, fetch the account bio and refuse if it
 does not contain the string in `KAYFABE_BIO_TELL` (default: "a comedy
-ministry", as in `docs/kayfabe.md`). Bios are read live on all three
+ministry", as in `docs/lanes/divine-union/kayfabe.md`). Bios are read live on all three
 platforms: TikTok through Upload-Post's audience endpoint, YouTube through
 the YouTube Data API with an API key, Instagram through a Meta developer
 app. A failed read counts as a missing tell. Post to Telegram: "Refused to
@@ -256,7 +256,7 @@ Weekly Routine, Sunday 7am:
 1. Pull per-post metrics: hook rate (3s retention), hold (avg view % of
    length), share rate, follow rate. Vanity metrics are stored but never
    reported.
-2. Rank the week's clips. Write findings to `docs/what-works.md` under a
+2. Rank the week's clips. Write findings to `docs/lanes/divine-union/what-works.md` under a
    dated heading (append, then prune to the last 8 weeks).
 3. Generate the shoot sheet from open `shoot_gaps[]`, arcs with momentum,
    and top patterns. Send to Telegram at 8am.
@@ -281,11 +281,11 @@ The code should rarely change. These five files are what change:
 
 | File | What it is | Who edits |
 |------|-----------|-----------|
-| `docs/canon.md` | Characters, lore, running bits, callbacks | Rye, via the canon inbox |
-| `docs/voice.md` | How the characters write, per platform | Rye + Claude (chat project) |
-| `docs/what-works.md` | Ranked patterns from analytics, dated | Station 8, pruned by Rye |
-| `docs/kayfabe.md` | Hard rules and flag definitions | Rye only |
-| `docs/real-offers.md` | The only things actually sold, honest prices | Rye only |
+| `docs/lanes/divine-union/canon.md` | Characters, lore, running bits, callbacks | Rye, via the canon inbox |
+| `docs/lanes/divine-union/voice.md` | How the characters write, per platform | Rye + Claude (chat project) |
+| `docs/lanes/divine-union/what-works.md` | Ranked patterns from analytics, dated | Station 8, pruned by Rye |
+| `docs/lanes/divine-union/kayfabe.md` | Hard rules and flag definitions | Rye only |
+| `docs/lanes/divine-union/real-offers.md` | The only things actually sold, honest prices | Rye only |
 
 The story brain, community, and shoot-sheet prompts all read these files at
 runtime. Do not bake their contents into code or prompts.
@@ -436,7 +436,7 @@ OPUSCLIP_API_KEY   (optional, later)
 | H7 | Sign up for Deepgram, copy API key | Billing | deepgram.com |
 | H8 | Set all env vars in Railway | Dashboard | Railway → Variables |
 | H9 | Approve first deploy, send the first test video | Browser + phone | Railway, Telegram |
-| H10 | Fill in `docs/canon.md` character names and the partner's character | Only you know the characters | `docs/canon.md` |
+| H10 | Fill in `docs/lanes/divine-union/canon.md` character names and the partner's character | Only you know the characters | `docs/lanes/divine-union/canon.md` |
 | H11 | Create an Anthropic API key for this project only, and set a monthly spend limit on it | Billing | console.anthropic.com → API Keys, then Limits |
 | H13 | (v2.2) Create a Google Cloud project for the channel, set its OAuth consent screen to "In production", and file the YouTube API audit form early (until it passes, API uploads stay private) | Google login | console.cloud.google.com |
 | H14 | (v2.2) Create a Meta developer app with your Instagram Creator account, for posting and the Instagram bio read | Meta login | developers.facebook.com |
@@ -463,7 +463,7 @@ on 2026-09-28).
 
 ### WAITING ON YOU
 
-- H10: fill in `docs/canon.md`, `docs/voice.md` and `docs/real-offers.md`, so
+- H10: fill in `docs/lanes/divine-union/canon.md`, `docs/lanes/divine-union/voice.md` and `docs/lanes/divine-union/real-offers.md`, so
   the story brain writes in the characters' real voice.
 - The decisions at the end of `docs/research/2026-09-28-social-pipeline.md`
   before posting (v2.2) starts.

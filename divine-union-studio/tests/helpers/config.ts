@@ -11,6 +11,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     dailyClaudeBudgetUsd: 10,
     enabledPlatforms: ["youtube_shorts", "tiktok", "instagram"],
     timezone: "America/Los_Angeles",
+    defaultLane: "divine-union",
     whisper: null,
     jobConcurrency: {},
     docsDir: REPO_DOCS_DIR,

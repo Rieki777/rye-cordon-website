@@ -128,11 +128,11 @@ brain's `approve_odds`. See "Migration from v1" below.
 - `hook_line` must be sayable in under 3 seconds and must appear in the
   clip's first utterance (`hook_mode: spoken`) or be a caption overlay on
   it (`hook_mode: overlay`).
-- `risk_flags` values are the enum in `docs/kayfabe.md`. Unknown values fail
+- `risk_flags` values are the enum in `docs/lanes/divine-union/kayfabe.md`. Unknown values fail
   validation.
 - Every flag in `risk_flags` has a note in `flag_notes` that starts with
-  the flag name. Flags never block anything (see `docs/kayfabe.md`).
-- `cta: real_offer` is valid only when `docs/real-offers.md` has a real
+  the flag name. Flags never block anything (see `docs/lanes/divine-union/kayfabe.md`).
+- `cta: real_offer` is valid only when `docs/lanes/divine-union/real-offers.md` has a real
   row.
 - A text-only upload has `duration_sec: 0`, `gold: []`, `clips: []`, and
   usually non-empty `shoot_gaps`.

@@ -5,6 +5,7 @@ import path from "node:path";
 import { canonWithStatus } from "./canon.ts";
 import type { Db } from "./db/client.ts";
 import { examples, quoted, recentFeedback, reviewLine, type FeedbackRow } from "./feedback.ts";
+import { DEFAULT_LANE_ID, laneDir, laneOf } from "./lanes.ts";
 import { activeLessons, lessonText } from "./lessons.ts";
 
 export type LearningDocs = {
@@ -58,7 +59,7 @@ export function realOffersHaveRows(md: string): boolean {
 }
 
 export async function loadLearningDocs(db: Db, docsDir: string): Promise<LearningDocs> {
-  const read = (name: string) => readFile(path.join(docsDir, name), "utf8");
+  const read = (name: string) => readFile(path.join(laneDir(docsDir, laneOf(DEFAULT_LANE_ID)), name), "utf8");
   const [canon, voice, whatWorks, kayfabe, realOffers] = await Promise.all([
     read("canon.md"),
     read("voice.md"),

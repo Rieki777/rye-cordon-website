@@ -223,7 +223,7 @@ export const captureSpec = uploadStage("capture", "receiving", "capture", (ctx, 
 
 export const transcribeSpec = uploadStage("transcribe", "received", "transcribe", async (ctx, id, job, signal) => {
   const transcript = await transcribeStation(ctx.deps, id, { jobKey: job.idempotencyKey, signal });
-  // docs/kayfabe.md: an emergency goes to Rye at once, before any brief.
+  // docs/lanes/divine-union/kayfabe.md: an emergency goes to Rye at once, before any brief.
   const emergency = emergencyNote(transcript);
   if (emergency) {
     const up = await getUpload(ctx.deps.db, id);

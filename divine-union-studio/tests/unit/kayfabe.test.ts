@@ -69,8 +69,8 @@ test("an emergency anywhere in the transcript is reported", () => {
   expect(emergencyNote(AURA_TAX)).toBeNull();
 });
 
-test("the flag list matches both tables in docs/kayfabe.md", async () => {
-  const doc = await readFile(path.join(REPO_DOCS_DIR, "kayfabe.md"), "utf8");
+test("the flag list matches both tables in docs/lanes/divine-union/kayfabe.md", async () => {
+  const doc = await readFile(path.join(REPO_DOCS_DIR, "lanes", "divine-union", "kayfabe.md"), "utf8");
   const inDoc = [...doc.matchAll(/^\| `([a-z_]+)` \|/gm)].map((m) => m[1]);
   expect(inDoc).toEqual([...FLAGS]);
   const red = doc.slice(doc.indexOf("## Red flags"), doc.indexOf("## Yellow flags"));

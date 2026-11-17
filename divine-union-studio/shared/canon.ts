@@ -1,6 +1,6 @@
 // The canon inbox. Story-brain canon_updates and /canon land here; Rye
 // approves them; approved items are live at read time until canon:merge
-// folds them into docs/canon.md.
+// folds them into docs/lanes/divine-union/canon.md.
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { CANON_TYPES, canonInbox } from "./db/schema.ts";
