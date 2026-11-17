@@ -121,7 +121,7 @@ I've seen the early Bitcoin days when we genuinely believed we were building fre
 
 **Can we design money that serves life instead of extracting from it?**
 
-That question led me to co-create SEEDS, a regenerative economic system that reached over $20 million in deployed funding and thousands of citizens across our Earth. It led me to help build Hypha DAO, decentralized governance tools for organizations that want to operate without hierarchy. And now it's leading me into ReGen Civics, where I'm bringing everything I've learned into village economy design.
+That question led me to co-create SEEDS, a regenerative economic system that reached over $20 million in deployed funding and 10,000+ citizens across our Earth. It led me to help build Hypha DAO, decentralized governance tools for organizations that want to operate without hierarchy. And now it's leading me into ReGen Civics, where I'm bringing everything I've learned into village economy design.
 
 Here's what 15 years taught me about designing crypto systems that actually regenerate rather than extract.
 

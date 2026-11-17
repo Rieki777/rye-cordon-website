@@ -93,7 +93,7 @@ const timeline = [
     logo: SEEDS_ICON,
     content: [
       "SEEDS became my most ambitious Game. A complete regenerative economic system designed to reward ecological stewardship and community building.",
-      "As co-founder and lead architect, I designed the economic model, governance systems, and community frameworks that drew thousands of players worldwide. SEEDS proved a currency can reward regeneration: universal basic income, funding for regenerative projects, and real economic rewards for people healing their communities and ecosystems.",
+      "As co-founder and lead architect, I designed the economic model, governance systems, and community frameworks that drew 10,000+ players worldwide. SEEDS proved a currency can reward regeneration: universal basic income, funding for regenerative projects, and real economic rewards for people healing their communities and ecosystems.",
       "The movement produced a library of educational content, community tools, and a global network of regenerative practitioners. There's so much more to this story.",
     ],
     link: { label: "Read the SEEDS Guide", url: SEEDS_GUIDE_URL },
@@ -250,7 +250,7 @@ export default function Journey() {
             >
               From the Marine Corps to permaculture villages in Guatemala and
               Bali. From a small holistic cooperative to economies played by
-              thousands. Here's the whole run, level by level.
+              10,000+ citizens. Here's the whole run, level by level.
             </motion.p>
           </GlassCard>
         </div>

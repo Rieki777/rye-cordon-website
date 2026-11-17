@@ -133,20 +133,19 @@ Every endpoint below answered anonymously on 16 Nov 2026.
 
 ---
 
-## Questions only Rye can answer
+## Rye's answers (17 Nov 2026)
 
-1. **Season name.**
-   - `game.currentSeason` says "Season of Roots", but the season embed says "Season 2 is Live".
-   - The home page shows the first. Which is right?
-2. **"Hiring now" or "Open invitations".**
-   - The site keeps "Hiring now", as you said we're hiring.
-   - Amora's page is a proposal form. Should there be named open roles?
-3. **The 10% line on regencivics.earth/ship.**
-   - That page still says 10% of each voyage goes to community ownership through the church. That conflicts with the 15 Nov decision to remove the buyback line.
-   - multiplayer.earth doesn't repeat it, but the ReGen Civics page should be fixed.
-4. **Pacific Domes.** The partner name appears in drafts. Is it public?
-5. **CORE.** When should it appear, and how?
-6. **Sign-off items above:** role families, your role cards, Amora season dates, Path names, Ship Oath and joining stages, the map mechanic, the season simulator, the Bioregional teaser, and the audio.
+1. **Season name:** "Season of Roots" is right. The live feed already shows it.
+2. **Amora hiring:** the place to apply is the open roles page in the Amora Game, https://amora.regencivics.earth/roles. Every hiring link on the site now points there, and "Make the hiring promise exact" (short list 6, Amora idea 3) is done.
+3. **The 10% line on regencivics.earth/ship:** it stays. Voyages booked there put 10% toward buying equity in the ship, which is donated to the church. It is not an error.
+4. **Solar:** yes, the ship has solar. Keep the surplus story.
+5. **Stats:** use 10,000+ SEEDS citizens, $20M+ moved toward regeneration, and 4 organizations founded (The Heart Collaborative, SEEDS, Hypha, ReGen Civics) everywhere.
+6. **Money-back guarantee on Contact:** it stays.
+
+Still open:
+- Pacific Domes: is the partner name public?
+- CORE: when should it appear, and how?
+- The sign-off items marked above.
 
 ## Keep off the site
 
