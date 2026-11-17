@@ -24,6 +24,7 @@ export interface Game {
   links: GameLink[];
   image?: string;
   imageAlt?: string;
+  imagePosition?: string;
 }
 
 export const games: Game[] = [
@@ -38,10 +39,14 @@ export const games: Game[] = [
     statusLabel: "Hiring now",
     where: "Dominicalito, Costa Rica",
     accent: "#f2a07b",
+    image: "/images/games/amora-sunset-1.webp",
+    imageAlt: "Two people in an acro yoga pose silhouetted against the sun setting over the ocean at Amora",
+    imagePosition: "center 32%",
     links: [
       { label: "amora.cr", href: "https://amora.cr" },
       { label: "The Amora Game", href: "https://amora.regencivics.earth" },
       { label: "Open roles", href: "https://amora.regencivics.earth/roles" },
+      { label: "Work with us", href: "https://amora.cr/work-with-us/" },
     ],
   },
   {
@@ -50,7 +55,7 @@ export const games: Game[] = [
     kind: "Regenerative pirate ship",
     tagline: "Sail Cascadia, plant as you go.",
     blurb:
-      "A 40 foot solar land yacht that makes more power than it needs and points the surplus at real work: pumps on wells, tools on builds, seeds in the ground. The flagship of a fleet that grows as more ships join.",
+      "A 40 foot solar land yacht that regenerates land wherever it goes. It carries seeds, spring water and compost to heal landscapes across the Cascadia bioregion, where it does most of its voyaging. The flagship of a fleet that grows as more ships join.",
     status: "sailing",
     statusLabel: "Booking voyages",
     where: "Cascadia, from Ashland, Oregon",
@@ -87,12 +92,16 @@ export const games: Game[] = [
     kind: "The engine underneath",
     tagline: "Free, open source software for running a village.",
     blurb:
-      "Quests, visible gratitude, proposals and votes, and a clear record of who holds which power and how to hand it back. Amora runs on it today, and the ReGen Ship's crew is setting up its own village on it. It's AGPL licensed, so any village can run its own.",
+      "Quests, visible gratitude, proposals and votes, a living map of the land, and a clear record of who holds which power and how to hand it back. Amora runs on it today, and the ReGen Ship's crew is setting up its own village on it. It's AGPL licensed, so any village can run its own.",
     status: "open-source",
     statusLabel: "Open source",
     where: "Self-hosted, anywhere",
     accent: "#e8c27a",
+    image: "/images/games/village-os-living-map.webp",
+    imageAlt: "The Living Map of Amora in Village OS: the village's districts drawn over satellite imagery of the land in Dominicalito, with Maia the village guide",
+    imagePosition: "center center",
     links: [
+      { label: "See Amora's Living Map", href: "https://amora.regencivics.earth/map" },
       { label: "About Village OS", href: "https://regencivics.earth/village-os" },
       { label: "Code on GitHub", href: "https://github.com/ReGen-Civics/village-os" },
     ],

@@ -122,7 +122,7 @@ export default function WorkWithMe() {
               className="text-3xl md:text-5xl text-emerald-deep mb-4"
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
-              Two Ways to Play
+              Three Ways to Play
             </motion.h1>
             <motion.p
               initial={{ opacity: 0, y: 16 }}
@@ -134,9 +134,75 @@ export default function WorkWithMe() {
                 fontSize: "1.3rem",
               }}
             >
-              I work with a small number of people at a time so every Game gets
-              my full presence. Real prices and real commitments, posted up front.
+              Most people play with me from a stage. I also take an extremely
+              limited number of village and coaching Games each year, with real
+              prices and real commitments posted up front.
             </motion.p>
+          </GlassCard>
+        </div>
+      </section>
+
+      {/* The main way to play: speaking */}
+      <section className="py-8 md:py-12">
+        <div className="container max-w-4xl">
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-60px" }}
+            transition={{ duration: 0.5 }}
+          >
+            <GlassCard variant="heavy" className="p-6 md:p-10">
+              <span className="inline-block mb-5 bg-gold-warm/15 text-emerald-deep text-xs font-semibold uppercase tracking-wider px-3 py-1.5 rounded-full">
+                The main way to play with me
+              </span>
+              <div className="flex flex-col md:flex-row md:items-center gap-5">
+                <div className="w-14 h-14 rounded-xl bg-gold-warm/15 flex items-center justify-center shrink-0">
+                  <Mic className="w-6 h-6 text-gold-warm" />
+                </div>
+                <div className="flex-1">
+                  <h2
+                    className="text-2xl md:text-3xl text-emerald-deep mb-2"
+                    style={{ fontFamily: "'DM Serif Display', serif" }}
+                  >
+                    Your Stage
+                  </h2>
+                  <p className="text-foreground/85 leading-relaxed text-base md:text-lg">
+                    Book me to speak about governance, coordination, and how to
+                    design infinite Games for whatever beautiful thing you're
+                    trying to coordinate humans to do. Keynotes, workshops,
+                    podcasts, and multi-day intensives.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3 mt-6">
+                <Link href="/speaking">
+                  <Button className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream h-11 px-6 w-full sm:w-auto">
+                    See Talks & Formats
+                    <ArrowRight className="w-4 h-4 ml-2" />
+                  </Button>
+                </Link>
+                <Link href="/contact">
+                  <Button variant="outline" className="border-emerald-deep text-emerald-deep hover:bg-emerald-deep hover:text-cream h-11 px-6 w-full sm:w-auto">
+                    Book Me to Speak
+                  </Button>
+                </Link>
+              </div>
+            </GlassCard>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* By invitation: the two deep games */}
+      <section className="pt-10 md:pt-14">
+        <div className="container max-w-4xl text-center">
+          <GlassCard variant="light" className="inline-block px-8 py-5">
+            <p className="text-gold-warm text-sm uppercase tracking-[0.2em] mb-1">Very limited spots</p>
+            <h2 className="text-2xl md:text-3xl text-emerald-deep" style={{ fontFamily: "'DM Serif Display', serif" }}>
+              Two Deeper Games
+            </h2>
+            <p className="text-foreground/80 mt-2 max-w-xl mx-auto">
+              I take an extremely limited number of these each year, so every one gets my full presence.
+            </p>
           </GlassCard>
         </div>
       </section>
@@ -171,6 +237,9 @@ export default function WorkWithMe() {
                     </span>
                     <span className="text-gold-warm font-semibold text-sm uppercase tracking-wider">
                       {service.commitment}
+                    </span>
+                    <span className="block mt-2 text-emerald-deep/80 text-xs font-semibold uppercase tracking-wider">
+                      Very limited spots each year
                     </span>
                     {service.price === "$15,000+" && (
                       <motion.span
@@ -242,46 +311,6 @@ export default function WorkWithMe() {
               </motion.div>
             ))}
           </div>
-        </div>
-      </section>
-
-      {/* Third way to play: speaking */}
-      <section className="py-8 md:py-12">
-        <div className="container max-w-4xl">
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-60px" }}
-            transition={{ duration: 0.5 }}
-          >
-            <GlassCard variant="medium" className="p-6 md:p-8">
-              <div className="flex flex-col md:flex-row md:items-center gap-5">
-                <div className="w-14 h-14 rounded-xl bg-gold-warm/15 flex items-center justify-center shrink-0">
-                  <Mic className="w-6 h-6 text-gold-warm" />
-                </div>
-                <div className="flex-1">
-                  <h2
-                    className="text-xl md:text-2xl text-emerald-deep mb-1"
-                    style={{ fontFamily: "'DM Serif Display', serif" }}
-                  >
-                    A Third Way to Play: Your Stage
-                  </h2>
-                  <p className="text-foreground/80 leading-relaxed">
-                    Book me to speak about governance, coordination, and how to
-                    design infinite Games for whatever beautiful thing you're
-                    trying to coordinate humans to do. Keynotes, workshops,
-                    podcasts, and multi-day intensives.
-                  </p>
-                </div>
-                <Link href="/speaking">
-                  <Button className="bg-gold-warm hover:bg-gold-warm/90 text-cream h-11 px-6 shrink-0">
-                    See Talks & Formats
-                    <ArrowRight className="w-4 h-4 ml-2" />
-                  </Button>
-                </Link>
-              </div>
-            </GlassCard>
-          </motion.div>
         </div>
       </section>
 
