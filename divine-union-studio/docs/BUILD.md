@@ -25,11 +25,11 @@ M0 started 2026-11-17. Waiting on Rye:
 
 | ID | Package | Depends on | Status | Notes |
 |---|---|---|---|---|
-| 0.1 | Lanes in the code: lane id on uploads, briefs, lessons and agent runs; Divine Union rules (kayfabe, laugh types, prompts) scoped to its lane; lessons by lane and stage; `docs/lanes/<lane>/` bibles | n/a | review passed; rebasing onto 0.2 | The inventory (section 5.2) lists every hardcoded spot |
-| 0.2 | Jobs table: claim with SKIP LOCKED, heartbeat, backoff, dead letters, fan-in, idempotency keys; port the station loops | n/a | merged (dabeb12), deploying | infrastructure.md, section 3.3 |
-| 0.3 | Ledger for every paid call (estimate, reserve, actual, release); per-lane monthly budgets; `/costs` | 0.1 | not started | Extends `runAgent`'s reserve and settle |
-| 0.4 | `decideGate()` out of the Telegram handlers; a `gates` table with versions | 0.2 | not started | The review room and MCP call the same function |
-| 0.5 | Split into studio-api, studio-worker and studio-render (one image, a ROLE variable); Sentry | 0.2 | not started | Rye creates the Railway services |
+| 0.1 | Lanes in the code: lane id on uploads, briefs, lessons and agent runs; Divine Union rules (kayfabe, laugh types, prompts) scoped to its lane; lessons by lane and stage; `docs/lanes/<lane>/` bibles | n/a | merged (ce88345), deploying | The inventory (section 5.2) lists every hardcoded spot |
+| 0.2 | Jobs table: claim with SKIP LOCKED, heartbeat, backoff, dead letters, fan-in, idempotency keys; port the station loops | n/a | live (dabeb12) | infrastructure.md, section 3.3 |
+| 0.3 | Ledger for every paid call (estimate, reserve, actual, release); per-lane monthly budgets; `/costs` | 0.1 | building | Extends `runAgent`'s reserve and settle |
+| 0.4 | `decideGate()` out of the Telegram handlers; a `gates` table with versions | 0.2 | building | The review room and MCP call the same function |
+| 0.5 | Split into studio-api, studio-worker and studio-render (one image, a ROLE variable); Sentry | 0.2 | building | Rye creates the Railway services |
 | 0.6 | Provider layer: interfaces, routing table, fakes; adapters for ElevenLabs, Gemini, Replicate, fal, Auphonic, Modal | 0.3 | not started | Real calls need the keys |
 | 0.7 | Feedback and memory engine core: `feedback_events` (lane, platform, stage, target, text or voice); the taste, process and bug sorter; scoped lessons with ops and helpful/harmful counts; per-stage metrics; `/feedback`; feedback hooks every later package must call | 0.1, 0.4 | not started | Plan section 10 |
 | 0.8 | Swappable stations: versioned recipes and routing per station; shadow-mode trials with side-by-side review | 0.6 | not started | Plan section 10 |
@@ -59,3 +59,8 @@ M0 started 2026-11-17. Waiting on Rye:
 | 2026-11-17 | ReGen Ship runs as a series on SEEDS | Rye |
 | 2026-11-17 | Amora lane on hold; any Amora content comes through the Regen Civics lane for now | Rye |
 | 2026-11-17 | Start M0 | Rye |
+| 2026-11-17 | Studio root Google account: multiplayerearthstudio@gmail.com. Email aliases studio@, du@, seeds@, civics@, ship@multiplayer.earth forward to rieki@pm.me (Namecheap) | Rye |
+| 2026-11-17 | Accounts: keep the existing SEEDS YouTube channel and the Divine Union TikTok; every other lane account is new (including new Instagram for Divine Union and Regen Civics). Regen Civics lane gets its own Studio-owned accounts, not the ReGen Civics platform's. Rye links accounts himself later | Rye |
+| 2026-11-17 | Meta Business Portfolio "Multiplayer Earth Studio" created (Rye full control), separate from The HEART Collaborative | Rye |
+| 2026-11-17 | Raw uploads are deleted from R2 after 180 days (originals stay in iCloud) | Rye |
+| 2026-11-17 | One-month services and cost audit scheduled for 2026-12-17; monthly Evolve review on the 1st | Rye |

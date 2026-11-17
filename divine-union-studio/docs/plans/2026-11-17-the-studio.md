@@ -265,7 +265,7 @@ The Studio's server pipeline doesn't depend on any of them.
  studio-worker   stations, agent runs (capped), provider jobs, the ledger
  studio-render   ffmpeg 7.1 + headless Chrome (HyperFrames), 1 to 3 replicas
  MySQL           jobs, orders, deliverables, gates, ledger, lanes, lessons, library index
- Cloudflare R2   every media byte; raw to cheaper storage at 30 days, deleted at 90 (originals stay in iCloud)
+ Cloudflare R2   every media byte; raw to cheaper storage at 30 days, deleted at 180 (originals stay in iCloud; Rye, 2026-11-17)
  Modal           GPU jobs (heavy denoise, mattes, upscales), called with presigned links
  Providers       Deepgram, Claude, ElevenLabs, Auphonic, Gemini, Replicate, fal, Upload-Post, YouTube, Meta
 ```

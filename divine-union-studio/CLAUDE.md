@@ -45,8 +45,10 @@ import anything from outside it.
    bio lacks `KAYFABE_BIO_TELL`.
 3. **Human gate on long-form.** Shorts may auto-schedule after approval.
    Long-form never publishes without Rye's Approve on that specific cut.
-4. **Separate from ReGen Civics.** No shared tokens, buckets, bots, or
-   accounts. If you find yourself importing from that repo, stop.
+4. **Separate from the ReGen Civics platform.** No shared tokens, buckets,
+   bots, accounts, Railway projects or code. If you find yourself importing
+   from that repo, stop. The Regen Civics *lane* makes videos about regen
+   civics and posts only to its own Studio-owned accounts (Rye, 2026-11-17).
 5. **Budget caps on every unattended Claude run.** `maxTurns` and
    `maxBudgetUsd` are required parameters, not defaults.
 
