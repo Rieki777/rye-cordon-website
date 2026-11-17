@@ -12,6 +12,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     enabledPlatforms: ["youtube_shorts", "tiktok", "instagram"],
     timezone: "America/Los_Angeles",
     whisper: null,
+    jobConcurrency: {},
     docsDir: REPO_DOCS_DIR,
     promptsDir: REPO_PROMPTS_DIR,
     ...overrides,

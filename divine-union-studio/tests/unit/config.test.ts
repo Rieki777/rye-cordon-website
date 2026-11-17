@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test } from "vitest";
-import { loadConfig, parsePlatforms, parseSenderIds } from "../../shared/config.ts";
+import { concurrencyOf, loadConfig, parseConcurrency, parsePlatforms, parseSenderIds } from "../../shared/config.ts";
 
 const ENV = {
   DATABASE_URL: "mysql://root@localhost/du",
@@ -82,4 +82,24 @@ test("half of a pair is an error that names the other half", () => {
 test("a sender that isn't a numeric Telegram ID is an error", () => {
   expect(parseSenderIds("")).toEqual([]);
   expect(() => parseSenderIds("111,@jess")).toThrow(/@jess/);
+});
+
+test("JOB_CONCURRENCY sets how many of each job kind one process runs at once; every kind defaults to 1", () => {
+  expect(loadConfig(ENV).jobConcurrency).toEqual({});
+  const c = loadConfig({ ...ENV, JOB_CONCURRENCY: "cut=1, transcribe=3" });
+  expect(c.jobConcurrency).toEqual({ cut: 1, transcribe: 3 });
+  expect(concurrencyOf(c, "transcribe")).toBe(3);
+  expect(concurrencyOf(c, "story_brain")).toBe(1);
+});
+
+test("a JOB_CONCURRENCY entry with an unknown kind or a bad count is an error", () => {
+  expect(parseConcurrency("")).toEqual({});
+  expect(() => parseConcurrency("render=2")).toThrow(/unknown job kind "render"/);
+  expect(() => parseConcurrency("cut=0")).toThrow(/"cut=0"/);
+  expect(() => parseConcurrency("cut")).toThrow(/"cut"/);
+});
+
+test("JOB_CONCURRENCY refuses more than one at a time for a kind that must run alone", () => {
+  expect(parseConcurrency("lessons=1")).toEqual({ lessons: 1 });
+  expect(() => parseConcurrency("lessons=2")).toThrow(/lessons runs one job at a time/);
 });

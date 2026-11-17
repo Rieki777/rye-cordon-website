@@ -2,6 +2,7 @@
 import { describeStop, runAgent } from "../../shared/agent.ts";
 import { getJson } from "../../shared/blob.ts";
 import { ModelClip, modelClipJsonSchema, validateBrief, type Brief, type Clip } from "../../shared/contract.ts";
+import { paidCallKey } from "../../shared/jobs.ts";
 import { applyKayfabeToClip, applyRequiredHandlingToClip } from "../../shared/kayfabe.ts";
 import { loadLearningDocs } from "../../shared/learning-docs.ts";
 import { getBrief, getClip } from "../../shared/repo.ts";
@@ -17,7 +18,12 @@ export type RedoResult = { clip: Clip; brief: Brief };
  * The new clip, and the brief with it in place. Nothing is saved: the worker
  * cuts the clip first, so a failed render leaves the card that is out as it was.
  */
-export async function redoStation(deps: StoryBrainDeps, clipId: string, opts: { signal?: AbortSignal } = {}): Promise<RedoResult> {
+/** jobKey: the running job's idempotency key, so a retry of the job pays under the same keys. */
+export async function redoStation(
+  deps: StoryBrainDeps,
+  clipId: string,
+  opts: { signal?: AbortSignal; jobKey?: string } = {},
+): Promise<RedoResult> {
   const row = await getClip(deps.db, clipId);
   const brief = await getBrief(deps.db, row.sourceId);
   const index = brief.clips.findIndex((c) => c.clip_id === clipId);
@@ -52,6 +58,7 @@ export async function redoStation(deps: StoryBrainDeps, clipId: string, opts: { 
       jsonSchema: modelClipJsonSchema(),
       ...STORY_BRAIN_CAPS,
       signal: opts.signal,
+      ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `claude-${attempt + 1}`) } : {}),
     });
     if (res.outcome !== "success") throw new StoryBrainFailed(`redo stopped: ${describeStop(res)}`);
     const parsed = ModelClip.safeParse(res.output);

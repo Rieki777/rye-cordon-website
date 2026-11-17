@@ -82,10 +82,19 @@ export async function briefUpload(db: Db, sourceId: string, note: string | null)
  * Returns false when the upload was already failed or killed, or had moved
  * past the stage, so the caller stays quiet. Only the cut stage fails a
  * briefed upload: a story-brain error thrown after the brief was saved
- * leaves the upload briefed.
+ * leaves the upload briefed. onlyFrom narrows it to one status: a dead job
+ * fails its upload only if the upload is still waiting for that job's stage.
  */
-export async function failUpload(db: Db, sourceId: string, stage: Stage, error: string): Promise<boolean> {
-  const from: readonly UploadStatus[] = stage === "cut" ? ["briefed"] : UPLOAD_FROM.failed;
+export async function failUpload(
+  db: Db,
+  sourceId: string,
+  stage: Stage,
+  error: string,
+  opts: { onlyFrom?: UploadStatus } = {},
+): Promise<boolean> {
+  const allowed: readonly UploadStatus[] = stage === "cut" ? ["briefed"] : UPLOAD_FROM.failed;
+  const from = opts.onlyFrom ? allowed.filter((s) => s === opts.onlyFrom) : allowed;
+  if (from.length === 0) return false;
   const [res] = await db
     .update(uploads)
     .set({ status: "failed", failedStage: stage, lastError: error.slice(0, 4000), leaseUntil: null, leaseToken: null })

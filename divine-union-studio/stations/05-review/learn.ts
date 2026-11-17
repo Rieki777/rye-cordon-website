@@ -12,6 +12,7 @@ import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { LESSON_SCOPES, LESSON_SOURCES, feedback, lessons } from "../../shared/db/schema.ts";
 import { earlierFeedback, reviewLine, unfoldedFeedback, type FeedbackRow } from "../../shared/feedback.ts";
+import { paidCallKey } from "../../shared/jobs.ts";
 import { noEmDash } from "../../shared/kayfabe.ts";
 import { liveLessons, type Lesson } from "../../shared/lessons.ts";
 
@@ -170,10 +171,19 @@ export type LearnResult = { reviews: number; changed: number; summary: string };
  * /lessons refresh). Null when none was due. Throws LessonsFailed when the
  * run stops early or returns something else; its reviews then stay waiting.
  */
-export async function learn(deps: LessonsDeps, opts: { forced?: boolean; signal?: AbortSignal } = {}): Promise<LearnResult | null> {
+export async function learn(
+  deps: LessonsDeps,
+  opts: { forced?: boolean; signal?: AbortSignal; jobKey?: string } = {},
+): Promise<LearnResult | null> {
   const now = new Date();
   const fresh = await unfoldedFeedback(deps.db, { now, all: opts.forced });
   if (!shouldRun(fresh, { now, forced: opts.forced })) return null;
+  // The lessons job recurs on one row, so the paid key names the reviews this
+  // run folds in: a retry over the same reviews keeps it, new reviews change it.
+  const ids = fresh.map((f) => f.id);
+  const paidKey = opts.jobKey && ids.length
+    ? { idempotencyKey: paidCallKey(opts.jobKey, `claude-${Math.min(...ids)}-${Math.max(...ids)}-${ids.length}`) }
+    : {};
   const [current, earlier, systemPrompt] = await Promise.all([
     liveLessons(deps.db),
     earlierFeedback(deps.db, EARLIER_REVIEWS),
@@ -190,6 +200,7 @@ export async function learn(deps: LessonsDeps, opts: { forced?: boolean; signal?
       jsonSchema: lessonsJsonSchema(),
       ...LESSONS_CAPS,
       signal: opts.signal,
+      ...paidKey,
     },
   );
   if (res.outcome !== "success") throw new LessonsFailed(describeStop(res));

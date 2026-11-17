@@ -28,6 +28,11 @@ export type AgentRequest = {
   /** Required on every call. There is no default. */
   maxBudgetUsd: number;
   signal?: AbortSignal;
+  /**
+   * The same on every retry of the job that makes this call (paidCallKey in
+   * shared/jobs.ts), so the ledger can tell a retry from a new spend.
+   */
+  idempotencyKey?: string;
 };
 
 export type AgentResult = { outcome: AgentOutcome; output: unknown; costUsd: number; turns: number };
@@ -123,6 +128,10 @@ export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<Agen
     throw new Error("runAgent: maxTurns and maxBudgetUsd must be positive numbers");
   }
   await assertDailyBudget(deps.db, deps.dailyBudgetUsd, deps.timeZone);
+  // LEDGER HOOK (WP 0.3): reserve the cap under req.idempotencyKey here. A
+  // key that already settled is a retry of a call that was paid for: return
+  // its saved result instead of running again. Today the key only travels
+  // with the request; agent_runs below stays the spend record.
   // Log the run before it starts, at its full cap. The daily ceiling then
   // counts runs still in flight, and runs that never report a cost keep it.
   const [run] = await deps.db

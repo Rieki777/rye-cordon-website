@@ -15,6 +15,7 @@ import {
 import type { Db } from "../../shared/db/client.ts";
 import { briefs, clips } from "../../shared/db/schema.ts";
 import { clipIdFor } from "../../shared/ids.ts";
+import { paidCallKey } from "../../shared/jobs.ts";
 import { applyKayfabe, applyRequiredHandling } from "../../shared/kayfabe.ts";
 import { loadLearningDocs } from "../../shared/learning-docs.ts";
 import { getUpload, type UploadRow } from "../../shared/repo.ts";
@@ -102,7 +103,8 @@ async function saveNewBrief(deps: StoryBrainDeps, brief: Brief): Promise<boolean
   return briefUpload(deps.db, sourceId, brief.rye_note);
 }
 
-export type StoryBrainOptions = { signal?: AbortSignal; dryRun?: boolean };
+/** jobKey: the running job's idempotency key, so a retry of the job pays under the same keys. */
+export type StoryBrainOptions = { signal?: AbortSignal; dryRun?: boolean; jobKey?: string };
 /** noteChanged: a note came in mid-run, so this brief never reached the cut and the story brain runs again. */
 export type StoryBrainResult = { brief: Brief; transcript: Transcript; noteChanged: boolean };
 
@@ -141,6 +143,7 @@ export async function storyBrainStation(
       jsonSchema: modelOutputJsonSchema(),
       ...STORY_BRAIN_CAPS,
       signal: opts.signal,
+      ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `claude-${attempt + 1}`) } : {}),
     });
     if (res.outcome !== "success") throw new StoryBrainFailed(`story brain stopped: ${describeStop(res)}`);
     const out = ModelOutput.safeParse(res.output);

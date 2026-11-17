@@ -3,6 +3,7 @@ import type { BlobStore } from "../shared/blob.ts";
 import type { Check } from "../shared/checks.ts";
 import type { Config } from "../shared/config.ts";
 import type { Db } from "../shared/db/client.ts";
+import type { Job } from "../shared/jobs.ts";
 import type { Messenger, TelegramFiles } from "../shared/messenger.ts";
 import type { Alerter } from "../shared/notify.ts";
 import type { DriveClient } from "../stations/01-capture/drive.ts";
@@ -30,17 +31,16 @@ export type Ctx = {
   deps: Deps;
   /** Running Claude calls and renders by source_id, so /kill and shutdown can stop them mid-flight. */
   inflight: Map<string, AbortController>;
-  /** Rows this process holds a lease on, so shutdown can hand them back. */
-  claimed: { uploads: Set<string>; clips: Set<string> };
+  /** Jobs this process is running, by job id, so shutdown can hand them back. */
+  running: Map<string, { job: Job; release(): Promise<unknown> }>;
   /** Set on SIGTERM: stop claiming work, and release instead of failing. */
   shuttingDown: boolean;
   alerter: Alerter;
   /** Strangers Rye has been told about today (UTC), so each is named once and the notes stop at a cap. */
   strangers: { day: string; told: Set<number>; capped: boolean };
   /**
-   * The lessons stage: one run at a time, a /lessons refresh waiting (forced),
-   * and when it next looks for reviews (a ms timestamp). The live loops look
-   * every everyMs; tick() and drain() look on every pass.
+   * How long the recurring lessons job waits between looks for reviews. The
+   * live loops look every minute; tick() and drain() look on every pass.
    */
-  lessons: { running: boolean; forced: boolean; nextCheck: number; everyMs: number };
+  lessons: { everyMs: number };
 };

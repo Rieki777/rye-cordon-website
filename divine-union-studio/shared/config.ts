@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { JOB_KINDS, SERIAL_KINDS, type JobKind } from "./jobs.ts";
 
 export const PLATFORMS = ["youtube_shorts", "tiktok", "instagram", "x", "threads"] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -31,6 +32,8 @@ const Env = z.object({
   TZ: z.string().default("America/Los_Angeles"),
   WHISPER_BIN: z.string().optional(),
   WHISPER_MODEL: z.string().optional(),
+  // "cut=1,transcribe=3": how many jobs of each kind one process runs at once.
+  JOB_CONCURRENCY: z.string().default(""),
 });
 
 export type Config = {
@@ -56,6 +59,8 @@ export type Config = {
   enabledPlatforms: Platform[];
   timezone: string;
   whisper: { bin: string; model: string } | null;
+  /** Jobs of a kind this process runs at once. A kind not listed runs one at a time. */
+  jobConcurrency: Partial<Record<JobKind, number>>;
   docsDir: string;
   promptsDir: string;
 };
@@ -74,6 +79,24 @@ export function parsePlatforms(list: string): Platform[] {
 }
 
 /** "111, 222" to [111, 222]. A private chat's id is the person's Telegram user ID. */
+/** "cut=1, transcribe=3" to { cut: 1, transcribe: 3 }. */
+export function parseConcurrency(list: string): Partial<Record<JobKind, number>> {
+  const out: Partial<Record<JobKind, number>> = {};
+  for (const entry of list.split(",").map((s) => s.trim()).filter(Boolean)) {
+    const m = /^([a-z_]+)\s*=\s*(\d+)$/.exec(entry);
+    if (!m || Number(m[2]) < 1) throw new Error(`JOB_CONCURRENCY: "${entry}" is not kind=count with a count of 1 or more`);
+    const kind = m[1] as JobKind;
+    if (!JOB_KINDS.includes(kind)) throw new Error(`JOB_CONCURRENCY: unknown job kind "${kind}" (kinds: ${JOB_KINDS.join(", ")})`);
+    if (SERIAL_KINDS.has(kind) && Number(m[2]) > 1) throw new Error(`JOB_CONCURRENCY: ${kind} runs one job at a time; "${entry}" can't be set`);
+    out[kind] = Number(m[2]);
+  }
+  return out;
+}
+
+export function concurrencyOf(config: Pick<Config, "jobConcurrency">, kind: JobKind): number {
+  return config.jobConcurrency[kind] ?? 1;
+}
+
 export function parseSenderIds(list: string): number[] {
   const ids = list.split(",").map((s) => s.trim()).filter(Boolean);
   for (const id of ids) {
@@ -141,6 +164,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     enabledPlatforms: parsePlatforms(e.ENABLED_PLATFORMS),
     timezone: e.TZ,
     whisper: e.WHISPER_BIN && e.WHISPER_MODEL ? { bin: e.WHISPER_BIN, model: e.WHISPER_MODEL } : null,
+    jobConcurrency: parseConcurrency(e.JOB_CONCURRENCY),
     docsDir: REPO_DOCS_DIR,
     promptsDir: REPO_PROMPTS_DIR,
   };

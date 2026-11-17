@@ -1,25 +1,29 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { concurrencyOf } from "../shared/config.ts";
 import { Alerter, errorText } from "../shared/notify.ts";
 import { pollDrive } from "../stations/01-capture/drive.ts";
 import type { Inbound } from "../stations/01-capture/telegram.ts";
 import { saturdayBatch } from "../stations/05-review/review.ts";
 import type { Ctx, Deps } from "./context.ts";
 import { handleInbound } from "./inbound.ts";
-import { LESSONS_CHECK_MS, STAGES, releaseClaims, tick } from "./worker.ts";
+import { LESSONS_CHECK_MS, SPECS, housekeeping, releaseClaims, runOne, tick } from "./worker.ts";
 
 export type App = {
   ctx: Ctx;
   /** Handles one Telegram event. Never throws: errors go to Telegram. */
   handle(i: Inbound): Promise<void>;
-  /** One pass over every stage. True if any stage did work. */
+  /** One pass over every job kind. True if any did work. */
   tick(): Promise<boolean>;
   /** Ticks until nothing is left to do. For tests and scripts. */
   drain(maxTicks?: number): Promise<void>;
-  /** Runs one loop per stage, so a long story-brain run never holds up a new ack or download. */
+  /**
+   * Runs JOB_CONCURRENCY loops per job kind (one by default), plus one that
+   * reclaims jobs from dead workers and reports dead jobs.
+   */
   start(idleMs?: number): void;
   /**
-   * Stops claiming work and gives running stages graceMs to finish. Then it
-   * aborts Claude runs and hands every lease it still holds to the next process.
+   * Stops claiming work and gives running jobs graceMs to finish. Then it
+   * aborts Claude runs and renders, and hands every job it still holds to the next process.
    */
   stop(graceMs: number): Promise<void>;
   pollDrive(): Promise<number>;
@@ -37,11 +41,25 @@ export function buildApp(deps: Deps): App {
   const ctx: Ctx = {
     deps,
     inflight: new Map(),
-    claimed: { uploads: new Set(), clips: new Set() },
+    running: new Map(),
     shuttingDown: false,
     alerter: new Alerter(deps.messenger),
     strangers: { day: "", told: new Set(), capped: false },
-    lessons: { running: false, forced: false, nextCheck: 0, everyMs: 0 },
+    lessons: { everyMs: 0 },
+  };
+  /** Runs one step until shutdown, sleeping idleMs whenever it found nothing to do. */
+  const loop = async (name: string, idleMs: number, step: () => Promise<boolean>): Promise<void> => {
+    while (!ctx.shuttingDown) {
+      let worked = false;
+      try {
+        worked = await step();
+      } catch (err) {
+        await ctx.alerter
+          .alert(name, `Worker error: ${errorText(err)}`)
+          .catch((alertErr) => console.error("Worker error, and the alert failed too:", err, alertErr));
+      }
+      if (!worked && !ctx.shuttingDown) await sleep(idleMs);
+    }
   };
   let loops: Promise<void>[] = [];
   return {
@@ -61,19 +79,13 @@ export function buildApp(deps: Deps): App {
     start: (idleMs = 2000) => {
       // Live, the lessons stage looks for new reviews once a minute (a /lessons refresh at once).
       ctx.lessons.everyMs = LESSONS_CHECK_MS;
-      loops = STAGES.map(async (stage, i) => {
-        while (!ctx.shuttingDown) {
-          let worked = false;
-          try {
-            worked = await stage(ctx);
-          } catch (err) {
-            await ctx.alerter
-              .alert(`stage-${i}`, `Worker error: ${errorText(err)}`)
-              .catch((alertErr) => console.error("Worker error, and the alert failed too:", err, alertErr));
-          }
-          if (!worked && !ctx.shuttingDown) await sleep(idleMs);
-        }
-      });
+      // JOB_CONCURRENCY loops per kind (1 unless set), so a long story-brain run never holds up a new download.
+      loops = SPECS.flatMap((spec) =>
+        Array.from({ length: concurrencyOf(deps.config, spec.kind) }, () =>
+          loop(`job-${spec.kind}`, idleMs, () => runOne(ctx, spec)),
+        ),
+      );
+      loops.push(loop("jobs-housekeeping", idleMs, async () => (await housekeeping(ctx), false)));
     },
     stop: async (graceMs) => {
       ctx.shuttingDown = true;

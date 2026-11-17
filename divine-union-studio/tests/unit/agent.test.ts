@@ -36,6 +36,12 @@ test("logs every run with its cost and outcome", async () => {
   expect([row?.sourceId, row?.model, row?.turns, row?.costUsd, row?.outcome]).toEqual([REQ.sourceId, "test-model", 4, 0.37, "success"]);
 });
 
+test("a paid call's idempotency key travels with the request", async () => {
+  const agent = new FakeAgent().enqueue(success({ ok: true }));
+  await runAgent(deps(agent), { ...REQ, idempotencyKey: "story_brain:01J8X:0:claude-1" });
+  expect(agent.requests[0]?.idempotencyKey).toBe("story_brain:01J8X:0:claude-1");
+});
+
 test("reserves the full cap while a run is in flight", async () => {
   let during: unknown[] = [];
   const agent = new FakeAgent().enqueue(async () => {

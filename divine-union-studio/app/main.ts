@@ -6,7 +6,16 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { SdkAgentRunner, describeStop, runAgent } from "../shared/agent.ts";
 import { R2BlobStore } from "../shared/blob.ts";
 import { BotApiServer, botIdOf, forgetCloudLogout, moveToLocalServer } from "../shared/bot-api-server.ts";
-import { briefSchemaCheck, claudeCheck, deepgramCheck, driveCheck, r2Check, renderCheck, type AskClaude } from "../shared/checks.ts";
+import {
+  briefSchemaCheck,
+  claudeCheck,
+  deepgramCheck,
+  driveCheck,
+  jobsCheck,
+  r2Check,
+  renderCheck,
+  type AskClaude,
+} from "../shared/checks.ts";
 import { loadConfig } from "../shared/config.ts";
 import { makeDb, migrateDb } from "../shared/db/client.ts";
 import { errorText } from "../shared/notify.ts";
@@ -121,6 +130,8 @@ const app = buildApp({
     // A real 3-second render on the image's ffmpeg (5.1 on Railway), with the font libass picked.
     renderCheck(renderer),
     ...(drive && config.drive ? [driveCheck(drive, config.drive.folderId)] : []),
+    // Counts by status, the oldest queued job, and any dead ones.
+    jobsCheck(db),
   ],
 });
 
