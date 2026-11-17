@@ -42,7 +42,10 @@ index (status, kind, run_after), index (kind, subject), index (parent_id)
 - `claim({ kinds, leaseMs })`: `SELECT ... FOR UPDATE SKIP LOCKED` in a
   transaction, then set `running`, a new lease token, `attempts + 1`.
   Claimable: `queued` or `failed`, `run_after <= now`, `pending_children = 0`.
-  Order: priority, then run_after, then id.
+  Order: priority, then run_after, then id. (As built: the ordered read takes
+  no locks, then each candidate is locked by primary key with SKIP LOCKED.
+  A sorted locking read locks every row it sorts, so concurrent claims came
+  back empty.)
 - `heartbeat`: pushes `lease_until` out while the token still matches.
 - `complete`, `fail` (exponential backoff with jitter, `dead` once
   `attempts >= max_attempts`), `release` (shutdown; the attempt doesn't
