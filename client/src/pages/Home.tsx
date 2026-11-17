@@ -61,8 +61,8 @@ function Trailhead() {
         </p>
         <p className="mpe-soft text-lg leading-relaxed mt-5 max-w-2xl">
           I build infinite games and serious games: economic, governance and financial games that real people play to
-          grow real villages. Each one is woven on a living knowledge base, so the game keeps playing whoever comes and
-          goes. Follow the trail down through the games I'm playing right now.
+          grow real villages and other epic regenerative endeavors. Follow the trail down through the games I'm playing
+          right now.
         </p>
         <div className="flex flex-col sm:flex-row gap-3 mt-8">
           <a href="#amora" className="mpe-btn mpe-btn-gold">
