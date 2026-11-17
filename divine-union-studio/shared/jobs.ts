@@ -324,7 +324,8 @@ export async function reclaimExpired(db: Db, now = new Date()): Promise<{ requeu
         await childEnded(tx, row.parentId);
         dead++;
       } else {
-        await tx.update(jobs).set({ status: "queued", runAfter: now, ...NO_LEASE }).where(eq(jobs.id, row.id));
+        // Its run_after is already past (it was claimed), so it is claimable at once.
+        await tx.update(jobs).set({ status: "queued", ...NO_LEASE }).where(eq(jobs.id, row.id));
       }
     }
     return { requeued: rows.length - dead, dead };
