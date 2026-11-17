@@ -1,0 +1,409 @@
+// The jobs table: the one durable queue every worker claims from. The only
+// writer of `jobs`. A job is how a worker gets to run the next step; where
+// an upload or a clip stands stays in shared/status.ts.
+//
+// - claim: SELECT ... FOR UPDATE SKIP LOCKED in a short transaction, one row
+//   at a time, filtered by kind, so two workers never get the same job and
+//   each role takes its own.
+// - A running job holds a lease. Long jobs heartbeat to keep it; a crash just
+//   lets it run out, and reclaimExpired hands the job to the next worker.
+// - fail: exponential backoff with jitter, then dead after max_attempts. Dead
+//   jobs are told to Rye once (alerted_at).
+// - Fan-in: a parent with pending_children > 0 is not claimable; each child
+//   that ends (done or dead) counts down in the same transaction.
+// - idempotency_key is unique, so a retry or a double tap never runs or pays twice.
+//
+// Every write that finishes or hands back a claim checks the lease token, so
+// a worker that lost its lease can't overwrite the run that replaced it.
+// Times come from JS (`now`), like every other timestamp in the schema.
+import { and, asc, count, desc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { monotonicFactory } from "ulid";
+import type { Db } from "./db/client.ts";
+import { JOB_STATUSES, jobs } from "./db/schema.ts";
+
+/** Every kind of job. A new kind is added here, like AgentRequest's purposes. */
+export const JOB_KINDS = ["capture", "transcribe", "story_brain", "cut", "redo", "lessons"] as const;
+export type JobKind = (typeof JOB_KINDS)[number];
+export type JobStatus = (typeof JOB_STATUSES)[number];
+export type Job = typeof jobs.$inferSelect;
+/** What a worker holds while it runs a job. */
+export type Lease = Pick<Job, "id" | "leaseToken">;
+
+export type NewJob = {
+  kind: JobKind;
+  subject: string;
+  idempotencyKey: string;
+  laneId?: string | null;
+  payload?: Record<string, unknown>;
+  priority?: number;
+  /** Default 5. */
+  maxAttempts?: number;
+  /** Default now. */
+  runAfter?: Date;
+  parentId?: string | null;
+};
+
+export const DEFAULT_MAX_ATTEMPTS = 5;
+/** The first retry waits about this long, then each one doubles. */
+export const BACKOFF_BASE_MS = 30_000;
+export const BACKOFF_MAX_MS = 60 * 60_000;
+const LIVE: readonly JobStatus[] = ["queued", "failed", "running"];
+const CLAIMABLE: JobStatus[] = ["queued", "failed"];
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type Conn = Db | Tx;
+
+// Monotonic, so jobs made in the same millisecond still claim in the order they were made.
+const newId = monotonicFactory();
+
+// Claims and reclaims lock rows briefly; read committed skips the gap locks
+// that would make a claim wait on an enqueue.
+const SHORT = { isolationLevel: "read committed" } as const;
+
+function isDuplicateKey(err: unknown): boolean {
+  const e = err as { code?: string; cause?: { code?: string } } | null;
+  return e?.code === "ER_DUP_ENTRY" || e?.cause?.code === "ER_DUP_ENTRY";
+}
+
+const affected = (res: unknown): number => (res as [{ affectedRows: number }])[0].affectedRows;
+
+/** Inserts the job unless its key exists. A new child counts toward its parent. */
+async function insertJob(c: Conn, input: NewJob, now: Date): Promise<{ id: string; created: boolean }> {
+  const id = newId(now.getTime());
+  try {
+    await c.insert(jobs).values({
+      id,
+      kind: input.kind,
+      subject: input.subject,
+      idempotencyKey: input.idempotencyKey,
+      laneId: input.laneId ?? null,
+      payload: input.payload ?? {},
+      status: "queued",
+      priority: input.priority ?? 0,
+      maxAttempts: input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
+      runAfter: input.runAfter ?? now,
+      parentId: input.parentId ?? null,
+      createdAt: now,
+      updatedAt: now,
+    });
+  } catch (err) {
+    if (!isDuplicateKey(err)) throw err;
+    const [row] = await c.select({ id: jobs.id }).from(jobs).where(eq(jobs.idempotencyKey, input.idempotencyKey));
+    if (!row) throw err;
+    return { id: row.id, created: false };
+  }
+  if (input.parentId) {
+    await c
+      .update(jobs)
+      .set({ pendingChildren: sql`${jobs.pendingChildren} + 1` })
+      .where(eq(jobs.id, input.parentId));
+  }
+  return { id, created: true };
+}
+
+/** Adds a job. A key that already exists returns that job, with created false. */
+export async function enqueue(db: Db, input: NewJob, now = new Date()): Promise<{ id: string; created: boolean }> {
+  if (!input.parentId) return insertJob(db, input, now);
+  return db.transaction((tx) => insertJob(tx, input, now));
+}
+
+/** A parent and its children in one transaction, so the parent can't be claimed before they exist. */
+export async function enqueueFamily(
+  db: Db,
+  parent: NewJob,
+  children: NewJob[],
+  now = new Date(),
+): Promise<{ parentId: string; childIds: string[] }> {
+  return db.transaction(async (tx) => {
+    const { id: parentId } = await insertJob(tx, { ...parent, parentId: parent.parentId ?? null }, now);
+    const childIds: string[] = [];
+    for (const child of children) childIds.push((await insertJob(tx, { ...child, parentId }, now)).id);
+    return { parentId, childIds };
+  });
+}
+
+/**
+ * One live job per kind and subject. When none is live (in a status listed
+ * in reuse), adds one keyed `{kind}:{subject}:{n}`, n being the jobs that
+ * pair has had, so re-entering a stage (a late note, /retry) gets a fresh key
+ * while two schedulers racing still make only one.
+ */
+export async function ensureJob(
+  db: Db,
+  input: Omit<NewJob, "idempotencyKey">,
+  opts: { reuse?: readonly JobStatus[] } = {},
+  now = new Date(),
+): Promise<{ id: string; created: boolean }> {
+  const reuse = opts.reuse ?? LIVE;
+  const same = and(eq(jobs.kind, input.kind), eq(jobs.subject, input.subject));
+  const [live] = await db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(and(same, inArray(jobs.status, [...reuse])))
+    .limit(1);
+  if (live) return { id: live.id, created: false };
+  const [{ n }] = await db.select({ n: count() }).from(jobs).where(same);
+  return enqueue(db, { ...input, idempotencyKey: `${input.kind}:${input.subject}:${n}` }, now);
+}
+
+/**
+ * Takes the next claimable job of these kinds: queued, or failed and done
+ * waiting; due; with no children pending. Highest priority first, then the
+ * one due longest, then the oldest. The attempt counts from here.
+ */
+export async function claim(
+  db: Db,
+  opts: { kinds: readonly JobKind[]; leaseMs: number; now?: Date },
+): Promise<Job | null> {
+  const now = opts.now ?? new Date();
+  if (opts.kinds.length === 0) return null;
+  const claimable = and(
+    inArray(jobs.status, CLAIMABLE),
+    inArray(jobs.kind, [...opts.kinds]),
+    lte(jobs.runAfter, now),
+    eq(jobs.pendingChildren, 0),
+  );
+  // The order needs a sort, and a sorted locking read locks every row it
+  // sorts, so concurrent claims would skip them all. Instead: read the next
+  // few in order without locks, then lock one at a time by primary key,
+  // skipping any another worker holds or has just taken.
+  const candidates = await db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(claimable)
+    .orderBy(desc(jobs.priority), asc(jobs.runAfter), asc(jobs.id))
+    .limit(CLAIM_CANDIDATES);
+  for (const { id } of candidates) {
+    const job = await claimOne(db, id, claimable, opts.leaseMs, now);
+    if (job) return job;
+  }
+  return null;
+}
+
+/** How many of the next jobs a claim tries before saying there's nothing (they're all being taken). */
+const CLAIM_CANDIDATES = 20;
+
+async function claimOne(db: Db, id: string, claimable: ReturnType<typeof and>, leaseMs: number, now: Date): Promise<Job | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(jobs)
+      .where(and(eq(jobs.id, id), claimable))
+      .for("update", { skipLocked: true });
+    if (!row) return null;
+    const set = {
+      status: "running" as const,
+      attempts: row.attempts + 1,
+      leaseUntil: new Date(now.getTime() + leaseMs),
+      leaseToken: newId(),
+      heartbeatAt: now,
+    };
+    await tx.update(jobs).set(set).where(eq(jobs.id, row.id));
+    return { ...row, ...set };
+  }, SHORT);
+}
+
+const held = (lease: Lease) => and(eq(jobs.id, lease.id), eq(jobs.leaseToken, lease.leaseToken ?? ""), eq(jobs.status, "running"));
+
+/** Pushes the lease out while the worker is alive. False: the lease was lost to another worker. */
+export async function heartbeat(db: Db, lease: Lease, leaseMs: number, now = new Date()): Promise<boolean> {
+  const res = await db
+    .update(jobs)
+    .set({ leaseUntil: new Date(now.getTime() + leaseMs), heartbeatAt: now })
+    .where(held(lease));
+  return affected(res) === 1;
+}
+
+/** The held row, locked, or null if the lease was lost. */
+async function lockHeld(tx: Tx, lease: Lease): Promise<Job | null> {
+  const [row] = await tx.select().from(jobs).where(held(lease)).for("update");
+  return row ?? null;
+}
+
+async function childEnded(tx: Tx, parentId: string | null): Promise<void> {
+  if (!parentId) return;
+  await tx
+    .update(jobs)
+    .set({ pendingChildren: sql`${jobs.pendingChildren} - 1` })
+    .where(and(eq(jobs.id, parentId), sql`${jobs.pendingChildren} > 0`));
+}
+
+const NO_LEASE = { leaseUntil: null, leaseToken: null };
+
+export async function complete(db: Db, lease: Lease, now = new Date()): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const row = await lockHeld(tx, lease);
+    if (!row) return false;
+    await tx.update(jobs).set({ status: "done", finishedAt: now, ...NO_LEASE }).where(eq(jobs.id, row.id));
+    await childEnded(tx, row.parentId);
+    return true;
+  });
+}
+
+export type BackoffOptions = { baseMs?: number; maxMs?: number; random?: () => number };
+
+/** Doubles from baseMs per attempt up to maxMs, then keeps a random half to a whole of it, so retries spread out. */
+export function backoffMs(attempt: number, opts: BackoffOptions = {}): number {
+  const { baseMs = BACKOFF_BASE_MS, maxMs = BACKOFF_MAX_MS, random = Math.random } = opts;
+  const full = Math.min(maxMs, baseMs * 2 ** Math.max(0, attempt - 1));
+  return Math.round(full / 2 + (random() * full) / 2);
+}
+
+/**
+ * The attempt failed. "failed": it runs again after its backoff. "dead": that
+ * was the last attempt. "lost": this worker no longer held the job.
+ */
+export async function fail(
+  db: Db,
+  lease: Lease,
+  error: string,
+  opts: BackoffOptions & { now?: Date } = {},
+): Promise<"failed" | "dead" | "lost"> {
+  const now = opts.now ?? new Date();
+  const lastError = error.slice(0, 4000);
+  return db.transaction(async (tx) => {
+    const row = await lockHeld(tx, lease);
+    if (!row) return "lost";
+    if (row.attempts >= row.maxAttempts) {
+      await tx.update(jobs).set({ status: "dead", lastError, finishedAt: now, ...NO_LEASE }).where(eq(jobs.id, row.id));
+      await childEnded(tx, row.parentId);
+      return "dead";
+    }
+    const runAfter = new Date(now.getTime() + backoffMs(row.attempts, opts));
+    await tx.update(jobs).set({ status: "failed", lastError, runAfter, ...NO_LEASE }).where(eq(jobs.id, row.id));
+    return "failed";
+  });
+}
+
+const uncount = sql`GREATEST(${jobs.attempts} - 1, 0)`;
+
+/** Hands the job back at once, for a process shutting down. The attempt doesn't count. */
+export async function release(db: Db, lease: Lease): Promise<boolean> {
+  const res = await db.update(jobs).set({ status: "queued", attempts: uncount, ...NO_LEASE }).where(held(lease));
+  return affected(res) === 1;
+}
+
+/** Hands the job back to run at `until`, for work that has to wait (the daily budget). The attempt doesn't count. */
+export async function defer(db: Db, lease: Lease, until: Date): Promise<boolean> {
+  const res = await db.update(jobs).set({ status: "queued", attempts: uncount, runAfter: until, ...NO_LEASE }).where(held(lease));
+  return affected(res) === 1;
+}
+
+/** A recurring job finished this round: it runs again at runAfter, on the same row, with fresh attempts. */
+export async function rerun(db: Db, lease: Lease, runAfter: Date): Promise<boolean> {
+  const res = await db
+    .update(jobs)
+    .set({ status: "queued", attempts: 0, runAfter, lastError: null, ...NO_LEASE })
+    .where(held(lease));
+  return affected(res) === 1;
+}
+
+/** A parent that just added children hands itself back; it is claimable again once they have all ended. */
+export async function waitForChildren(db: Db, lease: Lease): Promise<boolean> {
+  const res = await db.update(jobs).set({ status: "queued", attempts: uncount, ...NO_LEASE }).where(held(lease));
+  return affected(res) === 1;
+}
+
+export const LEASE_EXPIRED = "lease expired: the worker stopped heartbeating";
+
+/** Running jobs whose lease ran out (a crash) go back to the queue, or are dead when out of attempts. */
+export async function reclaimExpired(db: Db, now = new Date()): Promise<{ requeued: number; dead: number }> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ id: jobs.id, attempts: jobs.attempts, maxAttempts: jobs.maxAttempts, parentId: jobs.parentId })
+      .from(jobs)
+      .where(and(eq(jobs.status, "running"), lt(jobs.leaseUntil, now)))
+      .for("update", { skipLocked: true });
+    let dead = 0;
+    for (const row of rows) {
+      if (row.attempts >= row.maxAttempts) {
+        await tx
+          .update(jobs)
+          .set({ status: "dead", lastError: LEASE_EXPIRED, finishedAt: now, ...NO_LEASE })
+          .where(eq(jobs.id, row.id));
+        await childEnded(tx, row.parentId);
+        dead++;
+      } else {
+        await tx.update(jobs).set({ status: "queued", runAfter: now, ...NO_LEASE }).where(eq(jobs.id, row.id));
+      }
+    }
+    return { requeued: rows.length - dead, dead };
+  }, SHORT);
+}
+
+/** Dead jobs Rye hasn't been told about, oldest first. */
+export async function deadToAlert(db: Db, limit = 20): Promise<Job[]> {
+  return db
+    .select()
+    .from(jobs)
+    .where(and(eq(jobs.status, "dead"), isNull(jobs.alertedAt)))
+    .orderBy(asc(jobs.finishedAt), asc(jobs.id))
+    .limit(limit);
+}
+
+/** True for exactly one caller: the one that sends the alert. */
+export async function claimDeadAlert(db: Db, id: string, now = new Date()): Promise<boolean> {
+  const res = await db
+    .update(jobs)
+    .set({ alertedAt: now })
+    .where(and(eq(jobs.id, id), eq(jobs.status, "dead"), isNull(jobs.alertedAt)));
+  return affected(res) === 1;
+}
+
+/** The alert didn't go out; the next pass tries again. */
+export async function unclaimDeadAlert(db: Db, id: string): Promise<void> {
+  await db.update(jobs).set({ alertedAt: null }).where(eq(jobs.id, id));
+}
+
+/** Raises the waiting jobs on a subject, as /rush does. */
+export async function prioritize(db: Db, subject: string, priority: number): Promise<void> {
+  await db
+    .update(jobs)
+    .set({ priority })
+    .where(and(eq(jobs.subject, subject), inArray(jobs.status, CLAIMABLE), lt(jobs.priority, priority)));
+}
+
+export async function getJob(db: Db, id: string): Promise<Job | null> {
+  const [row] = await db.select().from(jobs).where(eq(jobs.id, id));
+  return row ?? null;
+}
+
+export async function childrenOf(db: Db, parentId: string): Promise<Job[]> {
+  return db.select().from(jobs).where(eq(jobs.parentId, parentId)).orderBy(asc(jobs.id));
+}
+
+export type JobStats = {
+  counts: Record<JobStatus, number>;
+  oldestQueued: Pick<Job, "kind" | "subject" | "createdAt"> | null;
+  /** The most recent dead jobs, newest first. */
+  dead: Job[];
+  /** Running jobs whose lease has run out: a worker died and nobody has reclaimed them yet. */
+  expired: number;
+};
+
+export async function jobStats(db: Db, now = new Date()): Promise<JobStats> {
+  const counts = Object.fromEntries(JOB_STATUSES.map((s) => [s, 0])) as Record<JobStatus, number>;
+  for (const row of await db.select({ status: jobs.status, n: count() }).from(jobs).groupBy(jobs.status)) counts[row.status] = row.n;
+  const [oldest] = await db
+    .select({ kind: jobs.kind, subject: jobs.subject, createdAt: jobs.createdAt })
+    .from(jobs)
+    .where(eq(jobs.status, "queued"))
+    .orderBy(asc(jobs.createdAt), asc(jobs.id))
+    .limit(1);
+  const dead = await db.select().from(jobs).where(eq(jobs.status, "dead")).orderBy(desc(jobs.finishedAt)).limit(5);
+  const [{ n: expired }] = await db
+    .select({ n: count() })
+    .from(jobs)
+    .where(and(eq(jobs.status, "running"), lt(jobs.leaseUntil, now)));
+  return { counts, oldestQueued: oldest ?? null, dead, expired };
+}
+
+/**
+ * The idempotency key for one paid call inside a job (Claude, Deepgram, and
+ * soon every provider). It is the same on every retry of the job, so the
+ * ledger (WP 0.3) can reserve under it once and hand back a settled result
+ * instead of paying twice.
+ */
+export function paidCallKey(job: Pick<Job, "idempotencyKey">, step: string): string {
+  return `${job.idempotencyKey}:${step}`;
+}

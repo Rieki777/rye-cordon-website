@@ -181,3 +181,48 @@ export const lessons = mysqlTable("lessons", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+export const JOB_STATUSES = ["queued", "running", "done", "failed", "dead"] as const;
+
+// One unit of work for a worker: a stage on an upload, a Redo on a clip, a
+// lessons run, and soon a render or a provider poll. uploads.status and
+// clips.state stay the record of where work is; a job is how a worker gets
+// to run the next step. shared/jobs.ts is the only writer.
+export const jobs = mysqlTable(
+  "jobs",
+  {
+    id: varchar("id", { length: 26 }).primaryKey(),
+    kind: varchar("kind", { length: 32 }).notNull(),
+    // What the job works on: an upload's source_id, a clip id, "all".
+    subject: varchar("subject", { length: 64 }).notNull(),
+    // Null until lanes land (WP 0.1).
+    laneId: varchar("lane_id", { length: 64 }),
+    payload: json("payload").$type<Record<string, unknown>>().notNull(),
+    status: mysqlEnum("status", JOB_STATUSES).notNull(),
+    priority: int("priority").notNull().default(0),
+    // Claims so far; a hand-back at shutdown or a budget wait doesn't count.
+    attempts: int("attempts").notNull().default(0),
+    maxAttempts: int("max_attempts").notNull(),
+    runAfter: datetime("run_after", { fsp: 3 }).notNull(),
+    leaseUntil: datetime("lease_until", { fsp: 3 }),
+    leaseToken: varchar("lease_token", { length: 26 }),
+    heartbeatAt: datetime("heartbeat_at", { fsp: 3 }),
+    // A retry or a double tap finds the job already there, so nothing runs or pays twice.
+    idempotencyKey: varchar("idempotency_key", { length: 191 }).notNull(),
+    parentId: varchar("parent_id", { length: 26 }),
+    // Children not yet done or dead. A parent is claimable only at 0.
+    pendingChildren: int("pending_children").notNull().default(0),
+    lastError: text("last_error"),
+    // When Rye was told this job is dead, so he is told once.
+    alertedAt: datetime("alerted_at", { fsp: 3 }),
+    finishedAt: datetime("finished_at", { fsp: 3 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("jobs_idempotency_key").on(t.idempotencyKey),
+    index("jobs_claim").on(t.status, t.kind, t.runAfter),
+    index("jobs_subject").on(t.kind, t.subject),
+    index("jobs_parent").on(t.parentId),
+  ],
+);
