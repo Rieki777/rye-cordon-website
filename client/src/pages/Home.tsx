@@ -262,6 +262,7 @@ export default function Home() {
           founder: [
             { "@type": "Organization", name: "The Heart Collaborative" },
             { "@type": "Organization", name: "SEEDS", url: "https://joinseeds.earth" },
+            { "@type": "Organization", name: "Hypha", url: "https://hypha.earth" },
             { "@type": "Organization", name: "ReGen Civics", url: "https://regencivics.earth" },
           ],
         },

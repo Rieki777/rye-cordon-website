@@ -231,15 +231,14 @@ export default function Contact() {
                     Pick the path that fits. I read every inquiry myself.
                   </p>
                   <div className="mb-6 rounded-xl border border-[#f2a07b]/50 bg-[#f2a07b]/10 px-4 py-3 text-sm text-foreground/85 leading-relaxed">
-                    <strong className="text-emerald-deep">Want to work at Amora?</strong> We're hiring. Propose your work
-                    through{" "}
+                    <strong className="text-emerald-deep">Want to work at Amora?</strong> We're hiring. See the{" "}
                     <a
-                      href="https://amora.cr/work-with-us/"
+                      href="https://amora.regencivics.earth/roles"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="underline underline-offset-2 text-emerald-deep hover:text-gold-warm"
                     >
-                      Amora's Work With Us form
+                      open roles in the Amora Game
                     </a>
                     , or pick <em>Something else</em> below and tell me what you'd bring.
                   </div>

@@ -383,11 +383,11 @@ export function HiringCard() {
       <p className="mpe-soft leading-relaxed mb-7 text-lg">
         We're growing the team for amora.cr and for the Amora Game. If you're a builder, a grower, a steward, a finance
         mind or a game designer, and you want your work to become a living village, I want to hear from you.
-        Tell us what you'd bring through Amora's Work With Us form, or write to me directly.
+        Pick a role in the Amora Game and tell us what you'd bring, or write to me directly.
       </p>
       <div className="flex flex-wrap gap-3">
-        <a href="https://amora.cr/work-with-us/" target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold whitespace-nowrap">
-          Work with Amora
+        <a href="https://amora.regencivics.earth/roles" target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold whitespace-nowrap">
+          See the open roles
           <ArrowUpRight className="w-4 h-4" />
         </a>
         <Link href="/contact" className="mpe-btn mpe-btn-ghost whitespace-nowrap">
@@ -579,7 +579,7 @@ export function ShipFeature() {
 
 const QUESTS = [
   { year: "2014", title: "The Heart Collaborative", body: "The first campaign. A holistic cooperative where the rules of every later game got their first playtest." },
-  { year: "2017", title: "SEEDS", body: "A regenerative currency played by thousands of citizens around the world. Money redesigned to reward healing." },
+  { year: "2017", title: "SEEDS", body: "A regenerative currency played by 10,000+ citizens around the world. Money redesigned to reward healing." },
   { year: "2019", title: "Hypha", body: "Coordination tools for organizations that run without bosses: proposals, roles and consent." },
   { year: "2021", title: "The fatherhood quest", body: "Four years raising my children. I came back with more clarity than I left with." },
   { year: "2026", title: "ReGen Civics and Village OS", body: "Back in the game, building the civic board and the open engine villages run on." },
