@@ -150,28 +150,34 @@ export default function Layout({ children }: LayoutProps) {
       >
         <nav className="container flex items-center justify-between h-16 md:h-20">
           <Link href="/" className="flex items-center gap-2 group leaf-spin min-w-0">
-            <Leaf
-              className={`w-6 h-6 shrink-0 transition-colors duration-300 ${
-                night ? "text-[#4b6b3a]" : "text-emerald-deep"
-              } group-hover:text-gold-warm`}
-            />
+            {night ? (
+              <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true" className="shrink-0 transition-transform duration-700 group-hover:rotate-45">
+                <circle cx="16" cy="16" r="14" fill="none" stroke="#24261d" strokeWidth="1.5" />
+                <path d="M16 4 L19 16 L16 28 L13 16 Z" fill="#9a4a26" />
+                <path d="M4 16 L16 13 L28 16 L16 19 Z" fill="#24261d" opacity=".5" />
+              </svg>
+            ) : (
+              <Leaf
+                className="w-6 h-6 shrink-0 transition-colors duration-300 text-emerald-deep group-hover:text-gold-warm"
+              />
+            )}
             <span
               className={`font-display text-lg sm:text-xl md:text-2xl truncate transition-colors duration-300 ${
                 night ? "text-[#24261d]" : "text-emerald-deep"
               }`}
-              style={{ fontFamily: "'DM Serif Display', serif" }}
+              style={{ fontFamily: night ? "'Newsreader', serif" : "'DM Serif Display', serif", fontWeight: night ? 600 : undefined }}
             >
               multiplayer.earth
             </span>
           </Link>
 
           {/* Desktop nav */}
-          <div className="hidden lg:flex items-center gap-7 xl:gap-8">
+          <div className={`hidden lg:flex items-center ${night ? "gap-5 xl:gap-6" : "gap-7 xl:gap-8"}`}>
             {navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`text-sm font-medium transition-colors duration-300 relative group ${
+                className={`${night ? "font-['IBM_Plex_Mono'] uppercase tracking-[0.1em] text-[0.72rem]" : "text-sm"} font-medium transition-colors duration-300 relative group ${
                   night
                     ? location === link.href
                       ? "text-[#24261d]"
@@ -181,14 +187,22 @@ export default function Layout({ children }: LayoutProps) {
                       : "text-foreground/70 hover:text-emerald-deep"
                 }`}
               >
-                {link.label}
+                {night && link.href === "/" ? "The trail" : link.label}
                 <span
-                  className={`absolute -bottom-1 left-0 h-0.5 bg-gold-warm transition-all duration-300 ${
+                  className={`absolute -bottom-1 left-0 h-0.5 ${night ? "bg-[#9a4a26]" : "bg-gold-warm"} transition-all duration-300 ${
                     location === link.href ? "w-full" : "w-0 group-hover:w-full"
                   }`}
                 />
               </Link>
             ))}
+            {night && (
+              <a
+                href="/#amora"
+                className="font-['IBM_Plex_Mono'] uppercase tracking-[0.1em] text-[0.7rem] font-medium text-[#f8f2e3] bg-[#a3462a] hover:bg-[#8d3a22] px-3 py-2 rounded-[5px] -rotate-2 whitespace-nowrap transition-colors"
+              >
+                We're hiring
+              </a>
+            )}
           </div>
 
           {/* Mobile: Work With Me CTA + hamburger */}

@@ -22,7 +22,7 @@ export default function Games() {
 
   return (
     <>
-    <ScrollPainting painting="coastal" />
+    <ScrollPainting painting="golden" />
     <div className="mpe">
       <section className="relative min-h-[80svh] flex items-center pt-28 pb-12">
         <div className="container">
@@ -33,7 +33,7 @@ export default function Games() {
             className="fj-page !mx-0 !w-full max-w-3xl fj-ruled"
           >
             <span className="fj-tape -top-3 left-10 -rotate-3" aria-hidden="true" />
-            <Eyebrow>Field guide · The games in play</Eyebrow>
+            <Eyebrow>Field atlas · every game on the map</Eyebrow>
             <h1 className="mpe-display text-5xl sm:text-7xl md:text-[5.25rem]">
               Villages, ships and <span className="mpe-gold-text">the engine</span> underneath.
             </h1>

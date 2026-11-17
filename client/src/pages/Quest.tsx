@@ -130,6 +130,13 @@ export default function Quest() {
     setStep("sheet");
   };
 
+  // arriving from a waypoint (/contact?path=crew) starts on that character
+  useEffect(() => {
+    const want = new URLSearchParams(window.location.search).get("path");
+    if (want && characters.some((ch) => ch.id === want)) pick(want as PathId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const sheetValid = name.trim().length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
   async function send() {
@@ -189,7 +196,7 @@ export default function Quest() {
             <section className="relative pt-28 pb-10 md:pt-32 md:pb-12">
               <div className="fj-page container fj-ruled">
                 <span className="fj-tape -top-3 left-10 -rotate-3" aria-hidden="true" />
-                <Eyebrow>Start a conversation</Eyebrow>
+                <Eyebrow>Waypoint VI · start a conversation</Eyebrow>
                 <h1 className="mpe-display text-5xl sm:text-7xl md:text-8xl max-w-4xl">
                   Choose your <span className="mpe-gold-text">character</span>.
                 </h1>
