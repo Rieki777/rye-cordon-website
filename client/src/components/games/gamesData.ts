@@ -1,0 +1,95 @@
+/*
+ * The games in play. One source for the home grid, the /games page and the
+ * footer. Facts here are public ones (amora.cr, regencivics.earth/ship, the
+ * Village OS readme). Rye's voice. No em-dashes.
+ */
+
+export type GameStatus = "hiring" | "sailing" | "live" | "open-source";
+
+export interface GameLink {
+  label: string;
+  href: string;
+}
+
+export interface Game {
+  id: string;
+  name: string;
+  kind: string;
+  tagline: string;
+  blurb: string;
+  status: GameStatus;
+  statusLabel: string;
+  where: string;
+  accent: string; // CSS color used for glows and chips
+  links: GameLink[];
+  image?: string;
+}
+
+export const games: Game[] = [
+  {
+    id: "amora",
+    name: "Amora",
+    kind: "Regenerative village game",
+    tagline: "A village on the Costa Rican coast, played as one infinite game.",
+    blurb:
+      "Over 100 hectares of protected land in Dominicalito, held as a whole by the people who live there. The Amora Game is how we organize: circles, roles, quests, moons and seasons, and a ledger everyone can read.",
+    status: "hiring",
+    statusLabel: "Hiring now",
+    where: "Dominicalito, Costa Rica",
+    accent: "#f2a07b",
+    links: [
+      { label: "amora.cr", href: "https://amora.cr" },
+      { label: "The Amora Game", href: "https://amora.regencivics.earth" },
+      { label: "Work with us", href: "https://amora.cr/work-with-us/" },
+    ],
+  },
+  {
+    id: "ship",
+    name: "The ReGen Ship",
+    kind: "Regenerative pirate ship",
+    tagline: "Sail Cascadia, plant as you go.",
+    blurb:
+      "A 40 foot solar land yacht that makes more power than it needs and points the surplus at real work: pumps on wells, tools on builds, seeds in the ground. The flagship of a fleet that grows as more ships join.",
+    status: "sailing",
+    statusLabel: "Booking voyages",
+    where: "Cascadia, from Ashland, Oregon",
+    accent: "#7cc4ff",
+    image: "/images/games/ship-crater-lake.webp",
+    links: [
+      { label: "Board the ship", href: "https://regencivics.earth/ship" },
+      { label: "The ReGen Ship Quest", href: "https://regencivics.earth/ship/quest" },
+      { label: "The ship's story", href: "https://regencivics.earth/blog/the-regen-ship" },
+    ],
+  },
+  {
+    id: "regencivics",
+    name: "ReGen Civics",
+    kind: "Civic game board",
+    tagline: "Where land projects design their village economies and play them for real.",
+    blurb:
+      "The campaign I came back for. Seasons, quests and a shared game board that helps land projects find their people, their money and their governance.",
+    status: "live",
+    statusLabel: "Season in play",
+    where: "Online, everywhere",
+    accent: "#8fe3b0",
+    links: [{ label: "regencivics.earth", href: "https://regencivics.earth" }],
+  },
+  {
+    id: "village-os",
+    name: "Village OS",
+    kind: "The engine underneath",
+    tagline: "Free, open source software for running a village.",
+    blurb:
+      "Quests, visible gratitude, proposals and votes, and a clear record of who holds which power and how to hand it back. Amora and the ReGen Ship both run on it. Any village can run its own.",
+    status: "open-source",
+    statusLabel: "Open source",
+    where: "Self-hosted, anywhere",
+    accent: "#e8c27a",
+    links: [
+      { label: "About Village OS", href: "https://regencivics.earth/village-os" },
+      { label: "Code on GitHub", href: "https://github.com/ReGen-Civics/village-os" },
+    ],
+  },
+];
+
+export const gameById = (id: string) => games.find((g) => g.id === id)!;

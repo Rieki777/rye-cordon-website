@@ -8,6 +8,7 @@ import { Link, useLocation } from "wouter";
 import { Menu, X, Leaf, ArrowUp, Mail, CheckCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { trpc } from "@/lib/trpc";
+import { games } from "@/components/games/gamesData";
 
 interface LayoutProps {
   children: ReactNode;
@@ -15,13 +16,18 @@ interface LayoutProps {
 
 const navLinks = [
   { href: "/", label: "Home" },
+  { href: "/games", label: "Games" },
   { href: "/journey", label: "Story" },
   { href: "/blog", label: "Writings" },
   { href: "/book", label: "The Book" },
-  { href: "/resources", label: "Toolkit" },
   { href: "/speaking", label: "Speaking" },
   { href: "/work-with-me", label: "Play With Me" },
 ];
+
+const footerLinks = [...navLinks.slice(0, 5), { href: "/resources", label: "Toolkit" }, ...navLinks.slice(5)];
+
+/* Routes drawn in the night world: the header goes light-on-dark there. */
+const NIGHT_ROUTES = ["/", "/games"];
 
 function NewsletterForm() {
   const [email, setEmail] = useState("");
@@ -74,6 +80,11 @@ export default function Layout({ children }: LayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [showTop, setShowTop] = useState(false);
+  const night = NIGHT_ROUTES.includes(location);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("mpe-night", night);
+  }, [night]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -97,21 +108,25 @@ export default function Layout({ children }: LayoutProps) {
       {/* Navigation */}
       <header
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
-          scrolled
-            ? "bg-white/70 dark:bg-background/80 backdrop-blur-xl shadow-sm border-b border-gold-warm/15 dark:border-gold-warm/10"
-            : "bg-white/20 dark:bg-transparent backdrop-blur-sm"
+          night
+            ? scrolled
+              ? "bg-[#06110e]/75 backdrop-blur-xl border-b border-white/10"
+              : "bg-transparent"
+            : scrolled
+              ? "bg-white/70 dark:bg-background/80 backdrop-blur-xl shadow-sm border-b border-gold-warm/15 dark:border-gold-warm/10"
+              : "bg-white/20 dark:bg-transparent backdrop-blur-sm"
         }`}
       >
         <nav className="container flex items-center justify-between h-16 md:h-20">
           <Link href="/" className="flex items-center gap-2 group leaf-spin min-w-0">
             <Leaf
               className={`w-6 h-6 shrink-0 transition-colors duration-300 ${
-                scrolled ? "text-emerald-deep" : "text-emerald-deep"
+                night ? "text-[#e8c27a]" : "text-emerald-deep"
               } group-hover:text-gold-warm`}
             />
             <span
               className={`font-display text-lg sm:text-xl md:text-2xl truncate transition-colors duration-300 ${
-                scrolled ? "text-emerald-deep" : "text-emerald-deep"
+                night ? "text-[#eef3ea]" : "text-emerald-deep"
               }`}
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
@@ -120,15 +135,19 @@ export default function Layout({ children }: LayoutProps) {
           </Link>
 
           {/* Desktop nav */}
-          <div className="hidden md:flex items-center gap-8">
+          <div className="hidden md:flex items-center gap-6 lg:gap-8">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 className={`text-sm font-medium transition-colors duration-300 relative group ${
-                  location === link.href
-                    ? "text-emerald-deep"
-                    : "text-foreground/70 hover:text-emerald-deep"
+                  night
+                    ? location === link.href
+                      ? "text-[#eef3ea]"
+                      : "text-[#eef3ea]/65 hover:text-[#eef3ea]"
+                    : location === link.href
+                      ? "text-emerald-deep"
+                      : "text-foreground/70 hover:text-emerald-deep"
                 }`}
               >
                 {link.label}
@@ -150,7 +169,7 @@ export default function Layout({ children }: LayoutProps) {
             </Link>
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
-              className="p-3 -mr-1 min-w-[44px] min-h-[44px] flex items-center justify-center text-emerald-deep"
+              className={`p-3 -mr-1 min-w-[44px] min-h-[44px] flex items-center justify-center ${night ? "text-[#eef3ea]" : "text-emerald-deep"}`}
               aria-label="Toggle menu"
               aria-expanded={mobileOpen}
             >
@@ -170,7 +189,7 @@ export default function Layout({ children }: LayoutProps) {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className="md:hidden bg-background/95 backdrop-blur-xl border-b border-gold-warm/20 overflow-hidden"
+              className={`md:hidden backdrop-blur-xl border-b overflow-hidden ${night ? "bg-[#06110e]/95 border-white/10" : "bg-background/95 border-gold-warm/20"}`}
             >
               <div className="container py-4 flex flex-col gap-1">
                 {navLinks.map((link) => (
@@ -178,9 +197,13 @@ export default function Layout({ children }: LayoutProps) {
                     key={link.href}
                     href={link.href}
                     className={`py-3 px-4 rounded-lg text-base font-medium transition-colors ${
-                      location === link.href
-                        ? "bg-sage-light text-emerald-deep"
-                        : "text-foreground/70 hover:bg-sage-light/50 hover:text-emerald-deep"
+                      night
+                        ? location === link.href
+                          ? "bg-white/10 text-[#eef3ea]"
+                          : "text-[#eef3ea]/70 hover:bg-white/5 hover:text-[#eef3ea]"
+                        : location === link.href
+                          ? "bg-sage-light text-emerald-deep"
+                          : "text-foreground/70 hover:bg-sage-light/50 hover:text-emerald-deep"
                     }`}
                   >
                     {link.label}
@@ -196,7 +219,7 @@ export default function Layout({ children }: LayoutProps) {
       <main id="main-content" className="flex-1 page-enter" key={location}>{children}</main>
 
       {/* Footer */}
-      <footer className="bg-emerald-deep text-cream/90 relative z-10">
+      <footer className={`text-cream/90 relative z-10 ${night ? "bg-[#040c0a] border-t border-white/10" : "bg-emerald-deep"}`}>
         <div className="container py-12 md:py-16">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-12">
             {/* Brand */}
@@ -211,9 +234,9 @@ export default function Layout({ children }: LayoutProps) {
                 </span>
               </div>
               <p className="text-cream/70 text-sm leading-relaxed mb-4">
-                Multiplayer Games for Earth. I design economies, communities,
-                and quests that make healing our planet the most fun thing you
-                can do with your one life.
+                Earth is a multiplayer game. I design infinite games, grounded in
+                real economics, governance and finance, for civilizations built
+                on love, truth and freedom.
               </p>
               <div className="flex gap-4">
                 <a
@@ -250,7 +273,7 @@ export default function Layout({ children }: LayoutProps) {
                 Explore
               </h4>
               <div className="flex flex-col gap-2">
-                {navLinks.map((link) => (
+                {footerLinks.map((link) => (
                   <Link
                     key={link.href}
                     href={link.href}
@@ -281,30 +304,20 @@ export default function Layout({ children }: LayoutProps) {
                 >
                   Games in Play
                 </h4>
-                <a
-                  href="https://regencivics.earth"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-cream/70 hover:text-cream transition-colors text-sm"
-                >
-                  ReGen Civics
-                </a>
-                <a
-                  href="https://joinseeds.earth"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-cream/70 hover:text-cream transition-colors text-sm"
-                >
-                  SEEDS
-                </a>
-                <a
-                  href="https://hypha.earth"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-cream/70 hover:text-cream transition-colors text-sm"
-                >
-                  Hypha
-                </a>
+                {games.map((g) => (
+                  <a
+                    key={g.id}
+                    href={g.links[0].href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-cream/70 hover:text-cream transition-colors text-sm"
+                  >
+                    {g.name}
+                    {g.status === "hiring" && (
+                      <span className="ml-2 text-[0.65rem] uppercase tracking-wider text-[#f2a07b]">Hiring</span>
+                    )}
+                  </a>
+                ))}
                 <a
                   href="/contact"
                   className="text-cream/70 hover:text-cream transition-colors text-sm"
@@ -326,9 +339,9 @@ export default function Layout({ children }: LayoutProps) {
               About This Site
             </h4>
             <p className="text-cream/75 text-sm leading-relaxed mb-4">
-              This is the home of Rye (Rieki) Cordon: game designer for real life, regenerative
-              systems designer, holistic health coach, and father. Writings, resources, and
-              invitations from a decade of building Games that serve life.
+              This is the home of Rye (Rieki) Cordon: game designer for real life, builder of
+              regenerative village games, holistic health coach, and father. The games in play,
+              writings, and invitations from more than a decade of building games that serve life.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <Link href="/contact" className="text-gold-warm hover:text-cream transition-colors text-sm font-medium">
