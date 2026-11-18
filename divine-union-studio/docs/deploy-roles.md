@@ -46,7 +46,10 @@ a service doesn't have it, the app listens on 3000.
 Bot API server, so no 409 and no stolen updates. In big-file mode they must
 not call Telegram's cloud server (that pulls the bot off its own server),
 so they send through the api's Bot API server instead, and refuse to start
-in big-file mode without `DU_TELEGRAM_API_ROOT`. Keeping the token on the
+in big-file mode without `DU_TELEGRAM_API_ROOT`. They read the bot's mode
+from the database before sends (cached 30 s), so a mode switch on the api
+needs no restart here: with no `DU_TELEGRAM_API_ROOT`, a send in big-file
+mode is refused and reported to Sentry, never sent to the cloud. Keeping the token on the
 api alone (sends through an authenticated api route) is a later hardening.
 
 ## Steps, in this order

@@ -58,6 +58,11 @@ Where it sends:
   big-file mode without `DU_TELEGRAM_API_ROOT`. It knows big-file mode from
   `DU_TELEGRAM_API_ID` or from the cloud-logout row the api writes in
   `app_state`, whichever it sees.
+- The route follows the bot after boot too (review fix): `RoutedMessenger`
+  reads the mode before sends, cached 30 s. Big-file mode with no api root:
+  the send is refused (`TelegramRouteRefused`) and reported, never sent to
+  the cloud. An api root while the bot is on the cloud: the cloud route,
+  with a warning at boot and once on send.
 - The api lets the private network reach its Bot API server with
   `DU_TELEGRAM_SERVER_LISTEN=::` (default `127.0.0.1`, today's behavior).
 
@@ -76,13 +81,16 @@ api role"), since they never claim capture.
 ## HTTP server
 
 `app/http.ts`, Node's `http`, no framework. `GET /health` answers
-`200 {"ok":true,"role","version","db":"ok"}` after a `SELECT 1`, or `503`
-with `db: "down"`. A small route table leaves room for `/drop`, `/review`,
+`200 {"ok":true,"role","sha"}` after a `SELECT 1`, or `503` with
+`ok: false`; nothing else goes out. The database check is cached 5 s, up
+or down, so probes can't hammer it. A small route table leaves room for `/drop`, `/review`,
 `/mcp` on the api later. Listens on `PORT` (Railway sets it; default 3000).
 Anything else is 404. Closed on shutdown.
 
-`version`: `package.json`'s version, plus `RAILWAY_GIT_COMMIT_SHA` (first
-12 characters) when Railway provides it.
+`sha`: `RAILWAY_GIT_COMMIT_SHA` when Railway provides it, else null.
+Messages, exception values and extras sent to Sentry are cut to 200
+characters, with JSON, HTML and long quoted text dropped (a response can
+echo what Rye said), and no source lines around stack frames.
 
 ## Sentry
 
