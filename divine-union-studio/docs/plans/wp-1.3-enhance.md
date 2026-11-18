@@ -86,45 +86,49 @@ runs `tests/integration/normalize.test.ts` and `enhance.test.ts` with
 is downloaded first; an ffmpeg without zscale or tonemap gives an untouched
 proxy and the source is flagged `hdr_untonemapped`.
 
-### S4: deep-filter
+### S4: deep-filter (run 2026-11-17, after Rye approved the download)
 
-**Not run: it needs a download approved by Rye.** The plan pins the
-DeepFilterNet release binary (`deep-filter` 0.5.6,
-`deep-filter-0.5.6-x86_64-unknown-linux-musl` from
-github.com/Rikorose/DeepFilterNet releases) with a SHA-256 check. A
-builder agent may not download and run a binary without the user's yes, so:
+- **Pinned:** `deep-filter-0.5.6-x86_64-unknown-linux-musl` from the
+  DeepFilterNet GitHub release, 36,417,296 bytes, SHA-256
+  `70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da`
+  (computed here). A static-pie ELF; run under WSL Ubuntu 24.04.
+- **The flag, from its `--help`:** `-a, --atten-lim-db <ATTEN_LIM_DB>`
+  ("Attenuation limit in dB by mixing the enhanced signal with the noisy
+  signal ... [default: 100]") and `-o, --output-dir`. enhance.md's
+  `--atten-lim` was wrong: it is only the start of the real flag, so a
+  substring check would have passed it. The code uses `--atten-lim-db`; the
+  check matches whole options; the Dockerfile's build fails if `--help` stops
+  listing it.
+- **Speed:** 10 minutes of 48 kHz mono in 117.6 s, about 5x real time
+  (the benchmark's 22x was on an idle machine; this one was running other
+  builds). Tier A on a 2-minute window is about 25 s.
+- **The cap holds, and it eats tones:** on a 220 Hz tone with noise, capped
+  at 12 dB, the tone came out 12.2 dB down (-13.4 to -25.7 dBFS). DFN treats
+  a steady tone as noise, so a music-likely window never gets it (already
+  the rule), and the before/after score keeps the original when it gets worse.
+  The integration test checks the cap on the image (no more than the cap
+  plus the chain's own few dB); the chain's 1 dB test runs on afftdn.
 
-- The Dockerfile has a `deepfilter` stage that downloads the pinned release
-  and checks it against the build argument `DEEP_FILTER_SHA256`. With the
-  argument empty the stage installs nothing and says so, and tier A uses the
-  fallback below. The coordinator fills in the hash after a person has
-  downloaded the file once and checked it.
-- The attenuation flag is configurable (`DEEP_FILTER_ATTEN_FLAG`, default
-  `--atten-lim`, the name enhance.md 1.5 gives from memory). `deep-filter
-  --help` must confirm it on the first image that has the binary; `/check`
-  reports the binary, its version line and whether `--help` lists the flag.
-- **Fallback, as the plan says:** ffmpeg `afftdn` at the same cap
-  (`afftdn=nr=<cap>:nf=-40`), which leaves music alone (enhance.md 1.2). Tier
-  A always runs; only the denoiser changes. The window records which one ran
-  (`denoiser: "deep-filter" | "afftdn" | "none"`).
-- Still to measure on the image: 10 minutes of audio through `deep-filter`
-  (the benchmark says 27 s on one core).
+### S5: faces in Node (run 2026-11-17, after Rye approved the downloads)
 
-### S5: faces in Node
-
-**Not run: it needs two downloads approved by Rye** (`onnxruntime-node`,
-about 60 MB with native binaries, and the YuNet model
-`face_detection_yunet_2023mar.onnx` from opencv_zoo). So M1 ships the plan's
-fallback first:
-
-- `stations/09-normalize/faces.ts` defines a `FaceDetector` interface and
-  ships `NoFaceDetector`; `signals.json` records `faces: null` and
-  `face_detector: "none"`.
-- Exposure uses the center-region luma instead of the face luma (same 0.7
-  stop cap), and 1.5's reframe uses the speaker side from diarization and a
-  center crop (`fit` framing for two-shots).
-- Once approved, YuNet goes in behind the same interface; the spike
-  (5 fps on a 540p two-person clip, timed) runs then.
+- **Pinned:** `onnxruntime-node` 1.31.1 (npm; its install script is not
+  allowed to run, and the CPU build ships in the package: 294 MB unpacked,
+  every platform); `face_detection_yunet_2023mar.onnx` from opencv_zoo,
+  232,589 bytes, SHA-256
+  `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`.
+- **The model:** input `1x3x640x640` float32 BGR 0-255; outputs `cls_`,
+  `obj_`, `bbox_`, `kps_` at strides 8, 16, 32. Decoded as OpenCV's
+  FaceDetectorYN does (score sqrt(cls*obj), center (col + dx) * stride, size
+  exp(dw) * stride), then NMS at 0.3 IoU, score at least 0.6.
+- **Speed:** 11 ms a frame on the CPU (two threads) at 640x360, so 5 fps is
+  18x real time: an hour of footage costs about 3 minutes.
+- **Accuracy: not measured yet.** No face footage ships with the repo and
+  none of Rye's clips have arrived; on a picture with no faces it finds none.
+  The two-person check runs on his first real order.
+- **Wired:** analyze runs YuNet at 5 fps on the proxy, stores each face's box
+  and luma with the speaker diarization gives, and exposure aims at the
+  faces' median luma per shot. Without the model or the runtime, the
+  fallback stays (center luma; flagged `exposure_center`).
 
 ## Decisions inside the plan's contracts
 
@@ -141,11 +145,10 @@ fallback first:
    shot is `colorchannelmixer, normalize, colorchannelmixer`. Shots inside a
    window are cut with `trim` and joined with `concat`, the way the cut
    renderer joins ranges, so a shot's correction never leaks into the next.
-3. **Color match from pairs.** The fit is least squares with a small ridge
-   toward the identity on block averages (16x9 grid) of synced frame pairs.
-   Exact on aligned synthetic pairs (the unit test); on two real angles the
-   ridge, the 60 to 80% strength and the delta flag keep it safe. Full 3D
-   LUTs are out of M1, as planned.
+3. **Color match from distributions** (changed after review, see "Review
+   fixes"): per-channel mean and spread of 10 synced 64x36 frames a side,
+   diagonal, contrast and brightness kept, flagged fits never applied. Full
+   3D LUTs are out of M1, as planned.
 4. **Stabilize only when it pays.** `vidstabdetect` motion from analyze
    gives a per-shot shake score; a window is stabilized only when shaky and
    the crop the smoothed path needs is under 10% (`stabilizeCrop`, pure, in
@@ -168,13 +171,9 @@ fallback first:
 7. **No Auphonic key** leaves tier A with the flag `no_auphonic`: the layer's
    free no-op hands the input back with `skipped: true`, no ledger row, no
    `provider_calls` row.
-8. **Recipes before 0.8 merges.** `stations/13-enhance/recipes.ts` holds the
-   default recipes for `normalize`, `sync`, `enhance.voice` and
-   `enhance.picture` in 0.8's shape (`station`, `impl`, `version`, `routes`,
-   `params`) and a `recipeKey` (`enhance.voice@1#<12 hex>`) that every window
-   stamps in `enhance_windows.recipe_key`. At the rebase onto 0.8 these
-   become `shared/stations.ts` defaults and `currentRecipe()` replaces the
-   lookup; the key format stays.
+8. **Recipes on 0.8** (done at the rebase): `shared/stations.ts` holds the
+   defaults; `stations/13-enhance/recipes.ts` reads their flat params; every
+   window stamps `recipeKey` (`enhance@1#<12 hex>`, 0.8's fingerprint).
 9. **Steps before 1.2 merges.** 1.2 owns `stations/10-plan/flow.ts`. This
    package exports its step definitions in 1.2's shape (`kind`,
    `enqueue(ctx)`, `done(ctx)`) from `stations/09-normalize/steps.ts` and
@@ -275,21 +274,80 @@ the parsers, the faces fallback), `tests/unit/color-match.test.ts`,
   `reference_camera` is the group reference's source id.
 - `/check` gains a `deep-filter` line.
 
+## Review fixes (2026-11-17): never silently worse
+
+The coordinator's review found ways enhancement could make footage worse
+without anyone noticing. The rule now: when in doubt, do less and flag it.
+
+1. **Color match** compares per-channel distributions (mean and spread) of
+   the synced frames, not block-paired least squares (which pulled a wide
+   shot toward a close-up and cost it contrast). The match is diagonal (a
+   gain and an offset per channel), its gains are scaled to a luma-weighted
+   mean of 1 and its offsets keep the mean luma, so it never changes contrast
+   or brightness. A gain outside 1/1.25 to 1.25, a large color move, flat or
+   too few pixels flag the fit, and a flagged fit is never applied.
+2. **Picture safety:** exposure is capped by the shot's p99 luma (95%
+   headroom, rounded down) so nothing clips; exposure over 0.3 stop, a white
+   balance shift over 6% and any stabilization make the window a taste item;
+   the review room's before is rendered at the after's size, rate and encode.
+3. **Full range:** SDR goes through `scale` with `in_range=pc` (for yuvj420p
+   or color_range pc) and `out_range=tv`: converted, not relabeled. Fixture:
+   true 0/255 content as yuvj420p comes out at 16 to 235.
+4. **zscale** gets the input outright (`tin`, `pin`, `min`, `rin`, and the
+   output `p`, `m`), so BT.2020 with no transfer tag tone-maps as HLG.
+   Fixture: an HLG file with its transfer tag removed.
+5. **Time limits** scale with seconds times pixels (HDR three times); long
+   stretches split into back-to-back windows of at most 2 minutes
+   (`enhancedWindowFor` returns the pieces in order; a gap means none); a run
+   past its limit fails its window to the raw source once, with a flag, and
+   is not retried.
+6. **Budget stop or a dead remote job:** each scored paid result is saved as
+   it lands; the window settles on the best of them (tier B if it was paid
+   for and won), done, never failed.
+7. **The remote job is queued again** when a voice job reruns after tier A
+   was saved; its key makes that a no-op when it exists.
+8. **Every remote result is probed:** its length within one frame (1/30 s)
+   of the window's or it is rejected and flagged; then 48 kHz stereo FLAC.
+9. **Modal:** results carry `x-gpu-seconds` and the ledger settles on them;
+   the weights are baked into the image; input links must be https on R2
+   (checked in the adapter and in the app); downloads stream with a 200 MB cap.
+10. `alimiter` with `level=disabled` (its auto-level raised the take), `afftdn`
+    with `tn=1`, the real deep-filter flag, sync placements need 20 s of
+    overlap, and the late drift window takes no weak peak.
+
+The tier A test tone moved to -15.8 dBFS RMS: with the limiter's auto-level
+off, that is where the chain's compression and makeup cancel.
+
+## Recipes and the bake-off on WP 0.8
+
+- `shared/stations.ts` registers `normalize`, `sync`, `enhance` (the voice)
+  and `enhance_picture` as built stations, with flat-param defaults
+  (`MEDIA_DEFAULTS`); `mediaRecipe()` returns the adopted recipe or the
+  default, and every job key and window carries its fingerprint.
+- The bake-off is a trial on `enhance` (sample every 1, cap $2, the order's
+  lane): per source, one blind pair of tier A as the lane runs it against
+  each of tier A at 18 dB, tier B and the original, each a `trial_samples`
+  row with a `compare` gate. Picks go through `decideGate` (stage `enhance`
+  in the memory). `suggestedVoiceRecipe` turns the verdicts into the next
+  version; `adoptBakeoff` (0.8's `adoptTrial`) applies it on Rye's word only.
+  The pairs are made `shown` in one write, so 0.8's trial runner never picks
+  them up half made.
+
 ## Decisions for the coordinator
 
-1. S4 and S5 need downloads only Rye can approve: the `deep-filter` release
-   binary (plus its SHA-256 into the Dockerfile build arg) and
-   `onnxruntime-node` with the YuNet model. Until then tier A denoises with
-   `afftdn` and exposure uses center luma; both are recorded per window.
+1. S4 and S5 ran after Rye's approval; both downloads are pinned by SHA-256
+   in the Dockerfile and the image's build fails on a mismatch.
+   `onnxruntime-node` adds about 300 MB to the image (every platform's
+   build); trimming it to linux-x64 is a later saving. Face accuracy waits
+   for Rye's two-person clip.
 2. Modal needs three more variables than section 8 step 16 lists
    (`MODAL_WORKSPACE`, `MODAL_PROXY_TOKEN_ID`, `MODAL_PROXY_TOKEN_SECRET`).
    `modal/voice_enhance.py` has never been deployed or run.
-3. At the 0.8 rebase, `recipes.ts` moves into `shared/stations.ts` and the
-   bake-off's manifest becomes a real trial set (`trials`, `trial_samples`,
-   compare gates); today it writes the same manifest to R2 under
-   `trials/bakeoff/` and records picks through `recordBakeoffPick`.
-4. At the 1.1 and 1.2 rebases: `order_id` columns stay plain; the steps get
-   registered in flow.ts; 0013 is regenerated; acceptance test 20 drives
+3. Done at the 0.8 rebase (above). The review room's Compare view (1.7)
+   shows the bake-off's compare gates; there is no Telegram card for them.
+4. 0013 was regenerated after 0010_trials (base 6804512 and later). At the
+   1.1 and 1.2 rebases: `order_id` columns stay plain; the steps get
+   registered in flow.ts; 0013 is regenerated again; acceptance test 20 drives
    `order_advance` to `planning` instead of the steps directly, and
    `pnpm enhance:bakeoff` takes an order number.
 5. A paid tier that errors (refused, failed, timed out) is skipped with a
