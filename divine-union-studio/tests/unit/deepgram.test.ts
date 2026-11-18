@@ -51,3 +51,14 @@ test("an API error names the status", async () => {
   const fetchStub = (async () => new Response("bad key", { status: 401 })) as unknown as typeof fetch;
   await expect(new DeepgramTranscriber("x", "nova-3", fetchStub).transcribeUrl("u")).rejects.toThrow("Deepgram 401: bad key");
 });
+
+test("an API error keeps at most 80 characters of Deepgram's answer, on one line", async () => {
+  const body = `{"err_code":"Bad Request",\n"err_msg":"${"q".repeat(300)}"}`;
+  const fetchStub = (async () => new Response(body, { status: 400 })) as unknown as typeof fetch;
+  const err = await new DeepgramTranscriber("x", "nova-3", fetchStub).transcribeUrl("u").catch((e: Error) => e);
+  expect(err).toBeInstanceOf(Error);
+  const excerpt = (err as Error).message.replace(/^Deepgram 400: /, "");
+  expect(excerpt.length).toBeLessThanOrEqual(80);
+  expect(excerpt).not.toContain("\n");
+  expect(excerpt.startsWith('{"err_code":"Bad Request",')).toBe(true);
+});

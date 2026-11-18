@@ -2,8 +2,8 @@
 // and request data scrubbed, and each dead job reported once.
 import * as Sentry from "@sentry/node";
 import { afterAll, afterEach, expect, test } from "vitest";
-import { claim, enqueue, reclaimExpired } from "../../shared/jobs.ts";
-import { initSentry, scrubEvent, scrubText, secretsIn, setReporter, type Reporter } from "../../shared/sentry.ts";
+import { claim, enqueue, reclaimExpired, type Job } from "../../shared/jobs.ts";
+import { initSentry, report, scrubEvent, scrubText, secretsIn, setReporter, type Reporter } from "../../shared/sentry.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { seedUpload } from "../helpers/seed.ts";
 
@@ -102,6 +102,7 @@ test("with a DSN it is initialized, tagged with role and release, and what it se
     httpBodies: [],
     cookies: false,
     stackFrameVariables: false,
+    frameContextLines: 0,
     genAI: { inputs: false, outputs: false },
   });
   expect(options?.tracesSampleRate).toBeUndefined();
@@ -112,6 +113,54 @@ test("with a DSN it is initialized, tagged with role and release, and what it se
   expect(sent).toContain('"role":"worker"');
   expect(sent).toContain("sendMessage failed");
   expect(sent).not.toContain(TOKEN);
+
+  // A dead job through the installed reporter: its error is cut short, its response body dropped.
+  bodies.length = 0;
+  report.deadJob({
+    id: "01JOB",
+    kind: "transcribe",
+    subject: "01SRC",
+    laneId: null,
+    attempts: 5,
+    lastError: `Deepgram 400: {"err_msg":"${SPOKEN}"} ${"x".repeat(400)}`,
+  } as Job);
+  report.error(new Error(`Deepgram 400: {"err_msg":"${SPOKEN}"} ${"y".repeat(400)}`), { kind: "transcribe" });
+  await Sentry.flush(2000);
+  const dead = bodies.join("\n");
+  expect(dead).toContain("Dead job: transcribe");
+  expect(dead).toContain("Deepgram 400");
+  expect(dead).not.toContain("aura tax");
+  expect(dead).not.toMatch(/x{201}/);
+  expect(dead).not.toMatch(/y{201}/);
+});
+
+const SPOKEN = "the aura tax is due by the full moon, she said into the mic";
+
+test("messages, exception values and extras are cut to 200 characters, with quoted bodies stripped", () => {
+  const long = "z".repeat(500);
+  const event = scrubEvent(
+    {
+      message: `Telegram 400: Bad Request: "${SPOKEN}" ${long}`,
+      exception: {
+        values: [
+          { type: "Error", value: `Deepgram 400: {"err_code":"BAD","err_msg":"${SPOKEN}"}` },
+          { type: "Error", value: `ffmpeg said <html><body>${SPOKEN}</body></html> then exited` },
+          { type: "Error", value: long },
+        ],
+      },
+      extra: { lastError: `upload failed: '${SPOKEN}' ${long}`, attempts: 3 },
+    },
+    [],
+  );
+  const json = JSON.stringify(event);
+  expect(json).not.toContain("aura tax");
+  expect(event.message?.length).toBeLessThanOrEqual(203);
+  expect(event.message).toMatch(/^Telegram 400: Bad Request: /);
+  expect(event.exception?.values?.[0]?.value).toBe("Deepgram 400: {...}");
+  expect(event.exception?.values?.[1]?.value).toBe("ffmpeg said <...> then exited");
+  expect(event.exception?.values?.[2]?.value?.length).toBeLessThanOrEqual(203);
+  expect(String(event.extra?.lastError).length).toBeLessThanOrEqual(203);
+  expect(event.extra?.attempts).toBe(3);
 });
 
 let t: TestApp | null = null;

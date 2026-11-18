@@ -65,7 +65,8 @@ export class DeepgramTranscriber implements Transcriber {
       body: JSON.stringify({ url }),
       signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
     });
-    if (!res.ok) throw new Error(`Deepgram ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    // A short excerpt of the answer, on one line: enough to name the problem, too little to carry what was said.
+    if (!res.ok) throw new Error(`Deepgram ${res.status}: ${(await res.text()).replace(/\s+/g, " ").trim().slice(0, 80)}`);
     return normalizeDeepgram((await res.json()) as DeepgramResponse);
   }
 }

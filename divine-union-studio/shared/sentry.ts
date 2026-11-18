@@ -87,20 +87,51 @@ function scrubDeep<T>(value: T, secrets: readonly string[], depth = 0): T {
   return out as T;
 }
 
-/** An event with request headers, cookies and bodies dropped, and every string scrubbed. */
+/** The most of any message, exception value or extra that goes out. */
+export const MAX_SENT_TEXT = 200;
+
+/**
+ * What a response body or quoted text looks like inside an error message.
+ * An answer from Telegram, Deepgram or ffmpeg can echo back what Rye said or
+ * wrote, so it is dropped; the status and the words around it stay.
+ */
+const BODIES: [RegExp, string][] = [
+  [/\{[\s\S]*\}/g, "{...}"],
+  [/<[a-z!][\s\S]*>/gi, "<...>"],
+  [/"[^"\n]{20,}"/g, '"..."'],
+  [/'[^'\n]{20,}'/g, "'...'"],
+];
+
+/** Response bodies and long quotes out, then cut to MAX_SENT_TEXT. */
+export function shortForSentry(text: string): string {
+  let out = text;
+  for (const [pattern, replacement] of BODIES) out = out.replace(pattern, replacement);
+  return out.length > MAX_SENT_TEXT ? `${out.slice(0, MAX_SENT_TEXT)}...` : out;
+}
+
+/**
+ * An event with request headers, cookies and bodies dropped, every string
+ * scrubbed, and its message, exception values and extras kept short.
+ */
 export function scrubEvent<E extends Sentry.Event>(event: E, secrets: readonly string[]): E {
   if (event.request) {
     const { headers: _h, cookies: _c, data: _d, ...rest } = event.request;
     event.request = rest;
   }
-  return scrubDeep(event, secrets);
+  const out = scrubDeep(event, secrets);
+  if (typeof out.message === "string") out.message = shortForSentry(out.message);
+  for (const ex of out.exception?.values ?? []) if (typeof ex.value === "string") ex.value = shortForSentry(ex.value);
+  if (out.extra) {
+    for (const [k, v] of Object.entries(out.extra)) if (typeof v === "string") out.extra[k] = shortForSentry(v);
+  }
+  return out;
 }
 
 /** Console lines stay out (they can carry message text); the rest is scrubbed and kept short. */
 function scrubBreadcrumb(crumb: Sentry.Breadcrumb, secrets: readonly string[]): Sentry.Breadcrumb | null {
   if (crumb.category === "console") return null;
   const out = scrubDeep(crumb, secrets);
-  if (out.message && out.message.length > 300) out.message = `${out.message.slice(0, 300)}...`;
+  if (out.message) out.message = shortForSentry(out.message);
   return out;
 }
 
@@ -114,7 +145,7 @@ const sentryReporter: Reporter = {
       level: "error",
       fingerprint: ["dead-job", job.kind],
       tags: { kind: job.kind, lane: job.laneId ?? "none" },
-      extra: { jobId: job.id, subject: job.subject, attempts: job.attempts, lastError: (job.lastError ?? "").slice(0, 500) },
+      extra: { jobId: job.id, subject: job.subject, attempts: job.attempts, lastError: shortForSentry(job.lastError ?? "") },
     });
   },
 };
@@ -132,6 +163,8 @@ export const NO_DATA_COLLECTION = {
   databaseQueryData: false,
   queues: false,
   stackFrameVariables: false,
+  // No source lines around each frame: file, function and line number are enough.
+  frameContextLines: 0,
 } satisfies NonNullable<Sentry.NodeOptions["dataCollection"]>;
 
 export type SentryOptions = { transport?: Sentry.NodeOptions["transport"] };
