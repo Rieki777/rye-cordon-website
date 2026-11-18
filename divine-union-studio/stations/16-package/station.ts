@@ -14,7 +14,7 @@
 import { and, desc, eq, ne } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { ulid } from "ulid";
+import { monotonicFactory } from "ulid";
 import type { AgentRunner } from "../../shared/agent.ts";
 import { getJson, type BlobStore } from "../../shared/blob.ts";
 import type { Config } from "../../shared/config.ts";
@@ -158,6 +158,8 @@ export async function packagePiece(deps: PackageDeps, pieceId: string, opts: Pac
   // AI label: computed from the EDL's assets, never typed, never flipped to pass a check.
   const aiLabel = edl.assets.some((a) => a.ai_generated);
   const madeAt = new Map<string, Date[]>();
+  // Ids in the order the platforms are listed, so the room shows them in the spec's order.
+  const ulid = monotonicFactory();
   const rows: (typeof packages.$inferInsert)[] = [];
   for (const p of platforms) {
     const profile = PROFILES[p];
