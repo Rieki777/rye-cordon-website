@@ -40,6 +40,16 @@ export const JOB_KINDS = [
   "piece_advance",
   "order_plan",
   "order_replan",
+  // M1 1.3: normalize, sync and enhance
+  "normalize",
+  "analyze",
+  "sync",
+  "color_fit",
+  "enhance_picture",
+  "enhance_voice",
+  "mezz",
+  "enhance_voice_remote",
+  "enhance_order",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
@@ -90,6 +100,17 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   piece_advance: "worker",
   order_plan: "worker",
   order_replan: "worker",
+  // M1 1.3: normalize, sync and enhance. Everything that decodes or encodes
+  // media is render's; the paid voice tiers and the per-order parent are the worker's.
+  normalize: "render",
+  analyze: "render",
+  sync: "render",
+  color_fit: "render",
+  enhance_picture: "render",
+  enhance_voice: "render",
+  mezz: "render",
+  enhance_voice_remote: "worker",
+  enhance_order: "worker",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind. */
