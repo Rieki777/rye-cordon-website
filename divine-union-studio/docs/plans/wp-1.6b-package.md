@@ -106,6 +106,62 @@ from the bible, retry then trim), `package-review` (the room's edits on real
 rows, settle on Approve), `tests/acceptance/25-package.test.ts` (a rendered
 piece through a fake render source gets a lint-clean package per platform).
 
+## As built: what the merges wire (2026-11-18)
+
+**The 1.5 merge.** One class over the renders table, set on
+`Deps.packageRenders` in `app/main.ts`, implementing `PackageRenderSource`
+(`stations/16-package/render-source.ts`):
+
+```ts
+rendersOf(pieceId, edlVersion): Promise<PackageRender[]>  // done rows: id, role, edlVersion, platforms,
+                                                           // hookId, lengthId, finalKey, cuesKey, width, height, fps, durationSec
+cuesOf(render): Promise<Cue[]>                             // getJson(cuesKey).cues ({ schema: "cues/1", fps, cues })
+framesAt(render, times, signal?): Promise<CoverFrame[]>    // a JPEG still per time in R2 (key), its sharpness
+                                                           // (Laplacian variance, 1 = sharp), the largest face box (0..1)
+```
+
+and `Deps.covers = hyperframesCovers(new HyperframesCli(), { fontsFor })`
+(`stations/16-package/cover.ts`; it calls `renderWindow(project, out, {
+frames: 1 })`, 1.5's `GraphicsRenderer` shape, so no type import is needed).
+Until then the package step passes with "step package passes: no render
+source yet (1.5)". The cover templates are new files in 1.5's folder
+(`templates/shared/cover/index.html`, `templates/<lane>/cover/style.css`); the
+skeleton copies 1.5's `templates/shared/gsap.min.js` when it is there. Tests
+use `tests/helpers/fake-package.ts` (`FakePackageRenders`, `FlowFakeRenders`,
+`FakeCovers`).
+
+**Step order with 1.8.** `PIECE_GROUPS` (1.2) is `... render_variants,
+qc_variants, package, review`. This package registers `package` in its own
+block in `stations/10-plan/flow.ts`; 1.5 registers its render steps there and
+1.8 its QC steps in `app/order-jobs.ts`. Registration order doesn't matter:
+the groups run by name, so `package` always waits for `qc_variants`.
+
+**Joining 1.7's package editing.** `withPackages(source, config)`
+(`stations/16-package/review.ts`) wraps any `ReviewSource`: `Materials.platforms`
+come from the packages table (the wrapped source's media kept per platform),
+and `editPackage` writes the edit into `edited`, lints the package again in
+full (`relintRow`: profile limits, the lane's rules, the search phrase) and
+clears its zip. 1.7's route is unchanged apart from its lint prefixes
+(`PACKAGE_LINT_PREFIXES` from `shared/kayfabe.ts`): it still refuses a
+Divine Union tell (422) with `lintPackageFields`, now extended here, and still
+records each field's before and after with `recordFeedback()` (stage
+`package`, the platform, target `package:<id>`). The Approve effect
+(`shared/piece-gate.ts`) calls `settlePackages()`. `app/main.ts` sets
+`review: withPackages(noMaterials, config)`; with 1.8 it becomes
+`withPackages(withQc(noMaterials, ...), config)`.
+
+**Migration.** `0017_packages` here; 1.5 has `0017_renders` and 1.8
+`0017_qc`. Regenerate this one at merge with the next free number
+(`pnpm db:generate --name packages` after deleting it and its snapshot).
+`shared/checkpoint.ts` is byte-identical to 1.8's, so their adds merge clean.
+
+**Other hot files.** `shared/jobs.ts` (`package` worker, `cover` and
+`package_zip` render), `shared/agent.ts` (`package`), `shared/stations.ts`
+(`package` built, recipe `claude@1` on `package.md`), `app/worker.ts`
+(`PACKAGE_SPECS`), `app/context.ts` (`packageRenders`, `covers`),
+`app/web/routes.ts` (`POST /api/packages/:id/zip`), `shared/pieces.ts`
+(`piece.json` gains `packages`; the driver passes `db`).
+
 ## Deferred
 
 - Posting itself, Amora's own accounts, trial reels and Test & Compare
