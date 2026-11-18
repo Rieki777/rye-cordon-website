@@ -1,22 +1,24 @@
 // G0, the order's plan (M1 1.2): what a decision on an order_plan gate does,
 // inside decideGate()'s transaction (shared/gates.ts). Every surface (the
 // Telegram card, the web order sheet) passes the plan version it showed in
-// DecideOptions.plan; a plan that has moved on is not_allowed.
+// DecideOptions.plan, read through order_plans.r2_key; a plan that has moved
+// on is not_allowed.
 //
 // - Approve: the order goes to producing; the plan's pieces become rows,
-//   queued (count expanded), dropped ones dropped.
+//   queued (count expanded), dropped ones dropped. Allowed from an Edit that
+//   still waits for its note (Rye changed his mind).
 // - Redo with a note (Edit): the order goes back to planning; the replan job
-//   makes the next version. A Telegram Edit tap has no note yet: it saves the
-//   force-reply's message id on the plan version and waits in plan_review;
-//   the reply adds the note (addNote) and the order goes to planning then.
+//   makes the next version. A Telegram Edit tap has no note yet: the order
+//   waits in plan_review, and the reply adds the note (addNote).
 // - Redo with newPlan (a web edit with no note op): the next version is
-//   written at once, made by Rye; the order stays in plan_review and the
-//   surface opens the next gate.
+//   written at once, made by Rye; the order stays in plan_review and the next
+//   gate opens in the same transaction, so the plan is never left without one.
 // - Kill: the order and any pieces are killed.
 //
-// Each verdict is a review in `feedback` (clip_id <orderId>-plan, source_id the
-// order id) with the plan as Rye saw it, so the lessons stage learns what Rye
-// keeps and cuts. Notes are filed under stage order, target order:<id>.
+// Each verdict is a review in `feedback`, one per lane in the plan (clip_id
+// <orderId>-plan-<lane tag>, source_id the order id), each holding only that
+// lane's pieces, so a lane's lessons never see another lane's plan. Notes are
+// filed under stage order, target order:<id>.
 import { and, eq } from "drizzle-orm";
 import type { Tx } from "./db/client.ts";
 import { feedback, orderPlans, orders } from "./db/schema.ts";
@@ -24,29 +26,39 @@ import { appendVerdictText, planReviewId, type PlanSnapshot, type Verdict } from
 import { targetRef } from "./feedback-events.ts";
 import { GateNotAllowed } from "./gate-errors.ts";
 import type { ClipDecision, DecideOptions, Decision, Effects, GateRow } from "./gates.ts";
+import { laneOf, type LaneId } from "./lanes.ts";
 import type { Plan } from "./order-contract.ts";
 import { createPieces } from "./pieces.ts";
 import { IllegalTransition, killOrder, killPiecesOf, transitionOrder, type OrderStatus } from "./status.ts";
 
-export function planSnapshot(seq: number, orderId: string, plan: Plan): PlanSnapshot {
+/** One lane's share of the plan as Rye saw it. */
+export function planSnapshot(seq: number, orderId: string, plan: Plan, lane: LaneId): PlanSnapshot {
   return {
     kind: "plan",
     code: `#${seq} plan v${plan.version}`,
     order_id: orderId,
     version: plan.version,
-    pieces: plan.pieces.map((p) => ({
-      n: p.n,
-      lane: p.lane,
-      series: p.series,
-      format: p.format,
-      count: p.count,
-      platforms: [...p.platforms],
-      length_sec: p.length_sec,
-      status: p.status,
-      intent: p.intent,
-    })),
-    est_usd_total: plan.est_usd_total,
+    pieces: plan.pieces
+      .filter((p) => p.lane === lane)
+      .map((p) => ({
+        n: p.n,
+        lane: p.lane,
+        series: p.series,
+        format: p.format,
+        count: p.count,
+        platforms: [...p.platforms],
+        length_sec: p.length_sec,
+        status: p.status,
+        intent: p.intent,
+      })),
+    est_usd_total: plan.pieces.filter((p) => p.lane === lane && p.status === "planned").reduce((n, p) => n + p.est_usd, 0),
   };
+}
+
+/** The lanes a plan touches, the order's own lane first. */
+export function planLanes(plan: Plan, orderLane: LaneId): LaneId[] {
+  const lanes = [...new Set([...plan.pieces.map((p) => p.lane), ...plan.shoot_list.map((s) => s.lane)])];
+  return lanes.includes(orderLane) ? [orderLane, ...lanes.filter((l) => l !== orderLane)] : lanes.length ? lanes : [orderLane];
 }
 
 const VERDICT: Record<ClipDecision, Verdict> = { approve: "approve", redo: "redo", kill: "kill" };
@@ -79,25 +91,32 @@ async function move(tx: Tx, orderId: string, to: OrderStatus, update: Parameters
   }
 }
 
-async function review(tx: Tx, gate: GateRow, order: { id: string; seq: number; lane: string }, plan: Plan, verdict: Verdict, text: string | null) {
-  const [saved] = await tx
-    .insert(feedback)
-    .values({
-      clipId: planReviewId(order.id),
-      sourceId: order.id,
-      lane: order.lane,
-      verdict,
-      text,
-      clip: planSnapshot(order.seq, order.id, plan),
-      approveOdds: null,
-      firstPass: plan.version === 1,
-      gateId: gate.id,
-    })
-    .$returningId();
-  return saved.id;
+/** One review per lane in the plan. Returns the order's own lane's id (the one a Kill's why and the note link to). */
+async function review(tx: Tx, gate: GateRow, order: { id: string; seq: number; lane: string }, plan: Plan, verdict: Verdict, text: string | null): Promise<number> {
+  const own = laneOf(order.lane).id;
+  let first: number | null = null;
+  for (const lane of planLanes(plan, own)) {
+    const [saved] = await tx
+      .insert(feedback)
+      .values({
+        clipId: planReviewId(order.id, laneOf(lane).tags[0] ?? lane),
+        sourceId: order.id,
+        lane,
+        verdict,
+        text,
+        clip: planSnapshot(order.seq, order.id, plan, lane),
+        approveOdds: null,
+        firstPass: plan.version === 1,
+        gateId: gate.id,
+      })
+      .$returningId();
+    first ??= saved.id;
+  }
+  return first!;
 }
 
 export const orderPlanEffects: Effects = {
+  approveFromRedo: true,
   decide: async (tx, gate, picked, note, opts) => {
     const decision = g0Decision(picked);
     const order = await lockedOrder(tx, gate.subjectRef);
@@ -122,15 +141,15 @@ export const orderPlanEffects: Effects = {
       await tx.update(orders).set({ planVersion: next.version }).where(eq(orders.id, order.id));
       return review(tx, gate, order, plan, "redo", note);
     }
-    if (note === null) {
-      await tx
-        .update(orderPlans)
-        .set({ editPromptMessageId: opts.redoPromptMessageId ?? null })
-        .where(and(eq(orderPlans.orderId, order.id), eq(orderPlans.version, order.planVersion)));
-      return null;
-    }
+    if (note === null) return null;
     await move(tx, order.id, "planning");
     return review(tx, gate, order, plan, "redo", note);
+  },
+  // A web edit's next version gets its own gate in the same transaction: the plan is never without one.
+  after: async (tx, gate, picked, _note, opts) => {
+    if (picked !== "redo" || !opts.newPlan) return;
+    const { openGate } = await import("./gates.ts");
+    await openGate(tx, { laneId: gate.laneId, kind: "order_plan", subjectRef: gate.subjectRef });
   },
   addNote: async (tx, gate, picked, note, opts) => {
     const decision = g0Decision(picked);
@@ -153,3 +172,7 @@ export const orderPlanEffects: Effects = {
   feedback: (gate) => ({ target: targetRef("order", gate.subjectRef), stage: "order" }),
 };
 
+/** The force-reply "What should change?" for this plan version went out as this message: the reply finds the order by it. */
+export async function setEditPrompt(tx: Tx | import("./db/client.ts").Db, orderId: string, version: number, messageId: number): Promise<void> {
+  await tx.update(orderPlans).set({ editPromptMessageId: messageId }).where(and(eq(orderPlans.orderId, orderId), eq(orderPlans.version, version)));
+}

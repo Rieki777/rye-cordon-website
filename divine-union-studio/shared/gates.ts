@@ -220,6 +220,10 @@ export type Effects = {
   addNote: (tx: Tx, gate: GateRow, decision: Decision, note: string, opts: DecideOptions, who: Who) => Promise<number | null>;
   ownsFeedback?: boolean;
   feedback?: (gate: GateRow) => { target: string; stage: string | null };
+  /** M1 1.2: Approve may follow a Redo that is still waiting for its note (G0: Rye tapped Edit, then changed his mind). */
+  approveFromRedo?: boolean;
+  /** M1 1.2: runs in the same transaction after the gate is decided, such as opening the next gate on a new plan version. */
+  after?: (tx: Tx, gate: GateRow, decision: Decision, note: string | null, opts: DecideOptions, who: Who) => Promise<void>;
 };
 
 const VERDICT: Record<ClipDecision, Verdict> = { approve: "approve", redo: "redo", kill: "kill" };
@@ -367,7 +371,9 @@ export type DecideOptions = {
 };
 
 /** A gate is decided from open. Kill may also follow a Redo that is still waiting, as a clip could always be killed mid-Redo. */
-const decidable = (status: GateStatus, decision: Decision): boolean => status === "open" || (status === "redo" && decision === "kill");
+const decidable = (gate: GateRow, decision: Decision, effects: Effects): boolean =>
+  gate.status === "open" ||
+  (gate.status === "redo" && (decision === "kill" || (decision === "approve" && !!effects.approveFromRedo && gate.decisionNote === null)));
 
 /**
  * Decides the gate, in one transaction: checks the version, records the
@@ -404,9 +410,10 @@ export async function decideGate(
         let feedbackId: number | null;
         let noted = false;
         const who = { by, via, now };
-        if (decidable(gate.status, decision)) {
+        if (decidable(gate, decision, effects)) {
           feedbackId = await effects.decide(tx, gate, decision, text, opts, who);
           await transitionGate(tx, gate.id, to, gate.version, { decisionNote: text, decidedBy: by, decidedVia: via, decidedAt: now });
+          await effects.after?.(tx, gate, decision, text, opts, who);
         } else if (gate.status === to && text !== null) {
           feedbackId = await effects.addNote(tx, gate, decision, text, opts, who);
           noted = true;

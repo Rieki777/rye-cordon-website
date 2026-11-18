@@ -167,7 +167,7 @@ const count = (c: Cited): number => c.reviews.length + c.notes.length;
  * rules are never edited or retired by a run; a run can only count reviews
  * and notes for or against them.
  */
-function stepFor(op: LessonOp, lesson: Lesson | undefined, cited: Cited, lane: LaneId, forgotten: readonly Lesson[]): Step {
+function stepFor(op: LessonOp, lesson: Lesson | undefined, cited: Cited, lane: LaneId, forgotten: readonly Lesson[], planReviews: ReadonlySet<number> = new Set()): Step {
   const text = clean(op.text);
   switch (op.op) {
     case "add": {
@@ -182,7 +182,8 @@ function stepFor(op: LessonOp, lesson: Lesson | undefined, cited: Cited, lane: L
           text,
           lane,
           scope: op.scope,
-          stage: op.stage ?? STAGE_FOR_SCOPE[op.scope],
+          // M1 1.2: a lesson drawn only from order-plan reviews is for the planner (stage order).
+          stage: op.stage ?? (cited.reviews.length > 0 && cited.notes.length === 0 && cited.reviews.every((id) => planReviews.has(id)) ? "order" : STAGE_FOR_SCOPE[op.scope]),
           platform: resolvePlatform(op.platform),
           source: rye ? "rye" : "learned",
           helpful: count(cited),
@@ -245,6 +246,8 @@ export async function applyLessonOps(
   if (reviews.length === 0 && notes.length === 0) return 0;
   const lane = laneOfRun(reviews, notes);
   const reviewIds = reviews.map((r) => r.id);
+  // M1 1.2: reviews of an order's plan, which teach the planner.
+  const planReviews = new Set(reviews.filter((r) => "kind" in r.clip && r.clip.kind === "plan").map((r) => r.id));
   const noteIds = notes.map((n) => n.id);
   try {
     return await db.transaction(async (tx) => {
@@ -275,7 +278,7 @@ export async function applyLessonOps(
           ...notes.filter((n) => citedNotes.includes(n.id)).map((n) => n.text),
         ];
         const lesson = op.id === undefined ? undefined : live.get(op.id);
-        const step = stepFor(op, lesson, { reviews: citedReviews, notes: citedNotes, said }, lane, forgotten);
+        const step = stepFor(op, lesson, { reviews: citedReviews, notes: citedNotes, said }, lane, forgotten, planReviews);
         if ("ignore" in step) {
           console.warn(`Lessons: ignored ${op.op}${op.id === undefined ? "" : ` ${op.id}`}: ${step.ignore}`);
           continue;

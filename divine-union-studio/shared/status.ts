@@ -166,7 +166,8 @@ export async function killClipsOf(db: Db, sourceId: string): Promise<number> {
 // and Kill may follow a Redo still waiting, as CLIP_FROM.killed allows.
 const GATE_FROM: Record<GateStatus, readonly GateStatus[]> = {
   open: ["redo"],
-  approved: ["open"],
+  // redo -> approved: G0's Approve while its Edit still waits for a note (M1 1.2; only order_plan effects allow it).
+  approved: ["open", "redo"],
   redo: ["open"],
   killed: ["open", "redo"],
   expired: ["open"],

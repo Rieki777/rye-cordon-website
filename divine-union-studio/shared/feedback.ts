@@ -58,8 +58,8 @@ export type PieceSnapshot = {
 
 export type Snapshot = ClipSnapshot | LongformSnapshot | PlanSnapshot | PieceSnapshot;
 
-/** The clip_id an order's plan reviews carry. */
-export const planReviewId = (orderId: string): string => `${orderId}-plan`;
+/** The clip_id one lane's share of an order's plan review carries: <orderId>-plan-<lane tag>, at most 38 characters. */
+export const planReviewId = (orderId: string, laneTag: string): string => `${orderId}-plan-${laneTag}`;
 /** Reviews of a clip or the long-form, not of an order's plan or piece: what the story brain's stats and examples read. */
 export const isClipReview = () => sql`JSON_EXTRACT(${feedback.clip}, '$.kind') IS NULL`;
 
@@ -230,7 +230,8 @@ export async function reviewsById(db: Db, ids: readonly number[]): Promise<Feedb
 
 /** Rye's last reviews in the lane, newest first. */
 export async function recentFeedback(db: Db, lane: LaneId, limit: number): Promise<FeedbackRow[]> {
-  return db.select().from(feedback).where(eq(feedback.lane, lane)).orderBy(desc(feedback.id)).limit(limit);
+  // Clip and long-form reviews only: an order plan's review never reaches a story-brain prompt (M1 1.2).
+  return db.select().from(feedback).where(and(eq(feedback.lane, lane), isClipReview())).orderBy(desc(feedback.id)).limit(limit);
 }
 
 /** The lane's latest reviews with one verdict, newest first: the approved or killed examples in the story brain's prompt. */
