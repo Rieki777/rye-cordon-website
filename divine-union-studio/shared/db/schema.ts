@@ -921,6 +921,8 @@ export const edls = mysqlTable(
   },
   (t) => [primaryKey({ columns: [t.pieceId, t.version] })],
 // M1 1.7: review
+/** What Rye does with a planned fill in the review room: keep it, drop it, or say something about it. */
+export const FILL_ACTIONS = ["keep", "drop", "note"] as const;
 /** A box or an arrow Rye drew on the frame, in 0..1 of the frame's width and height. */
 export type NoteShape = { kind: "box" | "arrow"; x: number; y: number; w: number; h: number };
 
@@ -947,6 +949,9 @@ export const reviewNotes = mysqlTable(
     voiceKey: varchar("voice_key", { length: 512 }),
     // The note this one answers, in a thread.
     parentId: int("parent_id"),
+    // A planned fill (plan 2b, "Live spine, AI fills") this note is about, and what Rye did with it.
+    fillId: varchar("fill_id", { length: 32 }),
+    fillAction: mysqlEnum("fill_action", FILL_ACTIONS),
     feedbackEventId: int("feedback_event_id"),
     by: varchar("by", { length: 64 }).notNull(),
     via: mysqlEnum("via", SURFACES).notNull(),

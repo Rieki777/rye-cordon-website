@@ -10,6 +10,8 @@ CREATE TABLE `review_notes` (
 	`text` text,
 	`voice_key` varchar(512),
 	`parent_id` int,
+	`fill_id` varchar(32),
+	`fill_action` enum('keep','drop','note'),
 	`feedback_event_id` int,
 	`by` varchar(64) NOT NULL,
 	`via` enum('telegram','web','mcp') NOT NULL,

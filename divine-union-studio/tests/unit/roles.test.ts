@@ -46,6 +46,9 @@ test("api captures and sweeps the drop page's uploads, render cuts, the worker r
     "mine",
     "direct",
     "direct_revise",
+    // M1 1.7
+    "review_ping",
+    "note_transcribe",
   ]);
   expect(kindsOf("all")).toEqual([...JOB_KINDS]);
 });
