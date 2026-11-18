@@ -31,6 +31,8 @@ test("the migration creates every table", async () => {
     "clips",
     "drive_seen",
     "feedback",
+    "feedback_events",
+    "gates",
     "jobs",
     "lessons",
     "spend_ledger",
