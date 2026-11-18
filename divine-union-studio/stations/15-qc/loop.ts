@@ -37,6 +37,7 @@ import { CriticFailed, criticPasses, derivedScores, runCritic, type CriticVerdic
 import { QcLayout, passes, type QcIssue, type Range, type Rect } from "./detectors.ts";
 import { compileFixes, describeFix, fixesForIssues, type Compiled, type CriticFix, type Rejected } from "./fixes.ts";
 import { profileFor, type AudioReference, type TechnicalInput, type TechnicalResult } from "./technical.ts";
+import { masterOf, newestMaster, newestVariants, variantsOf } from "./view.ts";
 
 /** Fix rounds before Rye sees the piece: the critic judges MAX_FIX_ROUNDS + 1 times at most. */
 export const MAX_FIX_ROUNDS = 2;
@@ -83,14 +84,8 @@ export interface QcRenderSource {
   remaster?(render: QcRender, fix: { gainDb: number | null; avOffsetMs: number | null }): Promise<boolean>;
 }
 
-/** The master QC judges: the newest done attempt. */
-export const masterOf = (renders: readonly QcRender[]): QcRender | null =>
-  renders.filter((r) => r.role === "master" && r.status === "done").sort((a, b) => b.attempt - a.attempt)[0] ?? null;
-export const variantsOf = (renders: readonly QcRender[]): QcRender[] => {
-  const newest = new Map<string, QcRender>();
-  for (const r of renders) if (r.role === "variant" && r.status === "done" && (newest.get(r.variantKey)?.attempt ?? 0) < r.attempt) newest.set(r.variantKey, r);
-  return [...newest.values()];
-};
+// The newest attempt of each render is the one QC reads (view.ts).
+export { masterOf, newestMaster, newestVariants, qcClean, variantsOf } from "./view.ts";
 
 // ---- Rows ---------------------------------------------------------------------------------
 
@@ -536,8 +531,11 @@ export const qcMasterStep: StepDef = {
   },
   done: async (s) => {
     const sc = await scope(s, "qc_master");
-    const master = sc && masterOf(sc.renders);
-    return !master || (await qcRowOf(s.ctx.deps.db, master.id, "technical")) !== null;
+    const newest = sc && newestMaster(sc.renders);
+    // No master (render isn't built): passes. A newer attempt still rendering: wait for it. A failed one: the room flags it.
+    if (!newest || newest.status === "failed") return true;
+    if (newest.status !== "done") return false;
+    return (await qcRowOf(s.ctx.deps.db, newest.id, "technical")) !== null;
   },
   failed: async (s) => {
     const sc = await scope(s, "qc_master");
@@ -558,6 +556,8 @@ export const criticStep: StepDef = {
   },
   done: async (s) => {
     const sc = await scope(s, "critic");
+    const newest = sc && newestMaster(sc.renders);
+    if (newest && (newest.status === "queued" || newest.status === "running")) return false;
     const master = sc && masterOf(sc.renders);
     if (!sc || !master) return true;
     const row = await qcRowOf(s.ctx.deps.db, master.id, "critic");
@@ -592,7 +592,11 @@ export const qcVariantsStep: StepDef = {
   done: async (s) => {
     const sc = await scope(s, "qc_variants");
     if (!sc) return true;
-    for (const v of variantsOf(sc.renders)) if (!(await qcRowOf(s.ctx.deps.db, v.id, "technical"))) return false;
+    // Every newest variant: still rendering, wait; failed, the room flags it; done, it needs its row.
+    for (const v of newestVariants(sc.renders)) {
+      if (v.status === "queued" || v.status === "running") return false;
+      if (v.status === "done" && !(await qcRowOf(s.ctx.deps.db, v.id, "technical"))) return false;
+    }
     return true;
   },
   failed: async (s) => {
@@ -646,25 +650,4 @@ export async function qcSummary(db: Conn, pieceId: string): Promise<QcSummary | 
     note: scores?.note ?? null,
     status: statusOf(critic),
   };
-}
-
-/**
- * 1.7's batch approve filter, "passed QC with no flags": the current EDL
- * version's master passed technical QC and the critic, every variant passed
- * technical QC, and nothing was flagged. With renders, every done variant
- * must have its row; without, the rows there are are read.
- */
-export async function qcClean(db: Conn, pieceId: string, renders?: QcRenderSource): Promise<boolean> {
-  const piece = await getPiece(db, pieceId);
-  if (!piece || piece.edlVersion === 0) return false;
-  const rows = await db.select().from(qcResults).where(and(eq(qcResults.pieceId, pieceId), eq(qcResults.edlVersion, piece.edlVersion)));
-  const masterTech = rows.some((r) => r.role === "master" && r.layer === "technical");
-  const critic = rows.some((r) => r.layer === "critic");
-  if (!masterTech || !critic) return false;
-  if (!rows.every((r) => r.pass && (r.issues as unknown[]).length === 0)) return false;
-  if (renders) {
-    const have = new Set(rows.map((r) => r.renderId));
-    if (variantsOf(await renders.rendersOf(pieceId, piece.edlVersion)).some((v) => !have.has(v.id))) return false;
-  }
-  return true;
 }

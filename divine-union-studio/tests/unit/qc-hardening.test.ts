@@ -222,6 +222,53 @@ describe("15: the critic's revise has its own message", () => {
   });
 });
 
+describe("6: only the newest attempts count, and nothing unfinished batches", () => {
+  const reg = () => {
+    const r = new StepRegistry();
+    registerQcSteps(r);
+    return r;
+  };
+  async function judgedClean() {
+    const m = await master();
+    await runQcJob(deps(), m.id);
+    await runCriticJob(deps(), P02A, { jobKey: "k" });
+    return m;
+  }
+
+  test("a newer master attempt still rendering: qc_master waits, and the room flags it", async () => {
+    await judgedClean();
+    await renders.render((await latestEdl(db, blobs, P02A))!, "master", { attempt: 2, status: "running" });
+    expect(await reg().get("qc_master")!.done(stepCtx())).toBe(false);
+    expect(await reg().get("critic")!.done(stepCtx())).toBe(false);
+    expect((await room()).qc!.flags).toContain("The master is still rendering");
+    expect(await qcClean(db, P02A, renders)).toBe(false);
+  });
+
+  test("a variant still rendering waits; one that failed is flagged; the newest attempt replaces an older one", async () => {
+    await judgedClean();
+    const e1 = (await latestEdl(db, blobs, P02A))!;
+    const v1 = await renders.render(e1, "variant", { variantKey: "v-tiktok" });
+    // The first attempt failed QC; its re-render passes.
+    tech = fakeTechnical(() => [{ code: "black", class: "rye", fail: true, at: 1, message: "black" }]);
+    await runQcJob(deps(), v1.id);
+    tech = fakeTechnical();
+    const v2 = await renders.render(e1, "variant", { variantKey: "v-tiktok", attempt: 2 });
+    expect(await reg().get("qc_variants")!.done(stepCtx())).toBe(false);
+    await runQcJob(deps(), v2.id);
+    expect(await reg().get("qc_variants")!.done(stepCtx())).toBe(true);
+    expect(await qcClean(db, P02A, renders)).toBe(true);
+    // Another variant still rendering: wait, and not clean.
+    const v3 = await renders.render(e1, "variant", { variantKey: "v-reel", status: "running" });
+    expect(await reg().get("qc_variants")!.done(stepCtx())).toBe(false);
+    expect((await room()).qc!.flags).toEqual(["Variant v-reel is still rendering"]);
+    expect(await qcClean(db, P02A, renders)).toBe(false);
+    // It failed: the step goes on, the room flags it.
+    renders.rows.set(v3.id, { ...v3, status: "failed" });
+    expect(await reg().get("qc_variants")!.done(stepCtx())).toBe(true);
+    expect((await room()).qc!.flags).toEqual(["Variant v-reel failed to render"]);
+  });
+});
+
 describe("3: a deploy mid-critic is never a judgment", () => {
   test("a stopped run throws, writes no row, and the job runs again", async () => {
     const m = await master();

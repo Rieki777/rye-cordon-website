@@ -240,7 +240,7 @@ describe("the review room (1.7) reads QC through withQc", () => {
   test("a clean piece is clean in the room: batch approve takes it, and the gate knows the critic passed it", async () => {
     await judged(true);
     const v = await renders.render((await latestEdl(db, blobs, P02A))!, "variant");
-    expect((await materials()).qc!.flags).toEqual(["1 variant not through QC yet"]);
+    expect((await materials()).qc!.flags).toEqual([`Variant ${v.variantKey} not through QC yet`]);
     await runQcJob(deps(), v.id);
     const m = await materials();
     expect(m).toMatchObject({ qc: { passed: true, flags: [] }, critic: { passed: true, score: 10, notes: ["Reads well at phone size."] } });
