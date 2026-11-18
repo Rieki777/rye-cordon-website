@@ -420,7 +420,7 @@ export const backlog = mysqlTable(
   (t) => [index("backlog_status").on(t.status, t.lane)],
 );
 
-// One row per decided gate. Migration 0009 creates it by hand; drizzle-kit
+// One row per decided gate. Migration 0008_memory creates it by hand; drizzle-kit
 // leaves an existing view alone. shared/metrics.ts adds it up per lane and
 // stage. first_pass is 1 on the subject's first decided gate.
 export const stageMetrics = mysqlView("stage_metrics", {

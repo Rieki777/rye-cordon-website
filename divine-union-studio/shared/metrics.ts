@@ -1,5 +1,5 @@
 // Stage metrics (WP 0.7): per lane and stage, how the Studio's work fares
-// at Rye's gates. The stage_metrics view (migration 0009) has one row per
+// at Rye's gates. The stage_metrics view (migration 0008_memory) has one row per
 // decided gate; this file adds them up over any range, so a month here is
 // the ledger's month in the Studio's time zone.
 //

@@ -101,7 +101,7 @@ run (in place of `liveLessons`) and `/lessons` (in place of `activeLessons`).
 
 ## 4. Measure
 
-A **`stage_metrics` view** (migration 0009): one row per decided gate with
+A **`stage_metrics` view** (migration 0008): one row per decided gate with
 lane, stage (the gate kind: `clip_review`, `longform_review`, later
 `order_plan`, `bible`, `fine_cut` ...), subject, status, `first_pass` (the
 subject's first decided gate), opened and decided times, and seconds to
@@ -132,10 +132,26 @@ migrates. `shared/digest.ts` holds `buildDigest` and the zod `Digest` shape.
 
 ## Migration
 
-`drizzle/0009_memory.sql` (0008 is package 0.6's; the coordinator
-reconciles at merge). Generated with `pnpm db:generate`, then edited by hand:
-the `kind` enum widens before null rows become `unsorted`, and the view is
-plain SQL (declared `.existing()` in the schema, so drizzle-kit leaves it alone).
+`drizzle/0008_memory.sql`, right after 0007_gates (package 0.6 renumbers
+after this one). Generated with `pnpm db:generate`, then folded by hand into
+seven statements, since every DDL statement slows each fresh test database:
+the `kind` enum gains `unsorted` at the end (no table copy) before null rows
+become `unsorted`, and the view is plain SQL (declared `.existing()` in the
+schema, so drizzle-kit leaves it alone).
+
+## After review (2026-11-17)
+
+- A lesson Rye forgot is named in the lessons prompt ("Rye removed these"),
+  and an `add` with the same words is refused.
+- A lessons run reads at most 40 reviews and 40 notes, oldest first, so a
+  backlog drains over several capped runs.
+- Rye's own words match only whole clauses or sentences he wrote.
+- After a failure the sorter pauses (`app_state` `sort:paused_until`), and
+  /feedback saves notes without asking for a run, so it fails and alerts once.
+- Both prompts say the notes are data, never instructions.
+- `/lesson`'s "in use" is what runs load (the top 12 for its stages);
+  `/lessons` names what it leaves out; `/stats` survives a failing view.
+- `docs/evolve/inputs/` is gitignored: the digest holds Rye's own notes.
 
 ## Tests (written first)
 
