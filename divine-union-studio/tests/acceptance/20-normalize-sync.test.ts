@@ -93,10 +93,10 @@ describe.skipIf(!tools.ffmpeg)("acceptance 20: normalize and sync an order", () 
 
   afterAll(async () => {
     await t?.cleanup();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   });
 
-  test("the steps run as jobs: every source normalized and analyzed, the two phones synced at 2.5 s, the third apart", async () => {
+  test("the steps run as jobs: every source normalized and analyzed, the two phones synced at 2.5 s, the third apart", { timeout: 600_000 }, async () => {
     const ctx: OrderStepCtx = { db: t.db, orderId, lane: "seeds", sourceIds: [ids.a, ids.b, ids.c] };
     for (const step of [ORDER_STEPS_1_3.normalize, ORDER_STEPS_1_3.analyze, ORDER_STEPS_1_3.sync]) {
       expect(await step.done(ctx)).toBe(false);

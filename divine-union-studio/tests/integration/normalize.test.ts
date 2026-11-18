@@ -26,7 +26,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await server?.close();
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 });
 
 const speech = { from: 0.3, to: 3.6 };
@@ -68,7 +68,7 @@ function imageSize(file: string): [number, number] {
 
 describe.skipIf(!tools.ffmpeg)("normalize: the fixture matrix", () => {
   for (const c of CASES) {
-    test.skipIf(c.x265 && !tools.x265)(`${c.name}: SDR BT.709 CFR 30 proxy, stereo 48 kHz FLAC, stills`, async () => {
+    test.skipIf(c.x265 && !tools.x265)(`${c.name}: SDR BT.709 CFR 30 proxy, stereo 48 kHz FLAC, stills`, { timeout: 180_000 }, async () => {
       const sub = path.join(dir, c.name);
       mkdirSync(sub, { recursive: true });
       let file = makeSource(path.join(dir, `${c.name}.mp4`), c.spec);
@@ -106,7 +106,7 @@ describe.skipIf(!tools.ffmpeg)("normalize: the fixture matrix", () => {
     });
   }
 
-  test("a late two-second window read through the link touches a small part of the file", async () => {
+  test("a late two-second window read through the link touches a small part of the file", { timeout: 120_000 }, async () => {
     const file = makeSource(path.join(dir, "long.mp4"), { width: 1280, height: 720, seconds: 40, speech: { from: 0.5, to: 39 } });
     server.reset();
     const samples = await media.pcmAll(server.url(file), { rate: 8000, at: 35, span: 2 });

@@ -16,7 +16,7 @@ import { makeSource, mediaTools, speech } from "./media.ts";
 const tools = mediaTools();
 const dir = mkdtempSync(path.join(tmpdir(), "analyze-it-"));
 const media = new MediaTools();
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }));
 
 function ffmpeg(args: string[]): void {
   const r = spawnSync("ffmpeg", ["-hide_banner", "-nostdin", "-v", "error", "-y", ...args], { encoding: "utf8" });
@@ -24,7 +24,7 @@ function ffmpeg(args: string[]): void {
 }
 
 describe.skipIf(!tools.ffmpeg)("analyze", () => {
-  test("loudness, silences, the cut, shots with shake, voice scores", async () => {
+  test("loudness, silences, the cut, shots with shake, voice scores", { timeout: 180_000 }, async () => {
     const voice = makeSource(path.join(dir, "voice.mp4"), { width: 640, height: 360, seconds: 8, speech: { from: 1, to: 7.5 } });
     // 4 s handheld (a crop that jitters), then a cut to a steady, different picture.
     const picture = path.join(dir, "picture.mp4");

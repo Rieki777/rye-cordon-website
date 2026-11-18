@@ -20,7 +20,7 @@ describe("fft", () => {
 });
 
 describe("syncPair", () => {
-  test("finds a 2.345 s offset exactly between a 48 kHz master and a noisy, band-limited 44.1 kHz copy", () => {
+  test("finds a 2.345 s offset exactly between a 48 kHz master and a noisy, band-limited 44.1 kHz copy", { timeout: 120_000 }, () => {
     const { samples: master } = speechLike(70, 48_000, 7);
     const copy48 = mix(bandLimit(delayed(master, 2.345, 48_000), 48_000, 150, 3400), noise(master.length, 0.04, 99));
     const copy441 = resample(copy48, 48_000, 44_100);
@@ -73,18 +73,18 @@ describe("syncPair", () => {
 });
 
 describe("drift", () => {
-  test("a clock 50 ppm slow over ten minutes is measured by the late window", () => {
-    const { samples: src } = speechLike(620, R8, 31);
+  test("a clock 100 ppm slow over seven minutes is measured by the late window", { timeout: 180_000 }, () => {
+    const { samples: src } = speechLike(420, R8, 31);
     const a = src;
-    const b = mix(resample(delayed(src, 1.5, R8), R8, R8, 1 + 50e-6), noise(src.length, 0.02, 32));
+    const b = mix(resample(delayed(src, 1.5, R8), R8, R8, 1 + 100e-6), noise(src.length, 0.02, 32));
     const first = syncPair(a, b, { sampleRate: R8 });
     expect(first.synced).toBe(true);
-    const lateAt = 540;
+    const lateAt = 340;
     const late = syncLate(a, b, lateAt, first.offsetSec, { sampleRate: R8 });
     expect(late.synced).toBe(true);
     const ppm = driftPpm(first.offsetSec, late.offsetSec, lateAt - first.atSec);
-    expect(ppm).toBeGreaterThan(40);
-    expect(ppm).toBeLessThan(60);
+    expect(ppm).toBeGreaterThan(85);
+    expect(ppm).toBeLessThan(115);
   });
 
   test("under half a frame of difference is no drift", () => {

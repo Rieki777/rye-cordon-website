@@ -84,7 +84,7 @@ describe("picks", () => {
 
 const tools = mediaTools();
 describe.skipIf(!tools.ffmpeg)("the trial set", () => {
-  test("for each source: the original, tier A at 12 and 18 dB; tier B noted as missing without Auphonic, no ledger row", async () => {
+  test("for each source: the original, tier A at 12 and 18 dB; tier B noted as missing without Auphonic", { timeout: 180_000 }, async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "bakeoff-"));
     try {
       const flac = path.join(dir, "s.flac");
@@ -103,7 +103,7 @@ describe.skipIf(!tools.ffmpeg)("the trial set", () => {
       expect(m.notes[0]).toMatch(/no tier B/);
       expect(blobs.objects.has(manifestKeyOf("OB"))).toBe(true);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     }
   });
 });

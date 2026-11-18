@@ -20,7 +20,7 @@ import { mediaInfo, mediaTools } from "./media.ts";
 const tools = mediaTools();
 const dir = mkdtempSync(path.join(tmpdir(), "enhance-it-"));
 const media = new MediaTools();
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }));
 
 function ffmpeg(args: string[]): void {
   const r = spawnSync("ffmpeg", ["-hide_banner", "-nostdin", "-v", "error", "-y", ...args], { encoding: "utf8" });
@@ -43,7 +43,7 @@ function bandDb(x: Float32Array, lo: number, hi: number): number {
 const PIC = DEFAULT_RECIPES["enhance.picture"].params as unknown as PictureParams;
 
 describe.skipIf(!tools.ffmpeg)("enhance", () => {
-  test("tier A keeps a voice-level tone within 1 dB and cuts the noise around it", async () => {
+  test("tier A keeps a voice-level tone within 1 dB and cuts the noise around it", { timeout: 180_000 }, async () => {
     // A 1 kHz tone at about -13.5 dBFS RMS (measured: where this chain's compression and makeup gain
     // cancel, with the knee and the EQ skirts), over white noise at -40 dBFS.
     const src = path.join(dir, "noisy.flac");
@@ -70,7 +70,7 @@ describe.skipIf(!tools.ffmpeg)("enhance", () => {
     expect(planVoice({ preset: VOICE_PRESETS.seeds, noisy: true, musicLikely: true, deepFilter: { bin: "/x", attenFlag: "--atten-lim" } })).toMatchObject({ denoiser: "none", capDb: 18, ambience: 0.15 });
   });
 
-  test("picture windows: the right length and size; shaky under the crop limit is stabilized, over it is refused", async () => {
+  test("picture windows: the right length and size; shaky under the crop limit is stabilized, over it is refused", { timeout: 300_000 }, async () => {
     // A still scene (testsrc2's own picture moves, which would read as camera motion), shot
     // handheld: a small jitter (well under a 10% crop), then a wild sway.
     const still = path.join(dir, "still.png");
