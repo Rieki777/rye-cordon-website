@@ -1,0 +1,141 @@
+# WP 1.8: technical QC and the vision critic
+
+*2026-11-18. Spec: `docs/plans/m1-drop-and-uplevel.md` section 1.8, weave-ins
+W1 and W10 (`docs/BUILD.md`). Base: `claude/divine-union-starter-kit-xc4lb4`
+(1.1 to 1.4 live). 1.5 (render) and 1.7 (review room) are not merged; this
+package meets them through two small interfaces, described at the end.*
+
+## Decisions
+
+1. **QC reads a render through one interface, `QcRenderSource`**
+   (`stations/15-qc/loop.ts`). It lists a piece's master and variant renders
+   for an EDL version as `QcRender` (ids, keys of the file, contact sheet,
+   hook sheet, `layout.json`, size, fps, duration, bytes, the platforms it
+   serves). The steps take it from `ctx.deps.qcRenders`; without one (today's
+   base, before 1.5 merges) the three QC steps pass through with a log line,
+   as 1.5's render steps do with no EDL. The 1.5 merge writes one adapter
+   over its `renders` table and sets `deps.qcRenders`.
+2. **Face boxes come from QC itself.** 1.5's `layout.json` has text boxes
+   and the safe rect but no faces, so QC samples the finished file at 2 fps
+   through 1.3's `FaceDetector` (YuNet, or `NoFaceDetector`, which skips the
+   face checks and says so in the metrics).
+3. **One ffmpeg pass for the filters**, all in 5.1: `blackdetect`,
+   `freezedetect` (n=-60dB, so a deadpan hold with small motion is motion),
+   `silencedetect`, `ebur128=peak=true`. A second, tiny gray decode
+   (32x32 at the file's own fps) gives flicker, cuts and frozen clip starts.
+   ffprobe gives container, codecs, size, fps and duration.
+4. **A/V offset** is the output audio re-correlated against the source
+   window it came from (`shared/sync.ts` `gccPhat`), on up to three segments
+   of at least 2 s. The reference spans come from the EDL and its sources
+   (`audio/{sourceId}.flac`, `audio_from`), so they need nothing from 1.5.
+5. **Protected ranges** (each segment's `protected_pauses` and Divine
+   Union's `hold_after_ms`, on the output timeline) excuse silence and
+   freeze inside them, with 0.25 s of slack. Dead air outside them is held to
+   the lane's maximum (`DEAD_AIR_MAX_SEC`: 1.5 s Divine Union, 1.2 s the
+   sincere lanes).
+6. **Failures are sorted** into `auto` (loudness and A/V: a re-master or a
+   re-render with the measured offset, done by 1.5 through the optional
+   `QcRenderSource.remaster`; without it they are flags), `director` (safe
+   zone, text on a face: fix ops) and `rye` (a flag on the card).
+7. **The rubric (W1 folded with the plan's scores).** Seven dimensions,
+   each scored 0, 1 or 2: `hook`, `readability`, `motion_restraint`,
+   `brand_fit`, `framing`, `text_placement` (the plan's six) and `hygiene`
+   (W1's output hygiene: stray frames, black, an end card held too short).
+   A 0 or 1 must carry a timestamp, the problem and one concrete fix, or the
+   output is rejected and the run counts as failed. The plan's 1 to 10 is
+   derived, never asked for: each dimension `1 + 4.5 x score` (1, 5.5, 10),
+   and the overall score `1 + 9 x total / 14`. Coarse scores are what a
+   model gives consistently; the 1 to 10 is for Rye's card. Five pass or
+   fail checks (text over a mouth, outside the safe box, illegible, off-brand
+   color, an end card under 1.5 s). The critic **rejects by default**: any
+   failed check or any dimension at 0 fails the round.
+8. **Fix ops: a closed list of six** (`move_beat`, `shorten_text`,
+   `caption_band`, `framing`, `swap_template`, `drop_beat`, zod in
+   `stations/15-qc/fixes.ts`), each compiled to 1.4's EDL ops and applied
+   through `applyCriticFix` (1.4's `applyEdlOps` plus Check). The critic names
+   times, never word ids; code maps a time to a word with `locate()`. Five of
+   the six map onto ops 1.4 already has. `caption_band` needed one new,
+   optional field, `captions.band` (`kit`, `upper`, `lower`), with
+   `captionBox()` in `shared/brand.ts` and Check C08 measuring the banded box
+   (Check coverage). The renderer must read it at the 1.5 merge.
+   A fix set that fails Check is tried op by op and the passing ones kept.
+   When nothing compiles or passes, the critic's fixes go to the Director as
+   a `direct_revise` note ("when an op needs words").
+9. **The loop runs through the flow.** A fix makes EDL v(n+1); the piece
+   driver then finds `render_master` not done for the new version, so the
+   master re-renders, `qc_master` and `critic` run again. At most two fix
+   rounds (`MAX_FIX_ROUNDS`); the critic judges a third time without fixing,
+   and that verdict is what Rye sees. A round that passes ends the loop.
+10. **Divine Union.** The lane's `critic.md` has no timing, pace or joke
+    dimension, and none of the six ops touches a segment, so the critic can't
+    change timing. Everything the critic writes that Rye sees goes through
+    `scrubTell()`: in a kayfabe lane "comedy", "satire", "parody" and the
+    rest of `EXPLICIT_TELL` never reach him.
+11. **Money.** The critic is the `critic` purpose (`CRITIC_MODEL`, caps 3
+    turns and $0.10, both required), reserved in the ledger under the critic
+    job's paid-call key, subject the order id. Its parsed result is
+    checkpointed in R2 under that key (`shared/checkpoint.ts`, lifted out of
+    1.4's `mine.ts`, which now uses it too), so a retry never pays twice.
+12. **Live spine.** QC flags (`fill_covers_talking`) every picture fill
+    placeholder whose output range has words spoken while a face is on
+    screen (words alone when there is no face model).
+13. **Learning.** The critic loads `critic`-stage lessons through
+    `lessonsFor()` and Rye's recent `critic`-stage notes. `criticSignal()`
+    builds the implicit feedback row 1.7 records when Rye approves a flagged
+    piece or kills a passed one; `criticAgreement()` in `shared/metrics.ts`
+    is "critic agreed with Rye" per lane.
+14. **qc_results** adds `piece_id`, `edl_version` and `role` to the plan's
+    columns, so the loop and `qcClean` need no join to 1.5's table, and a
+    unique key on (render, layer) so a retry never writes twice. Migration
+    0016 on this base; the merge regenerates it after 0016_renders and
+    0017_review.
+
+## Files
+
+- `stations/15-qc/detectors.ts` (pure parsers and checks), `technical.ts`
+  (the ffmpeg passes), `critic.ts`, `fixes.ts`, `loop.ts` (interface, rows,
+  steps, `qcClean`); `app/qc-jobs.ts` (the `qc` and `critic` job specs).
+- `prompts/critic.md`; `docs/lanes/{divine-union,regen-civics,rye}/critic.md`.
+- `shared/checkpoint.ts`; small blocks in `shared/jobs.ts`,
+  `shared/agent.ts`, `shared/stations.ts`, `shared/db/schema.ts`,
+  `shared/edl.ts`, `shared/brand.ts`, `stations/12-direct/check.ts`,
+  `shared/metrics.ts`, `app/context.ts`, `app/worker.ts`,
+  `app/order-jobs.ts`.
+
+## Tests
+
+- `tests/unit/qc-detectors.test.ts`: parsers and pure checks.
+- `tests/unit/critic.test.ts` (fake agent): images reach the run, caps and
+  ledger, checkpoint reuse, the W1 rule, fix ops against the closed list,
+  scrubbing, Divine Union has no timing dimension, lane walls.
+- `tests/unit/qc-fixes.test.ts`: each op compiles; `caption_band` through Check.
+- `tests/unit/qc-loop.test.ts` (MySQL, fakes): a safe-zone failure becomes
+  an op, EDL v2 and a new master render, then passes; two fix rounds then
+  Rye; `qcClean`.
+- `tests/unit/prompts.test.ts` (W10): every `prompts/*.md` keeps its
+  required sections and placeholders.
+- `tests/integration/qc.test.ts` (real ffmpeg): a black gap, a freeze, a
+  loudness miss, a 120 ms A/V offset and a frozen first frame are caught; a
+  clean file passes; a 1 s deadpan hold passes.
+- `tests/acceptance/24-qc-critic.test.ts`: master, QC fail, fix, pass,
+  variants (package is 1.6b, not built: it passes through).
+
+## Deferred
+
+- The frozen-first-frame **trim** for image-to-video clips: M2 (generated
+  fills). The detector is here.
+- Auto re-master and re-render with an offset: 1.5 implements
+  `QcRenderSource.remaster`; until then those failures are flags.
+- Showing scores on the review card: 1.7 reads `qcSummary()`.
+
+## For the merges
+
+- **1.5:** set `deps.qcRenders` to an adapter over `renders` (role, keys,
+  `layout_key`, `contact_key`, `hook_sheet_key`, `final_key`, size, fps,
+  duration, bytes, platforms, status). Read `captions.band` in
+  `graphics/vars.ts` through `captionBox()`. Regenerate this migration.
+  Steps: `qc_master` and `critic` after `render_master`, `qc_variants` after
+  `render_variants` (1.5's names, already in `PIECE_STEPS`).
+- **1.7:** batch approve's "passed QC with no flags" is `qcClean(db, pieceId)`;
+  the card shows `qcSummary(db, pieceId)`; on approve of a flagged piece or
+  kill of a passed one, record `criticSignal(...)` with `recordFeedback()`.
