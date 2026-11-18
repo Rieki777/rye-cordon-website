@@ -1,10 +1,10 @@
 # WP 1.4: Multi-video mining, the lane-aware Director and Check
 
 *Plan, 2026-11-17, builder C. Refines `docs/plans/m1-drop-and-uplevel.md`
-1.4 (read with sections 2, 4 to 9). Built on the starter kit at 51f8cbb
-(M0, 1.1, 1.6a, 1.2, WP K and WP L, where SEEDS merged into Regen Civics).
-Migration `0015_edl` (journal index 14, after L's `0013_seeds_merge`; 1.3
-takes 0014; the coordinator regenerates it at merge after the highest). Rules
+1.4 (read with sections 2, 4 to 9). Built on the starter kit at ec654b9
+(M0, 1.1, 1.6a, 1.2, WP K, WP L (SEEDS merged into Regen Civics) and 1.3).
+Migration `0016_edl` (journal index 15, after 1.3's `0014_media`, until 1.7's
+`0015_review` lands at 15; the coordinator regenerates it at merge). Rules
 decided since the M1 plan, all kept here: live spine, AI fills (the Studio
 plan 2b); per-platform versions (the social plan 2.4 and 3); swappable
 DRAFT brand kits; the absurdity is the tell (WP K). Weave-in W1 is 1.8's,
@@ -21,7 +21,7 @@ not this package's.*
 3. Check (`stations/12-direct/check.ts`), rule by rule against
    `tests/unit/edl-lint/`.
 4. `applyEdlOps` (`stations/12-direct/ops.ts`) and the fallback EDL.
-5. Schema and migration `0015_edl`: `moments`, `edls`; job kinds `mine`,
+5. Schema and migration `0016_edl`: `moments`, `edls`; job kinds `mine`,
    `direct`, `direct_revise`; purposes `mine_chunk`, `mine_judge`,
    `mine_select`, `direct`, `direct_revise`; stations `mine` and `direct`
    with recipes in 0.8's registry.
