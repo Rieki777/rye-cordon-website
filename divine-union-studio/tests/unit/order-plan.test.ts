@@ -19,7 +19,7 @@ import { createTestDb } from "../helpers/db.ts";
 import { FakeAgent, success } from "../helpers/fake-agent.ts";
 import { MemoryBlobStore } from "../helpers/fake-storage.ts";
 import { FakeMessenger } from "../helpers/fake-telegram.ts";
-import { ORDER_ID, SOURCE_A, SOURCE_B, orderSheet, planPiece, seedOrder } from "../helpers/order-plans.ts";
+import { ORDER_ID, SOURCE_A, SOURCE_B, modelPiece, orderSheet, planPiece, seedOrder } from "../helpers/order-plans.ts";
 
 let db: Db;
 let drop: () => Promise<void>;
@@ -37,22 +37,6 @@ beforeEach(async () => {
   messenger = new FakeMessenger();
 });
 
-/** One piece as the planner model returns it. */
-export const modelPiece = (over: Record<string, unknown> = {}) => ({
-  keep: null,
-  series: null,
-  format: "short",
-  intent: "The roof goes on",
-  count: 1,
-  platforms: ["youtube_short", "tiktok", "instagram_reel"],
-  length_sec: { min: 30, max: 45 },
-  videos: [{ video: 1, hint_lines: ["s1:L1-L2"] }],
-  adds: { graphics: true, broll: false, voiceover: null, music: false, ai_shots: false },
-  hook_variants: 2,
-  post_window: null,
-  deferred: [],
-  ...over,
-});
 const route = (groups: unknown[], deferred: string[] = []) => success({ groups, deferred }, 0.05, 1);
 const lanePlan = (pieces: unknown[], extra: { questions?: string[]; deferred?: string[] } = {}) =>
   success({ pieces, questions: extra.questions ?? [], deferred: extra.deferred ?? [] }, 0.2, 2);

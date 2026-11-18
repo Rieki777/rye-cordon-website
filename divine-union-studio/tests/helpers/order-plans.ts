@@ -149,3 +149,20 @@ export async function seedOrder(db: Db, blobs: MemoryBlobStore, s: SeedOrder = {
   const [row] = await db.select({ seq: orders.seq }).from(orders);
   return { orderId, seq: row?.seq ?? 0 };
 }
+
+/** One piece as the planner model returns it. */
+export const modelPiece = (over: Record<string, unknown> = {}) => ({
+  keep: null,
+  series: null,
+  format: "short",
+  intent: "The roof goes on",
+  count: 1,
+  platforms: ["youtube_short", "tiktok", "instagram_reel"],
+  length_sec: { min: 30, max: 45 },
+  videos: [{ video: 1, hint_lines: ["s1:L1-L2"] }],
+  adds: { graphics: true, broll: false, voiceover: null, music: false, ai_shots: false },
+  hook_variants: 2,
+  post_window: null,
+  deferred: [],
+  ...over,
+});
