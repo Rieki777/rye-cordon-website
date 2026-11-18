@@ -1,6 +1,6 @@
 // Builds the user message for a story-brain run. The system prompt is
 // prompts/story-brain.md, read from disk on every run.
-import type { Platform } from "../../shared/config.ts";
+import type { BriefPlatform } from "../../shared/config.ts";
 import type { Clip } from "../../shared/contract.ts";
 import type { LearningDocs } from "../../shared/learning-docs.ts";
 import { hasWordTimings, type Transcript } from "../../shared/transcript.ts";
@@ -45,7 +45,7 @@ export type StoryBrainPromptInput = {
   kind: "media" | "idea";
   /** A series inside the lane, such as "ReGen Ship" on SEEDS. */
   series: string | null;
-  enabledPlatforms: readonly Platform[];
+  enabledPlatforms: readonly BriefPlatform[];
 };
 
 /** The lane, its tone and default formats, and the series if there is one. */
@@ -83,7 +83,7 @@ export type RedoPromptInput = {
   to: number;
   note: string;
   series: string | null;
-  enabledPlatforms: readonly Platform[];
+  enabledPlatforms: readonly BriefPlatform[];
 };
 
 export function buildRedoPrompt(i: RedoPromptInput): string {

@@ -3,12 +3,21 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { JOB_KINDS, SERIAL_KINDS, parseRole, type JobKind, type Role } from "./jobs.ts";
 import { DEFAULT_LANE_ID, LANE_IDS, type LaneId } from "./lanes.ts";
+import { PLATFORM_IDS, type PlatformId } from "./platforms.ts";
 import { DEFAULT_DOWNLOAD_CAPS, type DownloadCaps } from "./providers/download.ts";
 import { providerKeysFrom, type ProviderKeys } from "./providers/index.ts";
 import { DEFAULT_ROUTES, type Routes } from "./providers/routes.ts";
 
-export const PLATFORMS = ["youtube_shorts", "tiktok", "instagram", "x", "threads"] as const;
-export type Platform = (typeof PLATFORMS)[number];
+/** The surfaces a piece can go to: the profile ids (shared/platforms.ts, WP 1.6a). */
+export const PLATFORMS = PLATFORM_IDS;
+export type Platform = PlatformId;
+
+/**
+ * The platform names brief.json v2 uses, unchanged since v1 (ENABLED_PLATFORMS
+ * lists these). Each is a profile id or an alias of one (resolvePlatform).
+ */
+export const BRIEF_PLATFORMS = ["youtube_shorts", "tiktok", "instagram", "x", "threads"] as const;
+export type BriefPlatform = (typeof BRIEF_PLATFORMS)[number];
 
 /** What a monthly budget belongs to: a lane, or the reserve (retakes, Ship transforms, spend outside every lane). */
 export const BUDGET_LANES = [...LANE_IDS, "reserve"] as const;
@@ -110,7 +119,8 @@ export type Config = {
   dailyClaudeBudgetUsd: number;
   /** The ledger's defaults (shared/ledger.ts). Overrides from /budget live in the database. */
   budgets: MonthlyBudgets;
-  enabledPlatforms: Platform[];
+  /** The brief's platforms the story brain may use (brief v2 names). */
+  enabledPlatforms: BriefPlatform[];
   timezone: string;
   /** Where an upload goes when no hashtag picks a lane. */
   defaultLane: LaneId;
@@ -126,14 +136,14 @@ export type Config = {
 export const REPO_DOCS_DIR = fileURLToPath(new URL("../docs/", import.meta.url));
 export const REPO_PROMPTS_DIR = fileURLToPath(new URL("../prompts/", import.meta.url));
 
-export function parsePlatforms(list: string): Platform[] {
+export function parsePlatforms(list: string): BriefPlatform[] {
   const names = list.split(",").map((s) => s.trim()).filter(Boolean);
   for (const name of names) {
-    if (!(PLATFORMS as readonly string[]).includes(name)) {
+    if (!(BRIEF_PLATFORMS as readonly string[]).includes(name)) {
       throw new Error(`ENABLED_PLATFORMS: unknown platform "${name}"`);
     }
   }
-  return names as Platform[];
+  return names as BriefPlatform[];
 }
 
 /** "111, 222" to [111, 222]. A private chat's id is the person's Telegram user ID. */
