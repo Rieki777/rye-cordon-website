@@ -12,6 +12,11 @@ test("pnpm smoke skips every check whose keys are missing, and exits 0", async (
     "SKIP  deepgram: set DEEPGRAM_API_KEY, R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY",
     "SKIP  claude: set ANTHROPIC_API_KEY, STORY_BRAIN_MODEL",
     "SKIP  claude-brief-schema: set ANTHROPIC_API_KEY, STORY_BRAIN_MODEL",
+    "SKIP  replicate: set REPLICATE_API_TOKEN",
+    "SKIP  fal: set FAL_KEY",
+    "SKIP  gemini: set GEMINI_API_KEY",
+    "SKIP  elevenlabs: set ELEVENLABS_API_KEY",
+    "SKIP  auphonic: set AUPHONIC_API_KEY",
   ]);
 });
 

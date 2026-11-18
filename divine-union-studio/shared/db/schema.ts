@@ -434,3 +434,64 @@ export const stageMetrics = mysqlView("stage_metrics", {
   decidedAt: datetime("decided_at", { fsp: 3 }).notNull(),
   decisionSec: int("decision_sec").notNull(),
 }).existing();
+
+export const PROVIDER_CALL_STATUSES = [
+  "submitting",
+  "running",
+  "succeeded",
+  "failed",
+  "refused",
+  "rate_limited",
+  "timed_out",
+  "interrupted",
+] as const;
+export const PROVIDER_CALL_MODES = ["inline", "job"] as const;
+
+// One paid generation or enhancement call (WP 0.6). shared/providers/calls.ts
+// is the only writer. The idempotency key is the caller's paidCallKey, so a
+// retry finds the provider's job id here and polls it instead of paying again.
+// handle holds what a poll needs (fal's status and result URLs, say), never a key.
+export const providerCalls = mysqlTable(
+  "provider_calls",
+  {
+    id: varchar("id", { length: 26 }).primaryKey(),
+    idempotencyKey: varchar("idempotency_key", { length: 191 }).notNull(),
+    laneId: varchar("lane_id", { length: 32 }).notNull(),
+    // What it was for, in a few words: "shot 3", "voiceover", "check".
+    purpose: varchar("purpose", { length: 64 }).notNull(),
+    route: varchar("route", { length: 32 }).notNull(),
+    provider: varchar("provider", { length: 32 }).notNull(),
+    model: varchar("model", { length: 128 }).notNull(),
+    op: varchar("op", { length: 32 }).notNull(),
+    // inline: the caller polls it. job: a provider_poll job does.
+    mode: mysqlEnum("mode", PROVIDER_CALL_MODES).notNull(),
+    status: mysqlEnum("status", PROVIDER_CALL_STATUSES).notNull(),
+    providerJobId: varchar("provider_job_id", { length: 191 }),
+    handle: json("handle").$type<Record<string, unknown>>(),
+    // The ledger key the reservation went under (the key, or key#2 for a call made again).
+    ledgerKey: varchar("ledger_key", { length: 255 }),
+    estimateUsd: decimal("estimate_usd", { precision: 12, scale: 6, mode: "number" }).notNull(),
+    // Set once the ledger is settled for this call, so it is settled once.
+    costUsd: decimal("cost_usd", { precision: 12, scale: 6, mode: "number" }),
+    assets: json("assets").$type<{ r2Key: string | null; url: string | null; contentType: string | null }[]>(),
+    // Results that aren't media: embeddings, say.
+    data: json("data").$type<unknown>(),
+    error: text("error"),
+    // refused | rate_limited | failed | timed_out, so a rethrow keeps its type.
+    errorKind: varchar("error_kind", { length: 16 }),
+    errorStatus: int("error_status"),
+    subject: varchar("subject", { length: 64 }),
+    jobId: varchar("job_id", { length: 26 }),
+    attempts: int("attempts").notNull().default(0),
+    submittedAt: datetime("submitted_at", { fsp: 3 }),
+    deadlineAt: datetime("deadline_at", { fsp: 3 }),
+    finishedAt: datetime("finished_at", { fsp: 3 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("provider_calls_key").on(t.idempotencyKey),
+    index("provider_calls_status").on(t.status, t.provider),
+    index("provider_calls_sweep").on(t.status, t.mode, t.updatedAt),
+  ],
+);

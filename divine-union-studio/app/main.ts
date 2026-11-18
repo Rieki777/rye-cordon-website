@@ -30,6 +30,8 @@ import { parseRole } from "../shared/jobs.ts";
 import { onLedgerError } from "../shared/ledger.ts";
 import type { Messenger } from "../shared/messenger.ts";
 import { errorText } from "../shared/notify.ts";
+import { buildAdapters, providerChecks, secretsOf } from "../shared/providers/index.ts";
+import { ProviderLayer } from "../shared/providers/layer.ts";
 import { flushSentry, initSentry, report } from "../shared/sentry.ts";
 import {
   BIG_FILE_UPLOAD_BYTES,
@@ -144,6 +146,18 @@ const deepgram = new DeepgramTranscriber(config.deepgram.apiKey, config.deepgram
 const drive = config.drive ? GoogleDriveClient.fromServiceAccount(config.drive.serviceAccountJson) : null;
 const agent = new SdkAgentRunner();
 const renderer = new FfmpegRenderer();
+// Every paid generation goes through here: only the providers whose keys are set (shared/providers).
+const providers = new ProviderLayer({
+  db,
+  timeZone: config.timezone,
+  budgets: config.budgets,
+  blobs,
+  adapters: buildAdapters(config.providers.keys),
+  routes: config.providers.routes,
+  downloadCaps: config.providers.downloadCaps,
+  // A call that ran but couldn't be recorded: Rye hears once. app is built just below.
+  alert: (key, text) => app.ctx.alerter.alert(key, text),
+});
 
 // /check's Claude calls go through runAgent, so they count toward the daily
 // budget, show in /status, and go in the ledger under the reserve. Each is
@@ -181,6 +195,7 @@ const app = buildApp({
   transcriber: new FallbackTranscriber(deepgram, whisper),
   agent,
   renderer,
+  providers,
   checks: () => [
     // /check arriving at all proves the bot works; this line says which mode it is in.
     { name: "telegram", run: async () => (telegramServer ? "big-file mode, files up to 2 GB" : "files up to 20 MB") },
@@ -192,6 +207,8 @@ const app = buildApp({
     // A real 3-second render on the image's ffmpeg (5.1 on Railway), with the font libass picked.
     renderCheck(renderer),
     ...(drive && config.drive ? [driveCheck(drive, config.drive.folderId)] : []),
+    // One free call per provider whose key is set (account or model list, never a generation): "OK" or the error.
+    ...providerChecks(providers.adapters(), secretsOf(config.providers.keys)),
     // Counts by status, the oldest queued job, and any dead ones.
     jobsCheck(db),
   ],

@@ -64,6 +64,13 @@
       "when": 1794967789148,
       "tag": "0008_memory",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1794968164074,
+      "tag": "0009_providers",
+      "breakpoints": true
     }
   ]
 }

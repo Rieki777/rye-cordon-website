@@ -7,6 +7,7 @@ import type { Job } from "../shared/jobs.ts";
 import type { LaneId } from "../shared/lanes.ts";
 import type { Messenger, TelegramFiles } from "../shared/messenger.ts";
 import type { Alerter } from "../shared/notify.ts";
+import type { ProviderLayer } from "../shared/providers/layer.ts";
 import type { DriveClient } from "../stations/01-capture/drive.ts";
 import type { Transcriber } from "../stations/02-transcribe/transcriber.ts";
 import type { Renderer } from "../stations/04-cut/renderer.ts";
@@ -24,6 +25,8 @@ export type Deps = {
   agent: AgentRunner;
   /** Cuts clips and long-form rough cuts (ffmpeg in production). */
   renderer: Renderer;
+  /** Every paid generation or enhancement call (shared/providers): routes, ledger, fakes in tests. */
+  providers: ProviderLayer;
   /** The live checks /check runs: one real call to each outside service, and a real render. */
   checks: () => Check[];
 };
