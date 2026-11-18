@@ -149,14 +149,33 @@ test("recordings over 30 minutes use the long model and utterance times only", a
   expect(req?.prompt).not.toContain("words:");
 });
 
-test("code adds #satire and drops em-dashes, so those slips cost no retry", async () => {
+// Rye, 2026-11-17: the absurdity is the tell, so code adds no #satire.
+test("code drops em-dashes, so that slip costs no retry, and adds no #satire", async () => {
   const id = await seedTranscribed(db, blobs);
   const captions = { ...modelClip().caption_by_platform, tiktok: "Four hundred. Per aura." };
   agent.enqueue(success(modelOutput({ clips: [modelClip({ hook_line: "There is a tax \u2014 on your aura.", caption_by_platform: captions })] })));
   const { brief } = await storyBrainStation(deps(), id);
   expect(agent.requests).toHaveLength(1);
   expect(brief.clips[0]?.hook_line).toBe("There is a tax, on your aura.");
-  expect(brief.clips[0]?.caption_by_platform.tiktok).toBe("Four hundred. Per aura. #satire");
+  expect(brief.clips[0]?.caption_by_platform.tiktok).toBe("Four hundred. Per aura.");
+});
+
+test("a too-plausible captioned price is flagged for Rye, costs no retry, and the brief is saved", async () => {
+  const id = await seedTranscribed(db, blobs);
+  const captions = { ...modelClip().caption_by_platform, tiktok: "Field Adjacency, $40." };
+  agent.enqueue(success(modelOutput({ clips: [modelClip({ caption_by_platform: captions })] })));
+  const { brief } = await storyBrainStation(deps(), id);
+  expect(agent.requests).toHaveLength(1);
+  expect(brief.clips[0]?.flag_notes).toContain("price_too_plausible: '$40' in the tiktok caption, under the $11,111 floor");
+  expect(await db.select().from(briefs)).toHaveLength(1);
+});
+
+test("the price floor comes from config", async () => {
+  const id = await seedTranscribed(db, blobs);
+  const captions = { ...modelClip().caption_by_platform, tiktok: "Field Adjacency, $40." };
+  agent.enqueue(success(modelOutput({ clips: [modelClip({ caption_by_platform: captions })] })));
+  const { brief } = await storyBrainStation({ ...deps(), config: testConfig({ kayfabe: { priceFloorUsd: 40, bioTell: "x" } }) }, id, { dryRun: true });
+  expect(brief.clips[0]?.risk_flags).not.toContain("price_too_plausible");
 });
 
 test("a dry run returns the brief and saves nothing", async () => {

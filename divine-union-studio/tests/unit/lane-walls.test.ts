@@ -37,7 +37,7 @@ const MARK: Record<"divine-union" | "seeds", { lesson: string; review: string; c
     canon: "DU-CANON gratitude units never expire.",
     hook: "DU-HOOK the aura tax is due",
     // From docs/lanes/divine-union/: canon, voice, kayfabe, and its story-brain rules.
-    docs: ["11,111 lifetimes", "Benevolently condescending", "Kayfabe is the line between satire and fraud", "deadpan", "laugh_type", "#satire"],
+    docs: ["11,111 lifetimes", "Benevolently condescending", "Kayfabe is the line between satire and fraud", "deadpan", "laugh_type", "absurdity floor"],
   },
   seeds: {
     lesson: "SEEDS-LESSON open on the land itself.",

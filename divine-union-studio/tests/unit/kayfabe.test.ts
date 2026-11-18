@@ -6,7 +6,7 @@ import { FLAGS, RED_FLAGS } from "../../shared/flags.ts";
 import { TRIGGERS, applyKayfabe, applyRequiredHandlingToClip, emergencyNote, flagTriggersFor, scanWindow } from "../../shared/kayfabe.ts";
 import { laneOf } from "../../shared/lanes.ts";
 import { syntheticTranscript } from "../../shared/transcript.ts";
-import { AURA_TAX, briefOf, transcriptOf } from "../helpers/builders.ts";
+import { AURA_TAX, briefOf, longformOf, transcriptOf } from "../helpers/builders.ts";
 
 const T = transcriptOf([
   { at: 1.0, text: "Relax into the field." },
@@ -48,19 +48,84 @@ test("'pay attention' is not a money mention; paying is", () => {
   expect(flags("Pay the aura tax.")).toEqual(["money_mention"]);
 });
 
-test("required handling: money captions get #satire, and em-dashes become commas", () => {
+// Rye, 2026-11-17: the absurdity is the tell. No lane's captions get #satire now.
+test("required handling: captions stay as written, with no #satire, and em-dashes become commas", () => {
   const clip = structuredClone(briefOf("01J8X0000000000000000000KF").clips[0]);
   if (!clip) throw new Error("fixture has a clip");
   clip.hook_line = "Pay the tax \u2014 now.";
   clip.caption_by_platform.tiktok = "Four hundred. Per aura.";
   applyRequiredHandlingToClip(clip);
   expect(clip.hook_line).toBe("Pay the tax, now.");
-  expect(clip.caption_by_platform.tiktok).toBe("Four hundred. Per aura. #satire");
-  expect(clip.caption_by_platform.youtube_shorts).toBe("The aura tax, explained. a comedy ministry");
-  clip.risk_flags = [];
-  clip.caption_by_platform.tiktok = "No money here.";
+  expect(clip.risk_flags).toContain("money_mention");
+  expect(clip.caption_by_platform.tiktok).toBe("Four hundred. Per aura.");
+  clip.caption_by_platform.tiktok = "Four hundred seeds \u2014 one bed.";
   applyRequiredHandlingToClip(clip);
-  expect(clip.caption_by_platform.tiktok).toBe("No money here.");
+  expect(clip.caption_by_platform.tiktok).toBe("Four hundred seeds, one bed.");
+});
+
+const say = (text: string) => transcriptOf([{ at: 1.0, text }]);
+const priceFlags = (text: string) => scanWindow(say(text), 0, 99).filter((h) => h.flag === "price_too_plausible");
+
+test("a spoken $40 is price_too_plausible, with the price, its time and the floor", () => {
+  expect(priceFlags("A session with us is $40.")).toEqual([
+    { flag: "price_too_plausible", note: "price_too_plausible: '$40' at 2.5s, under the $11,111 floor" },
+  ]);
+  expect(scanWindow(say("A session with us is $40."), 0, 99).map((h) => h.flag)).toEqual(["money_mention", "price_too_plausible"]);
+});
+
+test("$111,111, per aura, abundance units and an absurd duration all clear the floor", () => {
+  expect(priceFlags("Field Adjacency is $111,111.")).toEqual([]);
+  expect(priceFlags("It is $400. Per aura.")).toEqual([]);
+  expect(priceFlags("It is $40 in abundance units.")).toEqual([]);
+  expect(priceFlags("It is $40. Four hours, you sit near us.")).toEqual([]);
+});
+
+test("the floor is configurable", () => {
+  expect(scanWindow(say("It is $40."), 0, 99, undefined, { priceFloorUsd: 40 }).map((h) => h.flag)).toEqual(["money_mention"]);
+  expect(priceFlags("It is $11,111.")).toEqual([]);
+  expect(scanWindow(say("It is $11,111."), 0, 99, undefined, { priceFloorUsd: 20000 }).map((h) => h.note)).toContain(
+    "price_too_plausible: '$11,111' at 1.6s, under the $20,000 floor",
+  );
+});
+
+test("a captioned $40 is flagged on the clip; the spoken absurd price is not", () => {
+  const brief = briefOf("01J8X0000000000000000000KF");
+  const clip = brief.clips[0];
+  if (!clip) throw new Error("fixture has a clip");
+  applyKayfabe(brief, AURA_TAX);
+  expect(clip.risk_flags).not.toContain("price_too_plausible");
+  clip.caption_by_platform.tiktok = "Field Adjacency, now $40.";
+  applyKayfabe(brief, AURA_TAX);
+  expect(clip.risk_flags).toContain("price_too_plausible");
+  expect(clip.flag_notes).toContain("price_too_plausible: '$40' in the tiktok caption, under the $11,111 floor");
+});
+
+test("a price in a title or the long-form description is checked too", () => {
+  const brief = briefOf("01J8X0000000000000000000KF", { longform: longformOf({ description: "A Transmission. Now $99." }) });
+  const clip = brief.clips[0];
+  if (!clip) throw new Error("fixture has a clip");
+  clip.title_options = ["The $25 Aura Tax", "B", "C"];
+  applyKayfabe(brief, AURA_TAX);
+  expect(clip.flag_notes).toContain("price_too_plausible: '$25' in title 1, under the $11,111 floor");
+  expect(brief.longform?.flag_notes).toContain("price_too_plausible: '$99' in the description, under the $11,111 floor");
+});
+
+test("a sincere lane never runs the price floor unless its bible opts in", () => {
+  const brief = { ...briefOf("01J8X0000000000000000000KF"), lane: "seeds" as const };
+  const clip = brief.clips[0];
+  if (!clip) throw new Error("fixture has a clip");
+  Object.assign(clip, { risk_flags: [], flag_notes: [], caption_by_platform: { tiktok: "Seed packs, $4." } });
+  applyKayfabe(brief, AURA_TAX, []);
+  expect(clip.risk_flags).toEqual([]);
+  applyKayfabe(brief, AURA_TAX, flagTriggersFor(laneOf("seeds"), "Flag triggers: price_too_plausible"));
+  expect(clip.risk_flags).toEqual(["price_too_plausible"]);
+});
+
+test("health claims are still hard-flagged, absurd price or not", () => {
+  const hits = scanWindow(say("It cures cancer. $111,111 per aura."), 0, 99);
+  expect(hits.map((h) => h.flag)).toEqual(["health_claim", "money_mention"]);
+  expect(hits[0]?.note).toBe("health_claim: 'cures' at 1.3s");
+  expect(scanWindow(say("Stop taking your medication."), 0, 99).map((h) => h.flag)).toEqual(["health_claim"]);
 });
 
 test("an emergency anywhere in the transcript is reported", () => {
@@ -111,10 +176,3 @@ test("pseudo_medical never fires on a sincere lane's narration, unless its bible
   expect([clip.risk_flags, clip.flag_notes]).toEqual([[], []]);
 });
 
-test("a sincere lane's money captions never get #satire, and still lose em-dashes", () => {
-  const clip = structuredClone(briefOf("01J8X0000000000000000000KF").clips[0]);
-  if (!clip) throw new Error("fixture has a clip");
-  clip.caption_by_platform.tiktok = "Four hundred seeds \u2014 one bed.";
-  applyRequiredHandlingToClip(clip, { satireTell: false });
-  expect(clip.caption_by_platform.tiktok).toBe("Four hundred seeds, one bed.");
-});

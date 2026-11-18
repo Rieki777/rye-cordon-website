@@ -74,10 +74,26 @@ describe("rules docs/contract.md states in prose", () => {
       expect.arrayContaining(["text-only upload: gold must be empty", "text-only upload: clips must be empty"]),
     );
   });
-  test("money_mention captions carry #satire or the bio tell", () => {
-    expect(errorsFor((b) => void (clip0(b).caption_by_platform.tiktok = "Four hundred. Per aura."))).toContain(
-      'clips[0]: money_mention, so the tiktok caption needs #satire or "a comedy ministry"',
-    );
+  // Rye, 2026-11-17: the absurdity is the tell, so no caption needs #satire.
+  test("a money_mention caption without #satire passes", () => {
+    expect(clip0(briefOf(SOURCE)).risk_flags).toContain("money_mention");
+    expect(errorsFor((b) => void (clip0(b).caption_by_platform.tiktok = "Four hundred. Per aura."))).toEqual([]);
+  });
+  test("price_too_plausible is a flag like any other: it needs a note and never fails the brief", () => {
+    const flagged = (b: Brief) => void (clip0(b).risk_flags.push("price_too_plausible"), (clip0(b).caption_by_platform.tiktok = "Now $40."));
+    expect(errorsFor(flagged)).toEqual(["clips[0]: flag price_too_plausible has no note in flag_notes"]);
+    expect(
+      errorsFor((b) => void (flagged(b), clip0(b).flag_notes.push("price_too_plausible: '$40' in the tiktok caption, under the $11,111 floor"))),
+    ).toEqual([]);
+  });
+  test("old briefs still validate: a v1 brief, and captions that carry #satire or the old bio line", () => {
+    expect(validateBrief(v1BriefOf(SOURCE), ctx).ok).toBe(true);
+    const old = (b: Brief) =>
+      void Object.assign(clip0(b).caption_by_platform, {
+        youtube_shorts: "The aura tax, explained. a comedy ministry",
+        tiktok: "You have been avoiding this video for four lifetimes. #satire",
+      });
+    expect(errorsFor(old)).toEqual([]);
   });
   test("no em-dashes", () => {
     expect(errorsFor((b) => void (clip0(b).hook_line = "There is a tax \u2014 on your aura."))).toContain(
@@ -257,7 +273,7 @@ describe("lanes", () => {
     ]);
     expect(errorsFor(seeds)).toEqual([]);
   });
-  test("a sincere lane's money mention needs no #satire", () => {
+  test("a sincere lane's money mention needs no #satire either", () => {
     expect(errorsFor((b) => void (seeds(b), (clip0(b).caption_by_platform.tiktok = "Four hundred. Per aura.")))).toEqual([]);
   });
   test("real_offer checks the lane's own real-offers.md", () => {

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { DEFAULT_BIO_TELL, DEFAULT_PRICE_FLOOR_USD, plausiblePrice, usd } from "./absurdity.ts";
 import { r2Endpoint } from "./blob.ts";
 import { JOB_KINDS, SERIAL_KINDS, parseRole, type JobKind, type Role } from "./jobs.ts";
 import { DEFAULT_LANE_ID, LANE_IDS, type LaneId } from "./lanes.ts";
@@ -92,6 +93,10 @@ const Env = z.object({
   STUDIO_PUBLIC_URL: z.string().url().optional(),
   STUDIO_SESSION_SECRET: z.string().min(32).optional(),
   R2_S3_ENDPOINT: z.string().url().optional(),
+  // Divine Union (Rye, 2026-11-17): the absurdity is the tell. A price under the
+  // floor in a normal unit is flagged price_too_plausible; the bio carries the tell.
+  DU_PRICE_FLOOR_USD: z.coerce.number().positive().default(DEFAULT_PRICE_FLOOR_USD),
+  KAYFABE_BIO_TELL: z.string().min(1).default(DEFAULT_BIO_TELL),
 });
 
 export type Config = {
@@ -143,6 +148,11 @@ export type Config = {
   jobConcurrency: Partial<Record<JobKind, number>>;
   /** The provider layer: the keys that are set, and the routing table (shared/providers/routes.ts). */
   providers: { keys: ProviderKeys; routes: Routes; downloadCaps: DownloadCaps };
+  /**
+   * Divine Union's absurdity floor (DU_PRICE_FLOOR_USD) and the in-world bio
+   * line every account bio carries (KAYFABE_BIO_TELL, checked by the M3 publisher).
+   */
+  kayfabe: { priceFloorUsd: number; bioTell: string };
   docsDir: string;
   promptsDir: string;
 };
@@ -218,6 +228,16 @@ export function checkStudioUrl(url: string | undefined): void {
   }
 }
 
+/**
+ * The bio tell is in-world (Rye, 2026-11-17): it never says "comedy", and its
+ * own prices clear the floor. Anything else stops the boot.
+ */
+export function checkBioTell(tell: string, floorUsd: number): void {
+  if (/comedy/i.test(tell)) throw new Error('KAYFABE_BIO_TELL must not say "comedy": the absurdity is the tell.');
+  const plausible = plausiblePrice(tell, floorUsd);
+  if (plausible) throw new Error(`KAYFABE_BIO_TELL: '${plausible.match}' is under the ${usd(floorUsd)} floor (DU_PRICE_FLOOR_USD).`);
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const set = withoutBlanks(env);
   const parsed = Env.safeParse(set);
@@ -229,6 +249,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const role = parseRole(e.ROLE);
   // M1 1.1: drop
   if (e.STUDIO_SESSION_SECRET) checkStudioUrl(e.STUDIO_PUBLIC_URL);
+  checkBioTell(e.KAYFABE_BIO_TELL, e.DU_PRICE_FLOOR_USD);
   const apiId = pair(["DU_TELEGRAM_API_ID", e.DU_TELEGRAM_API_ID], ["DU_TELEGRAM_API_HASH", e.DU_TELEGRAM_API_HASH]);
   const serviceAccountJson = pair(
     ["GOOGLE_SERVICE_ACCOUNT_JSON", e.GOOGLE_SERVICE_ACCOUNT_JSON],
@@ -289,6 +310,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         image: e.PROVIDER_MAX_IMAGE_MB ? e.PROVIDER_MAX_IMAGE_MB * 1024 ** 2 : DEFAULT_DOWNLOAD_CAPS.image,
       },
     },
+    kayfabe: { priceFloorUsd: e.DU_PRICE_FLOOR_USD, bioTell: e.KAYFABE_BIO_TELL },
     docsDir: REPO_DOCS_DIR,
     promptsDir: REPO_PROMPTS_DIR,
   };

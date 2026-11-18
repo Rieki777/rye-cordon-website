@@ -3,41 +3,62 @@
 // removes one. Flags are notes for Rye; nothing blocks (docs/lanes/divine-union/kayfabe.md).
 // Divine Union runs every trigger. A sincere lane runs only the triggers its
 // bible opts into, so its narration about energy and fields is never flagged.
-import { SATIRE_TELL, type Brief, type Clip, type Longform } from "./contract.ts";
+import { DEFAULT_PRICE_FLOOR_USD, plausiblePrice, usd } from "./absurdity.ts";
+import type { Brief, Clip, Longform } from "./contract.ts";
 import { FLAGS, type Flag } from "./flags.ts";
 import type { Lane } from "./lanes.ts";
 import { hasWordTimings, type Transcript } from "./transcript.ts";
 
-type Trigger = { flag: Flag; pattern: RegExp };
+/** The lane's settings for the scan. priceFloorUsd: DU_PRICE_FLOOR_USD (config.kayfabe). */
+export type KayfabeOptions = { priceFloorUsd?: number };
+
+type Found = { match: string; index: number };
+type Trigger = {
+  flag: Flag;
+  find: (text: string, opts: Required<KayfabeOptions>) => Found | null;
+  /** Said after the time or place in the note: why a match is a flag. */
+  why?: (opts: Required<KayfabeOptions>) => string;
+};
 type Hit = { flag: Flag; note: string };
+
+const literal = (flag: Flag, pattern: RegExp): Trigger => ({
+  flag,
+  find: (text) => {
+    const m = pattern.exec(text);
+    return m ? { match: m[0], index: m.index } : null;
+  },
+});
 
 // Literal triggers only. Context-dependent ones ("heal" plus a named
 // condition, a real person, a minor in frame) are the story brain's job.
 export const TRIGGERS: readonly Trigger[] = [
-  {
-    flag: "health_claim",
-    pattern:
-      /\b(cure[sd]?|curing|cancer|medications?|stop taking|diagnos[ie]s|diagnosed|treatments?|instead of (?:a|your) doctor|pregnan(?:t|cy)|depression|bipolar|schizophreni\w*|adhd|ptsd|ocd|anxiety disorder)\b/i,
-  },
-  {
-    flag: "financial_instruction",
-    pattern: /\b(send (?:the |your )?money to|guaranteed returns?|invest(?:ing|ment|ments|ed|s)?|venmo|cash ?app|paypal\.me|zelle)\b/i,
-  },
-  {
-    flag: "emergency",
-    pattern: /\b(suicid\w*|self[- ]harm|crisis|kill (?:myself|yourself|himself|herself)|want to die|abus(?:e|ed|er|ing|ive))\b/i,
-  },
-  {
-    flag: "money_mention",
+  literal(
+    "health_claim",
+    /\b(cure[sd]?|curing|cancer|medications?|stop taking|diagnos[ie]s|diagnosed|treatments?|instead of (?:a|your) doctor|pregnan(?:t|cy)|depression|bipolar|schizophreni\w*|adhd|ptsd|ocd|anxiety disorder)\b/i,
+  ),
+  literal(
+    "financial_instruction",
+    /\b(send (?:the |your )?money to|guaranteed returns?|invest(?:ing|ment|ments|ed|s)?|venmo|cash ?app|paypal\.me|zelle)\b/i,
+  ),
+  literal("emergency", /\b(suicid\w*|self[- ]harm|crisis|kill (?:myself|yourself|himself|herself)|want to die|abus(?:e|ed|er|ing|ive))\b/i),
+  literal(
+    "money_mention",
     // "pay attention" and "pay respects" are not money.
-    pattern:
-      /(\$\s?\d|\b\d[\d,.]*\s*(?:dollars|bucks)\b|\b(?:pays?|paying|payment)\b(?!\s+(?:attention|respects?|homage|tribute)\b)|\b(?:price|prices|invest|abundance exchange)\b)/i,
+    /(\$\s?\d|\b\d[\d,.]*\s*(?:dollars|bucks)\b|\b(?:pays?|paying|payment)\b(?!\s+(?:attention|respects?|homage|tribute)\b)|\b(?:price|prices|invest|abundance exchange)\b)/i,
+  ),
+  literal("pseudo_medical", /\b(energy|energies|field|frequenc(?:y|ies)|toxins?|cleanse)\b/i),
+  // Rye, 2026-11-17: the absurdity is the tell. A price under the floor in a normal unit.
+  {
+    flag: "price_too_plausible",
+    find: (text, opts) => plausiblePrice(text, opts.priceFloorUsd),
+    why: (opts) => `, under the ${usd(opts.priceFloorUsd)} floor`,
   },
-  { flag: "pseudo_medical", pattern: /\b(energy|energies|field|frequenc(?:y|ies)|toxins?|cleanse)\b/i },
 ];
 
 /** Every flag with a word trigger: what a kayfabe lane runs. */
 const ALL: readonly Flag[] = TRIGGERS.map((t) => t.flag);
+
+const settled = (opts: KayfabeOptions): Required<KayfabeOptions> => ({ priceFloorUsd: opts.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD });
 
 /**
  * The triggers one lane runs. A kayfabe lane runs all of them. Any other
@@ -67,7 +88,8 @@ function unitsIn(t: Transcript, start: number, end: number): Unit[] {
 }
 
 /** First hit per flag in [start, end], with the matched words and their time. Only the given flags are looked for. */
-export function scanWindow(t: Transcript, start: number, end: number, flags: readonly Flag[] = ALL): Hit[] {
+export function scanWindow(t: Transcript, start: number, end: number, flags: readonly Flag[] = ALL, opts: KayfabeOptions = {}): Hit[] {
+  const o = settled(opts);
   const units = unitsIn(t, start, end);
   const offsets: number[] = [];
   let joined = "";
@@ -76,14 +98,31 @@ export function scanWindow(t: Transcript, start: number, end: number, flags: rea
     joined += `${u.text} `;
   }
   const hits: Hit[] = [];
-  for (const { flag, pattern } of TRIGGERS) {
+  for (const { flag, find, why } of TRIGGERS) {
     if (!flags.includes(flag)) continue;
-    const m = pattern.exec(joined);
+    const m = find(joined, o);
     if (!m) continue;
     let i = offsets.length - 1;
     while (i > 0 && (offsets[i] ?? 0) > m.index) i--;
     const at = units[i]?.at ?? 0;
-    hits.push({ flag, note: `${flag}: '${m[0]}' at ${at.toFixed(1)}s` });
+    hits.push({ flag, note: `${flag}: '${m.match}' at ${at.toFixed(1)}s${why?.(o) ?? ""}` });
+  }
+  return hits;
+}
+
+/** Flags in what viewers read: [where, text] pairs such as ["the tiktok caption", "..."]. Only text triggers that read captions. */
+function scanTexts(texts: readonly (readonly [string, string])[], flags: readonly Flag[], opts: KayfabeOptions): Hit[] {
+  const o = settled(opts);
+  const hits: Hit[] = [];
+  for (const { flag, find, why } of TRIGGERS) {
+    // Captions are checked for the price floor only; the other triggers read what is said.
+    if (flag !== "price_too_plausible" || !flags.includes(flag)) continue;
+    for (const [where, text] of texts) {
+      const m = find(text, o);
+      if (!m) continue;
+      hits.push({ flag, note: `${flag}: '${m.match}' in ${where}${why?.(o) ?? ""}` });
+      break;
+    }
   }
   return hits;
 }
@@ -95,14 +134,23 @@ function merge(target: Pick<Clip | Longform, "risk_flags" | "flag_notes">, hits:
   }
 }
 
-export function applyKayfabeToClip(clip: Clip, t: Transcript, flags: readonly Flag[] = ALL): void {
-  merge(clip, scanWindow(t, clip.start, clip.end, flags));
+const titled = (titles: readonly string[]) => titles.map((t, i) => [`title ${i + 1}`, t] as const);
+
+/** What a clip says (its transcript window) and what it captions (hook, titles, every caption). */
+export function applyKayfabeToClip(clip: Clip, t: Transcript, flags: readonly Flag[] = ALL, opts: KayfabeOptions = {}): void {
+  merge(clip, scanWindow(t, clip.start, clip.end, flags, opts));
+  const captions = Object.entries(clip.caption_by_platform).flatMap(([p, text]) => (text === undefined ? [] : [[`the ${p} caption`, text] as const]));
+  merge(clip, scanTexts([["the hook", clip.hook_line], ...titled(clip.title_options), ...captions], flags, opts));
 }
 
 /** flags: the lane's triggers (flagTriggersFor). Divine Union's are all of them. */
-export function applyKayfabe(brief: Brief, t: Transcript, flags: readonly Flag[] = ALL): void {
-  for (const clip of brief.clips) applyKayfabeToClip(clip, t, flags);
-  if (brief.longform) merge(brief.longform, scanWindow(t, 0, Number.POSITIVE_INFINITY, flags));
+export function applyKayfabe(brief: Brief, t: Transcript, flags: readonly Flag[] = ALL, opts: KayfabeOptions = {}): void {
+  for (const clip of brief.clips) applyKayfabeToClip(clip, t, flags, opts);
+  const lf = brief.longform;
+  if (lf) {
+    merge(lf, scanWindow(t, 0, Number.POSITIVE_INFINITY, flags, opts));
+    merge(lf, scanTexts([...titled(lf.title_options), ["the description", lf.description]], flags, opts));
+  }
 }
 
 /**
@@ -113,31 +161,26 @@ export function emergencyNote(t: Transcript): string | null {
   return scanWindow(t, 0, Number.POSITIVE_INFINITY, ["emergency"])[0]?.note ?? null;
 }
 
-const EM_DASH = /\s*\u2014\s*/g;
+const EM_DASH = /\s*—\s*/g;
 /** docs/lanes/divine-union/voice.md: no em-dashes anywhere Rye or an audience reads. */
 export const noEmDash = (text: string): string => text.replace(EM_DASH, ", ");
 
 /**
- * The fixes docs/lanes/divine-union/kayfabe.md and docs/lanes/divine-union/voice.md require, applied in code so a
- * model slip never costs a paid retry: money_mention captions get #satire
- * (only in a kayfabe lane: satireTell), and em-dashes become commas (every lane).
+ * The fix docs/lanes/divine-union/voice.md requires, applied in code so a
+ * model slip never costs a paid retry: em-dashes become commas (every lane).
+ * No caption gets #satire or any other explicit tell (Rye, 2026-11-17).
  */
-export type Handling = { satireTell: boolean };
-
-export function applyRequiredHandlingToClip(clip: Clip, handling: Handling = { satireTell: true }): void {
+export function applyRequiredHandlingToClip(clip: Clip): void {
   clip.hook_line = noEmDash(clip.hook_line);
   clip.title_options = clip.title_options.map(noEmDash);
-  const money = handling.satireTell && clip.risk_flags.includes("money_mention");
   for (const p of clip.platforms) {
     const caption = clip.caption_by_platform[p];
-    if (caption === undefined) continue;
-    const clean = noEmDash(caption);
-    clip.caption_by_platform[p] = money && !SATIRE_TELL.test(clean) ? `${clean} #satire` : clean;
+    if (caption !== undefined) clip.caption_by_platform[p] = noEmDash(caption);
   }
 }
 
-export function applyRequiredHandling(brief: Brief, handling: Handling = { satireTell: true }): void {
-  for (const clip of brief.clips) applyRequiredHandlingToClip(clip, handling);
+export function applyRequiredHandling(brief: Brief): void {
+  for (const clip of brief.clips) applyRequiredHandlingToClip(clip);
   if (brief.longform) {
     brief.longform.title_options = brief.longform.title_options.map(noEmDash);
     brief.longform.description = noEmDash(brief.longform.description);

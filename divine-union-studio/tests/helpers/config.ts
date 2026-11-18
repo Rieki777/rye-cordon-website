@@ -1,3 +1,4 @@
+import { DEFAULT_BIO_TELL, DEFAULT_PRICE_FLOOR_USD } from "../../shared/absurdity.ts";
 import { DEFAULT_MONTHLY_BUDGETS, REPO_DOCS_DIR, REPO_PROMPTS_DIR, type Config } from "../../shared/config.ts";
 import { DEFAULT_DOWNLOAD_CAPS } from "../../shared/providers/download.ts";
 import { DEFAULT_ROUTES } from "../../shared/providers/routes.ts";
@@ -22,6 +23,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     whisper: null,
     jobConcurrency: {},
     providers: { keys: {}, routes: DEFAULT_ROUTES, downloadCaps: DEFAULT_DOWNLOAD_CAPS },
+    kayfabe: { priceFloorUsd: DEFAULT_PRICE_FLOOR_USD, bioTell: DEFAULT_BIO_TELL },
     docsDir: REPO_DOCS_DIR,
     promptsDir: REPO_PROMPTS_DIR,
     ...overrides,
