@@ -211,7 +211,7 @@ fal 4, gemini 4, elevenlabs 3 (Creator plan), auphonic 2, modal 2.
 Every error message is a short one-line excerpt of the answer, with every
 key scrubbed out.
 
-## Data (shared/db/schema.ts + drizzle/0008_providers.sql)
+## Data (shared/db/schema.ts + drizzle/0009_providers.sql)
 
 ```
 provider_calls  id, idempotency_key (unique), lane_id, purpose, route,
@@ -222,8 +222,8 @@ provider_calls  id, idempotency_key (unique), lane_id, purpose, route,
 index (status, provider), index (status, mode, updated_at)
 ```
 
-Numbered 0008, generated after 0.4's `0007_gates` (the branch is rebased
-onto the Studio branch with 0.4 merged).
+Numbered 0009, generated after 0.7's `0008_memory` (the branch is rebased
+onto the Studio branch with 0.4 and 0.7 merged).
 
 ## Config and wiring
 
