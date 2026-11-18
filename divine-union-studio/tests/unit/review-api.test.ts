@@ -247,3 +247,19 @@ test("batch: a piece that can't go in a batch now is refused by name, so nothing
   expect([late.status, (await body(late)).code]).toEqual([400, "not_batchable"]);
   expect(await Promise.all(order.gates.map((g) => gateStatus(g.id)))).toEqual(["open", "open", "open"]);
 });
+
+test("a voice ticket works once: a second note or decision with it is refused", async () => {
+  const p = order.pieceIds[0]!;
+  const g = order.gates[0]!;
+  const presign = await body(await api("/api/notes/audio", { body: { pieceId: p, type: "audio/mp4", size: 1200 } }));
+  await t.s3.put(presign.putUrl, Buffer.alloc(1200));
+  const send = () => api(`/api/pieces/${p}/notes`, { body: { edlVersion: 1, renderId: `${p}-master`, frameIn: 30, fps: FPS, voice: presign.ticket } });
+  expect((await send()).status).toBe(200);
+  const again = await send();
+  expect([again.status, (await body(again)).code]).toEqual([409, "voice_used"]);
+  const decide = await api(`/api/gates/${g.id}/decide`, { body: { decision: "redo", version: g.version, voice: presign.ticket } });
+  expect([decide.status, (await body(decide)).code]).toEqual([409, "voice_used"]);
+  expect(await gateStatus(g.id)).toBe("open");
+  expect((await t.db.select().from(reviewNotes)).filter((r) => r.voiceKey !== null)).toHaveLength(1);
+  expect(await t.db.select().from(jobs).where(eq(jobs.kind, "note_transcribe"))).toHaveLength(1);
+});

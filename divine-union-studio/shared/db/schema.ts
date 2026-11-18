@@ -920,6 +920,8 @@ export const edls = mysqlTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.pieceId, t.version] })],
+);
+
 // M1 1.7: review
 /** What Rye does with a planned fill in the review room: keep it, drop it, or say something about it. */
 export const FILL_ACTIONS = ["keep", "drop", "note"] as const;
@@ -957,5 +959,6 @@ export const reviewNotes = mysqlTable(
     via: mysqlEnum("via", SURFACES).notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("review_notes_piece").on(t.pieceId, t.createdAt)],
+  // One row per voice note: a ticket can't be spent twice. Typed notes have no key, and nulls don't clash.
+  (t) => [index("review_notes_piece").on(t.pieceId, t.createdAt), uniqueIndex("review_notes_voice").on(t.voiceKey)],
 );

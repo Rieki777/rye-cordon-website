@@ -114,6 +114,12 @@ export async function getNote(conn: Conn, id: number): Promise<ReviewNote | null
   return row ?? null;
 }
 
+/** The note a voice key is saved on, if any (a key is one note: review_notes_voice is unique). */
+export async function voiceNoteOf(conn: Conn, voiceKey: string): Promise<ReviewNote | null> {
+  const [row] = await conn.select().from(reviewNotes).where(eq(reviewNotes.voiceKey, voiceKey));
+  return row ?? null;
+}
+
 /** Saves a note and, when it has words, its feedback row. A voice note's row comes with its transcript. */
 export async function addFrameNote(conn: Conn, input: NewFrameNote, ctx: NoteContext): Promise<ReviewNote> {
   const text = input.text?.trim() ? input.text.trim() : null;

@@ -98,6 +98,8 @@ test("review_notes take a frame note, a range with a box, and a voice note on th
     [null, null, null, null, "notes/p/01J8X.m4a"],
   ]);
   expect(rows[1]?.shape).toEqual({ kind: "box", x: 0.1, y: 0.2, w: 0.3, h: 0.4 });
+  // A voice note is one row: its key can't be saved twice (many typed notes have none).
+  await expect(db.insert(reviewNotes).values({ pieceId: "p", edlVersion: 1, voiceKey: "notes/p/01J8X.m4a", by: "rye", via: "web" })).rejects.toThrow();
 });
 
 test("pieces move only the ways shared/status.ts allows", async () => {

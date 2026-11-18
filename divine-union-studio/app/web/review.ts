@@ -19,7 +19,7 @@ import { laneOf, isLaneId, type LaneId } from "../../shared/lanes.ts";
 import type { MultipartStore } from "../../shared/multipart.ts";
 import { fillsOf } from "../../shared/piece-fills.ts";
 import { PIECE_MAX_REDOS } from "../../shared/piece-gate.ts";
-import { MAX_NOTE_CHARS, addFillNote, addFrameNote, fillStates, getNote, notesOf, type ReviewNote } from "../../shared/review-notes.ts";
+import { MAX_NOTE_CHARS, addFillNote, addFrameNote, fillStates, getNote, notesOf, voiceNoteOf, type ReviewNote } from "../../shared/review-notes.ts";
 import { noMaterials, rendersOf, type Materials, type Media, type PieceRow, type ReviewSource } from "../../shared/review-source.ts";
 import { contextOf, getPiece, orderReview, pingOrder, type PieceReview } from "../../stations/05-review/piece-review.ts";
 import { queueNoteTranscript } from "../review-jobs.ts";
@@ -209,7 +209,25 @@ async function voiceKeyOf(deps: ReviewRoomDeps, ticket: string, pieceId: string)
   if (claim.pieceId !== pieceId || !k.startsWith(`notes/${pieceId}/`)) throw new HttpError(400, "bad_voice", "That voice note is for another piece.");
   const head = await deps.blobs.head(k);
   if (!head || head.bytes !== claim.bytes) throw new HttpError(409, "voice_missing", "The voice note hasn't finished uploading.");
+  if (await voiceNoteOf(deps.db, k)) throw voiceUsed();
   return k;
+}
+
+const voiceUsed = (): HttpError => new HttpError(409, "voice_used", "That voice note is already saved. Record a new one.");
+
+/** A ticket spent at the same moment twice: the unique key on voice_key stops the second. */
+function isDuplicateKey(err: unknown): boolean {
+  const e = err as { code?: string; cause?: { code?: string } } | null;
+  return e?.code === "ER_DUP_ENTRY" || e?.cause?.code === "ER_DUP_ENTRY";
+}
+
+async function saveNote<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (isDuplicateKey(err)) throw voiceUsed();
+    throw err;
+  }
 }
 
 // ---- Bodies.
@@ -367,10 +385,12 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
         if (done) await recordEdit(deps, p.piece, pkg, done.platform, done.before, done.after);
       }
       if (voiceKey) {
-        const note = await addFrameNote(
-          db,
-          { pieceId: p.piece.id, renderId: null, edlVersion: p.piece.edlVersion, frameIn: null, fps: null, text: null, voiceKey },
-          { lane: laneOf(p.piece.lane).id, via: "web", now: nowOf(deps) },
+        const note = await saveNote(() =>
+          addFrameNote(
+            db,
+            { pieceId: p.piece.id, renderId: null, edlVersion: p.piece.edlVersion, frameIn: null, fps: null, text: null, voiceKey },
+            { lane: laneOf(p.piece.lane).id, via: "web", now: nowOf(deps) },
+          ),
         );
         await queueNoteTranscript(db, note.id, p.piece.lane, { gateId: gate.id, decision: body.decision });
       }
@@ -431,7 +451,7 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
       }
       const voiceKey = body.voice ? await voiceKeyOf(deps, body.voice, piece.id) : null;
       if (!voiceKey && !body.text?.trim()) throw new HttpError(400, "no_text", "A note needs words or a voice note");
-      const note = await addFrameNote(
+      const note = await saveNote(() => addFrameNote(
         db,
         {
           pieceId: piece.id,
@@ -446,7 +466,7 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
           parentId: body.parentId ?? null,
         },
         { ...nctx, platform },
-      );
+      ));
       if (voiceKey) await queueNoteTranscript(db, note.id, piece.lane);
       sendJson(res, 200, { ok: true, note: noteView(note) });
     }),
