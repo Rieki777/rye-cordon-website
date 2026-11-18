@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "f41a839b-e0ff-4754-a688-3f894c62de44",
+  "id": "96edacd3-a92f-4d27-9f71-a8edbf841f34",
   "prevId": "df2810e1-2a99-4f38-944b-13f21f19dcda",
   "tables": {
     "agent_runs": {
