@@ -42,7 +42,8 @@ export async function qcMaterials(conn: Conn, piece: Pick<PieceRow, "id" | "edlV
   }
   const qc = { passed: technical.every((r) => r.pass), flags };
   const round = rows.filter((r) => r.layer === "critic").at(-1);
-  if (!round) return { qc, critic: null };
+  // A master through technical QC with no critic round was never judged: Rye's eye, never a batch.
+  if (!round) return { qc, critic: technical.some((r) => r.role === "master") ? { passed: false, score: null, notes: ["The critic didn't run"] } : null };
   const s = (round.scores ?? {}) as CriticScores;
   const judged = (round.metrics as { critic_pass?: boolean | null }).critic_pass;
   const notes = [

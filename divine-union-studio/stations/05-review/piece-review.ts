@@ -164,7 +164,8 @@ export function isClean(m: Materials): boolean {
   return (
     m.qc?.passed === true &&
     m.qc.flags.length === 0 &&
-    m.critic?.passed !== false &&
+    // M1 1.8: once QC ran, only a critic's pass is clean (a piece it never judged is Rye's to look at).
+    (m.qc === null ? m.critic?.passed !== false : m.critic?.passed === true) &&
     m.kayfabe.length === 0 &&
     m.taste.length === 0 &&
     m.platforms.every((p) => p.lint.length === 0)

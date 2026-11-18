@@ -443,6 +443,26 @@ export async function runCriticJob(d: QcDeps, pieceId: string, opts: { jobKey?: 
   return save("handoff", { why: criticError ?? "no fix the Director could apply", rejected: record(rejected) });
 }
 
+/** A master the critic never judged (its job died): a critic row that hands the piece to Rye and says why. */
+export async function handOffUnjudged(db: Conn, master: QcRender, piece: Pick<PieceRow, "id" | "edlVersion">, why: string): Promise<QcRow> {
+  const technical = await qcRowOf(db, master.id, "technical");
+  const reason = why.split("\n")[0]!.replace(/[.\s]+$/, "").slice(0, 300);
+  return saveRow(db, {
+    renderId: master.id,
+    pieceId: piece.id,
+    edlVersion: piece.edlVersion,
+    role: "master",
+    layer: "critic",
+    round: await roundOf(db, piece.id, piece.edlVersion),
+    pass: false,
+    metrics: { technical_pass: technical?.pass ?? null, critic_pass: null, critic_error: reason },
+    issues: [],
+    scores: { note: `The critic didn't run: ${reason}.` },
+    fixes: { status: "handoff", why: "the critic job died" },
+    agentRunId: null,
+  });
+}
+
 // ---- Steps -------------------------------------------------------------------------------------
 
 const LIVE = new Set(["queued", "running", "failed"]);
@@ -508,9 +528,11 @@ export const criticStep: StepDef = {
     if (!sc || !master) return true;
     const row = await qcRowOf(s.ctx.deps.db, master.id, "critic");
     if (!row) {
-      // A critic job that died hands the piece to Rye unjudged rather than stopping it.
+      // A critic job that died hands the piece to Rye, unjudged and saying so, rather than stopping it.
       const j = await jobStatus(s.ctx.deps.db, criticJobKey(sc.piece.id, sc.piece.edlVersion, master.id));
-      return j?.status === "dead";
+      if (j?.status !== "dead") return false;
+      await handOffUnjudged(s.ctx.deps.db, master, sc.piece, j.lastError ?? "the job died");
+      return true;
     }
     const status = statusOf(row);
     if (status === "revise") {
