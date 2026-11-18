@@ -198,7 +198,7 @@ proxy and the source is flagged `hdr_untonemapped`.
     `MODAL_TOKEN_SECRET` that `pnpm modal:deploy` uses. Without all of them
     it refuses before any money moves, as the stub did.
 
-## Data: `drizzle/0013_media.sql`
+## Data: `drizzle/0014_media.sql`
 
 As in the M1 plan. One addition inside the same tables:
 `enhance_windows.flags json` (the reasons a window kept the original, fell
@@ -208,7 +208,7 @@ back or was refused, such as `no_auphonic`, `worse_kept_original`,
 The unique key becomes `(source_id, kind, in_sec, out_sec, recipe_key)`.
 
 The migration is generated after 0009 on this branch and named
-`0013_media`; at the rebase onto 0010 to 0012 it is regenerated with the
+`0014_media`; at the rebase onto 0010 to 0012 it is regenerated with the
 next free number, as 0.4 and 0.7 did.
 
 ## Jobs
@@ -333,6 +333,31 @@ off, that is where the chain's compression and makeup cancel.
   The pairs are made `shown` in one write, so 0.8's trial runner never picks
   them up half made.
 
+## Wired into 1.2's order flow (rebase onto 320500b)
+
+- `stations/10-plan/flow.ts` registers `normalize`, `analyze` and `sync` in
+  its `// M1 1.3` block (`mediaOrderSteps()` in
+  `stations/09-normalize/steps.ts`). Their jobs hang under the
+  `order_advance` driver. A dead normalize or analyze job fails the order
+  with the reason; a dead sync only leaves the angles apart. The mezzanine is
+  queued outside the flow at priority -10, so no order waits on it. The piece
+  step `enhance` registers when 1.4's moments land: it needs them.
+- Transcription: an order's source video waits in the transcribe scheduler
+  (`shared/queue.ts`) until normalize has made its FLAC, and the stage
+  transcribes `audio/{sourceId}.flac` (the hook 1.2 left in
+  `stations/02-transcribe/station.ts`). Telegram uploads and an order's voice
+  brief go at once, as before.
+- `buildOrderSheet` (1.2's `stations/10-plan/plan.ts`) fills each source's
+  camera, recorded time, audio, proxy and signals keys, voice tier and sync
+  from `orderSourcesPatch`. order/1's sync confidence is 0 to 1: the peak
+  ratio r as r / (r + 15), so 0.5 is the threshold. The planner already sends
+  `signals/{id}/contact.jpg`, which normalize writes.
+- `seedOrder` (the 1.2 test helper) seeds the sources as understood by
+  default, so the planning tests need no ffmpeg; acceptance 20 seeds them raw
+  and drives `order_advance` from `submitted` to `plan_review`.
+- The migration is `0014_media`: package L takes 0013. It is regenerated
+  after L lands.
+
 ## Decisions for the coordinator
 
 1. S4 and S5 ran after Rye's approval; both downloads are pinned by SHA-256
@@ -345,9 +370,9 @@ off, that is where the chain's compression and makeup cancel.
    `modal/voice_enhance.py` has never been deployed or run.
 3. Done at the 0.8 rebase (above). The review room's Compare view (1.7)
    shows the bake-off's compare gates; there is no Telegram card for them.
-4. 0013 was regenerated after 0010_trials (base 6804512 and later). At the
+4. 0014 was regenerated after 0010_trials (base 6804512 and later). At the
    1.1 and 1.2 rebases: `order_id` columns stay plain; the steps get
-   registered in flow.ts; 0013 is regenerated again; acceptance test 20 drives
+   registered in flow.ts; 0014 is regenerated again; acceptance test 20 drives
    `order_advance` to `planning` instead of the steps directly, and
    `pnpm enhance:bakeoff` takes an order number.
 5. A paid tier that errors (refused, failed, timed out) is skipped with a
