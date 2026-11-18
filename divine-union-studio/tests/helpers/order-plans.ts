@@ -1,0 +1,151 @@
+// Fixture orders for WP 1.2's tests (1.1's drop-page helpers are in orders.ts): an order/1 sheet, plan pieces, and an
+// order seeded in the database with its sources transcribed.
+import { putJson } from "../../shared/blob.ts";
+import type { Db } from "../../shared/db/client.ts";
+import { orderFiles, orders, transcripts, uploads } from "../../shared/db/schema.ts";
+import type { LaneId } from "../../shared/lanes.ts";
+import { pieceId, type OrderV1, type PlanPiece } from "../../shared/order-contract.ts";
+import type { OrderStatus } from "../../shared/status.ts";
+import type { Transcript } from "../../shared/transcript.ts";
+import type { MemoryBlobStore } from "./fake-storage.ts";
+
+export const ORDER_ID = "01JORDER00000000000000AAAA";
+export const SOURCE_A = "01JSRCA0000000000000000000";
+export const SOURCE_B = "01JSRCB0000000000000000000";
+
+export function planPiece(n: number, over: Partial<PlanPiece> = {}, orderId = ORDER_ID): PlanPiece {
+  return {
+    piece_id: pieceId(orderId, n),
+    n,
+    lane: "divine-union",
+    series: null,
+    format: "short",
+    intent: "The aura tax, explained",
+    count: 1,
+    platforms: ["youtube_short", "tiktok", "instagram_reel"],
+    length_sec: { min: 30, max: 45 },
+    sources: [{ source_id: SOURCE_A, hint_lines: ["s1:L2-L9"] }],
+    adds: { graphics: true, broll: false, voiceover: null, music: false, ai_shots: false },
+    hook_variants: 2,
+    post_window: null,
+    est_usd: 0.4,
+    status: "planned",
+    deferred: [],
+    tier_a_only: false,
+    ...over,
+  };
+}
+
+export function orderSheet(orderId = ORDER_ID): OrderV1 {
+  const source = (sourceId: string, n: number) => ({
+    source_id: sourceId,
+    n,
+    filename: `IMG_44${n}2.MOV`,
+    duration_sec: 612.4,
+    camera: "Apple iPhone 16 Pro",
+    recorded_at: "2026-11-12T16:02:11Z",
+    transcript_path: `transcripts/${sourceId}.json`,
+    audio_key: null,
+    proxy_key: null,
+    signals_key: null,
+    voice_tier: null,
+    sync: null,
+  });
+  return {
+    schema: "order/1",
+    order_id: orderId,
+    seq: 14,
+    lane: "divine-union",
+    brief: { text: "A YouTube piece and some shorts.", voice_source_id: null, transcript: "", toggles: { shorts: true, longform: true, rush: false } },
+    sources: [source(SOURCE_A, 1), source(SOURCE_B, 2)],
+    plan: {
+      version: 1,
+      made_by: "planner",
+      notes: [],
+      pieces: [
+        planPiece(1, {}, orderId),
+        planPiece(2, { format: "longform", intent: "The whole session", platforms: ["youtube_long"], length_sec: { min: 480, max: 720 }, hook_variants: 1 }, orderId),
+      ],
+      questions: [],
+      deferred: [],
+      est_usd_total: 1.2,
+      est_ready_minutes: 60,
+    },
+  };
+}
+
+/** A short transcript: two sentences per utterance, word timings throughout. */
+export function fakeTranscript(text = "There is a tax on your aura. It is four hundred dollars.", duration = 612.4): Transcript {
+  let t = 1;
+  const words = text.split(" ").map((word) => {
+    const w = { word, start: Number(t.toFixed(2)), end: Number((t + 0.3).toFixed(2)) };
+    t += 0.4;
+    return w;
+  });
+  return { engine: "deepgram", duration_sec: duration, speakers: 1, utterances: [{ start: 1, end: t, speaker: 0, text, words }] };
+}
+
+export type SeedOrder = {
+  orderId?: string;
+  lane?: LaneId;
+  status?: OrderStatus;
+  briefText?: string;
+  /** Upload status of each source: transcribed by default (with a transcript in blobs). */
+  sources?: { sourceId: string; status?: "received" | "transcribed"; transcript?: Transcript }[];
+};
+
+/** An order in the database with its source uploads (origin web) and, for transcribed ones, their transcripts. */
+export async function seedOrder(db: Db, blobs: MemoryBlobStore, s: SeedOrder = {}): Promise<{ orderId: string; seq: number }> {
+  const orderId = s.orderId ?? ORDER_ID;
+  const lane = s.lane ?? "divine-union";
+  const now = new Date();
+  await db.insert(orders).values({
+    id: orderId,
+    lane,
+    status: s.status ?? "submitted",
+    briefText: s.briefText ?? "A YouTube piece about the session, some shorts, and narration in my voice on the long one.",
+    toggles: { shorts: true, longform: true, rush: false },
+    submittedAt: now,
+    createdBy: "rye",
+  });
+  const sources = s.sources ?? [{ sourceId: SOURCE_A }, { sourceId: SOURCE_B }];
+  let n = 0;
+  for (const src of sources) {
+    n++;
+    const status = src.status ?? "transcribed";
+    await db.insert(uploads).values({
+      sourceId: src.sourceId,
+      origin: "web",
+      originRef: `${orderId}:${n}`,
+      kind: "media",
+      r2Key: `raw/${lane}/${orderId}/${src.sourceId}.mov`,
+      mime: "video/quicktime",
+      bytes: 600_000_000,
+      status,
+      lane,
+      orderId,
+    });
+    await db.insert(orderFiles).values({
+      id: `F${src.sourceId.slice(1)}`,
+      orderId,
+      role: "source",
+      n,
+      fingerprint: String(n).repeat(64).slice(0, 64),
+      filename: `IMG_44${n}2.MOV`,
+      mime: "video/quicktime",
+      bytes: 600_000_000,
+      lastModified: now.getTime(),
+      r2Key: `raw/${lane}/${orderId}/${src.sourceId}.mov`,
+      partSize: 64 * 1024 * 1024,
+      status: "complete",
+      sourceId: src.sourceId,
+    });
+    if (status === "transcribed") {
+      const t = src.transcript ?? fakeTranscript();
+      await putJson(blobs, `transcripts/${src.sourceId}.json`, t);
+      await db.insert(transcripts).values({ sourceId: src.sourceId, r2Key: `transcripts/${src.sourceId}.json`, engine: t.engine, durationSec: t.duration_sec, wordCount: 12, speakers: 1 });
+    }
+  }
+  const [row] = await db.select({ seq: orders.seq }).from(orders);
+  return { orderId, seq: row?.seq ?? 0 };
+}

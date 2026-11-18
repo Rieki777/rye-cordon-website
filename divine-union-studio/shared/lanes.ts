@@ -37,6 +37,8 @@ export type Lane = {
 /** The tag that picks a series, and the series and lane it means. */
 const SERIES_TAGS: Record<string, { lane: LaneId; series: string }> = {
   ship: { lane: "seeds", series: "ReGen Ship" },
+  // M1 1.2: Amora content is a series on Regen Civics (decision 2026-11-17).
+  amora: { lane: "regen-civics", series: "Amora" },
 };
 
 export const LANES: readonly Lane[] = [
@@ -74,7 +76,7 @@ export const LANES: readonly Lane[] = [
     docsDir: "docs/lanes/regen-civics",
     defaultFormats: ["explainer", "short"],
     tags: ["civics", "regen"],
-    series: [],
+    series: ["Amora"],
   },
   {
     id: "rye",
