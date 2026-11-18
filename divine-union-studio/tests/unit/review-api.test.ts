@@ -1,0 +1,224 @@
+// M1 1.7: the review room's API. Every route needs the session and every
+// POST the CSRF header; presigned media only after the session check, and no
+// R2 key in any answer; the Approve's choice is checked against the piece;
+// package edits keep their before and after; frame notes are checked against
+// the render they name; voice notes go to a key the server picks.
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { feedbackEvents, gates, jobs, pieces, reviewNotes } from "../../shared/db/schema.ts";
+import { makeTestApp, type TestApp } from "../helpers/app.ts";
+import { FPS, seedReviewOrder } from "../helpers/review.ts";
+import { signIn, startWeb, type Browser } from "../helpers/web.ts";
+
+let t: TestApp;
+let web: Awaited<ReturnType<typeof startWeb>>;
+let api: Browser;
+let order: Awaited<ReturnType<typeof seedReviewOrder>>;
+let signed: string[];
+
+beforeEach(async () => {
+  t = await makeTestApp();
+  signed = [];
+  const presign = t.blobs.presignGet.bind(t.blobs);
+  t.blobs.presignGet = async (key, ttl) => {
+    signed.push(key);
+    return presign(key, ttl);
+  };
+  web = await startWeb(t);
+  order = await seedReviewOrder(t.db, t.review, [{}, { critic: "flagged" }, {}]);
+  api = await signIn(t, web.base);
+});
+afterEach(async () => {
+  await web.stop();
+  await t.cleanup();
+});
+
+const pieceStatus = async (id: string) => (await t.db.select().from(pieces).where(eq(pieces.id, id)))[0]!.status;
+const gateStatus = async (id: string) => (await t.db.select().from(gates).where(eq(gates.id, id)))[0]!.status;
+const body = async (r: Response) => (await r.json()) as Record<string, any>;
+
+test("every route needs the session, and nothing is signed for a caller without one", async () => {
+  const g = order.gates[0]!;
+  const p = order.pieceIds[0]!;
+  const tries: [string, unknown?][] = [
+    ["/api/review"],
+    [`/api/orders/${order.orderId}/review`],
+    [`/api/pieces/${p}`],
+    [`/api/gates/${g.id}/decide`, { decision: "approve", version: 0 }],
+    ["/api/gates/batch", { orderId: order.orderId, items: [{ gateId: g.id, version: 0 }], count: 1 }],
+    [`/api/pieces/${p}/notes`, { edlVersion: 1, text: "x" }],
+    ["/api/notes/audio", { pieceId: p, type: "audio/mp4", size: 10 }],
+    [`/api/packages/${p}-pkg-tiktok/edit`, { pieceId: p, fields: { title: "x" } }],
+    [`/api/windows/${p}-win-voice/choice`, { pieceId: p, choice: "original" }],
+    ["/api/feedback", { text: "the board is slow" }],
+  ];
+  for (const [path, b] of tries) {
+    const res = await api(path, { cookies: false, ...(b !== undefined ? { body: b } : {}) });
+    expect([path, res.status]).toEqual([path, 401]);
+  }
+  expect(signed).toEqual([]);
+  expect(await gateStatus(g.id)).toBe("open");
+});
+
+test("every POST needs the CSRF header", async () => {
+  const g = order.gates[0]!;
+  const res = await api(`/api/gates/${g.id}/decide`, { csrf: false, body: { decision: "approve", version: g.version } });
+  expect(res.status).toBe(403);
+  expect((await api("/api/feedback", { csrf: false, body: { text: "hi" } })).status).toBe(403);
+  expect(await gateStatus(g.id)).toBe("open");
+});
+
+test("the order's review: pieces, gates and presigned media for 4 hours, never an R2 key", async () => {
+  const res = await api(`/api/orders/${order.orderId}/review`);
+  expect(res.status).toBe(200);
+  const text = await res.clone().text();
+  expect(text).not.toMatch(/proxyKey|posterKey|spriteKey|"review\//);
+  const b = await body(res);
+  expect(b.counts).toMatchObject({ ready: 3, passedQc: 2, flagged: 1 });
+  expect(b.batch.count).toBe(2);
+  const first = b.pieces[0];
+  expect(first.gate).toMatchObject({ id: order.gates[0]!.id, version: 0, status: "open" });
+  expect(first.master.url).toBe(`https://r2.test/review/${order.pieceIds[0]}-master/proxy.mp4?ttl=14400`);
+  expect(first.fills.map((f: { id: string; state: unknown }) => [f.id, f.state])).toEqual([
+    ["f1", null],
+    ["f2", null],
+  ]);
+  expect(signed.length).toBeGreaterThan(0);
+  expect((await api("/api/orders/01J8X0000000000000000NOPE1/review")).status).toBe(404);
+});
+
+test("the Approve's choice is checked against the piece, then saved", async () => {
+  const g = order.gates[0]!;
+  for (const choice of [{ hook: "h7" }, { platforms: { linkedin: false } }, { edits: { "nope": { title: "x" } } }, { edits: { [`${order.pieceIds[0]}-pkg-tiktok`]: { nope: "x" } } }]) {
+    const res = await api(`/api/gates/${g.id}/decide`, { body: { decision: "approve", version: g.version, choice } });
+    expect([JSON.stringify(choice), res.status, (await body(res)).code]).toEqual([JSON.stringify(choice), 400, "bad_choice"]);
+  }
+  const bad = await api(`/api/gates/${g.id}/decide`, { body: { decision: "approve", version: g.version, choice: { hook: "h2", extra: true } } });
+  expect([bad.status, (await body(bad)).code]).toEqual([422, "not_allowed"]);
+  expect(await gateStatus(g.id)).toBe("open");
+
+  const pkg = `${order.pieceIds[0]}-pkg-tiktok`;
+  const ok = await api(`/api/gates/${g.id}/decide`, {
+    body: { decision: "approve", version: g.version, choice: { hook: "h2", platforms: { youtube_shorts: false }, edits: { [pkg]: { title: "Rain day" } } } },
+  });
+  expect(ok.status).toBe(200);
+  expect((await body(ok)).piece.status).toBe("approved");
+  const [row] = await t.db.select().from(gates).where(eq(gates.id, g.id));
+  expect(row?.choice).toEqual({ hook: "h2", platforms: { youtube_shorts: false }, edits: { [pkg]: { title: "Rain day" } } });
+  const edit = (await t.db.select().from(feedbackEvents)).find((e) => e.target === `package:${pkg}`);
+  expect(edit).toMatchObject({ stage: "package", platform: "tiktok", text: 'Changed the title from "Planting day" to "Rain day"' });
+
+  const again = await api(`/api/gates/${g.id}/decide`, { body: { decision: "kill", version: g.version } });
+  expect([again.status, (await body(again)).code]).toEqual([409, "already_decided"]);
+});
+
+test("a package edit keeps its before and after, per platform", async () => {
+  const p = order.pieceIds[1]!;
+  const res = await api(`/api/packages/${p}-pkg-yt/edit`, { body: { pieceId: p, fields: { title: "Rain, then seeds", hashtags: "#shorts" } } });
+  expect(res.status).toBe(200);
+  expect(await body(res)).toMatchObject({ before: { title: "Planting day in the rain" }, after: { title: "Rain, then seeds" } });
+  const rows = (await t.db.select().from(feedbackEvents)).filter((e) => e.stage === "package");
+  // An unchanged field (hashtags) isn't an edit.
+  expect(rows.map((e) => [e.lane, e.platform, e.target, e.text])).toEqual([
+    ["seeds", "youtube_shorts", `package:${p}-pkg-yt`, 'Changed the title from "Planting day in the rain" to "Rain, then seeds"'],
+  ]);
+  expect((await api(`/api/packages/${order.pieceIds[0]}-pkg-yt/edit`, { body: { pieceId: p, fields: { title: "x" } } })).status).toBe(404);
+  expect((await api(`/api/packages/${p}-pkg-yt/edit`, { body: { pieceId: p, fields: { color: "x" } } })).status).toBe(400);
+});
+
+test("frame notes are checked against the render they name", async () => {
+  const p = order.pieceIds[0]!;
+  const note = (b: Record<string, unknown>) => api(`/api/pieces/${p}/notes`, { body: { edlVersion: 1, ...b } });
+  expect((await note({ renderId: "someone-else", frameIn: 3, fps: FPS, text: "x" })).status).toBe(400);
+  expect((await note({ renderId: `${p}-master`, frameIn: 3, fps: 25, text: "x" })).status).toBe(400);
+  expect((await note({ renderId: `${p}-master`, frameIn: 45 * FPS, fps: FPS, text: "x" })).status).toBe(400);
+  expect((await note({ renderId: `${p}-master`, frameIn: 50, frameOut: 40, fps: FPS, text: "x" })).status).toBe(400);
+  expect((await note({ frameIn: 50, text: "x" })).status).toBe(400);
+  expect((await note({ renderId: `${p}-master`, frameIn: 3, fps: FPS })).status).toBe(400);
+  expect((await note({ edlVersion: 2, renderId: `${p}-master`, frameIn: 3, fps: FPS, text: "x" })).status).toBe(409);
+
+  const good = await note({ renderId: `${p}-yt`, frameIn: 640, frameOut: 700, fps: FPS, shape: { kind: "box", x: 0.2, y: 0.3, w: 0.4, h: 0.2 }, text: "logo covers the face" });
+  expect(good.status).toBe(200);
+  const saved = (await body(good)).note;
+  expect(saved).toMatchObject({ frameIn: 640, frameOut: 700, fps: FPS, text: "logo covers the face", voice: false });
+  const [ev] = await t.db.select().from(feedbackEvents).where(eq(feedbackEvents.target, `piece:${p}@f640`));
+  expect(ev).toMatchObject({ lane: "seeds", stage: "edit", platform: "youtube_shorts", kind: "taste", summary: "From 0:21.3 to 0:23.3 (frames 640 to 700), segment s3, beat payoff" });
+  const reply = await note({ parentId: saved.id, text: "and the caption too" });
+  expect((await body(reply)).note).toMatchObject({ parentId: saved.id, frameIn: null });
+});
+
+test("a planned fill can be kept, dropped or noted, at stage fill", async () => {
+  const p = order.pieceIds[0]!;
+  const fill = (b: Record<string, unknown>) => api(`/api/pieces/${p}/notes`, { body: { edlVersion: 1, ...b } });
+  expect((await fill({ fill: { id: "f9", action: "keep" } })).status).toBe(400);
+  expect((await fill({ fill: { id: "f1", action: "note" } })).status).toBe(400);
+  expect((await fill({ fill: { id: "f1", action: "drop" } })).status).toBe(200);
+  expect((await fill({ fill: { id: "f2", action: "note" }, text: "make the card bigger" })).status).toBe(200);
+  const view = await body(await api(`/api/pieces/${p}`));
+  expect(view.piece.fills.map((f: { id: string; state: unknown }) => [f.id, f.state])).toEqual([
+    ["f1", "drop"],
+    ["f2", null],
+  ]);
+  const ev = (await t.db.select().from(feedbackEvents)).filter((e) => e.stage === "fill");
+  expect(ev.map((e) => [e.target, e.text])).toEqual([
+    [`fill:${p}/f1`, "Dropped the planned broll fill (hands pressing seeds into wet soil)."],
+    [`fill:${p}/f2`, "make the card bigger"],
+  ]);
+});
+
+test("a voice note goes to a key the server picks, and only counts once it is there", async () => {
+  const p = order.pieceIds[0]!;
+  expect((await api("/api/notes/audio", { body: { pieceId: p, type: "audio/x-wav", size: 10 } })).status).toBe(400);
+  expect((await api("/api/notes/audio", { body: { pieceId: p, type: "audio/mp4", size: 26_000_000 } })).status).toBe(413);
+  const presign = await body(await api("/api/notes/audio", { body: { pieceId: p, type: "audio/mp4;codecs=mp4a.40.2", size: 4000 } }));
+  expect(presign.putUrl).toMatch(new RegExp(`^https://acct\\.r2\\.test/bucket/notes/${p}/[0-9A-Z]{26}\\.m4a\\?put=1&type=audio%2Fmp4&X-Amz-Expires=900&len=4000$`));
+  const send = (ticket: string, piece = p) => api(`/api/pieces/${piece}/notes`, { body: { edlVersion: 1, renderId: `${piece}-master`, frameIn: 30, fps: FPS, voice: ticket } });
+
+  expect((await send(presign.ticket)).status).toBe(409);
+  await t.s3.put(presign.putUrl, Buffer.alloc(4000));
+  expect((await send(`${presign.ticket.slice(0, -3)}abc`)).status).toBe(400);
+  expect((await send(presign.ticket, order.pieceIds[1]!)).status).toBe(400);
+  const ok = await send(presign.ticket);
+  expect(ok.status).toBe(200);
+  expect((await body(ok)).note).toMatchObject({ voice: true, text: null });
+  const queued = await t.db.select().from(jobs).where(eq(jobs.kind, "note_transcribe"));
+  expect(queued).toHaveLength(1);
+  const voiced = (await t.db.select().from(reviewNotes)).filter((r) => r.voiceKey !== null);
+  expect(voiced.map((r) => r.voiceKey)).toEqual([new URL(presign.putUrl).pathname.replace("/bucket/", "")]);
+});
+
+test("a Redo with only a voice note is allowed and waits for its words", async () => {
+  const p = order.pieceIds[2]!;
+  const g = order.gates[2]!;
+  const presign = await body(await api("/api/notes/audio", { body: { pieceId: p, type: "audio/webm", size: 900 } }));
+  await t.s3.put(presign.putUrl, Buffer.alloc(900));
+  expect((await api(`/api/gates/${g.id}/decide`, { body: { decision: "redo", version: g.version } })).status).toBe(422);
+  const res = await api(`/api/gates/${g.id}/decide`, { body: { decision: "redo", version: g.version, voice: presign.ticket } });
+  expect(res.status).toBe(200);
+  expect(await pieceStatus(p)).toBe("redo");
+  const [job] = await t.db.select().from(jobs).where(eq(jobs.kind, "note_transcribe"));
+  expect(job?.payload).toEqual({ gateId: g.id, decision: "redo" });
+});
+
+test("batch: the count must match the items, and each gate must be the order's", async () => {
+  const items = order.gates.map((g) => ({ gateId: g.id, version: g.version }));
+  expect((await api("/api/gates/batch", { body: { orderId: order.orderId, items, count: 2 } })).status).toBe(400);
+  const other = await seedReviewOrder(t.db, t.review, [{}]);
+  const mixed = [...items, { gateId: other.gates[0]!.id, version: 0 }];
+  expect((await api("/api/gates/batch", { body: { orderId: order.orderId, items: mixed, count: 4 } })).status).toBe(400);
+  const res = await api("/api/gates/batch", { body: { orderId: order.orderId, items: [items[0], items[2]], count: 2 } });
+  expect(res.status).toBe(200);
+  expect(await body(res)).toMatchObject({ decided: [order.pieceIds[0], order.pieceIds[2]], skipped: [] });
+});
+
+test("an enhance choice and the feedback door are notes too", async () => {
+  const p = order.pieceIds[0]!;
+  expect((await api(`/api/windows/${p}-win-voice/choice`, { body: { pieceId: p, choice: "original" } })).status).toBe(200);
+  expect((await api(`/api/windows/nope/choice`, { body: { pieceId: p, choice: "original" } })).status).toBe(404);
+  expect((await api("/api/feedback", { body: { text: "the board should remember my filter", page: "/review" } })).status).toBe(200);
+  const rows = await t.db.select().from(feedbackEvents);
+  expect(rows.map((e) => [e.stage, e.kind, e.target, e.text])).toEqual([
+    ["enhance", "taste", `window:${p}-win-voice`, "Picked the original voice over the enhanced one"],
+    [null, "unsorted", "page:/review", "the board should remember my filter"],
+  ]);
+});

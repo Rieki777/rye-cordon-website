@@ -7,6 +7,7 @@ import type { Deps } from "../context.ts";
 import { securityHeaders, type Route, type WebOptions } from "../http.ts";
 import { RateLimiter, enterRoute } from "./auth.ts";
 import { dropRoutes } from "./drop.ts";
+import { reviewRoutes } from "./review.ts";
 
 /** Where `pnpm web:build` puts the page. */
 export const WEB_DIST = fileURLToPath(new URL("../../web/dist/", import.meta.url));
@@ -19,7 +20,7 @@ export function r2Origins(r2: Pick<Config["r2"], "endpoint" | "bucket">): string
   return [url.origin, `${url.protocol}//${r2.bucket}.${url.host}`];
 }
 
-export type WebDeps = Pick<Deps, "db" | "blobs" | "multipart" | "messenger"> & { config: Pick<Config, "studio" | "r2" | "defaultLane"> };
+export type WebDeps = Pick<Deps, "db" | "blobs" | "multipart" | "messenger" | "review"> & { config: Pick<Config, "studio" | "r2" | "defaultLane"> };
 
 /**
  * The routes and the static page for makeHttpServer, or null with the
@@ -44,6 +45,8 @@ export function webRoutes(
       ...(opts.partSize ? { partSize: opts.partSize } : {}),
       ...(opts.now ? { now: opts.now } : {}),
     }),
+    // M1 1.7: review
+    ...reviewRoutes({ db: deps.db, blobs: deps.blobs, multipart: deps.multipart, auth, config: deps.config, ...(deps.review ? { review: deps.review } : {}) }),
   ];
   return {
     routes,
