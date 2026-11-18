@@ -14,7 +14,7 @@ import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { monotonicFactory } from "ulid";
 import type { Db } from "./db/client.ts";
 import { trialSamples, trials, type SAMPLE_STATUSES } from "./db/schema.ts";
-import { adoptRecipe, type Recipe, type StationId } from "./stations.ts";
+import { adoptRecipe, recipeRef, sameRecipe, type Recipe, type StationId } from "./stations.ts";
 
 export type Trial = typeof trials.$inferSelect;
 export type TrialSample = typeof trialSamples.$inferSelect;
@@ -102,11 +102,12 @@ export async function stopTrial(db: Db, id: number, reason: "rye" | "cap", by = 
  * on, and the trial closes. Works on a stopped trial too, so Rye can look at
  * the score first. Null when there is no such trial or it was adopted already.
  */
-export async function adoptTrial(db: Db, id: number, by: string, now = new Date()): Promise<Trial | null> {
+export async function adoptTrial(db: Db, id: number, recipe: Recipe, by: string, now = new Date()): Promise<Trial | null> {
   return db.transaction(async (tx) => {
     const [trial] = await tx.select().from(trials).where(eq(trials.id, id)).for("update");
     if (!trial || trial.decision === "adopted") return null;
-    await adoptRecipe(tx, trial.candidateRecipe, trial.id, by);
+    // The recipe to run in production: the candidate with its trial-only settings put back (the caller's job).
+    await adoptRecipe(tx, recipe, trial.id, by);
     await tx
       .update(trials)
       .set({ status: "stopped", stopReason: trial.stopReason ?? "rye", stoppedAt: trial.stoppedAt ?? now, decision: "adopted", decidedBy: by })
@@ -177,8 +178,11 @@ type SampleUpdate = Partial<
   Pick<TrialSample, "currentKey" | "currentRecipe" | "candidateKey" | "candidateRecipe" | "gateId" | "status" | "error" | "notePromptMessageId">
 >;
 
-export async function updateSample(db: Db, id: string, set: SampleUpdate): Promise<void> {
-  await db.update(trialSamples).set(set).where(eq(trialSamples.id, id));
+/** onlyFrom: change it only while it is in one of these statuses, so a pick that landed first is never overwritten. False when nothing changed. */
+export async function updateSample(db: Db, id: string, set: SampleUpdate, onlyFrom?: readonly SampleStatus[]): Promise<boolean> {
+  const where = onlyFrom ? and(eq(trialSamples.id, id), inArray(trialSamples.status, [...onlyFrom])) : eq(trialSamples.id, id);
+  const [res] = await db.update(trialSamples).set(set).where(where);
+  return res.affectedRows === 1;
 }
 
 /** A sampled job that won't be compared: the trial stopped, the upload went, or the candidate failed. */
@@ -221,6 +225,40 @@ export async function trialScore(db: Db, trialId: number): Promise<TrialScore> {
     same: picked("same"),
     neither: picked("neither"),
   };
+}
+
+/** The candidate's most recent run on a sample: shown or decided (it worked), or failed. Null before any. */
+export async function latestCandidateRun(db: Db, trialId: number): Promise<TrialSample | null> {
+  const [row] = await db
+    .select()
+    .from(trialSamples)
+    .where(and(eq(trialSamples.trialId, trialId), inArray(trialSamples.status, ["shown", "decided", "failed"])))
+    .orderBy(desc(trialSamples.seq))
+    .limit(1);
+  return row ?? null;
+}
+
+/** The same recipe, whatever its prompt file's hash says now (an edit to the file is not an adoption). */
+export function sameSetup(a: Recipe, b: Recipe): boolean {
+  const bare = (r: Recipe): Recipe => ({ ...r, prompt: r.prompt ? { file: r.prompt.file, hash: "" } : null });
+  return sameRecipe(bare(a), bare(b));
+}
+
+/**
+ * Why a trial shouldn't be adopted on its record, in Rye's words: nothing
+ * compared, the candidate's latest run failed, or the station has moved on
+ * from the recipe the trial was measured against. Empty: nothing stands in the way.
+ */
+export async function adoptBlockers(db: Db, trial: Trial, stationNow: Recipe): Promise<string[]> {
+  const reasons: string[] = [];
+  const score = await trialScore(db, trial.id);
+  if (score.current + score.candidate + score.same + score.neither === 0) reasons.push("no comparison has been decided yet");
+  const latest = await latestCandidateRun(db, trial.id);
+  if (latest?.status === "failed") reasons.push(`its candidate's latest run failed (${latest.error ?? "no error saved"})`);
+  if (!sameSetup(trial.currentRecipe, stationNow)) {
+    reasons.push(`it was measured against ${recipeRef(trial.currentRecipe)}, but ${trial.station} runs ${recipeRef(stationNow)} now`);
+  }
+  return reasons;
 }
 
 /** Active trials first, then the most recent stopped ones. */

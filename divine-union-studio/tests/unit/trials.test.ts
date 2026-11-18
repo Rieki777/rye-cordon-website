@@ -4,7 +4,11 @@ import { asc, eq, isNotNull, sql } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { getJson } from "../../shared/blob.ts";
 import { clips, feedbackEvents, gates, spendLedger, stageMetrics, trialSamples, trials, transcripts } from "../../shared/db/schema.ts";
-import { TrialCapReached, reserve, settle, trialSpendUsd } from "../../shared/ledger.ts";
+import { TrialCapReached, TrialHeadroom, reserve, settle, trialSpendUsd } from "../../shared/ledger.ts";
+import { unfoldedTaste } from "../../shared/feedback-events.ts";
+import { decideGate } from "../../shared/gates.ts";
+import { TranscriptionRefused } from "../../stations/02-transcribe/transcriber.ts";
+import { stageStatLines } from "../../app/memory.ts";
 import { getBrief, getUpload } from "../../shared/repo.ts";
 import { currentRecipe, defaultRecipe, type Recipe } from "../../shared/stations.ts";
 import { sampleFor, startTrial, stopTrial } from "../../shared/trials.ts";
@@ -145,23 +149,30 @@ test("the compare card is blind: A and B in the sample's random order, no recipe
   await t.app.handle(button(`c:${sample!.gateId}:b`));
   expect(t.messenger.answers.at(-1)?.text).toBe("Already decided.");
 
-  // The decision is a feedback event at the station's stage, so the memory learns from it; the note adds another.
+  // A bare pick is kept in the memory, folded, so no lessons run reads it.
+  const bare = await t.db.select().from(feedbackEvents).orderBy(asc(feedbackEvents.id));
+  expect(bare.map((e) => [e.lane, e.kind, e.stage, e.target, e.foldedAt !== null])).toEqual([
+    ["divine-union", "taste", "story", `trial:${sample!.id}`, true],
+  ]);
+  expect(await unfoldedTaste(t.db, "divine-union")).toEqual([]);
+
+  // Rye's note on it is taste at the story brain's stage, for the lessons run, and names no recipe or model.
   await t.app.handle(text("the candidate picked the stronger window", 50, reveal.id));
   expect(t.messenger.texts().at(-1)).toBe("Got it. That goes into the lessons.");
-  const events = await t.db.select().from(feedbackEvents).orderBy(asc(feedbackEvents.id));
-  expect(events.map((e) => [e.lane, e.kind, e.stage, e.target])).toEqual([
-    ["divine-union", "taste", "story", `trial:${sample!.id}`],
-    ["divine-union", "taste", "story", `trial:${sample!.id}`],
-  ]);
-  expect(events[0]!.text).toMatch(
-    /^Blind comparison, trial 1 \(story brain\): Rye preferred the candidate, claude@1 model=cand-model long=test-model-long prompt=story-brain\.md#[0-9a-f]{12}, over the current recipe, claude@1 model=test-model long=test-model-long prompt=story-brain\.md#[0-9a-f]{12}\.$/,
-  );
-  expect(events[1]!.text).toContain("the candidate picked the stronger window");
+  const taste = await unfoldedTaste(t.db, "divine-union");
+  expect(taste.map((e) => [e.kind, e.stage, e.target])).toEqual([["taste", "story", `trial:${sample!.id}`]]);
+  expect(taste[0]!.text).toBe("On a blind comparison of two briefs, Rye preferred the new one: the candidate picked the stronger window");
+  for (const e of await t.db.select().from(feedbackEvents)) {
+    for (const name of ["cand-model", "test-model", "claude@", "story-brain.md"]) expect(e.text).not.toContain(name);
+  }
   const [noted] = await samples();
   expect(noted?.note).toBe("the candidate picked the stronger window");
-  // Compare gates stay out of the clip numbers.
+  // The pick counts in the stage metrics as its own stage, apart from the clip cards.
   const metrics = await t.db.select().from(stageMetrics);
-  expect(metrics.filter((m) => m.stage === "compare")).toEqual([]);
+  expect(metrics.filter((m) => m.stage === "compare").map((m) => m.status)).toEqual(["decided"]);
+  const lines = await stageStatLines(t.app.ctx, "divine-union");
+  expect(lines.filter((l) => l.startsWith("Blind comparisons:"))).toEqual([expect.stringMatching(/^Blind comparisons: 1 pick, \d+ s to decide$/)]);
+  expect(lines.some((l) => /^Compare/.test(l))).toBe(false);
 });
 
 test("a transcribe trial: the other side shows first when the draw says so, and Same and Neither count as such", async () => {
@@ -199,6 +210,16 @@ test("a transcribe trial: the other side shows first when the draw says so, and 
   await t.app.handle(button(`c:${one!.gateId}:s`));
   await t.app.handle(button(`c:${two!.gateId}:b`));
   expect((await samples()).map((s) => s.verdict)).toEqual(["same", "candidate"]);
+  // Transcribe isn't a lesson stage: its picks and notes are kept, folded, and never reach a lessons run.
+  await t.app.handle(text("B kept both speakers apart", 60, t.messenger.sent.at(-1)!.id));
+  const events = await t.db.select().from(feedbackEvents).orderBy(asc(feedbackEvents.id));
+  expect(events.map((e) => [e.stage, e.foldedAt !== null])).toEqual([
+    ["transcribe", true],
+    ["transcribe", true],
+    ["transcribe", true],
+  ]);
+  expect(events[2]!.text).toBe("On a blind comparison of two transcripts, Rye preferred the new one: B kept both speakers apart");
+  expect(await unfoldedTaste(t.db, "divine-union")).toEqual([]);
   await t.app.handle(command("trials"));
   expect(t.messenger.texts().at(-1)).toMatch(
     /^Trials:\n1\. transcribe, running since \w{3} \d{1,2}: deepgram@1 model=nova-2 fallback=none vs deepgram@1 model=nova-3 fallback=none\. every job, every lane\.\n {3}Score: candidate better 1, current better 0, same 1, neither 0\. Seen 2, sampled 2, waiting 0, failed 0\. \$0\.00 of \$5\.00\.\n\/trial stop 3 ends one/,
@@ -262,7 +283,11 @@ test("/trial adopt switches the station's recipe on Rye's word; /trial stop keep
   expect((await t.db.select().from(trials))[0]?.decision).toBe("kept");
 
   await t.app.handle(command("trial", "transcribe deepgram model=nova-2"));
+  // Nothing compared yet: Rye hears why, and anyway goes ahead on his word.
   await t.app.handle(command("trial", "adopt 2"));
+  expect(t.messenger.texts().at(-1)).toBe("Not adopting trial 2: no comparison has been decided yet. /trial adopt 2 anyway switches transcribe regardless.");
+  expect((await currentRecipe(t.db, t.config, "transcribe")).params.model).toBe("nova-3");
+  await t.app.handle(command("trial", "adopt 2 anyway"));
   expect(t.messenger.texts().at(-1)).toBe(
     "Transcribe now runs deepgram@1 model=nova-2 fallback=none (was deepgram@1 model=nova-3 fallback=none). Trial 2 is closed: candidate better 0, current better 0, same 0, neither 0.",
   );
@@ -273,6 +298,139 @@ test("/trial adopt switches the station's recipe on Rye's word; /trial stop keep
   expect(t.messenger.texts().at(-1)).toBe("Trial 2 was adopted already.");
   await t.app.handle(command("recipes"));
   expect(t.messenger.texts().at(-1)).toContain("\ntranscribe: deepgram@1 model=nova-2 fallback=none\n");
+});
+
+const WHISPER = { bin: "/usr/local/bin/whisper-cli", model: "/models/ggml-base.en.bin" };
+
+test("adopting brings production-only settings back from config: a trial's fallback=none never goes live", async () => {
+  await t.cleanup();
+  t = await makeTestApp({ config: { whisper: WHISPER } });
+  t.app.ctx.random = () => 0.1; // A is the current recipe, so B is the candidate.
+  t.app.ctx.deps.makeTranscriber = (r) => (r.params.model === "nova-2" ? new FakeTranscriber(CANDIDATE_TRANSCRIPT) : null);
+  await t.app.handle(command("trial", "transcribe deepgram model=nova-2 every=1"));
+  expect(t.messenger.texts().at(-1)).toContain("deepgram@1 model=nova-2 fallback=none against deepgram@1 model=nova-3 fallback=whisper");
+  scriptBrains(1);
+  await t.app.handle(video());
+  await t.app.drain();
+  const [sample] = await samples();
+  await t.app.handle(button(`c:${sample!.gateId}:b`));
+  await t.app.handle(command("trial", "adopt 1"));
+  expect(t.messenger.texts().at(-1)).toBe(
+    "Transcribe now runs deepgram@1 model=nova-2 fallback=whisper (was deepgram@1 model=nova-3 fallback=whisper). Trial 1 is closed: candidate better 1, current better 0, same 0, neither 0.",
+  );
+  expect((await currentRecipe(t.db, t.config, "transcribe")).params).toEqual({ model: "nova-2", fallback: "whisper" });
+  // The trial keeps the candidate as it was tried.
+  expect((await t.db.select().from(trials))[0]?.candidateRecipe.params).toEqual({ model: "nova-2", fallback: "none" });
+});
+
+test("a typo'd model whose every run is refused can't be adopted by accident; anyway still can", async () => {
+  t.app.ctx.deps.makeTranscriber = () => new FakeTranscriber(new TranscriptionRefused("Deepgram 400: No such model nova-3x", 400));
+  await t.app.handle(command("trial", "transcribe deepgram model=nova-3x every=1"));
+  scriptBrains(2);
+  await upload(1);
+  await upload(2);
+  await t.app.drain();
+  expect((await samples()).map((s) => s.status)).toEqual(["failed", "failed"]);
+  await t.app.handle(command("trial", "adopt 1"));
+  expect(t.messenger.texts().at(-1)).toBe(
+    "Not adopting trial 1: no comparison has been decided yet; its candidate's latest run failed (Deepgram 400: No such model nova-3x). /trial adopt 1 anyway switches transcribe regardless.",
+  );
+  expect((await currentRecipe(t.db, t.config, "transcribe")).params.model).toBe("nova-3");
+  await t.app.handle(command("trial", "adopt 1 anyway"));
+  expect((await currentRecipe(t.db, t.config, "transcribe")).params.model).toBe("nova-3x");
+});
+
+test("a candidate whose latest run failed isn't adopted, even with picks for it", async () => {
+  const candidate = new FakeTranscriber(CANDIDATE_TRANSCRIPT);
+  t.app.ctx.deps.makeTranscriber = () => candidate;
+  await t.app.handle(command("trial", "transcribe deepgram model=nova-2 every=1"));
+  scriptBrains(2);
+  await upload(1);
+  await t.app.drain();
+  const [first] = await samples();
+  await t.app.handle(button(`c:${first!.gateId}:a`));
+  candidate.result = new Error("Deepgram 503: overloaded");
+  await upload(2);
+  await t.app.drain();
+  await t.app.handle(command("trial", "adopt 1"));
+  expect(t.messenger.texts().at(-1)).toBe(
+    "Not adopting trial 1: its candidate's latest run failed (Deepgram 503: overloaded). /trial adopt 1 anyway switches transcribe regardless.",
+  );
+  expect((await currentRecipe(t.db, t.config, "transcribe")).params.model).toBe("nova-3");
+});
+
+test("a trial measured against a recipe the station no longer runs isn't adopted over a later adoption", async () => {
+  await t.app.handle(command("trial", "transcribe deepgram model=nova-2"));
+  await t.app.handle(command("trial", "stop 1"));
+  await t.app.handle(command("trial", "transcribe deepgram model=enhanced"));
+  await t.app.handle(command("trial", "adopt 2 anyway"));
+  await t.app.handle(command("trial", "adopt 1"));
+  expect(t.messenger.texts().at(-1)).toBe(
+    "Not adopting trial 1: no comparison has been decided yet; it was measured against deepgram@1 model=nova-3 fallback=none, but transcribe runs deepgram@1 model=enhanced fallback=none now. /trial adopt 1 anyway switches transcribe regardless.",
+  );
+  expect((await currentRecipe(t.db, t.config, "transcribe")).params.model).toBe("enhanced");
+  await t.app.handle(command("trial", "adopt 1 anyway"));
+  expect((await currentRecipe(t.db, t.config, "transcribe")).params.model).toBe("nova-2");
+});
+
+test("a pick that lands while the card is still going out is never overwritten", async () => {
+  await t.app.handle(command("trial", "transcribe deepgram model=nova-2 every=1"));
+  t.app.ctx.deps.makeTranscriber = () => new FakeTranscriber(CANDIDATE_TRANSCRIPT);
+  const send = t.messenger.send.bind(t.messenger);
+  t.messenger.send = async (body, opts) => {
+    const id = await send(body, opts);
+    // Rye taps A the instant the card arrives, before the trial job marks it shown.
+    if (/which transcript is better/.test(body)) {
+      const [s] = await samples();
+      const gate = (await t.db.select().from(gates).where(eq(gates.id, s!.gateId!)))[0]!;
+      await decideGate(t.db, gate.id, "a", null, "rye", "telegram", gate.version);
+    }
+    return id;
+  };
+  scriptBrains(1);
+  await t.app.handle(video());
+  await t.app.drain();
+  const [s] = await samples();
+  expect([s?.status, s?.pick]).toEqual(["decided", "a"]);
+});
+
+test("a trial waits when its call would take the lane, the Studio or the day past 80%, and the real work never does", async () => {
+  // The day's Claude budget: the real run settles at $0.40; a $2 candidate cap would pass 80% of $2.50.
+  await t.cleanup();
+  t = await makeTestApp({ config: { dailyClaudeBudgetUsd: 2.5 } });
+  await t.app.handle(command("trial", "story_brain claude model=cand-model every=1"));
+  scriptBrains(2);
+  await upload(1);
+  await upload(2);
+  await t.app.drain();
+  expect(t.agent.requests.map((r) => r.model)).toEqual(["test-model", "test-model"]);
+  for (const s of await samples()) expect(s.status).toBe("skipped");
+  const notes = t.messenger.texts().filter((m) => m.startsWith("Trial 1 is waiting"));
+  // Told once, whichever real runs came first.
+  expect(notes).toEqual([
+    expect.stringMatching(
+      /^Trial 1 is waiting: the day's Claude budget would pass 80% \(\$0\.[48]0 of \$2\.50 spent, and the run needs up to \$2\.00\)\. The real work goes on; trials pick up again when there is room\.$/,
+    ),
+  ]);
+  const ups = await t.db.select().from(transcripts);
+  expect(ups).toHaveLength(2);
+});
+
+test("the ledger keeps a trial clear of the last 20% of a lane's budget and of the Studio cap", async () => {
+  const deps = { db: t.db, timeZone: t.config.timezone, budgets: { lanes: { ...t.config.budgets.lanes, seeds: 10 }, capUsd: 100 } };
+  const trial = { id: 4, capUsd: 50 };
+  await reserve(deps, { lane: "seeds", provider: "fal", estimateUsd: 6, key: "real-1" });
+  const lane = reserve(deps, { lane: "seeds", provider: "fal", estimateUsd: 2.5, key: "trial-1", trial });
+  await expect(lane).rejects.toBeInstanceOf(TrialHeadroom);
+  await expect(lane).rejects.toThrow("SEEDS's monthly budget would pass 80% ($6.00 of $10.00 spent, and the call needs about $2.50).");
+  // Real work may still use the room.
+  await reserve(deps, { lane: "seeds", provider: "fal", estimateUsd: 2.5, key: "real-2" });
+  // Running costs aren't drawn from a lane's budget, but the Studio cap counts them.
+  const cap = { ...deps, budgets: { ...deps.budgets, capUsd: 12 } };
+  await expect(reserve(cap, { lane: "seeds", provider: "deepgram", estimateUsd: 1.5, key: "trial-2", trial })).rejects.toThrow(
+    "The Studio's monthly cap would pass 80% ($8.50 of $12.00 spent, and the call needs about $1.50).",
+  );
+  expect(await t.db.select().from(spendLedger).where(isNotNull(spendLedger.trialId))).toEqual([]);
 });
 
 test("/trial refuses what it can't run", async () => {

@@ -14,7 +14,7 @@ import { trialSamples } from "../shared/db/schema.ts";
 import { decideGate, getGate, isComparePick, openGate, setGateMessage, type ComparePick } from "../shared/gates.ts";
 import { enqueue, paidCallKey, type Job } from "../shared/jobs.ts";
 import { laneOf, parseLaneArg } from "../shared/lanes.ts";
-import { TrialCapReached, trialSpendUsd, type TrialTag } from "../shared/ledger.ts";
+import { TrialCapReached, TrialHeadroom, trialSpendUsd, type TrialTag } from "../shared/ledger.ts";
 import type { Button } from "../shared/messenger.ts";
 import { errorText } from "../shared/notify.ts";
 import { getBrief, getUpload, type UploadRow } from "../shared/repo.ts";
@@ -24,6 +24,7 @@ import {
   STATIONS,
   STATION_IDS,
   currentRecipe,
+  defaultRecipe,
   isPromptFile,
   parseStation,
   promptHash,
@@ -38,6 +39,7 @@ import {
   DEFAULT_SAMPLE_EVERY,
   DEFAULT_TRIAL_CAP_USD,
   activeTrial,
+  adoptBlockers,
   adoptTrial,
   endSample,
   getSample,
@@ -92,6 +94,12 @@ export type TrialPlugin = {
   run(ctx: Ctx, r: CandidateRun): Promise<unknown>;
   /** One side of the compare card. Never names the engine, model or cost: Rye judges blind. */
   show(output: unknown): string;
+  /**
+   * The candidate as production runs it: settings a trial turns off (such
+   * as transcribe's whisper fallback) come back from config. Trial-only
+   * overrides never go live. Without it, the candidate as tried.
+   */
+  forProduction?(ctx: Ctx, candidate: Recipe): Recipe;
 };
 
 const MODEL_NAME = /^[a-z0-9][a-z0-9.:_-]{0,80}$/i;
@@ -155,6 +163,11 @@ const transcribePlugin: TrialPlugin = {
       t.utterances.map((u) => clip(`S${u.speaker}: ${u.text}`, 400)),
     );
   },
+  // A trial runs Deepgram with no fallback so its failures show; production keeps the fallback config sets.
+  forProduction: (ctx, candidate) =>
+    candidate.impl === "deepgram"
+      ? { ...candidate, params: { ...candidate.params, fallback: defaultRecipe(ctx.deps.config, "transcribe").params.fallback ?? "none" } }
+      : candidate,
 };
 
 const storyBrainPlugin: TrialPlugin = {
@@ -335,6 +348,17 @@ async function runCandidate(ctx: Ctx, job: Job, signal: AbortSignal): Promise<Ou
         }
         return { done: true };
       }
+      if (err instanceof TrialHeadroom) {
+        // The last fifth of a budget is for real work. Rye hears once a day for each budget.
+        await endSample(db, sample.id, "skipped", err.message);
+        const said = err.message.replace(/^The /, "the ");
+        await ctx.alerter.alert(
+          err.alertKey,
+          `Trial ${trial.id} is waiting: ${said} The real work goes on; trials pick up again when there is room.`,
+          24 * 60 * 60_000,
+        );
+        return { done: true };
+      }
       if (err instanceof BudgetExceeded) {
         // The lane or the Studio is out of money: the real work says so; the trial just skips this one.
         await endSample(db, sample.id, "skipped", err.message);
@@ -359,7 +383,8 @@ async function runCandidate(ctx: Ctx, job: Job, signal: AbortSignal): Promise<Ou
   const card = compareCard(trial, { ...fresh, gateId: gate.id }, up.seq, current, candidate, plugin);
   const messageId = await messenger.send(card.text, { buttons: card.buttons });
   await setGateMessage(db, gate.id, messageId);
-  await updateSample(db, fresh.id, { status: "shown" });
+  // Only from queued: a tap that beat this line has already decided the sample.
+  await updateSample(db, fresh.id, { status: "shown" }, ["queued"]);
   return { done: true };
 }
 
@@ -466,7 +491,9 @@ export async function trialCommand(ctx: Ctx, args: string): Promise<void> {
   const words = args.trim().split(/\s+/).filter(Boolean);
   const [verb = "", ...rest] = words;
   if (verb === "stop" || verb === "adopt") {
-    const id = rest.length === 1 ? idArg(rest[0]!) : null;
+    // "/trial adopt 3 anyway": Rye's word over the record.
+    const anyway = verb === "adopt" && rest.length === 2 && rest[1]!.toLowerCase() === "anyway";
+    const id = rest.length === 1 || anyway ? idArg(rest[0]!) : null;
     if (id === null) return void (await messenger.send(`Which one? /trial ${verb} 3`));
     const trial = await getTrial(db, id);
     if (!trial) return void (await messenger.send(`No trial ${id}.`));
@@ -483,8 +510,17 @@ export async function trialCommand(ctx: Ctx, args: string): Promise<void> {
       );
       return;
     }
+    if (trial.decision === "adopted") return void (await messenger.send(`Trial ${id} was adopted already.`));
     const before = await currentRecipe(db, config, station);
-    const adopted = await adoptTrial(db, id, RYE);
+    if (!anyway) {
+      const reasons = await adoptBlockers(db, trial, before);
+      if (reasons.length) {
+        return void (await messenger.send(`Not adopting trial ${id}: ${reasons.join("; ")}. /trial adopt ${id} anyway switches ${station} regardless.`));
+      }
+    }
+    const plugin = PLUGINS[station];
+    const live = plugin?.forProduction ? plugin.forProduction(ctx, trial.candidateRecipe) : trial.candidateRecipe;
+    const adopted = await adoptTrial(db, id, live, RYE);
     if (!adopted) return void (await messenger.send(`Trial ${id} was adopted already.`));
     const score = await trialScore(db, id);
     await messenger.send(

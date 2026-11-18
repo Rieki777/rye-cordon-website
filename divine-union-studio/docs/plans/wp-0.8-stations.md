@@ -147,6 +147,30 @@ title, and the long-form call.
 - `/trial adopt 3`: on Rye's word only, switches the station's current
   recipe to the candidate (decision `adopted`). Nothing adopts by itself.
 
+## 4a. After review (2026-11-17)
+
+- **Adopt guards.** `/trial adopt N` refuses, and says why, when no
+  comparison was decided, when the candidate's latest run failed (a typo'd
+  model refused every time), or when the trial was measured against a recipe
+  the station no longer runs (a later adoption). `/trial adopt N anyway` is
+  Rye's word over the record. Adopting runs the plugin's `forProduction()`:
+  settings a trial turns off come back from config (transcribe's whisper
+  fallback), so trial-only overrides never go live.
+- **Picks in memory.** A pick with no note is a `taste` event saved as
+  folded (`recordFeedback({ record: true })`), so no lessons run reads it.
+  A note is taste for the lessons run only at a `LESSON_STAGES` stage
+  (`story`); at any other (transcribe) it is kept folded. The text names no
+  recipe, model or prompt ("On a blind comparison of two briefs, Rye
+  preferred the new one: ..."). Decided compare gates count in
+  `stage_metrics` as stage `compare` (the view is redefined in 0010), and
+  `/stats` shows them as "Blind comparisons: N picks".
+- **Fast taps.** The sample moves to `shown` only from `queued`, so a pick
+  that lands while the card is going out is never overwritten.
+- **Headroom.** A trial's reserve is refused (`TrialHeadroom`) when it would
+  take its lane's budget, the Studio cap, or the day's Claude budget past
+  80%. The sample is skipped, Rye hears once a day per budget, and real work
+  never sees it.
+
 ## 5. Wired today
 
 - **transcribe**: `deepgram@1` (model from `DEEPGRAM_MODEL`, whisper
