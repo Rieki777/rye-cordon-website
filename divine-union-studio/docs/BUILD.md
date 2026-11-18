@@ -30,9 +30,9 @@ M0 started 2026-11-17. Waiting on Rye:
 | 0.3 | Ledger for every paid call (estimate, reserve, actual, release); per-lane monthly budgets; `/costs` | 0.1 | live (9891a93) | Extends `runAgent`'s reserve and settle |
 | 0.4 | `decideGate()` out of the Telegram handlers; a `gates` table with versions | 0.2 | live (3b54c9e) | The review room and MCP call the same function |
 | 0.5 | Split into studio-api, studio-worker and studio-render (one image, a ROLE variable); Sentry | 0.2 | live (9bda88d); runs as one service until Rye adds studio-worker and studio-render | Rye creates the Railway services |
-| 0.6 | Provider layer: interfaces, routing table, fakes; adapters for ElevenLabs, Gemini, Replicate, fal, Auphonic, Modal | 0.3 | building | Real calls need the keys |
+| 0.6 | Provider layer: interfaces, routing table, fakes; adapters for ElevenLabs, Gemini, Replicate, fal, Auphonic, Modal | 0.3 | live (cec114d) | Real calls need the keys |
 | 0.7 | Feedback and memory engine core: `feedback_events` (lane, platform, stage, target, text or voice); the taste, process and bug sorter; scoped lessons with ops and helpful/harmful counts; per-stage metrics; `/feedback`; feedback hooks every later package must call | 0.1, 0.4 | built on `claude/wp-0.7-memory`, waiting to merge (migration 0008_memory) | Plan section 10; `docs/plans/wp-0.7-memory.md`. Later packages call `recordFeedback()` |
-| 0.8 | Swappable stations: versioned recipes and routing per station; shadow-mode trials with side-by-side review | 0.6 | not started | Plan section 10 |
+| 0.8 | Swappable stations: versioned recipes and routing per station; shadow-mode trials with side-by-side review | 0.6 | building | Plan section 10 |
 | E | Monthly Evolve review: the Studio writes a monthly digest (feedback, lessons, metrics, costs) that the scheduled review reads; proposals land in `docs/evolve/` | 0.7 | scheduled (1st of each month) | The review runs from Rye's machine; it first runs `pnpm evolve:digest` (WP 0.7), which writes `docs/evolve/inputs/YYYY-MM.json` |
 | 1.1 | Drop page at studio.multiplayer.earth/drop: Uppy multipart to R2, resume, voice or text brief, magic link | 0.5 | not started | Rye adds the domain and the DNS record |
 | 1.2 | Orders and the order planner; G0 order sheet | 0.1, 0.4 | not started | |
