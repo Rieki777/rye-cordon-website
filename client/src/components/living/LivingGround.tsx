@@ -35,7 +35,10 @@ type Ripple = { u: number; v: number; born: number; s: number };
 type Fly = { u: number; v: number; stops: Live[]; i: number; leg: number; rest: number; born: number; hue: 0 | 1; fu: number; fv: number; gone: boolean };
 const FLOWERS = new Set(["hibiscus", "comfrey", "tulsi", "nasturtium", "passionfruit", "lotus", "clover", "strawberry", "polebean", "coffee"]);
 
-const SKY = 0.16; // the top of the painting is sky and sea: nothing grows there
+// the top of the coastal painting is sky, then the sunset sea between two
+// green hillsides: nothing grows on the sky or the water
+const SKY = 0.17;
+const isGround = (u: number, v: number) => v > 0.255 || (v > SKY && (u < 0.2 || u > 0.8));
 const SKIP =
   "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[role=dialog],[contenteditable],p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,img,video,figure,iframe,svg,canvas,table,.ex-card,.mpe-card,header,nav,footer,[data-no-sprout]";
 
@@ -97,7 +100,11 @@ export default function LivingGround({
 
     // sleeping spores in the soil: they only show near the pointer
     const spores: Array<[number, number]> = [];
-    for (let i = 0; i < 70; i++) spores.push([Math.random(), SKY + 0.02 + Math.random() * (0.98 - SKY)]);
+    while (spores.length < 70) {
+      const u = Math.random();
+      const v = SKY + Math.random() * (0.98 - SKY);
+      if (isGround(u, v)) spores.push([u, v]);
+    }
 
     // ---------- the atlas, loaded only when someone might plant ----------
     let atlas: HTMLImageElement | null = null;
@@ -113,7 +120,7 @@ export default function LivingGround({
         atlasReady = true;
         kick();
       };
-      atlas.src = small ? "/images/plants/food-forest-sm.webp" : "/images/plants/food-forest.webp";
+      atlas.src = small ? "/images/plants/food-forest-v2-sm.webp" : "/images/plants/food-forest-v2.webp";
     };
     const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: object) => number }).requestIdleCallback;
     const idleId = idle ? idle(loadAtlas, { timeout: 4000 }) : window.setTimeout(loadAtlas, 2500);
@@ -167,8 +174,8 @@ export default function LivingGround({
     const isLand = (target: EventTarget | null, x: number, y: number) => {
       if (!(target instanceof Element)) return false;
       if (target.closest(SKIP)) return false;
-      const [, v] = toWorld(x, y);
-      return v > SKY && y > 70; // not the sky, not under the header
+      const [u, v] = toWorld(x, y);
+      return isGround(u, v) && y > 70; // not the sky or sea, not under the header
     };
 
     // ---------- planting ----------
