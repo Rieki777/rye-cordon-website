@@ -4,6 +4,7 @@
 // own errors and fails loudly to Telegram with /retry, exactly as before; the
 // job's own retries are for errors that escape it (the database down, say),
 // and a job that runs out of them is told to Rye once.
+import { directReviseSpec, directSpec, mineSpec } from "./direct-jobs.ts";
 import { deleteState, getState, setState } from "../shared/app-state.ts";
 import { BudgetExceeded } from "../shared/budget.ts";
 import type { Db } from "../shared/db/client.ts";
@@ -506,6 +507,10 @@ export const SPECS: readonly JobSpec[] = [
   orderPlanSpec,
   orderReplanSpec,
   pieceAdvanceSpec,
+  // M1 1.4: mining, the Director and its revise, right after the piece driver that makes them.
+  mineSpec,
+  directSpec,
+  directReviseSpec,
   storyBrainSpec,
   cutSpec,
   redoSpec,

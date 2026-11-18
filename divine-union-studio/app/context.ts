@@ -1,3 +1,4 @@
+import type { BrandKits } from "../shared/brand.ts";
 import type { AgentRunner } from "../shared/agent.ts";
 import type { BlobStore } from "../shared/blob.ts";
 import type { Check } from "../shared/checks.ts";
@@ -45,6 +46,8 @@ export type Deps = {
   // M1 1.3: the media stations' ffmpeg and ffprobe (default: the ones on PATH) and deep-filter.
   media?: MediaTools;
   deepFilter?: DeepFilter;
+  // M1 1.4: the lanes' brand kits (shared/brand.ts). Unset: each lane's docs/lanes/<lane>/brand.json.
+  brandKits?: BrandKits;
 };
 
 export type Ctx = {

@@ -13,7 +13,9 @@ function mineChunk(req: AgentRequest): unknown {
   const fits = all(/^- (\S+):/gm, pieces).map((m) => m[1]!);
   const ids = all(/^(s\d+:L\d+) @/gm, req.prompt).map((m) => m[1]!);
   const candidates = [];
-  for (let i = 0; i < ids.length; i += 2) candidates.push({ from: ids[i]!, to: ids[Math.min(i + 1, ids.length - 1)]!, premise: `premise ${ids[i]}`, type, stands_alone: true, fits });
+  // Every line alone, then every two lines together: more candidates than slots, as the real miner finds.
+  for (const id of ids) candidates.push({ from: id, to: id, premise: `line ${id}`, type, stands_alone: true, fits });
+  for (let i = 0; i + 1 < ids.length; i += 2) candidates.push({ from: ids[i]!, to: ids[i + 1]!, premise: `pair ${ids[i]}`, type, stands_alone: true, fits });
   return { candidates };
 }
 

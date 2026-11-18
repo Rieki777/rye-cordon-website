@@ -196,12 +196,13 @@ test("mining a Divine Union order: moments on their pieces, a stitch across two 
   await seed("divine-union");
   const report = await mineLane(deps(), ORDER_ID, "divine-union", { jobKey: "mine:o:du:0" });
 
-  // One chunk per short source, then judge, select and the stranger test.
-  expect(agent.requests.map((r) => r.purpose)).toEqual(["mine_chunk", "mine_chunk", "mine_judge", "mine_select", "mine_select"]);
+  // One chunk per short source; 15 candidates judged in two batches; then select and the stranger test.
+  expect(agent.requests.map((r) => r.purpose)).toEqual(["mine_chunk", "mine_chunk", "mine_judge", "mine_judge", "mine_select", "mine_select"]);
   expect(report.chunks).toEqual([
-    { source: 1, lines: ["s1:L1", "s1:L6"], candidates: 3 },
-    { source: 2, lines: ["s2:L1", "s2:L4"], candidates: 2 },
+    { source: 1, lines: ["s1:L1", "s1:L6"], candidates: 9 },
+    { source: 2, lines: ["s2:L1", "s2:L4"], candidates: 6 },
   ]);
+  expect(report.batches.map((b) => b.length)).toEqual([8, 7]);
 
   // The cross-video piece stitches a moment from each video, in outline order.
   const p01 = await momentsOfPiece(db, `${ORDER_ID}-p01`);
@@ -212,13 +213,14 @@ test("mining a Divine Union order: moments on their pieces, a stitch across two 
   expect((await momentsOfPiece(db, `${ORDER_ID}-p02a`)).length).toBe(1);
   // Every candidate is kept, picked or not.
   const rows = await db.select().from(moments).orderBy(asc(moments.startSec));
-  expect(rows).toHaveLength(5);
-  expect(rows.filter((r) => !r.picked)).toHaveLength(1);
+  expect(rows).toHaveLength(15);
+  expect(rows.filter((r) => r.picked)).toHaveLength(4);
   // Divine Union: the moment ends on its punchline plus the 1 s of silence after it, as a protected hold.
-  const first = rows.find((r) => r.lineFrom === "s1:L1")!;
-  expect(first).toMatchObject({ wordFrom: "s1:w1", wordTo: "s1:w13", endHoldMs: 980, strangerOk: true });
-  // w13 ends at 7.0 s; the next line starts 1 s later.
-  expect(first.endSec).toBeCloseTo(7.0 + 0.98, 3);
+  const first = rows.find((r) => r.lineFrom === "s1:L1" && r.lineTo === "s1:L1")!;
+  expect(first).toMatchObject({ wordFrom: "s1:w1", wordTo: "s1:w7", endHoldMs: 980 });
+  // w7 ends at 3.7 s; the next line starts 1 s later.
+  expect(first.endSec).toBeCloseTo(3.7 + 0.98, 3);
+  expect(p01.every((m) => m.strangerOk === true)).toBe(true);
 
   // The judge saw codes and lines only: no premise, no fits, no ids, no score, no title. Its batch was shuffled.
   const judge = agent.requests.find((r) => r.purpose === "mine_judge")!;
@@ -257,7 +259,7 @@ test("running again rewrites the lane's moments", async () => {
   await seed("divine-union");
   await mineLane(deps(), ORDER_ID, "divine-union");
   await mineLane(deps(), ORDER_ID, "divine-union");
-  expect(await db.select().from(moments)).toHaveLength(5);
+  expect(await db.select().from(moments)).toHaveLength(15);
 });
 
 test("a select that breaks its rules gets one retry, then code drops the offending picks", async () => {
