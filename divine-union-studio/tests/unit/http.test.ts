@@ -17,19 +17,19 @@ afterEach(async () => {
 });
 
 async function serve(pingDb: () => Promise<unknown>, role = "api" as const): Promise<string> {
-  server = makeHttpServer({ role, version: "0.1.0+abc123", pingDb });
+  server = makeHttpServer({ role, sha: "abc123", pingDb });
   const addr = (await listen(server, 0)) as AddressInfo;
   return `http://127.0.0.1:${addr.port}`;
 }
 
-test("/health answers 200 with the role, the version and a reachable database", async () => {
+test("/health answers 200 with only the status, the role and the sha when the database is reachable", async () => {
   const { db, drop } = await createTestDb();
   try {
     const base = await serve(() => db.execute(sql`SELECT 1`));
     const res = await fetch(`${base}/health`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/application\/json/);
-    expect(await res.json()).toEqual({ ok: true, role: "api", version: "0.1.0+abc123", db: "ok" });
+    expect(await res.json()).toEqual({ ok: true, role: "api", sha: "abc123" });
   } finally {
     await drop();
   }
@@ -42,16 +42,43 @@ test("/health answers 503 when the database can't be reached, and names no secre
   const res = await fetch(`${base}/health`);
   expect(res.status).toBe(503);
   const body = await res.text();
-  expect(JSON.parse(body)).toEqual({ ok: false, role: "api", version: "0.1.0+abc123", db: "down" });
+  expect(JSON.parse(body)).toEqual({ ok: false, role: "api", sha: "abc123" });
   expect(body).not.toMatch(/hunter2/);
 });
 
 test("a slow database check times out as down", async () => {
-  server = makeHttpServer({ role: "worker", version: "v", pingDb: () => new Promise(() => {}), dbTimeoutMs: 50 });
+  server = makeHttpServer({ role: "worker", sha: null, pingDb: () => new Promise(() => {}), dbTimeoutMs: 50 });
   const addr = (await listen(server, 0)) as AddressInfo;
   const res = await fetch(`http://127.0.0.1:${addr.port}/health`);
   expect(res.status).toBe(503);
-  expect(await res.json()).toMatchObject({ role: "worker", db: "down" });
+  expect(await res.json()).toEqual({ ok: false, role: "worker", sha: null });
+});
+
+test("the database check is cached about 5 seconds, up or down, so probes can't hammer it", async () => {
+  let pings = 0;
+  let up = true;
+  let now = 0;
+  server = makeHttpServer({
+    role: "api",
+    sha: null,
+    now: () => now,
+    pingDb: async () => {
+      pings++;
+      if (!up) throw new Error("down");
+    },
+  });
+  const addr = (await listen(server, 0)) as AddressInfo;
+  const health = async () => (await fetch(`http://127.0.0.1:${addr.port}/health`)).status;
+  expect([await health(), await health(), await health()]).toEqual([200, 200, 200]);
+  expect(pings).toBe(1);
+  up = false;
+  now = 4_000;
+  expect(await health()).toBe(200);
+  now = 6_000;
+  expect(await health()).toBe(503);
+  now = 8_000;
+  expect(await health()).toBe(503);
+  expect(pings).toBe(2);
 });
 
 test("anything else is 404, and HEAD /health works for probes", async () => {
@@ -63,7 +90,7 @@ test("anything else is 404, and HEAD /health works for probes", async () => {
 });
 
 test("later routes plug in without touching /health", async () => {
-  server = makeHttpServer({ role: "api", version: "v", pingDb: async () => undefined }, [
+  server = makeHttpServer({ role: "api", sha: null, pingDb: async () => undefined }, [
     { method: "GET", path: "/drop", handle: (_req, res) => void res.end("drop page") },
   ]);
   const addr = (await listen(server, 0)) as AddressInfo;

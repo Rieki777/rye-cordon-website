@@ -215,7 +215,7 @@ if (ownsBot) app.checkDrive().catch(logAlertFailure);
 
 // /health on PORT, for Railway's healthcheck. A port that can't be had is
 // logged, not fatal: the pipeline matters more than the probe.
-const http = makeHttpServer({ role, version: version.label, pingDb: () => db.execute(sql`SELECT 1`) });
+const http = makeHttpServer({ role, sha: version.sha, pingDb: () => db.execute(sql`SELECT 1`) });
 await listen(http, config.port).then(
   () => console.log(`HTTP on port ${config.port}: /health`),
   (err) => {

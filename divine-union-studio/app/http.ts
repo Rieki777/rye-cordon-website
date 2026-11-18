@@ -13,13 +13,38 @@ export type Route = {
 
 export type HealthDeps = {
   role: Role;
-  /** The version label: package.json's version, plus the git sha on Railway. */
-  version: string;
+  /** The git commit Railway built (RAILWAY_GIT_COMMIT_SHA), or null. */
+  sha: string | null;
   /** Resolves if the database answers (SELECT 1). */
   pingDb: () => Promise<unknown>;
   /** A database slower than this counts as down. */
   dbTimeoutMs?: number;
+  /** How long one database check answers every probe. */
+  cacheMs?: number;
+  now?: () => number;
 };
+
+/** The database check, run at most once per cacheMs however often /health is asked. */
+function dbCheck(deps: HealthDeps): () => Promise<boolean> {
+  const { cacheMs = 5000, dbTimeoutMs = 3000, now = Date.now } = deps;
+  let last: { up: boolean; at: number } | null = null;
+  let running: Promise<boolean> | null = null;
+  return () => {
+    if (last && now() - last.at < cacheMs) return Promise.resolve(last.up);
+    running ??= Promise.race([
+      deps.pingDb().then(
+        () => true,
+        () => false,
+      ),
+      sleep(dbTimeoutMs, false, { ref: false }),
+    ]).then((up) => {
+      last = { up, at: now() };
+      running = null;
+      return up;
+    });
+    return running;
+  };
+}
 
 function json(res: ServerResponse, status: number, body: unknown, head = false): void {
   const text = JSON.stringify(body);
@@ -27,22 +52,19 @@ function json(res: ServerResponse, status: number, body: unknown, head = false):
   res.end(head ? undefined : text);
 }
 
-/** 200 when the database answers in time, 503 when it doesn't. The error itself never goes out. */
-async function health(deps: HealthDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const timeoutMs = deps.dbTimeoutMs ?? 3000;
-  const up = await Promise.race([
-    deps.pingDb().then(
-      () => true,
-      () => false,
-    ),
-    sleep(timeoutMs, false, { ref: false }),
-  ]);
-  json(res, up ? 200 : 503, { ok: up, role: deps.role, version: deps.version, db: up ? "ok" : "down" }, req.method === "HEAD");
+/**
+ * 200 when the database answers in time, 503 when it doesn't. Only the
+ * status, the role and the sha go out: never the error, never the setup.
+ */
+async function health(deps: HealthDeps, dbUp: () => Promise<boolean>, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const up = await dbUp();
+  json(res, up ? 200 : 503, { ok: up, role: deps.role, sha: deps.sha }, req.method === "HEAD");
 }
 
 /** The server, not yet listening. Routes are matched on method and exact path (no query). */
 export function makeHttpServer(deps: HealthDeps, routes: readonly Route[] = []): Server {
-  const healthRoute: Route = { method: "GET", path: "/health", handle: (req, res) => health(deps, req, res) };
+  const dbUp = dbCheck(deps);
+  const healthRoute: Route = { method: "GET", path: "/health", handle: (req, res) => health(deps, dbUp, req, res) };
   const all = [healthRoute, ...routes];
   return createServer((req, res) => {
     const path = (req.url ?? "/").split("?")[0] ?? "/";
