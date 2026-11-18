@@ -18,7 +18,7 @@ import { audioKeyOf } from "../09-normalize/normalize.ts";
 import { mediaRecipe, recipeKey } from "../13-enhance/recipes.ts";
 import { enhancedWindowFor } from "../13-enhance/windows.ts";
 import type { FramingMode, FramingWord, ShotSize } from "./framing.ts";
-import { TEMPLATES_DIR, type RenderKit } from "./graphics/kit.ts";
+import { TEMPLATES_DIR, lookOf, type RenderKit } from "./graphics/kit.ts";
 import { graphicsLayout, type GraphicsLayout } from "./graphics/vars.ts";
 import { mapSourceTime } from "./mix.ts";
 import { stableHash, type VariantSpec } from "./variants.ts";
@@ -85,6 +85,8 @@ export type VariantPlan = {
   enhanced: boolean;
   flags: string[];
   kitRef: string;
+  /** The resolved look (grade, colors, fonts and their bytes, captions, layouts, end card): a change renders anew. */
+  look: Record<string, unknown>;
   recipe: Recipe;
   graphicsRecipe: Recipe;
   /** The templates' own hash: a new look renders anew. */
@@ -113,7 +115,8 @@ const templateHashes = new Map<string, string>();
 export function templatesHash(lane: string): string {
   let h = templateHashes.get(lane);
   if (!h) {
-    const files = [path.join(TEMPLATES_DIR, "shared", "index.html"), path.join(TEMPLATES_DIR, "shared", "engine.js"), path.join(TEMPLATES_DIR, lane, "style.css")];
+    const shared = (f: string) => path.join(TEMPLATES_DIR, "shared", f);
+    const files = [shared("index.html"), shared("engine.js"), shared("gsap.min.js"), path.join(TEMPLATES_DIR, lane, "style.css")];
     const hash = createHash("sha256");
     for (const f of files) hash.update(readFileSync(f));
     h = hash.digest("hex").slice(0, 16);
@@ -307,6 +310,7 @@ export async function planVariant(
     enhanced,
     flags: [...new Set([...flags, ...spec.warnings.map((w) => `limit:${w}`)])],
     kitRef: kit.ref,
+    look: lookOf(kit),
     recipe: input.recipe,
     graphicsRecipe: input.graphicsRecipe,
     templates: templatesHash(edl.lane),
