@@ -4,12 +4,12 @@
 // and logs every run.
 import { eq } from "drizzle-orm";
 import { ulid } from "ulid";
-import { assertDailyBudget } from "./budget.ts";
+import { assertDailyBudget, spentTodayUsd, startOfLocalDay } from "./budget.ts";
 import type { MonthlyBudgets } from "./config.ts";
 import type { Db } from "./db/client.ts";
 import { agentRuns } from "./db/schema.ts";
 import type { LaneId } from "./lanes.ts";
-import { recordSafely, release as releaseSpend, reserve, settle as settleSpend, type TrialTag } from "./ledger.ts";
+import { TRIAL_HEADROOM, TrialHeadroom, recordSafely, release as releaseSpend, reserve, settle as settleSpend, type TrialTag } from "./ledger.ts";
 
 export type AgentOutcome =
   | "success"
@@ -154,6 +154,18 @@ export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<Agen
     throw new Error("runAgent: maxTurns and maxBudgetUsd must be positive numbers");
   }
   await assertDailyBudget(deps.db, deps.dailyBudgetUsd, deps.timeZone);
+  if (req.trial) {
+    // A trial's run stays out of the day's last fifth, so it never holds up real work (WP 0.8).
+    const now = new Date();
+    const spent = await spentTodayUsd(deps.db, deps.timeZone, now);
+    if (spent + req.maxBudgetUsd > deps.dailyBudgetUsd * TRIAL_HEADROOM) {
+      throw new TrialHeadroom(
+        `The day's Claude budget would pass 80% ($${spent.toFixed(2)} of $${deps.dailyBudgetUsd.toFixed(2)} spent, and the run needs up to $${req.maxBudgetUsd.toFixed(2)}).`,
+        `trial-headroom:${req.trial.id}:daily:${startOfLocalDay(now, deps.timeZone).toISOString()}`,
+        req.trial.id,
+      );
+    }
+  }
   // The monthly ledger (shared/ledger.ts): the cap is reserved under the
   // job's paid-call key. A retry after a crash finds the stale reservation,
   // keeps it counted at its cap, and runs as key#2.

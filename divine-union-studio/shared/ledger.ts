@@ -89,6 +89,23 @@ export class TrialCapReached extends BudgetExceeded {
   }
 }
 
+/**
+ * A trial's call would take its lane's budget, the Studio cap or the day's
+ * Claude budget past TRIAL_HEADROOM: trials keep the last fifth for real
+ * work. The sample is skipped; the real job never sees this.
+ */
+export class TrialHeadroom extends BudgetExceeded {
+  readonly trialId: number;
+
+  constructor(message: string, alertKey: string, trialId: number) {
+    super(message, alertKey);
+    this.trialId = trialId;
+  }
+}
+
+/** A trial may use a budget only up to this share of it. */
+export const TRIAL_HEADROOM = 0.8;
+
 export type Reservation = {
   /** The key to settle or release: the one passed in, or key#2 for a call made again. */
   key: string;
@@ -413,6 +430,28 @@ export async function reserve(deps: LedgerDeps, call: PaidCall, now = new Date()
       if (micros(spent) + micros(call.estimateUsd) > micros(call.trial.capUsd)) {
         throw new TrialCapReached(
           `Trial ${call.trial.id} reached its ${usd(call.trial.capUsd)} cap: ${usd(spent)} spent, and ${needs}.`,
+          call.trial.id,
+        );
+      }
+      // Trials stay out of the last fifth of every budget, so they never crowd out real work.
+      const would = (spent: number, budget: number) => micros(spent) + micros(call.estimateUsd) > micros(budget * TRIAL_HEADROOM);
+      const detail = (spent: number, budget: number) =>
+        `(${usd(spent)} of ${usd(budget)} spent, and the call needs about ${usd(call.estimateUsd)}).`;
+      if (!RUNNING_COST_PROVIDERS.has(call.provider)) {
+        const budget = budgets.lanes[lane];
+        const spent = spend.lanes[lane].budgetedUsd;
+        if (would(spent, budget)) {
+          throw new TrialHeadroom(
+            `${budgetLaneLabel(lane)}'s monthly budget would pass 80% ${detail(spent, budget)}`,
+            `trial-headroom:${call.trial.id}:${lane}:${month.key}`,
+            call.trial.id,
+          );
+        }
+      }
+      if (would(spend.totalUsd, budgets.capUsd)) {
+        throw new TrialHeadroom(
+          `The Studio's monthly cap would pass 80% ${detail(spend.totalUsd, budgets.capUsd)}`,
+          `trial-headroom:${call.trial.id}:cap:${month.key}`,
           call.trial.id,
         );
       }
