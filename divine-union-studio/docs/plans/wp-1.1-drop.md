@@ -32,10 +32,9 @@ Commit 1 of this branch is `drizzle/0011_orders.sql`, the schema in
 order transition in `shared/status.ts`, and the types of `shared/orders.ts`,
 with the migration test. It can merge alone so 1.2 and 1.3 build on real tables.
 
-**Numbering.** 0.8's `0010_trials` is not on the base yet. The migration is
-generated now as `0011_orders` with journal index 10. At rebase onto 0.8 the
-coordinator (or this builder) deletes it and runs `pnpm db:generate --name
-orders` after `0010_trials`, as 0.4 and 0.7 did; the SQL is the same.
+**Numbering.** Rebased onto 0.8 (2026-11-17): `0011_orders` was regenerated
+with `pnpm db:generate --name orders` after `0010_trials` (journal index 11);
+the SQL is the same as before.
 
 ## 1. Spike S3, for Rye (day 1, does not block the build)
 
