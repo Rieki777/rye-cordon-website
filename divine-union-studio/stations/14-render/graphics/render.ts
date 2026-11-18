@@ -187,6 +187,14 @@ export async function framesIn(outDir: string): Promise<string[]> {
   return found.sort((a, b) => num(a) - num(b) || a.localeCompare(b));
 }
 
+/**
+ * {{NAME}} placeholders filled from values, each exactly as given: a function
+ * replacer, so a "$&" or "$1" in a style sheet is never read as a pattern.
+ */
+export function stampTemplate(html: string, values: Readonly<Record<string, string>>): string {
+  return html.replace(/\{\{([A-Z]+)\}\}/g, (all, name: string) => values[name] ?? all);
+}
+
 const FONT_FACE = (family: string, file: string, italic: boolean) =>
   `  @font-face { font-family: "${family}"; src: url("fonts/${file}") format("truetype"); font-weight: 100 900; font-style: ${italic ? "italic" : "normal"}; }`;
 
@@ -213,13 +221,14 @@ export async function buildProject(dir: string, kit: Pick<RenderKit, "lane" | "f
   }
   const style = await readFile(path.join(TEMPLATES_DIR, kit.lane, "style.css"), "utf8");
   const duration = win.frames / fps;
-  const html = (await readFile(path.join(shared, "index.html"), "utf8"))
-    .replaceAll("{{WIDTH}}", String(size.width))
-    .replaceAll("{{HEIGHT}}", String(size.height))
-    .replaceAll("{{FPS}}", String(fps))
-    .replaceAll("{{DURATION}}", String(Math.round(duration * 1e6) / 1e6))
-    .replace("{{FONTS}}", faces.join("\n"))
-    .replace("{{STYLE}}", style);
+  const html = stampTemplate(await readFile(path.join(shared, "index.html"), "utf8"), {
+    WIDTH: String(size.width),
+    HEIGHT: String(size.height),
+    FPS: String(fps),
+    DURATION: String(Math.round(duration * 1e6) / 1e6),
+    FONTS: faces.join("\n"),
+    STYLE: style,
+  });
   await writeFile(path.join(dir, "index.html"), html, "utf8");
   // Every declared variable, with its declared type (strict variables).
   await writeFile(path.join(dir, "vars.json"), JSON.stringify({ items: JSON.stringify(win.items) }), "utf8");

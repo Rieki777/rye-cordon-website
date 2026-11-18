@@ -2,6 +2,7 @@
 // that doesn't render, and aborts its own render before /check gives up.
 import { expect, test } from "vitest";
 import { graphicsCheck } from "../../stations/14-render/graphics/check.ts";
+import { stampTemplate } from "../../stations/14-render/graphics/render.ts";
 import { fakeMediaTools } from "../helpers/fake-render.ts";
 
 test("on the api or the worker it says where graphics run, and starts nothing", async () => {
@@ -25,6 +26,13 @@ test("a render that hangs is aborted at the check's own limit", async () => {
   };
   await expect(graphicsCheck(fakeMediaTools(), { role: "render", cli, timeoutMs: 200, installed: () => true }).run()).rejects.toThrow(/aborted/);
   expect(aborted).toBe(true);
+});
+
+test("the template is stamped literally: a $& or $1 in a style sheet stays as written (review fix 18)", () => {
+  const css = '.a::after { content: "$&"; } .b { content: "$1 $$"; }';
+  expect(stampTemplate("<style>{{STYLE}}</style><div style='width:{{WIDTH}}px'>{{WIDTH}}</div>{{UNKNOWN}}", { STYLE: css, WIDTH: "1080" })).toBe(
+    `<style>${css}</style><div style='width:1080px'>1080</div>{{UNKNOWN}}`,
+  );
 });
 
 test("in the single service it renders and reports", async () => {
