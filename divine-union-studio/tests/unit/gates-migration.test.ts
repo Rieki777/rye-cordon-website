@@ -84,3 +84,11 @@ test("cards out for review get an open gate, and a clip waiting on a Redo gets a
 test("reviews from before gates have no gate", async () => {
   expect(await db.select({ gateId: feedback.gateId }).from(feedback)).toEqual([{ gateId: null }]);
 });
+
+test("the backfill never gives a clip a second gate, even run again", async () => {
+  const file = await readFile(path.join(DRIZZLE, "0007_gates.sql"), "utf8");
+  const backfill = file.split("--> statement-breakpoint").find((s) => s.includes("INSERT INTO `gates`"));
+  if (!backfill) throw new Error("no backfill statement");
+  await db.execute(sql.raw(backfill));
+  expect(await db.select().from(gates)).toHaveLength(3);
+});

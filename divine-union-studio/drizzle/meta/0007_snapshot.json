@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "f99adf94-09e0-4c78-9f12-87836b1bd7a7",
+  "id": "b26c61ad-9fe7-41f7-b04d-d459f631c9b4",
   "prevId": "a9541074-9512-46a6-8f76-8f137682c61d",
   "tables": {
     "agent_runs": {
@@ -731,6 +731,17 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "open_subject": {
+          "name": "open_subject",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false,
+          "generated": {
+            "as": "(case when `status` = 'open' then `subject_ref` end)",
+            "type": "stored"
+          }
         }
       },
       "indexes": {
@@ -749,6 +760,13 @@
             "kind"
           ],
           "isUnique": false
+        },
+        "gates_one_open": {
+          "name": "gates_one_open",
+          "columns": [
+            "open_subject"
+          ],
+          "isUnique": true
         }
       },
       "foreignKeys": {},

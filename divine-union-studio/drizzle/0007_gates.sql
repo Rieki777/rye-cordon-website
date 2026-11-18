@@ -24,7 +24,9 @@ CREATE TABLE `gates` (
 	`tg_message_id` int,
 	`opened_at` datetime(3) NOT NULL,
 	`decided_at` datetime(3),
-	CONSTRAINT `gates_id` PRIMARY KEY(`id`)
+	`open_subject` varchar(64) GENERATED ALWAYS AS ((case when `status` = 'open' then `subject_ref` end)) STORED,
+	CONSTRAINT `gates_id` PRIMARY KEY(`id`),
+	CONSTRAINT `gates_one_open` UNIQUE(`open_subject`)
 );
 --> statement-breakpoint
 ALTER TABLE `feedback` ADD `gate_id` varchar(26);--> statement-breakpoint
@@ -32,10 +34,11 @@ CREATE INDEX `feedback_events_lane` ON `feedback_events` (`lane`,`created_at`);-
 CREATE INDEX `gates_subject` ON `gates` (`subject_ref`,`opened_at`);--> statement-breakpoint
 CREATE INDEX `gates_status` ON `gates` (`status`,`kind`);--> statement-breakpoint
 CREATE INDEX `feedback_gate` ON `feedback` (`gate_id`);--> statement-breakpoint
--- Backfill: every card out for review gets an open gate, and every clip waiting on a Redo gets a redo gate with its note. Ids are 26 hex characters, unique per row.
+-- Backfill: every card out for review gets an open gate, and every clip waiting on a Redo gets a redo gate with its note. A clip that has a gate already is left alone. Ids are 26 hex characters, unique per row.
 INSERT INTO `gates` (`id`, `lane_id`, `kind`, `subject_ref`, `status`, `decision_note`, `decided_by`, `decided_via`, `version`, `tg_message_id`, `opened_at`, `decided_at`)
 SELECT UPPER(LEFT(REPLACE(UUID(), '-', ''), 26)), `u`.`lane`, IF(`c`.`n` = 0, 'longform_review', 'clip_review'), `c`.`clip_id`,
   IF(`c`.`state` = 'in_review', 'open', 'redo'), IF(`c`.`state` = 'redo', `c`.`redo_note`, NULL), IF(`c`.`state` = 'redo', 'rye', NULL),
   IF(`c`.`state` = 'redo', 'telegram', NULL), 0, `c`.`card_message_id`, `c`.`created_at`, IF(`c`.`state` = 'redo', `c`.`updated_at`, NULL)
 FROM `clips` `c` JOIN `uploads` `u` ON `u`.`source_id` = `c`.`source_id`
-WHERE `c`.`state` IN ('in_review', 'redo');
+WHERE `c`.`state` IN ('in_review', 'redo')
+  AND NOT EXISTS (SELECT 1 FROM `gates` `g` WHERE `g`.`subject_ref` = `c`.`clip_id`);

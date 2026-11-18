@@ -13,6 +13,7 @@ import {
   uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
+import { sql } from "drizzle-orm";
 import type { Snapshot } from "../feedback.ts";
 import { DEFAULT_LANE_ID } from "../lanes.ts";
 
@@ -326,8 +327,16 @@ export const gates = mysqlTable(
     tgMessageId: int("tg_message_id"),
     openedAt: datetime("opened_at", { fsp: 3 }).notNull().$defaultFn(() => new Date()),
     decidedAt: datetime("decided_at", { fsp: 3 }),
+    // The subject while the gate is open, else null: its unique key allows one open gate per subject.
+    openSubject: varchar("open_subject", { length: 64 }).generatedAlwaysAs(sql`(case when \`status\` = 'open' then \`subject_ref\` end)`, {
+      mode: "stored",
+    }),
   },
-  (t) => [index("gates_subject").on(t.subjectRef, t.openedAt), index("gates_status").on(t.status, t.kind)],
+  (t) => [
+    index("gates_subject").on(t.subjectRef, t.openedAt),
+    index("gates_status").on(t.status, t.kind),
+    uniqueIndex("gates_one_open").on(t.openSubject),
+  ],
 );
 
 /** How a note is sorted (WP 0.7 builds the sorter). Null: not sorted yet. */
