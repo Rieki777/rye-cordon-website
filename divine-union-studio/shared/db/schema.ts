@@ -1026,6 +1026,8 @@ export const reviewNotes = mysqlTable(
   },
   // One row per voice note: a ticket can't be spent twice. Typed notes have no key, and nulls don't clash.
   (t) => [index("review_notes_piece").on(t.pieceId, t.createdAt), uniqueIndex("review_notes_voice").on(t.voiceKey)],
+);
+
 // M1 1.8: QC and the vision critic (docs/plans/wp-1.8-qc.md). One row per
 // render and layer: technical QC on every rendered variant, the critic on
 // each master. stations/15-qc is the only writer. render_id is 1.5's
