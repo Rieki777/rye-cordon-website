@@ -54,8 +54,8 @@ at the third prompt.
 
 ### 4. Pick the Divine Union look
 
-Open `design/exploration-2026-10-15/` (the comparison sheet and the two
-template folders). Reply "Ministry" or "Retreat", or a mix.
+Open `C:\Users\taren\Desktop\rye-cordon-website\divine-union-studio\design\exploration-2026-10-15\comparison_sheet_A-vs-B.png`.
+A is "The Ministry" and B is "The Retreat". Reply "Ministry" or "Retreat", or a mix.
 
 ### 5. Gather the test order: 5 or 6 videos
 
