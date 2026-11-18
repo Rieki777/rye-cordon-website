@@ -25,9 +25,11 @@ open --(the upload is /killed)--> expired
 ```
 
 `version` goes up on every change. `decideGate(..., expectedVersion)` is
-one transaction: a conditional `UPDATE gates ... WHERE id = ? AND version = ?
-AND status IN (...)`, then the clip's transition (status.ts) and the
-feedback row the lessons stage already reads. A stale version, or a gate
+one transaction: it locks the gate row (`SELECT ... FOR UPDATE`), checks the
+version, then makes the clip's transition (status.ts), saves the feedback row
+the lessons stage already reads, and moves the gate with a conditional
+`UPDATE ... WHERE version = ?`. A clip that can't take the decision rolls it
+all back and answers `not_allowed`. A stale version, or a gate
 that is no longer open, returns `{ ok: false, reason: "already_decided",
 gate }` and changes nothing. Two decisions at once: the row lock makes the
 second wait, then match nothing.
@@ -73,7 +75,7 @@ Backfill, in the same migration: every clip `in_review` gets an `open` gate
 (its card's message id as `tg_message_id`), and every clip in `redo` gets a
 `redo` gate holding its note. Ids are 26 hex characters from `UUID()`.
 
-**`shared/status.ts`**: `transitionGate(conn, id, to, { version, set })`
+**`shared/status.ts`**: `transitionGate(conn, id, to, version, update)`
 with a `GATE_FROM` table, returning false instead of throwing (a stale
 version is an expected answer). `killClipsOf` also expires the open gates of
 the clips it kills. `transitionClip` takes a transaction too.
