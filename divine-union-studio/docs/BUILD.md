@@ -61,6 +61,7 @@ M0 started 2026-11-17. Waiting on Rye:
 | W8 | VO timing windows that never speed up the audio, plus one test shot before each batch | M2 2.3; M4 | 1 day |
 | W9 | Cues composed in code: MIDI from the edit's timings, FluidSynth with a free MIT-licensed SoundFont, lane music rules as tests | M2 2.4 | 3 to 4 days |
 | W10 | Trim the frozen first frame on image-to-video clips, plus fixed test cases for every prompt file | 1.8; M4 | 1.5 days |
+| W11 | Lean film recipe as the M4 default. Generate video only for about 30 to 40% of runtime; the rest is real footage, stock, still images with parallax, and graphics. 480p plus our own upscale. Cheap engines for scenery (Wan, MiniMax, LTX on Modal). Narration over lip-sync. Series reuse of characters, places and the theme. Code-composed music. Target: about $60 to $80 per 10 to 12 minute episode, against about $350. Every saving is confirmed by a blind trial (Rye, 2026-11-17) | M4 | built into the M4 plan |
 
 Plan corrections from the scan:
 - Seedance 2.5 renders only at 480p and 720p (per fal), so the 1080p tier and the "Runway at 1080p" route need re-checking before M4.
