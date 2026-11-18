@@ -795,7 +795,8 @@ html.mpe-night, html.mpe-night body { background: #06110e; }
 .fj-painting img { position: absolute; left: 0; top: 0; width: 100%; height: auto; will-change: transform; user-select: none; }
 .fj-painting::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(239,228,204,0.08), rgba(239,228,204,0.18)); }
 
-html.mpe-night, html.mpe-night body { background: #efe4cc; }
+html.mpe-night { background: #efe4cc; }
+html.mpe-night body { background: transparent; }
 
 .fj-page { padding-left: 1.25rem; padding-right: 1.25rem; }
 @media (min-width: 768px) { .fj-page { padding-left: 3.25rem; padding-right: 3.25rem; } }
@@ -919,3 +920,111 @@ html.mpe-night, html.mpe-night body { background: #efe4cc; }
   .xp-table th, .xp-table td { padding: 7px 6px; font-size: .84rem; overflow-wrap: anywhere; }
   .xp-table thead th:first-child { width: 36%; }
 }
+
+/* =====================================================================
+ * The living layer (v5): food forest ground, the sacred seed, helix trail.
+ * ===================================================================== */
+.lg-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
+.fj-painting { z-index: -2; }
+/* no stacking context here, so the seed's bloom can blend into the painting */
+.mpe { z-index: auto; }
+
+/* the field guide chip and panel */
+.lg-guide { position: fixed; left: 14px; bottom: 14px; z-index: 45; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: calc(100vw - 88px); }
+@media (min-width: 768px) { .lg-guide { left: 22px; bottom: 22px; } }
+.lg-chip { display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px 9px 11px; border-radius: 999px; background: rgba(248,242,227,.97); color: #24261d; border: 1.5px solid #24261d; box-shadow: 4px 5px 0 rgba(201,184,143,.95); font: 500 .72rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; transition: transform .2s, box-shadow .2s; }
+.lg-chip:hover { transform: translateY(-1px); box-shadow: 5px 7px 0 rgba(201,184,143,.95); }
+.lg-chip:focus-visible, .lg-btn:focus-visible { outline: 2px solid #2b5672; outline-offset: 3px; }
+.lg-chip svg { color: #4b6b3a; }
+.lg-chip-n { font: 600 .95rem 'Newsreader', serif; letter-spacing: 0; color: #9a4a26; font-variant-numeric: tabular-nums; }
+.lg-chip.is-empty { animation: lg-call 2.8s ease-in-out 3s 3; }
+@keyframes lg-call { 0%,100% { box-shadow: 4px 5px 0 rgba(201,184,143,.95), 0 0 0 0 rgba(75,107,58,0); } 50% { box-shadow: 4px 5px 0 rgba(201,184,143,.95), 0 0 0 7px rgba(75,107,58,.22); } }
+.lg-hint, .lg-toast { margin: 0; font: 600 1.35rem/1.15 'Caveat', cursive; color: #2b5672; background: rgba(248,242,227,.95); border: 1.5px dashed rgba(36,38,29,.55); border-radius: 8px; padding: 6px 12px 8px; max-width: 320px; animation: lg-in .5s cubic-bezier(.2,1.4,.4,1) both; }
+.lg-toast { border-style: solid; border-color: #24261d; box-shadow: 4px 5px 0 rgba(201,184,143,.95); }
+@keyframes lg-in { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+.lg-panel { width: min(400px, calc(100vw - 28px)); max-height: min(70vh, 620px); overflow: auto; background: rgba(248,242,227,.98); border: 1.5px solid #24261d; border-radius: 10px; box-shadow: 8px 10px 0 rgba(201,184,143,.95); padding: 16px 16px 14px; animation: lg-in .35s ease-out both; }
+.lg-layers { display: grid; gap: 5px; }
+.lg-layers li { display: grid; grid-template-columns: 20px 92px 1fr; align-items: center; gap: 6px; font-size: .8rem; }
+.lg-layer-n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #24261d; color: #f8f2e3; font: 600 .68rem 'Newsreader', serif; }
+.lg-layer-name { font: 500 .66rem 'IBM Plex Mono', monospace; letter-spacing: .08em; text-transform: uppercase; color: #4a4a3c; }
+.lg-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.lg-slot { border: 1px dashed rgba(36,38,29,.35); border-radius: 5px; padding: 3px 4px; text-align: center; color: rgba(36,38,29,.62); font-size: .72rem; line-height: 1.15; min-height: 22px; overflow-wrap: anywhere; }
+.lg-slot.is-found { border: 1px solid #4b6b3a; background: rgba(75,107,58,.12); color: #24261d; animation: lg-in .4s ease-out both; }
+.lg-btn { font: 500 .66rem 'IBM Plex Mono', monospace; letter-spacing: .08em; text-transform: uppercase; padding: 8px 10px; border-radius: 6px; border: 1.5px solid #24261d; background: #fbf7ec; color: #24261d; cursor: pointer; }
+.lg-btn-ink { background: #24261d; color: #f8f2e3; box-shadow: 3px 4px 0 rgba(201,184,143,.95); }
+.lg-btn:disabled { opacity: .45; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .lg-chip.is-empty, .lg-hint, .lg-toast, .lg-panel, .lg-slot.is-found { animation: none; } }
+
+/* the sacred seed */
+.seed { position: relative; aspect-ratio: 1; pointer-events: none; }
+.seed-gl, .seed-bloom-css { position: absolute; inset: 9%; width: 82%; height: 82%; border-radius: 50%; }
+.seed-gl { opacity: 0; transition: opacity 1.6s ease .3s; mix-blend-mode: multiply; }
+.seed.seed-on .seed-gl { opacity: 1; }
+.seed-bloom-css { inset: 22%; width: auto; height: auto; opacity: 0; background: conic-gradient(from 0deg, #f6d38a, #f2a07b, #c9a7ff, #7cc4ff, #8fe3b0, #f6d38a); filter: blur(28px); transition: opacity 1s; }
+.seed.seed-nogl .seed-bloom-css { opacity: .55; }
+.seed-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.seed-turn { transform-origin: 250px 250px; transform: rotate(var(--seed-turn, 0deg)); }
+.seed-counter { transform-origin: 250px 250px; transform: rotate(calc(var(--seed-turn, 0deg) * -0.6)); }
+.seed-flower { transform-origin: 250px 250px; animation: seed-breathe 9s ease-in-out infinite; }
+@keyframes seed-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+.seed-draw { stroke-dasharray: 1600; stroke-dashoffset: 1600; animation: seed-ink 2.6s cubic-bezier(.6,.05,.3,1) forwards; }
+.seed-flower .seed-draw { animation-delay: .5s; animation-duration: 2.2s; }
+.seed-counter .seed-draw { animation-delay: .25s; }
+@keyframes seed-ink { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .seed-flower { animation: none; } .seed-draw { animation: none; stroke-dashoffset: 0; } .seed-gl { transition: none; } }
+.ex-hero-seed { display: block; width: min(340px, 82vw); margin: -1.5rem auto -5.5rem; position: relative; }
+@media (min-width: 1100px) {
+  .ex-hero-seed { position: absolute; width: 470px; right: -10px; top: 3.5rem; margin: 0; }
+  .ex-legend { top: auto; bottom: -1.5rem; }
+}
+
+/* sacred rosettes around the waypoint pins */
+.ex-pin::before { content: ""; position: absolute; inset: -17px; z-index: -1; border-radius: 50%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%237a4a26' stroke-opacity='.6' stroke-width='.9'%3E%3Ccircle cx='50' cy='50' r='48'/%3E%3Ccircle cx='50' cy='50' r='44.5' stroke-dasharray='1.4 3.2'/%3E%3Ccircle cx='50' cy='17' r='15'/%3E%3Ccircle cx='78.6' cy='33.5' r='15'/%3E%3Ccircle cx='78.6' cy='66.5' r='15'/%3E%3Ccircle cx='50' cy='83' r='15'/%3E%3Ccircle cx='21.4' cy='66.5' r='15'/%3E%3Ccircle cx='21.4' cy='33.5' r='15'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: radial-gradient(circle, transparent 0 34%, #000 35%); mask: radial-gradient(circle, transparent 0 34%, #000 35%);
+  animation: ex-rosette 60s linear infinite; pointer-events: none; }
+@keyframes ex-rosette { to { transform: rotate(360deg); } }
+@supports (animation-timeline: view()) {
+  .ex-pin::before { animation: ex-rosette-in linear both, ex-rosette 60s linear infinite; animation-timeline: view(), auto; animation-range: entry 10% cover 40%, normal; }
+  @keyframes ex-rosette-in { from { opacity: 0; scale: .4; } to { opacity: 1; scale: 1; } }
+  .ex-stop { animation: ex-bloom linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+  @keyframes ex-bloom { from { opacity: .15; } to { opacity: 1; } }
+}
+.ex-tip-glow { transform-box: fill-box; transform-origin: center; animation: ex-tip 1.8s ease-in-out infinite alternate; }
+@keyframes ex-tip { from { opacity: .55; transform: scale(.82); } to { opacity: 1; transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .ex-pin::before, .ex-stop, .ex-tip-glow { animation: none !important; } }
+
+/* legend as a single line inside the trailhead card */
+.ex-legend-strip { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-top: 14px; border-top: 1px dashed rgba(36,38,29,.28); font: 500 .66rem 'IBM Plex Mono', monospace; letter-spacing: .08em; text-transform: uppercase; color: #4a4a3c; }
+.ex-legend-strip li { display: inline-flex; align-items: center; gap: 7px; }
+.ex-legend-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+@media (min-width: 1100px) {
+  .ex-hero-seed { width: 540px; right: -46px; top: 50%; margin-top: -227px; }
+}
+@media (max-width: 767px) {
+  .lg-chip { padding: 0; width: 48px; height: 48px; justify-content: center; border-radius: 50%; position: relative; }
+  .lg-chip .lg-chip-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .lg-chip-n { position: absolute; top: -8px; right: -10px; background: #24261d; color: #f8f2e3; border-radius: 999px; padding: 1px 6px; font-size: .72rem; line-height: 1.35; }
+  .lg-chip svg { width: 22px; height: 22px; }
+  .lg-layers li { grid-template-columns: 18px 70px 1fr; gap: 5px; }
+  .lg-layer-name { font-size: .56rem; letter-spacing: .04em; }
+  .lg-slot { font-size: .66rem; padding: 3px 2px; overflow-wrap: normal; hyphens: manual; }
+}
+.lg-slot { overflow-wrap: normal; hyphens: manual; }
+@media (max-width: 767px) {
+  .lg-chip.is-hint { width: auto; padding: 0 14px 0 12px; border-radius: 999px; }
+  .lg-chip.is-hint .lg-chip-t { position: static; width: auto; height: auto; clip: auto; }
+  .lg-chip.is-hint .lg-chip-n { display: none; }
+}
+
+/* over plantable land the cursor becomes a seed */
+html.lg-plantable body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%23f8f2e3' fill-opacity='.85' stroke='%239a4a26' stroke-width='1.2'/%3E%3Cpath d='M14 21v-7' stroke='%234b6b3a' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M14 14c0-3 2.2-5 5.2-5 0 3-2.2 5-5.2 5Z' fill='%234b6b3a'/%3E%3Cpath d='M14 16c0-2.3-1.8-3.9-4.2-3.9 0 2.3 1.8 3.9 4.2 3.9Z' fill='%236b8f4a'/%3E%3C/svg%3E") 14 14, crosshair; }
+
+/* the seed fills in as the forest grows */
+.seed-lit { transform-box: fill-box; transform-origin: center; animation: seed-lit .9s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes seed-lit { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
+.ex-seed-note { display: none; }
+@media (min-width: 1100px) {
+  .ex-seed-note { display: block; position: absolute; right: 8px; bottom: -1.4rem; width: 250px; font-size: 1.35rem; line-height: 1.1; transform: rotate(-3deg); text-align: right; text-shadow: 0 0 10px #f8f2e3, 0 0 3px #f8f2e3; }
+}
+@media (prefers-reduced-motion: reduce) { .seed-lit { animation: none; } }

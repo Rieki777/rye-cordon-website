@@ -11,11 +11,13 @@ import { Link } from "wouter";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, ArrowDown, ArrowUpRight, BookOpen } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
+import { FieldGuide } from "@/components/living/LivingGround";
+import SacredSeed from "@/components/living/SacredSeed";
 import TwoExpeditions from "@/components/expedition/TwoExpeditions";
 import { Eyebrow, Reveal, AMORA_FACTS, ROLES, DECK, TRIAD, PILLARS, LiveSeasonLine } from "@/components/games/GameSections";
 import { gameById } from "@/components/games/gamesData";
 import { characters } from "@/components/quest/questData";
-import { TrailMap, Waypoint, Coord, Legend, TrailIndex } from "@/components/expedition/Trail";
+import { TrailMap, Waypoint, Coord, LegendStrip, TrailIndex } from "@/components/expedition/Trail";
 
 const PROFILE = "/images/rye-profile.webp";
 
@@ -48,7 +50,11 @@ function Trailhead() {
           transition: { delay: d, duration: 0.9, ease: [0.22, 1, 0.36, 1] as const },
         };
   return (
-    <section className="relative pt-28 md:pt-32 mb-20 md:mb-28" aria-labelledby="trailhead-title">
+    <section className="relative pt-24 md:pt-32 mb-20 md:mb-28" aria-labelledby="trailhead-title">
+      <SacredSeed className="ex-hero-seed" />
+      <p className="ex-seed-note mpe-hand" aria-hidden="true">
+        27 ticks, one for every plant in the forest below. Plant them all.
+      </p>
       <motion.div {...rise(0.05)} className="ex-card fj-ruled md:max-w-[780px] !pt-9">
         <p className="mpe-mono text-[0.72rem] mb-5" style={{ color: "var(--teal)" }}>
           Trailhead · Rye (Rieki) Cordon · game designer for real life
@@ -73,13 +79,13 @@ function Trailhead() {
             Skip to your path
           </a>
         </div>
+        <LegendStrip className="mt-7" />
         {/* where the trail begins */}
         <span className="absolute -bottom-[13px] left-[58px] md:left-[62%] w-[26px] h-[26px] rounded-full bg-[#f8f2e3] border-[3px] border-[#9a4a26]" data-pin="center" aria-hidden="true" />
         <p className="mpe-hand absolute -bottom-10 left-[92px] md:left-[calc(62%+34px)] text-2xl -rotate-2 [text-shadow:0_0_10px_#f8f2e3,0_0_3px_#f8f2e3]" aria-hidden="true">
           start here
         </p>
       </motion.div>
-      <Legend className="mt-14 md:max-w-[340px] min-[1100px]:mt-0" />
     </section>
   );
 }
@@ -353,11 +359,29 @@ function Lookout() {
   );
 }
 
+function GrownOnTheWay() {
+  const [g, setG] = useState({ n: 0, layers: 0 });
+  useEffect(() => {
+    const on = (e: Event) => setG((e as CustomEvent<{ n: number; layers: number }>).detail);
+    window.addEventListener("forest:change", on);
+    return () => window.removeEventListener("forest:change", on);
+  }, []);
+  if (!g.n) return null;
+  return (
+    <p className="mpe-hand text-[1.6rem] leading-snug mt-2 mb-6 max-w-xl mx-auto" style={{ color: "var(--teal)" }}>
+      {g.n === 27
+        ? "You grew all 27 on the way down. That's a whole food forest, and it's how every village I love began."
+        : `You grew ${g.n} of the 27 plants, across ${g.layers} of the 9 layers, on the way down. That's how villages start: one planting at a time.`}
+    </p>
+  );
+}
+
 function YourPath() {
   return (
     <Waypoint id="your-path" n="VI" color="#24261d" side="center" width={980} label="Waypoint six: your path" className="text-center !mb-16">
       <p className="mpe-mono text-[0.72rem] mt-3 mb-3" style={{ color: "var(--gold)" }}>The last waypoint is yours</p>
       <h2 className="mpe-display text-5xl md:text-6xl">Choose your path.</h2>
+      <GrownOnTheWay />
       <p className="mpe-soft text-lg leading-relaxed mt-4 mb-8 max-w-2xl mx-auto">
         Pick your character, then talk it out with me by voice. Best played outside, looking at something beautiful. I
         listen to every voice note myself.
@@ -578,6 +602,7 @@ export default function Home() {
   return (
     <>
       <ScrollPainting painting="coastal" />
+      <FieldGuide />
       <div className="mpe">
         <TrailIndex stops={STOPS} />
         <div className="ex-wrap">

@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useRef } from "react";
+import { publishPaint } from "@/components/living/forest";
 
 export type PaintingId = "golden" | "coastal" | "cascadia";
 
@@ -27,17 +28,26 @@ export default function ScrollPainting({ painting }: { painting: PaintingId }) {
     let target = 0;
     let raf = 0;
 
+    let ih = 0;
+    let iw = 0;
     const measure = () => {
-      const travel = Math.max(0, img.offsetHeight - window.innerHeight);
+      ih = img.offsetHeight;
+      iw = img.offsetWidth;
+      const travel = Math.max(0, ih - window.innerHeight);
       const scrollable = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       const p = Math.min(1, Math.max(0, window.scrollY / scrollable));
       target = p * travel;
     };
 
+    const apply = (v: number) => {
+      img.style.transform = `translate3d(0, ${-v.toFixed(1)}px, 0)`;
+      publishPaint(v, ih, iw);
+    };
+
     const frame = () => {
       current += (target - current) * 0.09;
       if (Math.abs(target - current) < 0.4) current = target;
-      img.style.transform = `translate3d(0, ${-current.toFixed(1)}px, 0)`;
+      apply(current);
       raf = current === target ? 0 : requestAnimationFrame(frame);
     };
 
@@ -45,7 +55,7 @@ export default function ScrollPainting({ painting }: { painting: PaintingId }) {
       measure();
       if (reduce) {
         current = target;
-        img.style.transform = `translate3d(0, ${-current}px, 0)`;
+        apply(current);
         return;
       }
       if (!raf) raf = requestAnimationFrame(frame);
@@ -54,7 +64,7 @@ export default function ScrollPainting({ painting }: { painting: PaintingId }) {
     const onLoad = () => {
       measure();
       current = target;
-      img.style.transform = `translate3d(0, ${-current}px, 0)`;
+      apply(current);
     };
 
     if (img.complete) onLoad();

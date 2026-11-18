@@ -36,6 +36,39 @@ export function TrailMap({ children, className = "" }: { children: ReactNode; cl
   const mask = useRef<SVGPathElement>(null);
   const compass = useRef<SVGGElement>(null);
   const [geo, setGeo] = useState({ d: "", w: 0, h: 0 });
+  const [helix, setHelix] = useState<[string, string]>(["", ""]);
+
+  // two strands weave around the trail, like the double helix of a seed:
+  // one gold, one sea blue. Built once per layout from samples of the path.
+  useEffect(() => {
+    const path = walked.current;
+    if (!path || !geo.d) return;
+    const id = requestAnimationFrame(() => {
+      const total = path.getTotalLength();
+      const step = 9;
+      const amp = geo.w < 860 ? 7 : 12;
+      const wave = 150;
+      let a = "";
+      let b = "";
+      let prev = path.getPointAtLength(0);
+      for (let l = step; l <= total; l += step) {
+        const p = path.getPointAtLength(l);
+        const dx = p.x - prev.x;
+        const dy = p.y - prev.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        // taper in and out at the ends so the strands start from a point
+        const ease = Math.min(1, l / 220, (total - l) / 220);
+        const off = Math.sin((l / wave) * Math.PI * 2) * amp * ease;
+        a += `${a ? "L" : "M"}${(p.x + nx * off).toFixed(1)} ${(p.y + ny * off).toFixed(1)}`;
+        b += `${b ? "L" : "M"}${(p.x - nx * off).toFixed(1)} ${(p.y - ny * off).toFixed(1)}`;
+        prev = p;
+      }
+      setHelix([a, b]);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [geo]);
 
   // measure the pins and draw the trail through them
   useEffect(() => {
@@ -152,6 +185,11 @@ export function TrailMap({ children, className = "" }: { children: ReactNode; cl
           aria-hidden="true"
         >
           <defs>
+            <radialGradient id="ex-tip">
+              <stop offset="0" stopColor="#ffe3a6" stopOpacity="1" />
+              <stop offset=".45" stopColor="#f0b860" stopOpacity=".45" />
+              <stop offset="1" stopColor="#f0b860" stopOpacity="0" />
+            </radialGradient>
             <mask id="ex-walked" maskUnits="userSpaceOnUse" x="0" y="0" width={geo.w} height={geo.h}>
               <path ref={mask} d={geo.d} fill="none" stroke="#fff" strokeWidth="18" strokeLinecap="round" />
             </mask>
@@ -160,9 +198,19 @@ export function TrailMap({ children, className = "" }: { children: ReactNode; cl
           <path d={geo.d} fill="none" stroke="#f8f2e3" strokeOpacity="0.75" strokeWidth="10" strokeDasharray="2 16" strokeLinecap="round" />
           {/* the trail ahead, faint */}
           <path d={geo.d} fill="none" stroke="#9a4a26" strokeOpacity="0.5" strokeWidth="5" strokeDasharray="2 16" strokeLinecap="round" />
+          {/* the double helix: faint ahead, inked behind you */}
+          {helix[0] && (
+            <>
+              <path d={helix[0]} fill="none" stroke="#b8862f" strokeOpacity="0.28" strokeWidth="1.4" />
+              <path d={helix[1]} fill="none" stroke="#2b5672" strokeOpacity="0.22" strokeWidth="1.4" />
+              <path d={helix[0]} fill="none" stroke="#b8862f" strokeWidth="1.8" mask="url(#ex-walked)" />
+              <path d={helix[1]} fill="none" stroke="#2b5672" strokeOpacity="0.85" strokeWidth="1.8" mask="url(#ex-walked)" />
+            </>
+          )}
           {/* the trail behind you */}
           <path ref={walked} d={geo.d} fill="none" stroke="#9a4a26" strokeWidth="5.5" strokeDasharray="2 16" strokeLinecap="round" mask="url(#ex-walked)" />
           <g ref={compass} style={{ opacity: 0, transition: "opacity .3s" }}>
+            <circle className="ex-tip-glow" r="30" fill="url(#ex-tip)" />
             <circle r="15" fill="#f8f2e3" stroke="#24261d" strokeWidth="1.5" />
             <path d="M0 -11 L3.2 0 L0 11 L-3.2 0 Z" fill="#9a4a26" />
             <path d="M-11 0 L0 -2.6 L11 0 L0 2.6 Z" fill="#24261d" opacity=".45" />
@@ -236,6 +284,24 @@ export function Legend({ className = "" }: { className?: string }) {
       </ul>
       <p className="mpe-hand text-2xl mt-3">6 waypoints · about 4 minutes</p>
     </aside>
+  );
+}
+
+/* The legend as one quiet line, for inside the trailhead card. */
+export function LegendStrip({ className = "" }: { className?: string }) {
+  return (
+    <ul className={`ex-legend-strip ${className}`} aria-label="Map legend">
+      {LEGEND.map((l) => (
+        <li key={l.t}>
+          <span className="ex-legend-dot" style={{ background: l.c }} />
+          {l.t}
+        </li>
+      ))}
+      <li>
+        <span className="w-5 border-t-[3px] border-dotted border-[#9a4a26] shrink-0" />
+        The trail
+      </li>
+    </ul>
   );
 }
 
