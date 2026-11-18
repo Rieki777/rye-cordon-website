@@ -74,8 +74,16 @@ export function stabilizeCrop(dx: readonly number[], dy: readonly number[], widt
   };
   const px = path(dx);
   const py = path(dy);
-  const sx = smooth(px, smoothingSteps);
-  const sy = smooth(py, smoothingSteps);
+  // Point-symmetric padding at both ends, so a steady pan smooths to itself instead of lagging at the edges.
+  const k = smoothingSteps;
+  const padded = (p: number[]) => {
+    const n = p.length;
+    const head = Array.from({ length: k }, (_, i) => 2 * (p[0] as number) - (p[Math.min(n - 1, k - i)] as number));
+    const tail = Array.from({ length: k }, (_, i) => 2 * (p[n - 1] as number) - (p[Math.max(0, n - 2 - i)] as number));
+    return smooth([...head, ...p, ...tail], k).slice(k, k + n);
+  };
+  const sx = padded(px);
+  const sy = padded(py);
   let mx = 0;
   let my = 0;
   px.forEach((p, i) => (mx = Math.max(mx, Math.abs((sx[i] as number) - p))));
