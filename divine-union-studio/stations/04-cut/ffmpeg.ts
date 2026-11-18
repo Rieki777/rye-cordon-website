@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Segment } from "../../shared/contract.ts";
+import { isHdr } from "../../shared/media.ts";
 import {
   FPS,
   LONGFORM_SIZE,
@@ -100,10 +101,8 @@ const seconds = (s: string | undefined): number | null => {
   return s === undefined || s === "N/A" || !Number.isFinite(n) ? null : n;
 };
 
-/** PQ (HDR10, Dolby Vision 5) or HLG (iPhone, Dolby Vision 8.4), or the BT.2020 gamut that comes with them. */
-export function isHdr(v: Pick<FfprobeStream, "color_transfer" | "color_primaries">): boolean {
-  return v.color_transfer === "smpte2084" || v.color_transfer === "arib-std-b67" || v.color_primaries === "bt2020";
-}
+// HDR detection lives in shared/media.ts, shared with normalize (WP 1.3).
+export { isHdr };
 
 /** The first audio stream's codec, channels and layout, which choose the stereo step (stereoStep). */
 function audioOf(a: FfprobeStream | undefined): Pick<SourceProbe, "audioCodec" | "channels" | "channelLayout"> {

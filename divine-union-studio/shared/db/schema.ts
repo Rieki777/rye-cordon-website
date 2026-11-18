@@ -746,3 +746,112 @@ export const orderPlans = mysqlTable(
   },
   (t) => [primaryKey({ columns: [t.orderId, t.version] }), index("order_plans_edit_prompt").on(t.editPromptMessageId)],
 );
+
+// M1 1.3: normalize, sync and enhance (docs/plans/wp-1.3-enhance.md).
+// order_id columns are plain (no foreign key), like every table here; the
+// orders table is 1.1's.
+export const VOICE_TIERS = ["A", "B", "C", "D"] as const;
+export const ENHANCE_KINDS = ["voice", "picture"] as const;
+export const ENHANCE_STATUSES = ["queued", "done", "failed", "skipped"] as const;
+export const ENHANCE_CHOICES = ["enhanced", "original"] as const;
+
+// One row per source: what normalize and analyze made of it. stations/09-normalize is the only writer.
+export const sourceMedia = mysqlTable("source_media", {
+  sourceId: varchar("source_id", { length: 26 }).primaryKey(),
+  orderId: varchar("order_id", { length: 26 }),
+  probe: json("probe").$type<Record<string, unknown>>().notNull(),
+  camera: varchar("camera", { length: 64 }).notNull(),
+  audioKey: varchar("audio_key", { length: 512 }),
+  stillsKey: varchar("stills_key", { length: 512 }),
+  proxyKey: varchar("proxy_key", { length: 512 }),
+  mezzKey: varchar("mezz_key", { length: 512 }),
+  signalsKey: varchar("signals_key", { length: 512 }),
+  voiceScores: json("voice_scores").$type<Record<string, unknown>>(),
+  voiceTier: mysqlEnum("voice_tier", VOICE_TIERS),
+  recipe: varchar("recipe", { length: 96 }),
+  normalizedAt: datetime("normalized_at", { fsp: 3 }),
+  analyzedAt: datetime("analyzed_at", { fsp: 3 }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const syncGroups = mysqlTable(
+  "sync_groups",
+  {
+    id: varchar("id", { length: 26 }).primaryKey(),
+    orderId: varchar("order_id", { length: 26 }).notNull(),
+    // g1, g2: the name order.json carries.
+    name: varchar("name", { length: 16 }).notNull(),
+    referenceSourceId: varchar("reference_source_id", { length: 26 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("sync_groups_order").on(t.orderId)],
+);
+
+export const syncMembers = mysqlTable(
+  "sync_members",
+  {
+    groupId: varchar("group_id", { length: 26 }).notNull(),
+    sourceId: varchar("source_id", { length: 26 }).notNull(),
+    // tSource = tReference + offset_sec.
+    offsetSec: double("offset_sec").notNull(),
+    driftPpm: double("drift_ppm").notNull().default(0),
+    confidence: double("confidence").notNull(),
+    flagged: boolean("flagged").notNull().default(false),
+    method: varchar("method", { length: 16 }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.groupId, t.sourceId] })],
+);
+
+export const colorFits = mysqlTable(
+  "color_fits",
+  {
+    id: varchar("id", { length: 26 }).primaryKey(),
+    orderId: varchar("order_id", { length: 26 }).notNull(),
+    sceneKey: varchar("scene_key", { length: 64 }).notNull(),
+    camera: varchar("camera", { length: 64 }).notNull(),
+    referenceCamera: varchar("reference_camera", { length: 64 }).notNull(),
+    // 3 rows of 4: [r, g, b, offset] for each output channel.
+    matrix: json("matrix").$type<number[][]>().notNull(),
+    strength: double("strength").notNull(),
+    delta: double("delta").notNull(),
+    flagged: boolean("flagged").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("color_fits_scene").on(t.orderId, t.sceneKey, t.camera)],
+);
+
+// One row per kept window and kind (voice or picture). stations/13-enhance is the only writer;
+// enhancedWindowFor() is the only way render finds one.
+export const enhanceWindows = mysqlTable(
+  "enhance_windows",
+  {
+    id: varchar("id", { length: 26 }).primaryKey(),
+    orderId: varchar("order_id", { length: 26 }).notNull(),
+    sourceId: varchar("source_id", { length: 26 }).notNull(),
+    kind: mysqlEnum("kind", ENHANCE_KINDS).notNull(),
+    inSec: double("in_sec").notNull(),
+    outSec: double("out_sec").notNull(),
+    recipeKey: varchar("recipe_key", { length: 96 }).notNull(),
+    voiceTier: mysqlEnum("voice_tier", VOICE_TIERS),
+    pictureKey: varchar("picture_key", { length: 512 }),
+    voiceKey: varchar("voice_key", { length: 512 }),
+    originalVoiceKey: varchar("original_voice_key", { length: 512 }),
+    scoreBefore: json("score_before").$type<Record<string, unknown>>(),
+    scoreAfter: json("score_after").$type<Record<string, unknown>>(),
+    status: mysqlEnum("status", ENHANCE_STATUSES).notNull(),
+    // Shown in the review room as a before and after toggle.
+    taste: boolean("taste").notNull().default(false),
+    choice: mysqlEnum("choice", ENHANCE_CHOICES),
+    flags: json("flags").$type<string[]>(),
+    detail: json("detail").$type<Record<string, unknown>>(),
+    providerCallId: varchar("provider_call_id", { length: 26 }),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("enhance_windows_key").on(t.sourceId, t.kind, t.inSec, t.outSec, t.recipeKey),
+    index("enhance_windows_order").on(t.orderId, t.status),
+  ],
+);
