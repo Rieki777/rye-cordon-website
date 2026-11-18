@@ -2,10 +2,10 @@
 // and lane as the child of the first piece driver that needs it; direct per
 // piece; direct_revise when a Redo (1.7) or the critic (1.8) asks, with
 // reviseJob() building the job.
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { jobs, pieces } from "../shared/db/schema.ts";
-import { recordRecipe, wakeJobs, type Job, type NewJob } from "../shared/jobs.ts";
+import { enqueue, recordRecipe, wakeJobs, type Job, type NewJob } from "../shared/jobs.ts";
 import { isLaneId } from "../shared/lanes.ts";
 import { currentRecipe } from "../shared/stations.ts";
 import { MiningCeiling, mineLane } from "../stations/11-mine/mine.ts";
@@ -81,7 +81,15 @@ export const reviseJob = (pieceId: string, fromVersion: number, payload: ReviseP
 
 export const directReviseSpec: JobSpec = {
   kind: "direct_revise",
-  schedule: async () => undefined,
+  // M1 1.7: a piece in redo whose note is written gets its revise. A Redo still waiting on a voice
+  // note's words has no note yet (shared/piece-gate.ts), so it never starts on a placeholder.
+  schedule: async (ctx) => {
+    const rows = await ctx.deps.db
+      .select({ id: pieces.id, lane: pieces.lane, edlVersion: pieces.edlVersion, redoNote: pieces.redoNote })
+      .from(pieces)
+      .where(and(eq(pieces.status, "redo"), isNotNull(pieces.redoNote)));
+    for (const r of rows) await enqueue(ctx.deps.db, reviseJob(r.id, r.edlVersion, { note: r.redoNote! }, r.lane));
+  },
   run: (ctx, job, signal) =>
     guarded(ctx, signal, async () => {
       // One revise of a piece at a time: a second waits for the first, then revises the version it made.
@@ -91,7 +99,9 @@ export const directReviseSpec: JobSpec = {
         .where(and(eq(jobs.kind, "direct_revise"), eq(jobs.subject, job.subject), eq(jobs.status, "running"), ne(jobs.id, job.id)));
       if (running.length) return { defer: new Date(Date.now() + REVISE_WAIT_MS) };
       const payload = job.payload as unknown as RevisePayload;
-      await reviseEdl(directDeps(ctx), job.subject, { note: payload.note, pins: payload.pins ?? [] }, { jobKey: job.idempotencyKey, signal });
+      const res = await reviseEdl(directDeps(ctx), job.subject, { note: payload.note, pins: payload.pins ?? [] }, { jobKey: job.idempotencyKey, signal });
+      // The new version goes back through the flow (render, QC, package), which opens its review (1.7).
+      if (res.ok) await movePiece(ctx.deps.db, job.subject, "making", { redoNote: null });
       return { done: true };
     }),
 };

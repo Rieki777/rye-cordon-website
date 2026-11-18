@@ -71,3 +71,16 @@ test("direct is done once the piece has an EDL", async () => {
   await setPieceEdlVersion(db, `${ORDER_ID}-p01`, 1);
   expect(await directStep.done(at("p01"))).toBe(true);
 });
+
+// M1 1.7: a Redo's note is the revise's input. A Redo still waiting on a voice note's words has none yet.
+test("a piece in redo with its note gets one revise of its version; one still waiting for words gets none", async () => {
+  const p1 = `${ORDER_ID}-p01`;
+  const p2 = `${ORDER_ID}-p02`;
+  await db.update(pieces).set({ status: "redo", edlVersion: 1, redoNote: "Tighter." }).where(eq(pieces.id, p1));
+  await db.update(pieces).set({ status: "redo", edlVersion: 1, redoNote: null }).where(eq(pieces.id, p2));
+  const ctx = { deps: { db } } as unknown as Ctx;
+  await directReviseSpec.schedule(ctx);
+  await directReviseSpec.schedule(ctx);
+  const revises = await db.select().from(jobs).where(eq(jobs.kind, "direct_revise"));
+  expect(revises.map((j) => [j.subject, j.idempotencyKey, j.payload])).toEqual([[p1, reviseJob(p1, 1, { note: "Tighter." }, "divine-union").idempotencyKey, { note: "Tighter." }]]);
+});

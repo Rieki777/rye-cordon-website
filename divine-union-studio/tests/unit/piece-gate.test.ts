@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import type { Db } from "../../shared/db/client.ts";
 import { feedbackEvents, gates, orders, pieces } from "../../shared/db/schema.ts";
 import { decideGate, getGate } from "../../shared/gates.ts";
-import { addFillNote, addFrameNote } from "../../shared/review-notes.ts";
+import { redoNoteReady } from "../../shared/piece-gate.ts";
+import { addFillNote, addFrameNote, setNoteText } from "../../shared/review-notes.ts";
 import { FixtureReviewSource } from "../../shared/review-source.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { FPS, fakeRevise, seedReviewOrder } from "../helpers/review.ts";
@@ -176,4 +177,47 @@ test("an old Redo's gate can't kill or note a piece that is back on a newer gate
   expect(await decideGate(db, g!.id, "kill", null, "rye", "web", redo.gate.version)).toMatchObject({ ok: false, reason: "not_allowed" });
   expect((await piece(id)).redoNote).toBe("the ending too");
   expect((await piece(id)).status).toBe("redo");
+});
+
+test("a Redo takes only real pins: this version's frame notes, not replies, fill notes or another version's", async () => {
+  const { pieceIds, gates: [g] } = await seedReviewOrder(db, source, [{}]);
+  const id = pieceIds[0]!;
+  const ctx = { lane: "regen-civics" as const, via: "web" as const };
+  const pin = await addFrameNote(db, { pieceId: id, renderId: `${id}-master`, edlVersion: 1, frameIn: 30, fps: FPS, text: "this one" }, ctx);
+  const reply = await addFrameNote(db, { pieceId: id, renderId: null, edlVersion: 1, frameIn: null, fps: null, text: "a reply", parentId: pin.id }, ctx);
+  const whole = await addFrameNote(db, { pieceId: id, renderId: null, edlVersion: 1, frameIn: null, fps: null, text: "no frame" }, ctx);
+  const old = await addFrameNote(db, { pieceId: id, renderId: `${id}-master`, edlVersion: 2, frameIn: 60, fps: FPS, text: "another version" }, ctx);
+  const fill = await addFillNote(db, { pieceId: id, edlVersion: 1, fill: { id: "f2", kind: "overlay", show: "a card" }, action: "note", text: "bigger" }, ctx);
+  const res = await decideGate(db, g!.id, "redo", "Tighter", "rye", "web", g!.version, { pins: [pin.id, reply.id, whole.id, old.id, fill.id] });
+  expect(res.ok).toBe(true);
+  expect((await piece(id)).redoNote).toBe("Tighter\nAt 0:01.0 (frame 30): this one");
+});
+
+test("a Redo pinning a voice note still waiting for words holds its note, so no revise starts, until the words land", async () => {
+  const { pieceIds, gates: [g] } = await seedReviewOrder(db, source, [{}]);
+  const id = pieceIds[0]!;
+  const ctx = { lane: "regen-civics" as const, via: "web" as const };
+  const typed = await addFrameNote(db, { pieceId: id, renderId: `${id}-master`, edlVersion: 1, frameIn: 412, fps: FPS, text: "cut this pause" }, ctx);
+  const spoken = await addFrameNote(db, { pieceId: id, renderId: `${id}-master`, edlVersion: 1, frameIn: 100, fps: FPS, text: null, voiceKey: `notes/${id}/a.m4a` }, ctx);
+  expect((await decideGate(db, g!.id, "redo", "Tighter", "rye", "web", g!.version, { pins: [typed.id, spoken.id] })).ok).toBe(true);
+  expect(await piece(id)).toMatchObject({ status: "redo", redoNote: null });
+  // Nothing new: the note stays held.
+  expect(await redoNoteReady(db, id)).toBeNull();
+  await setNoteText(db, spoken.id, "Open here.", ctx);
+  expect(await redoNoteReady(db, id)).toBe("Tighter\nAt 0:03.3 (frame 100): Open here.\nAt 0:13.7 (frame 412): cut this pause");
+  expect((await piece(id)).redoNote).toBe("Tighter\nAt 0:03.3 (frame 100): Open here.\nAt 0:13.7 (frame 412): cut this pause");
+  // Again (a retry) changes nothing.
+  expect(await redoNoteReady(db, id)).toBeNull();
+});
+
+test("a Redo with a spoken note to come holds its typed pins too, until the words join it", async () => {
+  const { pieceIds, gates: [g] } = await seedReviewOrder(db, source, [{}]);
+  const id = pieceIds[0]!;
+  const pin = await addFrameNote(db, { pieceId: id, renderId: `${id}-master`, edlVersion: 1, frameIn: 30, fps: FPS, text: "this one" }, { lane: "regen-civics", via: "web" });
+  const res = await decideGate(db, g!.id, "redo", null, "rye", "web", g!.version, { pins: [pin.id], voicePending: true });
+  expect(res.ok).toBe(true);
+  if (!res.ok) return;
+  expect((await piece(id)).redoNote).toBeNull();
+  expect((await decideGate(db, g!.id, "redo", "Open on the laugh.", "rye", "web", res.gate.version)).ok).toBe(true);
+  expect((await piece(id)).redoNote).toBe("Open on the laugh.\nAt 0:01.0 (frame 30): this one");
 });

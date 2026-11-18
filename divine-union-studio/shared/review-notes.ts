@@ -85,7 +85,8 @@ function placeSummary(n: Pick<ReviewNote, "frameIn" | "frameOut" | "fps">, segme
 
 const frameTarget = (pieceId: string, frame: number | null): string => targetRef("piece", frame === null ? pieceId : `${pieceId}@f${frame}`);
 
-async function feedbackFor(conn: Conn, note: ReviewNote, ctx: NoteContext): Promise<number | null> {
+/** A note's words into the memory, tied to the note (feedback_event_id). Null when it has no words yet. */
+export async function feedbackFor(conn: Conn, note: ReviewNote, ctx: NoteContext): Promise<number | null> {
   if (!note.text) return null;
   const stage = note.fillId ? "fill" : "edit";
   const target = note.fillId ? targetRef("fill", `${note.pieceId}/${note.fillId}`) : frameTarget(note.pieceId, note.frameIn);

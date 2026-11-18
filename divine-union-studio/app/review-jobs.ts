@@ -2,20 +2,24 @@
 //   review_ping      the order card, sent once and edited in place (one live job per order)
 //   note_transcribe  a voice note from the room through Deepgram, the ledger first; its
 //                    words become the note's text, its feedback row, and a Redo's note
+import { eq } from "drizzle-orm";
 import { BudgetExceeded } from "../shared/budget.ts";
-import type { Db } from "../shared/db/client.ts";
-import { decideGate, getGate } from "../shared/gates.ts";
+import type { Db, Tx } from "../shared/db/client.ts";
+import { gates } from "../shared/db/schema.ts";
+import { GateNotAllowed } from "../shared/gate-errors.ts";
+import { decideIn, type GateRow } from "../shared/gates.ts";
 import { enqueue, paidCallKey, type Job } from "../shared/jobs.ts";
 import { laneOf } from "../shared/lanes.ts";
 import { recordSafely, release, reserve, settle } from "../shared/ledger.ts";
-import { getNote, pinLine, setNoteText } from "../shared/review-notes.ts";
+import { redoNoteReady } from "../shared/piece-gate.ts";
+import { feedbackFor, getNote, setNoteText, type NoteContext, type ReviewNote } from "../shared/review-notes.ts";
 import { noMaterials, rendersOf } from "../shared/review-source.ts";
 import { Transcript } from "../shared/transcript.ts";
 import { DEEPGRAM_USD_PER_MINUTE } from "../stations/02-transcribe/deepgram.ts";
 import { deepgramEstimateUsd } from "../stations/02-transcribe/station.ts";
 import { TranscriptionRefused } from "../stations/02-transcribe/transcriber.ts";
 import { sendOrderCard } from "../stations/05-review/order-card.ts";
-import { getPiece } from "../stations/05-review/piece-review.ts";
+import { getOrderRow, getPiece } from "../stations/05-review/piece-review.ts";
 import type { Ctx, Deps } from "./context.ts";
 import type { JobSpec } from "./worker.ts";
 
@@ -49,13 +53,38 @@ const textOf = (t: Transcript): string =>
     .filter(Boolean)
     .join(" ");
 
-/** One voice note through Deepgram, reserved in the ledger first. True when it had work to do. */
+const SHORT = { isolationLevel: "read committed" } as const;
+
+/** The spoken words join the decision they belong to (decideGate's add-note path, which records them once). False if they can't. */
+async function joinDecision(tx: Tx, gate: GateRow, decision: NoteFor["decision"], words: string, note: ReviewNote): Promise<boolean> {
+  try {
+    const res = await tx.transaction((sp) => decideIn(sp, gate.id, decision, words, { by: note.by, via: note.via, now: new Date() }, gate.version));
+    return res.ok;
+  } catch (err) {
+    if (err instanceof GateNotAllowed) return false;
+    throw err;
+  }
+}
+
+/**
+ * One voice note through Deepgram, reserved in the ledger first. Its words
+ * and what they lead to are saved in one transaction, so a retry either
+ * finds the note without words and does it all again (the paid call is
+ * keyed, so it isn't paid twice), or finds the words and only makes sure a
+ * pinned Redo isn't still held. True when it transcribed.
+ */
 export async function transcribeNote(deps: Deps, job: Pick<Job, "id" | "idempotencyKey" | "subject" | "payload">, signal?: AbortSignal): Promise<boolean> {
   const { db, blobs, config } = deps;
   const note = await getNote(db, Number(job.subject));
-  if (!note || note.text !== null || !note.voiceKey) return false;
+  if (!note || !note.voiceKey) return false;
   const piece = await getPiece(db, note.pieceId);
   if (!piece) return false;
+  const payload = (job.payload ?? {}) as Partial<NoteFor>;
+  const forDecision = typeof payload.gateId === "string" && payload.decision !== undefined && note.frameIn === null ? (payload as NoteFor) : null;
+  if (note.text !== null) {
+    if (!forDecision) await db.transaction((tx) => redoNoteReady(tx, piece.id), SHORT);
+    return false;
+  }
   const lane = laneOf(piece.lane).id;
   const bytes = (await blobs.head(note.voiceKey))?.bytes ?? 0;
   const key = paidCallKey(job, "transcribe");
@@ -79,17 +108,32 @@ export async function transcribeNote(deps: Deps, job: Pick<Job, "id" | "idempote
   await recordSafely("Deepgram", () => settle(db, reservation.key, usd, { note: `review voice note, ${t.duration_sec.toFixed(0)} s` }));
   const materials = await (deps.review ?? noMaterials).materials(db, piece);
   const render = note.renderId ? rendersOf(materials).get(note.renderId) : undefined;
-  const payload = (job.payload ?? {}) as Partial<NoteFor>;
-  const gate = typeof payload.gateId === "string" ? await getGate(db, payload.gateId) : null;
-  const decision = payload.decision;
-  // A spoken note on the decision itself (no frame): the gate records its words. A pin keeps its own feedback row.
-  const isDecisionNote = gate !== null && decision !== undefined && note.frameIn === null;
-  const ctx = { lane, platform: render?.platform ?? null, segments: materials.segments, by: note.by, via: note.via };
-  const saved = await setNoteText(db, note.id, textOf(t), ctx, !isDecisionNote);
-  if (saved?.text && gate && decision) {
-    // The decision was made before its words existed (a Redo waits for them); they join it now.
-    const words = isDecisionNote ? saved.text : pinLine(saved);
-    await decideGate(db, gate.id, decision, words, note.by, note.via, gate.version, { noteRecorded: !isDecisionNote });
+  const ctx: NoteContext = { lane, platform: render?.platform ?? null, segments: materials.segments, by: note.by, via: note.via };
+  const words = textOf(t);
+  if (!forDecision) {
+    // A pin (or a note on its own): its own feedback row at its frame, and a Redo holding for it may go now.
+    await db.transaction(async (tx) => {
+      await setNoteText(tx, note.id, words, ctx);
+      await redoNoteReady(tx, piece.id);
+    }, SHORT);
+    return true;
+  }
+  // A spoken note on the decision itself: its words join the gate, which records them once.
+  const lost = await db.transaction(async (tx) => {
+    const saved = await setNoteText(tx, note.id, words, ctx, false);
+    if (!saved?.text) return null;
+    const [gate] = await tx.select().from(gates).where(eq(gates.id, forDecision.gateId)).for("update");
+    if (gate && (await joinDecision(tx, gate, forDecision.decision, saved.text, note))) return null;
+    // The decision moved on before its words came (the gate was decided again, or the piece left its Redo).
+    // The words are kept anyway, as the note's own row, and Rye hears.
+    await feedbackFor(tx, saved, ctx);
+    return saved.text;
+  }, SHORT);
+  if (lost !== null) {
+    const order = await getOrderRow(db, piece.orderId);
+    const what = forDecision.decision === "approve" ? "Approve" : forDecision.decision === "redo" ? "Redo" : "Kill";
+    const text = `A voice note on piece ${piece.n} of order ${order?.seq ?? piece.orderId} came after its ${what} was settled, so it isn't part of it. It is saved as a note: "${lost.slice(0, 300)}"`;
+    await deps.messenger.send(text).catch((err) => console.error(`Couldn't tell Rye about voice note ${note.id}: ${String(err)}`));
   }
   return true;
 }

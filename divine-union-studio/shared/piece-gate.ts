@@ -3,7 +3,9 @@
 // Telegram's batch button decide through those; nothing here is called alone.
 //
 //   approve  the piece is approved; the choice (hook, platforms, edits, fills) goes on the gate
-//   redo     the piece goes to redo with its note and pins, at most PIECE_MAX_REDOS
+//   redo     the piece goes to redo with its note and pins, at most PIECE_MAX_REDOS. Its
+//            redo_note (what 1.4's revise starts on) is held at null while a pinned voice
+//            note or the decision's spoken note still waits for words (redoNoteReady)
 //   kill     the piece is killed; the why may come with it or after
 //
 // Every note, and every implicit signal (a hook pick, a platform turned off,
@@ -11,14 +13,14 @@
 // platform and target. The order's own status is 1.2's order driver's (app/order-jobs.ts).
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import type { Tx } from "./db/client.ts";
+import type { Conn, Tx } from "./db/client.ts";
 import { gates, pieces, reviewNotes } from "./db/schema.ts";
 import { recordFeedback, targetRef } from "./feedback-events.ts";
 import { GateNotAllowed } from "./gate-errors.ts";
 import type { Effects, GateRow, Who } from "./gates.ts";
 import { laneOf } from "./lanes.ts";
 import { platformLabel, type PlatformName } from "./platforms.ts";
-import { VOICE_PENDING, fillStates, pinLine } from "./review-notes.ts";
+import { fillStates, pinLine, type ReviewNote } from "./review-notes.ts";
 import { IllegalTransition, movePiece, type PieceStatus } from "./status.ts";
 
 /** A piece gets at most this many Redos (the same as a clip's). */
@@ -64,9 +66,80 @@ export type PieceDecideOptions = {
   /** Set by decideGates: a batch, so a long-form is refused. */
   batch?: boolean;
   review?: ReviewContext;
-  /** A note added after the decision whose words are already a feedback row (a transcribed pin): not recorded twice. */
-  noteRecorded?: boolean;
 };
+
+/**
+ * What a Redo waits on, kept on its gate's choice: the pins it carries, and
+ * whether the decision's spoken note is still to come. Its note for the
+ * revise is written only once every one of them has words.
+ */
+export type RedoHold = { pins: number[]; voice: boolean };
+
+export function redoHoldOf(gate: Pick<GateRow, "choice">): RedoHold {
+  const c = (gate.choice ?? {}) as { pins?: unknown; voice?: unknown };
+  return { pins: Array.isArray(c.pins) ? c.pins.filter((x): x is number => Number.isInteger(x)) : [], voice: c.voice === true };
+}
+
+/** A note that can be pinned to a Redo: on this version, at a frame, not a fill's note, not a reply. */
+const isPin = (n: ReviewNote, piece: Pick<PieceRow, "edlVersion">): boolean =>
+  n.edlVersion === piece.edlVersion && n.frameIn !== null && n.fillId === null && n.parentId === null;
+
+async function pinsOf(conn: Conn, piece: PieceRow, ids: readonly number[]): Promise<ReviewNote[]> {
+  if (!ids.length) return [];
+  return conn
+    .select()
+    .from(reviewNotes)
+    .where(and(eq(reviewNotes.pieceId, piece.id), inArray(reviewNotes.id, [...ids])));
+}
+
+/**
+ * The Redo's note for the revise: the decision's words, each pin as a line,
+ * each dropped fill. Null while the spoken note or a pinned voice note still
+ * waits for words, so the revise never starts on a placeholder.
+ */
+async function redoNoteOf(conn: Conn, piece: PieceRow, words: string | null, hold: RedoHold): Promise<string | null> {
+  if (hold.voice) return null;
+  const pins = (await pinsOf(conn, piece, hold.pins)).filter((n) => isPin(n, piece));
+  if (pins.some((n) => n.text === null)) return null;
+  const fills = await fillStates(conn, piece.id, piece.edlVersion);
+  const lines = [
+    ...(words ? [words] : []),
+    ...pins.sort((a, b) => (a.frameIn ?? 0) - (b.frameIn ?? 0) || a.id - b.id).map(pinLine),
+    ...Object.entries(fills)
+      .filter(([, s]) => s === "drop")
+      .map(([id]) => `Drop fill ${id}.`),
+  ];
+  return lines.length ? lines.join("\n") : null;
+}
+
+/** The piece's newest piece_review gate. */
+async function newestGateOf(conn: Conn, pieceId: string): Promise<GateRow | null> {
+  const [row] = await conn
+    .select()
+    .from(gates)
+    .where(and(eq(gates.subjectRef, pieceId), eq(gates.kind, "piece_review")))
+    .orderBy(desc(gates.openedAt), desc(gates.id))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * A held Redo's words arrived (a pinned voice note's transcript): when its
+ * newest gate's Redo has every word it waits for, writes the full note, which
+ * lets the revise start. Returns that note, or null when there was nothing to
+ * do (not held, still waiting, or written already), so a retry is harmless.
+ * Run it in the transaction that saved the words, read committed, so a pin
+ * transcribed at the same moment is seen by one of the two.
+ */
+export async function redoNoteReady(conn: Conn, pieceId: string): Promise<string | null> {
+  const [piece] = await conn.select().from(pieces).where(eq(pieces.id, pieceId)).for("update");
+  if (!piece || piece.status !== "redo" || piece.redoNote !== null) return null;
+  const gate = await newestGateOf(conn, pieceId);
+  if (!gate || gate.status !== "redo") return null;
+  const note = await redoNoteOf(conn, piece, gate.decisionNote, redoHoldOf(gate));
+  if (note !== null) await conn.update(pieces).set({ redoNote: note }).where(eq(pieces.id, pieceId));
+  return note;
+}
 
 type PieceRow = typeof pieces.$inferSelect;
 
@@ -112,12 +185,7 @@ const label = (platform: string): string => platformLabel(platform);
 
 /** Refuses a gate that isn't its piece's newest: an old Redo's gate never reaches the piece on a newer one. */
 async function mustBeNewest(tx: Tx, gate: GateRow): Promise<void> {
-  const [newest] = await tx
-    .select({ id: gates.id })
-    .from(gates)
-    .where(and(eq(gates.subjectRef, gate.subjectRef), eq(gates.kind, "piece_review")))
-    .orderBy(desc(gates.openedAt), desc(gates.id))
-    .limit(1);
+  const newest = await newestGateOf(tx, gate.subjectRef);
   if (newest && newest.id !== gate.id) throw new NotAllowed(`piece ${gate.subjectRef} has a newer review than this one`);
 }
 
@@ -162,27 +230,20 @@ async function approve(tx: Tx, gate: GateRow, piece: PieceRow, note: string | nu
   }
 }
 
-async function redo(tx: Tx, piece: PieceRow, note: string | null, opts: PieceDecideOptions, who: Who): Promise<void> {
+async function redo(tx: Tx, gate: GateRow, piece: PieceRow, note: string | null, opts: PieceDecideOptions, who: Who): Promise<void> {
   if (piece.redoCount >= PIECE_MAX_REDOS) throw new NotAllowed(`piece ${piece.id} has had ${PIECE_MAX_REDOS} Redos`);
   const ids = [...new Set(opts.pins ?? [])];
-  const pins = ids.length
-    ? await tx
-        .select()
-        .from(reviewNotes)
-        .where(and(eq(reviewNotes.pieceId, piece.id), inArray(reviewNotes.id, ids)))
-    : [];
-  if (pins.length !== ids.length) throw new NotAllowed(`a pinned note isn't on piece ${piece.id}`);
-  const fills = await fillStates(tx, piece.id, piece.edlVersion);
-  const dropped = Object.entries(fills).filter(([, s]) => s === "drop");
+  const found = await pinsOf(tx, piece, ids);
+  if (found.length !== ids.length) throw new NotAllowed(`a pinned note isn't on piece ${piece.id}`);
+  // Only real pins: a reply, a fill's note, a note on no frame or on another version isn't one.
+  const pins = found.filter((n) => isPin(n, piece));
+  const dropped = Object.values(await fillStates(tx, piece.id, piece.edlVersion)).filter((s) => s === "drop");
   if (note === null && pins.length === 0 && !opts.voicePending && dropped.length === 0) {
     throw new NotAllowed("a Redo needs a note, a voice note or a pinned frame");
   }
-  const lines = [
-    ...(note ? [note] : []),
-    ...pins.sort((a, b) => (a.frameIn ?? 0) - (b.frameIn ?? 0)).map(pinLine),
-    ...dropped.map(([id]) => `Drop fill ${id}.`),
-  ];
-  await move(tx, piece, "redo", { redoCount: piece.redoCount + 1, redoNote: lines.length ? lines.join("\n") : null });
+  const hold: RedoHold = { pins: pins.map((n) => n.id), voice: opts.voicePending === true };
+  await tx.update(gates).set({ choice: hold }).where(eq(gates.id, gate.id));
+  await move(tx, piece, "redo", { redoCount: piece.redoCount + 1, redoNote: await redoNoteOf(tx, piece, note, hold) });
   await noteSignal(tx, piece, who, "Redo", note);
 }
 
@@ -206,7 +267,7 @@ export const pieceReviewEffects: Effects = {
     const want = gate.status === "redo" ? "redo" : "in_review";
     if (piece.status !== want) throw new NotAllowed(`piece ${piece.id} is ${piece.status}, not ${want === "redo" ? "waiting on its Redo" : "in review"}`);
     if (decision === "approve") await approve(tx, gate, piece, note, opts, who);
-    else if (decision === "redo") await redo(tx, piece, note, opts, who);
+    else if (decision === "redo") await redo(tx, gate, piece, note, opts, who);
     else await kill(tx, piece, note, opts, who);
     return null;
   },
@@ -214,16 +275,21 @@ export const pieceReviewEffects: Effects = {
     const piece = await lockPiece(tx, gate.subjectRef);
     await mustBeNewest(tx, gate);
     if (decision === "redo") {
-      // The words a voice-only Redo waited for (note_transcribe), or a second thought.
+      // The words a spoken Redo note waited for (note_transcribe), or a second thought.
       if (piece.status !== "redo") throw new NotAllowed(`piece ${piece.id} is no longer waiting on its Redo`);
-      // A transcribed pin takes the place of its "words to follow" line; anything else goes first.
-      const placeholder = `${note.split(": ")[0]}: ${VOICE_PENDING}`;
-      const had = piece.redoNote ?? "";
-      const redoNote = had.includes(placeholder) ? had.replace(placeholder, note) : had ? `${note}\n${had}` : note;
-      await tx.update(pieces).set({ redoNote }).where(eq(pieces.id, piece.id));
+      if (piece.redoNote === null) {
+        // Held: these words are the ones it waited for. The full note is written once its pins have theirs too.
+        const hold = { ...redoHoldOf(gate), voice: false };
+        await tx.update(gates).set({ choice: hold }).where(eq(gates.id, gate.id));
+        const words = [gate.decisionNote, note].filter((x): x is string => !!x).join("\n");
+        await tx.update(pieces).set({ redoNote: await redoNoteOf(tx, piece, words, hold) }).where(eq(pieces.id, piece.id));
+      } else {
+        // Already out to the revise, if it hasn't started: the new words go first.
+        await tx.update(pieces).set({ redoNote: `${note}\n${piece.redoNote}` }).where(eq(pieces.id, piece.id));
+      }
     }
     const what = decision === "approve" ? "Approve" : decision === "redo" ? "Redo" : "Kill";
-    if (!opts.noteRecorded) await noteSignal(tx, piece, who, what, note);
+    await noteSignal(tx, piece, who, what, note);
     return null;
   },
 };

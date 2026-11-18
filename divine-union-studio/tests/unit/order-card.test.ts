@@ -3,8 +3,8 @@
 // and a voice note from the room through Deepgram with the ledger first.
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { queueNoteTranscript } from "../../app/review-jobs.ts";
-import { feedbackEvents, jobs, pieces, spendLedger } from "../../shared/db/schema.ts";
+import { queueNoteTranscript, transcribeNote } from "../../app/review-jobs.ts";
+import { feedbackEvents, jobs, pieces, reviewNotes, spendLedger } from "../../shared/db/schema.ts";
 import { decideGate } from "../../shared/gates.ts";
 import { addFrameNote } from "../../shared/review-notes.ts";
 import { batchTag, orderCard, parseOrderButton } from "../../stations/05-review/order-card.ts";
@@ -100,7 +100,7 @@ test("/review 14 links straight to order 14's room", async () => {
   expect(t.messenger.texts().at(-1)).toBe("No order 999. /review alone opens the room.");
 });
 
-test("a voice note goes through Deepgram with the ledger first, then becomes the note's words and the Redo's", async () => {
+test("a voice pin goes through Deepgram with the ledger first; a Redo pinning it waits for its words, and the revise starts on them", async () => {
   const { pieceIds, gates } = await seedReviewOrder(t.db, t.review, [{}]);
   const id = pieceIds[0]!;
   await t.blobs.put(`notes/${id}/v1.m4a`, Buffer.alloc(48_000), "audio/mp4");
@@ -109,10 +109,13 @@ test("a voice note goes through Deepgram with the ledger first, then becomes the
     { pieceId: id, renderId: `${id}-master`, edlVersion: 1, frameIn: 100, fps: FPS, text: null, voiceKey: `notes/${id}/v1.m4a` },
     { lane: "regen-civics", via: "web" },
   );
-  const redo = await decideGate(t.db, gates[0]!.id, "redo", null, "rye", "web", gates[0]!.version, { voicePending: true, pins: [note.id] });
+  // As the room does it: the pin's transcript is queued when the pin is saved, with no decision.
+  await queueNoteTranscript(t.db, note.id, "regen-civics");
+  // Rye taps Redo before Deepgram is done: the Redo holds its note, so no revise can start on a placeholder.
+  const redo = await decideGate(t.db, gates[0]!.id, "redo", null, "rye", "web", gates[0]!.version, { pins: [note.id] });
   expect(redo.ok).toBe(true);
+  expect((await t.db.select().from(pieces).where(eq(pieces.id, id)))[0]?.redoNote).toBeNull();
   t.transcriber.result = { engine: "deepgram", duration_sec: 6, speakers: 1, utterances: [{ start: 0, end: 6, speaker: 0, text: "Cut the pause here.", words: [] }] };
-  await queueNoteTranscript(t.db, note.id, "regen-civics", { gateId: gates[0]!.id, decision: "redo" });
   await t.app.drain();
 
   expect(t.transcriber.calls).toEqual([`https://r2.test/notes/${id}/v1.m4a?ttl=3600`]);
@@ -127,6 +130,45 @@ test("a voice note goes through Deepgram with the ledger first, then becomes the
   const ev = await t.db.select().from(feedbackEvents).where(eq(feedbackEvents.target, `piece:${id}@f100`));
   expect(ev.map((e) => [e.stage, e.text, e.via])).toEqual([["edit", "Cut the pause here.", "web"]]);
   expect(await t.db.select().from(feedbackEvents).where(eq(feedbackEvents.target, `piece:${id}`))).toEqual([]);
+  // 1.4's revise starts on the words, never the placeholder.
+  const revises = await t.db.select().from(jobs).where(eq(jobs.kind, "direct_revise"));
+  expect(revises.map((j) => [j.subject, (j.payload as { note?: string }).note])).toEqual([[id, "At 0:03.3 (frame 100): Cut the pause here."]]);
+});
+
+test("a voice note's transcript run twice (a retry) records its words once and holds no Redo back", async () => {
+  const { pieceIds, gates } = await seedReviewOrder(t.db, t.review, [{}]);
+  const id = pieceIds[0]!;
+  await t.blobs.put(`notes/${id}/v3.m4a`, Buffer.alloc(9_000), "audio/mp4");
+  const note = await addFrameNote(t.db, { pieceId: id, renderId: `${id}-master`, edlVersion: 1, frameIn: 30, fps: FPS, text: null, voiceKey: `notes/${id}/v3.m4a` }, { lane: "regen-civics", via: "web" });
+  expect((await decideGate(t.db, gates[0]!.id, "redo", null, "rye", "web", gates[0]!.version, { pins: [note.id] })).ok).toBe(true);
+  t.transcriber.result = { engine: "deepgram", duration_sec: 2, speakers: 1, utterances: [{ start: 0, end: 2, speaker: 0, text: "Here.", words: [] }] };
+  const job = { id: "job-1", idempotencyKey: `note_transcribe:${note.id}`, subject: String(note.id), payload: {} };
+  expect(await transcribeNote(t.app.ctx.deps, job)).toBe(true);
+  // A retry after the words were saved: no second transcript, no second row, the Redo's note as it was.
+  await t.db.update(pieces).set({ redoNote: null }).where(eq(pieces.id, id));
+  expect(await transcribeNote(t.app.ctx.deps, job)).toBe(false);
+  expect(t.transcriber.calls).toHaveLength(1);
+  expect((await t.db.select().from(pieces).where(eq(pieces.id, id)))[0]?.redoNote).toBe("At 0:01.0 (frame 30): Here.");
+  expect(await t.db.select().from(feedbackEvents).where(eq(feedbackEvents.target, `piece:${id}@f30`))).toHaveLength(1);
+});
+
+test("a spoken decision note whose Redo is settled before its words land is kept anyway, and Rye hears", async () => {
+  const { pieceIds, gates, seq } = await seedReviewOrder(t.db, t.review, [{}]);
+  const id = pieceIds[0]!;
+  await t.blobs.put(`notes/${id}/v4.m4a`, Buffer.alloc(9_000), "audio/mp4");
+  const note = await addFrameNote(t.db, { pieceId: id, renderId: null, edlVersion: 1, frameIn: null, fps: null, text: null, voiceKey: `notes/${id}/v4.m4a` }, { lane: "regen-civics", via: "web" });
+  const redo = await decideGate(t.db, gates[0]!.id, "redo", null, "rye", "web", gates[0]!.version, { voicePending: true });
+  expect(redo.ok).toBe(true);
+  if (!redo.ok) return;
+  await queueNoteTranscript(t.db, note.id, "regen-civics", { gateId: gates[0]!.id, decision: "redo" });
+  // Rye kills the piece while Deepgram works: the words can no longer join the Redo.
+  expect((await decideGate(t.db, gates[0]!.id, "kill", null, "rye", "web", redo.gate.version)).ok).toBe(true);
+  t.transcriber.result = { engine: "deepgram", duration_sec: 3, speakers: 1, utterances: [{ start: 0, end: 3, speaker: 0, text: "Open on the laugh.", words: [] }] };
+  await t.app.drain();
+  const ev = await t.db.select().from(feedbackEvents).where(eq(feedbackEvents.target, `piece:${id}`));
+  expect(ev.map((e) => [e.stage, e.kind, e.text])).toEqual([["edit", "taste", "Open on the laugh."]]);
+  expect((await t.db.select().from(reviewNotes).where(eq(reviewNotes.id, note.id)))[0]?.feedbackEventId).toBe(ev[0]!.id);
+  expect(t.messenger.texts().some((x) => x.includes(`piece 1 of order ${seq}`) && x.includes("Open on the laugh."))).toBe(true);
 });
 
 test("a spoken Redo note (no frame) becomes the Redo's words, recorded once", async () => {
