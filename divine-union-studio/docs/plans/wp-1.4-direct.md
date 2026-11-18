@@ -230,9 +230,23 @@ back, times never from the model, lane walls both ways),
   `wakeJobs`), `shared/agent.ts` (purposes), `shared/db/schema.ts`,
   `shared/status.ts` (`setPieceEdlVersion`), `shared/stations.ts` (station
   `mine`; `direct` built with stage `edit`), `app/worker.ts` (specs),
-  `app/order-jobs.ts` (step registration).
-- `tests/acceptance/19-order-plan.test.ts` and
-  `tests/helpers/fake-agent.ts` (a per-purpose responder) changed as above.
+  `app/order-jobs.ts` (step registration), `app/context.ts` (optional
+  `brandKits`). New: `app/direct-jobs.ts` (the three specs, `reviseJob` for
+  1.7).
+- `tests/acceptance/19-order-plan.test.ts` (installs the fake studio before
+  Approve), `tests/helpers/fake-agent.ts` (`otherwise`, a fallback
+  responder), `tests/unit/roles.test.ts`, `stations.test.ts` and
+  `trials.test.ts` (the new kinds and stations in their lists).
+- For 1.5: `tests/helpers/edl.ts` has fixture EDLs; `timeline()`,
+  `outputTime()`, `beatWindows()` and `captionCues()` are the one way word
+  ids become output times. Skip every `fills[]` entry with `placeholder`.
+- For 1.7: `approveOddsFor(pieceId)` for the feedback row,
+  `recordMomentVerdict` for "more like this", `reviseJob` for a Redo, the
+  fallback's check result on the piece.
+- For 1.8: `applyCriticFix(pieceId, ops)`; ops are `EdlOp` in
+  `shared/edl.ts`.
+- 1.3: `checkEdl`'s `windows` takes the enhanced windows (C18 warns until
+  then); `scene.sources` reads `order.sources[].sync` for sync groups.
 - CLAUDE.md and `docs/contract.md` need the EDL v3 contract and
   `stations/11-mine/`, `stations/12-direct/`.
 - For Rye (M1 plan section 8, step 18): the DRAFT brand kits.
