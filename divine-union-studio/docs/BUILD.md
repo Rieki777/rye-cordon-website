@@ -64,4 +64,7 @@ M0 started 2026-11-17. Waiting on Rye:
 | 2026-11-17 | Meta Business Portfolio "Multiplayer Earth Studio" created (Rye full control), separate from The HEART Collaborative | Rye |
 | 2026-11-17 | Raw uploads are deleted from R2 after 180 days (originals stay in iCloud) | Rye |
 | 2026-11-17 | YouTube: new Brand channels The Most Divine Union (@TheMostDivineUnion) and Regen Civics (@RegenCivics) under rieki.cordon@gmail.com, next to SEEDS (@SEEDSRegenerativeEconomies); the Studio account gets owner access later | Rye |
+| 2026-11-17 | Approved downloads: deep-filter 0.5.6 binary, onnxruntime-node 1.31.1, YuNet face model (for package 1.3) | Rye |
+| 2026-11-17 | Divine Union look: The Ministry (leaning; Rye asked to see the comparison again) | Rye |
+| 2026-11-17 | Social accounts wait for a social media plan (lane x platform, unique content per platform; first audiences TikTok, YouTube, LinkedIn, Instagram/Facebook) | Rye |
 | 2026-11-17 | One-month services and cost audit scheduled for 2026-12-17; monthly Evolve review on the 1st | Rye |

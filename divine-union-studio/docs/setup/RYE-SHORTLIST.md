@@ -43,7 +43,7 @@ Optional: an Auphonic account (https://auphonic.com) cleans up bad rooms like
 the RV. The free tier is 2 hours a month. Its API key goes in the last prompt
 of the same script.
 
-### 3b. Approve three downloads for the voice and face tools (just reply "yes downloads")
+### 3b. ~~Approve three downloads~~ Approved (2026-11-17)
 
 The studio cleanup step wants these built into the server image. Nothing
 downloads until you say yes. Until then it uses ffmpeg's built-in denoise,
@@ -76,7 +76,7 @@ what you want.
 
 ## When convenient (from your phone is easiest)
 
-### 6. New social accounts
+### 6. New social accounts (on hold until the social media plan is ready)
 
 The apps are fastest, because each one sends a code to your phone or email.
 Use the lane email so codes land in your rieki@pm.me inbox.
