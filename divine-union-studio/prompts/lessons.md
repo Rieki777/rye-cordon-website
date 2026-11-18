@@ -68,7 +68,9 @@ should be a few confirms and at most one or two adds or edits.
   follows the scope: `clips` and `general` are story, `edit` and
   `longform` are edit, `captions` is package.
 - Set `platform` on an `add` only when the reviews or notes are about one
-  platform (`youtube_shorts`, `tiktok`, `instagram`, `x`, `threads`). Left
+  platform: `youtube_short`, `youtube_long`, `tiktok`, `instagram_reel`,
+  `instagram_feed`, `instagram_story`, `facebook_reel`, `facebook_video`,
+  `linkedin`, `x`, `threads`, `pinterest` or `bluesky`. Left
   out, the lesson holds for every platform.
 - Never write a lesson that contradicts the lane's bible or its hard rules
   (banned moves, and the kayfabe rules where the lane has them), and none about

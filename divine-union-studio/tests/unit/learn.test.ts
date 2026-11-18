@@ -319,6 +319,18 @@ describe("taste notes (WP 0.7)", () => {
     expect((await all()).map((l) => [l.source, l.text])).toEqual([["rye", "Never start on the setup."]]);
   });
 
+  test("WP 1.6a: an add with an old platform name is accepted and stored as the profile id", async () => {
+    const notes = [];
+    for (let i = 0; i < 5; i++) notes.push(await note(`instagram note ${i}`));
+    const agent = new FakeAgent().enqueue(
+      success({ ops: [{ op: "add", text: "Reels open on a face.", scope: "edit", platform: "instagram", note_ids: [notes[0]!.id] }], summary: "" }),
+    );
+    expect(await learn(deps(agent), { lane: "divine-union" })).toMatchObject({ changed: 1 });
+    expect((await all()).map((l) => l.platform)).toEqual(["instagram_reel"]);
+    expect(agent.requests[0]?.systemPrompt).toContain("`instagram_reel`");
+    expect(agent.requests[0]?.systemPrompt).not.toContain("`youtube_shorts`");
+  });
+
   test("a second run over the same notes changes nothing", async () => {
     const n = await note("keep it short");
     const add = { op: "add" as const, text: "Keep it short.", scope: "edit" as const, note_ids: [n.id] };

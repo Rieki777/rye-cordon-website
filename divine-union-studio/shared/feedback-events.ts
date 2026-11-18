@@ -19,15 +19,16 @@
 //   via       the surface it came from: telegram, web or mcp.
 //   by        who sent it; "rye" unless said otherwise.
 //   stage     where in the making: a LESSON_STAGES value, or a later station's name. Null: the workflow itself.
-//   platform  a config PLATFORMS value, or null for every platform.
+//   platform  a profile id (shared/platforms.ts), or null for every platform.
+//             Rows from before M1 may hold an alias (youtube_shorts, instagram); read them through resolvePlatform.
 //   target    the exact thing, as targetRef(kind, id): "clip:<clipId>", "gate:<gateId>". Null: nothing in particular.
 //   kind      taste, process or bug when the surface knows; unsorted (the default) for the sorter.
 //   reviewId  the feedback row this note came with, if any.
 //   confirm   Rye hears back in one line (heardLine) once the note is sorted.
 //   record    kept, but saved as folded, so no lessons run reads it.
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
-import type { Platform } from "./config.ts";
 import type { Conn, Db } from "./db/client.ts";
+import { platformLabel, type PlatformName } from "./platforms.ts";
 import { feedbackEvents, type FEEDBACK_KINDS } from "./db/schema.ts";
 import type { Surface } from "./gates.ts";
 import { laneOf, type LaneId } from "./lanes.ts";
@@ -42,7 +43,7 @@ export type NewFeedback = {
   via: Surface;
   by?: string;
   stage?: string | null;
-  platform?: Platform | null;
+  platform?: PlatformName | null;
   target?: string | null;
   kind?: FeedbackKind;
   summary?: string | null;
@@ -110,14 +111,6 @@ export function kindPrefix(text: string): { kind: SortedKind | null; text: strin
   return { kind: m[1]!.toLowerCase() as SortedKind, text: text.slice(m[0].length) };
 }
 
-/** How Rye reads a platform. */
-export const PLATFORM_LABEL: Record<Platform, string> = {
-  youtube_shorts: "YouTube Shorts",
-  tiktok: "TikTok",
-  instagram: "Instagram",
-  x: "X",
-  threads: "Threads",
-};
 
 /** How Rye reads a stage in "Noted for SEEDS edits". A later station's name reads as itself. */
 const STAGE_WORDS: Record<string, string> = {
@@ -144,7 +137,7 @@ export function heardLine(e: FeedbackEvent, defaultLane: LaneId): string {
   const said = sentence(e.summary ?? e.text);
   if (e.kind === "process") return `Noted for the ${lane ? `${lane} ` : ""}build list: ${said}`;
   if (e.kind === "bug") return `Noted as a ${lane ? `${lane} ` : ""}bug to fix: ${said}`;
-  const platform = e.platform ? (PLATFORM_LABEL[e.platform as Platform] ?? e.platform) : null;
+  const platform = e.platform ? platformLabel(e.platform) : null;
   const stage = e.stage ? (STAGE_WORDS[e.stage] ?? e.stage) : null;
   const where = [lane, platform, stage].filter(Boolean).join(" ");
   return where ? `Noted for ${where}: ${said}` : `Noted: ${said}`;

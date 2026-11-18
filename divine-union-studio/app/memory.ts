@@ -2,9 +2,9 @@
 // /forget, and the stage lines /stats adds. Nothing in the memory is hidden
 // from Rye. See docs/plans/wp-0.7-memory.md.
 import { fileBacklog, isBacklogStatus, openBacklog, setBacklogStatus } from "../shared/backlog.ts";
-import { eventsById, heardLine, kindPrefix, PLATFORM_LABEL, recordFeedback, sentence } from "../shared/feedback-events.ts";
+import { eventsById, heardLine, kindPrefix, recordFeedback, sentence } from "../shared/feedback-events.ts";
 import { quoted, reviewLine, reviewsById } from "../shared/feedback.ts";
-import type { Platform } from "../shared/config.ts";
+import { platformLabel } from "../shared/platforms.ts";
 import { laneFromText, laneOf, parseLaneArg, type LaneId } from "../shared/lanes.ts";
 import { monthOf, monthSpend } from "../shared/ledger.ts";
 import { ACTIVE_LESSONS, forgetLesson, getLesson, lessonHistory, loadedRank, type LessonOpName } from "../shared/lessons.ts";
@@ -104,7 +104,7 @@ export async function lessonCommand(ctx: Ctx, args: string): Promise<void> {
     lessonHistory(db, l.id),
     loadedRank(db, l),
   ]);
-  const scope = [lane.label, `stage ${l.stage}`, l.platform ? `${PLATFORM_LABEL[l.platform as Platform] ?? l.platform} only` : null].filter(Boolean);
+  const scope = [lane.label, `stage ${l.stage}`, l.platform ? `${platformLabel(l.platform)} only` : null].filter(Boolean);
   // "In use" means what runs actually load: the top ACTIVE_LESSONS for its stages.
   const status =
     l.status === "retired"

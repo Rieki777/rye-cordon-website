@@ -68,3 +68,18 @@ a clip for Rye's eye; they never block it. Change the line or set it to
 "none".
 
 Flag triggers: health_claim
+
+## Where it posts
+
+DRAFT from the account map (`docs/research/2026-11-17/distribution.md` 6.5),
+the "Now" accounts. Rye edits this line.
+
+Platforms: youtube_long, youtube_short, tiktok, instagram_reel, facebook_reel, facebook_video, pinterest
+
+## Made for kids
+
+Family co-viewing is not made for kids. A truthful declaration, never
+flipped to pass a check. If a piece drifts toward under-13s, it is marked
+made for kids or spun off. Rye edits this line.
+
+Made for kids: no

@@ -7,11 +7,10 @@
 // asked for, the platform asked for (or every platform), never a retired
 // lesson. A lesson learned in one lane never steers another.
 import { and, asc, desc, eq, inArray, isNull, or, gt } from "drizzle-orm";
-import type { Platform } from "./config.ts";
 import type { Conn, Db } from "./db/client.ts";
 import { LESSON_STAGES, lessonOps, lessons, type LESSON_OPS, type LESSON_SCOPES } from "./db/schema.ts";
-import { PLATFORM_LABEL } from "./feedback-events.ts";
 import type { LaneId } from "./lanes.ts";
+import { platformLabel, platformMatches, platformNames, resolvePlatform, type PlatformName } from "./platforms.ts";
 
 export type Lesson = typeof lessons.$inferSelect;
 export type LessonStage = (typeof LESSON_STAGES)[number];
@@ -39,7 +38,7 @@ export const ACTIVE_LESSONS = 12;
 export const RECENCY_HALF_LIFE_DAYS = 30;
 /** A lesson for the run's own platform beats a general one with the same reviews. */
 export const PLATFORM_MATCH_BONUS = 1;
-export type RankContext = { platform?: Platform | null; now?: Date };
+export type RankContext = { platform?: PlatformName | null; now?: Date };
 
 /**
  * helpful - harmful, plus recency (0 to 1), plus the platform match. Rye's
@@ -49,7 +48,9 @@ export function lessonScore(l: Pick<Lesson, "helpful" | "harmful" | "updatedAt" 
   const now = (ctx.now ?? new Date()).getTime();
   const ageDays = Math.max(0, now - l.updatedAt.getTime()) / (24 * 60 * 60_000);
   const recency = 0.5 ** (ageDays / RECENCY_HALF_LIFE_DAYS);
-  const platform = ctx.platform && l.platform === ctx.platform ? PLATFORM_MATCH_BONUS : 0;
+  // A row from before M1 may hold an old name (instagram), which covers its whole family of surfaces.
+  const want = resolvePlatform(ctx.platform);
+  const platform = want && platformMatches(l.platform, want) ? PLATFORM_MATCH_BONUS : 0;
   return l.helpful - l.harmful + recency + platform;
 }
 
@@ -67,7 +68,7 @@ export type LessonQuery = {
   /** One stage, or several. */
   stage: LessonStage | readonly LessonStage[];
   /** That platform's lessons and the general ones. Left out: a run for every platform, which gets them all. */
-  platform?: Platform | null;
+  platform?: PlatformName | null;
   /** At most this many, best first. ACTIVE_LESSONS unless set. */
   limit?: number;
   /** Every live lesson in scope, not only those in use: what the lessons run confirms, contradicts or retires. */
@@ -82,6 +83,9 @@ export type LessonQuery = {
 export async function lessonsFor(db: Conn, q: LessonQuery): Promise<Lesson[]> {
   const stages = typeof q.stage === "string" ? [q.stage] : [...q.stage];
   if (stages.length === 0) return [];
+  // The platform and every old name for it (lessons stored before M1 may say instagram).
+  const id = resolvePlatform(q.platform);
+  const names = id ? platformNames(id) : q.platform ? [q.platform] : null;
   const rows = await db
     .select()
     .from(lessons)
@@ -90,7 +94,7 @@ export async function lessonsFor(db: Conn, q: LessonQuery): Promise<Lesson[]> {
         eq(lessons.status, "active"),
         eq(lessons.lane, q.lane),
         inArray(lessons.stage, stages),
-        q.platform ? or(isNull(lessons.platform), eq(lessons.platform, q.platform)) : undefined,
+        names ? or(isNull(lessons.platform), inArray(lessons.platform, names)) : undefined,
         q.all ? undefined : or(eq(lessons.source, "rye"), gt(lessons.helpful, lessons.harmful)),
       ),
     );
@@ -191,6 +195,6 @@ export async function dropLesson(db: Db, id: number): Promise<boolean> {
 /** "[edit] Keep the stare after a price. (4 for, 0 against)". mine names Rye's own rules: "yours" to Rye. */
 export function lessonText(l: Lesson, mine: string): string {
   const whose = l.source === "rye" ? `${mine}, ` : "";
-  const only = l.platform ? `, ${PLATFORM_LABEL[l.platform as Platform] ?? l.platform} only` : "";
+  const only = l.platform ? `, ${platformLabel(l.platform)} only` : "";
   return `[${l.scope}${only}] ${l.text} (${whose}${l.helpful} for, ${l.harmful} against)`;
 }

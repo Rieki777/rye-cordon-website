@@ -9,7 +9,8 @@ import path from "node:path";
 import { z } from "zod";
 import { describeStop, runAgent, type AgentRunner } from "../../shared/agent.ts";
 import { fileBacklog, type BacklogItem } from "../../shared/backlog.ts";
-import { PLATFORMS, type Config } from "../../shared/config.ts";
+import type { Config } from "../../shared/config.ts";
+import { PLATFORM_NAMES, resolvePlatform } from "../../shared/platforms.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { LESSON_STAGES, feedbackEvents } from "../../shared/db/schema.ts";
@@ -32,7 +33,8 @@ const SortedNote = z.object({
   id: z.number().int(),
   kind: z.enum(["taste", "process", "bug"]),
   stage: z.enum(LESSON_STAGES).optional(),
-  platform: z.enum(PLATFORMS).optional(),
+  // The profile ids, and the old names a model may still answer with; stored as the id (resolvePlatform).
+  platform: z.enum(PLATFORM_NAMES).optional(),
   summary: z.string(),
 });
 export const SortOutput = z.object({ notes: z.array(SortedNote) });
@@ -97,7 +99,7 @@ export async function applySort(db: Db, lane: LaneId, out: SortOutput, notes: re
         ...e,
         kind: a?.kind ?? "taste",
         stage: e.stage ?? a?.stage ?? null,
-        platform: e.platform ?? a?.platform ?? null,
+        platform: e.platform ?? resolvePlatform(a?.platform),
         summary: summaryOf(a?.summary || e.text),
         confirmPending: false,
       };
