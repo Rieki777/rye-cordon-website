@@ -61,7 +61,7 @@ const version = versionOf();
 const config = loadConfig();
 const { db, pool } = makeDb(config.databaseUrl);
 // Every role migrates at boot; a lock keeps services started by one deploy from racing.
-await migrateDbLocked(db, pool);
+await migrateDbLocked(pool);
 
 /** Only the api owns the bot: its long poll and its Bot API server. ROLE=all is the api too. */
 const ownsBot = role === "all" || role === "api";

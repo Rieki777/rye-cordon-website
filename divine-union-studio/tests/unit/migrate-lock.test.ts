@@ -2,24 +2,48 @@
 import mysql from "mysql2/promise";
 import { readFileSync } from "node:fs";
 import { expect, inject, test } from "vitest";
-import { makeDb, migrateDbLocked } from "../../shared/db/client.ts";
+import { migrateDbLocked } from "../../shared/db/client.ts";
 
 const JOURNAL = JSON.parse(readFileSync(new URL("../../drizzle/meta/_journal.json", import.meta.url), "utf8")) as { entries: unknown[] };
+const base = () => `mysql://${inject("mysqlUser")}@127.0.0.1:${inject("mysqlPort")}`;
 
-test("processes migrating the same fresh database at once all boot, and every migration applies once", async () => {
-  const base = `mysql://${inject("mysqlUser")}@127.0.0.1:${inject("mysqlPort")}`;
-  const name = `t_lock_${process.pid}_${Date.now()}`;
-  const admin = await mysql.createConnection(`${base}/`);
+async function withFreshDb(fn: (url: string, admin: mysql.Connection, name: string) => Promise<void>): Promise<void> {
+  const name = `t_lock_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const admin = await mysql.createConnection(`${base()}/`);
   await admin.query(`CREATE DATABASE \`${name}\``);
-  // One pool per "service", as on Railway.
-  const services = [makeDb(`${base}/${name}`), makeDb(`${base}/${name}`), makeDb(`${base}/${name}`)];
   try {
-    await Promise.all(services.map(({ db, pool }) => migrateDbLocked(db, pool)));
-    const [rows] = await admin.query(`SELECT COUNT(*) AS n FROM \`${name}\`.__drizzle_migrations`);
-    expect((rows as { n: number }[])[0]?.n).toBe(JOURNAL.entries.length);
+    await fn(`${base()}/${name}`, admin, name);
   } finally {
-    for (const { pool } of services) await pool.end();
     await admin.query(`DROP DATABASE \`${name}\``);
     await admin.end();
   }
+}
+
+const applied = async (admin: mysql.Connection, name: string) =>
+  ((await admin.query(`SELECT COUNT(*) AS n FROM \`${name}\`.__drizzle_migrations`))[0] as { n: number }[])[0]?.n;
+
+test("processes migrating the same fresh database at once all boot, and every migration applies once", async () => {
+  await withFreshDb(async (url, admin, name) => {
+    // One pool per "service", as on Railway.
+    const pools = [1, 2, 3].map(() => mysql.createPool({ uri: url, timezone: "Z", connectionLimit: 5 }));
+    try {
+      await Promise.all(pools.map((pool) => migrateDbLocked(pool)));
+      expect(await applied(admin, name)).toBe(JOURNAL.entries.length);
+    } finally {
+      for (const pool of pools) await pool.end();
+    }
+  });
 });
+
+test("the migration runs on the connection that holds the lock", async () => {
+  await withFreshDb(async (url, admin, name) => {
+    // With one connection, a migration on any other connection would wait forever for it.
+    const pool = mysql.createPool({ uri: url, timezone: "Z", connectionLimit: 1, queueLimit: 0 });
+    try {
+      await migrateDbLocked(pool);
+      expect(await applied(admin, name)).toBe(JOURNAL.entries.length);
+    } finally {
+      await pool.end();
+    }
+  });
+}, 20_000);
