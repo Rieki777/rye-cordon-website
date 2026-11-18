@@ -69,9 +69,11 @@ lands (the same rule 1.1 used); regenerate at rebase.*
   field 1.2 adds to the plan's piece shape.
 - **Order transcription:** order sources keep going through the existing
   transcribe stage (1.1 made them `uploads` rows). The transcriber gets
-  `fillerWords` and an optional `audioKey`; for an upload with an
-  `order_id` the stage asks Deepgram for filler words and uses
-  `audio/{sourceId}.flac` when it exists.
+  `fillerWords`; for an upload with an `order_id` the stage asks Deepgram
+  for filler words. Transcribing `audio/{sourceId}.flac` instead of the raw
+  file waits for 1.3: its `source_media` row is what says the FLAC exists
+  (R2 has no cheap "exists" through our BlobStore), and normalize runs
+  before transcribe in the flow, so 1.3 adds the one line in the stage.
 - **The flow drivers** run as one job per order or piece. A run walks the
   steps from where it stood: an unregistered step logs one line and passes;
   a registered step that is not done enqueues its jobs as children of the
@@ -92,4 +94,25 @@ As the M1 plan lists: `transcript-lines`, `order-contract`, `order-plan`
 version, a web op racing a tap), `flow` (pass-through, parallel group,
 fan-in), `tests/acceptance/19-order-plan.test.ts` (a submitted order with
 fake transcripts reaches `plan_review`, the card goes out, Edit, approve,
-pieces `queued`), plus `orders-migration` for 0012.
+pieces `queued`), plus `order-plan-migration` for 0012, `order-commands`,
+and filler-word cases in `deepgram` and `transcribe`.
+
+## For the coordinator at merge
+
+- **Shared files touched outside a 1.2 block:** `shared/gates.ts` (each
+  gate kind's effects now also give the feedback `target` and `stage`, and
+  `addNote` gets the options; `DecideOptions` gains `plan` and `newPlan`;
+  `NotAllowed` lives in `shared/gate-errors.ts`); `app/worker.ts` (a new
+  `waitForChildren` outcome in `settle`, for the drivers' fan-in);
+  `stations/05-review/review.ts` (the button dispatcher routes
+  `order_plan` gates first); `app/inbound.ts` (a reply to G0's "What should
+  change?" is checked first); `shared/feedback.ts` (plan and piece
+  snapshots; clip stats and story-brain examples leave them out).
+- **`shared/queue.ts` is 1.1's file verbatim** (its commit `eaef36b`), so
+  the story brain and cut skip order uploads on this branch too and the
+  merge has nothing to resolve.
+- **Two existing tests changed their example of an unknown lane** from
+  `amora` to `atlantis`, because `#amora` is now the Amora series tag.
+  `roles.test.ts` lists the four new worker kinds.
+- **CLAUDE.md and `docs/contract.md`** need the `order/1` contract,
+  `piece.json`, the order commands and `stations/10-plan/` in the layout.
