@@ -6,6 +6,7 @@ import { paidCallKey } from "../../shared/jobs.ts";
 import { applyKayfabeToClip, applyRequiredHandlingToClip } from "../../shared/kayfabe.ts";
 import { loadLearningDocs } from "../../shared/learning-docs.ts";
 import { getBrief, getClip } from "../../shared/repo.ts";
+import { currentRecipe } from "../../shared/stations.ts";
 import { Transcript } from "../../shared/transcript.ts";
 import { buildRedoPrompt } from "./prompt.ts";
 import {
@@ -13,7 +14,7 @@ import {
   StoryBrainFailed,
   agentDeps,
   laneHandling,
-  modelFor,
+  modelOf,
   readSystemPrompt,
   type StoryBrainDeps,
 } from "./station.ts";
@@ -40,9 +41,11 @@ export async function redoStation(
   const transcript = Transcript.parse(await getJson(deps.blobs, brief.transcript_path));
   // The wall: the brief's lane, and only its docs and lessons.
   const docs = await loadLearningDocs(deps.db, deps.config.docsDir, brief.lane);
-  const systemPrompt = await readSystemPrompt(deps.config, docs);
+  // A Redo is a story-brain run: the station's current recipe (WP 0.8), an adopted one included.
+  const recipe = await currentRecipe(deps.db, deps.config, "story_brain");
+  const systemPrompt = await readSystemPrompt(deps.config, docs, recipe.prompt?.file);
   const { flags, handling } = laneHandling(docs);
-  const model = modelFor(deps.config, transcript);
+  const model = modelOf(recipe, transcript);
   const from = Math.max(0, current.start - PAD_SEC);
   const to = Math.min(transcript.duration_sec, current.end + PAD_SEC);
   let prompt = buildRedoPrompt({

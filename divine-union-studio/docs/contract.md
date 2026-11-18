@@ -165,6 +165,10 @@ both have defaults, so every stored brief still parses unchanged.
   JSON schema the model gets has `edit`, `segments` and `approve_odds` but
   never `render`. A Redo replaces the clip without its `render`, so it is
   rendered again.
+- `ext.story_brain.recipe` (WP 0.8) is the recipe the story brain ran
+  with: implementation, version, routes, prompt file and its hash, models
+  (`shared/stations.ts`). A shadow trial's candidate brief is never stored
+  as the brief; it lives under `trials/` in R2.
 - Stations may add keys under `ext.{station}` (top level or per clip) for
   their own use. Nothing outside `ext` is written by any station except
   the story brain, which creates the brief and, on Redo, replaces one
