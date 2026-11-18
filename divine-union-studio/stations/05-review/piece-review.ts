@@ -2,6 +2,8 @@
 //
 //   openPieceReview  the review step's work: piece in_review, its piece_review gate open,
 //                    the order card's ping queued (the order's status is 1.2's driver's)
+//   reopenAfterRevise  a Redo whose revise made no new version: back in review on the
+//                    current one, a fresh gate, and the reason the card and the room show
 //   reviewStep       the step in 1.2's flow (stations/10-plan/steps.ts registers it)
 //   orderReview      everything the room and the order card read about an order's pieces
 //   batchSet         "Approve the 19 that passed QC with no flags": shorts only
@@ -10,10 +12,10 @@ import type { Conn, Db } from "../../shared/db/client.ts";
 import { gates, orders, pieces } from "../../shared/db/schema.ts";
 import { latestGate, openGate, type GateRow } from "../../shared/gates.ts";
 import { ensureJob } from "../../shared/jobs.ts";
-import { BATCHABLE_FORMATS, type ReviewContext } from "../../shared/piece-gate.ts";
+import { BATCHABLE_FORMATS, PIECE_MAX_REDOS, type ReviewContext } from "../../shared/piece-gate.ts";
 import { getPiece, piecesOf } from "../../shared/pieces.ts";
 import type { Materials, PieceRow, ReviewSource } from "../../shared/review-source.ts";
-import { IllegalTransition, PIECE_STATUSES, transitionPiece } from "../../shared/status.ts";
+import { IllegalTransition, PIECE_STATUSES, movePiece, transitionPiece } from "../../shared/status.ts";
 import type { StepDef } from "../10-plan/flow.ts";
 
 export { getPiece };
@@ -42,16 +44,69 @@ export async function pingOrder(db: Db, orderId: string, laneId: string | null =
  * that can't open its gate stays making.
  */
 export async function openPieceReview(db: Db, pieceId: string, now = new Date()): Promise<GateRow> {
-  const { gate, piece } = await db.transaction(async (tx) => {
-    const [piece] = await tx.select().from(pieces).where(eq(pieces.id, pieceId)).for("update");
-    if (!piece) throw new Error(`no piece ${pieceId}`);
+  return (await reviewIn(db, pieceId, now, async (tx, piece) => {
     if (piece.status === "making") await transitionPiece(tx, pieceId, "in_review", { step: "review" });
     else if (piece.status !== "in_review") throw new IllegalTransition(`piece ${pieceId} is ${piece.status}, not ready for review`);
+    return true;
+  }))!;
+}
+
+/**
+ * Locks the piece, lets `enter` put it in review (false: leave it, open
+ * nothing), opens its piece_review gate on its EDL version as it now
+ * stands, all in one transaction; then pings the order card.
+ */
+async function reviewIn(db: Db, pieceId: string, now: Date, enter: (tx: Conn, piece: PieceRow) => Promise<boolean>): Promise<GateRow | null> {
+  const out = await db.transaction(async (tx) => {
+    const [piece] = await tx.select().from(pieces).where(eq(pieces.id, pieceId)).for("update");
+    if (!piece) throw new Error(`no piece ${pieceId}`);
+    if (!(await enter(tx, piece))) return null;
     const gate = await openGate(tx, { laneId: piece.lane, kind: "piece_review", subjectRef: pieceId, subjectVersion: piece.edlVersion }, now);
     return { gate, piece };
   });
-  await pingOrder(db, piece.orderId, piece.lane);
-  return gate;
+  if (!out) return null;
+  await pingOrder(db, out.piece.orderId, out.piece.lane);
+  return out.gate;
+}
+
+/** Why a Redo's revise ended without a new version: Check failed twice (its first error), or another edit took the version. */
+export type ReviseMiss = { kind: "failed"; error: string } | { kind: "taken" };
+
+/** The failed_stage a reopened review carries, with its reason in last_error. Any later move of the piece clears both. */
+export const REOPEN_STAGE = "revise";
+
+const firstError = (error: string): string => {
+  const one = error.trim().replace(/\s+/g, " ").replace(/\.+$/, "");
+  return one.length > 240 ? `${one.slice(0, 239)}…` : one;
+};
+
+/** What the card and the room say about a reopened review, and what Rye can do from it. */
+export function reopenReason(miss: ReviseMiss, redoLeft: boolean): string {
+  const why = miss.kind === "failed" ? `The re-edit didn't pass its checks: ${firstError(miss.error)}.` : "Another edit landed first.";
+  const redo = miss.kind === "failed" ? "Redo again with a different note, " : "Redo again on the new version, ";
+  return `${why} ${redoLeft ? redo : ""}Approve as is, or Kill.`;
+}
+
+/**
+ * A Redo's revise ended without a new version: in one transaction the piece
+ * goes redo -> in_review (its note cleared, the reason kept on the piece),
+ * and a fresh piece_review gate opens on its current EDL version. The old
+ * Redo's gate is no longer the newest, so it can't be decided. The Redo
+ * still counts toward PIECE_MAX_REDOS (its revise was paid for). Null, and
+ * no change, when the piece isn't in redo any more (killed meanwhile, or a
+ * retried job that already reopened it).
+ */
+export async function reopenAfterRevise(db: Db, pieceId: string, miss: ReviseMiss, now = new Date()): Promise<GateRow | null> {
+  return reviewIn(db, pieceId, now, async (tx, piece) => {
+    if (piece.status !== "redo") return false;
+    const reason = reopenReason(miss, piece.redoCount < PIECE_MAX_REDOS);
+    return movePiece(tx, pieceId, "in_review", { step: "review", redoNote: null, failedStage: REOPEN_STAGE, lastError: reason });
+  });
+}
+
+/** The reason a piece is back in review after a failed re-edit, or null. */
+export function reopenedBecause(piece: Pick<PieceRow, "status" | "failedStage" | "lastError">): string | null {
+  return piece.status === "in_review" && piece.failedStage === REOPEN_STAGE ? piece.lastError : null;
 }
 
 /** A gate that counts as the review of a version: open, or decided (not expired). */
@@ -92,7 +147,10 @@ export type PieceReview = {
   clean: boolean;
   /** In review with its gate open. */
   waiting: boolean;
+  /** Waiting, clean and a short, and not reopened: a piece Rye asked to change takes its own decision. */
   batchable: boolean;
+  /** Back in review after a Redo's re-edit made no new version: why, and what he can do. */
+  reopened: string | null;
 };
 
 export type OrderReview = {
@@ -147,7 +205,8 @@ export async function orderReview(db: Db, source: ReviewSource, orderId: string)
     const gate = newest.get(piece.id) ?? null;
     const waiting = piece.status === "in_review" && gate?.status === "open";
     const clean = isClean(materials);
-    list.push({ piece, gate, materials, clean, waiting, batchable: waiting && clean && BATCHABLE_FORMATS.includes(piece.format) });
+    const reopened = waiting ? reopenedBecause(piece) : null;
+    list.push({ piece, gate, materials, clean, waiting, reopened, batchable: waiting && clean && reopened === null && BATCHABLE_FORMATS.includes(piece.format) });
   }
   const ready = list.filter((p) => p.waiting);
   const batch = list.filter((p) => p.batchable);
