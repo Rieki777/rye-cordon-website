@@ -1,7 +1,7 @@
 // WP L, migration 0013_seeds_merge on a database from before it: every row
 // stored under SEEDS reads as Regen Civics, its lessons are a Regen Civics
 // run's lessons, the budget overrides fold, and Divine Union is untouched.
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/mysql2/migrator";
 import mysql from "mysql2/promise";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -75,7 +75,10 @@ beforeAll(async () => {
   ]);
   await db.insert(feedback).values({ sourceId: SEEDS, clipId: `${SEEDS}-c01`, verdict: "approve", clip: {} as never, firstPass: true, lane: "seeds" });
   await db.insert(feedbackEvents).values({ lane: "seeds", kind: "taste", text: "show the whole bed", by: "rye", via: "telegram" });
-  await db.insert(gates).values({ id: "01J8X0000000000000000GATE1", laneId: "seeds", kind: "clip_review", subjectRef: `${SEEDS}-c01` });
+  // Raw SQL: the schema's gates has columns later migrations add (1.7's subject_version).
+  await db.execute(
+    sql`INSERT INTO gates (id, lane_id, kind, subject_ref, opened_at) VALUES ('01J8X0000000000000000GATE1', 'seeds', 'clip_review', ${`${SEEDS}-c01`}, NOW(3))`,
+  );
   await db.insert(jobs).values({
     id: "01J8X00000000000000000JOB1",
     kind: "lessons",

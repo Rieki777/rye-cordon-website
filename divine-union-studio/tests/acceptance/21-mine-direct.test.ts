@@ -2,7 +2,7 @@
 // order with two sources and fake runs gets moments, a stitched piece and
 // checked EDLs. The order is planned and approved as Rye would (G0), then the
 // worker drains: one mine job for the lane, one direct job per piece, every
-// later step passing through until its package lands.
+// later step passing through until its package lands, up to 1.7's review.
 import { asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { getJson } from "../../shared/blob.ts";
@@ -48,12 +48,12 @@ test("a planned order with two videos gets moments, a stitched piece and checked
   await t.app.handle(button(`g:${gate!.id}:a`));
   await t.app.drain();
 
-  // Every piece walked through mining and the Director to the end of the flow.
+  // Every piece walked through mining and the Director to the review step (1.7), where it waits for Rye on v1.
   const made = await t.db.select().from(pieces).orderBy(asc(pieces.id));
   expect(made.map((p) => [p.id, p.status, p.step, p.edlVersion])).toEqual([
-    [`${ORDER_ID}-p01`, "making", "end", 1],
-    [`${ORDER_ID}-p02a`, "making", "end", 1],
-    [`${ORDER_ID}-p02b`, "making", "end", 1],
+    [`${ORDER_ID}-p01`, "in_review", "review", 1],
+    [`${ORDER_ID}-p02a`, "in_review", "review", 1],
+    [`${ORDER_ID}-p02b`, "in_review", "review", 1],
   ]);
   // One mine job for the lane (a child of the first piece's driver), one direct job per piece, all done.
   const work = (await t.db.select().from(jobs).orderBy(asc(jobs.id))).filter((j) => ["mine", "direct"].includes(j.kind));
