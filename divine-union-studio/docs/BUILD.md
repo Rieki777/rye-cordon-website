@@ -47,6 +47,26 @@ M0 started 2026-11-17. Waiting on Rye:
 | M4 | Film engine (originals); P0 pilot first | M2 | not started | 2026-11-08 plan |
 | M5 | Transforms (ReGen Ship) | M4 | not started | |
 
+## Weave-ins from the workflow scan (docs/research/2026-11-17/workflow-scan.md)
+
+| # | Weave-in | Goes into | Effort |
+|---|---|---|---|
+| W1 | Shot rubric: 7 dimensions scored 0 to 2, each failure with a timestamp and one fix; every critique must point at the problem and propose a fix | 1.8 critic; M4 QC | 1 day, prompt files |
+| W2 | Multiple-choice clarifying questions plus a brief check (turn, payoff, one memorable moment, recurring motif) | 1.2 G0 (folded into its review fixes); M4 pitch gate | 1 day |
+| W3 | Generate at 480p, upscale ourselves; blind trial against 720p | M4; M2 2.5 | 1 to 2 days |
+| W4 | Seedance prompt compiler and linter from film.json: one style block, tagged references, 15 s chunks, lint rules | M4 board and shoot | 2 to 3 days |
+| W5 | Three Claude Code skills for Rye's own sessions (idea to brief, brief to shots, edit) that output our contracts | M4 pilot tool | 2 to 3 days |
+| W6 | A set window for regenerating broken shots, then picture lock, with a color-match pass on generated shots first | M4, M5 | 1 day |
+| W7 | Checks across the sequence: durations add up, no three same-size same-move cuts in a row, exit lines, extensions capped at 2 | M4; M2 B-roll | 1 to 2 days |
+| W8 | VO timing windows that never speed up the audio, plus one test shot before each batch | M2 2.3; M4 | 1 day |
+| W9 | Cues composed in code: MIDI from the edit's timings, FluidSynth with a free MIT-licensed SoundFont, lane music rules as tests | M2 2.4 | 3 to 4 days |
+| W10 | Trim the frozen first frame on image-to-video clips, plus fixed test cases for every prompt file | 1.8; M4 | 1.5 days |
+
+Plan corrections from the scan:
+- Seedance 2.5 renders only at 480p and 720p (per fal), so the 1080p tier and the "Runway at 1080p" route need re-checking before M4.
+- `max_takes: 3` is optimistic.
+- Expect several fine-cut rounds on the first originals.
+
 ## Decisions log
 
 | Date | Decision | By |
