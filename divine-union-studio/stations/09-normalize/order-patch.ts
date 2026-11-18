@@ -5,14 +5,17 @@
 // minimal sheet.
 //
 // sync.offset_sec follows the group's reference: a moment at t in the
-// reference is at t + offset_sec in this source.
+// reference is at t + offset_sec in this source. sync.confidence is 0 to 1
+// as order/1 wants it: the GCC-PHAT peak ratio r as r / (r + the recipe's
+// threshold), so 0.5 is the threshold and a strong lock is near 1.
 import { eq, inArray } from "drizzle-orm";
 import type { Db } from "../../shared/db/client.ts";
 import { sourceMedia, syncGroups, syncMembers } from "../../shared/db/schema.ts";
+import { mediaRecipe, syncParams } from "../13-enhance/recipes.ts";
 
 export type SourceSync = { group: string; offset_sec: number; drift_ppm: number; confidence: number; flagged: boolean };
 export type SourcePatch = {
-  voice_tier: "A" | "B" | "C" | "D" | null;
+  voice_tier: "A" | "B" | "C" | null;
   proxy_key: string | null;
   audio_key: string | null;
   signals_key: string | null;
@@ -27,13 +30,16 @@ export async function orderSourcesPatch(db: Db, orderId: string, sourceIds: read
   const groups = await db.select().from(syncGroups).where(eq(syncGroups.orderId, orderId));
   const members = groups.length ? await db.select().from(syncMembers).where(inArray(syncMembers.groupId, groups.map((g) => g.id))) : [];
   const nameOf = new Map(groups.map((g) => [g.id, g.name]));
+  const threshold = syncParams(await mediaRecipe(db, "sync")).minConfidence;
+  const unit = (r: number) => Math.round((r > 0 ? r / (r + threshold) : 0) * 1000) / 1000;
   const out: Record<string, SourcePatch> = {};
   for (const id of sourceIds) {
     const m = media.find((r) => r.sourceId === id);
     const s = members.find((r) => r.sourceId === id);
     const probe = (m?.probe ?? {}) as { recordedAt?: string | null; durationSec?: number };
     out[id] = {
-      voice_tier: m?.voiceTier ?? null,
+      // A source's tier is A or B (from analyze); C and D are per window.
+      voice_tier: m?.voiceTier === "A" || m?.voiceTier === "B" ? m.voiceTier : null,
       proxy_key: m?.proxyKey ?? null,
       audio_key: m?.audioKey ?? null,
       signals_key: m?.signalsKey ?? null,
@@ -41,7 +47,7 @@ export async function orderSourcesPatch(db: Db, orderId: string, sourceIds: read
       recorded_at: probe.recordedAt ?? null,
       duration_sec: probe.durationSec ?? null,
       sync: s
-        ? { group: nameOf.get(s.groupId) ?? "", offset_sec: s.offsetSec, drift_ppm: s.driftPpm, confidence: s.confidence, flagged: s.flagged }
+        ? { group: nameOf.get(s.groupId) ?? "", offset_sec: s.offsetSec, drift_ppm: s.driftPpm, confidence: unit(s.confidence), flagged: s.flagged }
         : null,
     };
   }
