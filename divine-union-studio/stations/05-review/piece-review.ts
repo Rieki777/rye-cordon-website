@@ -25,12 +25,13 @@ export async function livePiecesOf(conn: Conn, orderId: string): Promise<PieceRo
 }
 
 /**
- * Queues the order card's ping: one live job per order (queued, failed or
- * running), so one runs at a time per order. A ping asked for while one runs
- * is caught by that run, which renders the card again before it ends.
+ * Queues the order card's ping, unless one is already queued for the order.
+ * A running one doesn't count: it may have read the order before this
+ * change, and its last look could miss it, so the queued one draws the card
+ * again after it.
  */
 export async function pingOrder(db: Db, orderId: string, laneId: string | null = null): Promise<void> {
-  await ensureJob(db, { kind: "review_ping", subject: orderId, laneId });
+  await ensureJob(db, { kind: "review_ping", subject: orderId, laneId }, { reuse: ["queued"] });
 }
 
 /**

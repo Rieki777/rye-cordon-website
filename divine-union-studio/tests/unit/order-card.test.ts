@@ -4,7 +4,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { queueNoteTranscript } from "../../app/review-jobs.ts";
-import { feedbackEvents, pieces, spendLedger } from "../../shared/db/schema.ts";
+import { feedbackEvents, jobs, pieces, spendLedger } from "../../shared/db/schema.ts";
 import { decideGate } from "../../shared/gates.ts";
 import { addFrameNote } from "../../shared/review-notes.ts";
 import { orderCard, parseOrderButton } from "../../stations/05-review/order-card.ts";
@@ -140,4 +140,18 @@ test("a spoken Redo note (no frame) becomes the Redo's words, recorded once", as
   expect(row?.redoNote).toBe("Open on the laugh.");
   const ev = await t.db.select().from(feedbackEvents);
   expect(ev.map((e) => [e.stage, e.target, e.text])).toEqual([["edit", `piece:${id}`, "Open on the laugh."]]);
+});
+
+test("a ping while the card's job is running queues another, so the change it saw late still reaches the card", async () => {
+  const { orderId } = await seedReviewOrder(t.db, t.review, [{}]);
+  const { pingOrder } = await import("../../stations/05-review/piece-review.ts");
+  const pings = () => t.db.select().from(jobs).where(eq(jobs.kind, "review_ping"));
+  expect((await pings()).map((j) => j.status)).toEqual(["queued"]);
+  await pingOrder(t.db, orderId);
+  expect(await pings()).toHaveLength(1);
+  await t.db.update(jobs).set({ status: "running" }).where(eq(jobs.kind, "review_ping"));
+  await pingOrder(t.db, orderId);
+  expect((await pings()).map((j) => j.status).sort()).toEqual(["queued", "running"]);
+  await pingOrder(t.db, orderId);
+  expect(await pings()).toHaveLength(2);
 });

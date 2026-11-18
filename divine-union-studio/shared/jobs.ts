@@ -122,7 +122,7 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   mine: "worker",
   direct: "worker",
   direct_revise: "worker",
-  // M1 1.7: review. The order card is Telegram; one live job per order (ensureJob), so one at a time per order.
+  // M1 1.7: review. The order card is Telegram; at most one queued ping per order (pingOrder).
   review_ping: "worker",
   // A voice note from the review room through Deepgram, a paid call, so the worker's.
   note_transcribe: "worker",
