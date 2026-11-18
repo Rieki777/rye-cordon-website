@@ -16,7 +16,9 @@ import anything from outside it.
 - `docs/HANDOFF.md`: where the build stands and what to do next. It is
   dated; check `git log` for anything newer.
 - `PLAN.md`: the spec. Stations, contract, build order, acceptance tests.
-- `docs/contract.md`: the `brief.json` schema every station obeys.
+- `docs/contract.md`: the `brief.json` schema every station obeys, and
+  (M1) the `order/1` contract (`orders/{orderId}/order.json`, zod in
+  `shared/order-contract.ts`) and the `piece.json` snapshot.
 - `docs/lanes/README.md` and `shared/lanes.ts`: the lanes (Divine Union,
   SEEDS, Regen Civics, Rye). Each lane's bible lives in `docs/lanes/<lane>/`.
   Every agent run reads exactly one lane's folder and that lane's lessons.
@@ -72,6 +74,8 @@ stations/
   06-publish/    posting client, slot scheduler, bio guard (v2.2, being re-planned)
   07-community/  comment sweep + classification (v3)
   08-analytics/  weekly metrics, what-works, shoot sheet (v4)
+  10-plan/       M1 orders: the flow and its drivers, the router and per-lane
+                 planner, the estimate, the G0 card, plan edits, clarifying questions
 shared/          db schema, contract, status, queue, agent wrapper, kayfabe
 app/             wiring: inbound routing, commands, worker loops, main.ts
 scripts/         brief-validate, brain-dry, canon-merge, smoke
@@ -147,6 +151,19 @@ Every human decision is a row in `gates` and goes through
 `shared/gates.ts` `decideGate()`, whatever surface it comes from. Telegram's
 buttons and force-reply notes are a thin layer over it; never decide a clip
 in a handler.
+
+Orders (M1 1.2, `docs/plans/wp-1.2-orders.md`): an order (the drop page) is
+understood, then planned: the router (`stations/10-plan/route.ts`, lane
+one-liners only) splits the brief into lane groups, and one planner run per
+lane writes pieces into `order/1` with a brief check and planned AI fills
+(live spine: on-screen talking is always live). With no footage the plan is
+a shoot list (director mode); with a thin brief the planner asks up to three
+multiple-choice questions first. G0 is an `order_plan` gate (Telegram card,
+web sheet; effects in `shared/order-gate.ts`): Approve makes `pieces` rows,
+Edit replans keeping unchanged piece ids, Kill kills. Steps plug into
+`stations/10-plan/flow.ts` with `registerStep`; a step nobody registered
+passes through. `/orders`, `/order 14` and `/costs order 14` show orders, one
+order, and its spend beside the estimate.
 
 Swappable stations (WP 0.8, `docs/plans/wp-0.8-stations.md`): every station
 has a stable id and a versioned recipe in `shared/stations.ts`

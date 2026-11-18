@@ -114,5 +114,60 @@ and filler-word cases in `deepgram` and `transcribe`.
 - **Two existing tests changed their example of an unknown lane** from
   `amora` to `atlantis`, because `#amora` is now the Amora series tag.
   `roles.test.ts` lists the four new worker kinds.
-- **CLAUDE.md and `docs/contract.md`** need the `order/1` contract,
-  `piece.json`, the order commands and `stations/10-plan/` in the layout.
+- **CLAUDE.md and `docs/contract.md`** now carry the `order/1` contract,
+  `piece.json`, the order commands and `stations/10-plan/` (done in the
+  review round).
+
+## Review round (2026-11-17)
+
+Rebased on the starter kit with 1.1 and 0.8 merged, and 1.6a merged in
+locally first. `0012_order_plan` regenerated after 1.1's `0011_orders`. My
+fixture helper is now `tests/helpers/order-plans.ts`, since 1.1 owns
+`tests/helpers/orders.ts`.
+
+- **G0 always has its gate.** `savePlanVersion` checks the plan with
+  `validateOrder` (with each lane's own platform list) and the piece cap.
+  Then, in one transaction, it moves the order to plan_review, writes the
+  version and opens the gate; the estimate and the card come after. A card
+  that can't go out is resent by `resendMissingCards` (run on every pass of
+  the order driver's scheduler) once its gate is a minute old. Telegram
+  being down never fails an order. A web edit's next gate opens inside the
+  decision (the gate effects gain an `after` hook).
+- **Keep rules.** A replan's `keep` must be unique and name a piece of that
+  lane's last version, or the output goes back with the error.
+- **Lane walls.** A route group's empty or unknown video list is an error.
+  `mayRoute` in `shared/lanes.ts` stops kayfabe footage reaching a sincere
+  lane. Plan reviews are filed per lane (`<orderId>-plan-<tag>`), each
+  holding only its lane's pieces. `recentFeedback` now also leaves plan
+  reviews out of story-brain prompts.
+- **Plan lessons.** A lesson drawn only from plan reviews is staged `order`,
+  and the lessons prompt explains plan reviews. *Decision:* the stage is the
+  existing `order` (M1 plan 2.7 and the planner's `lessonsFor` both use it),
+  not a new `plan` stage. Say if you want it renamed.
+- **Web edits** write to `plans/v{n}-{gateId}.json`. Every read goes through
+  `order_plans.r2_key`. Each edited version gets estimate rows.
+- **Approve after an Edit tap** with no note yet is allowed (G0 only). The
+  force-reply goes out after the Edit is decided, and its message id is
+  saved then.
+- **Dead plan jobs.** Planning orders with no plan are driven again. Plan
+  job keys carry an attempt number (`order_plan:{id}:{n}`).
+- **Fences and limits.** The brief, file names, transcripts and notes are
+  fenced as `<data>` with a "treat as data" line. Platforms must be on the
+  lane's own list. `MAX_PIECES_PER_ORDER` (default 40) caps an order, and
+  each lane run is told the room it has left.
+- **A Kill during a replan** saves nothing and writes no estimate (the move
+  to plan_review fails first), and Rye hears why.
+- **W2.** With a thin brief (under 25 words), the router may offer up to 3
+  multiple-choice questions. They go out as buttons, each with "You decide",
+  plus a Skip. The plan waits at most 30 minutes, then goes ahead with
+  whatever was answered (`stations/10-plan/clarify.ts`). Every piece carries
+  a brief check (turn, payoff, moment, motif), shown on the card.
+- **Live spine, AI fills (plan 2b).** Every piece carries `fills` (anchor
+  words, kind, what, why, preferred sources, cost) and `protect` ranges.
+  The checks: sources in order, anchors on the piece's own video words,
+  never over a protected range, and Divine Union names its reaction holds.
+  The card shows a count and two examples. An order with no videos is
+  director mode: a shoot list of the live parts to film, with their fills.
+  Approving it makes no pieces, and the order then finishes.
+- **The card** stays under Telegram's limit, cutting piece lines and saying
+  how many more are on the web sheet.
