@@ -18,6 +18,7 @@ They are not lying. They are not joking. They are very, very calm.
 ## Characters (Rye fills in)
 
 **[TITLE 1]** (played by Rye)
+- Name: Brad Gardens (Rye, 2026-11-17). Divine Union never links to Rye's real name, profiles or other lanes.
 - Title used on camera:
 - Role in the couple:
 - Signature move:

@@ -93,4 +93,7 @@ Plan corrections from the scan:
 | 2026-11-17 | Generated video at 720p is fine; don't pay a premium for 1080p generation. Final masters render at platform size, and generated shots are upscaled only when it's cheap and passes a blind trial (W3) | Rye |
 | 2026-11-17 | Live spine, AI fills: on-screen talking is always live; AI shots and fillers are laid over real footage to bring filmed scenes to life. Director mode for ideas proposes a live shoot list plus generated fills. No AI presenters or lip-sync by default. Planner and Director plan fill intents; M2 2.5 is the scene-augmentation engine; M4 is reshaped (plan section 2b) | Rye |
 | 2026-11-17 | Weave-ins W1 to W11 (scan plus lean film recipe) approved | Rye |
+| 2026-11-17 | Social plan answers: hold the lane x platform map for now; pace 2 to 5 posts a week per platform; no posting or testing until the whole workflow is built; 20 minutes a day of comments is fine; SEEDS handles follow the YouTube handle; Amora later | Rye |
+| 2026-11-17 | Divine Union is fully separate from Rye: his character there is "Brad Gardens"; his personal LinkedIn carries only Regen Civics, the ReGen Ship and regenerative content | Rye |
+| 2026-11-17 | Divine Union bio: never say "comedy"; viewers should keep wondering whether it's serious. This conflicts with the kayfabe bio-tell rule (only Rye edits kayfabe.md). The safety-net choice is pending | Rye |
 | 2026-11-17 | One-month services and cost audit scheduled for 2026-12-17; monthly Evolve review on the 1st | Rye |
