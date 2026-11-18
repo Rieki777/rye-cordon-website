@@ -1,13 +1,15 @@
 # Lanes
 
-A lane is one engagement with its own audience: Divine Union, SEEDS, Regen
-Civics, Rye. Lanes share the engine and nothing the audience sees. The list
+A lane is one engagement with its own audience: Divine Union, Regen Civics,
+Rye. Lanes share the engine and nothing the audience sees. SEEDS merged
+into Regen Civics on 2026-11-17 ("ReGen Civics is my evolution of SEEDS,"
+Rye); `seeds/` holds only a note saying so. The list
 of lanes, their tone and their switches (kayfabe, satire) live in
 `shared/lanes.ts`. Each lane's bible lives in its own folder here.
 
 **The wall:** every agent run reads exactly one lane's folder, plus only
-that lane's lessons, reviews, canon inbox and earlier briefs. A SEEDS run
-never sees Divine Union canon, and the reverse.
+that lane's lessons, reviews, canon inbox and earlier briefs. A Regen
+Civics run never sees Divine Union canon, and the reverse.
 
 ## What a lane folder holds
 
@@ -43,9 +45,12 @@ to Rye.
 ## Picking a lane
 
 A hashtag in the Telegram caption, a note, or an idea picks the lane:
-`#du`, `#seeds`, `#ship` (SEEDS, series ReGen Ship), `#civics` or `#regen`,
-`#rye`, or a lane's full id (`#divine-union`, `#regen-civics`). A tag after a
-slash is part of a link (`site.com/#seeds`) and is not a lane tag. When tags
+`#du`, `#civics` or `#regen`, `#rye`, or a lane's full id (`#divine-union`,
+`#regen-civics`). `#ship` is Regen Civics, series ReGen Ship; `#priestess` is
+Regen Civics, series Priestess (a working name). `#seeds` still works and
+means Regen Civics, as does `seeds` in any command (`/lessons seeds` says
+so). A tag after a slash is part of a link (`site.com/#civics`) and is not a
+lane tag. When tags
 pick different lanes, the first one wins and the ack says which was ignored.
 Without one, the upload goes to `DEFAULT_LANE` (Divine Union unless Rye sets
 it). Amora is on hold; Amora material goes through `#civics` for now.

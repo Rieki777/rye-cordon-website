@@ -20,7 +20,8 @@ import anything from outside it.
   (M1) the `order/1` contract (`orders/{orderId}/order.json`, zod in
   `shared/order-contract.ts`) and the `piece.json` snapshot.
 - `docs/lanes/README.md` and `shared/lanes.ts`: the lanes (Divine Union,
-  SEEDS, Regen Civics, Rye). Each lane's bible lives in `docs/lanes/<lane>/`.
+  Regen Civics, Rye). SEEDS merged into Regen Civics on 2026-11-17; `seeds`
+  still resolves to `regen-civics`. Each lane's bible lives in `docs/lanes/<lane>/`.
   Every agent run reads exactly one lane's folder and that lane's lessons.
 - `docs/lanes/divine-union/kayfabe.md`: hard rules for the Divine Union
   lane. Violating these is a production incident.
@@ -136,11 +137,12 @@ pnpm smoke            one live call to each outside service (keys in .env)
 In Telegram, `/check` runs the same live checks from inside the deployed app,
 plus a real 3-second render on the image's ffmpeg. `/lessons` and `/stats`
 show what Rye's reviews taught the story brain and how well it guesses
-Rye's calls; both take a lane (`/lessons seeds`). `/budget` and `/costs`
+Rye's calls; both take a lane (`/lessons civics`). `/budget` and `/costs`
 show the month's spend from the ledger (`shared/ledger.ts`), which every
-paid call reserves in before it runs; `/budget seeds 200` sets a lane's
+paid call reserves in before it runs; `/budget civics 200` sets a lane's
 monthly budget. A hashtag in a caption or
-note picks an upload's lane (`#du`, `#seeds`, `#ship`, `#civics`, `#rye`);
+note picks an upload's lane (`#du`, `#civics`, `#rye`; `#ship` and
+`#priestess` are Regen Civics series; `#seeds` still means Regen Civics);
 without one it goes to `DEFAULT_LANE`.
 
 The memory engine (WP 0.7, `docs/plans/wp-0.7-memory.md`): every note Rye

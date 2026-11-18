@@ -71,7 +71,7 @@ test("Deepgram's cost is estimated from the file's size, reserved, then settled 
   const blobs = new MemoryBlobStore();
   const transcriber = new FakeTranscriber(AURA_TAX); // 30 seconds
   // About 10 minutes of phone video at 8 Mbps.
-  const id = await seedUpload(db, { status: "received", bytes: 600_000_000, lane: "seeds" });
+  const id = await seedUpload(db, { status: "received", bytes: 600_000_000, lane: "regen-civics" });
   let during: unknown[] = [];
   transcriber.transcribeUrl = async () => {
     during = await ledgerOf(id);
@@ -79,10 +79,10 @@ test("Deepgram's cost is estimated from the file's size, reserved, then settled 
   };
   await transcribeStation({ db, blobs, transcriber, config: testConfig() }, id, { jobKey: `transcribe:${id}:0`, jobId: "01J8XJOB00000000000000000A" });
   const key = `transcribe:${id}:0:transcribe`;
-  expect(during).toEqual([["reserve", Number((10 * DEEPGRAM_USD_PER_MINUTE).toFixed(5)), "deepgram", "seeds", key]]);
+  expect(during).toEqual([["reserve", Number((10 * DEEPGRAM_USD_PER_MINUTE).toFixed(5)), "deepgram", "regen-civics", key]]);
   expect(await ledgerOf(id)).toEqual([
-    ["reserve", Number((10 * DEEPGRAM_USD_PER_MINUTE).toFixed(5)), "deepgram", "seeds", key],
-    ["actual", Number((0.5 * DEEPGRAM_USD_PER_MINUTE).toFixed(5)), "deepgram", "seeds", key],
+    ["reserve", Number((10 * DEEPGRAM_USD_PER_MINUTE).toFixed(5)), "deepgram", "regen-civics", key],
+    ["actual", Number((0.5 * DEEPGRAM_USD_PER_MINUTE).toFixed(5)), "deepgram", "regen-civics", key],
   ]);
   const [row] = await db.select().from(spendLedger).where(eq(spendLedger.subject, id));
   expect([row?.jobId, row?.note]).toEqual(["01J8XJOB00000000000000000A", "transcription"]);

@@ -59,7 +59,7 @@ export const uploads = mysqlTable(
     bytes: bigint("bytes", { mode: "number" }).notNull().default(0),
     note: text("note"),
     lane: lane(),
-    // A series inside the lane, such as "ReGen Ship" on SEEDS.
+    // A series inside the lane, such as "ReGen Ship" on Regen Civics.
     series: varchar("series", { length: 64 }),
     status: mysqlEnum("status", UPLOAD_STATUSES).notNull(),
     failedStage: varchar("failed_stage", { length: 32 }),

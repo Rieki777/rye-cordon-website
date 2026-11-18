@@ -46,13 +46,13 @@ test("scrubbing removes tokens, keys and passwords from any text", () => {
     "x-api-key sk-ant-api03-zzzzzzzzzzzzzzzzzzzz and Authorization: Bearer abc.def.ghi",
     "connect mysql://admin:s3cret@10.0.0.1/db",
     "r2 said r2secretvalue123",
-    "https://x.test/cb?token=abcd1234&lane=seeds",
+    "https://x.test/cb?token=abcd1234&lane=regen-civics",
   ].join("\n");
   const out = scrubText(text, secrets);
   for (const leak of [TOKEN, "999:AAAA", "sk-ant-api03-zzz", "abc.def.ghi", "s3cret", "r2secretvalue123", "abcd1234"]) {
     expect(out).not.toContain(leak);
   }
-  expect(out).toContain("lane=seeds");
+  expect(out).toContain("lane=regen-civics");
   expect(out).toContain("sendMessage failed");
 });
 

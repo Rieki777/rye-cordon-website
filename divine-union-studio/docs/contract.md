@@ -19,7 +19,7 @@ both have defaults, so every stored brief still parses unchanged.
   "transcript_path": "transcripts/01J8X....json",
   "duration_sec": 742,
   "rye_note": "this is the aura tax bit, cut it hard" | null,
-  "lane": "divine-union" | "seeds" | "regen-civics" | "rye",  // shared/lanes.ts; default divine-union
+  "lane": "divine-union" | "regen-civics" | "rye",  // shared/lanes.ts; default divine-union; "seeds" (merged 2026-11-17) reads as regen-civics
   "series": "ReGen Ship" | null,       // a series inside the lane; default null
 
   "arcs_touched": ["aura-tax", "past-life-amnesia"],   // slugs from canon.md

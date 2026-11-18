@@ -43,22 +43,22 @@ test("the month argument: YYYY-MM, or last month in the Studio's time zone", () 
 
 test("the digest holds the month's notes, reviews, lesson changes, stage metrics, spend and backlog, and nothing from other months", async () => {
   const long = "x".repeat(TEXT_CHARS + 50);
-  const taste = await recordFeedback(db, { lane: "seeds", text: "captions feel too big", via: "telegram", kind: "taste", stage: "edit", platform: "tiktok" }, NOV);
+  const taste = await recordFeedback(db, { lane: "regen-civics", text: "captions feel too big", via: "telegram", kind: "taste", stage: "edit", platform: "tiktok" }, NOV);
   const bug = await recordFeedback(db, { lane: "divine-union", text: long, via: "telegram", kind: "bug", summary: "the card never came" }, NOV);
-  await recordFeedback(db, { lane: "seeds", text: "OCTOBER-NOTE", via: "telegram", kind: "taste" }, OCT);
+  await recordFeedback(db, { lane: "regen-civics", text: "OCTOBER-NOTE", via: "telegram", kind: "taste" }, OCT);
   const item = await fileBacklog(db, bug, NOV);
-  await seedFeedback(db, { lane: "seeds", verdict: "approve", createdAt: NOV });
-  await seedFeedback(db, { lane: "seeds", verdict: "kill", createdAt: NOV });
-  await seedFeedback(db, { lane: "seeds", verdict: "kill", createdAt: OCT });
+  await seedFeedback(db, { lane: "regen-civics", verdict: "approve", createdAt: NOV });
+  await seedFeedback(db, { lane: "regen-civics", verdict: "kill", createdAt: NOV });
+  await seedFeedback(db, { lane: "regen-civics", verdict: "kill", createdAt: OCT });
   const [{ id: lessonId }] = await db
     .insert(lessons)
-    .values({ text: "Keep captions small on TikTok.", lane: "seeds", scope: "edit", stage: "edit", platform: "tiktok", source: "learned", helpful: 1, evidence: [] })
+    .values({ text: "Keep captions small on TikTok.", lane: "regen-civics", scope: "edit", stage: "edit", platform: "tiktok", source: "learned", helpful: 1, evidence: [] })
     .$returningId();
-  await logLessonOp(db, { lessonId, lane: "seeds", op: "add", by: "lessons run", eventIds: [taste.id], text: "Keep captions small on TikTok." }, NOV);
-  await logLessonOp(db, { lessonId, lane: "seeds", op: "confirm", by: "lessons run", reviewIds: [1] }, OCT);
+  await logLessonOp(db, { lessonId, lane: "regen-civics", op: "add", by: "lessons run", eventIds: [taste.id], text: "Keep captions small on TikTok." }, NOV);
+  await logLessonOp(db, { lessonId, lane: "regen-civics", op: "confirm", by: "lessons run", reviewIds: [1] }, OCT);
   await db.insert(gates).values({
     id: "01J8X0000000000000000DIGE1",
-    laneId: "seeds",
+    laneId: "regen-civics",
     kind: "clip_review",
     subjectRef: "seeds-c01",
     status: "approved",
@@ -67,10 +67,10 @@ test("the digest holds the month's notes, reviews, lesson changes, stage metrics
     decidedAt: NOV,
   });
   await db.insert(spendLedger).values([
-    { laneId: "seeds", provider: "anthropic", kind: "reserve", amountUsd: 0.5, idempotencyKey: "a", createdAt: NOV },
-    { laneId: "seeds", provider: "anthropic", kind: "actual", amountUsd: 0.25, idempotencyKey: "a", createdAt: NOV },
-    { laneId: "seeds", provider: "fal", kind: "reserve", amountUsd: 2, idempotencyKey: "b", createdAt: NOV },
-    { laneId: "seeds", provider: "fal", kind: "actual", amountUsd: 2, idempotencyKey: "b", createdAt: NOV },
+    { laneId: "regen-civics", provider: "anthropic", kind: "reserve", amountUsd: 0.5, idempotencyKey: "a", createdAt: NOV },
+    { laneId: "regen-civics", provider: "anthropic", kind: "actual", amountUsd: 0.25, idempotencyKey: "a", createdAt: NOV },
+    { laneId: "regen-civics", provider: "fal", kind: "reserve", amountUsd: 2, idempotencyKey: "b", createdAt: NOV },
+    { laneId: "regen-civics", provider: "fal", kind: "actual", amountUsd: 2, idempotencyKey: "b", createdAt: NOV },
     { laneId: "divine-union", provider: "anthropic", kind: "reserve", amountUsd: 9, idempotencyKey: "c", createdAt: OCT },
     { laneId: "divine-union", provider: "anthropic", kind: "actual", amountUsd: 9, idempotencyKey: "c", createdAt: OCT },
   ]);
@@ -82,20 +82,20 @@ test("the digest holds the month's notes, reviews, lesson changes, stage metrics
   const d = Digest.parse(json);
   expect(d).toMatchObject({ version: 1, month: "2026-11", timeZone: TZ });
   expect(d.feedbackEvents.map((e) => [e.id, e.lane, e.kind, e.stage, e.platform])).toEqual([
-    [taste.id, "seeds", "taste", "edit", "tiktok"],
+    [taste.id, "regen-civics", "taste", "edit", "tiktok"],
     [bug.id, "divine-union", "bug", null, null],
   ]);
   expect(d.feedbackEvents[1]?.text).toHaveLength(TEXT_CHARS + 1);
   expect(d.feedbackEvents[1]?.text.endsWith("…")).toBe(true);
   expect(JSON.stringify(d)).not.toContain("OCTOBER-NOTE");
   expect(d.reviews).toEqual([
-    { lane: "seeds", verdict: "approve", count: 1 },
-    { lane: "seeds", verdict: "kill", count: 1 },
+    { lane: "regen-civics", verdict: "approve", count: 1 },
+    { lane: "regen-civics", verdict: "kill", count: 1 },
   ]);
   expect(d.lessonChanges).toEqual([
     {
       lessonId,
-      lane: "seeds",
+      lane: "regen-civics",
       op: "add",
       by: "lessons run",
       text: "Keep captions small on TikTok.",
@@ -105,13 +105,13 @@ test("the digest holds the month's notes, reviews, lesson changes, stage metrics
       at: NOV.toISOString(),
     },
   ]);
-  expect(d.stageMetrics.map((s) => [s.lane, s.stage, s.pieces, s.firstPassApproveRate, s.medianDecisionSec])).toEqual([["seeds", "clip_review", 1, 1, 60]]);
+  expect(d.stageMetrics.map((s) => [s.lane, s.stage, s.pieces, s.firstPassApproveRate, s.medianDecisionSec])).toEqual([["regen-civics", "clip_review", 1, 1, 60]]);
   expect(d.ledger.totalUsd).toBe(2.25);
   expect(d.ledger.byProvider).toEqual({ anthropic: 0.25, fal: 2 });
-  expect(d.ledger.byLane.seeds).toBe(2.25);
+  expect(d.ledger.byLane["regen-civics"]).toBe(2.25);
   expect(d.ledger.byLaneAndProvider).toEqual([
-    { lane: "seeds", provider: "anthropic", usd: 0.25 },
-    { lane: "seeds", provider: "fal", usd: 2 },
+    { lane: "regen-civics", provider: "anthropic", usd: 0.25 },
+    { lane: "regen-civics", provider: "fal", usd: 2 },
   ]);
   expect(d.backlog.map((b) => [b.id, b.kind, b.summary, b.status])).toEqual([[item?.id, "bug", "the card never came", "open"]]);
 

@@ -1,7 +1,7 @@
 // Money in Telegram: /budget, /costs, and the 80% warning. The numbers all
 // come from the spend ledger (shared/ledger.ts).
 import { BUDGET_LANES, type BudgetLane } from "../shared/config.ts";
-import { parseLaneArg } from "../shared/lanes.ts";
+import { mergedNote, parseLaneArg } from "../shared/lanes.ts";
 import {
   RUNNING_COST_PROVIDERS,
   biggestItems,
@@ -40,7 +40,7 @@ function providerList(providers: Record<string, number>, limit = Infinity): stri
 
 const runningLabels = (): string => [...RUNNING_COST_PROVIDERS].map(providerLabel).join(", ");
 
-/** "seeds", "#seeds", "du", "reserve", "cap". */
+/** "civics", "#civics", "seeds" (Regen Civics now), "du", "reserve", "cap". */
 function parseTarget(arg: string): BudgetLane | "cap" | null {
   const a = arg.trim().replace(/^#/, "").toLowerCase();
   if (a === "cap") return "cap";
@@ -49,7 +49,7 @@ function parseTarget(arg: string): BudgetLane | "cap" | null {
 }
 
 const TARGETS = `${BUDGET_LANES.map(budgetLaneArg).join(", ")}, or cap`;
-const BUDGET_USAGE = "Usage: /budget, or /budget seeds 200 to set a lane's monthly budget.";
+const BUDGET_USAGE = "Usage: /budget, /budget civics, or /budget civics 200 to set a lane's monthly budget.";
 
 async function showBudget(ctx: Ctx): Promise<void> {
   const deps = ledgerDeps(ctx);
@@ -64,30 +64,47 @@ async function showBudget(ctx: Ctx): Promise<void> {
   if (Object.keys(spend.providers).length) lines.push(`By provider: ${providerList(spend.providers)}`);
   lines.push(
     `Running costs (${runningLabels()}) count toward the cap, not a lane's budget.`,
-    `/budget seeds ${raisedBudget(budgets.lanes.seeds)} sets a lane's budget; /budget cap ${raisedBudget(budgets.capUsd)} sets the cap.`,
+    `/budget civics ${raisedBudget(budgets.lanes["regen-civics"])} sets a lane's budget; /budget cap ${raisedBudget(budgets.capUsd)} sets the cap.`,
   );
   await ctx.deps.messenger.send(lines.join("\n"));
 }
 
-/** /budget, or /budget <lane|cap> <usd>. */
+/** /budget <lane>: one lane's line. */
+async function showLaneBudget(ctx: Ctx, lane: BudgetLane): Promise<string> {
+  const deps = ledgerDeps(ctx);
+  const [spend, budgets] = await Promise.all([monthSpend(deps), budgetsNow(deps)]);
+  const { budgetedUsd, runningUsd } = spend.lanes[lane];
+  const running = runningUsd > 0 ? `, plus ${usd(runningUsd)} running` : "";
+  return `${budgetLaneLabel(lane)} in ${spend.month.label}: ${usd(budgetedUsd)} of ${usd(budgets.lanes[lane])}${running}`;
+}
+
+/** /budget, /budget <lane|cap>, or /budget <lane|cap> <usd>. A merged lane's name (seeds) answers for the lane it joined, and says so. */
 export async function budgetCommand(ctx: Ctx, args: string): Promise<void> {
-  const { messenger, db } = ctx.deps;
+  const { messenger } = ctx.deps;
   const [first = "", amount = "", ...rest] = args.trim().split(/\s+/).filter(Boolean);
   if (!first) return showBudget(ctx);
   const target = parseTarget(first);
   if (!target) return void (await messenger.send(`No lane ${first}. Budgets: ${TARGETS}.`));
+  const note = mergedNote(first);
+  const send = (text: string) => messenger.send(note ? `${note}\n${text}` : text);
+  if (!amount && !rest.length) {
+    if (target === "cap") {
+      const spend = await monthSpend(ledgerDeps(ctx));
+      const budgets = await budgetsNow(ledgerDeps(ctx));
+      return void (await send(`The cap in ${spend.month.label}: ${usd(spend.totalUsd)} of ${usd(budgets.capUsd)}`));
+    }
+    return void (await send(await showLaneBudget(ctx, target)));
+  }
   const value = Number(amount.replace(/^\$/, ""));
   if (!amount || rest.length || !Number.isFinite(value) || value < 0) return void (await messenger.send(BUDGET_USAGE));
   await setBudget(ledgerDeps(ctx), target, value);
   const spend = await monthSpend(ledgerDeps(ctx));
   const month = monthName(spend.month.label);
   if (target === "cap") {
-    await messenger.send(`The monthly cap is now ${usd(value)}. ${usd(spend.totalUsd)} spent so far in ${month}.`);
+    await send(`The monthly cap is now ${usd(value)}. ${usd(spend.totalUsd)} spent so far in ${month}.`);
     return;
   }
-  await messenger.send(
-    `${budgetLaneLabel(target)} budget is now ${usd(value)} a month. ${usd(spend.lanes[target].budgetedUsd)} spent so far in ${month}.`,
-  );
+  await send(`${budgetLaneLabel(target)} budget is now ${usd(value)} a month. ${usd(spend.lanes[target].budgetedUsd)} spent so far in ${month}.`);
 }
 
 /** /costs: month to date, the top providers, the five biggest single items. */

@@ -5,7 +5,7 @@
 // scheduler also adopts inline calls whose poller went quiet (a crash with
 // no retry), so no reservation stays open forever.
 import { ensureJob, type Job } from "../shared/jobs.ts";
-import { isLaneId } from "../shared/lanes.ts";
+import { resolveLane } from "../shared/lanes.ts";
 import { callsToPoll } from "../shared/providers/calls.ts";
 import { ProviderError } from "../shared/providers/errors.ts";
 import type { Ctx } from "./context.ts";
@@ -26,7 +26,7 @@ export async function schedulePolls(ctx: Ctx, now = new Date()): Promise<number>
     const { created } = await ensureJob(db, {
       kind: "provider_poll",
       subject: row.id,
-      laneId: isLaneId(row.laneId) ? row.laneId : null,
+      laneId: resolveLane(row.laneId),
       maxAttempts: POLL_MAX_ATTEMPTS,
     });
     if (created) made++;

@@ -22,8 +22,8 @@ test("each hashtag in a caption picks its lane, and the ack says which", async (
     await t.app.handle(video({ caption, messageId: 10 + i, fileId: `file-${i}`, fileUniqueId: `uniq-${i}` }));
   }
   expect(await lanes()).toEqual([
-    ["media", "seeds", null],
-    ["media", "seeds", "ReGen Ship"],
+    ["media", "regen-civics", null],
+    ["media", "regen-civics", "ReGen Ship"],
     ["media", "regen-civics", null],
     ["media", "rye", null],
     ["media", "divine-union", null],
@@ -31,8 +31,8 @@ test("each hashtag in a caption picks its lane, and the ack says which", async (
   ]);
   const acks = t.messenger.texts().map((m) => m.replace(/\([0-9A-Z]{26}\)/, "(id)"));
   expect(acks).toEqual([
-    "Got it. #1 (id) for SEEDS. Transcribing.",
-    "Got it. #2 (id) for SEEDS: ReGen Ship. Transcribing.",
+    "Got it. #1 (id) for Regen Civics. Transcribing.",
+    "Got it. #2 (id) for Regen Civics: ReGen Ship. Transcribing.",
     "Got it. #3 (id) for Regen Civics. Transcribing.",
     "Got it. #4 (id) for Rye. Transcribing.",
     "Got it. #5 (id). Transcribing.",
@@ -41,13 +41,13 @@ test("each hashtag in a caption picks its lane, and the ack says which", async (
 });
 
 test("with no hashtag, DEFAULT_LANE picks the lane", async () => {
-  t = await makeTestApp({ config: { defaultLane: "seeds" } });
+  t = await makeTestApp({ config: { defaultLane: "regen-civics" } });
   await t.app.handle(video());
   await t.app.handle(command("idea", "a hedge film"));
   await t.app.handle(video({ caption: "#du", fileId: "file-2", fileUniqueId: "uniq-2", messageId: 5 }));
   expect(await lanes()).toEqual([
-    ["media", "seeds", null],
-    ["idea", "seeds", null],
+    ["media", "regen-civics", null],
+    ["idea", "regen-civics", null],
     ["media", "divine-union", null],
   ]);
   expect(t.messenger.texts().at(-1)).toMatch(/^Got it\. #3 \([0-9A-Z]{26}\) for Divine Union\. Transcribing\.$/);
@@ -60,17 +60,17 @@ test("an idea and a partner's caption pick their lane the same way", async () =>
   await t.app.handle(video({ caption: "#ship the mast", from: jess }));
   expect(await lanes()).toEqual([
     ["idea", "regen-civics", null],
-    ["media", "seeds", "ReGen Ship"],
+    ["media", "regen-civics", "ReGen Ship"],
   ]);
-  expect(t.messenger.find(/^Got it\. #2 \([0-9A-Z]{26}\) from Jess for SEEDS: ReGen Ship\. Transcribing\.$/)).toBeDefined();
+  expect(t.messenger.find(/^Got it\. #2 \([0-9A-Z]{26}\) from Jess for Regen Civics: ReGen Ship\. Transcribing\.$/)).toBeDefined();
 });
 
 test("a later note with a hashtag moves the upload while no card is out", async () => {
   t = await makeTestApp();
   await t.app.handle(video());
   await t.app.handle(text("this one is for #seeds", 2));
-  expect(await lanes()).toEqual([["media", "seeds", null]]);
-  expect(t.messenger.texts().at(-1)).toBe("Added that note to #1. It's in SEEDS now.");
+  expect(await lanes()).toEqual([["media", "regen-civics", null]]);
+  expect(t.messenger.texts().at(-1)).toBe("Added that note to #1. It's in Regen Civics now.");
 });
 
 test("the lane rides on the brief to the story brain and the review card", async () => {
@@ -78,17 +78,17 @@ test("the lane rides on the brief to the story brain and the review card", async
   t.agent.enqueue(success(modelOutput({ gold: [] })));
   await t.app.handle(video({ caption: "#ship deck day" }));
   await t.app.drain();
-  expect(t.agent.requests[0]?.lane).toBe("seeds");
+  expect(t.agent.requests[0]?.lane).toBe("regen-civics");
   await t.app.handle(command("rush", "1"));
   const [card] = t.messenger.cards();
-  expect(card?.text.split("\n")[0]).toBe("#1-1  SEEDS: ReGen Ship  0:12.4 to 0:21.1 (8.7s)");
-  // Rye's verdict on a SEEDS card is a SEEDS review, for SEEDS lessons only.
+  expect(card?.text.split("\n")[0]).toBe("#1-1  Regen Civics: ReGen Ship  0:12.4 to 0:21.1 (8.7s)");
+  // Rye's verdict on a Regen Civics card is a Regen Civics review, for Regen Civics lessons only.
   const [clipButton] = card?.opts.buttons?.[0] ?? [];
   await t.app.handle(button(clipButton?.data ?? ""));
-  expect((await t.db.select().from(feedback)).map((f) => [f.verdict, f.lane])).toEqual([["approve", "seeds"]]);
+  expect((await t.db.select().from(feedback)).map((f) => [f.verdict, f.lane])).toEqual([["approve", "regen-civics"]]);
   t.messenger.clear();
   await t.app.handle(command("status"));
-  expect(t.messenger.texts()[0]?.split("\n")[1]).toBe("#1 video (SEEDS: ReGen Ship): cut, clips 1 approved");
+  expect(t.messenger.texts()[0]?.split("\n")[1]).toBe("#1 video (Regen Civics: ReGen Ship): cut, clips 1 approved");
 });
 
 test("when tags pick different lanes, the ack says which won and which was ignored", async () => {
@@ -97,12 +97,12 @@ test("when tags pick different lanes, the ack says which won and which was ignor
   await t.app.handle(video({ caption: "#du first, then #civics #rye", fileId: "file-2", fileUniqueId: "uniq-2", messageId: 5 }));
   await t.app.handle(video({ caption: "link: site.com/#seeds", fileId: "file-3", fileUniqueId: "uniq-3", messageId: 6 }));
   expect(await lanes()).toEqual([
-    ["media", "seeds", null],
+    ["media", "regen-civics", null],
     ["media", "divine-union", null],
     ["media", "divine-union", null],
   ]);
   expect(t.messenger.texts().map((m) => m.replace(/\([0-9A-Z]{26}\)/, "(id)"))).toEqual([
-    "Got it. #1 (id) for SEEDS. Transcribing. Two lanes tagged: went with #seeds, ignored #du.",
+    "Got it. #1 (id) for Regen Civics. Transcribing. Two lanes tagged: went with #seeds, ignored #du.",
     "Got it. #2 (id) for Divine Union. Transcribing. Two lanes tagged: went with #du, ignored #civics and #rye.",
     "Got it. #3 (id). Transcribing.",
   ]);

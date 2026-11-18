@@ -266,7 +266,7 @@ describe("taste notes (WP 0.7)", () => {
     // Not read: a note that came with a review, a process note, another lane's note, an unsorted one.
     await note("start on the price", { reviewId: 1 });
     await note("too many cards", { kind: "process" });
-    await note("SEEDS-NOTE open on the land", { lane: "seeds" });
+    await note("Regen Civics-NOTE open on the land", { lane: "regen-civics" });
     await note("hmm", { kind: "unsorted" });
     const reviews = [await review(), await review()];
     const agent = new FakeAgent().enqueue(
@@ -287,7 +287,7 @@ describe("taste notes (WP 0.7)", () => {
     expect(prompt).toContain(
       `# New notes\n\nRye's taste notes outside a review, oldest first. Cite these ids in note_ids.\n\n- note ${notes[0]!.id} (stage edit, platform tiktok): Rye's words: "captions feel too big"`,
     );
-    for (const absent of ["start on the price", "too many cards", "SEEDS-NOTE", '"hmm"']) expect(prompt).not.toContain(absent);
+    for (const absent of ["start on the price", "too many cards", "Regen Civics-NOTE", '"hmm"']) expect(prompt).not.toContain(absent);
 
     const added = (await all()).find((l) => l.text === "Keep captions small on TikTok.");
     expect(added).toMatchObject({
@@ -349,7 +349,7 @@ describe("review fixes (WP 0.7)", () => {
     const gone = await lesson({ text: "Karaoke captions on everything." });
     await forgetLesson(db, gone.id);
     // Another lane's forgotten lesson is not this lane's business.
-    const elsewhere = await lesson({ lane: "seeds", text: "SEEDS-FORGOTTEN open wide." });
+    const elsewhere = await lesson({ lane: "regen-civics", text: "Regen Civics-FORGOTTEN open wide." });
     await forgetLesson(db, elsewhere.id);
     // A lesson the run itself retired is not one Rye removed.
     await lesson({ text: "Retired by a run.", status: "retired" });
@@ -370,7 +370,7 @@ describe("review fixes (WP 0.7)", () => {
 
     const prompt = agent.requests[0]?.prompt ?? "";
     expect(prompt).toContain("# Lessons Rye removed\n\nRye removed these. Never add them again, in any wording.\n\n- Karaoke captions on everything.");
-    expect(prompt).not.toContain("SEEDS-FORGOTTEN");
+    expect(prompt).not.toContain("Regen Civics-FORGOTTEN");
     expect(prompt).not.toContain("- Retired by a run.");
     expect(result?.changed).toBe(1);
     expect((await all()).filter((l) => l.status === "active").map((l) => l.text)).toEqual(["Keep captions small."]);

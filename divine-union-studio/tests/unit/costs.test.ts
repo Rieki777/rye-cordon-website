@@ -22,7 +22,7 @@ const today = () => new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "sho
 const spend = async (call: Partial<PaidCall> & { key: string }, actualUsd?: number) => {
   await reserve(
     { db: t.db, timeZone: TZ, budgets: DEFAULT_MONTHLY_BUDGETS },
-    { lane: "seeds", provider: "fal", estimateUsd: 1, ...call },
+    { lane: "regen-civics", provider: "fal", estimateUsd: 1, ...call },
   );
   if (actualUsd !== undefined) await settle(t.db, call.key, actualUsd);
 };
@@ -31,20 +31,19 @@ test("/budget shows the month by lane and by provider", async () => {
   t = await makeTestApp();
   await spend({ key: "a", lane: "divine-union", provider: "anthropic", estimateUsd: 2, note: "story brain" }, 0.4);
   await spend({ key: "b", lane: "divine-union", provider: "deepgram", estimateUsd: 0.1, note: "transcription" }, 0.05);
-  await spend({ key: "c", lane: "seeds", provider: "fal", estimateUsd: 12.5, note: "cutaway" });
+  await spend({ key: "c", lane: "regen-civics", provider: "fal", estimateUsd: 12.5, note: "cutaway" });
   await t.app.handle(command("budget"));
   expect(t.messenger.texts()).toEqual([
     [
       `${month().label} so far, spent of budget:`,
       "Divine Union: $0.00 of $20.00, plus $0.45 running",
-      "SEEDS: $12.50 of $150.00",
-      "Regen Civics: $0.00 of $30.00",
+      "Regen Civics: $12.50 of $180.00",
       "Rye: $0.00 of $0.00",
       "Reserve: $0.00 of $30.00",
       "Everything: $12.95 of the $450.00 cap",
       "By provider: fal $12.50, Claude $0.40, Deepgram $0.05",
       "Running costs (Claude, Deepgram) count toward the cap, not a lane's budget.",
-      "/budget seeds 200 sets a lane's budget; /budget cap 500 sets the cap.",
+      "/budget civics 200 sets a lane's budget; /budget cap 500 sets the cap.",
     ].join("\n"),
   ]);
 });
@@ -52,29 +51,29 @@ test("/budget shows the month by lane and by provider", async () => {
 test("/budget <lane> <usd> sets a lane's budget or the cap, and it sticks", async () => {
   t = await makeTestApp();
   await spend({ key: "a", estimateUsd: 12 });
-  await t.app.handle(command("budget", "seeds 200"));
+  await t.app.handle(command("budget", "civics 200"));
   await t.app.handle(command("budget", "#rye $25.50"));
   await t.app.handle(command("budget", "cap 600"));
   await t.app.handle(command("budget", "reserve 0"));
   expect(t.messenger.texts()).toEqual([
-    `SEEDS budget is now $200.00 a month. $12.00 spent so far in ${monthName()}.`,
+    `Regen Civics budget is now $200.00 a month. $12.00 spent so far in ${monthName()}.`,
     `Rye budget is now $25.50 a month. $0.00 spent so far in ${monthName()}.`,
     `The monthly cap is now $600.00. $12.00 spent so far in ${monthName()}.`,
     `Reserve budget is now $0.00 a month. $0.00 spent so far in ${monthName()}.`,
   ]);
   const budgets = await budgetsNow({ db: t.db, budgets: t.config.budgets });
-  expect([budgets.lanes.seeds, budgets.lanes.rye, budgets.lanes.reserve, budgets.capUsd]).toEqual([200, 25.5, 0, 600]);
+  expect([budgets.lanes["regen-civics"], budgets.lanes.rye, budgets.lanes.reserve, budgets.capUsd]).toEqual([200, 25.5, 0, 600]);
 });
 
 test("/budget says how when it can't tell the lane or the amount", async () => {
   t = await makeTestApp();
   await t.app.handle(command("budget", "ship-it 20"));
-  await t.app.handle(command("budget", "seeds lots"));
-  await t.app.handle(command("budget", "seeds -5"));
+  await t.app.handle(command("budget", "civics lots"));
+  await t.app.handle(command("budget", "civics -5"));
   expect(t.messenger.texts()).toEqual([
-    "No lane ship-it. Budgets: du, seeds, civics, rye, reserve, or cap.",
-    "Usage: /budget, or /budget seeds 200 to set a lane's monthly budget.",
-    "Usage: /budget, or /budget seeds 200 to set a lane's monthly budget.",
+    "No lane ship-it. Budgets: du, civics, rye, reserve, or cap.",
+    "Usage: /budget, /budget civics, or /budget civics 200 to set a lane's monthly budget.",
+    "Usage: /budget, /budget civics, or /budget civics 200 to set a lane's monthly budget.",
   ]);
 });
 
@@ -94,10 +93,10 @@ test("/costs shows the month to date, the top providers and the five biggest ite
       `${monthName()} so far: $5.79 of the $450.00 cap.`,
       "Top providers: fal $3.10, Claude $2.41, ElevenLabs $0.25",
       "Biggest items:",
-      `$3.10 fal, cutaway (SEEDS), ${today()}`,
+      `$3.10 fal, cutaway (Regen Civics), ${today()}`,
       `$2.00 Claude, story brain (Divine Union), ${today()}, still running`,
       `$0.40 Claude, story brain (Divine Union), ${today()}`,
-      `$0.25 ElevenLabs, voiceover (SEEDS), ${today()}`,
+      `$0.25 ElevenLabs, voiceover (Regen Civics), ${today()}`,
       `$0.03 Deepgram, transcription, 4.2 min (Regen Civics), ${today()}`,
     ].join("\n"),
   ]);
@@ -112,13 +111,13 @@ test("/costs on a month with nothing spent", async () => {
 test("the help text lists /budget and /costs", async () => {
   t = await makeTestApp();
   const help = helpText(t.config).split("\n");
-  expect(help).toContain("/budget  this month's spend by lane. /budget seeds 200 sets a lane's monthly budget");
+  expect(help).toContain("/budget  this month's spend by lane. /budget civics 200 sets a lane's monthly budget");
   expect(help).toContain("/costs  this month's spend, top providers and the biggest items");
 });
 
 test("at 80% of a lane's budget Rye is warned once a month", async () => {
   t = await makeTestApp();
-  await spend({ key: "a", estimateUsd: 119 });
+  await spend({ key: "a", estimateUsd: 143 });
   await t.app.tick();
   expect(t.messenger.texts()).toEqual([]);
   await spend({ key: "b", estimateUsd: 2 });
@@ -127,7 +126,7 @@ test("at 80% of a lane's budget Rye is warned once a month", async () => {
   await spend({ key: "c", estimateUsd: 5 });
   await t.app.tick();
   expect(t.messenger.texts()).toEqual([
-    `SEEDS has spent $121.00 of its $150.00 budget for ${monthName()} (80%). /budget seeds 200 raises it.`,
+    `Regen Civics has spent $145.00 of its $180.00 budget for ${monthName()} (80%). /budget civics 200 raises it.`,
   ]);
 });
 
@@ -146,11 +145,11 @@ test("a settle that takes the month past the cap tells Rye once", async () => {
 
 test("a warning that can't be sent is tried again on the next pass", async () => {
   t = await makeTestApp();
-  t.messenger.failNext(/^SEEDS has spent/);
-  await spend({ key: "a", estimateUsd: 130 });
+  t.messenger.failNext(/^Regen Civics has spent/);
+  await spend({ key: "a", estimateUsd: 150 });
   await t.app.tick().catch(() => undefined);
   await t.app.tick();
-  expect(t.messenger.texts().filter((m) => m.startsWith("SEEDS has spent"))).toHaveLength(1);
+  expect(t.messenger.texts().filter((m) => m.startsWith("Regen Civics has spent"))).toHaveLength(1);
 });
 
 test("past the monthly cap the story brain waits, and Rye hears once", async () => {

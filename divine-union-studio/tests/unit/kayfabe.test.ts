@@ -111,7 +111,7 @@ test("a price in a title or the long-form description is checked too", () => {
 });
 
 test("a sincere lane never runs the price floor unless its bible opts in", () => {
-  const brief = { ...briefOf("01J8X0000000000000000000KF"), lane: "seeds" as const };
+  const brief = { ...briefOf("01J8X0000000000000000000KF"), lane: "regen-civics" as const };
   const clip = brief.clips[0];
   if (!clip) throw new Error("fixture has a clip");
   Object.assign(clip, { risk_flags: [], flag_notes: [], caption_by_platform: { tiktok: "Seed packs, $4." } });
@@ -168,7 +168,7 @@ test("pseudo_medical never fires on a sincere lane's narration, unless its bible
   expect(scanWindow(SEEDS_NARRATION, 0, 99, ["pseudo_medical"]).map((h) => h.flag)).toEqual(["pseudo_medical"]);
   // The same words in Divine Union are flagged, as always.
   expect(scanWindow(SEEDS_NARRATION, 0, 99).map((h) => h.flag)).toEqual(["pseudo_medical"]);
-  const brief = { ...briefOf("01J8X0000000000000000000KF"), lane: "seeds" as const };
+  const brief = { ...briefOf("01J8X0000000000000000000KF"), lane: "regen-civics" as const };
   const clip = brief.clips[0];
   if (!clip) throw new Error("fixture has a clip");
   Object.assign(clip, { start: 0.5, end: 8.0, risk_flags: [], flag_notes: [] });

@@ -16,7 +16,7 @@ test("a note is stored with its lane, stage, platform, target, kind and who sent
   const saved = await recordFeedback(
     db,
     {
-      lane: "seeds",
+      lane: "regen-civics",
       stage: "edit",
       platform: "tiktok",
       target: targetRef("clip", "01J8X0000000000000000000FE-c01"),
@@ -27,7 +27,7 @@ test("a note is stored with its lane, stage, platform, target, kind and who sent
     at,
   );
   expect(saved).toMatchObject({
-    lane: "seeds",
+    lane: "regen-civics",
     stage: "edit",
     platform: "tiktok",
     target: "clip:01J8X0000000000000000000FE-c01",
@@ -66,7 +66,7 @@ test("a leading bug:, process: or taste: sorts a note without the sorter", () =>
 test("the one line that says what was heard: lane (not the default one), platform and stage", () => {
   const note = (over: Partial<FeedbackEvent>): FeedbackEvent => ({
     id: 1,
-    lane: "seeds",
+    lane: "regen-civics",
     stage: null,
     platform: null,
     target: null,
@@ -81,8 +81,8 @@ test("the one line that says what was heard: lane (not the default one), platfor
     createdAt: new Date(),
     ...over,
   });
-  expect(heardLine(note({ stage: "edit" }), "divine-union")).toBe("Noted for SEEDS edits: captions feel too big.");
-  expect(heardLine(note({ stage: "edit", platform: "tiktok" }), "divine-union")).toBe("Noted for SEEDS TikTok edits: captions feel too big.");
+  expect(heardLine(note({ stage: "edit" }), "divine-union")).toBe("Noted for Regen Civics edits: captions feel too big.");
+  expect(heardLine(note({ stage: "edit", platform: "tiktok" }), "divine-union")).toBe("Noted for Regen Civics TikTok edits: captions feel too big.");
   expect(heardLine(note({ lane: "divine-union", stage: "package", summary: "Titles run long!" }), "divine-union")).toBe(
     "Noted for titles and captions: Titles run long!",
   );
@@ -90,5 +90,5 @@ test("the one line that says what was heard: lane (not the default one), platfor
   expect(heardLine(note({ kind: "process", lane: "divine-union", summary: "too many cards." }), "divine-union")).toBe(
     "Noted for the build list: too many cards.",
   );
-  expect(heardLine(note({ kind: "bug", summary: "the card never came" }), "divine-union")).toBe("Noted as a SEEDS bug to fix: the card never came.");
+  expect(heardLine(note({ kind: "bug", summary: "the card never came" }), "divine-union")).toBe("Noted as a Regen Civics bug to fix: the card never came.");
 });

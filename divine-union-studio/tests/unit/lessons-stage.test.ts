@@ -118,31 +118,31 @@ test("the live loop looks for reviews once a minute, and at once after /lessons 
 
 test("each lane gets its own run on its own reviews, and Rye hears which lane learned", async () => {
   const du = await reviews(5);
-  const seeds: number[] = [];
-  for (let i = 0; i < 5; i++) seeds.push(await seedFeedback(t.db, { lane: "seeds" }));
-  t.agent.enqueue(addLesson(du), addLesson(seeds));
+  const civics: number[] = [];
+  for (let i = 0; i < 5; i++) civics.push(await seedFeedback(t.db, { lane: "regen-civics" }));
+  t.agent.enqueue(addLesson(du), addLesson(civics));
 
   await t.app.drain();
 
   expect(t.agent.requests.map((r) => [r.purpose, r.lane])).toEqual([
     ["lessons", "divine-union"],
-    ["lessons", "seeds"],
+    ["lessons", "regen-civics"],
   ]);
   expect(t.messenger.texts()).toEqual([
     "Learned from 5 reviews: New: keep the stare after a price.\n/lessons shows them all.",
-    "Learned from 5 SEEDS reviews: New: keep the stare after a price.\n/lessons seeds shows them all.",
+    "Learned from 5 Regen Civics reviews: New: keep the stare after a price.\n/lessons civics shows them all.",
   ]);
   expect((await t.db.select().from(lessons)).map((l) => [l.lane, l.stage]).sort()).toEqual([
     ["divine-union", "edit"],
-    ["seeds", "edit"],
+    ["regen-civics", "edit"],
   ]);
 });
 
-test("/lessons refresh seeds runs only SEEDS", async () => {
+test("/lessons refresh regen-civics runs only Regen Civics", async () => {
   await reviews(1);
-  const seeds = [await seedFeedback(t.db, { lane: "seeds" })];
-  t.agent.enqueue(addLesson(seeds));
-  await t.app.handle(command("lessons", "refresh seeds"));
+  const civics = [await seedFeedback(t.db, { lane: "regen-civics" })];
+  t.agent.enqueue(addLesson(civics));
+  await t.app.handle(command("lessons", "refresh regen-civics"));
   await t.app.drain();
-  expect(t.agent.requests.map((r) => r.lane)).toEqual(["seeds"]);
+  expect(t.agent.requests.map((r) => r.lane)).toEqual(["regen-civics"]);
 });

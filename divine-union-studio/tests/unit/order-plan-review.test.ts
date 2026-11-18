@@ -101,11 +101,11 @@ describe("lane walls and fences", () => {
   test("Divine Union footage never routes to a sincere lane; an empty video list is an error", async () => {
     await seedOrder(db, blobs, { status: "understanding", briefText: LONG_BRIEF });
     agent.enqueue(
-      route([{ lane: "seeds", series: null, ask: "garden shorts", videos: [1] }]),
+      route([{ lane: "regen-civics", series: null, ask: "garden shorts", videos: [1] }]),
       route([{ lane: "divine-union", series: null, ask: "shorts", videos: [] }]),
     );
     expect(await planOrder(deps(), ORDER_ID)).toBeNull();
-    expect(agent.requests[1]?.prompt).toContain("Divine Union footage stays in its own lane; it never goes to SEEDS");
+    expect(agent.requests[1]?.prompt).toContain("Divine Union footage stays in its own lane; it never goes to Regen Civics");
     expect(await getOrder(db, ORDER_ID)).toMatchObject({ status: "failed", failedStage: "plan" });
     expect(messenger.texts().at(-1)).toContain("groups[0]: name the videos that feed it");
   });
@@ -317,19 +317,19 @@ describe("plan reviews in the memory", () => {
     agent.enqueue(
       route([
         { lane: "regen-civics", series: "Amora", ask: "hiring shorts", videos: [1] },
-        { lane: "seeds", series: null, ask: "garden shorts", videos: [2] },
+        { lane: "rye", series: null, ask: "a building talk", videos: [2] },
       ]),
       lanePlan([modelPiece({ series: "Amora", platforms: ["youtube_short", "tiktok"] })]),
-      lanePlan([modelPiece({ videos: [{ video: 2, hint_lines: [] }], platforms: ["youtube_short", "tiktok"] })]),
+      lanePlan([modelPiece({ videos: [{ video: 2, hint_lines: [] }], platforms: ["instagram_reel"] })]),
     );
     await planOrder(deps(), ORDER_ID);
     await tap("a");
     const rows = await db.select().from(feedback).orderBy(asc(feedback.id));
     expect(rows.map((r) => [r.clipId, r.lane, (r.clip as { pieces: { lane: string }[] }).pieces.map((p) => p.lane)])).toEqual([
       [`${ORDER_ID}-plan-civics`, "regen-civics", ["regen-civics"]],
-      [`${ORDER_ID}-plan-seeds`, "seeds", ["seeds"]],
+      [`${ORDER_ID}-plan-rye`, "rye", ["rye"]],
     ]);
-    expect(await recentFeedback(db, "seeds", 10)).toEqual([]);
+    expect(await recentFeedback(db, "rye", 10)).toEqual([]);
   });
 
   test("a lesson drawn only from plan reviews is staged order", async () => {

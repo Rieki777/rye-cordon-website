@@ -413,9 +413,9 @@ describe("through the layer", () => {
       adapters: buildAdapters({ fal: "test-fal-key" }, replay.fetch, PUBLIC),
       sleep: async () => undefined,
     });
-    const res = await layer.video.generate("general", { prompt: "a forest garden at noon", durationSec: 5 }, { lane: "seeds", purpose: "insert", key: "contract:fal:1", signal: signal() });
+    const res = await layer.video.generate("general", { prompt: "a forest garden at noon", durationSec: 5 }, { lane: "regen-civics", purpose: "insert", key: "contract:fal:1", signal: signal() });
     replay.done();
-    expect(res.assets[0]?.r2Key).toBe(`providers/seeds/${res.callId}/0.mp4`);
+    expect(res.assets[0]?.r2Key).toBe(`providers/regen-civics/${res.callId}/0.mp4`);
     expect(blobs.objects.get(res.assets[0]?.r2Key ?? "")?.body.toString("base64")).toBe("AAAAIGZ0eXBpc29t");
     const rows = await db.select().from(spendLedger);
     expect(rows.map((r) => [r.kind, r.amountUsd, r.provider])).toEqual([

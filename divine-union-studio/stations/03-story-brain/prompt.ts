@@ -43,7 +43,7 @@ export type StoryBrainPromptInput = {
   digest: string;
   note: string | null;
   kind: "media" | "idea";
-  /** A series inside the lane, such as "ReGen Ship" on SEEDS. */
+  /** A series inside the lane, such as "ReGen Ship" on Regen Civics. */
   series: string | null;
   enabledPlatforms: readonly BriefPlatform[];
 };

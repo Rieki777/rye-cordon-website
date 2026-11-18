@@ -9,7 +9,7 @@
 import { and, asc, desc, eq, inArray, isNull, or, gt } from "drizzle-orm";
 import type { Conn, Db } from "./db/client.ts";
 import { LESSON_STAGES, lessonOps, lessons, type LESSON_OPS, type LESSON_SCOPES } from "./db/schema.ts";
-import type { LaneId } from "./lanes.ts";
+import { laneOf, type LaneId } from "./lanes.ts";
 import { platformLabel, platformMatches, platformNames, resolvePlatform, type PlatformName } from "./platforms.ts";
 
 export type Lesson = typeof lessons.$inferSelect;
@@ -114,7 +114,7 @@ export const runStagesOf = (stage: LessonStage): readonly LessonStage[] => (STOR
  */
 export async function loadedRank(db: Conn, l: Lesson): Promise<number | null> {
   if (l.status !== "active") return null;
-  const ranked = await lessonsFor(db, { lane: l.lane as LaneId, stage: runStagesOf(l.stage), limit: Number.MAX_SAFE_INTEGER });
+  const ranked = await lessonsFor(db, { lane: laneOf(l.lane).id, stage: runStagesOf(l.stage), limit: Number.MAX_SAFE_INTEGER });
   const i = ranked.findIndex((x) => x.id === l.id);
   return i < 0 ? null : i + 1;
 }

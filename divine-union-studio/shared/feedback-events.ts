@@ -112,7 +112,7 @@ export function kindPrefix(text: string): { kind: SortedKind | null; text: strin
 }
 
 
-/** How Rye reads a stage in "Noted for SEEDS edits". A later station's name reads as itself. */
+/** How Rye reads a stage in "Noted for Regen Civics edits". A later station's name reads as itself. */
 const STAGE_WORDS: Record<string, string> = {
   story: "story picks",
   bible: "bibles",
@@ -130,7 +130,7 @@ export function sentence(text: string): string {
 
 /**
  * The one line Rye gets back once a note is sorted:
- * "Noted for SEEDS edits: captions feel too big." The default lane isn't named, as in every other reply.
+ * "Noted for Regen Civics edits: captions feel too big." The default lane isn't named, as in every other reply.
  */
 export function heardLine(e: FeedbackEvent, defaultLane: LaneId): string {
   const lane = e.lane === defaultLane ? null : laneOf(e.lane).label;

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { DEFAULT_BIO_TELL, DEFAULT_PRICE_FLOOR_USD, plausiblePrice, usd } from "./absurdity.ts";
 import { r2Endpoint } from "./blob.ts";
 import { JOB_KINDS, SERIAL_KINDS, parseRole, type JobKind, type Role } from "./jobs.ts";
-import { DEFAULT_LANE_ID, LANE_IDS, type LaneId } from "./lanes.ts";
+import { DEFAULT_LANE_ID, LANE_IDS, resolveLane, type LaneId } from "./lanes.ts";
 import { PLATFORM_IDS, type PlatformId } from "./platforms.ts";
 import { DEFAULT_DOWNLOAD_CAPS, type DownloadCaps } from "./providers/download.ts";
 import { providerKeysFrom, type ProviderKeys } from "./providers/index.ts";
@@ -30,7 +30,8 @@ export type MonthlyBudgets = { lanes: Record<BudgetLane, number>; capUsd: number
 
 /** docs/plans/2026-11-17-the-studio.md section 9. */
 export const DEFAULT_MONTHLY_BUDGETS: MonthlyBudgets = {
-  lanes: { "divine-union": 20, seeds: 150, "regen-civics": 30, rye: 0, reserve: 30 },
+  // Regen Civics took SEEDS' 150 when the lanes merged (2026-11-17): 150 plus its own 30.
+  lanes: { "divine-union": 20, "regen-civics": 180, rye: 0, reserve: 30 },
   capUsd: 450,
 };
 
@@ -69,7 +70,8 @@ const Env = z.object({
   DRIVE_POLL_MINUTES: z.coerce.number().int().min(1).max(59).default(5),
   TZ: z.string().default("America/Los_Angeles"),
   // The lane for uploads with no lane hashtag in the caption or note.
-  DEFAULT_LANE: z.enum(LANE_IDS).default(DEFAULT_LANE_ID),
+  // A merged lane's name (seeds) means the lane it joined.
+  DEFAULT_LANE: z.preprocess((v) => (typeof v === "string" ? (resolveLane(v) ?? v) : v), z.enum(LANE_IDS).default(DEFAULT_LANE_ID)),
   WHISPER_BIN: z.string().optional(),
   WHISPER_MODEL: z.string().optional(),
   // "cut=1,transcribe=3": how many jobs of each kind one process runs at once.

@@ -10,7 +10,7 @@ writes lines as if he said them. Lines marked "(Rye fills in)" are open.*
 
 **Who.** People who follow Rye himself across everything he holds:
 collaborators, potential crew and hires, partners, peers in civic and
-regenerative work, and people who met him through one thread (SEEDS, the
+regenerative work, and people who met him through one thread (the land, the
 Ship, Amora, Regen Civics) and want the whole picture. (Rye fills in.)
 
 **The transformation.** From "I know one thing Rye does" to "I know what he's
@@ -28,7 +28,7 @@ voice walking it. (Rye fills in the line in his words.)
 
 - **Rye**, first person, always.
 - **The people he builds with**, named only with their consent.
-- **The projects**, as places he visits: the land (SEEDS), the Ship, Amora,
+- **The projects**, as places he visits: the land, the Ship, Amora,
   Regen Civics, the Studio itself.
 
 Divine Union stays separate: Rye may say on his personal LinkedIn that he

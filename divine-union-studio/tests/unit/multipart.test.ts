@@ -30,7 +30,7 @@ beforeEach(async () => {
 });
 afterEach(() => t.cleanup());
 
-const draft = () => createDraft(deps, { lane: "seeds", toggles: { shorts: true, longform: true, rush: false } });
+const draft = () => createDraft(deps, { lane: "regen-civics", toggles: { shorts: true, longform: true, rush: false } });
 
 test("a new file gets a multipart at raw/{lane}/{orderId}/{fileId}.{ext}, in 64 MiB parts", async () => {
   const order = await draft();
@@ -38,7 +38,7 @@ test("a new file gets a multipart at raw/{lane}/{orderId}/{fileId}.{ext}, in 64 
   const ticket = await registerFile({ ...deps, partSize: undefined }, order.id, big.input);
   expect(ticket.status).toBe("uploading");
   if (ticket.status !== "uploading" || ticket.role !== "source") throw new Error("expected an upload");
-  expect(ticket.key).toBe(`raw/seeds/${order.id}/${ticket.fileId}.mov`);
+  expect(ticket.key).toBe(`raw/regen-civics/${order.id}/${ticket.fileId}.mov`);
   expect(ticket.partSize).toBe(PART_SIZE);
   expect(PART_SIZE).toBe(64 * 1024 * 1024);
   expect(ticket.parts).toEqual([]);
@@ -158,7 +158,7 @@ test("a size mismatch after complete deletes the object and starts the file over
 });
 
 test("complete makes one uploads row (origin web, the order's lane, received); a second complete answers the first", async () => {
-  const order = await createDraft(deps, { lane: "seeds", toggles: { shorts: true, longform: false, rush: true } });
+  const order = await createDraft(deps, { lane: "regen-civics", toggles: { shorts: true, longform: false, rush: true } });
   const f = sourceFile("IMG_0002.MOV", 1500);
   const ticket = await putAll(t.s3, deps, order.id, f);
   const done = await completeFile(deps, ticket.fileId, ticket.parts);
@@ -171,7 +171,7 @@ test("complete makes one uploads row (origin web, the order's lane, received); a
     contentHash: null,
     kind: "media",
     status: "received",
-    lane: "seeds",
+    lane: "regen-civics",
     bytes: 1500,
     mime: "video/quicktime",
     r2Key: done.file.r2Key,

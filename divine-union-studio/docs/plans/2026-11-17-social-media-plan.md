@@ -40,31 +40,31 @@ the right people stop and think".
   as a second feed, YouTube long-form "Transmissions" from month 2. No
   Facebook and no LinkedIn: those are the audiences most likely to take a
   deadpan guru clip at face value.
-- **SEEDS:** the YouTube channel (2,220 subscribers) is home. Shorts, TikTok,
-  Instagram and Facebook all feed it. Facebook matters here: homesteading
-  and family audiences live there.
-- **Regen Civics:** LinkedIn for credibility (through Rye's own profile
-  first, the Page second), YouTube for explainers, Instagram for community.
-  TikTok from about day 45.
+- **Regen Civics** (SEEDS folds in here. Rye, 2026-11-17: "ReGen Civics
+  is my evolution of SEEDS."): the YouTube channel SEEDS built (2,220
+  subscribers) is home, for land films, explainers and the series. Shorts,
+  TikTok, Instagram and Facebook all feed it; Facebook matters here, since
+  homesteading and family audiences live there. LinkedIn for credibility,
+  through Rye's own profile first, the Page second.
 - **Rye:** his personal LinkedIn is the umbrella voice for all of it. He
-  appears in SEEDS and Regen Civics pieces; no separate Rye channels yet.
+  appears in Regen Civics pieces; no separate Rye channels yet.
 
 **Cadence to start (about 35 to 40 posts a week from about 12 to 15 new pieces).**
-Divine Union 4 to 5 a week per short-form platform. SEEDS one long-form every
-other week plus 3 to 4 shorts per platform. Regen Civics 2 a week per
-platform. Rye 2 to 3 LinkedIn posts. The evidence says 2 to 5 posts a week is
+Divine Union 4 to 5 a week per short-form platform. Regen Civics (with
+SEEDS folded in; Rye, 2026-11-17) one long-form every other week plus 3 to 4
+shorts per platform. Rye 2 to 3 LinkedIn posts. The evidence says 2 to 5 posts a week is
 where small accounts gain most, with diminishing returns above that.
 
 **The first 90 days.**
 1. Days 0 to 7: reserve every handle, set bios (Divine Union's carries "a
    comedy ministry" and "satire"), request YouTube Advanced Features.
 2. Days 8 to 30: launch Divine Union on Instagram and Shorts (TikTok already
-   runs), SEEDS on TikTok and Instagram, Rye's LinkedIn. Post by hand from
-   the Studio's packages until publishing (M3) is live.
-3. Days 25 to 60: Regen Civics on LinkedIn, Instagram and YouTube; SEEDS on
-   Facebook; first Divine Union long-form.
-4. Days 61 to 90: Regen Civics TikTok; prune or keep each platform by the
-   rules in section 5.5.
+   runs), Regen Civics on TikTok and Instagram (land pieces first), Rye's
+   LinkedIn. Post by hand from the Studio's packages until publishing (M3)
+   is live.
+3. Days 25 to 60: Regen Civics explainers on LinkedIn, Instagram and
+   YouTube; Regen Civics on Facebook; first Divine Union long-form.
+4. Days 61 to 90: prune or keep each platform by the rules in section 5.5.
 
 **What I need from you:** the decisions in section 8. The big ones: approve
 the map (especially Divine Union off Facebook and LinkedIn), the Divine
@@ -82,9 +82,8 @@ decide things take us seriously).
 | Lane | TikTok | YouTube long | YouTube Shorts | Instagram Reels | IG carousels | Facebook | LinkedIn |
 |---|---|---|---|---|---|---|---|
 | **Divine Union** | **Discovery.** Existing account. Deadpan bits, 21 to 45 s, loops on the shortest | **Depth, from month 2.** "Transmissions": 6 to 12 min sessions, new material, never a compilation | **Discovery.** A different hook variant; ends pointing to the Transmission | **Discovery and sends.** The bit plus an in-world end card people forward | **Community.** "Official documents": price lists, certificates, policy notices | **No** (reserve the name) | **No** |
-| **SEEDS** | **Discovery and search.** "Forest garden", "homestead" keywords; 30 to 60 s, story pieces 61 to 90 s | **Home and depth.** Land films, how-tos, the priestess series, the ReGen Ship series | **Feeder.** 20 to 60 s, related-video link to the film it came from | **Discovery and sends.** Beauty plus one thing to try | **Saves.** Step-by-step how-tos, plant lists, seasonal checklists | **Community.** Reels re-captioned from Instagram; questions for the homestead crowd | **No** |
-| **Regen Civics** | **Discovery, from day 45.** 30 to 60 s explainers, one idea each | **Depth.** 6 to 15 min explainers and stories, chapters, sources | **Feeder.** One idea, 30 to 60 s, related-video link | **Community.** Stories of people doing it; calls to join | **Saves.** Explainers as 6 to 10 slides | **Community, from day 45.** Local organizing audiences | **Credibility.** Rye's profile first; Page posts documents and 4:5 video |
-| **Rye** | No | Appears inside SEEDS and Civics | No | Existing personal account, as is | No | No | **Credibility, umbrella.** First person: what he's building and why, documents and short talks |
+| **Regen Civics** (SEEDS folded in; Rye, 2026-11-17) | **Discovery and search.** "Forest garden", "homestead" keywords and one-idea explainers; 30 to 60 s, story pieces 61 to 90 s | **Home and depth** (the former SEEDS channel). Land films, how-tos, 6 to 15 min explainers with chapters and sources, the Priestess and ReGen Ship series | **Feeder.** 20 to 60 s, related-video link to the film or explainer it came from | **Discovery and community.** Beauty plus one thing to try; stories of people doing it; calls to join | **Saves.** How-tos, plant lists, seasonal checklists, explainers as 6 to 10 slides | **Community.** Reels re-captioned from Instagram; the homestead crowd and local organizing | **Credibility.** Rye's profile first; Page posts documents and 4:5 video |
+| **Rye** | No | Appears inside Regen Civics | No | Existing personal account, as is | No | No | **Credibility, umbrella.** First person: what he's building and why, documents and short talks |
 
 Amora material comes through Regen Civics for now and goes to LinkedIn and
 Instagram (hiring, the Amora Game), tagged so it can move to Amora's own
@@ -95,8 +94,7 @@ accounts later.
 | Lane | Pillars (share of posts) |
 |---|---|
 | **Divine Union** | 1. The Offerings (40%): a service, its price, its reason. 2. The Union (25%): the couple's life, rituals and maintenance. 3. Ministry Announcements (20%): policies, the Aura Tax, new lifetimes now booking. 4. Lifetime Recall (15%): a memory from lifetime 7,204, told flatly. |
-| **SEEDS** | 1. The Land (35%): Rye's real land through the seasons. 2. How-to (30%): one practice you can try. 3. Stories (20%): the priestess series, the ReGen Ship. 4. Why (15%): the big change, short essays to camera. |
-| **Regen Civics** | 1. One Idea (40%): a concept explained in plain words. 2. People Doing It (30%): stories. 3. Join (15%): one concrete next step. 4. Behind the Build (15%): the platform and the games, in progress. |
+| **Regen Civics** (SEEDS folded in; Rye, 2026-11-17) | 1. The Land (25%): Rye's real land through the seasons, and how-tos you can try. 2. One Idea (25%): a concept explained in plain words. 3. People Doing It (20%): stories. 4. Series (15%): the Priestess series, the ReGen Ship. 5. Join and Behind the Build (15%): one concrete next step; the platform and the games, in progress. |
 | **Rye** | 1. What I'm building (40%). 2. What I learned (35%). 3. Invitations (25%): hiring, collaborators, Amora. |
 
 ### 2.2 Series formats
@@ -107,14 +105,15 @@ accounts later.
 | Divine Union | **Now Booking** | One fake offering per episode, with its end card | Reels, Shorts, carousel version |
 | Divine Union | **Transmissions** | A long, unhurried session: one premise, escalated | YouTube long-form |
 | Divine Union | **Notice from the Ministry** | A policy announcement as a 4:5 document | IG carousel |
-| SEEDS | **The priestess series** (title open) | 10 to 14 min episodes, seasons of 6 to 8, 4 or 5 shorts each | YouTube; shorts everywhere |
-| SEEDS | **ReGen Ship** | The build, the voyages, the pirate fun | YouTube playlist; shorts everywhere |
-| SEEDS | **One Thing to Try** | A 45 s how-to plus a carousel | TikTok, Reels, Shorts, IG carousel, Facebook |
-| SEEDS | **This Week on the Land** | Unhurried 60 to 90 s seasonal diary | Reels, Facebook, Shorts |
+| Regen Civics | **Priestess** (`#priestess`; working name, title open) | 10 to 14 min episodes, seasons of 6 to 8, 4 or 5 shorts each | YouTube; shorts everywhere |
+| Regen Civics | **ReGen Ship** (`#ship`) | The build, the voyages, the pirate fun | YouTube playlist; shorts everywhere |
+| Regen Civics | **One Thing to Try** | A 45 s how-to plus a carousel | TikTok, Reels, Shorts, IG carousel, Facebook |
+| Regen Civics | **This Week on the Land** | Unhurried 60 to 90 s seasonal diary | Reels, Facebook, Shorts |
 | Regen Civics | **One Idea** | 45 s explainer plus a 6 to 10 slide document | Shorts, Reels, TikTok; LinkedIn document |
 | Regen Civics | **Field Notes** | A person or project doing it, 3 to 8 min | YouTube; 60 s cut on LinkedIn and Reels |
 | Rye | **Building in Public** | A 60 to 90 s talk to camera, 4:5, with a 900 to 1,300 character post | LinkedIn |
 
+The four former SEEDS series run on Regen Civics now (Rye, 2026-11-17).
 Every series rotates structure and ending (the YouTube "same storyline,
 same outcome" rule).
 
@@ -123,8 +122,7 @@ same outcome" rule).
 | Lane | TikTok | YT long | Shorts | Reels | Carousels | Facebook | LinkedIn |
 |---|---|---|---|---|---|---|---|
 | Divine Union | 5/wk | 1/mo from month 2 | 4/wk | 4/wk | 1/wk | n/a | n/a |
-| SEEDS | 4/wk | 2/mo, weekly when footage allows | 3/wk | 3/wk | 1/wk | 3/wk | n/a |
-| Regen Civics | 3/wk from day 45 | 2/mo | 2/wk | 2/wk | 1/wk | 2/wk from day 45 | Page 2/wk |
+| Regen Civics (SEEDS folded in; Rye, 2026-11-17) | 4/wk | 2 to 4/mo (land films and explainers) | 4/wk | 4/wk | 2/wk | 3/wk | Page 2/wk |
 | Rye | n/a | n/a | n/a | as he likes | n/a | n/a | 2 to 3/wk |
 
 Same-account spacing: at least 4 hours apart; never two pieces from the
@@ -220,7 +218,7 @@ platforms:
     chapters: {required: true, min: 3}
     packaging: {titles: 3, thumbnails: 3}   # A by API, B and C via Test & Compare
     end_screen: next_in_series
-    shorts_share_of_uploads: [0.25, 0.40]   # SEEDS and Regen Civics
+    shorts_share_of_uploads: [0.25, 0.40]   # Regen Civics
   instagram_reel:
     variant_slot: C
     aspect: "9:16"
@@ -268,16 +266,14 @@ lanes:
     ending: {reels: in_world_end_card, tiktok: loop_or_end_card, shorts: point_to_transmission}
     first_comment: in_character, no_prices, no_links, no_booking_words
     kayfabe: on
-  seeds:
-    allowed: [tiktok, youtube_short, youtube_long, instagram_reel, instagram_carousel, facebook_reel]
+  regen_civics:                          # SEEDS folded in (Rye, 2026-11-17)
+    allowed: [tiktok, youtube_short, youtube_long, instagram_reel, instagram_carousel, facebook_reel, linkedin_video, linkedin_document]
     hook: {keyword_in_first_frame_text: true}
     captions: {style: calm, emoji: sparing}
     made_for_kids: per_video_truthful     # default not MFK; family co-viewing
     ai_disclosure_line: "Animated with AI tools from Rye's original story."
     anchor_rule: every_generated_piece_ends_on_real_land
     series_rotation: required             # vary eras, conflicts, endings
-  regen_civics:
-    allowed: [tiktok, youtube_short, youtube_long, instagram_reel, instagram_carousel, facebook_reel, linkedin_video, linkedin_document]
     one_idea_per_piece: true
     claims: {source_required: true, show: description_or_last_slide}
     cta: {max: 1}
@@ -293,13 +289,13 @@ lanes:
 
 | Version | What it is |
 |---|---|
-| YouTube long (SEEDS) | 10 min, 16:9. Cold open on the strongest image, 4 chapters, B-roll of the land, 3 titles and 3 thumbnails. |
+| YouTube long (Regen Civics, the former SEEDS channel) | 10 min, 16:9. Cold open on the strongest image, 4 chapters, B-roll of the land, 3 titles and 3 thumbnails. |
 | YouTube Short | 40 s, hook variant B: the question the talk answers as the title. Related video: the long piece. |
 | TikTok | 35 s, hook variant A: a stakes line on screen in the first frame ("This fence used to be a tree"), keyword caption, loops back to the first frame. |
 | Instagram Reel | 55 s, hook variant C: the most beautiful shot first; ends on a line people send to their partner. Trial Reel the first time. |
 | Instagram carousel | 7 slides: "5 living fences you can plant this spring", photos from the land, a save prompt. |
 | Facebook Reel | The Reel's render, a plain caption that asks "What did your grandparents grow along the fence line?" |
-| LinkedIn (if the talk is about Regen Civics instead) | 70 s at 4:5, a text card with the point, large captions, a 1,000-character post in Rye's words, the link in the first comment, plus an 8-slide document version a week later. |
+| LinkedIn (Rye's profile, the talk's one idea) | 70 s at 4:5, a text card with the point, large captions, a 1,000-character post in Rye's words, the link in the first comment, plus an 8-slide document version a week later. |
 
 ---
 
@@ -311,8 +307,7 @@ availability (the walkthrough in `docs/setup/2026-11-17-lane-accounts-prompt.md`
 | Lane | Handle | Name field | Bio (Instagram 150 chars; TikTok 80) | Link |
 |---|---|---|---|---|
 | **Divine Union** | `@themostdivineunion` (YouTube already `@TheMostDivineUnion`) | The Most Divine Union | IG: "A comedy ministry. Satire. 11,111 lifetimes together. Now booking nothing real." TikTok: "A comedy ministry. Satire. 11,111 lifetimes together." | None at launch; later the real offers page only |
-| **SEEDS** | Keep the existing YouTube handle; `@seedsregenerative` elsewhere if free | SEEDS | "Regeneration you can see. Land, homestead and forest gardens, filmed by a family. New films every other week." | The YouTube channel |
-| **Regen Civics** | `@regencivics` (YouTube already `@RegenCivics`) | Regen Civics | "The civic and regenerative movement, one idea at a time. Stories, explainers and ways to join." | multiplayer.earth or the Civics page |
+| **Regen Civics** (SEEDS folded in; Rye, 2026-11-17) | `@regencivics` on the other platforms; on YouTube, the former SEEDS channel (2,220 subscribers) becomes Regen Civics' home, and `@RegenCivics` waits on Rye's call (rename or merge) | Regen Civics | "Regeneration you can see, one idea at a time. Land films, stories, explainers and ways to join." (Rye edits) | multiplayer.earth or the Civics page |
 | **Rye** | His existing profiles | Rye Cordon | LinkedIn headline: what he builds, in his words (Rye fills in). About: the lanes he holds, first person. | multiplayer.earth |
 
 Rules:
@@ -323,9 +318,9 @@ Rules:
   automated, add "Some replies are automated."
 - Divine Union's profile picture: the wordmark or the couple, never a real
   guru's photo or a lookalike.
-- SEEDS and Regen Civics name Rye in the YouTube "About" text, so the human
+- Regen Civics names Rye in the YouTube "About" text, so the human
   behind them is findable (trust, and the inauthentic-content policy).
-- The SEEDS priestess series, if it ever gets its own Instagram, takes the
+- The Priestess series, if it ever gets its own Instagram, takes the
   "AI-generated profile" label.
 
 ---
@@ -340,20 +335,20 @@ Rules:
    no posts. Request YouTube Advanced Features on all three channels.
 2. **Day 1 to 7, wave 1** (lanes with content already flowing):
    - Divine Union Instagram (Creator). The TikTok already runs; `@TheMostDivineUnion` starts Shorts.
-   - SEEDS TikTok and Instagram (Creator). The channel already has 2,220 subscribers to feed.
+   - Regen Civics TikTok and Instagram (Creator), land pieces first. The former SEEDS channel already has 2,220 subscribers to feed.
    - Rye's LinkedIn profile tuned (headline, About, featured).
 3. **Day 25 to 35, wave 2:**
-   - Regen Civics: Instagram, LinkedIn Page, first YouTube pieces on `@RegenCivics`.
-   - SEEDS Facebook Page (in the Meta portfolio).
-4. **Day 45 to 60, wave 3:** Regen Civics TikTok and Facebook, only if the
-   lane is producing 3 pieces a week by then.
+   - Regen Civics: LinkedIn Page, first explainers on the YouTube channel.
+   - Regen Civics Facebook Page (in the Meta portfolio).
+4. **Day 45 to 60, wave 3:** nothing new for Regen Civics: SEEDS folding in
+   (Rye, 2026-11-17) put its TikTok and Facebook in waves 1 and 2.
 5. **Not in 90 days:** Divine Union Facebook and LinkedIn (reserved names
-   only), Pinterest (SEEDS, once it has 20 how-to carousels), X, Bluesky,
+   only), Pinterest (Regen Civics, once it has 20 how-to carousels), X, Bluesky,
    Threads.
 
 Why this order: the lanes with footage already arriving go first; each new
-account starts warm with hand-posted, high-quality pieces; Regen Civics waits
-for its bible to be filled in and its first explainers to exist.
+account starts warm with hand-posted, high-quality pieces; Regen Civics'
+explainers wait for its bible to be filled in, while its land pieces go first.
 
 ### 5.2 Posting by hand first
 
@@ -369,8 +364,7 @@ TikTok.
 | Lane | Before announcing anything | Pins | Weeks 1 to 4 |
 |---|---|---|---|
 | **Divine Union** | 9 posts on Instagram so the grid reads (3 rows), all Reels from different premises | 1. "Who we are" (the premise, in character). 2. The best Assessment. 3. A Now Booking with the end card | Assessment and Now Booking alternate; first "Notice from the Ministry" carousel in week 2; first Transmission in week 6 |
-| **SEEDS** | 3 TikToks and 3 Reels from existing land footage, each pointing to the channel | 1. The channel trailer cut. 2. The best One Thing to Try. 3. A ReGen Ship piece | One Thing to Try weekly, This Week on the Land weekly, the P0 priestess cold open when ready |
-| **Regen Civics** | 3 One Idea explainers and their carousels | 1. "What is regen civics" in 45 s. 2. The best Field Notes cut. 3. One way to join | One Idea weekly, Field Notes every other week, one LinkedIn document a week |
+| **Regen Civics** (SEEDS folded in; Rye, 2026-11-17) | 3 TikToks and 3 Reels from existing land footage, each pointing to the channel; then 3 One Idea explainers and their carousels | 1. The channel trailer cut ("ReGen Civics, the evolution of SEEDS"). 2. The best One Thing to Try. 3. "What is regen civics" in 45 s | One Thing to Try weekly, This Week on the Land weekly, One Idea weekly, Field Notes every other week, one LinkedIn document a week, the P0 priestess cold open when ready |
 | **Rye** | Updated profile | Featured: multiplayer.earth, one talk | Building in Public twice a week |
 
 ### 5.4 Metrics to watch
@@ -403,7 +397,7 @@ worth passing on).
   minutes a week (posting, comments). Keep the handle.
 - **Add a platform** when one holds: a lane has 3 weeks of approved pieces
   queued that fit it; comments ask for it; or a format exists there already
-  (SEEDS carousels to Pinterest at 20).
+  (Regen Civics how-to carousels to Pinterest at 20).
 - **Raise cadence** only when the approved queue holds 3 weeks and the
   last 4 weeks' follows per 1,000 views is flat or rising.
 - **Divine Union on Facebook:** revisit at day 90 only if Instagram shows
@@ -423,8 +417,7 @@ proposed (decision 6).
 | Lane | Platform | Who replies | How |
 |---|---|---|---|
 | Divine Union | TikTok, Reels, Shorts, YouTube | In character, drafted, Rye approves | Under 25 words; serene; the commenter's lifetime count; never argue, explain or link (`voice.md`) |
-| SEEDS | All | Rye's voice, drafted, Rye approves | Warm and specific; answer the growing question with a fact; thank people who share their land |
-| Regen Civics | All but LinkedIn | Drafted, Rye approves | Answer with the source; invite the one next step |
+| Regen Civics (SEEDS folded in; Rye, 2026-11-17) | All but LinkedIn | Rye's voice, drafted, Rye approves | Warm and specific; answer the growing question with a fact or the source; thank people who share their land; invite the one next step |
 | Regen Civics, Rye | LinkedIn | **Rye himself** | Substantive (more than a line); LinkedIn is acting against automated comments |
 
 **Divine Union kayfabe rules for replies** (from `kayfabe.md`; the bot only
@@ -458,7 +451,7 @@ ever answers `play_along` and `question`):
 | **Kids content (priestess series)** | Kid-coded premise reads as made for kids; AI-for-kids rules tighten; a wrong audience setting is Rye's legal risk | Audience set per video, truthfully; stylized children based on no real child; adult framing by Rye; if it drifts to under-13s, set it made for kids or spin it off (Nov 8 research 5) |
 | **LinkedIn tone for Regen Civics** | Movement language reads as activism or hype to a professional feed; the Page sounds like a press release | Rye's own voice first; one idea per post, with a source; practical outcomes over slogans; no fundraising asks (none in real-offers yet); no engagement bait |
 | **Spam and duplicate penalties** | A studio that can render 30 variants floods an account; Meta, Instagram, YouTube and TikTok demote the whole account | The distinctness check (3.1); cadence caps; same-account spacing; series rotation; clean masters only; no posting through automation that mimics people |
-| **The lane wall** | A Divine Union bit lands on SEEDS, or a sincere piece on the satire account | Publishing refuses cross-lane posts (plan section 3); one bible per run |
+| **The lane wall** | A Divine Union bit lands on Regen Civics, or a sincere piece on the satire account | Publishing refuses cross-lane posts (plan section 3); one bible per run |
 | **Rye's time** | Seven new accounts and their comments eat the week | Waves, not all at once; the drop rule in 5.5; the 20-minute daily budget |
 
 ---
@@ -479,8 +472,9 @@ ever answers `play_along` and `question`):
    Union accounts.
 6. **Comment time:** 20 minutes a day for approvals and the replies you write
    yourself?
-7. **SEEDS handle and name** on TikTok and Instagram (`@seedsregenerative`
-   or your pick), and whether the channel's existing name stays.
+7. **The YouTube channel:** SEEDS folds into Regen Civics (Rye, 2026-11-17), and
+   the SEEDS channel becomes its home. Open: rename it to Regen Civics now or
+   later, and what happens to `@RegenCivics` (an account matter, not code).
 8. **Amora on LinkedIn:** OK for Regen Civics and your profile to post
    Amora hiring until Amora's own accounts exist?
 
