@@ -17,18 +17,21 @@ import {
   getJob,
   heartbeat,
   reclaimExpired,
+  kindsOf,
   release,
   rerun,
   setDeadNote,
   unclaimDeadAlert,
   type Job,
   type JobKind,
+  type Role,
 } from "../shared/jobs.ts";
 import { emergencyNote } from "../shared/kayfabe.ts";
 import { LANE_IDS, isLaneId, laneOf, type LaneId } from "../shared/lanes.ts";
 import { errorText, failLoudly } from "../shared/notify.ts";
 import { holdClip, holdUpload, releaseClip, releaseUpload, scheduleRedoJobs, scheduleUploadJobs, type Hold } from "../shared/queue.ts";
 import { clipsOf, getBrief, getClip, getUpload } from "../shared/repo.ts";
+import { report } from "../shared/sentry.ts";
 import { IllegalTransition, failUpload, transitionClip, transitionUpload, type Stage, type UploadStatus } from "../shared/status.ts";
 import { captureStation } from "../stations/01-capture/capture.ts";
 import { transcribeStation } from "../stations/02-transcribe/station.ts";
@@ -389,6 +392,12 @@ export const lessonsSpec: JobSpec = {
 export const SPECS: readonly JobSpec[] = [captureSpec, transcribeSpec, storyBrainSpec, cutSpec, redoSpec, lessonsSpec];
 const SPEC_OF = new Map<string, JobSpec>(SPECS.map((s) => [s.kind, s]));
 
+/** The specs a role runs (shared/jobs.ts ROLE_OF_KIND), in pipeline order. It makes and claims only these kinds. */
+export function specsOf(role: Role): JobSpec[] {
+  const kinds = new Set(kindsOf(role));
+  return SPECS.filter((s) => kinds.has(s.kind));
+}
+
 async function settle(db: Db, job: Job, outcome: Outcome): Promise<boolean> {
   if ("release" in outcome) {
     await release(db, job);
@@ -445,6 +454,8 @@ export async function runOne(ctx: Ctx, spec: JobSpec): Promise<boolean> {
         await release(db, job);
       } else {
         const result = await fail(db, job, errorText(err));
+        // An error that escaped its stage is a bug or an outage, worth a record.
+        report.error(err, { kind: job.kind, jobId: job.id, attempt: job.attempts });
         console.error(`${job.kind} job ${job.id} (${job.subject}) attempt ${job.attempts} failed, now ${result}:`, err);
         // Handle it now, before this loop's next pass schedules anything: the
         // scheduler leaves the subject alone until Rye has been told.
@@ -485,7 +496,8 @@ async function tellDead(ctx: Ctx, job: Job): Promise<boolean> {
       console.error(`The dead ${job.kind} job ${job.id} couldn't be cleaned up:`, err);
       note = ` Cleaning up after it failed too: ${errorText(err).slice(0, 120)}`;
     }
-    await setDeadNote(db, job.id, note);
+    // Only the first save counts, so Sentry hears of each dead job once, whichever process saw it.
+    if (await setDeadNote(db, job.id, note)) report.deadJob(job);
   }
   const saved = (await getJob(db, job.id))?.deadNote ?? "";
   if (!(await claimDeadAlert(db, job.id))) return false;
@@ -518,11 +530,11 @@ export async function housekeeping(ctx: Ctx): Promise<void> {
   await alertDead(ctx);
 }
 
-/** One pass over every kind. True if any did work. */
+/** One pass over every kind this process's role runs (every kind for `all`). True if any did work. */
 export async function tick(ctx: Ctx): Promise<boolean> {
   await housekeeping(ctx);
   let worked = false;
-  for (const spec of SPECS) worked = (await runOne(ctx, spec)) || worked;
+  for (const spec of specsOf(ctx.deps.config.role)) worked = (await runOne(ctx, spec)) || worked;
   return worked;
 }
 

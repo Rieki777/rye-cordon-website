@@ -28,6 +28,7 @@
     "@aws-sdk/s3-request-presigner": "3.1140.0",
     "@googleapis/drive": "26.0.1",
     "@grammyjs/auto-retry": "2.0.2",
+    "@sentry/node": "11.10.0",
     "croner": "10.0.1",
     "drizzle-orm": "0.45.3",
     "grammy": "1.46.0",

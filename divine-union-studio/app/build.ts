@@ -1,18 +1,19 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { concurrencyOf } from "../shared/config.ts";
 import { Alerter, errorText } from "../shared/notify.ts";
+import { report } from "../shared/sentry.ts";
 import { pollDrive } from "../stations/01-capture/drive.ts";
 import type { Inbound } from "../stations/01-capture/telegram.ts";
 import { saturdayBatch } from "../stations/05-review/review.ts";
 import type { Ctx, Deps } from "./context.ts";
 import { handleInbound } from "./inbound.ts";
-import { LESSONS_CHECK_MS, SPECS, housekeeping, releaseClaims, runOne, tick } from "./worker.ts";
+import { LESSONS_CHECK_MS, housekeeping, releaseClaims, runOne, specsOf, tick } from "./worker.ts";
 
 export type App = {
   ctx: Ctx;
   /** Handles one Telegram event. Never throws: errors go to Telegram. */
   handle(i: Inbound): Promise<void>;
-  /** One pass over every job kind. True if any did work. */
+  /** One pass over this role's job kinds (every kind for ROLE=all). True if any did work. */
   tick(): Promise<boolean>;
   /** Ticks until nothing is left to do. For tests and scripts. */
   drain(maxTicks?: number): Promise<void>;
@@ -54,6 +55,7 @@ export function buildApp(deps: Deps): App {
       try {
         worked = await step();
       } catch (err) {
+        report.error(err, { where: name });
         await ctx.alerter
           .alert(name, `Worker error: ${errorText(err)}`)
           .catch((alertErr) => console.error("Worker error, and the alert failed too:", err, alertErr));
@@ -68,6 +70,7 @@ export function buildApp(deps: Deps): App {
       try {
         await handleInbound(ctx, i);
       } catch (err) {
+        report.error(err, { where: "inbound" });
         await ctx.alerter.alert(`inbound:${errorText(err)}`, `Something broke handling your message: ${errorText(err)}`);
       }
     },
@@ -80,7 +83,8 @@ export function buildApp(deps: Deps): App {
       // Live, the lessons stage looks for new reviews once a minute (a /lessons refresh at once).
       ctx.lessons.everyMs = LESSONS_CHECK_MS;
       // JOB_CONCURRENCY loops per kind (1 unless set), so a long story-brain run never holds up a new download.
-      loops = SPECS.flatMap((spec) =>
+      // Only this role's kinds (every kind for ROLE=all, the single service).
+      loops = specsOf(deps.config.role).flatMap((spec) =>
         Array.from({ length: concurrencyOf(deps.config, spec.kind) }, () =>
           loop(`job-${spec.kind}`, idleMs, () => runOne(ctx, spec)),
         ),

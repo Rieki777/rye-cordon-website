@@ -2,9 +2,11 @@ import { REPO_DOCS_DIR, REPO_PROMPTS_DIR, type Config } from "../../shared/confi
 
 export function testConfig(overrides: Partial<Config> = {}): Config {
   return {
+    role: "all",
+    port: 0,
     databaseUrl: "set-by-tests",
     r2: { accountId: "test", accessKeyId: "test", secretAccessKey: "test", bucket: "divine-union-test" },
-    telegram: { botToken: "test-token", ownerChatId: 4242, senderIds: [], localServer: null },
+    telegram: { botToken: "test-token", ownerChatId: 4242, senderIds: [], localServer: null, apiRoot: null, serverListen: "127.0.0.1" },
     drive: { serviceAccountJson: "", folderId: "folder-1", pollMinutes: 5 },
     deepgram: { apiKey: "test", model: "nova-3" },
     storyBrain: { model: "test-model", modelLong: "test-model-long" },
