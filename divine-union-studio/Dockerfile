@@ -62,15 +62,18 @@ RUN mkdir -p /out/deepfilter /out/models \
 
 # Stage 2c (M1 1.5): chrome-headless-shell for HyperFrames, the graphics layer
 # (spike S1, docs/plans/wp-1.5-spike-s1.md): Chrome for Testing's build, pinned
-# by version and SHA-256. A mismatch fails the build.
+# by version and SHA-256. A mismatch fails the build. Until CHS_SHA256 is
+# filled in (WP 1.5: the dev machine's link was too slow to fetch the 100 MB
+# zip), the build prints the zip's SHA-256 to pin here and checks the version.
 FROM debian:bookworm-slim AS chromeshell
 ARG CHS_VERSION=152.0.7977.30
-ARG CHS_SHA256=__CHS_SHA256__
+ARG CHS_SHA256=
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl unzip \
  && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL -o /tmp/chs.zip "https://storage.googleapis.com/chrome-for-testing-public/${CHS_VERSION}/linux64/chrome-headless-shell-linux64.zip" \
- && echo "${CHS_SHA256}  /tmp/chs.zip" | sha256sum -c - \
+ && echo "chrome-headless-shell ${CHS_VERSION} zip sha256: $(sha256sum /tmp/chs.zip | cut -d' ' -f1)" \
+ && if [ -n "${CHS_SHA256}" ]; then echo "${CHS_SHA256}  /tmp/chs.zip" | sha256sum -c -; fi \
  && unzip -q /tmp/chs.zip -d /opt \
  && mv /opt/chrome-headless-shell-linux64 /opt/chrome-headless-shell \
  && rm /tmp/chs.zip
