@@ -46,10 +46,10 @@ beforeAll(async () => {
   await migrate(db, { migrationsFolder: before });
   const now = sql`NOW(3)`;
   await db.execute(
-    sql`INSERT INTO feedback_events (lane, kind, text, \`by\`, via, created_at) VALUES ('seeds', NULL, 'captions feel cheap', 'rye', 'telegram', ${now}), ('divine-union', 'process', 'too many cards', 'rye', 'telegram', ${now})`,
+    sql`INSERT INTO feedback_events (lane, kind, text, \`by\`, via, created_at) VALUES ('regen-civics', NULL, 'captions feel cheap', 'rye', 'telegram', ${now}), ('divine-union', 'process', 'too many cards', 'rye', 'telegram', ${now})`,
   );
   await db.execute(
-    sql`INSERT INTO gates (id, lane_id, kind, subject_ref, status, version, opened_at, decided_at) VALUES ('01J8X0000000000000000GATE1', 'seeds', 'clip_review', 'clip-1', 'approved', 1, '2026-11-17 10:00:00.000', '2026-11-17 10:05:00.000')`,
+    sql`INSERT INTO gates (id, lane_id, kind, subject_ref, status, version, opened_at, decided_at) VALUES ('01J8X0000000000000000GATE1', 'regen-civics', 'clip_review', 'clip-1', 'approved', 1, '2026-11-17 10:00:00.000', '2026-11-17 10:05:00.000')`,
   );
   await migrateDb(db);
 });
@@ -63,7 +63,7 @@ afterAll(async () => {
 test("notes stored before the sorter become unsorted; sorted ones keep their kind", async () => {
   const rows = await db.select().from(feedbackEvents).orderBy(asc(feedbackEvents.id));
   expect(rows.map((r) => [r.lane, r.kind, r.confirmPending, r.reviewId, r.foldedAt])).toEqual([
-    ["seeds", "unsorted", false, null, null],
+    ["regen-civics", "unsorted", false, null, null],
     ["divine-union", "process", false, null, null],
   ]);
 });
@@ -71,6 +71,6 @@ test("notes stored before the sorter become unsorted; sorted ones keep their kin
 test("the stage_metrics view reads the gates already decided", async () => {
   const rows = await db.select().from(stageMetrics);
   expect(rows.map((r) => [r.lane, r.stage, r.subject, r.status, Number(r.firstPass), Number(r.decisionSec)])).toEqual([
-    ["seeds", "clip_review", "clip-1", "approved", 1, 300],
+    ["regen-civics", "clip_review", "clip-1", "approved", 1, 300],
   ]);
 });

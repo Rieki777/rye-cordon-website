@@ -67,10 +67,10 @@ test("sampling: the 1st job, then every Nth; each subject counts once; a lane fi
 
   await stopTrial(t.db, id, "rye");
   expect(await sampleFor(t.db, id, { subject: "s8", lane: "divine-union" })).toBeNull();
-  const seeds = await startTrial(t.db, { station: "transcribe", current, candidate, lane: "seeds", sampleEvery: 1, capUsd: 5 });
-  if (!seeds.ok) throw new Error("no trial");
-  expect(await sampleFor(t.db, seeds.trial.id, { subject: "s9", lane: "divine-union" })).toBeNull();
-  expect((await sampleFor(t.db, seeds.trial.id, { subject: "s9", lane: "seeds" }))?.sample.status).toBe("queued");
+  const civics = await startTrial(t.db, { station: "transcribe", current, candidate, lane: "regen-civics", sampleEvery: 1, capUsd: 5 });
+  if (!civics.ok) throw new Error("no trial");
+  expect(await sampleFor(t.db, civics.trial.id, { subject: "s9", lane: "divine-union" })).toBeNull();
+  expect((await sampleFor(t.db, civics.trial.id, { subject: "s9", lane: "regen-civics" }))?.sample.status).toBe("queued");
 });
 
 test("a story-brain trial runs the candidate dry: the brief, the clips and the cards are the current recipe's, and the candidate lives only under trials/", async () => {
@@ -417,17 +417,17 @@ test("a trial waits when its call would take the lane, the Studio or the day pas
 });
 
 test("the ledger keeps a trial clear of the last 20% of a lane's budget and of the Studio cap", async () => {
-  const deps = { db: t.db, timeZone: t.config.timezone, budgets: { lanes: { ...t.config.budgets.lanes, seeds: 10 }, capUsd: 100 } };
+  const deps = { db: t.db, timeZone: t.config.timezone, budgets: { lanes: { ...t.config.budgets.lanes, "regen-civics": 10 }, capUsd: 100 } };
   const trial = { id: 4, capUsd: 50 };
-  await reserve(deps, { lane: "seeds", provider: "fal", estimateUsd: 6, key: "real-1" });
-  const lane = reserve(deps, { lane: "seeds", provider: "fal", estimateUsd: 2.5, key: "trial-1", trial });
+  await reserve(deps, { lane: "regen-civics", provider: "fal", estimateUsd: 6, key: "real-1" });
+  const lane = reserve(deps, { lane: "regen-civics", provider: "fal", estimateUsd: 2.5, key: "trial-1", trial });
   await expect(lane).rejects.toBeInstanceOf(TrialHeadroom);
-  await expect(lane).rejects.toThrow("SEEDS's monthly budget would pass 80% ($6.00 of $10.00 spent, and the call needs about $2.50).");
+  await expect(lane).rejects.toThrow("Regen Civics's monthly budget would pass 80% ($6.00 of $10.00 spent, and the call needs about $2.50).");
   // Real work may still use the room.
-  await reserve(deps, { lane: "seeds", provider: "fal", estimateUsd: 2.5, key: "real-2" });
+  await reserve(deps, { lane: "regen-civics", provider: "fal", estimateUsd: 2.5, key: "real-2" });
   // Running costs aren't drawn from a lane's budget, but the Studio cap counts them.
   const cap = { ...deps, budgets: { ...deps.budgets, capUsd: 12 } };
-  await expect(reserve(cap, { lane: "seeds", provider: "deepgram", estimateUsd: 1.5, key: "trial-2", trial })).rejects.toThrow(
+  await expect(reserve(cap, { lane: "regen-civics", provider: "deepgram", estimateUsd: 1.5, key: "trial-2", trial })).rejects.toThrow(
     "The Studio's monthly cap would pass 80% ($8.50 of $12.00 spent, and the call needs about $1.50).",
   );
   expect(await t.db.select().from(spendLedger).where(isNotNull(spendLedger.trialId))).toEqual([]);
@@ -503,15 +503,15 @@ test("trials are Rye's: a partner's /trial, /trials and /recipes are turned away
 test("the ledger holds a trial to its own cap, over its whole life, counting settled calls at their actuals", async () => {
   const deps = { db: t.db, timeZone: t.config.timezone, budgets: t.config.budgets };
   const trial = { id: 9, capUsd: 1 };
-  const first = await reserve(deps, { lane: "seeds", provider: "fal", estimateUsd: 0.6, key: "k1", trial });
+  const first = await reserve(deps, { lane: "regen-civics", provider: "fal", estimateUsd: 0.6, key: "k1", trial });
   await settle(t.db, first.key, 0.5);
   expect(await trialSpendUsd(t.db, 9)).toBe(0.5);
-  const over = reserve(deps, { lane: "seeds", provider: "fal", estimateUsd: 0.6, key: "k2", trial });
+  const over = reserve(deps, { lane: "regen-civics", provider: "fal", estimateUsd: 0.6, key: "k2", trial });
   await expect(over).rejects.toBeInstanceOf(TrialCapReached);
   await expect(over).rejects.toThrow("Trial 9 reached its $1.00 cap: $0.50 spent, and this call needs about $0.60.");
   // Another trial, or untagged work, is not held to it.
-  await reserve(deps, { lane: "seeds", provider: "fal", estimateUsd: 0.6, key: "k3", trial: { id: 10, capUsd: 1 } });
-  await reserve(deps, { lane: "seeds", provider: "fal", estimateUsd: 0.6, key: "k4" });
+  await reserve(deps, { lane: "regen-civics", provider: "fal", estimateUsd: 0.6, key: "k3", trial: { id: 10, capUsd: 1 } });
+  await reserve(deps, { lane: "regen-civics", provider: "fal", estimateUsd: 0.6, key: "k4" });
   const tagged = await t.db.select().from(spendLedger).where(eq(spendLedger.trialId, 9));
   expect(tagged.map((r) => [r.kind, r.note])).toEqual([
     ["reserve", "call (trial 9)"],

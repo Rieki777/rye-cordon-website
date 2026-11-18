@@ -47,7 +47,7 @@ beforeAll(async () => {
   await migrate(db, { migrationsFolder: before });
   const now = sql`NOW(3)`;
   await db.execute(
-    sql`INSERT INTO uploads (source_id, origin, origin_ref, kind, r2_key, mime, status, lane, created_at, updated_at) VALUES (${SOURCE}, 'telegram', 'r', 'media', 'k', 'video/mp4', 'cut', 'seeds', ${now}, ${now})`,
+    sql`INSERT INTO uploads (source_id, origin, origin_ref, kind, r2_key, mime, status, lane, created_at, updated_at) VALUES (${SOURCE}, 'telegram', 'r', 'media', 'k', 'video/mp4', 'cut', 'regen-civics', ${now}, ${now})`,
   );
   const clip = (n: number, suffix: string, state: string, card: number | null, note: string | null) =>
     db.execute(
@@ -73,9 +73,9 @@ afterAll(async () => {
 test("cards out for review get an open gate, and a clip waiting on a Redo gets a redo gate", async () => {
   const rows = await db.select().from(gates).orderBy(asc(gates.subjectRef));
   expect(rows.map((g) => [g.subjectRef.slice(-4), g.kind, g.status, g.laneId, g.version, g.tgMessageId, g.decisionNote, g.decidedVia])).toEqual([
-    ["-c01", "clip_review", "open", "seeds", 0, 11, null, null],
-    ["-c02", "clip_review", "redo", "seeds", 0, 12, "open on the price", "telegram"],
-    ["long", "longform_review", "open", "seeds", 0, 14, null, null],
+    ["-c01", "clip_review", "open", "regen-civics", 0, 11, null, null],
+    ["-c02", "clip_review", "redo", "regen-civics", 0, 12, "open on the price", "telegram"],
+    ["long", "longform_review", "open", "regen-civics", 0, 14, null, null],
   ]);
   expect(rows.every((g) => /^[0-9A-F]{26}$/.test(g.id))).toBe(true);
   expect(new Set(rows.map((g) => g.id)).size).toBe(3);

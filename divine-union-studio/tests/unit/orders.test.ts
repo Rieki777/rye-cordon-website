@@ -45,8 +45,8 @@ async function uploaded(orderId: string, name: string, size = 1500) {
 }
 
 test("draft to submitted only once Send was asked, every source is complete and a brief exists", async () => {
-  const order = await createDraft(deps, { lane: "seeds", toggles: TOGGLES });
-  expect(order).toMatchObject({ status: "draft", lane: "seeds", createdBy: "rye", toggles: TOGGLES });
+  const order = await createDraft(deps, { lane: "regen-civics", toggles: TOGGLES });
+  expect(order).toMatchObject({ status: "draft", lane: "regen-civics", createdBy: "rye", toggles: TOGGLES });
   const a = await uploaded(order.id, "a.mov");
   const b = await uploaded(order.id, "b.mov");
   await completeFile(deps, a.fileId, a.parts);
@@ -59,11 +59,11 @@ test("draft to submitted only once Send was asked, every source is complete and 
   expect(waiting).toMatchObject({ submitted: false, waitingFor: { files: 0, brief: true } });
   expect((await getOrder(t.db, order.id))?.sendRequestedAt).toEqual(t.clock.now);
   // The brief is the last thing: it submits.
-  const res = await setBriefText(deps, order.id, "  never use music on SEEDS  ");
+  const res = await setBriefText(deps, order.id, "  never use music on Regen Civics  ");
   expect(res.submitted).toBe(true);
   const o = await getOrder(t.db, order.id);
-  expect(o).toMatchObject({ status: "submitted", briefText: "never use music on SEEDS", submittedAt: t.clock.now });
-  expect(t.messenger.texts()).toEqual(["Order 1: 2 videos, 0.0 GB, brief: 'never use music on SEEDS'. Planning now."]);
+  expect(o).toMatchObject({ status: "submitted", briefText: "never use music on Regen Civics", submittedAt: t.clock.now });
+  expect(t.messenger.texts()).toEqual(["Order 1: 2 videos, 0.0 GB, brief: 'never use music on Regen Civics'. Planning now."]);
   expect(o?.tgAckMessageId).toBe(t.messenger.sent[0]?.id);
   // Nothing moves it twice.
   expect(await trySubmit(deps, order.id)).toBe(false);
@@ -88,14 +88,14 @@ test("Send before the last file finishes: the last complete submits it, with one
 });
 
 test("the ack adds up the sizes, counts reused files, and reads a voice brief as a voice note", async () => {
-  const first = await createDraft(deps, { lane: "seeds", toggles: TOGGLES });
+  const first = await createDraft(deps, { lane: "regen-civics", toggles: TOGGLES });
   const a = await uploaded(first.id, "a.mov");
   await completeFile(deps, a.fileId, a.parts);
   await setBriefText(deps, first.id, "first");
   await requestSend(deps, first.id);
   t.messenger.clear();
 
-  const order = await createDraft(deps, { lane: "seeds", toggles: TOGGLES });
+  const order = await createDraft(deps, { lane: "regen-civics", toggles: TOGGLES });
   const reused = await registerFile(deps, order.id, a.f.input);
   expect(reused.status).toBe("reused");
   // 14.2 GB, as the plan's example: the bytes the order holds, whether uploaded or reused.
@@ -127,7 +127,7 @@ test("aborted sources don't hold the order up, but it needs at least one source"
 });
 
 test("cancel: open multiparts are aborted and the draft is killed; a submitted order can't be cancelled", async () => {
-  const order = await createDraft(deps, { lane: "seeds", toggles: TOGGLES });
+  const order = await createDraft(deps, { lane: "regen-civics", toggles: TOGGLES });
   const a = await registerFile(deps, order.id, sourceFile("a.mov", 1500).input);
   if (a.status !== "uploading" || a.role !== "source") throw new Error("expected an upload");
   await cancelDraft(deps, order.id);
@@ -137,7 +137,7 @@ test("cancel: open multiparts are aborted and the draft is killed; a submitted o
   expect(row?.status).toBe("aborted");
   expect(await latestDraft(t.db)).toBeNull();
 
-  const sent = await createDraft(deps, { lane: "seeds", toggles: TOGGLES });
+  const sent = await createDraft(deps, { lane: "regen-civics", toggles: TOGGLES });
   const b = await uploaded(sent.id, "b.mov");
   await completeFile(deps, b.fileId, b.parts);
   await setBriefText(deps, sent.id, "go");
@@ -146,19 +146,19 @@ test("cancel: open multiparts are aborted and the draft is killed; a submitted o
 });
 
 test("a draft's lane and toggles can change until it is sent; the latest draft is the one a reopened page continues", async () => {
-  const old = await createDraft(deps, { lane: "seeds", toggles: TOGGLES });
+  const old = await createDraft(deps, { lane: "regen-civics", toggles: TOGGLES });
   later(1000);
-  const order = await createDraft(deps, { lane: "seeds", toggles: TOGGLES });
+  const order = await createDraft(deps, { lane: "regen-civics", toggles: TOGGLES });
   expect((await latestDraft(t.db))?.id).toBe(order.id);
   await updateDraft(deps, order.id, { lane: "divine-union", toggles: { shorts: false, longform: true, rush: true } });
   expect(await getOrder(t.db, order.id)).toMatchObject({ lane: "divine-union", rush: true, toggles: { shorts: false, longform: true, rush: true } });
   await cancelDraft(deps, order.id);
   expect((await latestDraft(t.db))?.id).toBe(old.id);
-  await expect(updateDraft(deps, order.id, { lane: "seeds" })).rejects.toMatchObject({ status: 409 });
+  await expect(updateDraft(deps, order.id, { lane: "regen-civics" })).rejects.toMatchObject({ status: 409 });
 });
 
 test("the sweep aborts multiparts idle for 2 days and kills drafts idle for 7, telling Rye once", async () => {
-  const live = await createDraft(deps, { lane: "seeds", toggles: TOGGLES });
+  const live = await createDraft(deps, { lane: "regen-civics", toggles: TOGGLES });
   const stale = await registerFile(deps, live.id, sourceFile("a.mov", 1500).input);
   if (stale.status !== "uploading" || stale.role !== "source") throw new Error("expected an upload");
   later(47 * HOUR);
@@ -195,18 +195,18 @@ test("the sweep's line says exactly what it cleared and what it kept", () => {
 });
 
 test("at most 3 open drafts at once", async () => {
-  for (let i = 0; i < 3; i++) await createDraft(deps, { lane: "seeds", toggles: TOGGLES });
-  await expect(createDraft(deps, { lane: "seeds", toggles: TOGGLES })).rejects.toMatchObject({ status: 409, code: "too_many_drafts" });
+  for (let i = 0; i < 3; i++) await createDraft(deps, { lane: "regen-civics", toggles: TOGGLES });
+  await expect(createDraft(deps, { lane: "regen-civics", toggles: TOGGLES })).rejects.toMatchObject({ status: 409, code: "too_many_drafts" });
   const open = await latestDraft(t.db);
   await cancelDraft(deps, open!.id);
-  expect((await createDraft(deps, { lane: "seeds", toggles: TOGGLES })).status).toBe("draft");
+  expect((await createDraft(deps, { lane: "regen-civics", toggles: TOGGLES })).status).toBe("draft");
 });
 
 test("the brief and its transcript become one taste note for the order, once", async () => {
-  const order = await createDraft(deps, { lane: "seeds", toggles: TOGGLES });
+  const order = await createDraft(deps, { lane: "regen-civics", toggles: TOGGLES });
   const a = await uploaded(order.id, "a.mov");
   await completeFile(deps, a.fileId, a.parts);
-  await setBriefText(deps, order.id, "never use music on SEEDS");
+  await setBriefText(deps, order.id, "never use music on Regen Civics");
   const voice = sourceFile("brief.m4a", 500, "audio/mp4");
   const ticket = await registerFile(deps, order.id, { ...voice.input, role: "brief" });
   if (ticket.status !== "uploading" || ticket.role !== "brief") throw new Error("expected a brief upload");
@@ -227,12 +227,12 @@ test("the brief and its transcript become one taste note for the order, once", a
   expect(swept.briefNotes).toBe(1);
   const [note] = await notes();
   expect(note).toMatchObject({
-    lane: "seeds",
+    lane: "regen-civics",
     kind: "taste",
     stage: "order",
     via: "web",
     by: "rye",
-    text: "never use music on SEEDS\n\nVoice brief: and keep the pirate bits",
+    text: "never use music on Regen Civics\n\nVoice brief: and keep the pirate bits",
   });
   expect(await recordBriefFeedback(deps, order.id)).toBe(false);
   expect((await sweepOrders(deps)).briefNotes).toBe(0);
@@ -250,7 +250,7 @@ test("a text-only brief becomes its note at submit", async () => {
 });
 
 test("a brief over 4000 characters or a bad lane is refused", async () => {
-  const order = await createDraft(deps, { lane: "seeds", toggles: TOGGLES });
+  const order = await createDraft(deps, { lane: "regen-civics", toggles: TOGGLES });
   await expect(setBriefText(deps, order.id, "x".repeat(4001))).rejects.toMatchObject({ status: 413 });
-  await expect(createDraft(deps, { lane: "nope" as "seeds", toggles: TOGGLES })).rejects.toMatchObject({ status: 400 });
+  await expect(createDraft(deps, { lane: "nope" as "regen-civics", toggles: TOGGLES })).rejects.toMatchObject({ status: 400 });
 });

@@ -64,11 +64,11 @@ function cookiesOf(res: Response): Record<string, string> {
 }
 
 test("a link works once: it sets the session and the CSRF cookie and sends Rye to next", async () => {
-  const link = await createLoginLink(deps, "/drop?lane=seeds");
+  const link = await createLoginLink(deps, "/drop?lane=regen-civics");
   expect(link).toMatch(/^https:\/\/studio\.test\/enter\?t=[\w.-]+$/);
   const res = await fetch(local(link), { redirect: "manual" });
   expect(res.status).toBe(303);
-  expect(res.headers.get("location")).toBe("/drop?lane=seeds");
+  expect(res.headers.get("location")).toBe("/drop?lane=regen-civics");
   const raw = res.headers.getSetCookie();
   const session = raw.find((c) => c.startsWith(`${C.session}=`)) ?? "";
   expect(C).toEqual({ session: `__Host-${SESSION_COOKIE}`, csrf: `__Host-${CSRF_COOKIE}` });
@@ -123,7 +123,7 @@ test("a bad signature, a session token used as a link, or no token fails", async
 });
 
 test("next must be one of the Studio's pages", async () => {
-  for (const ok of ["/drop", "/review", "/order", "/order/14", "/drop?lane=seeds"]) expect(safeNext(ok), ok).toBe(ok);
+  for (const ok of ["/drop", "/review", "/order", "/order/14", "/drop?lane=regen-civics"]) expect(safeNext(ok), ok).toBe(ok);
   for (const bad of ["https://evil.test", "//evil.test", "/\\evil.test", "/dropx", "/", "/api/orders", "/drop//x", "/drop?x=<script>", "drop", "/review@evil.test"]) {
     expect(safeNext(bad), bad).toBeNull();
   }

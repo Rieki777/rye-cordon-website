@@ -47,8 +47,8 @@ test("a card going out opens a gate in the upload's lane, with the card's messag
 });
 
 test("openGate reuses the subject's open gate, so a resent card keeps its gate", async () => {
-  const a = await openGate(db, { laneId: "seeds", kind: "clip_review", subjectRef: "x-c01" });
-  const b = await openGate(db, { laneId: "seeds", kind: "clip_review", subjectRef: "x-c01" });
+  const a = await openGate(db, { laneId: "regen-civics", kind: "clip_review", subjectRef: "x-c01" });
+  const b = await openGate(db, { laneId: "regen-civics", kind: "clip_review", subjectRef: "x-c01" });
   expect(b.id).toBe(a.id);
   expect(a.id).toHaveLength(26);
 });

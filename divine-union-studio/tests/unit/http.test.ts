@@ -146,7 +146,7 @@ test("the built page: files from web/dist, index.html for the app's paths, 503 b
     await writeFile(path.join(dist, "assets", "app-1234.js"), "console.log(1)");
     await writeFile(path.join(outside(dist), "secret.txt"), "nope").catch(() => undefined);
     const base = await serveWeb([], { staticDir: dist, spaRoutes: ["/drop", "/review", "/order"] });
-    for (const p of ["/drop", "/drop/", "/review", "/order/14", "/drop?lane=seeds"]) {
+    for (const p of ["/drop", "/drop/", "/review", "/order/14", "/drop?lane=regen-civics"]) {
       const res = await fetch(`${base}${p}`);
       expect(res.status, p).toBe(200);
       expect(res.headers.get("content-type")).toMatch(/text\/html/);

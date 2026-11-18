@@ -35,7 +35,7 @@ async function gate(over: Partial<typeof gates.$inferInsert>): Promise<void> {
 test("the math: first-pass approve rate, redo rate, median and mean time to decide", () => {
   const d = (over: Partial<StageDecision>): StageDecision => ({
     gateId: "g",
-    lane: "seeds",
+    lane: "regen-civics",
     stage: "clip_review",
     subject: "s",
     status: "approved",
@@ -52,7 +52,7 @@ test("the math: first-pass approve rate, redo rate, median and mean time to deci
     d({ subject: "c", status: "killed", decisionSec: 600 }),
   ]);
   expect(s).toEqual({
-    lane: "seeds",
+    lane: "regen-civics",
     stage: "clip_review",
     decisions: 4,
     pieces: 3,
@@ -81,7 +81,7 @@ test("from the gates: per lane and stage, in the range, first pass is the subjec
   await gate({ subjectRef: "du-5", status: "expired" });
   // Another stage, another lane, and a decision outside the range.
   await gate({ subjectRef: "du-long", kind: "longform_review" });
-  await gate({ subjectRef: "seeds-1", laneId: "seeds" });
+  await gate({ subjectRef: "seeds-1", laneId: "regen-civics" });
   await gate({ subjectRef: "du-old", openedAt: T("01T10:00:00.000"), decidedAt: T("01T10:10:00.000") });
 
   const range = { from: T("05T00:00:00.000"), to: T("20T00:00:00.000") };
@@ -97,6 +97,6 @@ test("from the gates: per lane and stage, in the range, first pass is the subjec
   expect(all.map((s) => [s.lane, s.stage])).toEqual([
     ["divine-union", "clip_review"],
     ["divine-union", "longform_review"],
-    ["seeds", "clip_review"],
+    ["regen-civics", "clip_review"],
   ]);
 });

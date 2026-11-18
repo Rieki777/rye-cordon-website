@@ -20,7 +20,7 @@ afterEach(() => t.cleanup());
 
 let n = 0;
 const call = (over: Partial<CallContext> = {}): CallContext => ({
-  lane: "seeds",
+  lane: "regen-civics",
   purpose: "shot 2",
   key: `order-${n++}:shot-2`,
   signal: new AbortController().signal,

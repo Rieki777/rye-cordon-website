@@ -210,9 +210,10 @@ describe("lane settings in the bibles", () => {
   test("the account map: Divine Union is on YouTube, TikTok and Reels; only Regen Civics is on LinkedIn among the studio lanes", async () => {
     const of = async (id: string) => lanePlatformsFrom(await bible(laneDir(REPO_DOCS_DIR, LANES.find((l) => l.id === id)!)));
     expect(await of("divine-union")).toEqual(["youtube_long", "youtube_short", "tiktok", "instagram_reel"]);
-    expect(await of("seeds")).toContain("pinterest");
+    // Regen Civics took the SEEDS channel (2026-11-17): YouTube, Shorts, TikTok, Reels, Facebook, and LinkedIn through Rye.
     expect(await of("regen-civics")).toContain("linkedin");
-    expect(await of("seeds")).not.toContain("linkedin");
+    expect(await of("regen-civics")).toEqual(["youtube_long", "youtube_short", "tiktok", "instagram_reel", "facebook_reel", "facebook_video", "linkedin"]);
+    expect(await of("rye")).not.toContain("youtube_long");
   });
 
   test("the parsers: aliases resolve, a typo throws, no line is none, only yes is yes", () => {

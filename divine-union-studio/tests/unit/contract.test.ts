@@ -249,9 +249,9 @@ test("the model sets approve_odds on every clip, the long-form, and a Redo's cli
 });
 
 describe("lanes", () => {
-  /** The aura-tax brief moved to SEEDS, its gold moment with no laugh type. */
-  const seeds = (b: Brief) => {
-    b.lane = "seeds";
+  /** The aura-tax brief moved to Regen Civics, its gold moment with no laugh type. */
+  const civics = (b: Brief) => {
+    b.lane = "regen-civics";
     for (const g of b.gold) delete g.laugh_type;
   };
 
@@ -265,32 +265,32 @@ describe("lanes", () => {
   });
   test("a brief names a known lane, and may carry a series", () => {
     expect(errorsFor((b) => void Object.assign(b, { lane: "amora" }))).toEqual([expect.stringMatching(/^lane:/)]);
-    expect(errorsFor((b) => void Object.assign(b, { lane: "seeds", series: "ReGen Ship" }))).toEqual([]);
+    expect(errorsFor((b) => void Object.assign(b, { lane: "regen-civics", series: "ReGen Ship" }))).toEqual([]);
   });
   test("laugh types are required only in Divine Union", () => {
     expect(errorsFor((b) => void delete (b.gold[0] as { laugh_type?: string }).laugh_type)).toEqual([
       "gold[0]: laugh_type is required in the Divine Union lane",
     ]);
-    expect(errorsFor(seeds)).toEqual([]);
+    expect(errorsFor(civics)).toEqual([]);
   });
   test("a sincere lane's money mention needs no #satire either", () => {
-    expect(errorsFor((b) => void (seeds(b), (clip0(b).caption_by_platform.tiktok = "Four hundred. Per aura.")))).toEqual([]);
+    expect(errorsFor((b) => void (civics(b), (clip0(b).caption_by_platform.tiktok = "Four hundred. Per aura.")))).toEqual([]);
   });
   test("real_offer checks the lane's own real-offers.md", () => {
-    expect(errorsFor((b) => void (seeds(b), (clip0(b).cta = "real_offer")))).toEqual([
-      "clips[0]: cta real_offer, but docs/lanes/seeds/real-offers.md has no real offers yet",
+    expect(errorsFor((b) => void (civics(b), (clip0(b).cta = "real_offer")))).toEqual([
+      "clips[0]: cta real_offer, but docs/lanes/regen-civics/real-offers.md has no real offers yet",
     ]);
   });
   test("the lane's rules apply to every other check the same way", () => {
-    expect(errorsFor((b) => void (seeds(b), clip0(b).title_options.pop()))).toEqual(["clips[0]: title_options must have exactly 3 entries"]);
-    expect(errorsFor((b) => void (seeds(b), (clip0(b).hook_line = "Pay \u2014 now.")))).toEqual(["clips[0]: no em-dashes in hooks, titles, or captions"]);
+    expect(errorsFor((b) => void (civics(b), clip0(b).title_options.pop()))).toEqual(["clips[0]: title_options must have exactly 3 entries"]);
+    expect(errorsFor((b) => void (civics(b), (clip0(b).hook_line = "Pay \u2014 now.")))).toEqual(["clips[0]: no em-dashes in hooks, titles, or captions"]);
   });
   test("the model's schema asks for laugh types in Divine Union only", () => {
     type GoldSchema = { properties: { gold: { items: { required: string[]; properties: Record<string, unknown> } } } };
     const du = (modelOutputJsonSchema("divine-union") as GoldSchema).properties.gold.items;
     expect(modelOutputJsonSchema()).toEqual(modelOutputJsonSchema("divine-union"));
     expect(du.required).toEqual(["start", "end", "why", "laugh_type", "clip_score", "quote"]);
-    const sincere = (modelOutputJsonSchema("seeds") as GoldSchema).properties.gold.items;
+    const sincere = (modelOutputJsonSchema("regen-civics") as GoldSchema).properties.gold.items;
     expect(sincere.required).toEqual(["start", "end", "why", "clip_score", "quote"]);
     expect(sincere.properties).not.toHaveProperty("laugh_type");
   });

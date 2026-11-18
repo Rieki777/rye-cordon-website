@@ -72,7 +72,7 @@ test("an upload can come from the web with an order", async () => {
     origin: "web",
     originRef: "web:01J8X0000000000000000FILE",
     kind: "media",
-    r2Key: "raw/seeds/01J8X000000000000000ORDER1/01J8X0000000000000000FILE.mov",
+    r2Key: "raw/regen-civics/01J8X000000000000000ORDER1/01J8X0000000000000000FILE.mov",
     mime: "video/quicktime",
     status: "received",
     orderId: "01J8X000000000000000ORDER1",
@@ -83,7 +83,7 @@ test("an upload can come from the web with an order", async () => {
 
 test("orders, order_files and web_logins take rows; an order's files read back in pick order", async () => {
   const orderId = "01J8X000000000000000ORDER2";
-  await db.insert(orders).values({ id: orderId, lane: "seeds", status: "draft", toggles: TOGGLES, createdBy: "rye" });
+  await db.insert(orders).values({ id: orderId, lane: "regen-civics", status: "draft", toggles: TOGGLES, createdBy: "rye" });
   const file = (n: number, status: "complete" | "reused" | "uploading" | "aborted", sourceId: string | null) => ({
     id: `01J8X0000000000000000FIL${n}`.slice(0, 26),
     orderId,
@@ -94,7 +94,7 @@ test("orders, order_files and web_logins take rows; an order's files read back i
     mime: "video/quicktime",
     bytes: 1000 * n,
     lastModified: 1_700_000_000_000,
-    r2Key: rawKey("seeds", orderId, `F${n}`, `IMG_000${n}.MOV`),
+    r2Key: rawKey("regen-civics", orderId, `F${n}`, `IMG_000${n}.MOV`),
     uploadId: status === "uploading" ? "up-1" : null,
     partSize: PART_SIZE,
     status,
@@ -138,7 +138,7 @@ test("order statuses move only the ways ORDER_FROM allows", async () => {
 });
 
 test("keys and fingerprints", () => {
-  expect(rawKey("seeds", "O1", "F1", "IMG_0001.MOV")).toBe("raw/seeds/O1/F1.mov");
+  expect(rawKey("regen-civics", "O1", "F1", "IMG_0001.MOV")).toBe("raw/regen-civics/O1/F1.mov");
   expect(extOf("no extension")).toBe("bin");
   expect(extOf("evil.m o v")).toBe("bin");
   expect(extOf("clip.mp4 ")).toBe("mp4");

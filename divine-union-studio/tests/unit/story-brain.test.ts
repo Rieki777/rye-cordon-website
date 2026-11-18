@@ -210,35 +210,35 @@ test("the system prompt is filled in from the lane: its name, tone and rules, wi
   expect(unix(civicsReq?.systemPrompt)).toContain("continuity editor for\nRegen Civics. Its tone: sincere.");
   expect(civicsReq?.systemPrompt).toContain("Follow this lane's bible.");
   for (const req of [duReq, civicsReq]) expect(req?.systemPrompt).not.toContain("{{");
-  expect(civicsReq?.prompt).toContain("Lane: Regen Civics (sincere); makes explainer, short by default");
+  expect(civicsReq?.prompt).toContain("Lane: Regen Civics (sincere); makes explainer, short, longform, episode by default");
   expect(civicsReq?.prompt).toContain("# docs/lanes/regen-civics/bible.md");
   expect(JSON.stringify(civicsReq?.jsonSchema)).not.toContain("laugh_type");
 });
 
 test("a ReGen Ship upload tells the story brain its series", async () => {
-  const id = await seedTranscribed(db, blobs, AURA_TAX, { lane: "seeds", series: "ReGen Ship" });
+  const id = await seedTranscribed(db, blobs, AURA_TAX, { lane: "regen-civics", series: "ReGen Ship" });
   agent.enqueue(success(modelOutput({ gold: [] })));
   const { brief } = await storyBrainStation(deps(), id);
-  expect(agent.requests[0]?.prompt).toContain("Lane: SEEDS (sincere, made for family co-viewing)");
+  expect(agent.requests[0]?.prompt).toContain("Lane: Regen Civics (sincere); makes explainer, short, longform, episode by default");
   expect(agent.requests[0]?.prompt).toContain("Series: ReGen Ship");
-  expect([brief.lane, brief.series]).toEqual(["seeds", "ReGen Ship"]);
+  expect([brief.lane, brief.series]).toEqual(["regen-civics", "ReGen Ship"]);
 });
 
 test("a lane's rules go into the prompt word for word, dollar signs and all", async () => {
   const { lanePrompt } = await import("../../shared/learning-docs.ts");
   const { laneOf } = await import("../../shared/lanes.ts");
   const rules = "Prices like $& or $' or $1 stay as written.";
-  expect(lanePrompt("A {{lane_name}}. {{lane_rules}}", { lane: laneOf("seeds"), rules })).toBe(`A SEEDS. ${rules}`);
+  expect(lanePrompt("A {{lane_name}}. {{lane_rules}}", { lane: laneOf("regen-civics"), rules })).toBe(`A Regen Civics. ${rules}`);
 });
 
 test("getBrief trusts the briefs row's lane and series over a brief JSON rewritten without them", async () => {
   const { getBrief } = await import("../../shared/repo.ts");
   const { eq } = await import("drizzle-orm");
-  const id = await seedTranscribed(db, blobs, AURA_TAX, { lane: "seeds", series: "ReGen Ship" });
-  await storeBrief({ db, blobs }, briefOf(id, { lane: "seeds", series: "ReGen Ship" }));
+  const id = await seedTranscribed(db, blobs, AURA_TAX, { lane: "regen-civics", series: "ReGen Ship" });
+  await storeBrief({ db, blobs }, briefOf(id, { lane: "regen-civics", series: "ReGen Ship" }));
   // Old code during a deploy overlap rewrites the JSON with no lane and leaves the columns alone.
   const { lane: _lane, series: _series, ...old } = briefOf(id);
   await db.update(briefs).set({ brief: old }).where(eq(briefs.sourceId, id));
   const brief = await getBrief(db, id);
-  expect([brief.lane, brief.series]).toEqual(["seeds", "ReGen Ship"]);
+  expect([brief.lane, brief.series]).toEqual(["regen-civics", "ReGen Ship"]);
 });

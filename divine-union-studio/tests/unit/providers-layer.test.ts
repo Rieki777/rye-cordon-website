@@ -28,7 +28,7 @@ beforeEach(async () => {
 
 let n = 0;
 const call = (over: Partial<CallContext> = {}): CallContext => ({
-  lane: "seeds",
+  lane: "regen-civics",
   purpose: "shot 1",
   key: `job-${n++}:shot-1`,
   signal: new AbortController().signal,
@@ -61,8 +61,8 @@ test("a video call reserves its estimate before submitting, polls the job, copie
   expect(adapters.replicate.submits[0]).toMatchObject({ op: "video.generate", model: "bytedance/seedance-2.5", input: { prompt: "the RV at dawn", durationSec: 10 } });
   expect(adapters.replicate.polls).toHaveLength(2);
   expect(res).toMatchObject({ route: "performance", provider: "replicate", model: "bytedance/seedance-2.5", providerJobId: "pred-1", costUsd: 2.312, estimateUsd: 2.312 });
-  expect(res.assets).toEqual([{ r2Key: `providers/seeds/${res.callId}/0.mp4`, url: "https://replicate.test/out.mp4", contentType: "video/mp4" }]);
-  expect(blobs.objects.get(`providers/seeds/${res.callId}/0.mp4`)?.body.toString()).toBe("media:https://replicate.test/out.mp4");
+  expect(res.assets).toEqual([{ r2Key: `providers/regen-civics/${res.callId}/0.mp4`, url: "https://replicate.test/out.mp4", contentType: "video/mp4" }]);
+  expect(blobs.objects.get(`providers/regen-civics/${res.callId}/0.mp4`)?.body.toString()).toBe("media:https://replicate.test/out.mp4");
   // Replicate reports no cost: settled at the estimate.
   expect(await ledger(c.key)).toEqual([
     { kind: "reserve", key: c.key, usd: 2.312, provisional: false },
@@ -266,7 +266,7 @@ test("a call another run is submitting right now is not submitted twice", async 
   await db.insert(providerCalls).values({
     id: "01JTESTSUBMITTING000000000",
     idempotencyKey: c.key,
-    laneId: "seeds",
+    laneId: "regen-civics",
     purpose: "shot 1",
     route: "general",
     provider: "fal",

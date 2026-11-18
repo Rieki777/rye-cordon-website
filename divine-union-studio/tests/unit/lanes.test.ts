@@ -4,12 +4,12 @@ import { expect, test } from "vitest";
 import { REPO_DOCS_DIR, loadConfig } from "../../shared/config.ts";
 import { DEFAULT_LANE_ID, LANES, LANE_IDS, laneDir, laneFromText, laneLabel, laneOf, laneTagsIn, mayRoute, parseLaneArg } from "../../shared/lanes.ts";
 
-test("four lanes, and only Divine Union has kayfabe and satire on", () => {
-  expect(LANE_IDS).toEqual(["divine-union", "seeds", "regen-civics", "rye"]);
+test("three lanes (SEEDS merged into Regen Civics), and only Divine Union has kayfabe and satire on", () => {
+  expect(LANE_IDS).toEqual(["divine-union", "regen-civics", "rye"]);
   expect(LANES.filter((l) => l.kayfabe).map((l) => l.id)).toEqual(["divine-union"]);
   expect(LANES.filter((l) => l.satire).map((l) => l.id)).toEqual(["divine-union"]);
   expect(laneOf("divine-union")).toMatchObject({ name: "The Most Divine Union", tone: "deadpan satire", docsDir: "docs/lanes/divine-union" });
-  expect(laneOf("seeds").series).toEqual(["ReGen Ship"]);
+  expect(laneOf("regen-civics").series).toEqual(["ReGen Ship", "Priestess"]);
   expect(DEFAULT_LANE_ID).toBe("divine-union");
   expect(LANES.every((l) => l.defaultFormats.length > 0)).toBe(true);
   expect(() => laneOf("amora")).toThrow("Unknown lane amora");
@@ -17,16 +17,16 @@ test("four lanes, and only Divine Union has kayfabe and satire on", () => {
 
 test("every lane's docs folder exists", async () => {
   for (const lane of LANES) await expect(access(laneDir(REPO_DOCS_DIR, lane))).resolves.toBeUndefined();
-  expect(laneDir(REPO_DOCS_DIR, laneOf("seeds"))).toBe(path.join(REPO_DOCS_DIR, "lanes", "seeds"));
+  expect(laneDir(REPO_DOCS_DIR, laneOf("seeds"))).toBe(path.join(REPO_DOCS_DIR, "lanes", "regen-civics"));
 });
 
-test("a hashtag picks the lane, and #ship is the ReGen Ship series on SEEDS", () => {
+test("a hashtag picks the lane, and #ship is the ReGen Ship series on Regen Civics", () => {
   expect(laneFromText("#du the aura tax")).toEqual({ lane: "divine-union", series: null });
-  expect(laneFromText("forest garden walk #seeds")).toEqual({ lane: "seeds", series: null });
-  expect(laneFromText("deck day #SHIP")).toEqual({ lane: "seeds", series: "ReGen Ship" });
+  expect(laneFromText("forest garden walk #seeds")).toEqual({ lane: "regen-civics", series: null });
+  expect(laneFromText("deck day #SHIP")).toEqual({ lane: "regen-civics", series: "ReGen Ship" });
   expect(laneFromText("#civics town hall")).toEqual({ lane: "regen-civics", series: null });
   expect(laneFromText("just me #rye")).toEqual({ lane: "rye", series: null });
-  expect(laneFromText("#seeds then #du")).toEqual({ lane: "seeds", series: null });
+  expect(laneFromText("#seeds then #du")).toEqual({ lane: "regen-civics", series: null });
 });
 
 test("no tag, a longer tag or no text means no lane", () => {
@@ -37,7 +37,7 @@ test("no tag, a longer tag or no text means no lane", () => {
 });
 
 test("a command's lane argument takes the id or the tag", () => {
-  for (const arg of ["seeds", "#seeds", "SEEDS", "ship"]) expect(parseLaneArg(arg)).toBe("seeds");
+  for (const arg of ["seeds", "#seeds", "SEEDS", "ship"]) expect(parseLaneArg(arg)).toBe("regen-civics");
   expect(parseLaneArg("du")).toBe("divine-union");
   expect(parseLaneArg("divine-union")).toBe("divine-union");
   expect(parseLaneArg("civics")).toBe("regen-civics");
@@ -49,7 +49,7 @@ test("a command's lane argument takes the id or the tag", () => {
 
 test("a lane's label, with its series", () => {
   expect(laneLabel({ lane: "divine-union", series: null })).toBe("Divine Union");
-  expect(laneLabel({ lane: "seeds", series: "ReGen Ship" })).toBe("SEEDS: ReGen Ship");
+  expect(laneLabel({ lane: "regen-civics", series: "ReGen Ship" })).toBe("Regen Civics: ReGen Ship");
 });
 
 test("DEFAULT_LANE picks the lane for untagged uploads, and must be a lane", () => {
@@ -66,7 +66,8 @@ test("DEFAULT_LANE picks the lane for untagged uploads, and must be a lane", () 
     STORY_BRAIN_MODEL_LONG: "ml",
   };
   expect(loadConfig(env).defaultLane).toBe("divine-union");
-  expect(loadConfig({ ...env, DEFAULT_LANE: "seeds" }).defaultLane).toBe("seeds");
+  expect(loadConfig({ ...env, DEFAULT_LANE: "seeds" }).defaultLane).toBe("regen-civics");
+  expect(loadConfig({ ...env, DEFAULT_LANE: "rye" }).defaultLane).toBe("rye");
   expect(() => loadConfig({ ...env, DEFAULT_LANE: "amora" })).toThrow("DEFAULT_LANE");
 });
 
@@ -74,7 +75,7 @@ test("the full lane ids and #regen work as tags too, in captions and commands al
   expect(laneFromText("#divine-union the aura tax")).toEqual({ lane: "divine-union", series: null });
   expect(laneFromText("#regen-civics town hall")).toEqual({ lane: "regen-civics", series: null });
   expect(laneFromText("#regen town hall")).toEqual({ lane: "regen-civics", series: null });
-  expect(laneFromText("#seeds")).toEqual({ lane: "seeds", series: null });
+  expect(laneFromText("#seeds")).toEqual({ lane: "regen-civics", series: null });
   expect(laneFromText("#rye")).toEqual({ lane: "rye", series: null });
   for (const arg of ["regen", "#regen", "regen-civics", "#regen-civics"]) expect(parseLaneArg(arg)).toBe("regen-civics");
   expect(parseLaneArg("#divine-union")).toBe("divine-union");
@@ -88,21 +89,20 @@ test("a tag after a slash is part of a link, not a lane", () => {
 
 test("every tag in the text, in order: the first lane wins, and a series tag in that lane still counts", () => {
   expect(laneTagsIn("#seeds then #du")).toEqual([
-    { tag: "#seeds", lane: "seeds", series: null },
+    { tag: "#seeds", lane: "regen-civics", series: null },
     { tag: "#du", lane: "divine-union", series: null },
   ]);
-  expect(laneFromText("#seeds the mast #ship")).toEqual({ lane: "seeds", series: "ReGen Ship" });
+  expect(laneFromText("#seeds the mast #ship")).toEqual({ lane: "regen-civics", series: "ReGen Ship" });
   expect(laneTagsIn("no tags")).toEqual([]);
 });
 
-test("the draft bibles keep a safety net: Regen Civics flags money and health, SEEDS flags health", async () => {
+test("the draft bibles keep a safety net: Regen Civics flags money and health", async () => {
   const { loadLearningDocs } = await import("../../shared/learning-docs.ts");
   const { createTestDb } = await import("../helpers/db.ts");
   const { db, drop } = await createTestDb();
   try {
-    const triggers = async (lane: "seeds" | "regen-civics" | "rye") => (await loadLearningDocs(db, REPO_DOCS_DIR, lane)).flagTriggers;
+    const triggers = async (lane: "regen-civics" | "rye") => (await loadLearningDocs(db, REPO_DOCS_DIR, lane)).flagTriggers;
     expect(await triggers("regen-civics")).toEqual(["financial_instruction", "health_claim"]);
-    expect(await triggers("seeds")).toEqual(["health_claim"]);
     expect(await triggers("rye")).toEqual([]);
   } finally {
     await drop();

@@ -23,23 +23,23 @@ afterEach(() => t.cleanup());
 
 test("/feedback bug: and process: sort themselves at once and go on the backlog, with no model call", async () => {
   await t.app.handle(command("feedback", "bug: the card for #4 never came"));
-  await t.app.handle(command("feedback", "#seeds process: approve whole orders at once"));
+  await t.app.handle(command("feedback", "#civics process: approve whole orders at once"));
   await t.app.handle(command("feedback", "taste: keep the stare"));
   await t.app.drain();
   expect(t.messenger.texts()).toEqual([
     "Noted as a bug to fix: the card for #4 never came.",
-    "Noted for the SEEDS build list: approve whole orders at once.",
+    "Noted for the Regen Civics build list: approve whole orders at once.",
     "Noted: keep the stare.",
   ]);
   expect(t.agent.requests).toEqual([]);
   const items = await t.db.select().from(backlog).orderBy(asc(backlog.id));
   expect(items.map((b) => [b.lane, b.kind, b.summary, b.status])).toEqual([
     ["divine-union", "bug", "the card for #4 never came", "open"],
-    ["seeds", "process", "approve whole orders at once", "open"],
+    ["regen-civics", "process", "approve whole orders at once", "open"],
   ]);
 });
 
-async function item(lane: "divine-union" | "seeds", kind: "process" | "bug", summary: string): Promise<number> {
+async function item(lane: "divine-union" | "regen-civics", kind: "process" | "bug", summary: string): Promise<number> {
   const e = await recordFeedback(t.db, { lane, text: summary, via: "telegram", kind, summary });
   return (await fileBacklog(t.db, e))!.id;
 }
@@ -47,9 +47,9 @@ async function item(lane: "divine-union" | "seeds", kind: "process" | "bug", sum
 test("/backlog lists what is open or planned, one lane or all; /backlog done 3 moves one", async () => {
   await t.app.handle(command("backlog"));
   const cards = await item("divine-union", "process", "too many cards");
-  const lost = await item("seeds", "bug", "the card never came");
+  const lost = await item("regen-civics", "bug", "the card never came");
   await t.app.handle(command("backlog"));
-  await t.app.handle(command("backlog", "seeds"));
+  await t.app.handle(command("backlog", "regen-civics"));
   await t.app.handle(command("backlog", `planned ${lost}`));
   await t.app.handle(command("backlog", `done ${cards}`));
   await t.app.handle(command("backlog", "done 999"));
@@ -62,31 +62,31 @@ test("/backlog lists what is open or planned, one lane or all; /backlog done 3 m
     [
       "Backlog, open and planned:",
       `${cards}. [process] too many cards (open)`,
-      `${lost}. [bug] (SEEDS) the card never came (open)`,
+      `${lost}. [bug] (Regen Civics) the card never came (open)`,
       "/backlog done 3 closes one. Also: planned, wontfix, open.",
     ].join("\n"),
-    ["SEEDS backlog, open and planned:", `${lost}. [bug] the card never came (open)`, "/backlog done 3 closes one. Also: planned, wontfix, open."].join(
+    ["Regen Civics backlog, open and planned:", `${lost}. [bug] the card never came (open)`, "/backlog done 3 closes one. Also: planned, wontfix, open."].join(
       "\n",
     ),
     `Backlog ${lost} is planned: the card never came.`,
     `Backlog ${cards} is done: too many cards.`,
     "No backlog item 999.",
     "Which one? /backlog done 3",
-    ["Backlog, open and planned:", `${lost}. [bug] (SEEDS) the card never came (planned)`, "/backlog done 3 closes one. Also: planned, wontfix, open."].join(
+    ["Backlog, open and planned:", `${lost}. [bug] (Regen Civics) the card never came (planned)`, "/backlog done 3 closes one. Also: planned, wontfix, open."].join(
       "\n",
     ),
-    "Usage: /backlog, /backlog seeds, or /backlog done 3 (or planned, wontfix, open)",
+    "Usage: /backlog, /backlog civics, or /backlog done 3 (or planned, wontfix, open)",
   ]);
 });
 
 test("/lesson shows a lesson, its evidence and its history; /forget retires it and that is logged too", async () => {
-  const review = await seedFeedback(t.db, { lane: "seeds", verdict: "kill", text: "captions too big" });
-  const note = await recordFeedback(t.db, { lane: "seeds", text: "captions feel too big on tiktok", via: "telegram", kind: "taste" }, new Date("2026-11-17T18:00:00Z"));
+  const review = await seedFeedback(t.db, { lane: "regen-civics", verdict: "kill", text: "captions too big" });
+  const note = await recordFeedback(t.db, { lane: "regen-civics", text: "captions feel too big on tiktok", via: "telegram", kind: "taste" }, new Date("2026-11-17T18:00:00Z"));
   const [{ id }] = await t.db
     .insert(lessons)
     .values({
       text: "Keep captions small on TikTok.",
-      lane: "seeds",
+      lane: "regen-civics",
       scope: "edit",
       stage: "edit",
       platform: "tiktok",
@@ -96,7 +96,7 @@ test("/lesson shows a lesson, its evidence and its history; /forget retires it a
       evidenceEvents: [note.id],
     })
     .$returningId();
-  await logLessonOp(t.db, { lessonId: id, lane: "seeds", op: "add", by: "lessons run", reviewIds: [review], eventIds: [note.id], text: "Keep captions small on TikTok." }, new Date("2026-11-17T19:00:00Z"));
+  await logLessonOp(t.db, { lessonId: id, lane: "regen-civics", op: "add", by: "lessons run", reviewIds: [review], eventIds: [note.id], text: "Keep captions small on TikTok." }, new Date("2026-11-17T19:00:00Z"));
 
   await t.app.handle(command("lesson", String(id)));
   await t.app.handle(command("forget", String(id)));
@@ -109,7 +109,7 @@ test("/lesson shows a lesson, its evidence and its history; /forget retires it a
   const [shown, forgot, again, retired, unknown, which, whichForget] = t.messenger.texts();
   expect(shown).toBe(
     [
-      `Lesson ${id} (SEEDS, stage edit, TikTok only): Keep captions small on TikTok.`,
+      `Lesson ${id} (Regen Civics, stage edit, TikTok only): Keep captions small on TikTok.`,
       "Learned, 2 for, 0 against. In use.",
       "Evidence:",
       `- review ${review}: #1-1 killed: "captions too big"`,

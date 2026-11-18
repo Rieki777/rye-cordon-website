@@ -182,42 +182,42 @@ test("the help text says /check also runs a test render", async () => {
 
 test("/lessons and /stats take a lane, and the default lane reads as before", async () => {
   await t.db.insert(lessons).values([
-    { text: "Open on the land itself.", lane: "seeds", scope: "clips", source: "rye", helpful: 1, evidence: [] },
+    { text: "Open on the land itself.", lane: "rye", scope: "clips", source: "rye", helpful: 1, evidence: [] },
     { text: "Keep the stare after a price.", lane: "divine-union", scope: "edit", source: "learned", helpful: 4, evidence: [] },
   ]);
-  const [seedsLesson] = await t.db.select().from(lessons).where(eq(lessons.lane, "seeds"));
-  await seedFeedback(t.db, { lane: "seeds", verdict: "approve", approveOdds: 0.8 });
+  const [ryeLesson] = await t.db.select().from(lessons).where(eq(lessons.lane, "rye"));
+  await seedFeedback(t.db, { lane: "rye", verdict: "approve", approveOdds: 0.8 });
 
-  await t.app.handle(command("lessons", "seeds"));
+  await t.app.handle(command("lessons", "rye"));
   await t.app.handle(command("lessons", "#civics"));
-  await t.app.handle(command("stats", "seeds"));
+  await t.app.handle(command("stats", "rye"));
   await t.app.handle(command("stats", "du"));
   await t.app.handle(command("stats", "atlantis"));
-  await t.app.handle(command("lessons", "refresh seeds"));
+  await t.app.handle(command("lessons", "refresh rye"));
   await t.app.handle(command("lessons", "refresh atlantis"));
 
   expect(t.messenger.texts()).toEqual([
     [
-      "Lessons from your SEEDS reviews:",
-      `${seedsLesson?.id}. [clips] Open on the land itself. (yours, 1 for, 0 against)`,
+      "Lessons from your Rye reviews:",
+      `${ryeLesson?.id}. [clips] Open on the land itself. (yours, 1 for, 0 against)`,
       "/lesson <number> shows why. /forget <number> drops one.",
     ].join("\n"),
     "No Regen Civics lessons yet. The first ones come after 5 reviews.",
     [
-      "Your first call on the last SEEDS clip:",
+      "Your first call on the last Rye clip:",
       "Approved as is: 1 (100%)",
       "Killed: 0 (0%)",
       "Redos per clip: 0.0",
       "The story brain guessed Approve or not: right on 1 of 1 (100%).",
     ].join("\n"),
     "No reviews yet.",
-    "No lane atlantis. Lanes: du, seeds, civics, rye.",
-    "Reading your SEEDS reviews now.",
-    "No lane atlantis. Lanes: du, seeds, civics, rye.",
+    "No lane atlantis. Lanes: du, civics, rye.",
+    "Reading your Rye reviews now.",
+    "No lane atlantis. Lanes: du, civics, rye.",
   ]);
-  // The refresh is a forced lessons job for SEEDS alone.
+  // The refresh is a forced lessons job for the Rye lane alone.
   const refresh = (await t.db.select().from(jobs)).filter((j) => j.kind === "lessons" && j.status === "queued" && j.payload.forced === true);
-  expect(refresh.map((j) => [j.subject, j.laneId, j.payload.lane])).toEqual([["refresh:seeds", "seeds", "seeds"]]);
+  expect(refresh.map((j) => [j.subject, j.laneId, j.payload.lane])).toEqual([["refresh:rye", "rye", "rye"]]);
 });
 
 test("/canon files an item under a tagged lane", async () => {
@@ -226,15 +226,15 @@ test("/canon files an item under a tagged lane", async () => {
   await t.app.handle(command("canon"));
   const items = await t.db.select().from(canonInbox);
   expect(items.map((i) => [i.lane, i.text])).toEqual([
-    ["seeds", "The grove keeps its own calendar. #seeds"],
+    ["regen-civics", "The grove keeps its own calendar. #seeds"],
     ["divine-union", "Gratitude units never expire."],
   ]);
   expect(t.messenger.texts()).toEqual([
-    "Added to the canon inbox as lore for SEEDS.",
+    "Added to the canon inbox as lore for Regen Civics.",
     "Added to the canon inbox as lore.",
     [
       "Canon inbox:",
-      `${items[0]?.id}. [lore] (SEEDS) The grove keeps its own calendar. #seeds`,
+      `${items[0]?.id}. [lore] (Regen Civics) The grove keeps its own calendar. #seeds`,
       `${items[1]?.id}. [lore] Gratitude units never expire.`,
       "/canon approve 3 or /canon reject 3",
     ].join("\n"),
@@ -256,17 +256,17 @@ test("/feedback stores a note, the sorter files it, and Rye hears what was heard
 
   expect(t.messenger.texts()).toEqual([
     "Noted for the build list: too many cards.",
-    "Noted for SEEDS titles and captions: ship cards need the series name.",
+    "Noted for Regen Civics titles and captions: ship cards need the series name.",
     "Usage: /feedback <text>",
   ]);
   expect(t.agent.requests.map((r) => [r.purpose, r.lane])).toEqual([
     ["sort", "divine-union"],
-    ["sort", "seeds"],
+    ["sort", "regen-civics"],
   ]);
   const rows = await t.db.select().from(feedbackEvents).orderBy(asc(feedbackEvents.id));
   expect(rows.map((r) => [r.lane, r.kind, r.stage, r.target, r.text, r.by, r.via, r.confirmPending])).toEqual([
     ["divine-union", "process", null, null, "too many cards", "rye", "telegram", false],
-    ["seeds", "taste", "package", null, "#seeds the ship cards need the series name", "rye", "telegram", false],
+    ["regen-civics", "taste", "package", null, "#seeds the ship cards need the series name", "rye", "telegram", false],
   ]);
   expect(helpText(t.config)).toContain("/feedback <text>  a note on anything: taste becomes a lesson, process and bugs go on /backlog");
 });

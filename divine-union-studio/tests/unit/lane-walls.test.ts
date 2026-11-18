@@ -1,5 +1,5 @@
 // The wall between lanes (docs/plans/2026-11-17-the-studio.md, section 3):
-// every agent run loads exactly one lane's docs and lessons. A SEEDS run
+// every agent run loads exactly one lane's docs and lessons. A Regen Civics run
 // never sees Divine Union canon, kayfabe, lessons, reviews or briefs, and
 // the reverse.
 import { eq } from "drizzle-orm";
@@ -30,7 +30,7 @@ let agent: FakeAgent;
 const deps = () => ({ db, blobs, agent, config: testConfig() });
 
 /** What each lane's material says, so a leak shows up as text in the other lane's run. */
-const MARK: Record<"divine-union" | "seeds", { lesson: string; review: string; canon: string; hook: string; docs: string[] }> = {
+const MARK: Record<"divine-union" | "regen-civics", { lesson: string; review: string; canon: string; hook: string; docs: string[] }> = {
   "divine-union": {
     lesson: "DU-LESSON hold the stare after a price.",
     review: "DU-REVIEW the aura bit ran long",
@@ -39,18 +39,18 @@ const MARK: Record<"divine-union" | "seeds", { lesson: string; review: string; c
     // From docs/lanes/divine-union/: canon, voice, kayfabe, and its story-brain rules.
     docs: ["11,111 lifetimes", "Benevolently condescending", "Kayfabe is the line between satire and fraud", "deadpan", "laugh_type", "absurdity floor"],
   },
-  seeds: {
-    lesson: "SEEDS-LESSON open on the land itself.",
-    review: "SEEDS-REVIEW show the whole bed",
-    canon: "SEEDS-CANON the grove keeps its own calendar.",
-    hook: "SEEDS-HOOK the hedge is alive",
-    // From docs/lanes/seeds/bible.md.
-    docs: ["SEEDS: lane bible", "family co-viewing", "Ringing Cedars"],
+  "regen-civics": {
+    lesson: "Regen Civics-LESSON open on the land itself.",
+    review: "Regen Civics-REVIEW show the whole bed",
+    canon: "Regen Civics-CANON the grove keeps its own calendar.",
+    hook: "Regen Civics-HOOK the hedge is alive",
+    // From docs/lanes/regen-civics/bible.md.
+    docs: ["Regen Civics: lane bible", "family co-viewing", "Ringing Cedars"],
   },
 };
 
 /** Every piece of one lane's material: its lesson, review, canon item and earlier brief. */
-async function seedLane(lane: "divine-union" | "seeds"): Promise<number> {
+async function seedLane(lane: "divine-union" | "regen-civics"): Promise<number> {
   const m = MARK[lane];
   await db.insert(lessons).values({ text: m.lesson, lane, scope: "clips", source: "rye", helpful: 2, evidence: [] });
   const review = await seedFeedback(db, { lane, verdict: "kill", text: m.review, clip: snapshotOf({ hook_line: m.hook }) });
@@ -62,18 +62,18 @@ async function seedLane(lane: "divine-union" | "seeds"): Promise<number> {
   return review;
 }
 
-let reviewOf: Record<"divine-union" | "seeds", number>;
+let reviewOf: Record<"divine-union" | "regen-civics", number>;
 beforeEach(async () => {
   for (const table of [uploads, clips, briefs, canonInbox, agentRuns, feedback, lessons]) await db.delete(table);
   blobs = new MemoryBlobStore();
   agent = new FakeAgent();
-  reviewOf = { "divine-union": await seedLane("divine-union"), seeds: await seedLane("seeds") };
+  reviewOf = { "divine-union": await seedLane("divine-union"), "regen-civics": await seedLane("regen-civics") };
 });
 
 /** Everything the model was given in one run. */
 const seen = (req: AgentRequest | undefined): string => `${req?.systemPrompt ?? ""}\n${req?.prompt ?? ""}\n${JSON.stringify(req?.jsonSchema ?? {})}`;
 
-function expectOnly(req: AgentRequest | undefined, lane: "divine-union" | "seeds", other: "divine-union" | "seeds", parts: (keyof (typeof MARK)["seeds"])[]): void {
+function expectOnly(req: AgentRequest | undefined, lane: "divine-union" | "regen-civics", other: "divine-union" | "regen-civics", parts: (keyof (typeof MARK)["regen-civics"])[]): void {
   const text = seen(req);
   for (const part of parts) {
     for (const mark of [MARK[other][part]].flat()) expect(text, `${lane} run saw ${other}'s ${part}`).not.toContain(mark);
@@ -87,26 +87,26 @@ function expectOnly(req: AgentRequest | undefined, lane: "divine-union" | "seeds
 describe("the story brain", () => {
   const run = async (lane: LaneId) => {
     const id = await seedTranscribed(db, blobs, AURA_TAX, { lane });
-    agent.enqueue(success(modelOutput({ longform: longformOf(), gold: lane === "seeds" ? [] : modelOutput().gold })));
+    agent.enqueue(success(modelOutput({ longform: longformOf(), gold: lane === "regen-civics" ? [] : modelOutput().gold })));
     return { id, ...(await storyBrainStation(deps(), id)) };
   };
 
-  test("a SEEDS run sees SEEDS docs, lessons, reviews, canon and briefs, and nothing of Divine Union's", async () => {
-    const { id, brief } = await run("seeds");
-    expectOnly(agent.requests[0], "seeds", "divine-union", ["lesson", "review", "canon", "hook", "docs"]);
-    for (const mark of MARK.seeds.docs) expect(seen(agent.requests[0])).toContain(mark);
-    expect(agent.requests[0]?.systemPrompt).toContain("SEEDS");
+  test("a Regen Civics run sees Regen Civics docs, lessons, reviews, canon and briefs, and nothing of Divine Union's", async () => {
+    const { id, brief } = await run("regen-civics");
+    expectOnly(agent.requests[0], "regen-civics", "divine-union", ["lesson", "review", "canon", "hook", "docs"]);
+    for (const mark of MARK["regen-civics"].docs) expect(seen(agent.requests[0])).toContain(mark);
+    expect(agent.requests[0]?.systemPrompt).toContain("Regen Civics");
     expect(agent.requests[0]?.systemPrompt).not.toMatch(/Divine Union|kayfabe/i);
-    expect(brief.lane).toBe("seeds");
+    expect(brief.lane).toBe("regen-civics");
     // "Welcome back to the field." is not a pseudo_medical flag in a sincere lane.
     expect(brief.longform?.risk_flags).toEqual([]);
-    expect(await db.select({ lane: agentRuns.lane, sourceId: agentRuns.sourceId }).from(agentRuns)).toEqual([{ lane: "seeds", sourceId: id }]);
-    expect((await db.select({ lane: briefs.lane }).from(briefs).where(eq(briefs.sourceId, id)))[0]?.lane).toBe("seeds");
+    expect(await db.select({ lane: agentRuns.lane, sourceId: agentRuns.sourceId }).from(agentRuns)).toEqual([{ lane: "regen-civics", sourceId: id }]);
+    expect((await db.select({ lane: briefs.lane }).from(briefs).where(eq(briefs.sourceId, id)))[0]?.lane).toBe("regen-civics");
   });
 
-  test("a Divine Union run sees nothing of SEEDS, and keeps its kayfabe", async () => {
+  test("a Divine Union run sees nothing of Regen Civics, and keeps its kayfabe", async () => {
     const { brief } = await run("divine-union");
-    expectOnly(agent.requests[0], "divine-union", "seeds", ["lesson", "review", "canon", "hook", "docs"]);
+    expectOnly(agent.requests[0], "divine-union", "regen-civics", ["lesson", "review", "canon", "hook", "docs"]);
     for (const mark of MARK["divine-union"].docs) expect(seen(agent.requests[0])).toContain(mark);
     expect(brief.longform?.risk_flags).toContain("pseudo_medical");
     expect((await db.select({ lane: agentRuns.lane }).from(agentRuns))[0]?.lane).toBe("divine-union");
@@ -114,11 +114,11 @@ describe("the story brain", () => {
 });
 
 describe("a Redo", () => {
-  const redo = async (lane: "divine-union" | "seeds") => {
+  const redo = async (lane: "divine-union" | "regen-civics") => {
     // The clip's own captions, written for its lane.
     const captions = { youtube_shorts: "The hedge is alive.", tiktok: "The hedge is alive.", instagram: "The hedge is alive." };
     const make = (id: string) =>
-      lane === "seeds" ? briefOf(id, { lane, clips: [{ ...modelClip({ caption_by_platform: captions }), clip_id: `${id}-c01`, ext: {} }] }) : briefOf(id, { lane });
+      lane === "regen-civics" ? briefOf(id, { lane, clips: [{ ...modelClip({ caption_by_platform: captions }), clip_id: `${id}-c01`, ext: {} }] }) : briefOf(id, { lane });
     const { brief } = await seedBriefed(db, blobs, make, { lane });
     const clipId = brief.clips[0]?.clip_id ?? "";
     await db.update(clips).set({ state: "redo", redoNote: "tighter" }).where(eq(clips.clipId, clipId));
@@ -126,39 +126,39 @@ describe("a Redo", () => {
     return redoStation(deps(), clipId);
   };
 
-  test("on a SEEDS clip sees only SEEDS material", async () => {
-    await redo("seeds");
-    expectOnly(agent.requests[0], "seeds", "divine-union", ["lesson", "review", "canon", "docs"]);
+  test("on a Regen Civics clip sees only Regen Civics material", async () => {
+    await redo("regen-civics");
+    expectOnly(agent.requests[0], "regen-civics", "divine-union", ["lesson", "review", "canon", "docs"]);
   });
 
   test("on a Divine Union clip sees only Divine Union material", async () => {
     await redo("divine-union");
-    expectOnly(agent.requests[0], "divine-union", "seeds", ["lesson", "review", "canon", "docs"]);
+    expectOnly(agent.requests[0], "divine-union", "regen-civics", ["lesson", "review", "canon", "docs"]);
   });
 });
 
 describe("a lessons run", () => {
-  const lessonsRun = async (lane: "divine-union" | "seeds") => {
+  const lessonsRun = async (lane: "divine-union" | "regen-civics") => {
     agent.enqueue(success({ ops: [{ op: "add", text: `${lane} rule`, scope: "edit", stage: "edit", review_ids: [reviewOf[lane]] }], summary: "" }));
     return learn(deps(), { lane, forced: true });
   };
 
-  test("for SEEDS reads SEEDS reviews and lessons, and writes SEEDS lessons", async () => {
-    await lessonsRun("seeds");
-    expectOnly(agent.requests[0], "seeds", "divine-union", ["lesson", "review"]);
-    expect(agent.requests[0]?.systemPrompt).toContain("SEEDS");
+  test("for Regen Civics reads Regen Civics reviews and lessons, and writes Regen Civics lessons", async () => {
+    await lessonsRun("regen-civics");
+    expectOnly(agent.requests[0], "regen-civics", "divine-union", ["lesson", "review"]);
+    expect(agent.requests[0]?.systemPrompt).toContain("Regen Civics");
     expect(agent.requests[0]?.systemPrompt).not.toMatch(/Divine Union/);
-    const added = await db.select().from(lessons).where(eq(lessons.text, "seeds rule"));
-    expect(added.map((l) => [l.lane, l.stage])).toEqual([["seeds", "edit"]]);
+    const added = await db.select().from(lessons).where(eq(lessons.text, "regen-civics rule"));
+    expect(added.map((l) => [l.lane, l.stage])).toEqual([["regen-civics", "edit"]]);
     // Divine Union's review still waits for its own lane's run.
     const [du] = await db.select().from(feedback).where(eq(feedback.id, reviewOf["divine-union"]));
     expect(du?.foldedAt).toBeNull();
   });
 
-  test("for Divine Union reads nothing of SEEDS", async () => {
+  test("for Divine Union reads nothing of Regen Civics", async () => {
     await lessonsRun("divine-union");
-    expectOnly(agent.requests[0], "divine-union", "seeds", ["lesson", "review"]);
-    const [seedsReview] = await db.select().from(feedback).where(eq(feedback.id, reviewOf.seeds));
+    expectOnly(agent.requests[0], "divine-union", "regen-civics", ["lesson", "review"]);
+    const [seedsReview] = await db.select().from(feedback).where(eq(feedback.id, reviewOf["regen-civics"]));
     expect(seedsReview?.foldedAt).toBeNull();
   });
 });

@@ -29,7 +29,7 @@ beforeEach(async () => {
 
 let n = 0;
 const call = (over: Partial<CallContext> = {}): CallContext => ({
-  lane: "seeds",
+  lane: "regen-civics",
   purpose: "shot 1",
   key: `money-${n++}:shot`,
   signal: new AbortController().signal,
@@ -94,12 +94,12 @@ test("a call stopped before anything was sent spends nothing", async () => {
 
 async function staleSubmitting(key: string, minutesAgo: number) {
   const { layer, adapters, clock } = makeTestLayer(db);
-  const r = await reserve({ db, timeZone: "America/Los_Angeles", budgets: DEFAULT_MONTHLY_BUDGETS }, { lane: "seeds", provider: "fal", estimateUsd: 0.5, key }, clock.now);
+  const r = await reserve({ db, timeZone: "America/Los_Angeles", budgets: DEFAULT_MONTHLY_BUDGETS }, { lane: "regen-civics", provider: "fal", estimateUsd: 0.5, key }, clock.now);
   const then = new Date(clock.now.getTime() - minutesAgo * 60_000);
   await db.insert(providerCalls).values({
     id: `01STALE${String(n++).padStart(19, "0")}`,
     idempotencyKey: key,
-    laneId: "seeds",
+    laneId: "regen-civics",
     purpose: "shot 1",
     route: "general",
     provider: "fal",

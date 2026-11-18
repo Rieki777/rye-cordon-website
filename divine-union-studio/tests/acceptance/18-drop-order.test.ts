@@ -36,13 +36,13 @@ afterEach(async () => {
 
 /** Rye's browser: the cookies from /enter, and the CSRF header on every change. */
 async function signIn(): Promise<(path: string, init?: { method?: string; body?: unknown; raw?: string }) => Promise<Response>> {
-  await t.app.handle(command("drop", "seeds"));
-  const msg = t.messenger.find(/drop link for SEEDS/);
+  await t.app.handle(command("drop", "regen-civics"));
+  const msg = t.messenger.find(/drop link for Regen Civics/);
   const link = /https:\/\/studio\.test\/enter\?t=\S+/.exec(msg?.text ?? "")?.[0] ?? "";
   expect(link).not.toBe("");
   const res = await fetch(link.replace("https://studio.test", base), { redirect: "manual" });
   expect(res.status).toBe(303);
-  expect(res.headers.get("location")).toBe("/drop?lane=seeds");
+  expect(res.headers.get("location")).toBe("/drop?lane=regen-civics");
   const jar = res.headers
     .getSetCookie()
     .map((c) => c.split(";")[0])
@@ -63,9 +63,9 @@ test("three files through the drop page's routes become an order, uploads with o
   const session = await (await api("/api/session")).json();
   expect(session.lastLane).toBe("divine-union");
   expect(session.draft).toBeNull();
-  expect(session.lanes.find((l: { id: string }) => l.id === "seeds").defaults).toEqual({ shorts: true, longform: true, rush: false });
+  expect(session.lanes.find((l: { id: string }) => l.id === "regen-civics").defaults).toEqual({ shorts: true, longform: true, rush: false });
 
-  const created = await (await api("/api/orders", { method: "POST", body: { lane: "seeds", toggles: { shorts: true, longform: true, rush: false } } })).json();
+  const created = await (await api("/api/orders", { method: "POST", body: { lane: "regen-civics", toggles: { shorts: true, longform: true, rush: false } } })).json();
   const orderId: string = created.orderId;
   expect(created.order.status).toBe("draft");
 
@@ -94,7 +94,7 @@ test("three files through the drop page's routes become an order, uploads with o
   expect((await second.json()).submitted).toBe(false);
 
   // Brief and Send while the third is still on its way.
-  await api(`/api/orders/${orderId}/brief`, { method: "POST", body: { text: "SEEDS shorts from the garden walk, no music" } });
+  await api(`/api/orders/${orderId}/brief`, { method: "POST", body: { text: "Regen Civics shorts from the garden walk, no music" } });
   const send = await (await api(`/api/orders/${orderId}/submit`, { method: "POST" })).json();
   expect(send).toMatchObject({ submitted: false, waitingFor: { files: 1, brief: false } });
   expect(t.messenger.find(/^Order /)).toBeUndefined();
@@ -111,14 +111,14 @@ test("three files through the drop page's routes become an order, uploads with o
   const order = await getOrder(t.db, orderId);
   expect(order?.status).toBe("submitted");
   const acks = t.messenger.texts().filter((s) => s.startsWith("Order "));
-  expect(acks).toEqual([`Order ${order?.seq}: 3 videos, 0.0 GB, brief: 'SEEDS shorts from the garden walk, no music'. Planning now.`]);
+  expect(acks).toEqual([`Order ${order?.seq}: 3 videos, 0.0 GB, brief: 'Regen Civics shorts from the garden walk, no music'. Planning now.`]);
 
   const rows = await t.db.select().from(uploads).where(eq(uploads.orderId, orderId));
   expect(rows).toHaveLength(3);
   for (const [i, r] of rows.sort((a, b) => a.filename!.localeCompare(b.filename!)).entries()) {
-    expect(r).toMatchObject({ origin: "web", lane: "seeds", status: "received", contentHash: null, bytes: files[i]!.input.size });
+    expect(r).toMatchObject({ origin: "web", lane: "regen-civics", status: "received", contentHash: null, bytes: files[i]!.input.size });
     expect(t.blobs.objects.get(r.r2Key)?.body.equals(files[i]!.body)).toBe(true);
-    expect(r.r2Key).toMatch(new RegExp(`^raw/seeds/${orderId}/[0-9A-Z]{26}\\.mov$`));
+    expect(r.r2Key).toMatch(new RegExp(`^raw/regen-civics/${orderId}/[0-9A-Z]{26}\\.mov$`));
   }
 
   // The pipeline: transcription runs on each; the story brain and cut never take them.
@@ -143,9 +143,9 @@ test("without the session or the CSRF header, nothing changes", async () => {
   const api = await signIn();
   const jar = (await (await api("/api/session")).json()).csrf;
   expect(typeof jar).toBe("string");
-  const noHeader = await fetch(`${base}/api/orders`, { method: "POST", body: JSON.stringify({ lane: "seeds", toggles: {} }) });
+  const noHeader = await fetch(`${base}/api/orders`, { method: "POST", body: JSON.stringify({ lane: "regen-civics", toggles: {} }) });
   expect(noHeader.status).toBe(401);
-  const created = await api("/api/orders", { method: "POST", body: { lane: "seeds", toggles: {} } });
+  const created = await api("/api/orders", { method: "POST", body: { lane: "regen-civics", toggles: {} } });
   expect(created.status).toBe(200);
   const bad = await api("/api/orders", { method: "POST", body: { lane: "nope", toggles: {} } });
   expect([bad.status, (await bad.json()).code]).toEqual([400, "bad_lane"]);
