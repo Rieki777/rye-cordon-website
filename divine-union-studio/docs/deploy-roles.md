@@ -1,0 +1,94 @@
+# Deploying the roles
+
+One image runs as any part of the Studio. The `ROLE` variable picks which.
+
+| ROLE | Runs | Job kinds | Replicas |
+|---|---|---|---|
+| unset or `all` | everything, in one service (how it runs today) | all | 1 |
+| `api` | the bot and its Bot API server, commands and taps, the Drive poller, the Saturday reel, capture | `capture` | **1 only** (one long poll, one Bot API server) |
+| `worker` | transcription, story brain, Redo, lessons; agent runs | `transcribe`, `story_brain`, `redo`, `lessons` | 1, later 2 |
+| `render` | cuts and long-form renders (ffmpeg) | `cut` | 1 to 3 |
+
+Which kinds go where is set in one place: `ROLE_OF_KIND` in `shared/jobs.ts`.
+Every role serves `GET /health` on `PORT` and runs the jobs housekeeping
+(expired leases, dead-job alerts), so a dead job is told even if only one
+service is up. Capture stays on the api because, in big-file mode, the
+downloaded file sits on the api's disk.
+
+Nothing here has to happen now. With `ROLE` unset the current service
+works exactly as before.
+
+## Variables
+
+`loadConfig` still requires the full set in every role, so for now every
+service gets every shared variable (Railway: shared variables, or copy
+them). Per-role variables are a later change.
+
+| Variable | api | worker | render |
+|---|---|---|---|
+| `ROLE` | `api` | `worker` | `render` |
+| Everything the service has today (`DATABASE_URL`, `R2_*`, `DU_TELEGRAM_BOT_TOKEN`, `DU_TELEGRAM_OWNER_CHAT_ID`, `DEEPGRAM_*`, `ANTHROPIC_API_KEY`, `STORY_BRAIN_MODEL*`, `TZ`, `DEFAULT_LANE`, `DAILY_CLAUDE_BUDGET_USD`) | yes | yes | yes |
+| `DU_TELEGRAM_SENDER_IDS` | yes | no | no |
+| `DU_TELEGRAM_API_ID`, `DU_TELEGRAM_API_HASH` (big-file mode) | yes | leave out | leave out |
+| `DU_TELEGRAM_SERVER_LISTEN` | `::` (big-file mode, once worker or render exist) | no | no |
+| `DU_TELEGRAM_API_ROOT` | no | `http://${{studio-api.RAILWAY_PRIVATE_DOMAIN}}:8081` (big-file mode) | same |
+| `GOOGLE_SERVICE_ACCOUNT_JSON`, `DIVINE_UNION_DRIVE_FOLDER_ID` (Drive door) | yes | no | no |
+| `JOB_CONCURRENCY` | `capture=2` if wanted | `transcribe=2,story_brain=2` if wanted | `cut=2` if wanted |
+| `SENTRY_DSN` | optional | optional | optional |
+| Volume (Bot API login) | keep it here | none | none (a volume blocks replicas) |
+
+`RAILWAY_GIT_COMMIT_SHA` and `RAILWAY_ENVIRONMENT_NAME` come from Railway
+and tag Sentry's release and environment. `PORT` comes from Railway too; if
+a service doesn't have it, the app listens on 3000.
+
+**Why worker and render hold the bot token.** They send Rye's messages
+(ready notes, cards, alerts) through a bare grammY `Api`: no long poll, no
+Bot API server, so no 409 and no stolen updates. In big-file mode they must
+not call Telegram's cloud server (that pulls the bot off its own server),
+so they send through the api's Bot API server instead, and refuse to start
+in big-file mode without `DU_TELEGRAM_API_ROOT`. Keeping the token on the
+api alone (sends through an authenticated api route) is a later hardening.
+
+## Steps, in this order
+
+Railway stages every change; nothing applies until you press **Deploy**.
+At each step the Studio keeps working, because the old service still runs
+every kind until the last step.
+
+1. **Ship this code** to the current service with `ROLE` unset. Nothing
+   changes. `/health` now answers on `PORT`.
+2. **Healthcheck (optional, any time after 1).** In `railway.json`, add
+   `"healthcheckPath": "/health"` and `"healthcheckTimeout": 300` under
+   `"deploy"`, or set the same in the service's Settings > Deploy >
+   Healthcheck Path. A deploy then switches over only once the new
+   process answers 200 (database reachable).
+3. **Big-file mode only:** set `DU_TELEGRAM_SERVER_LISTEN=::` on the
+   current service and Deploy, so the private network can reach its Bot
+   API server on port 8081. (Not yet tried on Railway: check that worker
+   messages arrive in step 4.)
+4. **Create `studio-worker`:** New > GitHub repo > this repo, same branch.
+   Settings: Root Directory `divine-union-studio`, builder Dockerfile (the
+   service's `railway.json` already says so). Variables: the shared set,
+   `ROLE=worker`, and in big-file mode
+   `DU_TELEGRAM_API_ROOT=http://${{<current service>.RAILWAY_PRIVATE_DOMAIN}}:8081`.
+   No volume, no public domain. Deploy. Its log says
+   `running as worker: sending through ...`. Send a test clip: the
+   `#N ready` note comes from the worker or the old service, either is right.
+5. **Create `studio-render`** the same way with `ROLE=render`. Size it
+   larger (renders are the CPU work). Replicas 1 to 3 by hand.
+6. **Last: set `ROLE=api` on the current service** (rename it
+   `studio-api` if you like; a rename changes its private domain, so
+   update `DU_TELEGRAM_API_ROOT` on the other two first). Deploy. Now the
+   api only polls, captures and serves; a redeploy of it no longer kills a
+   running render.
+
+To undo, delete `ROLE` on the api service and Deploy: it runs everything
+again, and the other two can be removed.
+
+## Known limits while split
+
+- `/kill` stops runs in the api's own process at once. A cut already
+  running on render finishes, then finds the upload killed and stops there.
+- `/check` runs on the api, so its render check uses the api's ffmpeg (the
+  same image).
+- Every service migrates at boot; a MySQL lock lets one go first.

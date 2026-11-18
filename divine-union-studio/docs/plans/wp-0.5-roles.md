@@ -89,7 +89,10 @@ Anything else is 404. Closed on shutdown.
 `shared/sentry.ts`. `initSentry(env, role)` does nothing and returns false
 without `SENTRY_DSN`. With it: `@sentry/node`, `release` = the git sha (or
 `divine-union-studio@<version>`), `environment` from
-`RAILWAY_ENVIRONMENT_NAME`, tag `role`, no traces, `sendDefaultPii: false`.
+`RAILWAY_ENVIRONMENT_NAME`, tag `role`, no traces. SDK v11 replaced
+`sendDefaultPii` with `dataCollection`, whose defaults record headers,
+bodies, local variables and gen-AI inputs and outputs; every category is
+turned off.
 
 Reported:
 - unhandled rejections and uncaught exceptions (Sentry's own integrations,
@@ -111,11 +114,12 @@ Split by role, no behavior change for `all`:
 - `api`/`all`: Bot API server, `Bot`, long poll, Telegram ear, Drive and
   Saturday crons, `checkDrive` at boot.
 - `worker`/`render`: bare `Api` messenger, no poll, no crons.
-- Every role: migrate, `buildApp`, `app.start()` with its role's kinds, the
+- Every role: migrate under a MySQL `GET_LOCK` (three services start from
+  one deploy at once; drizzle's migrator has no lock), `buildApp`, `app.start()` with its role's kinds, the
   HTTP server, the same shutdown sequence (bot steps are no-ops off the api).
 
-`buildApp`'s `start()` takes the role's kinds. `tick()` keeps running every
-kind, so every test keeps working.
+`buildApp`'s `start()` and `tick()` run `config.role`'s kinds. The test
+config's role is `all`, so every existing test runs every kind as before.
 
 ## railway.json
 
@@ -138,6 +142,8 @@ and `railway.json` stays as it is. The coordinator applies Railway changes.
   the scrubber removes tokens, keys and headers; a dead job is reported once.
 - `tests/unit/role-messenger.test.ts`: the worker refuses big-file mode
   without `DU_TELEGRAM_API_ROOT`; picks the api root when set.
+- `tests/unit/migrate-lock.test.ts`: three pools migrating one fresh
+  database at once all succeed, each migration applied once.
 
 ## Known limits in split mode
 
