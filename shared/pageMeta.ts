@@ -9,7 +9,7 @@ export const SITE = "https://multiplayer.earth";
 
 /** Paths the app actually serves. Anything else is a 404 (served in the night style). */
 export const KNOWN_ROUTES =
-  /^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking|inbox)?\/?$/;
+  /^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking|inbox|reel)?\/?$/;
 
 /** Pages drawn in the night world: home, /games, and the 404. */
 export const isNightRoute = (pathname: string) =>
@@ -17,6 +17,7 @@ export const isNightRoute = (pathname: string) =>
   pathname === "/games" ||
   pathname === "/contact" ||
   pathname === "/inbox" ||
+  pathname === "/reel" ||
   !KNOWN_ROUTES.test(pathname);
 export const OG_IMAGE = `${SITE}/images/og-cover.jpg`;
 
@@ -31,6 +32,10 @@ const HOME_DESC =
 
 const ROUTES: Record<string, { title: string; description: string }> = {
   "/": { title: "multiplayer.earth | Earth is a multiplayer game", description: HOME_DESC },
+  "/reel": {
+    title: "Videos and writings | multiplayer.earth",
+    description: "Every video Rye Cordon publishes and everything he has written, in one scroll.",
+  },
   "/games": {
     title: "The games in play | multiplayer.earth",
     description:
