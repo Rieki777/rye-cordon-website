@@ -2,7 +2,8 @@ import { ulid } from "ulid";
 import { putJson, type BlobStore } from "../../shared/blob.ts";
 import type { Config } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { transcripts } from "../../shared/db/schema.ts";
+import { sourceMedia, transcripts } from "../../shared/db/schema.ts";
+import { eq } from "drizzle-orm";
 import { paidCallKey, recordRecipe } from "../../shared/jobs.ts";
 import { laneOf } from "../../shared/lanes.ts";
 import { recordSafely, release, reserve, settle, type TrialTag } from "../../shared/ledger.ts";
@@ -78,6 +79,8 @@ export type MediaCall = {
   trial?: TrialTag | null;
   /** M1 1.2: an order's uploads keep their filler words for the planner's and miner's lines. */
   fillerWords?: boolean;
+  /** M1 1.3: an order source's 48 kHz FLAC (source_media.audio_key), transcribed instead of the raw video. */
+  audioKey?: string | null;
 };
 
 /**
@@ -93,7 +96,8 @@ export async function transcribeMedia(
   recipe: Recipe,
   call: MediaCall,
 ): Promise<Transcript> {
-  const url = () => deps.blobs.presignGet(up.r2Key, 3600);
+  // The FLAC normalize made, when there is one: the original sound, a fraction of the video's bytes.
+  const url = () => deps.blobs.presignGet(call.audioKey ?? up.r2Key, 3600);
   const opts = { idempotencyKey: call.key, ...(call.signal ? { signal: call.signal } : {}), ...(call.fillerWords ? { fillerWords: true } : {}) };
   if (recipe.impl === "whisper") return Transcript.parse(await transcriber.transcribeUrl(await url(), opts));
   const reservation = await reserve(
@@ -129,6 +133,12 @@ export async function transcribeMedia(
   return t;
 }
 
+/** M1 1.3: the source's FLAC from normalize, or null. */
+async function flacOf(db: Db, sourceId: string): Promise<string | null> {
+  const [row] = await db.select({ audioKey: sourceMedia.audioKey }).from(sourceMedia).where(eq(sourceMedia.sourceId, sourceId));
+  return row?.audioKey ?? null;
+}
+
 /**
  * jobKey: the running job's idempotency key, so a retry of the job pays under
  * the same key; jobId goes on the ledger row, and the recipe the station ran
@@ -154,6 +164,8 @@ export async function transcribeStation(
       jobId: opts.jobId ?? null,
       ...(opts.signal ? { signal: opts.signal } : {}),
       ...(up.orderId ? { fillerWords: true } : {}),
+      // M1 1.3: the FLAC, once normalize has made it.
+      ...(up.orderId ? { audioKey: await flacOf(deps.db, sourceId) } : {}),
     });
   }
   opts.signal?.throwIfAborted();

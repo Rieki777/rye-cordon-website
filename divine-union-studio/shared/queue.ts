@@ -11,9 +11,9 @@
 // its row so an old process can't start it too. The row's token is the job's
 // lease token, not its id, so a worker that lost the job's lease can't hold
 // the row either. Once no pre-0.2 process can be alive, they can go.
-import { and, asc, desc, eq, isNotNull, isNull, lt, notExists, or } from "drizzle-orm";
+import { and, asc, desc, eq, exists, isNotNull, isNull, lt, notExists, or } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
-import { clips, jobs, uploads } from "./db/schema.ts";
+import { clips, jobs, orderFiles, sourceMedia, uploads } from "./db/schema.ts";
 import { ensureJob, holdsSubject, type JobKind } from "./jobs.ts";
 import type { UploadStatus } from "./status.ts";
 
@@ -48,6 +48,14 @@ export async function scheduleUploadJobs(
       and(
         eq(uploads.status, stage.status),
         NOT_FOR_ORDERS.has(stage.kind) ? isNull(uploads.orderId) : undefined,
+        // M1 1.3: an order's source video is transcribed from its 48 kHz FLAC, so it waits for normalize.
+        // Everything else (Telegram uploads, an order's voice brief) goes at once, as before.
+        stage.kind === "transcribe"
+          ? or(
+              notExists(db.select({ id: orderFiles.id }).from(orderFiles).where(and(eq(orderFiles.sourceId, uploads.sourceId), eq(orderFiles.role, "source")))),
+              exists(db.select({ id: sourceMedia.sourceId }).from(sourceMedia).where(and(eq(sourceMedia.sourceId, uploads.sourceId), isNotNull(sourceMedia.audioKey)))),
+            )
+          : undefined,
         or(isNull(uploads.leaseUntil), lt(uploads.leaseUntil, now)),
         notExists(db.select({ id: jobs.id }).from(jobs).where(liveJob(stage.kind, uploads.sourceId))),
       ),
