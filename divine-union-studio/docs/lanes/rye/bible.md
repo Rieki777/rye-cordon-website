@@ -50,3 +50,11 @@ Platforms: instagram_reel, threads, linkedin, x
 A truthful declaration, never flipped to pass a check. Rye edits this line.
 
 Made for kids: no
+
+## Paid placement
+
+Whether a piece carries paid product placement: a truthful declaration on every
+package (YouTube's paid placement flag), never flipped to pass a check. Rye edits
+this line.
+
+Paid placement: no
