@@ -190,8 +190,8 @@ provider_calls  id, idempotency_key (unique), lane_id, purpose, route,
 index (status, provider), index (status, mode, updated_at)
 ```
 
-Numbered 0008 because 0.4's 0007 lands in parallel; the coordinator
-reconciles the journal at merge.
+Numbered 0008, generated after 0.4's `0007_gates` (the branch is rebased
+onto the Studio branch with 0.4 merged).
 
 ## Config and wiring
 
