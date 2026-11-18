@@ -17,8 +17,9 @@ import type { Db } from "../../shared/db/client.ts";
 import { sourceMedia } from "../../shared/db/schema.ts";
 import { fitShortEdge, type MediaProbe } from "../../shared/media.ts";
 import { getUpload } from "../../shared/repo.ts";
-import { stereoStep, toneMapChain } from "../04-cut/ffmpeg.ts";
-import { recipeFor, recipeKey, type Recipe } from "../13-enhance/recipes.ts";
+import { stereoStep } from "../04-cut/ffmpeg.ts";
+import { defaultMediaRecipe, mediaRecipe, normalizeParams, recipeKey, type Recipe } from "../13-enhance/recipes.ts";
+import { mediaLimitMs, sdrChain } from "./sdr.ts";
 import type { MediaTools } from "./tools.ts";
 
 export const audioKeyOf = (sourceId: string) => `audio/${sourceId}.flac`;
@@ -30,13 +31,8 @@ export const signalsKeyOf = (sourceId: string) => `signals/${sourceId}/signals.j
 const BT709 = ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"];
 const BT709_FRAMES = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv";
 
-/** The picture chain to SDR BT.709 at `size`: tone-mapped when HDR (and zscale is there), else scaled. */
-export function pictureChain(probe: Pick<MediaProbe, "hdr">, size: { width: number; height: number }, filters: ReadonlySet<string>): { chain: string; toneMapped: boolean } {
-  if (probe.hdr && filters.has("zscale") && filters.has("tonemap")) {
-    return { chain: `${toneMapChain(size)},setsar=1`, toneMapped: true };
-  }
-  return { chain: `scale=w=${size.width}:h=${size.height}:flags=bicubic,setsar=1,format=yuv420p`, toneMapped: false };
-}
+/** The picture chain to SDR BT.709 at `size` (stations/09-normalize/sdr.ts). */
+export const pictureChain = sdrChain;
 
 /** The stereo FLAC: stereo by channel index, then 48 kHz s16. A silent source gets silence of its length. */
 export function flacArgs(input: string, probe: MediaProbe, out: string, rate = 48_000): string[] {
@@ -94,8 +90,7 @@ export async function normalizeMedia(
   dir: string,
   opts: { recipe?: Recipe; probe?: MediaProbe; signal?: AbortSignal } = {},
 ): Promise<NormalizedFiles> {
-  const recipe = opts.recipe ?? recipeFor("normalize");
-  const p = recipe.params as { proxyShortEdge: number; fps: number; proxyCrf: number; stills: number; flacRate: number };
+  const p = normalizeParams(opts.recipe ?? defaultMediaRecipe("normalize"));
   const probe = opts.probe ?? (await tools.probe(input, opts.signal));
   const flags: string[] = [];
   const filters = await tools.filters();
@@ -105,8 +100,13 @@ export async function normalizeMedia(
   if (probe.vfr) flags.push("vfr_made_cfr");
   const audio = path.join(dir, "audio.flac");
   const proxy = path.join(dir, "proxy.mp4");
-  await tools.ffmpeg(flacArgs(input, probe, audio, p.flacRate), { signal: opts.signal });
-  await tools.ffmpeg(proxyArgs(input, probe, chain, proxy, { fps: p.fps, crf: p.proxyCrf }), { signal: opts.signal, limitMs: 90 * 60_000 });
+  // Limits scale with the work: an hour of 4K60 HDR gets hours, a phone clip minutes.
+  const source = { width: probe.width, height: probe.height };
+  await tools.ffmpeg(flacArgs(input, probe, audio, p.flacRate), { signal: opts.signal, limitMs: mediaLimitMs(probe.durationSec, { width: 640, height: 360 }) });
+  await tools.ffmpeg(proxyArgs(input, probe, chain, proxy, { fps: p.fps, crf: p.proxyCrf }), {
+    signal: opts.signal,
+    limitMs: mediaLimitMs(probe.durationSec, source, { hdr: toneMapped, secPerHdSec: Math.max(1, probe.fps / 30) }),
+  });
   // Stills from the proxy: already SDR and small, and a local seek is instant.
   const stills: string[] = [];
   const times = stillTimes(probe.durationSec, p.stills);
@@ -156,7 +156,7 @@ export async function normalizeSource(
   opts: { orderId?: string | null; signal?: AbortSignal } = {},
 ): Promise<NormalizeResult> {
   const upload = await getUpload(deps.db, sourceId);
-  const recipe = recipeFor("normalize");
+  const recipe = await mediaRecipe(deps.db, "normalize");
   const dir = await mkdtemp(path.join(tmpdir(), `norm-${sourceId}-`));
   try {
     const src = await sourceInput(deps.tools, deps.blobs, upload.r2Key, dir, opts.signal);

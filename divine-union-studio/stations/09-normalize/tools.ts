@@ -30,6 +30,19 @@ export class MediaTools {
     return parseMediaProbe(JSON.parse(stdout) as ProbeJson);
   }
 
+  /** Any file's duration and first audio stream, audio-only files included (probe() needs a picture). */
+  async audioInfo(input: string, signal?: AbortSignal): Promise<{ durationSec: number; sampleRate: number | null; channels: number | null }> {
+    const { stdout } = await this.run(this.ffprobePath, ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-select_streams", "a:0", input], {
+      signal,
+      deadline: Date.now() + MINUTE,
+      limit: "1-minute",
+    });
+    const j = JSON.parse(stdout) as { format?: { duration?: string }; streams?: { duration?: string; sample_rate?: string; channels?: number }[] };
+    const s = j.streams?.[0];
+    const d = Number(j.format?.duration ?? s?.duration);
+    return { durationSec: Number.isFinite(d) ? d : 0, sampleRate: s?.sample_rate ? Number(s.sample_rate) : null, channels: s?.channels ?? null };
+  }
+
   /** Runs ffmpeg with the house flags in front. Returns stderr (filters like ebur128 report there). */
   async ffmpeg(args: readonly string[], opts: { signal?: AbortSignal; limitMs?: number } = {}): Promise<string> {
     const limitMs = opts.limitMs ?? 30 * MINUTE;
@@ -106,10 +119,10 @@ export class MediaTools {
    */
   async frames(
     input: string,
-    opts: { fps: number; width: number; height: number; pixFmt: "rgb24" | "gray"; at?: number; span?: number; signal?: AbortSignal; limitMs?: number },
+    opts: { fps: number; width: number; height: number; pixFmt: "rgb24" | "bgr24" | "gray"; at?: number; span?: number; signal?: AbortSignal; limitMs?: number },
     onFrame: (frame: Buffer, t: number) => void,
   ): Promise<number> {
-    const bytes = opts.width * opts.height * (opts.pixFmt === "rgb24" ? 3 : 1);
+    const bytes = opts.width * opts.height * (opts.pixFmt === "gray" ? 1 : 3);
     const args = ["-hide_banner", "-nostdin", "-v", "error", "-dn", "-sn", "-an"];
     if (opts.at) args.push("-ss", opts.at.toFixed(3));
     if (opts.span) args.push("-t", opts.span.toFixed(3));

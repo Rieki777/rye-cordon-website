@@ -19,6 +19,8 @@ export type MediaProbe = {
   bitDepth: number | null;
   transfer: string | null;
   primaries: string | null;
+  /** Full ("pc": yuvj420p, or tagged full) or limited ("tv") range; null when the file doesn't say (treated as limited). */
+  range: "pc" | "tv" | null;
   hdr: HdrKind;
   /** Has a Dolby Vision configuration record: profile 8.4 is treated as its HLG base. */
   dolbyVision: boolean;
@@ -55,6 +57,7 @@ type Stream = {
   duration?: string;
   color_transfer?: string;
   color_primaries?: string;
+  color_range?: string;
   tags?: Record<string, string>;
   side_data_list?: { side_data_type?: string; rotation?: number | string }[];
   disposition?: { attached_pic?: number };
@@ -102,6 +105,9 @@ function isoTime(s: string | null): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
+/** A color tag, or null when the file says nothing ("unknown", "unspecified"). */
+const tagged = (s: string | undefined): string | null => (s && !["unknown", "unspecified", "reserved"].includes(s) ? s : null);
+
 export function parseMediaProbe(json: ProbeJson): MediaProbe {
   const streams = json.streams ?? [];
   const v = streams.find((s) => s.codec_type === "video" && !s.disposition?.attached_pic);
@@ -132,8 +138,9 @@ export function parseMediaProbe(json: ProbeJson): MediaProbe {
     profile: v.profile ?? null,
     pixFmt: v.pix_fmt ?? null,
     bitDepth: bits,
-    transfer: v.color_transfer ?? null,
-    primaries: v.color_primaries ?? null,
+    transfer: tagged(v.color_transfer),
+    primaries: tagged(v.color_primaries),
+    range: v.color_range === "pc" || /^yuvj/.test(v.pix_fmt ?? "") ? "pc" : v.color_range === "tv" ? "tv" : null,
     hdr: hdrKind(v),
     dolbyVision: (v.side_data_list ?? []).some((sd) => /dovi|dolby vision/i.test(sd.side_data_type ?? "")),
     fps,

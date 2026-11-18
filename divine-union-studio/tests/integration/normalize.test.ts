@@ -31,7 +31,15 @@ afterAll(async () => {
 
 const speech = { from: 0.3, to: 3.6 };
 
-type Case = { name: string; spec: SourceSpec; x265?: boolean; vfr?: boolean; display: [number, number] };
+type Case = { name: string; spec: SourceSpec; x265?: boolean; vfr?: boolean; fullRange?: boolean; display: [number, number] };
+
+/** The proxy's luma range over a few frames (signalstats YMIN, YMAX). */
+function lumaRange(file: string): { min: number; max: number } {
+  const r = spawnSync("ffmpeg", ["-hide_banner", "-nostdin", "-i", file, "-vf", "signalstats,metadata=mode=print", "-an", "-frames:v", "10", "-f", "null", "-"], { encoding: "utf8" });
+  const mins = [...r.stderr.matchAll(/lavfi\.signalstats\.YMIN=(\d+)/g)].map((m) => Number(m[1]));
+  const maxs = [...r.stderr.matchAll(/lavfi\.signalstats\.YMAX=(\d+)/g)].map((m) => Number(m[1]));
+  return { min: Math.min(...mins), max: Math.max(...maxs) };
+}
 const CASES: Case[] = [
   { name: "hlg", spec: { width: 1920, height: 1080, seconds: 4, speech, hdr: "hlg" }, x265: true, display: [960, 540] },
   { name: "pq", spec: { width: 1920, height: 1080, seconds: 4, speech, hdr: "pq" }, x265: true, display: [960, 540] },
@@ -42,6 +50,9 @@ const CASES: Case[] = [
   { name: "mono", spec: { width: 1280, height: 720, seconds: 4, speech, audio: "mono" }, display: [960, 540] },
   { name: "5.1", spec: { width: 1280, height: 720, seconds: 4, speech, audio: "5.1" }, display: [960, 540] },
   { name: "silent", spec: { width: 640, height: 360, seconds: 3, audio: "none" }, display: [640, 360] },
+  // Review fixes: BT.2020 with no transfer tag still tone-maps; full range is converted, not relabeled.
+  { name: "bt2020-untagged", spec: { width: 1920, height: 1080, seconds: 3, speech: { from: 0.3, to: 2.6 }, hdr: "untagged" }, x265: true, display: [960, 540] },
+  { name: "yuvj420p", spec: { width: 1280, height: 720, seconds: 3, speech: { from: 0.3, to: 2.6 }, fullRange: true }, display: [960, 540], fullRange: true },
 ];
 
 /** Re-times a constant-rate file's frames unevenly, so it reads back as variable frame rate. */
@@ -78,8 +89,10 @@ describe.skipIf(!tools.ffmpeg)("normalize: the fixture matrix", () => {
         file = vfr;
       }
       const probe = await media.probe(file);
+      if (c.fullRange) expect(probe.range).toBe("pc");
+      if (c.spec.hdr === "untagged") expect([probe.transfer, probe.hdr]).toEqual([null, "hlg"]);
       if (c.vfr) expect(probe.vfr).toBe(true);
-      if (c.spec.hdr) expect(probe.hdr).toBe(c.spec.hdr === "hlg" ? "hlg" : "pq");
+      if (c.spec.hdr) expect(probe.hdr).toBe(c.spec.hdr === "pq" || c.spec.hdr === true ? "pq" : "hlg");
       const out = await normalizeMedia(media, server.url(file), sub);
       expect(out.flags).not.toContain("hdr_untonemapped");
       const proxy = mediaInfo(out.proxy);
@@ -90,6 +103,14 @@ describe.skipIf(!tools.ffmpeg)("normalize: the fixture matrix", () => {
       expect(proxy.frameRate).toBe("30/1");
       expect(proxy.transfer).toBe("bt709");
       expect(proxy.primaries).toBe("bt709");
+      // Limited range for real: the source's 0 and 255 land near 16 and 235 (a relabel would leave 0 and 255).
+      if (c.fullRange) {
+        const y = lumaRange(out.proxy);
+        expect(y.min).toBeGreaterThanOrEqual(12);
+        expect(y.min).toBeLessThanOrEqual(20);
+        expect(y.max).toBeGreaterThanOrEqual(230);
+        expect(y.max).toBeLessThanOrEqual(240);
+      }
       expect(Math.abs(proxy.formatSec - c.spec.seconds)).toBeLessThan(0.15);
       // A keyframe every second.
       const keys = keyframeTimes(out.proxy);

@@ -128,7 +128,9 @@ export type SourceSpec = {
   /** Frames per second. Default 30. */
   fps?: number;
   /** 10-bit HEVC tagged BT.2020, as HDR phones record: PQ (true or "pq") or HLG ("hlg", as iPhones do). Needs libx265. */
-  hdr?: boolean | "pq" | "hlg";
+  hdr?: boolean | "pq" | "hlg" | "untagged";
+  /** Full-range 8-bit (yuvj420p, color_range pc), as some phones and webcams write. */
+  fullRange?: boolean;
   /**
    * What an iPhone adds besides its picture and AAC (write a .mov): a second,
    * silent, four-channel audio track standing in for its spatial audio, a
@@ -165,17 +167,23 @@ export function makeSource(file: string, spec: SourceSpec): string {
         "-metadata:s:v:0", "handler_name=Core Media Video", "-metadata:s:a", "handler_name=Core Media Audio",
       ]
     : [];
-  const transfer = spec.hdr === "hlg" ? "arib-std-b67" : spec.hdr ? "smpte2084" : null;
+  // "untagged": HLG pixels in BT.2020 with no transfer tag on the stream, as some apps write.
+  const untagged = spec.hdr === "untagged";
+  const transfer = spec.hdr === "hlg" || untagged ? "arib-std-b67" : spec.hdr ? "smpte2084" : null;
   const counter = spec.rotate === 270;
   const turn = spec.rotate ? `,transpose=${counter ? "cclock" : "clock"}` : "";
   const picture = transfer
     ? [
         "-vf",
-        `zscale=tin=709:pin=709:min=709:t=${transfer}:p=2020:m=2020_ncl:npl=203,format=yuv420p10le${turn}`,
-        "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", `log-level=error:colorprim=bt2020:transfer=${transfer}:colormatrix=bt2020nc`,
-        "-color_primaries", "bt2020", "-color_trc", transfer, "-colorspace", "bt2020nc", "-tag:v", "hvc1",
+        `zscale=tin=709:pin=709:min=709:t=${transfer}:p=2020:m=2020_ncl:npl=203,format=yuv420p10le${untagged ? ",setparams=color_trc=unknown" : ""}${turn}`,
+        "-c:v", "libx265", "-preset", "ultrafast",
+        "-x265-params", untagged ? "log-level=error:colorprim=bt2020:colormatrix=bt2020nc" : `log-level=error:colorprim=bt2020:transfer=${transfer}:colormatrix=bt2020nc`,
+        "-color_primaries", "bt2020", ...(untagged ? [] : ["-color_trc", transfer]), "-colorspace", "bt2020nc", "-tag:v", "hvc1",
       ]
-    : ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-g", String(fps), "-pix_fmt", "yuv420p", ...(spec.rotate ? ["-vf", turn.slice(1)] : [])];
+    : spec.fullRange
+      ? // True full-range content: the left half luma 0, the right half 255, written as raw yuvj420p codes.
+        ["-vf", `format=yuvj420p,geq=lum='if(lt(X,W/2),0,255)':cb=128:cr=128${turn}`, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-g", String(fps), "-pix_fmt", "yuvj420p", "-color_range", "pc"]
+      : ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-g", String(fps), "-pix_fmt", "yuv420p", ...(spec.rotate ? ["-vf", turn.slice(1)] : [])];
   if (!spec.rotate) {
     ffmpeg([...inputs, ...streams, ...picture, ...tracks, "-movflags", "+faststart", file]);
     return file;
