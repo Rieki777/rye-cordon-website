@@ -64,7 +64,12 @@ function Orders() {
   }, []);
   return (
     <main className="rr-page">
-      <h1>Review room</h1>
+      <header className="rr-top">
+        <h1>Review room</h1>
+        <div className="rr-push">
+          <FeedbackButton />
+        </div>
+      </header>
       {err ? <Problem err={err} /> : null}
       {data && data.orders.length === 0 ? <p className="rr-empty">Nothing to review. New pieces show up here, and the bot sends a card.</p> : null}
       <ul className="rr-orders">
@@ -80,7 +85,6 @@ function Orders() {
           </li>
         ))}
       </ul>
-      <FeedbackButton />
     </main>
   );
 }
@@ -123,9 +127,10 @@ function OrderRoom({ orderId }: { orderId: string }) {
             {room.counts.making ? `, ${room.counts.making} still making` : ""}
           </span>
         ) : null}
-        <Button className="rr-push" onClick={() => setView(board ? "feed" : "board")}>
-          {board ? "Feed" : "Board"}
-        </Button>
+        <div className="rr-row rr-push">
+          <Button onClick={() => setView(board ? "feed" : "board")}>{board ? "Feed" : "Board"}</Button>
+          <FeedbackButton {...(room ? { lane: room.order.lane } : {})} />
+        </div>
       </header>
       {err ? <Problem err={err} /> : null}
       {room ? (
@@ -136,7 +141,6 @@ function OrderRoom({ orderId }: { orderId: string }) {
         )
       ) : null}
       <Toast text={toast} />
-      <FeedbackButton {...(room ? { lane: room.order.lane } : {})} />
     </main>
   );
 }
@@ -155,6 +159,9 @@ function PieceRoom({ orderId, pieceId }: { orderId: string; pieceId: string }) {
           Back to the order
         </a>
         <h1>{piece ? `${piece.n}. ${piece.title}` : "Piece"}</h1>
+        <div className="rr-push">
+          <FeedbackButton {...(piece ? { lane: piece.lane } : {})} />
+        </div>
       </header>
       {err ? <Problem err={err} /> : null}
       {piece ? (
@@ -163,7 +170,6 @@ function PieceRoom({ orderId, pieceId }: { orderId: string; pieceId: string }) {
           <Player piece={piece} onChanged={reload} keys />
         </>
       ) : null}
-      <FeedbackButton {...(piece ? { lane: piece.lane } : {})} />
     </main>
   );
 }

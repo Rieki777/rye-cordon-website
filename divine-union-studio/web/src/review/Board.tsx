@@ -41,7 +41,8 @@ export function Board({
   const [filter, setFilter] = useState<Filter>("needs");
   const shown = room.pieces.filter((p) => matches(p, filter));
   const [focusId, setFocusId] = useState<string | null>(shown[0]?.id ?? null);
-  const focus = room.pieces.find((p) => p.id === focusId) ?? shown[0] ?? null;
+  // A piece that leaves the filter (decided under "needs me") hands the panel to the next one.
+  const focus = shown.find((p) => p.id === focusId) ?? shown[0] ?? null;
   const [sheet, setSheet] = useState<"redo" | "kill" | null>(null);
   const [batchOpen, setBatchOpen] = useState(false);
   const decisions = useDecisions((m) => {
