@@ -12,8 +12,7 @@ of it:*
 ## 1. What the Studio is
 
 The Studio is Rye's one production house for every thread he holds:
-- Regen Civics;
-- SEEDS;
+- Regen Civics (SEEDS merged into it, 2026-11-17);
 - Amora;
 - the ReGen Ship;
 - The Most Divine Union;
@@ -156,13 +155,18 @@ library and the budget, and nothing that the audience sees.
 
 | Lane | What it makes | Tone | Accounts owned by |
 |---|---|---|---|
-| **Regen Civics** | Civic and regenerative movement explainers, stories, calls to join | Sincere | Decision for Rye (section 10) |
-| **SEEDS** | Regeneration YouTube: land, homestead, forest gardens; the priestess time-travel series | Sincere, family co-viewing | Studio |
+| **Regen Civics** | Civic and regenerative movement explainers, stories, calls to join; the land, homestead and forest-garden films; the priestess time-travel series (`#priestess`) | Sincere; land films and the priestess series for family co-viewing | Studio; its YouTube home is the former SEEDS channel |
 | **Amora** | Amora (amora.cr), the Amora Game, hiring | Sincere | Amora; the Studio gets partner access |
-| **ReGen Ship** | The solar pirate ship: build, voyages, the pirate fun | Playful | Studio; runs as a series on SEEDS until about 10 pieces (suggested) |
+| **ReGen Ship** | The solar pirate ship: build, voyages, the pirate fun | Playful | Studio; runs as a series on Regen Civics (`#ship`) |
 | **Divine Union** | The Most Divine Union | Deadpan satire, kayfabe rules | Studio |
 | **Rye / multiplayer.earth** | Rye's own voice across all of it | Personal | Rye |
 | **New lanes** | `/lane new` plus a description: Claude drafts the bible, Rye approves | Set per lane | Set per lane |
+
+**SEEDS merged into Regen Civics** (Rye, 2026-11-17): "ReGen Civics is my
+evolution of SEEDS." All regeneration content, the ReGen Ship and the
+priestess series go to Regen Civics, and the SEEDS YouTube channel becomes
+its YouTube home. `#seeds` still works and means Regen Civics
+(`docs/plans/wp-l-seeds-merge.md`).
 
 **Each lane has a bible** in `docs/lanes/<lane>/`:
 - audience and promise;
@@ -345,7 +349,7 @@ milestone, and a demo on his own footage at the end of each.
 | **M1 Drop and up-level** (about 3 to 4 weeks) | **Drop 5 or 6 videos plus a prompt; get studio-cleaned, cut, captioned, branded pieces for every platform, packaged and approved in the review room** | 1.1 drop page; 1.2 orders and the order planner (G0); 1.3 normalize, sync, enhance; 1.4 multi-video mining and the lane-aware Director with checks (Studio S1 and S2); 1.5 render service and variants; 1.6 platform profiles and packaging; 1.7 review room v1; 1.8 QC and the critic |
 | **M2 The magic** (about 3 weeks) | Pieces with B-roll, graphics depth, his voice or a designed voice, music, sound, and AI fills over his live footage (section 2b) | 2.1 library and `/find`; 2.2 B-roll station; 2.3 voiceover and voice clone; 2.4 music and sound; 2.5 AI cutaways through the provider layer; 2.6 hook variants and lessons per lane |
 | **M3 Out to the world** (about 2 to 3 weeks, overlapping M2) | Approved pieces post themselves on schedule; numbers come back and teach | 3.1 YouTube and Meta adapters; 3.2 Upload-Post adapter, Bluesky, X; 3.3 the calendar per lane; 3.4 analytics into lessons; 3.5 comment intake (replies stay manual); 3.6 our MCP server for Claude chat |
-| **M4 Director mode plus scene augmentation** (about 4 weeks) | Idea in: a shoot list for Rye's live parts plus generated scenes around them (section 2b); the SEEDS priestess series as stylized generated scenes narrated live | The film engine from the November 8 plan, reshaped: showrunner, shoot list, bible, board, animatic (the money gate), generate fills, QC, edit, versions. Lean recipe (W11) and the scan's weave-ins (W3 to W10) built in. No AI presenters or lip-sync by default |
+| **M4 Director mode plus scene augmentation** (about 4 weeks) | Idea in: a shoot list for Rye's live parts plus generated scenes around them (section 2b); the Regen Civics priestess series as stylized generated scenes narrated live | The film engine from the November 8 plan, reshaped: showrunner, shoot list, bible, board, animatic (the money gate), generate fills, QC, edit, versions. Lean recipe (W11) and the scan's weave-ins (W3 to W10) built in. No AI presenters or lip-sync by default |
 | **M5 Transform** (about 3 weeks) | Real footage plus a prompt: the ReGen Ship pirate piece | Consent registry, identity-first transforms, VFX elements and mattes, color match |
 
 **Order and timing:**
@@ -374,13 +378,12 @@ footage a month. Six videos a week at 1 to 4 GB is about 0.1 to 0.4 TB.
 | **Running total** | **about $165 to $230** |
 
 That leaves about $220 to $285 a month for AI generation. Suggested split:
-- SEEDS: $150;
-- Regen Civics: $30;
+- Regen Civics: $180 (SEEDS' $150 plus its own $30, merged 2026-11-17);
 - Amora: $25;
 - Divine Union: $20;
 - reserve (Ship transforms, retakes): $30.
 
-That buys a 5 to 7 minute original SEEDS piece a month on the lean mix,
+That buys a 5 to 7 minute original land or priestess piece a month on the lean mix,
 or a 10-minute episode every other month. During the M0 to M3 build months,
 generation spend is close to zero, so the real bill runs about $200.
 
@@ -442,7 +445,7 @@ Rye approves proposals, and approved ones become build packages on the board. Th
    - (a) a new Studio-owned set, or
    - (b) partner access to the existing ReGen Civics accounts.
    Either way, the project's rule 4 gets reworded. Proposed: "No shared tokens, buckets, bots, Railway projects or code with the ReGen Civics platform. A Regen Civics lane that makes videos about regen civics is allowed."
-2. **ReGen Ship:** a series on SEEDS until about 10 pieces (suggested), or its own channel now.
+2. **ReGen Ship:** a series on Regen Civics (Rye, 2026-11-17, with the SEEDS merge).
 3. **Standing permission to deploy** (suggested):
    - I push and deploy the Studio branch whenever all tests and the in-build render tests pass.
    - I still ask before anything destructive, any account or billing change, and merging into `main`.
@@ -451,7 +454,7 @@ Rye approves proposals, and approved ones become build packages on the board. Th
 5. **Amora:** confirm Amora owns its accounts and gives the Studio partner access, and who on Amora's side admins them.
 6. **Shoot guide:** yes or no to a one-page guide for capture. Light, phone settings, mic, room tone. It's the cheapest quality jump there is.
 7. **Still open from earlier:**
-   - the P0 pilot (the priestess opening for SEEDS);
+   - the P0 pilot (the priestess opening, now on Regen Civics);
    - the priestess's name and series title;
    - your voice clone;
    - the Divine Union look and character titles.

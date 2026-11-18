@@ -48,8 +48,9 @@ there. ReGen Civics is my evolution of SEEDS."*
    former SEEDS channel; LinkedIn through Rye's personal profile).
 8. **Telegram.** The help text, `/lessons`, `/stats`, `/budget`, `/drop`,
    `/backlog` and `/trial` examples name `civics` instead of `seeds`.
-   `/lessons seeds`, `/stats seeds`, `/budget seeds` and `/drop seeds` still
-   work and say SEEDS is part of Regen Civics now.
+   `/lessons seeds`, `/stats seeds` and `/budget seeds` still work and say
+   SEEDS is part of Regen Civics now; `/drop seeds` opens the drop page on
+   Regen Civics. `/budget <lane>` with no amount now shows that lane's line.
 
 ## Tests first
 
@@ -59,8 +60,8 @@ New (`tests/unit/seeds-merge.test.ts`, `tests/unit/seeds-merge-migration.test.ts
   `#priestess` is its own series.
 - `parseLaneArg`, `laneOf`, `resolveLane`, `DEFAULT_LANE` and the brief
   contract resolve `seeds`.
-- `/lessons seeds`, `/stats seeds`, `/budget seeds` and `/drop seeds` answer
-  for Regen Civics with the note.
+- `/lessons seeds`, `/stats seeds` and `/budget seeds` answer for Regen
+  Civics with the note; `/drop seeds` preselects Regen Civics.
 - On a database from before 0012: uploads, briefs (column and JSON),
   lessons, feedback, the memory engine's rows, ledger rows, gates and jobs
   with `seeds` resolve to Regen Civics; seeds lessons show in a Regen Civics
@@ -97,8 +98,8 @@ lanes), and labels read "Regen Civics":
 - `tests/unit/providers-layer.test.ts`, `tests/unit/providers-money.test.ts`,
   `tests/unit/providers-contract.test.ts`, `tests/unit/provider-jobs.test.ts`
 - the migration tests that wrote `seeds` rows before their own migration
-  (`gates-migration`, `memory-migration`, `orders-migration`) read them back
-  as Regen Civics, since every later migration now runs too
+  (`gates-migration`, `memory-migration`, `orders-migration`) write
+  `regen-civics` now; `seeds-merge-migration` covers the old name
 
 ## Not in this package
 
