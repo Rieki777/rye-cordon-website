@@ -1,5 +1,6 @@
 // End-to-end flows through the wired app that the acceptance tests don't cover.
 import { afterEach, expect, test } from "vitest";
+import { latestGate } from "../../shared/gates.ts";
 import { getClip, getUpload } from "../../shared/repo.ts";
 import { longformOf, modelClip, modelOutput, transcriptOf } from "../helpers/builders.ts";
 import { button, command, text, video } from "../helpers/events.ts";
@@ -173,4 +174,24 @@ test("a Drive folder the service account can't read is reported at boot", async 
   expect(t.messenger.texts()).toEqual([
     "Can't read the Drive folder, so Drive uploads won't arrive: File not found: folder-1. Share the folder with bot@example.iam.gserviceaccount.com as Viewer.",
   ]);
+});
+
+test("after a failed Redo, the original card's own buttons decide its reopened gate", async () => {
+  t = await makeTestApp();
+  const clipId = await cardOut();
+  const approve = t.messenger.videos()[0]?.opts.buttons?.[0]?.find((b) => b.text === "Approve")?.data ?? "";
+  const redo = t.messenger.videos()[0]?.opts.buttons?.[0]?.find((b) => b.text === "Redo")?.data ?? "";
+  expect(approve).toMatch(/^g:[0-9A-Z]{26}:a$/);
+  await t.app.handle(button(redo));
+  const prompt = t.messenger.find(/^One line for #1-1/);
+  t.agent.enqueue({ outcome: "error_max_turns", output: null, costUsd: 0.3, turns: 12 });
+  await t.app.handle(text("funnier", 51, prompt?.id ?? null));
+  await t.app.drain();
+  expect(t.messenger.find(/^Redo failed for #1-1/)).toBeDefined();
+  t.messenger.clear();
+
+  await t.app.handle(button(approve));
+  expect(t.messenger.answers).toEqual([{ callbackId: "cb-1", text: "Approved" }]);
+  expect((await getClip(t.db, clipId)).state).toBe("approved");
+  expect(await latestGate(t.db, clipId)).toMatchObject({ status: "approved", version: 4 });
 });
