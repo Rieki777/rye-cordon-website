@@ -8,7 +8,7 @@ import { decideGate, getGate } from "../shared/gates.ts";
 import { enqueue, paidCallKey, type Job } from "../shared/jobs.ts";
 import { laneOf } from "../shared/lanes.ts";
 import { recordSafely, release, reserve, settle } from "../shared/ledger.ts";
-import { getNote, setNoteText } from "../shared/review-notes.ts";
+import { getNote, pinLine, setNoteText } from "../shared/review-notes.ts";
 import { noMaterials, rendersOf } from "../shared/review-source.ts";
 import { Transcript } from "../shared/transcript.ts";
 import { DEEPGRAM_USD_PER_MINUTE } from "../stations/02-transcribe/deepgram.ts";
@@ -29,14 +29,17 @@ export const reviewPingSpec: JobSpec = {
   },
 };
 
-/** Queues the transcript of a voice note. redoGateId: the Redo it belongs to, which waits for its words. */
-export async function queueNoteTranscript(db: Db, noteId: number, laneId: string, redoGateId: string | null = null): Promise<void> {
+/** The decision a voice note belongs to: its words join that gate once transcribed. */
+export type NoteFor = { gateId: string; decision: "approve" | "redo" | "kill" };
+
+/** Queues the transcript of a voice note, and the decision it belongs to, if any (a Redo waits for its words). */
+export async function queueNoteTranscript(db: Db, noteId: number, laneId: string, forDecision: NoteFor | null = null): Promise<void> {
   await enqueue(db, {
     kind: "note_transcribe",
     subject: String(noteId),
     idempotencyKey: `note_transcribe:${noteId}`,
     laneId,
-    payload: redoGateId ? { redoGateId } : {},
+    payload: forDecision ? { ...forDecision } : {},
   });
 }
 
@@ -76,12 +79,17 @@ export async function transcribeNote(deps: Deps, job: Pick<Job, "id" | "idempote
   await recordSafely("Deepgram", () => settle(db, reservation.key, usd, { note: `review voice note, ${t.duration_sec.toFixed(0)} s` }));
   const materials = await (deps.review ?? noMaterials).materials(db, piece);
   const render = note.renderId ? rendersOf(materials).get(note.renderId) : undefined;
-  const saved = await setNoteText(db, note.id, textOf(t), { lane, platform: render?.platform ?? null, segments: materials.segments, by: note.by, via: note.via });
-  const redoGateId = typeof job.payload?.redoGateId === "string" ? job.payload.redoGateId : null;
-  if (saved?.text && redoGateId) {
-    // The Redo was decided before its words existed; they join it now, and the revise can start.
-    const gate = await getGate(db, redoGateId);
-    if (gate?.status === "redo") await decideGate(db, gate.id, "redo", saved.text, note.by, note.via, gate.version);
+  const payload = (job.payload ?? {}) as Partial<NoteFor>;
+  const gate = typeof payload.gateId === "string" ? await getGate(db, payload.gateId) : null;
+  const decision = payload.decision;
+  // A spoken note on the decision itself (no frame): the gate records its words. A pin keeps its own feedback row.
+  const isDecisionNote = gate !== null && decision !== undefined && note.frameIn === null;
+  const ctx = { lane, platform: render?.platform ?? null, segments: materials.segments, by: note.by, via: note.via };
+  const saved = await setNoteText(db, note.id, textOf(t), ctx, !isDecisionNote);
+  if (saved?.text && gate && decision) {
+    // The decision was made before its words existed (a Redo waits for them); they join it now.
+    const words = isDecisionNote ? saved.text : pinLine(saved);
+    await decideGate(db, gate.id, decision, words, note.by, note.via, gate.version, { noteRecorded: !isDecisionNote });
   }
   return true;
 }

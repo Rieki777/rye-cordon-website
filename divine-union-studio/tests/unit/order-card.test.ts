@@ -110,7 +110,7 @@ test("a voice note goes through Deepgram with the ledger first, then becomes the
   const redo = await decideGate(t.db, gates[0]!.id, "redo", null, "rye", "web", gates[0]!.version, { voicePending: true, pins: [note.id] });
   expect(redo.ok).toBe(true);
   t.transcriber.result = { engine: "deepgram", duration_sec: 6, speakers: 1, utterances: [{ start: 0, end: 6, speaker: 0, text: "Cut the pause here.", words: [] }] };
-  await queueNoteTranscript(t.db, note.id, "seeds", gates[0]!.id);
+  await queueNoteTranscript(t.db, note.id, "seeds", { gateId: gates[0]!.id, decision: "redo" });
   await t.app.drain();
 
   expect(t.transcriber.calls).toEqual([`https://r2.test/notes/${id}/v1.m4a?ttl=3600`]);
@@ -120,7 +120,24 @@ test("a voice note goes through Deepgram with the ledger first, then becomes the
     ["actual", "seeds", id],
   ]);
   const [row] = await t.db.select().from(pieces).where(eq(pieces.id, id));
-  expect(row?.redoNote).toBe("Cut the pause here.\nAt 0:03.3 (frame 100): (voice note, words to follow)");
+  // The pin's "words to follow" line now has its words; the memory has them once, at the frame.
+  expect(row?.redoNote).toBe("At 0:03.3 (frame 100): Cut the pause here.");
   const ev = await t.db.select().from(feedbackEvents).where(eq(feedbackEvents.target, `piece:${id}@f100`));
   expect(ev.map((e) => [e.stage, e.text, e.via])).toEqual([["edit", "Cut the pause here.", "web"]]);
+  expect(await t.db.select().from(feedbackEvents).where(eq(feedbackEvents.target, `piece:${id}`))).toEqual([]);
+});
+
+test("a spoken Redo note (no frame) becomes the Redo's words, recorded once", async () => {
+  const { pieceIds, gates } = await seedReviewOrder(t.db, t.review, [{}]);
+  const id = pieceIds[0]!;
+  await t.blobs.put(`notes/${id}/v2.m4a`, Buffer.alloc(9_000), "audio/mp4");
+  const note = await addFrameNote(t.db, { pieceId: id, renderId: null, edlVersion: 1, frameIn: null, fps: null, text: null, voiceKey: `notes/${id}/v2.m4a` }, { lane: "seeds", via: "web" });
+  expect((await decideGate(t.db, gates[0]!.id, "redo", null, "rye", "web", gates[0]!.version, { voicePending: true })).ok).toBe(true);
+  t.transcriber.result = { engine: "deepgram", duration_sec: 3, speakers: 1, utterances: [{ start: 0, end: 3, speaker: 0, text: "Open on the laugh.", words: [] }] };
+  await queueNoteTranscript(t.db, note.id, "seeds", { gateId: gates[0]!.id, decision: "redo" });
+  await t.app.drain();
+  const [row] = await t.db.select().from(pieces).where(eq(pieces.id, id));
+  expect(row?.redoNote).toBe("Open on the laugh.");
+  const ev = await t.db.select().from(feedbackEvents);
+  expect(ev.map((e) => [e.stage, e.target, e.text])).toEqual([["edit", `piece:${id}`, "Open on the laugh."]]);
 });

@@ -18,7 +18,7 @@ import { PLATFORM_LABEL, recordFeedback, targetRef } from "./feedback-events.ts"
 import { GateNotAllowed } from "./gate-errors.ts";
 import type { Effects, GateRow, Who } from "./gates.ts";
 import { laneOf } from "./lanes.ts";
-import { fillStates, pinLine } from "./review-notes.ts";
+import { VOICE_PENDING, fillStates, pinLine } from "./review-notes.ts";
 import { IllegalTransition, moveOrder, movePiece, type PieceStatus } from "./status.ts";
 
 /** A piece gets at most this many Redos (the same as a clip's). */
@@ -64,6 +64,8 @@ export type PieceDecideOptions = {
   /** Set by decideGates: a batch, so a long-form is refused. */
   batch?: boolean;
   review?: ReviewContext;
+  /** A note added after the decision whose words are already a feedback row (a transcribed pin): not recorded twice. */
+  noteRecorded?: boolean;
 };
 
 type PieceRow = typeof pieces.$inferSelect;
@@ -211,18 +213,19 @@ export const pieceReviewEffects: Effects = {
     else await kill(tx, piece, note, opts, who);
     return null;
   },
-  addNote: async (tx, gate, decision, note, _opts, who) => {
+  addNote: async (tx, gate, decision, note, opts, who) => {
     const piece = await lockPiece(tx, gate.subjectRef);
     if (decision === "redo") {
       // The words a voice-only Redo waited for (note_transcribe), or a second thought.
       if (piece.status !== "redo") throw new NotAllowed(`piece ${piece.id} is no longer waiting on its Redo`);
-      await tx
-        .update(pieces)
-        .set({ redoNote: piece.redoNote ? `${note}\n${piece.redoNote}` : note })
-        .where(eq(pieces.id, piece.id));
+      // A transcribed pin takes the place of its "words to follow" line; anything else goes first.
+      const placeholder = `${note.split(": ")[0]}: ${VOICE_PENDING}`;
+      const had = piece.redoNote ?? "";
+      const redoNote = had.includes(placeholder) ? had.replace(placeholder, note) : had ? `${note}\n${had}` : note;
+      await tx.update(pieces).set({ redoNote }).where(eq(pieces.id, piece.id));
     }
     const what = decision === "approve" ? "Approve" : decision === "redo" ? "Redo" : "Kill";
-    await noteSignal(tx, piece, who, what, note);
+    if (!opts.noteRecorded) await noteSignal(tx, piece, who, what, note);
     return null;
   },
 };

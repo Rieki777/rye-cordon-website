@@ -36,10 +36,13 @@ export function whereLabel(n: Pick<ReviewNote, "frameIn" | "frameOut" | "fps">):
   return `From ${timeLabel(n.frameIn, n.fps)} to ${timeLabel(n.frameOut, n.fps)} (frames ${n.frameIn} to ${n.frameOut})`;
 }
 
+/** A pin's words while its voice note is still being transcribed. */
+export const VOICE_PENDING = "(voice note, words to follow)";
+
 /** A pinned note as one line of a Redo's note, for the revise run. */
 export function pinLine(n: ReviewNote): string {
   const shape = n.shape ? `, ${n.shape.kind} drawn at ${Math.round(n.shape.x * 100)}% across, ${Math.round(n.shape.y * 100)}% down` : "";
-  return `${whereLabel(n)}${shape}: ${n.text ?? "(voice note, words to follow)"}`;
+  return `${whereLabel(n)}${shape}: ${n.text ?? VOICE_PENDING}`;
 }
 
 /** The segment and beat a frame falls in, from the render's timeline (1.5's timeline.json). */
@@ -187,12 +190,16 @@ export async function notesOf(conn: Conn, pieceId: string): Promise<ReviewNote[]
   return conn.select().from(reviewNotes).where(eq(reviewNotes.pieceId, pieceId)).orderBy(desc(reviewNotes.id));
 }
 
-/** A voice note's words, once transcribed: the row's text and its feedback row. False if it already had words. */
-export async function setNoteText(conn: Conn, id: number, text: string, ctx: NoteContext): Promise<ReviewNote | null> {
+/**
+ * A voice note's words, once transcribed: the row's text and, unless
+ * feedback is false (a decision's spoken note, which the gate records), its
+ * feedback row. Null if it already had words.
+ */
+export async function setNoteText(conn: Conn, id: number, text: string, ctx: NoteContext, feedback = true): Promise<ReviewNote | null> {
   const note = await getNote(conn, id);
   if (!note || note.text !== null) return null;
   const words = text.trim() || "(no words heard)";
   await conn.update(reviewNotes).set({ text: words }).where(eq(reviewNotes.id, id));
   const updated = { ...note, text: words };
-  return { ...updated, feedbackEventId: await feedbackFor(conn, updated, ctx) };
+  return { ...updated, feedbackEventId: feedback ? await feedbackFor(conn, updated, ctx) : null };
 }
