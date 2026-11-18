@@ -132,3 +132,28 @@ export async function tierA(
   await tools.ffmpeg(["-i", cleanIn, "-i", original, "-filter_complex", fullGraph, "-map", "[aout]", "-c:a", "flac", "-ar", "48000", enhanced], { signal: opts.signal });
   return { original, enhanced, denoiser, capDb: plan.capDb };
 }
+
+/**
+ * /check's line for tier A's denoiser (spike S4 on the image): the binary's
+ * help, and whether it lists the cap flag. Not installed is not a failure:
+ * tier A then uses afftdn, and the line says so.
+ */
+export function deepFilterCheck(df: DeepFilter): { name: string; run: () => Promise<string> } {
+  return {
+    name: "deep-filter",
+    run: async () => {
+      if (!df.bin) return "not installed: tier A denoises with ffmpeg afftdn";
+      const bin = df.bin;
+      const help = await new Promise<string>((resolve, reject) => {
+        const child = spawn(bin, ["--help"], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+        let out = "";
+        child.stdout.on("data", (d: Buffer) => (out += d.toString()));
+        child.stderr.on("data", (d: Buffer) => (out += d.toString()));
+        child.on("error", (e) => reject(new Error(`deep-filter could not run: ${e.message}`)));
+        child.on("close", () => resolve(out));
+      });
+      if (!help.includes(df.attenFlag)) throw new Error(`deep-filter --help doesn't list ${df.attenFlag}: set DEEP_FILTER_ATTEN_FLAG`);
+      return `${help.split(/\r?\n/).find((l) => l.trim())?.trim().slice(0, 60) ?? "deep-filter"}; ${df.attenFlag} listed`;
+    },
+  };
+}
