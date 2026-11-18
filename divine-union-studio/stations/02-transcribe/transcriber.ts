@@ -9,6 +9,8 @@ import type { Transcript } from "../../shared/transcript.ts";
  */
 export type TranscribeOptions = {
   idempotencyKey?: string;
+  /** M1 1.2: ask for filler words (um, uh) too: an order's sources, which the planner and miner read as lines. */
+  fillerWords?: boolean;
   /** Stops the call (the worker lost its job, or is shutting down). */
   signal?: AbortSignal;
 };

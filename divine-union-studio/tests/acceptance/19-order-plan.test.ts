@@ -1,0 +1,80 @@
+// M1 acceptance test 19 (docs/plans/m1-drop-and-uplevel.md 1.2): a submitted
+// order with fake transcripts reaches plan_review on its own, the G0 card goes
+// out, Rye taps Edit and replies with a note, plan v2 comes back keeping the
+// unchanged piece's number, he approves, and the pieces are queued and walk
+// the flow (every step after planning passes through until its package lands).
+import { asc } from "drizzle-orm";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { jobs, pieces } from "../../shared/db/schema.ts";
+import { latestGate } from "../../shared/gates.ts";
+import { getOrder } from "../../shared/orders.ts";
+import { button, text } from "../helpers/events.ts";
+import { success } from "../helpers/fake-agent.ts";
+import { makeTestApp, type TestApp } from "../helpers/app.ts";
+import { ORDER_ID, modelPiece, seedOrder } from "../helpers/order-plans.ts";
+
+let t: TestApp;
+beforeEach(async () => {
+  t = await makeTestApp();
+});
+afterEach(() => t.cleanup());
+
+const longform = modelPiece({ format: "longform", intent: "The whole session", platforms: ["youtube_long"], length_sec: { min: 480, max: 720 }, hook_variants: 1, videos: [{ video: 1, hint_lines: [] }, { video: 2, hint_lines: [] }] });
+
+test("a submitted order is planned, edited, approved, and its pieces are queued and made", async () => {
+  const { seq } = await seedOrder(t.db, t.blobs, { status: "submitted" });
+  t.agent.enqueue(
+    success({ groups: [{ lane: "divine-union", series: null, ask: "a YouTube piece and shorts, with my voice on the long one", videos: [1, 2] }], deferred: [] }),
+    success({ pieces: [{ ...longform, adds: { graphics: true, broll: false, voiceover: "Rye", music: false, ai_shots: false } }, modelPiece({ count: 3, intent: "Aura tax shorts" })], questions: [], deferred: [] }),
+  );
+
+  // Understanding (normalize, analyze and sync pass through; the sources are transcribed), then the plan.
+  await t.app.drain();
+  expect(await getOrder(t.db, ORDER_ID)).toMatchObject({ status: "plan_review", planVersion: 1 });
+  const card = t.messenger.sent.find((m) => m.text.startsWith(`Order ${seq} plan (v1)`));
+  expect(card?.text).toContain("Not yet: narration in your voice (M2, voiceover). Piece 1 ships without it.");
+  expect(card?.text.split("\n")[0]).toMatch(/: 4 pieces, est\. \$\d+\.\d\d, ready in about \d+ (min|h)$/);
+  // The plan step ran as the driver's child, and the driver finished after it.
+  const kinds = (await t.db.select().from(jobs).orderBy(asc(jobs.id))).filter((j) => j.kind.startsWith("order_")).map((j) => [j.kind, j.status]);
+  expect(kinds).toEqual([
+    ["order_advance", "done"],
+    ["order_plan", "done"],
+  ]);
+
+  // Edit: the force-reply, then Rye's note replans.
+  const gate1 = await latestGate(t.db, ORDER_ID);
+  await t.app.handle(button(`g:${gate1!.id}:r`));
+  const prompt = t.messenger.sent.at(-1);
+  expect(prompt?.text).toBe(`What should change in order ${seq}'s plan?`);
+  t.agent.enqueue(success({ pieces: [{ ...longform, keep: 1 }, modelPiece({ count: 2, intent: "Two aura tax shorts" })], questions: [], deferred: [] }));
+  await t.app.handle(text("Only two shorts.", 50, prompt!.id));
+  expect(t.messenger.sent.at(-1)?.text).toBe(`Replanning order ${seq} with that.`);
+  await t.app.drain();
+  expect(await getOrder(t.db, ORDER_ID)).toMatchObject({ status: "plan_review", planVersion: 2 });
+  const card2 = t.messenger.sent.find((m) => m.text.startsWith(`Order ${seq} plan (v2)`));
+  expect(card2?.text).toContain(" 1  Long-form, 8-12 min: YouTube. The whole session (videos 1, 2)");
+  expect(card2?.text).toContain(" 2  dropped: ");
+  expect(card2?.text).toContain(" 3  2 shorts, 30-45 s: Shorts, TikTok, Reels. Two aura tax shorts (video 1)");
+  expect(t.agent.requests.at(-1)?.purpose).toBe("order_replan");
+
+  // Approve: pieces queued, then the piece driver walks them through every (not yet built) step.
+  const gate2 = await latestGate(t.db, ORDER_ID);
+  await t.app.handle(button(`g:${gate2!.id}:a`));
+  expect(await getOrder(t.db, ORDER_ID)).toMatchObject({ status: "producing" });
+  expect((await t.db.select().from(pieces).orderBy(asc(pieces.id))).map((p) => [p.id, p.status])).toEqual([
+    [`${ORDER_ID}-p01`, "queued"],
+    [`${ORDER_ID}-p02`, "dropped"],
+    [`${ORDER_ID}-p03a`, "queued"],
+    [`${ORDER_ID}-p03b`, "queued"],
+  ]);
+  await t.app.drain();
+  const made = await t.db.select().from(pieces).orderBy(asc(pieces.id));
+  expect(made.map((p) => [p.id, p.status, p.step])).toEqual([
+    [`${ORDER_ID}-p01`, "making", "end"],
+    [`${ORDER_ID}-p02`, "dropped", null],
+    [`${ORDER_ID}-p03a`, "making", "end"],
+    [`${ORDER_ID}-p03b`, "making", "end"],
+  ]);
+  // piece.json is written for each made piece.
+  expect(t.blobs.objects.has(`orders/${ORDER_ID}/pieces/${ORDER_ID}-p03a/piece.json`)).toBe(true);
+});

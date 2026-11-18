@@ -76,6 +76,8 @@ export type MediaCall = {
   signal?: AbortSignal;
   /** A shadow trial's candidate: the ledger tags it and holds it to the trial's cap. */
   trial?: TrialTag | null;
+  /** M1 1.2: an order's uploads keep their filler words for the planner's and miner's lines. */
+  fillerWords?: boolean;
 };
 
 /**
@@ -92,7 +94,7 @@ export async function transcribeMedia(
   call: MediaCall,
 ): Promise<Transcript> {
   const url = () => deps.blobs.presignGet(up.r2Key, 3600);
-  const opts = { idempotencyKey: call.key, ...(call.signal ? { signal: call.signal } : {}) };
+  const opts = { idempotencyKey: call.key, ...(call.signal ? { signal: call.signal } : {}), ...(call.fillerWords ? { fillerWords: true } : {}) };
   if (recipe.impl === "whisper") return Transcript.parse(await transcriber.transcribeUrl(await url(), opts));
   const reservation = await reserve(
     { db: deps.db, timeZone: deps.config.timezone, budgets: deps.config.budgets },
@@ -151,6 +153,7 @@ export async function transcribeStation(
       key,
       jobId: opts.jobId ?? null,
       ...(opts.signal ? { signal: opts.signal } : {}),
+      ...(up.orderId ? { fillerWords: true } : {}),
     });
   }
   opts.signal?.throwIfAborted();

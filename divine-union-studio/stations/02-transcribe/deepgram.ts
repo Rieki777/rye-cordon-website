@@ -66,6 +66,7 @@ export class DeepgramTranscriber implements Transcriber {
       smart_format: "true",
       utterances: "true",
       diarize: "true",
+      ...(opts.fillerWords ? { filler_words: "true" } : {}),
     });
     const res = await this.fetchImpl(`https://api.deepgram.com/v1/listen?${params}`, {
       method: "POST",

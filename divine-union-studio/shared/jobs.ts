@@ -35,6 +35,11 @@ export const JOB_KINDS = [
   "trial",
   // M1 1.1: drop
   "multipart_sweep",
+  // M1 1.2: orders. The flow drivers, and the planner and its replan.
+  "order_advance",
+  "piece_advance",
+  "order_plan",
+  "order_replan",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
@@ -80,6 +85,11 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   trial: "worker",
   // M1 1.1: drop. The drop page's housekeeping, next to the web server that made the uploads.
   multipart_sweep: "api",
+  // M1 1.2: orders. Drivers and planning runs are Claude calls and bookkeeping: worker.
+  order_advance: "worker",
+  piece_advance: "worker",
+  order_plan: "worker",
+  order_replan: "worker",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind. */
