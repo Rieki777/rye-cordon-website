@@ -1,18 +1,25 @@
-// Per-camera color match (WP 1.3, enhance.md 2.2): sync gives frames of the
-// same moment from every camera, the best input there is for a color
-// transfer. Per scene (a sync group) and camera, fit a 3x4 matrix (3x3 plus
-// an offset) by least squares from block averages of synced frame pairs,
-// with a small ridge toward the identity so it can't overfit, then apply it
-// with colorchannelmixer at 60 to 80% strength. colorchannelmixer has no
-// offset terms, but on rgba with an opaque alpha its alpha column adds a
-// constant, so the offset rides there. Never refit per frame (flicker). A
-// fit that moves colors a lot is flagged for Rye's eye. Full 3D LUTs are
-// out of M1.
+// Per-camera color match (WP 1.3, enhance.md 2.2, after review): sync gives
+// frames of the same moment from every camera. Two angles never show the
+// same pixels, so the match compares distributions, not pixel pairs: per
+// channel, the mean and spread of the synced frames, each white-balanced as
+// enhance will balance it first.
+//
+// It corrects only the camera's color rendition, never the shot's exposure
+// or contrast (those stay per shot): a diagonal 3x4 (a gain and an offset per
+// channel, no cross terms), with the gains scaled so their luma-weighted
+// mean is 1 and the offsets set so the mean luma stays where it was. A wide
+// shot matched to a close-up keeps its contrast.
+//
+// When in doubt it does nothing: a gain outside [1/maxGain, maxGain] or a
+// large average color move flags the fit, and a flagged fit is never
+// applied (the review room shows it to Rye instead). An applied fit is
+// blended at 60 to 80% strength with colorchannelmixer, on rgba so the alpha
+// column carries the offset. Never refit per frame (flicker). Full 3D LUTs
+// are out of M1.
 
 export type Rgb = [number, number, number];
 /** Three rows (r, g, b out), each [from r, from g, from b, offset], in 0-1 units. */
 export type Matrix34 = [number[], number[], number[]];
-export type ColorPair = { src: Rgb; dst: Rgb };
 
 export const IDENTITY: Matrix34 = [
   [1, 0, 0, 0],
@@ -20,44 +27,8 @@ export const IDENTITY: Matrix34 = [
   [0, 0, 1, 0],
 ];
 
-/** Solves A x = b for a small square system by Gaussian elimination with partial pivoting. */
-export function solve(A: number[][], b: number[]): number[] {
-  const n = b.length;
-  const M = A.map((row, i) => [...row, b[i] as number]);
-  for (let c = 0; c < n; c++) {
-    let p = c;
-    for (let r = c + 1; r < n; r++) if (Math.abs(M[r]![c]!) > Math.abs(M[p]![c]!)) p = r;
-    [M[c], M[p]] = [M[p]!, M[c]!];
-    const d = M[c]![c]!;
-    if (Math.abs(d) < 1e-12) throw new Error("color fit: singular system");
-    for (let r = 0; r < n; r++) {
-      if (r === c) continue;
-      const f = M[r]![c]! / d;
-      for (let k = c; k <= n; k++) M[r]![k] = M[r]![k]! - f * M[c]![k]!;
-    }
-  }
-  return M.map((row, i) => row[n]! / row[i]!);
-}
-
-/**
- * dst ~ M [src, 1]. Minimizes the squared error plus ridge * |M - I|^2 (the
- * ridge scaled by the number of pairs), so a few pairs can't push it far.
- */
-export function fitColorMatrix(pairs: readonly ColorPair[], ridge = 1e-3): Matrix34 {
-  if (pairs.length < 4) return IDENTITY.map((r) => [...r]) as Matrix34;
-  const lam = ridge * pairs.length;
-  const XtX = Array.from({ length: 4 }, () => new Array<number>(4).fill(0));
-  const Xty = Array.from({ length: 3 }, () => new Array<number>(4).fill(0));
-  for (const { src, dst } of pairs) {
-    const x = [src[0], src[1], src[2], 1];
-    for (let i = 0; i < 4; i++) {
-      for (let j = 0; j < 4; j++) XtX[i]![j]! += x[i]! * x[j]!;
-      for (let c = 0; c < 3; c++) Xty[c]![i]! += x[i]! * dst[c]!;
-    }
-  }
-  for (let i = 0; i < 4; i++) XtX[i]![i]! += lam;
-  return [0, 1, 2].map((c) => solve(XtX, Xty[c]!.map((v, i) => v + lam * (IDENTITY[c]![i] as number)))) as Matrix34;
-}
+const LUMA: Rgb = [0.2126, 0.7152, 0.0722];
+const lumaOf = (p: Rgb) => LUMA[0] * p[0] + LUMA[1] * p[1] + LUMA[2] * p[2];
 
 export function applyMatrix(M: Matrix34, p: Rgb): Rgb {
   return [0, 1, 2].map((c) => M[c]![0]! * p[0] + M[c]![1]! * p[1] + M[c]![2]! * p[2] + M[c]![3]!) as Rgb;
@@ -100,31 +71,103 @@ export function colorDelta(M: Matrix34, samples: readonly Rgb[]): number {
 
 const f6 = (x: number) => (Math.round(x * 1e6) / 1e6).toString();
 
-/** The colorchannelmixer for M, on rgba so the alpha column carries the offset; back to yuv after. */
+/** The colorchannelmixer for M, on rgba so the alpha column carries the offset. */
 export function mixerFilter(M: Matrix34): string {
   const [r, g, b] = M;
   const ch = (name: string, row: number[]) => `${name}r=${f6(row[0]!)}:${name}g=${f6(row[1]!)}:${name}b=${f6(row[2]!)}:${name}a=${f6(row[3]!)}`;
   return `format=rgba,colorchannelmixer=${ch("r", r)}:${ch("g", g)}:${ch("b", b)}:ar=0:ag=0:ab=0:aa=1`;
 }
 
-/** Block-average color pairs from two rgb24 frames of the same size (already tiny: 16x9 from ffmpeg's area scale). */
-export function pairsFromFrames(ref: Buffer, other: Buffer, transformRef: Matrix34 = IDENTITY, transformOther: Matrix34 = IDENTITY): ColorPair[] {
-  const out: ColorPair[] = [];
-  for (let k = 0; k + 2 < Math.min(ref.length, other.length); k += 3) {
-    const dst = applyMatrix(transformRef, [ref[k]! / 255, ref[k + 1]! / 255, ref[k + 2]! / 255]);
-    const src = applyMatrix(transformOther, [other[k]! / 255, other[k + 1]! / 255, other[k + 2]! / 255]);
-    // Clipped blocks say nothing about the camera.
-    if ([...dst, ...src].some((v) => v < 0.02 || v > 0.98)) continue;
-    out.push({ src, dst });
+// ---------------------------------------------------------------------------
+// Distributions
+// ---------------------------------------------------------------------------
+
+export type ChannelStats = { mean: Rgb; std: Rgb; n: number };
+
+/**
+ * Per-channel mean and standard deviation of rgb24 frames, each pixel first
+ * put through `transform` (the white balance enhance applies first).
+ * Clipped pixels (near 0 or 1 in any channel) say nothing about the camera
+ * and are left out.
+ */
+export function statsOfFrames(frames: readonly { rgb: Buffer; transform?: Matrix34 }[]): ChannelStats {
+  const sum = [0, 0, 0];
+  const sq = [0, 0, 0];
+  let n = 0;
+  for (const { rgb, transform } of frames) {
+    for (let k = 0; k + 2 < rgb.length; k += 3) {
+      const raw: Rgb = [rgb[k]! / 255, rgb[k + 1]! / 255, rgb[k + 2]! / 255];
+      if (raw.some((v) => v < 0.02 || v > 0.98)) continue;
+      const p = transform ? applyMatrix(transform, raw) : raw;
+      for (let c = 0; c < 3; c++) {
+        sum[c]! += p[c]!;
+        sq[c]! += p[c]! ** 2;
+      }
+      n++;
+    }
   }
-  return out;
+  const mean = sum.map((s) => (n ? s / n : 0)) as Rgb;
+  const std = sq.map((s, c) => (n ? Math.sqrt(Math.max(0, s / n - mean[c]! ** 2)) : 0)) as Rgb;
+  return { mean, std, n };
 }
 
-export type ColorFit = { matrix: Matrix34; strength: number; applied: Matrix34; delta: number; flagged: boolean; pairs: number };
+export type ColorFit = {
+  /** The fitted diagonal matrix, before strength. */
+  matrix: Matrix34;
+  strength: number;
+  /** What enhance applies: the blend, or the identity when the fit is flagged. */
+  applied: Matrix34;
+  gains: Rgb;
+  delta: number;
+  flagged: boolean;
+  reasons: string[];
+  samples: number;
+};
 
-/** The fit for one camera in one scene: the raw matrix, the blend applied, and the flag. */
-export function colorFitOf(pairs: readonly ColorPair[], opts: { strength: number; flagDelta: number }): ColorFit {
-  const matrix = fitColorMatrix(pairs);
-  const delta = colorDelta(matrix, pairs.map((p) => p.src));
-  return { matrix, strength: opts.strength, applied: blend(matrix, opts.strength), delta, flagged: delta > opts.flagDelta, pairs: pairs.length };
+/**
+ * Matches `src`'s color rendition to `ref`'s. Gains are the ratio of the
+ * channels' spreads, scaled to a luma-weighted mean of 1 (no contrast
+ * change); offsets bring each channel's mean to the reference's color at
+ * src's own mean luma (no brightness change).
+ */
+export function fitCameraMatch(src: ChannelStats, ref: ChannelStats, opts: { strength: number; flagDelta: number; maxGain: number; minSamples?: number }): ColorFit {
+  const reasons: string[] = [];
+  const none = (why: string): ColorFit => ({ matrix: IDENTITY, strength: opts.strength, applied: IDENTITY, gains: [1, 1, 1], delta: 0, flagged: true, reasons: [why], samples: src.n });
+  if (src.n < (opts.minSamples ?? 200) || ref.n < (opts.minSamples ?? 200)) return none("too_few_pixels");
+  if (src.std.some((s) => s < 0.01) || ref.std.some((s) => s < 0.01)) return none("flat_frames");
+  const raw = [0, 1, 2].map((c) => ref.std[c]! / src.std[c]!) as Rgb;
+  const scale = LUMA[0] * raw[0] + LUMA[1] * raw[1] + LUMA[2] * raw[2];
+  const g = raw.map((x) => x / scale) as Rgb;
+  if (g.some((x) => x > opts.maxGain || x < 1 / opts.maxGain)) reasons.push("gain_out_of_range");
+  // The reference's color, moved to src's mean luma.
+  const shift = lumaOf(src.mean) - lumaOf(ref.mean);
+  const target = ref.mean.map((m) => m + shift) as Rgb;
+  const o = [0, 1, 2].map((c) => target[c]! - g[c]! * src.mean[c]!);
+  const matrix: Matrix34 = [
+    [g[0], 0, 0, o[0]!],
+    [0, g[1], 0, o[1]!],
+    [0, 0, g[2], o[2]!],
+  ];
+  // How far it moves src's colors: at the mean and a spread either way per channel.
+  const pts: Rgb[] = [src.mean];
+  for (let c = 0; c < 3; c++)
+    for (const d of [-1, 1]) {
+      const p = [...src.mean] as Rgb;
+      p[c] = Math.min(1, Math.max(0, p[c] + d * src.std[c]!));
+      pts.push(p);
+    }
+  const delta = colorDelta(matrix, pts);
+  if (delta > opts.flagDelta) reasons.push("large_color_move");
+  const flagged = reasons.length > 0;
+  const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
+  return {
+    matrix: matrix.map((row) => row.map(r4)) as Matrix34,
+    strength: opts.strength,
+    applied: flagged ? IDENTITY : blend(matrix, opts.strength),
+    gains: g.map(r4) as Rgb,
+    delta,
+    flagged,
+    reasons,
+    samples: src.n,
+  };
 }
