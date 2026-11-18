@@ -4,25 +4,9 @@
 
 ## Now (about 15 minutes total)
 
-### 1. Two DNS records at Namecheap (3 min)
+### 1. ~~Two DNS records at Namecheap~~ Done (2026-11-17)
 
-These point studio.multiplayer.earth (your drop page and review room) at the
-Studio. Namecheap signed you out, so this one is yours:
-
-1. Open https://ap.www.namecheap.com/domains/domaincontrolpanel/multiplayer.earth/advancedns and sign in.
-2. Host Records, **Add New Record**, then:
-   - Type `CNAME Record`, Host `studio`, Value `vcyt2852.up.railway.app`, TTL Automatic. Save (the green check).
-3. **Add New Record** again:
-   - Type `TXT Record`, Host `_railway-verify.studio`, Value `railway-verify=b954a2ea4f813efd46a4d5cdaa1e31f794addc6b896bcf41268e0a418f7a4933`, TTL Automatic. Save.
-4. Don't touch the mail (email forwarding) records.
-
-Check that it's live (it can take a few minutes up to an hour):
-
-```powershell
-Resolve-DnsName studio.multiplayer.earth -Type CNAME
-```
-
-When that shows `vcyt2852.up.railway.app`, Railway issues the certificate by itself.
+The CNAME `studio` and the TXT `_railway-verify.studio` records are saved, and the CNAME already resolves. Railway issues the certificate by itself.
 
 ### 2. R2 storage rules (2 min)
 
