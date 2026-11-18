@@ -221,10 +221,21 @@ async function ticketOf(deps: OrderDeps, f: OrderFile): Promise<FileTicket> {
   return { fileId: f.id, role: "source", status: "uploading", key: f.r2Key, uploadId: f.uploadId, partSize: f.partSize, parts: await listOrRestart(deps, f) };
 }
 
-/** The upload's finished parts. If R2 lost the upload (aborted after 2 days), a fresh one starts. */
+/** The size part n of the file must have. */
+const partBytes = (f: Pick<OrderFile, "bytes" | "partSize">, n: number): number => {
+  const total = partsIn(f);
+  return n < total ? f.partSize : f.bytes - (total - 1) * f.partSize;
+};
+
+/**
+ * The upload's finished parts, the ones the page may skip: each the right
+ * size for its place. A short part is left out, so the page sends it again.
+ * If R2 lost the upload (aborted after 2 days), a fresh one starts.
+ */
 async function listOrRestart(deps: OrderDeps, f: OrderFile): Promise<Part[]> {
   try {
-    return await deps.multipart.listParts(f.r2Key, f.uploadId ?? "");
+    const parts = await deps.multipart.listParts(f.r2Key, f.uploadId ?? "");
+    return parts.filter((p) => p.n >= 1 && p.n <= partsIn(f) && p.size === partBytes(f, p.n));
   } catch (err) {
     if (!(err instanceof NoSuchUpload)) throw err;
     await restart(deps, f);
@@ -409,8 +420,7 @@ function checkParts(file: OrderFile, have: Part[]): Part[] {
       missing.push(n);
       continue;
     }
-    const want = n < total ? file.partSize : file.bytes - (total - 1) * file.partSize;
-    if (p.size !== want) short.push(n);
+    if (p.size !== partBytes(file, n)) short.push(n);
     parts.push(p);
   }
   if (short.length) throw new OrderError(409, "short_part", `Parts ${short.join(", ")} came through short; send them again`, { parts: short });

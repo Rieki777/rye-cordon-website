@@ -114,6 +114,9 @@ test("complete refuses a short part (Safari's empty body) until the part is sent
   expect(err).toBeInstanceOf(OrderError);
   expect(err).toMatchObject({ status: 409, code: "short_part", detail: { parts: [1] } });
   expect((await t.db.select({ n: count() }).from(uploads))[0]?.n).toBe(0);
+  // A resume lists only the good parts, so the page sends part 1 again.
+  expect((await finishedParts(deps, ticket.fileId)).map((p) => p.n)).toEqual([2, 3]);
+  expect((await registerFile(deps, order.id, f.input)) as { parts?: { n: number }[] }).toMatchObject({ parts: [{ n: 2 }, { n: 3 }] });
 
   const [again] = await signParts(deps, ticket.fileId, [1]);
   const fixed = await t.s3.put(again!.url, f.body.subarray(0, 1000));
