@@ -34,6 +34,8 @@ export type Signals = {
   silences: { start: number; end: number }[];
   scenes: number[];
   shots: Shot[];
+  /** Global motion between frames at `fps`, in pixels of a plane `width` wide: stabilization measures its crop on it. */
+  motion: { fps: number; width: number; height: number; t0: number; dx: number[]; dy: number[] };
   faces: null;
   faceDetector: string;
   voice: VoiceScores;
@@ -144,6 +146,7 @@ export async function analyzeMedia(
       silences: parseSilences(silenceLog),
       scenes,
       shots: shotsOf(input.durationSec, scenes, stats, motions),
+      motion: { fps: MOTION_FPS, width: MOTION_W, height: MOTION_H, t0: motions[0]?.t ?? 0, dx: motions.map((m) => m.dx), dy: motions.map((m) => m.dy) },
       faces: null,
       faceDetector: faces.name,
       voice,
