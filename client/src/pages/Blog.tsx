@@ -11,6 +11,7 @@ import { motion } from "framer-motion";
 import { ArrowRight, Filter, Linkedin, FileText, Rss, Clock } from "lucide-react";
 import { blogPosts, categories, getReadingTime } from "@/data/blogPosts";
 import { Button } from "@/components/ui/button";
+import { coverSrcSet } from "@/data/covers";
 import ParallaxPage from "@/components/ParallaxPage";
 import GlassCard from "@/components/GlassCard";
 
@@ -24,6 +25,7 @@ const fadeUp = {
 };
 
 const BG = "/storage/multiplayer/legacy/lftscCfRnLBcZYjx.png";
+
 
 /* Split posts into LinkedIn (short) and long-form */
 const linkedinPosts = blogPosts
@@ -186,6 +188,8 @@ export default function Blog() {
                         <div className="w-full h-32 sm:h-36 overflow-hidden">
                           <img
                             src={post.image}
+                            srcSet={coverSrcSet(post.image)}
+                            sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw"
                             alt={post.title}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                             loading="lazy"
@@ -197,6 +201,7 @@ export default function Blog() {
                           <Linkedin className="w-3.5 h-3.5 text-[#0A66C2]" />
                           <span className="text-foreground/60 text-sm">
                             {new Date(post.date).toLocaleDateString("en-US", {
+                              timeZone: "UTC",
                               year: "numeric",
                               month: "short",
                               day: "numeric",
@@ -310,6 +315,8 @@ export default function Blog() {
                       <div className="w-full h-40 sm:h-48 overflow-hidden">
                         <img
                           src={post.image}
+                          srcSet={coverSrcSet(post.image)}
+                          sizes="(min-width: 1024px) 400px, (min-width: 768px) 50vw, 100vw"
                           alt={post.title}
                           className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 ease-out"
                           loading="lazy"
@@ -324,6 +331,7 @@ export default function Blog() {
                         <span className="text-foreground/50">·</span>
                         <span className="text-foreground/60 text-sm">
                           {new Date(post.date).toLocaleDateString("en-US", {
+                            timeZone: "UTC",
                             year: "numeric",
                             month: "short",
                           })}

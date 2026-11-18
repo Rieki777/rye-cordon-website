@@ -5,7 +5,8 @@ import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
-import { injectMeta, KNOWN_ROUTES, metaFor } from "../../shared/pageMeta";
+import { injectMeta, metaFor } from "../../shared/pageMeta";
+import { isRealPage, notFoundHead, staticCacheControl } from "./http";
 import { getBlogPostBySlug } from "../../client/src/data/blogPosts";
 import { getEdition } from "../../client/src/data/books";
 
@@ -64,20 +65,31 @@ export function serveStatic(app: Express) {
   }
 
   // index: false so "/" also goes through the meta-writing fallback below.
-  app.use(express.static(distPath, { index: false }));
+  // Fingerprinted /assets live a year; other files a week; HTML always revalidates.
+  app.use(
+    express.static(distPath, {
+      index: false,
+      setHeaders: (res, filePath) => {
+        res.setHeader("Cache-Control", staticCacheControl(filePath));
+      },
+    })
+  );
 
   // Fall through to index.html so the SPA renders every route, but answer
-  // unknown paths with a real 404 status so search engines don't index them.
+  // unknown paths (and unknown blog posts or books) with a real 404 status
+  // so search engines don't index them.
   const indexPath = path.resolve(distPath, "index.html");
   let template: string | null = null;
   app.use("*", (req, res) => {
     const pathname = req.originalUrl.split("?")[0];
-    const known = KNOWN_ROUTES.test(pathname);
-    if (!known) res.status(404);
+    const real = isRealPage(pathname, lookups);
+    if (!real) res.status(404);
+    res.set("Cache-Control", "no-cache");
     try {
       template ??= fs.readFileSync(indexPath, "utf-8");
       res.set("Content-Type", "text/html; charset=utf-8");
-      res.send(injectMeta(template, metaFor(known ? pathname : "/__not-found__", lookups)));
+      const html = injectMeta(template, metaFor(real ? pathname : "/__not-found__", lookups));
+      res.send(real ? html : notFoundHead(html));
     } catch {
       res.sendFile(indexPath);
     }

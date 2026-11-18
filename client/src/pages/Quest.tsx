@@ -53,12 +53,13 @@ function CharacterCard({ id, onPick }: { id: PathId; onPick: (id: PathId) => voi
         <p className="mpe-mono text-[0.7rem] mb-2" style={{ color: c.accent }}>
           {c.calling}
         </p>
+        <p className="mpe-hand text-2xl leading-none -mb-1">me as</p>
         <h2 className={`mpe-display ${c.featured ? "text-4xl md:text-5xl" : "text-3xl"} mb-3`}>{c.name}</h2>
         <p className="mpe-soft leading-relaxed flex-1">{c.blurb}</p>
         {c.links && (
           <div className="flex flex-wrap gap-x-4 gap-y-2 mt-4 text-sm">
             {c.links.map((l) => (
-              <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="mpe-link">
+              <a key={l.href} href={l.href} {...(l.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="mpe-link">
                 {l.label} <ArrowUpRight className="w-3.5 h-3.5" />
               </a>
             ))}
@@ -70,7 +71,7 @@ function CharacterCard({ id, onPick }: { id: PathId; onPick: (id: PathId) => voi
           className="mpe-btn mt-6 self-start"
           style={{ background: c.accent, color: "#f8f2e3", boxShadow: "4px 5px 0 var(--tan)" }}
         >
-          Choose {c.name}
+          Play with me as {c.name.replace(/^The /, "the ")}
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>
@@ -80,7 +81,7 @@ function CharacterCard({ id, onPick }: { id: PathId; onPick: (id: PathId) => voi
 
 function Steps({ step }: { step: Step }) {
   const order: Step[] = ["sheet", "quests", "review"];
-  const labels = { sheet: "Your character", quests: "Voice quests", review: "Send" } as const;
+  const labels = { sheet: "About you", quests: "Voice quests", review: "Send" } as const;
   const at = order.indexOf(step);
   return (
     <ol className="flex flex-wrap items-center gap-2 mb-10" aria-label="Progress">
@@ -198,11 +199,12 @@ export default function Quest() {
                 <span className="fj-tape -top-3 left-10 -rotate-3" aria-hidden="true" />
                 <Eyebrow>Waypoint VI · start a conversation</Eyebrow>
                 <h1 className="mpe-display text-5xl sm:text-7xl md:text-8xl max-w-4xl">
-                  Choose your <span className="mpe-gold-text">character</span>.
+                  Choose the character you want <span className="mpe-gold-text">me to be</span>.
                 </h1>
                 <p className="mpe-soft text-lg md:text-xl leading-relaxed mt-6 max-w-2xl">
-                  Pick the path that fits, then talk it out with me. I listen to every voice note myself, and so much more
-                  comes through in a voice than in a form.
+                  Every card is a version of me you can co-create with: on your stage, in your village, beside you, on the
+                  crew, or something we invent together. Pick the one you want to play with, then talk it out with me. I
+                  listen to every voice note myself, and so much more comes through in a voice than in a form.
                 </p>
                 <div className="mt-8 max-w-2xl rounded-md border-[1.5px] border-dashed border-[color:var(--ink)] bg-[#fbf3dc] p-5 flex gap-4 items-start">
                   <Sun className="w-6 h-6 mpe-gold shrink-0 mt-0.5" />
@@ -236,7 +238,7 @@ export default function Quest() {
                     <img src={c.image} alt={c.imageAlt} className="absolute inset-0 w-full h-full object-cover" />
                     <div className="absolute inset-x-3 bottom-3 p-5 bg-[color:var(--paper)] border-[1.5px] border-[color:var(--ink)] rounded-md">
                       <p className="mpe-mono text-[0.7rem] mb-1" style={{ color: c.accent }}>
-                        You chose
+                        You're playing with me as
                       </p>
                       <p className="mpe-display text-3xl">{c.name}</p>
                       <p className="mpe-soft text-sm mt-1">{c.calling}</p>
@@ -244,7 +246,7 @@ export default function Quest() {
                   </div>
                   {step !== "sent" && (
                     <button type="button" onClick={() => setStep("choose")} className="mpe-link text-sm m-5">
-                      <ArrowLeft className="w-4 h-4" /> Choose a different path
+                      <ArrowLeft className="w-4 h-4" /> Choose a different version of me
                     </button>
                   )}
                 </div>
@@ -261,7 +263,7 @@ export default function Quest() {
                       if (sheetValid) setStep("quests");
                     }}
                   >
-                    <h2 className="mpe-display text-4xl md:text-5xl mb-3">Your character sheet</h2>
+                    <h2 className="mpe-display text-4xl md:text-5xl mb-3">About you</h2>
                     <p className="mpe-soft text-lg mb-8">So I know who's speaking and how to reach you.</p>
                     <div className="space-y-5">
                       {[

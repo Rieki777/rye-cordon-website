@@ -9,6 +9,7 @@ import { motion } from "framer-motion";
 import { ArrowLeft, ExternalLink, Calendar, Tag, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getBlogPostBySlug, blogPosts, getReadingTime } from "@/data/blogPosts";
+import { coverSrcSet } from "@/data/covers";
 import ParallaxPage from "@/components/ParallaxPage";
 import GlassCard from "@/components/GlassCard";
 import ReadingProgressBar from "@/components/ReadingProgressBar";
@@ -62,6 +63,7 @@ function BlogSubscribeForm() {
 }
 
 const BG = "/storage/multiplayer/legacy/lftscCfRnLBcZYjx.png";
+
 
 function isLikelyHeading(text: string, nextBlock?: string): boolean {
   const stripped = text.replace(/[^a-zA-Z0-9\s]/g, "").trim();
@@ -332,6 +334,7 @@ export default function BlogPost() {
                 <span className="flex items-center gap-1.5 text-foreground/65 text-sm">
                   <Calendar className="w-3.5 h-3.5" />
                   {new Date(post.date).toLocaleDateString("en-US", {
+                    timeZone: "UTC",
                     year: "numeric",
                     month: "long",
                     day: "numeric",
@@ -369,9 +372,12 @@ export default function BlogPost() {
             <GlassCard variant="medium" className="overflow-hidden p-0">
               <img
                 src={post.image}
+                srcSet={coverSrcSet(post.image)}
+                sizes="(min-width: 768px) 768px, 100vw"
                 alt={post.title}
                 className="w-full h-48 sm:h-64 md:h-80 object-cover"
                 loading="eager"
+                fetchPriority="high"
               />
             </GlassCard>
           </div>

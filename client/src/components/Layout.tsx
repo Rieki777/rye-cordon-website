@@ -10,6 +10,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { trpc } from "@/lib/trpc";
 import { games } from "@/components/games/gamesData";
 import { isNightRoute, metaFor } from "@shared/pageMeta";
+import BrandMark from "./BrandMark";
 
 interface LayoutProps {
   children: ReactNode;
@@ -22,10 +23,16 @@ const navLinks = [
   { href: "/reel", label: "📽️ & 📜" },
   { href: "/book", label: "The Book" },
   { href: "/speaking", label: "Speaking" },
-  { href: "/work-with-me", label: "Play With Me" },
 ];
 
-const footerLinks = [...navLinks.slice(0, 5), { href: "/blog", label: "Writings" }, { href: "/resources", label: "Toolkit" }, ...navLinks.slice(5)];
+const footerLinks = [
+  ...navLinks.slice(0, 5),
+  { href: "/blog", label: "Writings" },
+  { href: "/resources", label: "Toolkit" },
+  ...navLinks.slice(5),
+  { href: "/work-with-me", label: "Work with me" },
+  { href: "/roles", label: "Explore open roles" },
+];
 
 
 
@@ -99,8 +106,17 @@ export default function Layout({ children }: LayoutProps) {
   useEffect(() => {
     if (!mobileOpen) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMobileOpen(false);
+    // tabbing out of the open menu closes it, so focus never hides behind it
+    const onFocus = (e: FocusEvent) => {
+      const t = e.target as Node;
+      if (!document.querySelector("header")?.contains(t)) setMobileOpen(false);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("focusin", onFocus);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", onFocus);
+    };
   }, [mobileOpen]);
 
   useEffect(() => {
@@ -149,26 +165,8 @@ export default function Layout({ children }: LayoutProps) {
         }`}
       >
         <nav className="container flex items-center justify-between h-16 md:h-20">
-          <Link href="/" className="flex items-center gap-2 group leaf-spin min-w-0">
-            {night ? (
-              <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true" className="shrink-0 transition-transform duration-700 group-hover:rotate-45">
-                <circle cx="16" cy="16" r="14" fill="none" stroke="#24261d" strokeWidth="1.5" />
-                <path d="M16 4 L19 16 L16 28 L13 16 Z" fill="#9a4a26" />
-                <path d="M4 16 L16 13 L28 16 L16 19 Z" fill="#24261d" opacity=".5" />
-              </svg>
-            ) : (
-              <Leaf
-                className="w-6 h-6 shrink-0 transition-colors duration-300 text-emerald-deep group-hover:text-gold-warm"
-              />
-            )}
-            <span
-              className={`font-display text-lg sm:text-xl md:text-2xl truncate transition-colors duration-300 ${
-                night ? "text-[#24261d]" : "text-emerald-deep"
-              }`}
-              style={{ fontFamily: night ? "'Newsreader', serif" : "'DM Serif Display', serif", fontWeight: night ? 600 : undefined }}
-            >
-              multiplayer.earth
-            </span>
+          <Link href="/" className="flex items-center gap-2 group min-w-0" aria-label="multiplayer.earth, home">
+            <BrandMark />
           </Link>
 
           {/* Desktop nav */}
@@ -181,47 +179,44 @@ export default function Layout({ children }: LayoutProps) {
                   night
                     ? location === link.href
                       ? "text-[#24261d]"
-                      : "text-[#24261d]/70 hover:text-[#9a4a26]"
+                      : "text-[#24261d]/70 hover:text-[#7a5230]"
                     : location === link.href
                       ? "text-emerald-deep"
                       : "text-foreground/70 hover:text-emerald-deep"
                 }`}
               >
-                {night && link.href === "/" ? "The trail" : link.label}
+                {link.href === "/reel" ? (
+                  <>
+                    <span aria-hidden="true">{link.label}</span>
+                    <span className="sr-only">Reel: videos and writings</span>
+                  </>
+                ) : night && link.href === "/" ? (
+                  "The trail"
+                ) : (
+                  link.label
+                )}
                 <span
-                  className={`absolute -bottom-1 left-0 h-0.5 ${night ? "bg-[#9a4a26]" : "bg-gold-warm"} transition-all duration-300 ${
+                  className={`absolute -bottom-1 left-0 h-0.5 ${night ? "bg-[#7a5230]" : "bg-gold-warm"} transition-all duration-300 ${
                     location === link.href ? "w-full" : "w-0 group-hover:w-full"
                   }`}
                 />
               </Link>
             ))}
-            {night && (
-              <a
-                href="/#amora"
-                className="font-['IBM_Plex_Mono'] uppercase tracking-[0.1em] text-[0.7rem] font-medium text-[#f8f2e3] bg-[#a3462a] hover:bg-[#8d3a22] px-3 py-2 rounded-[5px] -rotate-2 whitespace-nowrap transition-colors"
-              >
-                We're hiring
-              </a>
-            )}
+            <span className="flex items-center gap-2.5 pl-1">
+              <Link href="/work-with-me" className="nav-btn nav-btn-ghost" aria-current={location === "/work-with-me" ? "page" : undefined}>
+                Work with me
+              </Link>
+              <Link href="/roles" className="nav-btn nav-btn-solid" aria-current={location === "/roles" ? "page" : undefined}>
+                Explore open roles
+              </Link>
+            </span>
           </div>
 
           {/* Mobile: Work With Me CTA + hamburger */}
           <div className="lg:hidden flex items-center gap-2 shrink-0 pl-2">
-            {night ? (
-              <a
-                href="/#amora"
-                className="hidden min-[360px]:inline-flex items-center gap-1.5 text-[#f8f2e3] bg-[#a3462a] text-xs font-semibold px-4 py-2.5 min-h-[40px] rounded-md -rotate-2 whitespace-nowrap"
-              >
-                We're hiring
-              </a>
-            ) : (
-              <Link
-                href="/work-with-me"
-                className="header-cta-glow hidden min-[360px]:inline-flex items-center text-cream text-xs font-semibold px-4 py-2.5 min-h-[40px] rounded-full whitespace-nowrap transition-all"
-              >
-                Play With Me
-              </Link>
-            )}
+            <Link href="/roles" className="nav-btn nav-btn-solid hidden min-[360px]:inline-flex">
+              Open roles
+            </Link>
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
               className={`p-3 -mr-1 min-w-[44px] min-h-[44px] flex items-center justify-center ${night ? "text-[#24261d]" : "text-emerald-deep"}`}
@@ -246,7 +241,7 @@ export default function Layout({ children }: LayoutProps) {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className={`lg:hidden backdrop-blur-xl border-b overflow-hidden ${night ? "bg-[#f8f2e3]/97 border-[#24261d]" : "bg-background/95 border-gold-warm/20"}`}
+              className={`lg:hidden backdrop-blur-xl border-b overflow-y-auto max-h-[calc(100dvh-64px)] ${night ? "bg-[#f8f2e3]/97 border-[#24261d]" : "bg-background/95 border-gold-warm/20"}`}
             >
               <div className="container py-4 flex flex-col gap-1">
                 {navLinks.map((link) => (
@@ -267,6 +262,14 @@ export default function Layout({ children }: LayoutProps) {
                     {link.label}
                   </Link>
                 ))}
+                <div className="flex flex-wrap gap-2.5 pt-3 px-1">
+                  <Link href="/work-with-me" onClick={() => setMobileOpen(false)} className="nav-btn nav-btn-ghost">
+                    Work with me
+                  </Link>
+                  <Link href="/roles" onClick={() => setMobileOpen(false)} className="nav-btn nav-btn-solid">
+                    Explore open roles
+                  </Link>
+                </div>
               </div>
             </motion.div>
           )}
@@ -371,11 +374,11 @@ export default function Layout({ children }: LayoutProps) {
                     className="text-cream/70 hover:text-cream transition-colors text-sm"
                   >
                     {g.name}
-                    {g.status === "hiring" && (
-                      <span className="ml-2 text-[0.65rem] uppercase tracking-wider text-[#f2a07b]">Hiring</span>
-                    )}
                   </a>
                 ))}
+                <Link href="/roles" className="text-cream hover:text-[#e8b04a] transition-colors text-sm font-semibold">
+                  Explore open roles across the games
+                </Link>
                 <Link
                   href="/contact"
                   className="text-cream/70 hover:text-cream transition-colors text-sm"
@@ -407,7 +410,7 @@ export default function Layout({ children }: LayoutProps) {
               </Link>
               <span className="text-cream/30">|</span>
               <Link href="/work-with-me" className="text-gold-warm hover:text-cream transition-colors text-sm font-medium">
-                Play With Me
+                Work With Me
               </Link>
               <span className="text-cream/30">|</span>
               <Link href="/speaking" className="text-gold-warm hover:text-cream transition-colors text-sm font-medium">
@@ -444,7 +447,7 @@ export default function Layout({ children }: LayoutProps) {
             whileTap={{ scale: 0.9 }}
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
             className={`fixed bottom-6 right-6 z-40 w-12 h-12 rounded-full shadow-lg transition-colors flex items-center justify-center ${
-              night ? "bg-[#24261d] text-[#f8f2e3] hover:bg-[#9a4a26]" : "bg-emerald-deep/80 backdrop-blur-sm text-cream hover:bg-emerald-deep"
+              night ? "bg-[#24261d] text-[#f8f2e3] hover:bg-[#7a5230]" : "bg-emerald-deep/80 backdrop-blur-sm text-cream hover:bg-emerald-deep"
             }`}
             aria-label="Back to top"
           >

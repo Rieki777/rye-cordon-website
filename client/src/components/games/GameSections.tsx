@@ -387,7 +387,7 @@ export function HiringCard() {
         <span className="mpe-dot mpe-breathe" />
         We're hiring
       </span>
-      <h3 className="mpe-display text-3xl md:text-4xl mb-4">Come build Amora with us.</h3>
+      <h3 className="mpe-display text-3xl md:text-4xl mb-4">Come build with us.</h3>
       <p className="mpe-soft leading-relaxed mb-7 text-lg">
         We're growing the team for amora.cr and for the Amora Game. If you're a builder, a grower, a steward, a finance
         mind or a game designer, and you want your work to become a living village, I want to hear from you.
@@ -522,7 +522,7 @@ export function AmoraFeature() {
                   <h3 className="mpe-display text-2xl md:text-3xl mb-2">Amora's onboarding journey</h3>
                   <p className="mpe-soft leading-relaxed">
                     I designed and built how people find their place at Amora: every role written down with its purpose
-                    and powers, open seats shown live, and a path from curious visitor to founding team.
+                    and powers, open roles shown live, and a path from curious visitor to founding team.
                   </p>
                   <span className="mpe-link mt-4">
                     Walk the journey <ArrowUpRight className="w-4 h-4" />
@@ -716,11 +716,11 @@ export function FinalCTA() {
         <Reveal>
           <Eyebrow center>Your move</Eyebrow>
           <h2 className="mpe-display text-5xl sm:text-6xl md:text-7xl mb-8">
-            Pull up a chair. <span className="mpe-gold-text">There's a seat for you.</span>
+            Pull up a chair. <span className="mpe-gold-text">There's a role for you.</span>
           </h2>
           <p className="text-lg md:text-xl mpe-soft leading-relaxed max-w-2xl mx-auto mb-10">
-            If you steward land and want a village economy that works, or you want to join the crew at Amora or on the
-            ship, write to me. Tell me what you're playing for.
+            If you steward land and want a village economy that works, or you want to take a role in any of my games,
+            write to me. Tell me what you're playing for.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link href="/contact" className="mpe-btn mpe-btn-gold">

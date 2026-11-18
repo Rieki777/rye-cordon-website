@@ -64,6 +64,16 @@ const decode = (s: string) =>
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'");
 
+/** The first description line that reads like a sentence: not a label, a link or a timestamp. Exported for tests. */
+export function pickCaption(desc: string) {
+  const lines = desc
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const good = lines.find((l) => l.length >= 20 && !/:\s*$/.test(l) && !/^https?:\/\//i.test(l) && !/^\d{1,2}:\d{2}/.test(l) && !l.startsWith("#"));
+  return good?.slice(0, 220);
+}
+
 /** Parse a YouTube channel Atom feed. Exported for tests. */
 export function parseYouTubeFeed(xml: string, lane?: string): ReelItem[] {
   const author = decode(/<author>\s*<name>([^<]*)<\/name>/.exec(xml)?.[1] ?? "");
@@ -84,11 +94,11 @@ export function parseYouTubeFeed(xml: string, lane?: string): ReelItem[] {
       id: `yt:${id}`,
       kind: link.includes("/shorts/") ? "short" : "video",
       title,
-      caption: desc.split("\n").find((l) => l.trim())?.slice(0, 220),
+      caption: pickCaption(desc),
       url: link,
       youtubeId: id,
       thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
-      lane: lane ?? (title.startsWith("ReGen Civics") ? "ReGen Civics" : author || undefined),
+      lane: lane ?? (/regen civics/i.test(title) ? "ReGen Civics" : author || undefined),
       platform: "YouTube",
       publishedAt: new Date(published).toISOString(),
       views: Number.isFinite(views) ? views : undefined,
@@ -191,6 +201,8 @@ function authorized(req: Request) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+// only these videos' counts can be fetched, so nobody can spend the quota on other ids
+const ALLOWED_VIEW_IDS = new Set(["WXWBSffxT88", "A4wkSnXnNdU", "rJolxcG7lj4", "QoPxiz0iq50", "2I5GCXk5igY", "ybuzVmtQ4Rw", "3MounsvZFPk"]);
 let viewCache: { at: number; key: string; views: Record<string, number> } = { at: 0, key: "", views: {} };
 
 /** Fresh view counts for up to 20 videos via the YouTube Data API, when a key is set. */
@@ -219,8 +231,9 @@ export function registerReelRoutes(app: Express) {
   app.get("/api/reel/views", async (req: Request, res: Response) => {
     const ids = String(req.query.ids ?? "")
       .split(",")
-      .map((s) => s.trim())
-      .filter((s) => /^[A-Za-z0-9_-]{6,20}$/.test(s))
+      .map((x) => x.trim())
+      .filter((x) => ALLOWED_VIEW_IDS.has(x))
+      .sort()
       .slice(0, 20);
     res.setHeader("Cache-Control", "public, max-age=3600");
     res.json({ views: await freshViews(ids) });

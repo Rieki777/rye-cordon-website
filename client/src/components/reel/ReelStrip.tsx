@@ -5,7 +5,7 @@
 
 import { Link } from "wouter";
 import { ArrowRight, Play } from "lucide-react";
-import { useReel, isVideo, when } from "./useReel";
+import { useReel, isVideo, when, smallThumb } from "./useReel";
 
 export default function ReelStrip() {
   const { items } = useReel();
@@ -35,7 +35,7 @@ export default function ReelStrip() {
               <li key={it.id}>
                 <Link href={`/reel?item=${encodeURIComponent(it.id)}`} className="reel-tile">
                   <span className="reel-tile-img">
-                    {it.thumbnail ? <img src={it.thumbnail} alt="" loading="lazy" /> : <span className="reel-tile-scroll" aria-hidden="true">📜</span>}
+                    {it.thumbnail ? <img src={smallThumb(it.thumbnail)} alt="" loading="lazy" decoding="async" /> : <span className="reel-tile-scroll" aria-hidden="true">📜</span>}
                     {isVideo(it) && (
                       <span className="reel-tile-play" aria-hidden="true">
                         <Play className="w-4 h-4" fill="currentColor" />
@@ -43,7 +43,8 @@ export default function ReelStrip() {
                     )}
                   </span>
                   <span className="reel-tile-meta">
-                    {isVideo(it) ? "📽️" : "📜"} {when(it.publishedAt)}
+                    <span aria-hidden="true">{isVideo(it) ? "📽️" : "📜"}</span>
+                    <span className="sr-only">{isVideo(it) ? "Video," : "Writing,"}</span> {when(it.publishedAt)}
                   </span>
                   <span className="reel-tile-title">{it.title}</span>
                 </Link>

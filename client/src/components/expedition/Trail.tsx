@@ -30,6 +30,84 @@ function buildPath(pts: Pt[], width: number, narrow: boolean) {
   return d;
 }
 
+/** (length, x, y) samples along the trail, at a fixed step. */
+type TrailTable = { step: number; total: number; x: Float32Array; y: Float32Array };
+
+function sampleTrail(path: SVGPathElement, total: number, step: number): TrailTable {
+  const n = Math.max(2, Math.ceil(total / step) + 1);
+  const x = new Float32Array(n);
+  const y = new Float32Array(n);
+  const s = total / (n - 1);
+  for (let i = 0; i < n; i++) {
+    const p = path.getPointAtLength(Math.min(total, i * s));
+    x[i] = p.x;
+    y[i] = p.y;
+  }
+  return { step: s, total, x, y };
+}
+
+function pointAt(t: TrailTable, l: number) {
+  if (!(t.step > 0)) return { x: t.x[0], y: t.y[0] };
+  const f = Math.max(0, Math.min(t.total, l)) / t.step;
+  const i = Math.min(t.x.length - 2, Math.floor(f));
+  const k = f - i;
+  return { x: t.x[i] + (t.x[i + 1] - t.x[i]) * k, y: t.y[i] + (t.y[i + 1] - t.y[i]) * k };
+}
+
+/** Where on the trail (as a length) the reader is, given a y inside the map. */
+function lengthAtY(t: TrailTable, y: number) {
+  if (y <= t.y[0]) return 0;
+  for (let i = 1; i < t.y.length; i++) {
+    if (t.y[i] >= y) {
+      const a = t.y[i - 1];
+      const b = t.y[i];
+      const k = b === a ? 0 : (y - a) / (b - a);
+      return Math.min(t.total, (i - 1 + k) * t.step);
+    }
+  }
+  return t.total;
+}
+
+// two strands weave around the trail, like the double helix of a seed:
+// one gold, one sea blue. Drawn from the sample table at a finer step than it
+// was sampled (straight-line interpolation is plenty between 24px samples).
+function buildHelix(t: TrailTable, amp: number): [string, string] {
+  const step = 8;
+  const wave = 150;
+  let a = "";
+  let b = "";
+  let prev = pointAt(t, 0);
+  for (let l = step; l <= t.total; l += step) {
+    const p = pointAt(t, l);
+    const dx = p.x - prev.x;
+    const dy = p.y - prev.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    // taper in and out at the ends so the strands start from a point
+    const ease = Math.min(1, l / 220, (t.total - l) / 220);
+    const off = Math.sin((l / wave) * Math.PI * 2) * amp * ease;
+    a += `${a ? "L" : "M"}${(p.x + nx * off).toFixed(1)} ${(p.y + ny * off).toFixed(1)}`;
+    b += `${b ? "L" : "M"}${(p.x - nx * off).toFixed(1)} ${(p.y - ny * off).toFixed(1)}`;
+    prev = p;
+  }
+  return [a, b];
+}
+
+/** Run fn when the browser is idle (or soon, where there's no idle callback). Returns a cancel. */
+function onIdle(fn: () => void) {
+  const w = window as Window & {
+    requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+  if (w.requestIdleCallback) {
+    const id = w.requestIdleCallback(fn, { timeout: 400 });
+    return () => w.cancelIdleCallback?.(id);
+  }
+  const id = window.setTimeout(fn, 50);
+  return () => window.clearTimeout(id);
+}
+
 export function TrailMap({ children, className = "" }: { children: ReactNode; className?: string }) {
   const wrap = useRef<HTMLDivElement>(null);
   const walked = useRef<SVGPathElement>(null);
@@ -37,38 +115,6 @@ export function TrailMap({ children, className = "" }: { children: ReactNode; cl
   const compass = useRef<SVGGElement>(null);
   const [geo, setGeo] = useState({ d: "", w: 0, h: 0 });
   const [helix, setHelix] = useState<[string, string]>(["", ""]);
-
-  // two strands weave around the trail, like the double helix of a seed:
-  // one gold, one sea blue. Built once per layout from samples of the path.
-  useEffect(() => {
-    const path = walked.current;
-    if (!path || !geo.d) return;
-    const id = requestAnimationFrame(() => {
-      const total = path.getTotalLength();
-      const step = 9;
-      const amp = geo.w < 860 ? 7 : 12;
-      const wave = 150;
-      let a = "";
-      let b = "";
-      let prev = path.getPointAtLength(0);
-      for (let l = step; l <= total; l += step) {
-        const p = path.getPointAtLength(l);
-        const dx = p.x - prev.x;
-        const dy = p.y - prev.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const nx = -dy / len;
-        const ny = dx / len;
-        // taper in and out at the ends so the strands start from a point
-        const ease = Math.min(1, l / 220, (total - l) / 220);
-        const off = Math.sin((l / wave) * Math.PI * 2) * amp * ease;
-        a += `${a ? "L" : "M"}${(p.x + nx * off).toFixed(1)} ${(p.y + ny * off).toFixed(1)}`;
-        b += `${b ? "L" : "M"}${(p.x - nx * off).toFixed(1)} ${(p.y - ny * off).toFixed(1)}`;
-        prev = p;
-      }
-      setHelix([a, b]);
-    });
-    return () => cancelAnimationFrame(id);
-  }, [geo]);
 
   // measure the pins and draw the trail through them
   useEffect(() => {
@@ -105,45 +151,35 @@ export function TrailMap({ children, className = "" }: { children: ReactNode; cl
     };
   }, []);
 
-  // walk the trail as the reader scrolls
+  // Walk the trail as the reader scrolls. The path is sampled once per
+  // layout, in idle time, into a lookup of (length, x, y). The helix, the
+  // scroll position and the compass all read from that table, so scrolling
+  // never touches getPointAtLength or forces a layout.
   useEffect(() => {
     const el = wrap.current;
     const path = walked.current;
     if (!el || !path || !geo.d) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const total = path.getTotalLength();
-    // a lookup of (length, y) so we can find where on the trail the reader is
-    const N = 240;
-    const table: Array<{ l: number; y: number }> = [];
-    for (let i = 0; i <= N; i++) {
-      const l = (i / N) * total;
-      table.push({ l, y: path.getPointAtLength(l).y });
+    let table: TrailTable | null = null;
+    let elTop = 0; // the map's top edge in document coordinates
+
+    // nothing walked until the table is ready
+    const m0 = mask.current;
+    if (m0) {
+      m0.style.strokeDasharray = `${total} ${total}`;
+      m0.style.strokeDashoffset = `${total}`;
     }
-    const lengthAtY = (y: number) => {
-      if (y <= table[0].y) return 0;
-      for (let i = 1; i < table.length; i++) {
-        if (table[i].y >= y) {
-          const a = table[i - 1];
-          const b = table[i];
-          const t = b.y === a.y ? 0 : (y - a.y) / (b.y - a.y);
-          return a.l + t * (b.l - a.l);
-        }
-      }
-      return total;
-    };
 
     let current = -1;
     let target = 0;
     let raf = 0;
     const paint = () => {
       const m = mask.current;
-      if (m) {
-        m.style.strokeDasharray = `${total} ${total}`;
-        m.style.strokeDashoffset = `${total - current}`;
-      }
+      if (m) m.style.strokeDashoffset = `${total - current}`;
       const c = compass.current;
-      if (c) {
-        const p = path.getPointAtLength(Math.max(0, Math.min(total, current)));
+      if (c && table) {
+        const p = pointAt(table, current);
         c.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
         c.style.opacity = current > 4 && current < total - 4 ? "1" : "0";
       }
@@ -155,22 +191,37 @@ export function TrailMap({ children, className = "" }: { children: ReactNode; cl
       raf = current === target ? 0 : requestAnimationFrame(frame);
     };
     const kick = () => {
-      const top = el.getBoundingClientRect().top;
-      target = lengthAtY(window.innerHeight * 0.58 - top);
-      if (current < 0 || reduce) {
+      if (!table) return;
+      target = lengthAtY(table, window.innerHeight * 0.58 - (elTop - window.scrollY));
+      if (current < 0 || mq.matches) {
         current = target;
         paint();
         return;
       }
       if (!raf) raf = requestAnimationFrame(frame);
     };
-    kick();
+    const place = () => {
+      elTop = el.getBoundingClientRect().top + window.scrollY;
+      kick();
+    };
+
+    const idle = onIdle(() => {
+      table = sampleTrail(path, total, 24);
+      setHelix(buildHelix(table, geo.w < 860 ? 7 : 12));
+      place();
+    });
+
     window.addEventListener("scroll", kick, { passive: true });
-    window.addEventListener("resize", kick);
+    window.addEventListener("resize", place);
+    // content above the map can grow (lazy images, fonts) and move it
+    const ro = new ResizeObserver(place);
+    ro.observe(document.body);
     return () => {
+      idle();
       cancelAnimationFrame(raf);
+      ro.disconnect();
       window.removeEventListener("scroll", kick);
-      window.removeEventListener("resize", kick);
+      window.removeEventListener("resize", place);
     };
   }, [geo]);
 
@@ -197,22 +248,22 @@ export function TrailMap({ children, className = "" }: { children: ReactNode; cl
           {/* a paper halo so the dots read on a busy painting */}
           <path d={geo.d} fill="none" stroke="#f8f2e3" strokeOpacity="0.75" strokeWidth="10" strokeDasharray="2 16" strokeLinecap="round" />
           {/* the trail ahead, faint */}
-          <path d={geo.d} fill="none" stroke="#9a4a26" strokeOpacity="0.5" strokeWidth="5" strokeDasharray="2 16" strokeLinecap="round" />
+          <path d={geo.d} fill="none" stroke="#7a5230" strokeOpacity="0.5" strokeWidth="5" strokeDasharray="2 16" strokeLinecap="round" />
           {/* the double helix: faint ahead, inked behind you */}
           {helix[0] && (
             <>
               <path d={helix[0]} fill="none" stroke="#b8862f" strokeOpacity="0.28" strokeWidth="1.4" />
-              <path d={helix[1]} fill="none" stroke="#2b5672" strokeOpacity="0.22" strokeWidth="1.4" />
+              <path d={helix[1]} fill="none" stroke="#2c6464" strokeOpacity="0.22" strokeWidth="1.4" />
               <path d={helix[0]} fill="none" stroke="#b8862f" strokeWidth="1.8" mask="url(#ex-walked)" />
-              <path d={helix[1]} fill="none" stroke="#2b5672" strokeOpacity="0.85" strokeWidth="1.8" mask="url(#ex-walked)" />
+              <path d={helix[1]} fill="none" stroke="#2c6464" strokeOpacity="0.85" strokeWidth="1.8" mask="url(#ex-walked)" />
             </>
           )}
           {/* the trail behind you */}
-          <path ref={walked} d={geo.d} fill="none" stroke="#9a4a26" strokeWidth="5.5" strokeDasharray="2 16" strokeLinecap="round" mask="url(#ex-walked)" />
+          <path ref={walked} d={geo.d} fill="none" stroke="#7a5230" strokeWidth="5.5" strokeDasharray="2 16" strokeLinecap="round" mask="url(#ex-walked)" />
           <g ref={compass} style={{ opacity: 0, transition: "opacity .3s" }}>
             <circle className="ex-tip-glow" r="30" fill="url(#ex-tip)" />
             <circle r="15" fill="#f8f2e3" stroke="#24261d" strokeWidth="1.5" />
-            <path d="M0 -11 L3.2 0 L0 11 L-3.2 0 Z" fill="#9a4a26" />
+            <path d="M0 -11 L3.2 0 L0 11 L-3.2 0 Z" fill="#7a5230" />
             <path d="M-11 0 L0 -2.6 L11 0 L0 2.6 Z" fill="#24261d" opacity=".45" />
           </g>
         </svg>
@@ -260,8 +311,8 @@ export function Coord({ children }: { children: ReactNode }) {
 }
 
 export const LEGEND = [
-  { c: "#a3462a", t: "Hiring now" },
-  { c: "#2b5672", t: "Sailing, booking voyages" },
+  { c: "#4f7a3a", t: "Hiring now" },
+  { c: "#2c6464", t: "Sailing, booking voyages" },
   { c: "#4b6b3a", t: "Season in play" },
   { c: "#7a5312", t: "Open source" },
 ];
@@ -278,7 +329,7 @@ export function Legend({ className = "" }: { className?: string }) {
           </li>
         ))}
         <li className="flex gap-2.5 items-center">
-          <span className="w-6 border-t-[3px] border-dotted border-[#9a4a26] shrink-0" />
+          <span className="w-6 border-t-[3px] border-dotted border-[#7a5230] shrink-0" />
           The trail
         </li>
       </ul>
@@ -298,7 +349,7 @@ export function LegendStrip({ className = "" }: { className?: string }) {
         </li>
       ))}
       <li>
-        <span className="w-5 border-t-[3px] border-dotted border-[#9a4a26] shrink-0" />
+        <span className="w-5 border-t-[3px] border-dotted border-[#7a5230] shrink-0" />
         The trail
       </li>
     </ul>

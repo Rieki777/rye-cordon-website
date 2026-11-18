@@ -1,661 +1,563 @@
 /*
- * Work With Me page: Parallax bg. Glassmorphic service cards.
- * Prominent pricing and minimums to filter quality leads.
- * Contact form links instead of Calendly. Rye's voice. No em-dashes.
+ * Play With Me: choose the character you want me to be. A trail down the
+ * golden painting through five versions of Rye, the Village Game Designer
+ * first and largest, then how a game with him begins, questions, and the
+ * choice. Field Journal style. Rye's voice. No em-dashes.
  */
 
-import { motion } from "framer-motion";
-import { ArrowRight, Sprout, Heart, CheckCircle2, Clock, Calendar, FileText, Globe, Users, Shield, UserPlus, LayoutDashboard, Mic } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
-import ParallaxPage from "@/components/ParallaxPage";
-import GlassCard from "@/components/GlassCard";
+import { motion, useReducedMotion } from "framer-motion";
+import { ArrowRight, ArrowDown, ArrowUpRight, ShieldCheck } from "lucide-react";
+import ScrollPainting from "@/components/ScrollPainting";
+import { TrailMap, Waypoint, TrailIndex } from "@/components/expedition/Trail";
+import { Reveal } from "@/components/games/GameSections";
+import VillageGame from "@/components/work/VillageGame";
+import { MeAs, Plate, PriceTag, Sheet, Sprout } from "@/components/work/bits";
+import "@/styles/work.css";
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 24 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { delay: i * 0.1, duration: 0.5, ease: "easeOut" as const },
-  }),
-};
+const STOPS = [
+  { id: "village", n: "I", name: "Village Game Designer" },
+  { id: "stage", n: "II", name: "Storyteller" },
+  { id: "seeker", n: "III", name: "Guide" },
+  { id: "crew", n: "IV", name: "Crewmate" },
+  { id: "wildcard", n: "V", name: "Wildcard" },
+];
 
-const scaleUp = {
-  hidden: { opacity: 0, y: 40, scale: 0.95 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: { delay: i * 0.15, duration: 0.6, ease: "easeOut" as const },
-  }),
-};
+const CAST = [
+  { id: "village", short: "Village Game Designer", img: "/images/quest/village.webp", pos: "62% 60%" },
+  { id: "stage", short: "Storyteller", img: "/images/quest/stage.webp", pos: "50% 45%" },
+  { id: "seeker", short: "Guide", img: "/images/quest/seeker.webp", pos: "68% 30%" },
+  { id: "crew", short: "Crewmate", img: "/images/quest/crew.webp", pos: "50% 55%" },
+  { id: "wildcard", short: "Wildcard", img: "/images/quest/wildcard.webp", pos: "50% 50%" },
+];
 
-const BG = "/storage/multiplayer/legacy/nonIqqwLBIZblDqf.png";
+function Hero() {
+  const reduce = useReducedMotion();
+  const rise = (d: number) =>
+    reduce
+      ? {}
+      : {
+          initial: { opacity: 1, y: 22 },
+          animate: { opacity: 1, y: 0 },
+          transition: { delay: d, duration: 0.9, ease: [0.22, 1, 0.36, 1] as const },
+        };
+  return (
+    <section className="relative pt-24 md:pt-32 mb-20 md:mb-28" aria-labelledby="ww-title">
+      <motion.div {...rise(0.05)} className="ex-card fj-ruled ww-hero">
+        <div className="ww-hero-grid">
+          <div className="ww-hero-text">
+            <p className="mpe-mono text-[0.72rem] mb-5" style={{ color: "#4b6b3a" }}>
+              Play with me · five versions of me
+            </p>
+            <h1 id="ww-title" className="mpe-display ww-h1">
+              Choose the character you want <span className="mpe-gold-text">me to be.</span>
+            </h1>
+            <p className="mpe-serif-italic text-[1.45rem] sm:text-[1.7rem] mt-5 leading-snug">
+              Each one plays a different game with you. Pick yours and we'll <span className="whitespace-nowrap">co-create</span> the rest.
+            </p>
+            <p className="mpe-soft text-lg leading-relaxed mt-5 max-w-2xl">
+              Most people meet me on a stage. A few villages each year bring me in to design the game they'll play
+              together, and a few people walk a whole year beside me. Some come to build with me in one of my games:
+              Amora, the ReGen Ship, ReGen Civics or Village OS. Prices and commitments are right on the cards, so you can choose with your eyes open.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 mt-8">
+              <a href="#village" className="mpe-btn mpe-btn-gold">
+                Meet the characters
+                <ArrowDown className="w-4 h-4" />
+              </a>
+              <Link href="/roles" className="mpe-btn mpe-btn-ghost">
+                Explore open roles
+              </Link>
+            </div>
+          </div>
+          <figure className="ww-portrait">
+            <span className="ww-portrait-frame">
+              <img src="/images/rye-portrait.webp" alt="Rye (Rieki) Cordon" width={480} height={893} fetchPriority="high" decoding="async" />
+            </span>
+            <span className="ww-portrait-hi mpe-hand" aria-hidden="true">
+              hi, it's Rye.
+              <br />
+              the real one.
+            </span>
+            <figcaption>
+              <span className="ww-portrait-name">Rye (Rieki) Cordon</span>
+              <span className="ww-portrait-role">Game designer for real life</span>
+            </figcaption>
+          </figure>
+        </div>
 
-const services = [
+        <nav className="ww-cast" aria-label="The five characters">
+          <p className="mpe-hand ww-cast-note">the cast. tap one to jump to it.</p>
+          <p className="mpe-hand ww-fav" aria-hidden="true">
+            <span>
+              my favorite
+              <br />
+              game to play
+            </span>
+            <svg width="48" height="28" viewBox="0 0 48 28" fill="none" stroke="#2c6464" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2 22C14 8 30 5 44 11" />
+              <path d="M36 4l8 7-9 5" />
+            </svg>
+          </p>
+          <ul>
+            {CAST.map((c, i) => (
+              <li key={c.id} style={{ ["--i" as string]: i }}>
+                <a href={`#${c.id}`}>
+                  <span className="ww-cast-img">
+                    <img src={c.img} alt="" loading="lazy" style={{ objectPosition: c.pos }} />
+                  </span>
+                  <span className="ww-cast-name">{c.short}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <span className="ww-start-pin" data-pin="center" aria-hidden="true" />
+      </motion.div>
+    </section>
+  );
+}
+
+function Storyteller() {
+  const C = "#7a5230";
+  return (
+    <Waypoint id="stage" n="II" color={C} side="left" width={940} label="The Storyteller">
+      <div className="ww-stage-art">
+        <Plate src="/images/quest/stage.webp" alt="Watercolor of a village gathered at a long table under lanterns, listening and deciding together" />
+        <figure className="ww-polaroid">
+          <img src="/images/rye-speaking-sm.webp" alt="Rye speaking on stage with a microphone, a slide about meeting human needs behind him" loading="lazy" />
+          <figcaption className="mpe-hand">me, mid story</figcaption>
+        </figure>
+      </div>
+      <div className="flex flex-wrap items-end justify-between gap-3 mt-6">
+        <MeAs name="The Storyteller" color={C} id="stage-title" />
+        <span className="mpe-chip mpe-mono rotate-2 mb-1" style={{ color: C }}>
+          <span className="mpe-dot" />
+          Most common
+        </span>
+      </div>
+      <p className="mpe-serif-italic text-[1.5rem] leading-snug mt-3" style={{ color: C }}>
+        Bring me to your stage.
+      </p>
+      <p className="mpe-soft text-[1.05rem] leading-relaxed mt-4">
+        I speak about governance, coordination, and how to design infinite games for whatever beautiful thing you're trying
+        to get humans to do together. People leave with a new way of seeing their own village, team or movement as a game
+        they can redesign, and a few moves they can make on Monday.
+      </p>
+      <Sheet
+        color={C}
+        stats={[
+          { k: "Quest length", v: "An hour to a few days" },
+          { k: "Party", v: "Your whole room" },
+          { k: "Formats", v: "Keynote, workshop, podcast, intensive" },
+          { k: "Seats", v: "The most open" },
+        ]}
+      />
+      <div className="flex flex-col sm:flex-row gap-3 mt-7">
+        <Link href="/contact?path=stage" className="mpe-btn mpe-btn-gold">
+          Bring me to your stage
+          <ArrowRight className="w-4 h-4" />
+        </Link>
+        <Link href="/speaking" className="mpe-btn mpe-btn-ghost">
+          See talks and formats
+        </Link>
+      </div>
+    </Waypoint>
+  );
+}
+
+const SEASONS = [
+  { n: "Nourish", t: "Nutrient loading", d: "Whole-food plant-based eating, a gut reset, and building the reserves your body heals with." },
+  { n: "Clear", t: "Fasting and cleansing", d: "Guided fasting cycles, breath work and deep rest, tuned to your body at every step." },
+  { n: "Rebuild", t: "Gut and strength", d: "Probiotic foods, raw seasons, and the return of movement and physical strength." },
+  { n: "Sustain", t: "Your new baseline", d: "A maintenance rhythm you own, with the habits and understanding to keep it." },
+];
+
+function Guide() {
+  const C = "#4f7a3a";
+  return (
+    <Waypoint id="seeker" n="III" color={C} side="right" width={940} label="The Guide">
+      <Plate src="/images/quest/seeker.webp" alt="Watercolor of two people at sunrise on top of a mossy stone tower above a village" position="50% 40%" className="ww-plate-wide">
+        <span className="ww-stamp ww-stamp-guide mpe-mono" aria-hidden="true">
+          Very
+          <br />
+          limited
+        </span>
+      </Plate>
+      <div className="ww-guide-head mt-6">
+        <div>
+          <p className="mpe-mono text-[0.7rem] mb-3" style={{ color: C }}>
+            Character III · a few people at a time
+          </p>
+          <MeAs name="The Guide" color={C} id="seeker-title" />
+          <p className="mpe-serif-italic text-[1.5rem] leading-snug mt-3" style={{ color: C }}>
+            A full life reset, side by side.
+          </p>
+        </div>
+        <PriceTag price="$15K+" line="1 year, 1-on-1" className="ww-tag-guide" />
+      </div>
+      <div className="space-y-4 mpe-soft text-[1.05rem] leading-relaxed mt-4">
+        <p>
+          Private 1-on-1 holistic coaching across body, mind and spirit, for one year. I use the terrain model of health,
+          natural hygiene and years of my own practice and study. We work through diet, fasting, detox and how you live,
+          until you understand how your body actually works and you've set up the conditions for it to heal.
+        </p>
+        <p>
+          We start with a full picture of you: hormones, blood work, mindset, habits, nutrition, pH balance, allergies,
+          relationships and thought patterns. It's built on my Operation Life Hack framework.
+        </p>
+      </div>
+      <p className="ww-health-note">
+        I'm a coach, not a doctor. Nothing here is medical advice, so keep your own doctor in the loop.
+      </p>
+
+      <div className="mt-8">
+        <div className="flex flex-wrap items-end justify-between gap-2 mb-4">
+          <h3 className="mpe-display text-3xl">The year moves in seasons.</h3>
+          <p className="mpe-hand text-[1.4rem] leading-none">and round again, tuned to your body</p>
+        </div>
+        <ol className="ww-seasons">
+          {SEASONS.map((s, i) => (
+            <li key={s.n}>
+              <span className="ww-season-n" aria-hidden="true">
+                {i + 1}
+              </span>
+              <p className="mpe-mono text-[0.66rem]" style={{ color: C }}>
+                {s.n}
+              </p>
+              <h4 className="mpe-display text-xl leading-tight mt-1">{s.t}</h4>
+              <p className="mpe-soft text-sm leading-relaxed mt-1.5">{s.d}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="mpe-faint text-sm leading-relaxed mt-3">
+          Your month by month protocol is personal to your body and your history. We map it together in the first weeks.
+        </p>
+      </div>
+
+      <div className="grid md:grid-cols-[1.2fr_1fr] gap-4 mt-7">
+        <div className="ww-note">
+          <p className="mpe-mono text-[0.66rem] mb-2" style={{ color: C }}>
+            Every week you get
+          </p>
+          <ul className="ww-ticks ww-ticks-tight">
+            {[
+              "A 1-on-1 coaching session",
+              "Personal meal plans",
+              "A supplement regimen made for you",
+              "Practice and lifestyle plans",
+              "Direct support by text or call in the hard moments",
+            ].map((x) => (
+              <li key={x}>
+                <Sprout color={C} />
+                <span>{x}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="ww-guarantee">
+          <p className="ww-guarantee-badge mpe-mono">
+            <ShieldCheck className="w-4 h-4" />
+            Refund guarantee
+          </p>
+          <p className="leading-relaxed mt-3">
+            Not satisfied after the first 3 months? I refund 75%, no questions asked. After that, you can stop at any 3
+            month mark with a prorated refund.
+          </p>
+        </div>
+      </div>
+
+      <Sheet
+        color={C}
+        stats={[
+          { k: "Quest length", v: "1 year" },
+          { k: "Party", v: "You and me" },
+          { k: "Your part", v: "60 to 90 min a week, plus daily practice" },
+          { k: "Made for", v: "Chronic health challenges, a whole-food plant-based shift, radical ownership of your health" },
+        ]}
+      />
+      <div className="flex flex-col sm:flex-row gap-3 mt-7">
+        <Link href="/contact?path=seeker" className="mpe-btn mpe-btn-gold">
+          Start my reset
+          <ArrowRight className="w-4 h-4" />
+        </Link>
+      </div>
+    </Waypoint>
+  );
+}
+
+function Ext({ href, children, className }: { href: string; children: React.ReactNode; className: string }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={`${className} whitespace-nowrap`}>
+      {children}
+      <ArrowUpRight className="w-4 h-4" />
+    </a>
+  );
+}
+
+function Crewmate() {
+  const C = "#2c6464";
+  return (
+    <Waypoint id="crew" n="IV" color={C} side="left" width={860} label="The Crewmate">
+      <Plate src="/images/quest/crew.webp" alt="Watercolor of neighbors building an earthship together from earth, tires and timber" position="50% 55%" className="ww-plate-wide" />
+      <div className="flex flex-wrap items-end justify-between gap-3 mt-6">
+        <MeAs name="The Crewmate" color={C} id="crew-title" />
+        <span className="mpe-chip mpe-mono -rotate-2 mb-1" style={{ color: C }}>
+          <span className="mpe-dot mpe-breathe" />
+          Open roles
+        </span>
+      </div>
+      <p className="mpe-serif-italic text-[1.5rem] leading-snug mt-3" style={{ color: C }}>
+        Build with me, in any of my games.
+      </p>
+      <p className="mpe-soft text-[1.05rem] leading-relaxed mt-4">
+        I build alongside you. Builders, growers, stewards, finance minds and game designers: tell me what you love
+        creating and which game is calling you. Characters fill roles, and each role has a clear purpose and real powers.
+      </p>
+      <div className="grid sm:grid-cols-2 gap-4 mt-6">
+        <div className="ww-crew">
+          <p className="mpe-mono text-[0.62rem]" style={{ color: "#4f7a3a" }}>
+            Dominicalito, Costa Rica
+          </p>
+          <h3 className="mpe-display text-2xl mt-1">Amora</h3>
+          <p className="mpe-soft text-sm leading-relaxed mt-1.5">
+            A regenerative village on the South Pacific coast, organized as one infinite game. Most of my days go here.
+          </p>
+          <Ext href="https://amora.regencivics.earth/roles" className="mpe-link text-sm mt-3">
+            See Amora's open roles
+          </Ext>
+        </div>
+        <div className="ww-crew">
+          <p className="mpe-mono text-[0.62rem]" style={{ color: C }}>
+            Cascadia, from Ashland, Oregon
+          </p>
+          <h3 className="mpe-display text-2xl mt-1">The ReGen Ship</h3>
+          <p className="mpe-soft text-sm leading-relaxed mt-1.5">
+            A 40 foot solar land yacht that carries seeds, spring water and compost to heal land wherever it rolls.
+          </p>
+          <Ext href="https://regencivics.earth/ship" className="mpe-link text-sm mt-3">
+            Board the ship
+          </Ext>
+        </div>
+      </div>
+      <div className="flex flex-col sm:flex-row flex-wrap gap-3 mt-7">
+        <Link href="/roles" className="mpe-btn mpe-btn-gold" style={{ background: C }}>
+          Explore open roles
+          <ArrowRight className="w-4 h-4" />
+        </Link>
+        <Link href="/contact?path=crew" className="mpe-btn mpe-btn-ghost">
+          Tell me what you'd bring
+        </Link>
+      </div>
+    </Waypoint>
+  );
+}
+
+function Wildcard() {
+  const C = "#c8822e";
+  return (
+    <Waypoint id="wildcard" n="V" color={C} side="right" width={760} label="The Wildcard">
+      <div className="ww-wild">
+        <span className="ww-wild-window">
+          <img src="/images/quest/wildcard.webp" alt="Watercolor of a round window looking out over terraced gardens and a village" loading="lazy" />
+        </span>
+        <div>
+          <span className="mpe-chip mpe-mono rotate-1" style={{ color: "#a0651f" }}>
+            Open door
+          </span>
+          <div className="mt-4">
+            <MeAs name="The Wildcard" color="#a0651f" id="wildcard-title" />
+          </div>
+          <p className="mpe-serif-italic text-[1.4rem] leading-snug mt-3" style={{ color: "#a0651f" }}>
+            A version of me we haven't met yet.
+          </p>
+          <p className="mpe-soft leading-relaxed mt-3">
+            Partnerships, media, a collaboration, or a wild idea that doesn't fit a box. Bring it, and we'll find the
+            version of me it needs.
+          </p>
+          <Link href="/contact?path=wildcard" className="mpe-btn mpe-btn-ghost mt-6">
+            Bring me something new
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      </div>
+    </Waypoint>
+  );
+}
+
+const STEPS = [
   {
-    icon: Sprout,
-    title: "Design Your Infinite Game",
-    subtitle: "Regenerative village economy design, for communities, organizations, and visionaries",
-    price: "$20,000+",
-    commitment: "3 Month Engagement",
-    deliverable:
-      "Full delivery of your economic, legal, organizational, and governance framework (the complete GAME), plus a working website where you and every incoming player can find their place and start contributing. Everything you need to begin coordinating as a team.",
-    description:
-      "I spent a decade co-creating SEEDS, Hypha, and the NeighborGood framework. I bring that experience to help communities design regenerative economic systems, governance structures, and village-scale infrastructure that works for real people.",
-    features: [
-      "Village economy design and currency systems",
-      "Decentralized governance frameworks",
-      "Community land trust and stewardship models",
-      "NeighbourGood blueprint customization",
-      "Regenerative project strategy and roadmapping",
-      "Stakeholder alignment and facilitation",
-    ],
-    idealFor:
-      "Intentional communities, ecovillages, land projects, regenerative organizations, municipalities exploring regenerative economics, and impact investors.",
+    t: "Pick a character",
+    d: "Choose the version of me you want and tell me about your vision, your people and where you're stuck, by voice or in writing. It shows us both whether we're a fit before anyone books a call.",
   },
   {
-    icon: Heart,
-    title: "The Full Life Reset",
-    subtitle: "Private 1-on-1 holistic coaching, for individuals ready to reclaim their vitality",
-    price: "$15,000+",
-    commitment: "1 Year Program",
-    deliverable:
-      "A complete life reset. My ongoing connection and support with your holistic wellbeing across physical, mental, emotional, and spiritual dimensions. This is a deep, sustained relationship with a guarantee behind it: complete satisfaction or your money back.",
-    description:
-      "Using the terrain model of health, natural hygiene principles, and years of personal practice and study, I guide people through holistic health transformation. We work through diet, fasting, detoxification, and lifestyle redesign until you understand how your body actually works and have created the conditions for it to heal.",
-    features: [
-      "Terrain model health assessment",
-      "Personalized fasting and detox protocols",
-      "Whole food transition guidance",
-      "Natural hygiene lifestyle design",
-      "Ongoing accountability and support",
-      "Operation Life Hack coaching framework",
-    ],
-    idealFor:
-      "People dealing with chronic health challenges, those transitioning to a whole-food plant-based lifestyle, and anyone ready to take radical responsibility for their health.",
+    t: "We talk",
+    d: "If it feels aligned, I'll reach out to set up a call. It's free, and you'll walk away clearer about your next move whether or not we play together.",
+  },
+  {
+    t: "Your plan",
+    d: "From that call I write a plan for your engagement with clear deliverables, a timeline and the investment. Every village and every person is different, so every plan is too.",
+  },
+  {
+    t: "We play",
+    d: "We work closely, week by week, whether that's designing your village's game or walking through your reset. You get my full attention in every session.",
   },
 ];
 
-const processSteps = [
+function HowItBegins() {
+  return (
+    <section className="ex-card ex-stop ex-center ww-steps-card" style={{ ["--ex-w" as string]: "1000px" }} aria-labelledby="begins-title">
+      <p className="mpe-hand text-3xl -rotate-2 mb-2">how a game with me begins</p>
+      <h2 id="begins-title" className="mpe-display text-4xl sm:text-5xl">
+        Four moves to the <span className="mpe-gold-text">first session.</span>
+      </h2>
+      <ol className="ww-steps">
+        {STEPS.map((s, i) => (
+          <li key={s.t}>
+            <Reveal delay={i * 0.08}>
+              <span className="ww-step-n">{i + 1}</span>
+              <h3 className="mpe-display text-2xl mt-3">{s.t}</h3>
+              <p className="mpe-soft leading-relaxed mt-2">{s.d}</p>
+            </Reveal>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+const FAQ = [
   {
-    step: "01",
-    title: "Submit an Inquiry",
-    desc: "Fill out the inquiry form with your vision, goals, and situation. It helps me understand whether we're a good fit before we invest time in a conversation.",
+    q: "How much time does it take on my end?",
+    a: "For a village game, plan on 2 to 3 hours a week for our meetings and your review. For coaching, a weekly 60 to 90 minute session plus daily practice. Both need you in it. We build this side by side.",
   },
   {
-    step: "02",
-    title: "Discovery Conversation",
-    desc: "If there's alignment, I'll reach out to schedule a call. No pressure and no sales pitch, just genuine exploration of how we might work together.",
+    q: "Do you work with communities outside the US?",
+    a: "Yes. Through SEEDS and Hypha I've worked with people across dozens of countries. Village design and coaching happen remotely, with in-person visits when the project calls for them. Time zones have never stopped us.",
   },
   {
-    step: "03",
-    title: "Custom Proposal",
-    desc: "From our conversation I'll create a tailored engagement plan with clear deliverables, timeline, and investment. Every engagement is unique because every community and person is unique.",
+    q: "I'm not sure which character I need.",
+    a: "Pick the Wildcard and tell me what's on your mind. The first conversation is free and carries no obligation. We'll work out which version of me fits, or whether it's something new.",
   },
   {
-    step: "04",
-    title: "Deep Collaboration",
-    desc: "We work closely, whether that's designing your village economy, facilitating community governance, or guiding your health transformation. I bring my full presence and experience to every session.",
+    q: "How does the coaching refund guarantee work?",
+    a: "If you're not satisfied after the first 3 months, I refund 75%, no questions asked. After that, you can stop at any 3 month mark with a prorated refund. I stand behind this work because I've seen what it does.",
+  },
+  {
+    q: "Can I start with something smaller?",
+    a: "The minimums are there because a village's game and a body's reset both need time to take root. A 2 week sprint would shortchange us both. If you want a smaller first step, bring me to your stage for a talk or a workshop.",
+  },
+  {
+    q: "What makes your approach different?",
+    a: "I've built what I teach. SEEDS, Hypha and The Heart Collaborative are real systems used by real people in real communities, and right now I'm building the Amora Game in Costa Rica. I bring a decade of hands-on experience designing regenerative economies, with the scars and lessons to match.",
+  },
+  {
+    q: "How soon can we start?",
+    a: "I play with only a few clients at a time. I'll answer your message within a few business days, and most engagements begin 2 to 4 weeks after our first call.",
   },
 ];
+
+function Questions() {
+  return (
+    <section className="ex-card ex-stop ex-center ex-off" style={{ ["--ex-w" as string]: "860px" }} aria-labelledby="faq-title">
+      <p className="mpe-mono text-[0.7rem] mb-3" style={{ color: "#4b6b3a" }}>
+        Field questions
+      </p>
+      <h2 id="faq-title" className="mpe-display text-4xl sm:text-5xl mb-6">
+        What people ask me first.
+      </h2>
+      <div className="ww-faq">
+        {FAQ.map((f, i) => (
+          <details key={f.q} open={i === 0}>
+            <summary>
+              <span className="mpe-display">{f.q}</span>
+              <span className="ww-faq-plus" aria-hidden="true" />
+            </summary>
+            <p className="mpe-soft leading-relaxed">{f.a}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const CHOOSE = [
+  { id: "village", name: "The Village Game Designer", tag: "$21K+ · 3 months", img: "/images/quest/village.webp", c: "#2f5236" },
+  { id: "stage", name: "The Storyteller", tag: "Most common", img: "/images/quest/stage.webp", c: "#7a5230" },
+  { id: "seeker", name: "The Guide", tag: "$15K+ · 1 year", img: "/images/quest/seeker.webp", c: "#4f7a3a" },
+  { id: "crew", name: "The Crewmate", tag: "We're hiring", img: "/images/quest/crew.webp", c: "#2c6464" },
+  { id: "wildcard", name: "The Wildcard", tag: "Open door", img: "/images/quest/wildcard.webp", c: "#a0651f" },
+];
+
+function Choose() {
+  return (
+    <section className="ex-card ex-stop ex-center text-center ww-choose" style={{ ["--ex-w" as string]: "1080px" }} aria-labelledby="choose-title">
+      <span className="ww-end-pin" data-pin="center" aria-hidden="true" />
+      <p className="mpe-mono text-[0.72rem] mb-3" style={{ color: "#7a5230" }}>
+        The end of the trail is yours
+      </p>
+      <h2 id="choose-title" className="mpe-display text-5xl md:text-6xl">
+        Who do you want me <span className="mpe-gold-text">to be?</span>
+      </h2>
+      <p className="mpe-soft text-lg leading-relaxed mt-4 mb-8 max-w-2xl mx-auto">
+        Pick a card and talk it out with me by voice, or write if you'd rather. Best done outside, looking at something
+        beautiful. I listen to every voice note myself.
+      </p>
+      <ul className="ww-deck">
+        {CHOOSE.map((c, i) => (
+          <li key={c.id} style={{ ["--i" as string]: i - 2 }}>
+            <Link href={`/contact?path=${c.id}`} className="ww-deck-card group">
+              <span className="ww-deck-img">
+                <img src={c.img} alt="" loading="lazy" />
+              </span>
+              <span className="block p-3 text-left">
+                <span className="mpe-mono text-[0.58rem] block mb-1" style={{ color: c.c }}>
+                  {c.tag}
+                </span>
+                <span className="mpe-hand text-lg leading-none block" style={{ color: c.c }}>
+                  me as
+                </span>
+                <span className="mpe-display text-lg leading-tight block">{c.name}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-col sm:flex-row gap-3 justify-center mt-9">
+        <Link href="/contact" className="mpe-btn mpe-btn-gold">
+          Start a conversation
+          <ArrowRight className="w-4 h-4" />
+        </Link>
+        <Link href="/roles" className="mpe-btn mpe-btn-ghost">
+          Explore open roles
+        </Link>
+      </div>
+      <p className="mpe-hand text-2xl mt-6">I answer within a few business days.</p>
+    </section>
+  );
+}
 
 export default function WorkWithMe() {
   return (
-    <ParallaxPage bgImage={BG} speed={0.3} overlay="rgba(0,0,0,0.1)">
-      {/* Hero */}
-      <section className="pt-28 pb-16 md:pt-36 md:pb-20">
-        <div className="container text-center">
-          <GlassCard variant="light" className="p-8 md:p-12 max-w-3xl mx-auto">
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-              className="text-gold-warm text-sm uppercase tracking-[0.25em] mb-3"
-            >
-              Play With Me
-            </motion.p>
-            <motion.h1
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.35 }}
-              className="text-3xl md:text-5xl text-emerald-deep mb-4"
-              style={{ fontFamily: "'DM Serif Display', serif" }}
-            >
-              Three Ways to Play
-            </motion.h1>
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.5 }}
-              className="text-foreground/85 max-w-lg mx-auto leading-relaxed"
-              style={{
-                fontFamily: "'Cormorant Garamond', serif",
-                fontSize: "1.3rem",
-              }}
-            >
-              Most people play with me from a stage. I also take an extremely
-              limited number of village and coaching Games each year, with real
-              prices and real commitments posted up front.
-            </motion.p>
-          </GlassCard>
+    <>
+      <ScrollPainting painting="golden" />
+      <div className="mpe ww">
+        <TrailIndex stops={STOPS} />
+        <div className="ex-wrap">
+          <TrailMap>
+            <Hero />
+            <VillageGame />
+            <Storyteller />
+            <Guide />
+            <Crewmate />
+            <Wildcard />
+            <HowItBegins />
+            <Questions />
+            <Choose />
+          </TrailMap>
         </div>
-      </section>
-
-      {/* The main way to play: speaking */}
-      <section className="py-8 md:py-12">
-        <div className="container max-w-4xl">
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-60px" }}
-            transition={{ duration: 0.5 }}
-          >
-            <GlassCard variant="heavy" className="p-6 md:p-10">
-              <span className="inline-block mb-5 bg-gold-warm/15 text-emerald-deep text-xs font-semibold uppercase tracking-wider px-3 py-1.5 rounded-full">
-                The main way to play with me
-              </span>
-              <div className="flex flex-col md:flex-row md:items-center gap-5">
-                <div className="w-14 h-14 rounded-xl bg-gold-warm/15 flex items-center justify-center shrink-0">
-                  <Mic className="w-6 h-6 text-gold-warm" />
-                </div>
-                <div className="flex-1">
-                  <h2
-                    className="text-2xl md:text-3xl text-emerald-deep mb-2"
-                    style={{ fontFamily: "'DM Serif Display', serif" }}
-                  >
-                    Your Stage
-                  </h2>
-                  <p className="text-foreground/85 leading-relaxed text-base md:text-lg">
-                    Book me to speak about governance, coordination, and how to
-                    design infinite Games for whatever beautiful thing you're
-                    trying to coordinate humans to do. Keynotes, workshops,
-                    podcasts, and multi-day intensives.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-3 mt-6">
-                <Link href="/speaking">
-                  <Button className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream h-11 px-6 w-full sm:w-auto">
-                    See Talks & Formats
-                    <ArrowRight className="w-4 h-4 ml-2" />
-                  </Button>
-                </Link>
-                <Link href="/contact">
-                  <Button variant="outline" className="border-emerald-deep text-emerald-deep hover:bg-emerald-deep hover:text-cream h-11 px-6 w-full sm:w-auto">
-                    Book Me to Speak
-                  </Button>
-                </Link>
-              </div>
-            </GlassCard>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* By invitation: the two deep games */}
-      <section className="pt-10 md:pt-14">
-        <div className="container max-w-4xl text-center">
-          <GlassCard variant="light" className="inline-block px-8 py-5">
-            <p className="text-gold-warm text-sm uppercase tracking-[0.2em] mb-1">Very limited spots</p>
-            <h2 className="text-2xl md:text-3xl text-emerald-deep" style={{ fontFamily: "'DM Serif Display', serif" }}>
-              Two Deeper Games
-            </h2>
-            <p className="text-foreground/80 mt-2 max-w-xl mx-auto">
-              I take an extremely limited number of these each year, so every one gets my full presence.
-            </p>
-          </GlassCard>
-        </div>
-      </section>
-
-      {/* Services */}
-      <section className="py-16 md:py-24">
-        <div className="container max-w-4xl">
-          <div className="space-y-10">
-            {services.map((service, si) => (
-              <motion.div
-                key={service.title}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, margin: "-60px" }}
-                variants={scaleUp}
-                custom={si}
-              >
-                <GlassCard variant="heavy" className="p-6 md:p-10">
-                  {/* Pricing banner */}
-                  <motion.div
-                    className="bg-emerald-deep/10 border border-emerald-deep/20 rounded-xl p-4 mb-6 text-center"
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    whileInView={{ opacity: 1, scale: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: 0.3, type: "spring", stiffness: 200, damping: 20 }}
-                  >
-                    <span
-                      className="text-3xl md:text-4xl text-emerald-deep font-bold block mb-1"
-                      style={{ fontFamily: "'DM Serif Display', serif" }}
-                    >
-                      {service.price}
-                    </span>
-                    <span className="text-gold-warm font-semibold text-sm uppercase tracking-wider">
-                      {service.commitment}
-                    </span>
-                    <span className="block mt-2 text-emerald-deep/80 text-xs font-semibold uppercase tracking-wider">
-                      Very limited spots each year
-                    </span>
-                    {service.price === "$15,000+" && (
-                      <motion.span
-                        className="inline-block mt-2 bg-gold-warm/15 text-gold-warm text-xs font-semibold px-3 py-1 rounded-full"
-                        animate={{ scale: [1, 1.05, 1] }}
-                        transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
-                      >
-                        Satisfaction Guaranteed
-                      </motion.span>
-                    )}
-                  </motion.div>
-
-                  <div className="flex items-start gap-4 mb-4">
-                    <div className="w-14 h-14 rounded-xl bg-sage-light/80 flex items-center justify-center shrink-0">
-                      <service.icon className="w-6 h-6 text-emerald-deep" />
-                    </div>
-                    <div>
-                      <h2
-                        className="text-2xl md:text-3xl text-emerald-deep"
-                        style={{ fontFamily: "'DM Serif Display', serif" }}
-                      >
-                        {service.title}
-                      </h2>
-                      <p
-                        className="text-gold-warm mt-1"
-                        style={{
-                          fontFamily: "'Cormorant Garamond', serif",
-                          fontStyle: "italic",
-                        }}
-                      >
-                        {service.subtitle}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* What you get */}
-                  <GlassCard variant="light" className="p-4 mb-6">
-                    <p className="text-emerald-deep leading-relaxed">
-                      <strong>What you get:</strong> {service.deliverable}
-                    </p>
-                  </GlassCard>
-
-                  <p className="text-foreground/85 leading-relaxed mb-6 text-base md:text-lg">
-                    {service.description}
-                  </p>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-                    {service.features.map((f) => (
-                      <div key={f} className="flex items-start gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-gold-warm mt-0.5 shrink-0" />
-                        <span className="text-foreground/80">{f}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <GlassCard variant="light" className="p-4 mb-6">
-                    <p className="text-emerald-deep">
-                      <strong>Ideal for:</strong> {service.idealFor}
-                    </p>
-                  </GlassCard>
-
-                  <Link href="/contact">
-                    <Button className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream h-11 px-6">
-                      Submit an Inquiry
-                      <ArrowRight className="w-4 h-4 ml-2" />
-                    </Button>
-                  </Link>
-                </GlassCard>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Engagement Timelines */}
-      <section className="py-16 md:py-24">
-        <div className="container max-w-4xl">
-          <div className="text-center mb-12">
-            <GlassCard variant="light" className="inline-block px-8 py-4">
-              <motion.h2
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                className="text-3xl md:text-4xl text-emerald-deep"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
-              >
-                What the Journey Looks Like
-              </motion.h2>
-            </GlassCard>
-          </div>
-
-          {/* Village Consulting Timeline */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-            className="mb-12"
-          >
-            <GlassCard variant="heavy" className="p-6 md:p-10">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="w-10 h-10 rounded-lg bg-sage-light/80 flex items-center justify-center">
-                  <Sprout className="w-5 h-5 text-emerald-deep" />
-                </div>
-                <h3
-                  className="text-2xl text-emerald-deep"
-                  style={{ fontFamily: "'DM Serif Display', serif" }}
-                >
-                  Village Consulting: 90-Day Engagement
-                </h3>
-              </div>
-
-              <div className="relative">
-                {/* Timeline line */}
-                <div className="absolute left-5 top-0 bottom-0 w-0.5 bg-gradient-to-b from-emerald-deep/40 via-gold-warm/40 to-emerald-deep/40 hidden md:block" />
-
-                <div className="space-y-6">
-                  {[
-                    {
-                      week: "Week 1",
-                      title: "Deep Discovery",
-                      icon: FileText,
-                      desc: "I gather everything about your situation. Your land, your people, your vision, your constraints. We meet and I start building a complete picture of where you are and where you want to go.",
-                    },
-                    {
-                      week: "Weeks 2-4",
-                      title: "Framework Design",
-                      icon: LayoutDashboard,
-                      desc: "Weekly meetings to deliver updates and discuss. I design your economic model, governance structure, and organizational framework. Each week you see new results and we refine together.",
-                    },
-                    {
-                      week: "Weeks 5-8",
-                      title: "Legal & Governance",
-                      icon: Shield,
-                      desc: "Legal structures, conflict evolution processes, member onboarding and offboarding systems. The operational backbone that makes your community resilient and self-governing.",
-                    },
-                    {
-                      week: "Weeks 9-11",
-                      title: "Website & Platform",
-                      icon: Globe,
-                      desc: "A working website where investors, contributors, residents, and business owners can learn how to progress, get involved, and add value to your project.",
-                    },
-                    {
-                      week: "Week 12",
-                      title: "Full Delivery",
-                      icon: Users,
-                      desc: "Everything you need for your GAME: economic design, legal structures, organisation, governance, conflict evolution, member flows, and the working website pulling it all together. You're ready to coordinate as a team.",
-                    },
-                  ].map((item, i) => (
-                    <motion.div
-                      key={item.week}
-                      initial={{ opacity: 0, x: -20 }}
-                      whileInView={{ opacity: 1, x: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ delay: i * 0.1, duration: 0.4 }}
-                      className="flex gap-4 md:gap-6 relative"
-                    >
-                      <div className="shrink-0 w-10 h-10 rounded-full bg-emerald-deep/10 border-2 border-emerald-deep/30 flex items-center justify-center z-10 bg-white">
-                        <item.icon className="w-4 h-4 text-emerald-deep" />
-                      </div>
-                      <div className="flex-1 pb-2">
-                        <span className="text-gold-warm text-sm font-semibold uppercase tracking-wider">{item.week}</span>
-                        <h4 className="text-emerald-deep font-semibold text-lg" style={{ fontFamily: "'DM Serif Display', serif" }}>{item.title}</h4>
-                        <p className="text-foreground/80 leading-relaxed mt-1">{item.desc}</p>
-                      </div>
-                    </motion.div>
-                  ))}
-                </div>
-              </div>
-            </GlassCard>
-          </motion.div>
-
-          {/* Health Coaching Timeline */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-          >
-            <GlassCard variant="heavy" className="p-6 md:p-10">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="w-10 h-10 rounded-lg bg-sage-light/80 flex items-center justify-center">
-                  <Heart className="w-5 h-5 text-emerald-deep" />
-                </div>
-                <h3
-                  className="text-2xl text-emerald-deep"
-                  style={{ fontFamily: "'DM Serif Display', serif" }}
-                >
-                  Health Coaching: 12-Month Transformation
-                </h3>
-              </div>
-
-              <p className="text-foreground/85 leading-relaxed mb-6">
-                Based on my Operation Life Hack framework. This is a full life reset across physical, mental, emotional, and spiritual dimensions. We start with a complete holistic overview covering hormones, blood work, mindset, habits, nutrition, pH balance, allergies, relationships, and thought patterns.
-              </p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {[
-                  { season: "Nourish", title: "Nutrient Loading", desc: "Whole-foods plant-based eating, gut reset, and building the reserves your body heals with" },
-                  { season: "Clear", title: "Fasting & Cleansing", desc: "Guided fasting cycles, breath work, and deep rest, tuned to your body at every step" },
-                  { season: "Rebuild", title: "Gut & Strength", desc: "Probiotic foods, raw seasons, and the return of movement and physical strength" },
-                  { season: "Sustain", title: "Your New Baseline", desc: "A maintenance rhythm you own, with the habits and understanding to keep it" },
-                ].map((item, i) => (
-                  <motion.div
-                    key={item.season}
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    whileInView={{ opacity: 1, scale: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: i * 0.05, duration: 0.3 }}
-                    className="bg-emerald-deep/5 border border-emerald-deep/10 rounded-lg p-3"
-                  >
-                    <span className="text-gold-warm text-sm font-semibold uppercase tracking-wider">{item.season}</span>
-                    <h4 className="text-emerald-deep font-semibold mt-0.5">{item.title}</h4>
-                    <p className="text-foreground/75 text-sm leading-relaxed mt-1">{item.desc}</p>
-                  </motion.div>
-                ))}
-              </div>
-              <p className="text-foreground/60 text-sm leading-relaxed mt-4">
-                The year moves through repeating seasons of nourishing, clearing,
-                and rebuilding. The full month-by-month protocol is personal to
-                your body and history; we map it together in the first weeks.
-              </p>
-
-              <div className="mt-6 flex flex-col sm:flex-row gap-4">
-                <GlassCard variant="light" className="p-4 flex-1">
-                  <p className="text-emerald-deep">
-                    <strong>What you get every week:</strong> Weekly 1-on-1 coaching sessions, personalized meal plans, tailored supplement regimens, practice and lifestyle plans, and direct coaching support via text/call during critical moments.
-                  </p>
-                </GlassCard>
-                <GlassCard variant="light" className="p-4 flex-1">
-                  <p className="text-emerald-deep">
-                    <strong>Satisfaction guarantee:</strong> If after 3 months you're unsatisfied, 75% refund with no questions asked. Prorated refund available at any 3-month interval after that.
-                  </p>
-                </GlassCard>
-              </div>
-            </GlassCard>
-          </motion.div>
-        </div>
-      </section>
-
-
-
-      {/* Process */}
-      <section className="py-16 md:py-24">
-        <div className="container max-w-3xl">
-          <GlassCard variant="light" className="p-8 md:p-12">
-            <div className="text-center mb-10">
-              <h2
-                className="text-3xl md:text-4xl text-emerald-deep mb-4"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
-              >
-                How It Works
-              </h2>
-              <p className="text-foreground/85 text-lg">
-                A simple, human-centered process.
-              </p>
-            </div>
-
-            <div className="space-y-8">
-              {processSteps.map((item, i) => (
-                <motion.div
-                  key={item.step}
-                  initial="hidden"
-                  whileInView="visible"
-                  viewport={{ once: true, margin: "-40px" }}
-                  variants={fadeUp}
-                  custom={i}
-                  className="flex gap-5"
-                >
-                  <div className="shrink-0">
-                    <span
-                      className="text-3xl text-gold-warm/40 font-bold"
-                      style={{ fontFamily: "'DM Serif Display', serif" }}
-                    >
-                      {item.step}
-                    </span>
-                  </div>
-                  <div>
-                    <h3
-                      className="text-lg text-emerald-deep mb-1"
-                      style={{ fontFamily: "'DM Serif Display', serif" }}
-                    >
-                      {item.title}
-                    </h3>
-                    <p className="text-foreground/80 leading-relaxed">
-                      {item.desc}
-                    </p>
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          </GlassCard>
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section className="py-16 md:py-24">
-        <div className="container max-w-3xl">
-          <div className="text-center mb-10">
-            <GlassCard variant="light" className="inline-block px-8 py-4">
-              <motion.h2
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                className="text-3xl md:text-4xl text-emerald-deep"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
-              >
-                Common Questions
-              </motion.h2>
-            </GlassCard>
-          </div>
-
-          <div className="space-y-4">
-            {[
-              {
-                q: "What's the time commitment on my end?",
-                a: "For village consulting, expect 2 to 3 hours per week for meetings and review. For health coaching, plan a weekly 60 to 90 minute session plus daily practice. Both require your active participation; this is collaborative work.",
-              },
-              {
-                q: "Do you work with communities outside the US?",
-                a: "Yes. I've worked across 100+ countries through SEEDS and Hypha. Village consulting and coaching happen remotely with occasional in-person visits depending on the project. Time zones are never a barrier.",
-              },
-              {
-                q: "What if I'm not sure which offering I need?",
-                a: "Submit an inquiry and tell me what's on your mind. The discovery conversation is free and carries no obligation. Together we'll figure out whether village consulting, coaching, or something else entirely is the right fit.",
-              },
-              {
-                q: "What does the satisfaction guarantee cover?",
-                a: "For health coaching: if after 3 months you're unsatisfied with the process, you get a 75% refund with no questions asked. After that, prorated refunds are available at each 3-month interval. I stand behind this work because I've seen what it does.",
-              },
-              {
-                q: "Can I start with a smaller engagement?",
-                a: "The minimums exist because real transformation takes sustained commitment. A 2-week sprint would shortchange us both. That said, I'm open to speaking engagements and workshops at different price points.",
-              },
-              {
-                q: "What makes your approach different?",
-                a: "I've built what I teach. SEEDS, Hypha, and The Heart Collaborative are real systems used by real people in real communities. I bring a decade of hands-on experience designing regenerative economies, with the scars and lessons to match.",
-              },
-              {
-                q: "How quickly can we start?",
-                a: "I work with a small number of clients at a time. After your inquiry I'll respond within a few business days, and most engagements begin within 2 to 4 weeks of the first conversation.",
-              },
-            ].map((faq, i) => (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "-30px" }}
-                transition={{ delay: i * 0.05, duration: 0.4 }}
-              >
-                <GlassCard variant="medium" className="p-5 md:p-6">
-                  <h3
-                    className="text-emerald-deep font-semibold text-base md:text-lg mb-2"
-                    style={{ fontFamily: "'DM Serif Display', serif" }}
-                  >
-                    {faq.q}
-                  </h3>
-                  <p className="text-foreground/80 leading-relaxed">
-                    {faq.a}
-                  </p>
-                </GlassCard>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Final CTA */}
-      <section className="py-20 md:py-28">
-        <div className="container max-w-2xl">
-          <GlassCard variant="dark" className="p-8 md:p-12 text-center">
-            <motion.div
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true }}
-            >
-              <motion.h2
-                variants={fadeUp}
-                custom={0}
-                className="text-3xl md:text-4xl text-cream mb-6"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
-              >
-                Ready When
-                <br />
-                You Are
-              </motion.h2>
-              <motion.p
-                variants={fadeUp}
-                custom={1}
-                className="text-cream/85 mb-8 leading-relaxed"
-                style={{
-                  fontFamily: "'Cormorant Garamond', serif",
-                  fontSize: "1.3rem",
-                }}
-              >
-                The Regenerative Renaissance needs all of us playing. If you're
-                ready for the next level, for your community or for your health,
-                I'm here to walk alongside you.
-              </motion.p>
-              <motion.div variants={fadeUp} custom={2}>
-                <Link href="/contact">
-                  <Button
-                    size="lg"
-                    className="bg-gold-warm hover:bg-gold-warm/90 text-cream font-semibold px-10 h-12 text-base"
-                  >
-                    Start Your Quest
-                    <ArrowRight className="w-4 h-4 ml-2" />
-                  </Button>
-                </Link>
-              </motion.div>
-            </motion.div>
-          </GlassCard>
-        </div>
-      </section>
-
-      <div className="h-20" />
-    </ParallaxPage>
+        <div className="h-16" />
+      </div>
+    </>
   );
 }

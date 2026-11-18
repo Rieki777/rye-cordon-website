@@ -84,7 +84,7 @@ const resources: ResourceGroup[] = [
         title: "Operation Life Hack",
         subtitle: "Health Coaching Guide",
         description:
-          "A comprehensive guide for reclaiming your health through the terrain model, fasting, whole foods, and natural hygiene. I use this with my coaching clients who are ready to take ownership of their health.",
+          "A full guide for reclaiming your health through the terrain model, fasting, whole foods, and natural hygiene. I use this with my coaching clients who are ready to take ownership of their health.",
         icon: Heart,
         url: LIFEHACK_PDF,
       },
@@ -118,7 +118,7 @@ const resources: ResourceGroup[] = [
         title: "SEEDS Guide V0.8.5",
         subtitle: "Community Edition",
         description:
-          "The comprehensive guide to the SEEDS regenerative economic system. I crafted this document in conjunction with hundreds of community members giving feedback. It covers the economic model, governance, community tools, and the vision for a regenerative financial system. This is the document that explains how we designed money to flow toward regeneration.",
+          "The full guide to the SEEDS regenerative economic system. I crafted this document in conjunction with hundreds of community members giving feedback. It covers the economic model, governance, community tools, and the vision for a regenerative financial system. This is the document that explains how we designed money to flow toward regeneration.",
         icon: Sprout,
         url: "https://explore.joinseeds.earth/1.-seeds-foundations-start-here/2.-the-seeds-guide/",
         urlLabel: "Read the SEEDS Guide",

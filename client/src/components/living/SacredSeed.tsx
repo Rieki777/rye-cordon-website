@@ -18,7 +18,8 @@ uniform vec2 R;
 uniform float T;
 uniform vec2 M;
 uniform float S;
-vec3 pal(float t){ return 0.5 + 0.5*cos(6.28318*(vec3(0.0,0.33,0.67) + t)); }
+// a forest palette: sun gold, amber, bark, river teal, mint, new leaf
+vec3 pal(float t){ return vec3(0.62,0.66,0.45) + vec3(0.3,0.28,0.25)*cos(6.28318*(vec3(0.02,0.12,0.3) + t)); }
 void main(){
   vec2 p = (gl_FragCoord.xy - 0.5*R) / R.y;
   p -= M * 0.035;
@@ -43,10 +44,10 @@ void main(){
   tint += pal(0.08 + t*0.03) * halo;
   w += halo;
   vec3 col = tint / max(w, 1e-3);
-  col = mix(vec3(dot(col, vec3(0.333))), col, 1.9);
+  col = mix(vec3(dot(col, vec3(0.333))), col, 2.4);
   col = clamp(col, 0.0, 1.0);
   float mask = 1.0 - smoothstep(0.37, 0.47, r);
-  float strength = clamp(tanh(w * 0.5), 0.0, 1.0) * 0.72 * mask;
+  float strength = clamp(tanh(w * 0.85), 0.0, 1.0) * mask;
   // multiplied over the paper (CSS mix-blend-mode), white means untouched
   o = vec4(mix(vec3(1.0), col, strength), 1.0);
 }`;
@@ -245,7 +246,7 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
                 y1={C + Math.sin(a) * r1}
                 x2={C + Math.cos(a) * 212}
                 y2={C + Math.sin(a) * 212}
-                stroke={on ? "#9a4a26" : "#7a5a32"}
+                stroke={on ? "#7a5230" : "#7a5a32"}
                 strokeOpacity={on ? 1 : long ? 0.7 : 0.4}
                 strokeWidth={on ? 2.6 : long ? 1.4 : 0.9}
               />
@@ -262,7 +263,7 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
                 cx={C + Math.cos(a) * 226}
                 cy={C + Math.sin(a) * 226}
                 r={alive ? 5 : 3.2}
-                fill={alive ? "#4b6b3a" : "#9a4a26"}
+                fill={alive ? "#4b6b3a" : "#7a5230"}
                 fillOpacity=".85"
               />
             );
@@ -284,7 +285,7 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
         </g>
         {/* the axis, like a plumb line from sky to root */}
         <path className="seed-draw" d={`M${C} 4 V${C - 104} M${C} ${C + 104} V496`} stroke="#7a5a32" strokeOpacity=".5" strokeWidth="1" />
-        <path d={`M${C} 10 l7 14 l-7 14 l-7 -14 Z M${C} 490 l7 -14 l-7 -14 l-7 14 Z`} fill="#9a4a26" fillOpacity=".75" />
+        <path d={`M${C} 10 l7 14 l-7 14 l-7 -14 Z M${C} 490 l7 -14 l-7 -14 l-7 14 Z`} fill="#7a5230" fillOpacity=".75" />
       </svg>
     </div>
   );

@@ -15,7 +15,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://multiplayer.earth/" />
     <meta property="og:title" content="multiplayer.earth | Earth is a multiplayer game" />
-    <meta property="og:description" content="Rye Cordon designs infinite games for civilizations built on love, truth and freedom. Now playing: Amora (hiring) and the ReGen Ship." />
+    <meta property="og:description" content="Rye Cordon designs infinite games for civilizations built on love, truth and freedom. Now playing: Amora (open roles) and the ReGen Ship." />
     <meta property="og:image" content="https://multiplayer.earth/images/og-cover.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -23,7 +23,7 @@
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="multiplayer.earth | Earth is a multiplayer game" />
-    <meta name="twitter:description" content="Rye Cordon designs infinite games for civilizations built on love, truth and freedom. Now playing: Amora (hiring) and the ReGen Ship." />
+    <meta name="twitter:description" content="Rye Cordon designs infinite games for civilizations built on love, truth and freedom. Now playing: Amora (open roles) and the ReGen Ship." />
     <meta name="twitter:image" content="https://multiplayer.earth/images/og-cover.jpg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -32,14 +32,15 @@
 
   <body>
     <script>
-      if (!/^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking|inbox)?\/?$/.test(location.pathname) || ["/", "/games", "/contact", "/inbox"].includes(location.pathname)) document.documentElement.classList.add("mpe-night");
+      // keep in step with KNOWN_ROUTES and isNightRoute in shared/pageMeta.ts
+      if (!/^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking|inbox|reel|roles)?\/?$/.test(location.pathname) || ["/", "/games", "/contact", "/inbox", "/reel", "/roles", "/work-with-me"].includes(location.pathname)) document.documentElement.classList.add("mpe-night");
     </script>
     <div id="root"></div>
     <noscript>
       <main style="font-family:system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;line-height:1.6">
         <h1>Earth is a multiplayer game.</h1>
         <p>I'm Rye (Rieki) Cordon. I build infinite games and serious games: economic, governance and financial games that real people play to grow real villages, woven on living knowledge bases.</p>
-        <p>Games in play: <a href="https://amora.cr">Amora</a> (hiring), <a href="https://regencivics.earth/ship">the ReGen Ship</a>, <a href="https://regencivics.earth">ReGen Civics</a> and <a href="https://github.com/ReGen-Civics/village-os">Village OS</a>.</p>
+        <p>Games in play: <a href="https://amora.cr">Amora</a> (<a href="https://multiplayer.earth/roles">open roles</a>), <a href="https://regencivics.earth/ship">the ReGen Ship</a>, <a href="https://regencivics.earth">ReGen Civics</a> and <a href="https://github.com/ReGen-Civics/village-os">Village OS</a>.</p>
         <p><a href="/contact">Start a conversation</a></p>
       </main>
     </noscript>

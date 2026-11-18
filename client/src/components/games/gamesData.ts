@@ -38,7 +38,7 @@ export const games: Game[] = [
     status: "hiring",
     statusLabel: "Hiring now",
     where: "Dominicalito, Costa Rica",
-    accent: "#a3462a",
+    accent: "#4f7a3a",
     image: "/images/games/amora-sunset-1.webp",
     imageAlt: "Two people in an acro yoga pose silhouetted against the sun setting over the ocean at Amora",
     imagePosition: "center 32%",
@@ -59,7 +59,7 @@ export const games: Game[] = [
     status: "sailing",
     statusLabel: "Booking voyages",
     where: "Cascadia, from Ashland, Oregon",
-    accent: "#2b5672",
+    accent: "#2c6464",
     image: "/images/games/ship-crater-lake.webp",
     imageAlt: "The ReGen Ship parked on the rim above Crater Lake",
     links: [

@@ -1,0 +1,79 @@
+/*
+ * Small HTTP policies for the Express app: security headers, the www to apex
+ * redirect, static cache lifetimes, and the real 404 for unknown pages.
+ * Pure helpers are exported on their own so they can be unit tested.
+ */
+
+import type { NextFunction, Request, Response } from "express";
+import { KNOWN_ROUTES, type MetaLookups } from "../../shared/pageMeta";
+
+/** Headers every response carries. */
+export const SECURITY_HEADERS: Record<string, string> = {
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "SAMEORIGIN",
+  "Content-Security-Policy": "frame-ancestors 'self'",
+};
+
+export function securityHeaders(_req: Request, res: Response, next: NextFunction) {
+  res.set(SECURITY_HEADERS);
+  next();
+}
+
+/** The apex URL a www host should be sent to, or null when no redirect is needed. */
+export function wwwRedirectTarget(host: string | undefined, originalUrl: string, proto = "https"): string | null {
+  if (!host) return null;
+  const h = host.trim().toLowerCase();
+  if (!h.startsWith("www.")) return null;
+  const apex = h.slice(4);
+  if (!apex) return null;
+  return `${proto}://${apex}${originalUrl.startsWith("/") ? originalUrl : `/${originalUrl}`}`;
+}
+
+export function wwwRedirect(req: Request, res: Response, next: NextFunction) {
+  const target = wwwRedirectTarget(req.headers.host, req.originalUrl);
+  if (target) {
+    res.redirect(301, target);
+    return;
+  }
+  next();
+}
+
+/** Cache-Control for a file served from the built client folder. */
+export function staticCacheControl(filePath: string): string {
+  const p = filePath.replace(/\\/g, "/");
+  if (/\.html?$/i.test(p)) return "no-cache";
+  // Vite fingerprints everything under /assets, so it never changes in place.
+  if (/\/assets\//.test(p)) return "public, max-age=31536000, immutable";
+  return "public, max-age=604800";
+}
+
+/**
+ * Whether a pathname is a page the app really renders. A known route shape is
+ * not enough for /blog/<slug> and /book/<slug>: the slug has to exist too.
+ */
+export function isRealPage(pathname: string, lookups: MetaLookups): boolean {
+  if (!KNOWN_ROUTES.test(pathname)) return false;
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const blog = path.match(/^\/blog\/([^/]+)$/);
+  if (blog) return !!lookups.blogPost?.(safeDecode(blog[1]));
+  const book = path.match(/^\/book\/([^/]+)$/);
+  if (book) return !!lookups.bookEdition?.(safeDecode(book[1]));
+  return true;
+}
+
+function safeDecode(s: string) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+/** The not-found page: tell crawlers not to index it, and claim no canonical. */
+export function notFoundHead(html: string): string {
+  return html
+    .replace(/\s*<link rel="canonical"[^>]*>/g, "")
+    .replace(/<\/title>/, `</title>\n    <meta name="robots" content="noindex" />`);
+}

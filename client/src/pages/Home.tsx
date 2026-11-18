@@ -14,7 +14,7 @@ import ScrollPainting from "@/components/ScrollPainting";
 import { FieldGuide } from "@/components/living/LivingGround";
 import SacredSeed from "@/components/living/SacredSeed";
 import ReelStrip from "@/components/reel/ReelStrip";
-import { useReel, isVideo, when } from "@/components/reel/useReel";
+import { useReel, isVideo, when, smallThumb } from "@/components/reel/useReel";
 import { TOP, compact, type Highlight } from "@/data/highlights";
 import TwoExpeditions from "@/components/expedition/TwoExpeditions";
 import { Eyebrow, Reveal, AMORA_FACTS, ROLES, DECK, TRIAD, PILLARS, LiveSeasonLine } from "@/components/games/GameSections";
@@ -94,7 +94,7 @@ function Trailhead() {
         </div>
         <LegendStrip className="mt-7" />
         {/* where the trail begins */}
-        <span className="absolute -bottom-[13px] left-[58px] md:left-[62%] w-[26px] h-[26px] rounded-full bg-[#f8f2e3] border-[3px] border-[#9a4a26]" data-pin="center" aria-hidden="true" />
+        <span className="absolute -bottom-[13px] left-[58px] md:left-[62%] w-[26px] h-[26px] rounded-full bg-[#f8f2e3] border-[3px] border-[#7a5230]" data-pin="center" aria-hidden="true" />
         <p className="mpe-hand absolute -bottom-10 left-[92px] md:left-[calc(62%+34px)] text-2xl -rotate-2 [text-shadow:0_0_10px_#f8f2e3,0_0_3px_#f8f2e3]" aria-hidden="true">
           start here
         </p>
@@ -106,7 +106,7 @@ function Trailhead() {
 function AmoraStop() {
   const g = gameById("amora");
   return (
-    <Waypoint id="amora" n="I" color="#a3462a" side="right" width={860} label="Waypoint one: Amora">
+    <Waypoint id="amora" n="I" color="#4f7a3a" side="right" width={860} label="Waypoint one: Amora">
       <Coord>9.2°N · 83.8°W · Dominicalito, Costa Rica</Coord>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 className="mpe-display text-5xl md:text-6xl">Amora</h2>
@@ -165,38 +165,51 @@ function AmoraStop() {
               ))}
             </ul>
           </div>
-          <a
-            href="https://amora.regencivics.earth/roles"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="group flex gap-4 items-center rounded-lg border-[1.5px] border-dashed border-[color:var(--ink)] bg-[#fbf7ec] p-3 hover:border-[color:var(--coral)]"
-          >
+        </div>
+      </div>
+
+      {/* what I bring to a team: the door before I got involved, and after */}
+      <div className="mt-9">
+        <p className="mpe-mono text-[0.68rem] mb-1" style={{ color: "var(--teal)" }}>What I bring to a team</p>
+        <h3 className="mpe-display text-3xl md:text-4xl mb-5">How you joined Amora, before me and with me.</h3>
+        <div className="amora-ba">
+          <div className="amora-ba-before">
+            <p className="mpe-mono text-[0.64rem] mb-2" style={{ color: "#5b5a48" }}>Before I got involved</p>
+            <p className="mpe-display text-2xl leading-tight">A contact form.</p>
+            <p className="mpe-soft text-[0.95rem] leading-relaxed mt-2 mb-4">
+              You proposed a venture on amora.cr and waited to hear back. What the village needed, and where you'd fit, lived
+              in a few people's heads.
+            </p>
+            <Ext href="https://amora.cr/work-with-us/" className="mpe-btn mpe-btn-ghost !py-2.5">The old door</Ext>
+          </div>
+          <span className="amora-ba-arrow" aria-hidden="true">
+            <ArrowRight className="w-6 h-6" />
+          </span>
+          <div className="amora-ba-after">
+            <p className="mpe-mono text-[0.64rem] mb-2" style={{ color: "#2f5236" }}>With me</p>
+            <p className="mpe-display text-2xl leading-tight">A living roles board, inside the Amora Game.</p>
             <img
               src="/images/games/amora-onboarding-roles.webp"
               alt="The Join the founding team page in the Amora Game, showing open and filled roles"
               loading="lazy"
-              className="w-32 h-20 object-cover object-top rounded border border-[color:var(--ink)] shrink-0"
+              className="w-full h-36 object-cover object-top rounded-md border-[1.5px] border-[color:var(--ink)] my-3"
             />
-            <span className="text-[0.95rem] leading-snug">
-              <span className="mpe-mono text-[0.62rem] block mb-1" style={{ color: "var(--coral)" }}>An example of my work</span>
-              <span className="mpe-display text-xl block">Amora's onboarding journey</span>
-              <span className="mpe-soft text-sm">Every role, its purpose and powers, open seats live. Walk it →</span>
-            </span>
-          </a>
+            <p className="mpe-soft text-[0.95rem] leading-relaxed mb-4">
+              Every role with its purpose and powers, who holds it, and what's open, live. You read a role card, see where
+              you fit, and take it.
+            </p>
+            <div className="flex flex-wrap gap-2.5">
+              <Ext href="https://amora.regencivics.earth/roles" className="mpe-btn mpe-btn-gold !py-2.5">See Amora's open roles</Ext>
+              <Link href="/roles" className="mpe-btn mpe-btn-ghost !py-2.5 whitespace-nowrap">
+                Explore roles across all my games
+              </Link>
+            </div>
+          </div>
         </div>
-      </div>
-
-      <div className="mt-8 rounded-lg border-[1.5px] border-[color:var(--ink)] bg-[#fbf3e8] p-5 md:p-6">
-        <h3 className="mpe-display text-3xl mb-2">Come build Amora with us.</h3>
-        <p className="mpe-soft leading-relaxed mb-5">
-          We're growing the team for amora.cr and for the Amora Game. Builders, growers, stewards, finance minds and game
-          designers: pick a role in the Amora Game and tell us what you'd bring, or write to me directly.
+        <p className="mpe-hand text-2xl mt-4">
+          that's the work: turning what lives in a few heads into a game anyone can play.{" "}
+          <Link href="/contact?path=crew" className="underline decoration-1 underline-offset-4">write to me</Link>
         </p>
-        <div className="flex flex-wrap gap-3">
-          <Ext href="https://amora.regencivics.earth/roles" className="mpe-btn mpe-btn-gold !bg-[#a3462a] hover:!bg-[#8d3a22]">See the open roles</Ext>
-          <Ext href="https://amora.cr/work-with-us/" className="mpe-btn mpe-btn-ghost">Work with us</Ext>
-          <Link href="/contact?path=crew" className="mpe-btn mpe-btn-ghost whitespace-nowrap">Write to me</Link>
-        </div>
       </div>
       <div className="flex flex-wrap gap-x-6 gap-y-2 mt-5 text-sm">
         {g.links.filter((l) => !/roles|work-with-us/.test(l.href)).map((l) => (
@@ -211,7 +224,7 @@ function AmoraStop() {
 
 function ShipStop() {
   return (
-    <Waypoint id="ship" n="II" color="#2b5672" side="left" width={800} label="Waypoint two: the ReGen Ship">
+    <Waypoint id="ship" n="II" color="#2c6464" side="left" width={800} label="Waypoint two: the ReGen Ship">
       <Coord>42.2°N · 122.7°W · Cascadia, from Ashland, Oregon</Coord>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 className="mpe-display text-5xl md:text-6xl">The ReGen Ship</h2>
@@ -241,7 +254,7 @@ function ShipStop() {
         ))}
       </div>
       <div className="flex flex-wrap gap-3 mt-7">
-        <Ext href="https://regencivics.earth/ship" className="mpe-btn mpe-btn-gold !bg-[#2b5672] hover:!bg-[#22465d]">Board the ship</Ext>
+        <Ext href="https://regencivics.earth/ship" className="mpe-btn mpe-btn-gold !bg-[#2c6464] hover:!bg-[#22465d]">Board the ship</Ext>
         <Ext href="https://regencivics.earth/ship/quest" className="mpe-btn mpe-btn-ghost">The ReGen Ship Quest</Ext>
       </div>
       <figure className="relative mt-7">
@@ -254,7 +267,7 @@ function ShipStop() {
 
 function RestStop() {
   return (
-    <Waypoint id="play" n="III" color="#9a4a26" side="center" width={1120} label="Waypoint three: a rest stop with a 60 second expedition">
+    <Waypoint id="play" n="III" color="#7a5230" side="center" width={1120} label="Waypoint three: a rest stop with a 60 second expedition">
       <div className="text-center max-w-3xl mx-auto mb-8 pt-2">
         <p className="mpe-mono text-[0.72rem] mb-3" style={{ color: "var(--teal)" }}>Rest stop · a 60 second expedition</p>
         <h2 className="mpe-display text-4xl sm:text-5xl md:text-6xl mb-4">
@@ -264,10 +277,11 @@ function RestStop() {
           Two expeditions set out for the same village. In the first, the founder carries everything in one pack: every
           role, every promise, the ledger, the land plan, and every question waits for them. In the second, all of it
           lives in a Game the whole village plays: our history, agreements, decisions and work, where anyone can pick it
-          up and anyone can rest. Same people, same easy pace. Watch how far each one gets.
+          up and anyone can rest. The founder sets off fast. The village sits down first to set up its Game, with me as their
+          coach. Watch who gets further.
         </p>
         <p className="mpe-hand text-[1.6rem] leading-tight mt-3">
-          around 9 in 10 startups never reach their village. so many end the same way: the founder runs out.
+          In my experience, most founder-led ventures never reach their village. So many end the same way: the founder runs out.
         </p>
       </div>
       <TwoExpeditions />
@@ -394,11 +408,13 @@ function YourPath() {
   return (
     <Waypoint id="your-path" n="VI" color="#24261d" side="center" width={980} label="Waypoint six: your path" className="text-center !mb-16">
       <p className="mpe-mono text-[0.72rem] mt-3 mb-3" style={{ color: "var(--gold)" }}>The last waypoint is yours</p>
-      <h2 className="mpe-display text-5xl md:text-6xl">Choose your path.</h2>
+      <h2 className="mpe-display text-5xl md:text-6xl">
+        Choose the character you want <span className="mpe-gold-text">me to be.</span>
+      </h2>
       <GrownOnTheWay />
       <p className="mpe-soft text-lg leading-relaxed mt-4 mb-8 max-w-2xl mx-auto">
-        Pick your character, then talk it out with me by voice. Best played outside, looking at something beautiful. I
-        listen to every voice note myself.
+        Each card is a version of me you can co-create with. Pick the one you want to play with, then talk it out with
+        me by voice. Best played outside, looking at something beautiful. I listen to every voice note myself.
       </p>
       <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-left">
         {characters.map((c) => (
@@ -412,6 +428,7 @@ function YourPath() {
               </span>
               <span className="block p-3">
                 <span className="mpe-mono text-[0.58rem] block mb-1" style={{ color: c.accent }}>{c.tags[0]}</span>
+                <span className="mpe-hand text-lg leading-none block" style={{ color: c.accent }}>me as</span>
                 <span className="mpe-display text-lg leading-tight block">{c.name}</span>
                 <span className="mpe-soft text-xs block mt-0.5">{c.calling}</span>
               </span>
@@ -438,7 +455,7 @@ function WhoIsPlaying() {
   const stats = [
     { k: "10,000+", v: "SEEDS citizens around the world" },
     { k: "$20M+", v: "moved toward regeneration" },
-    { k: "4", v: "organizations founded" },
+    { k: "4", v: "organizations co-founded or built" },
   ];
   return (
     <section className="mpe-section pb-0 md:pb-0">
@@ -577,11 +594,12 @@ function Reading() {
             {latest.map((p) => (
               <Link key={p.id} href={`/reel?item=${encodeURIComponent(p.id)}`} className="group flex gap-4 py-4 items-center">
                 <span className="fn-latest-img" aria-hidden="true">
-                  {p.thumbnail ? <img src={p.thumbnail} alt="" loading="lazy" /> : <span>📜</span>}
+                  {p.thumbnail ? <img src={smallThumb(p.thumbnail)} alt="" loading="lazy" decoding="async" /> : <span>📜</span>}
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className="mpe-mono text-[0.62rem] mpe-gold block">
-                    {isVideo(p) ? "📽️" : "📜"} {p.lane ?? ""} · {when(p.publishedAt)}
+                    <span aria-hidden="true">{isVideo(p) ? "📽️" : "📜"}</span>
+                    <span className="sr-only">{isVideo(p) ? "Video," : "Writing,"}</span> {p.lane ?? ""} · {when(p.publishedAt)}
                   </span>
                   <span className="mpe-display text-lg leading-snug block mt-0.5 group-hover:text-[color:var(--gold)] transition-colors line-clamp-2">{p.title}</span>
                 </span>
@@ -626,9 +644,9 @@ export default function Home() {
           founder: [
             { "@type": "Organization", name: "The Heart Collaborative" },
             { "@type": "Organization", name: "SEEDS", url: "https://joinseeds.earth" },
-            { "@type": "Organization", name: "Hypha", url: "https://hypha.earth" },
             { "@type": "Organization", name: "ReGen Civics", url: "https://regencivics.earth" },
           ],
+          affiliation: [{ "@type": "Organization", name: "Hypha", url: "https://hypha.earth" }],
         },
         {
           "@type": "WebSite",

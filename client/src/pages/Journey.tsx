@@ -120,7 +120,7 @@ const timeline = [
     icon: Heart,
     logo: null,
     content: [
-      "Becoming a father changed the scale of the question. I stepped away from public work to raise my children with presence, intention, and love.",
+      "Becoming a father changed the scale of the question. I stepped back from building to raise my children with presence, intention, and love.",
       "Parenthood taught me what regenerative civilization means at the most intimate scale. It lives in daily rhythms, in the patience growth demands, and in the truth that whatever world we build has to work for families and children first. I count these as the most regenerative years of my life.",
     ],
     link: null,
@@ -134,7 +134,7 @@ const timeline = [
     logo: REGENCIVICS_ICON,
     content: [
       "Now I'm back with renewed purpose and deeper clarity. ReGen Civics is the synthesis of everything I've learned.",
-      "ReGen Civics collaborates closely with Hypha and SEEDS, using the platforms, protocols, and communities we built together to serve a new mission. I'm not rejoining those organizations; I'm picking up where I left off with their tools in hand.",
+      "ReGen Civics collaborates closely with Hypha and SEEDS, using the platforms, protocols, and communities we built together for a new game. I'm not rejoining those organizations; I'm picking up where I left off with their tools in hand.",
       "The work combines regenerative economics from SEEDS, decentralized governance from Hypha, community design from the NeighborGood blueprint, and the grounded wisdom of fatherhood. The focus: helping land projects and communities design their village economies and make the shift from extractive to regenerative systems.",
     ],
     link: { label: "Visit ReGen Civics", url: REGEN_CIVICS_URL },
