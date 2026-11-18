@@ -66,8 +66,19 @@ runs `tests/integration/normalize.test.ts` and `enhance.test.ts` with
   file was available (no clips from Rye yet); the parser is tested on a
   saved ffprobe JSON shape.
 - **The matrix** (`tests/integration/normalize.test.ts`): HEVC 10-bit HLG,
-  HEVC 10-bit PQ, VFR, rotated 90 and 270, 4K60, mono, 5.1. Results are in
-  the test; all pass on 8.1.
+  HEVC 10-bit PQ, VFR, rotated 90 and 270, 4K60, mono, 5.1 and a silent
+  source, each read through a local Range server. All 9 give a 540p (or
+  smaller, never upscaled) H.264 yuv420p proxy tagged BT.709, 30/1 fps, a
+  keyframe at least every second, no rotation left, the source's length
+  within 0.15 s; a 48 kHz stereo FLAC within 0.1 s; 12 stills; a contact
+  sheet under 1568 px. All pass on 8.1.
+- **vidstabdetect's trf file is binary on current libvidstab, and its
+  `fileformat` option is newer than 5.1**, so analyze doesn't parse it:
+  shake comes from phase correlation of 128x64 gray frames at 10 fps, in
+  TypeScript (`stations/09-normalize/picture-stats.ts`). vidstab itself still
+  stabilizes, reading its own file.
+- **testsrc2's picture moves** (it reads as camera motion), so the
+  stabilize fixtures shake a still frame instead.
 - **Asked of Rye:** 3 real clips (one HDR iPhone clip, one from a friend's
   phone, one long one) to rerun the matrix on real files. Not received yet.
 
@@ -230,6 +241,40 @@ As the M1 plan lists, plus:
 - `tests/unit/bakeoff.test.ts` (fake providers, MySQL): the snippets and the
   trial set manifest.
 
+Also `tests/unit/picture-stats.test.ts` (phase correlation, noise, shots,
+the parsers, the faces fallback), `tests/unit/color-match.test.ts`,
+`tests/integration/analyze.test.ts`.
+
+## Calibration notes (starting values; the bake-off sets the real ones)
+
+- **The chain's level.** With enhance.md 1.5's compressor (-21 dB, 3:1,
+  knee 4, makeup 3 dB) and EQ, a 1 kHz tone comes out at its own level at
+  about -13.5 dBFS RMS (measured: -13.47 in, -13.50 out); at -16.5 dBFS it
+  comes out 1.9 dB hotter. The integration test's "within 1 dB" tone sits
+  there. Render's loudnorm sets the final level anyway.
+- **Echo.** The reverb score is the energy 20 to 120 ms after each word,
+  above the room's floor, over the word's last 100 ms. A synthetic room
+  with a 0.6 s tail at about -3 dB direct-to-reverberant scores 0.058; dry
+  speech scores 0. `maxReverb` starts at 0.04.
+- **Sync.** Unrelated recordings score about 6 to 8 (peak over the median
+  outside 50 ms); matched ones score in the hundreds. `minConfidence` is 15.
+
+## How it plugs in
+
+- `app/media-jobs.ts`: one spec per kind in the table above, appended to
+  `SPECS` in an `// M1 1.3` block; they schedule nothing themselves.
+- The step definitions: `ORDER_STEPS_1_3` (`normalize`, `analyze`, `sync`)
+  in `stations/09-normalize/steps.ts`, `enhanceStep` in
+  `stations/13-enhance/steps.ts`.
+- Render: `enhancedWindowFor(db, sourceId, inSec, outSec)` in
+  `stations/13-enhance/windows.ts`. The review room: `beforeAfterFor` (taste
+  windows only) and `chooseWindow` (sets the choice, records taste with stage
+  `enhance`, target `window:<id>`).
+- `color_fits.camera` holds the source id of the camera being matched (two
+  phones of the same model in different light need different matrices);
+  `reference_camera` is the group reference's source id.
+- `/check` gains a `deep-filter` line.
+
 ## Decisions for the coordinator
 
 1. S4 and S5 need downloads only Rye can approve: the `deep-filter` release
@@ -238,9 +283,17 @@ As the M1 plan lists, plus:
    `afftdn` and exposure uses center luma; both are recorded per window.
 2. Modal needs three more variables than section 8 step 16 lists
    (`MODAL_WORKSPACE`, `MODAL_PROXY_TOKEN_ID`, `MODAL_PROXY_TOKEN_SECRET`).
+   `modal/voice_enhance.py` has never been deployed or run.
 3. At the 0.8 rebase, `recipes.ts` moves into `shared/stations.ts` and the
    bake-off's manifest becomes a real trial set (`trials`, `trial_samples`,
    compare gates); today it writes the same manifest to R2 under
    `trials/bakeoff/` and records picks through `recordBakeoffPick`.
 4. At the 1.1 and 1.2 rebases: `order_id` columns stay plain; the steps get
-   registered in flow.ts; 0013 is regenerated.
+   registered in flow.ts; 0013 is regenerated; acceptance test 20 drives
+   `order_advance` to `planning` instead of the steps directly, and
+   `pnpm enhance:bakeoff` takes an order number.
+5. A paid tier that errors (refused, failed, timed out) is skipped with a
+   flag and the window keeps what it has; a rate limit retries the job; a
+   budget stop keeps tier A and tells Rye once a day.
+6. The package has no Claude runs, so no lane-wall prompt test applies; the
+   lane reaches it only as the voice preset and the budget lane.
