@@ -226,7 +226,9 @@ describe("revise and the critic", () => {
     const [a, b] = await Promise.all([reviseEdl(deps(), P02A, { note: "Five words." }), reviseEdl(deps(), P02A, { note: "Four words." })]);
     expect([a.ok, b.ok].sort()).toEqual([false, true]);
     const lost = (a.ok ? b : a) as { ok: false; errors: string[] };
+    expect(lost).toMatchObject({ taken: true });
     expect(lost.errors.join(" ")).toMatch(/became v2 first/);
+    expect(lost.errors.join(" ")).not.toMatch(/send it again/);
     const rows = await db.select().from(edls).where(eq(edls.version, 2));
     expect(rows).toHaveLength(1);
     const blob = Edl.parse(await getJson(blobs, rows[0]!.r2Key));
@@ -235,15 +237,17 @@ describe("revise and the critic", () => {
     expect((await getPiece(db, P02A))?.edlVersion).toBe(2);
   });
 
-  test("a revise that fails twice keeps the version and tells Rye", async () => {
+  // The revise job tells Rye, with the piece back in review (tests/unit/redo-reopen.test.ts); reviseEdl only answers.
+  test("a revise that fails twice keeps the version and answers with the errors", async () => {
     await mined();
     await directPiece(deps(), P02A);
+    const sent = messenger.sent.length;
     const bad = success({ ops: [{ op: "drop_segment", segment: "g9" }], approve_odds: 0.5 });
     agent.enqueue(bad, bad);
     const res = await reviseEdl(deps(), P02A, { note: "Cut the middle." });
     expect(res).toEqual({ ok: false, errors: ["op 1 (drop_segment): no segment g9"] });
     expect((await getPiece(db, P02A))?.edlVersion).toBe(1);
-    expect(messenger.sent.at(-1)?.text).toMatch(/the Redo didn't pass Check twice, so v1 stays/);
+    expect(messenger.sent).toHaveLength(sent);
   });
 
   // M1 1.7: the Redo's revise job, end to end: the new version, and the piece back to making so the flow renders it and opens a fresh review.

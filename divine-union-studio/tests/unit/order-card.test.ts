@@ -8,7 +8,7 @@ import { feedbackEvents, jobs, pieces, reviewNotes, spendLedger } from "../../sh
 import { decideGate } from "../../shared/gates.ts";
 import { addFrameNote } from "../../shared/review-notes.ts";
 import { batchTag, orderCard, parseOrderButton } from "../../stations/05-review/order-card.ts";
-import { orderReview } from "../../stations/05-review/piece-review.ts";
+import { orderReview, reopenAfterRevise } from "../../stations/05-review/piece-review.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { button, command } from "../helpers/events.ts";
 import { FPS, fixtureMaterials, seedReviewOrder } from "../helpers/review.ts";
@@ -66,6 +66,23 @@ test("a tap on a card whose count no longer matches approves nothing", async () 
   expect(await Promise.all(pieceIds.map(status))).toEqual(["redo", "in_review", "in_review"]);
   await t.app.drain();
   expect(cards()[0]!.opts.buttons?.[0]?.[1]).toEqual({ text: "Approve the 2", data: `ob:${orderId}:2:${batchTag([gates[1]!.id, gates[2]!.id])}` });
+});
+
+test("a piece back in review after a failed re-edit says why on the card, and isn't in the batch", async () => {
+  const { orderId, seq, gates } = await seedReviewOrder(t.db, t.review, [{}, {}]);
+  await t.app.drain();
+  expect((await decideGate(t.db, gates[0]!.id, "redo", "slower", "rye", "web", gates[0]!.version)).ok).toBe(true);
+  expect(await reopenAfterRevise(t.db, `${orderId}-p01`, { kind: "failed", error: "C07: a cut lands mid-word" })).not.toBeNull();
+  await t.app.drain();
+  const why = "Piece 1: The re-edit didn't pass its checks: C07: a cut lands mid-word. Redo again with a different note, Approve as is, or Kill.";
+  expect(t.messenger.edits.at(-1)?.text).toBe(`Order ${seq}: 2 pieces ready, 2 passed QC, 0 flagged.\n${why}`);
+  // Rye asked for a change that didn't land: the piece takes its own decision, never the batch's.
+  expect(cards()[0]!.opts.buttons?.[0]?.[1]).toEqual({ text: "Approve the 1", data: `ob:${orderId}:1:${batchTag([gates[1]!.id])}` });
+  const r = await orderReview(t.db, t.review, orderId);
+  expect(r!.pieces.map((p) => [p.waiting, p.batchable, p.reopened])).toEqual([
+    [true, false, why.slice("Piece 1: ".length)],
+    [true, true, null],
+  ]);
 });
 
 test("a card that was deleted is sent again", async () => {

@@ -48,6 +48,7 @@ async function redone(note: string) {
   const res = await decideGate(db, gate.id, "redo", note, "rye", "web", gate.version);
   if (!res.ok) throw new Error("the Redo should be allowed");
   agent.requests.length = 0;
+  messenger.sent.length = 0;
   return res.gate;
 }
 
@@ -63,6 +64,8 @@ async function revise(): Promise<void> {
 const newestGate = async () => (await db.select().from(gates).where(eq(gates.subjectRef, P02A)).orderBy(desc(gates.openedAt), desc(gates.id)))[0]!;
 
 const FAILED = "The re-edit didn't pass its checks: op 1 (drop_segment): no segment g9. Redo again with a different note, Approve as is, or Kill.";
+const TAKEN = "Another edit landed first. Redo again on the new version, Approve as is, or Kill.";
+const seq = async () => (await db.select({ seq: orders.seq }).from(orders).where(eq(orders.id, ORDER_ID)))[0]!.seq;
 
 test("a revise that fails Check twice reopens review on the current version, with the reason, and keeps Rye's note", async () => {
   const old = await redone("Cut the middle.");
@@ -74,28 +77,39 @@ test("a revise that fails Check twice reopens review on the current version, wit
   const fresh = await newestGate();
   expect(fresh.id).not.toBe(old.id);
   expect(fresh).toMatchObject({ kind: "piece_review", status: "open", subjectVersion: 1 });
-  // Rye hears the same reason the room shows, and nothing the room can't do.
-  const said = messenger.sent.at(-1)?.text ?? "";
-  expect(said).toBe(`Piece 2 of order 14: ${FAILED}`);
-  expect(said).not.toMatch(/send the note again/i);
-  // His Redo note is kept, as a record the lessons don't read twice.
-  const kept = (await db.select().from(feedbackEvents)).filter((e) => e.target === `piece:${P02A}` && e.summary?.startsWith("Kept from a Redo"));
-  expect(kept.map((e) => [e.stage, e.kind, e.text])).toEqual([["edit", "taste", "Cut the middle."]]);
+  // Rye hears the same reason the room shows, once, and nothing the room can't do.
+  const said = messenger.sent.map((m) => m.text);
+  expect(said).toEqual([`Piece 2 of order ${await seq()}: ${FAILED}`]);
+  // His Redo note is the feedback row the Redo made; nothing records it again.
+  const notes = (await db.select().from(feedbackEvents)).filter((e) => e.target === `piece:${P02A}`);
+  expect(notes.map((e) => [e.stage, e.kind, e.text, e.summary])).toEqual([["edit", "taste", "Cut the middle.", `Redo note on piece ${P02A}`]]);
+  // A second run of the same job (a retry after a crash) changes nothing: the piece isn't in redo now.
+  const [job] = await db.select().from(jobs).where(eq(jobs.kind, "direct_revise"));
+  const ctx = { deps: deps(), shuttingDown: false } as unknown as Ctx;
+  const asked = agent.requests.length;
+  expect(await directReviseSpec.run(ctx, job!, new AbortController().signal)).toEqual({ done: true });
+  expect(agent.requests.length).toBe(asked);
+  expect((await newestGate()).id).toBe(fresh.id);
+  expect(messenger.sent).toHaveLength(1);
 });
 
-test("a revise that loses the version to another edit reopens review the same way", async () => {
+test("a revise that loses the version to another edit reopens review on that edit's version", async () => {
   const old = await redone("Smaller caption phrases.");
-  // Another writer (a critic fix) takes v2 while the revise runs.
-  await db.insert(edls).values({ pieceId: P02A, version: 2, r2Key: "taken", madeBy: "critic_fix", checkOk: true, errors: [], warnings: [] });
-  agent.enqueue(success({ ops: [{ op: "set_captions", set: { max_words: 5 } }], approve_odds: 0.7 }));
+  // Another writer (a critic fix) saves v2 while the revise runs, as saveEdl does: the row and the piece's version together.
+  agent.enqueue(async () => {
+    await db.insert(edls).values({ pieceId: P02A, version: 2, r2Key: "taken", madeBy: "critic_fix", checkOk: true, errors: [], warnings: [] });
+    await db.update(pieces).set({ edlVersion: 2 }).where(eq(pieces.id, P02A));
+    return success({ ops: [{ op: "set_captions", set: { max_words: 5 } }], approve_odds: 0.7 });
+  });
   await revise();
-  const piece = await getPiece(db, P02A);
-  expect(piece).toMatchObject({ status: "in_review", redoNote: null });
-  expect(piece?.lastError).toBe("Someone else's edit landed first. Redo again on the new version, Approve as is, or Kill.");
+  expect(await getPiece(db, P02A)).toMatchObject({ status: "in_review", edlVersion: 2, redoNote: null, failedStage: "revise", lastError: TAKEN });
   const fresh = await newestGate();
-  expect(fresh).toMatchObject({ status: "open", subjectVersion: piece!.edlVersion });
+  expect(fresh).toMatchObject({ kind: "piece_review", status: "open", subjectVersion: 2 });
   expect(fresh.id).not.toBe(old.id);
-  expect(messenger.sent.map((m) => m.text).join("\n")).not.toMatch(/send the note again/i);
+  const said = messenger.sent.map((m) => m.text);
+  expect(said).toEqual([`Piece 2 of order ${await seq()}: ${TAKEN}`]);
+  expect(said.join(" ")).not.toMatch(/send (the note|it) again/i);
   // The old Redo's gate can't be decided now.
   expect(await decideGate(db, old.id, "kill", "nah", "rye", "web", old.version)).toMatchObject({ ok: false, reason: "not_allowed" });
+  expect((await getPiece(db, P02A))?.status).toBe("in_review");
 });
