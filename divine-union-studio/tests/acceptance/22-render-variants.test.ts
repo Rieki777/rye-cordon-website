@@ -6,7 +6,9 @@
 // A graphics failure falls back to libass and the variant still arrives.
 import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { jobs, pieces, renders } from "../../shared/db/schema.ts";
+import { jobs, moments, pieces, renders } from "../../shared/db/schema.ts";
+import { enqueue } from "../../shared/jobs.ts";
+import { mineSubject } from "../../stations/12-direct/steps.ts";
 import type { Version } from "../../shared/edl.ts";
 import { FLOW } from "../../stations/10-plan/flow.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
@@ -60,6 +62,29 @@ beforeEach(async () => {
   });
   await putEdl(t.blobs, edl);
   await t.db.insert(pieces).values({ id: EDL_PIECE, orderId: EDL_ORDER, n: 1, lane: "divine-union", series: null, format: "short", status: "queued", spec: {}, planVersion: 1, edlVersion: 1 });
+  // 1.4's mining and Director already ran: the lane's mine job is done, the piece has its moment and EDL v1.
+  const { id: mineJob } = await enqueue(t.db, { kind: "mine", subject: mineSubject(EDL_ORDER, "divine-union"), idempotencyKey: `mine:${mineSubject(EDL_ORDER, "divine-union")}:0`, laneId: "divine-union" });
+  await t.db.update(jobs).set({ status: "done", finishedAt: new Date() }).where(eq(jobs.id, mineJob));
+  await t.db.insert(moments).values({
+    id: "01JMOMENT00000000000000001",
+    orderId: EDL_ORDER,
+    lane: "divine-union",
+    sourceId: EDL_SOURCE,
+    lineFrom: "s1:L1",
+    lineTo: "s1:L3",
+    wordFrom: "s1:w1",
+    wordTo: "s1:w18",
+    startSec: 1,
+    endSec: 9,
+    premise: "aura tax",
+    momentType: "bit",
+    standsAlone: true,
+    fits: [EDL_PIECE],
+    scores: {},
+    pieceId: EDL_PIECE,
+    ord: 1,
+    picked: true,
+  });
 });
 afterEach(() => t.cleanup());
 

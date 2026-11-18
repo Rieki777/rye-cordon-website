@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { ulid } from "ulid";
 import { getJson, putFile, putJson, type BlobStore } from "../../shared/blob.ts";
 import type { Db } from "../../shared/db/client.ts";
@@ -80,8 +80,8 @@ export const reviewDirOf = (r: Pick<RenderRow, "orderId" | "pieceId" | "variantK
   `review/${r.orderId}/${r.pieceId}/${r.variantKey}-e${r.edlVersion}-r${r.attempt}`;
 export const planKeyOf = (r: Parameters<typeof reviewDirOf>[0]) => `${reviewDirOf(r)}/plan.json`;
 export const renderPieceKey = (pieceId: string, edlVersion: number, role: RenderRole) => `render_piece:${pieceId}:e${edlVersion}:${role}`;
-export const renderVariantKey = (renderId: string) => `render_variant:${renderId}`;
-export const graphicsKey = (renderId: string) => `graphics:${renderId}`;
+export const renderVariantKey = (renderId: string, attempt: number) => `render_variant:${renderId}:a${attempt}`;
+export const graphicsKey = (renderId: string, attempt = 1) => `graphics:${renderId}:a${attempt}`;
 
 // ---- Recipes -------------------------------------------------------------------------------
 
@@ -113,47 +113,90 @@ async function updateRender(db: Db, id: string, set: Partial<Omit<RenderRow, "id
   await db.update(renders).set(set).where(eq(renders.id, id));
 }
 
-/** The row for this plan: the existing one when the content address matches (a cache hit), else a new queued one. */
+const isDup = (err: unknown) => {
+  const e = err as { code?: string; cause?: { code?: string } };
+  return e.code === "ER_DUP_ENTRY" || e.cause?.code === "ER_DUP_ENTRY";
+};
+
+/** The next r{n} of a variant and EDL version, read in the transaction that takes it. */
+async function nextAttempt(tx: Parameters<Parameters<Db["transaction"]>[0]>[0], pieceId: string, variantKey: string, edlVersion: number): Promise<number> {
+  const [{ n }] = await tx
+    .select({ n: sql<number>`coalesce(max(${renders.attempt}), 0)` })
+    .from(renders)
+    .where(and(eq(renders.pieceId, pieceId), eq(renders.variantKey, variantKey), eq(renders.edlVersion, edlVersion)));
+  return Number(n) + 1;
+}
+
+/**
+ * The row for this plan: the existing one when the content address matches
+ * (a cache hit), else a new queued one. Its attempt is taken in one
+ * transaction, and (piece, variant, EDL version, attempt) is unique, so two
+ * planners at once can't both take r2.
+ */
 async function ensureRender(db: Db, plan: VariantPlan, hash: string, role: "master" | "variant"): Promise<{ row: RenderRow; created: boolean }> {
   const where = and(eq(renders.pieceId, plan.pieceId), eq(renders.variantKey, plan.spec.key), eq(renders.recipeHash, hash));
-  const [found] = await db.select().from(renders).where(where);
-  if (found) return { row: found, created: false };
-  const earlier = await db
-    .select({ id: renders.id })
-    .from(renders)
-    .where(and(eq(renders.pieceId, plan.pieceId), eq(renders.variantKey, plan.spec.key), eq(renders.edlVersion, plan.edlVersion)));
   const s = plan.spec;
-  try {
-    await db.insert(renders).values({
-      id: ulid(),
-      pieceId: plan.pieceId,
-      orderId: plan.orderId,
-      edlVersion: plan.edlVersion,
-      variantKey: s.key,
-      aspect: s.aspect,
-      lengthId: s.length,
-      hookId: s.hook,
-      role,
-      recipeHash: hash,
-      attempt: earlier.length + 1,
-      status: "queued",
-      platforms: s.platforms,
-      width: s.width,
-      height: s.height,
-      fps: s.fps,
-      durationSec: plan.frames / s.fps,
-      frames: plan.frames,
-      graphics: "none",
-      enhanced: plan.enhanced,
-      flags: plan.flags,
-    });
-  } catch (err) {
-    const e = err as { code?: string; cause?: { code?: string } };
-    if (e.code !== "ER_DUP_ENTRY" && e.cause?.code !== "ER_DUP_ENTRY") throw err;
+  for (let tries = 0; tries < 5; tries++) {
+    const [found] = await db.select().from(renders).where(where);
+    if (found) return { row: found, created: false };
+    try {
+      await db.transaction(async (tx) => {
+        await tx.insert(renders).values({
+          id: ulid(),
+          pieceId: plan.pieceId,
+          orderId: plan.orderId,
+          edlVersion: plan.edlVersion,
+          variantKey: s.key,
+          aspect: s.aspect,
+          lengthId: s.length,
+          hookId: s.hook,
+          role,
+          recipeHash: hash,
+          attempt: await nextAttempt(tx, plan.pieceId, s.key, plan.edlVersion),
+          status: "queued",
+          platforms: s.platforms,
+          width: s.width,
+          height: s.height,
+          fps: s.fps,
+          durationSec: plan.frames / s.fps,
+          frames: plan.frames,
+          graphics: "none",
+          enhanced: plan.enhanced,
+          flags: plan.flags,
+        });
+      });
+      const [row] = await db.select().from(renders).where(where);
+      if (row) return { row, created: true };
+    } catch (err) {
+      // Someone else took this content address (found next pass) or this attempt number (taken again).
+      if (!isDup(err)) throw err;
+    }
   }
-  const [row] = await db.select().from(renders).where(where);
-  if (!row) throw new Error(`render row for ${plan.pieceId} ${s.key} vanished`);
-  return { row, created: true };
+  throw new Error(`render row for ${plan.pieceId} ${s.key} could not be made`);
+}
+
+/** Tries of one render row, the first included, before its failure is final. */
+export const MAX_RENDER_TRIES = 3;
+
+/**
+ * A failed row planned again: back to queued under the next attempt number
+ * (its job key carries it, so the dead job's key never blocks it). Null when
+ * it has had all its tries: the failure is final and the step says so.
+ */
+async function retryRender(db: Db, row: RenderRow): Promise<RenderRow | null> {
+  if (row.tries >= MAX_RENDER_TRIES) return null;
+  for (let tries = 0; tries < 5; tries++) {
+    try {
+      await db.transaction(async (tx) => {
+        const attempt = await nextAttempt(tx, row.pieceId, row.variantKey, row.edlVersion);
+        await tx.update(renders).set({ status: "queued", attempt, tries: row.tries + 1, error: null, graphicsKey: null, graphics: "none" }).where(and(eq(renders.id, row.id), eq(renders.status, "failed")));
+      });
+      return getRender(db, row.id);
+    } catch (err) {
+      if (!isDup(err)) throw err;
+    }
+  }
+  throw new Error(`render ${row.id} could not be queued again`);
 }
 
 // ---- render_piece --------------------------------------------------------------------------
@@ -182,10 +225,26 @@ export async function planPieceRenders(deps: RenderDeps, pieceId: string, edlVer
   const children: NewJob[] = [];
   for (const spec of specs) {
     const { plan, hash } = await planVariant({ db: deps.db }, { edl, words, spec, kit, recipe, graphicsRecipe, pieceId: piece.id, orderId: piece.orderId, edlVersion });
-    const { row } = await ensureRender(deps.db, plan, hash, spec.role);
+    let { row } = await ensureRender(deps.db, plan, hash, spec.role);
+    if (row.status === "failed") {
+      const again = await retryRender(deps.db, row);
+      if (!again) {
+        rows.push(row);
+        continue;
+      }
+      row = again;
+    }
     if (row.status !== "done") {
       await putJson(deps.blobs, planKeyOf(row), plan);
-      children.push({ kind: "render_variant", subject: row.id, idempotencyKey: renderVariantKey(row.id), laneId: piece.lane, parentId, payload: { pieceId: piece.id, orderId: piece.orderId } });
+      children.push({
+        kind: "render_variant",
+        subject: row.id,
+        idempotencyKey: renderVariantKey(row.id, row.attempt),
+        laneId: piece.lane,
+        parentId,
+        maxAttempts: 2,
+        payload: { pieceId: piece.id, orderId: piece.orderId },
+      });
     }
     rows.push(row);
   }
@@ -197,8 +256,8 @@ export async function planPieceRenders(deps: RenderDeps, pieceId: string, edlVer
 /** Whether the variant needs its graphics child first: one for each render, made once. */
 export async function graphicsGate(db: Db, row: RenderRow, plan: VariantPlan): Promise<{ need: false } | { need: true; job: NewJob | null }> {
   if (!plan.layout.items.length || row.graphicsKey) return { need: false };
-  const [g] = await db.select({ status: jobs.status }).from(jobs).where(eq(jobs.idempotencyKey, graphicsKey(row.id)));
-  if (!g) return { need: true, job: { kind: "graphics", subject: row.id, idempotencyKey: graphicsKey(row.id), maxAttempts: 2, payload: { pieceId: row.pieceId, orderId: row.orderId } } };
+  const [g] = await db.select({ status: jobs.status }).from(jobs).where(eq(jobs.idempotencyKey, graphicsKey(row.id, row.attempt)));
+  if (!g) return { need: true, job: { kind: "graphics", subject: row.id, idempotencyKey: graphicsKey(row.id, row.attempt), maxAttempts: 2, payload: { pieceId: row.pieceId, orderId: row.orderId } } };
   if (g.status === "done" || g.status === "dead") return { need: false };
   return { need: true, job: null };
 }

@@ -948,6 +948,8 @@ export const renders = mysqlTable(
     recipeHash: char("recipe_hash", { length: 64 }).notNull(),
     // The r{n} in the file name: 1 for the first render of this variant and EDL version.
     attempt: int("attempt").notNull().default(1),
+    // How many times this row has been tried; a failure is final at three (stations/14-render MAX_RENDER_TRIES).
+    tries: int("tries").notNull().default(1),
     status: mysqlEnum("status", RENDER_STATUSES).notNull(),
     // The platform versions this render serves, recaptions included.
     platforms: json("platforms").$type<string[]>().notNull(),
@@ -978,7 +980,11 @@ export const renders = mysqlTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("renders_content").on(t.pieceId, t.variantKey, t.recipeHash), index("renders_piece").on(t.pieceId, t.edlVersion)],
+  (t) => [
+    uniqueIndex("renders_content").on(t.pieceId, t.variantKey, t.recipeHash),
+    uniqueIndex("renders_attempt").on(t.pieceId, t.variantKey, t.edlVersion, t.attempt),
+    index("renders_piece").on(t.pieceId, t.edlVersion),
+  ],
 );
 
 // M1 1.7: review

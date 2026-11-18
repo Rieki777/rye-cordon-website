@@ -45,6 +45,8 @@ function renderStep(role: RenderRole): StepDef {
       if (!edl.check.ok) return `EDL v${piece.edlVersion} failed Check, so it is not rendered: ${edl.check.errors.slice(0, 3).join("; ") || "no errors listed"}`;
       const [job] = await db.select({ status: jobs.status, lastError: jobs.lastError }).from(jobs).where(eq(jobs.idempotencyKey, renderPieceKey(piece.id, piece.edlVersion, role)));
       if (job?.status === "dead") return `render_${role} stopped: ${(job.lastError ?? "the job died").slice(0, 300)}`;
+      // While render_piece runs, a failed row is about to be tried again (up to three tries): not final yet.
+      if (job?.status !== "done") return null;
       const [bad] = await db
         .select({ key: renders.variantKey, error: renders.error })
         .from(renders)

@@ -148,7 +148,7 @@ describe.skipIf(!have.ffmpeg)("rendering an EDL", () => {
     plan = (await planVariant({ lookup }, { edl, words, spec, kit, recipe: { ...RENDER_DEFAULTS.render, params: { ...RENDER_DEFAULTS.render.params, preset: "veryfast", threads: 4 } }, graphicsRecipe: RENDER_DEFAULTS.graphics, pieceId: "p1", orderId: "o1", edlVersion: 1 })).plan;
     row = {
       id: "r1", pieceId: "p1", orderId: "o1", edlVersion: 1, variantKey: spec.key, aspect: spec.aspect, lengthId: spec.length, hookId: spec.hook, role: "master",
-      recipeHash: "x".repeat(64), attempt: 1, status: "running", platforms: spec.platforms, finalKey: null, proxyKey: null, posterKey: null, spriteKey: null, vttKey: null,
+      recipeHash: "x".repeat(64), attempt: 1, tries: 1, status: "running", platforms: spec.platforms, finalKey: null, proxyKey: null, posterKey: null, spriteKey: null, vttKey: null,
       contactKey: null, hookSheetKey: null, cuesKey: null, timelineKey: null, layoutKey: null, graphicsKey: null, width: spec.width, height: spec.height, fps: FPS,
       durationSec: plan.frames / FPS, frames: plan.frames, bytes: null, graphics: "libass_fallback", enhanced: false, loudness: null, flags: [], error: null,
       createdAt: new Date(), updatedAt: new Date(),

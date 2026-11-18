@@ -9,7 +9,7 @@ import { enhanceWindows, pieces, renders } from "../../shared/db/schema.ts";
 import { defaultKits } from "../../stations/14-render/graphics/kit.ts";
 import { MEDIA_DEFAULTS } from "../../shared/stations.ts";
 import { recipeKey } from "../../stations/13-enhance/recipes.ts";
-import { EdlNotChecked, planPieceRenders, renderVariant, type RenderDeps } from "../../stations/14-render/station.ts";
+import { EdlNotChecked, failRender, planKeyOf, planPieceRenders, renderVariant, type RenderDeps } from "../../stations/14-render/station.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { EDL_ORDER, EDL_PIECE, EDL_SOURCE, edlFixture, seg, sixBySix, wordsOf } from "../helpers/edl.ts";
 import { FakeGraphics, FakeVariantRenderer, fakeMediaTools, putEdl } from "../helpers/fake-render.ts";
@@ -82,6 +82,35 @@ describe("the content address", () => {
     expect(done.finalKey).toBe(`final/${EDL_ORDER}/${EDL_PIECE}/9x16-full-h1-e2-r2.mp4`);
     // The original take is not an enhancement.
     expect(done.enhanced).toBe(false);
+  });
+
+  test("a failed render is tried again under the next attempt and a fresh job key, three tries in all", async () => {
+    const v4 = edlFixture(words, { version: 4, segments: [seg("g1", "s1:w1", "s1:w12")] });
+    await putEdl(blobs, v4);
+    await db.update(pieces).set({ edlVersion: 4 }).where(eq(pieces.id, EDL_PIECE));
+    const first = await planPieceRenders(deps, EDL_PIECE, 4, "master", null);
+    const id = first.rows[0]!.id;
+    expect(first.children.map((c) => c.idempotencyKey)).toEqual([`render_variant:${id}:a1`]);
+    // Its job dies: the row fails (render_jobs' onDead).
+    await failRender(db, id, "ffmpeg exited with code 1");
+    const second = await planPieceRenders(deps, EDL_PIECE, 4, "master", null);
+    expect(second.rows[0]).toMatchObject({ id, status: "queued", attempt: 2, tries: 2, error: null });
+    expect(second.children.map((c) => c.idempotencyKey)).toEqual([`render_variant:${id}:a2`]);
+    await failRender(db, id, "ffmpeg exited with code 1");
+    const third = await planPieceRenders(deps, EDL_PIECE, 4, "master", null);
+    expect(third.rows[0]).toMatchObject({ attempt: 3, tries: 3 });
+    await failRender(db, id, "ffmpeg exited with code 1");
+    // The third failure is final: nothing more is started.
+    const fourth = await planPieceRenders(deps, EDL_PIECE, 4, "master", null);
+    expect(fourth.children).toEqual([]);
+    expect(fourth.rows[0]).toMatchObject({ status: "failed", tries: 3 });
+    // A retried render writes under its own r{n}.
+    expect(planKeyOf(third.rows[0]!)).toContain("-e4-r3/plan.json");
+  });
+
+  test("two rows of one variant and EDL version never share an attempt number", async () => {
+    const [row] = await db.select().from(renders).where(eq(renders.edlVersion, 2));
+    await expect(db.insert(renders).values({ ...row!, id: "01JDUPLICATE0000000000000X", recipeHash: "f".repeat(64) })).rejects.toThrow();
   });
 
   test("an EDL that failed Check is refused", async () => {
