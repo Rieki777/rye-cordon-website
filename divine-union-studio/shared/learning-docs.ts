@@ -46,8 +46,13 @@ async function tasteOf(db: Db, lane: LaneId): Promise<string> {
 function exampleLine(r: FeedbackRow, satire: boolean): string {
   const c = r.clip;
   const laugh = satire && "hook_line" in c ? `, ${c.laugh_type ?? "no gold moment"}` : "";
+  // M1 1.2: the examples query leaves out plan and piece reviews; this says what one is if it ever gets here.
   const what =
-    "hook_line" in c ? `hook "${c.hook_line}" (${c.hook_mode}), ${c.length_sec}s${laugh}` : `long-form rough cut, ${c.length_sec}s, title "${c.title}"`;
+    "kind" in c
+      ? `${c.kind === "plan" ? "an order plan" : "a piece"}`
+      : "hook_line" in c
+        ? `hook "${c.hook_line}" (${c.hook_mode}), ${c.length_sec}s${laugh}`
+        : `long-form rough cut, ${c.length_sec}s, title "${c.title}"`;
   return `- ${c.code}: ${what}${r.text ? `. Rye: ${quoted(r.text)}` : ""}`;
 }
 

@@ -59,7 +59,7 @@ lands (the same rule 1.1 used); regenerate at rebase.*
   exists (1.3 writes it at most 1568 px on the long edge); until 1.3 lands,
   the planner runs on lines only.
 - **The estimate** prices each expanded piece from section 2.3's caps times a
-  typical share (0.45, tuned so a 25-piece order lands in the $7 to $10 the
+  typical share (0.35, tuned so a 25-piece order lands in the $7 to $10 the
   plan quotes), plus mining per source chunk and lane, plus Auphonic minutes
   for voice tier B sources. It is one ledger `estimate` row per lane, keyed
   `estimate:{orderId}:v{n}:{lane}`, subject the order id.

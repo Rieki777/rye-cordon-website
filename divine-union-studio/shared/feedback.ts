@@ -33,12 +33,40 @@ export type ClipSnapshot = {
 /** The long-form as Rye saw it. */
 export type LongformSnapshot = { code: string; n: 0; length_sec: number; segments: Segment[]; title: string; approve_odds: number };
 
-export type Snapshot = ClipSnapshot | LongformSnapshot;
+/** M1 1.2: an order's plan as Rye saw it at G0. Its review's clip_id is <orderId>-plan, its source_id the order id. */
+export type PlanSnapshot = {
+  kind: "plan";
+  /** "#14 plan v2" */
+  code: string;
+  order_id: string;
+  version: number;
+  pieces: { n: number; lane: string; series: string | null; format: string; count: number; platforms: string[]; length_sec: { min: number; max: number }; status: string; intent: string }[];
+  est_usd_total: number;
+};
+
+/** M1 1.2: a piece as Rye saw it at G-final (1.7 fills it). Its review's clip_id is the piece id, its source_id the order id. */
+export type PieceSnapshot = {
+  kind: "piece";
+  code: string;
+  piece_id: string;
+  lane: string;
+  format: string;
+  platforms: string[];
+  length_sec: number | null;
+  edl_version: number;
+};
+
+export type Snapshot = ClipSnapshot | LongformSnapshot | PlanSnapshot | PieceSnapshot;
+
+/** The clip_id an order's plan reviews carry. */
+export const planReviewId = (orderId: string): string => `${orderId}-plan`;
+/** Reviews of a clip or the long-form, not of an order's plan or piece: what the story brain's stats and examples read. */
+export const isClipReview = () => sql`JSON_EXTRACT(${feedback.clip}, '$.kind') IS NULL`;
 
 /** Seconds to one decimal, as the card shows them. */
 const tenths = (sec: number): number => Number(sec.toFixed(1));
 
-export function clipSnapshot(brief: Brief, item: Clip | Longform, n: number, seq: number, redoCount: number): Snapshot {
+export function clipSnapshot(brief: Brief, item: Clip | Longform, n: number, seq: number, redoCount: number): ClipSnapshot | LongformSnapshot {
   const code = clipCode(seq, n);
   const title = item.title_options[0] ?? "";
   if (!("clip_id" in item)) {
@@ -176,7 +204,7 @@ export async function reviewStats(db: Db, { lane, limit = 30 }: { lane: LaneId; 
   const first = await db
     .select()
     .from(feedback)
-    .where(and(eq(feedback.lane, lane), eq(feedback.firstPass, true), ne(feedback.verdict, "note")))
+    .where(and(eq(feedback.lane, lane), eq(feedback.firstPass, true), ne(feedback.verdict, "note"), isClipReview()))
     .orderBy(desc(feedback.id))
     .limit(limit);
   const clipIds = [...new Set(first.map((f) => f.clipId))];
@@ -210,7 +238,7 @@ export async function examples(db: Db, lane: LaneId, verdict: Verdict, limit: nu
   return db
     .select()
     .from(feedback)
-    .where(and(eq(feedback.lane, lane), eq(feedback.verdict, verdict)))
+    .where(and(eq(feedback.lane, lane), eq(feedback.verdict, verdict), isClipReview()))
     .orderBy(desc(feedback.id))
     .limit(limit);
 }
