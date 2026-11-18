@@ -201,6 +201,22 @@ describe("revise and the critic", () => {
     expect(res.edl.versions.map((v) => v.platform)).toEqual(["instagram_reel", "instagram_story"]);
   });
 
+  test("two revises from the same version: one v2 row, and the blob is that row's EDL", async () => {
+    await mined();
+    await directPiece(deps(), P02A);
+    agent.enqueue(success({ ops: [{ op: "set_captions", set: { max_words: 5 } }], approve_odds: 0.7 }), success({ ops: [{ op: "set_captions", set: { max_words: 4 } }], approve_odds: 0.4 }));
+    const [a, b] = await Promise.all([reviseEdl(deps(), P02A, { note: "Five words." }), reviseEdl(deps(), P02A, { note: "Four words." })]);
+    expect([a.ok, b.ok].sort()).toEqual([false, true]);
+    const lost = (a.ok ? b : a) as { ok: false; errors: string[] };
+    expect(lost.errors.join(" ")).toMatch(/became v2 first/);
+    const rows = await db.select().from(edls).where(eq(edls.version, 2));
+    expect(rows).toHaveLength(1);
+    const blob = Edl.parse(await getJson(blobs, rows[0]!.r2Key));
+    expect(blob.captions.max_words).toBe(rows[0]!.note === "Five words." ? 5 : 4);
+    expect(blob.approve_odds).toBe(rows[0]!.approveOdds);
+    expect((await getPiece(db, P02A))?.edlVersion).toBe(2);
+  });
+
   test("a revise that fails twice keeps the version and tells Rye", async () => {
     await mined();
     await directPiece(deps(), P02A);

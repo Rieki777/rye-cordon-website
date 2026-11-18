@@ -10,7 +10,8 @@ import { setPieceEdlVersion } from "../../shared/status.ts";
 import { directStep, mineStep, mineSubject, parseMineSubject } from "../../stations/12-direct/steps.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { ORDER_ID } from "../helpers/order-plans.ts";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { directReviseSpec, reviseJob } from "../../app/direct-jobs.ts";
 
 let db: Db;
 let drop: () => Promise<void>;
@@ -49,6 +50,19 @@ test("a dead mine job fails the piece with its error; a new attempt gets a new k
   expect(await mineStep.failed!(at("p01"))).toBe("mining failed: the miner stopped");
   const [again] = await mineStep.enqueue(at("p01"));
   expect(again?.idempotencyKey).toBe(`mine:${ORDER_ID}:divine-union:1`);
+});
+
+test("revises of one piece run one at a time: the second waits", async () => {
+  const pieceId = `${ORDER_ID}-p01`;
+  const first = await enqueue(db, reviseJob(pieceId, 1, { note: "Tighter." }, "divine-union"));
+  const second = await enqueue(db, reviseJob(pieceId, 1, { note: "Warmer." }, "divine-union"));
+  expect(first.id).not.toBe(second.id);
+  await db.execute(sql`UPDATE jobs SET status = 'running' WHERE id = ${first.id}`);
+  const [job] = await db.select().from(jobs).where(eq(jobs.id, second.id));
+  const out = await directReviseSpec.run({ deps: { db } } as unknown as Ctx, job!, new AbortController().signal);
+  expect(out).toMatchObject({ defer: expect.any(Date) });
+  // The same note on the same version is one job, however many taps.
+  expect((await enqueue(db, reviseJob(pieceId, 1, { note: "Tighter." }, "divine-union"))).created).toBe(false);
 });
 
 test("direct is done once the piece has an EDL", async () => {

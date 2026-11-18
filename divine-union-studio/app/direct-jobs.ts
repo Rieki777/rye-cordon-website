@@ -2,9 +2,9 @@
 // and lane as the child of the first piece driver that needs it; direct per
 // piece; direct_revise when a Redo (1.7) or the critic (1.8) asks, with
 // reviseJob() building the job.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { createHash } from "node:crypto";
-import { pieces } from "../shared/db/schema.ts";
+import { jobs, pieces } from "../shared/db/schema.ts";
 import { recordRecipe, wakeJobs, type Job, type NewJob } from "../shared/jobs.ts";
 import { isLaneId } from "../shared/lanes.ts";
 import { currentRecipe } from "../shared/stations.ts";
@@ -55,6 +55,9 @@ export const directSpec: JobSpec = {
     }),
 };
 
+/** A revise waiting on another one of the same piece looks again this often. */
+export const REVISE_WAIT_MS = 15_000;
+
 export type RevisePayload = { note: string; pins?: FramePin[] };
 
 /** The job a Redo makes (1.7): keyed by the piece and the version it revises, so a double tap revises once. */
@@ -71,6 +74,12 @@ export const directReviseSpec: JobSpec = {
   schedule: async () => undefined,
   run: (ctx, job, signal) =>
     guarded(ctx, signal, async () => {
+      // One revise of a piece at a time: a second waits for the first, then revises the version it made.
+      const running = await ctx.deps.db
+        .select({ id: jobs.id })
+        .from(jobs)
+        .where(and(eq(jobs.kind, "direct_revise"), eq(jobs.subject, job.subject), eq(jobs.status, "running"), ne(jobs.id, job.id)));
+      if (running.length) return { defer: new Date(Date.now() + REVISE_WAIT_MS) };
       const payload = job.payload as unknown as RevisePayload;
       await reviseEdl(directDeps(ctx), job.subject, { note: payload.note, pins: payload.pins ?? [] }, { jobKey: job.idempotencyKey, signal });
       return { done: true };

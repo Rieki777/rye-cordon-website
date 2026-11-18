@@ -255,23 +255,41 @@ export async function buildDirectPrompt(deps: DirectDeps, s: PieceScene, promptF
 
 // ---- Saving ------------------------------------------------------------------------------
 
-/** Writes a new EDL version: R2 first, then the edls row and the piece's EDL version in one transaction. */
+/** Another writer took this version first (a second Redo, a critic fix): nothing of this one was saved. */
+export class VersionTaken extends Error {}
+
+const isDuplicate = (err: unknown): boolean => {
+  const e = err as { code?: string; cause?: { code?: string } } | null;
+  return e?.code === "ER_DUP_ENTRY" || e?.cause?.code === "ER_DUP_ENTRY";
+};
+
+/**
+ * Writes a new EDL version. The edls row claims the version number first
+ * (its primary key); only the claimant writes edl-v{n}.json, inside the same
+ * transaction, so a writer that loses the race never overwrites the winner's
+ * blob, and a blob that fails to write leaves no row. Throws VersionTaken.
+ */
 export async function saveEdl(deps: Pick<DirectDeps, "db" | "blobs">, edl: Edl, note: string | null = null): Promise<Edl> {
   const parsed = Edl.parse(edl);
   const key = edlKey(parsed.order_id, parsed.piece_id, parsed.version);
-  await putJson(deps.blobs, key, parsed);
   await deps.db.transaction(async (tx) => {
-    await tx.insert(edls).values({
-      pieceId: parsed.piece_id,
-      version: parsed.version,
-      r2Key: key,
-      madeBy: parsed.made_by,
-      checkOk: parsed.check.ok,
-      errors: parsed.check.errors,
-      warnings: parsed.check.warnings,
-      approveOdds: parsed.approve_odds,
-      note,
-    });
+    try {
+      await tx.insert(edls).values({
+        pieceId: parsed.piece_id,
+        version: parsed.version,
+        r2Key: key,
+        madeBy: parsed.made_by,
+        checkOk: parsed.check.ok,
+        errors: parsed.check.errors,
+        warnings: parsed.check.warnings,
+        approveOdds: parsed.approve_odds,
+        note,
+      });
+    } catch (err) {
+      if (isDuplicate(err)) throw new VersionTaken(`piece ${parsed.piece_id} became v${parsed.version} first`);
+      throw err;
+    }
+    await putJson(deps.blobs, key, parsed);
     await setPieceEdlVersion(tx, parsed.piece_id, parsed.version);
   });
   return parsed;
@@ -340,7 +358,7 @@ export type FramePin = { sec: number; note?: string; segment?: string; word?: st
 
 const ReviseOutput = z.object({ ops: EdlOps, approve_odds: z.number().min(0).max(1) });
 
-export type ReviseResult = { ok: true; edl: Edl } | { ok: false; errors: string[] };
+export type ReviseResult = { ok: true; edl: Edl } | { ok: false; errors: string[]; taken?: boolean };
 
 /** Ops applied to the newest EDL and checked; the new version saved, or the errors. */
 async function applyAndSave(deps: DirectDeps, s: PieceScene, current: Edl, ops: readonly EdlOp[], madeBy: "revise" | "critic_fix", odds: number | null, note: string | null, now?: Date): Promise<ReviseResult> {
@@ -348,7 +366,13 @@ async function applyAndSave(deps: DirectDeps, s: PieceScene, current: Edl, ops: 
   if (!applied.ok) return { ok: false, errors: applied.errors };
   const built = assemble(s, { ...applied.model, approve_odds: odds ?? current.approve_odds ?? 0 }, s.piece.edlVersion + 1, madeBy, now);
   if (built.errors.length) return { ok: false, errors: built.errors };
-  return { ok: true, edl: await saveEdl(deps, { ...built.edl, approve_odds: odds ?? current.approve_odds }, note) };
+  try {
+    return { ok: true, edl: await saveEdl(deps, { ...built.edl, approve_odds: odds ?? current.approve_odds }, note) };
+  } catch (err) {
+    // Two changes from the same version: the first one wins; this one was made against an EDL that is no longer the newest.
+    if (err instanceof VersionTaken) return { ok: false, errors: [`${err.message}; this change was not applied, so send it again on the new version`], taken: true };
+    throw err;
+  }
 }
 
 /**
@@ -391,6 +415,10 @@ export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note:
     if (parsed.success) {
       const out = await applyAndSave(deps, s, current, parsed.data.ops, "revise", parsed.data.approve_odds, redo.note, opts.now);
       if (out.ok) return out;
+      if (out.taken) {
+        await deps.messenger?.send(`Piece ${pieceId} changed while this Redo ran (${out.errors[0]}). Send the note again.`).catch((err) => console.error(`Couldn't tell Rye: ${errorText(err)}`));
+        return out;
+      }
       errors = out.errors;
     } else errors = issues(parsed.error);
     prompt = `${first}\n\n# Your previous ops failed\n${errors.slice(0, 30).map((e) => `- ${e}`).join("\n")}\nReturn corrected ops.`;
