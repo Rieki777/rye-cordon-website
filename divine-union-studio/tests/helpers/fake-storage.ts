@@ -39,4 +39,13 @@ export class MemoryBlobStore implements BlobStore {
   async presignGet(key: string, ttlSeconds: number): Promise<string> {
     return `https://r2.test/${key}?ttl=${ttlSeconds}`;
   }
+
+  async head(key: string): Promise<{ bytes: number } | null> {
+    const obj = this.objects.get(key);
+    return obj ? { bytes: obj.body.length } : null;
+  }
+
+  async delete(key: string): Promise<void> {
+    this.objects.delete(key);
+  }
 }

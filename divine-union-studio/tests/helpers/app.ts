@@ -10,6 +10,7 @@ import { FakeAgent } from "./fake-agent.ts";
 import { FakeDrive } from "./fake-drive.ts";
 import { makeTestLayer } from "./fake-providers.ts";
 import { FakeRenderer } from "./fake-renderer.ts";
+import { FakeS3 } from "./fake-s3.ts";
 import { MemoryBlobStore } from "./fake-storage.ts";
 import { FakeMessenger, FakeTelegramFiles } from "./fake-telegram.ts";
 import { FakeTranscriber } from "./fake-transcriber.ts";
@@ -24,6 +25,7 @@ export async function makeTestApp<R extends Renderer = FakeRenderer>(
   const { db, drop } = await createTestDb();
   const messenger = new FakeMessenger();
   const blobs = new MemoryBlobStore();
+  const s3 = new FakeS3(blobs);
   const telegramFiles = new FakeTelegramFiles();
   const drive = new FakeDrive();
   const transcriber = new FakeTranscriber(opts.transcript ?? AURA_TAX);
@@ -47,10 +49,11 @@ export async function makeTestApp<R extends Renderer = FakeRenderer>(
     agent,
     renderer,
     providers: providers.layer,
+    multipart: s3,
     checks: () => checks,
   });
   telegramFiles.files.set("file-1", Buffer.from("fake mp4 bytes"));
-  return { app, db, messenger, blobs, telegramFiles, drive, transcriber, agent, renderer, providers, config, checks, cleanup: drop };
+  return { app, db, messenger, blobs, s3, telegramFiles, drive, transcriber, agent, renderer, providers, config, checks, cleanup: drop };
 }
 
 export type TestApp<R extends Renderer = FakeRenderer> = Awaited<ReturnType<typeof makeTestApp<R>>>;

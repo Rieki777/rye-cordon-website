@@ -42,8 +42,9 @@ const RETRY_TO: Record<Stage, Settled> = {
 
 export class IllegalTransition extends Error {}
 
-export function initialUploadStatus(kind: "media" | "idea"): UploadStatus {
-  return kind === "idea" ? "received" : "receiving";
+/** A file the drop page put straight in R2 (origin web) is already received, like an idea. */
+export function initialUploadStatus(kind: "media" | "idea", origin: "telegram" | "drive" | "web" = "telegram"): UploadStatus {
+  return kind === "idea" || origin === "web" ? "received" : "receiving";
 }
 
 export async function transitionUpload(db: Db, sourceId: string, to: Settled): Promise<void> {

@@ -6,6 +6,7 @@ import type { Db } from "../shared/db/client.ts";
 import type { Job } from "../shared/jobs.ts";
 import type { LaneId } from "../shared/lanes.ts";
 import type { Messenger, TelegramFiles } from "../shared/messenger.ts";
+import type { MultipartStore } from "../shared/multipart.ts";
 import type { Alerter } from "../shared/notify.ts";
 import type { ProviderLayer } from "../shared/providers/layer.ts";
 import type { Recipe } from "../shared/stations.ts";
@@ -28,6 +29,9 @@ export type Deps = {
   renderer: Renderer;
   /** Every paid generation or enhancement call (shared/providers): routes, ledger, fakes in tests. */
   providers: ProviderLayer;
+  // M1 1.1: drop
+  /** R2 multipart uploads for the drop page (shared/multipart.ts); a fake S3 in tests. */
+  multipart: MultipartStore;
   /** The live checks /check runs: one real call to each outside service, and a real render. */
   checks: () => Check[];
   /**

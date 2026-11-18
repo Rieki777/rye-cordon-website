@@ -48,6 +48,8 @@ import type { Ctx } from "./context.ts";
 import { warnBudgets } from "./costs.ts";
 import { providerPollSpec } from "./provider-jobs.ts";
 import { offerTrial, trialSpec } from "./trials.ts";
+// M1 1.1: drop
+import { multipartSweepSpec } from "./drop-jobs.ts";
 
 const MINUTE = 60_000;
 /** How often the live loop looks for reviews to learn from. */
@@ -489,7 +491,19 @@ export const sortSpec: JobSpec = {
 };
 
 /** Every kind, in pipeline order: one tick() moves an upload as far as it can go. Notes are sorted before the lessons stage reads them. */
-export const SPECS: readonly JobSpec[] = [captureSpec, transcribeSpec, storyBrainSpec, cutSpec, redoSpec, sortSpec, lessonsSpec, providerPollSpec, trialSpec];
+export const SPECS: readonly JobSpec[] = [
+  captureSpec,
+  transcribeSpec,
+  storyBrainSpec,
+  cutSpec,
+  redoSpec,
+  sortSpec,
+  lessonsSpec,
+  providerPollSpec,
+  trialSpec,
+  // M1 1.1: drop
+  multipartSweepSpec,
+];
 const SPEC_OF = new Map<string, JobSpec>(SPECS.map((s) => [s.kind, s]));
 
 /** The specs a role runs (shared/jobs.ts ROLE_OF_KIND), in pipeline order. It makes and claims only these kinds. */

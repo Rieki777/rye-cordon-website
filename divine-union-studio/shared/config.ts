@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { r2Endpoint } from "./blob.ts";
 import { JOB_KINDS, SERIAL_KINDS, parseRole, type JobKind, type Role } from "./jobs.ts";
 import { DEFAULT_LANE_ID, LANE_IDS, type LaneId } from "./lanes.ts";
 import { DEFAULT_DOWNLOAD_CAPS, type DownloadCaps } from "./providers/download.ts";
@@ -76,6 +77,12 @@ const Env = z.object({
   PROVIDER_MAX_VIDEO_MB: z.coerce.number().positive().optional(),
   PROVIDER_MAX_AUDIO_MB: z.coerce.number().positive().optional(),
   PROVIDER_MAX_IMAGE_MB: z.coerce.number().positive().optional(),
+  // M1 1.1: drop. The drop page's address (the one-time links point here), the
+  // secret its links and sessions are signed with (unset: the page is off), and
+  // R2's S3 API endpoint for presigned uploads.
+  STUDIO_PUBLIC_URL: z.string().url().optional(),
+  STUDIO_SESSION_SECRET: z.string().min(32).optional(),
+  R2_S3_ENDPOINT: z.string().url().optional(),
 });
 
 export type Config = {
@@ -84,7 +91,14 @@ export type Config = {
   /** Where the HTTP server (/health) listens. */
   port: number;
   databaseUrl: string;
-  r2: { accountId: string; accessKeyId: string; secretAccessKey: string; bucket: string };
+  /** endpoint: R2's S3 API (R2_S3_ENDPOINT, default from the account id). Presigned URLs only work there. */
+  r2: { accountId: string; accessKeyId: string; secretAccessKey: string; bucket: string; endpoint: string };
+  // M1 1.1: drop
+  /**
+   * The drop page (and later the review room). publicUrl has no trailing
+   * slash. sessionSecret null: the web routes are off and /drop says why.
+   */
+  studio: { publicUrl: string; sessionSecret: string | null };
   telegram: {
     botToken: string;
     ownerChatId: number;
@@ -201,6 +215,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       accessKeyId: e.R2_ACCESS_KEY_ID,
       secretAccessKey: e.R2_SECRET_ACCESS_KEY,
       bucket: e.R2_BUCKET,
+      endpoint: r2Endpoint({ accountId: e.R2_ACCOUNT_ID, endpoint: e.R2_S3_ENDPOINT }),
+    },
+    studio: {
+      publicUrl: (e.STUDIO_PUBLIC_URL ?? `http://localhost:${e.PORT}`).replace(/\/+$/, ""),
+      sessionSecret: e.STUDIO_SESSION_SECRET ?? null,
     },
     telegram: {
       botToken: e.DU_TELEGRAM_BOT_TOKEN,

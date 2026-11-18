@@ -29,6 +29,7 @@ import { makeDb, migrateDbLocked } from "../shared/db/client.ts";
 import { parseRole } from "../shared/jobs.ts";
 import { onLedgerError } from "../shared/ledger.ts";
 import type { Messenger } from "../shared/messenger.ts";
+import { R2Multipart } from "../shared/multipart.ts";
 import { errorText } from "../shared/notify.ts";
 import { buildAdapters, providerChecks, secretsOf } from "../shared/providers/index.ts";
 import { ProviderLayer } from "../shared/providers/layer.ts";
@@ -196,6 +197,8 @@ const app = buildApp({
   agent,
   renderer,
   providers,
+  // M1 1.1: drop. The drop page's uploads, on the same R2 client.
+  multipart: new R2Multipart(blobs),
   checks: () => [
     // /check arriving at all proves the bot works; this line says which mode it is in.
     { name: "telegram", run: async () => (telegramServer ? "big-file mode, files up to 2 GB" : "files up to 20 MB") },
