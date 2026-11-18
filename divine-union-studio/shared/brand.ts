@@ -6,6 +6,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { EXPLICIT_TELL } from "./absurdity.ts";
 import { BEAT_KINDS, ENDINGS, MOTION_PRESETS, PAUSE_POLICIES, type BeatKind, type MotionPreset } from "./edl.ts";
 import { laneDir, laneOf, type LaneId } from "./lanes.ts";
 import { ASPECTS, SAFE_ZONES, type Aspect, type SafeZone } from "./platforms.ts";
@@ -138,7 +139,8 @@ export function kitErrors(file: BrandKitFile): string[] {
     const fonts = b.fonts ?? file.fonts;
     if (b.captions && !fonts.some((f) => f.id === b.captions!.font)) errors.push(`${at}: caption font ${b.captions.font} is not one of the kit's fonts`);
     const texts = [b.disclosure_line, b.end_card?.text].filter((x): x is string => !!x);
-    if (laneOf(file.lane).kayfabe && texts.some((t) => /comedy|satire|parody/i.test(t))) errors.push(`${at}: Divine Union never says comedy, satire or parody where viewers see (WP K)`);
+    const tell = laneOf(file.lane).kayfabe ? texts.map((t) => EXPLICIT_TELL.exec(t)?.[0]).find(Boolean) : undefined;
+    if (tell) errors.push(`${at}: "${tell}" names the joke; in Divine Union the absurdity is the tell (WP K)`);
     if (texts.some((t) => t.includes("—"))) errors.push(`${at}: no em-dash`);
   }
   return errors;

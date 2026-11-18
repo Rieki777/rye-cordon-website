@@ -29,7 +29,7 @@ import {
   type WordIndex,
 } from "../../shared/edl.ts";
 import { accountOf, editProfileFor } from "../../shared/edit-profiles.ts";
-import { DEFAULT_PRICE_FLOOR_USD } from "../../shared/absurdity.ts";
+import { DEFAULT_PRICE_FLOOR_USD, EXPLICIT_TELL } from "../../shared/absurdity.ts";
 import { TRIGGERS } from "../../shared/kayfabe.ts";
 import { laneOf } from "../../shared/lanes.ts";
 import type { Fill, Protect } from "../../shared/order-contract.ts";
@@ -52,8 +52,6 @@ export const SPOKEN_HOOK_WORDS = 3;
 export const LENGTH_SLACK_SEC = 1;
 /** Word trigram overlap above this is a near-duplicate on one account (the social plan 3.1). */
 export const MAX_TRIGRAM_JACCARD = 0.6;
-/** Text a viewer reads never names the joke in Divine Union (WP K: the absurdity is the tell). */
-export const EXPLICIT_TELL = /#satire|\b(?:comedy|comedic|satire|satirical|parody|parodies|just kidding|jk)\b/i;
 const ALLOWED_LICENSES = new Set(["own", "CC0", "OFL", "Apache-2.0", "generated"]);
 const PICTURE_FILLS = new Set(["cutaway", "broll", "illustrated_moment", "transition", "jumpcut_cover"]);
 

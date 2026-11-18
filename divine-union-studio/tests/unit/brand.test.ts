@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { BrandKitFile, CEILING_MOTIONS, FileBrandKits, kitErrors, layoutFor, readBrandFile, resolveKit, safeZoneFor, templateCatalog, type BrandKits } from "../../shared/brand.ts";
 import { EDIT_PROFILES, accountOf, editProfileFor } from "../../shared/edit-profiles.ts";
+import { EXPLICIT_TELL } from "../../shared/absurdity.ts";
 import { LANE_IDS } from "../../shared/lanes.ts";
 import { PLATFORM_IDS, PROFILES, SAFE_ZONES } from "../../shared/platforms.ts";
 
@@ -76,7 +77,17 @@ describe("brand kits", () => {
     const errors = kitErrors(bad).join("\n");
     expect(errors).toContain("pads stay inside 30 to 200 ms");
     expect(errors).toContain("widens the profile's 270");
-    expect(errors).toContain("never says comedy");
+    expect(errors).toContain("the absurdity is the tell");
+  });
+
+  test.each(["A satirical ministry.", "Comedic relief, per aura.", "It parodies nothing.", "#satire", "Just kidding."])("Divine Union's kit refuses the explicit tell %j, the same words Check refuses", async (line) => {
+    const raw = BrandKitFile.parse(JSON.parse(await readFile(path.join(DOCS, "lanes/divine-union/brand.json"), "utf8")));
+    expect(kitErrors({ ...raw, disclosure_line: line }).join("\n")).toContain("the absurdity is the tell");
+    expect(kitErrors({ ...raw, end_card: { ...raw.end_card, text: line } }).join("\n")).toContain("the absurdity is the tell");
+    expect(EXPLICIT_TELL.test(line)).toBe(true);
+    // A sincere lane may say what it likes about comedy.
+    const civics = BrandKitFile.parse(JSON.parse(await readFile(path.join(DOCS, "lanes/regen-civics/brand.json"), "utf8")));
+    expect(kitErrors({ ...civics, disclosure_line: line })).toEqual([]);
   });
 
   test("the look is swappable: any BrandKits implementation serves a run", async () => {
