@@ -4,15 +4,16 @@
 // Every paid call does three things (estimate, reserve, reconcile):
 //
 //   const r = await reserve(deps, { lane, provider: "fal", estimateUsd: 0.4, key });
+//   let out;
 //   try {
-//     const out = await callTheProvider();
-//     await settle(db, r.key, out.costUsd);
+//     out = await callTheProvider();
 //   } catch (err) {
-//     // Nothing was spent (the provider refused the request): give it back.
-//     await release(db, r.key);
-//     // Otherwise, settle at the reservation: a call that may have cost money keeps it.
+//     // A clear refusal before any work (a 4xx): give the reservation back.
+//     // Anything else may have cost money: keep it at the estimate.
+//     await recordSafely("fal", () => (refused(err) ? release(db, r.key) : settle(db, r.key, r.estimateUsd)));
 //     throw err;
 //   }
+//   await recordSafely("fal", () => settle(db, r.key, out.costUsd));
 //
 // - reserve() refuses with BudgetExceeded when the call would take the lane
 //   past its monthly budget, or the Studio past its monthly cap. Running
@@ -20,13 +21,21 @@
 //   lane and count toward the cap, but are not drawn from the lane's budget,
 //   which is for generation (docs/plans/2026-11-17-the-studio.md section 9).
 // - key: paidCallKey(job, step) from shared/jobs.ts, the same on every retry
-//   of the job. While a reservation is open, reserving its key again is a
-//   no-op (a retry after a crash). Once it is settled or released the call
-//   is over, so calling again is a new attempt, booked under `key#2` (then
-//   #3): always settle or release `r.key`, not the key you passed in.
+//   of the job. A retry that finds its key still open (the run that held it
+//   crashed) settles that one at its estimate, provisionally, and books
+//   itself as `key#2` (then #3). A key that already ended does the same. So
+//   always settle or release `r.key`, not the key you passed in.
+// - settle() always records: a second actual under one key is a second run,
+//   and both count. A real actual replaces a provisional one. release() is
+//   once, and never undoes a settled cost.
+// - A settle is never refused, even past the cap: it is money already spent.
+//   The next reserve refuses, and housekeeping tells Rye once.
+// - Ledger writes after a paid call go through recordSafely(): a failed
+//   write is logged, never thrown over the call's result or its own error.
+// - Amounts are DECIMAL(12,6) and summed in millionths of a dollar.
 // - A month is a calendar month in TZ; a call counts in the month it was reserved.
 // - estimate() records a quote (an order plan, say) that never counts.
-import { and, desc, eq, gte, inArray, like, lt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, like, lt, or } from "drizzle-orm";
 import { BudgetExceeded, startOfLocalDay } from "./budget.ts";
 import { BUDGET_LANES, type BudgetLane, type MonthlyBudgets } from "./config.ts";
 import type { Db } from "./db/client.ts";
@@ -68,14 +77,44 @@ export type PaidCall = {
 export type Reservation = {
   /** The key to settle or release: the one passed in, or key#2 for a call made again. */
   key: string;
-  /** True when an open reservation under this key already existed. */
-  reused: boolean;
   estimateUsd: number;
 };
 
 export type Month = { key: string; label: string; start: Date; end: Date };
 
 const usd = (n: number): string => `$${n.toFixed(2)}`;
+/** Money is added up in millionths of a dollar, the column's precision. */
+const micros = (n: number): number => Math.round(n * 1e6);
+const fromMicros = (n: number): number => n / 1e6;
+
+// ---- Failures after a paid call ------------------------------------------
+
+type ErrorReporter = (err: unknown, context: string) => void;
+let reporter: ErrorReporter | null = null;
+
+/** Where ledger failures go besides the log: Sentry, once the app has it (WP 0.5). */
+export function onLedgerError(report: ErrorReporter | null): void {
+  reporter = report;
+}
+
+/**
+ * Runs a ledger (or run-log) write after a paid call. A failure is logged
+ * and reported, never thrown: the call's result, or its own error, matters more.
+ */
+export async function recordSafely(what: string, write: () => Promise<unknown>): Promise<void> {
+  try {
+    await write();
+  } catch (err) {
+    console.error(`Couldn't record a paid call (${what}):`, err);
+    try {
+      reporter?.(err, `ledger: ${what}`);
+    } catch {
+      // The reporter failing too changes nothing.
+    }
+  }
+}
+
+// ---- Months and names -----------------------------------------------------
 
 function localParts(now: Date, timeZone: string): { year: number; month: number } {
   const parts = Object.fromEntries(
@@ -115,9 +154,12 @@ export function budgetLaneArg(lane: BudgetLane): string {
 /** A round number above the budget, for "/budget seeds 200 raises it". */
 export const raisedBudget = (b: number): number => (b < 50 ? b + 20 : Math.ceil((b + 1) / 50) * 50);
 
-// Overrides from /budget, in app_state.
+// ---- Budgets --------------------------------------------------------------
+
+// Overrides from /budget, and the warnings already sent, in app_state.
 const BUDGET_KEY = "monthly-budget:";
 const WARNED_KEY = "budget-warned:";
+const OVER_KEY = "budget-over:";
 // The row every reservation locks, so two can't both fit in the same last dollars.
 const LOCK_KEY = "spend-ledger-lock";
 
@@ -136,14 +178,26 @@ export async function budgetsNow(deps: Pick<LedgerDeps, "db" | "budgets">): Prom
   return { lanes, capUsd };
 }
 
-/** /budget <lane> <usd>: a lane's monthly budget, or the cap, from now on. */
-export async function setBudget(db: Db, target: BudgetLane | "cap", amountUsd: number): Promise<void> {
+/**
+ * /budget <lane> <usd>: a lane's monthly budget, or the cap, from now on.
+ * Raising it re-arms its warnings, so Rye hears again at the new 80%.
+ */
+export async function setBudget(deps: Pick<LedgerDeps, "db" | "budgets">, target: BudgetLane | "cap", amountUsd: number): Promise<void> {
   if (!Number.isFinite(amountUsd) || amountUsd < 0) throw new Error(`A budget is a dollar amount of 0 or more, not ${amountUsd}`);
-  await db
+  const before = await budgetsNow(deps);
+  const old = target === "cap" ? before.capUsd : before.lanes[target];
+  await deps.db
     .insert(appState)
     .values({ key: `${BUDGET_KEY}${target}`, value: String(amountUsd) })
     .onDuplicateKeyUpdate({ set: { value: String(amountUsd) } });
+  if (amountUsd > old) {
+    await deps.db
+      .delete(appState)
+      .where(or(like(appState.key, `${WARNED_KEY}${target}:%`), like(appState.key, `${OVER_KEY}${target}:%`)));
+  }
 }
+
+// ---- What the month adds up to ---------------------------------------------
 
 type Conn = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -154,7 +208,7 @@ type Item = {
   provider: string;
   note: string | null;
   createdAt: Date;
-  /** The actual cost once settled, 0 once released, the reservation while open. */
+  /** Settled: its real actuals (or the provisional one). Released: 0. Open: the reservation. */
   amountUsd: number;
   open: boolean;
 };
@@ -166,13 +220,16 @@ async function monthItems(c: Conn, month: Month): Promise<Item[]> {
     .where(and(eq(spendLedger.kind, "reserve"), gte(spendLedger.createdAt, month.start), lt(spendLedger.createdAt, month.end)));
   if (reserved.length === 0) return [];
   const ends = await c
-    .select({ key: spendLedger.idempotencyKey, kind: spendLedger.kind, amountUsd: spendLedger.amountUsd })
+    .select({ key: spendLedger.idempotencyKey, kind: spendLedger.kind, amountUsd: spendLedger.amountUsd, provisional: spendLedger.provisional })
     .from(spendLedger)
     .where(and(inArray(spendLedger.kind, ["actual", "release"]), inArray(spendLedger.idempotencyKey, reserved.map((r) => r.idempotencyKey))));
-  const endOf = new Map(ends.map((e) => [e.key, e]));
   return reserved.map((r) => {
-    const end = endOf.get(r.idempotencyKey);
-    const amountUsd = !end ? r.amountUsd : end.kind === "actual" ? end.amountUsd : 0;
+    const mine = ends.filter((e) => e.key === r.idempotencyKey);
+    const real = mine.filter((e) => e.kind === "actual" && !e.provisional);
+    const provisional = mine.filter((e) => e.kind === "actual" && e.provisional);
+    const released = mine.some((e) => e.kind === "release");
+    const sum = (rows: typeof mine) => fromMicros(rows.reduce((n, e) => n + micros(e.amountUsd), 0));
+    const amountUsd = real.length ? sum(real) : provisional.length ? sum(provisional) : released ? 0 : r.amountUsd;
     return {
       key: r.idempotencyKey,
       lane: r.laneId as BudgetLane,
@@ -180,7 +237,7 @@ async function monthItems(c: Conn, month: Month): Promise<Item[]> {
       note: r.note,
       createdAt: r.createdAt,
       amountUsd,
-      open: !end,
+      open: mine.length === 0,
     };
   });
 }
@@ -194,17 +251,28 @@ export type MonthSpend = {
 };
 
 function sumSpend(items: Item[], month: Month): MonthSpend {
-  const lanes = Object.fromEntries(BUDGET_LANES.map((l) => [l, { budgetedUsd: 0, runningUsd: 0 }])) as MonthSpend["lanes"];
+  const lanes = Object.fromEntries(BUDGET_LANES.map((l) => [l, { budgeted: 0, running: 0 }])) as Record<
+    BudgetLane,
+    { budgeted: number; running: number }
+  >;
   const providers: Record<string, number> = {};
-  let totalUsd = 0;
+  let total = 0;
   for (const item of items) {
-    const lane = (lanes[item.lane] ??= { budgetedUsd: 0, runningUsd: 0 });
-    if (RUNNING_COST_PROVIDERS.has(item.provider)) lane.runningUsd += item.amountUsd;
-    else lane.budgetedUsd += item.amountUsd;
-    providers[item.provider] = (providers[item.provider] ?? 0) + item.amountUsd;
-    totalUsd += item.amountUsd;
+    const n = micros(item.amountUsd);
+    const lane = (lanes[item.lane] ??= { budgeted: 0, running: 0 });
+    if (RUNNING_COST_PROVIDERS.has(item.provider)) lane.running += n;
+    else lane.budgeted += n;
+    providers[item.provider] = (providers[item.provider] ?? 0) + n;
+    total += n;
   }
-  return { month, lanes, providers, totalUsd };
+  return {
+    month,
+    lanes: Object.fromEntries(
+      Object.entries(lanes).map(([l, v]) => [l, { budgetedUsd: fromMicros(v.budgeted), runningUsd: fromMicros(v.running) }]),
+    ) as MonthSpend["lanes"],
+    providers: Object.fromEntries(Object.entries(providers).map(([p, n]) => [p, fromMicros(n)])),
+    totalUsd: fromMicros(total),
+  };
 }
 
 /** The month's spend by lane and by provider. */
@@ -222,7 +290,9 @@ export async function biggestItems(deps: Pick<LedgerDeps, "db" | "timeZone">, n 
     .slice(0, n);
 }
 
-/** Where a key stands: open, ended (settled or released), or never reserved. */
+// ---- Reserve, settle, release ----------------------------------------------
+
+/** Where a key stands: never reserved, open, or ended (settled or released). */
 async function keyState(c: Conn, key: string): Promise<"none" | "open" | "ended"> {
   const kinds = (
     await c.select({ kind: spendLedger.kind }).from(spendLedger).where(eq(spendLedger.idempotencyKey, key))
@@ -236,47 +306,6 @@ function isDuplicateKey(err: unknown): boolean {
   return e?.code === "ER_DUP_ENTRY" || e?.cause?.code === "ER_DUP_ENTRY";
 }
 
-/** Reserves the estimate before a paid call, or refuses with BudgetExceeded. */
-export async function reserve(deps: LedgerDeps, call: PaidCall, now = new Date()): Promise<Reservation> {
-  if (!Number.isFinite(call.estimateUsd) || call.estimateUsd < 0) {
-    throw new Error(`reserve: the estimate must be 0 or more dollars, not ${call.estimateUsd}`);
-  }
-  const lane = budgetLane(call.lane);
-  const month = monthOf(now, deps.timeZone);
-  const budgets = await budgetsNow(deps);
-  return deps.db.transaction(async (tx) => {
-    // Locks the ledger until this transaction ends, so the check and the insert are one step.
-    await tx.insert(appState).values({ key: LOCK_KEY, value: "" }).onDuplicateKeyUpdate({ set: { value: "" } });
-    let key = call.key;
-    for (let attempt = 2; ; attempt++) {
-      const state = await keyState(tx, key);
-      if (state === "open") return { key, reused: true, estimateUsd: call.estimateUsd };
-      if (state === "none") break;
-      key = `${call.key}#${attempt}`;
-    }
-    const spend = sumSpend(await monthItems(tx, month), month);
-    const needs = `this call needs about ${usd(call.estimateUsd)}`;
-    if (!RUNNING_COST_PROVIDERS.has(call.provider)) {
-      const budget = budgets.lanes[lane];
-      const spent = spend.lanes[lane].budgetedUsd;
-      if (spent + call.estimateUsd > budget + 1e-9) {
-        throw new BudgetExceeded(
-          `${budgetLaneLabel(lane)} monthly budget reached: ${usd(spent)} of ${usd(budget)} spent, and ${needs}. /budget ${budgetLaneArg(lane)} ${raisedBudget(budget)} raises it.`,
-          `budget:${lane}:${month.key}`,
-        );
-      }
-    }
-    if (spend.totalUsd + call.estimateUsd > budgets.capUsd + 1e-9) {
-      throw new BudgetExceeded(
-        `The Studio's monthly cap is reached: ${usd(spend.totalUsd)} of ${usd(budgets.capUsd)} spent, and ${needs}. /budget cap ${raisedBudget(budgets.capUsd)} raises it.`,
-        `budget:cap:${month.key}`,
-      );
-    }
-    await tx.insert(spendLedger).values({ ...row(call, lane), kind: "reserve", amountUsd: call.estimateUsd, idempotencyKey: key, createdAt: now });
-    return { key, reused: false, estimateUsd: call.estimateUsd };
-  });
-}
-
 const row = (call: PaidCall, lane: BudgetLane) => ({
   laneId: lane,
   provider: call.provider,
@@ -286,13 +315,81 @@ const row = (call: PaidCall, lane: BudgetLane) => ({
   note: call.note?.slice(0, 255) ?? null,
 });
 
-/** Ends a reservation one way. False when it had already ended. */
+const STALE_NOTE = "settled at its estimate: a retry found it still open";
+
+/** Reserves the estimate before a paid call, or refuses with BudgetExceeded. */
+export async function reserve(deps: LedgerDeps, call: PaidCall, now = new Date()): Promise<Reservation> {
+  if (!Number.isFinite(call.estimateUsd) || call.estimateUsd < 0) {
+    throw new Error(`reserve: the estimate must be 0 or more dollars, not ${call.estimateUsd}`);
+  }
+  const lane = budgetLane(call.lane);
+  const month = monthOf(now, deps.timeZone);
+  const budgets = await budgetsNow(deps);
+  return deps.db.transaction(async (tx) => {
+    // This upsert must stay the transaction's first statement. It takes the
+    // lock row's exclusive lock and holds it until commit, so every read
+    // below sees every reservation committed before it, and no other
+    // reserve can check the same last dollars until this one is written.
+    // Read anything first and the budget check can miss a concurrent reserve.
+    await tx.insert(appState).values({ key: LOCK_KEY, value: "" }).onDuplicateKeyUpdate({ set: { value: "" } });
+    let key = call.key;
+    for (let attempt = 2; ; attempt++) {
+      const state = await keyState(tx, key);
+      if (state === "none") break;
+      if (state === "open") {
+        // The run that held it is gone (this is its retry). What it may have
+        // spent stays counted, at its estimate, until it reports after all.
+        const [stale] = await tx
+          .select()
+          .from(spendLedger)
+          .where(and(eq(spendLedger.idempotencyKey, key), eq(spendLedger.kind, "reserve")));
+        if (stale) {
+          const { id: _id, ...held } = stale;
+          await tx.insert(spendLedger).values({
+            ...held,
+            kind: "actual",
+            provisional: true,
+            note: STALE_NOTE,
+            createdAt: now,
+          });
+        }
+      }
+      key = `${call.key}#${attempt}`;
+    }
+    const spend = sumSpend(await monthItems(tx, month), month);
+    const needs = `this call needs about ${usd(call.estimateUsd)}`;
+    if (!RUNNING_COST_PROVIDERS.has(call.provider)) {
+      const budget = budgets.lanes[lane];
+      const spent = spend.lanes[lane].budgetedUsd;
+      if (micros(spent) + micros(call.estimateUsd) > micros(budget)) {
+        throw new BudgetExceeded(
+          `${budgetLaneLabel(lane)} monthly budget reached: ${usd(spent)} of ${usd(budget)} spent, and ${needs}. /budget ${budgetLaneArg(lane)} ${raisedBudget(budget)} raises it.`,
+          `budget:${lane}:${month.key}`,
+        );
+      }
+    }
+    // Over the cap already (a settle can go past it), even a free call waits.
+    const total = micros(spend.totalUsd);
+    if (total + micros(call.estimateUsd) > micros(budgets.capUsd) || total > micros(budgets.capUsd)) {
+      throw new BudgetExceeded(
+        `The Studio's monthly cap is reached: ${usd(spend.totalUsd)} of ${usd(budgets.capUsd)} spent, and ${needs}. /budget cap ${raisedBudget(budgets.capUsd)} raises it.`,
+        `budget:cap:${month.key}`,
+      );
+    }
+    await tx.insert(spendLedger).values({ ...row(call, lane), kind: "reserve", amountUsd: call.estimateUsd, idempotencyKey: key, createdAt: now });
+    return { key, estimateUsd: call.estimateUsd };
+  });
+}
+
+export type SettleRefs = { agentRunId?: number | null; note?: string | null };
+
+/** Writes an actual or a release for a reserved key, with the reservation's lane and refs. */
 async function end(
   db: Db,
   key: string,
   kind: "actual" | "release",
   amount: (reservedUsd: number) => number,
-  refs: { agentRunId?: number | null; note?: string | null },
+  refs: SettleRefs,
   now: Date,
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -302,7 +399,7 @@ async function end(
       .where(and(eq(spendLedger.idempotencyKey, key), eq(spendLedger.kind, "reserve")))
       .for("update");
     if (!reserved) throw new Error(`No reservation under ${key}`);
-    if ((await keyState(tx, key)) === "ended") return false;
+    if (kind === "release" && (await keyState(tx, key)) === "ended") return false;
     try {
       await tx.insert(spendLedger).values({
         laneId: reserved.laneId,
@@ -324,15 +421,20 @@ async function end(
   });
 }
 
-export type SettleRefs = { agentRunId?: number | null; note?: string | null };
-
-/** The call ran and cost actualUsd. Replaces its reservation in every total. Idempotent. */
+/**
+ * The call ran and cost actualUsd. It replaces the reservation (or a
+ * provisional settle) in every total. Always recorded: a second actual under
+ * one key is a second run, and counts too. Never refused, even past the cap.
+ */
 export function settle(db: Db, key: string, actualUsd: number, refs: SettleRefs = {}, now = new Date()): Promise<boolean> {
   if (!Number.isFinite(actualUsd) || actualUsd < 0) throw new Error(`settle: the actual cost must be 0 or more dollars, not ${actualUsd}`);
   return end(db, key, "actual", () => actualUsd, refs, now);
 }
 
-/** The call never ran (or was refused before it spent anything): its reservation counts for nothing. Idempotent. */
+/**
+ * The call never ran, or was refused before it did any work: its
+ * reservation counts for nothing. Once only, and false for a call that was settled.
+ */
 export function release(db: Db, key: string, refs: SettleRefs = {}, now = new Date()): Promise<boolean> {
   return end(db, key, "release", (reserved) => reserved, refs, now);
 }
@@ -341,8 +443,7 @@ export function release(db: Db, key: string, refs: SettleRefs = {}, now = new Da
 export async function estimate(db: Db, call: PaidCall, now = new Date()): Promise<void> {
   await db
     .insert(spendLedger)
-    .values({ ...row(call, budgetLane(call.lane)), kind: "estimate", amountUsd: call.estimateUsd, idempotencyKey: call.key, createdAt: now })
-    .onDuplicateKeyUpdate({ set: { amountUsd: call.estimateUsd } });
+    .values({ ...row(call, budgetLane(call.lane)), kind: "estimate", amountUsd: call.estimateUsd, idempotencyKey: call.key, createdAt: now });
 }
 
 /** The newest ledger row's id, so housekeeping looks at the budgets only when something changed. */
@@ -351,9 +452,13 @@ export async function lastLedgerId(db: Db): Promise<number> {
   return r?.id ?? 0;
 }
 
+// ---- Warnings ---------------------------------------------------------------
+
 export type BudgetWarning = { key: string; text: string };
 
 const WARN_AT = 0.8;
+/** An open reservation older than this is a run that never came back: the warnings leave it out. */
+const STALE_OPEN_MS = 24 * 3_600_000;
 const monthName = (m: Month): string => m.label.split(" ")[0] ?? m.label;
 const percentOf = (part: number, whole: number): string => `${Math.floor((part / whole) * 100)}%`;
 
@@ -369,35 +474,50 @@ async function claimKey(db: Db, key: string): Promise<boolean> {
 }
 
 /**
- * Lanes (and the cap) at 80% or more of this month's budget that Rye hasn't
- * been told about this month. Each is claimed, so it is returned once a
- * month; if its message can't be sent, unclaimBudgetWarning(key).
+ * What Rye hasn't been told this month: a lane (or the cap) at 80% of its
+ * budget, and one that is over it (a settle can go past). The warnings count
+ * settled spend and open reservations under a day old. Each is claimed, so
+ * it is returned once a month (raising the budget re-arms it); if its
+ * message can't be sent, unclaimBudgetWarning(key).
  */
 export async function claimBudgetWarnings(deps: LedgerDeps, now = new Date()): Promise<BudgetWarning[]> {
-  const spend = await monthSpend(deps, now);
+  const month = monthOf(now, deps.timeZone);
+  const items = (await monthItems(deps.db, month)).filter((i) => !i.open || now.getTime() - i.createdAt.getTime() < STALE_OPEN_MS);
+  const spend = sumSpend(items, month);
   const budgets = await budgetsNow(deps);
-  const month = spend.month;
   const out: BudgetWarning[] = [];
-  for (const lane of BUDGET_LANES) {
-    const budget = budgets.lanes[lane];
-    const spent = spend.lanes[lane].budgetedUsd;
-    if (budget <= 0 || spent < budget * WARN_AT) continue;
-    const key = `${WARNED_KEY}${lane}:${month.key}`;
-    if (!(await claimKey(deps.db, key))) continue;
-    out.push({
-      key,
-      text: `${budgetLaneLabel(lane)} has spent ${usd(spent)} of its ${usd(budget)} budget for ${monthName(month)} (${percentOf(spent, budget)}). /budget ${budgetLaneArg(lane)} ${raisedBudget(budget)} raises it.`,
-    });
-  }
-  if (budgets.capUsd > 0 && spend.totalUsd >= budgets.capUsd * WARN_AT) {
-    const key = `${WARNED_KEY}cap:${month.key}`;
-    if (await claimKey(deps.db, key)) {
-      out.push({
-        key,
-        text: `The Studio has spent ${usd(spend.totalUsd)} of its ${usd(budgets.capUsd)} monthly cap for ${monthName(month)} (${percentOf(spend.totalUsd, budgets.capUsd)}). /budget cap ${raisedBudget(budgets.capUsd)} raises it.`,
-      });
+  const check = async (target: BudgetLane | "cap", spent: number, budget: number) => {
+    if (budget <= 0) return;
+    const arg = target === "cap" ? "cap" : budgetLaneArg(target);
+    const raise = `/budget ${arg} ${raisedBudget(budget)}`;
+    const name = monthName(month);
+    if (spent >= budget * WARN_AT) {
+      const key = `${WARNED_KEY}${target}:${month.key}`;
+      if (await claimKey(deps.db, key)) {
+        out.push({
+          key,
+          text:
+            target === "cap"
+              ? `The Studio has spent ${usd(spent)} of its ${usd(budget)} monthly cap for ${name} (${percentOf(spent, budget)}). ${raise} raises it.`
+              : `${budgetLaneLabel(target)} has spent ${usd(spent)} of its ${usd(budget)} budget for ${name} (${percentOf(spent, budget)}). ${raise} raises it.`,
+        });
+      }
     }
-  }
+    if (micros(spent) > micros(budget)) {
+      const key = `${OVER_KEY}${target}:${month.key}`;
+      if (await claimKey(deps.db, key)) {
+        out.push({
+          key,
+          text:
+            target === "cap"
+              ? `The Studio is over its ${usd(budget)} monthly cap for ${name}: ${usd(spent)} spent. Paid calls wait until next month, or ${raise}.`
+              : `${budgetLaneLabel(target)} is over its ${usd(budget)} budget for ${name}: ${usd(spent)} spent. Its paid calls wait until next month, or ${raise}.`,
+        });
+      }
+    }
+  };
+  for (const lane of BUDGET_LANES) await check(lane, spend.lanes[lane].budgetedUsd, budgets.lanes[lane]);
+  await check("cap", spend.totalUsd, budgets.capUsd);
   return out;
 }
 

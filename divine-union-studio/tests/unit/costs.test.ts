@@ -131,6 +131,19 @@ test("at 80% of a lane's budget Rye is warned once a month", async () => {
   ]);
 });
 
+test("a settle that takes the month past the cap tells Rye once", async () => {
+  t = await makeTestApp();
+  await spend({ key: "big", lane: "divine-union", provider: "anthropic", estimateUsd: 400 });
+  await t.app.tick();
+  await settle(t.db, "big", 460);
+  await t.app.tick();
+  await t.app.tick();
+  expect(t.messenger.texts()).toEqual([
+    `The Studio has spent $400.00 of its $450.00 monthly cap for ${monthName()} (88%). /budget cap 500 raises it.`,
+    `The Studio is over its $450.00 monthly cap for ${monthName()}: $460.00 spent. Paid calls wait until next month, or /budget cap 500.`,
+  ]);
+});
+
 test("a warning that can't be sent is tried again on the next pass", async () => {
   t = await makeTestApp();
   t.messenger.failNext(/^SEEDS has spent/);

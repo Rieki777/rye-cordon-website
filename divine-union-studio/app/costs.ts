@@ -78,7 +78,7 @@ export async function budgetCommand(ctx: Ctx, args: string): Promise<void> {
   if (!target) return void (await messenger.send(`No lane ${first}. Budgets: ${TARGETS}.`));
   const value = Number(amount.replace(/^\$/, ""));
   if (!amount || rest.length || !Number.isFinite(value) || value < 0) return void (await messenger.send(BUDGET_USAGE));
-  await setBudget(db, target, value);
+  await setBudget(ledgerDeps(ctx), target, value);
   const spend = await monthSpend(ledgerDeps(ctx));
   const month = monthName(spend.month.label);
   if (target === "cap") {

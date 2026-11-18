@@ -2,6 +2,7 @@ import {
   bigint,
   boolean,
   datetime,
+  decimal,
   double,
   index,
   int,
@@ -254,9 +255,10 @@ export const jobs = mysqlTable(
 export const LEDGER_KINDS = ["estimate", "reserve", "actual", "release"] as const;
 
 // Every paid call, Claude's and every provider's (WP 0.3). shared/ledger.ts
-// is the only writer. A call is a reserve row, then one actual row (what it
-// cost) or one release row (it never ran). An estimate row is a quote and
-// never counts. The idempotency key ties a call's rows together.
+// is the only writer. A call is a reserve row, then an actual row (what it
+// cost) or a release row (it never ran). An estimate row is a quote and
+// never counts. The idempotency key ties a call's rows together; a key can
+// carry more than one actual (two runs that shared it both count).
 export const spendLedger = mysqlTable(
   "spend_ledger",
   {
@@ -270,13 +272,18 @@ export const spendLedger = mysqlTable(
     // "anthropic", "deepgram", and the providers package 0.6 adds.
     provider: varchar("provider", { length: 32 }).notNull(),
     kind: mysqlEnum("kind", LEDGER_KINDS).notNull(),
-    amountUsd: double("amount_usd").notNull(),
+    // Exact to a millionth of a dollar, so a month of small calls adds up right.
+    amountUsd: decimal("amount_usd", { precision: 12, scale: 6, mode: "number" }).notNull(),
+    // An actual written at the reservation's estimate because the run that
+    // held it was lost (a retry found it still open). A real actual for the
+    // same key, if that run reports after all, replaces it.
+    provisional: boolean("provisional").notNull().default(false),
     idempotencyKey: varchar("idempotency_key", { length: 255 }).notNull(),
     note: varchar("note", { length: 255 }),
     createdAt: createdAt(),
   },
   (t) => [
-    uniqueIndex("spend_ledger_key_kind").on(t.idempotencyKey, t.kind),
+    index("spend_ledger_key").on(t.idempotencyKey, t.kind),
     index("spend_ledger_kind_created").on(t.kind, t.createdAt),
   ],
 );

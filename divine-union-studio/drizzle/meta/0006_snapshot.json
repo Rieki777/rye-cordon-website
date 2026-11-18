@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "54633e27-0911-4b39-bab5-7e93251a6d56",
+  "id": "54390675-8789-4a97-8d67-012219f12909",
   "prevId": "a9541074-9512-46a6-8f76-8f137682c61d",
   "tables": {
     "agent_runs": {
@@ -904,10 +904,18 @@
         },
         "amount_usd": {
           "name": "amount_usd",
-          "type": "double",
+          "type": "decimal(12,6)",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "provisional": {
+          "name": "provisional",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "idempotency_key": {
           "name": "idempotency_key",
@@ -932,13 +940,13 @@
         }
       },
       "indexes": {
-        "spend_ledger_key_kind": {
-          "name": "spend_ledger_key_kind",
+        "spend_ledger_key": {
+          "name": "spend_ledger_key",
           "columns": [
             "idempotency_key",
             "kind"
           ],
-          "isUnique": true
+          "isUnique": false
         },
         "spend_ledger_kind_created": {
           "name": "spend_ledger_kind_created",

@@ -83,16 +83,37 @@ test("Claude and Deepgram are running costs: booked by lane, never drawn from it
   );
 });
 
-test("reserving the same key again is a no-op while the call is open", async () => {
-  const first = await reserve(deps, gen({ key: "job:1:fal", estimateUsd: 100 }), NOV);
-  // The same call retried after a crash: no second reservation, and no budget check (100 + 100 > 150).
-  const again = await reserve(deps, gen({ key: "job:1:fal", estimateUsd: 100 }), NOV);
+const rowsOf = async () =>
+  (await db.select().from(spendLedger).orderBy(spendLedger.id)).map((r) => [r.kind, r.amountUsd, r.idempotencyKey, r.provisional]);
+
+test("a retry that finds its key still open settles the stale reservation at its estimate and books itself as key#2", async () => {
+  const first = await reserve(deps, gen({ key: "job:1:fal", estimateUsd: 50 }), NOV);
+  // The run that held it crashed. Its spend stays counted; the retry is a new attempt.
+  const again = await reserve(deps, gen({ key: "job:1:fal", estimateUsd: 50 }), NOV);
   expect([first, again]).toEqual([
-    { key: "job:1:fal", reused: false, estimateUsd: 100 },
-    { key: "job:1:fal", reused: true, estimateUsd: 100 },
+    { key: "job:1:fal", estimateUsd: 50 },
+    { key: "job:1:fal#2", estimateUsd: 50 },
   ]);
-  expect(await db.select().from(spendLedger)).toHaveLength(1);
+  expect(await rowsOf()).toEqual([
+    ["reserve", 50, "job:1:fal", false],
+    ["actual", 50, "job:1:fal", true],
+    ["reserve", 50, "job:1:fal#2", false],
+  ]);
   expect((await monthSpend(deps, NOV)).lanes.seeds.budgetedUsd).toBe(100);
+  // The retry is checked against the budget like any call: 100 + 60 > 150.
+  await expect(reserve(deps, gen({ key: "job:1:fal", estimateUsd: 60 }), NOV)).rejects.toThrow(BudgetExceeded);
+});
+
+test("a stale run that reports after all replaces its provisional settle, and two runs on one key both count", async () => {
+  await reserve(deps, gen({ key: "k", estimateUsd: 50 }), NOV);
+  const retry = await reserve(deps, gen({ key: "k", estimateUsd: 50 }), NOV);
+  // The first run was alive after all, and reports what it cost.
+  expect(await settle(db, "k", 20)).toBe(true);
+  await settle(db, retry.key, 30);
+  expect((await monthSpend(deps, NOV)).lanes.seeds.budgetedUsd).toBe(50);
+  // A second real actual under the same key is a second run: it counts too.
+  expect(await settle(db, "k", 5)).toBe(true);
+  expect((await monthSpend(deps, NOV)).lanes.seeds.budgetedUsd).toBe(55);
 });
 
 test("settle replaces the reservation with what the call cost; release gives it all back", async () => {
@@ -101,22 +122,51 @@ test("settle replaces the reservation with what the call cost; release gives it 
   await reserve(deps, gen({ key: "open", estimateUsd: 5 }), NOV);
   expect(await settle(db, "s", 3.25)).toBe(true);
   expect(await release(db, "r")).toBe(true);
-  // Both are idempotent, and a call ends one way only.
-  expect(await settle(db, "s", 9)).toBe(false);
+  // A release is once, and never undoes spend that was settled.
+  expect(await release(db, "r")).toBe(false);
   expect(await release(db, "s")).toBe(false);
-  expect(await settle(db, "r", 1)).toBe(false);
-  const spend = await monthSpend(deps, NOV);
-  expect(spend.lanes.seeds.budgetedUsd).toBeCloseTo(8.25);
-  expect(spend.totalUsd).toBeCloseTo(8.25);
+  let spend = await monthSpend(deps, NOV);
+  expect(spend.lanes.seeds.budgetedUsd).toBe(8.25);
+  expect(spend.totalUsd).toBe(8.25);
   expect(spend.providers).toEqual({ fal: 8.25 });
+  // A call reported after its release did run: what it cost counts.
+  expect(await settle(db, "r", 1)).toBe(true);
+  spend = await monthSpend(deps, NOV);
+  expect(spend.totalUsd).toBe(9.25);
   await expect(settle(db, "never-reserved", 1)).rejects.toThrow("No reservation under never-reserved");
+});
+
+test("amounts are exact to the millionth of a dollar", async () => {
+  for (const [key, usd] of [["a", 0.1], ["b", 0.2], ["c", 0.000001]] as const) {
+    await reserve(deps, gen({ key, estimateUsd: 1 }), NOV);
+    await settle(db, key, usd);
+  }
+  expect((await monthSpend(deps, NOV)).totalUsd).toBe(0.300001);
+});
+
+test("a settle can take the month past the cap: it counts, the next reserve refuses, and Rye hears once", async () => {
+  await reserve(deps, gen({ lane: "divine-union", provider: "anthropic", estimateUsd: 400, key: "big" }), NOV);
+  // Claimed at 80% already, so only the cap's own line is new below.
+  await claimBudgetWarnings(deps, NOV);
+  await settle(db, "big", 455.5);
+  expect((await monthSpend(deps, NOV)).totalUsd).toBe(455.5);
+  await expect(reserve(deps, gen({ provider: "anthropic", estimateUsd: 0 }), NOV)).rejects.toThrow(
+    "The Studio's monthly cap is reached: $455.50 of $450.00 spent, and this call needs about $0.00. /budget cap 500 raises it.",
+  );
+  expect(await claimBudgetWarnings(deps, NOV)).toEqual([
+    {
+      key: "budget-over:cap:2026-11",
+      text: "The Studio is over its $450.00 monthly cap for November: $455.50 spent. Paid calls wait until next month, or /budget cap 500.",
+    },
+  ]);
+  expect(await claimBudgetWarnings(deps, NOV)).toEqual([]);
 });
 
 test("a call made again after it settled is a new attempt, and both count", async () => {
   await reserve(deps, gen({ key: "dg", provider: "deepgram", estimateUsd: 0.5 }), NOV);
   await settle(db, "dg", 0.4);
   const again = await reserve(deps, gen({ key: "dg", provider: "deepgram", estimateUsd: 0.5 }), NOV);
-  expect(again).toEqual({ key: "dg#2", reused: false, estimateUsd: 0.5 });
+  expect(again).toEqual({ key: "dg#2", estimateUsd: 0.5 });
   await settle(db, again.key, 0.4);
   await reserve(deps, gen({ key: "x", estimateUsd: 1 }), NOV);
   await release(db, "x");
@@ -144,8 +194,8 @@ test("an estimate is a quote: recorded, never counted", async () => {
 });
 
 test("/budget overrides live in the database and win over config", async () => {
-  await setBudget(db, "rye", 25);
-  await setBudget(db, "cap", 600);
+  await setBudget(deps, "rye", 25);
+  await setBudget(deps, "cap", 600);
   const budgets = await budgetsNow(deps);
   expect(budgets.lanes.rye).toBe(25);
   expect(budgets.lanes.seeds).toBe(150);
@@ -188,6 +238,34 @@ test("the 80% warning is claimed once a month per lane, and again after an uncla
   const dec = new Date("2026-12-10T20:00:00Z");
   await reserve(deps, gen({ key: "c", estimateUsd: 130 }), dec);
   expect((await claimBudgetWarnings(deps, dec)).map((w) => w.key)).toEqual(["budget-warned:seeds:2026-12"]);
+});
+
+test("raising a budget re-arms its warning", async () => {
+  await reserve(deps, gen({ key: "a", estimateUsd: 125 }), NOV);
+  expect(await claimBudgetWarnings(deps, NOV)).toHaveLength(1);
+  // Lowering it doesn't; raising it does, and 80% of 200 is 160.
+  await setBudget(deps, "seeds", 140);
+  expect(await claimBudgetWarnings(deps, NOV)).toEqual([]);
+  await setBudget(deps, "seeds", 200);
+  expect(await claimBudgetWarnings(deps, NOV)).toEqual([]);
+  await reserve(deps, gen({ key: "b", estimateUsd: 40 }), NOV);
+  expect((await claimBudgetWarnings(deps, NOV)).map((w) => w.text)).toEqual([
+    "SEEDS has spent $165.00 of its $200.00 budget for November (82%). /budget seeds 250 raises it.",
+  ]);
+});
+
+test("the warning counts settled spend and open reservations less than a day old", async () => {
+  const yesterday = new Date(NOV.getTime() - 25 * 3_600_000);
+  // A reservation from a run that never came back: still in the totals, not in the warning.
+  await reserve(deps, gen({ key: "stuck", estimateUsd: 100 }), yesterday);
+  await reserve(deps, gen({ key: "done", estimateUsd: 15 }), yesterday);
+  await settle(db, "done", 15, {}, yesterday);
+  await reserve(deps, gen({ key: "fresh", estimateUsd: 10 }), NOV);
+  expect((await monthSpend(deps, NOV)).lanes.seeds.budgetedUsd).toBe(125);
+  expect(await claimBudgetWarnings(deps, NOV)).toEqual([]);
+  await reserve(deps, gen({ key: "more", estimateUsd: 10 }), NOV);
+  await settle(db, "stuck", 90);
+  expect((await claimBudgetWarnings(deps, NOV)).map((w) => w.key)).toEqual(["budget-warned:seeds:2026-11"]);
 });
 
 test("the cap warns at 80% too", async () => {
