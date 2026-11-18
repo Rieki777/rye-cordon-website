@@ -4,9 +4,9 @@
 // unchanged piece's number, he approves, and the pieces are queued and walk
 // the flow: mining and the Director (WP 1.4) run on the fake studio, every
 // later step passes through until its package lands.
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { jobs, pieces } from "../../shared/db/schema.ts";
+import { gates, jobs, pieces } from "../../shared/db/schema.ts";
 import { latestGate } from "../../shared/gates.ts";
 import { getOrder } from "../../shared/orders.ts";
 import { button, text } from "../helpers/events.ts";
@@ -72,11 +72,18 @@ test("a submitted order is planned, edited, approved, and its pieces are queued 
   ]);
   await t.app.drain();
   const made = await t.db.select().from(pieces).orderBy(asc(pieces.id));
+  // M1 1.7: the last step, review, is built: each made piece waits in review on its own G-final gate.
   expect(made.map((p) => [p.id, p.status, p.step])).toEqual([
-    [`${ORDER_ID}-p01`, "making", "end"],
+    [`${ORDER_ID}-p01`, "in_review", "review"],
     [`${ORDER_ID}-p02`, "dropped", null],
-    [`${ORDER_ID}-p03a`, "making", "end"],
-    [`${ORDER_ID}-p03b`, "making", "end"],
+    [`${ORDER_ID}-p03a`, "in_review", "review"],
+    [`${ORDER_ID}-p03b`, "in_review", "review"],
+  ]);
+  const finals = await t.db.select().from(gates).where(eq(gates.kind, "piece_review"));
+  expect(finals.map((g) => [g.subjectRef, g.status]).sort()).toEqual([
+    [`${ORDER_ID}-p01`, "open"],
+    [`${ORDER_ID}-p03a`, "open"],
+    [`${ORDER_ID}-p03b`, "open"],
   ]);
   // piece.json is written for each made piece.
   expect(t.blobs.objects.has(`orders/${ORDER_ID}/pieces/${ORDER_ID}-p03a/piece.json`)).toBe(true);
