@@ -92,7 +92,7 @@ const fromMicros = (n: number): number => n / 1e6;
 type ErrorReporter = (err: unknown, context: string) => void;
 let reporter: ErrorReporter | null = null;
 
-/** Where ledger failures go besides the log: Sentry, once the app has it (WP 0.5). */
+/** Where ledger failures go besides the log. app/main.ts sends them to Sentry (shared/sentry.ts). */
 export function onLedgerError(report: ErrorReporter | null): void {
   reporter = report;
 }

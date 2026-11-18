@@ -1,6 +1,6 @@
 // The spend ledger: reserve, settle, release; lane budgets and the cap;
 // idempotent reservations; months in Rye's time zone; the 80% warning.
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { BudgetExceeded } from "../../shared/budget.ts";
 import { DEFAULT_MONTHLY_BUDGETS } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
@@ -12,6 +12,8 @@ import {
   estimate,
   monthOf,
   monthSpend,
+  onLedgerError,
+  recordSafely,
   release,
   reserve,
   setBudget,
@@ -266,6 +268,25 @@ test("the warning counts settled spend and open reservations less than a day old
   await reserve(deps, gen({ key: "more", estimateUsd: 10 }), NOV);
   await settle(db, "stuck", 90);
   expect((await claimBudgetWarnings(deps, NOV)).map((w) => w.key)).toEqual(["budget-warned:seeds:2026-11"]);
+});
+
+test("a failed write after a paid call is logged and reported through the hook, never thrown", async () => {
+  const reported: [string, string][] = [];
+  onLedgerError((err, context) => reported.push([String((err as Error).message), context]));
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    await recordSafely("fal", () => Promise.reject(new Error("MySQL went away")));
+    // A reporter that breaks too changes nothing.
+    onLedgerError(() => {
+      throw new Error("Sentry down");
+    });
+    await recordSafely("fal", () => Promise.reject(new Error("again")));
+    expect(reported).toEqual([["MySQL went away", "ledger: fal"]]);
+    expect(log).toHaveBeenCalledTimes(2);
+  } finally {
+    onLedgerError(null);
+    log.mockRestore();
+  }
 });
 
 test("the cap warns at 80% too", async () => {
