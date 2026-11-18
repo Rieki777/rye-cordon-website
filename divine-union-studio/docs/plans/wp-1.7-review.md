@@ -20,7 +20,7 @@ batch); every note, edit and pick is a `feedback_events` row with lane, stage,
 platform and target.
 
 ```
- piece making --(package done)--> openPieceReview: piece in_review, gate piece_review open, order in_review, review_ping
+ piece making --(package done)--> openPieceReview: piece in_review, gate piece_review open, review_ping
  review_ping (worker, one per order at a time) --> the order card, sent once and edited in place
  /review/<order>  (session cookie, 1.1)
    GET /api/orders/:id/review  --> pieces, gates, materials with presigned GETs (4 h, minted after the session check)
@@ -34,18 +34,14 @@ platform and target.
 
 ## 0. What is upstream, and the seams
 
-1.2 (pieces, G0, the flow), 1.4 (EDLs, `direct_revise`), 1.5 (proxies,
-timeline, variants), 1.6b (packages) and 1.8 (QC, critic) are not merged.
-The room is built against fixture pieces, as the M1 plan's day 5 to 12
-schedule says, behind two seams:
+1.2 (pieces, G0, the flow, fills) is merged and the room sits on it: its
+`pieces` table, the `piece_review` gate kind, `gates.choice`,
+`Effects.feedback`, `piece.fills` and the flow. 1.4 (EDLs, `direct_revise`),
+1.5 (proxies, timeline, variants), 1.6b (packages) and 1.8 (QC, critic) are
+not merged; the room is built against fixture renders behind one seam:
 
-1. **The `pieces` table, `piece_review` and `gates.choice` are copied from
-   1.2's branch verbatim** (`claude/wp-1.2-orders` commit `6a23039`:
-   `shared/db/schema.ts` block "M1 1.2: orders", `PIECE_STATUSES`, the piece
-   block of `shared/status.ts`, `shared/gate-errors.ts`). `0016_review` creates
-   them too. **At merge, once 1.2 is in, the coordinator regenerates 0016 so it
-   adds only `review_notes`**, and the copied blocks resolve to 1.2's text (they
-   are the same lines). Nothing in 1.7 reads `order_plans` or `order.json`.
+1. (Before 1.2 merged, 0016 carried 1.2's tables; since the rebase onto 1.2 it
+   adds only `review_notes`.)
 2. **`ReviewSource`** (`shared/review-source.ts`): everything the room shows
    about a piece that another station makes (the master proxy, poster, sprite
    and its WebVTT, hook variants, the package and variant per platform, QC,
@@ -59,9 +55,12 @@ schedule says, behind two seams:
    `app/build.ts`. `Deps.review` is the seam (block `// M1 1.7: review`).
 
 **The `review` step.** `stations/05-review/piece-review.ts` exports
-`reviewStep`, shaped as 1.2's `StepDef` (`kind`, `enqueue`, `done`), and
-`openPieceReview()`, which it calls. The coordinator adds
-`registerStep("review", reviewStep)` when 1.2's `flow.ts` merges.
+`reviewStep` (1.2's `StepDef`) and `openPieceReview()`, which it calls;
+`stations/10-plan/steps.ts` registers it as the last piece step. A piece that
+reaches it goes to `in_review` and its gate opens; the step is done once the
+piece has left `making`. The order's own status stays 1.2's order driver's
+(`app/order-jobs.ts`: `in_review` once every live piece is in review or
+approved, `done` once every one is approved, with its Telegram line).
 
 **Redo's way back.** A Redo moves the piece to `redo` with its note (and
 pins) in `pieces.redo_note`. 1.4's scheduler starts `direct_revise` for a
@@ -91,23 +90,22 @@ review_notes  id int autoincrement PK, piece_id varchar40, render_id varchar64 n
 
 ## 2b. Planned fills ("Live spine, AI fills", added 2026-11-17)
 
-Pieces carry `fills` (order/1 `piece.fills`, which builder C adds in 1.2):
-fill intents with an anchor word range, a kind, what to show, why, and where
-it comes from. Fills aren't rendered in M1, so the room shows them as
-planned: markers under the player's timeline at the anchor's frames, each
+Pieces carry `fills`: order/1's `piece.fills` (1.2's `Fill`: an anchor word
+range, a kind, what it shows, why, the sources it would accept, a rough
+cost), kept on the piece row's `spec` from G0. A fill has no id, so the room
+names each by its place, `f1`, `f2` (`shared/piece-fills.ts`; a piece's spec
+doesn't change after G0, so the names hold across EDL versions). Fills aren't
+rendered in M1, so the room shows them as planned: markers under the
+player's timeline where `ReviewSource.fillFrames` (1.5's timeline, later)
+places their words, or a list of chips until then (production today), each
 with its kind and what it shows. Tapping one seeks there and offers Keep,
 Drop or a note. Each is a `review_notes` row and a `feedback_events` row at
 stage `fill`, target `fill:<pieceId>/<fillId>` (Keep and Drop without words
 record a factual line: "Dropped the planned broll fill (hands in soil).").
 The latest keep or drop per fill on the current EDL version goes into the
 Approve's `choice.fills`, and every dropped fill becomes a line of a Redo's
-note ("Drop fill f2.") so the revise run sees it. The room's fixture shape is
-`{ id, kind, anchor: { from, to } (word ids), show, why, source, startFrame,
-endFrame }` in `shared/review-source.ts` `Fill`; **the coordinator reconciles
-it with 1.2's `piece.fills` at merge** (the frames come from placing the
-anchor words on the master, which 1.5's timeline does).
+note ("Drop fill f2.") so the revise run sees it.
 
-Plus, from 1.2 (seam 1): `pieces`, gate kind `piece_review`, `gates.choice`.
 The order card's Telegram message id lives in `app_state`
 (`review_card:<orderId>`), so no column is needed for it.
 
@@ -134,13 +132,12 @@ The order card's Telegram message id lives in `app_state`
   - **Redo** needs a note, a voice note or at least one pin. `MAX_REDOS` = 3.
     The piece moves to `redo`, `redo_count` + 1, `redo_note` = the note plus
     each pin as a line ("At 0:13.7, frame 412, segment s3 (hook): too long").
-    The order moves back to `producing`.
   - **Kill**: the piece moves to `killed`; the why may come with it or after
     (a note added to the gate, as the clip cards' Kill does).
   - **Long-form** (any format but `short`) is never approved by a batch:
     `decideGates` passes `batch: true` and the effect refuses it.
-  - When every live piece of the order is approved or killed, the order is
-    `done`.
+  - The order's status is 1.2's order driver's (`done` once every live piece
+    is approved); the effects move only the piece.
 - Feedback (all through `recordFeedback`, all `via` the surface, all taste
   unless said): the decision's note (stage `edit`, target `piece:<id>`); a
   hook pick (`edit`, "Picked hook h2 over h1"); each platform turned off
@@ -297,29 +294,32 @@ As built, refining sections 2 to 5:
   taste, lint), the same set the batch takes, minus long-form.
 - **Batch** takes only `short` pieces whose QC ran and passed with no flag.
   A piece with no QC result (1.8 not built) is never batched.
-- **Order statuses**: the first piece's review moves the order
-  `producing -> in_review`, a Redo moves it back, and the last decision moves
-  it to `done` (all in `ORDER_FROM` already).
-- **Not built here, for later**: the web order sheet (G0, needs 1.2's
-  `editOrderPlan`), trial picks on the web (`POST /api/trials/:id/pick`,
-  0.8's compare cards are Telegram-only today), sprite scrubbing (the sprite
-  and its VTT are signed and sent; the timeline doesn't draw them yet).
+- **Order statuses** are 1.2's order driver's; the room moves pieces only.
+- **Not built here, for later**: the web order sheet (G0 on the web), trial
+  picks on the web (`POST /api/trials/:id/pick`, 0.8's compare cards are
+  Telegram-only today), sprite scrubbing (the sprite and its VTT are signed
+  and sent; the timeline doesn't draw them yet). The order sheet is its own
+  small package: `GET /api/orders/:id/plan` (the open G0 gate and the plan
+  version from `loadPlan`), `POST /api/orders/:id/plan/edit` over
+  `editOrderPlan` (drop, restore, platforms, length, lane, count, note), and
+  Approve and Kill through `decideGate` on the `order_plan` gate with
+  `opts.plan`, then the same follow-ups the Telegram card's handlers send.
+  It needs `PlanDeps` (the agent and the full config) in the web routes,
+  which today get a narrow config, so it isn't a one-route change.
 
-**Decisions for the coordinator:**
-1. `0016_review` carries 1.2's `pieces`, `piece_review` and `gates.choice`
-   (copied verbatim) so the room works before 1.2 merges. After 1.2, drop
-   them from 0016 and regenerate; `shared/status.ts`'s piece block and
-   `shared/gate-errors.ts` are 1.2's text and should merge clean.
-2. `shared/gates.ts` conflicts with 1.2's edit of the same function: 1.7
-   splits `decideGate` into `decideIn` (exported) plus the wrapper and adds
-   `decideGates`; 1.2 adds `feedback()` to `Effects` and opts to `addNote`.
-   Keep both; `pieceReviewEffects` then needs a `feedback` member (target
-   `piece:<id>`, stage `edit`), though it records its own rows.
-3. Register `reviewStep` in 1.2's flow (`registerStep("review", reviewStep)`).
+**Decisions for the coordinator (after the rebase onto 1.2):**
+1. `0016_review` adds only `review_notes` (journal index 13, after
+   `0012_order_plan`). Package L takes 0013: regenerate 0016's snapshot at
+   that merge.
+2. `shared/gates.ts` keeps 1.7's `decideIn`, wrapper and `decideGates` with
+   1.2's `Effects.feedback`, `after`, `approveFromRedo` and `addNote(…, opts,
+   who)`. `pieceReviewEffects` has a `feedback` member (unused: it owns its rows).
+3. `reviewStep` is registered in `stations/10-plan/steps.ts`.
 4. `Deps.review` is optional and defaults to `noMaterials`; wire a real
-   `ReviewSource` once 1.5, 1.6b and 1.8 land.
+   `ReviewSource` once 1.5, 1.6b and 1.8 land. It now also places fills
+   (`fillFrames`).
 5. `Messenger` gains `edit()`; `Button` gains an optional `url`.
-6. Fill shape (section 2b) to reconcile with 1.2's `piece.fills`.
+6. Fills are 1.2's, named `f1`, `f2` by position (section 2b).
 7. Dev dependencies added for the component tests: `@testing-library/react`
    16.3.3, `@testing-library/dom` 10.4.2, `jsdom` 30.1.3 (the last a month
    old; 31.x was days old). Vitest includes `web/src/**/*.test.tsx`.
