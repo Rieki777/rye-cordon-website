@@ -262,8 +262,9 @@ function RestStop() {
         </h2>
         <p className="mpe-soft text-lg leading-relaxed">
           Two expeditions set out for the same village. In the first, the founder carries everything in one pack: every
-          role, every promise, the ledger, the land plan. In the second, it all lives in a shared village book, and
-          everyone carries a little. Same people, same easy pace. Watch how far each one gets.
+          role, every promise, the ledger, the land plan, and every question waits for them. In the second, all of it
+          lives in a Game the whole village plays: our history, agreements, decisions and work, where anyone can pick it
+          up and anyone can rest. Same people, same easy pace. Watch how far each one gets.
         </p>
         <p className="mpe-hand text-[1.6rem] leading-tight mt-3">
           around 9 in 10 startups never reach their village. so many end the same way: the founder runs out.

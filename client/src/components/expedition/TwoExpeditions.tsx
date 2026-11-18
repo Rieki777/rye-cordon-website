@@ -1,10 +1,13 @@
 /*
  * The 60 second expedition. Two expeditions set out for the same village at
  * the same gentle pace. In A the founder carries everything in one pack, so
- * every choice waits for him and his fuel runs out. In B it all lives in a
- * shared village book, so people can join, rest, and the walk goes on.
+ * every question waits for them and their fuel runs out. In B it all lives in
+ * a Game the whole village plays (history, agreements, decisions, quests,
+ * the ledger), so anyone can join, anyone can rest in the rest car the
+ * village pulls along, and the walk goes on.
  * The whole run is a pure function of (day, events), so scrubbing the day
- * slider and replaying always agree. Rye's voice in copy. No em-dashes.
+ * slider and replaying always agree. Rye's voice in the copy, and the
+ * founder is anyone's founder. No em-dashes.
  */
 
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -86,8 +89,8 @@ export interface Beat {
 }
 export interface Sim {
   day: number;
-  a: { mile: number; fuel: number; pack: number; camp: number | null };
-  b: { mile: number; fuel: number; pages: number; travelers: number; restMile: number | null; arrived: number | null };
+  a: { mile: number; fuel: number; pack: number; camp: number | null; asked: number; answered: number };
+  b: { mile: number; fuel: number; held: number; travelers: number; restMile: number | null; arrived: number | null; asked: number };
   resting: boolean;
   joinedAt: number | null;
   joiners: string[];
@@ -109,28 +112,57 @@ const JOIN_QUESTS = [
 ];
 
 const A_MILESTONE: Record<number, string> = {
-  8: "A holds its first circle. The notes live in Rye's head.",
-  18: "A plants a garden. Only Rye knows the plan.",
-  30: "A raises its first homes. Rye signed every agreement himself.",
-  44: "A opens a ledger. Only Rye knows where the money went.",
+  8: "A holds its first circle. The agreements live in the founder's head.",
+  18: "A plants a garden. Only the founder knows the plan.",
+  30: "A raises its first homes. The founder signed every agreement alone.",
+  44: "A opens a ledger. Only the founder knows where the money went.",
   56: "A reaches the village.",
   64: "A reaches the next village.",
 };
 const B_MILESTONE: Record<number, string> = {
-  8: "B holds its first circle. The agreements go into the village book the same day.",
-  18: "B plants the first garden. The planting plan is in the book, so anyone can tend it.",
-  30: "B raises the first homes. Two newcomers learned the build from the book, not from Rye.",
-  44: "B opens the ledger. Every coin sits on a page anyone can read.",
+  8: "B holds its first circle. The agreements go into the Game the same day.",
+  18: "B plants the first garden. The planting plan is a quest in the Game, so anyone can take it.",
+  30: "B raises the first homes. Two newcomers learned the build by playing, not by asking the founder.",
+  44: "B opens the ledger. Every coin moves inside the Game, where anyone can see it.",
   56: "B reaches the village and keeps walking toward the next one.",
-  64: "B reaches the next village. Somebody is already writing its first page.",
+  64: "B reaches the next village. The Game already holds everything it needs to begin.",
 };
+
+/* Six kinds of knowledge every village makes. In A they pile into one pack;
+   in B they're set into the Game, where anyone can pick them up. */
+export const KINDS = [
+  { key: "agree", label: "Agreements", share: 0.24, color: "#4b6b3a" },
+  { key: "decide", label: "Decisions", share: 0.2, color: "#2b5672" },
+  { key: "quest", label: "Quests and roles", share: 0.2, color: "#9a4a26" },
+  { key: "ledger", label: "Ledger entries", share: 0.14, color: "#b8862f" },
+  { key: "land", label: "The land plan", share: 0.12, color: "#6f8f4a" },
+  { key: "story", label: "Our story", share: 0.1, color: "#7a5a8a" },
+] as const;
+export type KindKey = (typeof KINDS)[number]["key"];
+export function splitKinds(total: number) {
+  return KINDS.map((k) => ({ ...k, n: Math.floor(total * k.share + 0.5) }));
+}
+
+/* The questions a village asks along the way, and what in the Game answers them. */
+const QUESTIONS: Array<{ d: number; who: string; q: string; game: string; kind: KindKey }> = [
+  { d: 6, who: "Mara", q: "Where does the well go?", game: "the water agreement", kind: "agree" },
+  { d: 15, who: "Teo", q: "Who holds the keys to the tool shed?", game: "the roles in the Game", kind: "quest" },
+  { d: 26, who: "Ana", q: "Can my sister's family join us?", game: "the welcome quest", kind: "quest" },
+  { d: 37, who: "Juno", q: "How do we decide on a second greenhouse?", game: "the decision circle", kind: "decide" },
+  { d: 49, who: "Sol", q: "Where did last moon's money go?", game: "the ledger", kind: "ledger" },
+  { d: 63, who: "Rafa", q: "What did we plant on the east terrace?", game: "the land plan", kind: "land" },
+  { d: 78, who: "Ines", q: "Why did we choose this valley?", game: "the village story", kind: "story" },
+];
+const Q_RATE_A = 0.46; // questions per day that only the founder can answer
+const Q_RATE_B = 0.1; // per traveler per day, all answered by the Game
 
 export function simulate(dayTarget: number, events: Ev[]): Sim {
   const day = Math.max(0, Math.min(DAYS, dayTarget));
   const evs = [...events].sort((x, y) => x.d - y.d);
   const userTouchedRest = evs.some((e) => (e.t === "rest" || e.t === "back") && e.d < AUTO_REST_DAY);
-  const a = { mile: 0, fuel: 100, pack: 4, camp: null as number | null };
-  const b = { mile: 0, fuel: 100, pages: 12, travelers: 3, restMile: null as number | null, arrived: null as number | null };
+  const a = { mile: 0, fuel: 100, pack: 4, camp: null as number | null, asked: 0, answered: 0 };
+  const b = { mile: 0, fuel: 100, held: 6, travelers: 3, restMile: null as number | null, arrived: null as number | null, asked: 0 };
+  let qi = 0;
   let resting = false;
   let joinedAt: number | null = null;
   let autoRested = false;
@@ -153,8 +185,8 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
           e.d,
           `rest-${e.d}`,
           a.camp !== null
-            ? "Rye rests. A was already camped. B keeps walking."
-            : "Rye rests. A stops where it stands, because everyone waits for him. B keeps walking.",
+            ? "The founder rests. A was already camped. In B they climb into the rest car, and the village carries them along."
+            : "The founder rests. A stops where it stands, because every answer lives in one head. In B they climb into the rest car, and the village carries them along.",
           "both",
         );
       } else if (e.t === "back" && resting) {
@@ -164,8 +196,8 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
           e.d,
           `back-${e.d}`,
           a.camp !== null
-            ? "Rye is back. B kept walking without him, and he catches up to the group."
-            : "Rye is back. A can move again, but the pack is just as heavy. In B he catches up to a group that kept walking.",
+            ? "The founder is back. In B they step down from the rest car right where the group is."
+            : "The founder is back. A can move again, but the pack is just as heavy. In B they step down from the rest car, miles further on.",
           "both",
         );
       } else if (e.t === "join" && joinedAt === null) {
@@ -173,7 +205,7 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
         beat(
           e.d,
           `join-${e.d}`,
-          `You join B at mile ${Math.floor(b.mile)}. You read the book and pick up a quest. Nobody needed to ask Rye.`,
+          `You join B at mile ${Math.floor(b.mile)}. You open the Game and take a quest. Nobody needed to ask the founder.`,
           "b",
         );
       }
@@ -187,7 +219,19 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
       autoRested = true;
       resting = true;
       b.restMile = b.mile;
-      beat(d, "auto-rest", "Rye takes a whole moon off under a tree in B. Nobody stopped walking.", "b");
+      beat(d, "auto-rest", "In B the founder takes a whole moon off in the rest car. The village carries them, and nobody stops walking.", "b");
+    }
+
+    // questions: in A they queue for the founder, in B the Game answers them
+    a.asked += Q_RATE_A * step;
+    if (a.camp === null && !resting) {
+      const cap = 0.62 * (a.fuel / 100) * step;
+      a.answered = Math.min(a.asked, a.answered + cap);
+    }
+    while (qi < QUESTIONS.length && QUESTIONS[qi].d <= d + step) {
+      const q = QUESTIONS[qi++];
+      const why = a.camp !== null ? "The founder's fire is out, so in A it waits." : resting ? "The founder is resting, so in A it waits." : "In A it joins the line for the founder.";
+      beat(q.d, `q-${q.d}`, `${q.who} asks: "${q.q}" ${why} In B, ${q.game} in the Game already answers it.`, "both");
     }
 
     // A: one founder's pack
@@ -207,11 +251,11 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
         }
         if (!packWarned && a.pack >= 26) {
           packWarned = true;
-          beat(d, "a-pack", "The pack fills up. Every role, promise and password lives with Rye, so every choice waits for him. A slows down.", "a");
+          beat(d, "a-pack", "The pack fills up. Every role, promise and password lives with the founder, so every choice waits for them. A slows down.", "a");
         }
         if (!fumesWarned && a.fuel <= 30) {
           fumesWarned = true;
-          beat(d, "a-fumes", "Rye is running on fumes. A walks at half pace now.", "a");
+          beat(d, "a-fumes", "The founder is running on fumes. A walks at half pace now.", "a");
         }
         if (a.fuel <= 0) {
           a.fuel = 0;
@@ -226,18 +270,20 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
       }
     }
 
-    // B: a village book everyone carries
+    // B: a Game the whole village plays
     const before = b.mile;
     const auto = JOIN_MILES.filter((m) => b.mile >= m).length;
     while (joiners.length < auto) {
       const i = joiners.length;
       joiners.push(JOINERS[i]);
-      beat(d, `b-join-${i}`, `${JOINERS[i]} joins B, reads the book, and takes ${JOIN_QUESTS[i]}.`, "b");
+      beat(d, `b-join-${i}`, `${JOINERS[i]} joins B, plays the Game, and takes ${JOIN_QUESTS[i]}.`, "b");
     }
     b.travelers = 3 + joiners.length + (joinedAt !== null ? 1 : 0);
     const sb = BASE * (0.92 + 0.02 * b.travelers);
     b.mile = Math.min(MILES, b.mile + sb * step);
-    b.pages += (b.mile - before) * 3.2;
+    // everyone adds to the Game as they play: more players, more held
+    b.held += (b.mile - before) * 1.5 + 0.12 * b.travelers * step;
+    b.asked += Q_RATE_B * b.travelers * step;
     b.fuel = resting ? Math.min(100, b.fuel + 1.5 * step) : Math.max(0, b.fuel - 0.12 * step);
     for (const m of MILESTONES) if (m.m > 0 && before < m.m && b.mile >= m.m) beat(d, `b-${m.m}`, B_MILESTONE[m.m], "b");
     if (b.arrived === null && b.mile >= MILES) b.arrived = d + step;
@@ -251,30 +297,96 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
     beat(
       DAYS,
       "end",
-      `Day 90. A is camped at mile ${Math.floor(a.mile)}. B is at mile ${Math.floor(b.mile)} and still walking. Same people, same pace, a different game.`,
+      `Day 90. A is camped at mile ${Math.floor(a.mile)}, with ${Math.round(a.asked - a.answered)} questions still waiting on the founder. B is at mile ${Math.floor(b.mile)} and still walking. Same people, same pace, a different game.`,
       "both",
     );
   }
   return { day, a, b, resting, joinedAt, joiners, beats };
 }
 
-/* ---------- drawing ---------- */
+/* ---------- drawing: a solarpunk field kit ---------- */
+const PANEL = "#3f6f8f";
+
+/* a food forest tree: a canopy with fruit */
 function Tree({ x, y, s = 1, c = "#7f9566" }: { x: number; y: number; s?: number; c?: string }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${s})`}>
-      <path d="M0 0 v-14" stroke={INK} strokeWidth={1.3} />
-      <circle cy={-22} r={11} fill={c} opacity={0.85} />
-      <circle cy={-22} r={11} fill="none" stroke={INK} strokeWidth={1} />
+      <path d="M0 0 v-14 M0 -8 l-5 -5" stroke={INK} strokeWidth={1.3} fill="none" />
+      <path d="M-12 -20 c-2 -10 8 -16 13 -12 c5 -6 15 0 11 9 c5 6 -3 13 -10 10 c-5 5 -15 1 -14 -7z" fill={c} opacity={0.88} stroke={INK} strokeWidth={1} />
+      <circle cx={-5} cy={-22} r={1.8} fill="#d9822b" />
+      <circle cx={5} cy={-17} r={1.8} fill="#d9822b" />
+      <circle cx={3} cy={-28} r={1.6} fill="#c25a3a" />
     </g>
   );
 }
 
+/* a small solar panel on a stake */
+function Panel({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <path d="M0 0 v-9" stroke={INK} strokeWidth={1} />
+      <path d="M-8 -9 l14 -5 l3 5 l-14 5z" fill={PANEL} stroke={INK} strokeWidth={0.9} />
+      <path d="M-4 -10.5 l4 6 M1 -12.3 l4 6" stroke="#9cc3dc" strokeWidth={0.6} />
+    </g>
+  );
+}
+
+/* a living-roof dome home with a round door and a panel on the roof */
 function House({ x, y, c = "#e9b48a", ghost = false }: { x: number; y: number; c?: string; ghost?: boolean }) {
   const da = ghost ? "3 3" : undefined;
   return (
     <g transform={`translate(${x} ${y})`}>
-      <rect x={-9} y={-14} width={18} height={14} fill={ghost ? "none" : c} stroke={INK} strokeWidth={1} strokeDasharray={da} />
-      <path d="M-12 -14 L0 -25 L12 -14Z" fill={ghost ? "none" : "#b5653b"} stroke={INK} strokeWidth={1} strokeDasharray={da} />
+      <path d="M-13 0 a13 13 0 0 1 26 0z" fill={ghost ? "none" : c} stroke={INK} strokeWidth={1} strokeDasharray={da} />
+      {!ghost && <path d="M-12 -5 a12.5 12.5 0 0 1 24 0 q-4 -3 -6 0 q-3 -4 -6 0 q-3 -4 -6 0 q-3 -3 -6 0z" fill="#8fa86a" stroke={INK} strokeWidth={0.8} />}
+      <path d="M-3 0 v-5 a3 3 0 0 1 6 0 v5" fill={ghost ? "none" : "#7a5a32"} stroke={INK} strokeWidth={0.8} strokeDasharray={da} />
+      {!ghost && <path d="M3 -12 l8 -2 l1.5 4 l-8 2z" fill={PANEL} stroke={INK} strokeWidth={0.7} />}
+    </g>
+  );
+}
+
+/* a small wind turbine */
+function Turbine({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <path d="M0 0 L-1 -30 L1 -30 Z" fill="#efe6cf" stroke={INK} strokeWidth={0.9} />
+      <g transform="translate(0 -31)" className="xp-spin">
+        <path d="M0 0 l1 -12 l-2 0z M0 0 l10 6 l-1 2z M0 0 l-10 6 l1 2z" fill="#efe6cf" stroke={INK} strokeWidth={0.8} />
+      </g>
+      <circle cy={-31} r={1.6} fill={INK} />
+    </g>
+  );
+}
+
+/* the six kinds of knowledge, as little badges */
+function Token({ x, y, kind, r = 6 }: { x: number; y: number; kind: number; r?: number }) {
+  const k = KINDS[kind % KINDS.length];
+  const g = r * 0.55;
+  const glyph =
+    k.key === "agree"
+      ? <path d={`M${-g} 0 a${g * 0.7} ${g * 0.7} 0 1 1 ${g * 1.1} 0 a${g * 0.7} ${g * 0.7} 0 1 1 ${-g * 0.2} 0`} fill="none" />
+      : k.key === "decide"
+        ? <path d={`M0 ${-g} v${g * 2} M${-g} ${-g * 0.4} h${g * 2} M${-g} ${-g * 0.4} l-1 ${g} h2z M${g} ${-g * 0.4} l-1 ${g} h2z`} fill="none" />
+        : k.key === "quest"
+          ? <path d={`M0 ${-g} l${g * 0.3} ${g * 0.7} l${g * 0.7} ${g * 0.3} l${-g * 0.7} ${g * 0.3} l${-g * 0.3} ${g * 0.7} l${-g * 0.3} ${-g * 0.7} l${-g * 0.7} ${-g * 0.3} l${g * 0.7} ${-g * 0.3}z`} />
+          : k.key === "ledger"
+            ? <><circle r={g * 0.85} fill="none" /><path d={`M0 ${-g * 0.4} v${g * 0.8}`} /></>
+            : k.key === "land"
+              ? <path d={`M${-g} ${g * 0.6} c0 ${-g * 1.4} ${g * 1.6} ${-g * 1.8} ${g * 1.8} ${-g * 1.8} c0 ${g * 1.2} ${-g * 0.6} ${g * 1.8} ${-g * 1.8} ${g * 1.8}z`} fill="none" />
+              : <path d={`M0 0 a${g * 0.3} ${g * 0.3} 0 1 1 ${g * 0.4} 0 a${g * 0.6} ${g * 0.6} 0 1 1 ${-g * 1.1} 0 a${g * 0.9} ${g * 0.9} 0 1 1 ${g * 1.7} 0`} fill="none" />;
+  return (
+    <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}>
+      <circle r={r} fill={k.color} stroke={INK} strokeWidth={0.8} />
+      <g stroke={PAPER} fill={PAPER} strokeWidth={1} strokeLinecap="round">{glyph}</g>
+    </g>
+  );
+}
+
+/* a question bubble waiting for an answer */
+function Ask({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return (
+    <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${s})`}>
+      <path d="M-7 -8 h14 a3 3 0 0 1 3 3 v6 a3 3 0 0 1 -3 3 h-8 l-4 4 v-4 h-2 a3 3 0 0 1 -3 -3 v-6 a3 3 0 0 1 3 -3z" fill={PAPER} stroke={RUST} strokeWidth={1.1} />
+      <text x={0} y={2.6} textAnchor="middle" fontFamily="Newsreader, serif" fontWeight={600} fontSize={10} fill={RUST}>?</text>
     </g>
   );
 }
@@ -369,9 +481,11 @@ function Builds({ reached }: { reached: number }) {
     const { x, y } = at(18);
     out.push(
       <g key="garden" className="xp-rise">
-        {Array.from({ length: 5 }, (_, i) => (
-          <path key={i} d={`M${x - 30 + i * 12} ${y - 42} q4 -8 8 0`} stroke={SAP} strokeWidth={1.8} fill="none" />
+        <rect x={x - 34} y={y - 44} width={60} height={7} rx={2} fill="#a9825a" stroke={INK} strokeWidth={0.9} />
+        {Array.from({ length: 6 }, (_, i) => (
+          <path key={i} d={`M${x - 30 + i * 10} ${y - 44} v-5 m0 0 q-4 -4 -5 0 m5 0 q4 -5 5 -1`} stroke={SAP} strokeWidth={1.4} fill="none" />
         ))}
+        <Panel x={x + 34} y={y - 37} s={0.9} />
       </g>,
     );
   }
@@ -388,9 +502,12 @@ function Builds({ reached }: { reached: number }) {
     const { x, y } = at(44);
     out.push(
       <g key="ledger" className="xp-rise"><g transform={`translate(${x - 30} ${y - 40})`}>
-        <path d="M-2 0 v-12 M2 0 v-12" stroke={INK} strokeWidth={1.3} />
-        <path d="M-14 -12 q7 -5 14 0 q7 -5 14 0 v-9 q-7 -5 -14 0 q-7 -5 -14 0z" fill="#fbf3dc" stroke={INK} strokeWidth={1.1} />
-        <path d="M-10 -17 h7 M3 -17 h7" stroke={INK} strokeOpacity={0.4} />
+        {/* the commons hall: a pavilion under a solar roof, the treasury inside */}
+        <path d="M-16 0 v-16 M16 0 v-16" stroke={INK} strokeWidth={1.3} />
+        <path d="M-21 -15 l21 -9 l21 9z" fill={PANEL} stroke={INK} strokeWidth={1} />
+        <path d="M-11 -19 l4 4 M-2 -23 l4 8 M8 -19 l4 4" stroke="#9cc3dc" strokeWidth={0.6} />
+        <circle cx={0} cy={-6} r={4.5} fill="#e8b04a" stroke={INK} strokeWidth={0.9} />
+        <path d="M0 -8 v4" stroke={INK} strokeWidth={0.9} />
       </g></g>,
     );
   }
@@ -407,6 +524,8 @@ function Builds({ reached }: { reached: number }) {
         ].map(([dx, dy, c]) => (
           <House key={`${dx}`} x={x + (dx as number)} y={y + (dy as number)} c={c as string} />
         ))}
+        <Turbine x={x + 34} y={y - 44} />
+        <Panel x={x - 98} y={y - 38} />
       </g>,
     );
   }
@@ -443,6 +562,7 @@ const Land = memo(function Land({ uid }: { uid: string }) {
         </filter>
       </defs>
       <rect y={VB_TOP} width={W} height={H} fill={uid === "a" ? "#f6eedb" : "#f3f1dc"} />
+      <circle cx={uid === "a" ? 980 : 160} cy={72} r={16} fill="#f3cf7a" opacity={0.55} />
       <path filter={`url(#xp-wc-${uid})`} d="M0 120 C 120 70, 220 96, 330 82 S 560 40, 700 78 S 930 60, 1100 92 L1100 250 L0 250Z" fill="#cfd7b4" opacity={0.75} />
       <path filter={`url(#xp-wc-${uid})`} d="M0 150 C 140 120, 260 150, 400 132 S 640 112, 780 140 S 980 128, 1100 138 L1100 250 L0 250Z" fill="#aebd8c" opacity={0.8} />
       <path filter={`url(#xp-wc-${uid})`} d="M0 196 C 200 180, 420 210, 640 196 S 940 186, 1100 200 L1100 250 L0 250Z" fill="#e7d8b2" opacity={0.9} />
@@ -468,7 +588,8 @@ function Milestones({ reached, fs }: { reached: number; fs: number }) {
         return (
           <g key={m} opacity={on ? 1 : 0.55} style={{ transition: "opacity .6s" }}>
             <path d={`M${x} ${y} v-30`} stroke={INK} strokeWidth={1.3} />
-            <path d={`M${x} ${y - 30} l14 4 l-14 4z`} fill={on ? RUST : "#8a8670"} style={{ transition: "fill .6s" }} />
+            <path d={`M${x} ${y - 30} c6 -4 14 -2 16 3 c-5 4 -12 4 -16 1z`} fill={on ? SAP : "#8a8670"} stroke={INK} strokeWidth={0.7} style={{ transition: "fill .6s" }} />
+            <circle cx={x} cy={y - 32} r={2.6} fill={on ? "#e8b04a" : "#cfc6a8"} stroke={INK} strokeWidth={0.7} />
             <text x={lx} y={last ? y - 46 - 8 * (fs - 1) : y + 24 + 6 * (fs - 1)} textAnchor={anchor} fontFamily="IBM Plex Mono, monospace" fontSize={12 * fs} letterSpacing={1} fill={INK}>
               {label.toUpperCase()}
             </text>
@@ -494,11 +615,42 @@ function Walked({ uid, mile }: { uid: string; mile: number }) {
   );
 }
 
+/* questions waiting on the founder, stacked above them */
+function Queue({ x, y, n }: { x: number; y: number; n: number }) {
+  // one short row of bubbles, then a count: it reads at a glance
+  const shown = Math.min(3, n);
+  return (
+    <g>
+      {Array.from({ length: shown }, (_, i) => (
+        <Ask key={i} x={x - 18 + i * 19} y={y - (i % 2) * 4} s={1.1} />
+      ))}
+      {n > shown && (
+        <text x={x + 42} y={y + 3} fontFamily="IBM Plex Mono, monospace" fontSize={13} fontWeight={600} fill={RUST}>
+          +{n - shown}
+        </text>
+      )}
+    </g>
+  );
+}
+
+/* knowledge tokens tucked into (and spilling out of) the founder's pack */
+function PackTokens({ x, y, n }: { x: number; y: number; n: number }) {
+  const shown = Math.min(10, Math.floor(n / 4));
+  return (
+    <g>
+      {Array.from({ length: shown }, (_, i) => (
+        <Token key={i} x={x + (i % 4) * 9 - 13} y={y - Math.floor(i / 4) * 9} kind={i} r={4.2} />
+      ))}
+    </g>
+  );
+}
+
 function LaneA({ sim, fs }: { sim: Sim; fs: number }) {
   const { a, resting } = sim;
   const x = xOf(a.mile);
   const y = yAt(x);
   const pack = Math.min(9, a.pack / 6);
+  const waiting = Math.round(a.asked - a.answered);
   let scene: ReactNode;
   if (a.camp !== null) {
     scene = (
@@ -522,6 +674,7 @@ function LaneA({ sim, fs }: { sim: Sim; fs: number }) {
           size={fs > 1 ? 24 : 26}
           lines={fs > 1 ? ["made camp.", "couldn't carry it", "any further."] : ["made camp. couldn't carry it any further."]}
         />
+        <Queue x={x + 132} y={y - 30} n={waiting} />
       </g>
     );
   } else if (resting) {
@@ -531,11 +684,23 @@ function LaneA({ sim, fs }: { sim: Sim; fs: number }) {
           <rect x={-14} y={-30} width={22} height={28} rx={5} fill="#c9a36a" stroke={INK} strokeWidth={1.1} />
         </g>
         <Sitter x={x} y={y + 2} color={RUST} />
-        <Note x={Math.max(20, x - 90)} y={y - 54} size={26 * Math.min(fs, 1.15)} lines={["everyone waits for Rye."]} />
+        <Note x={Math.max(20, x - 90)} y={y - 54} size={26 * Math.min(fs, 1.15)} lines={["everyone waits for the founder."]} />
+        <Queue x={x + 60} y={y - 26} n={waiting} />
       </g>
     );
   } else {
-    scene = <Walker key="walk" x={x} y={y + 2} pack={pack} color={RUST} walking={sim.day > 0 && sim.day < DAYS} />;
+    scene = (
+      <g key="walk">
+        <Walker x={x} y={y + 2} pack={pack} color={RUST} walking={sim.day > 0 && sim.day < DAYS} />
+        {pack > 0.4 && <PackTokens x={x - 14 - pack * 1.2} y={y - 14 - pack * 1.2} n={a.pack} />}
+        {sim.day > 0 && (
+          <text x={x} y={y - 50 - pack * 3.4} textAnchor="middle" fontFamily="Caveat, cursive" fontSize={20 * Math.min(fs, 1.15)} fill={RUST}>
+            founder
+          </text>
+        )}
+        {waiting > 0 && <Queue x={x + 44} y={y - 34} n={waiting} />}
+      </g>
+    );
   }
   return (
     <>
@@ -549,16 +714,81 @@ function LaneA({ sim, fs }: { sim: Sim; fs: number }) {
 
 const B_COLORS = [INK, SAP, SEA, INK, SAP, SEA, INK, SAP, SEA, INK];
 
+/* The village Game: a solar wagon carrying a glowing board where everything
+   the village knows is set in place, so anyone can play it. */
+function GameCart({ x, y, held }: { x: number; y: number; held: number }) {
+  const slots = Math.min(12, Math.round(held / 6));
+  return (
+    <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(1.45)`}>
+      <ellipse cx={0} cy={-24} rx={30} ry={11} fill="#f3cf7a" opacity={0.35} className="xp-glow" />
+      {/* solar canopy */}
+      <path d="M-24 -14 v-30 M24 -14 v-30" stroke={INK} strokeWidth={1.2} />
+      <path d="M-30 -42 l30 -10 l30 10 z" fill={PANEL} stroke={INK} strokeWidth={1} />
+      <path d="M-16 -46 l4 4 M-4 -50 l4 8 M10 -48 l4 6" stroke="#9cc3dc" strokeWidth={0.6} />
+      {/* the board: a hex of slots that fill as the village learns */}
+      <path d="M-26 -14 l6 -12 h40 l6 12 z" fill="#efe1bd" stroke={INK} strokeWidth={1.1} />
+      {Array.from({ length: 12 }, (_, i) => {
+        const cx = -18 + (i % 6) * 7.2;
+        const cy = i < 6 ? -22 : -17;
+        return i < slots ? <Token key={i} x={cx} y={cy} kind={i} r={3.1} /> : <circle key={i} cx={cx} cy={cy} r={2.6} fill="none" stroke={INK} strokeOpacity={0.35} strokeWidth={0.7} />;
+      })}
+      {/* sunflower wheels */}
+      {[-16, 16].map((wx) => (
+        <g key={wx} transform={`translate(${wx} -4)`}>
+          <circle r={7} fill="#f2c45a" stroke={INK} strokeWidth={1} />
+          <circle r={3} fill="#7a5a32" />
+        </g>
+      ))}
+      <path d="M27 -10 l14 -3" stroke={INK} strokeWidth={1.2} />
+    </g>
+  );
+}
+
+/* the rest car: a hammock under a leaf awning, hitched behind the Game */
+function RestCar({ x, y, riders }: { x: number; y: number; riders: Array<{ key: string; color: string }> }) {
+  return (
+    <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(1.35)`}>
+      <path d="M-24 -10 h48 l-4 8 h-40 z" fill="#d9c49a" stroke={INK} strokeWidth={1.1} />
+      <path d="M-20 -10 v-22 M20 -10 v-22" stroke={INK} strokeWidth={1.1} />
+      <path d="M-26 -30 q26 -14 52 0 q-26 -6 -52 0z" fill="#8fa86a" stroke={INK} strokeWidth={1} />
+      <path d="M-20 -22 q20 12 40 0" fill="none" stroke="#b5653b" strokeWidth={1.4} />
+      {riders.slice(0, 2).map((r, i) => (
+        <g key={r.key} transform={`translate(${-8 + i * 14} -18)`} stroke={r.color} strokeWidth={1.4} fill="none" strokeLinecap="round">
+          <circle r={3.2} fill={PAPER} />
+          <path d="M3 1 h9" />
+        </g>
+      ))}
+      {riders.length > 0 && (
+        <text x={14} y={-36} fontFamily="Caveat, cursive" fontSize={14} fill={SEA}>
+          z z
+        </text>
+      )}
+      {[-14, 14].map((wx) => (
+        <circle key={wx} cx={wx} cy={0} r={5} fill={PAPER} stroke={INK} strokeWidth={1} />
+      ))}
+      <path d="M24 -6 l12 -2" stroke={INK} strokeWidth={1.1} />
+    </g>
+  );
+}
+
 function LaneB({ sim, fs, onJoin }: { sim: Sim; fs: number; onJoin: () => void }) {
   const { b, resting, joinedAt } = sim;
   const lead = xOf(b.mile);
   const moving = sim.day > 0 && sim.day < DAYS && b.mile < MILES;
-  // the group: everyone walking (Rye among them unless resting), you at the back
+  // the group: everyone walking (the founder among them unless resting), you at the back
   const people: Array<{ key: string; color: string; dashed?: boolean; label?: string }> = [];
+  const riders: Array<{ key: string; color: string }> = [];
   const crew = b.travelers - (joinedAt !== null ? 1 : 0);
+  // once the crew is big enough, someone is always taking a turn in the rest car
+  const napper = crew >= 6 ? 4 : -1;
   for (let i = 0; i < crew; i++) {
     if (i === 1) {
-      if (!resting) people.push({ key: "rye", color: RUST, label: "Rye" });
+      if (!resting) people.push({ key: "founder", color: RUST, label: "founder" });
+      else riders.push({ key: "founder", color: RUST });
+      continue;
+    }
+    if (i === napper) {
+      riders.push({ key: `t${i}`, color: B_COLORS[i] });
       continue;
     }
     people.push({ key: `t${i}`, color: B_COLORS[i] });
@@ -567,45 +797,31 @@ function LaneB({ sim, fs, onJoin }: { sim: Sim; fs: number; onJoin: () => void }
   // past eight walkers the group just reads as a crowd, so draw the front of it
   people.splice(8);
   const gap = 31;
-  const cartX = lead - people.length * gap - 26;
-  const restX = b.restMile !== null ? xOf(b.restMile) : 0;
-  const restY = yAt(restX) - 34;
+  const cartX = lead - people.length * gap - 42;
+  const carX = cartX - 102;
   return (
     <>
       <Walked uid="b" mile={b.mile} />
       <Builds reached={b.mile} />
       <Milestones reached={b.mile} fs={fs} />
-      {resting && b.restMile !== null && (
-        <g className="xp-rise">
-          <Tree x={restX} y={restY + 2} s={1.25} c="#8ea672" />
-          <g transform={`translate(${restX + 20} ${restY})`} stroke={RUST} strokeWidth={1.6} fill="none" strokeLinecap="round">
-            <circle cx={0} cy={-5} r={4} fill={PAPER} />
-            <path d="M4 -3 h16 M8 -3 l4 -5" />
-          </g>
-          <Note
-            x={Math.max(16, restX - (fs > 1 ? 40 : 70))}
-            y={restY - 44}
-            size={26 * Math.min(fs, 1.15)}
-            lines={fs > 1 ? ["Rye, resting.", "nobody stopped."] : ["Rye, resting. nobody stopped."]}
-          />
-        </g>
+      {/* the Game, and the rest car it pulls */}
+      {cartX > 30 && <GameCart x={cartX} y={yAt(cartX)} held={b.held} />}
+      {carX > 30 && <RestCar x={carX} y={yAt(carX)} riders={riders} />}
+      {resting && carX > 30 && (
+        <Note
+          x={Math.max(16, carX - (fs > 1 ? 90 : 230))}
+          y={yAt(carX) - 84}
+          size={24 * Math.min(fs, 1.15)}
+          lines={fs > 1 ? ["the founder rests.", "the village carries them."] : ["the founder rests in the rest car. the village carries them."]}
+        />
       )}
-      {/* the cart with the village book */}
-      {cartX > 26 && <g transform={`translate(${Math.max(20, cartX).toFixed(1)} ${yAt(Math.max(20, cartX)).toFixed(1)}) scale(1.4)`}>
-        <rect x={-20} y={-20} width={40} height={15} rx={2} fill="#e4cf9f" stroke={INK} strokeWidth={1.2} />
-        <circle cx={-12} cy={-3} r={5} fill={PAPER} stroke={INK} />
-        <circle cx={12} cy={-3} r={5} fill={PAPER} stroke={INK} />
-        <path d="M-10 -20 l10 -10 l10 10" fill="#fbf3dc" stroke={INK} strokeWidth={1.2} />
-        <path d="M0 -30 v10" stroke={INK} />
-        <path d="M20 -12 l12 -3" stroke={INK} strokeWidth={1.2} />
-      </g>}
       {people.map((p, i) => {
         // the rest of the line is still coming onto the map from the left
         const x = lead - i * gap;
         if (x < 22) return null;
         return (
           <g key={p.key}>
-            <Walker x={x} y={yAt(x) + 2} pack={1} color={p.color} dashed={p.dashed} walking={moving} delay={i * 130} />
+            <Walker x={x} y={yAt(x) + 2} pack={0} color={p.color} dashed={p.dashed} walking={moving} delay={i * 130} />
             {p.label && (
               <text x={x} y={yAt(x) - 44} textAnchor="middle" fontFamily="Caveat, cursive" fontSize={20 * Math.min(fs, 1.15)} fill={p.color}>
                 {p.label}
@@ -617,9 +833,9 @@ function LaneB({ sim, fs, onJoin }: { sim: Sim; fs: number; onJoin: () => void }
       {joinedAt === null && sim.day > 0 && sim.day < DAYS && (
         <g className="xp-you" onClick={onJoin} aria-hidden="true">
           {(() => {
-            let jx = Math.max(60, cartX - 66);
-            // stay clear of Rye's tree and its note
-            if (resting && b.restMile !== null && Math.abs(jx - restX) < 150) jx = restX > 230 ? restX - 150 : restX + 170;
+            let jx = Math.max(60, carX - 60);
+            // stay clear of the rest car note
+            if (resting && jx > carX - 160) jx = Math.max(60, carX - 170);
             const jy = yAt(jx) - 30;
             return (
               <>
@@ -840,9 +1056,12 @@ export default function TwoExpeditions() {
   const log = sim.beats.slice(-3).reverse();
   const latest = log[0];
   const intro =
-    "Two expeditions stand at the trailhead, headed for the same village. Press Set out, then send Rye to rest whenever you like.";
+    "Two expeditions stand at the trailhead, headed for the same village. Press Set out, then send the founder to rest whenever you like.";
   const farther = sim.a.mile > 1 ? sim.b.mile / sim.a.mile : 0;
-  const aStatus = sim.a.camp !== null ? `camped day ${Math.round(sim.a.camp)}` : sim.resting && day > 0 ? "waiting for Rye" : day > 0 ? "walking" : "at the trailhead";
+  const aStatus = sim.a.camp !== null ? `camped day ${Math.round(sim.a.camp)}` : sim.resting && day > 0 ? "waiting for the founder" : day > 0 ? "walking" : "at the trailhead";
+  const aWaiting = Math.round(sim.a.asked - sim.a.answered);
+  const aKinds = splitKinds(sim.a.pack);
+  const bKinds = splitKinds(sim.b.held);
   const bStatus = day === 0 ? "at the trailhead" : sim.b.arrived !== null ? "at the next village" : "still walking";
   const bResting = (sim.resting ? 1 : 0) + (sim.b.travelers >= 6 ? 1 : 0);
 
@@ -858,9 +1077,14 @@ export default function TwoExpeditions() {
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-2 items-center">
             <span className="mpe-chip mpe-mono text-[0.68rem] uppercase px-2 py-1" style={{ color: RUST }}>
-              {Math.round(sim.a.pack)} things only Rye knows
+              {Math.round(sim.a.pack)} things only the founder knows
             </span>
-            <Fuel level={sim.a.fuel} color="#c9a36a" who="Expedition A, Rye's" />
+            {aWaiting > 0 && (
+              <span className="mpe-chip mpe-mono text-[0.68rem] uppercase px-2 py-1" style={{ color: RUST, borderStyle: "dashed" }}>
+                {aWaiting} {aWaiting === 1 ? "question" : "questions"} waiting on them
+              </span>
+            )}
+            <Fuel level={sim.a.fuel} color="#c9a36a" who="Expedition A, the founder's" />
             <span className="mpe-mono text-[0.72rem] uppercase">
               mile <b className="xp-mile">{Math.floor(sim.a.mile)}</b> · {aStatus}
             </span>
@@ -872,25 +1096,25 @@ export default function TwoExpeditions() {
       </section>
 
       {/* Lane B */}
-      <section className="xp-lane mt-4" aria-label="Expedition B, the shared game">
+      <section className="xp-lane mt-4" aria-label="Expedition B, the village game">
         <header className="xp-lane-h">
           <div>
-            <p className="mpe-mono text-[0.68rem] uppercase m-0 mb-1" style={{ color: FAINT }}>Expedition B · the shared game</p>
-            <p className="mpe-display text-[1.35rem] sm:text-[1.6rem] m-0">A village book everyone carries</p>
+            <p className="mpe-mono text-[0.68rem] uppercase m-0 mb-1" style={{ color: FAINT }}>Expedition B · the village game</p>
+            <p className="mpe-display text-[1.35rem] sm:text-[1.6rem] m-0">A Game the whole village plays</p>
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-2 items-center">
             <span className="mpe-chip mpe-mono text-[0.68rem] uppercase px-2 py-1" style={{ color: SAP }}>
-              {Math.round(sim.b.pages)} pages anyone can read
+              {Math.round(sim.b.held)} things the Game holds<span className="hidden sm:inline"> · anyone can play</span>
             </span>
             <span className="mpe-chip mpe-mono text-[0.68rem] uppercase px-2 py-1" style={{ color: SEA }}>
-              {sim.b.travelers} travelers{bResting ? ` · ${bResting} resting` : ""}
+              {sim.b.travelers} travelers{bResting ? ` · ${bResting} in the rest car` : ""}
             </span>
             {sim.a.camp !== null && farther >= 1.5 && (
               <span className="xp-stamp mpe-mono text-[0.68rem] uppercase" key={Math.floor(farther * 2)}>
                 {farther.toFixed(1)}× farther
               </span>
             )}
-            <Fuel level={sim.b.fuel} color={SAP} who="Expedition B, Rye's" />
+            <Fuel level={sim.b.fuel} color={SAP} who="Expedition B, the founder's" />
             <span className="mpe-mono text-[0.72rem] uppercase">
               mile <b className="xp-mile">{Math.floor(sim.b.mile)}</b> · {bStatus}
             </span>
@@ -938,7 +1162,7 @@ export default function TwoExpeditions() {
             </button>
             <button type="button" onClick={toggleRest} aria-disabled={done} className="mpe-btn mpe-btn-ghost aria-disabled:opacity-40">
               {sim.resting ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              {sim.resting ? "Bring Rye back" : "Send Rye to rest"}
+              {sim.resting ? "Bring the founder back" : "Send the founder to rest"}
             </button>
             <button
               type="button"
@@ -978,14 +1202,16 @@ export default function TwoExpeditions() {
                   <p className="m-0 text-[0.9rem]" style={{ color: FAINT }}>{sim.a.camp !== null ? `camped on day ${Math.round(sim.a.camp)}` : "still walking"}</p>
                 </div>
                 <div>
-                  <p className="mpe-mono text-[0.62rem] uppercase m-0" style={{ color: SAP }}>B · shared game</p>
+                  <p className="mpe-mono text-[0.62rem] uppercase m-0" style={{ color: SAP }}>B · village game</p>
                   <p className="mpe-display text-5xl m-0 mt-1" style={{ color: SAP }}>{Math.floor(sim.b.mile)}<span className="text-xl"> mi</span></p>
                   <p className="m-0 text-[0.9rem]" style={{ color: FAINT }}>{sim.b.travelers} travelers, still walking</p>
                 </div>
               </div>
               <p className="m-0 text-[1.05rem] leading-relaxed">
                 Same people, same pace. B went {farther >= 1 ? `${farther.toFixed(1)} times` : "just"} as far
-                {sim.resting ? ", and Rye got a whole moon of rest along the way" : ""}.
+                {sim.resting ? ", and its founder rode a whole moon in the rest car" : ""}. In A, {aWaiting} questions are
+                still waiting on one tired founder. In B the Game answered every one, because the whole village holds what
+                it knows.
                 {sim.joinedAt !== null ? ` You walked ${Math.max(1, Math.floor(sim.b.mile - (simulate(sim.joinedAt, []).b.mile)))} of those miles with us.` : ""} That&apos;s the game I&apos;m building.
               </p>
               <div className="flex flex-wrap gap-2.5 mt-4">
@@ -1020,7 +1246,7 @@ export default function TwoExpeditions() {
               <tr>
                 <th scope="col"><span className="sr-only">Measure</span></th>
                 <th scope="col" className="mpe-mono text-[0.62rem] uppercase">A · one pack</th>
-                <th scope="col" className="mpe-mono text-[0.62rem] uppercase" style={{ color: SAP }}>B · shared game</th>
+                <th scope="col" className="mpe-mono text-[0.62rem] uppercase" style={{ color: SAP }}>B · village game</th>
               </tr>
             </thead>
             <tbody>
@@ -1030,9 +1256,27 @@ export default function TwoExpeditions() {
                 <td><b>{Math.floor(sim.b.mile)} miles</b></td>
               </tr>
               <tr>
-                <th scope="row">Carried by one person</th>
-                <td>everything</td>
-                <td><b>nothing</b></td>
+                <th scope="row">Where the knowledge lives</th>
+                <td>one head</td>
+                <td><b>the Game</b></td>
+              </tr>
+              {[[0, 1], [2, 3], [4, 5]].map(([i, j]) => (
+                <tr key={i}>
+                  <th scope="row" className="!text-[0.82rem]">
+                    <span className="inline-flex gap-1 align-middle mr-1.5" aria-hidden="true">
+                      <svg width="12" height="12" viewBox="-6 -6 12 12"><circle r="5.5" fill={KINDS[i].color} /></svg>
+                      <svg width="12" height="12" viewBox="-6 -6 12 12"><circle r="5.5" fill={KINDS[j].color} /></svg>
+                    </span>
+                    {KINDS[i].label} and {KINDS[j].label.toLowerCase()}
+                  </th>
+                  <td>{aKinds[i].n + aKinds[j].n} in one head</td>
+                  <td><b>{bKinds[i].n + bKinds[j].n} in the Game</b></td>
+                </tr>
+              ))}
+              <tr>
+                <th scope="row">Questions waiting</th>
+                <td>{aWaiting} on the founder</td>
+                <td><b>none</b></td>
               </tr>
               <tr>
                 <th scope="row">Travelers on the trail</th>
@@ -1040,12 +1284,12 @@ export default function TwoExpeditions() {
                 <td><b>{sim.b.travelers}</b></td>
               </tr>
               <tr>
-                <th scope="row">When Rye rests</th>
+                <th scope="row">When the founder rests</th>
                 <td>everyone waits</td>
-                <td><b>the walk goes on</b></td>
+                <td><b>they ride in the rest car</b></td>
               </tr>
               <tr>
-                <th scope="row">Rye&apos;s fuel</th>
+                <th scope="row">Founder&apos;s fuel</th>
                 <td>{fuelWord(sim.a.fuel)}</td>
                 <td><b>{fuelWord(sim.b.fuel)}</b></td>
               </tr>

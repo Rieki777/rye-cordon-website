@@ -25,7 +25,7 @@ describe("the 60 second expedition", () => {
     expect(simulate(55.5, ev)).toEqual(simulate(55.5, ev));
   });
 
-  it("when Rye rests, A waits and B keeps walking", () => {
+  it("when the founder rests, A waits and B keeps walking", () => {
     const before = simulate(10, [{ d: 10, t: "rest" }]);
     const after = simulate(20, [{ d: 10, t: "rest" }]);
     expect(after.resting).toBe(true);
@@ -42,7 +42,7 @@ describe("the 60 second expedition", () => {
     expect(s.beats.filter((b) => b.key.startsWith("join-"))).toHaveLength(1);
   });
 
-  it("Rye takes a moon off in B unless you already sent him to rest", () => {
+  it("the founder takes a moon off in the rest car unless you already sent them to rest", () => {
     expect(simulate(70, []).resting).toBe(true);
     expect(simulate(70, [{ d: 5, t: "rest" }, { d: 6, t: "back" }]).resting).toBe(false);
   });
@@ -54,5 +54,25 @@ describe("events at the current day", () => {
     expect(s.resting).toBe(true);
     expect(s.joinedAt).toBe(12);
     expect(s.b.travelers).toBe(simulate(12, []).b.travelers + 1);
+  });
+});
+
+describe("questions and knowledge", () => {
+  it("questions pile up on the founder in A, while the Game answers B's", () => {
+    const s = simulate(DAYS, []);
+    expect(s.a.asked - s.a.answered).toBeGreaterThan(8);
+    expect(s.b.asked).toBeGreaterThan(s.a.asked);
+    expect(s.beats.some((b) => b.key.startsWith("q-"))).toBe(true);
+  });
+
+  it("resting the founder grows A's queue", () => {
+    const rest = simulate(30, [{ d: 10, t: "rest" }]);
+    const plain = simulate(30, []);
+    expect(rest.a.asked - rest.a.answered).toBeGreaterThan(plain.a.asked - plain.a.answered);
+  });
+
+  it("the Game holds what the village learns as it walks", () => {
+    const s = simulate(60, []);
+    expect(s.b.held).toBeGreaterThan(s.a.pack);
   });
 });
