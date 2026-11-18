@@ -16,15 +16,21 @@ there. ReGen Civics is my evolution of SEEDS."*
    `DEFAULT_LANE=seeds`, a brief's `lane` in stored JSON, a job payload, the
    drop page's lane field and the last lane of a stored order.
 2. **Series.** Regen Civics runs `ReGen Ship` (`#ship`, as before, now on
-   Regen Civics) and `Priestess` (`#priestess`, a working name for the
-   priestess series). `#seeds ... #ship` is still the ReGen Ship.
-3. **Stored rows: one data migration, `0012_seeds_merge`.** The lane is a
-   plain `varchar` on sixteen tables, and SQL filters and sums by it in about
+   Regen Civics), `Priestess` (`#priestess`, a working name for the
+   priestess series) and 1.2's `Amora` (`#amora`). The order router's prompt
+   (`prompts/order-route.md`) says the Ship, the priestess series and the
+   land films are Regen Civics, and that "SEEDS" in a brief means Regen
+   Civics. `#seeds ... #ship` is still the ReGen Ship.
+3. **Stored rows: one data migration, `0013_seeds_merge`** (after 1.2's
+   `0012_order_plan`). The lane is a plain `varchar` on seventeen tables, and SQL filters and sums by it in about
    twenty places (lessons, reviews, canon, the memory engine, the ledger,
    budgets, metrics, trials). Aliasing each query at read time would be easy
    to miss in the next query someone writes, so the merge is a clean data
    update instead: every `lane` or `lane_id` holding `seeds` becomes
-   `regen-civics`, and so does a brief's JSON `$.lane`. Read-time resolution
+   `regen-civics`, and so does the `$.lane` inside a brief's JSON, a job's
+   payload and a 1.2 piece's `spec`. 1.2's order plans live in R2 and were
+   only written after 1.2 merged, so none names SEEDS; the order contract
+   keeps its strict lane enum, since it is also the planner's JSON schema. Read-time resolution
    covers everything the migration can't reach (job payloads, tags, args,
    env, a row written by an old process mid-deploy, through `laneOf()` and
    `resolveLane()`). Nothing else is deleted: R2 keys under `raw/seeds/`
@@ -62,7 +68,7 @@ New (`tests/unit/seeds-merge.test.ts`, `tests/unit/seeds-merge-migration.test.ts
   contract resolve `seeds`.
 - `/lessons seeds`, `/stats seeds` and `/budget seeds` answer for Regen
   Civics with the note; `/drop seeds` preselects Regen Civics.
-- On a database from before 0012: uploads, briefs (column and JSON),
+- On a database from before 0013: pieces (column and spec), uploads, briefs (column and JSON),
   lessons, feedback, the memory engine's rows, ledger rows, gates and jobs
   with `seeds` resolve to Regen Civics; seeds lessons show in a Regen Civics
   run's `lessonsFor()`; the budget overrides fold; Divine Union rows are
@@ -97,6 +103,9 @@ lanes), and labels read "Regen Civics":
   `tests/unit/transcribe.test.ts`, `tests/unit/sentry.test.ts`
 - `tests/unit/providers-layer.test.ts`, `tests/unit/providers-money.test.ts`,
   `tests/unit/providers-contract.test.ts`, `tests/unit/provider-jobs.test.ts`
+- 1.2's `tests/unit/order-contract.test.ts`, `order-plan.test.ts`,
+  `order-plan-review.test.ts` and `order-plan-migration.test.ts`: the
+  two-sincere-lane walls now run Regen Civics against Rye
 - the migration tests that wrote `seeds` rows before their own migration
   (`gates-migration`, `memory-migration`, `orders-migration`) write
   `regen-civics` now; `seeds-merge-migration` covers the old name

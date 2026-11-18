@@ -25,11 +25,11 @@ import { orderCommand, orderCostsCommand, ordersCommand } from "./order-commands
 
 type Command = Extract<Inbound, { type: "command" }>;
 
-/** "#ship ReGen Ship and #priestess Priestess on Regen Civics". */
+/** "#ship ReGen Ship, #priestess Priestess and #amora Amora on Regen Civics". */
 const SERIES_LINE = LANES.filter((l) => l.series.length)
   .map((l) => {
     const series = seriesTags().filter((s) => s.lane === l.id).map((s) => `#${s.tag} ${s.series}`);
-    return `${series.join(" and ")} on ${l.label}`;
+    return `${series.length > 1 ? `${series.slice(0, -1).join(", ")} and ${series.at(-1)}` : series.join("")} on ${l.label}`;
   })
   .join("; ");
 

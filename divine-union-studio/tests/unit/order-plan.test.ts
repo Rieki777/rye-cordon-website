@@ -44,62 +44,62 @@ const textOf = (r: AgentRequest | undefined) => `${r?.systemPrompt}\n${r?.prompt
 
 /** What each lane's material says, so a leak shows up as text in another lane's run. */
 const DU_DOCS = ["# docs/lanes/divine-union/", "Kayfabe is the line between satire and fraud", "11,111 lifetimes"];
-// Not "family co-viewing": that is also in SEEDS's one-line tone in shared/lanes.ts, which the router may see.
-const SEEDS_DOCS = ["# docs/lanes/seeds/bible.md", "SEEDS: lane bible", "Ringing Cedars"];
+// SEEDS merged into Regen Civics (2026-11-17): the second sincere lane here is Rye's.
+const RYE_DOCS = ["# docs/lanes/rye/bible.md", "Rye / multiplayer.earth: lane bible"];
 const CIVICS_DOCS = ["# docs/lanes/regen-civics/bible.md", "Regen Civics: lane bible"];
 
 describe("lane walls", () => {
   test("the router sees lane one-liners and no bible; each lane's run sees only its own bible and lessons", async () => {
-    await seedOrder(db, blobs, { status: "understanding", lane: "regen-civics", briefText: "Amora hiring shorts and some pirate fun on the ship." });
+    await seedOrder(db, blobs, { status: "understanding", lane: "regen-civics", briefText: "Amora hiring shorts and a talk about what I'm building." });
     await db.insert(lessons).values([
       { text: "CIVICS-ORDER-LESSON two hiring shorts is plenty.", lane: "regen-civics", scope: "general", stage: "order", source: "rye", evidence: [] },
-      { text: "SEEDS-ORDER-LESSON pirate shorts stay under 30 s.", lane: "seeds", scope: "general", stage: "order", source: "rye", evidence: [] },
+      { text: "RYE-ORDER-LESSON talks stay under 30 s.", lane: "rye", scope: "general", stage: "order", source: "rye", evidence: [] },
       { text: "DU-ORDER-LESSON one long-form a week.", lane: "divine-union", scope: "general", stage: "order", source: "rye", evidence: [] },
-      { text: "SEEDS-STORY-LESSON a story-stage lesson.", lane: "seeds", scope: "clips", stage: "story", source: "rye", evidence: [] },
+      { text: "RYE-STORY-LESSON a story-stage lesson.", lane: "rye", scope: "clips", stage: "story", source: "rye", evidence: [] },
     ]);
     agent.enqueue(
       route([
         { lane: "regen-civics", series: "Amora", ask: "hiring shorts", videos: [1] },
-        { lane: "seeds", series: "ReGen Ship", ask: "pirate fun", videos: [2] },
+        { lane: "rye", series: null, ask: "a building talk", videos: [2] },
       ]),
       lanePlan([modelPiece({ series: "Amora", platforms: ["youtube_short", "tiktok", "instagram_reel", "linkedin"], count: 2 })]),
-      lanePlan([modelPiece({ series: "ReGen Ship", videos: [{ video: 2, hint_lines: [] }], length_sec: { min: 20, max: 30 } })]),
+      lanePlan([modelPiece({ platforms: ["instagram_reel"], videos: [{ video: 2, hint_lines: [] }], length_sec: { min: 20, max: 30 } })]),
     );
     const plan = await planOrder(deps(), ORDER_ID);
     expect(plan?.pieces.map((p) => [p.n, p.lane, p.series, p.count])).toEqual([
       [1, "regen-civics", "Amora", 2],
-      [2, "seeds", "ReGen Ship", 1],
+      [2, "rye", null, 1],
     ]);
-    const [router, civics, seeds] = agent.requests;
+    const [router, civics, rye] = agent.requests;
     expect(agent.requests.map((r) => [r.purpose, r.lane, r.model])).toEqual([
       ["order_route", "regen-civics", "test-planner-model"],
       ["order_plan", "regen-civics", "test-planner-model"],
-      ["order_plan", "seeds", "test-planner-model"],
+      ["order_plan", "rye", "test-planner-model"],
     ]);
     // The router: the registry's one-liners, the videos, and nothing from docs/lanes/ or the lessons.
     expect(textOf(router)).toContain(laneRegistryLines());
-    for (const leak of [...DU_DOCS, ...SEEDS_DOCS, ...CIVICS_DOCS, "docs/lanes/", "ORDER-LESSON", "kayfabe.md"]) expect(textOf(router)).not.toContain(leak);
+    for (const leak of [...DU_DOCS, ...RYE_DOCS, ...CIVICS_DOCS, "docs/lanes/", "ORDER-LESSON", "kayfabe.md"]) expect(textOf(router)).not.toContain(leak);
     // Each lane's run: its own bible and order lessons, nobody else's, and no story-stage lessons.
     for (const own of CIVICS_DOCS) expect(textOf(civics)).toContain(own);
     expect(textOf(civics)).toContain("CIVICS-ORDER-LESSON");
-    for (const leak of [...DU_DOCS, ...SEEDS_DOCS, "SEEDS-ORDER-LESSON", "DU-ORDER-LESSON"]) expect(textOf(civics)).not.toContain(leak);
-    for (const own of SEEDS_DOCS) expect(textOf(seeds)).toContain(own);
-    expect(textOf(seeds)).toContain("SEEDS-ORDER-LESSON");
-    for (const leak of [...DU_DOCS, ...CIVICS_DOCS, "CIVICS-ORDER-LESSON", "DU-ORDER-LESSON", "SEEDS-STORY-LESSON"]) expect(textOf(seeds)).not.toContain(leak);
+    for (const leak of [...DU_DOCS, ...RYE_DOCS, "RYE-ORDER-LESSON", "DU-ORDER-LESSON"]) expect(textOf(civics)).not.toContain(leak);
+    for (const own of RYE_DOCS) expect(textOf(rye)).toContain(own);
+    expect(textOf(rye)).toContain("RYE-ORDER-LESSON");
+    for (const leak of [...DU_DOCS, ...CIVICS_DOCS, "CIVICS-ORDER-LESSON", "DU-ORDER-LESSON", "RYE-STORY-LESSON"]) expect(textOf(rye)).not.toContain(leak);
     // Each lane sees only the videos routed to it.
     expect(textOf(civics)).toContain("video 1:");
     expect(textOf(civics)).not.toContain("video 2:");
-    expect(textOf(seeds)).toContain("video 2:");
+    expect(textOf(rye)).toContain("video 2:");
   });
 
   test("the reverse: a Divine Union run carries its kayfabe rules and no sincere lane's bible", async () => {
     await seedOrder(db, blobs, { status: "understanding" });
-    await db.insert(lessons).values({ text: "SEEDS-ORDER-LESSON keep it calm.", lane: "seeds", scope: "general", stage: "order", source: "rye", evidence: [] });
+    await db.insert(lessons).values({ text: "RYE-ORDER-LESSON keep it calm.", lane: "rye", scope: "general", stage: "order", source: "rye", evidence: [] });
     agent.enqueue(route([{ lane: "divine-union", series: null, ask: "shorts", videos: [1, 2] }]), lanePlan([modelPiece()]));
     await planOrder(deps(), ORDER_ID);
     const du = agent.requests[1];
     for (const own of DU_DOCS) expect(textOf(du)).toContain(own);
-    for (const leak of [...SEEDS_DOCS, ...CIVICS_DOCS, "SEEDS-ORDER-LESSON"]) expect(textOf(du)).not.toContain(leak);
+    for (const leak of [...RYE_DOCS, ...CIVICS_DOCS, "RYE-ORDER-LESSON"]) expect(textOf(du)).not.toContain(leak);
   });
 });
 
@@ -207,15 +207,15 @@ describe("the estimate", () => {
 
   test("voice tier B adds Auphonic minutes; a lane whose budget is short gets tier A only, not dropped", () => {
     const tierB = { ...sheet, sources: sheet.sources.map((s) => ({ ...s, voice_tier: "B" as const })) };
-    const p = (over: Partial<PlanPiece>) => planPiece(1, { lane: "seeds", count: 2, length_sec: { min: 30, max: 60 }, ...over });
+    const p = (over: Partial<PlanPiece>) => planPiece(1, { lane: "regen-civics", count: 2, length_sec: { min: 30, max: 60 }, ...over });
     const plan: Plan = { ...tierB.plan!, pieces: [p({}), p({ n: 2, piece_id: `${ORDER_ID}-p02` })] };
     const enhance = (60 / 60) * 2 * AUPHONIC_USD_PER_MINUTE;
-    const roomy = pricePlan(plan, tierB.sources, { seeds: 100 });
+    const roomy = pricePlan(plan, tierB.sources, { "regen-civics": 100 });
     expect(roomy.plan.pieces.map((x) => x.tier_a_only)).toEqual([false, false]);
     expect(roomy.plan.pieces[0]?.est_usd).toBeCloseTo(pieceUsd({ format: "short" }) * 2 + enhance, 3);
-    expect(roomy.byLane.get("seeds")?.enhanceUsd).toBeCloseTo(2 * enhance, 3);
+    expect(roomy.byLane.get("regen-civics")?.enhanceUsd).toBeCloseTo(2 * enhance, 3);
     // Room for one piece's cleanup, not two: the second is tier A only, and priced without it.
-    const short = pricePlan(plan, tierB.sources, { seeds: enhance * 1.5 });
+    const short = pricePlan(plan, tierB.sources, { "regen-civics": enhance * 1.5 });
     expect(short.plan.pieces.map((x) => [x.status, x.tier_a_only])).toEqual([
       ["planned", false],
       ["planned", true],
@@ -224,7 +224,7 @@ describe("the estimate", () => {
     const card = renderPlanCard({ seq: 9, sources: tierB.sources }, short.plan, "G1");
     expect(card.text).toContain("[tier A only]");
     // Tier A sources (or unknown) never pay for cleanup.
-    expect(pricePlan(plan, sheet.sources, { seeds: 0 }).plan.pieces.map((x) => x.tier_a_only)).toEqual([false, false]);
+    expect(pricePlan(plan, sheet.sources, { "regen-civics": 0 }).plan.pieces.map((x) => x.tier_a_only)).toEqual([false, false]);
   });
 });
 

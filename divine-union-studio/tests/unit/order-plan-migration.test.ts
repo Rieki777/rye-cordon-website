@@ -62,13 +62,13 @@ test("old lessons and gates keep their rows; the new stages, gate kind and choic
   const [old] = await db.select().from(lessons);
   expect(old).toMatchObject({ stage: "edit", text: "End one beat after the laugh." });
   for (const stage of ["order", "enhance", "critic"] as const) {
-    await db.insert(lessons).values({ text: `a ${stage} lesson`, lane: "seeds", scope: "general", stage, source: "learned", evidence: [] });
+    await db.insert(lessons).values({ text: `a ${stage} lesson`, lane: "regen-civics", scope: "general", stage, source: "learned", evidence: [] });
   }
   expect((await db.select({ stage: lessons.stage }).from(lessons)).map((r) => r.stage)).toEqual(["edit", "order", "enhance", "critic"]);
 
   const [gate] = await db.select().from(gates);
   expect(gate).toMatchObject({ kind: "clip_review", choice: null });
-  await db.insert(gates).values({ id: "01J8X0000000000000000GATE2", laneId: "seeds", kind: "piece_review", subjectRef: "o-p01", choice: { hook: "B" } });
+  await db.insert(gates).values({ id: "01J8X0000000000000000GATE2", laneId: "regen-civics", kind: "piece_review", subjectRef: "o-p01", choice: { hook: "B" } });
   const [review] = await db.select().from(gates).where(eq(gates.kind, "piece_review"));
   expect(review?.choice).toEqual({ hook: "B" });
 });

@@ -32,8 +32,11 @@ one-line descriptions below, never a bible, a lesson or a lane's rules.
 ## Rules
 
 - Amora content (the Amora project in Costa Rica) is the Regen Civics lane,
-  series Amora. ReGen Ship content (the solar pirate ship) is the SEEDS
-  lane, series ReGen Ship.
+  series Amora. ReGen Ship content (the solar pirate ship) is the Regen
+  Civics lane, series ReGen Ship. The priestess series is the Regen Civics
+  lane, series Priestess. Land, homestead and forest-garden films are Regen
+  Civics too: SEEDS is part of Regen Civics now, so a brief that says
+  "SEEDS" means the Regen Civics lane.
 - When the brief names no lane, use the default lane.
 - Never invent asks Rye didn't make; when the brief is only "make
   something", make one group in the default lane for shorts (and one for a

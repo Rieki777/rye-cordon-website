@@ -30,7 +30,7 @@ test("SEEDS is no longer a lane: it is a merged name for Regen Civics", () => {
   expect(resolveLane("amora")).toBeNull();
   expect(resolveLane(null)).toBeNull();
   expect(laneOf("seeds").id).toBe("regen-civics");
-  expect(laneOf("regen-civics").series).toEqual(["ReGen Ship", "Priestess"]);
+  expect(laneOf("regen-civics").series).toEqual(["ReGen Ship", "Priestess", "Amora"]);
   expect(mergedNote("seeds")).toBe("SEEDS is part of Regen Civics now (since 2026-11-17).");
   expect(mergedNote("#SEEDS")).toBe("SEEDS is part of Regen Civics now (since 2026-11-17).");
   expect(mergedNote("civics")).toBeNull();
@@ -129,7 +129,7 @@ test("/drop seeds preselects Regen Civics", async () => {
 test("the help text names no SEEDS lane: Regen Civics carries the ship and the priestess", () => {
   const help = helpText(testConfig());
   expect(help).not.toMatch(/seeds/i);
-  expect(help).toContain("Lanes: #du Divine Union, #civics Regen Civics, #rye Rye; #ship ReGen Ship and #priestess Priestess on Regen Civics.");
+  expect(help).toContain("Lanes: #du Divine Union, #civics Regen Civics, #rye Rye; #ship ReGen Ship, #priestess Priestess and #amora Amora on Regen Civics.");
   expect(help).toContain("/lessons civics, /stats civics, /lessons refresh civics  the same for one lane");
   expect(help).toContain("/budget  this month's spend by lane. /budget civics 200 sets a lane's monthly budget");
 });

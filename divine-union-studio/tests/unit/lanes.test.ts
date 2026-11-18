@@ -9,7 +9,7 @@ test("three lanes (SEEDS merged into Regen Civics), and only Divine Union has ka
   expect(LANES.filter((l) => l.kayfabe).map((l) => l.id)).toEqual(["divine-union"]);
   expect(LANES.filter((l) => l.satire).map((l) => l.id)).toEqual(["divine-union"]);
   expect(laneOf("divine-union")).toMatchObject({ name: "The Most Divine Union", tone: "deadpan satire", docsDir: "docs/lanes/divine-union" });
-  expect(laneOf("regen-civics").series).toEqual(["ReGen Ship", "Priestess"]);
+  expect(laneOf("regen-civics").series).toEqual(["ReGen Ship", "Priestess", "Amora"]);
   expect(DEFAULT_LANE_ID).toBe("divine-union");
   expect(LANES.every((l) => l.defaultFormats.length > 0)).toBe(true);
   expect(() => laneOf("amora")).toThrow("Unknown lane amora");
@@ -110,8 +110,8 @@ test("the draft bibles keep a safety net: Regen Civics flags money and health", 
 });
 
 test("M1 1.2: Divine Union footage never routes to a sincere lane; sincere footage may go anywhere", () => {
-  for (const to of ["seeds", "regen-civics", "rye"] as const) expect(mayRoute("divine-union", to)).toBe(false);
+  for (const to of ["regen-civics", "rye"] as const) expect(mayRoute("divine-union", to)).toBe(false);
   expect(mayRoute("divine-union", "divine-union")).toBe(true);
-  expect(mayRoute("seeds", "regen-civics")).toBe(true);
+  expect(mayRoute("rye", "regen-civics")).toBe(true);
   expect(mayRoute("rye", "divine-union")).toBe(true);
 });

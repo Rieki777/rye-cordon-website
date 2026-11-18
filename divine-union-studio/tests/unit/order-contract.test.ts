@@ -28,11 +28,13 @@ describe("valid sheets", () => {
     expect(v.ok && v.order.plan?.deferred).toEqual([]);
   });
 
-  test("Amora is a series on Regen Civics; the Ship is one on SEEDS", () => {
-    expect(errorsFor((o) => void Object.assign(piece(o, 0), { lane: "regen-civics", series: "Amora" }))).toEqual([]);
+  test("Amora, the Ship and the priestess are series on Regen Civics (SEEDS merged in, 2026-11-17)", () => {
+    for (const series of ["Amora", "ReGen Ship", "Priestess"]) {
+      expect(errorsFor((o) => void Object.assign(piece(o, 0), { lane: "regen-civics", series }))).toEqual([]);
+    }
     expect(laneFromText("build week #amora")).toEqual({ lane: "regen-civics", series: "Amora" });
-    expect(errorsFor((o) => void Object.assign(piece(o, 0), { lane: "seeds", series: "Amora" }))).toEqual([
-      "piece 1: series Amora is not a series of SEEDS (ReGen Ship)",
+    expect(errorsFor((o) => void Object.assign(piece(o, 0), { lane: "rye", series: "Amora" }))).toEqual([
+      "piece 1: series Amora is not a series of Rye (none)",
     ]);
   });
 });
@@ -92,7 +94,7 @@ const fill = (over: Partial<Fill> = {}): Fill => ({
   est_usd: 0.04,
   ...over,
 });
-const sincere = (o: OrderV1) => Object.assign(piece(o, 0), { lane: "seeds" as const, platforms: ["youtube_short" as const, "tiktok" as const] });
+const sincere = (o: OrderV1) => Object.assign(piece(o, 0), { lane: "regen-civics" as const, platforms: ["youtube_short" as const, "tiktok" as const] });
 
 describe("the brief check and fills", () => {
   test("every piece names its turn, payoff, memorable moment and motif", () => {
@@ -159,7 +161,7 @@ describe("the brief check and fills", () => {
 describe("director mode", () => {
   const shoot = (over: Partial<ShootItem> = {}): ShootItem => ({
     n: 1,
-    lane: "seeds",
+    lane: "regen-civics",
     series: null,
     intent: "Why we plant in guilds",
     say: "This apple tree has six friends.",
