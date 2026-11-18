@@ -22,6 +22,20 @@ beforeAll(async () => {
 const hashOf = async (k: RenderKit, edl: Edl = edlFixture(words)) =>
   (await planVariant({ lookup }, { edl, words, spec: variantMatrix(edl).master, kit: k, recipe: RENDER_DEFAULTS.render, graphicsRecipe: RENDER_DEFAULTS.graphics, pieceId: "p", orderId: "o", edlVersion: 1 })).hash;
 
+describe("a broken segment is an error (review fix 14)", () => {
+  test("audio_from naming a source the EDL doesn't list", async () => {
+    const edl = edlFixture(words);
+    const bad = { ...edl, segments: edl.segments.map((s, i) => (i === 1 ? { ...s, audio_from: "s9" } : s)) };
+    await expect(hashOf(kit, bad)).rejects.toThrow(/audio_from s9 is not in the EDL's sources/);
+  });
+
+  test("a segment whose out is not after its in", async () => {
+    const edl = edlFixture(words);
+    const bad = { ...edl, segments: edl.segments.map((s, i) => (i === 0 ? { ...s, out: s.in } : s)) };
+    await expect(hashOf(kit, bad)).rejects.toThrow(/ends where it starts/);
+  });
+});
+
 describe("the content address covers the look", () => {
   test("the same kit hashes the same; a new grade, color, caption font or end card does not", async () => {
     const same = await hashOf(kit);

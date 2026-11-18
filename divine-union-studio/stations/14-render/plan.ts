@@ -235,10 +235,13 @@ export async function planVariant(
   for (const t of tl) {
     const s = t.segment;
     const startFrame = Math.round(t.start * fps);
-    const frames = Math.max(1, Math.round(t.end * fps) - startFrame);
+    if (!(s.out > s.in)) throw new Error(`segment ${s.id} ends where it starts (${s.in} to ${s.out} s): nothing to render`);
+    const frames = Math.round(t.end * fps) - startFrame;
+    if (frames < 1) throw new Error(`segment ${s.id} is under one frame long on the output timeline`);
     const src = edl.sources[s.src];
-    const aud = edl.sources[s.audio_from] ?? src;
-    if (!src || !aud) throw new Error(`segment ${s.id} names a source the EDL doesn't list (${s.src}, ${s.audio_from})`);
+    if (!src) throw new Error(`segment ${s.id}'s picture source ${s.src} is not in the EDL's sources`);
+    const aud = edl.sources[s.audio_from];
+    if (!aud) throw new Error(`segment ${s.id}'s audio_from ${s.audio_from} is not in the EDL's sources`);
     // The picture starts on a whole source frame, and the voice is mapped from that same instant.
     const pIn = Math.round(s.in * fps) / fps;
     const pOut = pIn + frames / fps;
