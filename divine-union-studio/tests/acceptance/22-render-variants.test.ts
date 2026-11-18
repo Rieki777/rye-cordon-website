@@ -2,7 +2,7 @@
 // renderer): a piece with a checked EDL walks the flow. The master renders
 // first, with its graphics layer, and nothing else does while the critic is
 // not done; once it is, every other variant renders (shared variants once,
-// the recaption on the render it names), and the piece walks on to the end.
+// the recaption on the render it names), and the piece walks on to review.
 // A graphics failure falls back to libass and the variant still arrives.
 import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
@@ -41,7 +41,7 @@ beforeEach(async () => {
   t = await makeTestApp();
   renderer = new FakeVariantRenderer();
   graphics = new FakeGraphics();
-  Object.assign(t.app.ctx.deps, { variantRenderer: renderer, graphics, media: fakeMediaTools() });
+  Object.assign(t.app.ctx.deps, { variantRenderer: renderer, graphics, renderTools: fakeMediaTools() });
   await seedOrder(t.db, t.blobs, { orderId: EDL_ORDER, status: "producing", sources: [{ sourceId: EDL_SOURCE, transcript: sixBySix() }] });
   const edl = edlFixture(words, {
     variants: {
@@ -111,7 +111,8 @@ test("a checked EDL gives the master first, then the variants once the critic is
   const all = await rows();
   expect(all.every((r) => r.status === "done")).toBe(true);
   expect(all.find((r) => r.variantKey === "4x5-full-h1")).toMatchObject({ width: 1080, height: 1350, platforms: ["linkedin"], role: "variant" });
-  expect((await t.db.select().from(pieces).where(eq(pieces.id, EDL_PIECE)))[0]?.step).toBe("end");
+  // On to 1.7's review step, where the piece waits for Rye.
+  expect((await t.db.select().from(pieces).where(eq(pieces.id, EDL_PIECE)))[0]?.step).toBe("review");
 });
 
 test("a graphics layer that fails still gives a render, with libass captions, and says so", async () => {
@@ -140,12 +141,24 @@ test("an overlay a frame short is never padded: the graphics job fails and the v
   expect(all[0]!.flags.find((f) => f.startsWith("graphics_failed:"))).toMatch(/frames, the window has/);
 });
 
-test("an EDL that failed Check is never rendered: the piece fails with Check's errors", async () => {
+test("an EDL that failed Check (a fallback) is never rendered: the piece goes on to review with no render", async () => {
   const bad = edlFixture(words, { check: { ok: false, errors: ["C15: an em-dash in beat b1"], warnings: [], flags: [], rules: "check@1", checked_at: "2026-11-17T12:00:00.000Z" } });
   await putEdl(t.blobs, bad);
+  criticDone = true;
+  await t.app.drain();
+  expect(renderer.calls).toEqual([]);
+  expect(await rows()).toEqual([]);
+  expect(await t.db.select().from(jobs).where(eq(jobs.kind, "render_piece"))).toEqual([]);
+  const [piece] = await t.db.select().from(pieces).where(eq(pieces.id, EDL_PIECE));
+  expect(piece).toMatchObject({ status: "in_review", step: "review" });
+});
+
+test("an EDL that crosses the lane wall fails the piece and is never rendered", async () => {
+  const base = edlFixture(words);
+  await putEdl(t.blobs, { ...base, sources: { ...base.sources, s2: { source_id: "01JSRCOTHER000000000000000", sync_group: null, offset_sec: 0, drift_ppm: 0 } } });
   await t.app.drain();
   expect(renderer.calls).toEqual([]);
   const [piece] = await t.db.select().from(pieces).where(eq(pieces.id, EDL_PIECE));
   expect(piece).toMatchObject({ status: "failed", failedStage: "render_master" });
-  expect(piece!.lastError).toContain("failed Check");
+  expect(piece!.lastError).toMatch(/lane wall/);
 });

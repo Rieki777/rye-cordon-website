@@ -11,6 +11,7 @@ import { FakeAgent } from "./fake-agent.ts";
 import { FakeDrive } from "./fake-drive.ts";
 import { makeTestLayer } from "./fake-providers.ts";
 import { FakeRenderer } from "./fake-renderer.ts";
+import { FakeGraphics, FakeVariantRenderer, fakeMediaTools } from "./fake-render.ts";
 import { FakeS3 } from "./fake-s3.ts";
 import { MemoryBlobStore } from "./fake-storage.ts";
 import { FakeMessenger, FakeTelegramFiles } from "./fake-telegram.ts";
@@ -55,6 +56,10 @@ export async function makeTestApp<R extends Renderer = FakeRenderer>(
     providers: providers.layer,
     multipart: s3,
     checks: () => checks,
+    // M1 1.5: the render station's fakes, as the cut renderer's FakeRenderer above (a test passes the real ones when it renders).
+    variantRenderer: new FakeVariantRenderer(),
+    graphics: new FakeGraphics(),
+    renderTools: fakeMediaTools(),
   });
   telegramFiles.files.set("file-1", Buffer.from("fake mp4 bytes"));
   return { app, db, messenger, blobs, s3, telegramFiles, drive, transcriber, agent, renderer, providers, config, checks, review, cleanup: drop };

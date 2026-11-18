@@ -60,6 +60,8 @@ export type Deps = {
   brandKits?: BrandKits;
   // M1 1.5: render. Defaults: the ffmpeg variant renderer, the pinned HyperFrames CLI, presigned inputs. The kits are brandKits (1.4).
   variantRenderer?: VariantRenderer;
+  /** ffmpeg for the render station only (default: the media stations' tools); tests keep it apart from 1.3's. */
+  renderTools?: MediaTools;
   graphics?: GraphicsRenderer;
   renderResolve?: RenderDeps["resolve"];
 };

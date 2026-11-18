@@ -4,7 +4,9 @@
 // when that job is done and none of its renders failed. A piece with no EDL
 // yet (edl_version 0: 1.4's direct step not built) passes both, so the flow
 // keeps walking. An EDL that failed Check (a saved fallback, check.ok false)
-// is never rendered: the step fails the piece with Check's errors (1.4's rule).
+// is never rendered (1.4's rule): both steps pass without rendering, so the
+// piece reaches review, where Rye sees Check's errors and can Redo. An EDL
+// that isn't this piece's or crosses the lane wall fails the piece.
 import { and, eq } from "drizzle-orm";
 import { jobs, renders } from "../../shared/db/schema.ts";
 import { getPiece } from "../../shared/pieces.ts";
@@ -26,6 +28,12 @@ function renderStep(role: RenderRole): StepDef {
       if (!piece) return true;
       if (piece.edlVersion === 0) {
         console.log(`piece ${piece.id} has no EDL yet, render_${role} skipped`);
+        return true;
+      }
+      // A fallback EDL (Check failed) is never rendered: the piece goes on to review with Check's errors and no render.
+      const edl = await loadEdl(s.ctx.deps.blobs, piece.orderId, piece.id, piece.edlVersion).catch(() => null);
+      if (edl && !edl.check.ok) {
+        console.log(`piece ${piece.id} EDL v${piece.edlVersion} failed Check, render_${role} skipped (not rendered)`);
         return true;
       }
       const [job] = await s.ctx.deps.db.select({ status: jobs.status }).from(jobs).where(eq(jobs.idempotencyKey, renderPieceKey(piece.id, piece.edlVersion, role)));

@@ -43,7 +43,7 @@ export function renderDeps(ctx: Ctx): RenderDeps {
   return {
     db: d.db,
     blobs: d.blobs,
-    tools: mediaTools(ctx),
+    tools: d.renderTools ?? mediaTools(ctx),
     kits: d.brandKits ?? (kits ??= defaultKits(d.config.docsDir)),
     graphics: d.graphics ?? (defaultGraphics ??= new HyperframesCli()),
     ...(d.renderResolve ? { resolve: d.renderResolve } : {}),
