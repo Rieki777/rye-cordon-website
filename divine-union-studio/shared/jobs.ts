@@ -474,8 +474,9 @@ export async function jobStats(db: Db, now = new Date()): Promise<JobStats> {
 /**
  * The idempotency key for one paid call inside a job (Claude, Deepgram, and
  * soon every provider). It is the same on every retry of the job, so the
- * ledger (WP 0.3) can reserve under it once and hand back a settled result
- * instead of paying twice.
+ * ledger (shared/ledger.ts) reserves a call once: a retry finds the open
+ * reservation and reuses it. A call made again after it settled is booked
+ * as a second attempt, so the ledger never misses money spent.
  */
 export function paidCallKey(job: Pick<Job, "idempotencyKey"> | string, step: string): string {
   return `${typeof job === "string" ? job : job.idempotencyKey}:${step}`;

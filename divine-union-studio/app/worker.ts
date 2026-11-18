@@ -4,7 +4,7 @@
 // own errors and fails loudly to Telegram with /retry, exactly as before; the
 // job's own retries are for errors that escape it (the database down, say),
 // and a job that runs out of them is told to Rye once.
-import { DailyBudgetExceeded } from "../shared/budget.ts";
+import { BudgetExceeded } from "../shared/budget.ts";
 import type { Db } from "../shared/db/client.ts";
 import {
   claim,
@@ -41,6 +41,7 @@ import { cutRedo, cutStation } from "../stations/04-cut/station.ts";
 import { learn, type LearnResult } from "../stations/05-review/learn.ts";
 import { sendCard, sendCards } from "../stations/05-review/review.ts";
 import type { Ctx } from "./context.ts";
+import { warnBudgets } from "./costs.ts";
 
 const MINUTE = 60_000;
 /** How often the live loop looks for reviews to learn from. */
@@ -110,9 +111,8 @@ function inflight(ctx: Ctx, key: string, signal: AbortSignal): { controller: Abo
   };
 }
 
-/** A daily-budget stop: the usual one alert a day. */
-const budgetAlert = (ctx: Ctx, err: DailyBudgetExceeded) =>
-  ctx.alerter.alert(`daily-budget:${new Date().toDateString()}`, err.message, 24 * 60 * MINUTE);
+/** A budget stop (the day's Claude ceiling, or a monthly budget in the ledger): one alert a day for each. */
+const budgetAlert = (ctx: Ctx, err: BudgetExceeded) => ctx.alerter.alert(err.alertKey, err.message, 24 * 60 * MINUTE);
 
 /**
  * The token a job holds its row with: its lease token, which changes on every
@@ -153,7 +153,7 @@ function uploadStage(
       } catch (err) {
         // Stopped for a deploy. The next process picks it up at once.
         if (stopping(ctx, signal)) return RELEASE;
-        if (err instanceof DailyBudgetExceeded) {
+        if (err instanceof BudgetExceeded) {
           await budgetAlert(ctx, err);
           return { defer: later(15 * MINUTE) };
         }
@@ -226,7 +226,7 @@ export const captureSpec = uploadStage("capture", "receiving", "capture", (ctx, 
 );
 
 export const transcribeSpec = uploadStage("transcribe", "received", "transcribe", async (ctx, id, job, signal) => {
-  const transcript = await transcribeStation(ctx.deps, id, { jobKey: job.idempotencyKey, signal });
+  const transcript = await transcribeStation(ctx.deps, id, { jobKey: job.idempotencyKey, jobId: job.id, signal });
   // docs/lanes/divine-union/kayfabe.md: an emergency goes to Rye at once, before any brief.
   const emergency = emergencyNote(transcript);
   if (emergency) {
@@ -279,7 +279,7 @@ export const redoSpec: JobSpec = {
     } catch (err) {
       if (stopping(ctx, signal)) return RELEASE;
       if ((await getClip(db, clipId)).state === "killed") return DONE;
-      if (err instanceof DailyBudgetExceeded) await budgetAlert(ctx, err);
+      if (err instanceof BudgetExceeded) await budgetAlert(ctx, err);
       await transitionClip(db, clipId, "in_review", { redoNote: null, redoPromptMessageId: null });
       await messenger.send(`Redo failed for #${up.seq}-${row.n}: ${errorText(err)}. The original card still works.`);
     } finally {
@@ -358,7 +358,7 @@ export const lessonsSpec: JobSpec = {
           if (result) results.push(result);
         } catch (err) {
           failure ??= err;
-          if (err instanceof DailyBudgetExceeded || stopping(ctx, signal)) break;
+          if (err instanceof BudgetExceeded || stopping(ctx, signal)) break;
         }
       }
       for (const result of results.filter((r) => r.changed > 0)) {
@@ -373,8 +373,8 @@ export const lessonsSpec: JobSpec = {
       if (stopping(ctx, signal)) return RELEASE;
       // Rye asked, so Rye always hears back; otherwise the usual alerts, muted as usual.
       const tell = (key: string, text: string, muteMs?: number) => (forced ? messenger.send(text) : ctx.alerter.alert(key, text, muteMs));
-      if (err instanceof DailyBudgetExceeded) {
-        await tell(`daily-budget:${new Date().toDateString()}`, err.message, 24 * 60 * MINUTE);
+      if (err instanceof BudgetExceeded) {
+        await tell(err.alertKey, err.message, 24 * 60 * MINUTE);
         return next(15 * MINUTE, true);
       }
       await tell(
@@ -524,10 +524,14 @@ export async function alertDead(ctx: Ctx): Promise<number> {
   return sent;
 }
 
-/** Reclaims jobs whose worker died, and handles and reports the ones that died with it. */
+/**
+ * Reclaims jobs whose worker died, and handles and reports the ones that
+ * died with it. Then the budget warnings: a lane at 80% hears once a month.
+ */
 export async function housekeeping(ctx: Ctx): Promise<void> {
   await reclaimExpired(ctx.deps.db);
   await alertDead(ctx);
+  await warnBudgets(ctx);
 }
 
 /** One pass over every kind this process's role runs (every kind for `all`). True if any did work. */

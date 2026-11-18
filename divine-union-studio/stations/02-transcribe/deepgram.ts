@@ -1,7 +1,15 @@
 import { Transcript } from "../../shared/transcript.ts";
-import type { TranscribeOptions, Transcriber } from "./transcriber.ts";
+import { TranscriptionRefused, type TranscribeOptions, type Transcriber } from "./transcriber.ts";
 
-type DeepgramWord = { word: string; punctuated_word?: string; start: number; end: number };
+/**
+ * What a minute of audio costs on pay-as-you-go: Nova-3 pre-recorded
+ * ($0.0043) plus speaker diarization ($0.0020), from deepgram.com/pricing
+ * as recalled on 2026-11-17. Check it there when the bill disagrees; the
+ * ledger's estimates and actuals both use it.
+ */
+export const DEEPGRAM_USD_PER_MINUTE = 0.0043 + 0.002;
+
+type DeepgramWord ={ word: string; punctuated_word?: string; start: number; end: number };
 type DeepgramResponse = {
   metadata?: { duration?: number };
   results?: {
@@ -65,8 +73,12 @@ export class DeepgramTranscriber implements Transcriber {
       body: JSON.stringify({ url }),
       signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
     });
-    // A short excerpt of the answer, on one line: enough to name the problem, too little to carry what was said.
-    if (!res.ok) throw new Error(`Deepgram ${res.status}: ${(await res.text()).replace(/\s+/g, " ").trim().slice(0, 80)}`);
+    if (!res.ok) {
+      // A short excerpt of the answer, on one line: enough to name the problem, too little to carry what was said.
+      const message = `Deepgram ${res.status}: ${(await res.text()).replace(/\s+/g, " ").trim().slice(0, 80)}`;
+      // A 4xx is refused before any work; a 5xx may come after it.
+      throw res.status >= 400 && res.status < 500 ? new TranscriptionRefused(message, res.status) : new Error(message);
+    }
     return normalizeDeepgram((await res.json()) as DeepgramResponse);
   }
 }

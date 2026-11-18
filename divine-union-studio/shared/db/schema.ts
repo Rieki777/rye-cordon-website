@@ -2,6 +2,7 @@ import {
   bigint,
   boolean,
   datetime,
+  decimal,
   double,
   index,
   int,
@@ -248,5 +249,41 @@ export const jobs = mysqlTable(
     index("jobs_claim").on(t.status, t.kind, t.runAfter),
     index("jobs_subject").on(t.kind, t.subject),
     index("jobs_parent").on(t.parentId),
+  ],
+);
+
+export const LEDGER_KINDS = ["estimate", "reserve", "actual", "release"] as const;
+
+// Every paid call, Claude's and every provider's (WP 0.3). shared/ledger.ts
+// is the only writer. A call is a reserve row, then an actual row (what it
+// cost) or a release row (it never ran). An estimate row is a quote and
+// never counts. The idempotency key ties a call's rows together; a key can
+// carry more than one actual (two runs that shared it both count).
+export const spendLedger = mysqlTable(
+  "spend_ledger",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    // A lane (shared/lanes.ts), or "reserve" for spend outside every lane.
+    laneId: varchar("lane_id", { length: 32 }).notNull(),
+    // What the call was for: an upload's source_id, a clip id, an order.
+    subject: varchar("subject", { length: 64 }),
+    jobId: varchar("job_id", { length: 26 }),
+    agentRunId: int("agent_run_id"),
+    // "anthropic", "deepgram", and the providers package 0.6 adds.
+    provider: varchar("provider", { length: 32 }).notNull(),
+    kind: mysqlEnum("kind", LEDGER_KINDS).notNull(),
+    // Exact to a millionth of a dollar, so a month of small calls adds up right.
+    amountUsd: decimal("amount_usd", { precision: 12, scale: 6, mode: "number" }).notNull(),
+    // An actual written at the reservation's estimate because the run that
+    // held it was lost (a retry found it still open). A real actual for the
+    // same key, if that run reports after all, replaces it.
+    provisional: boolean("provisional").notNull().default(false),
+    idempotencyKey: varchar("idempotency_key", { length: 255 }).notNull(),
+    note: varchar("note", { length: 255 }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("spend_ledger_key").on(t.idempotencyKey, t.kind),
+    index("spend_ledger_kind_created").on(t.kind, t.createdAt),
   ],
 );

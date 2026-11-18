@@ -7,6 +7,19 @@ import { DEFAULT_LANE_ID, LANE_IDS, type LaneId } from "./lanes.ts";
 export const PLATFORMS = ["youtube_shorts", "tiktok", "instagram", "x", "threads"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
+/** What a monthly budget belongs to: a lane, or the reserve (retakes, Ship transforms, spend outside every lane). */
+export const BUDGET_LANES = [...LANE_IDS, "reserve"] as const;
+export type BudgetLane = (typeof BUDGET_LANES)[number];
+
+/** Monthly budgets in USD: each lane's for generation, and the cap on all paid spend. /budget overrides them. */
+export type MonthlyBudgets = { lanes: Record<BudgetLane, number>; capUsd: number };
+
+/** docs/plans/2026-11-17-the-studio.md section 9. */
+export const DEFAULT_MONTHLY_BUDGETS: MonthlyBudgets = {
+  lanes: { "divine-union": 20, seeds: 150, "regen-civics": 30, rye: 0, reserve: 30 },
+  capUsd: 450,
+};
+
 const Env = z.object({
   DATABASE_URL: z.string().min(1),
   R2_ACCOUNT_ID: z.string().min(1),
@@ -75,6 +88,8 @@ export type Config = {
   deepgram: { apiKey: string; model: string };
   storyBrain: { model: string; modelLong: string };
   dailyClaudeBudgetUsd: number;
+  /** The ledger's defaults (shared/ledger.ts). Overrides from /budget live in the database. */
+  budgets: MonthlyBudgets;
   enabledPlatforms: Platform[];
   timezone: string;
   /** Where an upload goes when no hashtag picks a lane. */
@@ -188,6 +203,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     deepgram: { apiKey: e.DEEPGRAM_API_KEY, model: e.DEEPGRAM_MODEL },
     storyBrain: { model: e.STORY_BRAIN_MODEL, modelLong: e.STORY_BRAIN_MODEL_LONG },
     dailyClaudeBudgetUsd: e.DAILY_CLAUDE_BUDGET_USD,
+    budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: parsePlatforms(e.ENABLED_PLATFORMS),
     timezone: e.TZ,
     defaultLane: e.DEFAULT_LANE,

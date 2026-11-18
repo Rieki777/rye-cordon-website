@@ -27,6 +27,7 @@ import {
 import { loadConfig } from "../shared/config.ts";
 import { makeDb, migrateDbLocked } from "../shared/db/client.ts";
 import { parseRole } from "../shared/jobs.ts";
+import { onLedgerError } from "../shared/ledger.ts";
 import type { Messenger } from "../shared/messenger.ts";
 import { errorText } from "../shared/notify.ts";
 import { flushSentry, initSentry, report } from "../shared/sentry.ts";
@@ -56,6 +57,8 @@ const SHUTDOWN_GRACE_MS = 90_000;
 // Sentry first, so a bad config is reported too. A no-op without SENTRY_DSN.
 const role = parseRole(process.env.ROLE);
 initSentry(process.env, role);
+// A ledger write that fails after a paid call is logged, never thrown; Sentry keeps the record.
+onLedgerError((err, context) => report.error(err, { where: context }));
 const version = versionOf();
 
 const config = loadConfig();
@@ -143,10 +146,11 @@ const agent = new SdkAgentRunner();
 const renderer = new FfmpegRenderer();
 
 // /check's Claude calls go through runAgent, so they count toward the daily
-// budget and show in /status. Each is cut off after 2 minutes.
+// budget, show in /status, and go in the ledger under the reserve. Each is
+// cut off after 2 minutes.
 const askClaude: AskClaude = async (prompt, jsonSchema, caps) => {
   const res = await runAgent(
-    { db, agent, dailyBudgetUsd: config.dailyClaudeBudgetUsd, timeZone: config.timezone },
+    { db, agent, dailyBudgetUsd: config.dailyClaudeBudgetUsd, timeZone: config.timezone, budgets: config.budgets },
     {
       purpose: "check",
       sourceId: null,
