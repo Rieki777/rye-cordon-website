@@ -40,6 +40,26 @@ describe("C11: anchors are word ids inside the cut", () => {
   });
 });
 
+describe("C11 per version: every hook and length variant plays something, and its beats are on words it plays", () => {
+  const variants = (lengths: { id: string; drop_segments: string[] }[]) => ({ hooks: [{ id: "h1", hook_card: null, open_segment: null }], lengths, aspects: ["9:16" as const] });
+
+  test("fail: an end card on a segment the short version drops", () => {
+    const edl = edlFixture(words, {
+      variants: variants([{ id: "full", drop_segments: [] }, { id: "L6", drop_segments: ["g2"] }]),
+      beats: [beat({}), beat({ id: "e", kind: "end_card", at: "s1:w15", text: "Now booking.", duration: 0.7 })],
+      versions: [{ ...edlFixture(words).versions[0]!, length: "L6" }],
+    });
+    const errors = checkEdl(edl, lintContext(words, du)).errors;
+    expect(errors).toContain("C11 h1/L6: beat e is on s1:w15, which this version drops");
+    expect(errors.some((e) => e.startsWith("C11 h1/full"))).toBe(false);
+  });
+
+  test("fail: a length variant nobody uses that plays nothing", () => {
+    const edl = edlFixture(words, { variants: variants([{ id: "full", drop_segments: [] }, { id: "L0", drop_segments: ["g1", "g2"] }]) });
+    expect(checkEdl(edl, lintContext(words, du)).errors).toContain("C11 h1/L0: plays nothing");
+  });
+});
+
 describe("C12: lengths", () => {
   test("fail: outside the piece's range, and under TikTok's 3 s", () => {
     const res = checkEdl(edlFixture(words), lintContext(words, du, { piece: { length_sec: { min: 20, max: 45 }, platforms: ["tiktok"], fills: [], protect: [] } }));

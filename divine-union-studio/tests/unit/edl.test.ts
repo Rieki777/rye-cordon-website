@@ -44,6 +44,19 @@ describe("the contract", () => {
     expect(parseEdl({ ...edl, segments: [noTimes] }).ok).toBe(false);
   });
 
+  test("the contract itself refuses a segment that runs backwards, a source it doesn't list, and words of another source", () => {
+    const edl = edlFixture(words);
+    const g1 = edl.segments[0]!;
+    const fails = (segments: unknown[]) => {
+      const res = parseEdl({ ...edl, segments });
+      return res.ok ? [] : res.errors;
+    };
+    expect(fails([{ ...g1, in: 7, out: 6 }]).join(" ")).toContain("in 7 is after out 6");
+    expect(fails([{ ...g1, src: "s4", audio_from: "s4", in_word: "s4:w1", out_word: "s4:w6" }]).join(" ")).toContain("s4 is not in sources");
+    expect(fails([{ ...g1, audio_from: "s3" }]).join(" ")).toContain("audio_from s3 is not in sources");
+    expect(fails([{ ...g1, out_word: "s2:w12" }]).join(" ")).toContain("out_word s2:w12 is not a word of s1");
+  });
+
   test("the model part has no times and no ids code fills, and turns into a plain JSON schema", () => {
     const shape = ModelEdl.shape;
     expect(Object.keys(shape)).not.toContain("check");

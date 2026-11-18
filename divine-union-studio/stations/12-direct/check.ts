@@ -78,12 +78,13 @@ type Out = { errors: string[]; warnings: string[]; flags: { flag: string; note: 
 const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
 const norm = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-/** The (hook, length) picks the versions render; at least the first of each. */
+/**
+ * Every (hook, length) pick the EDL could render: each hook variant with
+ * each length variant, whether or not a version uses it today, since Rye can
+ * pick any of them in the review room.
+ */
 function picksOf(edl: Edl): VersionPick[] {
-  const seen = new Map<string, VersionPick>();
-  for (const v of edl.versions) seen.set(`${v.hook}|${v.length}`, { hook: v.hook, length: v.length });
-  if (seen.size === 0) seen.set("first", { hook: edl.variants.hooks[0]?.id, length: edl.variants.lengths[0]?.id });
-  return [...seen.values()];
+  return edl.variants.hooks.flatMap((h) => edl.variants.lengths.map((l) => ({ hook: h.id, length: l.id })));
 }
 
 const pickName = (p: VersionPick): string => `${p.hook ?? "h?"}/${p.length ?? "full"}`;
@@ -116,7 +117,9 @@ function edgeRules(edl: Edl, ctx: CheckContext, o: Out): void {
     // C03
     if (s.fade_ms < FADE_MS.min || s.fade_ms > FADE_MS.max) o.errors.push(`C03 ${s.id}: fade_ms ${s.fade_ms} is outside ${FADE_MS.min} to ${FADE_MS.max} ms`);
   }
-  // C04: pace, per version.
+  // C04: pace, per version. Deliberately the plan's average (duration over
+  // shots), not a per-gap minimum: a quick pair of cuts can sit inside a calm
+  // piece. The lane's tighter rule is the edit profile's cuts a second.
   for (const v of edl.versions) {
     const tl = timeline(edl, { hook: v.hook, length: v.length });
     const cuts = tl.length - 1 + edl.framing.shots.filter((x) => x.after_word !== null && tl.some((t) => t.segment.id === x.segment)).length;
@@ -252,6 +255,17 @@ function anchorRules(edl: Edl, ctx: CheckContext, o: Out): void {
     o.errors.push(`C11 ${where}: ${id} "${w.text}" is not in the cut${same ? `; the cut has the same word at ${same.id}` : ""}`);
   };
   for (const b of edl.beats) if (b.at) anchor(`beat ${b.id}`, b.at);
+  // Per pick: it plays something, and every anchored beat is on a word it plays (an end card on a dropped segment would vanish).
+  for (const pick of picksOf(edl)) {
+    const tl = timeline(edl, pick);
+    if (tl.length === 0) {
+      o.errors.push(`C11 ${pickName(pick)}: plays nothing`);
+      continue;
+    }
+    for (const b of edl.beats) {
+      if (b.at && edl.segments.some((s) => segmentHas(s, b.at!)) && !tl.some((t) => segmentHas(t.segment, b.at!))) o.errors.push(`C11 ${pickName(pick)}: beat ${b.id} is on ${b.at}, which this version drops`);
+    }
+  }
   for (const id of edl.captions.emphasis) anchor("caption emphasis", id);
   for (const h of edl.sound.hits) anchor(`sound hit ${h.id}`, h.at);
   for (const c of edl.chapters) anchor(`chapter "${c.title}"`, c.at);

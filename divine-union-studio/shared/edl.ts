@@ -252,6 +252,15 @@ export const Edl = z.object({
   /** The source ranges the piece wants enhanced windows for (1.3). */
   enhance_asks: z.array(z.object({ src: SourceKey, in: z.number().min(0), out: z.number().min(0) })),
   check: EdlCheck,
+}).superRefine((edl, ctx) => {
+  // What every reader may rely on without running Check: each segment runs forward, on its own source's words, from listed sources.
+  edl.segments.forEach((s, i) => {
+    const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["segments", i], message });
+    if (s.in > s.out) issue(`${s.id}: in ${s.in} is after out ${s.out}`);
+    if (!edl.sources[s.src]) issue(`${s.id}: ${s.src} is not in sources`);
+    if (!edl.sources[s.audio_from]) issue(`${s.id}: audio_from ${s.audio_from} is not in sources`);
+    for (const [what, id] of [["in_word", s.in_word], ["out_word", s.out_word]] as const) if (wordParts(id).src !== s.src) issue(`${s.id}: ${what} ${id} is not a word of ${s.src}`);
+  });
 });
 export type Edl = z.infer<typeof Edl>;
 
