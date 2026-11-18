@@ -35,7 +35,9 @@ Set `stage` when the note is clearly about one step: `story` (which moments,
 what the piece is), `edit` (the cut, pace, framing, captions on the video),
 `package` (titles, hooks, post captions, covers), or `bible`, `board`, `shot`
 for the film engine. Set `platform` only when the note names one:
-`youtube_shorts`, `tiktok`, `instagram`, `x`, `threads`. Leave either out
+`youtube_short`, `youtube_long`, `tiktok`, `instagram_reel`, `instagram_feed`,
+`instagram_story`, `facebook_reel`, `facebook_video`, `linkedin`, `x`, `threads`,
+`pinterest`, `bluesky`. Leave either out
 when the note doesn't say.
 
 ## Summary

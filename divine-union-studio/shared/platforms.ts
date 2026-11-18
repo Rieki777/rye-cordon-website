@@ -45,9 +45,26 @@ export function resolvePlatform(name: string | null | undefined): PlatformId | n
   return (PLATFORM_ALIASES as Record<string, PlatformId>)[name] ?? null;
 }
 
-/** The id and every alias that means it: what a query on stored rows matches. */
+/**
+ * What an old name covered: "instagram" meant every Instagram surface, so an
+ * old Instagram lesson steers Reels, the feed and Stories alike. Only for
+ * reading stored rows; new rows store one profile id.
+ */
+export const ALIAS_FAMILIES: Record<PlatformAlias, readonly PlatformId[]> = {
+  youtube_shorts: ["youtube_short"],
+  instagram: ["instagram_reel", "instagram_feed", "instagram_story"],
+};
+
+/** The id and every old name whose family covers it: what a query on stored rows matches. */
 export function platformNames(id: PlatformId): PlatformName[] {
-  return [id, ...(Object.entries(PLATFORM_ALIASES).filter(([, to]) => to === id).map(([from]) => from as PlatformAlias))];
+  return [id, ...(Object.entries(ALIAS_FAMILIES).filter(([, family]) => family.includes(id)).map(([from]) => from as PlatformAlias))];
+}
+
+/** Whether a stored name (an id, or an old name and its family) covers this surface. */
+export function platformMatches(stored: string | null | undefined, id: PlatformId): boolean {
+  if (!stored) return false;
+  if (stored === id) return true;
+  return (ALIAS_FAMILIES as Record<string, readonly PlatformId[]>)[stored]?.includes(id) ?? false;
 }
 
 export type Aspect = "9:16" | "16:9" | "1:1" | "4:5" | "2:3";

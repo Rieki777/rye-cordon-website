@@ -16,6 +16,7 @@ import {
   madeForKidsFrom,
   maxLengthSec,
   platformLabel,
+  platformMatches,
   platformNames,
   platformsFor,
   profileOf,
@@ -137,6 +138,18 @@ describe("old names still resolve", () => {
     expect(platformNames("youtube_short")).toEqual(["youtube_short", "youtube_shorts"]);
     expect(platformNames("instagram_reel")).toEqual(["instagram_reel", "instagram"]);
     expect(platformNames("tiktok")).toEqual(["tiktok"]);
+  });
+
+  test("an old name covers its family when reading rows: instagram is every Instagram surface", () => {
+    expect(platformNames("instagram_feed")).toEqual(["instagram_feed", "instagram"]);
+    expect(platformNames("instagram_story")).toEqual(["instagram_story", "instagram"]);
+    expect(platformMatches("instagram", "instagram_story")).toBe(true);
+    expect(platformMatches("instagram_reel", "instagram_feed")).toBe(false);
+    expect(platformMatches("youtube_shorts", "youtube_short")).toBe(true);
+    expect(platformMatches("youtube_shorts", "youtube_long")).toBe(false);
+    expect(platformMatches(null, "tiktok")).toBe(false);
+    // Labels and profiles still read the old name as its first surface.
+    expect(resolvePlatform("instagram")).toBe("instagram_reel");
   });
 });
 

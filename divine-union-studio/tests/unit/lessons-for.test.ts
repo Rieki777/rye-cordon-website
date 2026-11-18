@@ -78,6 +78,24 @@ describe("the walls", () => {
     expect(ids(await lessonsFor(db, { lane: "divine-union", stage: "edit" })).sort()).toEqual([general.id, tiktok.id, insta.id].sort());
   });
 
+  test("WP 1.6a: an old instagram lesson loads for every Instagram surface, with the platform bonus; youtube_shorts for Shorts", async () => {
+    const general = await lesson({ helpful: 2 });
+    const insta = await lesson({ platform: "instagram", helpful: 2 });
+    const reel = await lesson({ platform: "instagram_reel", helpful: 2 });
+    const shorts = await lesson({ platform: "youtube_shorts", helpful: 2 });
+    for (const surface of ["instagram_reel", "instagram_feed", "instagram_story"] as const) {
+      const got = ids(await lessonsFor(db, { lane: "divine-union", stage: "edit", platform: surface }));
+      expect(got).toContain(insta.id);
+      expect(got).toContain(general.id);
+      expect(got).not.toContain(shorts.id);
+      expect(got.includes(reel.id)).toBe(surface === "instagram_reel");
+    }
+    const at = new Date();
+    expect(lessonScore(insta, { platform: "instagram_story", now: at }) - lessonScore(general, { platform: "instagram_story", now: at })).toBeCloseTo(1, 2);
+    expect(ids(await lessonsFor(db, { lane: "divine-union", stage: "edit", platform: "youtube_short" }))).toEqual(expect.arrayContaining([shorts.id, general.id]));
+    expect(ids(await lessonsFor(db, { lane: "divine-union", stage: "edit", platform: "youtube_short" }))).not.toContain(insta.id);
+  });
+
   test("retired lessons never come back; weak learned ones wait, unless the lessons run asks for all", async () => {
     const live = await lesson({ helpful: 2 });
     await lesson({ helpful: 9, status: "retired" });

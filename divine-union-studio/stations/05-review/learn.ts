@@ -14,7 +14,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { describeStop, runAgent, type AgentRunner } from "../../shared/agent.ts";
-import { PLATFORMS, type Config } from "../../shared/config.ts";
+import type { Config } from "../../shared/config.ts";
+import { PLATFORM_NAMES, resolvePlatform } from "../../shared/platforms.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { LESSON_SCOPES, LESSON_SOURCES, LESSON_STAGES, feedback, feedbackEvents, lessons } from "../../shared/db/schema.ts";
@@ -65,7 +66,8 @@ const LessonOp = z.object({
   text: z.string().optional(),
   scope: z.enum(LESSON_SCOPES).optional(),
   stage: z.enum(LESSON_STAGES).optional(),
-  platform: z.enum(PLATFORMS).optional(),
+  // The profile ids, and the old names a model may still answer with; stored as the id (resolvePlatform).
+  platform: z.enum(PLATFORM_NAMES).optional(),
   source: z.enum(LESSON_SOURCES).optional(),
   review_ids: z.array(z.number().int()).optional(),
   note_ids: z.array(z.number().int()).optional(),
@@ -181,7 +183,7 @@ function stepFor(op: LessonOp, lesson: Lesson | undefined, cited: Cited, lane: L
           lane,
           scope: op.scope,
           stage: op.stage ?? STAGE_FOR_SCOPE[op.scope],
-          platform: op.platform ?? null,
+          platform: resolvePlatform(op.platform),
           source: rye ? "rye" : "learned",
           helpful: count(cited),
           evidence: cited.reviews,

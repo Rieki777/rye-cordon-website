@@ -10,7 +10,7 @@ import { and, asc, desc, eq, inArray, isNull, or, gt } from "drizzle-orm";
 import type { Conn, Db } from "./db/client.ts";
 import { LESSON_STAGES, lessonOps, lessons, type LESSON_OPS, type LESSON_SCOPES } from "./db/schema.ts";
 import type { LaneId } from "./lanes.ts";
-import { platformLabel, platformNames, resolvePlatform, type PlatformName } from "./platforms.ts";
+import { platformLabel, platformMatches, platformNames, resolvePlatform, type PlatformName } from "./platforms.ts";
 
 export type Lesson = typeof lessons.$inferSelect;
 export type LessonStage = (typeof LESSON_STAGES)[number];
@@ -48,9 +48,9 @@ export function lessonScore(l: Pick<Lesson, "helpful" | "harmful" | "updatedAt" 
   const now = (ctx.now ?? new Date()).getTime();
   const ageDays = Math.max(0, now - l.updatedAt.getTime()) / (24 * 60 * 60_000);
   const recency = 0.5 ** (ageDays / RECENCY_HALF_LIFE_DAYS);
-  // A row from before M1 may hold an alias (instagram): compare what each means.
+  // A row from before M1 may hold an old name (instagram), which covers its whole family of surfaces.
   const want = resolvePlatform(ctx.platform);
-  const platform = want && resolvePlatform(l.platform) === want ? PLATFORM_MATCH_BONUS : 0;
+  const platform = want && platformMatches(l.platform, want) ? PLATFORM_MATCH_BONUS : 0;
   return l.helpful - l.harmful + recency + platform;
 }
 

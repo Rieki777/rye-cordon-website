@@ -130,6 +130,24 @@ test("a note is filed on the backlog once, however often it is filed", async () 
   expect(await fileBacklog(db, { ...e, kind: "taste" })).toBeNull();
 });
 
+test("WP 1.6a: a model that answers with an old platform name is accepted, and the profile id is stored", async () => {
+  const a = await note("seeds", "reels feel slow");
+  const b = await note("seeds", "shorts titles too long");
+  const agent = new FakeAgent().enqueue(
+    success({
+      notes: [
+        { id: a.id, kind: "taste", stage: "edit", platform: "instagram", summary: "reels feel slow" },
+        { id: b.id, kind: "taste", stage: "package", platform: "youtube_shorts", summary: "shorts titles too long" },
+      ],
+    }),
+  );
+  expect(await sortFeedback(deps(agent), { lane: "seeds" })).not.toBeNull();
+  expect((await rows()).map((r) => r.platform)).toEqual(["instagram_reel", "youtube_short"]);
+  // The prompt names the profile ids, not the old names.
+  expect(agent.requests[0]?.systemPrompt).toContain("`instagram_reel`");
+  expect(agent.requests[0]?.systemPrompt).not.toContain("`youtube_shorts`");
+});
+
 test("the schema the model gets is plain: one object per note", () => {
   const schema = JSON.stringify(sortJsonSchema());
   expect(schema).toContain('"taste"');
