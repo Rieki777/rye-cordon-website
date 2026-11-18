@@ -1,0 +1,411 @@
+// The lane-aware Director (M1 plan 1.4b; WP 1.4): one run per piece writes
+// the model part of its EDL from the piece's moments, in the lane's grammar
+// and brand kit. Code fills the times from the words, runs Check, and retries
+// once with the errors; a second failure writes the fallback EDL, so a piece
+// always arrives. Revise turns a Redo note (or the critic's fixes) into EDL
+// ops, applied by applyEdlOps and checked again.
+//
+// Lane walls: the run loads one lane's learning docs (kayfabe only in Divine
+// Union), its kit, its edit lessons, and only the piece's own moments.
+// Live spine: segments only from the moments; fills only from the plan's
+// fill intents, as placeholders.
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { z } from "zod";
+import { describeStop, runAgent, type AgentDeps, type AgentRunner } from "../../shared/agent.ts";
+import { FileBrandKits, motionsFor, templateCatalog, type BrandKit, type BrandKits } from "../../shared/brand.ts";
+import { getJson, putJson, type BlobStore } from "../../shared/blob.ts";
+import type { Config } from "../../shared/config.ts";
+import { plainJsonSchema } from "../../shared/contract.ts";
+import type { Db } from "../../shared/db/client.ts";
+import { edls, pieces } from "../../shared/db/schema.ts";
+import { Edl, EdlOps, ModelEdl, edlKey, locate, type EdlMaker, type EdlOp, type WordIndex } from "../../shared/edl.ts";
+import { editProfileFor } from "../../shared/edit-profiles.ts";
+import { paidCallKey } from "../../shared/jobs.ts";
+import { lanePrompt, loadLearningDocs } from "../../shared/learning-docs.ts";
+import { lessonText, lessonsFor, type Lesson } from "../../shared/lessons.ts";
+import { laneOf, type LaneId } from "../../shared/lanes.ts";
+import type { Messenger } from "../../shared/messenger.ts";
+import { errorText } from "../../shared/notify.ts";
+import type { Fill, OrderV1, Protect } from "../../shared/order-contract.ts";
+import { getPiece, type PieceRow } from "../../shared/pieces.ts";
+import { PROFILES, type PlatformId } from "../../shared/platforms.ts";
+import { setPieceEdlVersion } from "../../shared/status.ts";
+import { DATA_RULE, fence } from "../10-plan/route.ts";
+import { buildOrderSheet } from "../10-plan/plan.ts";
+import { momentsOfPiece, wordsOfOrder, type MomentRow } from "../11-mine/mine.ts";
+import { CHECK_RULES, PAD_MARGIN_SEC, checkEdl, type CheckContext, type CheckMoment } from "./check.ts";
+import { fallbackModel } from "./fallback.ts";
+import { applyEdlOps } from "./ops.ts";
+import { BadAnchors, buildEdl, toModel, type EdlMeta } from "./times.ts";
+
+export const DIRECT_CAPS = { maxTurns: 6, maxBudgetUsd: 0.4 } as const;
+export const DIRECT_LONG_CAPS = { maxTurns: 6, maxBudgetUsd: 1.0 } as const;
+export const REVISE_CAPS = { maxTurns: 4, maxBudgetUsd: 0.3 } as const;
+const LONG_FORMATS = new Set(["longform", "episode"]);
+
+export type DirectDeps = { db: Db; blobs: BlobStore; agent: AgentRunner; config: Config; messenger?: Messenger; kits?: BrandKits };
+export type DirectOptions = { jobKey?: string; signal?: AbortSignal; now?: Date };
+
+export class DirectFailed extends Error {}
+
+const agentDepsOf = (d: DirectDeps): AgentDeps => ({ db: d.db, agent: d.agent, dailyBudgetUsd: d.config.dailyClaudeBudgetUsd, timeZone: d.config.timezone, budgets: d.config.budgets, blobs: d.blobs });
+const kitsOf = (d: DirectDeps): BrandKits => d.kits ?? new FileBrandKits(d.config.docsDir);
+
+/** The piece spec fields the Director reads (the plan piece as approved). */
+export type DirectSpec = {
+  intent: string;
+  format: string;
+  length_sec: { min: number; max: number };
+  platforms: PlatformId[];
+  hook_variants: number;
+  check?: { turn: string; payoff: string; moment: string; motif: string };
+  fills?: Fill[];
+  protect?: Protect[];
+  sources: { source_id: string }[];
+};
+const specOf = (row: PieceRow): DirectSpec => row.spec as unknown as DirectSpec;
+
+// ---- Everything one piece's runs need ---------------------------------------------------
+
+export type PieceScene = {
+  piece: PieceRow;
+  spec: DirectSpec;
+  order: OrderV1;
+  moments: MomentRow[];
+  checkMoments: CheckMoment[];
+  words: WordIndex;
+  kit: BrandKit;
+  sources: Edl["sources"];
+  others: Edl[];
+};
+
+const srcKey = (order: OrderV1, sourceId: string): string => `s${order.sources.find((s) => s.source_id === sourceId)?.n ?? 0}`;
+
+/** The newest EDL of a piece, or null. */
+export async function latestEdl(db: Db, blobs: BlobStore, pieceId: string): Promise<Edl | null> {
+  const [row] = await db.select().from(edls).where(eq(edls.pieceId, pieceId)).orderBy(desc(edls.version)).limit(1);
+  return row ? Edl.parse(await getJson(blobs, row.r2Key)) : null;
+}
+
+/** The Director's guess on a piece's newest EDL, for its feedback row (1.7). Null for a fallback or no EDL. */
+export async function approveOddsFor(db: Db, pieceId: string): Promise<number | null> {
+  const [row] = await db.select({ odds: edls.approveOdds }).from(edls).where(eq(edls.pieceId, pieceId)).orderBy(desc(edls.version)).limit(1);
+  return row?.odds ?? null;
+}
+
+export async function sceneOf(deps: DirectDeps, pieceId: string): Promise<PieceScene> {
+  const piece = await getPiece(deps.db, pieceId);
+  if (!piece) throw new DirectFailed(`piece ${pieceId} not found`);
+  const order = await buildOrderSheet(deps.db, deps.blobs, piece.orderId);
+  const moments = await momentsOfPiece(deps.db, pieceId);
+  if (moments.length === 0) throw new DirectFailed(`piece ${pieceId} has no moments to cut`);
+  const ids = new Set(moments.flatMap((m) => [m.sourceId, ...(m.angles ?? [])]));
+  const words = await wordsOfOrder(deps.blobs, order, ids);
+  const kit = await kitsOf(deps).kitFor(piece.lane as LaneId, piece.series);
+  const sources: Edl["sources"] = {};
+  for (const id of ids) {
+    const s = order.sources.find((x) => x.source_id === id);
+    if (s) sources[`s${s.n}`] = { source_id: id, sync_group: s.sync?.group ?? null, offset_sec: s.sync?.offset_sec ?? 0, drift_ppm: s.sync?.drift_ppm ?? 0 };
+  }
+  const checkMoments = moments.map((m) => ({ src: srcKey(order, m.sourceId), in_word: m.wordFrom, out_word: m.wordTo, end_hold_ms: m.endHoldMs }));
+  const siblings = await deps.db
+    .select({ id: pieces.id })
+    .from(pieces)
+    .where(and(eq(pieces.orderId, piece.orderId), eq(pieces.lane, piece.lane), ne(pieces.id, pieceId), inArray(pieces.status, ["making", "in_review", "approved", "redo"])));
+  const others = (await Promise.all(siblings.map((s) => latestEdl(deps.db, deps.blobs, s.id)))).filter((e): e is Edl => e !== null);
+  return { piece, spec: specOf(piece), order, moments, checkMoments, words, kit, sources, others };
+}
+
+const checkContext = (s: PieceScene, now?: Date): CheckContext => ({
+  words: s.words,
+  kit: s.kit,
+  piece: { length_sec: s.spec.length_sec, platforms: s.spec.platforms, fills: s.spec.fills ?? [], protect: s.spec.protect ?? [] },
+  moments: s.checkMoments,
+  windows: null,
+  others: s.others,
+  ...(now ? { now } : {}),
+});
+
+function metaOf(s: PieceScene, version: number, madeBy: EdlMaker): EdlMeta {
+  return {
+    piece_id: s.piece.id,
+    order_id: s.piece.orderId,
+    lane: s.piece.lane as LaneId,
+    series: s.piece.series,
+    version,
+    made_by: madeBy,
+    recipe: { direct: "direct@1", brand: s.kit.ref, check: CHECK_RULES, mine: "mine@1" },
+    fps: 30,
+    sources: s.sources,
+    assets: s.kit.assets.map((a) => ({ ...a })),
+  };
+}
+
+// ---- The prompt -----------------------------------------------------------------------
+
+/** Room before a word and after another, in ms: how far a pad may reach without touching a neighbour. */
+function room(words: WordIndex, first: string, last: string): { before: number; after: number } {
+  const a = words.get(first);
+  const b = words.get(last);
+  const p = words.prev(first);
+  const n = words.next(last);
+  const ms = (x: number) => Math.max(0, Math.floor((x - PAD_MARGIN_SEC) * 1000));
+  return { before: a && p ? ms(a.start - p.end) : 999, after: b && n ? ms(n.start - b.end) : 999 };
+}
+
+/** The moments as word-tagged lines, one line of context either side. */
+export function momentBlock(s: PieceScene): string {
+  return s.checkMoments
+    .map((m, i) => {
+      const row = s.moments[i]!;
+      const r = room(s.words, m.in_word, m.out_word);
+      const own = s.words.of(m.src);
+      const lineK = (id: string) => Number(/:L(\d+)$/.exec(s.words.get(id)?.line ?? "")?.[1] ?? 0);
+      const from = lineK(m.in_word) - 1;
+      const to = lineK(m.out_word) + 1;
+      const inRange = own.filter((w) => {
+        const k = lineK(w.id);
+        return k >= from && k <= to;
+      });
+      const lines = new Map<string, string[]>();
+      for (const w of inRange) lines.set(w.line, [...(lines.get(w.line) ?? []), `[${w.id.split(":")[1]}]${w.text}`]);
+      const speaker = (line: string) => inRange.find((w) => w.line === line)?.speaker ?? 0;
+      const head = `moment ${i + 1} (video ${m.src.slice(1)}, ${m.src}): ${m.in_word}-${m.out_word}, room before ${r.before} ms, after ${r.after} ms, end hold ${m.end_hold_ms} ms, stands alone: ${row.strangerOk === false ? "no" : "yes"}${row.angles?.length ? `, other angles: ${row.angles.map((a) => srcKey(s.order, a)).join(", ")}` : ""}`;
+      return `${head}\n${[...lines].map(([line, ws]) => `${line} S${speaker(line)}: ${ws.join(" ")}`).join("\n")}`;
+    })
+    .join("\n\n");
+}
+
+const kitLine = (kit: BrandKit): string =>
+  [
+    `pads ${kit.pad_ms.min} to ${kit.pad_ms.max} ms (or less when the room is less); fades 20 to 40 ms`,
+    `average shot at least ${kit.cut_floor_sec} s; one shot size at most ${kit.shot_hold_ceiling_sec} s`,
+    `captions ${kit.captions.style}, at most ${kit.captions.max_words} words, lead at most ${kit.captions.lead_frames} frames`,
+    `motion durations ${kit.motion.durations.join(", ")} s; motions ${motionsFor(kit).join(", ")} (${kit.tone_ceiling} ceiling)`,
+    `pause policy ${kit.pause_policy}; grade ${kit.grade.name}; voice ${kit.voice_preset}`,
+    kit.disclosure_line ? `disclosure line: ${kit.disclosure_line}` : "no disclosure line",
+    `end card: ${kit.end_card.required ? "required" : "optional"}${kit.end_card.text ? `, "${kit.end_card.text}"` : ""}`,
+  ].join("\n");
+
+export function platformLines(lane: LaneId, platforms: readonly PlatformId[]): string {
+  return platforms
+    .map((p) => {
+      const pr = PROFILES[p];
+      const e = editProfileFor(p, lane);
+      const parts = [
+        `${pr.label}, renders ${pr.aspect} (takes ${pr.aspectsAccepted.join(", ")})`,
+        `${pr.durationSec.min}-${pr.durationSec.max} s`,
+        e.slot ? `hook slot ${e.slot}` : null,
+        `aim ${e.lengthSec.min}-${e.lengthSec.max} s`,
+        `endings: ${e.endings.join(", ")}`,
+        e.onscreenText ? "on-screen text required" : null,
+        e.recaptionOf ? `may re-caption ${e.recaptionOf}` : null,
+        e.note,
+      ].filter(Boolean);
+      return `- ${p}: ${parts.join("; ")}`;
+    })
+    .join("\n");
+}
+
+async function editLessons(db: Db, lane: LaneId, platforms: readonly PlatformId[]): Promise<Lesson[]> {
+  const seen = new Map<number, Lesson>();
+  for (const platform of platforms.length ? platforms : [null]) for (const l of await lessonsFor(db, { lane, stage: "edit", platform })) seen.set(l.id, l);
+  return [...seen.values()];
+}
+
+export async function buildDirectPrompt(deps: DirectDeps, s: PieceScene, promptFile = "direct.md") {
+  const lane = s.piece.lane as LaneId;
+  const docs = await loadLearningDocs(deps.db, deps.config.docsDir, lane);
+  const lessons = await editLessons(deps.db, lane, s.spec.platforms);
+  const fills = (s.spec.fills ?? []).map((f, i) => `- intent ${i}: ${f.kind} ${f.anchor ? `over ${f.anchor.from}-${f.anchor.to}` : "(no anchor)"}: ${f.show}. Why: ${f.why}. Sources: ${f.sources.join(", ")}`);
+  const protect = (s.spec.protect ?? []).map((p) => `- ${p.kind.replace(/_/g, " ")}: ${p.from}-${p.to}`);
+  const sections = [
+    DATA_RULE,
+    ...docs.sections.flatMap((x) => [x.heading, x.body]),
+    `# Brand kit (${s.kit.ref}, ${s.kit.status}: ${s.kit.direction})`,
+    kitLine(s.kit),
+    "# Beats and templates",
+    templateCatalog(s.kit),
+    "# Lessons from Rye's earlier edits",
+    lessons.length ? lessons.map((l) => `- ${l.platform ? `[${l.platform}] ` : ""}${lessonText(l, "Rye's own words")}`).join("\n") : "(no lessons yet)",
+    `# The piece ${s.piece.id}`,
+    fence(
+      "piece",
+      [
+        `${s.piece.format}, ${s.spec.length_sec.min}-${s.spec.length_sec.max} s, ${s.spec.hook_variants} hook variants at least. ${s.spec.intent}`,
+        s.spec.check ? `Turn: ${s.spec.check.turn}. Payoff: ${s.spec.check.payoff}. Moment: ${s.spec.check.moment}. Motif: ${s.spec.check.motif}.` : "",
+      ].join("\n"),
+    ),
+    "# Fill intents (the only fills allowed; placeholders in M1)",
+    fills.length ? fills.join("\n") : "(none planned)",
+    "# Protected ranges (no fill over these)",
+    protect.length ? protect.join("\n") : "(none)",
+    "# Moments, in outline order",
+    fence("moments", momentBlock(s)),
+    "# Platforms (one version each)",
+    platformLines(lane, s.spec.platforms),
+    "# Faces",
+    "Face positions arrive with the enhance station (1.3); frame auto until then.",
+  ];
+  const systemPrompt = lanePrompt(await readFile(path.join(deps.config.promptsDir, promptFile), "utf8"), docs);
+  return { systemPrompt, prompt: sections.join("\n\n") };
+}
+
+// ---- Saving ------------------------------------------------------------------------------
+
+/** Writes a new EDL version: R2 first, then the edls row and the piece's EDL version in one transaction. */
+export async function saveEdl(deps: Pick<DirectDeps, "db" | "blobs">, edl: Edl, note: string | null = null): Promise<Edl> {
+  const parsed = Edl.parse(edl);
+  const key = edlKey(parsed.order_id, parsed.piece_id, parsed.version);
+  await putJson(deps.blobs, key, parsed);
+  await deps.db.transaction(async (tx) => {
+    await tx.insert(edls).values({
+      pieceId: parsed.piece_id,
+      version: parsed.version,
+      r2Key: key,
+      madeBy: parsed.made_by,
+      checkOk: parsed.check.ok,
+      errors: parsed.check.errors,
+      warnings: parsed.check.warnings,
+      approveOdds: parsed.approve_odds,
+      note,
+    });
+    await setPieceEdlVersion(tx, parsed.piece_id, parsed.version);
+  });
+  return parsed;
+}
+
+const issues = (e: z.ZodError): string[] => e.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);
+
+/** The model part as a checked EDL, or the errors that keep it from being one. */
+function assemble(s: PieceScene, model: ModelEdl, version: number, madeBy: EdlMaker, now?: Date): { edl: Edl; errors: string[] } {
+  try {
+    const edl = buildEdl(model, metaOf(s, version, madeBy), s.words, s.checkMoments);
+    const check = checkEdl(edl, checkContext(s, now));
+    return { edl: { ...edl, check }, errors: check.errors };
+  } catch (err) {
+    if (err instanceof BadAnchors) return { edl: null as unknown as Edl, errors: err.errors };
+    throw err;
+  }
+}
+
+// ---- Direct -------------------------------------------------------------------------------
+
+/**
+ * The piece's EDL v(n+1): the Director's run, Check, one retry with the
+ * errors, then the fallback. Times never come from the model.
+ */
+export async function directPiece(deps: DirectDeps, pieceId: string, opts: DirectOptions = {}): Promise<Edl> {
+  const s = await sceneOf(deps, pieceId);
+  const version = s.piece.edlVersion + 1;
+  const long = LONG_FORMATS.has(s.piece.format);
+  const { systemPrompt, prompt: first } = await buildDirectPrompt(deps, s);
+  let prompt = first;
+  let errors: string[] = [];
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const res = await runAgent(agentDepsOf(deps), {
+      purpose: "direct",
+      sourceId: s.piece.orderId,
+      lane: s.piece.lane as LaneId,
+      model: long ? deps.config.storyBrain.modelLong : deps.config.models.director,
+      systemPrompt,
+      prompt,
+      jsonSchema: plainJsonSchema(ModelEdl),
+      ...(long ? DIRECT_LONG_CAPS : DIRECT_CAPS),
+      signal: opts.signal,
+      ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `direct-${attempt}`) } : {}),
+    });
+    if (res.outcome !== "success") throw new DirectFailed(`the Director stopped: ${describeStop(res)}`);
+    const parsed = ModelEdl.safeParse(res.output);
+    if (parsed.success) {
+      const built = assemble(s, parsed.data, version, "director", opts.now);
+      if (built.errors.length === 0) return saveEdl(deps, built.edl);
+      errors = built.errors;
+    } else errors = issues(parsed.error);
+    prompt = `${first}\n\n# Your previous edit failed Check\n${errors.slice(0, 30).map((e) => `- ${e}`).join("\n")}\nReturn a corrected edit.`;
+  }
+  // Twice failed: the fallback, so a piece always arrives. Its own check result is saved and shown.
+  const fb = fallbackModel({ lane: s.piece.lane as LaneId, platforms: s.spec.platforms, moments: s.checkMoments, kit: s.kit, words: s.words });
+  const built = assemble(s, fb.model, version, "fallback", opts.now);
+  const check = { ...built.edl.check, warnings: [...fb.warnings, `the Director's edit failed Check twice: ${errors.slice(0, 5).join("; ")}`, ...built.edl.check.warnings] };
+  return saveEdl(deps, { ...built.edl, check }, null);
+}
+
+// ---- Revise and the critic's fixes ---------------------------------------------------------
+
+/** A frame pin: an output time on the piece's master, and what Rye said there. Mapped to the segment, word and beats with locate() when 1.5's timeline isn't given. */
+export type FramePin = { sec: number; note?: string; segment?: string; word?: string | null; beats?: string[] };
+
+const ReviseOutput = z.object({ ops: EdlOps, approve_odds: z.number().min(0).max(1) });
+
+export type ReviseResult = { ok: true; edl: Edl } | { ok: false; errors: string[] };
+
+/** Ops applied to the newest EDL and checked; the new version saved, or the errors. */
+async function applyAndSave(deps: DirectDeps, s: PieceScene, current: Edl, ops: readonly EdlOp[], madeBy: "revise" | "critic_fix", odds: number | null, note: string | null, now?: Date): Promise<ReviseResult> {
+  const applied = applyEdlOps(toModel(current), ops);
+  if (!applied.ok) return { ok: false, errors: applied.errors };
+  const built = assemble(s, { ...applied.model, approve_odds: odds ?? current.approve_odds ?? 0 }, s.piece.edlVersion + 1, madeBy, now);
+  if (built.errors.length) return { ok: false, errors: built.errors };
+  return { ok: true, edl: await saveEdl(deps, { ...built.edl, approve_odds: odds ?? current.approve_odds }, note) };
+}
+
+/**
+ * Rye's Redo: the current EDL, his note and pins in; ops out; applied and
+ * checked, with one retry. A second failure keeps the current version and
+ * tells Rye why: a silent fallback would drop his note.
+ */
+export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note: string; pins?: readonly FramePin[] }, opts: DirectOptions = {}): Promise<ReviseResult> {
+  const s = await sceneOf(deps, pieceId);
+  const current = await latestEdl(deps.db, deps.blobs, pieceId);
+  if (!current) throw new DirectFailed(`piece ${pieceId} has no EDL to revise`);
+  const pins = (redo.pins ?? []).map((p) => ({ ...(locate(current, s.words, p.sec) ?? {}), ...p }));
+  const { systemPrompt, prompt: base } = await buildDirectPrompt(deps, s, "direct-revise.md");
+  const first = [
+    base,
+    `# The current edit (v${current.version})`,
+    JSON.stringify(toModel(current)),
+    "# Rye's note",
+    fence("note", redo.note),
+    "# Pins",
+    pins.length ? pins.map((p) => `- at ${p.sec.toFixed(2)} s: segment ${p.segment ?? "?"}, word ${p.word ?? "?"}, beats ${(p.beats ?? []).join(", ") || "none"}${p.note ? `: ${p.note}` : ""}`).join("\n") : "(none)",
+  ].join("\n\n");
+  let prompt = first;
+  let errors: string[] = [];
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const res = await runAgent(agentDepsOf(deps), {
+      purpose: "direct_revise",
+      sourceId: s.piece.orderId,
+      lane: s.piece.lane as LaneId,
+      model: deps.config.models.director,
+      systemPrompt,
+      prompt,
+      jsonSchema: plainJsonSchema(ReviseOutput),
+      ...REVISE_CAPS,
+      signal: opts.signal,
+      ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `revise-${attempt}`) } : {}),
+    });
+    if (res.outcome !== "success") throw new DirectFailed(`the Director's revise stopped: ${describeStop(res)}`);
+    const parsed = ReviseOutput.safeParse(res.output);
+    if (parsed.success) {
+      const out = await applyAndSave(deps, s, current, parsed.data.ops, "revise", parsed.data.approve_odds, redo.note, opts.now);
+      if (out.ok) return out;
+      errors = out.errors;
+    } else errors = issues(parsed.error);
+    prompt = `${first}\n\n# Your previous ops failed\n${errors.slice(0, 30).map((e) => `- ${e}`).join("\n")}\nReturn corrected ops.`;
+  }
+  const text = `Piece ${pieceId}: the Redo didn't pass Check twice, so v${current.version} stays. ${errors.slice(0, 3).join("; ")}`;
+  await deps.messenger?.send(text).catch((err) => console.error(`Couldn't tell Rye: ${errorText(err)}`));
+  return { ok: false, errors };
+}
+
+/** The critic's fix ops (1.8): applied and checked as a critic_fix version, or the errors and no new version. */
+export async function applyCriticFix(deps: DirectDeps, pieceId: string, ops: readonly EdlOp[], note: string | null = null, now?: Date): Promise<ReviseResult> {
+  const s = await sceneOf(deps, pieceId);
+  const current = await latestEdl(deps.db, deps.blobs, pieceId);
+  if (!current) throw new DirectFailed(`piece ${pieceId} has no EDL to fix`);
+  return applyAndSave(deps, s, current, ops, "critic_fix", null, note, now);
+}
+
+
