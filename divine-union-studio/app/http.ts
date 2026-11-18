@@ -307,14 +307,19 @@ export function makeHttpServer(deps: HealthDeps, routes: readonly Route[] = [], 
   });
 }
 
-/** Listens on port (0 picks a free one, for tests) and resolves with the address. */
-export function listen(server: Server, port: number): Promise<AddressInfo | string | null> {
+/**
+ * Listens on port (0 picks a free one, for tests) and resolves with the
+ * address: every interface, unless host names one (a dev server binds to 127.0.0.1).
+ */
+export function listen(server: Server, port: number, host?: string): Promise<AddressInfo | string | null> {
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, () => {
+    const ready = () => {
       server.off("error", reject);
       resolve(server.address());
-    });
+    };
+    if (host === undefined) server.listen(port, ready);
+    else server.listen(port, host, ready);
   });
 }
 

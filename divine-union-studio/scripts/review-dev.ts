@@ -22,7 +22,7 @@ import { sendOrderCard } from "../stations/05-review/order-card.ts";
 import { seedReviewOrder } from "../tests/helpers/review.ts";
 
 const PORT = Number(process.argv[2] ?? process.env.PORT ?? 3000);
-const BASE = `http://localhost:${PORT}`;
+const BASE = `http://127.0.0.1:${PORT}`;
 const SECRET = "review-dev-only-secret-not-for-anything-real";
 
 /** Two 45-second 360x640 proxies at 30 fps, CFR, a keyframe each second, and a poster. */
@@ -165,7 +165,8 @@ const r2Put: Route = {
   },
 };
 const server = makeHttpServer({ role: "api", sha: "dev", pingDb: async () => undefined }, [...web.routes, r2Get, r2Put], web.web);
-await listen(server, PORT);
+// Loopback only: /__r2/* has no session check, so nothing off this machine may reach it.
+await listen(server, PORT, "127.0.0.1");
 console.log(`review:dev on ${BASE}. Open this link (works once, for 10 minutes):\n\n  ${await createLoginLink({ db, secret: SECRET, publicUrl: BASE }, `/review/${orderId}`)}\n`);
 console.log("Ctrl+C stops it; the database is thrown away. Voice notes upload but aren't transcribed here.");
 // No worker runs here: the order card is redrawn every few seconds instead of by review_ping.
