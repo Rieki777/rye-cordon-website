@@ -29,9 +29,9 @@ test("Approve replies with bare copy-ready messages, one per field", async () =>
   expect(t.messenger.texts()).toEqual([
     "Approved #1-1. Copy-ready, one message each: YouTube Shorts title, YouTube Shorts caption, TikTok caption, Instagram caption.",
     "A Gentle Transmission on the Aura Tax",
-    "The aura tax, explained. a comedy ministry",
-    "You have been avoiding this video for four lifetimes. #satire",
-    "The aura tax is four hundred.\nPer aura.\n#satire",
+    "The aura tax, explained.",
+    "You have been avoiding this video for four lifetimes.",
+    "The aura tax is four hundred.\nPer aura.",
   ]);
 });
 

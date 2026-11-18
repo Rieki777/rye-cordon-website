@@ -6,6 +6,14 @@ fields and the account map are in `docs/research/2026-11-17/distribution.md`.
 The lanes' stories are in `docs/lanes/<lane>/narrative-brief.md`. Nothing
 here creates an account or posts anything; you decide, then you sign up.*
 
+*Superseded for Divine Union (Rye, 2026-11-17): the absurdity is the tell.
+Wherever this plan puts "a comedy ministry" or "Satire" in a Divine Union
+bio, description or reply, read the rules in
+`docs/lanes/divine-union/kayfabe.md` instead: never "comedy" anywhere
+viewers see, the bio carries the in-world line `KAYFABE_BIO_TELL` ("11,111
+lifetimes together. Field Adjacency from $111,111."), and every price
+clears the absurdity floor. Built in `docs/plans/wp-k-absurd-tell.md`.*
+
 ---
 
 ## 1. One-page summary
@@ -308,8 +316,9 @@ availability (the walkthrough in `docs/setup/2026-11-17-lane-accounts-prompt.md`
 | **Rye** | His existing profiles | Rye Cordon | LinkedIn headline: what he builds, in his words (Rye fills in). About: the lanes he holds, first person. | multiplayer.earth |
 
 Rules:
-- **Divine Union's bio carries the tell** (`KAYFABE_BIO_TELL`, "a comedy
-  ministry") and the plain word "Satire". The publisher refuses to post to an
+- **Divine Union's bio carries the tell** (`KAYFABE_BIO_TELL`; since Rye's
+  2026-11-17 decision, the in-world line "11,111 lifetimes together. Field
+  Adjacency from $111,111.", never "comedy" or "Satire"). The publisher refuses to post to an
   account whose bio lacks the tell (CLAUDE.md rule 2). Once replies are
   automated, add "Some replies are automated."
 - Divine Union's profile picture: the wordmark or the couple, never a real
@@ -458,8 +467,9 @@ ever answers `play_along` and `question`):
 
 1. **The map:** approve section 2, especially Divine Union off Facebook and
    LinkedIn, and Regen Civics on LinkedIn through your profile first.
-2. **Divine Union bio:** "A comedy ministry. Satire. 11,111 lifetimes
-   together." Yes, or your wording (it must keep "a comedy ministry").
+2. **Divine Union bio:** decided (Rye, 2026-11-17): the absurdity is the
+   tell. The bio carries "11,111 lifetimes together. Field Adjacency from
+   $111,111." (`KAYFABE_BIO_TELL`, changeable), never "comedy".
 3. **Post by hand** from the Studio's packages for the first month, until
    publishing (M3) is live? Recommended.
 4. **Cadence:** the starting numbers in 2.3, about 35 to 40 posts a week across

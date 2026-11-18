@@ -193,8 +193,6 @@ export type ValidationResult = { ok: true; brief: Brief } | { ok: false; errors:
 const BOUNDARY_TOLERANCE_SEC = 1.0;
 
 const words = (s: string): number => s.split(/\s+/).filter(Boolean).length;
-/** docs/lanes/divine-union/kayfabe.md: what a money_mention caption must carry, in a kayfabe lane. */
-export const SATIRE_TELL = /#satire|comedy ministry/i;
 
 function flagNoteErrors(at: string, flags: readonly string[], notes: readonly string[]): string[] {
   return flags
@@ -239,11 +237,9 @@ export function checkBrief(brief: Brief, ctx: ValidationContext): string[] {
     for (const p of c.platforms) {
       if (!ctx.enabledPlatforms.includes(p)) errors.push(`${at}: platform ${p} is not enabled`);
       const caption = c.caption_by_platform[p];
+      // No caption carries an explicit tell (Rye, 2026-11-17): the absurdity is the tell, and a
+      // price under the floor is a price_too_plausible flag (shared/kayfabe.ts), never an error.
       if (!caption) errors.push(`${at}: no caption for ${p}`);
-      // docs/lanes/divine-union/kayfabe.md: money_mention captions carry #satire or the bio tell.
-      else if (lane.kayfabe && c.risk_flags.includes("money_mention") && !SATIRE_TELL.test(caption)) {
-        errors.push(`${at}: money_mention, so the ${p} caption needs #satire or "a comedy ministry"`);
-      }
     }
     // docs/lanes/divine-union/voice.md: no em-dashes anywhere.
     const texts = [c.hook_line, ...c.title_options, ...Object.values(c.caption_by_platform)];

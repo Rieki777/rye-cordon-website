@@ -44,7 +44,7 @@ export async function redoStation(
   // A Redo is a story-brain run: the station's current recipe (WP 0.8), an adopted one included.
   const recipe = await currentRecipe(deps.db, deps.config, "story_brain");
   const systemPrompt = await readSystemPrompt(deps.config, docs, recipe.prompt?.file);
-  const { flags, handling } = laneHandling(docs);
+  const { flags, opts: kayfabe } = laneHandling(docs, deps.config);
   const model = modelOf(recipe, transcript);
   const from = Math.max(0, current.start - PAD_SEC);
   const to = Math.min(transcript.duration_sec, current.end + PAD_SEC);
@@ -84,8 +84,8 @@ export async function redoStation(
         clip_id: clipId,
         ext: { ...current.ext, review: { history: [...history, { ...previous, note: row.redoNote }] } },
       };
-      applyKayfabeToClip(clip, transcript, flags);
-      applyRequiredHandlingToClip(clip, handling);
+      applyKayfabeToClip(clip, transcript, flags, kayfabe);
+      applyRequiredHandlingToClip(clip);
       const next = { ...brief, clips: brief.clips.map((c, i) => (i === index ? clip : c)) };
       const v = validateBrief(next, {
         enabledPlatforms: deps.config.enabledPlatforms,

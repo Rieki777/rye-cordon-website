@@ -3,6 +3,8 @@
 export const RED_FLAGS = ["health_claim", "financial_instruction", "minor", "real_person_target", "emergency"] as const;
 export const YELLOW_FLAGS = [
   "money_mention",
+  // Rye, 2026-11-17: a price under the absurdity floor (shared/absurdity.ts).
+  "price_too_plausible",
   "pseudo_medical",
   "religious_target",
   "audience_deception",

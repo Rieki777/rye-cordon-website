@@ -37,6 +37,6 @@ test("a voice note gets text cards and no render", async () => {
     ["text", "#1-1  Divine Union  0:12.4 to 0:21.1 (8.7s), deadpan"],
   ]);
   // The v1 card, with the captions to post.
-  expect(cards[1]?.text).toContain("TikTok: You have been avoiding this video for four lifetimes. #satire");
+  expect(cards[1]?.text).toContain("TikTok: You have been avoiding this video for four lifetimes.");
   expect((await clipsOf(t.db, sourceId)).map((c) => c.state)).toEqual(["in_review", "in_review"]);
 });

@@ -27,9 +27,9 @@ test("the card is the v1 edit list: in and out points, hook, captions, flags", (
       "#42-1  Divine Union  0:12.4 to 0:21.1 (8.7s), deadpan",
       "Hook (spoken): There is a tax on your aura.",
       "Title: A Gentle Transmission on the Aura Tax",
-      "YouTube Shorts: The aura tax, explained. a comedy ministry",
-      "TikTok: You have been avoiding this video for four lifetimes. #satire",
-      "Instagram: The aura tax is four hundred.\nPer aura.\n#satire",
+      "YouTube Shorts: The aura tax, explained.",
+      "TikTok: You have been avoiding this video for four lifetimes.",
+      "Instagram: The aura tax is four hundred.\nPer aura.",
       "",
       "RED FLAG: health_claim: 'cure' at 14.0s",
       "Flag: money_mention: 'pay' at 13.0s",
@@ -64,9 +64,9 @@ test("long-form card and copy-ready text", () => {
 test("copy-ready parts are bare text, in posting order", () => {
   expect(copyParts(clip)).toEqual([
     { label: "YouTube Shorts title", text: "A Gentle Transmission on the Aura Tax" },
-    { label: "YouTube Shorts caption", text: "The aura tax, explained. a comedy ministry" },
-    { label: "TikTok caption", text: "You have been avoiding this video for four lifetimes. #satire" },
-    { label: "Instagram caption", text: "The aura tax is four hundred.\nPer aura.\n#satire" },
+    { label: "YouTube Shorts caption", text: "The aura tax, explained." },
+    { label: "TikTok caption", text: "You have been avoiding this video for four lifetimes." },
+    { label: "Instagram caption", text: "The aura tax is four hundred.\nPer aura." },
   ]);
 });
 

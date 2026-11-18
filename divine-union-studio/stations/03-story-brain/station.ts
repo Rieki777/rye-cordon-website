@@ -58,9 +58,12 @@ export async function readSystemPrompt(config: Config, docs: LearningDocs, file 
   return lanePrompt(await readFile(path.join(config.promptsDir, file), "utf8"), docs);
 }
 
-/** The lane's fixes in code: its flag triggers, and #satire only where kayfabe is on. */
-export function laneHandling(docs: LearningDocs) {
-  return { flags: docs.flagTriggers, handling: { satireTell: docs.lane.kayfabe } };
+/**
+ * The lane's checks in code: its flag triggers, and the absurdity floor its
+ * price trigger uses (DU_PRICE_FLOOR_USD). No caption gets #satire (Rye, 2026-11-17).
+ */
+export function laneHandling(docs: LearningDocs, config: Pick<Config, "kayfabe">) {
+  return { flags: docs.flagTriggers, opts: { priceFloorUsd: config.kayfabe.priceFloorUsd } };
 }
 
 export function assembleBrief(
@@ -154,7 +157,7 @@ export async function storyBrainStation(
   const recipe = opts.recipe ? await resolveRecipe(deps.config, opts.recipe) : await currentRecipe(deps.db, deps.config, "story_brain");
   if (opts.jobId && !opts.dryRun) await recordRecipe(deps.db, opts.jobId, recipe);
   const systemPrompt = await readSystemPrompt(deps.config, docs, recipe.prompt?.file);
-  const { flags, handling } = laneHandling(docs);
+  const { flags, opts: kayfabe } = laneHandling(docs, deps.config);
   const model = modelOf(recipe, transcript);
   const ctx: ValidationContext = {
     enabledPlatforms: deps.config.enabledPlatforms,
@@ -192,8 +195,8 @@ export async function storyBrainStation(
       const brief = assembleBrief(up, transcript, out.data, { model, turns: res.turns, costUsd: res.costUsd, retries: attempt });
       // The contract's ext.{station} rule: the recipe this brief was made with.
       brief.ext.story_brain = { recipe };
-      applyKayfabe(brief, transcript, flags);
-      applyRequiredHandling(brief, handling);
+      applyKayfabe(brief, transcript, flags, kayfabe);
+      applyRequiredHandling(brief);
       const v = validateBrief(brief, ctx);
       if (v.ok) {
         const briefed = opts.dryRun ? true : await saveNewBrief(deps, v.brief);

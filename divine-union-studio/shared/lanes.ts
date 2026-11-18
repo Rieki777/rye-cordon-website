@@ -19,8 +19,9 @@ export type Lane = {
   label: string;
   tone: string;
   /**
-   * The kayfabe rules: the deterministic flag scan, #satire on money
-   * captions, the satire-tell contract rule and kayfabe.md in the prompt.
+   * The kayfabe rules: the deterministic flag scan (with the absurdity
+   * floor's price_too_plausible) and kayfabe.md in the prompt. No caption
+   * carries an explicit tell (Rye, 2026-11-17).
    */
   kayfabe: boolean;
   /** Satire fields: every gold moment names its laugh type. */

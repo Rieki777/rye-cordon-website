@@ -79,6 +79,16 @@ convincing. Critics are "still on their first few hundred lives."
   You don't learn anything; you sit near them.
 - **Payment is not payment.** It is "an exchange that lets abundance find
   you." Prices are pitched on camera and never sold (`kayfabe.md`).
+- **The absurdity is the tell (Rye, 2026-11-17).** It is so ridiculous it is
+  clearly satire, and every price is so high it would have to be satire.
+  Nothing viewers see says "comedy" or `#satire`; they should keep
+  wondering whether it's serious. Every price clears the absurdity floor in
+  `kayfabe.md`: $11,111 or more, or an absurd unit ("per aura", "in
+  abundance units"), or an absurd duration ("four hours, you sit near
+  us"). Every health-type claim is absurd in kind: auras, fields, lifetimes,
+  cosmic paperwork, never a real condition or medication.
+- **Brad Gardens.** Rye's character in this lane. Divine Union never links
+  to Rye's real identity (Rye, 2026-11-17).
 - **The Ministry is an institution.** It has policies, notices, fiscal years,
   a registry, departments. This is where the world grows (section 8).
 - **Jargon is never explained.** "Gratitude units", "field adjacency",
@@ -103,7 +113,8 @@ silence. Full rules in `voice.md`.
 | "It is $400. Per aura." | "It's like, a small offering, whatever you feel" |
 | "You have been avoiding this video for four lifetimes." | "Wait for it..." |
 | "Critics are still on their first few hundred lives." | "Haters gonna hate" |
-| Q: "Is this real?" A (Rye, out of character): "This is a comedy show." | A bot answering "Is anything, until it is" to a sincere question |
+| Q (sincere): "Is this real?" A (out of character, sent by Rye): "This is satire. Nothing in our videos is for sale." | A bot answering "Is anything, until it is" to a sincere question |
+| "Field Adjacency from $111,111." | "Sessions from $40" (`price_too_plausible`) |
 | A pause, held, after the price | A whoosh, a zoom or a laugh track after the price |
 | "We have met you before. You owe us." (a title) | "You WON'T BELIEVE what this couple charges" (a title) |
 
@@ -124,7 +135,8 @@ silence. Full rules in `voice.md`.
 2. **The counter settling on 11,111.** Rye liked this one (B3); it becomes
    the show's mark.
 3. **The end card: "Now booking."** Quiet, centered, institutional (Rye
-   liked B4), with "a comedy ministry" on it.
+   liked B4), with an absurd price on it, such as "Field Adjacency from
+   $111,111." Never "comedy" (Rye, 2026-11-17).
 4. **The bowl.** One low singing-bowl strike, used at most once per piece, at
    the button. The closest the show comes to a wink, so it's tested.
 
@@ -198,7 +210,13 @@ Full brief: `docs/plans/2026-11-17-divine-union-visual-brief.md`.
   distress, sincere belief or money intent.
 - Use trending audio, meme edits, hype captions, auto-zooms or AI avatars of
   the performers.
-- Post to an account whose bio lacks "a comedy ministry".
+- Post to an account whose bio lacks the in-world bio line
+  (`KAYFABE_BIO_TELL`, "11,111 lifetimes together. Field Adjacency from
+  $111,111." by default), or say "comedy" anywhere viewers see (Rye,
+  2026-11-17).
+- Pitch a price that sounds plausible ("$40 a session"), or a health claim
+  that names a real condition, a medication, or "stop taking".
+- Name Rye or link to him; his character here is Brad Gardens.
 - Repeat a bit so often it becomes a template (vary premise and ending).
 
 ## 11. How it grows over a year

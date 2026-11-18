@@ -103,3 +103,16 @@ test("JOB_CONCURRENCY refuses more than one at a time for a kind that must run a
   expect(parseConcurrency("lessons=1")).toEqual({ lessons: 1 });
   expect(() => parseConcurrency("lessons=2")).toThrow(/lessons runs one job at a time/);
 });
+
+// Rye, 2026-11-17: the absurdity is the tell.
+test("the price floor and the bio tell default to Rye's line, and either can be changed", () => {
+  expect(loadConfig(ENV).kayfabe).toEqual({ priceFloorUsd: 11111, bioTell: "11,111 lifetimes together. Field Adjacency from $111,111." });
+  const c = loadConfig({ ...ENV, DU_PRICE_FLOOR_USD: "22222", KAYFABE_BIO_TELL: "Union Adjacency from $222,222. Per aura." });
+  expect(c.kayfabe).toEqual({ priceFloorUsd: 22222, bioTell: "Union Adjacency from $222,222. Per aura." });
+});
+
+test("a bio tell that says comedy, or carries a plausible price, stops the boot", () => {
+  expect(() => loadConfig({ ...ENV, KAYFABE_BIO_TELL: "A comedy ministry." })).toThrow(/KAYFABE_BIO_TELL must not say "comedy"/);
+  expect(() => loadConfig({ ...ENV, KAYFABE_BIO_TELL: "Sessions from $40." })).toThrow(/KAYFABE_BIO_TELL: '\$40' is under the \$11,111 floor/);
+  expect(() => loadConfig({ ...ENV, DU_PRICE_FLOOR_USD: "0" })).toThrow(/DU_PRICE_FLOOR_USD/);
+});
