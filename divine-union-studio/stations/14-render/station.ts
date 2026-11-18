@@ -158,6 +158,9 @@ async function ensureRender(db: Db, plan: VariantPlan, hash: string, role: "mast
 
 // ---- render_piece --------------------------------------------------------------------------
 
+/** An EDL with check.ok false: refused, never retried (the step says why). */
+export class EdlNotChecked extends Error {}
+
 export type PieceRenderResult = { rows: RenderRow[]; children: NewJob[] };
 
 /**
@@ -168,6 +171,8 @@ export async function planPieceRenders(deps: RenderDeps, pieceId: string, edlVer
   const piece = await getPiece(deps.db, pieceId);
   if (!piece) throw new Error(`No piece ${pieceId}`);
   const edl = await loadEdl(deps.blobs, piece.orderId, piece.id, edlVersion);
+  // 1.4's rule: an EDL that failed Check (a saved fallback) is never rendered.
+  if (!edl.check.ok) throw new EdlNotChecked(`EDL v${edlVersion} of ${pieceId} failed Check: ${edl.check.errors.slice(0, 3).join("; ")}`);
   const words = await wordsFor(deps.blobs, edl);
   const kit = await deps.kits.kitFor(edl.lane, edl.series);
   const [recipe, graphicsRecipe] = await Promise.all([renderRecipe(deps.db, "render"), renderRecipe(deps.db, "graphics")]);

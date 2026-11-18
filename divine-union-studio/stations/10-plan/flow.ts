@@ -14,6 +14,7 @@
 import type { Ctx } from "../../app/context.ts";
 import { enqueue, type JobKind, type NewJob } from "../../shared/jobs.ts";
 import { mediaOrderSteps } from "../09-normalize/steps.ts";
+import { renderSteps } from "../14-render/steps.ts";
 
 export const ORDER_STEPS = ["normalize", "transcribe", "analyze", "sync", "plan"] as const;
 export const PIECE_STEPS = [
@@ -86,6 +87,9 @@ export const registerStep = (step: Step, def: StepDef): void => FLOW.register(st
 // M1 1.3: normalize, analyze and sync (stations/09-normalize/steps.ts). The
 // piece step `enhance` registers when 1.4's moments land: it needs them.
 for (const [step, def] of mediaOrderSteps()) registerStep(step, def);
+
+// M1 1.5: render_master and render_variants (stations/14-render/steps.ts).
+for (const [step, def] of renderSteps()) registerStep(step, def);
 
 export type Advance =
   /** Every group is done or skipped. */

@@ -1,0 +1,90 @@
+// WP 1.5 (MySQL, fake renderer): renders are content-addressed. The same
+// recipe hash never renders twice, a retry of a done render is a no-op, a
+// new EDL version renders anew, a changed input (Rye picks the original
+// voice) renders anew, and an EDL that failed Check is refused.
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import type { Db } from "../../shared/db/client.ts";
+import { enhanceWindows, pieces, renders } from "../../shared/db/schema.ts";
+import { TemplateKits } from "../../stations/14-render/graphics/kit.ts";
+import { EdlNotChecked, planPieceRenders, renderVariant, type RenderDeps } from "../../stations/14-render/station.ts";
+import { createTestDb } from "../helpers/db.ts";
+import { EDL_ORDER, EDL_PIECE, EDL_SOURCE, edlFixture, seg, sixBySix, wordsOf } from "../helpers/edl.ts";
+import { FakeGraphics, FakeVariantRenderer, fakeMediaTools, putEdl } from "../helpers/fake-render.ts";
+import { MemoryBlobStore } from "../helpers/fake-storage.ts";
+import { seedOrder } from "../helpers/order-plans.ts";
+
+let db: Db;
+let drop: () => Promise<void>;
+let blobs: MemoryBlobStore;
+let deps: RenderDeps;
+let renderer: FakeVariantRenderer;
+const words = wordsOf(sixBySix());
+
+beforeAll(async () => {
+  ({ db, drop } = await createTestDb());
+  blobs = new MemoryBlobStore();
+  await seedOrder(db, blobs, { orderId: EDL_ORDER, sources: [{ sourceId: EDL_SOURCE, transcript: sixBySix() }] });
+  await db.insert(pieces).values({ id: EDL_PIECE, orderId: EDL_ORDER, n: 1, lane: "divine-union", series: null, format: "short", status: "making", spec: {}, planVersion: 1, edlVersion: 1 });
+  deps = { db, blobs, tools: fakeMediaTools(), kits: new TemplateKits(), graphics: new FakeGraphics() };
+});
+afterAll(() => drop());
+beforeEach(() => {
+  renderer = new FakeVariantRenderer();
+});
+
+async function renderAll(version: number) {
+  const { rows, children } = await planPieceRenders(deps, EDL_PIECE, version, "master", null);
+  for (const c of children) await renderVariant(deps, renderer, c.subject);
+  return { rows, children };
+}
+
+describe("the content address", () => {
+  test("the same EDL and inputs render once: the second plan finds the done row and starts nothing", async () => {
+    await putEdl(blobs, edlFixture(words));
+    const first = await renderAll(1);
+    expect(first.children).toHaveLength(1);
+    expect(renderer.calls).toHaveLength(1);
+    const again = await renderAll(1);
+    expect(again.children).toEqual([]);
+    expect(again.rows[0]!.id).toBe(first.rows[0]!.id);
+    expect(again.rows[0]!.status).toBe("done");
+    expect(renderer.calls).toHaveLength(1);
+    // A retry of the done render (a double tap, a lost lease) renders nothing either.
+    await renderVariant(deps, renderer, first.rows[0]!.id);
+    expect(renderer.calls).toHaveLength(1);
+    const [row] = await db.select().from(renders).where(eq(renders.id, first.rows[0]!.id));
+    expect(row).toMatchObject({ status: "done", role: "master", variantKey: "9x16-full-h1", attempt: 1, finalKey: `final/${EDL_ORDER}/${EDL_PIECE}/9x16-full-h1-e1-r1.mp4` });
+    expect(row!.recipeHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  test("a new EDL version renders anew", async () => {
+    const v2 = edlFixture(words, { version: 2, segments: [seg("g1", "s1:w1", "s1:w6"), seg("g2", "s1:w13", "s1:w18")] });
+    await putEdl(blobs, v2);
+    const { rows, children } = await renderAll(2);
+    expect(children).toHaveLength(1);
+    expect(renderer.calls.map((c) => c.edlVersion)).toEqual([2]);
+    const [done] = await db.select().from(renders).where(eq(renders.id, rows[0]!.id));
+    expect(done!.finalKey).toBe(`final/${EDL_ORDER}/${EDL_PIECE}/9x16-full-h1-e2-r1.mp4`);
+    expect(await db.select().from(renders)).toHaveLength(2);
+  });
+
+  test("a changed input renders anew under the same EDL version: r2", async () => {
+    // An enhanced voice window appears for the source, chosen as the original take.
+    await db.insert(enhanceWindows).values({ id: "01JWIN00000000000000000001", orderId: EDL_ORDER, sourceId: EDL_SOURCE, kind: "voice", inSec: 0, outSec: 30, recipeKey: "enhance@1#x", status: "done", voiceKey: "enhanced/v.flac", originalVoiceKey: "enhanced/o.flac", choice: "original" });
+    const { rows, children } = await renderAll(2);
+    expect(children).toHaveLength(1);
+    expect(rows[0]!.attempt).toBe(2);
+    expect(rows[0]!.finalKey).toBeNull();
+    const done = (await db.select().from(renders).where(eq(renders.id, rows[0]!.id)))[0]!;
+    expect(done.finalKey).toBe(`final/${EDL_ORDER}/${EDL_PIECE}/9x16-full-h1-e2-r2.mp4`);
+    // The original take is not an enhancement.
+    expect(done.enhanced).toBe(false);
+  });
+
+  test("an EDL that failed Check is refused", async () => {
+    const bad = edlFixture(words, { version: 3, check: { ok: false, errors: ["C15: an em-dash in beat b1"], warnings: [], flags: [], rules: "check@1", checked_at: "2026-11-17T12:00:00.000Z" } });
+    await putEdl(blobs, bad);
+    await expect(planPieceRenders(deps, EDL_PIECE, 3, "master", null)).rejects.toBeInstanceOf(EdlNotChecked);
+  });
+});

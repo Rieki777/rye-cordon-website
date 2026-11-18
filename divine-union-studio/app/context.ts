@@ -17,6 +17,9 @@ import type { Transcriber } from "../stations/02-transcribe/transcriber.ts";
 import type { Renderer } from "../stations/04-cut/renderer.ts";
 import type { MediaTools } from "../stations/09-normalize/tools.ts";
 import type { DeepFilter } from "../stations/13-enhance/voice.ts";
+import type { RenderKits } from "../stations/14-render/graphics/kit.ts";
+import type { GraphicsRenderer } from "../stations/14-render/graphics/render.ts";
+import type { RenderDeps, VariantRenderer } from "../stations/14-render/station.ts";
 
 /** Every external system, behind an interface. Tests swap in fakes. */
 export type Deps = {
@@ -56,6 +59,11 @@ export type Deps = {
   deepFilter?: DeepFilter;
   // M1 1.4: the lanes' brand kits (shared/brand.ts). Unset: each lane's docs/lanes/<lane>/brand.json.
   brandKits?: BrandKits;
+  // M1 1.5: render. Defaults: the ffmpeg variant renderer, the pinned HyperFrames CLI, the template kits, presigned inputs.
+  variantRenderer?: VariantRenderer;
+  graphics?: GraphicsRenderer;
+  renderKits?: RenderKits;
+  renderResolve?: RenderDeps["resolve"];
 };
 
 export type Ctx = {
