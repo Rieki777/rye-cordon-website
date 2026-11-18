@@ -1,5 +1,5 @@
 import { Transcript } from "../../shared/transcript.ts";
-import type { TranscribeOptions, Transcriber } from "./transcriber.ts";
+import { TranscriptionRefused, type TranscribeOptions, type Transcriber } from "./transcriber.ts";
 
 /**
  * What a minute of audio costs on pay-as-you-go: Nova-3 pre-recorded
@@ -73,8 +73,12 @@ export class DeepgramTranscriber implements Transcriber {
       body: JSON.stringify({ url }),
       signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
     });
-    // A short excerpt of the answer, on one line: enough to name the problem, too little to carry what was said.
-    if (!res.ok) throw new Error(`Deepgram ${res.status}: ${(await res.text()).replace(/\s+/g, " ").trim().slice(0, 80)}`);
+    if (!res.ok) {
+      // A short excerpt of the answer, on one line: enough to name the problem, too little to carry what was said.
+      const message = `Deepgram ${res.status}: ${(await res.text()).replace(/\s+/g, " ").trim().slice(0, 80)}`;
+      // A 4xx is refused before any work; a 5xx may come after it.
+      throw res.status >= 400 && res.status < 500 ? new TranscriptionRefused(message, res.status) : new Error(message);
+    }
     return normalizeDeepgram((await res.json()) as DeepgramResponse);
   }
 }

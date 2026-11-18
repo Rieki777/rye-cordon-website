@@ -5,12 +5,12 @@ import type { Db } from "../../shared/db/client.ts";
 import { transcripts } from "../../shared/db/schema.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
 import { laneOf } from "../../shared/lanes.ts";
-import { release, reserve, settle } from "../../shared/ledger.ts";
+import { recordSafely, release, reserve, settle } from "../../shared/ledger.ts";
 import { getUpload } from "../../shared/repo.ts";
 import { transitionUpload } from "../../shared/status.ts";
 import { Transcript, syntheticTranscript, wordCountOf } from "../../shared/transcript.ts";
 import { DEEPGRAM_USD_PER_MINUTE } from "./deepgram.ts";
-import type { Transcriber } from "./transcriber.ts";
+import { TranscriptionRefused, type Transcriber } from "./transcriber.ts";
 
 export type TranscribeDeps = {
   db: Db;
@@ -76,11 +76,19 @@ export async function transcribeStation(
     try {
       t = Transcript.parse(await deps.transcriber.transcribeUrl(await deps.blobs.presignGet(up.r2Key, 3600), call));
     } catch (err) {
-      // Deepgram bills a finished transcription, not a failed or stopped request.
-      await release(deps.db, reservation.key);
+      // Only a clear refusal (a 4xx) came before Deepgram did any work. A 5xx,
+      // a dropped connection, a stop or an answer we can't read may have come
+      // after it, so the call keeps its estimate.
+      await recordSafely("Deepgram", () =>
+        err instanceof TranscriptionRefused
+          ? release(deps.db, reservation.key)
+          : settle(deps.db, reservation.key, reservation.estimateUsd, { note: "transcription, failed: kept at its estimate" }),
+      );
       throw err;
     }
-    await settle(deps.db, reservation.key, actualUsd(t), { note: `transcription, ${(t.duration_sec / 60).toFixed(1)} min` });
+    await recordSafely("Deepgram", () =>
+      settle(deps.db, reservation.key, actualUsd(t), { note: `transcription, ${(t.duration_sec / 60).toFixed(1)} min` }),
+    );
     raw = t;
   }
   opts.signal?.throwIfAborted();

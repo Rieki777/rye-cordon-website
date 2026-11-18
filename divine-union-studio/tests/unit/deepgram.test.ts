@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { DeepgramTranscriber, normalizeDeepgram } from "../../stations/02-transcribe/deepgram.ts";
+import { TranscriptionRefused } from "../../stations/02-transcribe/transcriber.ts";
 
 const RESPONSE = {
   metadata: { duration: 31.2 },
@@ -61,4 +62,14 @@ test("an API error keeps at most 80 characters of Deepgram's answer, on one line
   expect(excerpt.length).toBeLessThanOrEqual(80);
   expect(excerpt).not.toContain("\n");
   expect(excerpt.startsWith('{"err_code":"Bad Request",')).toBe(true);
+});
+
+test("a 4xx is a refusal before any work; a 5xx is not", async () => {
+  const answer = (status: number) => (async () => new Response("no", { status })) as unknown as typeof fetch;
+  const refused = await new DeepgramTranscriber("x", "nova-3", answer(400)).transcribeUrl("u").catch((e: unknown) => e);
+  expect(refused).toBeInstanceOf(TranscriptionRefused);
+  expect((refused as TranscriptionRefused).status).toBe(400);
+  const broken = await new DeepgramTranscriber("x", "nova-3", answer(502)).transcribeUrl("u").catch((e: unknown) => e);
+  expect(broken).toBeInstanceOf(Error);
+  expect(broken).not.toBeInstanceOf(TranscriptionRefused);
 });

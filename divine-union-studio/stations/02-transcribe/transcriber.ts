@@ -5,13 +5,26 @@ import type { Transcript } from "../../shared/transcript.ts";
  * idempotencyKey is the same on every retry of the job (paidCallKey in
  * shared/jobs.ts). The station reserves Deepgram's estimate under it in the
  * ledger before the call; Deepgram itself takes no key, so the ledger is
- * what keeps a retry from being reserved twice.
+ * what tells a retry from a new spend.
  */
 export type TranscribeOptions = {
   idempotencyKey?: string;
   /** Stops the call (the worker lost its job, or is shutting down). */
   signal?: AbortSignal;
 };
+
+/**
+ * The service turned the request down before doing any work (a 4xx: a bad
+ * key, a bad link, a rate limit). The only failure the ledger gives back.
+ */
+export class TranscriptionRefused extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 export interface Transcriber {
   /** `url` is a short-lived presigned R2 link to the media file. */
