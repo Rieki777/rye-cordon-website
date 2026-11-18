@@ -920,4 +920,37 @@ export const edls = mysqlTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.pieceId, t.version] })],
+// M1 1.7: review
+/** A box or an arrow Rye drew on the frame, in 0..1 of the frame's width and height. */
+export type NoteShape = { kind: "box" | "arrow"; x: number; y: number; w: number; h: number };
+
+// Every note Rye makes in the review room (M1 1.7): pinned to a frame or a
+// range of one render, a reply in a note's thread, or a spoken note on the
+// whole piece. Its words are also a feedback_events row (feedback_event_id);
+// a voice note gets its text once note_transcribe has run.
+export const reviewNotes = mysqlTable(
+  "review_notes",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    pieceId: varchar("piece_id", { length: 40 }).notNull(),
+    // The render the frames are on (the master, a hook variant, a platform variant). Null: the whole piece.
+    renderId: varchar("render_id", { length: 64 }),
+    edlVersion: int("edl_version").notNull(),
+    // Frames on that render, 0-based. Null for a note on the whole piece.
+    frameIn: int("frame_in"),
+    frameOut: int("frame_out"),
+    fps: double("fps"),
+    shape: json("shape").$type<NoteShape>(),
+    // Rye's words. Null while a voice note waits for its transcript.
+    text: text("text"),
+    // The voice note in R2 (notes/), kept after it is transcribed.
+    voiceKey: varchar("voice_key", { length: 512 }),
+    // The note this one answers, in a thread.
+    parentId: int("parent_id"),
+    feedbackEventId: int("feedback_event_id"),
+    by: varchar("by", { length: 64 }).notNull(),
+    via: mysqlEnum("via", SURFACES).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("review_notes_piece").on(t.pieceId, t.createdAt)],
 );
