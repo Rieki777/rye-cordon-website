@@ -249,7 +249,7 @@ export function trimPackage(text: PackageText, ctx: LintContext): { text: Packag
     note("the caption: the search phrase put first");
   }
   // The caption fits with its chapters and hashtags; the hashtags go before the words do.
-  const extras = (tags: readonly string[]) => textLength(postText({ description: "", hashtags: tags }, ctx.chapters), unit);
+  const extras = (tags: readonly string[]) => textLength(postText({ description: "", hashtags: [...tags] }, ctx.chapters), unit);
   while (t.hashtags.length && extras(t.hashtags) > p.text.descriptionMax) t.hashtags.pop();
   if (textLength(postText(t, ctx.chapters), unit) > p.text.descriptionMax) {
     const room = Math.max(0, p.text.descriptionMax - extras(t.hashtags) - (extras(t.hashtags) > 0 ? textLength("\n\n", unit) : 0));

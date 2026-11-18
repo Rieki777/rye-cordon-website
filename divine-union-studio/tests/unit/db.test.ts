@@ -48,6 +48,8 @@ test("the migration creates every table", async () => {
     // M1 1.2
     "order_plans",
     "orders",
+    // M1 1.6b (0017_packages).
+    "packages",
     // M1 1.2
     "pieces",
     "provider_calls",

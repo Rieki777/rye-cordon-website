@@ -97,7 +97,8 @@ export const STATIONS: Record<StationId, StationInfo> = {
   music: { id: "music", label: "Music", stage: "music", built: false, noun: "cue" },
   broll: { id: "broll", label: "B-roll", stage: "broll", built: false, noun: "B-roll pick" },
   generate: { id: "generate", label: "Generate", stage: "generate", built: false, noun: "shot" },
-  package: { id: "package", label: "Package", stage: "package", built: false, noun: "package" },
+  // M1 1.6b: built. Its notes are about titles and captions (stage package).
+  package: { id: "package", label: "Package", stage: "package", built: true, noun: "package" },
   publish: { id: "publish", label: "Publish", stage: "publish", built: false, noun: "post plan" },
   // M1 1.5: a render's notes are about the edit.
   render: { id: "render", label: "Render", stage: "edit", built: true, noun: "render" },
@@ -181,6 +182,9 @@ export function defaultRecipe(config: Config, station: StationId): Recipe {
       return recipe(station, "ffmpeg", [], { loudness_lu: 1, true_peak_db: -1, black_sec: 0.5, freeze_sec: 3, av_ms: 40, face_fps: 2 });
     case "critic":
       return recipe(station, "claude", ["anthropic"], { model: config.models.critic, fix_rounds: 2 }, "critic.md");
+    // M1 1.6b: package. The copy run's prompt and model; covers render from the lane's templates.
+    case "package":
+      return recipe(station, "claude", ["anthropic"], { model: config.models.packager, covers: "hyperframes" }, "package.md");
     default:
       return { station, impl: "none", version: 0, routes: PLANNED_ROUTES[station] ?? [], prompt: null, params: {} };
   }
