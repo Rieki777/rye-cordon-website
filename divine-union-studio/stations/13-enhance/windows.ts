@@ -143,14 +143,22 @@ function cover<T extends { inSec: number; outSec: number }>(rows: readonly T[], 
  * and nothing else to find enhanced media; null parts mean "use the raw
  * source", and render asks for those windows to be made.
  */
-export async function enhancedWindowFor(db: Db, sourceId: string, inSec: number, outSec: number): Promise<EnhancedMedia> {
+export async function enhancedWindowFor(
+  db: Db,
+  sourceId: string,
+  inSec: number,
+  outSec: number,
+  // M1 1.5: render asks only for windows made with the current recipes (a window of an older recipe is stale).
+  opts: { recipeKeys?: { picture?: string; voice?: string } } = {},
+): Promise<EnhancedMedia> {
   const rows = await db
     .select()
     .from(enhanceWindows)
     .where(and(eq(enhanceWindows.sourceId, sourceId), inArray(enhanceWindows.status, ["done"]), lte(enhanceWindows.inSec, outSec), gte(enhanceWindows.outSec, inSec)))
     .orderBy(desc(enhanceWindows.updatedAt));
-  const pics = cover(rows.filter((r) => r.kind === "picture" && r.pictureKey && r.choice !== "original"), inSec, outSec);
-  const vocs = cover(rows.filter((r) => r.kind === "voice" && (r.voiceKey || r.originalVoiceKey)), inSec, outSec);
+  const rk = opts.recipeKeys ?? {};
+  const pics = cover(rows.filter((r) => r.kind === "picture" && r.pictureKey && r.choice !== "original" && (!rk.picture || r.recipeKey === rk.picture)), inSec, outSec);
+  const vocs = cover(rows.filter((r) => r.kind === "voice" && (r.voiceKey || r.originalVoiceKey) && (!rk.voice || r.recipeKey === rk.voice)), inSec, outSec);
   const picture = pics?.map((r) => ({ key: r.pictureKey as string, windowId: r.id, inSec: r.inSec, outSec: r.outSec, taste: r.taste })) ?? null;
   const voice =
     vocs?.map((r) => {

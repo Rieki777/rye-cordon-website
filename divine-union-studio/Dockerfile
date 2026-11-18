@@ -1,3 +1,6 @@
+# M1 1.5: the chrome-headless-shell version, used by its download stage and the runtime's check.
+ARG CHS_VERSION=152.0.7977.30
+
 # Stage 1: build whisper.cpp, the transcription fallback. GGML_NATIVE=OFF builds for
 # any x86-64 CPU, not just the build machine's, so a move to another host can't crash it.
 FROM debian:bookworm-slim AS whisper
@@ -60,13 +63,35 @@ RUN mkdir -p /out/deepfilter /out/models \
  && curl -fsSL -o /out/models/face_detection_yunet_2023mar.onnx "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx" \
  && echo "${YUNET_SHA256}  /out/models/face_detection_yunet_2023mar.onnx" | sha256sum -c -
 
+# Stage 2c (M1 1.5): chrome-headless-shell for HyperFrames, the graphics layer
+# (spike S1, docs/plans/wp-1.5-spike-s1.md): Chrome for Testing's build, pinned
+# by version and checksum. CHS_MD5 is Google's own stored MD5 of the object
+# (its x-goog-hash, for 152.0.7977.30 linux64, 119,388,396 bytes), checked
+# until a SHA-256 is pinned in CHS_SHA256 (checked whenever set). A mismatch,
+# or neither checksum set, fails the build.
+FROM debian:bookworm-slim AS chromeshell
+ARG CHS_VERSION
+ARG CHS_MD5=5e903740bd679cc55fa93a56d07ccd0c
+ARG CHS_SHA256=
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+ && rm -rf /var/lib/apt/lists/*
+RUN if [ -z "${CHS_MD5}" ] && [ -z "${CHS_SHA256}" ]; then echo "chrome-headless-shell has no checksum pinned (CHS_MD5 or CHS_SHA256)" >&2; exit 1; fi \
+ && curl -fsSL -o /tmp/chs.zip "https://storage.googleapis.com/chrome-for-testing-public/${CHS_VERSION}/linux64/chrome-headless-shell-linux64.zip" \
+ && echo "chrome-headless-shell ${CHS_VERSION} zip sha256: $(sha256sum /tmp/chs.zip | cut -d' ' -f1)" \
+ && if [ -n "${CHS_MD5}" ]; then echo "${CHS_MD5}  /tmp/chs.zip" | md5sum -c -; fi \
+ && if [ -n "${CHS_SHA256}" ]; then echo "${CHS_SHA256}  /tmp/chs.zip" | sha256sum -c -; fi \
+ && unzip -q /tmp/chs.zip -d /opt \
+ && mv /opt/chrome-headless-shell-linux64 /opt/chrome-headless-shell \
+ && rm /tmp/chs.zip
+
 # Stage 3: what the service runs on. Debian trixie, for its ffmpeg 7.1 (the
 # renderer stays valid on bookworm's 5.1 too). The two binaries above are built
 # on bookworm and run on trixie's newer glibc and OpenSSL 3 (libssl3t64); the
 # ldd step fails the build if either one needs a library this image lacks.
 FROM node:22-trixie-slim AS runtime
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg fonts-inter ca-certificates libssl3t64 zlib1g \
+ && apt-get install -y --no-install-recommends ffmpeg fonts-inter ca-certificates libssl3t64 zlib1g tini \
  && rm -rf /var/lib/apt/lists/*
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NODE_ENV=production \
     WHISPER_BIN=/usr/local/bin/whisper-cli WHISPER_MODEL=/models/ggml-base.en.bin
@@ -80,6 +105,29 @@ COPY --from=botapi /botapi/build/telegram-bot-api /usr/local/bin/telegram-bot-ap
 COPY --from=mediamodels /out/deepfilter/ /opt/deepfilter/
 COPY --from=mediamodels /out/models/ /opt/models/
 RUN ln -s /opt/deepfilter/deep-filter /usr/local/bin/deep-filter
+# M1 1.5: render. HyperFrames is an exact dependency in package.json (0.8.160);
+# its browser is the pinned chrome-headless-shell above, with every library
+# chrome-headless-shell's own dependency list names, installed outright rather
+# than left to whatever ffmpeg happens to pull in (S1 found seven missing), and
+# ldd checks none is missing. The CLI runs with telemetry, update checks,
+# skills and runtime installs off, and an explicit worker count (auto reads the
+# host, not the container's CPU limit); HYPERFRAMES_WORKERS is unset here so
+# the app picks it by role (1 in the single service, 2 on a render service).
+ARG CHS_VERSION
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libc6 libcairo2 libcups2t64 \
+      libdbus-1-3 libdrm2 libexpat1 libgbm1 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 \
+      libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=chromeshell /opt/chrome-headless-shell/ /opt/chrome-headless-shell/
+ENV HYPERFRAMES_BROWSER_PATH=/opt/chrome-headless-shell/chrome-headless-shell \
+    HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1 HYPERFRAMES_NO_UPDATE_CHECK=1 \
+    HYPERFRAMES_SKIP_SKILLS=1 HYPERFRAMES_NO_AUTO_INSTALL=1
+RUN ldd "$HYPERFRAMES_BROWSER_PATH" \
+ && if ldd "$HYPERFRAMES_BROWSER_PATH" | grep -q "not found"; then echo "chrome-headless-shell needs a library this image lacks" >&2; exit 1; fi \
+ && "$HYPERFRAMES_BROWSER_PATH" --version | grep -qF "${CHS_VERSION}" \
+ && test -f node_modules/hyperframes/bin/hyperframes.mjs
 RUN for bin in /usr/local/bin/telegram-bot-api /usr/local/bin/whisper-cli; do \
       ldd "$bin"; \
       if ldd "$bin" | grep -q "not found"; then echo "$bin needs a library this image lacks" >&2; exit 1; fi; \
@@ -88,8 +136,9 @@ COPY . .
 # M1 1.1: drop. The built page, served by the api role.
 COPY --from=web /build/web/dist ./web/dist
 
-# Stage 4: the renderer's integration tests, on this image's own ffmpeg, with
-# the dev dependencies they need. DU_REQUIRE_MEDIA_TOOLS turns a missing tool
+# Stage 4: the renderer's integration tests, on this image's own ffmpeg (and,
+# M1 1.5, a real HyperFrames overlay render and composite: graphics.test.ts),
+# with the dev dependencies they need. DU_REQUIRE_MEDIA_TOOLS turns a missing tool
 # into a failure instead of a skip. A renderer that fails here fails the
 # build, and the running deployment stays up.
 FROM runtime AS verify
@@ -102,5 +151,8 @@ RUN NODE_ENV=development pnpm install --frozen-lockfile \
 # marker, so it is built only once verify has passed.
 FROM runtime
 COPY --from=verify /tmp/verified /tmp/verified
+# M1 1.5: tini is PID 1. It reaps every child (a browser a killed render left)
+# and passes Railway's stop signal on to node.
+ENTRYPOINT ["/usr/bin/tini", "--"]
 # Node 22 runs the TypeScript sources directly; there is no build step.
 CMD ["node", "app/main.ts"]

@@ -59,6 +59,8 @@ test("every station has a stable id; the built ones have a real recipe, the rest
     "generate",
     "package",
     "publish",
+    // WP 1.5
+    "render",
   ]);
   const config = testConfig();
   expect(defaultRecipe(config, "transcribe")).toEqual({
@@ -98,6 +100,11 @@ test("every station has a stable id; the built ones have a real recipe, the rest
   // Mining learns moment choice; the Director learns editing.
   expect(STATIONS.mine.stage).toBe("story");
   expect(STATIONS.direct.stage).toBe("edit");
+  // WP 1.5: render and its HyperFrames layer are built; their recipes are in every render's content address.
+  expect(defaultRecipe(config, "render")).toMatchObject({ impl: "ffmpeg", version: 1, params: { crf: 18, grain_seed: 1111 } });
+  expect(defaultRecipe(config, "graphics")).toMatchObject({ impl: "hyperframes", params: { hyperframes: "0.8.160", workers: 2 } });
+  expect(STATIONS.graphics.built).toBe(true);
+  expect(STATIONS.render).toMatchObject({ built: true, stage: "edit" });
   // The story brain's verdicts land where its runs load lessons from.
   expect(STATIONS.story_brain.stage).toBe("story");
   expect(STATIONS.transcribe.stage).toBe("transcribe");

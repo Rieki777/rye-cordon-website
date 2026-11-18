@@ -57,6 +57,10 @@ export const JOB_KINDS = [
   // M1 1.7: review
   "review_ping",
   "note_transcribe",
+  // M1 1.5: render. The piece's parent (master, or the rest), one variant, and its HyperFrames overlay.
+  "render_piece",
+  "render_variant",
+  "graphics",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
@@ -126,6 +130,10 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   review_ping: "worker",
   // A voice note from the review room through Deepgram, a paid call, so the worker's.
   note_transcribe: "worker",
+  // M1 1.5: render. All three decode, encode or run Chrome, and never call a paid API.
+  render_piece: "render",
+  render_variant: "render",
+  graphics: "render",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind. */

@@ -122,8 +122,13 @@ export const Sound = z.object({
 });
 
 /** A hook variant: its card text and, for a cold open, the segment played first. */
-export const HookVariant = z.object({ id: z.string().min(1), hook_card: z.string().nullable(), open_segment: z.string().nullable() });
-export const LengthVariant = z.object({ id: z.string().min(1), drop_segments: z.array(z.string()) });
+/**
+ * A hook or length variant's id: short, and safe in a storage key and a column
+ * (renders.hook_id and length_id, varchar 16; M1 1.5 review fix 9).
+ */
+export const VariantId = z.string().regex(/^[A-Za-z0-9_-]{1,16}$/, "a hook or length id is 1 to 16 letters, digits, - or _");
+export const HookVariant = z.object({ id: VariantId, hook_card: z.string().nullable(), open_segment: z.string().nullable() });
+export const LengthVariant = z.object({ id: VariantId, drop_segments: z.array(z.string()) });
 export const Variants = z.object({
   hooks: z.array(HookVariant).min(1),
   lengths: z.array(LengthVariant).min(1),
@@ -137,8 +142,8 @@ export const Variants = z.object({
  */
 export const Version = z.object({
   platform: z.enum(PLATFORM_IDS),
-  hook: z.string().min(1),
-  length: z.string().min(1),
+  hook: VariantId,
+  length: VariantId,
   aspect: z.enum(ASPECTS as [Aspect, ...Aspect[]]),
   onscreen_text: z.string().nullable(),
   ending: z.object({ kind: z.enum(ENDINGS), text: z.string().nullable() }),
@@ -286,12 +291,12 @@ export const EdlOp = z.discriminatedUnion("op", [
   z.object({ op: z.literal("remove_beat"), beat: z.string().min(1) }),
   z.object({ op: z.literal("set_captions"), set: Captions.partial() }),
   z.object({ op: z.literal("set_framing"), segment: z.string().nullable(), mode: z.enum(FRAMING_MODES) }),
-  z.object({ op: z.literal("set_hook"), hook: z.string().min(1), hook_card: z.string().nullable(), open_segment: z.string().nullable() }),
+  z.object({ op: z.literal("set_hook"), hook: VariantId, hook_card: z.string().nullable(), open_segment: z.string().nullable() }),
   z.object({ op: z.literal("set_version"), platform: z.enum(PLATFORM_IDS), set: Version.omit({ platform: true }).partial() }),
   /** A platform the EDL has no version for (a fallback keeps one per account): its own version, back. */
   z.object({ op: z.literal("add_version"), version: Version }),
   /** A length variant, made or changed: the segments it drops. */
-  z.object({ op: z.literal("set_length"), length: z.string().min(1), drop_segments: z.array(z.string()) }),
+  z.object({ op: z.literal("set_length"), length: VariantId, drop_segments: z.array(z.string()) }),
   z.object({ op: z.literal("set_sound"), set: Sound.omit({ hits: true }).partial() }),
   z.object({ op: z.literal("remove_fill"), fill: z.string().min(1) }),
 ]);
