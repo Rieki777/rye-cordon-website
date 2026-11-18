@@ -41,7 +41,10 @@ test("the migration creates every table", async () => {
     "spend_ledger",
     // A view (WP 0.7): one row per decided gate.
     "stage_metrics",
+    "station_recipes",
     "transcripts",
+    "trial_samples",
+    "trials",
     "uploads",
   ]);
 });

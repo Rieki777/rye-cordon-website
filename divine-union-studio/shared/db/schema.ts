@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm/mysql-core";
 import { sql } from "drizzle-orm";
 import type { Snapshot } from "../feedback.ts";
+import type { Recipe } from "../stations.ts";
 import { DEFAULT_LANE_ID } from "../lanes.ts";
 
 export const UPLOAD_STATUSES = ["receiving", "received", "transcribed", "briefed", "cut", "failed", "killed"] as const;
@@ -246,6 +247,8 @@ export const jobs = mysqlTable(
     // What a dead job's consequences add to its alert (" /retry 42"), saved
     // once they have run, so a resent alert says the same thing.
     deadNote: text("dead_note"),
+    // The recipe the station ran with (shared/stations.ts, WP 0.8), so any output traces to it.
+    recipe: json("recipe").$type<Recipe>(),
     // When Rye was told this job is dead, so he is told once.
     alertedAt: datetime("alerted_at", { fsp: 3 }),
     finishedAt: datetime("finished_at", { fsp: 3 }),
@@ -288,9 +291,12 @@ export const spendLedger = mysqlTable(
     provisional: boolean("provisional").notNull().default(false),
     idempotencyKey: varchar("idempotency_key", { length: 255 }).notNull(),
     note: varchar("note", { length: 255 }),
+    // A shadow trial's candidate call (WP 0.8): its trials.id, so the trial's own cap counts it.
+    trialId: int("trial_id"),
     createdAt: createdAt(),
   },
   (t) => [
+    index("spend_ledger_trial").on(t.trialId),
     index("spend_ledger_key").on(t.idempotencyKey, t.kind),
     index("spend_ledger_kind_created").on(t.kind, t.createdAt),
   ],
@@ -307,8 +313,11 @@ export const GATE_KINDS = [
   "shot_exceptions",
   "fine_cut",
   "publish",
+  // A shadow trial's pair, judged blind (WP 0.8).
+  "compare",
 ] as const;
-export const GATE_STATUSES = ["open", "approved", "redo", "killed", "expired"] as const;
+/** decided: where a compare gate ends, whatever the pick (the pick is on its trial sample). */
+export const GATE_STATUSES = ["open", "approved", "redo", "killed", "expired", "decided"] as const;
 /** Where a decision or a note came from. */
 export const SURFACES = ["telegram", "web", "mcp"] as const;
 
@@ -495,3 +504,83 @@ export const providerCalls = mysqlTable(
     index("provider_calls_sweep").on(t.status, t.mode, t.updatedAt),
   ],
 );
+
+export const TRIAL_STATUSES = ["active", "stopped"] as const;
+export const TRIAL_DECISIONS = ["adopted", "kept"] as const;
+export const SAMPLE_STATUSES = ["passed", "queued", "shown", "decided", "skipped", "failed"] as const;
+export const COMPARE_PICKS = ["a", "b", "same", "neither"] as const;
+export const COMPARE_VERDICTS = ["current", "candidate", "same", "neither"] as const;
+
+// A shadow trial (WP 0.8): a candidate recipe run beside a station's current
+// one on a sample of real jobs. shared/trials.ts is the only writer.
+export const trials = mysqlTable(
+  "trials",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    station: varchar("station", { length: 32 }).notNull(),
+    status: mysqlEnum("status", TRIAL_STATUSES).notNull().default("active"),
+    // rye: /trial stop or /trial adopt. cap: the trial reached cap_usd.
+    stopReason: varchar("stop_reason", { length: 16 }),
+    // Rye's word: adopted switched the station; kept left it as it was. Null until he says.
+    decision: mysqlEnum("decision", TRIAL_DECISIONS),
+    decidedBy: varchar("decided_by", { length: 64 }),
+    currentRecipe: json("current_recipe").$type<Recipe>().notNull(),
+    candidateRecipe: json("candidate_recipe").$type<Recipe>().notNull(),
+    // Only jobs in this lane are sampled. Null: every lane.
+    lane: varchar("lane", { length: 32 }),
+    // 1 in this many jobs: the 1st, then every Nth.
+    sampleEvery: int("sample_every").notNull(),
+    capUsd: decimal("cap_usd", { precision: 12, scale: 6, mode: "number" }).notNull(),
+    startedAt: datetime("started_at", { fsp: 3 }).notNull(),
+    stoppedAt: datetime("stopped_at", { fsp: 3 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("trials_station").on(t.station, t.status)],
+);
+
+// One job a trial saw (WP 0.8). Sampled ones carry both outputs, the compare
+// gate and Rye's pick. A (trial, subject) pair is counted once.
+export const trialSamples = mysqlTable(
+  "trial_samples",
+  {
+    id: varchar("id", { length: 26 }).primaryKey(),
+    trialId: int("trial_id").notNull(),
+    // What the station worked on: an upload's source_id.
+    subject: varchar("subject", { length: 64 }).notNull(),
+    lane: varchar("lane", { length: 32 }).notNull(),
+    seq: int("seq").notNull(),
+    status: mysqlEnum("status", SAMPLE_STATUSES).notNull(),
+    // R2 snapshots under trials/<trial>/<sample>/. Nothing downstream reads them.
+    currentKey: varchar("current_key", { length: 255 }),
+    candidateKey: varchar("candidate_key", { length: 255 }),
+    currentRecipe: json("current_recipe").$type<Recipe>(),
+    candidateRecipe: json("candidate_recipe").$type<Recipe>(),
+    // Which side the card shows as A, chosen at random, so Rye judges blind.
+    aIs: mysqlEnum("a_is", ["current", "candidate"]),
+    gateId: varchar("gate_id", { length: 26 }),
+    pick: mysqlEnum("pick", COMPARE_PICKS),
+    verdict: mysqlEnum("verdict", COMPARE_VERDICTS),
+    note: text("note"),
+    // The force-reply sent after a pick: Rye's reply to it is the note.
+    notePromptMessageId: int("note_prompt_message_id"),
+    error: text("error"),
+    decidedAt: datetime("decided_at", { fsp: 3 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("trial_samples_subject").on(t.trialId, t.subject),
+    index("trial_samples_gate").on(t.gateId),
+    index("trial_samples_prompt").on(t.notePromptMessageId),
+  ],
+);
+
+// The recipe a station runs once Rye adopted one (WP 0.8, /trial adopt). No row: the station's default.
+export const stationRecipes = mysqlTable("station_recipes", {
+  station: varchar("station", { length: 32 }).primaryKey(),
+  recipe: json("recipe").$type<Recipe>().notNull(),
+  trialId: int("trial_id"),
+  adoptedBy: varchar("adopted_by", { length: 64 }).notNull(),
+  updatedAt: updatedAt(),
+});

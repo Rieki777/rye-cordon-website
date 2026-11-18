@@ -71,6 +71,13 @@
       "when": 1794968164074,
       "tag": "0009_providers",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1794969230049,
+      "tag": "0010_trials",
+      "breakpoints": true
     }
   ]
 }
