@@ -29,7 +29,7 @@ platform and target.
    POST /api/pieces/:id/notes   --> review_notes row + feedback_events (target piece:<id>@f<frame>)
    POST /api/notes/audio        --> presigned PUT to notes/<piece>/<ulid>.<ext>, a signed ticket
    note_transcribe (worker)     --> Deepgram (ledger first), the note's text, its feedback row, a Redo's note
- Telegram ob:<order>:<n>        --> decideGates(via telegram), the card edited
+ Telegram ob:<order>:<n>:<tag>  --> decideGates(via telegram), the card edited
 ```
 
 ## 0. What is upstream, and the seams
@@ -57,19 +57,23 @@ not merged; the room is built against fixture renders behind one seam:
 **The `review` step.** `stations/05-review/piece-review.ts` exports
 `reviewStep` (1.2's `StepDef`) and `openPieceReview()`, which it calls;
 `stations/10-plan/steps.ts` registers it as the last piece step. A piece that
-reaches it goes to `in_review` and its gate opens; the step is done once the
-piece has left `making`. The order's own status stays 1.2's order driver's
+reaches it goes to `in_review` and its gate opens on its EDL version (one
+transaction); the step is done once the newest `piece_review` gate is on the
+piece's current EDL version (`gates.subject_version`), open or decided. The order's own status stays 1.2's order driver's
 (`app/order-jobs.ts`: `in_review` once every live piece is in review or
 approved, `done` once every one is approved, with its Telegram line).
 
 **Redo's way back.** A Redo moves the piece to `redo` with its note (and
-pins) in `pieces.redo_note`. 1.4's scheduler starts `direct_revise` for a
-piece in `redo` whose `redo_note` is set (a voice-only Redo has none until
-`note_transcribe` adds it), makes EDL v(n+1), and the flow driver runs the
-piece's steps again up to `review`, which opens a fresh gate. Tests do that
+pins) in `pieces.redo_note`. `direct_revise`'s scheduler (`app/direct-jobs.ts`)
+starts 1.4's revise for a piece in `redo` whose `redo_note` is set; a Redo
+still waiting on words (its spoken note, or a pinned voice note) holds
+`redo_note` at null until `note_transcribe` writes the full note
+(`redoNoteReady`). A revise that saves EDL v(n+1) moves the piece back to
+`making`, and the flow driver runs the piece's steps again up to `review`,
+which opens a fresh gate. Tests do that
 with a fake revise (`tests/helpers/review.ts`).
 
-## 1. Data: `drizzle/0016_review.sql`
+## 1. Data: `drizzle/0016_review.sql` (after 1.4's `0015_edl`)
 
 As the M1 plan says, with three refinements (all add-only):
 
@@ -175,8 +179,9 @@ piece ids; the server picks every key.
 
 ## 4. Jobs
 
-- `review_ping` (worker; one live job per order through `ensureJob`, so one
-  at a time per order). It renders the order card, edits the saved message (or
+- `review_ping` (worker; at most one queued job per order: a ping while one
+  runs queues the next, so a change the running one read too early still
+  reaches the card). It renders the order card, edits the saved message (or
   sends one), then renders again: if the counts moved while it ran, it edits
   once more. A card that can't be edited (deleted) is sent anew.
 - `note_transcribe` (worker): reserves the Deepgram estimate in the ledger
@@ -197,9 +202,11 @@ Order 14: 23 pieces ready, 19 passed QC, 4 flagged. 2 still making.
 - "Open review room" is a URL button to `{STUDIO_PUBLIC_URL}/review/<orderId>`
   (no token in it; the session cookie, or `/review` for a new link). `Button`
   gains an optional `url`.
-- "Approve the 19" is `ob:<orderId>:19`. The count is in the data, so a tap on
-  an older card that no longer matches answers "The order changed" and the
-  card is edited; it never approves more than the card said.
+- "Approve the 19" is `ob:<orderId>:19:<tag>`, the tag 8 hex characters of a
+  hash of the batch's sorted gate ids (43 bytes in all, inside Telegram's 64).
+  A tap on an older card whose count or pieces no longer match answers "The
+  order changed" and the card is edited; it never approves more, or other
+  pieces, than the card said.
 - `Messenger` gains `edit(messageId, text, opts)`.
 - `/review 14` links straight to order 14's room.
 
@@ -277,23 +284,36 @@ no horizontal scroll.
 As built, refining sections 2 to 5:
 - **Voice notes.** A spoken note on a decision (no frame) has no feedback
   row of its own: when `note_transcribe` has its words they join the gate
-  through `decideGate`'s add-note path, which records them once. A spoken
-  pin keeps its own row at its frame, and its words replace the "(voice
-  note, words to follow)" line in the Redo's note (`noteRecorded` keeps the
-  gate from recording them twice). `Effects.addNote` gains the options.
+  through `decideIn`'s add-note path, which records them once. If they
+  can't (the gate was decided again, or the piece left its Redo), they are
+  the note's own feedback row and Rye gets a Telegram line. A spoken pin
+  keeps its own row at its frame. A Redo pinning a voice note without words,
+  or waiting on its own spoken note, keeps what it waits on in the gate's
+  `choice` (`{ pins, voice }`) and holds `redo_note` at null; the words and
+  the full note are saved in one transaction, so a retry is harmless. A
+  voice ticket works once (`review_notes.voice_key` is unique).
 - **Pins.** The page pins every frame note on the current version to a
-  Redo; the server checks each pin belongs to the piece.
-- **Package edits with an Approve** are applied right after the decision
-  commits, not inside its transaction: the fixture source isn't
-  transactional, and an edit stands on its own either way. Edits through
-  `POST /api/packages/:id/edit` need the piece in review.
+  Redo; the server checks each pin belongs to the piece and takes only real
+  pins (this version, a frame, not a fill's note, not a reply).
+- **Stale gates.** Every decision and note is refused on a gate that isn't
+  the piece's newest (the decide route answers 409 `old_gate`), and a Kill
+  from a gate in redo needs the piece still in that Redo.
+- **Package edits** (with an Approve, or `POST /api/packages/:id/edit`,
+  which needs the piece in review) are linted first on Divine Union
+  (`lintPackageFields` in `shared/kayfabe.ts`): an edit that adds "comedy"
+  or `#satire` is refused (422 `kayfabe_tell`, CLAUDE.md rule 2); a price
+  under `DU_PRICE_FLOOR_USD` is a `price_too_plausible` entry in the
+  package's lint (rule 1: it blocks nothing, but the piece leaves the
+  batch). An Approve's edits are saved before the decision.
 - **The order card** says "Order 14: 23 pieces ready, 19 passed QC, 4
   flagged. 2 still making." with a "So far:" line once pieces are decided,
   and "Order 14: every piece decided. 20 approved, 3 killed." at the end.
   "Passed QC" counts pieces with no flag of any kind (QC, critic, kayfabe,
   taste, lint), the same set the batch takes, minus long-form.
 - **Batch** takes only `short` pieces whose QC ran and passed with no flag.
-  A piece with no QC result (1.8 not built) is never batched.
+  A piece with no QC result (1.8 not built) is never batched. The web batch
+  checks each item against the order as it is now (400 `not_batchable`,
+  naming the piece) and refuses a gate named twice.
 - **Order statuses** are 1.2's order driver's; the room moves pieces only.
 - **Not built here, for later**: the web order sheet (G0 on the web), trial
   picks on the web (`POST /api/trials/:id/pick`, 0.8's compare cards are
@@ -308,9 +328,8 @@ As built, refining sections 2 to 5:
   which today get a narrow config, so it isn't a one-route change.
 
 **Decisions for the coordinator (after the rebase onto 1.2):**
-1. `0016_review` adds only `review_notes` (journal index 13, after
-   `0012_order_plan`). Package L takes 0013: regenerate 0016's snapshot at
-   that merge.
+1. `0016_review` (journal index 16, after 1.4's `0015_edl`) adds
+   `review_notes` (unique `voice_key`) and `gates.subject_version`.
 2. `shared/gates.ts` keeps 1.7's `decideIn`, wrapper and `decideGates` with
    1.2's `Effects.feedback`, `after`, `approveFromRedo` and `addNote(…, opts,
    who)`. `pieceReviewEffects` has a `feedback` member (unused: it owns its rows).
