@@ -18,6 +18,8 @@ import { transitionUpload } from "../shared/status.ts";
 import { ingest, ingestIdea, type NewUpload } from "../stations/01-capture/ingest.ts";
 import { captureHint, sizeRefusal, type Inbound, type MessageInbound, type Sender } from "../stations/01-capture/telegram.ts";
 import { answerWhy, onButton, setRedoNote } from "../stations/05-review/review.ts";
+import { findOrderByEditPrompt, setOrderEditNote } from "../stations/10-plan/card.ts";
+import { loadPlan } from "../stations/10-plan/plan.ts";
 import { runCommand } from "./commands.ts";
 import type { Ctx } from "./context.ts";
 import { answerCompareNote, isCompareButton, onCompareButton } from "./trials.ts";
@@ -63,6 +65,14 @@ async function onText(ctx: Ctx, i: Extract<Inbound, { type: "text" }>): Promise<
   const { db, messenger } = ctx.deps;
   // A reply answers, in this order: a Redo prompt, the "why?" after a Kill, a trial pick's note line, a card, an upload's ack.
   if (i.replyTo !== null) {
+    // M1 1.2: the answer to G0's "What should change?" replans the order.
+    const edited = await findOrderByEditPrompt(db, i.replyTo);
+    if (edited) {
+      const planDeps = { db, messenger, loadPlan: (orderId: string, version: number) => loadPlan(db, ctx.deps.blobs, orderId, version) };
+      const ok = await setOrderEditNote(planDeps, edited.orderId, i.text);
+      await messenger.send(ok ? `Replanning order ${edited.seq} with that.` : `Order ${edited.seq} is no longer waiting for an edit note.`);
+      return;
+    }
     const redo = await findClipByRedoPrompt(db, i.replyTo);
     if (redo) {
       const code = await codeOf(db, redo);

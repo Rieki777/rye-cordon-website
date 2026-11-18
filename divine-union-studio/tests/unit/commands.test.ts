@@ -192,9 +192,9 @@ test("/lessons and /stats take a lane, and the default lane reads as before", as
   await t.app.handle(command("lessons", "#civics"));
   await t.app.handle(command("stats", "seeds"));
   await t.app.handle(command("stats", "du"));
-  await t.app.handle(command("stats", "amora"));
+  await t.app.handle(command("stats", "atlantis"));
   await t.app.handle(command("lessons", "refresh seeds"));
-  await t.app.handle(command("lessons", "refresh amora"));
+  await t.app.handle(command("lessons", "refresh atlantis"));
 
   expect(t.messenger.texts()).toEqual([
     [
@@ -211,9 +211,9 @@ test("/lessons and /stats take a lane, and the default lane reads as before", as
       "The story brain guessed Approve or not: right on 1 of 1 (100%).",
     ].join("\n"),
     "No reviews yet.",
-    "No lane amora. Lanes: du, seeds, civics, rye.",
+    "No lane atlantis. Lanes: du, seeds, civics, rye.",
     "Reading your SEEDS reviews now.",
-    "No lane amora. Lanes: du, seeds, civics, rye.",
+    "No lane atlantis. Lanes: du, seeds, civics, rye.",
   ]);
   // The refresh is a forced lessons job for SEEDS alone.
   const refresh = (await t.db.select().from(jobs)).filter((j) => j.kind === "lessons" && j.status === "queued" && j.payload.forced === true);

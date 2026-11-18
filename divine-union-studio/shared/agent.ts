@@ -4,6 +4,7 @@
 // and logs every run.
 import { eq } from "drizzle-orm";
 import { ulid } from "ulid";
+import type { BlobStore } from "./blob.ts";
 import { assertDailyBudget, spentTodayUsd, startOfLocalDay } from "./budget.ts";
 import type { MonthlyBudgets } from "./config.ts";
 import type { Db } from "./db/client.ts";
@@ -20,9 +21,21 @@ export type AgentOutcome =
   | "aborted"
   | "timed_out";
 
+/** M1 1.2: an image an agent run looks at, read from R2 by runAgent. At most MAX_AGENT_IMAGES a run. */
+export type AgentImage = { r2Key: string; mediaType: "image/jpeg" | "image/png" };
+/** At most this many images a run (M1 plan 2.3); each is made at most 1568 px on the long edge by whoever writes it. */
+export const MAX_AGENT_IMAGES = 8;
+
 export type AgentRequest = {
-  /** "lessons" folds Rye's reviews into the lessons. "sort" files Rye's notes as taste, process or bug. "check" is /check's tiny test calls. */
-  purpose: "story_brain" | "redo" | "lessons" | "sort" | "check";
+  /**
+   * "lessons" folds Rye's reviews into the lessons. "sort" files Rye's notes as taste, process or bug. "check" is /check's tiny test calls.
+   * M1 1.2: "order_route" splits an order's asks across lanes (no bible), "order_plan" plans one lane's pieces, "order_replan" applies Rye's Edit note.
+   */
+  purpose: "story_brain" | "redo" | "lessons" | "sort" | "check" | "order_route" | "order_plan" | "order_replan";
+  /** M1 1.2: images sent with the prompt, fetched from R2 by runAgent. */
+  images?: readonly AgentImage[];
+  /** Filled by runAgent from images: what the runner sends. Callers never set it. */
+  imageData?: readonly { mediaType: AgentImage["mediaType"]; data: string }[];
   sourceId: string | null;
   /** The one lane whose docs and lessons this run read. Null only for a run outside every lane (/check). */
   lane: LaneId | null;
@@ -71,6 +84,23 @@ const FATAL_API_ERRORS = new Set([
 /** The API refused the request before any tokens were spent. */
 export class ApiRejected extends Error {}
 
+type UserMessage = import("@anthropic-ai/claude-agent-sdk").SDKUserMessage;
+
+/** M1 1.2: the prompt as one user message with its images first, then the text. */
+async function* withImages(prompt: string, images: NonNullable<AgentRequest["imageData"]>): AsyncGenerator<UserMessage> {
+  yield {
+    type: "user",
+    parent_tool_use_id: null,
+    message: {
+      role: "user",
+      content: [
+        ...images.map((img) => ({ type: "image" as const, source: { type: "base64" as const, media_type: img.mediaType, data: img.data } })),
+        { type: "text" as const, text: prompt },
+      ],
+    },
+  };
+}
+
 export class SdkAgentRunner implements AgentRunner {
   private readonly queryFn: QueryFn | undefined;
 
@@ -87,7 +117,7 @@ export class SdkAgentRunner implements AgentRunner {
     req.signal?.addEventListener("abort", onAbort, { once: true });
     try {
       const run = query({
-        prompt: req.prompt,
+        prompt: req.imageData?.length ? withImages(req.prompt, req.imageData) : req.prompt,
         options: {
           model: req.model,
           systemPrompt: req.systemPrompt,
@@ -133,6 +163,8 @@ export type AgentDeps = {
   timeZone: string;
   budgets: MonthlyBudgets;
   timeoutMs?: number;
+  /** M1 1.2: where a run's images are read from. Required only for a run with images. */
+  blobs?: Pick<BlobStore, "get">;
 };
 
 const PURPOSE_NOTE: Record<AgentRequest["purpose"], string> = {
@@ -141,7 +173,21 @@ const PURPOSE_NOTE: Record<AgentRequest["purpose"], string> = {
   lessons: "lessons",
   sort: "feedback sorter",
   check: "check",
+  // M1 1.2: orders
+  order_route: "order router",
+  order_plan: "order planner",
+  order_replan: "order replan",
 };
+
+/** M1 1.2: the request's images as the runner sends them. Throws before anything is reserved. */
+async function imageDataFor(deps: AgentDeps, req: AgentRequest): Promise<AgentRequest["imageData"]> {
+  const images = req.images ?? [];
+  if (images.length === 0) return undefined;
+  if (images.length > MAX_AGENT_IMAGES) throw new Error(`runAgent: ${images.length} images, at most ${MAX_AGENT_IMAGES} a run`);
+  if (!deps.blobs) throw new Error("runAgent: a run with images needs deps.blobs");
+  const blobs = deps.blobs;
+  return Promise.all(images.map(async (img) => ({ mediaType: img.mediaType, data: (await blobs.get(img.r2Key)).toString("base64") })));
+}
 
 /** For failure messages. Aborted and timed-out runs never report a cost. */
 export function describeStop(res: AgentResult): string {
@@ -153,6 +199,7 @@ export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<Agen
   if (!(req.maxTurns > 0) || !(req.maxBudgetUsd > 0)) {
     throw new Error("runAgent: maxTurns and maxBudgetUsd must be positive numbers");
   }
+  const imageData = await imageDataFor(deps, req);
   await assertDailyBudget(deps.db, deps.dailyBudgetUsd, deps.timeZone);
   if (req.trial) {
     // A trial's run stays out of the day's last fifth, so it never holds up real work (WP 0.8).
@@ -206,7 +253,7 @@ export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<Agen
   const signal = req.signal ? AbortSignal.any([req.signal, timeout]) : timeout;
   let result: AgentResult;
   try {
-    result = await deps.agent.run({ ...req, signal });
+    result = await deps.agent.run({ ...req, signal, ...(imageData ? { imageData } : {}) });
   } catch (err) {
     // A refused run cost nothing. Anything else keeps its reservation.
     if (err instanceof ApiRejected) await settle("rejected", 0, 0);

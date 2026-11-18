@@ -36,6 +36,16 @@ test("a recording is transcribed from a presigned R2 link and stored", async () 
   expect((await getUpload(db, id)).status).toBe("transcribed");
 });
 
+test("M1 1.2: an order's upload asks for filler words; a Telegram upload doesn't", async () => {
+  const blobs = new MemoryBlobStore();
+  const transcriber = new FakeTranscriber(AURA_TAX);
+  const fromOrder = await seedUpload(db, { status: "received", origin: "web", orderId: "01JORDER00000000000000ZZZZ" });
+  const fromTelegram = await seedUpload(db, { status: "received" });
+  await transcribeStation({ db, blobs, transcriber, config: testConfig() }, fromOrder);
+  await transcribeStation({ db, blobs, transcriber, config: testConfig() }, fromTelegram);
+  expect(transcriber.options.map((o) => o.fillerWords ?? false)).toEqual([true, false]);
+});
+
 test("a text upload gets a synthetic transcript without calling Deepgram", async () => {
   const blobs = new MemoryBlobStore();
   const transcriber = new FakeTranscriber(AURA_TAX);

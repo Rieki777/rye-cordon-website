@@ -310,3 +310,59 @@ test("only shared/agent.ts imports the Agent SDK", async () => {
   }
   expect(importers).toEqual([path.join("shared", "agent.ts")]);
 });
+
+// ---- M1 1.2: images and the order purposes ------------------------------------
+
+const capture = () => {
+  const seen: { prompt?: unknown } = {};
+  const query = ((params: { prompt?: unknown }) => {
+    seen.prompt = params.prompt;
+    return (async function* () {
+      yield { type: "result", subtype: "success", structured_output: {}, total_cost_usd: 0, num_turns: 1 };
+    })();
+  }) as unknown as ConstructorParameters<typeof SdkAgentRunner>[0];
+  return { seen, query };
+};
+
+test("a run with images reads them from R2 and the runner sends them before the text", async () => {
+  const blobs = { get: async (key: string) => Buffer.from(`bytes of ${key}`) };
+  const agent = new FakeAgent().enqueue(success({}));
+  await runAgent({ ...deps(agent), blobs }, { ...REQ, purpose: "order_plan", images: [{ r2Key: "signals/s1/contact.jpg", mediaType: "image/jpeg" }] });
+  expect(agent.requests[0]?.imageData).toEqual([{ mediaType: "image/jpeg", data: Buffer.from("bytes of signals/s1/contact.jpg").toString("base64") }]);
+  const [run] = await db.select().from(agentRuns);
+  expect(run?.purpose).toBe("order_plan");
+  expect((await db.select().from(spendLedger))[0]?.note).toBe("order planner");
+
+  const { seen, query } = capture();
+  await new SdkAgentRunner(query).run({ ...REQ, imageData: [{ mediaType: "image/png", data: "QUJD" }] });
+  const messages: unknown[] = [];
+  for await (const m of seen.prompt as AsyncIterable<unknown>) messages.push(m);
+  expect(messages).toEqual([
+    {
+      type: "user",
+      parent_tool_use_id: null,
+      message: {
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: "image/png", data: "QUJD" } },
+          { type: "text", text: "prompt" },
+        ],
+      },
+    },
+  ]);
+});
+
+test("more than 8 images, or images with no blob store, fail before anything is reserved", async () => {
+  const blobs = { get: async () => Buffer.from("x") };
+  const images = Array.from({ length: 9 }, (_, i) => ({ r2Key: `k${i}`, mediaType: "image/png" as const }));
+  await expect(runAgent({ ...deps(new FakeAgent()), blobs }, { ...REQ, images })).rejects.toThrow("9 images, at most 8 a run");
+  await expect(runAgent(deps(new FakeAgent()), { ...REQ, images: images.slice(0, 1) })).rejects.toThrow("needs deps.blobs");
+  expect(await ledger()).toEqual([]);
+  expect(await db.select().from(agentRuns)).toEqual([]);
+});
+
+test("a run without images sends the prompt as plain text", async () => {
+  const { seen, query } = capture();
+  await new SdkAgentRunner(query).run(REQ);
+  expect(seen.prompt).toBe("prompt");
+});

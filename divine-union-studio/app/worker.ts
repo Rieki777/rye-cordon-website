@@ -21,6 +21,7 @@ import {
   kindsOf,
   release,
   rerun,
+  waitForChildren,
   setDeadNote,
   unclaimDeadAlert,
   type Job,
@@ -50,6 +51,7 @@ import { providerPollSpec } from "./provider-jobs.ts";
 import { offerTrial, trialSpec } from "./trials.ts";
 // M1 1.1: drop
 import { multipartSweepSpec } from "./drop-jobs.ts";
+import { orderAdvanceSpec, orderPlanSpec, orderReplanSpec, pieceAdvanceSpec } from "./order-jobs.ts";
 
 const MINUTE = 60_000;
 /** How often the live loop looks for reviews to learn from. */
@@ -79,7 +81,9 @@ export type Outcome =
   | { done: true; worked?: boolean }
   | { release: true }
   | { defer: Date }
-  | { rerun: Date; worked: boolean };
+  | { rerun: Date; worked: boolean }
+  // M1 1.2: a flow driver that started child jobs hands itself back until they have all ended (fan-in).
+  | { waitForChildren: true };
 
 const DONE: Outcome = { done: true };
 const RELEASE: Outcome = { release: true };
@@ -494,6 +498,11 @@ export const sortSpec: JobSpec = {
 export const SPECS: readonly JobSpec[] = [
   captureSpec,
   transcribeSpec,
+  // M1 1.2: orders. The order driver right after transcription, so an order moves on in the same tick.
+  orderAdvanceSpec,
+  orderPlanSpec,
+  orderReplanSpec,
+  pieceAdvanceSpec,
   storyBrainSpec,
   cutSpec,
   redoSpec,
@@ -519,6 +528,10 @@ async function settle(db: Db, job: Job, outcome: Outcome): Promise<boolean> {
   }
   if ("defer" in outcome) {
     await defer(db, job, outcome.defer);
+    return true;
+  }
+  if ("waitForChildren" in outcome) {
+    await waitForChildren(db, job);
     return true;
   }
   if ("rerun" in outcome) {

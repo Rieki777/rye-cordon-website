@@ -21,6 +21,7 @@ import { backlogCommand, feedbackCommand, forgetCommand, lessonCommand, stageSta
 import { recipesCommand, trialCommand, trialsCommand } from "./trials.ts";
 import { requestLessonsRefresh } from "./worker.ts";
 import { bumpSessionEpoch, createLoginLink } from "./web/auth.ts";
+import { orderCommand, orderCostsCommand, ordersCommand } from "./order-commands.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
@@ -50,6 +51,7 @@ export function helpText(config: Config): string {
     "/trials  the trials and their scores",
     "/drop  a link to the drop page: send 5 or 6 videos and a brief at once. /drop seeds picks the lane. /drop logout-all signs every device out",
     "/review  a link to the review room",
+    "/orders  your last 10 orders. /order 14 shows one; /costs order 14 its spend beside the estimate",
   ].join("\n");
 }
 
@@ -313,7 +315,9 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return stats(ctx, c.args);
     case "budget":
       return budgetCommand(ctx, c.args);
+    // M1 1.2: /costs order 14 is one order's spend.
     case "costs":
+      if (/^\s*order\b/i.test(c.args)) return orderCostsCommand(ctx, c.args);
       return costsCommand(ctx);
     case "check":
       return check(ctx);
@@ -323,6 +327,11 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return backlogCommand(ctx, c.args);
     case "lesson":
       return lessonCommand(ctx, c.args);
+    // M1 1.2: orders
+    case "orders":
+      return ordersCommand(ctx);
+    case "order":
+      return orderCommand(ctx, c.args);
     case "forget":
       return forgetCommand(ctx, c.args);
     case "recipes":

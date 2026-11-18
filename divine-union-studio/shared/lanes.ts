@@ -38,6 +38,8 @@ export type Lane = {
 /** The tag that picks a series, and the series and lane it means. */
 const SERIES_TAGS: Record<string, { lane: LaneId; series: string }> = {
   ship: { lane: "seeds", series: "ReGen Ship" },
+  // M1 1.2: Amora content is a series on Regen Civics (decision 2026-11-17).
+  amora: { lane: "regen-civics", series: "Amora" },
 };
 
 export const LANES: readonly Lane[] = [
@@ -75,7 +77,7 @@ export const LANES: readonly Lane[] = [
     docsDir: "docs/lanes/regen-civics",
     defaultFormats: ["explainer", "short"],
     tags: ["civics", "regen"],
-    series: [],
+    series: ["Amora"],
   },
   {
     id: "rye",
@@ -160,6 +162,15 @@ export function parseLaneArg(arg: string): LaneId | null {
   if (!a) return null;
   if (isLaneId(a)) return a;
   return tagged(a)?.lane ?? null;
+}
+
+/**
+ * M1 1.2: whether footage from one lane may be routed to another. A kayfabe
+ * lane's footage (Divine Union: characters in character) never goes to a
+ * sincere lane, whatever a brief or a model says; the reverse is allowed.
+ */
+export function mayRoute(from: LaneId, to: LaneId): boolean {
+  return !laneOf(from).kayfabe || laneOf(to).kayfabe;
 }
 
 /** "Divine Union", or "SEEDS: ReGen Ship" for a series. */

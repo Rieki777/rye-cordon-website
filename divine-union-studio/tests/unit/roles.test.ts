@@ -25,7 +25,20 @@ test("every job kind belongs to exactly one role", () => {
 test("api captures and sweeps the drop page's uploads, render cuts, the worker runs the rest, all runs everything", () => {
   expect(kindsOf("api")).toEqual(["capture", "multipart_sweep"]);
   expect(kindsOf("render")).toEqual(["cut"]);
-  expect(kindsOf("worker")).toEqual(["transcribe", "story_brain", "redo", "lessons", "sort", "provider_poll", "trial"]);
+  expect(kindsOf("worker")).toEqual([
+    "transcribe",
+    "story_brain",
+    "redo",
+    "lessons",
+    "sort",
+    "provider_poll",
+    "trial",
+    // M1 1.2
+    "order_advance",
+    "piece_advance",
+    "order_plan",
+    "order_replan",
+  ]);
   expect(kindsOf("all")).toEqual([...JOB_KINDS]);
 });
 

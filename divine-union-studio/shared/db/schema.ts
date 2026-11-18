@@ -11,6 +11,7 @@ import {
   mysqlEnum,
   mysqlTable,
   mysqlView,
+  primaryKey,
   text,
   uniqueIndex,
   varchar,
@@ -18,7 +19,7 @@ import {
 import { sql } from "drizzle-orm";
 import type { Snapshot } from "../feedback.ts";
 import type { Recipe } from "../stations.ts";
-import { DEFAULT_LANE_ID } from "../lanes.ts";
+import { DEFAULT_LANE_ID, FORMATS } from "../lanes.ts";
 
 export const UPLOAD_STATUSES = ["receiving", "received", "transcribed", "briefed", "cut", "failed", "killed"] as const;
 export const CLIP_STATES = ["drafted", "in_review", "redo", "approved", "killed"] as const;
@@ -26,8 +27,8 @@ export const CANON_TYPES = ["lore", "catchphrase", "bit", "character", "callback
 export const VERDICTS = ["approve", "redo", "kill", "note"] as const;
 export const LESSON_SCOPES = ["clips", "edit", "captions", "longform", "general"] as const;
 export const LESSON_SOURCES = ["learned", "rye"] as const;
-/** Where in the making a lesson applies. The story brain reads story, edit and package. */
-export const LESSON_STAGES = ["story", "bible", "board", "shot", "edit", "package"] as const;
+/** Where in the making a lesson applies. The story brain reads story, edit and package. M1 adds order (G0), enhance and critic (0012). */
+export const LESSON_STAGES = ["story", "bible", "board", "shot", "edit", "package", "order", "enhance", "critic"] as const;
 
 // Every timestamp is set from JS (UTC), never by a MySQL default, so the
 // server's time zone can never skew them.
@@ -320,6 +321,8 @@ export const GATE_KINDS = [
   "publish",
   // A shadow trial's pair, judged blind (WP 0.8).
   "compare",
+  // M1 1.2: G-final, a piece's review (1.7 gives it effects).
+  "piece_review",
 ] as const;
 /** decided: where a compare gate ends, whatever the pick (the pick is on its trial sample). */
 export const GATE_STATUSES = ["open", "approved", "redo", "killed", "expired", "decided"] as const;
@@ -344,6 +347,8 @@ export const gates = mysqlTable(
     version: int("version").notNull().default(0),
     // The Telegram card that shows the gate. Display only: nothing is looked up by it.
     tgMessageId: int("tg_message_id"),
+    // M1 1.2: what an Approve chose (a hook variant, the platforms kept). 1.7 fills it.
+    choice: json("choice").$type<Record<string, unknown>>(),
     openedAt: datetime("opened_at", { fsp: 3 }).notNull().$defaultFn(() => new Date()),
     decidedAt: datetime("decided_at", { fsp: 3 }),
     // The subject while the gate is open, else null: its unique key allows one open gate per subject.
@@ -681,3 +686,63 @@ export const webLogins = mysqlTable("web_logins", {
   usedAt: datetime("used_at", { fsp: 3 }),
   createdAt: createdAt(),
 });
+
+// M1 1.2: orders
+/** Where a piece stands. planned and dropped live in the plan; a row starts queued at G0's Approve (shared/status.ts moves it). */
+export const PIECE_STATUSES = ["planned", "dropped", "queued", "making", "in_review", "redo", "approved", "killed", "failed"] as const;
+export const PLAN_MAKERS = ["planner", "rye"] as const;
+
+/** One piece's spec as the approved plan gave it (shared/order-contract.ts PlanPiece). */
+export type PieceSpec = Record<string, unknown>;
+
+// One piece an order makes: a cut with its platforms (M1 1.2). Rows are made
+// when G0 is approved, one per expanded piece (p02a, p02b). The flow driver
+// (stations/10-plan/flow.ts) records the step it is on; shared/status.ts is
+// the only writer of status.
+export const pieces = mysqlTable(
+  "pieces",
+  {
+    id: varchar("id", { length: 40 }).primaryKey(),
+    orderId: varchar("order_id", { length: 26 }).notNull(),
+    // The plan piece's number (p02a and p02b are both 2).
+    n: int("n").notNull(),
+    lane: lane(),
+    series: varchar("series", { length: 64 }),
+    format: mysqlEnum("format", FORMATS).notNull(),
+    status: mysqlEnum("status", PIECE_STATUSES).notNull(),
+    // The flow step it is on, or null before the first.
+    step: varchar("step", { length: 32 }),
+    spec: json("spec").$type<PieceSpec>().notNull(),
+    planVersion: int("plan_version").notNull(),
+    priority: int("priority").notNull().default(0),
+    edlVersion: int("edl_version").notNull().default(0),
+    redoCount: int("redo_count").notNull().default(0),
+    redoNote: text("redo_note"),
+    estUsd: decimal("est_usd", { precision: 10, scale: 4, mode: "number" }).notNull().default(0),
+    failedStage: varchar("failed_stage", { length: 32 }),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("pieces_order").on(t.orderId, t.n), index("pieces_status").on(t.status)],
+);
+
+// Every version of an order's plan. The plan itself is JSON in R2
+// (orders/{orderId}/plans/v{n}.json); order.json carries the newest.
+export const orderPlans = mysqlTable(
+  "order_plans",
+  {
+    orderId: varchar("order_id", { length: 26 }).notNull(),
+    version: int("version").notNull(),
+    r2Key: varchar("r2_key", { length: 512 }).notNull(),
+    madeBy: mysqlEnum("made_by", PLAN_MAKERS).notNull(),
+    // Rye's Edit note that made this version, if any.
+    note: text("note"),
+    estUsd: decimal("est_usd", { precision: 10, scale: 4, mode: "number" }).notNull().default(0),
+    agentRunId: int("agent_run_id"),
+    // The force-reply "What should change?" sent for an Edit of this version, so the reply finds the order.
+    editPromptMessageId: int("edit_prompt_message_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.version] }), index("order_plans_edit_prompt").on(t.editPromptMessageId)],
+);

@@ -116,3 +116,8 @@ test("a bio tell that says comedy, or carries a plausible price, stops the boot"
   expect(() => loadConfig({ ...ENV, KAYFABE_BIO_TELL: "Sessions from $40." })).toThrow(/KAYFABE_BIO_TELL: '\$40' is under the \$11,111 floor/);
   expect(() => loadConfig({ ...ENV, DU_PRICE_FLOOR_USD: "0" })).toThrow(/DU_PRICE_FLOOR_USD/);
 });
+
+test("M1 1.2: each order purpose has a model, STORY_BRAIN_MODEL unless set", () => {
+  expect(loadConfig(ENV).models).toEqual({ planner: "model-a", miner: "model-a", director: "model-a", critic: "model-a", packager: "model-a" });
+  expect(loadConfig({ ...ENV, PLANNER_MODEL: "planner-x", CRITIC_MODEL: "" }).models).toMatchObject({ planner: "planner-x", critic: "model-a" });
+});

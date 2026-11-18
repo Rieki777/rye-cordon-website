@@ -55,7 +55,7 @@ test("/backlog lists what is open or planned, one lane or all; /backlog done 3 m
   await t.app.handle(command("backlog", "done 999"));
   await t.app.handle(command("backlog", "done"));
   await t.app.handle(command("backlog"));
-  await t.app.handle(command("backlog", "amora"));
+  await t.app.handle(command("backlog", "atlantis"));
 
   expect(t.messenger.texts()).toEqual([
     "The backlog is empty.",

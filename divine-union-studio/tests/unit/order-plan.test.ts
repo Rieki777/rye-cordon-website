@@ -1,0 +1,249 @@
+// The order planner (stations/10-plan): the router never sees a bible, each
+// lane's run sees only its lane, deferred asks reach the card, the estimate
+// follows the unit table, and a piece is tier A only when its lane's budget
+// is short. Fake agent, real MySQL, real contract and profiles.
+import { asc, eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import type { AgentRequest } from "../../shared/agent.ts";
+import { getJson } from "../../shared/blob.ts";
+import type { Db } from "../../shared/db/client.ts";
+import { agentRuns, gates, lessons, orderFiles, orderPlans, orders, spendLedger, transcripts, uploads } from "../../shared/db/schema.ts";
+import { orderJsonKey, planKey, type Plan, type PlanPiece } from "../../shared/order-contract.ts";
+import { getOrder } from "../../shared/orders.ts";
+import { renderPlanCard } from "../../stations/10-plan/card.ts";
+import { AUPHONIC_USD_PER_MINUTE, TYPICAL_SHARE, miningUsd, pieceUsd, pricePlan, readyText } from "../../stations/10-plan/estimate.ts";
+import { planOrder, type PlanDeps } from "../../stations/10-plan/plan.ts";
+import { laneRegistryLines } from "../../stations/10-plan/route.ts";
+import { testConfig } from "../helpers/config.ts";
+import { createTestDb } from "../helpers/db.ts";
+import { FakeAgent, success } from "../helpers/fake-agent.ts";
+import { MemoryBlobStore } from "../helpers/fake-storage.ts";
+import { FakeMessenger } from "../helpers/fake-telegram.ts";
+import { ORDER_ID, SOURCE_A, SOURCE_B, modelPiece, orderSheet, planPiece, routeOut, seedOrder } from "../helpers/order-plans.ts";
+
+let db: Db;
+let drop: () => Promise<void>;
+beforeAll(async () => ({ db, drop } = await createTestDb()));
+afterAll(() => drop());
+
+let blobs: MemoryBlobStore;
+let agent: FakeAgent;
+let messenger: FakeMessenger;
+const deps = (): PlanDeps => ({ db, blobs, agent, messenger, config: testConfig() });
+beforeEach(async () => {
+  for (const t of [orders, orderFiles, uploads, transcripts, orderPlans, gates, lessons, agentRuns, spendLedger]) await db.delete(t);
+  blobs = new MemoryBlobStore();
+  agent = new FakeAgent();
+  messenger = new FakeMessenger();
+});
+
+const route = (groups: unknown[], deferred: string[] = [], clarify: unknown[] = []) => success(routeOut(groups, deferred, clarify), 0.05, 1);
+const lanePlan = (pieces: unknown[], extra: { questions?: string[]; deferred?: string[]; shoot_list?: unknown[] } = {}) =>
+  success({ pieces, shoot_list: extra.shoot_list ?? [], questions: extra.questions ?? [], deferred: extra.deferred ?? [] }, 0.2, 2);
+const textOf = (r: AgentRequest | undefined) => `${r?.systemPrompt}\n${r?.prompt}`;
+
+/** What each lane's material says, so a leak shows up as text in another lane's run. */
+const DU_DOCS = ["# docs/lanes/divine-union/", "Kayfabe is the line between satire and fraud", "11,111 lifetimes"];
+// Not "family co-viewing": that is also in SEEDS's one-line tone in shared/lanes.ts, which the router may see.
+const SEEDS_DOCS = ["# docs/lanes/seeds/bible.md", "SEEDS: lane bible", "Ringing Cedars"];
+const CIVICS_DOCS = ["# docs/lanes/regen-civics/bible.md", "Regen Civics: lane bible"];
+
+describe("lane walls", () => {
+  test("the router sees lane one-liners and no bible; each lane's run sees only its own bible and lessons", async () => {
+    await seedOrder(db, blobs, { status: "understanding", lane: "regen-civics", briefText: "Amora hiring shorts and some pirate fun on the ship." });
+    await db.insert(lessons).values([
+      { text: "CIVICS-ORDER-LESSON two hiring shorts is plenty.", lane: "regen-civics", scope: "general", stage: "order", source: "rye", evidence: [] },
+      { text: "SEEDS-ORDER-LESSON pirate shorts stay under 30 s.", lane: "seeds", scope: "general", stage: "order", source: "rye", evidence: [] },
+      { text: "DU-ORDER-LESSON one long-form a week.", lane: "divine-union", scope: "general", stage: "order", source: "rye", evidence: [] },
+      { text: "SEEDS-STORY-LESSON a story-stage lesson.", lane: "seeds", scope: "clips", stage: "story", source: "rye", evidence: [] },
+    ]);
+    agent.enqueue(
+      route([
+        { lane: "regen-civics", series: "Amora", ask: "hiring shorts", videos: [1] },
+        { lane: "seeds", series: "ReGen Ship", ask: "pirate fun", videos: [2] },
+      ]),
+      lanePlan([modelPiece({ series: "Amora", platforms: ["youtube_short", "tiktok", "instagram_reel", "linkedin"], count: 2 })]),
+      lanePlan([modelPiece({ series: "ReGen Ship", videos: [{ video: 2, hint_lines: [] }], length_sec: { min: 20, max: 30 } })]),
+    );
+    const plan = await planOrder(deps(), ORDER_ID);
+    expect(plan?.pieces.map((p) => [p.n, p.lane, p.series, p.count])).toEqual([
+      [1, "regen-civics", "Amora", 2],
+      [2, "seeds", "ReGen Ship", 1],
+    ]);
+    const [router, civics, seeds] = agent.requests;
+    expect(agent.requests.map((r) => [r.purpose, r.lane, r.model])).toEqual([
+      ["order_route", "regen-civics", "test-planner-model"],
+      ["order_plan", "regen-civics", "test-planner-model"],
+      ["order_plan", "seeds", "test-planner-model"],
+    ]);
+    // The router: the registry's one-liners, the videos, and nothing from docs/lanes/ or the lessons.
+    expect(textOf(router)).toContain(laneRegistryLines());
+    for (const leak of [...DU_DOCS, ...SEEDS_DOCS, ...CIVICS_DOCS, "docs/lanes/", "ORDER-LESSON", "kayfabe.md"]) expect(textOf(router)).not.toContain(leak);
+    // Each lane's run: its own bible and order lessons, nobody else's, and no story-stage lessons.
+    for (const own of CIVICS_DOCS) expect(textOf(civics)).toContain(own);
+    expect(textOf(civics)).toContain("CIVICS-ORDER-LESSON");
+    for (const leak of [...DU_DOCS, ...SEEDS_DOCS, "SEEDS-ORDER-LESSON", "DU-ORDER-LESSON"]) expect(textOf(civics)).not.toContain(leak);
+    for (const own of SEEDS_DOCS) expect(textOf(seeds)).toContain(own);
+    expect(textOf(seeds)).toContain("SEEDS-ORDER-LESSON");
+    for (const leak of [...DU_DOCS, ...CIVICS_DOCS, "CIVICS-ORDER-LESSON", "DU-ORDER-LESSON", "SEEDS-STORY-LESSON"]) expect(textOf(seeds)).not.toContain(leak);
+    // Each lane sees only the videos routed to it.
+    expect(textOf(civics)).toContain("video 1:");
+    expect(textOf(civics)).not.toContain("video 2:");
+    expect(textOf(seeds)).toContain("video 2:");
+  });
+
+  test("the reverse: a Divine Union run carries its kayfabe rules and no sincere lane's bible", async () => {
+    await seedOrder(db, blobs, { status: "understanding" });
+    await db.insert(lessons).values({ text: "SEEDS-ORDER-LESSON keep it calm.", lane: "seeds", scope: "general", stage: "order", source: "rye", evidence: [] });
+    agent.enqueue(route([{ lane: "divine-union", series: null, ask: "shorts", videos: [1, 2] }]), lanePlan([modelPiece()]));
+    await planOrder(deps(), ORDER_ID);
+    const du = agent.requests[1];
+    for (const own of DU_DOCS) expect(textOf(du)).toContain(own);
+    for (const leak of [...SEEDS_DOCS, ...CIVICS_DOCS, "SEEDS-ORDER-LESSON"]) expect(textOf(du)).not.toContain(leak);
+  });
+});
+
+describe("the plan, the card and the ledger", () => {
+  test("plan v1 goes to R2 and order.json, the order waits at G0, and the card goes out with its buttons", async () => {
+    const { seq } = await seedOrder(db, blobs, { status: "understanding" });
+    agent.enqueue(
+      route([{ lane: "divine-union", series: null, ask: "a YouTube piece and shorts", videos: [1, 2] }], ["posting"]),
+      lanePlan([
+        modelPiece({ format: "longform", intent: "The whole session", platforms: ["youtube_long"], length_sec: { min: 480, max: 720 }, videos: [{ video: 1, hint_lines: [] }, { video: 2, hint_lines: [] }], adds: { graphics: true, broll: false, voiceover: "Rye's voice", music: false, ai_shots: false }, hook_variants: 1 }),
+        modelPiece({ count: 3, intent: "Aura tax shorts" }),
+      ]),
+    );
+    const plan = await planOrder(deps(), ORDER_ID);
+    expect(plan).not.toBeNull();
+    const order = await getOrder(db, ORDER_ID);
+    expect(order).toMatchObject({ status: "plan_review", planVersion: 1 });
+    const saved = (await getJson(blobs, planKey(ORDER_ID, 1))) as Plan;
+    expect(saved).toEqual(plan);
+    expect(((await getJson(blobs, orderJsonKey(ORDER_ID))) as { plan: Plan; sources: unknown[] }).plan).toEqual(plan);
+    expect(await db.select().from(orderPlans)).toMatchObject([{ orderId: ORDER_ID, version: 1, madeBy: "planner", r2Key: planKey(ORDER_ID, 1) }]);
+    // The voiceover ask is held back, said on the card, and the add is off.
+    expect(plan?.pieces[0]).toMatchObject({ adds: { voiceover: null }, deferred: ["narration in your voice (M2, voiceover)"] });
+    const [gate] = await db.select().from(gates);
+    expect(gate).toMatchObject({ kind: "order_plan", subjectRef: ORDER_ID, status: "open", laneId: "divine-union" });
+    const card = messenger.sent.at(-1);
+    expect(card?.text.split("\n")[0]).toBe(`Order ${seq} plan (v1): 4 pieces, est. $${plan!.est_usd_total.toFixed(2)}, ready in ${readyText(plan!.est_ready_minutes)}`);
+    // Each piece shows its brief check (W2) under its line.
+    expect(card?.text).toContain(
+      [
+        "Divine Union",
+        " 1  Long-form, 8-12 min: YouTube. The whole session (videos 1, 2)",
+        "    turn: the roof is on; payoff: it rains; moment: the first drop; motif: the bucket",
+        " 2  3 shorts, 30-45 s: Shorts, TikTok, Reels. Aura tax shorts (video 1)",
+      ].join("\n"),
+    );
+    expect(card?.text).toContain("Not yet: posting.");
+    expect(card?.text).toContain("Not yet: narration in your voice (M2, voiceover). Piece 1 ships without it.");
+    expect(card?.opts.buttons).toEqual([
+      [
+        { text: "Approve plan", data: `g:${gate!.id}:a` },
+        { text: "Edit", data: `g:${gate!.id}:r` },
+        { text: "Kill", data: `g:${gate!.id}:k` },
+      ],
+    ]);
+    expect(gate?.tgMessageId).toBe(card?.id);
+    // The estimate in the ledger: an estimate row per lane and provider, never counted.
+    const rows = await db.select().from(spendLedger).where(eq(spendLedger.kind, "estimate"));
+    expect(rows.map((r) => [r.idempotencyKey, r.subject, r.amountUsd])).toEqual([[`estimate:${ORDER_ID}:v1:divine-union:anthropic`, ORDER_ID, plan!.est_usd_total]]);
+    // Every run is the order's: subject the order id, under the job's caps.
+    expect(agent.requests.map((r) => [r.sourceId, r.maxTurns, r.maxBudgetUsd])).toEqual([
+      [ORDER_ID, 3, 0.15],
+      [ORDER_ID, 4, 0.4],
+    ]);
+  });
+
+  test("pieces that break the contract get one retry with the errors; a second failure fails the order loudly", async () => {
+    await seedOrder(db, blobs, { status: "understanding" });
+    const bad = modelPiece({ format: "longform", platforms: ["youtube_long", "tiktok"], length_sec: { min: 300, max: 500 } });
+    agent.enqueue(route([{ lane: "divine-union", series: null, ask: "a long one", videos: [1] }]), lanePlan([bad]), lanePlan([modelPiece()]));
+    expect(await planOrder(deps(), ORDER_ID)).not.toBeNull();
+    expect(agent.requests[2]?.prompt).toContain("TikTok (tiktok) does not take a longform");
+    expect(agent.requests[2]?.idempotencyKey).toBeUndefined();
+
+    for (const t of [orders, orderFiles, uploads, transcripts, orderPlans, gates]) await db.delete(t);
+    const { seq } = await seedOrder(db, blobs, { status: "understanding" });
+    agent.enqueue(route([{ lane: "divine-union", series: null, ask: "a long one", videos: [1] }]), lanePlan([bad]), lanePlan([bad]));
+    expect(await planOrder(deps(), ORDER_ID, { jobKey: "order_plan:o:v1" })).toBeNull();
+    expect(await getOrder(db, ORDER_ID)).toMatchObject({ status: "failed", failedStage: "plan" });
+    expect(messenger.sent.at(-1)?.text).toMatch(new RegExp(`^Order ${seq}: planning failed: the Divine Union planner's output failed its checks twice`));
+    expect(agent.requests.slice(-3).map((r) => r.idempotencyKey)).toEqual(["order_plan:o:v1:route-1", "order_plan:o:v1:order_plan-divine-union-1", "order_plan:o:v1:order_plan-divine-union-2"]);
+  });
+
+  test("an order not waiting to be planned is left alone", async () => {
+    await seedOrder(db, blobs, { status: "producing" });
+    expect(await planOrder(deps(), ORDER_ID)).toBeNull();
+    expect(agent.requests).toHaveLength(0);
+  });
+});
+
+describe("the estimate", () => {
+  const sheet = orderSheet();
+  test("each piece is priced from the run caps; mining per chunk; a 25-piece, 6-video hour lands in $7 to $10", () => {
+    expect(pieceUsd({ format: "short" })).toBeCloseTo((0.4 + 2 * 0.1 + 0.2 + 0.15 / 7) * TYPICAL_SHARE, 4);
+    expect(pieceUsd({ format: "longform" })).toBeCloseTo((1.0 + 2 * 0.1 + 0.2 + 0.15 / 7) * TYPICAL_SHARE, 4);
+    expect(miningUsd([{ duration_sec: 612 }])).toBeCloseTo((2 * 0.25 + 0.2) * TYPICAL_SHARE, 4);
+    const priced = pricePlan(sheet.plan!, sheet.sources, {});
+    const [short, long] = priced.plan.pieces;
+    expect(short?.est_usd).toBeCloseTo(pieceUsd({ format: "short" }), 4);
+    expect(long?.est_usd).toBeCloseTo(pieceUsd({ format: "longform" }), 4);
+    expect(priced.plan.est_usd_total).toBeCloseTo(short!.est_usd + long!.est_usd + miningUsd(sheet.sources.slice(0, 1)), 3);
+
+    const six = Array.from({ length: 6 }, (_, i) => ({ ...sheet.sources[0]!, source_id: `S${i}`, n: i + 1, duration_sec: 600 }));
+    const big: Plan = {
+      ...sheet.plan!,
+      pieces: [
+        planPiece(1, { format: "longform", platforms: ["youtube_long"], length_sec: { min: 480, max: 720 }, sources: six.map((s) => ({ source_id: s.source_id, hint_lines: [] })) }),
+        ...Array.from({ length: 8 }, (_, i) => planPiece(i + 2, { count: 3, sources: [{ source_id: six[i % 6]!.source_id, hint_lines: [] }] })),
+      ],
+    };
+    const total = pricePlan(big, six, {}).plan.est_usd_total;
+    expect(total).toBeGreaterThanOrEqual(7);
+    expect(total).toBeLessThanOrEqual(10);
+  });
+
+  test("voice tier B adds Auphonic minutes; a lane whose budget is short gets tier A only, not dropped", () => {
+    const tierB = { ...sheet, sources: sheet.sources.map((s) => ({ ...s, voice_tier: "B" as const })) };
+    const p = (over: Partial<PlanPiece>) => planPiece(1, { lane: "seeds", count: 2, length_sec: { min: 30, max: 60 }, ...over });
+    const plan: Plan = { ...tierB.plan!, pieces: [p({}), p({ n: 2, piece_id: `${ORDER_ID}-p02` })] };
+    const enhance = (60 / 60) * 2 * AUPHONIC_USD_PER_MINUTE;
+    const roomy = pricePlan(plan, tierB.sources, { seeds: 100 });
+    expect(roomy.plan.pieces.map((x) => x.tier_a_only)).toEqual([false, false]);
+    expect(roomy.plan.pieces[0]?.est_usd).toBeCloseTo(pieceUsd({ format: "short" }) * 2 + enhance, 3);
+    expect(roomy.byLane.get("seeds")?.enhanceUsd).toBeCloseTo(2 * enhance, 3);
+    // Room for one piece's cleanup, not two: the second is tier A only, and priced without it.
+    const short = pricePlan(plan, tierB.sources, { seeds: enhance * 1.5 });
+    expect(short.plan.pieces.map((x) => [x.status, x.tier_a_only])).toEqual([
+      ["planned", false],
+      ["planned", true],
+    ]);
+    expect(short.plan.pieces[1]?.est_usd).toBeCloseTo(pieceUsd({ format: "short" }) * 2, 3);
+    const card = renderPlanCard({ seq: 9, sources: tierB.sources }, short.plan, "G1");
+    expect(card.text).toContain("[tier A only]");
+    // Tier A sources (or unknown) never pay for cleanup.
+    expect(pricePlan(plan, sheet.sources, { seeds: 0 }).plan.pieces.map((x) => x.tier_a_only)).toEqual([false, false]);
+  });
+});
+
+test("the order sheet's sources come from order_files in pick order, with transcript durations", async () => {
+  await seedOrder(db, blobs, { status: "understanding" });
+  // A video number the router made up is an error it fixes on its retry, never "every video".
+  agent.enqueue(
+    route([{ lane: "divine-union", series: null, ask: "shorts", videos: [9] }]),
+    route([{ lane: "divine-union", series: null, ask: "shorts", videos: [1, 2] }]),
+    lanePlan([modelPiece({ videos: [{ video: 2, hint_lines: [] }] })]),
+  );
+  const plan = await planOrder(deps(), ORDER_ID);
+  expect(agent.requests[1]?.prompt).toContain("- groups[0]: there is no video 9");
+  expect(agent.requests[2]?.prompt).toContain("video 1:");
+  expect(plan?.pieces[0]?.sources).toEqual([{ source_id: SOURCE_B, hint_lines: [] }]);
+  const order = (await getJson(blobs, orderJsonKey(ORDER_ID))) as { sources: { source_id: string; n: number; duration_sec: number }[] };
+  expect(order.sources.map((s) => [s.source_id, s.n, s.duration_sec])).toEqual([
+    [SOURCE_A, 1, 612.4],
+    [SOURCE_B, 2, 612.4],
+  ]);
+  expect((await db.select().from(agentRuns).orderBy(asc(agentRuns.id))).map((r) => r.purpose)).toEqual(["order_route", "order_route", "order_plan"]);
+});

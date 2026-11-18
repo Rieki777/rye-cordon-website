@@ -48,6 +48,18 @@ test("sends the R2 link with diarization and utterances on", async () => {
   expect(JSON.parse(String(sent.init.body))).toEqual({ url: "https://r2.test/inbox/x.mp4" });
 });
 
+test("M1 1.2: filler words only when asked (an order's sources)", async () => {
+  const urls: string[] = [];
+  const fetchStub = (async (url: string) => {
+    urls.push(url);
+    return new Response(JSON.stringify(RESPONSE), { status: 200 });
+  }) as unknown as typeof fetch;
+  const dg = new DeepgramTranscriber("dg-key", "nova-3", fetchStub);
+  await dg.transcribeUrl("https://r2.test/raw/x.mov", { fillerWords: true });
+  await dg.transcribeUrl("https://r2.test/inbox/x.mp4");
+  expect(urls.map((u) => new URL(u).searchParams.get("filler_words"))).toEqual(["true", null]);
+});
+
 test("an API error names the status", async () => {
   const fetchStub = (async () => new Response("bad key", { status: 401 })) as unknown as typeof fetch;
   await expect(new DeepgramTranscriber("x", "nova-3", fetchStub).transcribeUrl("u")).rejects.toThrow("Deepgram 401: bad key");

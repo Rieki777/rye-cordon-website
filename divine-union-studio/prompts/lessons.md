@@ -64,9 +64,12 @@ should be a few confirms and at most one or two adds or edits.
 - Stage every lesson with `stage`, the step of the making it steers:
   `story` (which moments, what the piece is), `edit` (the cut, pace,
   framing, the long-form rough cut), `package` (titles, hooks, captions),
-  or `bible`, `board`, `shot` for the film engine's own steps. Left out, it
-  follows the scope: `clips` and `general` are story, `edit` and
-  `longform` are edit, `captions` is package.
+  `order` (what an order plans: which pieces, how many, how long, for
+  which platforms; a review whose clip has `"kind": "plan"` is Rye's call on
+  an order's plan and teaches this stage), or `bible`, `board`, `shot` for
+  the film engine's own steps. Left out, it follows the scope: `clips` and
+  `general` are story, `edit` and `longform` are edit, `captions` is
+  package, and a lesson drawn only from plan reviews is order.
 - Set `platform` on an `add` only when the reviews or notes are about one
   platform: `youtube_short`, `youtube_long`, `tiktok`, `instagram_reel`,
   `instagram_feed`, `instagram_story`, `facebook_reel`, `facebook_video`,

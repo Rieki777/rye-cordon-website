@@ -17,8 +17,11 @@ import { monotonicFactory } from "ulid";
 import type { Conn, Db, Tx } from "./db/client.ts";
 import { clips, feedback, gates, trialSamples, trials, COMPARE_PICKS, LESSON_STAGES, type COMPARE_VERDICTS, type GATE_KINDS, type SURFACES } from "./db/schema.ts";
 import { recordFeedback, targetRef } from "./feedback-events.ts";
+import { GateNotAllowed } from "./gate-errors.ts";
+import { orderPlanEffects } from "./order-gate.ts";
 import { appendVerdictText, recordVerdict, type Verdict } from "./feedback.ts";
 import { laneOf } from "./lanes.ts";
+import type { Plan } from "./order-contract.ts";
 import { getClip, getUpload } from "./repo.ts";
 import { STATIONS, isStationId, type StationId } from "./stations.ts";
 import { IllegalTransition, transitionClip, transitionGate, type GateStatus } from "./status.ts";
@@ -131,6 +134,7 @@ export async function openGate(conn: Conn, input: NewGate, now = new Date()): Pr
     decidedVia: null,
     version: 0,
     tgMessageId: input.tgMessageId ?? null,
+    choice: null,
     openedAt: now,
     decidedAt: null,
   };
@@ -198,8 +202,8 @@ async function reviewOf(tx: Tx, gateId: string, verdict: Verdict): Promise<numbe
   return row?.id ?? null;
 }
 
-/** Thrown inside the transaction to roll it back and answer not_allowed. */
-class NotAllowed extends Error {}
+/** Thrown inside the transaction to roll it back and answer not_allowed (shared/gate-errors.ts). */
+const NotAllowed = GateNotAllowed;
 
 /** Who decided, from where, and when. */
 type Who = { by: string; via: Surface; now: Date };
@@ -207,12 +211,19 @@ type Who = { by: string; via: Surface; now: Date };
 /**
  * What a decision does to a gate's subject. Each returns the id of the review
  * it saved, if any. ownsFeedback: the effects record the memory's feedback
- * event themselves, instead of the clip note decideGate mirrors.
+ * event themselves, instead of the note decideGate mirrors. feedback: the
+ * target and stage that mirrored note is filed under (M1 1.2: each kind says
+ * its own; a clip by default).
  */
-type Effects = {
+export type Effects = {
   decide: (tx: Tx, gate: GateRow, decision: Decision, note: string | null, opts: DecideOptions, who: Who) => Promise<number | null>;
-  addNote: (tx: Tx, gate: GateRow, decision: Decision, note: string, who: Who) => Promise<number | null>;
+  addNote: (tx: Tx, gate: GateRow, decision: Decision, note: string, opts: DecideOptions, who: Who) => Promise<number | null>;
   ownsFeedback?: boolean;
+  feedback?: (gate: GateRow) => { target: string; stage: string | null };
+  /** M1 1.2: Approve may follow a Redo that is still waiting for its note (G0: Rye tapped Edit, then changed his mind). */
+  approveFromRedo?: boolean;
+  /** M1 1.2: runs in the same transaction after the gate is decided, such as opening the next gate on a new plan version. */
+  after?: (tx: Tx, gate: GateRow, decision: Decision, note: string | null, opts: DecideOptions, who: Who) => Promise<void>;
 };
 
 const VERDICT: Record<ClipDecision, Verdict> = { approve: "approve", redo: "redo", kill: "kill" };
@@ -260,6 +271,7 @@ const clipEffects: Effects = {
     if (res.affectedRows !== 1) throw new NotAllowed(`clip ${gate.subjectRef} is no longer waiting for a redo note`);
     return recordVerdict(tx, await getClip(tx, gate.subjectRef), "redo", note, gate.id);
   },
+  feedback: (gate) => ({ target: targetRef("clip", gate.subjectRef), stage: null }),
 };
 
 /** How the memory reads a compare verdict. */
@@ -328,7 +340,7 @@ const compareEffects: Effects = {
     await recordPick(tx, gate, station, sample.id, compareText(station, verdict, note), note !== null, who);
     return null;
   },
-  addNote: async (tx, gate, decision, note, who) => {
+  addNote: async (tx, gate, decision, note, _opts, who) => {
     const { sample, trial, station } = await sampleOfGate(tx, gate.id);
     if (sample.pick !== decision || !sample.verdict) throw new NotAllowed(`trial ${trial.id}'s comparison was decided as ${sample.pick ?? "nothing"}`);
     await tx
@@ -340,16 +352,28 @@ const compareEffects: Effects = {
   },
 };
 
-const EFFECTS: Partial<Record<GateKind, Effects>> = { clip_review: clipEffects, longform_review: clipEffects, compare: compareEffects };
+const EFFECTS: Partial<Record<GateKind, Effects>> = {
+  clip_review: clipEffects,
+  longform_review: clipEffects,
+  compare: compareEffects,
+  // M1 1.2: G0, the order's plan (shared/order-gate.ts).
+  order_plan: orderPlanEffects,
+};
 
 export type DecideOptions = {
   now?: Date;
-  /** Telegram only: the force-reply prompt a Redo tap sent, so Rye's reply finds the clip. Saved with the Redo. */
+  /** Telegram only: the force-reply prompt a Redo tap sent, so Rye's reply finds the clip (or, at G0, the order). Saved with the Redo. */
   redoPromptMessageId?: number | null;
+  /** M1 1.2, G0: the plan version the surface showed, read from R2. Required on an order_plan gate; a stale one is not_allowed. */
+  plan?: Plan;
+  /** M1 1.2, G0: a web edit without a note: the next plan version, already in R2, that the Redo writes in place of a replan. */
+  newPlan?: { plan: Plan; r2Key: string };
 };
 
 /** A gate is decided from open. Kill may also follow a Redo that is still waiting, as a clip could always be killed mid-Redo. */
-const decidable = (status: GateStatus, decision: Decision): boolean => status === "open" || (status === "redo" && decision === "kill");
+const decidable = (gate: GateRow, decision: Decision, effects: Effects): boolean =>
+  gate.status === "open" ||
+  (gate.status === "redo" && (decision === "kill" || (decision === "approve" && !!effects.approveFromRedo && gate.decisionNote === null)));
 
 /**
  * Decides the gate, in one transaction: checks the version, records the
@@ -386,11 +410,12 @@ export async function decideGate(
         let feedbackId: number | null;
         let noted = false;
         const who = { by, via, now };
-        if (decidable(gate.status, decision)) {
+        if (decidable(gate, decision, effects)) {
           feedbackId = await effects.decide(tx, gate, decision, text, opts, who);
           await transitionGate(tx, gate.id, to, gate.version, { decisionNote: text, decidedBy: by, decidedVia: via, decidedAt: now });
+          await effects.after?.(tx, gate, decision, text, opts, who);
         } else if (gate.status === to && text !== null) {
-          feedbackId = await effects.addNote(tx, gate, decision, text, who);
+          feedbackId = await effects.addNote(tx, gate, decision, text, opts, who);
           noted = true;
           await tx
             .update(gates)
@@ -405,7 +430,7 @@ export async function decideGate(
           const reviewId = feedbackId ?? (await reviewOf(tx, gate.id, VERDICT[decision]));
           await recordFeedback(
             tx,
-            { lane: laneOf(gate.laneId).id, kind: "taste", target: targetRef("clip", gate.subjectRef), text, by, via, reviewId },
+            { lane: laneOf(gate.laneId).id, kind: "taste", ...(effects.feedback?.(gate) ?? { target: targetRef("clip", gate.subjectRef), stage: null }), text, by, via, reviewId },
             now,
           );
         }

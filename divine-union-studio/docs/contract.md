@@ -196,3 +196,50 @@ a station writes it. A v1 long-form with `worth_it` and no segments keeps
 the v1 text card (its edit notes) and gets no rough cut. The rule that a
 worthwhile long-form lists segments applies only to new briefs from the
 story brain, so an upgraded v1 brief still passes a Redo.
+
+---
+
+# Contract: order.json (`order/1`, M1 1.2)
+
+One per order, at `orders/{orderId}/order.json` in R2, zod in
+`shared/order-contract.ts`; `validateOrder()` is the one check every writer
+and reader runs (shape, then the rules zod can't say). The drop page (1.1)
+writes the sources and the brief; the order planner (1.2) writes `plan`.
+Each plan version is also kept at its own key, indexed by the `order_plans`
+table (`orders/{orderId}/plans/v{n}.json` from the planner,
+`v{n}-{gateId}.json` from a web edit); read a version through
+`order_plans.r2_key`, never by guessing the key.
+
+- `schema` `"order/1"`, `order_id`, `seq`, `lane` (the drop page's lane chip).
+- `brief`: `text`, `voice_source_id`, `transcript` (the voice brief), `toggles`.
+- `sources[]`: `source_id`, `n` (video number, pick order), `filename`,
+  `duration_sec`, camera, recorded time, transcript, audio, proxy and signals
+  keys, `voice_tier`, `sync` (1.3 fills the media fields).
+- `plan`: `version`, `made_by` (planner or rye), `mode` (`pieces`, or
+  `director` when there is no footage), `shoot_list[]` (director mode only:
+  the live talking parts to film with `say`, `angle`, `phone`, `place`,
+  `length_sec` and their `fills`), `notes`, `pieces[]`, `questions`,
+  `deferred`, `est_usd_total`, `est_ready_minutes`.
+- Each piece: `piece_id` (`<orderId>-p02`), `n`, `lane`, `series`, `format`,
+  `intent`, `count` (rows `p02a`, `p02b`... at G0's Approve), `platforms`
+  (profile ids, each taking the format and on the lane's own list),
+  `length_sec` (inside the strictest platform), `sources` with `hint_lines`,
+  `adds`, `hook_variants`, `post_window`, `est_usd`, `status` (planned or
+  dropped), `deferred`, `tier_a_only`, `check` (turn, payoff, one memorable
+  moment, a recurring motif), `fills[]` and `protect[]`.
+- A fill (the Studio plan 2b, live spine, AI fills): `anchor` (a word range
+  `s{n}:w{k}` of one source; null only in director mode), `kind` (cutaway,
+  broll, overlay, transition, illustrated_moment, jumpcut_cover), `show`,
+  `why`, `sources` (in the order library > stock > graphic > still_parallax >
+  ai_image > ai_video), `est_usd`. Planned and shown in M1; M2 2.5 makes them.
+- Rules: no fill covers a `protect` range (punchline, face mid-line,
+  reaction hold); a Divine Union piece with fills names its reaction holds;
+  director mode has a shoot list and no planned pieces.
+
+# Snapshot: piece.json (`piece/1`)
+
+`orders/{orderId}/pieces/{pieceId}/piece.json`, written by the piece driver
+after every step (`shared/pieces.ts`): the row as it stands (`status`,
+`step`, `plan_version`, `edl_version`, `redo_count`, `spec`). For people and
+agents to read; stations read rows through their owners' functions, never
+this file.

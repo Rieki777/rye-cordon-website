@@ -26,6 +26,9 @@ import {
   renderLongformVideoCard,
   type Card,
 } from "./card.ts";
+import { onPlanButton } from "../10-plan/card.ts";
+import { isClarifyButton, onClarifyButton } from "../10-plan/clarify.ts";
+import { loadPlan } from "../10-plan/plan.ts";
 
 export type ReviewDeps = { db: Db; messenger: Messenger; blobs: BlobStore };
 
@@ -184,6 +187,8 @@ async function sendApproval(deps: ReviewDeps, seq: number, row: ClipRow): Promis
 }
 
 export async function onButton(deps: ReviewDeps, callbackId: string, data: string): Promise<void> {
+  // M1 1.2: an answer to a clarifying question before an order's plan (W2).
+  if (isClarifyButton(data)) return onClarifyButton(deps, callbackId, data);
   const parsed = parseButton(data);
   if (!parsed) {
     await deps.messenger.answerButton(callbackId, "Unknown button");
@@ -194,6 +199,12 @@ export async function onButton(deps: ReviewDeps, callbackId: string, data: strin
   if ("gateId" in parsed) {
     const tapped = await getGate(db, parsed.gateId);
     if (!tapped) return void (await messenger.answerButton(callbackId, "Unknown button"));
+    // M1 1.2: the dispatcher routes by gate kind. G0's card is the order sheet's.
+    if (tapped.kind === "order_plan") {
+      const planDeps = { db, messenger, loadPlan: (orderId: string, version: number) => loadPlan(db, deps.blobs, orderId, version) };
+      // parseButton reads only a, r and k, so the action is always one of the three.
+      return onPlanButton(planDeps, callbackId, tapped, parsed.action as "approve" | "redo" | "kill");
+    }
     // Bring the gate in line with its clip first, in case an older process moved the clip mid-deploy.
     await gateForClip(db, tapped.subjectRef);
     gate = await getGate(db, tapped.id);
