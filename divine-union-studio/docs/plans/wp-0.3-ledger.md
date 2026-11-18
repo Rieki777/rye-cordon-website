@@ -24,17 +24,27 @@ ceiling keeps working as it does today.
 - **Spend outside a lane** (`/check`'s calls) is booked under `reserve`.
 - **A month** is a calendar month in `TZ` (Los Angeles), like the daily
   ceiling. A call counts in the month it was reserved.
-- **Idempotency.** `(idempotency_key, kind)` is unique. A key with an open
-  reservation is reused: reserving it again is a no-op. A key already
-  settled or released was a finished call, so calling again is a new
-  attempt, booked under `key#2` (then `#3`), and the ledger counts both.
+- **Idempotency (revised after review).** A retry that finds its key still
+  open (the run that held it crashed) settles that reservation at its
+  estimate, marked `provisional`, and books itself as `key#2` (then `#3`).
+  A key already settled or released does the same. A settle always
+  records: two runs on one key both count, and a real actual replaces a
+  provisional one. Release is once and never undoes a settled cost.
   Saved results are not replayed: a replayed bad output would fail the
   same way on every rerun (the lessons job keeps its key across reruns).
+- **Failures.** A 4xx from Deepgram is the only failure released; anything
+  else keeps its estimate. Ledger writes after a paid call are logged
+  (`recordSafely`, with an `onLedgerError` hook for Sentry in 0.5), never
+  thrown over the call's result or its own error.
+- **The cap.** A settle is never refused, even past the cap. The next
+  reserve refuses, and housekeeping tells Rye once (`budget-over:`).
 - **The daily ceiling** stays on `agent_runs`, which runAgent still writes
   at full cap while a run is in flight. The ledger adds the monthly checks.
 - **Overrides** from `/budget <lane> <usd>` live in `app_state`
   (`monthly-budget:<lane>`, `monthly-budget:cap`). The 80% warning claims
-  `budget-warned:<lane>:<yyyy-mm>` there, so it fires once a month.
+  `budget-warned:<lane>:<yyyy-mm>` there, so it fires once a month; raising
+  the budget re-arms it. It counts settled spend and open reservations
+  under a day old.
 
 ## File by file
 
@@ -42,9 +52,10 @@ ceiling keeps working as it does today.
 
 ```
 spend_ledger  id, lane_id, subject, job_id, agent_run_id, provider,
-              kind (estimate|reserve|actual|release), amount_usd,
-              idempotency_key, note, created_at
-unique (idempotency_key, kind), index (kind, created_at)
+              kind (estimate|reserve|actual|release),
+              amount_usd DECIMAL(12,6), provisional, idempotency_key,
+              note, created_at
+index (idempotency_key, kind), index (kind, created_at)
 ```
 
 **`shared/budget.ts`.** `BudgetExceeded` (with an alert key), and
