@@ -15,8 +15,8 @@ import type { BlobStore } from "../../shared/blob.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { sourceMedia, syncGroups, syncMembers } from "../../shared/db/schema.ts";
 import type { MediaProbe } from "../../shared/media.ts";
-import { buildGroups, candidatePairs, driftPpm, gccPhat, syncPair, type PairResult, type SyncGroup, type SyncSource } from "../../shared/sync.ts";
-import { recipeFor } from "../13-enhance/recipes.ts";
+import { buildGroups, candidatePairs, driftPpm, lateWindowOffset, syncPair, type PairResult, type SyncGroup, type SyncSource } from "../../shared/sync.ts";
+import { mediaRecipe, syncParams } from "../13-enhance/recipes.ts";
 import type { MediaTools } from "./tools.ts";
 
 /** At most this much of each source is decoded for the search: 15 minutes is 29 MB of 8 kHz floats. */
@@ -26,8 +26,7 @@ const BAND = "highpass=f=100,lowpass=f=3800";
 export type SyncOrderResult = { groups: SyncGroup[]; pairs: PairResult[] };
 
 export async function syncOrder(deps: { db: Db; blobs: BlobStore; tools: MediaTools }, orderId: string, sourceIds: readonly string[], signal?: AbortSignal): Promise<SyncOrderResult> {
-  const recipe = recipeFor("sync");
-  const p = recipe.params as { rate: number; windowSec: number; minConfidence: number; searchSec: number; lateWindow: boolean };
+  const p = syncParams(await mediaRecipe(deps.db, "sync"));
   const rows = sourceIds.length ? await deps.db.select().from(sourceMedia).where(inArray(sourceMedia.sourceId, [...sourceIds])) : [];
   const usable = rows.filter((r) => r.audioKey);
   const sources: SyncSource[] = usable.map((r) => {
@@ -111,15 +110,14 @@ async function lateOffset(
   bLink: string,
   lateAt: number,
   offsetSec: number,
-  p: { rate: number; windowSec: number },
+  p: { rate: number; windowSec: number; minConfidence: number },
   signal?: AbortSignal,
 ): Promise<number | null> {
   try {
     const a = await deps.tools.pcmAll(aLink, { rate: p.rate, at: lateAt, span: p.windowSec, filters: BAND, signal });
     const bAt = Math.max(0, lateAt + offsetSec - 2);
     const b = await deps.tools.pcmAll(bLink, { rate: p.rate, at: bAt, span: p.windowSec + 4, filters: BAND, signal });
-    const c = gccPhat(a, b, 0, b.length - 1, Math.round(0.05 * p.rate));
-    return bAt + c.lag / p.rate - lateAt;
+    return lateWindowOffset(a, b, { bAtSec: bAt, lateAtSec: lateAt, sampleRate: p.rate, minConfidence: p.minConfidence });
   } catch {
     return null;
   }

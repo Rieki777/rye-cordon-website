@@ -142,9 +142,15 @@ export type SyncOptions = {
   tries?: number;
   /** Samples near the peak left out of the median: 50 ms. */
   excludeSec?: number;
+  /**
+   * The least overlap a placement of A's window in B may have: 20 s (or
+   * half the window, if that is shorter). A peak on a few seconds at the
+   * window's edge is too thin to trust.
+   */
+  minOverlapSec?: number;
 };
 
-export const SYNC_DEFAULTS = { windowSec: 60, minConfidence: 15, searchSec: 30, tries: 3, excludeSec: 0.05 } as const;
+export const SYNC_DEFAULTS = { windowSec: 60, minConfidence: 15, searchSec: 30, tries: 3, excludeSec: 0.05, minOverlapSec: 20 } as const;
 
 export type PairSync = {
   offsetSec: number;
@@ -192,23 +198,46 @@ type Chunk = { from: number; to: number; minLag: number; maxLag: number };
 
 function chunksOf(bLen: number, wLen: number, sA: number, opts: SyncOptions): Chunk[] {
   const rate = opts.sampleRate;
+  // Every placement keeps at least this much of the window over B.
+  const overlap = Math.min(wLen, Math.round(Math.min(opts.minOverlapSec ?? SYNC_DEFAULTS.minOverlapSec, wLen / rate / 2) * rate));
+  const ok = (c: Chunk) => (c.maxLag >= c.minLag ? [c] : []);
   if (opts.hintSec !== undefined && opts.hintSec !== null) {
     const search = Math.round((opts.searchSec ?? SYNC_DEFAULTS.searchSec) * rate);
     const center = sA + Math.round(opts.hintSec * rate);
     const from = Math.max(0, center - search);
     const to = Math.min(bLen, center + wLen + search);
     if (to - from <= 0) return [];
-    return [{ from, to, minLag: -wLen + 1, maxLag: to - from - 1 }];
+    return ok({ from, to, minLag: from === 0 ? overlap - wLen : 0, maxLag: to - from - overlap });
   }
   // Chunks of 2W stepping W: every placement of the window inside B sits wholly in one chunk.
-  // The first chunk also takes negative lags (B starts after A's window).
+  // The first chunk also takes negative lags (B starts after A's window), and the last runs
+  // past B's end, but never with less than the overlap.
   const out: Chunk[] = [];
   for (let from = 0; from < Math.max(1, bLen - wLen + 1) || from === 0; from += wLen) {
     const to = Math.min(bLen, from + 2 * wLen);
-    out.push({ from, to, minLag: from === 0 ? -wLen + 1 : 0, maxLag: Math.max(0, to - from - 1) });
-    if (to === bLen) break;
+    const last = to === bLen;
+    out.push(...ok({ from, to, minLag: from === 0 ? overlap - wLen : 0, maxLag: last ? to - from - overlap : Math.max(0, to - from - wLen) }));
+    if (last) break;
   }
   return out;
+}
+
+/**
+ * The late window's offset: A's window (starting at lateAtSec in A) against
+ * a chunk of B starting at bAtSec. Null when the peak is weak, so a drift is
+ * never measured on noise.
+ */
+export function lateWindowOffset(
+  aWindow: Float32Array,
+  bChunk: Float32Array,
+  o: { bAtSec: number; lateAtSec: number; sampleRate: number; minConfidence: number; excludeSec?: number },
+): number | null {
+  const exclude = Math.round((o.excludeSec ?? SYNC_DEFAULTS.excludeSec) * o.sampleRate);
+  const maxLag = bChunk.length - aWindow.length;
+  if (maxLag < 0) return null;
+  const c = gccPhat(aWindow, bChunk, 0, maxLag, exclude);
+  if (c.confidence < o.minConfidence) return null;
+  return o.bAtSec + c.lag / o.sampleRate - o.lateAtSec;
 }
 
 /**

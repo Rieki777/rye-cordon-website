@@ -1,6 +1,6 @@
 // WP 1.3: GCC-PHAT sound sync (shared/sync.ts) on synthetic audio.
 import { describe, expect, test } from "vitest";
-import { buildGroups, candidatePairs, driftPpm, fft, gccPhat, syncLate, syncPair, type PairResult, type SyncSource } from "../../shared/sync.ts";
+import { buildGroups, candidatePairs, driftPpm, fft, gccPhat, lateWindowOffset, syncLate, syncPair, type PairResult, type SyncSource } from "../../shared/sync.ts";
 import { bandLimit, delayed, mix, noise, resample, speechLike } from "../helpers/signals.ts";
 
 const R8 = 8000;
@@ -69,6 +69,30 @@ describe("syncPair", () => {
     const r = syncPair(a, b, { sampleRate: R8 });
     expect(r.synced).toBe(true);
     expect(r.offsetSec).toBeCloseTo(3.1, 2);
+  });
+});
+
+describe("weak and edge peaks (review fixes)", () => {
+  test("a match on only a few seconds at the window's edge is not taken: placements need 20 s of overlap", () => {
+    // B ends with A's first 8 s, and is otherwise unrelated: a real but thin match.
+    const a = speechLike(70, R8, 51).samples;
+    const other = speechLike(70, R8, 52).samples;
+    const b = new Float32Array(70 * R8);
+    b.set(other.subarray(0, 62 * R8));
+    b.set(a.subarray(0, 8 * R8), 62 * R8);
+    const r = syncPair(a, b, { sampleRate: R8, tries: 1 });
+    expect(r.synced).toBe(false);
+  });
+
+  test("the late window takes no weak peak: unrelated audio there gives no drift reading", () => {
+    const a = speechLike(60, R8, 61).samples;
+    const b = speechLike(64, R8, 62).samples;
+    expect(lateWindowOffset(a, b, { bAtSec: 100, lateAtSec: 102, sampleRate: R8, minConfidence: 15 })).toBeNull();
+    // The same audio, 1.5 s later in B: read.
+    const bb = delayed(a, 2 + 1.5, R8, 64 * R8);
+    const got = lateWindowOffset(a, mix(bb, noise(bb.length, 0.01, 63)), { bAtSec: 100, lateAtSec: 102, sampleRate: R8, minConfidence: 15 });
+    expect(got).not.toBeNull();
+    expect(got!).toBeCloseTo(1.5, 2);
   });
 });
 
