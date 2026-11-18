@@ -3,7 +3,7 @@
 // the recent reviews.
 import { asc } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { feedback, lessons } from "../../shared/db/schema.ts";
+import { feedback, feedbackEvents, lessons } from "../../shared/db/schema.ts";
 import { getClip } from "../../shared/repo.ts";
 import { modelClip, modelOutput } from "../helpers/builders.ts";
 import { button, command, text, video } from "../helpers/events.ts";
@@ -55,7 +55,14 @@ test("a Kill's reason and four more reviews teach two lessons, and the next brie
     ["note", "#1-1", "the stare after the price is the joke", true],
     ["approve", "#1-3", null, false],
   ]);
-  const [, kill, redo] = saved.map((f) => f.id);
+  const [, kill, redo, note] = saved.map((f) => f.id);
+  // The memory engine holds every note Rye wrote, each tied to its review, so the lessons run reads it once.
+  const notes = await t.db.select().from(feedbackEvents).orderBy(asc(feedbackEvents.id));
+  expect(notes.map((n) => [n.kind, n.text, n.reviewId])).toEqual([
+    ["taste", "ran on into the explanation", kill],
+    ["taste", "never start on the setup", redo],
+    ["taste", "the stare after the price is the joke", note],
+  ]);
   t.agent.enqueue(
     success({
       ops: [
@@ -71,6 +78,7 @@ test("a Kill's reason and four more reviews teach two lessons, and the next brie
   const run = t.agent.requests.at(-1);
   expect([run?.purpose, run?.maxTurns, run?.maxBudgetUsd]).toEqual(["lessons", 4, 0.5]);
   expect(run?.prompt).toContain(`- review ${kill}: kill. Rye's words: "ran on into the explanation"`);
+  expect(run?.prompt).toContain("Cite these ids in note_ids.\n\n(none yet)");
   expect(t.messenger.texts().at(-1)).toBe("Learned from 5 reviews: End on the laugh, and never start on the setup.\n/lessons shows them all.");
 
   const [beat, setup] = (await t.db.select().from(lessons).orderBy(asc(lessons.id))).map((l) => l.id);

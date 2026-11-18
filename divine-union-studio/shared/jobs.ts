@@ -22,14 +22,15 @@ import type { Db } from "./db/client.ts";
 import { JOB_STATUSES, jobs } from "./db/schema.ts";
 
 /** Every kind of job. A new kind is added here, like AgentRequest's purposes. */
-export const JOB_KINDS = ["capture", "transcribe", "story_brain", "cut", "redo", "lessons"] as const;
+export const JOB_KINDS = ["capture", "transcribe", "story_brain", "cut", "redo", "lessons", "sort"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
  * Kinds that run one job at a time across every worker and replica. Lessons:
  * the recurring run and a /lessons refresh are separate rows, and two runs at
- * once would fold the same reviews twice.
+ * once would fold the same reviews twice. Sort: the same shape, and two
+ * sorters at once would pay twice for the same notes.
  */
-export const SERIAL_KINDS: ReadonlySet<JobKind> = new Set<JobKind>(["lessons"]);
+export const SERIAL_KINDS: ReadonlySet<JobKind> = new Set<JobKind>(["lessons", "sort"]);
 
 /**
  * The roles one image runs as (ROLE). `all` is every role in one process,
@@ -52,6 +53,7 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   cut: "render",
   redo: "worker",
   lessons: "worker",
+  sort: "worker",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind. */

@@ -40,6 +40,8 @@ import { redoStation } from "../stations/03-story-brain/redo.ts";
 import { storeBrief, storyBrainStation, type StoryBrainResult } from "../stations/03-story-brain/station.ts";
 import { cutRedo, cutStation } from "../stations/04-cut/station.ts";
 import { learn, type LearnResult } from "../stations/05-review/learn.ts";
+import { sortFeedback, unsortedLanes } from "../stations/05-review/sort.ts";
+import { heardLine } from "../shared/feedback-events.ts";
 import { sendCard, sendCards } from "../stations/05-review/review.ts";
 import type { Ctx } from "./context.ts";
 import { warnBudgets } from "./costs.ts";
@@ -322,10 +324,13 @@ export async function requestLessonsRefresh(db: Db, lane: LaneId | null = null):
   );
 }
 
-/** "5 reviews", or "5 SEEDS reviews" outside the default lane. */
-function reviewsIn(ctx: Ctx, lane: LaneId, n: number): string {
-  if (lane === ctx.deps.config.defaultLane) return plural(n, "review");
-  return `${n} ${laneOf(lane).label} ${n === 1 ? "review" : "reviews"}`;
+/** "5 reviews", "5 SEEDS reviews" outside the default lane, "5 reviews and 2 notes", "2 notes". */
+function reviewsIn(ctx: Ctx, lane: LaneId, n: number, notes = 0): string {
+  const label = lane === ctx.deps.config.defaultLane ? "" : `${laneOf(lane).label} `;
+  const parts: string[] = [];
+  if (n > 0 || notes === 0) parts.push(`${n} ${label}${n === 1 ? "review" : "reviews"}`);
+  if (notes > 0) parts.push(`${notes} ${parts.length ? "" : label}${notes === 1 ? "note" : "notes"}`);
+  return parts.join(" and ");
 }
 
 /** "/lessons", or "/lessons seeds" outside the default lane. */
@@ -364,7 +369,9 @@ export const lessonsSpec: JobSpec = {
       }
       for (const result of results.filter((r) => r.changed > 0)) {
         const summary = result.summary ? `: ${result.summary}` : ".";
-        await messenger.send(`Learned from ${reviewsIn(ctx, result.lane, result.reviews)}${summary}\n${lessonsCommand(ctx, result.lane)} shows them all.`);
+        await messenger.send(
+          `Learned from ${reviewsIn(ctx, result.lane, result.reviews, result.notes)}${summary}\n${lessonsCommand(ctx, result.lane)} shows them all.`,
+        );
       }
       if (failure) throw failure;
       if (forced && !results.some((r) => r.changed > 0)) await messenger.send("Nothing new to learn.");
@@ -389,8 +396,68 @@ export const lessonsSpec: JobSpec = {
   },
 };
 
-/** Every kind, in pipeline order: one tick() moves an upload as far as it can go. */
-export const SPECS: readonly JobSpec[] = [captureSpec, transcribeSpec, storyBrainSpec, cutSpec, redoSpec, lessonsSpec];
+/** The recurring sorter's subject; /feedback asks for a one-off run under "now". */
+const SORT_EVERY = "all";
+const SORT_NOW = "now";
+/** The sorter's key in ctx.inflight, so shutdown can stop it. */
+const SORTING = "sort";
+/** After a failed sorter run, the next one waits this long. A new /feedback note tries again at once. */
+const SORT_RETRY_MINUTES = 60;
+
+/** /feedback: sort the new note now, next in line. One waiting request covers any number of notes. */
+export async function requestSort(db: Db): Promise<void> {
+  await ensureJob(db, { kind: "sort", subject: SORT_NOW, payload: { now: true }, priority: 1, maxAttempts: 1 }, { reuse: ["queued"] });
+}
+
+/**
+ * Sorts Rye's unsorted notes (stations/05-review/sort.ts): one capped run per
+ * lane with notes waiting, then the one-line confirmation for each note Rye
+ * asked to hear back about. It looks as often as the lessons job, and at once
+ * after /feedback. A failed run tells Rye (muted as usual) and waits an hour,
+ * so a broken run can't spend the day's budget; the notes stay unsorted.
+ */
+export const sortSpec: JobSpec = {
+  kind: "sort",
+  schedule: (ctx) => ensureJob(ctx.deps.db, { kind: "sort", subject: SORT_EVERY }),
+  run: async (ctx, job, signal) => {
+    const oneOff = job.payload.now === true;
+    const next = (ms: number, worked: boolean): Outcome => (oneOff ? { done: true, worked } : { rerun: later(ms), worked });
+    const run = inflight(ctx, SORTING, signal);
+    try {
+      let worked = false;
+      let failure: unknown = null;
+      for (const lane of await unsortedLanes(ctx.deps.db)) {
+        try {
+          const result = await sortFeedback(ctx.deps, { lane, signal: run.controller.signal, jobKey: job.idempotencyKey });
+          if (!result) continue;
+          worked = true;
+          for (const e of result.confirm) await ctx.deps.messenger.send(heardLine(e, ctx.deps.config.defaultLane));
+        } catch (err) {
+          failure ??= err;
+          if (err instanceof BudgetExceeded || stopping(ctx, signal)) break;
+        }
+      }
+      if (failure) throw failure;
+      return next(ctx.lessons.everyMs, worked);
+    } catch (err) {
+      if (stopping(ctx, signal)) return RELEASE;
+      if (err instanceof BudgetExceeded) {
+        await budgetAlert(ctx, err);
+        return next(15 * MINUTE, true);
+      }
+      await ctx.alerter.alert(
+        "sort",
+        `Sorting your notes failed: ${errorText(err)}. They are saved and get sorted on the next try, in ${SORT_RETRY_MINUTES} minutes.`,
+      );
+      return next(SORT_RETRY_MINUTES * MINUTE, true);
+    } finally {
+      run.done();
+    }
+  },
+};
+
+/** Every kind, in pipeline order: one tick() moves an upload as far as it can go. Notes are sorted before the lessons stage reads them. */
+export const SPECS: readonly JobSpec[] = [captureSpec, transcribeSpec, storyBrainSpec, cutSpec, redoSpec, sortSpec, lessonsSpec];
 const SPEC_OF = new Map<string, JobSpec>(SPECS.map((s) => [s.kind, s]));
 
 /** The specs a role runs (shared/jobs.ts ROLE_OF_KIND), in pipeline order. It makes and claims only these kinds. */

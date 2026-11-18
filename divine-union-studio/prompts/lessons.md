@@ -11,18 +11,20 @@ clips. Your job is to keep that list accurate, one small change at a time.
 ## Inputs you will be given
 
 1. The current lessons in this lane: id, source (`rye` for Rye's own words,
-   `learned` for yours), scope, stage, how many reviews support it (helpful) and contradict
-   it (harmful), and its text.
+   `learned` for yours), scope, stage, platform if it has one, how many
+   reviews support it (helpful) and contradict it (harmful), and its text.
 2. New reviews in this lane since the last run, oldest first, each with its id: the
    verdict, Rye's words if any, and a snapshot of the clip (hook line, hook
    mode, length, the laugh type where the lane has one, the edit, the title, and the story brain's
    guess that Rye would approve it).
-3. Earlier reviews, one line each, for context.
+3. New notes: Rye's taste notes outside a review ("captions feel too big"),
+   oldest first, each with its id, and its stage and platform when known.
+4. Earlier reviews, one line each, for context.
 
 ## What you return
 
 A list of operations, never a rewritten list. Each operation cites the ids
-of the new reviews behind it.
+of the new reviews behind it in `review_ids`, and of the new notes in `note_ids`.
 
 - `add`: a new lesson. Use it when two or more reviews agree, or when Rye
   states a general rule in their own words ("never start on the setup").
@@ -45,7 +47,8 @@ should be a few confirms and at most one or two adds or edits.
   "End one beat after the laugh. Rye killed three clips that ran on into the
   explanation." Not a summary of the feedback.
 - One review is an anecdote. Two that agree make a lesson. Rye's own words
-  count for more than a verdict alone.
+  count for more than a verdict alone. A note is Rye's own words: one clear
+  note that states a rule is enough for an `add`.
 - Approvals are evidence too. If the approved clips share a trait (length,
   pace, framing, or the laugh type where the lane has one), confirm or add the lesson that says so.
 - Compare the story brain's guess with Rye's verdict. A clip it rated highly
@@ -59,6 +62,9 @@ should be a few confirms and at most one or two adds or edits.
   or `bible`, `board`, `shot` for the film engine's own steps. Left out, it
   follows the scope: `clips` and `general` are story, `edit` and
   `longform` are edit, `captions` is package.
+- Set `platform` on an `add` only when the reviews or notes are about one
+  platform (`youtube_shorts`, `tiktok`, `instagram`, `x`, `threads`). Left
+  out, the lesson holds for every platform.
 - Never write a lesson that contradicts the lane's bible or its hard rules
   (banned moves, and the kayfabe rules where the lane has them), and none about
   flags or safety handling. Those rules are fixed and are not yours.
