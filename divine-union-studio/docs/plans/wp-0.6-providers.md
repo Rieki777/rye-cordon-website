@@ -95,23 +95,44 @@ params or inputs per op. Changing a model is one line.
 
 ## The call, step by step (shared/providers/layer.ts)
 
+The rule behind every step (review, 2026-11-17): "maybe spent" is never
+"spent nothing". Only a call that never left is released.
+
 1. Look up `provider_calls` by key.
    - `succeeded`: return the saved result. Nothing is paid.
    - `running` (has a provider job id): poll it. Nothing is paid.
    - `failed`, `timed_out`: rethrow the saved error. Money may have been
      spent, so the same key never submits again. A new try needs a new key
      (`/retry` makes a new job, so it gets one).
-   - `refused`, `rate_limited`, `interrupted`: nothing was spent; submit again.
-   - `submitting` for under 10 minutes: another run holds it,
-     `ProviderRateLimited`. Older: that run crashed mid-submit; submit again.
-2. Estimate from the route's price and the input's units.
+   - `refused`, `rate_limited`, `interrupted` (stopped before anything was
+     sent): nothing was spent; submit again.
+   - `submitting` for under `STALE_SUBMIT_MS` (30 minutes): another run
+     holds it, `ProviderRateLimited`. Older: that run died mid-submit and
+     the request may have gone out, so the call fails at its estimate and
+     never resubmits. The provider_poll scheduler sweeps these too, so no
+     reservation stays open.
+2. Price it. A paid route with nothing to price (no length, no images, no
+   text) is refused before any money moves; a real but tiny estimate is
+   booked at $0.000001. Music with no length is made and priced at 30 s.
+   Isolation and Auphonic on audio we hold are priced at its real length
+   from ffprobe; a link we don't hold needs the caller's length; with
+   neither, refused.
 3. Take the provider's semaphore slot.
-4. `reserve()` in the ledger. A retry of an open reservation is booked as
-   `key#2` by the ledger itself, and the row keeps whichever key it got.
-5. Write the row as `submitting` with that ledger key, then submit.
-6. Save the provider job id at once (`running`), before any polling.
-7. Poll every `pollMs` until done or `maxWaitMs` from submit. At the
-   deadline: cancel (best effort), settle at the estimate, `timed_out`.
+4. Claim the row as `submitting`, then `reserve()`. The loser of a same-key
+   race never touches the ledger. A refused reserve (BudgetExceeded) takes
+   the claim back.
+5. Submit on the route's own `submitTimeoutMs`, not the shutdown signal, so
+   a synchronous call (audio, an Omni video) finishes while the process
+   drains. Every route's submit timeout is under `STALE_SUBMIT_MS`. A stop
+   before the request goes out is `interrupted`, released. Once it may have
+   gone out, anything but a clear refusal or rate limit (a timeout, a 5xx,
+   a dropped connection) is `failed` at the estimate.
+6. Save the provider job id (`running`) before any polling, retried with
+   backoff. If it never lands, the call fails at its estimate and Rye hears
+   once (`LayerDeps.alert`).
+7. Poll every `pollMs`. The deadline (`maxWaitMs` from submit) is checked
+   after each poll, so a job done on its last look is kept. Past it:
+   cancel (best effort), settle at the estimate, `timed_out`.
 8. Done: copy each output to R2 (`providers/<lane>/<callId>/<n>.<ext>`),
    then settle at the real cost, then mark `succeeded`. Exactly one
    poller wins the `running -> succeeded` update and settles.
@@ -122,9 +143,20 @@ characters), else the estimate. A provider-side failure settles at the
 estimate, except fal, which doesn't bill failures (`chargedUsd: 0`).
 
 An abort (shutdown, a lost lease) mid-poll leaves the row `running` and the
-reservation open, so the job's retry polls. An abort mid-submit marks it
-`interrupted` and leaves the reservation open; the retry's reserve settles
-that one provisionally, as the ledger already does, and submits again.
+reservation open, so the job's retry polls.
+
+**Downloads** (shared/providers/download.ts). https only; each provider's
+own file hosts (Replicate: replicate.delivery and subdomains; fal:
+fal.media, its subdomains, storage.googleapis.com; Gemini:
+generativelanguage.googleapis.com, storage.googleapis.com; ElevenLabs: its
+API host; Auphonic: auphonic.com); never an internal, loopback or
+link-local address, by IP or by DNS; redirects followed by hand with every
+hop checked, and a key header only for the provider's own host. Outputs
+must be media and are capped (`PROVIDER_MAX_VIDEO_MB`, default 2 GB;
+`PROVIDER_MAX_AUDIO_MB` and `PROVIDER_MAX_IMAGE_MB`, default 200 MB). An
+output we won't take fails the call at its cost. Every API request carries
+`redirect: "manual"`, so a key never follows a redirect. An adapter that
+can't fetch our own input refuses: nothing reached the provider.
 
 ## Jobs
 
