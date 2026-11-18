@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import type { Db } from "../../shared/db/client.ts";
 import { enhanceWindows, pieces, renders, uploads } from "../../shared/db/schema.ts";
-import { putJson } from "../../shared/blob.ts";
+import { getJson, putJson } from "../../shared/blob.ts";
 import { defaultKits } from "../../stations/14-render/graphics/kit.ts";
 import { MEDIA_DEFAULTS } from "../../shared/stations.ts";
 import { recipeKey } from "../../stations/13-enhance/recipes.ts";
@@ -59,6 +59,9 @@ describe("the content address", () => {
     const [row] = await db.select().from(renders).where(eq(renders.id, first.rows[0]!.id));
     expect(row).toMatchObject({ status: "done", role: "master", variantKey: "9x16-full-h1", attempt: 1, finalKey: `final/${EDL_ORDER}/${EDL_PIECE}/9x16-full-h1-e1-r1.mp4` });
     expect(row!.recipeHash).toMatch(/^[0-9a-f]{64}$/);
+    // The plan hashes the worker count that actually runs (FakeGraphics: 2), not only the stored recipe's.
+    const plan = (await getJson(blobs, planKeyOf(row!))) as { graphicsRecipe: { params: { workers: number } } };
+    expect(plan.graphicsRecipe.params.workers).toBe(2);
   });
 
   test("a new EDL version renders anew", async () => {

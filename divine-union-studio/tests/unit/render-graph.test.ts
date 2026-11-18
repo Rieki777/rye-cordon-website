@@ -7,6 +7,7 @@ import { PAD_FRAMES, assembleArgs, pictureGraph, encodeArgs, DEFAULT_ENCODE, typ
 import { gradeFilter } from "../../stations/14-render/grade.ts";
 import { buildFallbackAss, assColor, assTime } from "../../stations/14-render/graphics/libass.ts";
 import { defaultKits } from "../../stations/14-render/graphics/kit.ts";
+import { graphicsWorkers } from "../../stations/14-render/graphics/render.ts";
 import { graphicsLayout } from "../../stations/14-render/graphics/vars.ts";
 import { PAD_SAMPLES, levelGain, mapSourceTime, mixGraph, samplesOf } from "../../stations/14-render/mix.ts";
 import { variantMatrix } from "../../stations/14-render/variants.ts";
@@ -103,6 +104,21 @@ describe("the mix", () => {
     expect(levelGain(-26)).toBe(6);
     expect(levelGain(-80)).toBe(0);
     expect(levelGain(0)).toBe(-12);
+  });
+});
+
+describe("recipe values are the ones that run (review fix 15)", () => {
+  test("HyperFrames workers: the variable, else 1 in the single service and 2 on a render service", () => {
+    expect(graphicsWorkers({ HYPERFRAMES_WORKERS: "3", ROLE: "render" })).toBe(3);
+    expect(graphicsWorkers({})).toBe(1);
+    expect(graphicsWorkers({ ROLE: "all" })).toBe(1);
+    expect(graphicsWorkers({ ROLE: "render" })).toBe(2);
+    expect(graphicsWorkers({ HYPERFRAMES_WORKERS: "auto", ROLE: "render" })).toBe(2);
+  });
+
+  test("the recipe's level_lufs is the leveling target", () => {
+    expect(levelGain(-26, -20)).toBe(6);
+    expect(levelGain(-26, -23)).toBe(3);
   });
 });
 

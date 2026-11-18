@@ -36,9 +36,9 @@ export function mapSourceTime(t: number, from: SyncedSource, to: SyncedSource): 
 export const samplesOf = (frames: number, fps: number): number => Math.round((frames * RATE) / fps);
 
 /** A segment's leveling gain from its measured loudness: none for silence. */
-export function levelGain(measured: number | null): number {
+export function levelGain(measured: number | null, target = LEVEL_LUFS): number {
   if (measured === null || !Number.isFinite(measured) || measured < -60) return 0;
-  return Math.max(-MAX_LEVEL_DB, Math.min(MAX_LEVEL_DB, LEVEL_LUFS - measured));
+  return Math.max(-MAX_LEVEL_DB, Math.min(MAX_LEVEL_DB, target - measured));
 }
 
 const fadeSamples = (ms: number): number => Math.round((Math.max(MIN_FADE_MS, Math.min(MAX_FADE_MS, ms)) * RATE) / 1000);
@@ -110,7 +110,7 @@ export async function mixAudio(
   segments: readonly MixSegment[],
   target: { lufs: number; truePeakDb: number },
   out: string,
-  opts: { signal?: AbortSignal; limitMs?: number } = {},
+  opts: { signal?: AbortSignal; limitMs?: number; levelLufs?: number } = {},
 ): Promise<MixResult> {
   const run = (args: string[]) => tools.ffmpeg(args, { signal: opts.signal, limitMs: opts.limitMs });
   // Leveling: each segment's loudness on its own.
@@ -122,7 +122,7 @@ export async function mixAudio(
     }
     const g = mixGraph([{ ...s, fadeMs: MIN_FADE_MS }], { gains: [0], target, measured: null, measure: true });
     const m = parseLoudnorm(await run([...inputArgs(g.inputs), "-filter_complex", g.graph, "-map", "[aout]", "-f", "null", "-"]));
-    gains.push(levelGain(m?.input_i ?? null));
+    gains.push(levelGain(m?.input_i ?? null, opts.levelLufs ?? LEVEL_LUFS));
   }
   const pass1 = mixGraph(segments, { gains, target, measured: null, measure: true });
   const measured = parseLoudnorm(await run([...inputArgs(pass1.inputs), "-filter_complex", pass1.graph, "-map", "[aout]", "-f", "null", "-"]));

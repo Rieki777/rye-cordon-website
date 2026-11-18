@@ -49,6 +49,8 @@ export type HyperframesOptions = {
 };
 
 export type GraphicsRenderer = {
+  /** Workers per render, when it has them (they go in the content address). */
+  readonly workers?: number;
   /** Renders one window's PNG frames into outDir; returns them in order. */
   renderWindow(projectDir: string, outDir: string, opts: { frames: number; signal?: AbortSignal }): Promise<string[]>;
 };

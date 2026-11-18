@@ -32,7 +32,7 @@ import { frameSegment, type CropPiece, type PicturePiece } from "./framing.ts";
 import { gradeFilter } from "./grade.ts";
 import { PROJECT_DIR, type RenderKits } from "./graphics/kit.ts";
 import { buildFallbackAss } from "./graphics/libass.ts";
-import { buildProject, hyperframesInstalled, packFrames, type GraphicsRenderer } from "./graphics/render.ts";
+import { buildProject, graphicsWorkers, hyperframesInstalled, packFrames, type GraphicsRenderer } from "./graphics/render.ts";
 import { overlayWindows } from "./graphics/vars.ts";
 import { measureLoudness, mixAudio, samplesOf, type AudioSpan, type MixSegment } from "./mix.ts";
 import { loadEdl, planVariant, wordsFor, type MediaPiece, type VariantPlan } from "./plan.ts";
@@ -245,7 +245,9 @@ export async function planPieceRenders(deps: RenderDeps, pieceId: string, edlVer
   if (refused) throw edl.check.ok ? new EdlRefused(refused) : new EdlNotChecked(refused);
   const words = await wordsFor(deps.blobs, edl);
   const kit = await deps.kits.kitFor(edl.lane, edl.series);
-  const [recipe, graphicsRecipe] = await Promise.all([renderRecipe(deps.db, "render"), renderRecipe(deps.db, "graphics")]);
+  const [recipe, storedGraphics] = await Promise.all([renderRecipe(deps.db, "render"), renderRecipe(deps.db, "graphics")]);
+  // The recipe that is hashed is the one that runs: the worker count this process really uses.
+  const graphicsRecipe = { ...storedGraphics, params: { ...storedGraphics.params, workers: deps.graphics.workers ?? graphicsWorkers() } };
   const matrix = variantMatrix(edl);
   const specs: VariantSpec[] = role === "master" ? [matrix.master] : matrix.variants;
   const rows: RenderRow[] = [];
@@ -482,7 +484,7 @@ export class FfmpegVariantRenderer implements VariantRenderer {
         }
         segments.push({ id: seg.id, spans: spansA, samples: samplesOf(seg.frames, fps), fadeMs: seg.fadeMs });
       }
-      const mix = await mixAudio(deps.tools, segments, spec.loudness, path.join(work, "mix.wav"), { signal });
+      const mix = await mixAudio(deps.tools, segments, spec.loudness, path.join(work, "mix.wav"), { signal, levelLufs: num(plan.recipe, "level_lufs", -20) });
       // Graphics: the stored overlay windows, or libass captions when the overlay failed.
       const overlays = [];
       for (const w of manifest?.windows ?? []) {
