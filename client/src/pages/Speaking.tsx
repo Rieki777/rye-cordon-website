@@ -127,11 +127,22 @@ export default function Speaking() {
       <section className="pt-28 pb-16 md:pt-36 md:pb-24">
         <div className="container max-w-3xl text-center">
           <motion.div initial="hidden" animate="visible">
-            <motion.div variants={fadeUp} custom={0}>
-              <div className="w-16 h-16 rounded-full bg-gold-warm/15 flex items-center justify-center mx-auto mb-6">
-                <Mic className="w-8 h-8 text-gold-warm" />
-              </div>
-            </motion.div>
+            <motion.figure variants={fadeUp} custom={0} className="mb-8">
+              <img
+                src="/images/rye-speaking.webp"
+                srcSet="/images/rye-speaking-sm.webp 720w, /images/rye-speaking.webp 1440w"
+                sizes="(min-width: 768px) 768px, 100vw"
+                width="1440"
+                height="966"
+                alt="Rye on stage with a microphone, beside a slide that asks the room whether our dominant systems are meeting all their needs"
+                className="w-full rounded-[10px] border-[1.5px] border-[#24261d] shadow-[8px_10px_0_rgba(201,184,143,0.95)] object-cover"
+                fetchPriority="high"
+              />
+              <figcaption className="mt-3 text-[#2b5672] -rotate-1" style={{ fontFamily: "'Caveat', cursive", fontSize: "1.45rem" }}>
+                <Mic className="inline w-4 h-4 mr-1.5 -mt-1" aria-hidden="true" />
+                asking a room the question every game I design starts from
+              </figcaption>
+            </motion.figure>
             <motion.h1
               variants={fadeUp}
               custom={1}

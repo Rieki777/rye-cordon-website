@@ -1,0 +1,68 @@
+/*
+ * One list for the reel: videos from /api/reel (YouTube feeds plus whatever
+ * the Studio publishes) and the writings already on this site, newest first.
+ */
+
+import { useEffect, useState } from "react";
+import { blogPosts, getReadingTime } from "@/data/blogPosts";
+
+export type ReelEntry = {
+  id: string;
+  kind: "video" | "short" | "post" | "writing";
+  title: string;
+  caption?: string;
+  url: string;
+  youtubeId?: string;
+  videoUrl?: string;
+  thumbnail?: string;
+  lane?: string;
+  platform?: string;
+  publishedAt: string;
+  minutes?: number;
+};
+
+const writings: ReelEntry[] = blogPosts.map((p) => ({
+  id: `w:${p.slug}`,
+  kind: "writing",
+  title: p.title,
+  caption: p.excerpt,
+  url: `/blog/${p.slug}`,
+  thumbnail: p.image,
+  lane: p.source === "linkedin" ? "LinkedIn" : "Writings",
+  platform: p.source,
+  publishedAt: new Date(p.date).toISOString(),
+  minutes: getReadingTime(p.content),
+}));
+
+let cache: ReelEntry[] | null = null;
+
+export function useReel() {
+  const [items, setItems] = useState<ReelEntry[]>(cache ?? writings);
+  const [loading, setLoading] = useState(!cache);
+  useEffect(() => {
+    if (cache) return;
+    let alive = true;
+    fetch("/api/reel")
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .catch(() => ({ items: [] }))
+      .then((d: { items: ReelEntry[] }) => {
+        if (!alive) return;
+        const all = [...(d.items ?? []), ...writings].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+        cache = all;
+        setItems(all);
+        setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return { items, loading };
+}
+
+export const isVideo = (e: ReelEntry) => e.kind === "video" || e.kind === "short" || !!e.videoUrl || !!e.youtubeId;
+
+export function when(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}

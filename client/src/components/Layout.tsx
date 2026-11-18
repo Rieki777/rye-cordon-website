@@ -19,13 +19,13 @@ const navLinks = [
   { href: "/", label: "Home" },
   { href: "/games", label: "Games" },
   { href: "/journey", label: "Story" },
-  { href: "/blog", label: "Writings" },
+  { href: "/reel", label: "📽️ & 📜" },
   { href: "/book", label: "The Book" },
   { href: "/speaking", label: "Speaking" },
   { href: "/work-with-me", label: "Play With Me" },
 ];
 
-const footerLinks = [...navLinks.slice(0, 5), { href: "/resources", label: "Toolkit" }, ...navLinks.slice(5)];
+const footerLinks = [...navLinks.slice(0, 5), { href: "/blog", label: "Writings" }, { href: "/resources", label: "Toolkit" }, ...navLinks.slice(5)];
 
 
 

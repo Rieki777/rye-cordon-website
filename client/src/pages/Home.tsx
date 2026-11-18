@@ -13,6 +13,7 @@ import { ArrowRight, ArrowDown, ArrowUpRight, BookOpen } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
 import { FieldGuide } from "@/components/living/LivingGround";
 import SacredSeed from "@/components/living/SacredSeed";
+import ReelStrip from "@/components/reel/ReelStrip";
 import TwoExpeditions from "@/components/expedition/TwoExpeditions";
 import { Eyebrow, Reveal, AMORA_FACTS, ROLES, DECK, TRIAD, PILLARS, LiveSeasonLine } from "@/components/games/GameSections";
 import { gameById } from "@/components/games/gamesData";
@@ -629,6 +630,7 @@ export default function Home() {
         </div>
         <div id="base-camp">
           <WhoIsPlaying />
+          <ReelStrip />
           <Reading />
         </div>
       </div>

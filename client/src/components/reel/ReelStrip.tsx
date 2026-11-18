@@ -1,0 +1,57 @@
+/*
+ * The newest pieces from the reel as a sideways strip on the home page.
+ * Each card opens the full reel at that piece.
+ */
+
+import { Link } from "wouter";
+import { ArrowRight, Play } from "lucide-react";
+import { useReel, isVideo, when } from "./useReel";
+
+export default function ReelStrip() {
+  const { items } = useReel();
+  const latest = items.slice(0, 12);
+  return (
+    <section className="mpe-section" aria-labelledby="reel-strip-title">
+      <div className="container">
+        <div className="ex-card !p-5 md:!p-8">
+          <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
+            <div>
+              <p className="mpe-mono text-[0.68rem]" style={{ color: "var(--teal)" }}>
+                Fresh from the studio
+              </p>
+              <h2 id="reel-strip-title" className="mpe-display text-4xl md:text-5xl mt-1">
+                <span aria-hidden="true">📽️ &amp; 📜</span>
+                <span className="sr-only">Videos and writings</span>
+              </h2>
+              <p className="mpe-soft mt-2 max-w-xl">Every video I publish lands here first, next to everything I've written.</p>
+            </div>
+            <Link href="/reel" className="mpe-btn mpe-btn-gold">
+              Open the reel
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+          <ul className="reel-strip">
+            {latest.map((it) => (
+              <li key={it.id}>
+                <Link href={`/reel?item=${encodeURIComponent(it.id)}`} className="reel-tile">
+                  <span className="reel-tile-img">
+                    {it.thumbnail ? <img src={it.thumbnail} alt="" loading="lazy" /> : <span className="reel-tile-scroll" aria-hidden="true">📜</span>}
+                    {isVideo(it) && (
+                      <span className="reel-tile-play" aria-hidden="true">
+                        <Play className="w-4 h-4" fill="currentColor" />
+                      </span>
+                    )}
+                  </span>
+                  <span className="reel-tile-meta">
+                    {isVideo(it) ? "📽️" : "📜"} {when(it.publishedAt)}
+                  </span>
+                  <span className="reel-tile-title">{it.title}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </section>
+  );
+}

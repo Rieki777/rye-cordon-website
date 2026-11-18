@@ -16,6 +16,7 @@ const WorkWithMe = lazy(() => import("./pages/WorkWithMe"));
 const Quest = lazy(() => import("./pages/Quest"));
 const Inbox = lazy(() => import("./pages/Inbox"));
 const Speaking = lazy(() => import("./pages/Speaking"));
+const Reel = lazy(() => import("./pages/Reel"));
 const Book = lazy(() => import("./pages/Book"));
 const BookReader = lazy(() => import("./pages/BookReader"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -40,6 +41,7 @@ function Router() {
         <Route path="/contact" component={Quest} />
         <Route path="/inbox" component={Inbox} />
         <Route path="/speaking" component={Speaking} />
+        <Route path="/reel" component={Reel} />
 
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />
