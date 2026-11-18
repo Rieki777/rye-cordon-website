@@ -61,6 +61,8 @@ import { noteTranscribeSpec, reviewPingSpec } from "./review-jobs.ts";
 import { RENDER_SPECS } from "./render-jobs.ts";
 // M1 1.8: QC and the vision critic
 import { QC_SPECS } from "./qc-jobs.ts";
+// M1 1.6b: package
+import { PACKAGE_SPECS } from "./package-jobs.ts";
 
 const MINUTE = 60_000;
 /** How often the live loop looks for reviews to learn from. */
@@ -535,6 +537,8 @@ export const SPECS: readonly JobSpec[] = [
   ...RENDER_SPECS,
   // M1 1.8: QC and the vision critic
   ...QC_SPECS,
+  // M1 1.6b: package (the package step enqueues package and cover; the room's zip route package_zip).
+  ...PACKAGE_SPECS,
 ];
 const SPEC_OF = new Map<string, JobSpec>(SPECS.map((s) => [s.kind, s]));
 

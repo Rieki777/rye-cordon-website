@@ -8,6 +8,8 @@ import type { Conn } from "./db/client.ts";
 import { pieces } from "./db/schema.ts";
 import { expandPieces, pieceJsonKey, type Plan, type PlanPiece } from "./order-contract.ts";
 import type { PieceStatus } from "./status.ts";
+// M1 1.6b: package
+import { effectiveFields, packagesOf } from "./packages.ts";
 
 export type PieceRow = typeof pieces.$inferSelect;
 
@@ -81,10 +83,15 @@ export type PieceJson = {
   edl_version: number;
   redo_count: number;
   spec: Record<string, unknown>;
+  /** M1 1.6b: the current EDL version's packages, one line each (stations/16-package owns them). */
+  packages?: PieceJsonPackage[];
   updated_at: string;
 };
 
-export function pieceJson(row: PieceRow): PieceJson {
+/** M1 1.6b: a package as piece.json shows it. */
+export type PieceJsonPackage = { package_id: string; platform: string; status: string; title: string | null; post_at: string | null; lint: string[] };
+
+export function pieceJson(row: PieceRow, packages?: readonly PieceJsonPackage[]): PieceJson {
   return {
     schema: "piece/1",
     piece_id: row.id,
@@ -99,11 +106,19 @@ export function pieceJson(row: PieceRow): PieceJson {
     edl_version: row.edlVersion,
     redo_count: row.redoCount,
     spec: row.spec,
+    ...(packages ? { packages: [...packages] } : {}),
     updated_at: row.updatedAt.toISOString(),
   };
 }
 
 /** Writes orders/{orderId}/pieces/{pieceId}/piece.json from the row as it is now. */
-export async function writePieceJson(blobs: BlobStore, row: PieceRow): Promise<void> {
-  await putJson(blobs, pieceJsonKey(row.orderId, row.id), pieceJson(row));
+export async function writePieceJson(blobs: BlobStore, row: PieceRow, conn?: Conn): Promise<void> {
+  // M1 1.6b: with a connection, the snapshot carries the version's packages.
+  const pkgs = conn
+    ? (await packagesOf(conn, row.id, row.edlVersion)).map((r) => {
+        const f = effectiveFields(r);
+        return { package_id: r.id, platform: r.platform, status: r.status, title: f.title, post_at: f.post_at, lint: r.lint };
+      })
+    : undefined;
+  await putJson(blobs, pieceJsonKey(row.orderId, row.id), pieceJson(row, pkgs));
 }

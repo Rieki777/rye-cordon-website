@@ -60,6 +60,8 @@ import { webRoutes } from "./web/routes.ts";
 import { RendersReviewSource } from "../stations/14-render/review-source.ts";
 import { withQc } from "../stations/15-qc/review.ts";
 import { rendersSource } from "../stations/15-qc/renders-source.ts";
+// M1 1.6b: packages in the review room
+import { withPackages } from "../stations/16-package/review.ts";
 
 // Railway waits RAILWAY_DEPLOYMENT_DRAINING_SECONDS (120) between SIGTERM and
 // SIGKILL. Running stages get 90 seconds of that to finish.

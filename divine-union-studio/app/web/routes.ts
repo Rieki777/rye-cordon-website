@@ -8,6 +8,8 @@ import { securityHeaders, type Route, type WebOptions } from "../http.ts";
 import { RateLimiter, enterRoute } from "./auth.ts";
 import { dropRoutes } from "./drop.ts";
 import { reviewRoutes } from "./review.ts";
+// M1 1.6b: package
+import { packageRoutes } from "./packages.ts";
 
 /** Where `pnpm web:build` puts the page. */
 export const WEB_DIST = fileURLToPath(new URL("../../web/dist/", import.meta.url));
@@ -47,6 +49,8 @@ export function webRoutes(
     }),
     // M1 1.7: review
     ...reviewRoutes({ db: deps.db, blobs: deps.blobs, multipart: deps.multipart, auth, config: deps.config, ...(deps.review ? { review: deps.review } : {}) }),
+    // M1 1.6b: a package's zip on demand
+    ...packageRoutes({ db: deps.db, blobs: deps.blobs, auth }),
   ];
   return {
     routes,

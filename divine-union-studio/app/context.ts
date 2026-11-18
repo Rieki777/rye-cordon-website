@@ -22,6 +22,8 @@ import type { RenderDeps, VariantRenderer } from "../stations/14-render/station.
 import type { FaceDetector } from "../stations/09-normalize/faces.ts";
 import type { QcRenderSource } from "../stations/15-qc/loop.ts";
 import type { TechnicalInput, TechnicalResult } from "../stations/15-qc/technical.ts";
+// M1 1.6b: package
+import type { CoverRenderer, PackageRenderSource } from "../stations/16-package/render-source.ts";
 
 /** Every external system, behind an interface. Tests swap in fakes. */
 export type Deps = {
@@ -74,6 +76,12 @@ export type Deps = {
   faces?: FaceDetector;
   /** Technical QC on a local file. Unset in production (ffmpeg, stations/15-qc/technical.ts); tests pass a fake. */
   qcTechnical?: (input: TechnicalInput) => Promise<TechnicalResult>;
+  // M1 1.6b: package. What packaging reads of a render (stations/16-package/render-source.ts) and what
+  // draws its covers. The 1.5 merge sets packageRenders over its renders table and covers to
+  // hyperframesCovers(new HyperframesCli()); unset, the package step passes through (no renders yet)
+  // and a package's cover is left to Rye.
+  packageRenders?: PackageRenderSource;
+  covers?: CoverRenderer;
 };
 
 export type Ctx = {
