@@ -9,7 +9,7 @@ import type { MonthlyBudgets } from "./config.ts";
 import type { Db } from "./db/client.ts";
 import { agentRuns } from "./db/schema.ts";
 import type { LaneId } from "./lanes.ts";
-import { release as releaseSpend, reserve, settle as settleSpend } from "./ledger.ts";
+import { recordSafely, release as releaseSpend, reserve, settle as settleSpend } from "./ledger.ts";
 
 export type AgentOutcome =
   | "success"
@@ -152,7 +152,8 @@ export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<Agen
   }
   await assertDailyBudget(deps.db, deps.dailyBudgetUsd, deps.timeZone);
   // The monthly ledger (shared/ledger.ts): the cap is reserved under the
-  // job's paid-call key, so a retry after a crash reuses its reservation.
+  // job's paid-call key. A retry after a crash finds the stale reservation,
+  // keeps it counted at its cap, and runs as key#2.
   // Throws BudgetExceeded past the monthly cap, before anything runs.
   const reservation = await reserve(deps, {
     lane: req.lane,
@@ -164,14 +165,26 @@ export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<Agen
   });
   // Log the run before it starts, at its full cap. The daily ceiling then
   // counts runs still in flight, and runs that never report a cost keep it.
-  const [run] = await deps.db
-    .insert(agentRuns)
-    .values({ sourceId: req.sourceId, lane: req.lane, purpose: req.purpose, model: req.model, turns: 0, costUsd: req.maxBudgetUsd, outcome: "running" })
-    .$returningId();
+  let run: { id: number };
+  try {
+    [run] = await deps.db
+      .insert(agentRuns)
+      .values({ sourceId: req.sourceId, lane: req.lane, purpose: req.purpose, model: req.model, turns: 0, costUsd: req.maxBudgetUsd, outcome: "running" })
+      .$returningId();
+  } catch (err) {
+    // Nothing ran, so nothing was spent.
+    await recordSafely("Claude", () => releaseSpend(deps.db, reservation.key));
+    throw err;
+  }
+  // After the run, a failed write is logged, never thrown: it must not
+  // discard a paid result or hide the run's own error.
   const settle = async (outcome: string, costUsd: number, turns: number) => {
-    await deps.db.update(agentRuns).set({ outcome, costUsd, turns }).where(eq(agentRuns.id, run.id));
-    if (outcome === "rejected") await releaseSpend(deps.db, reservation.key, { agentRunId: run.id });
-    else await settleSpend(deps.db, reservation.key, costUsd, { agentRunId: run.id });
+    await recordSafely("agent run log", () => deps.db.update(agentRuns).set({ outcome, costUsd, turns }).where(eq(agentRuns.id, run.id)));
+    await recordSafely("Claude", () =>
+      outcome === "rejected"
+        ? releaseSpend(deps.db, reservation.key, { agentRunId: run.id })
+        : settleSpend(deps.db, reservation.key, costUsd, { agentRunId: run.id }),
+    );
   };
   const timeout = AbortSignal.timeout(deps.timeoutMs ?? AGENT_TIMEOUT_MS);
   const signal = req.signal ? AbortSignal.any([req.signal, timeout]) : timeout;

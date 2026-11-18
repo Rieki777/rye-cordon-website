@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { ApiRejected, SdkAgentRunner, runAgent, type AgentRequest } from "../../shared/agent.ts";
 import { BudgetExceeded, DailyBudgetExceeded } from "../../shared/budget.ts";
 import { DEFAULT_MONTHLY_BUDGETS } from "../../shared/config.ts";
@@ -214,7 +214,7 @@ test("runs that never report a cost keep their whole cap in the ledger", async (
   ]);
 });
 
-test("a retry finds its reservation still open and reuses it", async () => {
+test("a retry that finds its reservation still open keeps the stale one at its cap and runs as a new attempt", async () => {
   // The first attempt reserved, then its worker died mid-run.
   await reserve({ db, timeZone: "America/Los_Angeles", budgets: DEFAULT_MONTHLY_BUDGETS }, {
     lane: "divine-union",
@@ -225,12 +225,49 @@ test("a retry finds its reservation still open and reuses it", async () => {
   await runAgent(deps(new FakeAgent().enqueue(success({}, 0.5, 2))), { ...REQ, idempotencyKey: "story_brain:u:0:claude-1" });
   expect(await ledger()).toEqual([
     ["reserve", 2, "story_brain:u:0:claude-1"],
-    ["actual", 0.5, "story_brain:u:0:claude-1"],
+    ["actual", 2, "story_brain:u:0:claude-1"],
+    ["reserve", 2, "story_brain:u:0:claude-1#2"],
+    ["actual", 0.5, "story_brain:u:0:claude-1#2"],
   ]);
 });
 
+test("a ledger that fails after the run never loses the result or hides the run's own error", async () => {
+  // The database goes away while the run is in flight: every write after it fails.
+  let down = false;
+  const flaky = new Proxy(db, {
+    get(target, prop, receiver) {
+      if (down && (prop === "update" || prop === "transaction" || prop === "insert")) {
+        return () => {
+          throw new Error("MySQL went away");
+        };
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+  const logged: string[] = [];
+  const log = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => void logged.push(String(args[0])));
+  try {
+    const paid = new FakeAgent().enqueue(() => {
+      down = true;
+      return success({ brief: true }, 0.3, 2);
+    });
+    const res = await runAgent({ ...deps(paid), db: flaky }, REQ);
+    expect(res.output).toEqual({ brief: true });
+    down = false;
+    const crashed = new FakeAgent().enqueue(() => {
+      down = true;
+      throw new Error("CLI crashed");
+    });
+    await expect(runAgent({ ...deps(crashed), db: flaky }, REQ)).rejects.toThrow("CLI crashed");
+    // Each run tried both of its records (agent_runs and the ledger) and logged each failure.
+    expect(logged.filter((l) => l.startsWith("Couldn't record a paid call"))).toHaveLength(4);
+  } finally {
+    log.mockRestore();
+  }
+});
+
 test("the monthly cap stops a run before it starts, and nothing is logged", async () => {
-  await setBudget(db, "cap", 1);
+  await setBudget({ db, budgets: DEFAULT_MONTHLY_BUDGETS }, "cap", 1);
   const agent = new FakeAgent();
   const err = await runAgent(deps(agent), REQ).catch((e: unknown) => e);
   expect(err).toBeInstanceOf(BudgetExceeded);
