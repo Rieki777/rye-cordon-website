@@ -3,7 +3,7 @@
 // removes one. Flags are notes for Rye; nothing blocks (docs/lanes/divine-union/kayfabe.md).
 // Divine Union runs every trigger. A sincere lane runs only the triggers its
 // bible opts into, so its narration about energy and fields is never flagged.
-import { DEFAULT_PRICE_FLOOR_USD, plausiblePrice, usd } from "./absurdity.ts";
+import { DEFAULT_PRICE_FLOOR_USD, EXPLICIT_TELL, plausiblePrice, pricesIn, usd } from "./absurdity.ts";
 import type { Brief, Clip, Longform } from "./contract.ts";
 import { FLAGS, type Flag } from "./flags.ts";
 import type { Lane } from "./lanes.ts";
@@ -165,15 +165,33 @@ export function emergencyNote(t: Transcript): string | null {
 export type PackageLint = { refused: string[]; flags: string[] };
 
 // CLAUDE.md rule 2 (Rye, 2026-11-17): the absurdity is the tell, so nothing viewers read says it.
-const EXPLICIT_TELLS: readonly { pattern: RegExp; what: string }[] = [
-  { pattern: /comed(?:y|ies)/i, what: '"comedy"' },
-  { pattern: /#satire\b/i, what: "#satire" },
-];
+// EXPLICIT_TELL (shared/absurdity.ts) is the one list of words that name the joke.
+const EXPLICIT_TELLS = new RegExp(EXPLICIT_TELL.source, "gi");
+
+// M1 1.6b: package. Divine Union never links to Rye's real identity; his character is Brad Gardens
+// (kayfabe.md, the bio tell). "Rye" counts with a capital R and not before a bread or a whiskey.
+export const REAL_IDENTITY =
+  /\bRye\b(?!\s+(?:bread|whiske?y|toast|flour|grass|berries|field))|\b[Cc][Oo][Rr][Dd][Oo][Nn]\b|[Mm]ultiplayer\.[Ee]arth|\b[Rr][Ee][Gg][Ee][Nn]\s?[Cc][Ii][Vv][Ii][Cc][Ss]\b|@[Rr][Yy][Ee]\w*/g;
+// A Divine Union first comment sells nothing: no price, no booking word, no link (kayfabe.md; the fraud line).
+const BOOKING = /\b(?:book(?:ing|ed|s)?|reserve|reservations?|sign[\s-]?up|enroll(?:ment)?|apply|order now|buy|purchase|checkout|dm (?:us|me)|link in (?:bio|profile)|spots? (?:left|open)|available now)\b/i;
+const LINK = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|shop|store|earth|link|me|app)\b/i;
+const HEALTH = TRIGGERS.find((t) => t.flag === "health_claim")!;
+
+/** The lint entries a re-lint of a package replaces: its kayfabe flags (the review room's, M1 1.7; 1.6b's). */
+export const PACKAGE_LINT_PREFIXES = ["price_too_plausible:", "health_claim:"] as const;
+
+const quoteAll = (text: string, pattern: RegExp): string[] => [...new Set([...text.matchAll(pattern)].map((m) => m[0]))];
 
 /**
  * A Divine Union package's fields (what viewers read: title, description,
- * hashtags, ...), as the review room checks an edit before it is saved. Field
- * names read as words ("first_comment" is "the first comment").
+ * hashtags, ...), as the review room checks an edit before it is saved and
+ * the packaging station checks what it writes. Field names read as words
+ * ("first_comment" is "the first comment").
+ *
+ * Refused (never published): a word that names the joke (EXPLICIT_TELL), a
+ * link to Rye's real identity, and a first comment with a price, a booking
+ * word or a link. Flags (notes for Rye that block nothing, rule 1): a price
+ * under the floor, a health claim.
  */
 export function lintPackageFields(fields: Readonly<Record<string, string>>, opts: KayfabeOptions = {}): PackageLint {
   const o = settled(opts);
@@ -181,11 +199,37 @@ export function lintPackageFields(fields: Readonly<Record<string, string>>, opts
   const flags: string[] = [];
   for (const [field, text] of Object.entries(fields)) {
     const where = `the ${field.replace(/_/g, " ")}`;
-    for (const t of EXPLICIT_TELLS) if (t.pattern.test(text)) refused.push(`${where} says ${t.what}`);
+    for (const tell of quoteAll(text, EXPLICIT_TELLS)) refused.push(`${where} says ${tell.startsWith("#") ? tell : `"${tell.toLowerCase()}"`}`);
+    const who = quoteAll(text, REAL_IDENTITY);
+    if (who.length) refused.push(`${where} names Rye's real identity (${who.map((w) => `"${w}"`).join(", ")}); in Divine Union he is Brad Gardens`);
+    if (field === "first_comment" && text.trim() !== "") {
+      const price = pricesIn(text)[0];
+      if (price) refused.push(`${where} names a price ('${price.match}')`);
+      const booking = BOOKING.exec(text);
+      if (booking) refused.push(`${where} asks people to book ("${booking[0]}")`);
+      const link = LINK.exec(text);
+      if (link) refused.push(`${where} carries a link ("${link[0]}")`);
+    }
     const m = plausiblePrice(text, o.priceFloorUsd);
     if (m) flags.push(`price_too_plausible: '${m.match}' in ${where}, under the ${usd(o.priceFloorUsd)} floor`);
+    const h = HEALTH.find(text, o);
+    if (h) flags.push(`health_claim: '${h.match}' in ${where}`);
   }
   return { refused, flags };
+}
+
+/**
+ * M1 1.6b: what code does when a Divine Union field still says what it can't
+ * after the retry: the words that name the joke and the real-identity words
+ * come out. A first comment that sells is dropped whole by the caller.
+ */
+export function stripTells(text: string): string {
+  return text
+    .replace(EXPLICIT_TELLS, "")
+    .replace(REAL_IDENTITY, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+([.,!?;:])/g, "$1")
+    .trim();
 }
 
 const EM_DASH = /\s*—\s*/g;
