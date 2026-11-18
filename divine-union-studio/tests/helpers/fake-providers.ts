@@ -20,6 +20,8 @@ export const doneWith = (urls: string[], extra: Partial<Done> = {}): Done => ({
 export class FakeAdapter implements Adapter {
   readonly provider: ProviderId;
   readonly submits: AdapterRequest[] = [];
+  /** The signal each submit got: the submit's own timeout, never the shutdown signal. */
+  readonly signals: AbortSignal[] = [];
   readonly polls: Record<string, unknown>[] = [];
   readonly cancels: Record<string, unknown>[] = [];
   readonly downloads: string[] = [];
@@ -47,6 +49,7 @@ export class FakeAdapter implements Adapter {
   async submit(req: AdapterRequest, signal: AbortSignal): Promise<Done | Running> {
     signal.throwIfAborted();
     this.submits.push(req);
+    this.signals.push(signal);
     const n = this.submits.length;
     return this.play(this.submitScript, n - 1, req, () => ({
       state: "running",
@@ -117,6 +120,8 @@ export function makeTestLayer(db: Db, over: Partial<LayerDeps> & { without?: Pro
       signal.throwIfAborted();
       clock.advance(ms);
     },
+    // A fake ffprobe: every file we hold is a minute long.
+    probeDurationSec: async () => 60,
     ...rest,
   });
   return { layer, adapters, blobs, clock };

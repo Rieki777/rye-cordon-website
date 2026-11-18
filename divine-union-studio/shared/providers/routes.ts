@@ -42,6 +42,14 @@ export type Route = Target & {
   maxWaitMs: number;
   /** How often to poll an async job. */
   pollMs: number;
+  /**
+   * How long one submit may take. It runs on its own timer, not the
+   * shutdown signal, so a synchronous call (audio, an Omni video) finishes
+   * while the process drains. Always under STALE_SUBMIT_MS.
+   */
+  submitTimeoutMs: number;
+  /** The length a call is priced and made at when it names none (music). */
+  defaultDurationSec?: number;
   /** When `price` was last checked against the provider's page. */
   checkedOn: string;
   /** A shadow-mode trial (package 0.8): runWithShadow runs this next to the route. */
@@ -67,8 +75,15 @@ export type RouteName = (typeof ROUTE_NAMES)[number];
 export type Routes = Record<string, Route>;
 
 const MINUTE = 60_000;
-const VIDEO = { maxWaitMs: 20 * MINUTE, pollMs: 5000 };
-const SYNC = { maxWaitMs: 5 * MINUTE, pollMs: 2000 };
+const VIDEO = { maxWaitMs: 20 * MINUTE, pollMs: 5000, submitTimeoutMs: 2 * MINUTE };
+const SYNC = { maxWaitMs: 5 * MINUTE, pollMs: 2000, submitTimeoutMs: 5 * MINUTE };
+
+/**
+ * A call still `submitting` this long after it started was left by a run
+ * that died mid-submit. It may have reached the provider, so it is failed at
+ * its estimate and never sent again. Longer than any submit's own timeout.
+ */
+export const STALE_SUBMIT_MS = 30 * MINUTE;
 const CHECKED = "2026-11-17";
 
 export const DEFAULT_ROUTES: Record<RouteName, Route> = {
@@ -80,6 +95,8 @@ export const DEFAULT_ROUTES: Record<RouteName, Route> = {
     price: { usd: 0.023, per: "second" },
     serves: ["video.generate", "video.imageToVideo", "video.transform", "video.extend"],
     ...VIDEO,
+    // Omni answers when the video is made.
+    submitTimeoutMs: 10 * MINUTE,
     checkedOn: CHECKED,
   },
   // Establishing shots, landscapes, inserts. Wan 3.0 on fal: $0.10/s at 720p.
@@ -163,6 +180,8 @@ export const DEFAULT_ROUTES: Record<RouteName, Route> = {
     serves: ["voice.isolate"],
     maxWaitMs: 15 * MINUTE,
     pollMs: 2000,
+    // Up to an hour of audio, answered when it is clean.
+    submitTimeoutMs: 15 * MINUTE,
     checkedOn: CHECKED,
   },
   // Score cues and beds. Eleven Music v2.5: $0.15 a minute. Self-serve terms exclude "film" (audio.md 3.1).
@@ -172,6 +191,8 @@ export const DEFAULT_ROUTES: Record<RouteName, Route> = {
     price: { usd: 0.15, per: "minute" },
     serves: ["music.compose"],
     ...SYNC,
+    submitTimeoutMs: 10 * MINUTE,
+    defaultDurationSec: 30,
     checkedOn: CHECKED,
   },
   // Foley and ambience. ElevenLabs SFX v3: $0.12 a minute, up to 30 s each.
@@ -192,6 +213,7 @@ export const DEFAULT_ROUTES: Record<RouteName, Route> = {
     serves: ["enhance.clean"],
     maxWaitMs: 60 * MINUTE,
     pollMs: 10_000,
+    submitTimeoutMs: 2 * MINUTE,
     checkedOn: CHECKED,
   },
   // Library search and matching. Gemini embeddings: about $0.15 per million input tokens.
@@ -211,6 +233,7 @@ export const DEFAULT_ROUTES: Record<RouteName, Route> = {
     serves: ["gpu.run"],
     maxWaitMs: 60 * MINUTE,
     pollMs: 10_000,
+    submitTimeoutMs: 2 * MINUTE,
     checkedOn: CHECKED,
   },
 };
@@ -255,8 +278,8 @@ export function targetFor(route: Route, op: Op, name = "this"): ResolvedTarget {
 /** A video with no length asked for is billed as this many seconds. */
 export const DEFAULT_VIDEO_SEC = 5;
 
-/** How many of the price's units this input uses. */
-export function unitsOf(per: PriceUnit, input: GenericInput): number {
+/** How many of the price's units this input uses. defaultDurationSec: the route's, for a call that names no length. */
+export function unitsOf(per: PriceUnit, input: GenericInput, defaultDurationSec?: number): number {
   switch (per) {
     case "second":
       return input.durationSec ?? DEFAULT_VIDEO_SEC;
@@ -265,7 +288,7 @@ export function unitsOf(per: PriceUnit, input: GenericInput): number {
     case "1k_chars":
       return (input.text ?? "").length / 1000;
     case "minute":
-      return (input.durationSec ?? 0) / 60;
+      return (input.durationSec ?? defaultDurationSec ?? 0) / 60;
     case "1m_tokens":
       // About four characters a token.
       return (input.texts ?? []).reduce((n, t) => n + t.length, 0) / 4 / 1e6;
@@ -274,6 +297,6 @@ export function unitsOf(per: PriceUnit, input: GenericInput): number {
   }
 }
 
-export function estimateUsd(price: Price, input: GenericInput): number {
-  return Math.round(price.usd * unitsOf(price.per, input) * 1e6) / 1e6;
+export function estimateUsd(price: Price, input: GenericInput, defaultDurationSec?: number): number {
+  return Math.round(price.usd * unitsOf(price.per, input, defaultDurationSec) * 1e6) / 1e6;
 }

@@ -16,6 +16,16 @@ import { ProviderFailed, ProviderRefused } from "./errors.ts";
 
 export type Resolver = (host: string) => Promise<string[]>;
 
+/**
+ * An output we won't keep: over the cap, not media, or on a host off the
+ * list. The provider made it, so the call fails at its cost; fetching it
+ * again wouldn't change anything.
+ */
+export class OutputRejected extends ProviderFailed {}
+
+/** A link we never fetch: not https, off the provider's hosts, internal, or too many redirects. */
+export class LinkRefused extends ProviderRefused {}
+
 export const dnsResolver: Resolver = async (host) => (await lookup(host, { all: true })).map((a) => a.address);
 
 export type DownloadPolicy = {
@@ -69,20 +79,20 @@ export async function checkUrl(raw: string, policy: DownloadPolicy, resolve: Res
   try {
     url = new URL(raw);
   } catch {
-    throw new ProviderRefused(provider, `${provider}: not a link: ${raw.slice(0, 80)}`);
+    throw new LinkRefused(provider, `${provider}: not a link: ${raw.slice(0, 80)}`);
   }
   const where = `${url.protocol}//${url.hostname}`;
-  if (url.protocol !== "https:") throw new ProviderRefused(provider, `${provider}: only https links are fetched, not ${where}`);
-  if (url.username || url.password) throw new ProviderRefused(provider, `${provider}: a link with a login in it is never fetched`);
+  if (url.protocol !== "https:") throw new LinkRefused(provider, `${provider}: only https links are fetched, not ${where}`);
+  if (url.username || url.password) throw new LinkRefused(provider, `${provider}: a link with a login in it is never fetched`);
   const host = url.hostname.replace(/^\[|\]$/g, "");
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal")) {
-    throw new ProviderRefused(provider, `${provider}: ${host} is an internal host`);
+    throw new LinkRefused(provider, `${provider}: ${host} is an internal host`);
   }
-  if (!hostAllowed(host, policy.hosts)) throw new ProviderRefused(provider, `${provider}: ${host} isn't one of ${provider}'s file hosts`);
+  if (!hostAllowed(host, policy.hosts)) throw new LinkRefused(provider, `${provider}: ${host} isn't one of ${provider}'s file hosts`);
   const addresses = isIP(host) ? [host] : await resolve(host).catch((err: unknown) => {
-    throw new ProviderRefused(provider, `${provider}: couldn't resolve ${host}: ${err instanceof Error ? err.message : String(err)}`);
+    throw new LinkRefused(provider, `${provider}: couldn't resolve ${host}: ${err instanceof Error ? err.message : String(err)}`);
   });
-  if (addresses.length === 0 || addresses.some(isInternalAddress)) throw new ProviderRefused(provider, `${provider}: ${host} points at an internal address`);
+  if (addresses.length === 0 || addresses.some(isInternalAddress)) throw new LinkRefused(provider, `${provider}: ${host} points at an internal address`);
   return url;
 }
 
@@ -122,7 +132,7 @@ export async function safeFetch(
     }
     return res;
   }
-  throw new ProviderRefused(opts.provider, `${opts.provider}: more than ${MAX_HOPS} redirects`);
+  throw new LinkRefused(opts.provider, `${opts.provider}: more than ${MAX_HOPS} redirects`);
 }
 
 export type MediaKind = keyof DownloadCaps;
@@ -145,19 +155,24 @@ export function mediaKind(contentType: string | null | undefined): MediaKind | n
  */
 export function mediaOf(served: string | null, declared: string | null | undefined, caps: DownloadCaps, provider: string): { contentType: string; kind: MediaKind; limit: number } {
   const servedType = served?.split(";")[0]?.trim().toLowerCase() || null;
-  const kind = mediaKind(servedType) ?? (servedType === null || GENERIC.has(servedType) ? mediaKind(declared) : null);
-  if (!kind) throw new ProviderFailed(provider, `${provider}: the output isn't media (${servedType ?? "no content type"})`);
-  const contentType = mediaKind(servedType) ? (servedType as string) : (declared?.split(";")[0]?.trim() as string);
+  const declaredType = declared?.split(";")[0]?.trim().toLowerCase() || null;
+  const servedOk = servedType === null || GENERIC.has(servedType) || mediaKind(servedType) !== null;
+  // The provider's own answer names the type best; the server's must at least not contradict it.
+  const contentType = servedOk ? (mediaKind(declaredType) ? declaredType : mediaKind(servedType) ? servedType : null) : null;
+  const kind = mediaKind(contentType);
+  if (!contentType || !kind) throw new OutputRejected(provider, `${provider}: the output isn't media (${servedType ?? "no content type"})`);
   return { contentType, kind, limit: caps[kind] };
 }
 
-/** Throws ProviderFailed once a stream passes limit bytes. */
+const capText = (bytes: number): string => (bytes >= 1024 ** 2 ? `${Math.round(bytes / 1024 ** 2)} MB` : `${bytes} bytes`);
+
+/** Throws OutputRejected once a stream passes limit bytes. */
 export function capStream(body: Readable, limit: number, provider: string): Readable {
   let seen = 0;
   const counter = new Transform({
     transform(chunk: Buffer, _enc, done) {
       seen += chunk.length;
-      if (seen > limit) done(new ProviderFailed(provider, `${provider}: the output is over the ${Math.round(limit / 1024 ** 2)} MB cap`));
+      if (seen > limit) done(new OutputRejected(provider, `${provider}: the output is over the ${capText(limit)} cap`));
       else done(null, chunk);
     },
   });
@@ -170,7 +185,7 @@ export function cappedBody(res: Response, limit: number, provider: string): Read
   const declared = Number(res.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > limit) {
     void res.body?.cancel().catch(() => undefined);
-    throw new ProviderFailed(provider, `${provider}: the output is ${Math.round(declared / 1024 ** 2)} MB, over the ${Math.round(limit / 1024 ** 2)} MB cap`);
+    throw new OutputRejected(provider, `${provider}: the output is ${capText(declared)}, over the ${capText(limit)} cap`);
   }
   if (!res.body) throw new ProviderFailed(provider, `${provider}: the output has no body`);
   return capStream(Readable.fromWeb(res.body as WebReadableStream), limit, provider);

@@ -6,22 +6,32 @@
 //   });
 //   shot.assets[0].r2Key   // the clip, already in R2
 //
+// The rule behind every step: "maybe spent" is never "spent nothing".
 // For each call, under its idempotency key:
-// 1. A saved row decides first: succeeded hands back the result (free);
-//    running polls the saved job id (free); failed or timed out rethrows
-//    (money may have gone, so that key never submits again); refused, rate
-//    limited and interrupted spent nothing, so they submit again.
-// 2. Estimate from the route's price, take the provider's semaphore slot,
-//    reserve in the ledger (BudgetExceeded stops it here), write the row.
-// 3. Submit. Save the provider's job id before the first poll.
-// 4. Poll until done or the route's deadline (counted from submit).
-// 5. Copy every output to R2, then settle at the real cost (reported cost,
-//    reported usage times the price, or the estimate). One poller wins.
-// Refused and rate limited release the reservation; anything else that may
-// have cost money settles at the estimate. A stop (shutdown, a lost lease)
-// leaves the reservation open for the retry.
+// 1. A saved row decides first. Succeeded hands back the result (free).
+//    Running polls the saved job id (free). Failed or timed out rethrows:
+//    money may have gone, so that key never submits again. Refused, rate
+//    limited and interrupted (stopped before anything was sent) spent
+//    nothing, so they may submit again. A row still `submitting` past
+//    STALE_SUBMIT_MS was left by a run that died mid-submit: it may have
+//    reached the provider, so it fails at its estimate.
+// 2. Price it from the route and the input. A paid call with nothing to
+//    price ($0) is refused; per-minute audio we hold is priced at its real
+//    length (ffprobe).
+// 3. Claim the row, then reserve in the ledger (BudgetExceeded stops it
+//    here and takes the row back), so a run that loses a same-key race
+//    never touches the ledger.
+// 4. Submit, on the route's own timeout, not the shutdown signal, so a
+//    synchronous call finishes while the process drains. Once the request
+//    may have gone out, any failure but a clear refusal or rate limit is
+//    failed at the estimate.
+// 5. Save the provider's job id before the first poll, with retries; if it
+//    can't be saved, the call fails at its estimate and Rye hears once.
+// 6. Poll until done; the deadline (counted from submit) is checked after
+//    each poll, so a job that finishes on the last look is kept.
+// 7. Copy every output to R2 (capped, media only, from the provider's own
+//    hosts), then settle at the real cost. One poller wins.
 import { Readable } from "node:stream";
-import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { setTimeout as sleepFor } from "node:timers/promises";
 import { ulid } from "ulid";
 import type { BlobStore } from "../blob.ts";
@@ -32,9 +42,33 @@ import { isLaneId } from "../lanes.ts";
 import { recordSafely, release, reserve, settle } from "../ledger.ts";
 import { errorText } from "../notify.ts";
 import type { Adapter, AdapterRequest, Done, Output, ResolvedInput } from "./adapter.ts";
-import { QUIET_MS, beginAttempt, callById, callByKey, isDuplicateKey, touchCall, updateCall, type ProviderCall } from "./calls.ts";
+import {
+  beginAttempt,
+  callById,
+  callByKey,
+  deleteSubmitting,
+  isDuplicateKey,
+  staleSubmitting,
+  touchCall,
+  updateCall,
+  type ProviderCall,
+} from "./calls.ts";
+import { DEFAULT_DOWNLOAD_CAPS, LinkRefused, OutputRejected, cappedBody, mediaOf, type DownloadCaps } from "./download.ts";
 import { ProviderError, ProviderFailed, ProviderRateLimited, ProviderRefused, ProviderTimedOut, providerError, type ProviderErrorKind } from "./errors.ts";
-import { DEFAULT_ROUTES, PROVIDER_CONCURRENCY, estimateUsd, resolveTarget, targetFor, type ResolvedTarget, type Route, type Routes } from "./routes.ts";
+import { ffprobeDuration, type ProbeDuration } from "./probe.ts";
+import {
+  DEFAULT_ROUTES,
+  PROVIDER_CONCURRENCY,
+  STALE_SUBMIT_MS,
+  estimateUsd,
+  resolveTarget,
+  targetFor,
+  unitsOf,
+  type PriceUnit,
+  type ResolvedTarget,
+  type Route,
+  type Routes,
+} from "./routes.ts";
 import { Semaphore } from "./semaphore.ts";
 import type {
   Asset,
@@ -75,6 +109,12 @@ export type LayerDeps = {
   adapters: Partial<Record<ProviderId, Adapter>>;
   routes?: Routes;
   concurrency?: Partial<Record<ProviderId, number>>;
+  /** Byte caps on outputs (config.providers.downloadCaps). Default 2 GB video, 200 MB audio or image. */
+  downloadCaps?: DownloadCaps;
+  /** The real length of a file we hold, for per-minute audio. Default: ffprobe. */
+  probeDurationSec?: ProbeDuration;
+  /** Tells Rye, once per key (the app's Alerter). */
+  alert?: (key: string, text: string) => Promise<unknown>;
   clock?: () => Date;
   /** Waits between polls. Tests skip the wait. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -88,10 +128,26 @@ export type ShadowResult = { primary: Tagged; candidate: Tagged | null };
 
 /** Presigned input links last this long: a busy queue can take hours to start. */
 const INPUT_LINK_TTL_S = 12 * 3600;
-/** A row still `submitting` after this was left by a run that crashed mid-submit. */
-const STALE_SUBMIT_MS = QUIET_MS;
+/** The least a paid call is ever booked at: a real but tiny cost is never $0. */
+const MIN_ESTIMATE_USD = 0.000001;
+/** Tries at saving a job id, with backoff between them. */
+const SAVE_TRIES = 4;
+const SAVE_BACKOFF_MS = 500;
+
+const NOTHING_TO_PRICE: Record<PriceUnit, string> = {
+  second: "length",
+  image: "number of images",
+  "1k_chars": "text",
+  minute: "length",
+  "1m_tokens": "text",
+  gpu_second: "expected run time",
+};
+
+/** Ops priced by the length of the audio going in, which we measure for files we hold. */
+const MEASURED_OPS: ReadonlySet<Op> = new Set<Op>(["voice.isolate", "enhance.clean"]);
 
 const round6 = (n: number): number => Math.round(n * 1e6) / 1e6;
+const never = (): AbortSignal => new AbortController().signal;
 
 const EXT: Record<string, string> = {
   "video/mp4": "mp4",
@@ -138,6 +194,8 @@ export class ProviderLayer {
   private readonly sem = new Semaphore();
   private readonly clock: () => Date;
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
+  private readonly probe: ProbeDuration;
+  private readonly caps: DownloadCaps;
 
   readonly image: ImageGen;
   readonly video: VideoGen;
@@ -153,6 +211,8 @@ export class ProviderLayer {
     this.routes = deps.routes ?? DEFAULT_ROUTES;
     this.clock = deps.clock ?? (() => new Date());
     this.sleep = deps.sleep ?? ((ms, signal) => sleepFor(ms, undefined, { signal }));
+    this.probe = deps.probeDurationSec ?? ffprobeDuration;
+    this.caps = deps.downloadCaps ?? DEFAULT_DOWNLOAD_CAPS;
     this.image = {
       generate: (input, call, route = "stills") => this.run(route, input.refs?.length ? "image.withRefs" : "image.generate", input, call),
     };
@@ -242,7 +302,7 @@ export class ProviderLayer {
     if (existing) {
       if (existing.status === "succeeded") return { state: "done", result: this.toResult(existing) };
       if (existing.status === "running") return this.running(existing, call);
-      this.rejectExisting(existing);
+      await this.checkExisting(existing);
     }
     const free = await this.sem.acquire(target.provider, this.limit(target.provider), call.signal);
     try {
@@ -290,6 +350,19 @@ export class ProviderLayer {
     return this.fail(row, "failed", message, null, row.estimateUsd);
   }
 
+  /**
+   * Rows left `submitting` by runs that died mid-submit fail at their
+   * estimate, so no reservation stays open. The provider_poll scheduler runs
+   * it; a call under that key finds the same answer.
+   */
+  async failStaleSubmits(now = this.clock()): Promise<number> {
+    let failed = 0;
+    for (const row of await staleSubmitting(this.deps.db, new Date(now.getTime() - STALE_SUBMIT_MS))) {
+      if (await this.failStale(row)) failed++;
+    }
+    return failed;
+  }
+
   // ---- Inside ----------------------------------------------------------------
 
   private route(name: string): Route {
@@ -313,7 +386,7 @@ export class ProviderLayer {
     const adapter = this.adapterFor(target.provider);
     const existing = await callByKey(this.deps.db, call.key);
     if (existing?.status === "succeeded") return this.toResult(existing);
-    if (existing && existing.status !== "running") this.rejectExisting(existing);
+    if (existing && existing.status !== "running") await this.checkExisting(existing);
     const free = await this.sem.acquire(target.provider, this.limit(target.provider), call.signal);
     try {
       if (existing?.status === "running") return await this.pollToEnd(existing, adapter, route, call.signal);
@@ -325,12 +398,22 @@ export class ProviderLayer {
     }
   }
 
-  /** Throws for a row that must not submit again; returns for one that may. */
-  private rejectExisting(row: ProviderCall): void {
+  /** Throws for a row that must not submit again; returns for one that spent nothing. */
+  private async checkExisting(row: ProviderCall): Promise<void> {
     if (row.status === "failed" || row.status === "timed_out") throw this.savedError(row);
-    if (row.status === "submitting" && this.clock().getTime() - row.updatedAt.getTime() < STALE_SUBMIT_MS) {
+    if (row.status !== "submitting") return;
+    if (this.clock().getTime() - row.updatedAt.getTime() < STALE_SUBMIT_MS) {
       throw new ProviderRateLimited(row.provider, `${row.provider}: another run is submitting this call (${row.purpose}); try again shortly`, 60_000, null);
     }
+    // A run died mid-submit. It may have reached the provider: kept at its estimate, never sent again.
+    await this.failStale(row);
+    const now = await callById(this.deps.db, row.id);
+    throw this.savedError(now ?? row);
+  }
+
+  private async failStale(row: ProviderCall): Promise<boolean> {
+    const message = `${row.provider}: ${row.purpose} was left mid-submit by a run that stopped. It may have reached ${row.provider}, so it is kept at its estimate and not sent again.`;
+    return this.fail(row, "failed", message, null, row.estimateUsd);
   }
 
   private savedError(row: ProviderCall): ProviderError {
@@ -354,7 +437,21 @@ export class ProviderLayer {
     return { op, model: target.model, params: target.params, inputs: target.inputs, input: resolved, pricePer: target.price.per };
   }
 
-  /** Reserve, write the row, submit, save the job id. A synchronous provider comes back done. */
+  /**
+   * The length to price and make the call at. Audio we hold is measured
+   * (the caller's number is not trusted for money); a link we don't hold
+   * needs the caller's length; anything else takes the route's default.
+   */
+  private async durationFor(route: Route, op: Op, input: GenericInput, req: AdapterRequest, signal: AbortSignal): Promise<number | undefined> {
+    if (!MEASURED_OPS.has(op)) return input.durationSec ?? route.defaultDurationSec;
+    if (input.audio && "r2Key" in input.audio) {
+      if (!req.input.audio) return undefined;
+      return this.probe(req.input.audio, signal).catch(() => undefined);
+    }
+    return input.durationSec && input.durationSec > 0 ? input.durationSec : undefined;
+  }
+
+  /** Claim the row, reserve, submit, save the job id. A synchronous provider comes back done. */
   private async start(
     existing: ProviderCall | null,
     routeName: string,
@@ -368,13 +465,18 @@ export class ProviderLayer {
   ): Promise<{ row: ProviderCall; result?: ProviderResult }> {
     const { db } = this.deps;
     const req = await this.request(op, target, input);
-    const estimate = estimateUsd(target.price, input);
-    const note = `${call.purpose}: ${routeName}, ${target.model}`;
-    const reservation = await reserve(
-      { db, timeZone: this.deps.timeZone, budgets: this.deps.budgets },
-      { lane: call.lane, provider: target.provider, estimateUsd: estimate, key: call.key, subject: call.subject ?? null, jobId: call.jobId ?? null, note },
-      this.clock(),
-    );
+    const durationSec = await this.durationFor(route, op, input, req, call.signal);
+    if (durationSec !== undefined) req.input.durationSec = durationSec;
+    const priced: GenericInput = { ...input, ...(durationSec !== undefined ? { durationSec } : {}) };
+    if (!(unitsOf(target.price.per, priced, route.defaultDurationSec) > 0)) {
+      throw new ProviderRefused(
+        target.provider,
+        `${target.provider}: can't price ${call.purpose} on the ${routeName} route: it names no ${NOTHING_TO_PRICE[target.price.per]}`,
+      );
+    }
+    const estimate = Math.max(MIN_ESTIMATE_USD, estimateUsd(target.price, priced, route.defaultDurationSec));
+
+    // Claim first: a run that loses a same-key race leaves the ledger untouched.
     const id = existing?.id ?? ulid();
     const fields = {
       id,
@@ -386,7 +488,7 @@ export class ProviderLayer {
       model: target.model,
       op,
       mode,
-      ledgerKey: reservation.key,
+      ledgerKey: null,
       estimateUsd: estimate,
       subject: call.subject ?? null,
       jobId: call.jobId ?? null,
@@ -399,37 +501,104 @@ export class ProviderLayer {
       won = false;
     }
     if (!won) {
-      await recordSafely(target.provider, () => release(db, reservation.key));
       throw new ProviderRateLimited(target.provider, `${target.provider}: another run is submitting this call (${call.purpose}); try again shortly`, 60_000, null);
     }
+
+    const note = `${call.purpose}: ${routeName}, ${target.model}`;
+    let ledgerKey: string;
+    try {
+      const reservation = await reserve(
+        { db, timeZone: this.deps.timeZone, budgets: this.deps.budgets },
+        { lane: call.lane, provider: target.provider, estimateUsd: estimate, key: call.key, subject: call.subject ?? null, jobId: call.jobId ?? null, note },
+        this.clock(),
+      );
+      ledgerKey = reservation.key;
+    } catch (err) {
+      // Over budget, or the ledger is down: nothing was sent, so the claim goes back.
+      await this.unclaim(id, existing);
+      throw err;
+    }
+    try {
+      await updateCall(db, id, ["submitting"], { ledgerKey }, this.clock());
+    } catch (err) {
+      await recordSafely(target.provider, () => release(db, ledgerKey));
+      await this.unclaim(id, existing);
+      throw err;
+    }
     let row = (await callById(db, id)) as ProviderCall;
+
+    if (call.signal.aborted) {
+      // Stopped before anything was sent: nothing spent.
+      await this.fail(row, "rate_limited", `${target.provider}: ${call.purpose} was stopped before it was sent`, null, null, "interrupted");
+      throw call.signal.reason;
+    }
+
+    // Its own timer, not the shutdown signal: a synchronous call finishes while the process drains.
+    const submitSignal = AbortSignal.timeout(route.submitTimeoutMs);
     let submitted: Awaited<ReturnType<Adapter["submit"]>>;
     try {
-      submitted = await adapter.submit(req, call.signal);
+      submitted = await adapter.submit(req, submitSignal);
     } catch (err) {
-      if (call.signal.aborted) {
-        // We can't know whether it reached the provider: the reservation stays
-        // open, and the retry's reserve books it provisionally at the estimate.
-        await updateCall(db, id, ["submitting"], { status: "interrupted", error: errorText(err).slice(0, 2000) }, this.clock());
-        throw err;
+      const pe = err instanceof ProviderError ? err : null;
+      if (pe && !submitSignal.aborted && (pe.kind === "refused" || pe.kind === "rate_limited")) {
+        // The provider answered no before doing any work.
+        await this.fail(row, pe.kind, pe.message, pe.status, null);
+        throw pe;
       }
-      const pe = asProviderError(err, target.provider);
-      await this.fail(row, pe.kind, pe.message, pe.status, pe.kind === "refused" || pe.kind === "rate_limited" ? null : estimate);
-      throw pe;
+      const why = submitSignal.aborted ? `no answer within ${Math.round(route.submitTimeoutMs / 1000)} s` : errorText(err);
+      const message = `${target.provider}: ${call.purpose} may have run (${why}), so it is kept at its estimate and won't be sent again`;
+      await this.fail(row, "failed", message, pe?.status ?? null, estimate);
+      throw this.savedError({ ...row, errorKind: "failed", error: message, errorStatus: pe?.status ?? null });
     }
     if (submitted.state === "running") {
-      const now = this.clock();
-      await updateCall(
-        db,
-        id,
-        ["submitting"],
-        { status: "running", providerJobId: submitted.providerJobId, handle: submitted.handle, submittedAt: now, deadlineAt: new Date(now.getTime() + route.maxWaitMs) },
-        now,
-      );
-      row = (await callById(db, id)) as ProviderCall;
+      row = await this.saveJobId(row, submitted, route);
       return { row };
     }
-    return { row, result: await this.finish(row, submitted, target.price, call.signal) };
+    return { row, result: await this.finish(row, submitted, target.price, AbortSignal.timeout(route.submitTimeoutMs)) };
+  }
+
+  /** Hands back a claim when nothing was sent: a new row goes, a reused one returns to how it was. */
+  private async unclaim(id: string, existing: ProviderCall | null): Promise<void> {
+    const { db } = this.deps;
+    await recordSafely("provider_calls", async () => {
+      if (!existing) return deleteSubmitting(db, id);
+      const { id: _id, idempotencyKey: _key, createdAt: _c, updatedAt: _u, ...was } = existing;
+      return updateCall(db, id, ["submitting"], was, this.clock());
+    });
+  }
+
+  /**
+   * The job id goes on the row before anything else, so a retry polls it
+   * instead of paying again. A write that fails is tried again; if it never
+   * lands, the call fails at its estimate (the job runs on, unpolled) and Rye hears once.
+   */
+  private async saveJobId(row: ProviderCall, submitted: { providerJobId: string; handle: Record<string, unknown> }, route: Route): Promise<ProviderCall> {
+    const { db } = this.deps;
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < SAVE_TRIES; attempt++) {
+      try {
+        const now = this.clock();
+        const set = {
+          status: "running" as const,
+          providerJobId: submitted.providerJobId,
+          handle: submitted.handle,
+          submittedAt: now,
+          deadlineAt: new Date(now.getTime() + route.maxWaitMs),
+        };
+        if (await updateCall(db, row.id, ["submitting"], set, now)) return (await callById(db, row.id)) as ProviderCall;
+        // Someone moved it meanwhile (the stale sweep): its state stands.
+        const moved = await callById(db, row.id);
+        throw moved && moved.status !== "submitting" ? this.savedError(moved) : new ProviderFailed(row.provider, `${row.provider}: ${row.purpose} vanished while saving its job id`);
+      } catch (err) {
+        if (err instanceof ProviderError) throw err;
+        lastErr = err;
+        if (attempt < SAVE_TRIES - 1) await this.sleep(SAVE_BACKOFF_MS * 2 ** attempt, never());
+      }
+    }
+    const message = `${row.provider}: ${row.purpose} was submitted (job ${submitted.providerJobId.slice(0, 64)}), but its job id couldn't be saved (${errorText(lastErr).slice(0, 200)}). It is kept at its estimate and won't be polled.`;
+    await this.fail(row, "failed", message, null, row.estimateUsd).catch((err: unknown) => console.error("Couldn't mark a call failed:", err));
+    await this.deps.alert?.(`provider-job-id:${row.id}`, message).catch((err: unknown) => console.error("Couldn't send an alert:", err));
+    throw new ProviderFailed(row.provider, message);
   }
 
   private async pollToEnd(row: ProviderCall, adapter: Adapter, route: Route, signal: AbortSignal): Promise<ProviderResult> {
@@ -440,6 +609,7 @@ export class ProviderLayer {
     }
   }
 
+  /** One poll. The deadline is checked after it, so a job done on the last look is kept. */
   private async pollStep(
     row: ProviderCall,
     adapter: Adapter,
@@ -449,13 +619,7 @@ export class ProviderLayer {
     const { db } = this.deps;
     const handle = row.handle ?? {};
     const now = this.clock();
-    if (row.deadlineAt && now.getTime() >= row.deadlineAt.getTime()) {
-      await adapter.cancel(handle, signal).catch(() => undefined);
-      const waited = route ? `${Math.round(route.maxWaitMs / 60_000)} minutes` : "its deadline";
-      const message = `${row.provider}: ${row.purpose} was still running after ${waited} (job ${row.providerJobId}), so it was cancelled`;
-      await this.fail(row, "timed_out", message, null, row.estimateUsd);
-      throw this.savedError({ ...row, errorKind: "timed_out", error: message });
-    }
+    const pastDeadline = row.deadlineAt !== null && now.getTime() >= row.deadlineAt.getTime();
     let r: Awaited<ReturnType<Adapter["poll"]>>;
     try {
       r = await adapter.poll(handle, signal);
@@ -468,10 +632,12 @@ export class ProviderLayer {
         throw this.savedError({ ...row, errorKind: "failed", error: pe.message, errorStatus: pe.status });
       }
       // A 5xx, a rate limit or a dropped connection on a poll: the job is fine; look again.
+      if (pastDeadline) return this.timeOut(row, adapter, route, signal);
       await touchCall(db, row.id, now);
       return { state: "running" };
     }
     if (r.state === "running") {
+      if (pastDeadline) return this.timeOut(row, adapter, route, signal);
       await touchCall(db, row.id, now);
       return { state: "running" };
     }
@@ -485,8 +651,27 @@ export class ProviderLayer {
     return { state: "done", result: await this.finish(row, done, price, signal) };
   }
 
-  /** Ends a call that didn't succeed. costUsd null: nothing spent, release; else settle at it. One writer wins. */
-  private async fail(row: ProviderCall, kind: ProviderErrorKind, message: string, status: number | null, costUsd: number | null): Promise<boolean> {
+  private async timeOut(row: ProviderCall, adapter: Adapter, route: Route | null, signal: AbortSignal): Promise<never> {
+    await adapter.cancel(row.handle ?? {}, signal).catch(() => undefined);
+    const waited = route ? `${Math.round(route.maxWaitMs / 60_000)} minutes` : "its deadline";
+    const message = `${row.provider}: ${row.purpose} was still running after ${waited} (job ${row.providerJobId}), so it was cancelled`;
+    await this.fail(row, "timed_out", message, null, row.estimateUsd);
+    throw this.savedError({ ...row, errorKind: "timed_out", error: message });
+  }
+
+  /**
+   * Ends a call that didn't succeed. costUsd null: nothing spent, release;
+   * else settle at it. One writer wins. `as` names the status when it isn't
+   * the kind's own (interrupted: stopped before sending).
+   */
+  private async fail(
+    row: ProviderCall,
+    kind: ProviderErrorKind,
+    message: string,
+    status: number | null,
+    costUsd: number | null,
+    as?: "interrupted",
+  ): Promise<boolean> {
     const { db } = this.deps;
     const statusOf = { refused: "refused", rate_limited: "rate_limited", failed: "failed", timed_out: "timed_out" } as const;
     const won = await updateCall(
@@ -494,7 +679,7 @@ export class ProviderLayer {
       row.id,
       ["submitting", "running"],
       {
-        status: statusOf[kind],
+        status: as ?? statusOf[kind],
         error: message.slice(0, 2000),
         errorKind: kind,
         errorStatus: status,
@@ -519,12 +704,12 @@ export class ProviderLayer {
     try {
       assets = await this.persist(row, done.outputs, signal);
     } catch (err) {
-      if (signal.aborted) throw err;
-      const message = `${row.provider}: ${row.purpose} finished, but its output couldn't be saved to R2: ${errorText(err)}`;
-      // A running job's output can be fetched again on the next poll; a synchronous answer is gone.
-      if (row.status === "running") throw new ProviderFailed(row.provider, message);
-      const cost = this.costOf(done, price, row.estimateUsd);
-      await this.fail(row, "failed", message, null, cost);
+      const rejected = err instanceof OutputRejected;
+      if (signal.aborted && !rejected) throw err;
+      const message = `${row.provider}: ${row.purpose} finished, but its output couldn't be saved: ${errorText(err)}`;
+      // A running job's output can be fetched again on the next poll, unless we will never take it.
+      if (row.status === "running" && !rejected) throw new ProviderFailed(row.provider, message);
+      await this.fail(row, "failed", message, null, this.costOf(done, price, row.estimateUsd));
       throw this.savedError({ ...row, errorKind: "failed", error: message });
     }
     const costUsd = this.costOf(done, price, row.estimateUsd);
@@ -554,22 +739,32 @@ export class ProviderLayer {
     return round6(estimate);
   }
 
+  /** Every output into R2: media only, under the byte caps, links only from the provider's own hosts. */
   private async persist(row: ProviderCall, outputs: Output[], signal: AbortSignal): Promise<Asset[]> {
     const adapter = this.adapterFor(row.provider as ProviderId);
     const base = `providers/${row.laneId}/${row.id}`;
     const assets: Asset[] = [];
     for (const [i, out] of outputs.entries()) {
       if ("data" in out) {
-        const key = `${base}/${i}.${extensionOf(out.contentType, null)}`;
-        await this.deps.blobs.put(key, out.data, out.contentType);
-        assets.push({ r2Key: key, url: null, contentType: out.contentType });
+        const { contentType, limit } = mediaOf(out.contentType, out.contentType, this.caps, row.provider);
+        if (out.data.length > limit) throw new OutputRejected(row.provider, `${row.provider}: output ${i} is over the cap`);
+        const key = `${base}/${i}.${extensionOf(contentType, null)}`;
+        await this.deps.blobs.put(key, out.data, contentType);
+        assets.push({ r2Key: key, url: null, contentType });
         continue;
       }
-      const res = await adapter.download(out.url, signal);
-      if (!res.ok || !res.body) throw new Error(`downloading output ${i} answered ${res.status}`);
-      const contentType = out.contentType ?? res.headers.get("content-type")?.split(";")[0]?.trim() ?? null;
+      let res: Response;
+      try {
+        res = await adapter.download(out.url, signal);
+      } catch (err) {
+        // A link we never fetch (off the provider's hosts, internal, not https) stays unfetched.
+        if (err instanceof LinkRefused) throw new OutputRejected(row.provider, err.message);
+        throw err;
+      }
+      const { contentType, limit } = mediaOf(res.headers.get("content-type"), out.contentType ?? null, this.caps, row.provider);
       const key = `${base}/${i}.${extensionOf(contentType, out.url)}`;
-      await this.deps.blobs.putStream(key, Readable.fromWeb(res.body as WebReadableStream), contentType ?? "application/octet-stream");
+      const body: Readable = cappedBody(res, limit, row.provider);
+      await this.deps.blobs.putStream(key, body, contentType);
       assets.push({ r2Key: key, url: out.url, contentType });
     }
     return assets;

@@ -14,9 +14,13 @@ import type { JobSpec, Outcome } from "./worker.ts";
 /** Tries of a poll job before it is dead. Transient poll errors don't count: the layer looks again. */
 export const POLL_MAX_ATTEMPTS = 10;
 
-/** Makes a poll job for every call that needs one. Safe to run on every pass. */
+/**
+ * Makes a poll job for every call that needs one, and fails calls left
+ * mid-submit by a run that died (at their estimate). Safe to run on every pass.
+ */
 export async function schedulePolls(ctx: Ctx, now = new Date()): Promise<number> {
   const { db } = ctx.deps;
+  await ctx.deps.providers.failStaleSubmits(now);
   let made = 0;
   for (const row of await callsToPoll(db, now)) {
     const { created } = await ensureJob(db, {

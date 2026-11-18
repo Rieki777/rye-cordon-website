@@ -1,4 +1,5 @@
 import { DEFAULT_MONTHLY_BUDGETS, REPO_DOCS_DIR, REPO_PROMPTS_DIR, type Config } from "../../shared/config.ts";
+import { DEFAULT_DOWNLOAD_CAPS } from "../../shared/providers/download.ts";
 import { DEFAULT_ROUTES } from "../../shared/providers/routes.ts";
 
 export function testConfig(overrides: Partial<Config> = {}): Config {
@@ -19,7 +20,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     defaultLane: "divine-union",
     whisper: null,
     jobConcurrency: {},
-    providers: { keys: {}, routes: DEFAULT_ROUTES },
+    providers: { keys: {}, routes: DEFAULT_ROUTES, downloadCaps: DEFAULT_DOWNLOAD_CAPS },
     docsDir: REPO_DOCS_DIR,
     promptsDir: REPO_PROMPTS_DIR,
     ...overrides,

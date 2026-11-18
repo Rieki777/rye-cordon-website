@@ -77,10 +77,13 @@ export type VideoInput = {
   refs?: MediaRef[];
 };
 export type TtsInput = { text: string; voiceId: string };
-export type IsolateInput = { audio: MediaRef; durationSec: number };
-export type MusicInput = { prompt: string; durationSec: number; instrumental?: boolean };
+/** durationSec: only for a link we don't hold. Audio in R2 is priced at its real length (ffprobe). */
+export type IsolateInput = { audio: MediaRef; durationSec?: number };
+/** No length: the route's default (30 s). */
+export type MusicInput = { prompt: string; durationSec?: number; instrumental?: boolean };
 export type SfxInput = { prompt: string; durationSec: number };
-export type EnhanceInput = { audio: MediaRef; durationSec: number; preset?: string };
+/** durationSec: only for a link we don't hold. Audio in R2 is priced at its real length (ffprobe). */
+export type EnhanceInput = { audio: MediaRef; durationSec?: number; preset?: string };
 export type GpuInput = { app: string; fn: string; input: Record<string, unknown>; estimateSec: number };
 export type EmbedInput = { texts: string[] };
 

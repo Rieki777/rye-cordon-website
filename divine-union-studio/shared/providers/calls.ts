@@ -74,6 +74,20 @@ export async function updateCall(
   return affected(res) === 1;
 }
 
+/** Takes back a row this run just made, when nothing was sent (the reserve refused). */
+export async function deleteSubmitting(db: Db, id: string): Promise<void> {
+  await db.delete(providerCalls).where(and(eq(providerCalls.id, id), eq(providerCalls.status, "submitting")));
+}
+
+/** Rows still `submitting` since before `before`: runs that died mid-submit. */
+export async function staleSubmitting(db: Db, before: Date, limit = 50): Promise<ProviderCall[]> {
+  return db
+    .select()
+    .from(providerCalls)
+    .where(and(eq(providerCalls.status, "submitting"), lt(providerCalls.updatedAt, before)))
+    .limit(limit);
+}
+
 /** A running call's poller is alive: the sweep leaves it alone. */
 export async function touchCall(db: Db, id: string, now: Date): Promise<void> {
   await db.update(providerCalls).set({ updatedAt: now }).where(eq(providerCalls.id, id));

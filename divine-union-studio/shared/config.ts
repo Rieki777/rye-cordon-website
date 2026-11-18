@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { JOB_KINDS, SERIAL_KINDS, parseRole, type JobKind, type Role } from "./jobs.ts";
 import { DEFAULT_LANE_ID, LANE_IDS, type LaneId } from "./lanes.ts";
+import { DEFAULT_DOWNLOAD_CAPS, type DownloadCaps } from "./providers/download.ts";
 import { providerKeysFrom, type ProviderKeys } from "./providers/index.ts";
 import { DEFAULT_ROUTES, type Routes } from "./providers/routes.ts";
 
@@ -71,6 +72,10 @@ const Env = z.object({
   AUPHONIC_API_KEY: z.string().optional(),
   MODAL_TOKEN_ID: z.string().optional(),
   MODAL_TOKEN_SECRET: z.string().optional(),
+  // Caps on each provider output saved to R2, in MB.
+  PROVIDER_MAX_VIDEO_MB: z.coerce.number().positive().optional(),
+  PROVIDER_MAX_AUDIO_MB: z.coerce.number().positive().optional(),
+  PROVIDER_MAX_IMAGE_MB: z.coerce.number().positive().optional(),
 });
 
 export type Config = {
@@ -113,7 +118,7 @@ export type Config = {
   /** Jobs of a kind this process runs at once. A kind not listed runs one at a time. */
   jobConcurrency: Partial<Record<JobKind, number>>;
   /** The provider layer: the keys that are set, and the routing table (shared/providers/routes.ts). */
-  providers: { keys: ProviderKeys; routes: Routes };
+  providers: { keys: ProviderKeys; routes: Routes; downloadCaps: DownloadCaps };
   docsDir: string;
   promptsDir: string;
 };
@@ -228,7 +233,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     defaultLane: e.DEFAULT_LANE,
     whisper: e.WHISPER_BIN && e.WHISPER_MODEL ? { bin: e.WHISPER_BIN, model: e.WHISPER_MODEL } : null,
     jobConcurrency: parseConcurrency(e.JOB_CONCURRENCY),
-    providers: { keys: providerKeysFrom(set), routes: DEFAULT_ROUTES },
+    providers: {
+      keys: providerKeysFrom(set),
+      routes: DEFAULT_ROUTES,
+      downloadCaps: {
+        video: e.PROVIDER_MAX_VIDEO_MB ? e.PROVIDER_MAX_VIDEO_MB * 1024 ** 2 : DEFAULT_DOWNLOAD_CAPS.video,
+        audio: e.PROVIDER_MAX_AUDIO_MB ? e.PROVIDER_MAX_AUDIO_MB * 1024 ** 2 : DEFAULT_DOWNLOAD_CAPS.audio,
+        image: e.PROVIDER_MAX_IMAGE_MB ? e.PROVIDER_MAX_IMAGE_MB * 1024 ** 2 : DEFAULT_DOWNLOAD_CAPS.image,
+      },
+    },
     docsDir: REPO_DOCS_DIR,
     promptsDir: REPO_PROMPTS_DIR,
   };

@@ -154,6 +154,9 @@ const providers = new ProviderLayer({
   blobs,
   adapters: buildAdapters(config.providers.keys),
   routes: config.providers.routes,
+  downloadCaps: config.providers.downloadCaps,
+  // A call that ran but couldn't be recorded: Rye hears once. app is built just below.
+  alert: (key, text) => app.ctx.alerter.alert(key, text),
 });
 
 // /check's Claude calls go through runAgent, so they count toward the daily

@@ -181,8 +181,8 @@ test("past the route's deadline the job is cancelled, settled at its estimate an
   const err = await layer.video.generate("general", { prompt: "p" }, c).catch((e: unknown) => e);
   expect(err).toBeInstanceOf(ProviderTimedOut);
   expect(adapters.fal.cancels).toEqual([{ id: "fal-job-1" }]);
-  // 20 minutes at 5-second polls.
-  expect(adapters.fal.polls.length).toBe(240);
+  // 20 minutes at 5-second polls, and one last look at the deadline before giving up.
+  expect(adapters.fal.polls.length).toBe(241);
   expect((await db.select().from(providerCalls))[0]).toMatchObject({ status: "timed_out", costUsd: 0.5 });
   expect((await ledger(c.key)).map((r) => r.kind)).toEqual(["reserve", "actual"]);
   // A timed-out call never submits again under its key.
@@ -258,27 +258,7 @@ test("the semaphore holds a provider to its limit across concurrent calls", asyn
   expect(most).toBe(1);
 });
 
-test("a stop mid-submit leaves the reservation open; the retry books it provisionally and submits again", async () => {
-  const { layer, adapters } = makeTestLayer(db);
-  const c = call();
-  const stop = new AbortController();
-  adapters.fal.submitScript = [
-    () => {
-      stop.abort(new Error("lost the lease"));
-      throw stop.signal.reason;
-    },
-    { state: "done", providerJobId: "y", outputs: [] },
-  ];
-  await expect(layer.video.generate("general", { prompt: "p" }, { ...c, signal: stop.signal })).rejects.toThrow("lost the lease");
-  expect((await db.select().from(providerCalls))[0]?.status).toBe("interrupted");
-  await layer.video.generate("general", { prompt: "p" }, c);
-  expect(await ledger(c.key)).toEqual([
-    { kind: "reserve", key: c.key, usd: 0.5, provisional: false },
-    { kind: "actual", key: c.key, usd: 0.5, provisional: true },
-    { kind: "reserve", key: `${c.key}#2`, usd: 0.5, provisional: false },
-    { kind: "actual", key: `${c.key}#2`, usd: 0.5, provisional: false },
-  ]);
-});
+// The stop and timeout cases, and the rest of the "maybe spent" rules, live in providers-money.test.ts.
 
 test("a call another run is submitting right now is not submitted twice", async () => {
   const { layer, adapters, clock } = makeTestLayer(db);
