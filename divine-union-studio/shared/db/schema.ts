@@ -857,3 +857,67 @@ export const enhanceWindows = mysqlTable(
     index("enhance_windows_order").on(t.orderId, t.status),
   ],
 );
+
+// M1 1.4: mining, the Director and Check
+/** Who wrote an EDL version (shared/edl.ts EDL_MAKERS). */
+export const EDL_MAKERS = ["director", "revise", "critic_fix", "fallback"] as const;
+
+// Every candidate the miner kept for an order's lane (stations/11-mine/):
+// the picked ones carry their piece and their place in its outline; the rest
+// stay for "more like this". Times are the moment's source times with its end
+// hold; word and line ids are the transcript's (shared/transcript-lines.ts).
+export const moments = mysqlTable(
+  "moments",
+  {
+    id: varchar("id", { length: 26 }).primaryKey(),
+    orderId: varchar("order_id", { length: 26 }).notNull(),
+    lane: lane(),
+    sourceId: varchar("source_id", { length: 26 }).notNull(),
+    lineFrom: varchar("line_from", { length: 16 }).notNull(),
+    lineTo: varchar("line_to", { length: 16 }).notNull(),
+    wordFrom: varchar("word_from", { length: 16 }).notNull(),
+    wordTo: varchar("word_to", { length: 16 }).notNull(),
+    startSec: double("start_sec").notNull(),
+    endSec: double("end_sec").notNull(),
+    // The silence kept after its last word: Divine Union's reaction hold, a protected pause.
+    endHoldMs: int("end_hold_ms").notNull().default(0),
+    premise: varchar("premise", { length: 64 }).notNull(),
+    momentType: varchar("moment_type", { length: 32 }).notNull(),
+    standsAlone: boolean("stands_alone").notNull(),
+    // The piece ids a chunk run said it fits.
+    fits: json("fits").$type<string[]>().notNull(),
+    scores: json("scores").$type<Record<string, number>>().notNull(),
+    judgeTotal: double("judge_total").notNull().default(0),
+    pieceId: varchar("piece_id", { length: 40 }),
+    // Its place in the piece's outline, from 1.
+    ord: int("ord"),
+    picked: boolean("picked").notNull().default(false),
+    strangerOk: boolean("stranger_ok"),
+    // The other synced angles' source ids, when select named any.
+    angles: json("angles").$type<string[]>(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("moments_order_lane").on(t.orderId, t.lane), index("moments_piece").on(t.pieceId)],
+);
+
+// Every EDL version of a piece. The EDL itself is JSON in R2
+// (orders/{orderId}/pieces/{pieceId}/edl-v{n}.json); pieces.edl_version is the newest.
+export const edls = mysqlTable(
+  "edls",
+  {
+    pieceId: varchar("piece_id", { length: 40 }).notNull(),
+    version: int("version").notNull(),
+    r2Key: varchar("r2_key", { length: 512 }).notNull(),
+    madeBy: mysqlEnum("made_by", EDL_MAKERS).notNull(),
+    checkOk: boolean("check_ok").notNull(),
+    errors: json("errors").$type<string[]>().notNull(),
+    warnings: json("warnings").$type<string[]>().notNull(),
+    // The Director's guess that Rye approves the piece as is; 1.7 puts it on the piece's feedback row.
+    approveOdds: double("approve_odds"),
+    agentRunId: int("agent_run_id"),
+    // Rye's Redo note, or the critic's, that made this version.
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.pieceId, t.version] })],
+);

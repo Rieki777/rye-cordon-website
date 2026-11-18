@@ -294,6 +294,12 @@ export async function killPiecesOf(conn: Conn, orderId: string): Promise<number>
   return res.affectedRows;
 }
 
+// M1 1.4: the Director
+/** The newest EDL version of a piece. Not a status: written with the edls row, in the same transaction. */
+export async function setPieceEdlVersion(conn: Conn, pieceId: string, version: number): Promise<void> {
+  await conn.update(pieces).set({ edlVersion: version }).where(eq(pieces.id, pieceId));
+}
+
 /** The flow step a piece is on. Not a status: the driver records where it stands. */
 export async function setPieceStep(conn: Conn, pieceId: string, step: string | null): Promise<void> {
   await conn.update(pieces).set({ step }).where(eq(pieces.id, pieceId));
