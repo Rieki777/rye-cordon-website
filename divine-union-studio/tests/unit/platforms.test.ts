@@ -155,7 +155,7 @@ describe("old names still resolve", () => {
 
 describe("safe zones sit inside the frame", () => {
   test("the 9:16 zone is the research's strictest one", () => {
-    expect(SAFE_ZONES["9:16"]).toEqual({ width: 1080, height: 1920, zone: { top: 270, bottom: 670, left: 65, right: 190 } });
+    expect(SAFE_ZONES["9:16"]).toMatchObject({ width: 1080, height: 1920, zone: { top: 270, bottom: 670, left: 65, right: 190 } });
     expect(safeZoneOf("tiktok")).toEqual(SAFE_ZONES["9:16"].zone);
     expect(safeZoneOf("youtube_long")).toEqual(SAFE_ZONES["16:9"].zone);
   });
@@ -224,5 +224,50 @@ describe("lane settings in the bibles", () => {
     expect(madeForKidsFrom("nothing said")).toBe(false);
     expect(madeForKidsFrom("Made for kids: yes")).toBe(true);
     expect(() => madeForKidsFrom("Made for kids: maybe")).toThrow('say yes or no, not "maybe"');
+  });
+});
+
+describe("every value has a source or is marked guidance (WP 1.6a review)", () => {
+  /** The value at a dotted path in a profile, or undefined. */
+  const at = (obj: unknown, path: string): unknown => path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], obj);
+
+  test("loudness is the Studio's master target from the audio research: -14 LUFS, -1.5 dBTP", () => {
+    for (const id of PLATFORM_IDS) {
+      expect(PROFILES[id].loudness).toEqual({ lufs: -14, truePeakDb: -1.5, source: "docs/research/2026-11-08/audio.md section 5" });
+    }
+  });
+
+  test("YouTube's tags total is 500 characters (distribution.md 2 and 3.2)", () => {
+    expect(PROFILES.youtube_short.text.tagsTotalChars).toBe(500);
+    expect(PROFILES.youtube_long.text.tagsTotalChars).toBe(500);
+    expect(PLATFORM_IDS.filter((id) => PROFILES[id].text.tagsTotalChars !== undefined)).toEqual(["youtube_long", "youtube_short"]);
+  });
+
+  test("each guidance entry names a real field, says guidance, and gives its note", () => {
+    for (const id of PLATFORM_IDS) {
+      for (const g of PROFILES[id].guidance) {
+        expect(g.confidence).toBe("guidance");
+        expect(g.note.length).toBeGreaterThan(10);
+        expect(at(PROFILES[id], g.field), `${id}.${g.field}`).not.toBeUndefined();
+      }
+    }
+  });
+
+  test("the values the review found unsourced are each marked guidance", () => {
+    const marked = (id: keyof typeof PROFILES) => PROFILES[id].guidance.map((g) => g.field).sort();
+    expect(marked("x")).toEqual(["durationSec.max", "fileMaxBytes", "text.hashtags.max"]);
+    expect(marked("instagram_feed")).toEqual(["durationSec", "fileMaxBytes"]);
+    expect(marked("tiktok")).toEqual(["text.hashtags.note"]);
+    expect(marked("linkedin")).toEqual(["text.hashtags.note"]);
+    expect(marked("facebook_reel")).toEqual(["fileMaxBytes"]);
+    expect(marked("facebook_video")).toEqual(["text.titleMax"]);
+  });
+
+  test("only the 9:16 safe zone is sourced; the others are guidance with a note", () => {
+    expect(SAFE_ZONES["9:16"]).toMatchObject({ confidence: "sourced", source: "docs/research/2026-11-17/distribution.md section 2" });
+    for (const aspect of ["16:9", "1:1", "4:5", "2:3"] as const) {
+      expect(SAFE_ZONES[aspect].confidence).toBe("guidance");
+      expect(SAFE_ZONES[aspect].note?.length).toBeGreaterThan(10);
+    }
   });
 });

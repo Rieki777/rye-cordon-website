@@ -74,17 +74,58 @@ export const ASPECTS: readonly Aspect[] = ["9:16", "16:9", "1:1", "4:5", "2:3"];
 export type SafeZone = { top: number; bottom: number; left: number; right: number };
 
 /**
- * The strictest of Meta's and Google's vertical ad specs (no platform
- * publishes an organic safe zone): distribution.md 2 [heuristic]. The other
- * aspects are the title-safe 5% the broadcast rule keeps, and for the square
- * and 4:5 crops the same side margins as vertical.
+ * sourced: the value comes from the research doc it names. guidance: the
+ * Studio's own working value with no platform source yet; the monthly review
+ * re-checks every guidance value.
  */
-export const SAFE_ZONES: Record<Aspect, { width: number; height: number; zone: SafeZone }> = {
-  "9:16": { width: 1080, height: 1920, zone: { top: 270, bottom: 670, left: 65, right: 190 } },
-  "16:9": { width: 1920, height: 1080, zone: { top: 54, bottom: 54, left: 96, right: 96 } },
-  "1:1": { width: 1080, height: 1080, zone: { top: 54, bottom: 54, left: 65, right: 65 } },
-  "4:5": { width: 1080, height: 1350, zone: { top: 68, bottom: 68, left: 65, right: 65 } },
-  "2:3": { width: 1000, height: 1500, zone: { top: 75, bottom: 150, left: 50, right: 50 } },
+export type Confidence = "sourced" | "guidance";
+
+/** A profile value with no source: its dotted path in the profile, and why it is what it is. */
+export type Guidance = { field: string; confidence: "guidance"; note: string };
+
+export type SafeZoneEntry = { width: number; height: number; zone: SafeZone; confidence: Confidence; source?: string; note?: string };
+
+/**
+ * 9:16 is the strictest of Meta's and Google's vertical ad specs (no platform
+ * publishes an organic safe zone; distribution.md 2). The other aspects have
+ * no source: they are guidance until a platform or the review says otherwise.
+ */
+export const SAFE_ZONES: Record<Aspect, SafeZoneEntry> = {
+  "9:16": {
+    width: 1080,
+    height: 1920,
+    zone: { top: 270, bottom: 670, left: 65, right: 190 },
+    confidence: "sourced",
+    source: "docs/research/2026-11-17/distribution.md section 2",
+  },
+  "16:9": {
+    width: 1920,
+    height: 1080,
+    zone: { top: 54, bottom: 54, left: 96, right: 96 },
+    confidence: "guidance",
+    note: "the broadcast title-safe 5% margin; no platform publishes a 16:9 organic safe zone",
+  },
+  "1:1": {
+    width: 1080,
+    height: 1080,
+    zone: { top: 54, bottom: 54, left: 65, right: 65 },
+    confidence: "guidance",
+    note: "5% top and bottom, the vertical zone's side margins; no published source",
+  },
+  "4:5": {
+    width: 1080,
+    height: 1350,
+    zone: { top: 68, bottom: 68, left: 65, right: 65 },
+    confidence: "guidance",
+    note: "5% top and bottom, the vertical zone's side margins; no published source",
+  },
+  "2:3": {
+    width: 1000,
+    height: 1500,
+    zone: { top: 75, bottom: 150, left: 50, right: 50 },
+    confidence: "guidance",
+    note: "5% margins with room for Pinterest's bottom overlay; no published source",
+  },
 };
 
 /** Captions: burned into the picture (the platform has no caption file, or shows none by default), a file beside it, or both. */
@@ -116,8 +157,8 @@ export type PlatformProfile = {
   durationSec: { min: number; max: number };
   /** Bytes. */
   fileMaxBytes: number;
-  /** Integrated loudness the master is mixed to, and the true-peak ceiling. */
-  loudness: { lufs: number; truePeakDb: number };
+  /** Integrated loudness the master is mixed to, the true-peak ceiling, and where that target comes from. */
+  loudness: { lufs: number; truePeakDb: number; source: string };
   captions: CaptionStyle;
   /** Captions file the platform takes by API, or null. */
   captionsFile: { formats: readonly ("srt" | "vtt")[]; note?: string } | null;
@@ -130,6 +171,8 @@ export type PlatformProfile = {
     /** Characters a title may never hold. */
     titleForbidden: readonly string[];
     hashtags: { shown: number | null; max: number | null; note?: string };
+    /** All tags together, in characters (YouTube only). */
+    tagsTotalChars?: number;
     firstComment: { supported: boolean; pinByApi: boolean; note?: string };
   };
   cover: { kind: "image" | "frame" | "image_or_frame" | "none"; size?: { width: number; height: number }; note?: string };
@@ -147,6 +190,8 @@ export type PlatformProfile = {
   /** When to post, in the lane's time zone [heuristic, a lane may override]. */
   idealPostWindows: readonly PostWindow[];
   checkedOn: "2026-11-17";
+  /** Values with no source: each marked guidance with its note, for the monthly review to re-check. */
+  guidance: readonly Guidance[];
   /** Doc conflicts and unconfirmed values, said once. */
   notes: readonly string[];
 };
@@ -154,9 +199,15 @@ export type PlatformProfile = {
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const VERTICAL = { width: 1080, height: 1920 } as const;
-const STREAM_LOUDNESS = { lufs: -14, truePeakDb: -1 } as const;
+/** The Studio master: -14 LUFS with -1.5 dBTP of headroom for AAC and Opus transcodes (audio.md 5, its recommendation). */
+const STREAM_LOUDNESS = { lufs: -14, truePeakDb: -1.5, source: "docs/research/2026-11-08/audio.md section 5" } as const;
 
-const P = (p: Omit<PlatformProfile, "checkedOn">): PlatformProfile => ({ ...p, checkedOn: "2026-11-17" });
+const P = (p: Omit<PlatformProfile, "checkedOn" | "guidance"> & { guidance?: readonly Guidance[] }): PlatformProfile => ({
+  ...p,
+  guidance: p.guidance ?? [],
+  checkedOn: "2026-11-17",
+});
+const guide = (field: string, note: string): Guidance => ({ field, confidence: "guidance", note });
 
 export const PROFILES: Record<PlatformId, PlatformProfile> = {
   youtube_long: P({
@@ -178,6 +229,7 @@ export const PROFILES: Record<PlatformId, PlatformProfile> = {
       descriptionUnit: "bytes",
       titleForbidden: ["<", ">"],
       hashtags: { shown: 3, max: 60, note: "more than 60 voids them all" },
+      tagsTotalChars: 500,
       firstComment: { supported: true, pinByApi: false, note: "comments.insert, 50 units; pin in Studio" },
     },
     cover: { kind: "image", size: { width: 1280, height: 720 }, note: "needs a phone-verified channel; 50 MB by API; Test & Compare B and C by hand" },
@@ -188,7 +240,7 @@ export const PROFILES: Record<PlatformId, PlatformProfile> = {
     extraFlags: ["paidProductPlacementDetails.hasPaidProductPlacement"],
     formats: ["longform", "explainer", "episode"],
     idealPostWindows: [{ days: EVERY_DAY, from: "15:00", to: "18:00" }],
-    notes: ["15 min until the channel is phone verified, then 12 h", "tags at most 500 characters in all"],
+    notes: ["15 min until the channel is phone verified, then 12 h"],
   }),
   youtube_short: P({
     id: "youtube_short",
@@ -209,6 +261,7 @@ export const PROFILES: Record<PlatformId, PlatformProfile> = {
       descriptionUnit: "bytes",
       titleForbidden: ["<", ">"],
       hashtags: { shown: 3, max: 60, note: "more than 60 voids them all" },
+      tagsTotalChars: 500,
       firstComment: { supported: true, pinByApi: false },
     },
     cover: { kind: "image", size: VERTICAL, note: "thumbnails.set after processing (since 2026-11-03)" },
@@ -250,6 +303,7 @@ export const PROFILES: Record<PlatformId, PlatformProfile> = {
     extraFlags: ["privacy_level", "disable_duet", "disable_stitch", "disable_comment", "brand_content_toggle", "brand_organic_toggle"],
     formats: ["short"],
     idealPostWindows: SHORT_WINDOWS,
+    guidance: [guide("text.hashtags.note", "3 to 5 hashtags is a creator habit, not a TikTok rule")],
     notes: ["file max 4 GB per Upload-Post, 1 GB per TikTok Business docs [vendor conflict]", "about 15 posts a day, 6 requests a minute"],
   }),
   instagram_reel: P({
@@ -312,6 +366,10 @@ export const PROFILES: Record<PlatformId, PlatformProfile> = {
     extraFlags: ["alt_text (images only)"],
     formats: ["short"],
     idealPostWindows: SHORT_WINDOWS,
+    guidance: [
+      guide("durationSec", "the feed takes video posted as a Reel; Reels limits assumed, no feed-video source"),
+      guide("fileMaxBytes", "Reels' 300 MB assumed for feed video; no source"),
+    ],
     notes: ["carousel: at most 20 items, JPEG only, 4:5 to 1.91:1", "AI flag on the carousel container only"],
   }),
   instagram_story: P({
@@ -374,6 +432,7 @@ export const PROFILES: Record<PlatformId, PlatformProfile> = {
     extraFlags: [],
     formats: ["short"],
     idealPostWindows: SHORT_WINDOWS,
+    guidance: [guide("fileMaxBytes", "the Reels publishing doc gives no file maximum; 1 GB is the Studio's working cap")],
     notes: ["captions over about 480 characters fold behind See more", "30 API reels a day", "file max not documented; 1 GB assumed"],
   }),
   facebook_video: P({
@@ -405,6 +464,7 @@ export const PROFILES: Record<PlatformId, PlatformProfile> = {
     extraFlags: [],
     formats: ["longform", "explainer", "episode"],
     idealPostWindows: [{ days: EVERY_DAY, from: "13:00", to: "16:00" }],
+    guidance: [guide("text.titleMax", "the research gives no Facebook video title limit; 255 is the Studio's working cap")],
     notes: ["up to 240 min per Upload-Post [vendor]", "title max not in the research; 255 assumed"],
   }),
   linkedin: P({
@@ -436,6 +496,7 @@ export const PROFILES: Record<PlatformId, PlatformProfile> = {
     extraFlags: [],
     formats: ["short", "explainer"],
     idealPostWindows: [{ days: WEEKDAYS, from: "08:00", to: "10:00" }],
+    guidance: [guide("text.hashtags.note", "3 to 5 hashtags is a creator habit, not a LinkedIn rule")],
     notes: ["30 min for a page, 10 min for a personal profile [vendor]", "C2PA content is labeled by LinkedIn itself", "Marketing API 202601 sunsets 2027-01-15"],
   }),
   x: P({
@@ -467,6 +528,11 @@ export const PROFILES: Record<PlatformId, PlatformProfile> = {
     extraFlags: [],
     formats: ["short"],
     idealPostWindows: [{ days: WEEKDAYS, from: "09:00", to: "12:00" }],
+    guidance: [
+      guide("durationSec.max", "140 s is the older documented limit; current docs say 20 min [UNCONFIRMED], so the Studio plans to the strict one"),
+      guide("fileMaxBytes", "512 MB is the long-standing upload cap; the 8 GB in distribution.md is unconfirmed"),
+      guide("text.hashtags.max", "two hashtags is the Studio's habit for X, not a platform limit"),
+    ],
     notes: ["280 free, 25,000 Premium", "standard video 20 min / 8 GB [UNCONFIRMED; older docs 140 s]: planned to 140 s and 512 MB"],
   }),
   threads: P({

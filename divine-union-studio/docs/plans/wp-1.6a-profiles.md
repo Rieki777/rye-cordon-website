@@ -50,8 +50,18 @@ before 1.2, which validates plans against these profiles.*
 - **Planned maxima are conservative where the docs conflict:** X video
   140 s and 512 MB, TikTok 4 GB (with the 1 GB Business-doc conflict noted),
   Facebook Reel 1 GB file (undocumented), Facebook video title 255.
-- **Loudness:** -14 LUFS integrated, -1 dBTP on every surface (section 10's
-  pass line). A profile may differ later; the field is per profile.
+- **Loudness:** -14 LUFS integrated, -1.5 dBTP on every surface, the
+  master target `docs/research/2026-11-08/audio.md` section 5 recommends
+  (headroom for AAC and Opus transcodes); each profile names that source.
+- **Sourced or guidance (review, 2026-11-17):** every value without a
+  platform source is listed in its profile's `guidance` with
+  `confidence: "guidance"` and a note (X's 140 s, 512 MB and two hashtags;
+  the Instagram feed's video limits; Facebook's file and title caps; the
+  hashtag habits), and the non-9:16 safe zones carry the same mark. The
+  monthly review re-checks them. YouTube gains `tagsTotalChars: 500`.
+- **Old names in model output:** the sorter and the lessons run accept the
+  ids and the old names, and store the id. Reading rows, an old name covers
+  its family (`instagram` is Reels, the feed and Stories).
 - **Lane platforms** (Now in the account map): Divine Union: YouTube (long
   and Shorts), TikTok, Instagram Reels; SEEDS: the same plus Facebook Reels
   and video and Pinterest; Regen Civics: YouTube, TikTok, Instagram,
