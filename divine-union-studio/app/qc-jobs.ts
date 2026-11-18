@@ -40,7 +40,7 @@ export function qcDeps(ctx: Ctx, signal?: AbortSignal): QcDeps {
     renders,
     messenger: ctx.deps.messenger,
     ...(ctx.deps.brandKits ? { kits: ctx.deps.brandKits } : {}),
-    technical: async (input) => technicalQc({ tools: mediaTools(ctx), faces: await facesFor(ctx, input.profile.width, input.profile.height), ...(signal ? { signal } : {}) }, input),
+    technical: ctx.deps.qcTechnical ?? (async (input) => technicalQc({ tools: mediaTools(ctx), faces: await facesFor(ctx, input.profile.width, input.profile.height), ...(signal ? { signal } : {}) }, input)),
     enqueue: (job) => enqueue(ctx.deps.db, job),
     reviseJob: (pieceId, fromVersion, note, laneId) => reviseJob(pieceId, fromVersion, { note }, laneId),
   };

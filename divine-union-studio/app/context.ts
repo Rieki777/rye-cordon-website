@@ -21,6 +21,7 @@ import type { GraphicsRenderer } from "../stations/14-render/graphics/render.ts"
 import type { RenderDeps, VariantRenderer } from "../stations/14-render/station.ts";
 import type { FaceDetector } from "../stations/09-normalize/faces.ts";
 import type { QcRenderSource } from "../stations/15-qc/loop.ts";
+import type { TechnicalInput, TechnicalResult } from "../stations/15-qc/technical.ts";
 
 /** Every external system, behind an interface. Tests swap in fakes. */
 export type Deps = {
@@ -71,6 +72,8 @@ export type Deps = {
   // (unset: YuNet when the image has it, else none).
   qcRenders?: QcRenderSource;
   faces?: FaceDetector;
+  /** Technical QC on a local file. Unset in production (ffmpeg, stations/15-qc/technical.ts); tests pass a fake. */
+  qcTechnical?: (input: TechnicalInput) => Promise<TechnicalResult>;
 };
 
 export type Ctx = {
