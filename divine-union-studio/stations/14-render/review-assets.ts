@@ -40,11 +40,40 @@ export function spriteVtt(durationSec: number, step: number, tile: { width: numb
   return `WEBVTT\n\n${cues.join("\n\n")}\n`;
 }
 
-/** Frame numbers for the contact sheet: each beat's start and every 3 s, sorted, unique, inside the file. */
+/** The most tiles one contact sheet holds: a long-form's sheet stays far under JPEG's 65,500 px limit. */
+export const MAX_CONTACT_TILES = 60;
+/** JPEG's largest side, in pixels. */
+export const JPEG_MAX_SIDE = 65_500;
+
+/**
+ * Frame numbers for the contact sheet: each beat's start and a frame every 3 s
+ * (spaced wider on a long piece), sorted, unique, inside the file, at most
+ * MAX_CONTACT_TILES (beats first, then the even spacing, thinned evenly).
+ */
 export function contactFrames(beatStarts: readonly number[], durationSec: number, fps: number): number[] {
   const last = Math.max(0, Math.round(durationSec * fps) - 1);
-  const times = [...beatStarts, ...Array.from({ length: Math.floor(durationSec / 3) + 1 }, (_, i) => i * 3)];
-  return [...new Set(times.map((t) => Math.min(last, Math.max(0, Math.round(t * fps)))))].sort((a, b) => a - b);
+  const frame = (t: number) => Math.min(last, Math.max(0, Math.round(t * fps)));
+  const beats = [...new Set(beatStarts.map(frame))].sort((a, b) => a - b);
+  const keptBeats = thin(beats, Math.min(beats.length, Math.floor(MAX_CONTACT_TILES / 2)));
+  const room = MAX_CONTACT_TILES - keptBeats.length;
+  const step = Math.max(3, durationSec / Math.max(1, room - 1));
+  const even = Array.from({ length: Math.floor(durationSec / step) + 1 }, (_, i) => frame(i * step));
+  const all = [...new Set([...keptBeats, ...even])].sort((a, b) => a - b);
+  return thin(all, MAX_CONTACT_TILES);
+}
+
+/** n items spread evenly through a sorted list (all of them when it is short enough). */
+function thin<T>(xs: readonly T[], n: number): T[] {
+  if (xs.length <= n) return [...xs];
+  return Array.from({ length: n }, (_, i) => xs[Math.round((i * (xs.length - 1)) / Math.max(1, n - 1))]!);
+}
+
+/** The sheet's grid and size: 6 portrait tiles of 360x640 or 4 landscape of 640x360 a row. */
+export function contactLayout(tiles: number, portrait: boolean): { cols: number; rows: number; width: number; height: number; cell: { w: number; h: number } } {
+  const cell = portrait ? { w: 360, h: 640 } : { w: 640, h: 360 };
+  const cols = Math.max(1, Math.min(tiles, portrait ? 6 : 4));
+  const rows = Math.max(1, Math.ceil(tiles / cols));
+  return { cols, rows, width: cols * cell.w, height: rows * cell.h, cell };
 }
 
 /** Six frames from the first 2 s. */
@@ -91,12 +120,13 @@ export async function makeReviewAssets(
   await writeFile(files.vtt, spriteVtt(o.durationSec, step, tile), "utf8");
   if (o.master) {
     const portrait = o.height >= o.width;
-    const cell = portrait ? { w: 360, h: 640 } : { w: 640, h: 360 };
-    const scale = `scale=w=${cell.w}:h=${cell.h}:force_original_aspect_ratio=decrease,pad=w=${cell.w}:h=${cell.h}:x=(ow-iw)/2:y=(oh-ih)/2`;
     const cf = contactFrames(o.beatStarts, o.durationSec, o.fps);
-    const cols = Math.min(cf.length, portrait ? 6 : 4);
+    const grid = contactLayout(cf.length, portrait);
+    if (grid.width > JPEG_MAX_SIDE || grid.height > JPEG_MAX_SIDE) throw new Error(`contact sheet ${grid.width}x${grid.height} is past JPEG's limit`);
+    const cell = grid.cell;
+    const scale = `scale=w=${cell.w}:h=${cell.h}:force_original_aspect_ratio=decrease,pad=w=${cell.w}:h=${cell.h}:x=(ow-iw)/2:y=(oh-ih)/2`;
     files.contact = path.join(dir, "contact.jpg");
-    await run(["-i", final, "-vf", `${selectFrames(cf)},${scale},tile=${cols}x${Math.ceil(cf.length / cols)}`, "-frames:v", "1", "-q:v", "3", files.contact]);
+    await run(["-i", final, "-vf", `${selectFrames(cf)},${scale},tile=${grid.cols}x${grid.rows}`, "-frames:v", "1", "-q:v", "3", files.contact]);
     const hf = hookFrames(o.fps, o.durationSec);
     files.hooks = path.join(dir, "hooks.jpg");
     await run(["-i", final, "-vf", `${selectFrames(hf)},${scale},tile=${portrait ? "6x1" : "3x2"}`, "-frames:v", "1", "-q:v", "3", files.hooks]);
