@@ -7,11 +7,11 @@ import { queueNoteTranscript } from "../../app/review-jobs.ts";
 import { feedbackEvents, jobs, pieces, spendLedger } from "../../shared/db/schema.ts";
 import { decideGate } from "../../shared/gates.ts";
 import { addFrameNote } from "../../shared/review-notes.ts";
-import { orderCard, parseOrderButton } from "../../stations/05-review/order-card.ts";
+import { batchTag, orderCard, parseOrderButton } from "../../stations/05-review/order-card.ts";
 import { orderReview } from "../../stations/05-review/piece-review.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { button, command } from "../helpers/events.ts";
-import { FPS, seedReviewOrder } from "../helpers/review.ts";
+import { FPS, fixtureMaterials, seedReviewOrder } from "../helpers/review.ts";
 
 let t: TestApp;
 beforeEach(async () => {
@@ -31,9 +31,10 @@ test("one card per order, sent once and edited as pieces are decided", async () 
   expect(card.opts.buttons).toEqual([
     [
       { text: "Open review room", data: "", url: `https://studio.test/review/${orderId}` },
-      { text: "Approve the 2", data: `ob:${orderId}:2` },
+      { text: "Approve the 2", data: `ob:${orderId}:2:${batchTag([gates[0]!.id, gates[1]!.id])}` },
     ],
   ]);
+  expect(Buffer.byteLength((card.opts.buttons?.[0]?.[1] as { data: string }).data)).toBeLessThanOrEqual(64);
 
   expect((await decideGate(t.db, gates[2]!.id, "kill", "too loud", "rye", "web", gates[2]!.version)).ok).toBe(true);
   const { pingOrder } = await import("../../stations/05-review/piece-review.ts");
@@ -45,9 +46,9 @@ test("one card per order, sent once and edited as pieces are decided", async () 
 });
 
 test("Approve the N from Telegram approves the shorts that passed, never the long-form", async () => {
-  const { orderId, seq, pieceIds } = await seedReviewOrder(t.db, t.review, [{}, {}, { format: "longform" }, { kayfabe: ["health claim: cures colds"] }]);
+  const { orderId, seq, pieceIds, gates } = await seedReviewOrder(t.db, t.review, [{}, {}, { format: "longform" }, { kayfabe: ["health claim: cures colds"] }]);
   await t.app.drain();
-  await t.app.handle(button(`ob:${orderId}:2`));
+  await t.app.handle(button(`ob:${orderId}:2:${batchTag([gates[1]!.id, gates[0]!.id])}`));
   expect(t.messenger.answers.at(-1)?.text).toBe("Approved 2.");
   expect(await Promise.all(pieceIds.map(status))).toEqual(["approved", "approved", "in_review", "in_review"]);
   await t.app.drain();
@@ -60,11 +61,11 @@ test("a tap on a card whose count no longer matches approves nothing", async () 
   const { orderId, gates, pieceIds } = await seedReviewOrder(t.db, t.review, [{}, {}, {}]);
   await t.app.drain();
   expect((await decideGate(t.db, gates[0]!.id, "redo", "slower", "rye", "web", gates[0]!.version)).ok).toBe(true);
-  await t.app.handle(button(`ob:${orderId}:3`));
+  await t.app.handle(button(`ob:${orderId}:3:${batchTag(gates.map((g) => g.id))}`));
   expect(t.messenger.answers.at(-1)?.text).toMatch(/^The order changed: 2 pieces can go in one tap now/);
   expect(await Promise.all(pieceIds.map(status))).toEqual(["redo", "in_review", "in_review"]);
   await t.app.drain();
-  expect(cards()[0]!.opts.buttons?.[0]?.[1]).toEqual({ text: "Approve the 2", data: `ob:${orderId}:2` });
+  expect(cards()[0]!.opts.buttons?.[0]?.[1]).toEqual({ text: "Approve the 2", data: `ob:${orderId}:2:${batchTag([gates[1]!.id, gates[2]!.id])}` });
 });
 
 test("a card that was deleted is sent again", async () => {
@@ -79,8 +80,9 @@ test("a card that was deleted is sent again", async () => {
 });
 
 test("the card text and button data", async () => {
-  expect(parseOrderButton("ob:01J8X000000000000000ORDER:19")).toBeNull();
-  expect(parseOrderButton("ob:01J8X00000000000000000ABCD:19")).toEqual({ orderId: "01J8X00000000000000000ABCD", count: 19 });
+  expect(parseOrderButton("ob:01J8X000000000000000ORDER:19:0123abcd")).toBeNull();
+  expect(parseOrderButton("ob:01J8X00000000000000000ABCD:19")).toBeNull();
+  expect(parseOrderButton("ob:01J8X00000000000000000ABCD:19:0123abcd")).toEqual({ orderId: "01J8X00000000000000000ABCD", count: 19, tag: "0123abcd" });
   const { orderId } = await seedReviewOrder(t.db, t.review, [{}]);
   const r = await orderReview(t.db, t.review, orderId);
   expect(orderCard(r!, "https://s.test").text).toMatch(/^Order \d+: 1 piece ready, 1 passed QC, 0 flagged\.$/);
@@ -154,4 +156,17 @@ test("a ping while the card's job is running queues another, so the change it sa
   expect((await pings()).map((j) => j.status).sort()).toEqual(["queued", "running"]);
   await pingOrder(t.db, orderId);
   expect(await pings()).toHaveLength(2);
+});
+
+test("a tap whose count still matches but whose pieces changed approves nothing", async () => {
+  const { orderId, gates, pieceIds } = await seedReviewOrder(t.db, t.review, [{}, {}, { qc: "flagged" }]);
+  await t.app.drain();
+  const old = (cards()[0]!.opts.buttons?.[0]?.[1] as { data: string }).data;
+  expect(old).toBe(`ob:${orderId}:2:${batchTag([gates[0]!.id, gates[1]!.id])}`);
+  // The first goes to Redo and the third's QC passes on a rerun: still 2 in the batch, but not the same 2.
+  expect((await decideGate(t.db, gates[0]!.id, "redo", "slower", "rye", "web", gates[0]!.version)).ok).toBe(true);
+  t.review.set(pieceIds[2]!, fixtureMaterials(pieceIds[2]!, {}));
+  await t.app.handle(button(old));
+  expect(t.messenger.answers.at(-1)?.text).toMatch(/^The order changed/);
+  expect(await Promise.all(pieceIds.map(status))).toEqual(["redo", "in_review", "in_review"]);
 });

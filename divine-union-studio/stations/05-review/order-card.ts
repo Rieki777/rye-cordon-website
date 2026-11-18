@@ -5,8 +5,10 @@
 //   Order 14: 23 pieces ready, 19 passed QC, 4 flagged. 2 still making.
 //   [Open review room]  [Approve the 19]
 //
-// "Approve the 19" is ob:<orderId>:19. The count rides in the data, so a tap
-// on a card that no longer matches never approves more than it said.
+// "Approve the 19" is ob:<orderId>:19:<tag>. The count and a tag of the
+// pieces' gates ride in the data, so a tap on a card that no longer matches
+// never approves more, or other pieces, than it said.
+import { createHash } from "node:crypto";
 import { getState, setState } from "../../shared/app-state.ts";
 import type { Config } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
@@ -23,6 +25,15 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" 
 /** Where the room is for this order. No token: the session cookie, or /review for a new link. */
 export const roomUrl = (publicUrl: string, orderId: string): string => `${publicUrl}/review/${orderId}`;
 
+/**
+ * Eight hex characters naming the batch's gates, whatever their order. With
+ * the order id and the count it keeps the button's data at 43 bytes,
+ * inside Telegram's 64.
+ */
+export function batchTag(gateIds: readonly string[]): string {
+  return createHash("sha256").update([...gateIds].sort().join(",")).digest("hex").slice(0, 8);
+}
+
 /** The card's text and buttons, from the order as it stands. */
 export function orderCard(r: OrderReview, publicUrl: string): { text: string; buttons: Button[][] } {
   const c = r.counts;
@@ -37,7 +48,7 @@ export function orderCard(r: OrderReview, publicUrl: string): { text: string; bu
     if (decided.length) text += `\nSo far: ${decided.join(", ")}.`;
   }
   const row: Button[] = [{ text: "Open review room", data: "", url: roomUrl(publicUrl, r.order.id) }];
-  if (r.batch.count > 0) row.push({ text: `Approve the ${r.batch.count}`, data: `ob:${r.order.id}:${r.batch.count}` });
+  if (r.batch.count > 0) row.push({ text: `Approve the ${r.batch.count}`, data: `ob:${r.order.id}:${r.batch.count}:${batchTag(r.batch.items.map((i) => i.gateId))}` });
   return { text, buttons: [row] };
 }
 
@@ -86,15 +97,16 @@ export async function sendOrderCard(deps: CardDeps, orderId: string): Promise<"s
   return outcome;
 }
 
-export function parseOrderButton(data: string): { orderId: string; count: number } | null {
-  const m = /^ob:([0-9A-HJKMNP-TV-Z]{26}):(\d{1,4})$/.exec(data);
-  return m ? { orderId: m[1]!, count: Number(m[2]) } : null;
+export function parseOrderButton(data: string): { orderId: string; count: number; tag: string } | null {
+  const m = /^ob:([0-9A-HJKMNP-TV-Z]{26}):(\d{1,4}):([0-9a-f]{8})$/.exec(data);
+  return m ? { orderId: m[1]!, count: Number(m[2]), tag: m[3]! } : null;
 }
 
 /**
  * Telegram's "Approve the 19": every piece that passed QC with no flags and
- * isn't long-form, through decideGates (one transaction). A count that no
- * longer matches the order approves nothing and puts the new count on the card.
+ * isn't long-form, through decideGates (one transaction). A count or a set
+ * of pieces that no longer matches the order approves nothing and puts the
+ * new count on the card.
  */
 export async function onOrderButton(deps: CardDeps, callbackId: string, data: string): Promise<boolean> {
   const parsed = parseOrderButton(data);
@@ -105,7 +117,7 @@ export async function onOrderButton(deps: CardDeps, callbackId: string, data: st
     await messenger.answerButton(callbackId, "That order is gone.");
     return true;
   }
-  if (r.batch.count !== parsed.count) {
+  if (r.batch.count !== parsed.count || batchTag(r.batch.items.map((i) => i.gateId)) !== parsed.tag) {
     await messenger.answerButton(callbackId, `The order changed: ${plural(r.batch.count, "piece")} can go in one tap now. The card has the new count.`);
     await pingOrder(db, parsed.orderId, r.order.lane);
     return true;
