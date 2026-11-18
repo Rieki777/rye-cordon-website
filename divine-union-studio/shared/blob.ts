@@ -1,4 +1,4 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -14,19 +14,40 @@ export interface BlobStore {
   /** Streams an object to a local file without holding it in memory. Returns the bytes written. */
   download(key: string, destPath: string): Promise<number>;
   presignGet(key: string, ttlSeconds: number): Promise<string>;
+  /** The object's size, or null when there is none (M1 1.1: a finished upload is checked by size). */
+  head(key: string): Promise<{ bytes: number } | null>;
+  /** Removes the object. Removing one that isn't there is fine. */
+  delete(key: string): Promise<void>;
 }
 
-export type R2Settings = { accountId: string; accessKeyId: string; secretAccessKey: string; bucket: string };
+export type R2Settings = {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  /** The S3 API endpoint (R2_S3_ENDPOINT). Default: https://{accountId}.r2.cloudflarestorage.com. */
+  endpoint?: string;
+};
+
+/** R2's S3 API endpoint: the one presigned URLs must use (custom domains can't carry them). */
+export const r2Endpoint = (settings: Pick<R2Settings, "accountId" | "endpoint">): string =>
+  (settings.endpoint ?? `https://${settings.accountId}.r2.cloudflarestorage.com`).replace(/\/+$/, "");
+
+function isNotFound(err: unknown): boolean {
+  const e = err as { name?: string; $metadata?: { httpStatusCode?: number } } | null;
+  return e?.name === "NotFound" || e?.name === "NoSuchKey" || e?.$metadata?.httpStatusCode === 404;
+}
 
 export class R2BlobStore implements BlobStore {
-  private readonly s3: S3Client;
-  private readonly bucket: string;
+  /** The client, for shared/multipart.ts. */
+  readonly s3: S3Client;
+  readonly bucket: string;
 
   constructor(settings: R2Settings) {
     this.bucket = settings.bucket;
     this.s3 = new S3Client({
       region: "auto",
-      endpoint: `https://${settings.accountId}.r2.cloudflarestorage.com`,
+      endpoint: r2Endpoint(settings),
       credentials: { accessKeyId: settings.accessKeyId, secretAccessKey: settings.secretAccessKey },
       // Newer AWS SDKs add checksums to every request, which R2 does not fully support.
       // Cloudflare's R2 docs recommend these two settings.
@@ -65,6 +86,20 @@ export class R2BlobStore implements BlobStore {
 
   async presignGet(key: string, ttlSeconds: number): Promise<string> {
     return getSignedUrl(this.s3, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: ttlSeconds });
+  }
+
+  async head(key: string): Promise<{ bytes: number } | null> {
+    try {
+      const res = await this.s3.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+      return { bytes: res.ContentLength ?? 0 };
+    } catch (err) {
+      if (isNotFound(err)) return null;
+      throw err;
+    }
+  }
+
+  async delete(key: string): Promise<void> {
+    await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
 }
 

@@ -20,6 +20,13 @@ import type { UploadStatus } from "./status.ts";
 /** At most this many rows get a job per pass; the rest get theirs on the next one. */
 const BATCH = 50;
 
+/**
+ * M1 1.1: drop. An upload that came with an order (the drop page) is
+ * transcribed as any other, but the v2 story brain and cut never take it:
+ * the order planner (1.2) does.
+ */
+const NOT_FOR_ORDERS: ReadonlySet<JobKind> = new Set<JobKind>(["story_brain", "cut"]);
+
 // A dead job Rye hasn't heard about still counts: its row may still look
 // like it is waiting, because failing it is part of the dead job's handling.
 const liveJob = (kind: JobKind, subject: typeof uploads.sourceId | typeof clips.clipId) =>
@@ -40,6 +47,7 @@ export async function scheduleUploadJobs(
     .where(
       and(
         eq(uploads.status, stage.status),
+        NOT_FOR_ORDERS.has(stage.kind) ? isNull(uploads.orderId) : undefined,
         or(isNull(uploads.leaseUntil), lt(uploads.leaseUntil, now)),
         notExists(db.select({ id: jobs.id }).from(jobs).where(liveJob(stage.kind, uploads.sourceId))),
       ),
