@@ -7,7 +7,7 @@ One image runs as any part of the Studio. The `ROLE` variable picks which.
 | unset or `all` | everything, in one service (how it runs today) | all | 1 |
 | `api` | the bot and its Bot API server, commands and taps, the Drive poller, the Saturday reel, capture | `capture` | **1 only** (one long poll, one Bot API server) |
 | `worker` | transcription, story brain, Redo, lessons, the feedback sorter; agent runs; polling paid provider jobs; shadow-trial candidates | `transcribe`, `story_brain`, `redo`, `lessons`, `sort`, `provider_poll`, `trial` | 1, later 2 |
-| `render` | cuts and long-form renders (ffmpeg) | `cut` | 1 to 3 |
+| `render` | cuts and long-form renders (ffmpeg); M1: normalize, sync and enhance (1.3); the piece renders and their HyperFrames graphics layer (1.5) | `cut`, the 1.3 media kinds, `render_piece`, `render_variant`, `graphics` | 1 to 3 |
 
 Which kinds go where is set in one place: `ROLE_OF_KIND` in `shared/jobs.ts`.
 Every role serves `GET /health` on `PORT` and runs the jobs housekeeping
@@ -33,7 +33,8 @@ them). Per-role variables are a later change.
 | `DU_TELEGRAM_SERVER_LISTEN` | `::` (big-file mode, once worker or render exist) | no | no |
 | `DU_TELEGRAM_API_ROOT` | no | `http://${{studio-api.RAILWAY_PRIVATE_DOMAIN}}:8081` (big-file mode) | same |
 | `GOOGLE_SERVICE_ACCOUNT_JSON`, `DIVINE_UNION_DRIVE_FOLDER_ID` (Drive door) | yes | no | no |
-| `JOB_CONCURRENCY` | `capture=2` if wanted | `transcribe=2,story_brain=2` if wanted | `cut=2` if wanted |
+| `JOB_CONCURRENCY` | `capture=2` if wanted | `transcribe=2,story_brain=2` if wanted | `render_variant=2,graphics=2` (M1 1.5, at 8 GB and 8 vCPU); `cut=2` if wanted |
+| `HYPERFRAMES_WORKERS` | no | no | `2` (the image's default; 2 to 4, never auto: spike S1) |
 | `SENTRY_DSN` | optional | optional | optional |
 | Volume (Bot API login) | keep it here | none | none (a volume blocks replicas) |
 
@@ -78,7 +79,13 @@ every kind until the last step.
    `running as worker: sending through ...`. Send a test clip: the
    `#N ready` note comes from the worker or the old service, either is right.
 5. **Create `studio-render`** the same way with `ROLE=render`. Size it
-   larger (renders are the CPU work). Replicas 1 to 3 by hand.
+   larger (renders are the CPU work): M1 1.5 sizes it **8 GB memory and 8
+   vCPU**, one replica to start, with
+   `JOB_CONCURRENCY=render_variant=2,graphics=2`. Each kind runs one job at
+   a time per replica unless set: two variant encodes (about 1.5 GB each at
+   8 x264 threads) and two HyperFrames overlays (under 0.9 GB each at 4
+   workers, S1) fit 8 GB. A second replica is the next step when an order's
+   variants queue up. Replicas 1 to 3 by hand.
 6. **Last: set `ROLE=api` on the current service** (rename it
    `studio-api` if you like; a rename changes its private domain, so
    update `DU_TELEGRAM_API_ROOT` on the other two first). Deploy. Now the

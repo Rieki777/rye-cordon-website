@@ -60,6 +60,21 @@ RUN mkdir -p /out/deepfilter /out/models \
  && curl -fsSL -o /out/models/face_detection_yunet_2023mar.onnx "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx" \
  && echo "${YUNET_SHA256}  /out/models/face_detection_yunet_2023mar.onnx" | sha256sum -c -
 
+# Stage 2c (M1 1.5): chrome-headless-shell for HyperFrames, the graphics layer
+# (spike S1, docs/plans/wp-1.5-spike-s1.md): Chrome for Testing's build, pinned
+# by version and SHA-256. A mismatch fails the build.
+FROM debian:bookworm-slim AS chromeshell
+ARG CHS_VERSION=152.0.7977.30
+ARG CHS_SHA256=__CHS_SHA256__
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+ && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL -o /tmp/chs.zip "https://storage.googleapis.com/chrome-for-testing-public/${CHS_VERSION}/linux64/chrome-headless-shell-linux64.zip" \
+ && echo "${CHS_SHA256}  /tmp/chs.zip" | sha256sum -c - \
+ && unzip -q /tmp/chs.zip -d /opt \
+ && mv /opt/chrome-headless-shell-linux64 /opt/chrome-headless-shell \
+ && rm /tmp/chs.zip
+
 # Stage 3: what the service runs on. Debian trixie, for its ffmpeg 7.1 (the
 # renderer stays valid on bookworm's 5.1 too). The two binaries above are built
 # on bookworm and run on trixie's newer glibc and OpenSSL 3 (libssl3t64); the
@@ -80,6 +95,22 @@ COPY --from=botapi /botapi/build/telegram-bot-api /usr/local/bin/telegram-bot-ap
 COPY --from=mediamodels /out/deepfilter/ /opt/deepfilter/
 COPY --from=mediamodels /out/models/ /opt/models/
 RUN ln -s /opt/deepfilter/deep-filter /usr/local/bin/deep-filter
+# M1 1.5: render. HyperFrames is an exact dependency in package.json (0.8.160);
+# its browser is the pinned chrome-headless-shell above, with the seven Debian
+# libraries it needs that this image lacks (S1, ldd before and after). The CLI
+# runs with telemetry, update checks, skills and runtime installs off, and an
+# explicit worker count (auto reads the host, not the container's CPU limit).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libnspr4 libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libxcomposite1 libxdamage1 libatspi2.0-0t64 \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=chromeshell /opt/chrome-headless-shell/ /opt/chrome-headless-shell/
+ENV HYPERFRAMES_BROWSER_PATH=/opt/chrome-headless-shell/chrome-headless-shell \
+    HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1 HYPERFRAMES_NO_UPDATE_CHECK=1 \
+    HYPERFRAMES_SKIP_SKILLS=1 HYPERFRAMES_NO_AUTO_INSTALL=1 HYPERFRAMES_WORKERS=2
+RUN ldd "$HYPERFRAMES_BROWSER_PATH" \
+ && if ldd "$HYPERFRAMES_BROWSER_PATH" | grep -q "not found"; then echo "chrome-headless-shell needs a library this image lacks" >&2; exit 1; fi \
+ && "$HYPERFRAMES_BROWSER_PATH" --version | grep -q "152.0.7977.30" \
+ && test -f node_modules/hyperframes/bin/hyperframes.mjs
 RUN for bin in /usr/local/bin/telegram-bot-api /usr/local/bin/whisper-cli; do \
       ldd "$bin"; \
       if ldd "$bin" | grep -q "not found"; then echo "$bin needs a library this image lacks" >&2; exit 1; fi; \
@@ -88,8 +119,9 @@ COPY . .
 # M1 1.1: drop. The built page, served by the api role.
 COPY --from=web /build/web/dist ./web/dist
 
-# Stage 4: the renderer's integration tests, on this image's own ffmpeg, with
-# the dev dependencies they need. DU_REQUIRE_MEDIA_TOOLS turns a missing tool
+# Stage 4: the renderer's integration tests, on this image's own ffmpeg (and,
+# M1 1.5, a real HyperFrames overlay render and composite: graphics.test.ts),
+# with the dev dependencies they need. DU_REQUIRE_MEDIA_TOOLS turns a missing tool
 # into a failure instead of a skip. A renderer that fails here fails the
 # build, and the running deployment stays up.
 FROM runtime AS verify

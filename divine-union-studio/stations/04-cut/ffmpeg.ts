@@ -778,3 +778,17 @@ export class FfmpegRenderer implements Renderer {
 // null-pointer fix landed in 2026; white balance is our own gray world),
 // adynamicequalizer and dialoguenhance (changed or added after 5.1),
 // libplacebo, and the metadata filter's direct option.
+//
+// M1 1.5 (the render station, stations/14-render) adds, all in 5.1:
+// sendcmd(f) driving crop's x and y commands (never w or h: a size change
+// starts a new picture span), crop(exact), setpts with N and TB (the overlay
+// window's setpts=(N+start)/(fps*TB) and the output's setpts=N/(fps*TB): the
+// frame-exact form spike S1 needed), overlay(eof_action=pass, format=auto),
+// format=yuva444p, curves(r, g, b), noise(alls, allf=t, all_seed),
+// extractplanes, select with n, tile, fps=1/N, volume in dB, the concat
+// demuxer (ffconcat with duration), the ffv1 encoder (level 3, yuva444p),
+// pcm_s24le, and the encoder options -profile:v, -flags +cgop, -threads,
+// -frames:v, -fflags +bitexact, -flags:v and -flags:a +bitexact.
+// Deliberately not used, again: -fps_mode. S1 passed -fps_mode passthrough
+// with setpts; here exact timestamps out of the graph keep every frame
+// without it, and every render counts its frames against the plan.
