@@ -25,7 +25,7 @@ import { editProfileFor } from "../../shared/edit-profiles.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
 import { lanePrompt, loadLearningDocs } from "../../shared/learning-docs.ts";
 import { lessonText, lessonsFor, type Lesson } from "../../shared/lessons.ts";
-import { laneOf, type LaneId } from "../../shared/lanes.ts";
+import type { LaneId } from "../../shared/lanes.ts";
 import type { Messenger } from "../../shared/messenger.ts";
 import { errorText } from "../../shared/notify.ts";
 import type { Fill, OrderV1, Protect } from "../../shared/order-contract.ts";

@@ -1,0 +1,197 @@
+// The Director (WP 1.4), with a fake agent over real MySQL: an edit that
+// passes Check is saved; a Check failure retries once, then falls back;
+// times never come from the model; lane walls both ways; revise and the
+// critic's fixes make new versions or name their errors.
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import type { AgentRequest } from "../../shared/agent.ts";
+import { getJson } from "../../shared/blob.ts";
+import type { Db } from "../../shared/db/client.ts";
+import { agentRuns, edls, moments, orderFiles, orders, pieces, spendLedger, transcripts, uploads } from "../../shared/db/schema.ts";
+import { Edl, edlKey, type ModelEdl } from "../../shared/edl.ts";
+import type { LaneId } from "../../shared/lanes.ts";
+import { getPiece } from "../../shared/pieces.ts";
+import { mineLane } from "../../stations/11-mine/mine.ts";
+import { DIRECT_CAPS, DIRECT_LONG_CAPS, applyCriticFix, approveOddsFor, buildDirectPrompt, directPiece, latestEdl, reviseEdl, sceneOf, type DirectDeps } from "../../stations/12-direct/director.ts";
+import { testConfig } from "../helpers/config.ts";
+import { createTestDb } from "../helpers/db.ts";
+import { FakeAgent, success } from "../helpers/fake-agent.ts";
+import { studioResponder } from "../helpers/fake-studio.ts";
+import { MemoryBlobStore } from "../helpers/fake-storage.ts";
+import { FakeMessenger } from "../helpers/fake-telegram.ts";
+import { P01, P02A, P02B, seedMakingOrder } from "../helpers/mining.ts";
+import { ORDER_ID } from "../helpers/order-plans.ts";
+
+let db: Db;
+let drop: () => Promise<void>;
+beforeAll(async () => ({ db, drop } = await createTestDb()));
+afterAll(() => drop());
+
+let blobs: MemoryBlobStore;
+let agent: FakeAgent;
+let messenger: FakeMessenger;
+const config = testConfig();
+const deps = (): DirectDeps => ({ db, blobs, agent, config, messenger });
+beforeEach(async () => {
+  for (const t of [orders, orderFiles, uploads, transcripts, pieces, moments, edls, agentRuns, spendLedger]) await db.delete(t);
+  blobs = new MemoryBlobStore();
+  agent = new FakeAgent().otherwise(studioResponder());
+  messenger = new FakeMessenger();
+});
+
+async function mined(lane: LaneId = "divine-union", over = {}) {
+  await seedMakingOrder(db, blobs, lane, over);
+  await mineLane({ db, blobs, agent, config }, ORDER_ID, lane);
+  agent.requests.length = 0;
+}
+
+/** What the studio's Director would answer for this piece, to change before it goes back. */
+async function studioModel(pieceId: string): Promise<ModelEdl> {
+  const { systemPrompt, prompt } = await buildDirectPrompt(deps(), await sceneOf(deps(), pieceId));
+  const req = { purpose: "direct", systemPrompt, prompt } as AgentRequest;
+  return studioResponder()(req)!.output as ModelEdl;
+}
+
+const textOf = (r: AgentRequest) => `${r.systemPrompt}\n${r.prompt}`;
+
+describe("direct", () => {
+  test("an edit that passes Check is version 1: R2, the edls row, the piece's version, approve_odds", async () => {
+    await mined();
+    const edl = await directPiece(deps(), P01, { jobKey: "direct:p01:0" });
+    expect(edl).toMatchObject({ version: 1, made_by: "director", piece_id: P01, lane: "divine-union", approve_odds: 0.6 });
+    expect(edl.check.ok).toBe(true);
+    expect(edl.check.errors).toEqual([]);
+    expect(edl.recipe).toEqual({ direct: "direct@1", brand: "divine-union@1-draft", check: "check@1", mine: "mine@1" });
+    // The cross-video piece cuts from both videos.
+    expect(edl.segments.map((s) => s.src)).toEqual(["s1", "s2"]);
+    expect(Object.keys(edl.sources).sort()).toEqual(["s1", "s2"]);
+    expect(Edl.parse(await getJson(blobs, edlKey(ORDER_ID, P01, 1)))).toEqual(edl);
+    const [row] = await db.select().from(edls).where(eq(edls.pieceId, P01));
+    expect(row).toMatchObject({ version: 1, madeBy: "director", checkOk: true, approveOdds: 0.6 });
+    expect((await getPiece(db, P01))?.edlVersion).toBe(1);
+    expect(await approveOddsFor(db, P01)).toBe(0.6);
+    expect((await latestEdl(db, blobs, P01))?.version).toBe(1);
+    // One capped run, booked under the job's key, the order as its subject.
+    const [run] = agent.requests;
+    expect(run).toMatchObject({ purpose: "direct", model: config.models.director, lane: "divine-union", sourceId: ORDER_ID, ...DIRECT_CAPS, idempotencyKey: "direct:p01:0:direct-1" });
+    // Divine Union: the reaction hold after each punchline is kept, protected.
+    expect(edl.segments.every((s) => s.hold_after_ms > 0 && s.protected_pauses.some((p) => p.after_word === s.out_word))).toBe(true);
+    // One version per platform, each its own hook.
+    expect(edl.versions.map((v) => v.platform)).toEqual(["youtube_short", "tiktok", "instagram_reel"]);
+    expect(new Set(edl.versions.map((v) => v.hook)).size).toBe(3);
+  });
+
+  test("times never come from the model: a time it sends is dropped and the words decide", async () => {
+    await mined();
+    const model = await studioModel(P02A);
+    const withTimes = { ...model, segments: model.segments.map((s) => ({ ...s, in: 99, out: 120 })) };
+    agent.enqueue(success(withTimes));
+    const edl = await directPiece(deps(), P02A);
+    const seg = edl.segments[0]!;
+    expect(seg.in).not.toBe(99);
+    const word = (await sceneOf(deps(), P02A)).words.get(seg.in_word)!;
+    expect(seg.in).toBeCloseTo(word.start - seg.pad_in_ms / 1000, 3);
+    expect(seg.out).toBeLessThan(99);
+  });
+
+  test("a Check failure retries once with the errors, then the fallback arrives", async () => {
+    await mined();
+    const model = await studioModel(P02A);
+    const bad = { ...model, beats: [{ id: "b1", kind: "hook_card", at: "s1:w1", text: "A comedy ministry — per aura.", who: null, cta: null, motion: "whip", duration: 0.5, hold_sec: 1 }] };
+    agent.enqueue(success(bad), success(bad));
+    const edl = await directPiece(deps(), P02A);
+    expect(agent.requests.map((r) => r.purpose)).toEqual(["direct", "direct"]);
+    expect(agent.requests[1]!.prompt).toContain("# Your previous edit failed Check");
+    expect(agent.requests[1]!.prompt).toContain("C15 beat b1: no em-dash");
+    expect(edl).toMatchObject({ made_by: "fallback", version: 1, approve_odds: null, beats: [], fills: [] });
+    expect(edl.check.warnings.join(" ")).toContain("the Director's edit failed Check twice");
+    expect(edl.captions.mode).toBe("calm");
+    const [row] = await db.select().from(edls).where(eq(edls.pieceId, P02A));
+    expect(row).toMatchObject({ madeBy: "fallback", approveOdds: null });
+  });
+
+  test("a failure and a good retry is the Director's", async () => {
+    await mined();
+    const model = await studioModel(P02A);
+    agent.enqueue(success({ ...model, segments: [{ ...model.segments[0]!, out_word: "s1:w900" }] }), success(model));
+    const edl = await directPiece(deps(), P02A);
+    expect(edl.made_by).toBe("director");
+    expect(agent.requests[1]!.prompt).toContain("s1:w900 not in the transcripts");
+  });
+
+  test("the near-duplicate check reaches across the order's pieces", async () => {
+    await mined();
+    await directPiece(deps(), P02A);
+    const theirs = await latestEdl(db, blobs, P02A);
+    // p02b copies p02a's hooks and on-screen text word for word.
+    const model = await studioModel(P02B);
+    const copy = { ...model, variants: { ...model.variants, hooks: theirs!.variants.hooks }, versions: model.versions.map((v, i) => ({ ...v, onscreen_text: theirs!.versions[i]!.onscreen_text })) };
+    agent.enqueue(success(copy), success(copy));
+    const edl = await directPiece(deps(), P02B);
+    expect(agent.requests.at(-1)!.prompt).toContain(`near-identical to piece ${P02A}'s`);
+    expect(edl.made_by).toBe("fallback");
+  });
+
+  test("a long-form runs on the long model with the $1.00 cap", async () => {
+    await mined("divine-union", { format: "longform", platforms: ["youtube_long"], length_sec: { min: 3, max: 900 } });
+    await directPiece(deps(), P01);
+    expect(agent.requests[0]).toMatchObject({ model: config.storyBrain.modelLong, ...DIRECT_LONG_CAPS });
+  });
+});
+
+describe("lane walls", () => {
+  test("a Divine Union run sees its kayfabe rules and kit; a Regen Civics run sees neither", async () => {
+    await mined("divine-union");
+    await directPiece(deps(), P02A);
+    const du = textOf(agent.requests[0]!);
+    expect(du).toContain("Kayfabe is the line between satire and fraud");
+    expect(du).toContain("divine-union@1-draft");
+
+    for (const t of [orders, orderFiles, uploads, transcripts, pieces, moments, edls]) await db.delete(t);
+    agent = new FakeAgent().otherwise(studioResponder());
+    await mined("regen-civics");
+    const edl = await directPiece(deps(), P02A);
+    const civics = textOf(agent.requests[0]!);
+    expect(civics).not.toMatch(/Kayfabe|docs\/lanes\/divine-union|divine-union@|price_too_plausible|Ministry draft/);
+    expect(civics).toContain("regen-civics@1-draft");
+    expect(edl.check.flags).toEqual([]);
+  });
+});
+
+describe("revise and the critic", () => {
+  test("a Redo note with a frame pin becomes ops, a revise version with the note", async () => {
+    await mined();
+    await directPiece(deps(), P02A);
+    agent.enqueue(success({ ops: [{ op: "set_captions", set: { max_words: 5 } }], approve_odds: 0.7 }));
+    const res = await reviseEdl(deps(), P02A, { note: "Smaller caption phrases.", pins: [{ sec: 1.2, note: "here" }] });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.edl).toMatchObject({ version: 2, made_by: "revise", approve_odds: 0.7, captions: { max_words: 5 } });
+    const prompt = agent.requests.at(-1)!;
+    expect(prompt.purpose).toBe("direct_revise");
+    expect(prompt.prompt).toMatch(/at 1\.20 s: segment g1, word s1:w\d+/);
+    const [row] = await db.select().from(edls).where(eq(edls.version, 2));
+    expect(row).toMatchObject({ madeBy: "revise", note: "Smaller caption phrases." });
+  });
+
+  test("a revise that fails twice keeps the version and tells Rye", async () => {
+    await mined();
+    await directPiece(deps(), P02A);
+    const bad = success({ ops: [{ op: "drop_segment", segment: "g9" }], approve_odds: 0.5 });
+    agent.enqueue(bad, bad);
+    const res = await reviseEdl(deps(), P02A, { note: "Cut the middle." });
+    expect(res).toEqual({ ok: false, errors: ["op 1 (drop_segment): no segment g9"] });
+    expect((await getPiece(db, P02A))?.edlVersion).toBe(1);
+    expect(messenger.sent.at(-1)?.text).toMatch(/the Redo didn't pass Check twice, so v1 stays/);
+  });
+
+  test("the critic's fix ops make a critic_fix version, or name what's wrong", async () => {
+    await mined();
+    await directPiece(deps(), P02A);
+    const ok = await applyCriticFix(deps(), P02A, [{ op: "set_framing", segment: null, mode: "center" }], "text over a mouth");
+    expect(ok.ok && ok.edl).toMatchObject({ version: 2, made_by: "critic_fix", framing: { default: "center" } });
+    const bad = await applyCriticFix(deps(), P02A, [{ op: "set_segment", segment: "g1", set: { fade_ms: 90 } }]);
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.errors.join(" ")).toContain("C03 g1: fade_ms 90");
+  });
+});

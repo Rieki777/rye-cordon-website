@@ -62,7 +62,8 @@ function direct(req: AgentRequest): unknown {
     protected_pauses: Number(m[7]) > 0 ? [{ after_word: m[4]!, ms: Number(m[7]) }] : [],
   }));
   const platforms = all(/^- ([a-z_]+): [^,]+, renders (\S+) .*?endings: ([a-z_, ]+)/gm, req.prompt).map((m) => ({ platform: m[1]!, aspect: m[2]!, ending: m[3]!.split(",")[0]!.trim() }));
-  const hooks = platforms.map((_, i) => ({ id: `h${i + 1}`, hook_card: `The ${["first", "second", "third", "fourth", "fifth", "sixth"][i] ?? "next"} way in.`, open_segment: null }));
+  const piece = /^# The piece \S+-(p\d+[a-z]?)$/m.exec(req.prompt)?.[1] ?? "p";
+  const hooks = platforms.map((_, i) => ({ id: `h${i + 1}`, hook_card: `${piece.toUpperCase()}, the ${["first", "second", "third", "fourth", "fifth", "sixth"][i] ?? "next"} way in.`, open_segment: null }));
   return {
     segments,
     framing: { default: "auto", per_segment: [], per_aspect: [], shots: [] },
@@ -72,7 +73,7 @@ function direct(req: AgentRequest): unknown {
     grade,
     pause_policy: policy,
     variants: { hooks: hooks.length ? hooks : [{ id: "h1", hook_card: null, open_segment: null }], lengths: [{ id: "full", drop_segments: [] }], aspects: [...new Set(platforms.map((p) => p.aspect))] },
-    versions: platforms.map((p, i) => ({ platform: p.platform, hook: `h${i + 1}`, length: "full", aspect: p.aspect, onscreen_text: `Line ${i + 1} on screen.`, ending: { kind: p.ending, text: null }, recaption_of: null })),
+    versions: platforms.map((p, i) => ({ platform: p.platform, hook: `h${i + 1}`, length: "full", aspect: p.aspect, onscreen_text: `${piece.toUpperCase()} line ${i + 1} on screen.`, ending: { kind: p.ending, text: null }, recaption_of: null })),
     fills: [],
     chapters: [],
     approve_odds: 0.6,
