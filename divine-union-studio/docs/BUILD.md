@@ -38,9 +38,9 @@ M0 started 2026-11-17. Waiting on Rye:
 | 1.2 | Orders and the order planner; G0 order sheet | 0.1, 0.4 | live (320500b), with W2, fill intents and director mode | |
 | 1.3 | Normalize, sound sync, the Enhance station (voice and picture), Auphonic routing | 0.6 | live 2026-11-18 (2749d10; the first deploy failed: the image left out tests/helpers) | enhance.md, section 6; bake-off on Rye's clips |
 | 1.4 | Multi-video mining; the lane-aware Director, its edit list (contract v3) and the Check validators; per-lane brand kits in HyperFrames | 0.1, 1.2 | live 2026-11-18 (3f5c18b; migration 0015_edl) | Ports the video-use and IT Reelsmaker rules |
-| 1.5 | Render service: master plus platform variants, the graphics composite | 0.5, 1.4 | built; review fixes in progress (migration after 1.7) | |
-| 1.6 | Platform profiles and the packaging station | 1.5 | 1.6a live; 1.6b not started | distribution.md, section 2 |
-| 1.7 | Review room v1: phone feed, desktop board, batch approve, frame notes, per-order Telegram pings | 0.4, 1.5 | security review done; fixes in progress (migration 0016_review) | |
+| 1.5 | Render service: master plus platform variants, the graphics composite | 0.5, 1.4 | built; review fixes in progress (migration 0017_renders) | |
+| 1.6 | Platform profiles and the packaging station | 1.5 | 1.6a live; 1.6b building | distribution.md, section 2 |
+| 1.7 | Review room v1: phone feed, desktop board, batch approve, frame notes, per-order Telegram pings | 0.4, 1.5 | live 2026-11-18 (3398a81; migration 0016_review). Follow-up in progress: a failed re-edit reopens review | |
 | 1.8 | QC (technical) and the vision critic on contact sheets | 1.5 | not started | |
 | M2 | Library and `/find`, B-roll, voiceover and clone, music and sound, AI cutaways, hook variants | M1 | not started | |
 | M3 | Publishing adapters, calendar, analytics, comment intake, our MCP server | M1 | not started | |
