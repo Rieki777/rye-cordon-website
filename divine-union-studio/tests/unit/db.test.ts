@@ -30,7 +30,7 @@ test("the migration creates every table", async () => {
     "briefs",
     "canon_inbox",
     "clips",
-    // WP 1.3 (0013_media).
+    // WP 1.3 (0014_media).
     "color_fits",
     "drive_seen",
     "enhance_windows",
