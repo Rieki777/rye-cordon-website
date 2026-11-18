@@ -20,28 +20,9 @@ On the Studio bucket `divine-union` (Cloudflare account regenearthchurch@gmail.c
 
 The ReGen Civics bucket (on the rieki.cordon@gmail.com account) was not touched.
 
-### 3. Modal, for GPU jobs (5 min; $30 of free credit a month)
+### 3. ~~Modal~~ Done (2026-11-17)
 
-1. Sign up at https://modal.com (GitHub sign-in works). The Starter plan is free.
-2. Note your workspace name (top-left of the Modal dashboard, also in the URL).
-3. https://modal.com/settings/tokens: **New Token**. It shows a Token ID and a Token Secret.
-4. https://modal.com/settings/proxy-auth-tokens: **New Token**. It shows a second ID and secret, used to call our GPU jobs.
-5. Run the script below. It asks for six values in this order:
-   - workspace name;
-   - token ID;
-   - token secret;
-   - proxy token ID;
-   - proxy token secret;
-   - Auphonic key.
-   For each one, copy it from the Modal page, then type `c` at its prompt to read it from the clipboard. Press Enter to skip the Auphonic key.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File C:\Users\taren\Desktop\rye-cordon-website\divine-union-studio\scripts\set-modal-keys.ps1
-```
-
-Optional: an Auphonic account (https://auphonic.com) cleans up bad rooms like
-the RV. The free tier is 2 hours a month. Its API key goes in the last prompt
-of the same script.
+Workspace rieki777. The API token and proxy token are set in Railway and .env, checked by prefix. Optional: add a payment method at modal.com to unlock the full $30 of monthly free credit (only $1 without one).
 
 ### 3b. ~~Approve three downloads~~ Approved (2026-11-17)
 
