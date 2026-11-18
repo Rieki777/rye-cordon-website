@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { feedbackEvents, gates, jobs, pieces, reviewNotes } from "../../shared/db/schema.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
-import { FPS, seedReviewOrder } from "../helpers/review.ts";
+import { FPS, fixtureMaterials, seedReviewOrder } from "../helpers/review.ts";
 import { signIn, startWeb, type Browser } from "../helpers/web.ts";
 
 let t: TestApp;
@@ -232,4 +232,18 @@ test("a batch that names a gate twice is a bad request, not a crash", async () =
   const res = await api("/api/gates/batch", { body: { orderId: order.orderId, items: twice, count: 2 } });
   expect([res.status, (await body(res)).code]).toEqual([400, "bad_request"]);
   expect(await gateStatus(g.id)).toBe("open");
+});
+
+test("batch: a piece that can't go in a batch now is refused by name, so nothing in it is approved", async () => {
+  const [a, flagged, c] = order.gates.map((g) => ({ gateId: g.id, version: g.version }));
+  // The critic flagged the second piece: a crafted body can't batch it.
+  const crafted = await api("/api/gates/batch", { body: { orderId: order.orderId, items: [a, flagged], count: 2 } });
+  expect(crafted.status).toBe(400);
+  expect(await body(crafted)).toMatchObject({ code: "not_batchable" });
+  expect((await body(await api("/api/gates/batch", { body: { orderId: order.orderId, items: [a, flagged], count: 2 } }))).error).toMatch(/piece 2/i);
+  // A kayfabe flag that lands after the board loaded blocks the third.
+  t.review.set(order.pieceIds[2]!, fixtureMaterials(order.pieceIds[2]!, { kayfabe: ["health_claim: 'cures' at 3.0s"] }));
+  const late = await api("/api/gates/batch", { body: { orderId: order.orderId, items: [a, c], count: 2 } });
+  expect([late.status, (await body(late)).code]).toEqual([400, "not_batchable"]);
+  expect(await Promise.all(order.gates.map((g) => gateStatus(g.id)))).toEqual(["open", "open", "open"]);
 });

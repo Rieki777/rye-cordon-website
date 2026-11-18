@@ -383,7 +383,12 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
       if (body.count !== body.items.length) throw new HttpError(400, "bad_count", `The confirmation said ${body.count}, but ${body.items.length} pieces came with it. Reload and try again.`);
       const r = await reviewOf(deps, body.orderId);
       const byGate = new Map(r.pieces.flatMap((p) => (p.gate ? [[p.gate.id, p] as const] : [])));
-      for (const item of body.items) if (!byGate.has(item.gateId)) throw new HttpError(400, "bad_item", `Gate ${item.gateId} isn't a piece of order ${r.order.seq}`);
+      for (const item of body.items) {
+        const p = byGate.get(item.gateId);
+        if (!p) throw new HttpError(400, "bad_item", `Gate ${item.gateId} isn't a piece of order ${r.order.seq}`);
+        // Checked now, not when the board loaded: a flag that landed since keeps the piece out.
+        if (!p.batchable) throw new HttpError(400, "not_batchable", `Piece ${p.piece.n} can't go in a batch now (flagged, not a short, or not waiting). Reload and try again.`);
+      }
       const result = await decideGates(
         db,
         body.items.map((i) => ({ gateId: i.gateId, decision: "approve" as const, version: i.version, opts: { review: contextOf(byGate.get(i.gateId)!.materials) } })),
