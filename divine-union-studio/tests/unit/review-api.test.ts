@@ -222,3 +222,14 @@ test("an enhance choice and the feedback door are notes too", async () => {
     [null, "unsorted", "page:/review", "the board should remember my filter"],
   ]);
 });
+
+test("a batch that names a gate twice is a bad request, not a crash", async () => {
+  const g = order.gates[0]!;
+  const twice = [
+    { gateId: g.id, version: g.version },
+    { gateId: g.id, version: g.version },
+  ];
+  const res = await api("/api/gates/batch", { body: { orderId: order.orderId, items: twice, count: 2 } });
+  expect([res.status, (await body(res)).code]).toEqual([400, "bad_request"]);
+  expect(await gateStatus(g.id)).toBe("open");
+});

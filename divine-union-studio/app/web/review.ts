@@ -228,7 +228,11 @@ const Decide = z
 const Batch = z
   .object({
     orderId: z.string().min(1).max(26),
-    items: z.array(z.object({ gateId: z.string().min(1).max(26), version: z.number().int().min(0) }).strict()).min(1).max(200),
+    items: z
+      .array(z.object({ gateId: z.string().min(1).max(26), version: z.number().int().min(0) }).strict())
+      .min(1)
+      .max(200)
+      .refine((items) => new Set(items.map((i) => i.gateId)).size === items.length, "a piece is in the batch twice"),
     count: z.number().int().min(1),
   })
   .strict();
