@@ -10,8 +10,10 @@ import { enhanceWindows, providerCalls, spendLedger } from "../../shared/db/sche
 import type { VoiceScores } from "../../stations/09-normalize/voice-scores.ts";
 import { MediaTools } from "../../stations/09-normalize/tools.ts";
 import { DEFAULT_THRESHOLDS, VOICE_PRESETS } from "../../stations/13-enhance/recipes.ts";
+import { BudgetExceeded } from "../../shared/budget.ts";
+import { jobs } from "../../shared/db/schema.ts";
 import { runRemoteTiers, type RemoteInput } from "../../stations/13-enhance/route.ts";
-import { enhanceVoiceRemoteWindow } from "../../stations/13-enhance/station.ts";
+import { enhanceVoiceRemoteWindow, enhanceVoiceWindow, settleFromSaved } from "../../stations/13-enhance/station.ts";
 import { ensureWindows, getWindow, updateWindow } from "../../stations/13-enhance/windows.ts";
 import { chooseTier } from "../../stations/09-normalize/voice-scores.ts";
 import { createTestDb } from "../helpers/db.ts";
@@ -26,6 +28,7 @@ beforeEach(async () => {
   await db.delete(spendLedger);
   await db.delete(providerCalls);
   await db.delete(enhanceWindows);
+  await db.delete(jobs);
 });
 
 const S = (snrDb: number, extra: Partial<VoiceScores> = {}): VoiceScores => ({
@@ -63,6 +66,9 @@ function input(over: Partial<RemoteInput> = {}): RemoteInput {
   };
 }
 
+/** The conform step as a pass-through: these tests are about routing, not media. */
+const passThrough = async (k: string) => k;
+
 const audioDone = (name: string) => ({ state: "done" as const, providerJobId: name, outputs: [{ data: Buffer.from(`wav:${name}`), contentType: "audio/wav" }] });
 
 describe("routing", () => {
@@ -73,7 +79,7 @@ describe("routing", () => {
   test("B runs on the original, scores better, and is kept as a taste item; C is never called when B is clean", async () => {
     const { layer, adapters } = makeTestLayer(db);
     adapters.auphonic.pollScript = [{ state: "done", providerJobId: "p1", outputs: [{ url: "https://auphonic.com/out.wav", contentType: "audio/wav" }] }];
-    const out = await runRemoteTiers({ providers: layer, score: scoresBy({ auphonic: S(28) }), presign: async (k) => `https://r2.test/${k}` }, input());
+    const out = await runRemoteTiers({ providers: layer, score: scoresBy({ auphonic: S(28) }), conform: passThrough, presign: async (k) => `https://r2.test/${k}` }, input());
     expect(adapters.auphonic.submits).toHaveLength(1);
     expect(adapters.auphonic.submits[0]!.input.audio).toContain("-orig-abc.flac");
     expect(adapters.elevenlabs.submits).toHaveLength(0);
@@ -84,7 +90,7 @@ describe("routing", () => {
 
   test("no Auphonic key: tier A stays, flagged, with no ledger row and no call row", async () => {
     const { layer, adapters } = makeTestLayer(db, { without: ["auphonic"] });
-    const out = await runRemoteTiers({ providers: layer, score: scoresBy({}), presign: async (k) => k }, input());
+    const out = await runRemoteTiers({ providers: layer, score: scoresBy({}), conform: passThrough, presign: async (k) => k }, input());
     expect(out.flags).toContain("no_auphonic");
     expect(out.chosen.tier).toBe("A");
     expect(out.taste).toBe(false);
@@ -97,7 +103,7 @@ describe("routing", () => {
     const { layer, adapters } = makeTestLayer(db, { without: ["elevenlabs", "modal"] });
     adapters.auphonic.pollScript = [{ state: "done", providerJobId: "p1", outputs: [{ url: "https://auphonic.com/out.wav", contentType: "audio/wav" }] }];
     const out = await runRemoteTiers(
-      { providers: layer, score: scoresBy({ auphonic: S(5) }), presign: async (k) => k },
+      { providers: layer, score: scoresBy({ auphonic: S(5) }), conform: passThrough, presign: async (k) => k },
       input({ tierA: { key: "a.flac", scores: NOISY } }),
     );
     expect(out.chosen.tier).toBe("original");
@@ -109,7 +115,7 @@ describe("routing", () => {
     const { layer, adapters } = makeTestLayer(db);
     adapters.auphonic.pollScript = [{ state: "done", providerJobId: "p1", outputs: [{ url: "https://auphonic.com/out.wav", contentType: "audio/wav" }] }];
     adapters.elevenlabs.submitScript = [audioDone("iso-1")];
-    const out = await runRemoteTiers({ providers: layer, score: scoresBy({ auphonic: S(10), elevenlabs: S(24) }), presign: async (k) => k }, input());
+    const out = await runRemoteTiers({ providers: layer, score: scoresBy({ auphonic: S(10), elevenlabs: S(24) }), conform: passThrough, presign: async (k) => k }, input());
     expect(adapters.elevenlabs.submits).toHaveLength(1);
     // The isolator got the original, not Auphonic's output.
     expect(adapters.elevenlabs.submits[0]!.input.audio).toContain("-orig-abc.flac");
@@ -124,7 +130,7 @@ describe("routing", () => {
     adapters.auphonic.pollScript = [{ state: "done", providerJobId: "p1", outputs: [{ url: "https://auphonic.com/out.wav", contentType: "audio/wav" }] }];
     adapters.elevenlabs.submitScript = [audioDone("iso-2")];
     const out = await runRemoteTiers(
-      { providers: layer, score: scoresBy({ auphonic: S(9), elevenlabs: S(10), modal: S(22) }), presign: async (k) => `https://r2.test/${k}?signed` },
+      { providers: layer, score: scoresBy({ auphonic: S(9), elevenlabs: S(10), modal: S(22) }), conform: passThrough, presign: async (k) => `https://r2.test/${k}?signed` },
       input(),
     );
     expect(adapters.modal.submits).toHaveLength(1);
@@ -135,13 +141,13 @@ describe("routing", () => {
 
   test("without Auphonic, C never runs, even on a bad window", async () => {
     const { layer, adapters } = makeTestLayer(db, { without: ["auphonic"] });
-    await runRemoteTiers({ providers: layer, score: scoresBy({}), presign: async (k) => k }, input({ tierA: { key: "a", scores: S(4) } }));
+    await runRemoteTiers({ providers: layer, score: scoresBy({}), conform: passThrough, presign: async (k) => k }, input({ tierA: { key: "a", scores: S(4) } }));
     expect(adapters.elevenlabs.submits).toHaveLength(0);
   });
 
   test("a music-likely window gets no AI cleaner at all", async () => {
     const { layer, adapters } = makeTestLayer(db);
-    const out = await runRemoteTiers({ providers: layer, score: scoresBy({}), presign: async (k) => k }, input({ musicLikely: true }));
+    const out = await runRemoteTiers({ providers: layer, score: scoresBy({}), conform: passThrough, presign: async (k) => k }, input({ musicLikely: true }));
     expect(adapters.auphonic.submits).toHaveLength(0);
     expect(out.flags).toContain("music_likely_no_ai");
   });
@@ -150,7 +156,7 @@ describe("routing", () => {
     const { layer, adapters } = makeTestLayer(db, { without: ["elevenlabs"] });
     adapters.auphonic.pollScript = [{ state: "done", providerJobId: "p1", outputs: [{ url: "https://auphonic.com/out.wav", contentType: "audio/wav" }] }];
     const same = input();
-    const deps = { providers: layer, score: scoresBy({ auphonic: S(26) }), presign: async (k: string) => k };
+    const deps = { providers: layer, score: scoresBy({ auphonic: S(26) }), conform: passThrough, presign: async (k: string) => k };
     const first = await runRemoteTiers(deps, same);
     const again = await runRemoteTiers(deps, { ...same, signal: new AbortController().signal });
     expect(adapters.auphonic.submits).toHaveLength(1);
@@ -177,7 +183,7 @@ describe("the window row", () => {
     const { row } = await enhanceVoiceRemoteWindow(
       { db, blobs: new MemoryBlobStore(), tools: new MediaTools(), providers: layer },
       w!.id,
-      { lane: "seeds", job: { idempotencyKey: `enhance_voice_remote:${w!.id}` }, signal: new AbortController().signal, score: scoresBy({ auphonic: S(27) }) },
+      { lane: "seeds", job: { idempotencyKey: `enhance_voice_remote:${w!.id}` }, signal: new AbortController().signal, score: scoresBy({ auphonic: S(27) }), conform: passThrough },
     );
     expect(row).toMatchObject({ status: "done", voiceTier: "B", taste: true, originalVoiceKey: "enhanced/ORDER2/S2/orig.flac" });
     expect(row.voiceKey).toMatch(/^providers\/seeds\//);
@@ -187,9 +193,68 @@ describe("the window row", () => {
     const again = await enhanceVoiceRemoteWindow(
       { db, blobs: new MemoryBlobStore(), tools: new MediaTools(), providers: layer },
       w!.id,
-      { lane: "seeds", job: { idempotencyKey: "other" }, signal: new AbortController().signal, score: scoresBy({}) },
+      { lane: "seeds", job: { idempotencyKey: "other" }, signal: new AbortController().signal, score: scoresBy({}), conform: passThrough },
     );
     expect(again.outcome).toBeNull();
     expect((await getWindow(db, w!.id)).voiceKey).toBe(row.voiceKey);
+  });
+});
+
+describe("never silently worse (review fixes)", () => {
+  const okB = { state: "done" as const, providerJobId: "p1", outputs: [{ url: "https://auphonic.com/out.wav", contentType: "audio/wav" }] };
+
+  test("a result whose length is off by more than a frame is rejected, flagged, and never used", async () => {
+    const { layer, adapters } = makeTestLayer(db, { without: ["elevenlabs", "modal"] });
+    adapters.auphonic.pollScript = [okB];
+    const out = await runRemoteTiers(
+      { providers: layer, score: scoresBy({ auphonic: S(30) }), conform: async () => null, presign: async (k) => k },
+      input({ tierA: { key: "a", scores: NOISY } }),
+    );
+    expect(out.flags).toContain("tier_b_bad_length");
+    expect(out.tried.map((t) => t.tier)).toEqual(["A"]);
+    expect(out.chosen.tier).toBe("original");
+  });
+
+  test("each scored result is handed over as it lands; a budget stop after B keeps B, the best already paid for", async () => {
+    const { layer, adapters } = makeTestLayer(db);
+    adapters.auphonic.pollScript = [okB];
+    const landed: string[] = [];
+    const broke = {
+      ...layer,
+      enhance: layer.enhance,
+      gpu: layer.gpu,
+      configured: (p: Parameters<typeof layer.configured>[0]) => layer.configured(p),
+      voice: { ...layer.voice, isolate: async () => { throw new BudgetExceeded("The seeds budget is spent", "budget:seeds"); } },
+    };
+    const out = await runRemoteTiers(
+      { providers: broke, score: scoresBy({ auphonic: S(11) }), conform: passThrough, presign: async (k) => k, onTried: async (c) => void landed.push(c.tier) },
+      input(),
+    );
+    expect(landed).toEqual(["B"]);
+    expect(out.flags).toContain("budget_stop");
+    expect(out.chosen.tier).toBe("B");
+    expect(adapters.modal.submits).toHaveLength(0);
+  });
+
+  test("a dead remote job settles the window on the best saved take, done, never failed", async () => {
+    const [w] = await ensureWindows(db, "ORD3", [{ sourceId: "S3", inSec: 0, outSec: 30 }], "voice", "enhance@1#x");
+    const base = { voiceTier: "A" as const, originalVoiceKey: "o.flac", voiceKey: "a.flac", scoreBefore: NOISY, scoreAfter: S(9) };
+    await updateWindow(db, w!.id, { ...base, detail: { tierA: { key: "a.flac", scores: S(9) }, tried: [{ tier: "B", key: "b.flac", scores: S(25), callId: "c1" }] } });
+    const settled = await settleFromSaved(db, w!.id, "remote_job_died");
+    expect(settled).toMatchObject({ status: "done", voiceTier: "B", voiceKey: "b.flac", taste: true });
+    expect(settled!.flags).toContain("remote_job_died");
+    const [w2] = await ensureWindows(db, "ORD3", [{ sourceId: "S3", inSec: 40, outSec: 60 }], "voice", "enhance@1#x");
+    await updateWindow(db, w2!.id, { ...base, detail: { tierA: { key: "a.flac", scores: S(9) } } });
+    expect(await settleFromSaved(db, w2!.id, "remote_job_died")).toMatchObject({ status: "done", voiceTier: "A", voiceKey: "a.flac", taste: false });
+    expect(await settleFromSaved(db, w2!.id, "again")).toBeNull();
+  });
+
+  test("a voice job rerun after tier A was saved queues the remote job again, once", async () => {
+    const [w] = await ensureWindows(db, "ORD4", [{ sourceId: "S4", inSec: 0, outSec: 30 }], "voice", "enhance@1#x");
+    await updateWindow(db, w!.id, { voiceTier: "A", originalVoiceKey: "o.flac", voiceKey: "a.flac", scoreBefore: NOISY });
+    const deps = { db, blobs: new MemoryBlobStore(), tools: new MediaTools(), deepFilter: { bin: null, attenFlag: "--atten-lim-db" } };
+    for (let i = 0; i < 2; i++) expect((await enhanceVoiceWindow(deps, w!.id, { lane: "seeds" })).remote).toBe(true);
+    const queued = await db.select().from(jobs).where(eq(jobs.kind, "enhance_voice_remote"));
+    expect(queued.map((j) => j.idempotencyKey)).toEqual([`enhance_voice_remote:${w!.id}`]);
   });
 });

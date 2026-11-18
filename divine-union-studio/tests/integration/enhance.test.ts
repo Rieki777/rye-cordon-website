@@ -11,8 +11,11 @@ import { afterAll, describe, expect, test } from "vitest";
 import { fft } from "../../shared/sync.ts";
 import { normalizeMedia } from "../../stations/09-normalize/normalize.ts";
 import { MediaTools } from "../../stations/09-normalize/tools.ts";
-import { planPicture, enhancePictureMedia, type PictureParams } from "../../stations/13-enhance/picture.ts";
-import { DEFAULT_RECIPES, VOICE_PRESETS } from "../../stations/13-enhance/recipes.ts";
+import { planPicture, enhancePictureMedia } from "../../stations/13-enhance/picture.ts";
+import { VOICE_PRESETS, pictureParams } from "../../stations/13-enhance/recipes.ts";
+import { conformAudio } from "../../stations/13-enhance/station.ts";
+import type { WindowRow } from "../../stations/13-enhance/windows.ts";
+import { MemoryBlobStore } from "../helpers/fake-storage.ts";
 import { deepFilterFrom, planVoice, tierA } from "../../stations/13-enhance/voice.ts";
 import { analyzeMedia } from "../../stations/09-normalize/analyze.ts";
 import { mediaInfo, mediaTools } from "./media.ts";
@@ -40,19 +43,21 @@ function bandDb(x: Float32Array, lo: number, hi: number): number {
   return 10 * Math.log10(p + 1e-20);
 }
 
-const PIC = DEFAULT_RECIPES["enhance.picture"].params as unknown as PictureParams;
+const PIC = pictureParams();
 
 describe.skipIf(!tools.ffmpeg)("enhance", () => {
   test("tier A keeps a voice-level tone within 1 dB and cuts the noise around it", { timeout: 180_000 }, async () => {
-    // A 1 kHz tone at about -13.5 dBFS RMS (measured: where this chain's compression and makeup gain
+    // A 1 kHz tone at about -15.8 dBFS RMS (measured with the limiter's auto-level off: where this chain's compression and makeup gain
     // cancel, with the knee and the EQ skirts), over white noise at -40 dBFS.
     const src = path.join(dir, "noisy.flac");
-    ffmpeg(["-f", "lavfi", "-i", "aevalsrc=exprs='0.3*sin(2*PI*1000*t)+0.01*(random(0)-0.5)*3.46':s=48000:d=8", "-ac", "2", "-c:a", "flac", src]);
+    ffmpeg(["-f", "lavfi", "-i", "aevalsrc=exprs='0.23*sin(2*PI*1000*t)+0.01*(random(0)-0.5)*3.46':s=48000:d=8", "-ac", "2", "-c:a", "flac", src]);
     const sub = path.join(dir, "a");
     mkdirSync(sub);
     const w = { sourceId: "S", inSec: 1, outSec: 7 };
-    const plan = planVoice({ preset: VOICE_PRESETS.rye, noisy: false, musicLikely: false, deepFilter: deepFilterFrom() });
-    const r = await tierA(media, src, w, plan, sub, { deepFilter: deepFilterFrom() });
+    // The chain with the afftdn denoiser: deep-filter treats a steady tone as noise (spike S4), so it has its own test below.
+    const AFFTDN = { bin: null, attenFlag: "--atten-lim-db" };
+    const plan = planVoice({ preset: VOICE_PRESETS.rye, noisy: false, musicLikely: false, deepFilter: AFFTDN });
+    const r = await tierA(media, src, w, plan, sub, { deepFilter: AFFTDN });
     const before = await media.pcmAll(r.original, { rate: 48000 });
     const after = await media.pcmAll(r.enhanced, { rate: 48000 });
     // The right length: 6 s at 48 kHz.
@@ -63,7 +68,25 @@ describe.skipIf(!tools.ffmpeg)("enhance", () => {
     const noiseBefore = bandDb(before, 6000, 9000);
     const noiseAfter = bandDb(after, 6000, 9000);
     expect(noiseBefore - noiseAfter).toBeGreaterThan(6);
-    expect(["deep-filter", "afftdn"]).toContain(r.denoiser);
+    expect(r.denoiser).toBe("afftdn");
+  });
+
+  test.skipIf(!deepFilterFrom().bin)("deep-filter never takes more than its cap: a 12 dB cap removes at most about 12 dB of anything", { timeout: 180_000 }, async () => {
+    const df = deepFilterFrom();
+    const src = path.join(dir, "capped.flac");
+    // A steady tone over noise: deep-filter calls the tone noise too, so this is the worst case for the cap.
+    ffmpeg(["-f", "lavfi", "-i", "aevalsrc=exprs='0.23*sin(2*PI*220*t)+0.03*(random(0)-0.5)*3.46':s=48000:d=8", "-ac", "2", "-c:a", "flac", src]);
+    const sub = path.join(dir, "df");
+    mkdirSync(sub);
+    const plan = planVoice({ preset: VOICE_PRESETS.rye, noisy: false, musicLikely: false, deepFilter: df });
+    expect(plan).toMatchObject({ denoiser: "deep-filter", capDb: 12 });
+    const r = await tierA(media, src, { sourceId: "S", inSec: 1, outSec: 7 }, plan, sub, { deepFilter: df });
+    expect(r.denoiser).toBe("deep-filter");
+    const before = await media.pcmAll(r.original, { rate: 48000 });
+    const after = await media.pcmAll(r.enhanced, { rate: 48000 });
+    const db = (x: Float32Array) => 10 * Math.log10(x.reduce((acc, v) => acc + v * v, 0) / x.length);
+    // The cap, plus the chain's own EQ and compression (a few dB either way).
+    expect(db(before) - db(after)).toBeLessThan(12 + 4);
   });
 
   test("a music-likely window gets no denoiser", () => {
@@ -95,12 +118,39 @@ describe.skipIf(!tools.ffmpeg)("enhance", () => {
         expect(plan.flags).toContain("stabilize_refused_crop");
       }
       const out = path.join(sub, "window.mp4");
-      await enhancePictureMedia(media, file, plan, PIC, out, sub);
+      const before = path.join(sub, "before.mp4");
+      await enhancePictureMedia(media, file, n.probe, plan, PIC, { after: out, before }, sub);
+      // The before for the review room: the same size and rate as the after.
+      const b = mediaInfo(before);
+      expect([b.width, b.height, b.frameRate]).toEqual([1920, 1080, "30/1"]);
       const info = mediaInfo(out);
       expect(Math.abs(info.videoSec - 3)).toBeLessThan(0.1);
       expect([info.width, info.height]).toEqual([1920, 1080]);
       expect(info.frameRate).toBe("30/1");
       expect(info.transfer).toBe("bt709");
     }
+  });
+});
+
+describe.skipIf(!tools.ffmpeg)("remote results are conformed (review fix)", () => {
+  test("a result within a frame of the window becomes 48 kHz stereo FLAC; one a few frames off is refused", async () => {
+    const blobs = new MemoryBlobStore();
+    const make = (name: string, seconds: number) => {
+      const f = path.join(dir, name);
+      ffmpeg(["-f", "lavfi", "-i", `sine=f=300:sample_rate=44100:d=${seconds}`, "-ac", "1", f]);
+      return f;
+    };
+    const w = { id: "W1", orderId: "O", sourceId: "S", inSec: 10, outSec: 40 } as unknown as WindowRow;
+    const { readFileSync } = await import("node:fs");
+    await blobs.put("providers/seeds/CALL1/0.wav", readFileSync(make("ok.wav", 30.01)), "audio/wav");
+    await blobs.put("providers/seeds/CALL2/0.wav", readFileSync(make("short.wav", 29.8)), "audio/wav");
+    const key = await conformAudio({ blobs, tools: media }, w, "providers/seeds/CALL1/0.wav", 30, "B");
+    expect(key).toMatch(/^enhanced\/O\/S\/10\.000-40\.000-b-CALL1\.flac$/);
+    const out = path.join(dir, "conformed.flac");
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(out, await blobs.get(key!));
+    const info = await media.audioInfo(out);
+    expect(info).toMatchObject({ sampleRate: 48000, channels: 2 });
+    expect(await conformAudio({ blobs, tools: media }, w, "providers/seeds/CALL2/0.wav", 30, "B")).toBeNull();
   });
 });

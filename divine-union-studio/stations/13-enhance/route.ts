@@ -12,9 +12,11 @@
 // best result that scored better than the original wins; if none did, the
 // original stays and the window is flagged. Each paid call's key is
 // paidCallKey(job, tier), so a retry finds the saved result and never pays twice.
+// Every result is length-checked and resampled before it is scored or used.
 import { paidCallKey } from "../../shared/jobs.ts";
 import type { BudgetLane } from "../../shared/config.ts";
 import type { ProviderLayer } from "../../shared/providers/layer.ts";
+import { BudgetExceeded } from "../../shared/budget.ts";
 import { ProviderError } from "../../shared/providers/errors.ts";
 import type { ProviderResult } from "../../shared/providers/types.ts";
 import { betterThan, quality, stillBad, type VoiceScores } from "../09-normalize/voice-scores.ts";
@@ -45,6 +47,14 @@ export type RemoteDeps = {
   providers: Pick<ProviderLayer, "enhance" | "voice" | "gpu" | "configured">;
   /** Scores an audio file in R2 over the window's word times. */
   score(key: string): Promise<VoiceScores>;
+  /**
+   * A provider's output made safe to use: probed, refused (null) unless its
+   * length is within one frame of the window's, else resampled to 48 kHz
+   * stereo FLAC in R2; returns that key.
+   */
+  conform(key: string, expectedSec: number, tier: Tier): Promise<string | null>;
+  /** Called with each scored result as it lands, so it is saved before anything later can fail. */
+  onTried?(c: Candidate): Promise<void>;
   /** A link the GPU app can fetch the original from. */
   presign(key: string): Promise<string>;
 };
@@ -63,7 +73,16 @@ function firstAudio(res: ProviderResult): string | null {
   return res.assets.find((a) => a.r2Key)?.r2Key ?? null;
 }
 
-/** Runs B, then C, then D as the scores call for them, and picks the result. */
+/**
+ * Runs B, then C, then D as the scores call for them, and picks the result.
+ * Every result is conformed first (deps.conform: its length checked against
+ * the window's within one frame, then 48 kHz stereo FLAC), so a provider that
+ * hands back a trimmed or padded file can never put the voice out of sync; a
+ * bad length is rejected and flagged. Each scored result is handed to
+ * deps.onTried as it lands, so a job that dies later still settles on the
+ * best of what was paid for (bestSoFar). A budget stop ends the tiers there:
+ * the window settles on what it has.
+ */
 export async function runRemoteTiers(deps: RemoteDeps, input: RemoteInput): Promise<RemoteOutcome> {
   const flags: string[] = [];
   const original: Candidate = { tier: "original", key: input.originalKey, scores: input.before, callId: null };
@@ -81,20 +100,44 @@ export async function runRemoteTiers(deps: RemoteDeps, input: RemoteInput): Prom
     subject: input.orderId,
     jobId: input.job.id ?? null,
   });
+  let stopped = false;
   /**
    * A tier that errors is skipped with a flag; the window keeps what it has.
-   * The ledger already holds whatever the call may have cost, and a budget
-   * stop (not a provider error) goes up to the job.
+   * The ledger already holds whatever the call may have cost. A budget stop
+   * ends the tiers here. A rate limit spent nothing and goes up, so the job
+   * asks again later.
    */
   const attempt = async (tier: Tier, run: () => Promise<ProviderResult>): Promise<ProviderResult | null> => {
+    if (stopped) return null;
     try {
       return await run();
     } catch (err) {
-      // A rate limit spent nothing and passes: the job's retry asks again later.
+      if (err instanceof BudgetExceeded) {
+        stopped = true;
+        flags.push("budget_stop");
+        return null;
+      }
       if (!(err instanceof ProviderError) || err.kind === "rate_limited") throw err;
       flags.push(`tier_${tier.toLowerCase()}_${err.kind}`);
       return null;
     }
+  };
+  /** A provider's output, conformed and scored; null (flagged) when its length is wrong. */
+  const take = async (tier: Tier, res: ProviderResult | null): Promise<Candidate | null> => {
+    const raw = res ? firstAudio(res) : null;
+    if (!res || !raw) {
+      if (res) flags.push(`tier_${tier.toLowerCase()}_no_output`);
+      return null;
+    }
+    const key = await deps.conform(raw, input.durationSec, tier);
+    if (!key) {
+      flags.push(`tier_${tier.toLowerCase()}_bad_length`);
+      return null;
+    }
+    const c: Candidate = { tier, key, scores: await deps.score(key), callId: res.callId || null };
+    tried.push(c);
+    await deps.onTried?.(c);
+    return c;
   };
   // B: Auphonic, or a free no-op without its key.
   const b = await attempt("B", () =>
@@ -104,34 +147,21 @@ export async function runRemoteTiers(deps: RemoteDeps, input: RemoteInput): Prom
     ),
   );
   let last: Candidate | null = null;
-  if (!b) {
-    // Flagged above.
-  } else if (b.skipped) {
-    flags.push("no_auphonic");
-  } else {
-    const key = firstAudio(b);
-    if (key) {
-      last = { tier: "B", key, scores: await deps.score(key), callId: b.callId || null };
-      tried.push(last);
-    } else flags.push("tier_b_no_output");
-  }
+  if (b?.skipped) flags.push("no_auphonic");
+  else last = await take("B", b);
   // C: only after B ran and still scores badly.
   if (last && stillBad(last.scores, input.thresholds) && deps.providers.configured("elevenlabs")) {
-    const c = await attempt("C", () => deps.providers.voice.isolate({ audio: { r2Key: input.originalKey } }, call("C", "voice tier C")));
-    const key = c ? firstAudio(c) : null;
-    if (key) {
-      last = { tier: "C", key, scores: await deps.score(key), callId: c?.callId || null };
-      tried.push(last);
-    }
+    last = (await take("C", await attempt("C", () => deps.providers.voice.isolate({ audio: { r2Key: input.originalKey } }, call("C", "voice tier C"))))) ?? last;
   }
   // D: only when Modal is set up, and what came before still scores badly.
-  if (last && stillBad(last.scores, input.thresholds) && deps.providers.configured("modal")) {
+  if (last && stillBad(last.scores, input.thresholds) && deps.providers.configured("modal") && !stopped) {
     const url = await deps.presign(input.originalKey);
-    const d = await attempt("D", () =>
-      deps.providers.gpu.run({ ...TIER_D_APP, input: { audio_url: url }, estimateSec: Math.max(30, Math.ceil(input.durationSec * 0.5) + 20) }, call("D", "voice tier D")),
+    await take(
+      "D",
+      await attempt("D", () =>
+        deps.providers.gpu.run({ ...TIER_D_APP, input: { audio_url: url }, estimateSec: Math.max(30, Math.ceil(input.durationSec * 0.5) + 20) }, call("D", "voice tier D")),
+      ),
     );
-    const key = d ? firstAudio(d) : null;
-    if (key) tried.push({ tier: "D", key, scores: await deps.score(key), callId: d?.callId || null });
   }
   return pick(original, tried, flags);
 }
@@ -142,4 +172,13 @@ export function pick(original: Candidate, tried: readonly Candidate[], flags: st
   const chosen = better[0] ?? original;
   if (!better.length) flags.push("worse_kept_original");
   return { chosen, tried: [...tried], flags, taste: chosen.tier === "B" || chosen.tier === "C" || chosen.tier === "D" };
+}
+
+/**
+ * A window whose remote job died or ran out of budget: the best of what was
+ * already produced and scored (tier B if it was paid for and beat the rest),
+ * from what onTried saved. Never "failed": tier A at worst.
+ */
+export function bestSoFar(original: Candidate, tierA: Candidate, saved: readonly Candidate[], why: string): RemoteOutcome {
+  return pick(original, [tierA, ...saved.filter((c) => c.tier !== "A" && c.tier !== "original")], [why]);
 }

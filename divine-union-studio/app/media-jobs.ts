@@ -14,7 +14,8 @@ import { normalizeSource } from "../stations/09-normalize/normalize.ts";
 import { colorFitKey } from "../stations/09-normalize/steps.ts";
 import { syncOrder } from "../stations/09-normalize/sync-order.ts";
 import { MediaTools } from "../stations/09-normalize/tools.ts";
-import { colorFitOrder, enhancePictureWindow, enhanceVoiceRemoteWindow, enhanceVoiceWindow, finishOrder } from "../stations/13-enhance/station.ts";
+import { colorFitOrder, enhancePictureWindow, enhanceVoiceRemoteWindow, enhanceVoiceWindow, finishOrder, settleFromSaved } from "../stations/13-enhance/station.ts";
+import { isMediaTimeout } from "../stations/09-normalize/sdr.ts";
 import { deepFilterFrom } from "../stations/13-enhance/voice.ts";
 import { getWindow, updateWindow } from "../stations/13-enhance/windows.ts";
 import type { Ctx } from "./context.ts";
@@ -29,8 +30,18 @@ const laneOf = (job: Job): LaneId => (job.laneId && isLaneId(job.laneId) ? job.l
 const orderOf = (job: Job): string => String((job.payload as { orderId?: string }).orderId ?? "");
 const stopping = (ctx: Ctx, signal: AbortSignal) => ctx.shuttingDown || signal.aborted;
 
-/** A spec whose jobs the order flow makes. Shutdown hands the job back. */
-function spec(kind: JobKind, run: (ctx: Ctx, job: Job, signal: AbortSignal) => Promise<Outcome>, onDead?: JobSpec["onDead"]): JobSpec {
+/**
+ * A spec whose jobs the order flow makes. Shutdown hands the job back. A run
+ * past its time limit (sized to the work, stations/09-normalize/sdr.ts) would
+ * only time out again, so it is not retried: onTimeout settles it (a window
+ * fails to the raw source) and Rye hears once.
+ */
+function spec(
+  kind: JobKind,
+  run: (ctx: Ctx, job: Job, signal: AbortSignal) => Promise<Outcome>,
+  onDead?: JobSpec["onDead"],
+  onTimeout?: (ctx: Ctx, job: Job, err: Error) => Promise<void>,
+): JobSpec {
   return {
     kind,
     schedule: async () => 0,
@@ -39,12 +50,23 @@ function spec(kind: JobKind, run: (ctx: Ctx, job: Job, signal: AbortSignal) => P
         return await run(ctx, job, signal);
       } catch (err) {
         if (stopping(ctx, signal)) return { release: true };
+        if (isMediaTimeout(err)) {
+          await onTimeout?.(ctx, job, err as Error);
+          await ctx.alerter.alert(`media-timeout:${kind}:${job.subject}`, `${kind} on ${job.subject} ran past its time limit and was stopped, not retried. ${errorText(err).slice(0, 200)}`);
+          return DONE;
+        }
         throw err;
       }
     },
     ...(onDead ? { onDead } : {}),
   };
 }
+
+/** A window that timed out fails to the raw source, with the reason. */
+const windowTimedOut = async (ctx: Ctx, job: Job, err: Error) => {
+  const w = await getWindow(ctx.deps.db, job.subject).catch(() => null);
+  if (w?.status === "queued") await updateWindow(ctx.deps.db, w.id, { status: "failed", flags: [...(w.flags ?? []), "timeout"], lastError: errorText(err).slice(0, 2000) });
+};
 
 /** A window whose job died is failed, so the piece's enhance step can finish and render uses the raw source there. */
 const failWindow: JobSpec["onDead"] = async (ctx, job) => {
@@ -67,7 +89,7 @@ export const analyzeSpec = spec("analyze", async (ctx, job, signal) => {
 export const syncSpec = spec("sync", async (ctx, job, signal) => {
   const ids = ((job.payload as { sourceIds?: string[] }).sourceIds ?? []).map(String);
   const { groups, pairs } = await syncOrder({ db: ctx.deps.db, blobs: ctx.deps.blobs, tools: mediaTools(ctx) }, job.subject, ids, signal);
-  if (groups.length) await enqueue(ctx.deps.db, { kind: "color_fit", subject: job.subject, idempotencyKey: colorFitKey(job.subject), laneId: job.laneId, payload: { orderId: job.subject } });
+  if (groups.length) await enqueue(ctx.deps.db, { kind: "color_fit", subject: job.subject, idempotencyKey: await colorFitKey(ctx.deps.db, job.subject), laneId: job.laneId, payload: { orderId: job.subject } });
   const weak = pairs.filter((p) => p.byTime && !p.synced).length;
   if (weak) await ctx.alerter.alert(`sync-weak:${job.subject}`, `Order ${job.subject}: ${weak} pair${weak === 1 ? "" : "s"} of angles not synced. They stay separate.`);
   return DONE;
@@ -85,6 +107,7 @@ export const enhancePictureSpec = spec(
     return DONE;
   },
   failWindow,
+  windowTimedOut,
 );
 
 export const enhanceVoiceSpec = spec(
@@ -98,6 +121,7 @@ export const enhanceVoiceSpec = spec(
     return DONE;
   },
   failWindow,
+  windowTimedOut,
 );
 
 export const enhanceVoiceRemoteSpec = spec(
@@ -111,14 +135,14 @@ export const enhanceVoiceRemoteSpec = spec(
       });
     } catch (err) {
       if (!(err instanceof BudgetExceeded)) throw err;
-      // Out of budget: the window keeps tier A, which it already has, and says why.
-      const w = await getWindow(ctx.deps.db, job.subject);
-      await updateWindow(ctx.deps.db, w.id, { status: "done", flags: [...(w.flags ?? []), "budget_kept_tier_a"] });
+      // Out of budget: the window settles on the best take already paid for and scored, else tier A.
+      await settleFromSaved(ctx.deps.db, job.subject, "budget_stop");
       await ctx.alerter.alert(err.alertKey, err.message, 24 * 3_600_000);
     }
     return DONE;
   },
-  failWindow,
+  // A dead remote job never fails the window: it already has tier A, and maybe a paid take.
+  async (ctx, job) => ((await settleFromSaved(ctx.deps.db, job.subject, "remote_job_died")) ? " The window kept the best take it already had." : ""),
 );
 
 export const mezzSpec = spec("mezz", async (ctx, job, signal) => {

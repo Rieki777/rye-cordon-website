@@ -99,6 +99,7 @@ const Env = z.object({
   MODAL_PROXY_TOKEN_SECRET: z.string().optional(),
   DEEP_FILTER_BIN: z.string().optional(),
   DEEP_FILTER_ATTEN_FLAG: z.string().optional(),
+  FACE_MODEL_PATH: z.string().optional(),
   // Caps on each provider output saved to R2, in MB.
   PROVIDER_MAX_VIDEO_MB: z.coerce.number().positive().optional(),
   PROVIDER_MAX_AUDIO_MB: z.coerce.number().positive().optional(),

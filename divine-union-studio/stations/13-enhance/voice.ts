@@ -3,8 +3,10 @@
 // de-ess and compression chain with the lane's preset, and some of the
 // original kept under it where the lane keeps ambience. Never a denoiser on
 // a music-likely window. The denoiser is DeepFilterNet3's `deep-filter`
-// capped at 12 dB (18 dB on a noisy window) when the image has it (spike S4),
-// else ffmpeg's afftdn at the same cap, which leaves music alone.
+// 0.5.6 capped at 12 dB (18 dB on a noisy window) with `--atten-lim-db`
+// (spike S4, read from its --help), else ffmpeg's afftdn at the same cap with
+// noise tracking, which leaves music alone. The limiter's auto-level is off,
+// so it only limits and never raises the level.
 // Loudness is not set here: render's two-pass loudnorm does it.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -19,14 +21,14 @@ export type Denoiser = "deep-filter" | "afftdn" | "none";
 export type DeepFilter = {
   /** The binary, when the image has it. */
   bin: string | null;
-  /** The attenuation-cap flag; `deep-filter --help` confirms the name (spike S4). */
+  /** The attenuation-cap flag: `-a, --atten-lim-db <ATTEN_LIM_DB>` in deep-filter 0.5.6's --help (spike S4). */
   attenFlag: string;
 };
 
 /** The binary from DEEP_FILTER_BIN, or /usr/local/bin/deep-filter when it's there. */
 export function deepFilterFrom(env: NodeJS.ProcessEnv = process.env): DeepFilter {
   const bin = env.DEEP_FILTER_BIN?.trim() || (existsSync("/usr/local/bin/deep-filter") ? "/usr/local/bin/deep-filter" : null);
-  return { bin, attenFlag: env.DEEP_FILTER_ATTEN_FLAG?.trim() || "--atten-lim" };
+  return { bin, attenFlag: env.DEEP_FILTER_ATTEN_FLAG?.trim() || "--atten-lim-db" };
 }
 
 /** The EQ, de-ess and compression chain (enhance.md 1.5), from the lane's preset. */
@@ -36,7 +38,8 @@ export function voiceChain(p: VoicePreset): string {
     "equalizer=f=3500:t=q:w=1.0:g=" + p.presenceDb,
     `deesser=i=${p.deess}:m=0.5:f=0.5`,
     "acompressor=threshold=-21dB:ratio=3:attack=8:release=120:knee=4:makeup=3dB",
-    "alimiter=limit=-1.5dB",
+    // level=disabled: alimiter's auto-level (on by default) would raise the whole take.
+    "alimiter=limit=-1.5dB:level=disabled",
   ].join(",");
 }
 
@@ -56,7 +59,7 @@ export function planVoice(opts: { preset: VoicePreset; noisy: boolean; musicLike
  * changed over the versions).
  */
 export function finishGraph(plan: VoicePlan, withAfftdn: boolean): string {
-  const den = withAfftdn ? `afftdn=nr=${plan.capDb}:nf=-40,` : "";
+  const den = withAfftdn ? `afftdn=nr=${plan.capDb}:nf=-40:tn=1,` : "";
   const clean = `[0:a]aformat=sample_rates=48000:channel_layouts=stereo,${den}${voiceChain(plan.preset)}`;
   if (!(plan.ambience > 0)) return `${clean},aformat=sample_rates=48000:channel_layouts=stereo[aout]`;
   const a = Math.round(plan.ambience * 1000) / 1000;
@@ -133,6 +136,12 @@ export async function tierA(
   return { original, enhanced, denoiser, capDb: plan.capDb };
 }
 
+/** True when --help lists the flag as a whole option (not as the start of a longer one: --atten-lim is not --atten-lim-db). */
+export function helpListsFlag(help: string, flag: string): boolean {
+  const esc = flag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[\\s,])${esc}(?=[\\s=<,]|$)`, "m").test(help);
+}
+
 /**
  * /check's line for tier A's denoiser (spike S4 on the image): the binary's
  * help, and whether it lists the cap flag. Not installed is not a failure:
@@ -152,7 +161,7 @@ export function deepFilterCheck(df: DeepFilter): { name: string; run: () => Prom
         child.on("error", (e) => reject(new Error(`deep-filter could not run: ${e.message}`)));
         child.on("close", () => resolve(out));
       });
-      if (!help.includes(df.attenFlag)) throw new Error(`deep-filter --help doesn't list ${df.attenFlag}: set DEEP_FILTER_ATTEN_FLAG`);
+      if (!helpListsFlag(help, df.attenFlag)) throw new Error(`deep-filter --help doesn't list ${df.attenFlag}: set DEEP_FILTER_ATTEN_FLAG`);
       return `${help.split(/\r?\n/).find((l) => l.trim())?.trim().slice(0, 60) ?? "deep-filter"}; ${df.attenFlag} listed`;
     },
   };
