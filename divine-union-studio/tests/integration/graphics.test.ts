@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { RENDER_DEFAULTS } from "../../shared/stations.ts";
 import { MediaTools } from "../../stations/09-normalize/tools.ts";
 import { assemble } from "../../stations/14-render/assemble.ts";
-import { TemplateKits, type RenderKit } from "../../stations/14-render/graphics/kit.ts";
+import { defaultKits, type RenderKit } from "../../stations/14-render/graphics/kit.ts";
 import { HyperframesCli, buildProject, hyperframesInstalled, packFrames } from "../../stations/14-render/graphics/render.ts";
 import { overlayWindows, type LayoutItem } from "../../stations/14-render/graphics/vars.ts";
 import { planVariant, type MediaLookup } from "../../stations/14-render/plan.ts";
@@ -45,7 +45,7 @@ function frameOf(file: string, n: number, fmt: "rgba" | "y"): Buffer {
 }
 
 beforeAll(async () => {
-  kit = await new TemplateKits().kitFor("divine-union", null);
+  kit = await defaultKits().kitFor("divine-union", null);
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 

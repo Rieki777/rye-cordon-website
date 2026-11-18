@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { pictureGraph, encodeArgs, DEFAULT_ENCODE, type PictureSpan } from "../../stations/14-render/assemble.ts";
 import { gradeFilter } from "../../stations/14-render/grade.ts";
 import { buildFallbackAss, assColor, assTime } from "../../stations/14-render/graphics/libass.ts";
-import { TemplateKits } from "../../stations/14-render/graphics/kit.ts";
+import { defaultKits } from "../../stations/14-render/graphics/kit.ts";
 import { graphicsLayout } from "../../stations/14-render/graphics/vars.ts";
 import { levelGain, mapSourceTime, mixGraph, samplesOf } from "../../stations/14-render/mix.ts";
 import { variantMatrix } from "../../stations/14-render/variants.ts";
@@ -84,7 +84,7 @@ describe("the libass fallback", () => {
   test("captions in the kit's font and color, inside the caption box, with the calm fade and italic emphasis", async () => {
     const words = wordsOf(sixBySix());
     const edl = edlFixture(words);
-    const kit = await new TemplateKits().kitFor("divine-union", null);
+    const kit = await defaultKits().kitFor("divine-union", null);
     const layout = graphicsLayout(edl, words, variantMatrix(edl).master, kit);
     const ass = buildFallbackAss(layout, kit)!;
     const cap = layout.items.find((i) => i.kind === "caption")!;

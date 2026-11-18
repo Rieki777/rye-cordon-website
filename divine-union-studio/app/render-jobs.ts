@@ -6,7 +6,7 @@
 import { enqueue, recordRecipe, type Job } from "../shared/jobs.ts";
 import { errorText } from "../shared/notify.ts";
 import { isMediaTimeout } from "../stations/09-normalize/sdr.ts";
-import { TemplateKits } from "../stations/14-render/graphics/kit.ts";
+import { defaultKits, type RenderKits } from "../stations/14-render/graphics/kit.ts";
 import { HyperframesCli, hyperframesInstalled } from "../stations/14-render/graphics/render.ts";
 import {
   EdlNotChecked,
@@ -34,7 +34,7 @@ const LOOK_AGAIN_MS = 30_000;
 const later = (ms: number) => new Date(Date.now() + ms);
 const stopping = (ctx: Ctx, signal: AbortSignal) => ctx.shuttingDown || signal.aborted;
 
-let defaultKits: TemplateKits | null = null;
+let kits: RenderKits | null = null;
 let defaultGraphics: HyperframesCli | null = null;
 let defaultRenderer: FfmpegVariantRenderer | null = null;
 
@@ -44,7 +44,7 @@ export function renderDeps(ctx: Ctx): RenderDeps {
     db: d.db,
     blobs: d.blobs,
     tools: mediaTools(ctx),
-    kits: d.renderKits ?? (defaultKits ??= new TemplateKits()),
+    kits: d.brandKits ?? (kits ??= defaultKits(d.config.docsDir)),
     graphics: d.graphics ?? (defaultGraphics ??= new HyperframesCli()),
     ...(d.renderResolve ? { resolve: d.renderResolve } : {}),
   };

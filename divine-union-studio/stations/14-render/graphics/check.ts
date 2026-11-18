@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Check } from "../../../shared/checks.ts";
 import type { MediaTools } from "../../09-normalize/tools.ts";
-import { TemplateKits } from "./kit.ts";
+import { defaultKits } from "./kit.ts";
 import { HYPERFRAMES_VERSION, HyperframesCli, buildProject, hyperframesInstalled, packFrames } from "./render.ts";
 
 export function graphicsCheck(tools: MediaTools, cli = new HyperframesCli()): Check {
@@ -14,7 +14,7 @@ export function graphicsCheck(tools: MediaTools, cli = new HyperframesCli()): Ch
     name: "graphics",
     run: async () => {
       if (!hyperframesInstalled()) throw new Error(`hyperframes ${HYPERFRAMES_VERSION} is not installed; renders fall back to libass captions`);
-      const kit = await new TemplateKits().kitFor("divine-union", null);
+      const kit = await defaultKits().kitFor("divine-union", null);
       const dir = await mkdtemp(path.join(tmpdir(), "du-gfx-check-"));
       try {
         const box = { x: 192, y: 400, w: 696, h: 300 };

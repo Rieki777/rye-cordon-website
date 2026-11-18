@@ -4,13 +4,13 @@
 import { describe, expect, test } from "vitest";
 import { captionCues, type Edl, type EdlFill } from "../../shared/edl.ts";
 import { ASPECTS, type Aspect } from "../../shared/platforms.ts";
-import { TemplateKits } from "../../stations/14-render/graphics/kit.ts";
+import { defaultKits } from "../../stations/14-render/graphics/kit.ts";
 import { graphicsLayout, outsideSafe, overlayWindows } from "../../stations/14-render/graphics/vars.ts";
 import { variantMatrix, type VariantSpec } from "../../stations/14-render/variants.ts";
 import { edlFixture, sixBySix, wordsOf } from "../helpers/edl.ts";
 
 const words = wordsOf(sixBySix());
-const kits = new TemplateKits();
+const kits = defaultKits();
 
 const beats: Edl["beats"] = [
   { id: "b1", kind: "hook_card", at: "s1:w1", text: "Your aura has been *assessed.*", who: null, cta: null, motion: "fade", duration: 0.7, hold_sec: 1.4 },

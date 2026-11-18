@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import type { Db } from "../../shared/db/client.ts";
 import { enhanceWindows, pieces, renders } from "../../shared/db/schema.ts";
-import { TemplateKits } from "../../stations/14-render/graphics/kit.ts";
+import { defaultKits } from "../../stations/14-render/graphics/kit.ts";
 import { EdlNotChecked, planPieceRenders, renderVariant, type RenderDeps } from "../../stations/14-render/station.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { EDL_ORDER, EDL_PIECE, EDL_SOURCE, edlFixture, seg, sixBySix, wordsOf } from "../helpers/edl.ts";
@@ -26,7 +26,7 @@ beforeAll(async () => {
   blobs = new MemoryBlobStore();
   await seedOrder(db, blobs, { orderId: EDL_ORDER, sources: [{ sourceId: EDL_SOURCE, transcript: sixBySix() }] });
   await db.insert(pieces).values({ id: EDL_PIECE, orderId: EDL_ORDER, n: 1, lane: "divine-union", series: null, format: "short", status: "making", spec: {}, planVersion: 1, edlVersion: 1 });
-  deps = { db, blobs, tools: fakeMediaTools(), kits: new TemplateKits(), graphics: new FakeGraphics() };
+  deps = { db, blobs, tools: fakeMediaTools(), kits: defaultKits(), graphics: new FakeGraphics() };
 });
 afterAll(() => drop());
 beforeEach(() => {

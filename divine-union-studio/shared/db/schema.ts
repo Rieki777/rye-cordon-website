@@ -922,6 +922,8 @@ export const edls = mysqlTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.pieceId, t.version] })],
+);
+
 // M1 1.5: render (docs/plans/wp-1.5-render.md). One row per rendered variant
 // of one EDL version of a piece: the master first, the rest after the critic.
 // stations/14-render is the only writer. recipe_hash is the content address

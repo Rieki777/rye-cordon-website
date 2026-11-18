@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { EDL_SCHEMA_VERSION, WordIndex, segmentTimes, type Edl } from "../../shared/edl.ts";
 import type { Transcript } from "../../shared/transcript.ts";
 import { MediaTools } from "../../stations/09-normalize/tools.ts";
-import { TemplateKits, type RenderKit } from "../../stations/14-render/graphics/kit.ts";
+import { defaultKits, type RenderKit } from "../../stations/14-render/graphics/kit.ts";
 import { planVariant, type MediaLookup, type VariantPlan } from "../../stations/14-render/plan.ts";
 import { FfmpegVariantRenderer, downloadResolve, type RenderDeps, type RenderRow } from "../../stations/14-render/station.ts";
 import { RENDER_DEFAULTS } from "../../shared/stations.ts";
@@ -136,7 +136,7 @@ describe.skipIf(!have.ffmpeg)("rendering an EDL", () => {
       enhance_asks: [],
       check: { ok: true, errors: [], warnings: [], flags: [], rules: "check@1", checked_at: "2026-11-17T00:00:00.000Z" },
     };
-    const base = await new TemplateKits().kitFor("divine-union", null);
+    const base = await defaultKits().kitFor("divine-union", null);
     kit = { ...base, grade: { name: "natural", strength: 0, grain: 0 } };
     const keyOf: Record<string, string> = { A: "src/a.mp4", B: "src/b.mp4" };
     const lookup: MediaLookup = {
