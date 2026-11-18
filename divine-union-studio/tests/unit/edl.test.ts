@@ -264,6 +264,17 @@ describe("applyEdlOps", () => {
     expect(before.segments).toHaveLength(3);
   });
 
+  test("add_version restores a platform once, and set_length makes or changes a length variant", () => {
+    const v = { platform: "youtube_short" as const, hook: "h1", length: "L1", aspect: "9:16" as const, onscreen_text: "Per aura.", ending: { kind: "button" as const, text: null }, recaption_of: null };
+    const res = applyEdlOps(base(), [{ op: "set_length", length: "L1", drop_segments: ["g2"] }, { op: "add_version", version: v }]);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.model.variants.lengths).toEqual([{ id: "full", drop_segments: [] }, { id: "L1", drop_segments: ["g2"] }]);
+    expect(res.model.versions.map((x) => x.platform)).toEqual(["tiktok", "youtube_short"]);
+    expect(applyEdlOps(res.model, [{ op: "add_version", version: { ...v, platform: "tiktok" } }])).toEqual({ ok: false, errors: ["op 1 (add_version): tiktok has a version; use set_version"] });
+    expect(applyEdlOps(res.model, [{ op: "set_length", length: "L2", drop_segments: ["g9"] }])).toEqual({ ok: false, errors: ["op 1 (set_length): no segment g9"] });
+  });
+
   test("ops parse from JSON", () => {
     expect(EdlOps.safeParse([{ op: "drop_segment", segment: "g1" }]).success).toBe(true);
     expect(EdlOps.safeParse([{ op: "explode" }]).success).toBe(false);

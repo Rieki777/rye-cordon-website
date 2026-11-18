@@ -19,7 +19,7 @@ that does what was asked. Code applies them and checks the result.
 
 `ops`: a list of operations (`set_segment`, `drop_segment`, `add_segment`,
 `move_segment`, `set_beat`, `add_beat`, `remove_beat`, `set_captions`,
-`set_framing`, `set_hook`, `set_version`, `set_sound`, `remove_fill`), and
+`set_framing`, `set_hook`, `set_version`, `add_version` (a platform the edit has no version for), `set_length`, `set_sound`, `remove_fill`), and
 `approve_odds` for the result.
 
 ## Rules

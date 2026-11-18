@@ -88,6 +88,19 @@ export function applyEdlOps(model: ModelEdl, ops: readonly EdlOp[]): OpsResult {
         Object.assign(v, op.set);
         return;
       }
+      case "add_version":
+        if (m.versions.some((x) => x.platform === op.version.platform)) return void errors.push(`${at}: ${op.version.platform} has a version; use set_version`);
+        m.versions.push(op.version);
+        if (!m.variants.aspects.includes(op.version.aspect)) m.variants.aspects.push(op.version.aspect);
+        return;
+      case "set_length": {
+        const missing = op.drop_segments.find((d) => segAt(d) < 0);
+        if (missing) return void errors.push(`${at}: no segment ${missing}`);
+        const l = m.variants.lengths.find((x) => x.id === op.length);
+        if (l) l.drop_segments = [...op.drop_segments];
+        else m.variants.lengths.push({ id: op.length, drop_segments: [...op.drop_segments] });
+        return;
+      }
       case "set_sound":
         m.sound = { ...m.sound, ...op.set };
         return;

@@ -174,6 +174,33 @@ describe("revise and the critic", () => {
     expect(row).toMatchObject({ madeBy: "revise", note: "Smaller caption phrases." });
   });
 
+  test("a Redo on a fallback can restore the platform the fallback left out, and passes", async () => {
+    // Reels and Stories share one Instagram account: the fallback keeps only the Reel.
+    await mined("divine-union", { platforms: ["instagram_reel", "instagram_story"], length_sec: { min: 1, max: 30 } });
+    const bad = success({ ...(await studioModel(P01)), beats: [{ id: "b1", kind: "hook_card", at: "s1:w1", text: "Per aura — now.", who: null, cta: null, motion: "fade", duration: 0.7, hold_sec: 1 }] });
+    agent.enqueue(bad, bad);
+    const fb = await directPiece(deps(), P01);
+    expect(fb.made_by).toBe("fallback");
+    expect(fb.versions.map((v) => v.platform)).toEqual(["instagram_reel"]);
+    // The Redo: a second hook, a shorter cut, and the Stories version back on them.
+    agent.enqueue(
+      success({
+        ops: [
+          { op: "set_hook", hook: "h2", hook_card: "Your field has been re-filed.", open_segment: null },
+          { op: "set_length", length: "L1", drop_segments: ["g1"] },
+          { op: "add_version", version: { platform: "instagram_story", hook: "h2", length: "L1", aspect: "9:16", onscreen_text: null, ending: { kind: "button", text: null }, recaption_of: null } },
+        ],
+        approve_odds: 0.5,
+      }),
+    );
+    const res = await reviseEdl(deps(), P01, { note: "Put Stories back, with its own cut." });
+    expect(res.ok ? [] : res.errors).toEqual([]);
+    if (!res.ok) return;
+    expect(res.edl).toMatchObject({ version: 2, made_by: "revise" });
+    expect(res.edl.check.ok).toBe(true);
+    expect(res.edl.versions.map((v) => v.platform)).toEqual(["instagram_reel", "instagram_story"]);
+  });
+
   test("a revise that fails twice keeps the version and tells Rye", async () => {
     await mined();
     await directPiece(deps(), P02A);
