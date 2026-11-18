@@ -84,7 +84,7 @@ both have defaults, so every stored brief still parses unchanged.
     "worth_it": true,                    // false => no long-form from this
     "target_length_sec": 480,
     "title_options": ["...", "...", "..."],
-    "description": "...",                // YouTube description, ends with the bio tell
+    "description": "...",                // YouTube description, ends with an in-world absurd line
     "thumbnail_concepts": ["...", "...", "..."],
     "edit_notes": "Open on the price. Cut the setup at 0:00-0:40. ...",
     "risk_flags": [],
@@ -144,8 +144,12 @@ both have defaults, so every stored brief still parses unchanged.
   the flag name. Flags never block anything (see `docs/lanes/divine-union/kayfabe.md`).
 - `cta: real_offer` is valid only when the lane's `real-offers.md`
   (`docs/lanes/<lane>/real-offers.md`) has a real row.
-- In a kayfabe lane, a `money_mention` clip's captions carry `#satire` or
-  "a comedy ministry". Other lanes have no such rule.
+- No caption needs an explicit tell (Rye, 2026-11-17: the absurdity is the
+  tell). In a kayfabe lane, a price said or captioned under the absurdity
+  floor (`DU_PRICE_FLOOR_USD`, or an absurd unit or duration; see
+  `docs/lanes/divine-union/kayfabe.md`) is flagged `price_too_plausible`
+  by code. It is a flag like any other, never a validation error. Older
+  briefs whose captions carry `#satire` still validate.
 - A text-only upload has `duration_sec: 0`, `gold: []`, `clips: []`, and
   usually non-empty `shoot_gaps`.
 - `clips[].platforms` may only contain platforms enabled in config.

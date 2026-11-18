@@ -227,8 +227,10 @@ per week on YouTube (default Thursday 3pm). Scheduled posts write to
 `platform_post_id`, `url`).
 
 **Bio guard.** Before any publish, fetch the account bio and refuse if it
-does not contain the string in `KAYFABE_BIO_TELL` (default: "a comedy
-ministry", as in `docs/lanes/divine-union/kayfabe.md`). Bios are read live on all three
+does not contain the string in `KAYFABE_BIO_TELL`, the account's in-world
+absurd bio line (default: "11,111 lifetimes together. Field Adjacency from
+$111,111."; Rye, 2026-11-17, as in `docs/lanes/divine-union/kayfabe.md`;
+never "comedy"). Bios are read live on all three
 platforms: TikTok through Upload-Post's audience endpoint, YouTube through
 the YouTube Data API with an API key, Instagram through a Meta developer
 app. A failed read counts as a missing tell. Post to Telegram: "Refused to
@@ -411,7 +413,8 @@ WHISPER_BIN, WHISPER_MODEL   (set by the Dockerfile)
 v2 adds none: the renderer uses the ffmpeg and the Inter font in the image.
 
 v2.2 (posting; the set depends on the path chosen, see the research doc):
-KAYFABE_BIO_TELL="a comedy ministry"
+KAYFABE_BIO_TELL="11,111 lifetimes together. Field Adjacency from $111,111."   (optional, this is the default; Rye, 2026-11-17)
+DU_PRICE_FLOOR_USD=11111   (optional, the default absurdity floor)
 UPLOAD_POST_API_KEY, UPLOAD_POST_PROFILE   (the original design)
 YOUTUBE_API_KEY, META_APP_ID, META_APP_SECRET, INSTAGRAM_ACCESS_TOKEN
 OPUSCLIP_API_KEY   (optional, later)
@@ -431,7 +434,7 @@ OPUSCLIP_API_KEY   (optional, later)
 | H4 | (Optional, only for the Drive door) Create a Google Cloud service account, enable Drive API, share the Drive folder with the service account email | Google login | console.cloud.google.com |
 | H12 | Create a Telegram API app for big-file mode and copy its api_id and api_hash | Needs your Telegram account | my.telegram.org → API development tools |
 | H15 | Have your partner message the bot once; add the ID the bot reports to `DU_TELEGRAM_SENDER_IDS` | Needs your partner's Telegram | Telegram, then Railway → Variables |
-| H5 | Create platform accounts (YouTube channel, TikTok, Instagram Creator), put "a comedy ministry" in every bio (the guard that checks it arrives with posting, v2.2) | Platform logins, identity | Each platform |
+| H5 | Create platform accounts (YouTube channel, TikTok, Instagram Creator), put the `KAYFABE_BIO_TELL` line ("11,111 lifetimes together. Field Adjacency from $111,111.") in every Divine Union bio, never "comedy" (Rye, 2026-11-17) (the guard that checks it arrives with posting, v2.2) | Platform logins, identity | Each platform |
 | H6 | (v2.2, being re-planned) Connect the accounts to the posting path Rye picks from the research doc's decisions (own Instagram and YouTube apps; Zernio or Upload-Post for TikTok) | Platform OAuth flows, billing | See `docs/research/2026-09-28-social-pipeline.md` |
 | H7 | Sign up for Deepgram, copy API key | Billing | deepgram.com |
 | H8 | Set all env vars in Railway | Dashboard | Railway → Variables |

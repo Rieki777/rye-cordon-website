@@ -41,8 +41,15 @@ import anything from outside it.
    blocks Approve (Rye's call: it's all parody). Sincere believers,
    distressed people, and money intent are always routed to Rye, never to
    the in-character reply bot. See `docs/lanes/divine-union/kayfabe.md`.
-2. **Bio guard (v2, with publishing).** No publish to any account whose
-   bio lacks `KAYFABE_BIO_TELL`.
+2. **Bio guard (M3, with publishing).** No publish to any account whose
+   bio lacks `KAYFABE_BIO_TELL`: the account's in-world absurd bio line
+   (default "11,111 lifetimes together. Field Adjacency from $111,111.";
+   Rye can change it), checked with `bioHasTell` in `shared/absurdity.ts`.
+   The absurdity is the tell (Rye, 2026-11-17): "comedy" never appears
+   anywhere viewers see, no caption carries `#satire`, and every Divine
+   Union price clears the floor (`DU_PRICE_FLOOR_USD`, $11,111, or an absurd
+   unit or duration) or is flagged `price_too_plausible`. Divine Union never
+   links to Rye's real identity; his character is Brad Gardens.
 3. **Human gate on long-form.** Shorts may auto-schedule after approval.
    Long-form never publishes without Rye's Approve on that specific cut.
 4. **Separate from the ReGen Civics platform.** No shared tokens, buckets,

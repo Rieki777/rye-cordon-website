@@ -206,7 +206,7 @@ The same set for each direction so Rye compares like with like:
 | F2 | A speaking frame with a caption only | The fix for A2 and B2: one line, low, nothing else on screen |
 | F3 | The signature move | The counter (B3) as this direction would do it |
 | F4 | The identity moment that replaces the lower third | Seal, monument word or documentary title |
-| F5 | End card | "Now booking. Book a Field Adjacency Session." with "a comedy ministry" (B4's calm) |
+| F5 | End card | "Now booking. Book a Field Adjacency Session." with an absurd price such as "Field Adjacency from $111,111." (B4's calm); never "comedy" (Rye, 2026-11-17) |
 | F6 | Notice carousel slide, 4:5 | "Notice from the Ministry: the Aura Tax" |
 | F7 | YouTube thumbnail, 16:9, and the Instagram 3:4 grid crop of a cover | Under six words, both faces, soft light |
 | M1 | 12 s motion sample over real footage | Hook card in, caption line, signature move, end card |

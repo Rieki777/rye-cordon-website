@@ -21,6 +21,12 @@ sentences that trail into silence.
 2. The bigger the claim, the calmer the delivery.
 3. Specific numbers over vague ones. "11,111 lifetimes" beats "many
    lifetimes." "$400 per aura" beats "a small offering."
+   Every price clears the absurdity floor in `kayfabe.md` (Rye,
+   2026-11-17): $11,111 or more ("Field Adjacency from $111,111"), or an
+   absurd unit ("per aura", "per incarnation", "in abundance units"), or an
+   absurd duration ("Four hours, you sit near us."). Never "$40 a session".
+   Health-type claims are absurd in kind: auras, fields, lifetimes, cosmic
+   paperwork. Never a real condition, a medication, or "stop taking".
 4. Invent jargon and use it as if everyone already knows it. Never explain
    it. ("Gratitude units." "Field adjacency." "Post-linear abundance.")
 5. Pity, never anger. Critics are "still on their first few hundred
@@ -36,16 +42,17 @@ sentences that trail into silence.
 
 **TikTok:** 1 to 2 lines. First line is the hook_line or a direct address
 ("You have been avoiding this video for four lifetimes."). Hashtags: 3 max,
-one is `#satire` when `money_mention` is flagged. No links.
+never `#satire` or anything that names the bit (Rye, 2026-11-17: the
+absurdity is the tell). No links.
 
 **Instagram Reels:** 2 to 4 lines. Can carry a tiny bit of lore. Line
 breaks between sentences. Same hashtag rule.
 
-**YouTube Shorts:** Title is the hook. Description is one line plus the
-canonical bio tell.
+**YouTube Shorts:** Title is the hook. Description is one line plus an
+in-world absurd line like the bio tell in `kayfabe.md` (Rye, 2026-11-17).
 
 **YouTube long-form titles:** Sincere-guru-style, no clickbait punctuation,
-no "you won't believe." The comedy is that it looks exactly like the real
+no "you won't believe." The joke is that it looks exactly like the real
 thing. Examples of the shape (invent new ones, do not reuse):
 - "Why Your Abundance Is Waiting Two Lifetimes Behind You"
 - "A Gentle Transmission on the Aura Tax"
@@ -68,7 +75,10 @@ indistinguishable from a real guru's at a glance.
 
 - Do not use "vibes", "energy" as a joke word, or "manifest" in captions.
   Too worn. Find the next word.
-- Do not reference the show being a show.
+- Do not reference the show being a show. Never write "comedy" or
+  `#satire` anywhere viewers see; viewers should keep wondering whether
+  it's serious (Rye, 2026-11-17).
+- Never name Rye or link to him. His character here is Brad Gardens.
 - Do not write anything that would need an em-dash to land.
 - No em-dashes anywhere. American spelling.
 
