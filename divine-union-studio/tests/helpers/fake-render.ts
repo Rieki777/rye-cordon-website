@@ -43,13 +43,20 @@ export class FakeGraphics implements GraphicsRenderer {
   fail: Error | null = null;
   workers = 2;
 
-  async renderWindow(projectDir: string, outDir: string): Promise<string[]> {
+  /** Frames short of the window, to show a short render fails the graphics job. */
+  short = 0;
+
+  async renderWindow(projectDir: string, outDir: string, opts: { frames: number }): Promise<string[]> {
     if (this.fail) throw this.fail;
     this.windows.push(projectDir);
     await mkdir(outDir, { recursive: true });
-    const f = path.join(outDir, "frame_000001.png");
-    await writeFile(f, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
-    return [f];
+    const files: string[] = [];
+    for (let i = 1; i <= opts.frames - this.short; i++) {
+      const f = path.join(outDir, `frame_${String(i).padStart(6, "0")}.png`);
+      await writeFile(f, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      files.push(f);
+    }
+    return files;
   }
 }
 

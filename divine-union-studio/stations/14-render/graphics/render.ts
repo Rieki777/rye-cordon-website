@@ -225,7 +225,8 @@ export async function buildProject(dir: string, kit: Pick<RenderKit, "lane" | "f
 
 /** The PNG frames as one lossless FFV1 file with alpha, exactly `frames` long (a short render is padded with its last frame). */
 export async function packFrames(tools: MediaTools, frames: readonly string[], fps: number, want: number, out: string, signal?: AbortSignal): Promise<void> {
-  if (!frames.length) throw new Error("HyperFrames wrote no frames");
+  // Exactly the window's frames, or the graphics job fails (and the variant falls back to libass): never padded.
+  if (frames.length !== want) throw new Error(`HyperFrames wrote ${frames.length} frames, the window has ${want}`);
   const dir = path.dirname(frames[0]!);
   const list = path.join(dir, "frames.txt");
   // The concat demuxer with one entry per frame works whatever the CLI names them.
@@ -234,7 +235,7 @@ export async function packFrames(tools: MediaTools, frames: readonly string[], f
   await tools.ffmpeg(
     [
       "-f", "concat", "-safe", "0", "-i", list,
-      "-vf", `setpts=N/(${fps}*TB),tpad=stop=-1:stop_mode=clone,trim=end_frame=${want},format=yuva444p`,
+      "-vf", `setpts=N/(${fps}*TB),format=yuva444p`,
       "-c:v", "ffv1", "-level", "3", "-g", "1", "-pix_fmt", "yuva444p", "-r", String(fps), "-frames:v", String(want),
       "-fflags", "+bitexact", "-flags:v", "+bitexact", out,
     ],

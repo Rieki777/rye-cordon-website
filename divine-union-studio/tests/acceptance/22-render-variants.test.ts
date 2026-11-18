@@ -128,6 +128,18 @@ test("a graphics layer that fails still gives a render, with libass captions, an
   expect(all[0]!.flags).toContain("graphics_libass_fallback");
 });
 
+test("an overlay a frame short is never padded: the graphics job fails and the variant falls back to libass", async () => {
+  graphics.short = 1;
+  criticDone = true;
+  for (let i = 0; i < 6; i++) {
+    await t.app.drain(200);
+    await wake();
+  }
+  const all = await rows();
+  expect(all.every((r) => r.status === "done" && r.graphics === "libass_fallback")).toBe(true);
+  expect(all[0]!.flags.find((f) => f.startsWith("graphics_failed:"))).toMatch(/frames, the window has/);
+});
+
 test("an EDL that failed Check is never rendered: the piece fails with Check's errors", async () => {
   const bad = edlFixture(words, { check: { ok: false, errors: ["C15: an em-dash in beat b1"], warnings: [], flags: [], rules: "check@1", checked_at: "2026-11-17T12:00:00.000Z" } });
   await putEdl(t.blobs, bad);

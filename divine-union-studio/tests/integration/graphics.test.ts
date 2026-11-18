@@ -64,7 +64,7 @@ describe.skipIf(!have.ffmpeg || !installed)("HyperFrames overlays", () => {
     const t0 = Date.now();
     const frames = await cli.renderWindow(project, path.join(dir, "w0-out"), { frames: win!.frames });
     console.log(`hyperframes: ${frames.length} frames ${W}x${H} in ${((Date.now() - t0) / 1000).toFixed(1)} s, 2 workers`);
-    expect(frames.length).toBeGreaterThanOrEqual(win!.frames - 1);
+    expect(frames.length).toBe(win!.frames);
     const packed = path.join(dir, "w0.mkv");
     await packFrames(tools, frames, FPS, win!.frames, packed);
     // Transparent outside the card, opaque text inside it.
