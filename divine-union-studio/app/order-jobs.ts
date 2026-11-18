@@ -14,6 +14,7 @@ import { FLOW, ORDER_GROUPS, PIECE_GROUPS, advance } from "../stations/10-plan/f
 import { buildOrderSheet, planOrder, replanOrder, trySendCard, type PlanDeps } from "../stations/10-plan/plan.ts";
 import { registerOrderSteps } from "../stations/10-plan/steps.ts";
 import { registerDirectSteps } from "../stations/12-direct/steps.ts";
+import { registerQcSteps } from "../stations/15-qc/loop.ts";
 import type { Ctx } from "./context.ts";
 import type { JobSpec, Outcome } from "./worker.ts";
 
@@ -21,6 +22,8 @@ import type { JobSpec, Outcome } from "./worker.ts";
 registerOrderSteps();
 // M1 1.4: mining and the Director.
 registerDirectSteps();
+// M1 1.8: QC and the vision critic (after 1.5's render steps, by their names).
+registerQcSteps();
 
 /** A driver whose work is made elsewhere looks again this often. */
 export const LOOK_AGAIN_MS = 30_000;

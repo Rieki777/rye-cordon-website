@@ -19,6 +19,8 @@ import type { MediaTools } from "../stations/09-normalize/tools.ts";
 import type { DeepFilter } from "../stations/13-enhance/voice.ts";
 import type { GraphicsRenderer } from "../stations/14-render/graphics/render.ts";
 import type { RenderDeps, VariantRenderer } from "../stations/14-render/station.ts";
+import type { FaceDetector } from "../stations/09-normalize/faces.ts";
+import type { QcRenderSource } from "../stations/15-qc/loop.ts";
 
 /** Every external system, behind an interface. Tests swap in fakes. */
 export type Deps = {
@@ -64,6 +66,11 @@ export type Deps = {
   renderTools?: MediaTools;
   graphics?: GraphicsRenderer;
   renderResolve?: RenderDeps["resolve"];
+  // M1 1.8: what QC reads of a render (stations/15-qc/loop.ts). The 1.5 merge sets it over its renders
+  // table; unset, the QC steps pass through. faces: the face model QC samples the finished file with
+  // (unset: YuNet when the image has it, else none).
+  qcRenders?: QcRenderSource;
+  faces?: FaceDetector;
 };
 
 export type Ctx = {

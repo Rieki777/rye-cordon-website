@@ -367,11 +367,13 @@ const ReviseOutput = z.object({ ops: EdlOps, approve_odds: z.number().min(0).max
 export type ReviseResult = { ok: true; edl: Edl } | { ok: false; errors: string[]; taken?: boolean };
 
 /** Ops applied to the newest EDL and checked; the new version saved, or the errors. */
-async function applyAndSave(deps: DirectDeps, s: PieceScene, current: Edl, ops: readonly EdlOp[], madeBy: "revise" | "critic_fix", odds: number | null, note: string | null, now?: Date): Promise<ReviseResult> {
+async function applyAndSave(deps: DirectDeps, s: PieceScene, current: Edl, ops: readonly EdlOp[], madeBy: "revise" | "critic_fix", odds: number | null, note: string | null, now?: Date, dryRun = false): Promise<ReviseResult> {
   const applied = applyEdlOps(toModel(current), ops);
   if (!applied.ok) return { ok: false, errors: applied.errors };
   const built = assemble(s, { ...applied.model, approve_odds: odds ?? current.approve_odds ?? 0 }, s.piece.edlVersion + 1, madeBy, now);
   if (built.errors.length) return { ok: false, errors: built.errors };
+  // M1 1.8: the critic tries its fixes one by one before saving the set that passes.
+  if (dryRun) return { ok: true, edl: { ...built.edl, approve_odds: odds ?? current.approve_odds } };
   try {
     return { ok: true, edl: await saveEdl(deps, { ...built.edl, approve_odds: odds ?? current.approve_odds }, note) };
   } catch (err) {
@@ -430,12 +432,12 @@ export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note:
   return { ok: false, errors };
 }
 
-/** The critic's fix ops (1.8): applied and checked as a critic_fix version, or the errors and no new version. */
-export async function applyCriticFix(deps: DirectDeps, pieceId: string, ops: readonly EdlOp[], note: string | null = null, now?: Date): Promise<ReviseResult> {
+/** The critic's fix ops (1.8): applied and checked as a critic_fix version, or the errors and no new version. dryRun: applied and checked, nothing saved. */
+export async function applyCriticFix(deps: DirectDeps, pieceId: string, ops: readonly EdlOp[], note: string | null = null, now?: Date, opts: { dryRun?: boolean } = {}): Promise<ReviseResult> {
   const s = await sceneOf(deps, pieceId);
   const current = await latestEdl(deps.db, deps.blobs, pieceId);
   if (!current) throw new DirectFailed(`piece ${pieceId} has no EDL to fix`);
-  return applyAndSave(deps, s, current, ops, "critic_fix", null, note, now);
+  return applyAndSave(deps, s, current, ops, "critic_fix", null, note, now, opts.dryRun ?? false);
 }
 
 
