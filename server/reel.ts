@@ -29,6 +29,8 @@ export type ReelItem = {
   lane?: string; // e.g. "ReGen Civics", "SEEDS", "Divine Union"
   platform?: string;
   publishedAt: string; // ISO
+  views?: number;
+  likes?: number;
 };
 
 const DEFAULT_CHANNELS = ["UCzuomEZ3aNbr2LEreGlvWGQ"]; // SEEDS: Regenerative Economies
@@ -76,6 +78,8 @@ export function parseYouTubeFeed(xml: string, lane?: string): ReelItem[] {
     const link = /<link rel="alternate" href="([^"]+)"/.exec(e)?.[1] ?? `https://www.youtube.com/watch?v=${id}`;
     const published = /<published>([^<]+)<\/published>/.exec(e)?.[1] ?? new Date(0).toISOString();
     const desc = decode(/<media:description>([\s\S]*?)<\/media:description>/.exec(e)?.[1] ?? "").trim();
+    const views = Number(/<media:statistics views="(\d+)"/.exec(e)?.[1] ?? NaN);
+    const likes = Number(/<media:starRating count="(\d+)"/.exec(e)?.[1] ?? NaN);
     out.push({
       id: `yt:${id}`,
       kind: link.includes("/shorts/") ? "short" : "video",
@@ -87,6 +91,8 @@ export function parseYouTubeFeed(xml: string, lane?: string): ReelItem[] {
       lane: lane ?? (title.startsWith("ReGen Civics") ? "ReGen Civics" : author || undefined),
       platform: "YouTube",
       publishedAt: new Date(published).toISOString(),
+      views: Number.isFinite(views) ? views : undefined,
+      likes: Number.isFinite(likes) ? likes : undefined,
     });
   }
   return out;
@@ -185,7 +191,41 @@ function authorized(req: Request) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+let viewCache: { at: number; key: string; views: Record<string, number> } = { at: 0, key: "", views: {} };
+
+/** Fresh view counts for up to 20 videos via the YouTube Data API, when a key is set. */
+async function freshViews(ids: string[]): Promise<Record<string, number>> {
+  const key = process.env.YOUTUBE_API_KEY;
+  if (!key || !ids.length) return {};
+  const cacheKey = ids.join(",");
+  if (viewCache.key === cacheKey && Date.now() - viewCache.at < 6 * 3600 * 1000) return viewCache.views;
+  try {
+    const r = await fetch(
+      `https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${encodeURIComponent(cacheKey)}&key=${encodeURIComponent(key)}`,
+      { signal: AbortSignal.timeout(6000) },
+    );
+    if (!r.ok) return viewCache.views;
+    const d = (await r.json()) as { items?: Array<{ id: string; statistics?: { viewCount?: string } }> };
+    const views: Record<string, number> = {};
+    for (const it of d.items ?? []) if (it.statistics?.viewCount) views[it.id] = Number(it.statistics.viewCount);
+    viewCache = { at: Date.now(), key: cacheKey, views };
+    return views;
+  } catch {
+    return viewCache.views;
+  }
+}
+
 export function registerReelRoutes(app: Express) {
+  app.get("/api/reel/views", async (req: Request, res: Response) => {
+    const ids = String(req.query.ids ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => /^[A-Za-z0-9_-]{6,20}$/.test(s))
+      .slice(0, 20);
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.json({ views: await freshViews(ids) });
+  });
+
   app.get("/api/reel", async (_req: Request, res: Response) => {
     const [studio, yt] = await Promise.all([readStudio(), youtubeItems()]);
     res.setHeader("Cache-Control", "public, max-age=300");

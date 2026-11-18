@@ -14,6 +14,8 @@ import ScrollPainting from "@/components/ScrollPainting";
 import { FieldGuide } from "@/components/living/LivingGround";
 import SacredSeed from "@/components/living/SacredSeed";
 import ReelStrip from "@/components/reel/ReelStrip";
+import { useReel, isVideo, when } from "@/components/reel/useReel";
+import { TOP, compact, type Highlight } from "@/data/highlights";
 import TwoExpeditions from "@/components/expedition/TwoExpeditions";
 import { Eyebrow, Reveal, AMORA_FACTS, ROLES, DECK, TRIAD, PILLARS, LiveSeasonLine } from "@/components/games/GameSections";
 import { gameById } from "@/components/games/gamesData";
@@ -490,19 +492,29 @@ function WhoIsPlaying() {
   );
 }
 
-type Teaser = { slug: string; title: string; excerpt: string; category: string };
-
 function Reading() {
-  const [posts, setPosts] = useState<Teaser[]>([]);
+  const { items } = useReel();
+  const [fresh, setFresh] = useState<Record<string, number>>({});
+  // live view counts for the known top videos, when the server has a YouTube key
   useEffect(() => {
-    let live = true;
-    import("@/data/blogPosts").then((m) => {
-      if (live) setPosts(m.blogPosts.slice(0, 3));
-    });
-    return () => {
-      live = false;
-    };
+    const ids = TOP.map((t) => t.youtubeId).filter(Boolean).join(",");
+    fetch(`/api/reel/views?ids=${ids}`)
+      .then((r) => (r.ok ? r.json() : { views: {} }))
+      .then((d: { views: Record<string, number> }) => setFresh(d.views ?? {}))
+      .catch(() => {});
   }, []);
+  // highlights: the known top videos plus any newer piece that out-performs them
+  const pool = new Map<string, Highlight>();
+  for (const t of TOP) pool.set(t.id, { ...t, views: (t.youtubeId && fresh[t.youtubeId]) || t.views });
+  for (const it of items) {
+    if (!it.views || pool.has(it.id)) continue;
+    pool.set(it.id, { id: it.id, title: it.title, url: it.url, youtubeId: it.youtubeId, thumbnail: it.thumbnail, platform: it.platform ?? "YouTube", views: it.views });
+  }
+  const top = Array.from(pool.values())
+    .sort((a, b) => b.views - a.views)
+    .slice(0, 3);
+  const topIds = new Set(top.map((t) => t.id));
+  const latest = items.filter((i) => !topIds.has(i.id)).slice(0, 5);
   return (
     <section className="mpe-section">
       <div className="container grid lg:grid-cols-[1fr_1.3fr] gap-8 lg:gap-10">
@@ -527,29 +539,53 @@ function Reading() {
         </Reveal>
         <div>
           <Reveal>
-            <div className="flex items-end justify-between gap-4 mb-6">
+            <div className="flex items-end justify-between gap-4 mb-5">
               <div>
                 <Eyebrow>Field notes</Eyebrow>
-                <h2 className="mpe-display text-4xl md:text-5xl">Recent writing</h2>
+                <h2 className="mpe-display text-4xl md:text-5xl">Highlights</h2>
+                <p className="mpe-soft text-[0.95rem] mt-1">The pieces people have watched the most.</p>
               </div>
-              <Link href="/blog" className="mpe-link shrink-0 mb-1">
-                All writing <ArrowRight className="w-4 h-4" />
+              <Link href="/reel" className="mpe-link shrink-0 mb-1">
+                All of it <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
           </Reveal>
+          <ol className="fn-top">
+            {top.map((h, i) => (
+              <li key={h.id}>
+                <a href={h.url} target="_blank" rel="noopener noreferrer" className="fn-top-card group">
+                  <span className="fn-top-img">
+                    {h.thumbnail && <img src={h.thumbnail} alt="" loading="lazy" />}
+                    <span className="fn-top-rank">{i + 1}</span>
+                  </span>
+                  <span className="fn-top-body">
+                    <span className="mpe-mono text-[0.62rem] mpe-gold">
+                      {h.platform} · {compact(h.views)} views
+                    </span>
+                    <span className="mpe-display text-lg leading-snug block mt-1 group-hover:text-[color:var(--gold)] transition-colors">{h.title}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ol>
+          <div className="flex items-end justify-between gap-4 mt-8 mb-2">
+            <h3 className="mpe-display text-2xl">Latest</h3>
+            <span className="mpe-hand text-xl">updates itself as I publish</span>
+          </div>
           <div className="divide-y divide-[color:var(--line)] border-y border-[color:var(--line)]">
-            {posts.map((p, i) => (
-              <Reveal key={p.slug} delay={i * 0.06}>
-                <Link href={`/blog/${p.slug}`} className="group flex gap-6 py-6 items-start">
-                  <span className="mpe-mono text-xs mpe-faint pt-1.5">0{i + 1}</span>
-                  <div className="flex-1">
-                    <p className="mpe-mono text-[0.7rem] mpe-gold mb-2">{p.category.replace(/-/g, " ")}</p>
-                    <h3 className="mpe-display text-xl md:text-2xl leading-snug group-hover:text-[color:var(--gold)] transition-colors">{p.title}</h3>
-                    <p className="mpe-soft text-[0.95rem] mt-2 line-clamp-2">{p.excerpt}</p>
-                  </div>
-                  <ArrowRight className="w-5 h-5 mt-2 mpe-faint group-hover:text-[color:var(--gold)] group-hover:translate-x-1 transition-all shrink-0" />
-                </Link>
-              </Reveal>
+            {latest.map((p) => (
+              <Link key={p.id} href={`/reel?item=${encodeURIComponent(p.id)}`} className="group flex gap-4 py-4 items-center">
+                <span className="fn-latest-img" aria-hidden="true">
+                  {p.thumbnail ? <img src={p.thumbnail} alt="" loading="lazy" /> : <span>📜</span>}
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="mpe-mono text-[0.62rem] mpe-gold block">
+                    {isVideo(p) ? "📽️" : "📜"} {p.lane ?? ""} · {when(p.publishedAt)}
+                  </span>
+                  <span className="mpe-display text-lg leading-snug block mt-0.5 group-hover:text-[color:var(--gold)] transition-colors line-clamp-2">{p.title}</span>
+                </span>
+                <ArrowRight className="w-5 h-5 mpe-faint group-hover:text-[color:var(--gold)] group-hover:translate-x-1 transition-all shrink-0" />
+              </Link>
             ))}
           </div>
         </div>

@@ -19,6 +19,8 @@ export type ReelEntry = {
   platform?: string;
   publishedAt: string;
   minutes?: number;
+  views?: number;
+  likes?: number;
 };
 
 const writings: ReelEntry[] = blogPosts.map((p) => ({
