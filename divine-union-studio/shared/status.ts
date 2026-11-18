@@ -169,6 +169,8 @@ const GATE_FROM: Record<GateStatus, readonly GateStatus[]> = {
   redo: ["open"],
   killed: ["open", "redo"],
   expired: ["open"],
+  // A compare gate (WP 0.8) is decided once, whatever the pick.
+  decided: ["open"],
 };
 
 export type GateUpdate = Partial<Pick<typeof gates.$inferInsert, "decisionNote" | "decidedBy" | "decidedVia" | "decidedAt">>;

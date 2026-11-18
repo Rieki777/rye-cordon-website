@@ -15,11 +15,12 @@
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { monotonicFactory } from "ulid";
 import type { Conn, Db, Tx } from "./db/client.ts";
-import { clips, feedback, gates, type GATE_KINDS, type SURFACES } from "./db/schema.ts";
+import { clips, feedback, gates, trialSamples, trials, COMPARE_PICKS, type COMPARE_VERDICTS, type GATE_KINDS, type SURFACES } from "./db/schema.ts";
 import { recordFeedback, targetRef } from "./feedback-events.ts";
 import { appendVerdictText, recordVerdict, type Verdict } from "./feedback.ts";
 import { laneOf } from "./lanes.ts";
 import { getClip, getUpload } from "./repo.ts";
+import { STATIONS, isStationId, recipeRef } from "./stations.ts";
 import { IllegalTransition, transitionClip, transitionGate, type GateStatus } from "./status.ts";
 
 /** A clip gets at most this many Redos, whichever surface asks. */
@@ -28,9 +29,32 @@ export const MAX_REDOS = 3;
 export type GateRow = typeof gates.$inferSelect;
 export type GateKind = (typeof GATE_KINDS)[number];
 export type Surface = (typeof SURFACES)[number];
-export type Decision = "approve" | "redo" | "kill";
+/** A clip card's decisions. */
+export type ClipDecision = "approve" | "redo" | "kill";
+/** A compare card's (WP 0.8): A better, B better, the same, neither. */
+export type ComparePick = (typeof COMPARE_PICKS)[number];
+export type CompareVerdict = (typeof COMPARE_VERDICTS)[number];
+export type Decision = ClipDecision | ComparePick;
 
-const STATUS_OF: Record<Decision, GateStatus> = { approve: "approved", redo: "redo", kill: "killed" };
+const STATUS_OF: Record<Decision, GateStatus> = {
+  approve: "approved",
+  redo: "redo",
+  kill: "killed",
+  a: "decided",
+  b: "decided",
+  same: "decided",
+  neither: "decided",
+};
+
+const isClipDecision = (d: Decision): d is ClipDecision => d === "approve" || d === "redo" || d === "kill";
+export const isComparePick = (d: string): d is ComparePick => (COMPARE_PICKS as readonly string[]).includes(d);
+
+/** What a pick means, given which side the card showed as A. */
+export function pickVerdict(aIs: "current" | "candidate", pick: ComparePick): CompareVerdict {
+  if (pick === "a") return aIs;
+  if (pick === "b") return aIs === "current" ? "candidate" : "current";
+  return pick;
+}
 
 export type DecideResult =
   /** noted: the call added a note to the gate's decision instead of deciding it. feedbackId: the review it saved, if a new one. */
@@ -177,13 +201,26 @@ async function reviewOf(tx: Tx, gateId: string, verdict: Verdict): Promise<numbe
 /** Thrown inside the transaction to roll it back and answer not_allowed. */
 class NotAllowed extends Error {}
 
-/** What a decision does to a gate's subject. Each returns the id of the review it saved, if any. */
+/** Who decided, from where, and when. */
+type Who = { by: string; via: Surface; now: Date };
+
+/**
+ * What a decision does to a gate's subject. Each returns the id of the review
+ * it saved, if any. ownsFeedback: the effects record the memory's feedback
+ * event themselves, instead of the clip note decideGate mirrors.
+ */
 type Effects = {
-  decide: (tx: Tx, gate: GateRow, decision: Decision, note: string | null, opts: DecideOptions) => Promise<number | null>;
-  addNote: (tx: Tx, gate: GateRow, decision: Decision, note: string) => Promise<number | null>;
+  decide: (tx: Tx, gate: GateRow, decision: Decision, note: string | null, opts: DecideOptions, who: Who) => Promise<number | null>;
+  addNote: (tx: Tx, gate: GateRow, decision: Decision, note: string, who: Who) => Promise<number | null>;
+  ownsFeedback?: boolean;
 };
 
-const VERDICT: Record<Decision, Verdict> = { approve: "approve", redo: "redo", kill: "kill" };
+const VERDICT: Record<ClipDecision, Verdict> = { approve: "approve", redo: "redo", kill: "kill" };
+
+function clipDecision(decision: Decision): ClipDecision {
+  if (!isClipDecision(decision)) throw new NotAllowed(`a clip card takes Approve, Redo or Kill, not ${decision}`);
+  return decision;
+}
 
 async function clipTransition(tx: Tx, clipId: string, to: "approved" | "killed" | "redo", update: Parameters<typeof transitionClip>[3] = {}) {
   try {
@@ -197,7 +234,8 @@ async function clipTransition(tx: Tx, clipId: string, to: "approved" | "killed" 
 // A clip's card and the long-form's. Each verdict is saved as a review with
 // the card as Rye saw it; a Redo's review waits for its note, as it always has.
 const clipEffects: Effects = {
-  decide: async (tx, gate, decision, note, opts) => {
+  decide: async (tx, gate, picked, note, opts) => {
+    const decision = clipDecision(picked);
     const clip = await getClip(tx, gate.subjectRef);
     if (decision === "redo") {
       if (clip.n === 0) throw new NotAllowed(`the long-form ${clip.clipId} has no Redo`);
@@ -208,7 +246,8 @@ const clipEffects: Effects = {
     await clipTransition(tx, clip.clipId, decision === "approve" ? "approved" : "killed");
     return recordVerdict(tx, clip, VERDICT[decision], note, gate.id);
   },
-  addNote: async (tx, gate, decision, note) => {
+  addNote: async (tx, gate, picked, note) => {
+    const decision = clipDecision(picked);
     if (decision !== "redo") {
       await appendVerdictText(tx, gate.id, VERDICT[decision], note);
       return null;
@@ -223,7 +262,62 @@ const clipEffects: Effects = {
   },
 };
 
-const EFFECTS: Partial<Record<GateKind, Effects>> = { clip_review: clipEffects, longform_review: clipEffects };
+/** How the memory reads a compare verdict. */
+const PREFERRED: Record<CompareVerdict, (current: string, candidate: string) => string> = {
+  current: (cur, cand) => `preferred the current recipe, ${cur}, over the candidate, ${cand}`,
+  candidate: (cur, cand) => `preferred the candidate, ${cand}, over the current recipe, ${cur}`,
+  same: (cur, cand) => `rated the current recipe, ${cur}, and the candidate, ${cand}, the same`,
+  neither: (cur, cand) => `liked neither the current recipe, ${cur}, nor the candidate, ${cand}`,
+};
+
+async function sampleOfGate(tx: Tx, gateId: string) {
+  const [sample] = await tx.select().from(trialSamples).where(eq(trialSamples.gateId, gateId)).for("update");
+  if (!sample) throw new Error(`compare gate ${gateId} has no trial sample`);
+  const [trial] = await tx.select().from(trials).where(eq(trials.id, sample.trialId));
+  if (!trial || !isStationId(trial.station)) throw new Error(`trial sample ${sample.id} has no trial`);
+  return { sample, trial, station: trial.station };
+}
+
+// A shadow trial's pair (WP 0.8). The pick and what it means go on the sample;
+// every pick, with or without a note, is a taste event at the station's stage,
+// so the memory engine learns from Rye's side-by-side calls.
+const compareEffects: Effects = {
+  ownsFeedback: true,
+  decide: async (tx, gate, decision, note, _opts, who) => {
+    if (!isComparePick(decision)) throw new NotAllowed(`a compare card takes A, B, Same or Neither, not ${decision}`);
+    const { sample, trial, station } = await sampleOfGate(tx, gate.id);
+    const verdict = pickVerdict(sample.aIs ?? "current", decision);
+    await tx
+      .update(trialSamples)
+      .set({ pick: decision, verdict, note, status: "decided", decidedAt: who.now })
+      .where(eq(trialSamples.id, sample.id));
+    const said = PREFERRED[verdict](recipeRef(sample.currentRecipe ?? trial.currentRecipe), recipeRef(sample.candidateRecipe ?? trial.candidateRecipe));
+    const text = `Blind comparison, trial ${trial.id} (${STATIONS[station].label.toLowerCase()}): Rye ${said}.${note ? ` His note: ${note}` : ""}`;
+    await recordFeedback(
+      tx,
+      { lane: laneOf(gate.laneId).id, kind: "taste", stage: STATIONS[station].stage, target: targetRef("trial", sample.id), text, by: who.by, via: who.via },
+      who.now,
+    );
+    return null;
+  },
+  addNote: async (tx, gate, decision, note, who) => {
+    const { sample, trial, station } = await sampleOfGate(tx, gate.id);
+    if (sample.pick !== decision) throw new NotAllowed(`trial ${trial.id}'s comparison was decided as ${sample.pick ?? "nothing"}`);
+    await tx
+      .update(trialSamples)
+      .set({ note: sample.note ? `${sample.note}\n${note}` : note })
+      .where(eq(trialSamples.id, sample.id));
+    const text = `Note on a blind comparison, trial ${trial.id} (${STATIONS[station].label.toLowerCase()}), where Rye picked the ${sample.verdict} side: ${note}`;
+    await recordFeedback(
+      tx,
+      { lane: laneOf(gate.laneId).id, kind: "taste", stage: STATIONS[station].stage, target: targetRef("trial", sample.id), text, by: who.by, via: who.via },
+      who.now,
+    );
+    return null;
+  },
+};
+
+const EFFECTS: Partial<Record<GateKind, Effects>> = { clip_review: clipEffects, longform_review: clipEffects, compare: compareEffects };
 
 export type DecideOptions = {
   now?: Date;
@@ -268,11 +362,12 @@ export async function decideGate(
         if (gate.version !== expectedVersion) return { ok: false, reason: "already_decided", gate } as const;
         let feedbackId: number | null;
         let noted = false;
+        const who = { by, via, now };
         if (decidable(gate.status, decision)) {
-          feedbackId = await effects.decide(tx, gate, decision, text, opts);
+          feedbackId = await effects.decide(tx, gate, decision, text, opts, who);
           await transitionGate(tx, gate.id, to, gate.version, { decisionNote: text, decidedBy: by, decidedVia: via, decidedAt: now });
         } else if (gate.status === to && text !== null) {
-          feedbackId = await effects.addNote(tx, gate, decision, text);
+          feedbackId = await effects.addNote(tx, gate, decision, text, who);
           noted = true;
           await tx
             .update(gates)
@@ -283,7 +378,7 @@ export async function decideGate(
         }
         // The memory engine (WP 0.7): every note on a decision is a taste note
         // about its subject, tied to the review the lessons stage reads.
-        if (text !== null) {
+        if (text !== null && !effects.ownsFeedback && isClipDecision(decision)) {
           const reviewId = feedbackId ?? (await reviewOf(tx, gate.id, VERDICT[decision]));
           await recordFeedback(
             tx,

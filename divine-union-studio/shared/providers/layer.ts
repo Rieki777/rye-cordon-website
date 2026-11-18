@@ -509,7 +509,7 @@ export class ProviderLayer {
     try {
       const reservation = await reserve(
         { db, timeZone: this.deps.timeZone, budgets: this.deps.budgets },
-        { lane: call.lane, provider: target.provider, estimateUsd: estimate, key: call.key, subject: call.subject ?? null, jobId: call.jobId ?? null, note },
+        { lane: call.lane, provider: target.provider, estimateUsd: estimate, key: call.key, subject: call.subject ?? null, jobId: call.jobId ?? null, note, trial: call.trial ?? null },
         this.clock(),
       );
       ledgerKey = reservation.key;
