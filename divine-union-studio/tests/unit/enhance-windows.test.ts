@@ -69,20 +69,20 @@ describe("the order's family", () => {
     await media("SA", 120);
     await media("SB", 60);
     const moments = [{ sourceId: "SA", inSec: 10, outSec: 20 }, { sourceId: "SA", inSec: 21, outSec: 25 }, { sourceId: "SB", inSec: 5, outSec: 15 }];
-    const first = await enhanceOrder(db, "ORD", "seeds", moments);
+    const first = await enhanceOrder(db, "ORD", "regen-civics", moments);
     expect(first.windows).toHaveLength(4);
     const kids = await childrenOf(db, first.parentId);
     expect(kids.map((k) => k.kind).sort()).toEqual(["enhance_picture", "enhance_picture", "enhance_voice", "enhance_voice"]);
     expect((await getJob(db, first.parentId))?.pendingChildren).toBe(4);
-    const again = await enhanceOrder(db, "ORD", "seeds", moments);
+    const again = await enhanceOrder(db, "ORD", "regen-civics", moments);
     expect(again.parentId).toBe(first.parentId);
     expect(await db.select().from(jobs)).toHaveLength(5);
     // The step's enqueue hands back the same parent, so the flow's enqueue makes nothing new.
-    const viaStep = await enhanceStep.enqueue({ db, orderId: "ORD", pieceId: "ORD-p01", lane: "seeds", moments });
+    const viaStep = await enhanceStep.enqueue({ db, orderId: "ORD", pieceId: "ORD-p01", lane: "regen-civics", moments });
     expect(viaStep[0]?.idempotencyKey).toBe(first.parentKey);
     expect(await enhanceDone(db, "ORD", moments)).toBe(false);
     for (const w of first.windows) await updateWindow(db, w.id, { status: w.kind === "voice" && w.sourceId === "SB" ? "failed" : "done" });
-    expect(await enhanceStep.done({ db, orderId: "ORD", pieceId: "ORD-p01", lane: "seeds", moments })).toBe(true);
+    expect(await enhanceStep.done({ db, orderId: "ORD", pieceId: "ORD-p01", lane: "regen-civics", moments })).toBe(true);
   });
 });
 
@@ -100,11 +100,11 @@ describe("enhancedWindowFor and the toggle", () => {
       voice: [{ key: "enh/b.wav", tier: "B", taste: true, original: false }],
     });
     expect(await enhancedWindowFor(db, "S", 30, 40)).toEqual({ picture: null, voice: null, enhanced: false });
-    await chooseWindow(db, v!.id, "original", { lane: "seeds", via: "web", note: "too dry" });
+    await chooseWindow(db, v!.id, "original", { lane: "regen-civics", via: "web", note: "too dry" });
     const after = await enhancedWindowFor(db, "S", 10, 20);
     expect(after.voice).toMatchObject([{ key: "enh/orig.flac", original: true }]);
     const [note] = await db.select().from(feedbackEvents).where(eq(feedbackEvents.target, `window:${v!.id}`));
-    expect(note).toMatchObject({ lane: "seeds", stage: "enhance", kind: "taste", via: "web" });
+    expect(note).toMatchObject({ lane: "regen-civics", stage: "enhance", kind: "taste", via: "web" });
     expect(note!.text).toBe("Picked the original voice (tier B) over the enhanced one. too dry");
   });
 

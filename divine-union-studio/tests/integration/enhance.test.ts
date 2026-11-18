@@ -90,7 +90,7 @@ describe.skipIf(!tools.ffmpeg)("enhance", () => {
   });
 
   test("a music-likely window gets no denoiser", () => {
-    expect(planVoice({ preset: VOICE_PRESETS.seeds, noisy: true, musicLikely: true, deepFilter: { bin: "/x", attenFlag: "--atten-lim" } })).toMatchObject({ denoiser: "none", capDb: 18, ambience: 0.15 });
+    expect(planVoice({ preset: VOICE_PRESETS["regen-civics"], noisy: true, musicLikely: true, deepFilter: { bin: "/x", attenFlag: "--atten-lim" } })).toMatchObject({ denoiser: "none", capDb: 18, ambience: 0.15 });
   });
 
   test("picture windows: the right length and size; shaky under the crop limit is stabilized, over it is refused", { timeout: 300_000 }, async () => {
@@ -142,15 +142,15 @@ describe.skipIf(!tools.ffmpeg)("remote results are conformed (review fix)", () =
     };
     const w = { id: "W1", orderId: "O", sourceId: "S", inSec: 10, outSec: 40 } as unknown as WindowRow;
     const { readFileSync } = await import("node:fs");
-    await blobs.put("providers/seeds/CALL1/0.wav", readFileSync(make("ok.wav", 30.01)), "audio/wav");
-    await blobs.put("providers/seeds/CALL2/0.wav", readFileSync(make("short.wav", 29.8)), "audio/wav");
-    const key = await conformAudio({ blobs, tools: media }, w, "providers/seeds/CALL1/0.wav", 30, "B");
+    await blobs.put("providers/regen-civics/CALL1/0.wav", readFileSync(make("ok.wav", 30.01)), "audio/wav");
+    await blobs.put("providers/regen-civics/CALL2/0.wav", readFileSync(make("short.wav", 29.8)), "audio/wav");
+    const key = await conformAudio({ blobs, tools: media }, w, "providers/regen-civics/CALL1/0.wav", 30, "B");
     expect(key).toMatch(/^enhanced\/O\/S\/10\.000-40\.000-b-CALL1\.flac$/);
     const out = path.join(dir, "conformed.flac");
     const { writeFileSync } = await import("node:fs");
     writeFileSync(out, await blobs.get(key!));
     const info = await media.audioInfo(out);
     expect(info).toMatchObject({ sampleRate: 48000, channels: 2 });
-    expect(await conformAudio({ blobs, tools: media }, w, "providers/seeds/CALL2/0.wav", 30, "B")).toBeNull();
+    expect(await conformAudio({ blobs, tools: media }, w, "providers/regen-civics/CALL2/0.wav", 30, "B")).toBeNull();
   });
 });

@@ -50,7 +50,7 @@ function scoresBy(byProvider: Partial<Record<string, VoiceScores>>) {
 let n = 0;
 function input(over: Partial<RemoteInput> = {}): RemoteInput {
   return {
-    lane: "seeds",
+    lane: "regen-civics",
     orderId: "ORDER1",
     windowId: `W${n}`,
     originalKey: "enhanced/ORDER1/S1/0.000-30.000-orig-abc.flac",
@@ -58,7 +58,7 @@ function input(over: Partial<RemoteInput> = {}): RemoteInput {
     before: NOISY,
     durationSec: 30,
     musicLikely: false,
-    preset: VOICE_PRESETS.seeds,
+    preset: VOICE_PRESETS["regen-civics"],
     thresholds: DEFAULT_THRESHOLDS,
     job: { idempotencyKey: `enhance_voice_remote:W${n++}` },
     signal: new AbortController().signal,
@@ -183,17 +183,17 @@ describe("the window row", () => {
     const { row } = await enhanceVoiceRemoteWindow(
       { db, blobs: new MemoryBlobStore(), tools: new MediaTools(), providers: layer },
       w!.id,
-      { lane: "seeds", job: { idempotencyKey: `enhance_voice_remote:${w!.id}` }, signal: new AbortController().signal, score: scoresBy({ auphonic: S(27) }), conform: passThrough },
+      { lane: "regen-civics", job: { idempotencyKey: `enhance_voice_remote:${w!.id}` }, signal: new AbortController().signal, score: scoresBy({ auphonic: S(27) }), conform: passThrough },
     );
     expect(row).toMatchObject({ status: "done", voiceTier: "B", taste: true, originalVoiceKey: "enhanced/ORDER2/S2/orig.flac" });
-    expect(row.voiceKey).toMatch(/^providers\/seeds\//);
+    expect(row.voiceKey).toMatch(/^providers\/regen-civics\//);
     expect(row.providerCallId).toBeTruthy();
     expect(row.flags).toEqual(expect.arrayContaining(["denoiser_afftdn", "noisy"]));
     // A second run of a done window does nothing.
     const again = await enhanceVoiceRemoteWindow(
       { db, blobs: new MemoryBlobStore(), tools: new MediaTools(), providers: layer },
       w!.id,
-      { lane: "seeds", job: { idempotencyKey: "other" }, signal: new AbortController().signal, score: scoresBy({}), conform: passThrough },
+      { lane: "regen-civics", job: { idempotencyKey: "other" }, signal: new AbortController().signal, score: scoresBy({}), conform: passThrough },
     );
     expect(again.outcome).toBeNull();
     expect((await getWindow(db, w!.id)).voiceKey).toBe(row.voiceKey);
@@ -224,7 +224,7 @@ describe("never silently worse (review fixes)", () => {
       enhance: layer.enhance,
       gpu: layer.gpu,
       configured: (p: Parameters<typeof layer.configured>[0]) => layer.configured(p),
-      voice: { ...layer.voice, isolate: async () => { throw new BudgetExceeded("The seeds budget is spent", "budget:seeds"); } },
+      voice: { ...layer.voice, isolate: async () => { throw new BudgetExceeded("The regen-civics budget is spent", "budget:regen-civics"); } },
     };
     const out = await runRemoteTiers(
       { providers: broke, score: scoresBy({ auphonic: S(11) }), conform: passThrough, presign: async (k) => k, onTried: async (c) => void landed.push(c.tier) },
@@ -253,7 +253,7 @@ describe("never silently worse (review fixes)", () => {
     const [w] = await ensureWindows(db, "ORD4", [{ sourceId: "S4", inSec: 0, outSec: 30 }], "voice", "enhance@1#x");
     await updateWindow(db, w!.id, { voiceTier: "A", originalVoiceKey: "o.flac", voiceKey: "a.flac", scoreBefore: NOISY });
     const deps = { db, blobs: new MemoryBlobStore(), tools: new MediaTools(), deepFilter: { bin: null, attenFlag: "--atten-lim-db" } };
-    for (let i = 0; i < 2; i++) expect((await enhanceVoiceWindow(deps, w!.id, { lane: "seeds" })).remote).toBe(true);
+    for (let i = 0; i < 2; i++) expect((await enhanceVoiceWindow(deps, w!.id, { lane: "regen-civics" })).remote).toBe(true);
     const queued = await db.select().from(jobs).where(eq(jobs.kind, "enhance_voice_remote"));
     expect(queued.map((j) => j.idempotencyKey)).toEqual([`enhance_voice_remote:${w!.id}`]);
   });

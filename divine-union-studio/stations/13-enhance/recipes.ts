@@ -54,11 +54,13 @@ export type VoicePreset = {
 
 const BASE_VOICE: VoicePreset = { highpassHz: 80, denoiseDb: 12, noisyDenoiseDb: 18, mudDb: -2.5, presenceDb: 2, deess: 0.35, ambience: 0, auphonicPreset: null };
 
-/** Presets "v1": Divine Union punchier; SEEDS keeps air and ambience. */
+/**
+ * Presets "v1": Divine Union punchier; Regen Civics (with SEEDS merged into
+ * it, 2026-11-17: the homestead and the ship) keeps air and ambience.
+ */
 export const VOICE_PRESETS: Record<LaneId, VoicePreset> = {
   "divine-union": { ...BASE_VOICE, presenceDb: 3 },
-  seeds: { ...BASE_VOICE, highpassHz: 70, presenceDb: 1.5, ambience: 0.15 },
-  "regen-civics": { ...BASE_VOICE, ambience: 0.1 },
+  "regen-civics": { ...BASE_VOICE, highpassHz: 70, presenceDb: 1.5, ambience: 0.15 },
   rye: { ...BASE_VOICE },
 };
 

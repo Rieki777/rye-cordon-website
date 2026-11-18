@@ -87,7 +87,7 @@ test("the ledger settles a GPU job on the GPU seconds Modal reports, not the est
   adapters.modal.pollScript = [{ state: "done", providerJobId: "fc-3", outputs: [{ data: Buffer.from("flac"), contentType: "audio/flac" }], units: 37.5 }];
   const res = await layer.gpu.run(
     { app: "voice-enhance", fn: "enhance", input: { audio_url: "https://acct.r2.cloudflarestorage.com/a.flac" }, estimateSec: 120 },
-    { lane: "seeds", purpose: "voice tier D", key: "job-x:voice-D", signal: signal() },
+    { lane: "regen-civics", purpose: "voice tier D", key: "job-x:voice-D", signal: signal() },
   );
   expect(res.estimateUsd).toBeCloseTo(120 * 0.000222, 9);
   expect(res.costUsd).toBeCloseTo(37.5 * 0.000222, 9);
