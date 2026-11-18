@@ -71,6 +71,8 @@ export type PieceView = {
   waiting: boolean;
   clean: boolean;
   batchable: boolean;
+  /** Back in review after a Redo's re-edit made no new version: why, and what Rye can do. */
+  reopened: string | null;
   title: string;
   master: MediaView | null;
   hooks: { id: string; label: string; media: MediaView }[];
