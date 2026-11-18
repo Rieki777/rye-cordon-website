@@ -123,7 +123,10 @@ pnpm smoke            one live call to each outside service (keys in .env)
 In Telegram, `/check` runs the same live checks from inside the deployed app,
 plus a real 3-second render on the image's ffmpeg. `/lessons` and `/stats`
 show what Rye's reviews taught the story brain and how well it guesses
-Rye's calls; both take a lane (`/lessons seeds`). A hashtag in a caption or
+Rye's calls; both take a lane (`/lessons seeds`). `/budget` and `/costs`
+show the month's spend from the ledger (`shared/ledger.ts`), which every
+paid call reserves in before it runs; `/budget seeds 200` sets a lane's
+monthly budget. A hashtag in a caption or
 note picks an upload's lane (`#du`, `#seeds`, `#ship`, `#civics`, `#rye`);
 without one it goes to `DEFAULT_LANE`.
 

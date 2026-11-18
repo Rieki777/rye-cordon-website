@@ -62,10 +62,11 @@ defaults, `BUDGET_LANES` (the lanes plus `reserve`).
 - `monthSpend`, `biggestItems`, `budgetsNow`, `setBudget`,
   `claimBudgetWarnings` / `unclaimBudgetWarning`.
 
-**`shared/agent.ts`.** runAgent reserves its cap under the request's key
-(or a fresh one), runs, then settles at the reported cost, at the cap for
-runs that never report one, or releases a run the API refused. AgentDeps
-carries `budgets`.
+**`shared/agent.ts`.** runAgent checks the daily ceiling first (so a day's
+stop writes nothing to the ledger), then reserves its cap under the
+request's key (or a fresh one), runs, then settles at the reported cost, at
+the cap for runs that never report one, or releases a run the API refused.
+AgentDeps carries `budgets`.
 
 **`stations/02-transcribe/station.ts`.** Reserves a Deepgram estimate from
 the file's size (a guess at its duration), settles at the transcript's
@@ -84,5 +85,5 @@ when the ledger has new rows.
 costs skip the lane check; idempotent reserve; settle and release math;
 retry after settle is a new attempt; monthly rollover; overrides.
 `tests/unit/costs.test.ts`: `/budget` and `/costs` text, setting a budget,
-the 80% warning once a month. `agent.test.ts` and `transcribe.test.ts`
-gain ledger cases; `worker-jobs.test.ts` checks a monthly stop defers.
+the 80% warning once a month, and a monthly stop that defers the story
+brain. `agent.test.ts` and `transcribe.test.ts` gain ledger cases.
