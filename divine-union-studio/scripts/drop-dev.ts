@@ -102,6 +102,7 @@ const messenger: Messenger = {
   maxUploadBytes: 50_000_000,
   sendTo: async (_c, t) => void (await say(t)),
   answerButton: async () => undefined,
+  edit: async (_id, text) => void (await say(`(edited) ${text}`)),
 };
 
 const mysql = await createDB({ logLevel: "ERROR" });

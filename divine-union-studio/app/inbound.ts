@@ -23,6 +23,8 @@ import { loadPlan } from "../stations/10-plan/plan.ts";
 import { runCommand } from "./commands.ts";
 import type { Ctx } from "./context.ts";
 import { answerCompareNote, isCompareButton, onCompareButton } from "./trials.ts";
+// M1 1.7: review
+import { onOrderButton } from "../stations/05-review/order-card.ts";
 
 const NOTE_WINDOW_MS = 60 * 60_000;
 
@@ -198,6 +200,8 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
     case "button":
       // A trial's compare card (WP 0.8), or a clip's card.
       if (isCompareButton(i.data)) return onCompareButton(ctx, i.callbackId, i.data);
+      // M1 1.7: an order card's "Approve the 19".
+      if (await onOrderButton(ctx.deps, i.callbackId, i.data)) return;
       return onButton(ctx.deps, i.callbackId, i.data);
     case "unsupported":
       await messenger.send(`I take video, voice notes, audio, and text. ${captureHint(ctx.deps.config)}`);

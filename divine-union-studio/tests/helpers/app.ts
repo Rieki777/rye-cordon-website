@@ -3,6 +3,7 @@ import type { Config } from "../../shared/config.ts";
 import type { Transcript } from "../../shared/transcript.ts";
 import type { Renderer } from "../../stations/04-cut/renderer.ts";
 import { buildApp } from "../../app/build.ts";
+import { FixtureReviewSource } from "../../shared/review-source.ts";
 import { AURA_TAX } from "./builders.ts";
 import { createTestDb } from "./db.ts";
 import { testConfig } from "./config.ts";
@@ -37,7 +38,10 @@ export async function makeTestApp<R extends Renderer = FakeRenderer>(
   const providers = makeTestLayer(db, { blobs, clock: () => new Date(), routes: config.providers.routes });
   /** What /check runs. Tests push fakes. */
   const checks: Check[] = [];
+  /** M1 1.7: the review room's fixture materials. */
+  const review = new FixtureReviewSource();
   const app = buildApp({
+    review,
     config,
     db,
     blobs,
@@ -53,7 +57,7 @@ export async function makeTestApp<R extends Renderer = FakeRenderer>(
     checks: () => checks,
   });
   telegramFiles.files.set("file-1", Buffer.from("fake mp4 bytes"));
-  return { app, db, messenger, blobs, s3, telegramFiles, drive, transcriber, agent, renderer, providers, config, checks, cleanup: drop };
+  return { app, db, messenger, blobs, s3, telegramFiles, drive, transcriber, agent, renderer, providers, config, checks, review, cleanup: drop };
 }
 
 export type TestApp<R extends Renderer = FakeRenderer> = Awaited<ReturnType<typeof makeTestApp<R>>>;

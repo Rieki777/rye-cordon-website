@@ -149,6 +149,10 @@ export class RoutedMessenger implements Messenger {
   async answerButton(callbackId: string, text?: string): Promise<void> {
     return (await this.route()).answerButton(callbackId, text);
   }
+
+  async edit(messageId: number, text: string, opts?: Pick<SendOptions, "buttons">): Promise<void> {
+    return (await this.route()).edit(messageId, text, opts);
+  }
 }
 
 /** Worker and render never claim capture (shared/jobs.ts ROLE_OF_KIND), so they never read Telegram's files. */
