@@ -2,7 +2,25 @@ import { gte, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { agentRuns } from "./db/schema.ts";
 
-export class DailyBudgetExceeded extends Error {}
+/**
+ * A paid call refused for money: the day's Claude ceiling, or a monthly
+ * budget in the ledger (shared/ledger.ts). The work waits; Rye hears once a
+ * day per alertKey.
+ */
+export class BudgetExceeded extends Error {
+  readonly alertKey: string;
+
+  constructor(message: string, alertKey: string) {
+    super(message);
+    this.alertKey = alertKey;
+  }
+}
+
+export class DailyBudgetExceeded extends BudgetExceeded {
+  constructor(message: string, now = new Date()) {
+    super(message, `daily-budget:${now.toDateString()}`);
+  }
+}
 
 /** Midnight in `timeZone`, as a UTC instant. */
 export function startOfLocalDay(now: Date, timeZone: string): Date {

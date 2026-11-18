@@ -1,4 +1,4 @@
-import { REPO_DOCS_DIR, REPO_PROMPTS_DIR, type Config } from "../../shared/config.ts";
+import { DEFAULT_MONTHLY_BUDGETS, REPO_DOCS_DIR, REPO_PROMPTS_DIR, type Config } from "../../shared/config.ts";
 
 export function testConfig(overrides: Partial<Config> = {}): Config {
   return {
@@ -11,6 +11,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     deepgram: { apiKey: "test", model: "nova-3" },
     storyBrain: { model: "test-model", modelLong: "test-model-long" },
     dailyClaudeBudgetUsd: 10,
+    budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: ["youtube_shorts", "tiktok", "instagram"],
     timezone: "America/Los_Angeles",
     defaultLane: "divine-union",

@@ -250,3 +250,33 @@ export const jobs = mysqlTable(
     index("jobs_parent").on(t.parentId),
   ],
 );
+
+export const LEDGER_KINDS = ["estimate", "reserve", "actual", "release"] as const;
+
+// Every paid call, Claude's and every provider's (WP 0.3). shared/ledger.ts
+// is the only writer. A call is a reserve row, then one actual row (what it
+// cost) or one release row (it never ran). An estimate row is a quote and
+// never counts. The idempotency key ties a call's rows together.
+export const spendLedger = mysqlTable(
+  "spend_ledger",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    // A lane (shared/lanes.ts), or "reserve" for spend outside every lane.
+    laneId: varchar("lane_id", { length: 32 }).notNull(),
+    // What the call was for: an upload's source_id, a clip id, an order.
+    subject: varchar("subject", { length: 64 }),
+    jobId: varchar("job_id", { length: 26 }),
+    agentRunId: int("agent_run_id"),
+    // "anthropic", "deepgram", and the providers package 0.6 adds.
+    provider: varchar("provider", { length: 32 }).notNull(),
+    kind: mysqlEnum("kind", LEDGER_KINDS).notNull(),
+    amountUsd: double("amount_usd").notNull(),
+    idempotencyKey: varchar("idempotency_key", { length: 255 }).notNull(),
+    note: varchar("note", { length: 255 }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("spend_ledger_key_kind").on(t.idempotencyKey, t.kind),
+    index("spend_ledger_kind_created").on(t.kind, t.createdAt),
+  ],
+);
