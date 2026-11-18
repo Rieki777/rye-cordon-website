@@ -39,16 +39,37 @@ Answer `y` when it shows your bucket list with `divine-union` in it.
 ### 3. Modal, for GPU jobs (5 min; $30 of free credit a month)
 
 1. Sign up at https://modal.com (GitHub sign-in works). The Starter plan is free.
-2. Go to https://modal.com/settings/tokens and click **New Token**. It shows a Token ID and a Token Secret.
-3. Copy the Token ID, run the script below, and type `c` at the first prompt. Then copy the Token Secret and type `c` at the second prompt. Press Enter to skip Auphonic unless you want it.
+2. Note your workspace name (top-left of the Modal dashboard, also in the URL).
+3. https://modal.com/settings/tokens: **New Token**. It shows a Token ID and a Token Secret.
+4. https://modal.com/settings/proxy-auth-tokens: **New Token**. It shows a second ID and secret, used to call our GPU jobs.
+5. Run the script below. It asks for six values in this order:
+   - workspace name;
+   - token ID;
+   - token secret;
+   - proxy token ID;
+   - proxy token secret;
+   - Auphonic key.
+   For each one, copy it from the Modal page, then type `c` at its prompt to read it from the clipboard. Press Enter to skip the Auphonic key.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File C:\Users\taren\Desktop\rye-cordon-website\divine-union-studio\scripts\set-modal-keys.ps1
 ```
 
 Optional: an Auphonic account (https://auphonic.com) cleans up bad rooms like
-the RV. The free tier is 2 hours a month. Its API key goes in the same script
-at the third prompt.
+the RV. The free tier is 2 hours a month. Its API key goes in the last prompt
+of the same script.
+
+### 3b. Approve three downloads for the voice and face tools (just reply "yes downloads")
+
+The studio cleanup step wants these built into the server image. Nothing
+downloads until you say yes. Until then it uses ffmpeg's built-in denoise,
+and the center of the frame instead of face detection.
+
+| File | From | Size | Used for |
+|---|---|---|---|
+| `deep-filter-0.5.6-x86_64-unknown-linux-musl` | github.com/Rikorose/DeepFilterNet releases (MIT or Apache-2.0) | about 36 MB | The best free voice denoise |
+| `onnxruntime-node` 1.31.1 | npm (Microsoft, MIT) | about 308 MB unpacked | Runs the face model |
+| `face_detection_yunet_2023mar.onnx` | github.com/opencv/opencv_zoo (Apache-2.0) | about 0.2 MB | Finds faces for exposure and framing |
 
 ## Soon
 
@@ -98,6 +119,7 @@ For each channel (SEEDS, The Most Divine Union, Regen Civics):
 
 - **Provider keys:** Replicate, fal, Gemini and ElevenLabs are set in Railway and checked.
 - **Railway:** memory is 6 GB, the custom domain is added, the daily Claude budget is $25, and the drop-page settings are set.
+- **Build:** M0 (the foundations, 8 packages) is complete and live.
 - **Email:** the forwards studio@, du@, seeds@, civics@ and ship@multiplayer.earth all go to rieki@pm.me.
 - **Meta:** the business portfolio "Multiplayer Earth Studio" exists.
 - **YouTube:** the channels @TheMostDivineUnion and @RegenCivics exist.

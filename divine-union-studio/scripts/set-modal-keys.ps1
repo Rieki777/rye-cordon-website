@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 $studio = Split-Path -Parent $PSScriptRoot
 Set-Location $studio
 $service = 'divine-union-studio'
-$names = @('MODAL_TOKEN_ID', 'MODAL_TOKEN_SECRET', 'AUPHONIC_API_KEY')
+$names = @('MODAL_WORKSPACE', 'MODAL_TOKEN_ID', 'MODAL_TOKEN_SECRET', 'MODAL_PROXY_TOKEN_ID', 'MODAL_PROXY_TOKEN_SECRET', 'AUPHONIC_API_KEY')
 
 railway whoami *> $null
 if ($LASTEXITCODE -ne 0) { railway login }
