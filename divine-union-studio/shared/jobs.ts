@@ -30,6 +30,42 @@ export type JobKind = (typeof JOB_KINDS)[number];
  * once would fold the same reviews twice.
  */
 export const SERIAL_KINDS: ReadonlySet<JobKind> = new Set<JobKind>(["lessons"]);
+
+/**
+ * The roles one image runs as (ROLE). `all` is every role in one process,
+ * the single service as it has always run. See docs/deploy-roles.md.
+ */
+export const ROLES = ["all", "api", "worker", "render"] as const;
+export type Role = (typeof ROLES)[number];
+
+/**
+ * Which role claims each kind: the one place that decides it. A new kind
+ * fails typecheck until it has a role.
+ * - capture is the api's: in big-file mode the file sits on the disk of the
+ *   api's Bot API server, and capture is a stream to R2, not CPU work.
+ * - redo is the worker's: it is a Claude run first, and render never calls paid APIs.
+ */
+export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
+  capture: "api",
+  transcribe: "worker",
+  story_brain: "worker",
+  cut: "render",
+  redo: "worker",
+  lessons: "worker",
+};
+
+/** The kinds a role claims, in pipeline order. `all` claims every kind. */
+export function kindsOf(role: Role): JobKind[] {
+  return JOB_KINDS.filter((kind) => role === "all" || ROLE_OF_KIND[kind] === role);
+}
+
+/** ROLE's value: blank or unset is `all`, today's single process. */
+export function parseRole(value: string | undefined): Role {
+  const role = (value ?? "").trim().toLowerCase();
+  if (role === "") return "all";
+  if (!(ROLES as readonly string[]).includes(role)) throw new Error(`ROLE: "${role}" is not one of ${ROLES.join(", ")}`);
+  return role as Role;
+}
 export type JobStatus = (typeof JOB_STATUSES)[number];
 export type Job = typeof jobs.$inferSelect;
 /** What a worker holds while it runs a job. */

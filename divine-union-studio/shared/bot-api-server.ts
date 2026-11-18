@@ -13,6 +13,12 @@ export type BotApiServerOptions = {
   apiHash: string;
   port?: number;
   /**
+   * The address it listens on. 127.0.0.1 (the default) keeps it to this
+   * machine; "::" opens it to Railway's private network, so studio-worker
+   * and studio-render can send through it (docs/deploy-roles.md).
+   */
+  listen?: string;
+  /**
    * The server's working directory: its login and message queue. On a Railway
    * volume they survive deploys and restarts.
    */
@@ -27,6 +33,13 @@ export type BotApiServerOptions = {
   /** When it keeps crashing. The default exits, so Railway restarts the whole service. */
   onGiveUp?: () => void;
 };
+
+/** How this process reaches a server listening on `listen`: loopback for any wildcard address. */
+function selfAddress(listen: string): string {
+  if (listen === "::") return "[::1]";
+  if (listen === "0.0.0.0") return "127.0.0.1";
+  return listen.includes(":") ? `[${listen}]` : listen;
+}
 
 const CRASH_WINDOW_MS = 10 * 60_000;
 const MAX_CRASHES = 5;
@@ -59,7 +72,8 @@ export class BotApiServer {
 
   constructor(opts: BotApiServerOptions) {
     const port = opts.port ?? 8081;
-    this.apiRoot = `http://127.0.0.1:${port}`;
+    const listen = opts.listen ?? "127.0.0.1";
+    this.apiRoot = `http://${selfAddress(listen)}:${port}`;
     this.bin = opts.bin ?? "telegram-bot-api";
     this.dir = opts.dir ?? "/tmp/telegram-bot-api";
     this.filesDir = opts.filesDir ?? "/tmp/telegram-bot-api-files";
@@ -68,7 +82,7 @@ export class BotApiServer {
       `--dir=${this.dir}`,
       `--files-dir=${this.filesDir}`,
       `--temp-dir=${this.filesDir}/http-tmp`,
-      "--http-ip-address=127.0.0.1",
+      `--http-ip-address=${listen}`,
       `--http-port=${port}`,
     ];
     // The keys go in its environment, not its arguments, so a process list never shows them.
@@ -136,7 +150,8 @@ export function botIdOf(token: string): string {
   return token.split(":")[0] ?? "";
 }
 
-const cloudLogoutKey = (botId: string) => `telegram_cloud_logout:${botId}`;
+/** The app_state row that says the bot left the cloud server. Worker and render read it to know big-file mode. */
+export const cloudLogoutKey = (botId: string) => `telegram_cloud_logout:${botId}`;
 
 /**
  * Big-file mode starts here. It first proves the local server accepts these

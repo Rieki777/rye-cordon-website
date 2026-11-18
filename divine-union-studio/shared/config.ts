@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { JOB_KINDS, SERIAL_KINDS, type JobKind } from "./jobs.ts";
+import { JOB_KINDS, SERIAL_KINDS, parseRole, type JobKind, type Role } from "./jobs.ts";
 import { DEFAULT_LANE_ID, LANE_IDS, type LaneId } from "./lanes.ts";
 
 export const PLATFORMS = ["youtube_shorts", "tiktok", "instagram", "x", "threads"] as const;
@@ -37,9 +37,21 @@ const Env = z.object({
   WHISPER_MODEL: z.string().optional(),
   // "cut=1,transcribe=3": how many jobs of each kind one process runs at once.
   JOB_CONCURRENCY: z.string().default(""),
+  // all (default) | api | worker | render. See docs/deploy-roles.md.
+  ROLE: z.string().optional(),
+  // The HTTP server (/health). Railway sets PORT.
+  PORT: z.coerce.number().int().min(0).max(65535).default(3000),
+  // Worker and render, big-file mode: the api's Bot API server on the private network.
+  DU_TELEGRAM_API_ROOT: z.string().url().optional(),
+  // The api, big-file mode: "::" lets worker and render reach its Bot API server.
+  DU_TELEGRAM_SERVER_LISTEN: z.string().default("127.0.0.1"),
 });
 
 export type Config = {
+  /** Which part of the Studio this process runs. `all` is everything, as one service. */
+  role: Role;
+  /** Where the HTTP server (/health) listens. */
+  port: number;
   databaseUrl: string;
   r2: { accountId: string; accessKeyId: string; secretAccessKey: string; bucket: string };
   telegram: {
@@ -53,6 +65,10 @@ export type Config = {
      * message queue: a Railway volume if there is one, so both survive deploys.
      */
     localServer: { apiId: number; apiHash: string; stateDir: string | null } | null;
+    /** The api's Bot API server, for worker and render to send through in big-file mode. Null: Telegram's cloud server. */
+    apiRoot: string | null;
+    /** The address the api's Bot API server listens on. 127.0.0.1 keeps it to this machine. */
+    serverListen: string;
   };
   /** The optional second door. Null unless both Drive variables are set. */
   drive: { serviceAccountJson: string; folderId: string; pollMinutes: number } | null;
@@ -132,12 +148,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Bad or missing env vars: ${missing}`);
   }
   const e = parsed.data;
+  const role = parseRole(e.ROLE);
   const apiId = pair(["DU_TELEGRAM_API_ID", e.DU_TELEGRAM_API_ID], ["DU_TELEGRAM_API_HASH", e.DU_TELEGRAM_API_HASH]);
   const serviceAccountJson = pair(
     ["GOOGLE_SERVICE_ACCOUNT_JSON", e.GOOGLE_SERVICE_ACCOUNT_JSON],
     ["DIVINE_UNION_DRIVE_FOLDER_ID", e.DIVINE_UNION_DRIVE_FOLDER_ID],
   );
   return {
+    role,
+    port: e.PORT,
     databaseUrl: e.DATABASE_URL,
     r2: {
       accountId: e.R2_ACCOUNT_ID,
@@ -158,6 +177,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
               stateDir: e.RAILWAY_VOLUME_MOUNT_PATH ? path.posix.join(e.RAILWAY_VOLUME_MOUNT_PATH, "telegram-bot-api") : null,
             }
           : null,
+      // No trailing slash, so grammY's URLs come out right.
+      apiRoot: e.DU_TELEGRAM_API_ROOT ? e.DU_TELEGRAM_API_ROOT.replace(/\/+$/, "") : null,
+      serverListen: e.DU_TELEGRAM_SERVER_LISTEN.trim(),
     },
     drive:
       serviceAccountJson && e.DIVINE_UNION_DRIVE_FOLDER_ID
