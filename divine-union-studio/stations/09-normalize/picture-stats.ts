@@ -6,7 +6,8 @@
 // file format changed after 5.1, so analyze doesn't read it.
 import { fft } from "../../shared/sync.ts";
 
-export type FrameStat = { t: number; r: number; g: number; b: number; luma: number; centerLuma: number; noise: number };
+/** p99: the luma 1% of pixels are brighter than (0-1): how much headroom an exposure gain has before it clips. */
+export type FrameStat = { t: number; r: number; g: number; b: number; luma: number; centerLuma: number; p99: number; noise: number };
 
 /** BT.709 luma of 0-255 RGB, in 0-1. */
 const luma709 = (r: number, g: number, b: number) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
@@ -33,6 +34,7 @@ export function noiseSigma(y: Float32Array, w: number, h: number): number {
 export function frameStat(rgb: Buffer, w: number, h: number, t: number): FrameStat {
   let r = 0, g = 0, b = 0, c = 0, cn = 0;
   const y = new Float32Array(w * h);
+  const hist = new Uint32Array(256);
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
       const k = (j * w + i) * 3;
@@ -42,6 +44,8 @@ export function frameStat(rgb: Buffer, w: number, h: number, t: number): FrameSt
       b += B;
       const l = 0.2126 * R + 0.7152 * G + 0.0722 * B;
       y[j * w + i] = l;
+      const bin = Math.min(255, Math.max(0, Math.round(l)));
+      hist[bin] = (hist[bin] as number) + 1;
       if (i >= w / 4 && i < (3 * w) / 4 && j >= h / 4 && j < (3 * h) / 4) {
         c += l;
         cn++;
@@ -50,6 +54,15 @@ export function frameStat(rgb: Buffer, w: number, h: number, t: number): FrameSt
   }
   const n = w * h;
   const round = (x: number, d = 4) => Math.round(x * 10 ** d) / 10 ** d;
+  let above = 0;
+  let p99 = 255;
+  for (let v = 255; v >= 0; v--) {
+    above += hist[v] as number;
+    if (above >= n * 0.01) {
+      p99 = v;
+      break;
+    }
+  }
   return {
     t: round(t, 3),
     r: round(r / n / 255),
@@ -57,6 +70,7 @@ export function frameStat(rgb: Buffer, w: number, h: number, t: number): FrameSt
     b: round(b / n / 255),
     luma: round(luma709(r / n, g / n, b / n)),
     centerLuma: round(cn ? c / cn / 255 : 0),
+    p99: round(p99 / 255),
     noise: round(noiseSigma(y, w, h), 2),
   };
 }
@@ -177,6 +191,10 @@ export type Shot = {
   b: number;
   luma: number;
   centerLuma: number;
+  /** The shot's median p99 luma: an exposure gain may not push it past clipping. */
+  p99: number;
+  /** The median luma of the faces in the shot (YuNet), or null when none were found. */
+  faceLuma: number | null;
   noise: number;
   shake: number | null;
 };
@@ -193,6 +211,7 @@ export function shotsOf(
   cuts: readonly number[],
   stats: readonly FrameStat[],
   motions: readonly { t: number; dx: number; dy: number }[] | null,
+  faces: readonly { t: number; luma: number }[] = [],
 ): Shot[] {
   const edges = [0, ...cuts.filter((c) => c > 0.2 && c < durationSec - 0.2), durationSec];
   const shots: Shot[] = [];
@@ -202,6 +221,7 @@ export function shotsOf(
     const inside = stats.filter((s) => s.t >= start && s.t < end);
     const use = inside.length ? inside : stats.filter((s) => Math.abs(s.t - start) < 1);
     const mv = motions?.filter((m) => m.t >= start && m.t < end) ?? null;
+    const fl = faces.filter((f) => f.t >= start && f.t < end).map((f) => f.luma);
     const round = (x: number) => Math.round(x * 1e4) / 1e4;
     shots.push({
       start: round(start),
@@ -211,6 +231,8 @@ export function shotsOf(
       b: round(median(use.map((s) => s.b))),
       luma: round(median(use.map((s) => s.luma))),
       centerLuma: round(median(use.map((s) => s.centerLuma))),
+      p99: round(median(use.map((s) => s.p99 ?? 1))),
+      faceLuma: fl.length ? round(median(fl)) : null,
       noise: Math.round(median(use.map((s) => s.noise)) * 100) / 100,
       shake: mv ? shakeOf(mv) : null,
     });

@@ -5,7 +5,8 @@
 //   the per-frame log lines would flood stderr), integrated loudness, silences;
 // - scene cuts (select on the scene score);
 // - per shot: mean color, luma, center luma, noise, shake (picture-stats.ts);
-// - faces (faces.ts; none until spike S5's detector);
+// - faces at 5 fps (faces.ts: YuNet, or none when the model is missing), with
+//   the speaker diarization gives, and each face's luma for exposure;
 // - voice scores and the tier they pick (voice-scores.ts).
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,8 +17,8 @@ import type { Db } from "../../shared/db/client.ts";
 import { sourceMedia, transcripts } from "../../shared/db/schema.ts";
 import type { Transcript } from "../../shared/transcript.ts";
 import { filterPath } from "../04-cut/plan.ts";
-import { recipeFor, recipeKey, thresholdsOf } from "../13-enhance/recipes.ts";
-import { NoFaceDetector, type FaceDetector } from "./faces.ts";
+import { defaultMediaRecipe, mediaRecipe, recipeKey, thresholdsOf, type Recipe } from "../13-enhance/recipes.ts";
+import { NoFaceDetector, loadFaceDetector, withSpeakers, type FaceBox, type FaceDetector } from "./faces.ts";
 import { signalsKeyOf } from "./normalize.ts";
 import { MOTION_H, MOTION_W, frameStat, motionPlane, phaseShift, shotsOf, type FrameStat, type Shot } from "./picture-stats.ts";
 import type { MediaTools } from "./tools.ts";
@@ -36,7 +37,8 @@ export type Signals = {
   shots: Shot[];
   /** Global motion between frames at `fps`, in pixels of a plane `width` wide: stabilization measures its crop on it. */
   motion: { fps: number; width: number; height: number; t0: number; dx: number[]; dy: number[] };
-  faces: null;
+  /** Faces at 5 fps, in 0-1 of the frame; [] when the detector found none or there is none (faceDetector "none"). */
+  faces: FaceBox[];
   faceDetector: string;
   voice: VoiceScores;
   voiceTier: "A" | "B";
@@ -49,6 +51,7 @@ const STATS_FPS = 2;
 const STATS_W = 160;
 const STATS_H = 90;
 const MOTION_FPS = 10;
+const FACE_FPS = 5;
 
 /** ametadata/metadata print files: "frame:N pts:P pts_time:T" then "key=value" lines. */
 export function parseMetadataPrint(text: string, key: string): { t: number; value: number }[] {
@@ -91,10 +94,17 @@ export function parseIntegrated(stderr: string): number | null {
 
 export async function analyzeMedia(
   tools: MediaTools,
-  input: { sourceId: string; proxy: string; audio: string; durationSec: number; words: readonly TimedSpan[] | null },
-  opts: { faces?: FaceDetector; signal?: AbortSignal } = {},
+  input: {
+    sourceId: string;
+    proxy: string;
+    audio: string;
+    durationSec: number;
+    words: readonly TimedSpan[] | null;
+    utterances?: readonly { start: number; end: number; speaker: number }[];
+  },
+  opts: { faces?: FaceDetector; recipe?: Recipe; signal?: AbortSignal } = {},
 ): Promise<Signals> {
-  const recipe = recipeFor("enhance.voice");
+  const recipe = opts.recipe ?? defaultMediaRecipe("enhance");
   const dir = await mkdtemp(path.join(tmpdir(), "analyze-"));
   const flags: string[] = [];
   try {
@@ -114,13 +124,22 @@ export async function analyzeMedia(
     const scenes = parseMetadataPrint(await readFile(sfile, "utf8").catch(() => ""), "lavfi.scene_score").map((s) => Math.round(s.t * 1000) / 1000);
     // Picture statistics, faces, motion.
     const stats: FrameStat[] = [];
-    const faces = opts.faces ?? new NoFaceDetector();
-    const pending: Promise<unknown>[] = [];
+    const detector = opts.faces ?? new NoFaceDetector();
     await tools.frames(input.proxy, { fps: STATS_FPS, width: STATS_W, height: STATS_H, pixFmt: "rgb24", signal: opts.signal }, (f, t) => {
       stats.push(frameStat(f, STATS_W, STATS_H, t));
-      if (faces.name !== "none") pending.push(faces.detect(f, STATS_W, STATS_H, t));
     });
-    await Promise.all(pending);
+    let faces: FaceBox[] = [];
+    if (detector.name !== "none") {
+      const pending: Promise<FaceBox[]>[] = [];
+      // One frame at a time through the model; the decode streams ahead of it.
+      let chain: Promise<unknown> = Promise.resolve();
+      await tools.frames(input.proxy, { fps: FACE_FPS, ...detector.frame, pixFmt: "bgr24", signal: opts.signal }, (f, t) => {
+        const p = chain.then(() => detector.detect(f, Math.round(t * 1000) / 1000));
+        chain = p.catch(() => undefined);
+        pending.push(p);
+      });
+      faces = withSpeakers((await Promise.all(pending)).flat(), input.utterances ?? []);
+    }
     const motions: { t: number; dx: number; dy: number }[] = [];
     let prev: Float64Array | null = null;
     await tools.frames(input.proxy, { fps: MOTION_FPS, width: MOTION_W, height: MOTION_H + 8, pixFmt: "gray", signal: opts.signal }, (f, t) => {
@@ -145,10 +164,10 @@ export async function analyzeMedia(
       loudness: { stepSec: 0.1, momentary, integratedLufs: parseIntegrated(loudLog) },
       silences: parseSilences(silenceLog),
       scenes,
-      shots: shotsOf(input.durationSec, scenes, stats, motions),
+      shots: shotsOf(input.durationSec, scenes, stats, motions, faces),
       motion: { fps: MOTION_FPS, width: MOTION_W, height: MOTION_H, t0: motions[0]?.t ?? 0, dx: motions.map((m) => m.dx), dy: motions.map((m) => m.dy) },
-      faces: null,
-      faceDetector: faces.name,
+      faces,
+      faceDetector: detector.name,
       voice,
       voiceTier: tier.tier,
       voiceReasons: tier.reasons,
@@ -184,9 +203,18 @@ export async function analyzeSource(
     const audio = path.join(dir, "audio.flac");
     await deps.blobs.download(media.proxyKey, proxy);
     await deps.blobs.download(media.audioKey, audio);
-    const { words } = await wordsOf(deps.db, deps.blobs, sourceId);
+    const { words, transcript } = await wordsOf(deps.db, deps.blobs, sourceId);
     const durationSec = Number((media.probe as { durationSec?: number }).durationSec ?? 0);
-    const signals = await analyzeMedia(deps.tools, { sourceId, proxy, audio, durationSec, words }, { faces: deps.faces, signal: opts.signal });
+    const recipe = await mediaRecipe(deps.db, "enhance");
+    // YuNet when the image has it; the fallback (center luma) otherwise, said in the signals.
+    const pw = Number((media.probe as { width?: number }).width ?? 16);
+    const ph = Number((media.probe as { height?: number }).height ?? 9);
+    const faces = deps.faces ?? (await loadFaceDetector({ width: pw, height: ph })).detector;
+    const signals = await analyzeMedia(
+      deps.tools,
+      { sourceId, proxy, audio, durationSec, words, utterances: transcript?.utterances ?? [] },
+      { faces, recipe, signal: opts.signal },
+    );
     const key = signalsKeyOf(sourceId);
     await putJson(deps.blobs, key, signals);
     await deps.db
