@@ -25,11 +25,11 @@ const piece = async (id: string) => (await db.select().from(pieces).where(eq(pie
 const events = () => db.select().from(feedbackEvents).orderBy(feedbackEvents.id);
 const orderStatus = async (id: string) => (await db.select().from(orders).where(eq(orders.id, id)))[0]!.status;
 
-test("opening a review puts the piece in review, opens one gate, and the order in review", async () => {
+test("opening a review puts the piece in review and opens one gate; the order's status stays its driver's", async () => {
   const { orderId, pieceIds, gates: [g] } = await seedReviewOrder(db, source, [{}]);
   expect(g).toMatchObject({ kind: "piece_review", status: "open", subjectRef: pieceIds[0], laneId: "seeds" });
   expect((await piece(pieceIds[0]!)).status).toBe("in_review");
-  expect(await orderStatus(orderId)).toBe("in_review");
+  expect(await orderStatus(orderId)).toBe("producing");
 });
 
 test("Approve with a hook pick and a platform off saves the choice and the signals", async () => {
@@ -42,7 +42,7 @@ test("Approve with a hook pick and a platform off saves the choice and the signa
   const gate = await getGate(db, g!.id);
   expect(gate).toMatchObject({ status: "approved", decidedVia: "web", choice: { hook: "h2", platforms: { tiktok: false } } });
   expect((await piece(pieceIds[0]!)).status).toBe("approved");
-  expect(await orderStatus(orderId)).toBe("done");
+  expect(await orderStatus(orderId)).toBe("producing");
   const rows = (await events()).map((e) => [e.lane, e.stage, e.platform, e.target, e.kind, e.text]);
   const target = `piece:${pieceIds[0]}`;
   expect(rows).toEqual([
@@ -88,7 +88,7 @@ test("a Redo needs a note or a pin, carries its pins, and comes back as the next
   expect(fresh.id).not.toBe(g!.id);
   expect(fresh.status).toBe("open");
   expect((await piece(id)).edlVersion).toBe(2);
-  expect(await orderStatus(orderId)).toBe("in_review");
+  expect(await orderStatus(orderId)).toBe("producing");
 });
 
 test("a pin from another piece is refused", async () => {

@@ -1,30 +1,27 @@
 // G-final (M1 1.7): a piece's review, outside the gate itself.
 //
 //   openPieceReview  the review step's work: piece in_review, its piece_review gate open,
-//                    the order in_review, the order card's ping queued
-//   reviewStep       the step, shaped as 1.2's StepDef, for registerStep("review", reviewStep)
+//                    the order card's ping queued (the order's status is 1.2's driver's)
+//   reviewStep       the step in 1.2's flow (stations/10-plan/steps.ts registers it)
 //   orderReview      everything the room and the order card read about an order's pieces
 //   batchSet         "Approve the 19 that passed QC with no flags": shorts only
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Conn, Db } from "../../shared/db/client.ts";
-import { gates, orders, pieces } from "../../shared/db/schema.ts";
+import { gates, orders } from "../../shared/db/schema.ts";
 import { latestGate, openGate, type GateRow } from "../../shared/gates.ts";
-import { ensureJob, type JobKind, type NewJob } from "../../shared/jobs.ts";
+import { ensureJob } from "../../shared/jobs.ts";
 import { BATCHABLE_FORMATS, type ReviewContext } from "../../shared/piece-gate.ts";
+import { getPiece, piecesOf } from "../../shared/pieces.ts";
 import type { Materials, PieceRow, ReviewSource } from "../../shared/review-source.ts";
-import { IllegalTransition, moveOrder, movePiece, setPieceStep } from "../../shared/status.ts";
+import { IllegalTransition, PIECE_STATUSES, movePiece, setPieceStep } from "../../shared/status.ts";
+import type { StepDef } from "../10-plan/flow.ts";
 
+export { getPiece };
 export type Order = typeof orders.$inferSelect;
-
-export async function getPiece(conn: Conn, id: string): Promise<PieceRow | null> {
-  const [row] = await conn.select().from(pieces).where(eq(pieces.id, id));
-  return row ?? null;
-}
 
 /** The order's pieces in plan order (dropped and planned ones left out). */
 export async function livePiecesOf(conn: Conn, orderId: string): Promise<PieceRow[]> {
-  const rows = await conn.select().from(pieces).where(eq(pieces.orderId, orderId)).orderBy(asc(pieces.n), asc(pieces.id));
-  return rows.filter((p) => p.status !== "dropped" && p.status !== "planned");
+  return piecesOf(conn, orderId, PIECE_STATUSES.filter((s) => s !== "dropped" && s !== "planned"));
 }
 
 /**
@@ -52,20 +49,16 @@ export async function openPieceReview(db: Db, pieceId: string, now = new Date())
   const now2 = await getPiece(db, pieceId);
   if (now2?.status !== "in_review") throw new IllegalTransition(`piece ${pieceId} is ${now2?.status}, not ready for review`);
   const gate = await openGate(db, { laneId: piece.lane, kind: "piece_review", subjectRef: pieceId }, now);
-  await moveOrder(db, piece.orderId, "in_review");
   await pingOrder(db, piece.orderId, piece.lane);
   return gate;
 }
 
-/** What 1.2's step registry passes (stations/10-plan/flow.ts StepCtx). */
-type StepCtxLike = { ctx: { deps: { db: Db } }; orderId: string; pieceId: string | null };
-
 /**
- * The review step, for 1.2's flow: registerStep("review", reviewStep) once
- * flow.ts merges. Its work is quick and in the database, so it runs in the
- * driver and asks for no child job; done once the piece's gate exists.
+ * The review step, the last of 1.2's piece flow. Its work is quick and in the
+ * database, so it runs in the driver and asks for no child job; done once
+ * the piece has left making (in review, or decided).
  */
-export const reviewStep: { kind: JobKind; enqueue(s: StepCtxLike): Promise<NewJob[]>; done(s: StepCtxLike): Promise<boolean> } = {
+export const reviewStep: StepDef = {
   kind: "review_ping",
   enqueue: async (s) => {
     if (s.pieceId) await openPieceReview(s.ctx.deps.db, s.pieceId);

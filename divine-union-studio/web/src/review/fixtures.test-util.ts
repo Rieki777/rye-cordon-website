@@ -47,7 +47,7 @@ export function piece(over: Partial<PieceView> = {}): PieceView {
     taste: [],
     windows: [],
     segments: [{ id: "s1", startFrame: 0, endFrame: 1350, beat: "hook" }],
-    fills: [{ id: "f1", kind: "broll", anchor: { from: "w1", to: "w4" }, show: "hands in soil", why: "the words say it", source: "order", startFrame: 120, endFrame: 210, state: null }],
+    fills: [{ id: "f1", kind: "broll", anchor: { source_id: "src1", from: "s1:w1", to: "s1:w4" }, show: "hands in soil", why: "the words say it", sources: ["library", "stock"], est_usd: 0, startFrame: 120, endFrame: 210, state: null }],
     spendUsd: 0.4,
     notes: [],
     ...over,

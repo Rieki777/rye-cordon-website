@@ -3,13 +3,13 @@
 // Telegram's batch button decide through those; nothing here is called alone.
 //
 //   approve  the piece is approved; the choice (hook, platforms, edits, fills) goes on the gate
-//   redo     the piece goes to redo with its note and pins, at most MAX_REDOS; the order goes back to producing
+//   redo     the piece goes to redo with its note and pins, at most PIECE_MAX_REDOS
 //   kill     the piece is killed; the why may come with it or after
 //
 // Every note, and every implicit signal (a hook pick, a platform turned off,
 // overruling the critic), is a feedback_events row with lane, stage,
-// platform and target.
-import { and, eq, inArray, notInArray } from "drizzle-orm";
+// platform and target. The order's own status is 1.2's order driver's (app/order-jobs.ts).
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "./db/client.ts";
 import { gates, pieces, reviewNotes } from "./db/schema.ts";
@@ -19,7 +19,7 @@ import type { Effects, GateRow, Who } from "./gates.ts";
 import { laneOf } from "./lanes.ts";
 import { platformLabel, type PlatformName } from "./platforms.ts";
 import { VOICE_PENDING, fillStates, pinLine } from "./review-notes.ts";
-import { IllegalTransition, moveOrder, movePiece, type PieceStatus } from "./status.ts";
+import { IllegalTransition, movePiece, type PieceStatus } from "./status.ts";
 
 /** A piece gets at most this many Redos (the same as a clip's). */
 export const PIECE_MAX_REDOS = 3;
@@ -87,19 +87,6 @@ async function move(tx: Tx, piece: PieceRow, to: PieceStatus, update: Parameters
   }
 }
 
-/** Statuses a piece has left the order's work in. */
-const SETTLED: PieceStatus[] = ["approved", "killed", "dropped", "planned"];
-
-/** The order is done once every piece is approved, killed or dropped. */
-async function maybeDone(tx: Tx, orderId: string): Promise<void> {
-  const live = await tx
-    .select({ id: pieces.id })
-    .from(pieces)
-    .where(and(eq(pieces.orderId, orderId), notInArray(pieces.status, SETTLED)))
-    .limit(1);
-  if (live.length === 0) await moveOrder(tx, orderId, "done");
-}
-
 type Signal = { stage: string; text: string; summary: string; platform?: string | null; target?: string };
 
 async function record(tx: Tx, piece: PieceRow, who: Who, s: Signal): Promise<void> {
@@ -162,7 +149,6 @@ async function approve(tx: Tx, gate: GateRow, piece: PieceRow, note: string | nu
   if (opts.review?.critic === "flagged") {
     await record(tx, piece, who, { stage: "critic", text: "Approved a piece the critic flagged", summary: "Overruled the critic" });
   }
-  await maybeDone(tx, piece.orderId);
 }
 
 async function redo(tx: Tx, piece: PieceRow, note: string | null, opts: PieceDecideOptions, who: Who): Promise<void> {
@@ -186,7 +172,6 @@ async function redo(tx: Tx, piece: PieceRow, note: string | null, opts: PieceDec
     ...dropped.map(([id]) => `Drop fill ${id}.`),
   ];
   await move(tx, piece, "redo", { redoCount: piece.redoCount + 1, redoNote: lines.length ? lines.join("\n") : null });
-  await moveOrder(tx, piece.orderId, "producing");
   await noteSignal(tx, piece, who, "Redo", note);
 }
 
@@ -196,11 +181,12 @@ async function kill(tx: Tx, piece: PieceRow, note: string | null, opts: PieceDec
   if (opts.review?.critic === "passed") {
     await record(tx, piece, who, { stage: "critic", text: "Killed a piece the critic passed", summary: "Overruled the critic" });
   }
-  await maybeDone(tx, piece.orderId);
 }
 
 export const pieceReviewEffects: Effects = {
   ownsFeedback: true,
+  // M1 1.2: where a mirrored note would go. Unused while ownsFeedback is set: the effects record their own rows.
+  feedback: (gate) => ({ target: targetRef("piece", gate.subjectRef), stage: "edit" }),
   decide: async (tx, gate, decision, note, opts, who) => {
     const piece = await lockPiece(tx, gate.subjectRef);
     if (decision !== "approve" && decision !== "redo" && decision !== "kill") throw new NotAllowed(`a piece takes Approve, Redo or Kill, not ${decision}`);

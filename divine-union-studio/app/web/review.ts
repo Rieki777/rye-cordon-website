@@ -17,6 +17,7 @@ import { recordFeedback, targetRef } from "../../shared/feedback-events.ts";
 import { decideGate, decideGates, getGate, type GateRow } from "../../shared/gates.ts";
 import { laneOf, isLaneId, type LaneId } from "../../shared/lanes.ts";
 import type { MultipartStore } from "../../shared/multipart.ts";
+import { fillsOf } from "../../shared/piece-fills.ts";
 import { PIECE_MAX_REDOS } from "../../shared/piece-gate.ts";
 import { MAX_NOTE_CHARS, addFillNote, addFrameNote, fillStates, getNote, notesOf, type ReviewNote } from "../../shared/review-notes.ts";
 import { noMaterials, rendersOf, type Materials, type Media, type PieceRow, type ReviewSource } from "../../shared/review-source.ts";
@@ -159,7 +160,7 @@ async function pieceView(deps: ReviewRoomDeps, p: PieceReview) {
       })),
     ),
     segments: m.segments,
-    fills: m.fills.map((f) => ({ ...f, state: fills[f.id] ?? null })),
+    fills: fillsOf(p.piece).map((f) => ({ ...f, startFrame: m.fillFrames[f.id]?.startFrame ?? null, endFrame: m.fillFrames[f.id]?.endFrame ?? null, state: fills[f.id] ?? null })),
     spendUsd: m.spendUsd || p.piece.estUsd,
     notes: (await notesOf(db, p.piece.id)).map(noteView),
   };
@@ -397,7 +398,7 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
       if (body.edlVersion !== piece.edlVersion) throw new HttpError(409, "old_version", `Notes go on the current version, v${piece.edlVersion}.`);
       const nctx = { lane: laneOf(piece.lane).id, via: "web" as const, now: nowOf(deps), segments: p.materials.segments };
       if (body.fill) {
-        const fill = p.materials.fills.find((f) => f.id === body.fill!.id);
+        const fill = fillsOf(piece).find((f) => f.id === body.fill!.id);
         if (!fill) throw new HttpError(400, "no_fill", `This piece has no planned fill ${body.fill.id}`);
         if (body.fill.action === "note" && !body.text?.trim()) throw new HttpError(400, "no_text", "A note on a fill needs words");
         const note = await addFillNote(db, { pieceId: piece.id, edlVersion: piece.edlVersion, fill, action: body.fill.action, text: body.text ?? null }, nctx);

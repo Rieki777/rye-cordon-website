@@ -6,7 +6,7 @@
 //   1.6b each platform's package and variant
 //   1.8  technical QC and the critic
 //   1.3  enhanced windows (before and after) and taste items
-//   1.2  the plan's fills (order/1 piece.fills; plan 2b, "Live spine, AI fills")
+//   1.5  where the plan's fills (order/1 piece.fills, plan 2b) fall on the master
 //
 // Production runs noMaterials until those land: the room shows the piece and
 // says nothing is rendered yet. Tests and `pnpm review:dev` run the fixture.
@@ -67,24 +67,12 @@ export type EnhanceWindow = {
 };
 
 /**
- * A planned fill (plan 2b): something the Director means to put over the
- * live spine (B-roll, a card, a cutaway). Not rendered in M1: the room shows
- * it as a marker on the timeline. Shaped like order/1's piece.fills (1.2);
- * startFrame and endFrame are the anchor words placed on the master.
+ * Where a planned fill's anchor words fall on the master, by fill id ("f1" is
+ * the piece's first fill in order/1's piece.fills). The fills themselves come
+ * from the piece's spec (shared/piece-fills.ts); placing their words on frames
+ * is the render's (1.5's timeline). A fill missing here is shown unplaced.
  */
-export type Fill = {
-  id: string;
-  kind: string;
-  /** The spine's words it sits over, by word id. */
-  anchor: { from: string; to: string };
-  /** What it shows. */
-  show: string;
-  why: string;
-  /** Where it comes from: "order" (one of the order's sources), "library", "generate". */
-  source: string;
-  startFrame: number | null;
-  endFrame: number | null;
-};
+export type FillFrames = Record<string, { startFrame: number; endFrame: number }>;
 
 export type Materials = {
   edlVersion: number;
@@ -101,7 +89,7 @@ export type Materials = {
   taste: string[];
   windows: EnhanceWindow[];
   segments: Segment[] | null;
-  fills: Fill[];
+  fillFrames: FillFrames;
   /** What the piece has cost so far. */
   spendUsd: number;
 };
@@ -131,7 +119,7 @@ export function emptyMaterials(piece: PieceRow): Materials {
     taste: [],
     windows: [],
     segments: null,
-    fills: [],
+    fillFrames: {},
     spendUsd: 0,
   };
 }

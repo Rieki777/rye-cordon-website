@@ -5,6 +5,7 @@ import { ulid } from "ulid";
 import type { Db } from "../../shared/db/client.ts";
 import { orders, pieces } from "../../shared/db/schema.ts";
 import type { LaneId, Format } from "../../shared/lanes.ts";
+import type { Fill } from "../../shared/order-contract.ts";
 import type { FixtureReviewSource, Materials, Media } from "../../shared/review-source.ts";
 import { movePiece } from "../../shared/status.ts";
 import { openPieceReview } from "../../stations/05-review/piece-review.ts";
@@ -38,7 +39,7 @@ export function media(renderId: string, opts: Partial<Media> = {}): Media {
   };
 }
 
-/** A short with two hook variants, two platforms, a voice window and two planned fills. */
+/** A short with two hook variants, two platforms, a voice window and where its two planned fills fall. */
 export function fixtureMaterials(pieceId: string, p: FixturePiece = {}): Omit<Materials, "edlVersion" | "versions"> {
   const r = (s: string) => `${pieceId}-${s}`;
   return {
@@ -86,13 +87,31 @@ export function fixtureMaterials(pieceId: string, p: FixturePiece = {}): Omit<Ma
       { id: "s2", startFrame: 90, endFrame: 600, beat: "setup" },
       { id: "s3", startFrame: 600, endFrame: 45 * FPS, beat: "payoff" },
     ],
-    fills: [
-      { id: "f1", kind: "broll", anchor: { from: "w12", to: "w19" }, show: "hands pressing seeds into wet soil", why: "the words describe it", source: "order", startFrame: 120, endFrame: 210 },
-      { id: "f2", kind: "card", anchor: { from: "w40", to: "w44" }, show: "a card: 3 weeks to sprout", why: "a number worth seeing", source: "generate", startFrame: 640, endFrame: 700 },
-    ],
+    // Where the spec's two fills (FIXTURE_FILLS) fall on the master.
+    fillFrames: { f1: { startFrame: 120, endFrame: 210 }, f2: { startFrame: 640, endFrame: 700 } },
     spendUsd: 0.42,
   };
 }
+
+/** Two planned fills as order/1 gives them (1.2's Fill), kept on the piece's spec. */
+export const FIXTURE_FILLS: Fill[] = [
+  {
+    anchor: { source_id: "01J8X00000000000000000SRC1", from: "s3:w12", to: "s3:w19" },
+    kind: "broll",
+    show: "hands pressing seeds into wet soil",
+    why: "the words describe it",
+    sources: ["library", "stock"],
+    est_usd: 0,
+  },
+  {
+    anchor: { source_id: "01J8X00000000000000000SRC1", from: "s9:w40", to: "s9:w44" },
+    kind: "overlay",
+    show: "a card: 3 weeks to sprout",
+    why: "a number worth seeing",
+    sources: ["graphic"],
+    est_usd: 0,
+  },
+];
 
 /** An order in producing with these pieces, each making, its fixture materials set, then opened for review. */
 export async function seedReviewOrder(db: Db, source: FixtureReviewSource, list: FixturePiece[], lane: LaneId = "seeds") {
@@ -116,7 +135,7 @@ export async function seedReviewOrder(db: Db, source: FixtureReviewSource, list:
       series: null,
       format: p.format ?? "short",
       status: "making",
-      spec: { length_sec: p.format === "longform" ? 600 : 45 },
+      spec: { length_sec: p.format === "longform" ? 600 : 45, fills: FIXTURE_FILLS },
       planVersion: 1,
       edlVersion: 1,
       estUsd: 0.3,

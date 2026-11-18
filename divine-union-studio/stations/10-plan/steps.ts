@@ -5,6 +5,8 @@ import { jobs, uploads } from "../../shared/db/schema.ts";
 import { getOrder } from "../../shared/orders.ts";
 import { clarifyDone, clarifyOf } from "./clarify.ts";
 import { registerStep, StepRegistry, type StepDef } from "./flow.ts";
+// M1 1.7: review
+import { reviewStep } from "../05-review/piece-review.ts";
 
 const TRANSCRIBED = new Set(["transcribed", "briefed", "cut"]);
 const PLANNED = ["plan_review", "producing", "in_review", "done"] as const;
@@ -62,4 +64,6 @@ export function registerOrderSteps(registry?: StepRegistry): void {
   // M1 1.2: orders
   add("transcribe", transcribeStep);
   add("plan", planStep);
+  // M1 1.7: review. The last piece step: the piece goes to review and its G-final gate opens.
+  add("review", reviewStep);
 }

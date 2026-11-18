@@ -49,7 +49,7 @@ function FillPanel({ piece, fill, onDone }: { piece: PieceView; fill: FillView; 
         <Chip tone="info">{fill.kind}</Chip> <strong>{fill.show}</strong>
       </p>
       <p className="rr-faint">
-        Why: {fill.why}. From: {fill.source}. Planned, not rendered yet{fill.state ? `; you said ${fill.state}` : ""}.
+        Why: {fill.why}. From: {fill.sources.join(" or ").replace(/_/g, " ")}. Planned, not rendered yet{fill.state ? `; you said ${fill.state}` : ""}.
       </p>
       <textarea className="rr-text" aria-label="Note on this fill" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Optional words" />
       <div className="rr-row">
@@ -126,6 +126,9 @@ export function Player({ piece, onChanged, keys = false }: { piece: PieceView; o
   const roots = notes.filter((n) => n.parentId === null).sort((a, b) => (a.frameIn ?? -1) - (b.frameIn ?? -1));
   const repliesOf = (id: number) => notes.filter((n) => n.parentId === id).reverse();
   const frames = media?.frames ?? 1;
+  // A fill sits on the timeline once the render placed its words; until then (or with no render) it is listed.
+  const placed = media ? piece.fills.filter((f) => f.startFrame !== null) : [];
+  const unplaced = piece.fills.filter((f) => !placed.includes(f));
 
   const save = async () => {
     if (!media) return;
@@ -250,9 +253,9 @@ export function Player({ piece, onChanged, keys = false }: { piece: PieceView; o
                 ))}
               <span className="rr-head" style={{ left: `${fraction(frame, frames) * 100}%` }} />
             </div>
-            {piece.fills.length ? (
+            {placed.length ? (
               <div className="rr-fills" aria-label="Planned fills">
-                {piece.fills.map((f) => (
+                {placed.map((f) => (
                   <button
                     key={f.id}
                     type="button"
@@ -302,6 +305,17 @@ export function Player({ piece, onChanged, keys = false }: { piece: PieceView; o
             ) : null}
           </div>
         </>
+      ) : null}
+
+      {unplaced.length ? (
+        <div className="rr-row rr-wrap" role="group" aria-label="Planned fills not placed on the cut yet">
+          <span className="rr-faint">Planned fills:</span>
+          {unplaced.map((f) => (
+            <button key={f.id} type="button" className={`rr-chip rr-fill-${f.state ?? "open"}`} aria-label={`Planned ${f.kind} fill: ${f.show}`} onClick={() => setFill(f)}>
+              {f.kind}: {f.show}
+            </button>
+          ))}
+        </div>
       ) : null}
 
       {fill ? (

@@ -32,13 +32,17 @@ export type NoteView = {
   createdAt: string;
 };
 
+/** A planned fill: order/1's piece.fills entry (1.2's Fill), named f1, f2, ... in its piece, placed on the master when it can be. */
 export type FillView = {
   id: string;
   kind: string;
-  anchor: { from: string; to: string };
+  /** The spine's words it sits on; null in director mode. */
+  anchor: { source_id: string; from: string; to: string } | null;
   show: string;
   why: string;
-  source: string;
+  /** The sources it would accept, cheapest and most real first. */
+  sources: string[];
+  est_usd: number;
   startFrame: number | null;
   endFrame: number | null;
   state: "keep" | "drop" | null;
