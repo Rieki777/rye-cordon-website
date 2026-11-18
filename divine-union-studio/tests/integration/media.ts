@@ -117,11 +117,16 @@ export type SourceSpec = {
    * Its speech is on channels 0 and 1, a steady 1 kHz tone on 2, silence on
    * 3: a render that plays anything but channels 0 and 1 hums between words.
    */
-  audio?: "stereo" | "mono" | "4ch" | "none";
+  audio?: "stereo" | "mono" | "4ch" | "5.1" | "none";
   /** The audio track starts this many seconds after the picture. */
   audioDelay?: number;
-  /** Stored a quarter-turn clockwise with a display matrix that turns it back, as a phone does. */
-  rotate?: boolean;
+  /**
+   * Stored a quarter-turn clockwise with a display matrix that turns it back,
+   * as a phone does (true or 90); 270 stores it turned the other way.
+   */
+  rotate?: boolean | 90 | 270;
+  /** Frames per second. Default 30. */
+  fps?: number;
   /** 10-bit HEVC tagged BT.2020, as HDR phones record: PQ (true or "pq") or HLG ("hlg", as iPhones do). Needs libx265. */
   hdr?: boolean | "pq" | "hlg";
   /**
@@ -137,15 +142,17 @@ export type SourceSpec = {
 export function makeSource(file: string, spec: SourceSpec): string {
   const audio = spec.audio ?? "stereo";
   const delay = spec.audioDelay ?? 0;
-  const inputs = ["-f", "lavfi", "-i", `testsrc2=s=${spec.width}x${spec.height}:r=30:d=${spec.seconds}`];
+  const fps = spec.fps ?? 30;
+  const inputs = ["-f", "lavfi", "-i", `testsrc2=s=${spec.width}x${spec.height}:r=${fps}:d=${spec.seconds}`];
   const streams = ["-map", "0:v:0"];
   if (audio !== "none") {
     const said = voice(spec.speech, delay);
-    const exprs = audio === "4ch" ? `${said}|${said}|0.3*sin(2*PI*1000*t)|0` : said;
+    const exprs = audio === "4ch" ? `${said}|${said}|0.3*sin(2*PI*1000*t)|0` : audio === "5.1" ? `0.2*(${said})|0.2*(${said})|${said}|0|0.1*(${said})|0.1*(${said})` : said;
+    const layout = audio === "5.1" ? ":c=5.1" : "";
     // -itsoffset moves the track's timestamps, so the file starts its audio late.
-    inputs.push(...(delay ? ["-itsoffset", String(delay)] : []), "-f", "lavfi", "-i", `aevalsrc=exprs='${exprs}':s=48000:d=${spec.seconds - delay}`);
+    inputs.push(...(delay ? ["-itsoffset", String(delay)] : []), "-f", "lavfi", "-i", `aevalsrc=exprs='${exprs}':s=48000${layout}:d=${spec.seconds - delay}`);
     // A program config element for 4.0 is what leaves the layout unspecified on the way back in.
-    const channels = audio === "4ch" ? ["-aac_pce:a:0", "1"] : ["-ac:a:0", audio === "mono" ? "1" : "2"];
+    const channels = audio === "4ch" ? ["-aac_pce:a:0", "1"] : audio === "5.1" ? [] : ["-ac:a:0", audio === "mono" ? "1" : "2"];
     streams.push("-map", "1:a:0", "-c:a:0", "aac", "-b:a:0", "128k", "-ar:a:0", "44100", ...channels);
   }
   if (spec.phoneTracks) {
@@ -159,7 +166,8 @@ export function makeSource(file: string, spec: SourceSpec): string {
       ]
     : [];
   const transfer = spec.hdr === "hlg" ? "arib-std-b67" : spec.hdr ? "smpte2084" : null;
-  const turn = spec.rotate ? ",transpose=clock" : "";
+  const counter = spec.rotate === 270;
+  const turn = spec.rotate ? `,transpose=${counter ? "cclock" : "clock"}` : "";
   const picture = transfer
     ? [
         "-vf",
@@ -167,7 +175,7 @@ export function makeSource(file: string, spec: SourceSpec): string {
         "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", `log-level=error:colorprim=bt2020:transfer=${transfer}:colormatrix=bt2020nc`,
         "-color_primaries", "bt2020", "-color_trc", transfer, "-colorspace", "bt2020nc", "-tag:v", "hvc1",
       ]
-    : ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-g", "30", "-pix_fmt", "yuv420p", ...(spec.rotate ? ["-vf", "transpose=clock"] : [])];
+    : ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-g", String(fps), "-pix_fmt", "yuv420p", ...(spec.rotate ? ["-vf", turn.slice(1)] : [])];
   if (!spec.rotate) {
     ffmpeg([...inputs, ...streams, ...picture, ...tracks, "-movflags", "+faststart", file]);
     return file;
@@ -176,10 +184,10 @@ export function makeSource(file: string, spec: SourceSpec): string {
   const turned = `${file}.turned${path.extname(file)}`;
   ffmpeg([...inputs, ...streams, ...picture, turned]);
   try {
-    ffmpeg(["-display_rotation:v:0", "90", "-i", turned, "-map", "0", "-c", "copy", ...tracks, "-movflags", "+faststart", file]);
+    ffmpeg(["-display_rotation:v:0", counter ? "-90" : "90", "-i", turned, "-map", "0", "-c", "copy", ...tracks, "-movflags", "+faststart", file]);
   } catch {
     // ffmpeg before 6.1 has no -display_rotation; the old rotate tag makes the same matrix.
-    ffmpeg(["-i", turned, "-map", "0", "-c", "copy", "-metadata:s:v:0", "rotate=270", ...tracks, "-movflags", "+faststart", file]);
+    ffmpeg(["-i", turned, "-map", "0", "-c", "copy", "-metadata:s:v:0", `rotate=${counter ? 90 : 270}`, ...tracks, "-movflags", "+faststart", file]);
   } finally {
     rmSync(turned, { force: true });
   }
