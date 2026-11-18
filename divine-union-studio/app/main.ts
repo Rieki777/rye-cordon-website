@@ -1,6 +1,14 @@
 // Production entry: `node app/main.ts` (Node 22 runs TypeScript directly).
+// ROLE picks what this process runs (docs/deploy-roles.md):
+// - all (the default): everything below in one process, the single service.
+// - api: the bot and its Bot API server, commands and taps, the Drive and
+//   Saturday crons, capture jobs.
+// - worker: the station jobs except renders; agent runs.
+// - render: the cut jobs (ffmpeg).
+// Every role runs the jobs housekeeping and the HTTP server (/health).
 import { autoRetry } from "@grammyjs/auto-retry";
 import { Cron } from "croner";
+import { sql } from "drizzle-orm";
 import { Api, Bot } from "grammy";
 import { setTimeout as sleep } from "node:timers/promises";
 import { SdkAgentRunner, describeStop, runAgent } from "../shared/agent.ts";
@@ -17,8 +25,11 @@ import {
   type AskClaude,
 } from "../shared/checks.ts";
 import { loadConfig } from "../shared/config.ts";
-import { makeDb, migrateDb } from "../shared/db/client.ts";
+import { makeDb, migrateDbLocked } from "../shared/db/client.ts";
+import { parseRole } from "../shared/jobs.ts";
+import type { Messenger } from "../shared/messenger.ts";
 import { errorText } from "../shared/notify.ts";
+import { flushSentry, initSentry, report } from "../shared/sentry.ts";
 import {
   BIG_FILE_UPLOAD_BYTES,
   CLOUD_UPLOAD_BYTES,
@@ -26,6 +37,7 @@ import {
   LocalTelegramFiles,
   TelegramFileDownloader,
 } from "../shared/telegram.ts";
+import { versionOf } from "../shared/version.ts";
 import { GoogleDriveClient } from "../stations/01-capture/drive.ts";
 import { registerTelegramEar } from "../stations/01-capture/telegram.ts";
 import { DeepgramTranscriber } from "../stations/02-transcribe/deepgram.ts";
@@ -33,21 +45,32 @@ import { FallbackTranscriber } from "../stations/02-transcribe/transcriber.ts";
 import { WhisperTranscriber } from "../stations/02-transcribe/whisper.ts";
 import { FfmpegRenderer } from "../stations/04-cut/ffmpeg.ts";
 import { buildApp } from "./build.ts";
+import { closeHttpServer, listen, makeHttpServer } from "./http.ts";
 import { pollTelegram, shutdownSequence } from "./lifecycle.ts";
+import { NO_TELEGRAM_FILES, bigFileInDb, sendOnlyMessenger, sendRoute } from "./roles.ts";
 
 // Railway waits RAILWAY_DEPLOYMENT_DRAINING_SECONDS (120) between SIGTERM and
 // SIGKILL. Running stages get 90 seconds of that to finish.
 const SHUTDOWN_GRACE_MS = 90_000;
 
+// Sentry first, so a bad config is reported too. A no-op without SENTRY_DSN.
+const role = parseRole(process.env.ROLE);
+initSentry(process.env, role);
+const version = versionOf();
+
 const config = loadConfig();
 const { db, pool } = makeDb(config.databaseUrl);
-await migrateDb(db);
+// Every role migrates at boot; a lock keeps services started by one deploy from racing.
+await migrateDbLocked(db, pool);
+
+/** Only the api owns the bot: its long poll and its Bot API server. ROLE=all is the api too. */
+const ownsBot = role === "all" || role === "api";
 
 // Big-file mode: Telegram's own Bot API server runs next to the app, so files
 // up to 2 GB come through. On a Railway volume its login and message queue
 // survive deploys and restarts; without one, each start logs in fresh.
 const botId = botIdOf(config.telegram.botToken);
-const local = config.telegram.localServer;
+const local = ownsBot ? config.telegram.localServer : null;
 // If the server keeps crashing, exit 1 so Railway restarts the service. Until
 // the app is up there is no work to finish, so it exits at once; once it is
 // up, it shuts down cleanly first (set below, next to the signal handlers).
@@ -59,18 +82,22 @@ const telegramServer = local
   ? new BotApiServer({
       apiId: local.apiId,
       apiHash: local.apiHash,
+      listen: config.telegram.serverListen,
       ...(local.stateDir ? { dir: local.stateDir } : {}),
       onGiveUp: () => serverGaveUp(),
     })
   : null;
 if (telegramServer) await telegramServer.start();
 // Back on Telegram's cloud server: a later switch to big-file mode must log out of the cloud again.
-else await forgetCloudLogout(db, botId);
+// Only the bot's owner decides that; a worker without the api's variables must not undo it.
+else if (ownsBot) await forgetCloudLogout(db, botId);
 
-const bot = new Bot(config.telegram.botToken, telegramServer ? { client: { apiRoot: telegramServer.apiRoot } } : undefined);
+const bot = ownsBot
+  ? new Bot(config.telegram.botToken, telegramServer ? { client: { apiRoot: telegramServer.apiRoot } } : undefined)
+  : null;
 // Waits out Telegram's rate limit instead of failing (the Saturday reel sends many cards at once).
-bot.api.config.use(autoRetry({ maxRetryAttempts: 5, maxDelaySeconds: 300 }));
-if (telegramServer) {
+bot?.api.config.use(autoRetry({ maxRetryAttempts: 5, maxDelaySeconds: 300 }));
+if (bot && telegramServer) {
   // Proves the keys work on the local server before the bot leaves the cloud one.
   await moveToLocalServer(db, botId, () => bot.init(), () => new Api(config.telegram.botToken).logOut()).catch(async (err) => {
     console.error(errorText(err));
@@ -78,8 +105,26 @@ if (telegramServer) {
     process.exit(1);
   });
 }
-// Big-file mode also lifts what the bot can send, so a long-form rough cut goes out as a video.
-const messenger = new GrammyMessenger(bot.api, config.telegram.ownerChatId, telegramServer ? BIG_FILE_UPLOAD_BYTES : CLOUD_UPLOAD_BYTES);
+
+/**
+ * The api sends through its own bot. Worker and render send through a bare
+ * Api that never polls: to Telegram's cloud server, or in big-file mode to
+ * the api's Bot API server (DU_TELEGRAM_API_ROOT); they refuse to start in
+ * big-file mode without it rather than pull the bot back to the cloud.
+ */
+async function makeMessenger(): Promise<Messenger> {
+  // Big-file mode also lifts what the bot can send, so a long-form rough cut goes out as a video.
+  if (bot) return new GrammyMessenger(bot.api, config.telegram.ownerChatId, telegramServer ? BIG_FILE_UPLOAD_BYTES : CLOUD_UPLOAD_BYTES);
+  try {
+    return sendOnlyMessenger(config, sendRoute(config, await bigFileInDb(db, config.telegram.botToken)));
+  } catch (err) {
+    console.error(errorText(err));
+    report.error(err, { where: "boot" });
+    await flushSentry();
+    process.exit(1);
+  }
+}
+const messenger = await makeMessenger();
 const whisper = config.whisper ? new WhisperTranscriber(config.whisper.bin, config.whisper.model) : null;
 const blobs = new R2BlobStore(config.r2);
 const deepgram = new DeepgramTranscriber(config.deepgram.apiKey, config.deepgram.model);
@@ -113,9 +158,11 @@ const app = buildApp({
   db,
   messenger,
   blobs,
-  telegramFiles: telegramServer
-    ? new LocalTelegramFiles(telegramServer.apiRoot, config.telegram.botToken)
-    : new TelegramFileDownloader(bot.api, config.telegram.botToken),
+  telegramFiles: !bot
+    ? NO_TELEGRAM_FILES
+    : telegramServer
+      ? new LocalTelegramFiles(telegramServer.apiRoot, config.telegram.botToken)
+      : new TelegramFileDownloader(bot.api, config.telegram.botToken),
   drive,
   transcriber: new FallbackTranscriber(deepgram, whisper),
   agent,
@@ -138,36 +185,54 @@ const app = buildApp({
 
 const logAlertFailure = (err: unknown) => console.error("Could not send an alert to Telegram:", err);
 
-// The last line of defense: log it, tell Rye, keep running.
+// The last line of defense: log it, tell Rye, keep running. Sentry's own handler records it too.
 process.on("unhandledRejection", (reason) => {
   console.error("Unhandled rejection:", reason);
   app.ctx.alerter.alert("unhandled", `Unexpected error: ${errorText(reason)}`).catch(logAlertFailure);
 });
 
-registerTelegramEar(bot, { ownerChatId: config.telegram.ownerChatId, senderIds: config.telegram.senderIds }, app.handle);
-bot.catch((err) =>
-  app.ctx.alerter.alert("telegram", `Telegram handler error: ${errorText(err.error)}`).catch(logAlertFailure),
+if (bot) {
+  registerTelegramEar(bot, { ownerChatId: config.telegram.ownerChatId, senderIds: config.telegram.senderIds }, app.handle);
+  bot.catch((err) => {
+    report.error(err.error, { where: "telegram" });
+    app.ctx.alerter.alert("telegram", `Telegram handler error: ${errorText(err.error)}`).catch(logAlertFailure);
+  });
+}
+
+// Only this role's kinds of job (shared/jobs.ts ROLE_OF_KIND); every kind for ROLE=all.
+app.start();
+if (ownsBot) app.checkDrive().catch(logAlertFailure);
+
+// /health on PORT, for Railway's healthcheck. A port that can't be had is
+// logged, not fatal: the pipeline matters more than the probe.
+const http = makeHttpServer({ role, version: version.label, pingDb: () => db.execute(sql`SELECT 1`) });
+await listen(http, config.port).then(
+  () => console.log(`HTTP on port ${config.port}: /health`),
+  (err) => {
+    console.error(`The HTTP server couldn't listen on port ${config.port}: ${errorText(err)}`);
+    report.error(err, { where: "http" });
+  },
 );
 
-app.start();
-app.checkDrive().catch(logAlertFailure);
-
 const onJobError = (err: unknown) => console.error("Scheduled job failed:", err);
-const jobs = [
-  // The Drive door is optional; with it off there is nothing to poll.
-  ...(config.drive
-    ? [
-        new Cron(`*/${config.drive.pollMinutes} * * * *`, { protect: true, catch: onJobError }, async () => {
-          await app.pollDrive().catch((err) => app.ctx.alerter.alert("drive", `Drive poll failed: ${errorText(err)}`));
-        }),
-      ]
-    : []),
-  new Cron("0 9 * * 6", { timezone: config.timezone, protect: true, catch: onJobError }, async () => {
-    await app
-      .saturdayBatch()
-      .catch((err) => app.ctx.alerter.alert("saturday", `Saturday review failed: ${errorText(err)}. /reel sends it now.`));
-  }),
-];
+// The doors and the Saturday reel belong to the api, like the bot.
+const jobs = ownsBot
+  ? [
+      // The Drive door is optional; with it off there is nothing to poll.
+      ...(config.drive
+        ? [
+            new Cron(`*/${config.drive.pollMinutes} * * * *`, { protect: true, catch: onJobError }, async () => {
+              await app.pollDrive().catch((err) => app.ctx.alerter.alert("drive", `Drive poll failed: ${errorText(err)}`));
+            }),
+          ]
+        : []),
+      new Cron("0 9 * * 6", { timezone: config.timezone, protect: true, catch: onJobError }, async () => {
+        await app
+          .saturdayBatch()
+          .catch((err) => app.ctx.alerter.alert("saturday", `Saturday review failed: ${errorText(err)}. /reel sends it now.`));
+      }),
+    ]
+  : [];
 
 let stopping = false;
 async function shutdown(reason: string, exitCode: number): Promise<void> {
@@ -181,10 +246,12 @@ async function shutdown(reason: string, exitCode: number): Promise<void> {
       stopJobs: () => {
         for (const job of jobs) job.stop();
       },
-      stopBot: () => bot.stop(),
+      stopBot: async () => {
+        await bot?.stop();
+      },
       stopApp: (graceMs) => app.stop(graceMs),
       releaseTelegram: async () => {
-        if (!telegramServer) return;
+        if (!telegramServer || !bot) return;
         try {
           // Without a volume, the next deployment's server logs in fresh, and Telegram only
           // promises updates to one server, so this one logs out. On a volume the login stays.
@@ -203,6 +270,8 @@ async function shutdown(reason: string, exitCode: number): Promise<void> {
     SHUTDOWN_GRACE_MS,
     { keepPollingWhileDraining: telegramServer !== null },
   );
+  await Promise.race([closeHttpServer(http), sleep(2000, undefined, { ref: false })]);
+  await flushSentry();
   process.exit(exitCode);
 }
 const onSignal = (reason: string, exitCode = 0) =>
@@ -214,8 +283,15 @@ process.once("SIGTERM", () => void onSignal("SIGTERM"));
 process.once("SIGINT", () => void onSignal("SIGINT"));
 serverGaveUp = () => void onSignal("Telegram's Bot API server keeps crashing", 1);
 
-const mode = !telegramServer ? "files up to 20 MB" : local?.stateDir ? "big-file mode, login kept on the volume" : "big-file mode";
-await pollTelegram(
-  () => bot.start({ onStart: (me) => console.log(`Divine Union Studio listening as @${me.username} (${mode})`) }),
-  () => stopping,
-);
+if (bot) {
+  const mode = !telegramServer ? "files up to 20 MB" : local?.stateDir ? "big-file mode, login kept on the volume" : "big-file mode";
+  const as = role === "all" ? "" : `, role ${role}`;
+  await pollTelegram(
+    () => bot.start({ onStart: (me) => console.log(`Divine Union Studio listening as @${me.username} (${mode}${as})`) }),
+    () => stopping,
+  );
+} else {
+  // No poll here: the job loops and the HTTP server keep the process alive.
+  const via = config.telegram.apiRoot ? "the api's Bot API server" : "Telegram's cloud server";
+  console.log(`Divine Union Studio ${version.label} running as ${role}: sending through ${via}, no polling.`);
+}
