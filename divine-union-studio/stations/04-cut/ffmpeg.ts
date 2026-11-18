@@ -792,3 +792,10 @@ export class FfmpegRenderer implements Renderer {
 // Deliberately not used, again: -fps_mode. S1 passed -fps_mode passthrough
 // with setpts; here exact timestamps out of the graph keep every frame
 // without it, and every render counts its frames against the plan.
+// M1 1.8 (technical QC: stations/15-qc/technical.ts) adds, all in 5.1:
+// blackdetect(d, pix_th), freezedetect(n, d), ebur128(peak=true, its summary
+// read from the end of stderr), silencedetect(n, d), and format=gray and
+// bgr24 decodes through MediaTools.frames. QC never encodes. Its test
+// fixtures (tests/integration/qc.test.ts) also use tpad(stop_mode=clone,
+// stop_duration), geq, noise(alls, allf), anoisesrc(seed), adelay and
+// volume with eval=frame, all in 5.1.
