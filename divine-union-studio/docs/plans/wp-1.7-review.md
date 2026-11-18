@@ -77,7 +77,8 @@ As the M1 plan says, with three refinements (all add-only):
 ```
 review_notes  id int autoincrement PK, piece_id varchar40, render_id varchar64 null, edl_version int,
               frame_in int null, frame_out int null, fps double null, shape json null,
-              text text null, voice_key varchar512 null, parent_id int null, feedback_event_id int null,
+              text text null, voice_key varchar512 null, parent_id int null,
+              fill_id varchar32 null, fill_action enum(keep, drop, note) null, feedback_event_id int null,
               by varchar64, via enum SURFACES, created_at; index (piece_id, created_at)
 ```
 
@@ -85,6 +86,26 @@ review_notes  id int autoincrement PK, piece_id varchar40, render_id varchar64 n
   (a Redo's spoken note), so every note from the room is one row.
 - `text` is null while a voice note waits for its transcript.
 - `parent_id`: threaded notes (the Player's replies).
+- `fill_id`, `fill_action`: Rye's keep, drop or note on a planned fill
+  (section 2b below).
+
+## 2b. Planned fills ("Live spine, AI fills", added 2026-11-17)
+
+Pieces carry `fills` (order/1 `piece.fills`, which builder C adds in 1.2):
+fill intents with an anchor word range, a kind, what to show, why, and where
+it comes from. Fills aren't rendered in M1, so the room shows them as
+planned: markers under the player's timeline at the anchor's frames, each
+with its kind and what it shows. Tapping one seeks there and offers Keep,
+Drop or a note. Each is a `review_notes` row and a `feedback_events` row at
+stage `fill`, target `fill:<pieceId>/<fillId>` (Keep and Drop without words
+record a factual line: "Dropped the planned broll fill (hands in soil).").
+The latest keep or drop per fill on the current EDL version goes into the
+Approve's `choice.fills`, and every dropped fill becomes a line of a Redo's
+note ("Drop fill f2.") so the revise run sees it. The room's fixture shape is
+`{ id, kind, anchor: { from, to } (word ids), show, why, source, startFrame,
+endFrame }` in `shared/review-source.ts` `Fill`; **the coordinator reconciles
+it with 1.2's `piece.fills` at merge** (the frames come from placing the
+anchor words on the master, which 1.5's timeline does).
 
 Plus, from 1.2 (seam 1): `pieces`, gate kind `piece_review`, `gates.choice`.
 The order card's Telegram message id lives in `app_state`
@@ -140,7 +161,7 @@ piece ids; the server picks every key.
 | `GET /api/pieces/:id` | one piece, the same shape, plus its gate history |
 | `POST /api/gates/:id/decide` | `{ decision, version, note?, choice?, pins?, voice? }`; edits in the choice are applied through `ReviewSource` in the same transaction |
 | `POST /api/gates/batch` | `{ orderId, items: [{ gateId, version }], count }`: approve only; the count must match the items (the confirmation Rye saw) |
-| `POST /api/pieces/:id/notes` | `{ renderId, edlVersion, frameIn, frameOut?, fps, shape?, text? \| voice?, parentId? }` |
+| `POST /api/pieces/:id/notes` | `{ renderId, edlVersion, frameIn, frameOut?, fps, shape?, text? \| voice?, parentId? }`, or `{ edlVersion, fill: { id, action }, text? }` for a planned fill |
 | `POST /api/notes/audio` | `{ pieceId, type, size }` to `{ putUrl, ticket }`: key `notes/<pieceId>/<ulid>.<m4a\|webm>`, Content-Length signed, 15 minutes; the ticket (jose, 1 hour) names the key |
 | `POST /api/packages/:id/edit` | `{ fields }`: before and after into the feedback |
 | `POST /api/windows/:id/choice` | `{ choice: enhanced \| original }` |
@@ -245,6 +266,63 @@ Divine Union look is being redesigned. Styles live in `review.css` under a
 - `web/src/review/*.test.tsx` (Vitest, jsdom, Testing Library): the feed's
   swipe gestures and the player's frame stepping.
 - `tests/unit/review-migration.test.ts`: 0016's tables.
+
+## 7b. Built (2026-11-17)
+
+Everything above is built and tested against fixtures. `pnpm review:dev`
+(after `pnpm web:build`) runs the room on this machine: a throwaway MySQL, an
+order of five fixture pieces whose proxies ffmpeg makes on the spot, an
+in-memory R2 on the same server, Telegram on the console. It was checked in
+a browser at 375 px (feed, package sheet, hook compare, a frame note by long
+press, the player) and at 1400 px (board, keys, batch); no console errors,
+no horizontal scroll.
+
+As built, refining sections 2 to 5:
+- **Voice notes.** A spoken note on a decision (no frame) has no feedback
+  row of its own: when `note_transcribe` has its words they join the gate
+  through `decideGate`'s add-note path, which records them once. A spoken
+  pin keeps its own row at its frame, and its words replace the "(voice
+  note, words to follow)" line in the Redo's note (`noteRecorded` keeps the
+  gate from recording them twice). `Effects.addNote` gains the options.
+- **Pins.** The page pins every frame note on the current version to a
+  Redo; the server checks each pin belongs to the piece.
+- **Package edits with an Approve** are applied right after the decision
+  commits, not inside its transaction: the fixture source isn't
+  transactional, and an edit stands on its own either way. Edits through
+  `POST /api/packages/:id/edit` need the piece in review.
+- **The order card** says "Order 14: 23 pieces ready, 19 passed QC, 4
+  flagged. 2 still making." with a "So far:" line once pieces are decided,
+  and "Order 14: every piece decided. 20 approved, 3 killed." at the end.
+  "Passed QC" counts pieces with no flag of any kind (QC, critic, kayfabe,
+  taste, lint), the same set the batch takes, minus long-form.
+- **Batch** takes only `short` pieces whose QC ran and passed with no flag.
+  A piece with no QC result (1.8 not built) is never batched.
+- **Order statuses**: the first piece's review moves the order
+  `producing -> in_review`, a Redo moves it back, and the last decision moves
+  it to `done` (all in `ORDER_FROM` already).
+- **Not built here, for later**: the web order sheet (G0, needs 1.2's
+  `editOrderPlan`), trial picks on the web (`POST /api/trials/:id/pick`,
+  0.8's compare cards are Telegram-only today), sprite scrubbing (the sprite
+  and its VTT are signed and sent; the timeline doesn't draw them yet).
+
+**Decisions for the coordinator:**
+1. `0016_review` carries 1.2's `pieces`, `piece_review` and `gates.choice`
+   (copied verbatim) so the room works before 1.2 merges. After 1.2, drop
+   them from 0016 and regenerate; `shared/status.ts`'s piece block and
+   `shared/gate-errors.ts` are 1.2's text and should merge clean.
+2. `shared/gates.ts` conflicts with 1.2's edit of the same function: 1.7
+   splits `decideGate` into `decideIn` (exported) plus the wrapper and adds
+   `decideGates`; 1.2 adds `feedback()` to `Effects` and opts to `addNote`.
+   Keep both; `pieceReviewEffects` then needs a `feedback` member (target
+   `piece:<id>`, stage `edit`), though it records its own rows.
+3. Register `reviewStep` in 1.2's flow (`registerStep("review", reviewStep)`).
+4. `Deps.review` is optional and defaults to `noMaterials`; wire a real
+   `ReviewSource` once 1.5, 1.6b and 1.8 land.
+5. `Messenger` gains `edit()`; `Button` gains an optional `url`.
+6. Fill shape (section 2b) to reconcile with 1.2's `piece.fills`.
+7. Dev dependencies added for the component tests: `@testing-library/react`
+   16.3.3, `@testing-library/dom` 10.4.2, `jsdom` 30.1.3 (the last a month
+   old; 31.x was days old). Vitest includes `web/src/**/*.test.tsx`.
 
 ## 8. Rye's steps
 
