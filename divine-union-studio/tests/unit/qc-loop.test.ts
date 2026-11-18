@@ -136,7 +136,11 @@ describe("the loop", () => {
     expect(await roundOf(db, P02A, 3)).toBe(4);
   });
 
-  test("a fix code can't apply goes to the Director as a note (an op that needs words)", async () => {
+  test("a fix code can't apply goes to the Director as a note (an op that needs words), in a sincere lane", async () => {
+    for (const t of [orders, orderFiles, uploads, transcripts, pieces, moments, edls]) await db.delete(t);
+    await seedMakingOrder(db, blobs, "regen-civics");
+    await mineLane({ db, blobs, agent, config }, ORDER_ID, "regen-civics");
+    await directPiece({ db, blobs, agent, config }, P02A);
     renders.layoutOptions = { outside: false };
     critic(criticAnswer({ scores: { readability: 0 }, worst: [{ at_sec: 2, problem: "the caption runs three lines", fix: { op: "drop_beat", beat: "b9" } }] }));
     const m = await master();

@@ -19,10 +19,10 @@ import { getJson, type BlobStore } from "../../shared/blob.ts";
 import { FileBrandKits, safeZoneFor, type BrandKit, type BrandKits } from "../../shared/brand.ts";
 import type { Config } from "../../shared/config.ts";
 import type { Conn, Db } from "../../shared/db/client.ts";
-import { jobs, qcResults } from "../../shared/db/schema.ts";
+import { edls, jobs, qcResults } from "../../shared/db/schema.ts";
 import { edlKey, outputTime, parseEdl, timeline, type Edl, type EdlOp, type VersionPick, type WordIndex } from "../../shared/edl.ts";
 import type { NewJob } from "../../shared/jobs.ts";
-import type { LaneId } from "../../shared/lanes.ts";
+import { laneOf, type LaneId } from "../../shared/lanes.ts";
 import { getPiece, type PieceRow } from "../../shared/pieces.ts";
 import { SAFE_ZONES, type Aspect, type PlatformId } from "../../shared/platforms.ts";
 import type { AgentRunner } from "../../shared/agent.ts";
@@ -33,7 +33,7 @@ import type { StepCtx, StepDef, StepRegistry } from "../10-plan/flow.ts";
 import { registerStep } from "../10-plan/flow.ts";
 import { wordsOfOrder } from "../11-mine/mine.ts";
 import { applyCriticFix, type DirectDeps } from "../12-direct/director.ts";
-import { CriticFailed, runCritic, type CriticVerdict } from "./critic.ts";
+import { CriticFailed, criticPasses, derivedScores, runCritic, type CriticVerdict } from "./critic.ts";
 import { QcLayout, passes, type QcIssue, type Range, type Rect } from "./detectors.ts";
 import { compileFixes, describeFix, fixesForIssues, type Compiled, type CriticFix, type Rejected } from "./fixes.ts";
 import { profileFor, type AudioReference, type TechnicalInput, type TechnicalResult } from "./technical.ts";
@@ -114,19 +114,21 @@ async function saveRow(db: Conn, row: Omit<QcRow, "id" | "createdAt">): Promise<
 const statusOf = (row: QcRow | null): FixStatus | null => ((row?.fixes as { status?: FixStatus } | null)?.status ?? null);
 
 /**
- * The critic round a version's master is on: one more than the critic rows
- * of this version and of the versions before it that a critic fix made.
- * Rye's own Redo starts the count again.
+ * The critic round a version's master is on: one more than the critic fixes
+ * that led to this version (edls.made_by critic_fix, back to the first
+ * version that isn't one) and the rounds this version already had (a
+ * re-master is judged again). Rye's own Redo starts the count again.
  */
 export async function roundOf(db: Conn, pieceId: string, edlVersion: number): Promise<number> {
-  const rows = await db.select().from(qcResults).where(and(eq(qcResults.pieceId, pieceId), eq(qcResults.layer, "critic"))).orderBy(desc(qcResults.edlVersion));
-  let n = rows.filter((r) => r.edlVersion === edlVersion).length;
-  for (let v = edlVersion - 1; v >= 1; v--) {
-    const own = rows.filter((r) => r.edlVersion === v);
-    if (!own.some((r) => statusOf(r) === "applied" || statusOf(r) === "revise")) break;
-    n += own.length;
+  const versions = await db.select({ version: edls.version, madeBy: edls.madeBy }).from(edls).where(eq(edls.pieceId, pieceId)).orderBy(desc(edls.version));
+  let chain = 0;
+  for (const v of versions) {
+    if (v.version > edlVersion) continue;
+    if (v.madeBy !== "critic_fix") break;
+    chain++;
   }
-  return n + 1;
+  const own = await db.select({ id: qcResults.id }).from(qcResults).where(and(eq(qcResults.pieceId, pieceId), eq(qcResults.edlVersion, edlVersion), eq(qcResults.layer, "critic")));
+  return chain + own.length + 1;
 }
 
 // ---- Deps ----------------------------------------------------------------------------------
@@ -305,21 +307,21 @@ export type CriticOutcome = { status: FixStatus; row: QcRow; edlVersion?: number
 const directDepsOf = (d: QcDeps): DirectDeps => ({ db: d.db, blobs: d.blobs, agent: d.agent, config: d.config, ...(d.messenger ? { messenger: d.messenger } : {}), ...(d.kits ? { kits: d.kits } : {}) });
 
 /** The ops that pass Check together: all of them, or else each that passes alone, kept together if they still pass. */
-async function applyBest(d: QcDeps, pieceId: string, compiled: readonly Compiled[], note: string): Promise<{ edl: Edl; applied: Compiled[]; failed: string[] } | { edl: null; failed: string[] }> {
-  const all = await applyCriticFix(directDepsOf(d), pieceId, compiled.map((c) => c.op), note);
+async function applyBest(d: QcDeps, pieceId: string, fromVersion: number, compiled: readonly Compiled[], note: string): Promise<{ edl: Edl; applied: Compiled[]; failed: string[] } | { edl: null; failed: string[] }> {
+  const all = await applyCriticFix(directDepsOf(d), pieceId, compiled.map((c) => c.op), note, undefined, { fromVersion });
   if (all.ok) return { edl: all.edl, applied: [...compiled], failed: [] };
   if (all.taken) return { edl: null, failed: all.errors };
   const failed: string[] = [`together: ${all.errors.slice(0, 2).join("; ")}`];
   // Each alone, through applyEdlOps and Check without saving: the version is saved only for the set that passes.
   const alone: Compiled[] = [];
   for (const c of compiled) {
-    const probe = await applyCriticFix(directDepsOf(d), pieceId, [c.op], note, undefined, { dryRun: true });
+    const probe = await applyCriticFix(directDepsOf(d), pieceId, [c.op], note, undefined, { dryRun: true, fromVersion });
     if (probe.ok) alone.push(c);
     else failed.push(`${describeFix(c.fix)}: ${probe.errors.slice(0, 2).join("; ")}`);
   }
   for (const set of [alone, alone.slice(0, 1)]) {
     if (set.length === 0 || set.length === compiled.length) continue;
-    const res = await applyCriticFix(directDepsOf(d), pieceId, set.map((c) => c.op), note);
+    const res = await applyCriticFix(directDepsOf(d), pieceId, set.map((c) => c.op), note, undefined, { fromVersion });
     if (res.ok) return { edl: res.edl, applied: set, failed };
     if (res.taken) return { edl: null, failed: [...failed, ...res.errors] };
   }
@@ -343,11 +345,13 @@ const fixNote = (verdict: CriticVerdict | null, applied: readonly Compiled[]): s
  * fix (a new EDL version), fall back to the Director's revise, or hand to
  * Rye. Writes the master's critic row once.
  */
-export async function runCriticJob(d: QcDeps, pieceId: string, opts: { jobKey?: string; signal?: AbortSignal } = {}): Promise<CriticOutcome | null> {
+export async function runCriticJob(d: QcDeps, pieceId: string, opts: { jobKey?: string; signal?: AbortSignal; /** The master the job was made for: a job for another render does nothing. */ renderId?: string } = {}): Promise<CriticOutcome | null> {
   const piece = await getPiece(d.db, pieceId);
   if (!piece || piece.edlVersion === 0) return null;
   const master = masterOf(await d.renders.rendersOf(pieceId, piece.edlVersion));
   if (!master) return null;
+  // A job made for an older master (a re-render since) is stale: its checkpoint belongs to that render.
+  if (opts.renderId && opts.renderId !== master.id) return null;
   const done = await qcRowOf(d.db, master.id, "critic");
   if (done) return { status: statusOf(done) ?? "none", row: done };
   const technical = await qcRowOf(d.db, master.id, "technical");
@@ -362,7 +366,10 @@ export async function runCriticJob(d: QcDeps, pieceId: string, opts: { jobKey?: 
 
   let verdict: CriticVerdict | null = null;
   let criticError: string | null = null;
-  if (master.contactKey) {
+  // A re-mastered attempt changed only the sound (gain, offset): its pictures are the ones already judged.
+  const before = await remasteredVerdict(d.db, pieceId, piece.edlVersion);
+  if (before) verdict = before;
+  else if (master.contactKey) {
     try {
       verdict = await runCritic(
         { db: d.db, blobs: d.blobs, agent: d.agent, config: d.config },
@@ -399,12 +406,18 @@ export async function runCriticJob(d: QcDeps, pieceId: string, opts: { jobKey?: 
     layer: "critic" as const,
     round,
     pass,
-    metrics: { technical_pass: technical.pass, critic_pass: verdict?.pass ?? null, cost_usd: verdict?.costUsd ?? 0, reused: verdict?.reused ?? false, ...(criticError ? { critic_error: criticError } : {}) },
+    metrics: {
+      technical_pass: technical.pass,
+      critic_pass: verdict?.pass ?? null,
+      cost_usd: before ? 0 : (verdict?.costUsd ?? 0),
+      reused: before ? "remaster" : (verdict?.reused ?? false),
+      ...(criticError ? { critic_error: criticError } : {}),
+    },
     issues: verdict ? criticIssues(verdict) : [],
     scores: verdict
-      ? { dimensions: verdict.answer.dimensions, checks: verdict.answer.checks, of10: verdict.scores.per, overall: verdict.scores.overall, total: verdict.scores.total, note: verdict.answer.note }
+      ? { dimensions: verdict.answer.dimensions, checks: verdict.answer.checks, worst: verdict.answer.worst, of10: verdict.scores.per, overall: verdict.scores.overall, total: verdict.scores.total, note: verdict.answer.note }
       : { note: criticError ? `The critic didn't judge this one: ${criticError}.` : null },
-    agentRunId: verdict?.agentRunId ?? null,
+    agentRunId: before ? null : (verdict?.agentRunId ?? null),
   };
   const save = async (status: FixStatus, fixes: Record<string, unknown> = {}, extra: Partial<CriticOutcome> = {}): Promise<CriticOutcome> => ({
     status,
@@ -423,25 +436,45 @@ export async function runCriticJob(d: QcDeps, pieceId: string, opts: { jobKey?: 
     if (await d.renders.remaster(master, { gainDb: typeof gain === "number" ? gain : null, avOffsetMs: typeof offset === "number" ? offset : null })) return save("remaster", { auto: auto.map((i) => i.code) });
   }
 
-  // The Director's fixes: technical QC's (the caption band) and the critic's worst three.
-  const proposed: unknown[] = [...fixesForIssues(techIssues, edl), ...(verdict?.answer.worst.map((w) => w.fix) ?? [])];
+  // The Director's fixes: technical QC's Director-class ones (the caption band) always; the critic's
+  // worst three only when the critic failed it. A critic pass with a Rye-class or unmastered failure
+  // goes to Rye as it is: no new version, no paid revise.
+  const criticFailed = verdict !== null && !verdict.pass;
+  const proposed: unknown[] = [...fixesForIssues(techIssues, edl), ...(criticFailed ? verdict!.answer.worst.map((w) => w.fix) : [])];
   const { compiled, rejected } = compileFixes(edl, words, kit, proposed, pickOf(master));
   const record = (r: readonly Rejected[]) => r.map((x) => ({ fix: x.fix, why: x.why }));
   if (compiled.length) {
-    const res = await applyBest(d, pieceId, compiled, fixNote(verdict, compiled));
+    const res = await applyBest(d, pieceId, piece.edlVersion, compiled, fixNote(verdict, compiled));
     if (res.edl) {
       return save("applied", { ops: res.applied.map((c) => c.op) as EdlOp[], fixes: res.applied.map((c) => c.fix) as CriticFix[], edl_version: res.edl.version, rejected: [...record(rejected), ...res.failed.map((why) => ({ why }))] }, { edlVersion: res.edl.version });
     }
     rejected.push(...res.failed.map((why) => ({ fix: null, why })));
   }
-  // Nothing code could apply: when the critic named problems, the Director gets them as a note (an op that needs words).
-  if (verdict && verdict.answer.worst.length && d.enqueue && d.reviseJob) {
-    const note = `The critic (round ${round}): ${verdict.answer.worst.map((w) => `at ${w.at_sec.toFixed(1)} s, ${w.problem}`).join("; ")}.`;
+  // Nothing code could apply: the critic's problems go to the Director as a note (an op that needs
+  // words), except in a kayfabe lane, where a revise could move the timing (code and Rye judge that).
+  const notes = criticFailed ? verdict!.answer.worst.map((w) => `at ${w.at_sec.toFixed(1)} s, ${w.problem}`) : [];
+  if (criticFailed && notes.length && !laneOf(lane).kayfabe && d.enqueue && d.reviseJob) {
+    const note = `The critic (round ${round}): ${notes.join("; ")}.`;
     const job = d.reviseJob(pieceId, piece.edlVersion, note, piece.lane);
     await d.enqueue(job);
     return save("revise", { note, job: job.idempotencyKey, rejected: record(rejected) });
   }
-  return save("handoff", { why: criticError ?? "no fix the Director could apply", rejected: record(rejected) });
+  const why = criticError ?? (criticFailed && laneOf(lane).kayfabe && notes.length ? `kayfabe lane: the critic's notes go to Rye, never to a revise (${notes.join("; ")})` : "no fix the Director could apply");
+  return save("handoff", { why, rejected: record(rejected) });
+}
+
+/** The verdict on this version's last master when that round asked for a re-master: the pictures haven't changed. */
+async function remasteredVerdict(db: Conn, pieceId: string, edlVersion: number): Promise<CriticVerdict | null> {
+  const [last] = await db
+    .select()
+    .from(qcResults)
+    .where(and(eq(qcResults.pieceId, pieceId), eq(qcResults.edlVersion, edlVersion), eq(qcResults.layer, "critic")))
+    .orderBy(desc(qcResults.createdAt))
+    .limit(1);
+  const s = last?.scores as { dimensions?: CriticVerdict["answer"]["dimensions"]; checks?: CriticVerdict["answer"]["checks"]; worst?: CriticVerdict["answer"]["worst"]; note?: string } | null;
+  if (!last || statusOf(last) !== "remaster" || !s?.dimensions || !s.checks) return null;
+  const answer = { dimensions: s.dimensions, checks: s.checks, worst: s.worst ?? [], note: s.note ?? "" };
+  return { pass: criticPasses(answer), answer, scores: derivedScores(answer), costUsd: 0, agentRunId: null, reused: true };
 }
 
 /** A master the critic never judged (its job died): a critic row that hands the piece to Rye and says why. */
@@ -521,7 +554,7 @@ export const criticStep: StepDef = {
     const sc = await scope(s, "critic");
     const master = sc && masterOf(sc.renders);
     if (!sc || !master || (await qcRowOf(s.ctx.deps.db, master.id, "critic"))) return [];
-    return [{ kind: "critic", subject: sc.piece.id, idempotencyKey: criticJobKey(sc.piece.id, sc.piece.edlVersion, master.id), laneId: sc.piece.lane, payload: {} }];
+    return [{ kind: "critic", subject: sc.piece.id, idempotencyKey: criticJobKey(sc.piece.id, sc.piece.edlVersion, master.id), laneId: sc.piece.lane, payload: { renderId: master.id } }];
   },
   done: async (s) => {
     const sc = await scope(s, "critic");

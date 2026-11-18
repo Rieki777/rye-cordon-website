@@ -42,7 +42,7 @@ export function qcDeps(ctx: Ctx, signal?: AbortSignal): QcDeps {
     ...(ctx.deps.brandKits ? { kits: ctx.deps.brandKits } : {}),
     technical: ctx.deps.qcTechnical ?? (async (input) => technicalQc({ tools: mediaTools(ctx), faces: await facesFor(ctx, input.profile.width, input.profile.height), ...(signal ? { signal } : {}) }, input)),
     enqueue: (job) => enqueue(ctx.deps.db, job),
-    reviseJob: (pieceId, fromVersion, note, laneId) => reviseJob(pieceId, fromVersion, { note }, laneId),
+    reviseJob: (pieceId, fromVersion, note, laneId) => reviseJob(pieceId, fromVersion, { note, critic: true }, laneId),
   };
 }
 
@@ -67,7 +67,8 @@ export const criticSpec: JobSpec = {
   run: async (ctx, job, signal) => {
     try {
       await recordRecipe(ctx.deps.db, job.id, await currentRecipe(ctx.deps.db, ctx.deps.config, "critic"));
-      await runCriticJob(qcDeps(ctx, signal), job.subject, { jobKey: job.idempotencyKey, signal });
+      const renderId = (job.payload as { renderId?: string }).renderId;
+      await runCriticJob(qcDeps(ctx, signal), job.subject, { jobKey: job.idempotencyKey, signal, ...(renderId ? { renderId } : {}) });
       return DONE;
     } catch (err) {
       if (stopping(ctx, signal)) return { release: true };

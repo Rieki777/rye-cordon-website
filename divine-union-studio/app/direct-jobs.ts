@@ -71,7 +71,8 @@ export const directSpec: JobSpec = {
 /** A revise waiting on another one of the same piece looks again this often. */
 export const REVISE_WAIT_MS = 15_000;
 
-export type RevisePayload = { note: string; pins?: FramePin[] };
+/** critic: the critic's fixes (1.8) as a note, not Rye's Redo. */
+export type RevisePayload = { note: string; pins?: FramePin[]; critic?: boolean };
 
 /** The job a Redo makes (1.7): keyed by the piece and the version it revises, so a double tap revises once. */
 export const reviseJob = (pieceId: string, fromVersion: number, payload: RevisePayload, laneId: string): NewJob => ({
@@ -105,10 +106,12 @@ export const directReviseSpec: JobSpec = {
       // Killed meanwhile, or already back in review (a retry after the reopen): nothing to revise.
       if ((await getPiece(db, job.subject))?.status !== "redo") return { done: true, worked: false };
       const payload = job.payload as unknown as RevisePayload;
-      const res = await reviseEdl(directDeps(ctx), job.subject, { note: payload.note, pins: payload.pins ?? [] }, { jobKey: job.idempotencyKey, signal });
+      const res = await reviseEdl(directDeps(ctx), job.subject, { note: payload.note, pins: payload.pins ?? [], ...(payload.critic ? { from: "critic" as const } : {}) }, { jobKey: job.idempotencyKey, signal });
       // The new version goes back through the flow (render, QC, package), which opens its review (1.7).
       // The step starts over: the walk that opened the review left the piece on the end step, and the
       // piece driver skips a making piece there, so the new version would never render or reach review.
+      // M1 1.8: a critic's revise runs on a piece still making, mid-flow: no Redo to clear, no review to reopen.
+      if (payload.critic) return { done: true };
       if (res.ok) await movePiece(db, job.subject, "making", { redoNote: null, step: null });
       else {
         // No new version: review reopens on the current one, and Rye hears why (the card and the room show it too).
