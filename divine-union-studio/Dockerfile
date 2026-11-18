@@ -36,19 +36,29 @@ RUN pnpm install --frozen-lockfile
 COPY web ./web
 RUN pnpm web:build
 
-# Stage 2b (M1 1.3): deep-filter, DeepFilterNet3's CLI, tier A's denoiser.
-# The pinned release binary, checked against DEEP_FILTER_SHA256 before it is
-# kept. Until a person has downloaded the release once, checked it and set the
-# hash (spike S4, docs/plans/wp-1.3-enhance.md), the hash is empty, nothing is
-# installed, and tier A denoises with ffmpeg's afftdn at the same cap; /check
-# says which. The asset name is the release's Linux x86-64 musl build.
-FROM debian:bookworm-slim AS deepfilter
+# Stage 2b (M1 1.3): the Enhance station's pinned downloads, each checked
+# against its SHA-256 (computed from the official files on 2026-11-17; spikes
+# S4 and S5 in docs/plans/wp-1.3-enhance.md). A mismatch fails the build.
+# - deep-filter 0.5.6 (DeepFilterNet3's CLI, MIT/Apache-2.0), tier A's
+#   denoiser: the release's static Linux x86-64 musl build. Its --help must
+#   list the cap flag the code uses (-a, --atten-lim-db).
+# - YuNet 2023mar (MIT, opencv_zoo), the face model analyze runs through
+#   onnxruntime-node (pinned with its integrity in pnpm-lock.yaml).
+FROM debian:bookworm-slim AS mediamodels
 ARG DEEP_FILTER_VERSION=0.5.6
-ARG DEEP_FILTER_SHA256=
-RUN apt-get update  && apt-get install -y --no-install-recommends ca-certificates curl  && rm -rf /var/lib/apt/lists/*
-RUN mkdir -p /out  && if [ -n "$DEEP_FILTER_SHA256" ]; then       curl -fsSL -o /out/deep-filter "https://github.com/Rikorose/DeepFilterNet/releases/download/v${DEEP_FILTER_VERSION}/deep-filter-${DEEP_FILTER_VERSION}-x86_64-unknown-linux-musl"       && echo "${DEEP_FILTER_SHA256}  /out/deep-filter" | sha256sum -c -       && chmod +x /out/deep-filter       && /out/deep-filter --help > /out/help.txt;     else       echo "DEEP_FILTER_SHA256 is not set: no deep-filter in this image; tier A uses afftdn" > /out/README;     fi
-# The face model (spike S5: YuNet for onnxruntime-node) joins this stage, with
-# its own SHA-256 check, once Rye approves the download.
+ARG DEEP_FILTER_SHA256=70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da
+ARG YUNET_SHA256=8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl \
+ && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /out/deepfilter /out/models \
+ && curl -fsSL -o /out/deepfilter/deep-filter "https://github.com/Rikorose/DeepFilterNet/releases/download/v${DEEP_FILTER_VERSION}/deep-filter-${DEEP_FILTER_VERSION}-x86_64-unknown-linux-musl" \
+ && echo "${DEEP_FILTER_SHA256}  /out/deepfilter/deep-filter" | sha256sum -c - \
+ && chmod +x /out/deepfilter/deep-filter \
+ && /out/deepfilter/deep-filter --help > /out/deepfilter/help.txt \
+ && grep -q -- "--atten-lim-db" /out/deepfilter/help.txt \
+ && curl -fsSL -o /out/models/face_detection_yunet_2023mar.onnx "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx" \
+ && echo "${YUNET_SHA256}  /out/models/face_detection_yunet_2023mar.onnx" | sha256sum -c -
 
 # Stage 3: what the service runs on. Debian trixie, for its ffmpeg 7.1 (the
 # renderer stays valid on bookworm's 5.1 too). The two binaries above are built
@@ -67,8 +77,9 @@ RUN pnpm install --frozen-lockfile --prod
 COPY --from=whisper /whisper/build/bin/whisper-cli /usr/local/bin/whisper-cli
 COPY --from=whisper /models/ggml-base.en.bin /models/ggml-base.en.bin
 COPY --from=botapi /botapi/build/telegram-bot-api /usr/local/bin/telegram-bot-api
-COPY --from=deepfilter /out/ /opt/deepfilter/
-RUN if [ -f /opt/deepfilter/deep-filter ]; then ln -s /opt/deepfilter/deep-filter /usr/local/bin/deep-filter; fi
+COPY --from=mediamodels /out/deepfilter/ /opt/deepfilter/
+COPY --from=mediamodels /out/models/ /opt/models/
+RUN ln -s /opt/deepfilter/deep-filter /usr/local/bin/deep-filter
 RUN for bin in /usr/local/bin/telegram-bot-api /usr/local/bin/whisper-cli; do \
       ldd "$bin"; \
       if ldd "$bin" | grep -q "not found"; then echo "$bin needs a library this image lacks" >&2; exit 1; fi; \
