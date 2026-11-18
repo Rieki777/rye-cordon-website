@@ -1,10 +1,11 @@
-// The only module that changes uploads.status or clips.state.
+// The only module that changes uploads.status, clips.state or gates.status.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import type { Db } from "./db/client.ts";
-import { CLIP_STATES, UPLOAD_STATUSES, clips, uploads } from "./db/schema.ts";
+import type { Conn, Db } from "./db/client.ts";
+import { CLIP_STATES, GATE_STATUSES, UPLOAD_STATUSES, clips, gates, uploads } from "./db/schema.ts";
 
 export type UploadStatus = (typeof UPLOAD_STATUSES)[number];
 export type ClipState = (typeof CLIP_STATES)[number];
+export type GateStatus = (typeof GATE_STATUSES)[number];
 export type Stage = "capture" | "transcribe" | "story_brain" | "cut";
 
 type Settled = Exclude<UploadStatus, "failed">;
@@ -131,7 +132,7 @@ export type ClipUpdate = {
   incrementRedo?: boolean;
 };
 
-export async function transitionClip(db: Db, clipId: string, to: ClipState, update: ClipUpdate = {}): Promise<void> {
+export async function transitionClip(db: Conn, clipId: string, to: ClipState, update: ClipUpdate = {}): Promise<void> {
   const { incrementRedo, ...fields } = update;
   const [res] = await db
     .update(clips)
@@ -146,10 +147,40 @@ export async function transitionClip(db: Db, clipId: string, to: ClipState, upda
   if (res.affectedRows !== 1) throw new IllegalTransition(`clip ${clipId} cannot move to ${to}`);
 }
 
+/** Kills the upload's clips that are still live. Their open gates expire: nothing is left to decide. */
 export async function killClipsOf(db: Db, sourceId: string): Promise<number> {
   const [res] = await db
     .update(clips)
     .set({ state: "killed", leaseUntil: null, leaseToken: null })
     .where(and(eq(clips.sourceId, sourceId), inArray(clips.state, [...CLIP_FROM.killed])));
+  const ofUpload = db.select({ clipId: clips.clipId }).from(clips).where(eq(clips.sourceId, sourceId));
+  await db
+    .update(gates)
+    .set({ status: "expired", version: sql`${gates.version} + 1` })
+    .where(and(eq(gates.status, "open"), inArray(gates.subjectRef, ofUpload)));
   return res.affectedRows;
+}
+
+// A gate is decided once. The one way back: a failed Redo puts its card back.
+const GATE_FROM: Record<GateStatus, readonly GateStatus[]> = {
+  open: ["redo"],
+  approved: ["open"],
+  redo: ["open"],
+  killed: ["open"],
+  expired: ["open"],
+};
+
+export type GateUpdate = Partial<Pick<typeof gates.$inferInsert, "decisionNote" | "decidedBy" | "decidedVia" | "decidedAt">>;
+
+/**
+ * Moves the gate to `to`, but only while it is still at `version` and in a
+ * status `to` may be entered from; the version goes up by one. Returns false
+ * otherwise and changes nothing: a stale version is an answer, not an error.
+ */
+export async function transitionGate(conn: Conn, gateId: string, to: GateStatus, version: number, update: GateUpdate = {}): Promise<boolean> {
+  const [res] = await conn
+    .update(gates)
+    .set({ status: to, version: sql`${gates.version} + 1`, ...update })
+    .where(and(eq(gates.id, gateId), eq(gates.version, version), inArray(gates.status, [...GATE_FROM[to]])));
+  return res.affectedRows === 1;
 }
