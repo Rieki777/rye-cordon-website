@@ -1,7 +1,7 @@
-// The only module that changes uploads.status, clips.state, gates.status or orders.status.
+// The only module that changes uploads.status, clips.state, gates.status, orders.status or pieces.status.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Conn, Db } from "./db/client.ts";
-import { CLIP_STATES, GATE_STATUSES, ORDER_STATUSES, UPLOAD_STATUSES, clips, gates, orders, uploads } from "./db/schema.ts";
+import { CLIP_STATES, GATE_STATUSES, ORDER_STATUSES, PIECE_STATUSES, UPLOAD_STATUSES, clips, gates, orders, pieces, uploads } from "./db/schema.ts";
 
 export type UploadStatus = (typeof UPLOAD_STATUSES)[number];
 export type ClipState = (typeof CLIP_STATES)[number];
@@ -241,4 +241,59 @@ export async function failOrder(conn: Conn, orderId: string, stage: string, erro
 /** False when there was nothing left to kill. */
 export async function killOrder(conn: Conn, orderId: string): Promise<boolean> {
   return moveOrder(conn, orderId, "killed");
+}
+
+// M1 1.2: orders. Every piece status and transition M1 needs. A row is made
+// queued (or dropped) at G0's Approve; the flow driver makes it; G-final (1.7)
+// approves, redoes or kills it.
+export { PIECE_STATUSES };
+export type PieceStatus = (typeof PIECE_STATUSES)[number];
+
+/** For each target: the statuses a piece may enter it from. planned and dropped are only ever created. */
+export const PIECE_FROM: Record<PieceStatus, readonly PieceStatus[]> = {
+  planned: [],
+  dropped: [],
+  queued: [],
+  // failed -> making is a retry from where it failed; redo -> making is a Redo's new version.
+  making: ["queued", "redo", "failed"],
+  in_review: ["making"],
+  redo: ["in_review"],
+  approved: ["in_review"],
+  killed: ["queued", "making", "in_review", "redo", "failed"],
+  failed: ["queued", "making", "redo"],
+};
+
+export type PieceUpdate = Partial<
+  Pick<typeof pieces.$inferInsert, "step" | "edlVersion" | "redoCount" | "redoNote" | "failedStage" | "lastError" | "priority">
+>;
+
+/** Moves the piece to `to` from a status PIECE_FROM allows; false (and no change) otherwise. */
+export async function movePiece(conn: Conn, pieceId: string, to: PieceStatus, update: PieceUpdate = {}): Promise<boolean> {
+  const from = PIECE_FROM[to];
+  if (from.length === 0) return false;
+  const clear = to === "failed" ? {} : { failedStage: null, lastError: null };
+  const [res] = await conn
+    .update(pieces)
+    .set({ status: to, ...clear, ...update })
+    .where(and(eq(pieces.id, pieceId), inArray(pieces.status, [...from])));
+  return res.affectedRows === 1;
+}
+
+/** movePiece that throws IllegalTransition instead of answering false. */
+export async function transitionPiece(conn: Conn, pieceId: string, to: PieceStatus, update: PieceUpdate = {}): Promise<void> {
+  if (!(await movePiece(conn, pieceId, to, update))) throw new IllegalTransition(`piece ${pieceId} cannot move to ${to}`);
+}
+
+/** Kills every piece of the order that is still alive. Returns how many. */
+export async function killPiecesOf(conn: Conn, orderId: string): Promise<number> {
+  const [res] = await conn
+    .update(pieces)
+    .set({ status: "killed" })
+    .where(and(eq(pieces.orderId, orderId), inArray(pieces.status, [...PIECE_FROM.killed])));
+  return res.affectedRows;
+}
+
+/** The flow step a piece is on. Not a status: the driver records where it stands. */
+export async function setPieceStep(conn: Conn, pieceId: string, step: string | null): Promise<void> {
+  await conn.update(pieces).set({ step }).where(eq(pieces.id, pieceId));
 }

@@ -131,6 +131,7 @@ export async function openGate(conn: Conn, input: NewGate, now = new Date()): Pr
     decidedVia: null,
     version: 0,
     tgMessageId: input.tgMessageId ?? null,
+    choice: null,
     openedAt: now,
     decidedAt: null,
   };
