@@ -178,9 +178,11 @@ export const feedback = mysqlTable(
     firstPass: boolean("first_pass").notNull(),
     // When a lessons run read it.
     foldedAt: datetime("folded_at", { fsp: 3 }),
+    // The gate this verdict decided (WP 0.4). Null for reviews from before gates and for replies to a card.
+    gateId: varchar("gate_id", { length: 26 }),
     createdAt: createdAt(),
   },
-  (t) => [index("feedback_folded").on(t.foldedAt), index("feedback_created").on(t.createdAt)],
+  (t) => [index("feedback_folded").on(t.foldedAt), index("feedback_created").on(t.createdAt), index("feedback_gate").on(t.gateId)],
 );
 
 // What the story brain has learned from the reviews, one rule per row. Runs
@@ -286,4 +288,65 @@ export const spendLedger = mysqlTable(
     index("spend_ledger_key").on(t.idempotencyKey, t.kind),
     index("spend_ledger_kind_created").on(t.kind, t.createdAt),
   ],
+/** Every decision Rye owes. Today: a clip's card and the long-form's. The rest come with orders and the film engine. */
+export const GATE_KINDS = [
+  "clip_review",
+  "longform_review",
+  "order_plan",
+  "bible",
+  "animatic",
+  "budget",
+  "shot_exceptions",
+  "fine_cut",
+  "publish",
+] as const;
+export const GATE_STATUSES = ["open", "approved", "redo", "killed", "expired"] as const;
+/** Where a decision or a note came from. */
+export const SURFACES = ["telegram", "web", "mcp"] as const;
+
+// One decision Rye owes on one subject (WP 0.4). Every surface decides it
+// through shared/gates.ts decideGate(); shared/status.ts is the only writer
+// of status. version goes up on every change, so two surfaces can't both decide.
+export const gates = mysqlTable(
+  "gates",
+  {
+    id: varchar("id", { length: 26 }).primaryKey(),
+    laneId: varchar("lane_id", { length: 32 }).notNull().default(DEFAULT_LANE_ID),
+    kind: mysqlEnum("kind", GATE_KINDS).notNull(),
+    // What is being decided: a clip id today, an order or a shot later.
+    subjectRef: varchar("subject_ref", { length: 64 }).notNull(),
+    status: mysqlEnum("status", GATE_STATUSES).notNull().default("open"),
+    decisionNote: text("decision_note"),
+    decidedBy: varchar("decided_by", { length: 64 }),
+    decidedVia: mysqlEnum("decided_via", SURFACES),
+    version: int("version").notNull().default(0),
+    // The Telegram card that shows the gate. Display only: nothing is looked up by it.
+    tgMessageId: int("tg_message_id"),
+    openedAt: datetime("opened_at", { fsp: 3 }).notNull().$defaultFn(() => new Date()),
+    decidedAt: datetime("decided_at", { fsp: 3 }),
+  },
+  (t) => [index("gates_subject").on(t.subjectRef, t.openedAt), index("gates_status").on(t.status, t.kind)],
+);
+
+/** How a note is sorted (WP 0.7 builds the sorter). Null: not sorted yet. */
+export const FEEDBACK_KINDS = ["process", "taste", "bug"] as const;
+
+// Free-text feedback not tied to a gate: the /feedback door now, notes on any
+// stage from WP 0.7. shared/feedback-events.ts recordFeedback() is the writer.
+export const feedbackEvents = mysqlTable(
+  "feedback_events",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    lane: lane(),
+    // Where in the making it is about (a LESSON_STAGES value, or a later station's name). Null: the workflow itself.
+    stage: varchar("stage", { length: 32 }),
+    // The exact thing it is about, as "<kind>:<id>" ("clip:01J...-c01", "gate:01J..."). Null: nothing in particular.
+    target: varchar("target", { length: 128 }),
+    kind: mysqlEnum("kind", FEEDBACK_KINDS),
+    text: text("text").notNull(),
+    by: varchar("by", { length: 64 }).notNull(),
+    via: mysqlEnum("via", SURFACES).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("feedback_events_lane").on(t.lane, t.createdAt)],
 );
