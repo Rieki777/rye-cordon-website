@@ -103,9 +103,9 @@ export class FakeClock {
  */
 export function makeTestLayer(db: Db, over: Partial<LayerDeps> & { without?: ProviderId[] } = {}) {
   const adapters = fakeAdapters();
-  const blobs = new MemoryBlobStore();
   const clock = new FakeClock();
-  const { without = [], ...rest } = over;
+  const { without = [], blobs: given, ...rest } = over;
+  const blobs = (given as MemoryBlobStore | undefined) ?? new MemoryBlobStore();
   const layer = new ProviderLayer({
     db,
     timeZone: "America/Los_Angeles",

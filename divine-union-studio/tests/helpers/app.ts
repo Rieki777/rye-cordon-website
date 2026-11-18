@@ -8,6 +8,7 @@ import { createTestDb } from "./db.ts";
 import { testConfig } from "./config.ts";
 import { FakeAgent } from "./fake-agent.ts";
 import { FakeDrive } from "./fake-drive.ts";
+import { makeTestLayer } from "./fake-providers.ts";
 import { FakeRenderer } from "./fake-renderer.ts";
 import { MemoryBlobStore } from "./fake-storage.ts";
 import { FakeMessenger, FakeTelegramFiles } from "./fake-telegram.ts";
@@ -30,6 +31,8 @@ export async function makeTestApp<R extends Renderer = FakeRenderer>(
   // R is FakeRenderer whenever no renderer is passed.
   const renderer = opts.renderer ?? (new FakeRenderer() as Renderer as R);
   const config = testConfig(opts.config);
+  // The real provider layer over fake adapters, on this database and these blobs, on the real clock.
+  const providers = makeTestLayer(db, { blobs, clock: () => new Date(), routes: config.providers.routes });
   /** What /check runs. Tests push fakes. */
   const checks: Check[] = [];
   const app = buildApp({
@@ -43,10 +46,11 @@ export async function makeTestApp<R extends Renderer = FakeRenderer>(
     transcriber,
     agent,
     renderer,
+    providers: providers.layer,
     checks: () => checks,
   });
   telegramFiles.files.set("file-1", Buffer.from("fake mp4 bytes"));
-  return { app, db, messenger, blobs, telegramFiles, drive, transcriber, agent, renderer, config, checks, cleanup: drop };
+  return { app, db, messenger, blobs, telegramFiles, drive, transcriber, agent, renderer, providers, config, checks, cleanup: drop };
 }
 
 export type TestApp<R extends Renderer = FakeRenderer> = Awaited<ReturnType<typeof makeTestApp<R>>>;

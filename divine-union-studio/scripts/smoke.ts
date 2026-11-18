@@ -1,12 +1,16 @@
 // pnpm smoke: one live call to each outside service, so a wrong key or a
 // rejected schema shows up before anything is built on top of it. Needs no
 // database. A check whose env vars are unset is skipped. Costs a few cents.
+// Each generation provider gets one free call (account info or a model list,
+// never a generation), and its line is the provider and OK, or the error.
 // Exits 1 if any check fails. The deployed app runs the same checks on /check.
 import { Bot } from "grammy";
 import { SdkAgentRunner } from "../shared/agent.ts";
 import { R2BlobStore } from "../shared/blob.ts";
 import { briefSchemaCheck, claudeCheck, deepgramCheck, r2Check, type AskClaude } from "../shared/checks.ts";
 import { errorText } from "../shared/notify.ts";
+import { PROVIDER_ENV, buildAdapters, providerChecks, providerKeysFrom, secretsOf } from "../shared/providers/index.ts";
+import type { ProviderId } from "../shared/providers/types.ts";
 import { GrammyMessenger } from "../shared/telegram.ts";
 import { DeepgramTranscriber } from "../stations/02-transcribe/deepgram.ts";
 
@@ -66,6 +70,17 @@ const CHECKS: SmokeCheck[] = [
   },
   { name: "claude", needs: CLAUDE_VARS, run: () => claudeCheck(askClaude).run() },
   { name: "claude-brief-schema", needs: CLAUDE_VARS, run: () => briefSchemaCheck(askClaude).run() },
+  ...Object.entries(PROVIDER_ENV).map(([provider, name]) => ({
+    name: provider,
+    needs: [name],
+    run: async () => {
+      const keys = providerKeysFrom(env);
+      const adapter = buildAdapters(keys)[provider as ProviderId];
+      const [check] = providerChecks(adapter ? [adapter] : [], secretsOf(keys));
+      if (!check) throw new Error(`no adapter for ${provider}`);
+      return check.run();
+    },
+  })),
 ];
 
 let failed = false;
