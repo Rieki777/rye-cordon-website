@@ -70,6 +70,12 @@ Plan corrections from the scan:
 - `max_takes: 3` is optimistic.
 - Expect several fine-cut rounds on the first originals.
 
+## Publish targets waiting for M3
+
+| Target | Contract | Notes |
+|---|---|---|
+| multiplayer.earth reel ("📽️ & 📜", /reel) | POST https://multiplayer.earth/api/reel/publish with `Authorization: Bearer $REEL_PUBLISH_TOKEN`. Body is one item or an array: id (stable), title, url (https), plus optional kind, caption, youtubeId, videoUrl, thumbnail, lane, platform, publishedAt. Re-sending an id replaces it; DELETE /api/reel/publish/<id> removes one. Spec: docs/REEL-PUBLISH.md on branch claude/living-ground (PR #14, not merged yet) | Rye asked that every published video go there. **Lane wall: Divine Union never publishes to the reel**, because it has no link to Rye's real identity. REEL_PUBLISH_TOKEN is not set yet: Rye sets it on the multiplayer-earth service and the Studio. It's a narrow, publish-only token, so it isn't a shared platform credential under rule 4 |
+
 ## Decisions log
 
 | Date | Decision | By |
