@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { EXPLICIT_TELL } from "./absurdity.ts";
-import { BEAT_KINDS, ENDINGS, MOTION_PRESETS, PAUSE_POLICIES, type BeatKind, type MotionPreset } from "./edl.ts";
+import { BEAT_KINDS, ENDINGS, MOTION_PRESETS, PAUSE_POLICIES, type BeatKind, type CaptionBand, type MotionPreset } from "./edl.ts";
 import { laneDir, laneOf, type LaneId } from "./lanes.ts";
 import { ASPECTS, SAFE_ZONES, type Aspect, type SafeZone } from "./platforms.ts";
 
@@ -155,6 +155,25 @@ export function safeZoneFor(kit: Pick<BrandKit, "safe_box">, aspect: Aspect): Sa
 }
 
 export const layoutFor = (kit: Pick<BrandKit, "layouts">, aspect: Aspect): Layout => (kit.layouts as Record<string, Layout>)[aspect] ?? kit.layouts.default;
+
+/**
+ * M1 1.8: the caption box for a band (the critic's caption_band fix). kit:
+ * the kit's box. upper: the kit's box mirrored about the middle of the frame,
+ * then held inside the safe zone. lower: the kit's box at the bottom of the
+ * safe zone. Fractions of the frame, as Layout boxes are. The renderer and
+ * Check C08 both use it.
+ */
+export function captionBox(kit: Pick<BrandKit, "layouts" | "safe_box">, aspect: Aspect, band: CaptionBand | undefined): Box {
+  const box = layoutFor(kit, aspect).caption;
+  if (!band || band === "kit") return box;
+  const { height } = SAFE_ZONES[aspect];
+  const zone = safeZoneFor(kit, aspect);
+  const top = zone.top / height;
+  const bottom = 1 - zone.bottom / height;
+  const y = band === "upper" ? 1 - box.y - box.h : bottom - box.h;
+  const held = Math.min(Math.max(y, top), Math.max(top, bottom - box.h));
+  return { ...box, y: Math.round(held * 1e6) / 1e6 };
+}
 
 /** The motion presets the kit's ceiling allows. */
 export const motionsFor = (kit: Pick<BrandKit, "tone_ceiling">): readonly MotionPreset[] => CEILING_MOTIONS[kit.tone_ceiling];

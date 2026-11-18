@@ -2,7 +2,7 @@
 // everything inside the safe zone of every aspect, one moving thing at a
 // time, and licensed assets only.
 import { beforeAll, describe, expect, test } from "vitest";
-import type { BrandKit } from "../../../shared/brand.ts";
+import { captionBox, safeZoneFor, type BrandKit } from "../../../shared/brand.ts";
 import { checkEdl, textFits } from "../../../stations/12-direct/check.ts";
 import { codes, kitOf, lintContext } from "../../helpers/check.ts";
 import { edlFixture, sixBySix, wordsOf } from "../../helpers/edl.ts";
@@ -44,6 +44,29 @@ describe("C08: inside the safe zone of every aspect", () => {
   test("fail: a caption band moved into the platform's buttons", () => {
     const low: BrandKit = { ...du, layouts: { ...du.layouts, default: { ...du.layouts.default, caption: { x: 0.112, y: 0.7, w: 0.7, h: 0.083 } } } };
     expect(errorsOf(edlFixture(words), low)).toContain("C08 9:16: the caption box is outside the safe zone");
+  });
+  // M1 1.8: the critic's caption_band fix moves the band; Check measures the banded box.
+  test("pass: a caption band moved up or down stays inside the safe zone", () => {
+    for (const band of ["kit", "upper", "lower"] as const) {
+      const edl = edlFixture(words, { captions: { mode: "calm", emphasis: [], max_words: 6, lead_frames: 2, band } });
+      expect(errorsOf(edl).filter((e) => e.startsWith("C08")), band).toEqual([]);
+    }
+  });
+  test("captionBox: upper mirrors the kit's box, lower sits on the safe zone's floor, both inside it", () => {
+    const kitBox = captionBox(du, "9:16", undefined);
+    const up = captionBox(du, "9:16", "upper");
+    const low = captionBox(du, "9:16", "lower");
+    expect(captionBox(du, "9:16", "kit")).toEqual(kitBox);
+    expect(up.y).toBeLessThan(0.5);
+    expect(up.y + up.h).toBeLessThanOrEqual(0.5 + 1e-6);
+    const floor = 1 - safeZoneFor(du, "9:16").bottom / 1920;
+    expect(low.y + low.h).toBeCloseTo(floor, 5);
+    expect([up.w, up.h, low.w, low.h]).toEqual([kitBox.w, kitBox.h, kitBox.w, kitBox.h]);
+  });
+  test("fail: a band whose box can't fit the safe zone", () => {
+    const tall: BrandKit = { ...du, layouts: { ...du.layouts, default: { ...du.layouts.default, caption: { x: 0.112, y: 0.05, w: 0.7, h: 0.9 } } } };
+    const edl = edlFixture(words, { captions: { mode: "calm", emphasis: [], max_words: 6, lead_frames: 2, band: "upper" } });
+    expect(errorsOf(edl, tall)).toContain("C08 9:16: the caption box (band upper) is outside the safe zone");
   });
   test("fail: a hook card that can't fit its box", () => {
     const long = "Your aura has been assessed and found overdue by eleven thousand lifetimes of interest";

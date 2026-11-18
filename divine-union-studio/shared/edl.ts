@@ -32,6 +32,13 @@ export type EdlMaker = (typeof EDL_MAKERS)[number];
 export const FRAMING_MODES = ["auto", "speaker", "two_shot", "fit", "center"] as const;
 export const SHOT_SIZES = ["wide", "medium", "close"] as const;
 export const CAPTION_MODES = ["calm", "plain", "none"] as const;
+/**
+ * M1 1.8: where the caption band sits. kit: the kit's caption box; upper: the
+ * box mirrored into the top half; lower: the box at the bottom of the safe
+ * zone. The critic's caption_band fix sets it (shared/brand.ts captionBox).
+ */
+export const CAPTION_BANDS = ["kit", "upper", "lower"] as const;
+export type CaptionBand = (typeof CAPTION_BANDS)[number];
 export const BEAT_KINDS = ["hook_card", "lower_third", "chapter_card", "title", "signature", "disclosure", "end_card"] as const;
 export type BeatKind = (typeof BEAT_KINDS)[number];
 /** How a beat moves in and out. The kit's tone ceiling allows a subset (Check C13). */
@@ -94,6 +101,8 @@ export const Captions = z.object({
   max_words: z.number().int().min(1),
   /** How many frames a cue may fade in before its first word. At most 2 (Check C07). */
   lead_frames: z.number().int().min(0),
+  /** M1 1.8: the caption band (left out: the kit's box). Check C08 measures the banded box. */
+  band: z.enum(CAPTION_BANDS).optional(),
 });
 
 export const Beat = z.object({

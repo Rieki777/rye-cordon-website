@@ -11,7 +11,7 @@
 // from the plan's intents, never over a punchline, a face mid-line or a
 // reaction hold. Per-platform versions and the near-duplicate check follow
 // the social plan 3.1. C23 (review round): a segment's sound is its own take or a synced angle.
-import { CEILING_MOTIONS, layoutFor, safeZoneFor, type BrandKit, type Box } from "../../shared/brand.ts";
+import { CEILING_MOTIONS, captionBox, layoutFor, safeZoneFor, type BrandKit, type Box } from "../../shared/brand.ts";
 import {
   beatWindows,
   captionCues,
@@ -201,9 +201,11 @@ function screenRules(edl: Edl, ctx: CheckContext, o: Out): void {
     for (const aspect of aspects) {
       const layout = layoutFor(kit, aspect);
       const frame = SAFE_ZONES[aspect];
-      if (cues.length && !inside(layout.caption, aspect, kit)) o.errors.push(`C08 ${aspect}: the caption box is outside the safe zone`);
+      // M1 1.8: the box of the EDL's caption band (the critic's caption_band fix), the kit's when it has none.
+      const box = captionBox(kit, aspect, edl.captions.band);
+      if (cues.length && !inside(box, aspect, kit)) o.errors.push(`C08 ${aspect}: the caption box${edl.captions.band && edl.captions.band !== "kit" ? ` (band ${edl.captions.band})` : ""} is outside the safe zone`);
       const long = cues.reduce((m, c) => (c.text.length > m.length ? c.text : m), "");
-      if (long && !textFits(long, layout.caption, layout.caption_px, frame)) o.errors.push(`C08 ${aspect}: the caption "${long}" overflows its box`);
+      if (long && !textFits(long, box, layout.caption_px, frame)) o.errors.push(`C08 ${aspect}: the caption "${long}" overflows its box`);
     }
   }
   // C08: beats.

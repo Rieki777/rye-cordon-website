@@ -30,6 +30,9 @@ export const STATION_IDS = [
   // M1 1.4: mining, per order and lane.
   "mine",
   "direct",
+  // M1 1.8: technical QC on every render, and the vision critic on each master.
+  "qc",
+  "critic",
   "graphics",
   "voice",
   "music",
@@ -86,6 +89,9 @@ export const STATIONS: Record<StationId, StationInfo> = {
   // M1 1.4: mining learns moment choice (stage story); the Director learns editing (stage edit), where its runs load lessons from.
   mine: { id: "mine", label: "Mine", stage: "story", built: true, noun: "moment set" },
   direct: { id: "direct", label: "Direct", stage: "edit", built: true, noun: "edit list" },
+  // M1 1.8: QC measures; the critic learns from Rye's calls on the pieces it judged (stage critic).
+  qc: { id: "qc", label: "QC", stage: "critic", built: true, noun: "QC report" },
+  critic: { id: "critic", label: "Critic", stage: "critic", built: true, noun: "critique" },
   graphics: { id: "graphics", label: "Graphics", stage: "graphics", built: true, noun: "graphics layer" },
   voice: { id: "voice", label: "Voice", stage: "voice", built: false, noun: "voiceover" },
   music: { id: "music", label: "Music", stage: "music", built: false, noun: "cue" },
@@ -170,6 +176,11 @@ export function defaultRecipe(config: Config, station: StationId): Recipe {
     case "render":
     case "graphics":
       return RENDER_DEFAULTS[station];
+    // M1 1.8: the thresholds QC holds a render to (stations/15-qc/technical.ts), and the critic's run.
+    case "qc":
+      return recipe(station, "ffmpeg", [], { loudness_lu: 1, true_peak_db: -1, black_sec: 0.5, freeze_sec: 3, av_ms: 40, face_fps: 2 });
+    case "critic":
+      return recipe(station, "claude", ["anthropic"], { model: config.models.critic, fix_rounds: 2 }, "critic.md");
     default:
       return { station, impl: "none", version: 0, routes: PLANNED_ROUTES[station] ?? [], prompt: null, params: {} };
   }

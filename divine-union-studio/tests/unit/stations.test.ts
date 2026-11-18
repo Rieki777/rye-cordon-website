@@ -52,6 +52,9 @@ test("every station has a stable id; the built ones have a real recipe, the rest
     "enhance_picture",
     "mine",
     "direct",
+    // M1 1.8
+    "qc",
+    "critic",
     "graphics",
     "voice",
     "music",
