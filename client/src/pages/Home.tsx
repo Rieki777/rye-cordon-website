@@ -56,8 +56,18 @@ function Trailhead() {
         27 ticks, one for every plant in the forest below. Plant them all.
       </p>
       <motion.div {...rise(0.05)} className="ex-card fj-ruled md:max-w-[780px] !pt-9">
+        <figure className="ex-me">
+          <span className="ex-me-frame">
+            <img src="/images/rye-portrait.webp" alt="Rye (Rieki) Cordon" width="480" height="893" fetchPriority="high" decoding="async" />
+          </span>
+          <span className="ex-me-hi" aria-hidden="true">hi, I'm Rye</span>
+          <figcaption>
+            <span className="ex-me-name">Rye (Rieki) Cordon</span>
+            <span className="ex-me-role">Game designer for real life</span>
+          </figcaption>
+        </figure>
         <p className="mpe-mono text-[0.72rem] mb-5" style={{ color: "var(--teal)" }}>
-          Trailhead · Rye (Rieki) Cordon · game designer for real life
+          Trailhead · the whole game starts here
         </p>
         <h1 id="trailhead-title" className="mpe-display [overflow-wrap:anywhere] text-[3rem] leading-[0.95] sm:text-7xl md:text-[5.4rem]">
           Earth is a multiplayer <span className="mpe-gold-text">game.</span>

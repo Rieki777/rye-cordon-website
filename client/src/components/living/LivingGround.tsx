@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { LAYERS, PLANTS, paint, onPaint, type Plant } from "./forest";
+import { LAYERS, PLANTS, SHIPS, paint, onPaint, type Plant, type Ship } from "./forest";
 
 type Live = {
   id: number;
@@ -39,11 +39,13 @@ const FLOWERS = new Set(["hibiscus", "comfrey", "tulsi", "nasturtium", "passionf
 // green hillsides: nothing grows on the sky or the water
 const SKY = 0.17;
 const isGround = (u: number, v: number) => v > 0.255 || (v > SKY && (u < 0.2 || u > 0.8));
+const SKY_END = 0.235; // airships fly above this line
 const SKIP =
   "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[role=dialog],[contenteditable],p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,img,video,figure,iframe,svg,canvas,table,.ex-card,.mpe-card,header,nav,footer,[data-no-sprout]";
 
 export type ForestApi = {
   plantSomewhere: () => boolean;
+  launchSomewhere: () => boolean;
   clear: () => void;
   setHover: (on: boolean) => void;
   celebrate: () => void;
@@ -57,12 +59,18 @@ const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
 
 export default function LivingGround({
   onFound,
+  onShip,
   apiRef,
 }: {
   onFound: (ids: string[], latest: Plant | null) => void;
+  onShip: (ids: string[], latest: Ship | null) => void;
   apiRef: React.MutableRefObject<ForestApi | null>;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const skyRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const shipRef = useRef(onShip);
+  shipRef.current = onShip;
   const foundRef = useRef(onFound);
   foundRef.current = onFound;
 
@@ -176,6 +184,86 @@ export default function LivingGround({
       if (target.closest(SKIP)) return false;
       const [u, v] = toWorld(x, y);
       return isGround(u, v) && y > 70; // not the sky or sea, not under the header
+    };
+
+    // ---------- the sky fleet (DOM + CSS, so floating costs no JS) ----------
+    const sky = skyRef.current!;
+    const track = trackRef.current!;
+    const fleet: Array<{ el: HTMLDivElement; born: number }> = [];
+    const shipsFound = new Set<string>();
+    let shipBag: Ship[] = [];
+    let lastShip = 0;
+    let shipTravel = 0;
+    let skyArmed = false;
+    const isSky = (target: Element | null, x: number, y: number) => {
+      if (!target) return false;
+      if (target.closest(SKIP)) return false;
+      const [u, v] = toWorld(x, y);
+      return !isGround(u, v) && v < SKY_END && y > 70;
+    };
+    const armSky = () => {
+      if (skyArmed) return;
+      skyArmed = true;
+      const img = new Image();
+      img.src = "/images/plants/airships.webp";
+    };
+    const launch = (x: number, y: number, chosen?: Ship) => {
+      armSky();
+      const now = performance.now();
+      if (!shipBag.length) {
+        shipBag = SHIPS.slice();
+        for (let i = shipBag.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shipBag[i], shipBag[j]] = [shipBag[j], shipBag[i]];
+        }
+      }
+      let s0: Ship;
+      if (chosen) {
+        s0 = chosen;
+        shipBag = shipBag.filter((b) => b.id !== chosen.id);
+      } else s0 = shipBag.pop()!;
+      const [u, v] = toWorld(x, y);
+      const h = s0.h * k * (0.92 + Math.random() * 0.16);
+      const [rx, ry, rw, rh] = s0.rect;
+      const w = (rw / rh) * h;
+      const scale = h / rh;
+      const el = document.createElement("div");
+      el.className = "lg-ship";
+      el.style.left = `${(u * 100).toFixed(3)}%`;
+      el.style.top = `${(v * ph()).toFixed(1)}px`;
+      el.style.setProperty("--drift", `${Math.random() < 0.5 ? -1 : 1}`);
+      el.style.setProperty("--dur", `${(34 + Math.random() * 26).toFixed(1)}s`);
+      el.style.setProperty("--bob", `${(5 + Math.random() * 3).toFixed(1)}s`);
+      const art = document.createElement("div");
+      art.className = "lg-ship-art";
+      art.style.width = `${w.toFixed(1)}px`;
+      art.style.height = `${h.toFixed(1)}px`;
+      art.style.backgroundSize = `${(2776 * scale).toFixed(1)}px ${(220 * scale).toFixed(1)}px`;
+      art.style.backgroundPosition = `${(-rx * scale).toFixed(1)}px ${(-ry * scale).toFixed(1)}px`;
+      const tag = document.createElement("span");
+      tag.className = "lg-ship-tag";
+      tag.textContent = s0.name;
+      el.append(art, tag);
+      track.appendChild(el);
+      fleet.push({ el, born: now });
+      // the oldest airship sails off when the sky gets crowded
+      const cap = W < 760 ? 5 : 9;
+      while (fleet.length > cap) {
+        const old = fleet.shift()!;
+        old.el.classList.add("is-leaving");
+        window.setTimeout(() => old.el.remove(), 1800);
+      }
+      lastShip = now;
+      shipTravel = 0;
+      const isNew = !shipsFound.has(s0.id);
+      shipsFound.add(s0.id);
+      shipRef.current(Array.from(shipsFound), isNew ? s0 : null);
+      if (e_touch) navigator.vibrate?.(8);
+    };
+    const placeSky = () => {
+      track.style.transform = `translate3d(0, ${(-paint.offset).toFixed(1)}px, 0)`;
+      // the fleet rests once the sky has scrolled away
+      sky.classList.toggle("is-away", paint.offset > ph() * SKY_END + 60);
     };
 
     // ---------- planting ----------
@@ -630,6 +718,11 @@ export default function LivingGround({
       const over = isLand(e.target, e.clientX, e.clientY);
       if (over !== ptr.over) document.documentElement.classList.toggle("lg-plantable", over && hover);
       ptr.over = over;
+      shipTravel += Math.abs(dx);
+      if (!over && hover && isSky(e.target as Element, e.clientX, e.clientY)) {
+        armSky();
+        if (shipTravel > 280 * k && now - lastShip > 900) launch(e.clientX, e.clientY);
+      }
       if (ptr.over) {
         loadAtlas();
         const gap = ptr.down ? 64 * k : 150 * k;
@@ -645,6 +738,8 @@ export default function LivingGround({
       if (e.pointerType === "mouse" && e.button === 0 && isLand(e.target, e.clientX, e.clientY)) {
         ptr.down = true;
         spawn(e.clientX, e.clientY);
+      } else if (e.pointerType === "mouse" && e.button === 0 && isSky(e.target as Element, e.clientX, e.clientY)) {
+        launch(e.clientX, e.clientY);
       }
     };
     const onUp = (e: PointerEvent) => {
@@ -654,6 +749,10 @@ export default function LivingGround({
       if (moved < 12 && performance.now() - ptr.st < 500 && isLand(e.target, e.clientX, e.clientY)) {
         e_touch = true;
         spawn(e.clientX, e.clientY);
+        e_touch = false;
+      } else if (moved < 12 && performance.now() - ptr.st < 500 && isSky(e.target as Element, e.clientX, e.clientY)) {
+        e_touch = true;
+        launch(e.clientX, e.clientY);
         e_touch = false;
       }
     };
@@ -674,6 +773,7 @@ export default function LivingGround({
     const offPaint = onPaint((off) => {
       const dv = off - lastOff;
       lastOff = off;
+      placeSky();
       if (!reduce && plants.length && Math.abs(dv) > 0.6) {
         const gust = Math.max(-6, Math.min(6, dv)) * 0.0011;
         for (const q of plants) q.swayV += gust * (1.3 - q.p.h / 260);
@@ -693,8 +793,36 @@ export default function LivingGround({
     const onVis = () => !document.hidden && kick();
     document.addEventListener("visibilitychange", onVis);
     resize();
+    placeSky();
+    // the first airship arrives on its own, so the sky invites a touch
+    const firstShip = window.setTimeout(() => {
+      if (window.scrollY > 200 || fleet.length) return;
+      const spots: Array<[number, number]> = [
+        [W * 0.92, H * 0.88],
+        [W * 0.6, H * 0.94],
+        [W * 0.06, H * 0.32],
+        [W * 0.5, 112],
+      ];
+      for (const [x, y] of spots) {
+        if (isSky(document.elementFromPoint(x, y), x, y)) {
+          launch(x, y, SHIPS[0]);
+          return;
+        }
+      }
+    }, 2200);
 
     apiRef.current = {
+      launchSomewhere: () => {
+        for (let i = 0; i < 40; i++) {
+          const x = W * (0.04 + Math.random() * 0.92);
+          const y = H * (0.12 + Math.random() * 0.8);
+          if (isSky(document.elementFromPoint(x, y), x, y)) {
+            launch(x, y);
+            return true;
+          }
+        }
+        return false;
+      },
       plantSomewhere: () => {
         for (let i = 0; i < 40; i++) {
           const x = W * (0.04 + Math.random() * 0.92);
@@ -711,6 +839,12 @@ export default function LivingGround({
         plants.forEach((q) => (q.dying = q.dying || now));
         found.clear();
         foundRef.current([], null);
+        fleet.splice(0).forEach((f) => {
+          f.el.classList.add("is-leaving");
+          window.setTimeout(() => f.el.remove(), 1800);
+        });
+        shipsFound.clear();
+        shipRef.current([], null);
         kick();
       },
       setHover: (on) => {
@@ -731,6 +865,8 @@ export default function LivingGround({
     };
 
     return () => {
+      clearTimeout(firstShip);
+      track.replaceChildren();
       cancelAnimationFrame(raf);
       if (idle) (window as unknown as { cancelIdleCallback?: (n: number) => void }).cancelIdleCallback?.(idleId);
       else clearTimeout(idleId);
@@ -746,13 +882,21 @@ export default function LivingGround({
     };
   }, [apiRef]);
 
-  return <canvas ref={ref} className="lg-canvas" aria-hidden="true" />;
+  return (
+    <>
+      <div ref={skyRef} className="lg-sky" aria-hidden="true">
+        <div ref={trackRef} className="lg-sky-track" />
+      </div>
+      <canvas ref={ref} className="lg-canvas" aria-hidden="true" />
+    </>
+  );
 }
 
 /* The field guide: a small chip that counts what you've grown. */
 export function FieldGuide() {
   const api = useRef<ForestApi | null>(null);
   const [found, setFound] = useState<string[]>([]);
+  const [ships, setShips] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [hover, setHoverState] = useState(true);
@@ -830,12 +974,19 @@ export function FieldGuide() {
     }
   };
 
+  const onShip = (ids: string[], latest: Ship | null) => {
+    setShips(ids);
+    if (ids.length) setHint(false);
+    if (ids.length === SHIPS.length && latest) say("All seven airships are flying. The sky is full of villages.", 5200);
+    else if (latest && ids.length <= 2) say(`${latest.name}: ${latest.note}.`, 3800);
+  };
+
   const n = found.length;
   const layerCount = new Set(found.map((id) => PLANTS.find((p) => p.id === id)!.layer)).size;
 
   return (
     <>
-      <LivingGround onFound={onFound} apiRef={api} />
+      <LivingGround onFound={onFound} onShip={onShip} apiRef={api} />
       <div ref={guideRef} className="lg-guide" data-no-sprout>
         {toast && (
           <p className="lg-toast" role="status">
@@ -851,6 +1002,16 @@ export function FieldGuide() {
             <p className="text-[0.88rem] leading-snug mt-1.5 mb-3" style={{ color: "rgba(36,38,29,.8)" }}>
               A food forest grows in nine layers, from tall trees down to the fungi. Find all 27 plants.
             </p>
+            <div className="lg-sky-row">
+              <span className="lg-layer-name">Sky · {ships.length} of 7 airships</span>
+              <span className="lg-ships">
+                {SHIPS.map((sh) => (
+                  <span key={sh.id} className={ships.includes(sh.id) ? "lg-slot is-found" : "lg-slot"} title={ships.includes(sh.id) ? sh.name : "not seen yet"}>
+                    {ships.includes(sh.id) ? sh.name : "?"}
+                  </span>
+                ))}
+              </span>
+            </div>
             <ol className="lg-layers">
               {LAYERS.map((name, i) => (
                 <li key={name}>
@@ -869,6 +1030,9 @@ export function FieldGuide() {
             <div className="flex flex-wrap gap-2 mt-3">
               <button type="button" className="lg-btn lg-btn-ink" onClick={() => api.current?.plantSomewhere() || say("Scroll to some open land and try again.")}>
                 Plant one for me
+              </button>
+              <button type="button" className="lg-btn" onClick={() => api.current?.launchSomewhere() || say("The airships fly in the sky at the top of the page.")}>
+                Launch an airship
               </button>
               {!touch && (
                 <button
@@ -903,7 +1067,7 @@ export function FieldGuide() {
             <path d="M12 14.5c0-3-2.4-5-5.5-5 0 3 2.4 5 5.5 5Z" />
             <path d="M7 21h10" />
           </svg>
-          <span className="lg-chip-t">{n === 0 && hint ? (touch ? "Tap the land to plant" : "Move over the land to plant") : "Food forest"}</span>
+          <span className="lg-chip-t">{n === 0 && hint ? (touch ? "Tap the sky, then the land" : "Move over the sky and the land") : "Food forest"}</span>
           <span className="lg-chip-n">
             {n}
             <span aria-hidden="true">/</span>

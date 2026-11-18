@@ -59,6 +59,20 @@ export const PLANTS: Plant[] = [
   { id: "cattail", name: "Cattail", layer: 9, rect: [0, 1318, 116, 208], h: 92, ground: 0.829, note: "it cleans the water as it grows" },
 ];
 
+/* The sky fleet: seven solarpunk airships for the sky at the top of the
+ * painting, where nothing grows. One atlas (/images/plants/airships.webp,
+ * 2776 x 220). h = display height in CSS px on a wide screen. */
+export type Ship = { id: string; name: string; rect: [number, number, number, number]; h: number; note: string };
+export const SHIPS: Ship[] = [
+  { id: "sunsail", name: "Sunsail balloon", rect: [0, 0, 234, 220], h: 150, note: "a glass gondola with gardens spilling over the rails" },
+  { id: "twinhull", name: "Twin garden hull", rect: [237, 0, 439, 220], h: 118, note: "an orchard flying between two balloons" },
+  { id: "turbine", name: "Turbine sphere", rect: [679, 0, 282, 220], h: 130, note: "it drinks the sun and the wind at once" },
+  { id: "whale", name: "Sky whale", rect: [964, 0, 582, 220], h: 122, note: "a greenhouse riding under a whale of light" },
+  { id: "vine", name: "Vine zeppelin", rect: [1550, 0, 595, 220], h: 112, note: "three balconies of flowers, end to end" },
+  { id: "dragonfly", name: "Dragonfly explorer", rect: [2148, 0, 220, 220], h: 118, note: "a scout with a telescope and solar wings" },
+  { id: "skyvillage", name: "Sky village", rect: [2371, 0, 405, 220], h: 165, note: "a whole village, taking the long way home" },
+];
+
 /* The scroll painting publishes how far it has traveled, so plants can grow
  * in the painted land and travel with it. */
 type Listener = (offset: number, height: number) => void;
