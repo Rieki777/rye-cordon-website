@@ -74,6 +74,18 @@ export function compileFixes(edl: Edl, words: WordIndex, kit: BrandKit, fixes: r
     const fix = parsed.data;
     const no = (why: string) => void rejected.push({ fix, why });
     const beat = "beat" in fix ? edl.beats.find((b) => b.id === fix.beat) : undefined;
+    // The disclosure (Priestess: "Animated with AI tools...") is never moved, shortened, swapped or dropped
+    // (Check C24 holds every edit to it); the end card stays while the kit or a version needs it (C25).
+    const target = beat ?? (fix.op === "shorten_text" && fix.target === "beat" ? edl.beats.find((b) => b.id === fix.id) : undefined);
+    if (target?.kind === "disclosure") {
+      no("the disclosure stays as it is");
+      continue;
+    }
+    const cardNeeded = kit.end_card.required || edl.versions.some((v) => v.ending.kind === "end_card");
+    if (target?.kind === "end_card" && cardNeeded && (fix.op === "drop_beat" || fix.op === "swap_template")) {
+      no("the end card stays: the kit requires one, or a version ends on it");
+      continue;
+    }
     switch (fix.op) {
       case "move_beat": {
         if (!beat) {

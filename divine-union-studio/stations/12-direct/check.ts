@@ -11,6 +11,7 @@
 // from the plan's intents, never over a punchline, a face mid-line or a
 // reaction hold. Per-platform versions and the near-duplicate check follow
 // the social plan 3.1. C23 (review round): a segment's sound is its own take or a synced angle.
+// C24 and C25 (WP 1.8 review): the disclosure line and the end card are never lost.
 import { CEILING_MOTIONS, captionBox, layoutFor, safeZoneFor, type BrandKit, type Box } from "../../shared/brand.ts";
 import {
   beatWindows,
@@ -562,6 +563,25 @@ function distinctRules(edl: Edl, ctx: CheckContext, o: Out): void {
   }
 }
 
+// ---- C24 and C25 (WP 1.8 review): the cards no edit may lose -------------------------------
+
+function cardRules(edl: Edl, ctx: CheckContext, o: Out): void {
+  const { kit } = ctx;
+  // C24: a lane or series with a disclosure line shows it, word for word.
+  if (kit.disclosure_line) {
+    const own = edl.beats.filter((b) => b.kind === "disclosure");
+    if (own.length === 0) o.errors.push(`C24: this series carries the disclosure "${kit.disclosure_line}"; the edit has no disclosure beat`);
+    for (const b of own) if ((b.text ?? "").trim() !== kit.disclosure_line.trim()) o.errors.push(`C24 beat ${b.id}: the disclosure reads "${b.text ?? ""}"; it must read "${kit.disclosure_line}"`);
+  }
+  // C25: a version that ends on an end card has one.
+  const beat = edl.beats.some((b) => b.kind === "end_card");
+  for (const v of edl.versions) {
+    if (v.ending.kind !== "end_card" || beat) continue;
+    if (kit.end_card.required) o.errors.push(`C25 ${v.platform}: it ends on an end card and the kit requires one; the edit has no end_card beat`);
+    else if (!v.ending.text && !kit.end_card.text) o.errors.push(`C25 ${v.platform}: it ends on an end card with no card: add an end_card beat or the card's text`);
+  }
+}
+
 /** Every rule over one EDL. ok: no errors. */
 export function checkEdl(edl: Edl, ctx: CheckContext): EdlCheck {
   const o: Out = { errors: [], warnings: [], flags: [] };
@@ -573,6 +593,7 @@ export function checkEdl(edl: Edl, ctx: CheckContext): EdlCheck {
   textRules(edl, ctx, o);
   framingRules(edl, ctx, o);
   spineRules(edl, ctx, o);
+  cardRules(edl, ctx, o);
   versionRules(edl, ctx, o);
   distinctRules(edl, ctx, o);
   const dedupe = (xs: string[]) => [...new Set(xs)];

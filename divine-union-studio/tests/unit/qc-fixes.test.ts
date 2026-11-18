@@ -53,10 +53,32 @@ describe("what never applies", () => {
     expect(one({ op: "shorten_text", target: "beat", id: "b1", text: "A parody notice." }).rejected[0]!.why).toMatch(/absurdity is the tell/);
     expect(one({ op: "shorten_text", target: "beat", id: "b1", text: "Aura — assessed." }).rejected[0]!.why).toBe("no em-dash");
   });
-  test("the disclosure stays", () => {
-    const e = edlFixture(words, { beats: [{ id: "d1", kind: "disclosure", at: null, text: "Made with care.", who: null, cta: null, motion: "fade", duration: 0.7, hold_sec: 1 }] });
-    expect(one({ op: "drop_beat", beat: "d1" }, e).rejected[0]!.why).toBe("the disclosure stays");
-    expect(one({ op: "swap_template", beat: "d1", kind: "title" }, e).rejected[0]!.why).toBe("the disclosure stays as it is");
+  test("the disclosure stays as it is: no op touches it", () => {
+    const e = edlFixture(words, { beats: [{ id: "d1", kind: "disclosure", at: "s1:w2", text: "Animated with AI tools from Rye's original story.", who: null, cta: null, motion: "fade", duration: 0.7, hold_sec: 1 }] });
+    for (const fix of [
+      { op: "drop_beat", beat: "d1" },
+      { op: "swap_template", beat: "d1", kind: "title" },
+      { op: "move_beat", beat: "d1", to_sec: 3 },
+      { op: "shorten_text", target: "beat", id: "d1", text: "AI." },
+    ]) {
+      const out = one(fix, e);
+      expect(out.compiled, fix.op).toEqual([]);
+      expect(out.rejected[0]!.why).toBe("the disclosure stays as it is");
+    }
+  });
+  test("the end card stays while the kit requires one or a version ends on it", () => {
+    const card = { id: "e1", kind: "end_card" as const, at: null, text: "Now booking.", who: null, cta: null, motion: "fade" as const, duration: 0.7, hold_sec: 2 };
+    const e = edlFixture(words, { beats: [card] });
+    // Divine Union's kit requires end cards.
+    expect(one({ op: "drop_beat", beat: "e1" }, e).rejected[0]!.why).toBe("the end card stays: the kit requires one, or a version ends on it");
+    expect(one({ op: "swap_template", beat: "e1", kind: "title" }, e).rejected[0]!.why).toMatch(/the end card stays/);
+    // A kit that doesn't, with no version ending on it: the critic may drop it; with a version ending on it, not.
+    const optional: BrandKit = { ...du, end_card: { ...du.end_card, required: false } };
+    expect(compileFixes(e, words, optional, [{ op: "drop_beat", beat: "e1" }]).compiled.length).toBe(1);
+    const ends = { ...e, versions: e.versions.map((v) => ({ ...v, ending: { kind: "end_card" as const, text: null } })) };
+    expect(compileFixes(ends, words, optional, [{ op: "drop_beat", beat: "e1" }]).compiled).toEqual([]);
+    // Shortening its text is fine.
+    expect(one({ op: "shorten_text", target: "beat", id: "e1", text: "Booking." }, e).compiled.length).toBe(1);
   });
 });
 
