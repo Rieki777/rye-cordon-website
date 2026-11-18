@@ -36,7 +36,7 @@ M0 started 2026-11-17. Waiting on Rye:
 | E | Monthly Evolve review: the Studio writes a monthly digest (feedback, lessons, metrics, costs) that the scheduled review reads; proposals land in `docs/evolve/` | 0.7 | scheduled (1st of each month) | The review runs from Rye's machine; it first runs `pnpm evolve:digest` (WP 0.7), which writes `docs/evolve/inputs/YYYY-MM.json` |
 | 1.1 | Drop page at studio.multiplayer.earth/drop: Uppy multipart to R2, resume, voice or text brief, magic link | 0.5 | live (3a45f5b) | Rye adds the domain and the DNS record |
 | 1.2 | Orders and the order planner; G0 order sheet | 0.1, 0.4 | live (320500b), with W2, fill intents and director mode | |
-| 1.3 | Normalize, sound sync, the Enhance station (voice and picture), Auphonic routing | 0.6 | review fixed; rebasing after package L | enhance.md, section 6; bake-off on Rye's clips |
+| 1.3 | Normalize, sound sync, the Enhance station (voice and picture), Auphonic routing | 0.6 | live 2026-11-18 (2749d10; the first deploy failed: the image left out tests/helpers) | enhance.md, section 6; bake-off on Rye's clips |
 | 1.4 | Multi-video mining; the lane-aware Director, its edit list (contract v3) and the Check validators; per-lane brand kits in HyperFrames | 0.1, 1.2 | building | Ports the video-use and IT Reelsmaker rules |
 | 1.5 | Render service: master plus platform variants, the graphics composite | 0.5, 1.4 | not started | |
 | 1.6 | Platform profiles and the packaging station | 1.5 | 1.6a live; 1.6b not started | distribution.md, section 2 |
