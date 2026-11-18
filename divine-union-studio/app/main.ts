@@ -47,7 +47,7 @@ import { FfmpegRenderer } from "../stations/04-cut/ffmpeg.ts";
 import { buildApp } from "./build.ts";
 import { closeHttpServer, listen, makeHttpServer } from "./http.ts";
 import { pollTelegram, shutdownSequence } from "./lifecycle.ts";
-import { NO_TELEGRAM_FILES, bigFileInDb, sendOnlyMessenger, sendRoute } from "./roles.ts";
+import { NO_TELEGRAM_FILES, RoutedMessenger, bigFileInDb } from "./roles.ts";
 
 // Railway waits RAILWAY_DEPLOYMENT_DRAINING_SECONDS (120) between SIGTERM and
 // SIGKILL. Running stages get 90 seconds of that to finish.
@@ -109,14 +109,24 @@ if (bot && telegramServer) {
 /**
  * The api sends through its own bot. Worker and render send through a bare
  * Api that never polls: to Telegram's cloud server, or in big-file mode to
- * the api's Bot API server (DU_TELEGRAM_API_ROOT); they refuse to start in
- * big-file mode without it rather than pull the bot back to the cloud.
+ * the api's Bot API server (DU_TELEGRAM_API_ROOT). The mode is read from the
+ * database before sends (cached 30 s), so they follow the api's switches.
+ * They refuse to start in big-file mode without DU_TELEGRAM_API_ROOT, and
+ * refuse each send if the bot moves there later, rather than pull it back
+ * to the cloud.
  */
 async function makeMessenger(): Promise<Messenger> {
   // Big-file mode also lifts what the bot can send, so a long-form rough cut goes out as a video.
   if (bot) return new GrammyMessenger(bot.api, config.telegram.ownerChatId, telegramServer ? BIG_FILE_UPLOAD_BYTES : CLOUD_UPLOAD_BYTES);
+  const routed = new RoutedMessenger(config.telegram.botToken, config.telegram.ownerChatId, {
+    apiRoot: config.telegram.apiRoot,
+    // The api's big-file variables on this service mean big-file mode.
+    staticBigFile: config.telegram.localServer !== null,
+    isBigFile: () => bigFileInDb(db, config.telegram.botToken),
+  });
   try {
-    return sendOnlyMessenger(config, sendRoute(config, await bigFileInDb(db, config.telegram.botToken)));
+    await routed.bootCheck();
+    return routed;
   } catch (err) {
     console.error(errorText(err));
     report.error(err, { where: "boot" });
@@ -292,6 +302,6 @@ if (bot) {
   );
 } else {
   // No poll here: the job loops and the HTTP server keep the process alive.
-  const via = config.telegram.apiRoot ? "the api's Bot API server" : "Telegram's cloud server";
-  console.log(`Divine Union Studio ${version.label} running as ${role}: sending through ${via}, no polling.`);
+  const via = messenger.maxUploadBytes === BIG_FILE_UPLOAD_BYTES ? "the api's Bot API server" : "Telegram's cloud server";
+  console.log(`Divine Union Studio ${version.label} running as ${role}: sending through ${via} for now, no polling.`);
 }
