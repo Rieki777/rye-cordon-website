@@ -42,6 +42,8 @@ export type CallContext = {
   subject?: string | null;
   /** The job making the call, for the ledger row. */
   jobId?: string | null;
+  /** A shadow trial's candidate call (WP 0.8): the ledger tags it and holds it to the trial's cap. */
+  trial?: { id: number; capUsd: number } | null;
 };
 
 export type Asset = { r2Key: string | null; url: string | null; contentType: string | null };

@@ -15,7 +15,9 @@ import {
 import type { Db } from "../../shared/db/client.ts";
 import { briefs, clips } from "../../shared/db/schema.ts";
 import { clipIdFor } from "../../shared/ids.ts";
-import { paidCallKey } from "../../shared/jobs.ts";
+import { paidCallKey, recordRecipe } from "../../shared/jobs.ts";
+import type { TrialTag } from "../../shared/ledger.ts";
+import { currentRecipe, resolveRecipe, type Recipe } from "../../shared/stations.ts";
 import { applyKayfabe, applyRequiredHandling } from "../../shared/kayfabe.ts";
 import { laneOf } from "../../shared/lanes.ts";
 import { lanePrompt, loadLearningDocs, type LearningDocs } from "../../shared/learning-docs.ts";
@@ -38,6 +40,11 @@ export function modelFor(config: Config, t: Transcript): string {
   return t.duration_sec > LONG_RECORDING_SEC ? config.storyBrain.modelLong : config.storyBrain.model;
 }
 
+/** The model a story-brain recipe runs on this transcript: its long model past LONG_RECORDING_SEC. */
+export function modelOf(recipe: Recipe, t: Transcript): string {
+  return String(t.duration_sec > LONG_RECORDING_SEC ? recipe.params.long : recipe.params.model);
+}
+
 export const agentDeps = (deps: StoryBrainDeps) => ({
   db: deps.db,
   agent: deps.agent,
@@ -47,8 +54,8 @@ export const agentDeps = (deps: StoryBrainDeps) => ({
 });
 
 /** prompts/story-brain.md, filled in for the lane whose docs these are. */
-export async function readSystemPrompt(config: Config, docs: LearningDocs): Promise<string> {
-  return lanePrompt(await readFile(path.join(config.promptsDir, "story-brain.md"), "utf8"), docs);
+export async function readSystemPrompt(config: Config, docs: LearningDocs, file = "story-brain.md"): Promise<string> {
+  return lanePrompt(await readFile(path.join(config.promptsDir, file), "utf8"), docs);
 }
 
 /** The lane's fixes in code: its flag triggers, and #satire only where kayfabe is on. */
@@ -113,8 +120,20 @@ async function saveNewBrief(deps: StoryBrainDeps, brief: Brief): Promise<boolean
   return briefUpload(deps.db, sourceId, brief.rye_note);
 }
 
-/** jobKey: the running job's idempotency key, so a retry of the job pays under the same keys. */
-export type StoryBrainOptions = { signal?: AbortSignal; dryRun?: boolean; jobKey?: string };
+/**
+ * jobKey: the running job's idempotency key, so a retry of the job pays under
+ * the same keys. jobId: the job row the recipe is recorded on. recipe: run
+ * this one instead of the station's current recipe (a trial's candidate,
+ * always with dryRun). trial: the ledger tag for a trial's candidate run.
+ */
+export type StoryBrainOptions = {
+  signal?: AbortSignal;
+  dryRun?: boolean;
+  jobKey?: string;
+  jobId?: string;
+  recipe?: Recipe;
+  trial?: TrialTag | null;
+};
 /** noteChanged: a note came in mid-run, so this brief never reached the cut and the story brain runs again. */
 export type StoryBrainResult = { brief: Brief; transcript: Transcript; noteChanged: boolean };
 
@@ -128,9 +147,12 @@ export async function storyBrainStation(
   const lane = laneOf(up.lane);
   // The wall: this run reads this lane's docs, lessons, reviews and briefs, and nothing else.
   const docs = await loadLearningDocs(deps.db, deps.config.docsDir, lane.id);
-  const systemPrompt = await readSystemPrompt(deps.config, docs);
+  // The recipe (WP 0.8): its models and prompt file, recorded on the job row and in the brief.
+  const recipe = opts.recipe ? await resolveRecipe(deps.config, opts.recipe) : await currentRecipe(deps.db, deps.config, "story_brain");
+  if (opts.jobId && !opts.dryRun) await recordRecipe(deps.db, opts.jobId, recipe);
+  const systemPrompt = await readSystemPrompt(deps.config, docs, recipe.prompt?.file);
   const { flags, handling } = laneHandling(docs);
-  const model = modelFor(deps.config, transcript);
+  const model = modelOf(recipe, transcript);
   const ctx: ValidationContext = {
     enabledPlatforms: deps.config.enabledPlatforms,
     realOffersAvailable: docs.realOffersAvailable,
@@ -159,11 +181,14 @@ export async function storyBrainStation(
       ...STORY_BRAIN_CAPS,
       signal: opts.signal,
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `claude-${attempt + 1}`) } : {}),
+      ...(opts.trial ? { trial: opts.trial } : {}),
     });
     if (res.outcome !== "success") throw new StoryBrainFailed(`story brain stopped: ${describeStop(res)}`);
     const out = ModelOutput.safeParse(res.output);
     if (out.success) {
       const brief = assembleBrief(up, transcript, out.data, { model, turns: res.turns, costUsd: res.costUsd, retries: attempt });
+      // The contract's ext.{station} rule: the recipe this brief was made with.
+      brief.ext.story_brain = { recipe };
       applyKayfabe(brief, transcript, flags);
       applyRequiredHandling(brief, handling);
       const v = validateBrief(brief, ctx);

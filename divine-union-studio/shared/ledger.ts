@@ -35,7 +35,7 @@
 // - Amounts are DECIMAL(12,6) and summed in millionths of a dollar.
 // - A month is a calendar month in TZ; a call counts in the month it was reserved.
 // - estimate() records a quote (an order plan, say) that never counts.
-import { and, desc, eq, gte, inArray, like, lt, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, like, lt, or, type SQL } from "drizzle-orm";
 import { BudgetExceeded, startOfLocalDay } from "./budget.ts";
 import { BUDGET_LANES, type BudgetLane, type MonthlyBudgets } from "./config.ts";
 import type { Db } from "./db/client.ts";
@@ -72,7 +72,39 @@ export type PaidCall = {
   agentRunId?: number | null;
   /** A few words for /costs: "story brain", "transcription, 4.2 min". */
   note?: string | null;
+  /** A shadow trial's candidate call (WP 0.8): tagged with the trial, and refused past the trial's own cap. */
+  trial?: TrialTag | null;
 };
+
+/** Which trial a candidate's paid call belongs to, and that trial's spend cap. */
+export type TrialTag = { id: number; capUsd: number };
+
+/** A trial's candidate call would take the trial past its own cap. The trial stops; the real work never sees this. */
+export class TrialCapReached extends BudgetExceeded {
+  readonly trialId: number;
+
+  constructor(message: string, trialId: number) {
+    super(message, `trial-cap:${trialId}`);
+    this.trialId = trialId;
+  }
+}
+
+/**
+ * A trial's call would take its lane's budget, the Studio cap or the day's
+ * Claude budget past TRIAL_HEADROOM: trials keep the last fifth for real
+ * work. The sample is skipped; the real job never sees this.
+ */
+export class TrialHeadroom extends BudgetExceeded {
+  readonly trialId: number;
+
+  constructor(message: string, alertKey: string, trialId: number) {
+    super(message, alertKey);
+    this.trialId = trialId;
+  }
+}
+
+/** A trial may use a budget only up to this share of it. */
+export const TRIAL_HEADROOM = 0.8;
 
 export type Reservation = {
   /** The key to settle or release: the one passed in, or key#2 for a call made again. */
@@ -214,10 +246,15 @@ type Item = {
 };
 
 async function monthItems(c: Conn, month: Month): Promise<Item[]> {
+  return itemsWhere(c, and(gte(spendLedger.createdAt, month.start), lt(spendLedger.createdAt, month.end)));
+}
+
+/** Every reserved call matching `where`, and what each counts for now. */
+async function itemsWhere(c: Conn, where: SQL | undefined): Promise<Item[]> {
   const reserved = await c
     .select()
     .from(spendLedger)
-    .where(and(eq(spendLedger.kind, "reserve"), gte(spendLedger.createdAt, month.start), lt(spendLedger.createdAt, month.end)));
+    .where(and(eq(spendLedger.kind, "reserve"), where));
   if (reserved.length === 0) return [];
   const ends = await c
     .select({ key: spendLedger.idempotencyKey, kind: spendLedger.kind, amountUsd: spendLedger.amountUsd, provisional: spendLedger.provisional })
@@ -302,6 +339,12 @@ export async function monthBreakdown(c: Conn, month: Month): Promise<{ spend: Mo
   return { spend: sumSpend(items, month), byLaneAndProvider };
 }
 
+/** What a trial's candidate calls add up to, over its whole life: settled at their actuals, open ones at their reservation. */
+export async function trialSpendUsd(c: Conn, trialId: number): Promise<number> {
+  const items = await itemsWhere(c, eq(spendLedger.trialId, trialId));
+  return fromMicros(items.reduce((n, i) => n + micros(i.amountUsd), 0));
+}
+
 /** The month's n biggest single calls, biggest first. */
 export async function biggestItems(deps: Pick<LedgerDeps, "db" | "timeZone">, n = 5, now = new Date()): Promise<Item[]> {
   const items = await monthItems(deps.db, monthOf(now, deps.timeZone));
@@ -333,7 +376,9 @@ const row = (call: PaidCall, lane: BudgetLane) => ({
   subject: call.subject ?? null,
   jobId: call.jobId ?? null,
   agentRunId: call.agentRunId ?? null,
-  note: call.note?.slice(0, 255) ?? null,
+  // A trial's calls say so in /costs too.
+  note: (call.trial ? `${call.note ?? "call"} (trial ${call.trial.id})` : call.note)?.slice(0, 255) ?? null,
+  trialId: call.trial?.id ?? null,
 });
 
 const STALE_NOTE = "settled at its estimate: a retry found it still open";
@@ -379,6 +424,38 @@ export async function reserve(deps: LedgerDeps, call: PaidCall, now = new Date()
     }
     const spend = sumSpend(await monthItems(tx, month), month);
     const needs = `this call needs about ${usd(call.estimateUsd)}`;
+    if (call.trial) {
+      // A trial's own cap, over its whole life, under the same lock as every budget.
+      const spent = await trialSpendUsd(tx, call.trial.id);
+      if (micros(spent) + micros(call.estimateUsd) > micros(call.trial.capUsd)) {
+        throw new TrialCapReached(
+          `Trial ${call.trial.id} reached its ${usd(call.trial.capUsd)} cap: ${usd(spent)} spent, and ${needs}.`,
+          call.trial.id,
+        );
+      }
+      // Trials stay out of the last fifth of every budget, so they never crowd out real work.
+      const would = (spent: number, budget: number) => micros(spent) + micros(call.estimateUsd) > micros(budget * TRIAL_HEADROOM);
+      const detail = (spent: number, budget: number) =>
+        `(${usd(spent)} of ${usd(budget)} spent, and the call needs about ${usd(call.estimateUsd)}).`;
+      if (!RUNNING_COST_PROVIDERS.has(call.provider)) {
+        const budget = budgets.lanes[lane];
+        const spent = spend.lanes[lane].budgetedUsd;
+        if (would(spent, budget)) {
+          throw new TrialHeadroom(
+            `${budgetLaneLabel(lane)}'s monthly budget would pass 80% ${detail(spent, budget)}`,
+            `trial-headroom:${call.trial.id}:${lane}:${month.key}`,
+            call.trial.id,
+          );
+        }
+      }
+      if (would(spend.totalUsd, budgets.capUsd)) {
+        throw new TrialHeadroom(
+          `The Studio's monthly cap would pass 80% ${detail(spend.totalUsd, budgets.capUsd)}`,
+          `trial-headroom:${call.trial.id}:cap:${month.key}`,
+          call.trial.id,
+        );
+      }
+    }
     if (!RUNNING_COST_PROVIDERS.has(call.provider)) {
       const budget = budgets.lanes[lane];
       const spent = spend.lanes[lane].budgetedUsd;
@@ -429,6 +506,7 @@ async function end(
         jobId: reserved.jobId,
         agentRunId: refs.agentRunId ?? reserved.agentRunId,
         note: refs.note?.slice(0, 255) ?? reserved.note,
+        trialId: reserved.trialId,
         kind,
         amountUsd: amount(reserved.amountUsd),
         idempotencyKey: key,

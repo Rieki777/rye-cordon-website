@@ -47,6 +47,7 @@ import { sendCard, sendCards } from "../stations/05-review/review.ts";
 import type { Ctx } from "./context.ts";
 import { warnBudgets } from "./costs.ts";
 import { providerPollSpec } from "./provider-jobs.ts";
+import { offerTrial, trialSpec } from "./trials.ts";
 
 const MINUTE = 60_000;
 /** How often the live loop looks for reviews to learn from. */
@@ -238,12 +239,16 @@ export const transcribeSpec = uploadStage("transcribe", "received", "transcribe"
     const up = await getUpload(ctx.deps.db, id);
     await ctx.deps.messenger.send(`Emergency flag in #${up.seq}: ${emergency}. Look at this one yourself.`);
   }
+  // A shadow trial on transcribe (WP 0.8) gets its sample now. Never throws.
+  await offerTrial(ctx, "transcribe", id);
 });
 
 export const storyBrainSpec = uploadStage("story_brain", "transcribed", "story_brain", async (ctx, id, job, signal) => {
   const run = inflight(ctx, id, signal);
   try {
-    const result = await storyBrainStation(ctx.deps, id, { signal: run.controller.signal, jobKey: job.idempotencyKey });
+    const result = await storyBrainStation(ctx.deps, id, { signal: run.controller.signal, jobKey: job.idempotencyKey, jobId: job.id });
+    // A shadow trial on the story brain (WP 0.8) gets its sample once the brief is saved. Never throws.
+    if (!result.noteChanged) await offerTrial(ctx, "story_brain", id);
     await afterBrief(ctx, id, result);
   } finally {
     run.done();
@@ -484,7 +489,7 @@ export const sortSpec: JobSpec = {
 };
 
 /** Every kind, in pipeline order: one tick() moves an upload as far as it can go. Notes are sorted before the lessons stage reads them. */
-export const SPECS: readonly JobSpec[] = [captureSpec, transcribeSpec, storyBrainSpec, cutSpec, redoSpec, sortSpec, lessonsSpec, providerPollSpec];
+export const SPECS: readonly JobSpec[] = [captureSpec, transcribeSpec, storyBrainSpec, cutSpec, redoSpec, sortSpec, lessonsSpec, providerPollSpec, trialSpec];
 const SPEC_OF = new Map<string, JobSpec>(SPECS.map((s) => [s.kind, s]));
 
 /** The specs a role runs (shared/jobs.ts ROLE_OF_KIND), in pipeline order. It makes and claims only these kinds. */

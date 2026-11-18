@@ -2,8 +2,9 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Brief } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { clips, lessons } from "../../shared/db/schema.ts";
+import { clips, lessons, stationRecipes } from "../../shared/db/schema.ts";
 import { getBrief } from "../../shared/repo.ts";
+import { adoptRecipe, defaultRecipe } from "../../shared/stations.ts";
 import { redoStation } from "../../stations/03-story-brain/redo.ts";
 import { briefOf, longformOf, modelClip, v1BriefOf } from "../helpers/builders.ts";
 import { testConfig } from "../helpers/config.ts";
@@ -98,4 +99,17 @@ test("the long-form has no Redo", async () => {
   const { sourceId } = await seedBriefed(db, blobs, (id) => ({ ...briefOf(id), longform }));
   const deps = { db, blobs, agent: new FakeAgent(), config: testConfig() };
   await expect(redoStation(deps, `${sourceId}-long`)).rejects.toThrow(/long-form has no Redo/);
+});
+
+test("a Redo runs the story brain's current recipe: one Rye adopted wins over config (WP 0.8)", async () => {
+  const { deps, agent, clipId } = await setup();
+  const adopted = { ...defaultRecipe(deps.config, "story_brain"), params: { model: "adopted-model", long: "adopted-long" } };
+  await adoptRecipe(db, adopted, null, "rye");
+  try {
+    agent.enqueue(success(modelClip({ start: 15.0 })));
+    await redoStation(deps, clipId);
+    expect(agent.requests[0]?.model).toBe("adopted-model");
+  } finally {
+    await db.delete(stationRecipes);
+  }
 });

@@ -25,7 +25,7 @@ test("every job kind belongs to exactly one role", () => {
 test("api captures, render cuts, the worker runs the rest, all runs everything", () => {
   expect(kindsOf("api")).toEqual(["capture"]);
   expect(kindsOf("render")).toEqual(["cut"]);
-  expect(kindsOf("worker")).toEqual(["transcribe", "story_brain", "redo", "lessons", "sort", "provider_poll"]);
+  expect(kindsOf("worker")).toEqual(["transcribe", "story_brain", "redo", "lessons", "sort", "provider_poll", "trial"]);
   expect(kindsOf("all")).toEqual([...JOB_KINDS]);
 });
 

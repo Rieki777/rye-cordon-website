@@ -1,0 +1,208 @@
+// The station registry (WP 0.8, docs/plans/wp-0.8-stations.md): every
+// station's stable id, and the recipe it runs. A recipe names the
+// implementation and its code version, the provider routes it calls, the
+// prompt file and the hash of what is in it, and the key settings. Every run
+// records the recipe it ran with (jobs.recipe, and brief.ext.story_brain for
+// the story brain), so any output traces to exactly what made it.
+//
+// A station runs its default recipe (from config) until Rye adopts another
+// with /trial adopt; that one lives in station_recipes.
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { eq } from "drizzle-orm";
+import type { Config } from "./config.ts";
+import type { Conn } from "./db/client.ts";
+import { stationRecipes } from "./db/schema.ts";
+
+export const STATION_IDS = [
+  "capture",
+  "transcribe",
+  "story_brain",
+  "cut",
+  "review",
+  "lessons",
+  "enhance",
+  "direct",
+  "graphics",
+  "voice",
+  "music",
+  "broll",
+  "generate",
+  "package",
+  "publish",
+] as const;
+export type StationId = (typeof STATION_IDS)[number];
+
+export type ParamValue = string | number | boolean | null;
+
+export type Recipe = {
+  station: StationId;
+  /** The implementation: "deepgram", "whisper", "claude", "ffmpeg". */
+  impl: string;
+  /** The implementation's code version. Bumped when its code changes what it makes. */
+  version: number;
+  /** The provider routes (shared/providers/routes.ts) or providers it calls. */
+  routes: string[];
+  /** The prompt file in prompts/ and the first 12 hex of its SHA-256 when the recipe was resolved. */
+  prompt: { file: string; hash: string } | null;
+  /** The key settings: models, the fallback. */
+  params: Record<string, ParamValue>;
+};
+
+export type StationInfo = {
+  id: StationId;
+  /** How Rye reads it. */
+  label: string;
+  /**
+   * The stage its feedback events carry, so the memory engine files Rye's
+   * compare verdicts where that station's runs load lessons from.
+   */
+  stage: string;
+  built: boolean;
+  /** What it makes, as Rye reads it: "transcript", "brief". */
+  noun: string;
+};
+
+export const STATIONS: Record<StationId, StationInfo> = {
+  capture: { id: "capture", label: "Capture", stage: "capture", built: true, noun: "upload" },
+  transcribe: { id: "transcribe", label: "Transcribe", stage: "transcribe", built: true, noun: "transcript" },
+  story_brain: { id: "story_brain", label: "Story brain", stage: "story", built: true, noun: "brief" },
+  cut: { id: "cut", label: "Cut", stage: "edit", built: true, noun: "cut" },
+  review: { id: "review", label: "Review", stage: "review", built: true, noun: "card" },
+  lessons: { id: "lessons", label: "Lessons", stage: "lessons", built: true, noun: "lesson set" },
+  enhance: { id: "enhance", label: "Enhance", stage: "enhance", built: false, noun: "cleanup" },
+  direct: { id: "direct", label: "Direct", stage: "direct", built: false, noun: "edit list" },
+  graphics: { id: "graphics", label: "Graphics", stage: "graphics", built: false, noun: "graphic" },
+  voice: { id: "voice", label: "Voice", stage: "voice", built: false, noun: "voiceover" },
+  music: { id: "music", label: "Music", stage: "music", built: false, noun: "cue" },
+  broll: { id: "broll", label: "B-roll", stage: "broll", built: false, noun: "B-roll pick" },
+  generate: { id: "generate", label: "Generate", stage: "generate", built: false, noun: "shot" },
+  package: { id: "package", label: "Package", stage: "package", built: false, noun: "package" },
+  publish: { id: "publish", label: "Publish", stage: "publish", built: false, noun: "post plan" },
+};
+
+export const isStationId = (s: string): s is StationId => (STATION_IDS as readonly string[]).includes(s);
+
+/** "story_brain", "story-brain", "storybrain", "brain": the station Rye means, or null. */
+export function parseStation(arg: string): StationId | null {
+  const s = arg.trim().toLowerCase().replace(/-/g, "_");
+  if (isStationId(s)) return s;
+  if (s === "storybrain" || s === "brain") return "story_brain";
+  if (s === "b_roll") return "broll";
+  return null;
+}
+
+/** The code version of each implementation. Bump one when its code changes what it makes. */
+export const IMPL_VERSION: Record<string, number> = {
+  telegram: 1,
+  deepgram: 1,
+  whisper: 1,
+  claude: 1,
+  ffmpeg: 1,
+  "telegram-cards": 1,
+};
+
+/** The routes a station not built yet will call, from shared/providers/routes.ts. */
+const PLANNED_ROUTES: Partial<Record<StationId, string[]>> = {
+  enhance: ["enhance", "isolate"],
+  graphics: ["stills"],
+  voice: ["voice"],
+  music: ["music", "sfx"],
+  broll: ["general", "wide"],
+  generate: ["cheap", "general", "performance", "wide", "transform", "stills"],
+};
+
+const recipe = (station: StationId, impl: string, routes: string[], params: Record<string, ParamValue>, promptFile?: string): Recipe => ({
+  station,
+  impl,
+  version: IMPL_VERSION[impl] ?? 1,
+  routes,
+  prompt: promptFile ? { file: promptFile, hash: "" } : null,
+  params,
+});
+
+/** The recipe a station runs when Rye hasn't adopted another. The prompt hash is filled in by resolveRecipe. */
+export function defaultRecipe(config: Config, station: StationId): Recipe {
+  switch (station) {
+    case "capture":
+      return recipe(station, "telegram", [], { drive: config.drive !== null, big_files: config.telegram.localServer !== null });
+    case "transcribe":
+      return recipe(station, "deepgram", ["deepgram"], { model: config.deepgram.model, fallback: config.whisper ? "whisper" : "none" });
+    case "story_brain":
+      return recipe(station, "claude", ["anthropic"], { model: config.storyBrain.model, long: config.storyBrain.modelLong }, "story-brain.md");
+    case "cut":
+      return recipe(station, "ffmpeg", [], {});
+    case "review":
+      return recipe(station, "telegram-cards", [], {});
+    case "lessons":
+      return recipe(station, "claude", ["anthropic"], { model: config.storyBrain.model }, "lessons.md");
+    default:
+      return { station, impl: "none", version: 0, routes: PLANNED_ROUTES[station] ?? [], prompt: null, params: {} };
+  }
+}
+
+/** A prompt file's name as /trial takes it: a plain .md file in prompts/, never a path. */
+export const isPromptFile = (file: string): boolean => /^[a-z0-9][a-z0-9._-]*\.md$/i.test(file) && !file.includes("..");
+
+/** The first 12 hex of the SHA-256 of a prompt file: the prompt's version. */
+export async function promptHash(promptsDir: string, file: string): Promise<string> {
+  if (!isPromptFile(file)) throw new Error(`Not a prompt file: ${file}`);
+  const body = await readFile(path.join(promptsDir, file));
+  return createHash("sha256").update(body).digest("hex").slice(0, 12);
+}
+
+/** The recipe with its prompt's hash as the file is now, so a run records the prompt it really used. */
+export async function resolveRecipe(config: Pick<Config, "promptsDir">, r: Recipe): Promise<Recipe> {
+  if (!r.prompt) return r;
+  return { ...r, prompt: { file: r.prompt.file, hash: await promptHash(config.promptsDir, r.prompt.file) } };
+}
+
+/** The recipe the station runs now: the one Rye adopted, or its default, resolved. */
+export async function currentRecipe(db: Conn, config: Config, station: StationId): Promise<Recipe> {
+  const [row] = await db.select().from(stationRecipes).where(eq(stationRecipes.station, station));
+  return resolveRecipe(config, row?.recipe ?? defaultRecipe(config, station));
+}
+
+/** /trial adopt: the station runs this recipe from now on. */
+export async function adoptRecipe(db: Conn, r: Recipe, trialId: number | null, by: string): Promise<void> {
+  const set = { recipe: r, trialId, adoptedBy: by };
+  await db
+    .insert(stationRecipes)
+    .values({ station: r.station, ...set })
+    .onDuplicateKeyUpdate({ set });
+}
+
+const value = (v: ParamValue): string => (v === null ? "none" : String(v));
+
+/** The settings in a fixed order (a JSON column hands keys back in its own order): these first, the rest alphabetical. */
+const PARAM_ORDER = ["model", "long", "fallback"];
+const rank = (k: string): number => (PARAM_ORDER.includes(k) ? PARAM_ORDER.indexOf(k) : PARAM_ORDER.length);
+
+/** One line: "claude@1 model=x long=y prompt=story-brain.md#ab12cd34ef56". */
+export function recipeRef(r: Recipe): string {
+  const params = Object.entries(r.params)
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+    .map(([k, v]) => `${k}=${value(v)}`);
+  const prompt = r.prompt ? [`prompt=${r.prompt.file}${r.prompt.hash ? `#${r.prompt.hash}` : ""}`] : [];
+  return [`${r.impl}@${r.version}`, ...params, ...prompt].join(" ");
+}
+
+/** JSON with sorted keys, so the same recipe always hashes the same. */
+function stable(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
+  if (v && typeof v === "object") {
+    return `{${Object.keys(v)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(v);
+}
+
+/** A short hash of the whole recipe: two recipes are the same when their fingerprints are. */
+export function fingerprint(r: Recipe): string {
+  return createHash("sha256").update(stable(r)).digest("hex").slice(0, 12);
+}
+
+export const sameRecipe = (a: Recipe, b: Recipe): boolean => fingerprint(a) === fingerprint(b);

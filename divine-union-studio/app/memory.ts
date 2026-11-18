@@ -153,8 +153,10 @@ export function duration(sec: number): string {
 const pct = (r: number | null): string => (r === null ? "n/a" : `${Math.round(r * 100)}%`);
 
 function stageLine(s: StageSummary): string {
-  const pieces = `${s.pieces} ${s.pieces === 1 ? "piece" : "pieces"}`;
   const time = s.medianDecisionSec === null ? "" : `, ${duration(s.medianDecisionSec)} to decide`;
+  // A trial's blind pick (WP 0.8) has no Approve or Redo: just how many and how fast.
+  if (s.stage === "compare") return `Blind comparisons: ${s.decisions} ${s.decisions === 1 ? "pick" : "picks"}${time}`;
+  const pieces = `${s.pieces} ${s.pieces === 1 ? "piece" : "pieces"}`;
   return `${stageName(s.stage)}: ${pieces}, ${pct(s.firstPassApproveRate)} approved first time, ${pct(s.redoRate)} Redos${time}`;
 }
 

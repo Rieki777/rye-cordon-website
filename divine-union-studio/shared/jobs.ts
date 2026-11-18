@@ -20,9 +20,10 @@ import { and, asc, count, desc, eq, inArray, isNull, lt, lte, or, sql } from "dr
 import { monotonicFactory } from "ulid";
 import type { Db } from "./db/client.ts";
 import { JOB_STATUSES, jobs } from "./db/schema.ts";
+import type { Recipe } from "./stations.ts";
 
 /** Every kind of job. A new kind is added here, like AgentRequest's purposes. */
-export const JOB_KINDS = ["capture", "transcribe", "story_brain", "cut", "redo", "lessons", "sort", "provider_poll"] as const;
+export const JOB_KINDS = ["capture", "transcribe", "story_brain", "cut", "redo", "lessons", "sort", "provider_poll", "trial"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
  * Kinds that run one job at a time across every worker and replica. Lessons:
@@ -47,6 +48,8 @@ export type Role = (typeof ROLES)[number];
  * - redo is the worker's: it is a Claude run first, and render never calls paid APIs.
  * - provider_poll is the worker's: it polls a paid provider job to the end
  *   (shared/providers/layer.ts), and render never calls paid APIs.
+ * - trial is the worker's: it runs a shadow trial's candidate recipe (WP 0.8),
+ *   a paid call (Claude, Deepgram) on the worker like the stations it shadows.
  */
 export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   capture: "api",
@@ -57,6 +60,7 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   lessons: "worker",
   sort: "worker",
   provider_poll: "worker",
+  trial: "worker",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind. */
@@ -439,6 +443,11 @@ export async function prioritize(db: Db, subject: string, priority: number): Pro
     .update(jobs)
     .set({ priority })
     .where(and(eq(jobs.subject, subject), inArray(jobs.status, CLAIMABLE), lt(jobs.priority, priority)));
+}
+
+/** The recipe a station ran with, on its job row (WP 0.8), so its output traces to exactly what made it. */
+export async function recordRecipe(db: Db, id: string, recipe: Recipe): Promise<void> {
+  await db.update(jobs).set({ recipe }).where(eq(jobs.id, id));
 }
 
 export async function getJob(db: Db, id: string): Promise<Job | null> {
