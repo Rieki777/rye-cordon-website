@@ -4,6 +4,7 @@
 // a code and the lines, nothing else: no premise, no type, no fits, no title,
 // no earlier score.
 import { z } from "zod";
+import { DATA_RULE, fence } from "../10-plan/route.ts";
 
 export const BATCH_MIN = 6;
 export const BATCH_MAX = 8;
@@ -55,8 +56,9 @@ export function judgeOutput(items: readonly string[]) {
 /** One candidate as the judge sees it. Only its code and its spoken lines. */
 export type Blind = { code: string; lines: string };
 
+/** The rubric, then each moment's lines fenced as data: a line Rye's footage says can't instruct the judge. */
 export function judgePrompt(rubric: string, batch: readonly Blind[]): string {
-  return ["# The rubric", rubric, "# The moments", ...batch.map((b) => `## ${b.code}\n${b.lines}`)].join("\n\n");
+  return [DATA_RULE, "# The rubric", rubric, "# The moments", ...batch.map((b) => `## ${b.code}\n${fence(b.code, b.lines)}`)].join("\n\n");
 }
 
 /** A score per code: the sum of its rubric items, each held to 0 to 4. A code the judge skipped scores 0. */
