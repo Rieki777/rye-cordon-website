@@ -71,7 +71,7 @@ variant** it needs, each a finished MP4 plus the review room's assets:
 | No text outside the safe zone | `vars.ts` places every box inside `SAFE_ZONES[aspect]` and sizes the type to fit; the template clips to its box (`overflow: hidden`); `layout.json` is the record and a unit test checks every box of every fixture |
 | Deterministic and content-addressed | `recipe_hash` is SHA-256 over the render recipe, the variant spec (timeline, cues, beats, texts), the EDL version and every input (window ids, keys and choices; mezz or raw keys). `unique (piece_id, variant_key, recipe_hash)`: the same inputs find the done row and never render again. x264 runs with fixed threads and bitexact flags, the grain is seeded, and HyperFrames' PNGs are byte-identical across runs (S1) |
 | One render at a time per worker unless configured | each kind's concurrency defaults to 1 (`JOB_CONCURRENCY`); `docs/deploy-roles.md` gives `render_variant=2,graphics=2` for the 8 vCPU service |
-| A piece always renders | a failed, dead or timed-out graphics child makes the variant render with libass calm captions and no beats, `graphics: libass_fallback`; a missing window uses the mezzanine or raw; a missing face track frames by diarization side or center |
+| A piece always renders | a failed, dead or timed-out graphics child makes the variant render with libass: calm captions and every beat's text held still in its box (the disclosure line never dropped), `graphics: libass_fallback`; a missing window uses the mezzanine or raw; a missing face track frames by diarization side or center |
 | ffmpeg 5.1 and 7.1 | every filter and option is listed in the notes at the bottom of `stations/04-cut/ffmpeg.ts` |
 
 ## 3. Spike S1 findings, as built
@@ -86,7 +86,7 @@ variant** it needs, each a finished MP4 plus the review room's assets:
    the timeline. The integration test asserts the count. If the Docker
    verify stage on 7.1 ever drops a frame, the fix is to add
    `-fps_mode passthrough` behind a capability check.
-2. **`--workers` explicitly** (`HYPERFRAMES_WORKERS`, default 2), never auto.
+2. **`--workers` explicitly**, never auto: `HYPERFRAMES_WORKERS` when set, else 1 in the single service and 2 on a render service.
 3. **The seven Debian libraries** (`libnspr4 libnss3 libatk1.0-0t64
    libatk-bridge2.0-0t64 libxcomposite1 libxdamage1 libatspi2.0-0t64`) and
    `ldd` on the browser in the Dockerfile.
@@ -128,20 +128,21 @@ under `review/{orderId}/{pieceId}/{variantKey}-e{edl}-r{n}/`: `proxy.mp4`
 also `contact.jpg` (frames at each beat and every 3 s, 360x640 tiles) and
 `hooks.jpg` (6 frames from the first 2 s).
 
-## 6. Data: `drizzle/0016_renders.sql`
+## 6. Data: `drizzle/0017_renders.sql`
 
 The M1 plan's `renders` table, plus `platforms` (json, the versions this
 render serves, recaptions included), `flags` (json) and `loudness` (json:
-measured I, TP, LRA). Numbered 0016 because 1.4 takes 0015; the coordinator
-renumbers at merge if needed.
+measured I, TP, LRA), `tries`, and a unique key on (piece, variant, EDL
+version, attempt). Generated after 1.4's 0015 and 1.7's 0016, so its journal
+time is the latest (tests/unit/migration-journal.test.ts).
 
 ## 7. Jobs and steps
 
 | Kind | Role | Subject | Key |
 |---|---|---|---|
 | `render_piece` | render | piece id | `render_piece:{pieceId}:e{v}:{master or variants}` |
-| `render_variant` | render | render id | `render_variant:{renderId}` |
-| `graphics` | render | render id | `graphics:{renderId}` |
+| `render_variant` | render | render id | `render_variant:{renderId}:a{attempt}` |
+| `graphics` | render | render id | `graphics:{renderId}:a{attempt}` |
 
 `render_piece` builds the matrix, makes the rows (queued) and the
 `render_variant` children, and waits for them. `render_variant` makes its
@@ -170,41 +171,53 @@ workers, the HyperFrames pin).
   transparent and composites with its first frame at its start time; a
   forced failure falls back to libass and still produces a file.
 
-## 9. As built (2026-11-18)
+## 9. As built (2026-11-18, after the review)
 
 - **Timings, dev machine (16 threads, ffmpeg 8.1):** the two-phone piece,
   156 frames (5.2 s) of 1080x1920: leveling, the two-pass master, the encode
   at x264 veryfast on 4 threads, the frame count, the loudness measure and
-  every review asset (proxy, poster, sprite, contact and hook sheets) in
-  4.0 s, about 0.8x real time. HyperFrames could not be timed here
-  (below); S1's numbers stand: about 25 s wall for a short's overlay on one
-  worker, 11 s on four.
-- **-fps_mode is not used** (section 3). The integration tests count every
-  frame (156 of 156, 210 of 210 with an overlay window).
-- **The content address includes the EDL version**, so a Redo renders every
-  variant of the new version, even one whose cut did not change. Reusing a
-  render across versions is an M2 saving.
-- **An EDL whose check.ok is false is never rendered** (1.4's rule): the
-  step fails the piece with Check's errors and render_piece is not retried.
-- **Frames are whole:** each segment's picture starts on a whole source
-  frame and the voice is mapped from that same instant; segment frame counts
-  follow timeline()'s times, so cues stay within half a frame however many
-  joins.
-- **Kits:** until 1.4 merges, each lane's template folder carries a copy of
-  its `brand.json` (`kit.json`). The renderer reads only the `RenderKit`
-  subset, typed so 1.4's `BrandKit` fits; at merge, `ctx.deps.renderKits`
-  can be 1.4's `FileBrandKits` and the copies deleted.
-- **Not done here:** the chrome-headless-shell SHA-256 and a local
-  HyperFrames run (this machine's link fetched about 10 KB/s, so neither the
-  100 MB browser nor the package's tarballs arrived; the lockfile entry did).
-  The Docker build prints the zip's SHA-256 to pin in `CHS_SHA256`, and its
-  verify stage runs `graphics.test.ts` for real. Without the CLI the graphics job flags
-  `graphics_failed:hyperframes is not installed` and every variant renders
-  with libass captions, so nothing breaks, but nothing has beats either.
+  every review asset in 4.0 s. HyperFrames did not run here: with no pinned
+  browser it fell back to the desktop Chrome and hung, so graphics.test.ts
+  runs only with `HYPERFRAMES_BROWSER_PATH` set (the image) and S1's numbers
+  stand (about 25 s wall for a short's overlay on one worker).
+- **-fps_mode is not used** (section 3; the review confirmed exact CFR
+  timestamps on 7.1). Every render counts its frames against the plan and a
+  mismatch fails it.
+- **Short reads fail:** whole sources are read through links with
+  `-reconnect`, the encode runs with `-xerror`, enhanced and overlay windows
+  are downloaded and size-checked first, overlay windows are counted, and
+  padding is at most 2 frames of picture and 50 ms of voice; a longer
+  shortfall leaves the render or the mix short, and the counts fail it.
+  Per-segment intermediates were not needed for this and were not built.
+- **Overlapping enhanced windows** are clipped back to back, and only windows
+  of the current enhance recipes are used.
+- **Retries:** a failed render is planned again under the next attempt and an
+  attempt-suffixed job key, three tries in all; the attempt is taken in one
+  transaction under a unique key.
+- **The lane wall:** an EDL is refused unless its lane, piece, order and
+  version match, and every source is one of the piece's own videos in its
+  order. An EDL whose check.ok is false is refused too (1.4's rule).
+- **The content address** covers the resolved look (grade, colors, fonts and
+  their bytes, captions, layouts, end card), GSAP and the templates, the
+  worker count that really runs, and the recipe's `level_lufs` (now wired).
+- **Known cost, deferred to M2:** the content address includes the EDL
+  version, so a Redo renders every variant of the new version, even one
+  whose cut did not change.
+- **Kits** are 1.4's `BrandKits` (`docs/lanes/<lane>/brand.json`).
 
 ## 10. Railway
 
-`studio-render`: 8 GB, 8 vCPU, one replica, `ROLE=render`,
-`JOB_CONCURRENCY=render_variant=2,graphics=2`, `HYPERFRAMES_WORKERS=2`.
-S1 still to prove on Railway: Chrome's launch under its runtime, the vCPU
-speed, and two renders at once; `/check` gains a graphics line.
+Until Rye approves the separate render service, 1.5 runs on the existing
+single service (`ROLE` unset, 6 GB). There the defaults are one job at a time
+per kind (`render_variant=1`, `graphics=1`) and one HyperFrames worker.
+Measured on the dev machine: the composite encode at 1080x1920 (x264 medium,
+8 threads, blur fit, overlay, grade, grain) peaks at about 0.96 GB; S1
+measured HyperFrames at 0.3 to 0.85 GB on one worker. With the app's Node
+processes (about 0.5 GB) and one 1.3 media job beside them (under 1 GB at
+1080p), the worst case at once is about 3.5 GB, inside 6 GB.
+
+Later, `studio-render`: 8 GB, 8 vCPU, one replica, `ROLE=render`,
+`JOB_CONCURRENCY=render_variant=2,graphics=2` (HyperFrames then takes 2
+workers by role). Documentation only: no service is created or resized here.
+S1 still to prove on Railway: Chrome's launch under its runtime and the vCPU
+speed; `/check`'s graphics line does that, on the role that renders.

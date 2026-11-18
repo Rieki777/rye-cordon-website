@@ -34,7 +34,7 @@ them). Per-role variables are a later change.
 | `DU_TELEGRAM_API_ROOT` | no | `http://${{studio-api.RAILWAY_PRIVATE_DOMAIN}}:8081` (big-file mode) | same |
 | `GOOGLE_SERVICE_ACCOUNT_JSON`, `DIVINE_UNION_DRIVE_FOLDER_ID` (Drive door) | yes | no | no |
 | `JOB_CONCURRENCY` | `capture=2` if wanted | `transcribe=2,story_brain=2` if wanted | `render_variant=2,graphics=2` (M1 1.5, at 8 GB and 8 vCPU); `cut=2` if wanted |
-| `HYPERFRAMES_WORKERS` | no | no | `2` (the image's default; 2 to 4, never auto: spike S1) |
+| `HYPERFRAMES_WORKERS` | no | no | unset: 2 by role (1 when `ROLE` is unset or `all`); 2 to 4 if set, never auto (spike S1) |
 | `SENTRY_DSN` | optional | optional | optional |
 | Volume (Bot API login) | keep it here | none | none (a volume blocks replicas) |
 
@@ -86,6 +86,10 @@ every kind until the last step.
    8 x264 threads) and two HyperFrames overlays (under 0.9 GB each at 4
    workers, S1) fit 8 GB. A second replica is the next step when an order's
    variants queue up. Replicas 1 to 3 by hand.
+   Until this service exists, renders run on the single service (`ROLE`
+   unset, 6 GB) with one job a kind and one HyperFrames worker: about 1 GB
+   for an encode and under 0.9 GB for an overlay at once, with the rest of
+   the app, inside 6 GB (docs/plans/wp-1.5-render.md section 10).
 6. **Last: set `ROLE=api` on the current service** (rename it
    `studio-api` if you like; a rename changes its private domain, so
    update `DU_TELEGRAM_API_ROOT` on the other two first). Deploy. Now the
