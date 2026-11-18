@@ -13,10 +13,10 @@ import { EDL_ORDER, SIX_BY_SIX, edlFixture, seg, sixBySix, timedTranscript, word
 
 const words = wordsOf(sixBySix());
 let du: BrandKit;
-let seeds: BrandKit;
+let civics: BrandKit;
 beforeAll(async () => {
   du = await kitOf("divine-union");
-  seeds = await kitOf("seeds");
+  civics = await kitOf("regen-civics");
 });
 
 describe("C16: the virtual camera", () => {
@@ -38,7 +38,7 @@ describe("C16: the virtual camera", () => {
     expect(errors).toContain("C16 h1/full: never open on a static wide shot");
   });
 
-  test("pass: a push in at a sentence gap; the same hold is over SEEDS' 4 s ceiling without it", () => {
+  test("pass: a push in at a sentence gap; the same hold is over Regen Civics' 4 s ceiling without it", () => {
     const shots = (withChange: boolean) => ({
       default: "auto" as const,
       segments: {},
@@ -46,8 +46,8 @@ describe("C16: the virtual camera", () => {
       shots: [{ segment: "g1", after_word: null, size: "medium" as const }, ...(withChange ? [{ segment: "g1", after_word: "s1:w6", size: "close" as const }] : [])],
     });
     expect(codes(checkEdl(edlFixture(words, { framing: shots(true) }), lintContext(words, du)).errors)).not.toContain("C16");
-    const seedsEdl = edlFixture(words, { lane: "seeds", framing: shots(false), segments: [seg("g1", "s1:w1", "s1:w12", { pad_in_ms: 100, pad_out_ms: 100 }), seg("g2", "s1:w13", "s1:w18", { pad_in_ms: 100, pad_out_ms: 100, hold_after_ms: 900 })] });
-    expect(checkEdl(seedsEdl, lintContext(words, seeds)).errors).toContain("C16 g1: one shot size held 5.8 s, over the 4 s ceiling");
+    const civicsEdl = edlFixture(words, { lane: "regen-civics", framing: shots(false), segments: [seg("g1", "s1:w1", "s1:w12", { pad_in_ms: 100, pad_out_ms: 100 }), seg("g2", "s1:w13", "s1:w18", { pad_in_ms: 100, pad_out_ms: 100, hold_after_ms: 900 })] });
+    expect(checkEdl(civicsEdl, lintContext(words, civics)).errors).toContain("C16 g1: one shot size held 5.8 s, over the 4 s ceiling");
   });
 });
 

@@ -10,12 +10,12 @@ import { edlFixture, seg, sixBySix, wordsOf } from "../../helpers/edl.ts";
 
 const words = wordsOf(sixBySix());
 let du: BrandKit;
-let seeds: BrandKit;
+let civics: BrandKit;
 let ship: BrandKit;
 beforeAll(async () => {
   du = await kitOf("divine-union");
-  seeds = await kitOf("seeds");
-  ship = await kitOf("seeds", "ReGen Ship");
+  civics = await kitOf("regen-civics");
+  ship = await kitOf("regen-civics", "ReGen Ship");
 });
 const beat = (over: Partial<Beat>): Beat => ({ id: "b1", kind: "hook_card", at: "s1:w1", text: "Your aura has been assessed.", who: null, cta: null, motion: "fade", duration: 0.7, hold_sec: 1.4, ...over });
 
@@ -64,9 +64,9 @@ describe("C13: the tone ceiling", () => {
     ]);
   });
   test("pass: the ReGen Ship's playful ceiling takes a whip", () => {
-    const edl = edlFixture(words, { lane: "seeds", series: "ReGen Ship", segments: [seg("g1", "s1:w1", "s1:w12", { pad_in_ms: 100, pad_out_ms: 100 }), seg("g2", "s1:w13", "s1:w18", { pad_in_ms: 100, pad_out_ms: 100, hold_after_ms: 900 })], beats: [beat({ motion: "whip" })] });
+    const edl = edlFixture(words, { lane: "regen-civics", series: "ReGen Ship", segments: [seg("g1", "s1:w1", "s1:w12", { pad_in_ms: 100, pad_out_ms: 100 }), seg("g2", "s1:w13", "s1:w18", { pad_in_ms: 100, pad_out_ms: 100, hold_after_ms: 900 })], beats: [beat({ motion: "whip" })] });
     expect(codes(checkEdl(edl, lintContext(words, ship)).errors)).not.toContain("C13");
-    expect(checkEdl(edl, lintContext(words, seeds)).errors).toContain("C13 beat b1: whip is over the warm ceiling (cut, fade, rise, draw, settle, grow)");
+    expect(checkEdl(edl, lintContext(words, civics)).errors).toContain("C13 beat b1: whip is over the warm ceiling (cut, fade, rise, draw, settle, grow)");
   });
 });
 
@@ -89,18 +89,18 @@ describe("C14: Divine Union's text rules", () => {
   });
 
   test("lane wall: a sincere lane runs no kayfabe rule", () => {
-    const edl = edlFixture(words, { lane: "seeds", segments: [seg("g1", "s1:w1", "s1:w12", { pad_in_ms: 100, pad_out_ms: 100 }), seg("g2", "s1:w13", "s1:w18", { pad_in_ms: 100, pad_out_ms: 100, hold_after_ms: 900 })], beats: [beat({ text: "A comedy night at the farm, $40 a seat." })] });
-    const res = checkEdl(edl, lintContext(words, seeds));
+    const edl = edlFixture(words, { lane: "regen-civics", segments: [seg("g1", "s1:w1", "s1:w12", { pad_in_ms: 100, pad_out_ms: 100 }), seg("g2", "s1:w13", "s1:w18", { pad_in_ms: 100, pad_out_ms: 100, hold_after_ms: 900 })], beats: [beat({ text: "A comedy night at the farm, $40 a seat." })] });
+    const res = checkEdl(edl, lintContext(words, civics));
     expect(codes(res.errors)).not.toContain("C14");
     expect(res.flags).toEqual([]);
   });
 });
 
 describe("C15: no em-dash, every lane", () => {
-  test("fail in Divine Union and in SEEDS", () => {
+  test("fail in Divine Union and in Regen Civics", () => {
     const dash = beat({ text: "Your aura — assessed." });
     expect(checkEdl(edlFixture(words, { beats: [dash] }), lintContext(words, du)).errors).toContain('C15 beat b1: no em-dash ("Your aura — assessed.")');
-    const seedsEdl = edlFixture(words, { lane: "seeds", segments: [seg("g1", "s1:w1", "s1:w12", { pad_in_ms: 100, pad_out_ms: 100 })], beats: [dash] });
-    expect(codes(checkEdl(seedsEdl, lintContext(words, seeds)).errors)).toContain("C15");
+    const civicsEdl = edlFixture(words, { lane: "regen-civics", segments: [seg("g1", "s1:w1", "s1:w12", { pad_in_ms: 100, pad_out_ms: 100 })], beats: [dash] });
+    expect(codes(checkEdl(civicsEdl, lintContext(words, civics)).errors)).toContain("C15");
   });
 });

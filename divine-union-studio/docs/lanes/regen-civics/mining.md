@@ -7,7 +7,8 @@ Moment types: `insight`, `story`, `how_to`, `reveal`, `invitation`,
 `hiring`, `scene`.
 
 A good moment is one idea in plain words, with its source or the person
-doing it. It ends at a sentence end.
+doing it: a land film's one thing to try, a family both follow, the ship's
+build, a village at work. It ends at a sentence end.
 
 Rubric: score each item 0 to 4.
 

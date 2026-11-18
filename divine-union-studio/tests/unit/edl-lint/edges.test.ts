@@ -10,10 +10,10 @@ import { edlFixture, seg, sixBySix, wordsOf } from "../../helpers/edl.ts";
 
 const words = wordsOf(sixBySix());
 let du: BrandKit;
-let seeds: BrandKit;
+let civics: BrandKit;
 beforeAll(async () => {
   du = await kitOf("divine-union");
-  seeds = await kitOf("seeds");
+  civics = await kitOf("regen-civics");
 });
 
 test("the fixture passes every rule, with only warnings", () => {
@@ -76,9 +76,9 @@ describe("C02: pads in the lane's range", () => {
     expect(errors).toEqual(["C02 g1: pad_out_ms 250 is outside 120 to 200 ms", "C02 g2: pad_in_ms 100 is outside 120 to 200 ms"]);
   });
 
-  test("fail: the same 150 ms pad is too loose for SEEDS (30 to 120)", () => {
-    const edl = edlFixture(words, { lane: "seeds" });
-    expect(checkEdl(edl, lintContext(words, seeds)).errors).toContain("C02 g1: pad_in_ms 150 is outside 30 to 120 ms");
+  test("fail: the same 150 ms pad is too loose for Regen Civics (30 to 120)", () => {
+    const edl = edlFixture(words, { lane: "regen-civics" });
+    expect(checkEdl(edl, lintContext(words, civics)).errors).toContain("C02 g1: pad_in_ms 150 is outside 30 to 120 ms");
   });
 });
 
@@ -98,8 +98,8 @@ describe("C04: the lane's cut floor", () => {
     const res = checkEdl(edlFixture(words, { segments: three(150) }), lintContext(words, du));
     expect(res.errors.find((e) => e.startsWith("C04"))).toMatch(/^C04 tiktok: shots average 2\.\d\d s, under the 3 s floor$/);
   });
-  test("pass: the same pace clears SEEDS' 2.5 s floor", () => {
-    const res = checkEdl(edlFixture(words, { lane: "seeds", segments: three(100) }), lintContext(words, seeds));
+  test("pass: the same pace clears Regen Civics' 2.5 s floor", () => {
+    const res = checkEdl(edlFixture(words, { lane: "regen-civics", segments: three(100) }), lintContext(words, civics));
     expect(codes(res.errors)).not.toContain("C04");
   });
 });
@@ -114,8 +114,8 @@ describe("C05: holds and protected pauses never shortened", () => {
 
   test("a sincere lane compressing pauses must protect a moment's hold inside a segment", () => {
     const one = (pauses: { after_word: string; ms: number }[]) =>
-      edlFixture(words, { lane: "seeds", pause_policy: "natural", segments: [seg("g1", "s1:w1", "s1:w18", { pad_in_ms: 100, pad_out_ms: 100, protected_pauses: pauses })] });
-    const ctx = lintContext(words, seeds, { moments: [{ src: "s1", in_word: "s1:w1", out_word: "s1:w12", end_hold_ms: 500 }, { src: "s1", in_word: "s1:w13", out_word: "s1:w18", end_hold_ms: 0 }] });
+      edlFixture(words, { lane: "regen-civics", pause_policy: "natural", segments: [seg("g1", "s1:w1", "s1:w18", { pad_in_ms: 100, pad_out_ms: 100, protected_pauses: pauses })] });
+    const ctx = lintContext(words, civics, { moments: [{ src: "s1", in_word: "s1:w1", out_word: "s1:w12", end_hold_ms: 500 }, { src: "s1", in_word: "s1:w13", out_word: "s1:w18", end_hold_ms: 0 }] });
     expect(checkEdl(one([]), ctx).errors).toContain("C05 g1: the moment's hold after s1:w12 (500 ms) would be compressed; protect it");
     expect(codes(checkEdl(one([{ after_word: "s1:w12", ms: 500 }]), ctx).errors)).not.toContain("C05");
   });

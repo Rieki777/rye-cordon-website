@@ -3,7 +3,7 @@
   "lane": "regen-civics",
   "version": 1,
   "status": "draft",
-  "direction": "Field Journal tokens, Regen Civics accent (deep green)",
+  "direction": "Field Journal tokens, Regen Civics accent (deep green), with SEEDS' seed gold for the land (WP L merged SEEDS in)",
   "fonts": [
     {
       "id": "newsreader",
@@ -32,6 +32,7 @@
     "paper": "#F8F2E3",
     "ink": "#24261D",
     "green": "#2F5D4A",
+    "gold": "#B98A2E",
     "rust": "#A4502F"
   },
   "captions": {
@@ -110,14 +111,14 @@
   },
   "tone_ceiling": "warm",
   "grade": {
-    "name": "clean_natural",
-    "strength": 0.4,
-    "grain": 0.05
+    "name": "warm_natural",
+    "strength": 0.45,
+    "grain": 0.08
   },
   "pause_policy": "natural",
   "pad_ms": {
     "min": 30,
-    "max": 150
+    "max": 120
   },
   "cut_floor_sec": 2.5,
   "shot_hold_ceiling_sec": 4,
@@ -494,8 +495,8 @@
       }
     }
   },
-  "voice_preset": "studio_clean",
-  "ambience_keep": 0.4,
+  "voice_preset": "studio_clean_keep_nature",
+  "ambience_keep": 0.45,
   "disclosure_line": null,
   "end_card": {
     "required": false,
@@ -536,5 +537,26 @@
       "commercial_rights": false
     }
   ],
-  "series": {}
+  "series": {
+    "ReGen Ship": {
+      "tone_ceiling": "playful",
+      "end_card": {
+        "required": true,
+        "endings": [
+          "button",
+          "end_card",
+          "point_to_related"
+        ],
+        "text": "Next voyage on the playlist."
+      }
+    },
+    "Priestess": {
+      "disclosure_line": "Animated with AI tools from Rye's original story.",
+      "grade": {
+        "name": "painterly_warm",
+        "strength": 0.5,
+        "grain": 0.1
+      }
+    }
+  }
 }

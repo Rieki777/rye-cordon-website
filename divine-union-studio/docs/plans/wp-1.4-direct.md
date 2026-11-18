@@ -1,9 +1,10 @@
 # WP 1.4: Multi-video mining, the lane-aware Director and Check
 
 *Plan, 2026-11-17, builder C. Refines `docs/plans/m1-drop-and-uplevel.md`
-1.4 (read with sections 2, 4 to 9). Built on the starter kit at 320500b
-(M0, 1.1, 1.6a, 1.2 and WP K). Migration `0014_edl` (journal index 13
-until 1.3's `0013_media` lands; the coordinator renumbers at merge). Rules
+1.4 (read with sections 2, 4 to 9). Built on the starter kit at 51f8cbb
+(M0, 1.1, 1.6a, 1.2, WP K and WP L, where SEEDS merged into Regen Civics).
+Migration `0015_edl` (journal index 14, after L's `0013_seeds_merge`; 1.3
+takes 0014; the coordinator regenerates it at merge after the highest). Rules
 decided since the M1 plan, all kept here: live spine, AI fills (the Studio
 plan 2b); per-platform versions (the social plan 2.4 and 3); swappable
 DRAFT brand kits; the absurdity is the tell (WP K). Weave-in W1 is 1.8's,
@@ -20,7 +21,7 @@ not this package's.*
 3. Check (`stations/12-direct/check.ts`), rule by rule against
    `tests/unit/edl-lint/`.
 4. `applyEdlOps` (`stations/12-direct/ops.ts`) and the fallback EDL.
-5. Schema and migration `0014_edl`: `moments`, `edls`; job kinds `mine`,
+5. Schema and migration `0015_edl`: `moments`, `edls`; job kinds `mine`,
    `direct`, `direct_revise`; purposes `mine_chunk`, `mine_judge`,
    `mine_select`, `direct`, `direct_revise`; stations `mine` and `direct`
    with recipes in 0.8's registry.
@@ -148,9 +149,10 @@ not this package's.*
 - Every kit is `status: "draft"`. Divine Union's is Direction A "The
   Ministry" (Newsreader, Schibsted Grotesk, ivory, ink, gold), marked
   provisional: the look is being redesigned, and the new one replaces the
-  JSON, not code. SEEDS, Regen Civics and Rye start from the Field Journal
-  tokens, each with its own accent. ReGen Ship is a SEEDS series override
-  (playful ceiling, its own end card).
+  JSON, not code. Regen Civics (with SEEDS, WP L) and Rye start from the Field Journal
+  tokens, each with its own accent. Regen Civics' series overrides: ReGen
+  Ship (playful ceiling, its own end card) and Priestess (the AI-as-craft
+  disclosure line).
 - Divine Union's kit has no disclosure line and its end card never says
   "comedy" (WP K). Fonts are named by file under `assets/fonts/`; the files
   are in `design/exploration-2026-10-15/templates/*/fonts/` today and 1.5
@@ -167,7 +169,7 @@ anchor, tone ceilings, virtual camera, pause compression).
 | Rule | Check | Kind |
 |---|---|---|
 | C01 | Segment edges on a word or silence boundary; an edge in a gap under 70 ms counts as inside a word (the dip pitfall) | error |
-| C02 | Edge pads within the kit's range (Divine Union 120 to 200, SEEDS 30 to 120) | error |
+| C02 | Edge pads within the kit's range (Divine Union 120 to 200, Regen Civics 30 to 120) | error |
 | C03 | Audio fade 20 to 40 ms at every segment boundary | error |
 | C04 | Average shot length at least the kit's cut floor, per version | error |
 | C05 | Protected pauses and the moments' holds never shortened; Divine Union `pause_policy` is `keep` | error |

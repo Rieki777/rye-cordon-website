@@ -1,4 +1,4 @@
-// M1 1.4, migration 0014_edl on a database from before it: pieces keep
+// M1 1.4, migration 0015_edl on a database from before it: pieces keep
 // their rows; moments and edls take rows; setPieceEdlVersion and wakeJobs.
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/mysql2/migrator";
@@ -29,7 +29,7 @@ async function admin(query: string): Promise<void> {
   }
 }
 
-/** The migrations folder as it stood before 0014_edl. */
+/** The migrations folder as it stood before 0015_edl. */
 async function migrationsBefore(): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), "drizzle-before-edl-"));
   await mkdir(path.join(dir, "meta"));
@@ -56,7 +56,7 @@ afterAll(async () => {
 });
 
 test("the migration is named 0014 and only adds tables", async () => {
-  const sql = await readFile(path.join(DRIZZLE, "0014_edl.sql"), "utf8");
+  const sql = await readFile(path.join(DRIZZLE, "0015_edl.sql"), "utf8");
   expect(sql).not.toMatch(/\bDROP\b|\bALTER\b/);
   expect(sql).toContain("CREATE TABLE `moments`");
   expect(sql).toContain("CREATE TABLE `edls`");

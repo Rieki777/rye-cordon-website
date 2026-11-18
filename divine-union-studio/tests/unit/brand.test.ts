@@ -45,22 +45,24 @@ describe("brand kits", () => {
     expect(JSON.stringify(kit)).not.toMatch(/comedy|satire/i);
   });
 
-  test("a sincere lane has no signature beat and SEEDS pads tight", async () => {
+  test("a sincere lane has no signature beat and Regen Civics pads tight", async () => {
     const kits = new FileBrandKits(DOCS);
-    const seeds = await kits.kitFor("seeds", null);
-    expect(seeds.pad_ms).toEqual({ min: 30, max: 120 });
-    expect(seeds.pause_policy).toBe("natural");
-    for (const lane of ["seeds", "regen-civics", "rye"] as const) expect((await kits.kitFor(lane, null)).beats.allowed).not.toContain("signature");
+    const civics = await kits.kitFor("regen-civics", null);
+    expect(civics.pad_ms).toEqual({ min: 30, max: 120 });
+    expect(civics.pause_policy).toBe("natural");
+    for (const lane of ["regen-civics", "rye"] as const) expect((await kits.kitFor(lane, null)).beats.allowed).not.toContain("signature");
   });
 
-  test("a series override: the ReGen Ship is playful with its own end card", async () => {
+  test("a series override: the ReGen Ship is playful with its own end card; the Priestess discloses AI as craft", async () => {
     const kits = new FileBrandKits(DOCS);
-    const ship = await kits.kitFor("seeds", "ReGen Ship");
+    const ship = await kits.kitFor("regen-civics", "ReGen Ship");
     expect(ship.tone_ceiling).toBe("playful");
     expect(ship.end_card.text).toBe("Next voyage on the playlist.");
-    expect(ship.ref).toBe("seeds+regen-ship@1-draft");
-    expect((await kits.kitFor("seeds", null)).tone_ceiling).toBe("warm");
-    await expect(kits.kitFor("seeds", "Amora")).rejects.toThrow(/not a series of SEEDS/);
+    expect(ship.ref).toBe("regen-civics+regen-ship@1-draft");
+    expect((await kits.kitFor("regen-civics", null)).tone_ceiling).toBe("warm");
+    expect((await kits.kitFor("regen-civics", "Priestess")).disclosure_line).toBe("Animated with AI tools from Rye's original story.");
+    expect((await kits.kitFor("regen-civics", "Amora")).tone_ceiling).toBe("warm");
+    await expect(kits.kitFor("regen-civics", "Atlantis")).rejects.toThrow(/not a series of Regen Civics/);
   });
 
   test("a kit's rules: a pad past 200 ms, a widened safe box, a comedy end card in Divine Union", async () => {
@@ -82,7 +84,7 @@ describe("brand kits", () => {
     const retreat = { ...raw, direction: "B-retreat", colors: { greige: "#DDD5C8", ink: "#2A2622", plum: "#5B3A4C" } };
     const kits: BrandKits = { kitFor: async (lane, series) => resolveKit(retreat, lane, series) };
     expect((await kits.kitFor("divine-union", null)).colors.plum).toBe("#5B3A4C");
-    expect(() => resolveKit(retreat, "seeds", null)).toThrow(/loaded for seeds/);
+    expect(() => resolveKit(retreat, "regen-civics", null)).toThrow(/loaded for regen-civics/);
   });
 
   test("the template catalog lists each allowed beat with its fields", async () => {
@@ -118,7 +120,7 @@ describe("edit profiles", () => {
     const reel = editProfileFor("instagram_reel", "divine-union");
     expect(reel.endings).toEqual(["loop", "end_card"]);
     expect(editProfileFor("tiktok", "divine-union").maxCutsPerSec).toBe(0.33);
-    expect(editProfileFor("tiktok", "seeds").maxCutsPerSec).toBe(0.5);
-    expect(editProfileFor("instagram_reel", "seeds").endings).toContain("send_line");
+    expect(editProfileFor("tiktok", "regen-civics").maxCutsPerSec).toBe(0.5);
+    expect(editProfileFor("instagram_reel", "regen-civics").endings).toContain("send_line");
   });
 });
