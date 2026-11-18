@@ -20,7 +20,7 @@ import { FileBrandKits, safeZoneFor, type BrandKit, type BrandKits } from "../..
 import type { Config } from "../../shared/config.ts";
 import type { Conn, Db } from "../../shared/db/client.ts";
 import { edls, jobs, qcResults } from "../../shared/db/schema.ts";
-import { edlKey, outputTime, parseEdl, timeline, type Edl, type EdlOp, type VersionPick, type WordIndex } from "../../shared/edl.ts";
+import { edlKey, outputTime, parseEdl, segmentHas, timeline, type Edl, type EdlOp, type VersionPick, type WordIndex } from "../../shared/edl.ts";
 import type { NewJob } from "../../shared/jobs.ts";
 import { laneOf, type LaneId } from "../../shared/lanes.ts";
 import { getPiece, type PieceRow } from "../../shared/pieces.ts";
@@ -173,7 +173,13 @@ export function profileSafeRect(kit: BrandKit, aspect: Aspect, width: number, he
 }
 
 /** What technical QC needs from the edit, on one render's timeline: segments, protected ranges, speech, fills, shot changes, reference windows. */
-export function editOnTimeline(edl: Edl, words: WordIndex, pick: VersionPick): Omit<TechnicalInput, "file" | "lane" | "profile" | "layout" | "references"> & { references: Omit<AudioReference, "file">[]; sourceOf: Record<string, string> } {
+export function editOnTimeline(
+  edl: Edl,
+  words: WordIndex,
+  pick: VersionPick,
+  /** The longest stretch a protected pause or hold may excuse (config.qc.protectedMaxSec for the lane). */
+  maxProtectedSec = Infinity,
+): Omit<TechnicalInput, "file" | "lane" | "profile" | "layout" | "references"> & { references: Omit<AudioReference, "file">[]; sourceOf: Record<string, string> } {
   const tl = timeline(edl, pick);
   const at = (id: string, edge: "start" | "end") => outputTime(tl, words, id, edge);
   const segments = tl.map((t) => ({ id: t.segment.id, start: t.start, end: t.end }));
@@ -183,14 +189,20 @@ export function editOnTimeline(edl: Edl, words: WordIndex, pick: VersionPick): O
   const sourceOf: Record<string, string> = {};
   for (const t of tl) {
     const s = t.segment;
-    for (const p of s.protected_pauses) {
-      const from = at(p.after_word, "end");
-      if (from !== null) prot.push({ start: from, end: Math.min(t.end, from + p.ms / 1000) });
-    }
-    if (s.hold_after_ms > 0) {
-      const from = at(s.out_word, "end");
-      if (from !== null) prot.push({ start: from, end: Math.min(t.end, from + s.hold_after_ms / 1000) });
-    }
+    // A pause is the silence after its word: it ends at the next word played (or the segment's end),
+    // never runs past the lane's maximum, and never covers speech.
+    const nextStart = (id: string): number => {
+      const n = words.next(id);
+      const nt = n && segmentHas(s, n.id) ? at(n.id, "start") : null;
+      return nt ?? t.end;
+    };
+    const excuse = (from: number | null, ms: number, until: number) => {
+      if (from === null || ms <= 0) return;
+      const end = Math.min(from + ms / 1000, until, from + maxProtectedSec);
+      if (end > from) prot.push({ start: from, end });
+    };
+    for (const p of s.protected_pauses) excuse(at(p.after_word, "end"), p.ms, nextStart(p.after_word));
+    excuse(at(s.out_word, "end"), s.hold_after_ms, t.end);
     for (const w of words.range(s.in_word, s.out_word)) {
       const a = at(w.id, "start");
       const b = at(w.id, "end");
@@ -205,6 +217,7 @@ export function editOnTimeline(edl: Edl, words: WordIndex, pick: VersionPick): O
       references.push({ segment: s.id, outAt: t.start, at: s.in, span: Math.min(6, t.end - t.start) });
     }
   }
+  const protectedRanges = withoutSpeech(prot, speech);
   const shotChanges = edl.framing.shots.filter((x) => x.after_word).flatMap((x) => {
     const t = at(x.after_word!, "end");
     return t === null ? [] : [t];
@@ -214,7 +227,19 @@ export function editOnTimeline(edl: Edl, words: WordIndex, pick: VersionPick): O
     const b = at(f.to_word, "end");
     return a === null || b === null ? [] : [{ id: f.id, kind: f.kind, start: a, end: b }];
   });
-  return { segments, protected: prot, speech, fills, shotChanges, references, sourceOf, expectedDurationSec: tl.at(-1)?.end ?? null };
+  return { segments, protected: protectedRanges, speech, fills, shotChanges, references, sourceOf, expectedDurationSec: tl.at(-1)?.end ?? null };
+}
+
+/** Ranges with every spoken stretch cut out of them. */
+export function withoutSpeech(ranges: readonly Range[], speech: readonly Range[]): Range[] {
+  let out = ranges.map((r) => ({ ...r }));
+  for (const sp of speech) {
+    out = out.flatMap((r) => {
+      if (sp.end <= r.start || sp.start >= r.end) return [r];
+      return [{ start: r.start, end: sp.start }, { start: sp.end, end: r.end }].filter((x) => x.end - x.start > 1e-3);
+    });
+  }
+  return out;
 }
 
 /** The contact sheet's times as 1.5 makes them: each beat's start and every 3 s. */
@@ -253,7 +278,7 @@ export async function runQcJob(d: QcDeps, renderId: string, opts: { signal?: Abo
   const words = await wordsFor(d, edl);
   const kit = await kitsOf(d).kitFor(lane, piece.series);
   const layout = await layoutOf(d.blobs, render.layoutKey);
-  const onTl = editOnTimeline(edl, words, pickOf(render));
+  const onTl = editOnTimeline(edl, words, pickOf(render), laneOf(lane).kayfabe ? d.config.qc.protectedMaxSec.kayfabe : d.config.qc.protectedMaxSec.other);
   const dir = await mkdtemp(path.join(tmpdir(), "qc-"));
   try {
     const file = path.join(dir, "final.mp4");

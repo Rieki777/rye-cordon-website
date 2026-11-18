@@ -67,6 +67,9 @@ const Env = z.object({
   MAX_PIECES_PER_ORDER: z.coerce.number().int().min(1).max(200).default(40),
   // M1 1.4: the most one mining job (an order's lane) may spend on Claude, in USD.
   MINE_JOB_CEILING_USD: z.coerce.number().positive().default(6),
+  // M1 1.8: the longest stretch QC excuses as a protected pause or reaction hold (silence, a held frame), in s.
+  QC_PROTECTED_MAX_SEC_KAYFABE: z.coerce.number().positive().default(4),
+  QC_PROTECTED_MAX_SEC: z.coerce.number().positive().default(2),
   DAILY_CLAUDE_BUDGET_USD: z.coerce.number().positive().default(10),
   ENABLED_PLATFORMS: z.string().default("youtube_shorts,tiktok,instagram"),
   DRIVE_POLL_MINUTES: z.coerce.number().int().min(1).max(59).default(5),
@@ -160,6 +163,8 @@ export type Config = {
   orders: { maxPieces: number };
   /** M1 1.4: one mining job stops before a run would take it past this, in USD. */
   mining: { jobCeilingUsd: number };
+  /** M1 1.8: the longest protected pause QC excuses: in a kayfabe lane (Divine Union's held reactions), and in the others. */
+  qc: { protectedMaxSec: { kayfabe: number; other: number } };
   dailyClaudeBudgetUsd: number;
   /** The ledger's defaults (shared/ledger.ts). Overrides from /budget live in the database. */
   budgets: MonthlyBudgets;
@@ -328,6 +333,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     orders: { maxPieces: e.MAX_PIECES_PER_ORDER },
     mining: { jobCeilingUsd: e.MINE_JOB_CEILING_USD },
+    qc: { protectedMaxSec: { kayfabe: e.QC_PROTECTED_MAX_SEC_KAYFABE, other: e.QC_PROTECTED_MAX_SEC } },
     dailyClaudeBudgetUsd: e.DAILY_CLAUDE_BUDGET_USD,
     budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: parsePlatforms(e.ENABLED_PLATFORMS),

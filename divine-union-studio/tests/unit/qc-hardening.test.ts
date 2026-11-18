@@ -13,7 +13,9 @@ import { isClean } from "../../stations/05-review/piece-review.ts";
 import { StepRegistry, type StepCtx } from "../../stations/10-plan/flow.ts";
 import { mineLane } from "../../stations/11-mine/mine.ts";
 import { applyCriticFix, directPiece, latestEdl, reviseEdl } from "../../stations/12-direct/director.ts";
-import { criticJobKey, qcClean, registerQcSteps, roundOf, runCriticJob, runQcJob, type QcDeps } from "../../stations/15-qc/loop.ts";
+import { criticJobKey, editOnTimeline, qcClean, registerQcSteps, roundOf, runCriticJob, runQcJob, withoutSpeech, type QcDeps } from "../../stations/15-qc/loop.ts";
+import { MAX_HOLD_MS, parseEdl } from "../../shared/edl.ts";
+import { edlFixture, seg, sixBySix, wordsOf } from "../helpers/edl.ts";
 import { withQc } from "../../stations/15-qc/review.ts";
 import { testConfig } from "../helpers/config.ts";
 import { createTestDb } from "../helpers/db.ts";
@@ -266,6 +268,32 @@ describe("6: only the newest attempts count, and nothing unfinished batches", ()
     renders.rows.set(v3.id, { ...v3, status: "failed" });
     expect(await reg().get("qc_variants")!.done(stepCtx())).toBe(true);
     expect((await room()).qc!.flags).toEqual(["Variant v-reel failed to render"]);
+  });
+});
+
+describe("7: a protected pause excuses only its own silence", () => {
+  const words6 = wordsOf(sixBySix());
+  test("it ends at the next word, never past the lane's maximum, never over speech", () => {
+    // A 9 s pause claimed after w6 (a sentence end, 1 s before w7): only that 1 s is excused.
+    const mid = edlFixture(words6, { segments: [seg("g1", "s1:w1", "s1:w12", { protected_pauses: [{ after_word: "s1:w6", ms: 9000 }] })] });
+    const p1 = editOnTimeline(mid, words6, {}, 4).protected;
+    expect(p1.length).toBe(1);
+    expect(p1[0]!.end - p1[0]!.start).toBeCloseTo(1, 2);
+    // Claimed inside speech (a 0.1 s gap between words), it excuses nothing.
+    const inSpeech = edlFixture(words6, { segments: [seg("g1", "s1:w1", "s1:w12", { protected_pauses: [{ after_word: "s1:w3", ms: 9000 }] })] });
+    expect(editOnTimeline(inSpeech, words6, {}, 4).protected).toEqual([]);
+    // A hold after the last word runs to the segment's end, capped at the maximum.
+    const hold = edlFixture(words6, { segments: [seg("g1", "s1:w1", "s1:w6", { hold_after_ms: 9000, pad_out_ms: 150 })] });
+    const p2 = editOnTimeline(hold, words6, {}, 2).protected;
+    expect(p2.length).toBe(1);
+    expect(p2[0]!.end - p2[0]!.start).toBeCloseTo(2, 2);
+    expect(withoutSpeech([{ start: 0, end: 5 }], [{ start: 1, end: 2 }])).toEqual([{ start: 0, end: 1 }, { start: 2, end: 5 }]);
+  });
+  test("the EDL refuses a pause or a hold over 10 s", () => {
+    const e = edlFixture(words6);
+    const bad = { ...e, segments: e.segments.map((s, i) => (i === 0 ? { ...s, hold_after_ms: 60_000 } : s)) };
+    expect(parseEdl(bad).ok).toBe(false);
+    expect(MAX_HOLD_MS).toBe(10_000);
   });
 });
 
