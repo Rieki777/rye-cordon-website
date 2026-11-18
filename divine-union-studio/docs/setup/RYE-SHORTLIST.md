@@ -8,17 +8,17 @@
 
 The CNAME `studio` and the TXT `_railway-verify.studio` records are saved, and the CNAME already resolves. Railway issues the certificate by itself.
 
-### 2. R2 storage rules (2 min)
+### 2. ~~R2 storage rules~~ Done (2026-11-17)
 
-This one script signs you in to Cloudflare once in the browser. It then sets:
-- the upload rule for the drop page;
-- the storage rules: raw footage deleted after 180 days, older files moved to cheaper storage.
+On the Studio bucket `divine-union` (Cloudflare account regenearthchurch@gmail.com, ID 6a9b2812...):
+- CORS for the drop page;
+- unfinished uploads cleared after 2 days;
+- raw and inbox moved to cheaper storage at 30 days and deleted at 180;
+- proxies and audio deleted at 180;
+- enhanced copies deleted at 90 and review copies at 60;
+- finals and packages moved to cheaper storage at 90.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File C:\Users\taren\Desktop\rye-cordon-website\divine-union-studio\scripts\setup-r2.ps1
-```
-
-Answer `y` when it shows your bucket list with `divine-union` in it.
+The ReGen Civics bucket (on the rieki.cordon@gmail.com account) was not touched.
 
 ### 3. Modal, for GPU jobs (5 min; $30 of free credit a month)
 
