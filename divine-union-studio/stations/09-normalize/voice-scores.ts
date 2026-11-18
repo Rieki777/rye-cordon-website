@@ -89,7 +89,11 @@ export class VoiceScorer {
   private clipped = 0;
   private samples = 0;
 
-  constructor(private readonly words: readonly TimedSpan[] | null) {}
+  private readonly words: readonly TimedSpan[] | null;
+
+  constructor(words: readonly TimedSpan[] | null) {
+    this.words = words;
+  }
 
   push(chunk: Float32Array): void {
     for (let i = 0; i < chunk.length; i++) {
