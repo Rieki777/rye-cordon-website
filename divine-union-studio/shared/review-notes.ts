@@ -8,11 +8,11 @@
 //   voice note   its text comes from note_transcribe; the feedback row is written then
 //   fill         keep, drop or a note on a planned fill (plan 2b): stage fill
 import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
-import type { Platform } from "./config.ts";
 import type { Conn } from "./db/client.ts";
 import { reviewNotes, type FILL_ACTIONS, type NoteShape, type SURFACES } from "./db/schema.ts";
 import { recordFeedback, targetRef } from "./feedback-events.ts";
 import type { LaneId } from "./lanes.ts";
+import type { PlatformName } from "./platforms.ts";
 
 export type ReviewNote = typeof reviewNotes.$inferSelect;
 export type FillAction = (typeof FILL_ACTIONS)[number];
@@ -96,7 +96,7 @@ async function feedbackFor(conn: Conn, note: ReviewNote, ctx: NoteContext): Prom
       lane: ctx.lane,
       kind: "taste",
       stage,
-      platform: (ctx.platform ?? null) as Platform | null,
+      platform: (ctx.platform ?? null) as PlatformName | null,
       target,
       text: note.text.slice(0, MAX_NOTE_CHARS),
       summary,

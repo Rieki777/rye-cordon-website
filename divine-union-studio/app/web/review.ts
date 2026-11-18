@@ -9,7 +9,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { ulid } from "ulid";
 import { z } from "zod";
 import type { BlobStore } from "../../shared/blob.ts";
-import type { Config, Platform } from "../../shared/config.ts";
+import type { Config } from "../../shared/config.ts";
+import type { PlatformName } from "../../shared/platforms.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { gates, orders } from "../../shared/db/schema.ts";
 import { recordFeedback, targetRef } from "../../shared/feedback-events.ts";
@@ -279,7 +280,7 @@ async function recordEdit(deps: ReviewRoomDeps, piece: PieceRow, packageId: stri
         lane: laneOf(piece.lane).id,
         kind: "taste",
         stage: "package",
-        platform: platform as Platform,
+        platform: platform as PlatformName,
         target: targetRef("package", packageId),
         text: `Changed the ${field.replace(/_/g, " ")} from "${before[field] ?? ""}" to "${after[field]}"`,
         summary: `Package edit: ${field}`,

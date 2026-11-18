@@ -11,13 +11,13 @@
 // platform and target.
 import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { z } from "zod";
-import type { Platform } from "./config.ts";
 import type { Tx } from "./db/client.ts";
 import { gates, pieces, reviewNotes } from "./db/schema.ts";
-import { PLATFORM_LABEL, recordFeedback, targetRef } from "./feedback-events.ts";
+import { recordFeedback, targetRef } from "./feedback-events.ts";
 import { GateNotAllowed } from "./gate-errors.ts";
 import type { Effects, GateRow, Who } from "./gates.ts";
 import { laneOf } from "./lanes.ts";
+import { platformLabel, type PlatformName } from "./platforms.ts";
 import { VOICE_PENDING, fillStates, pinLine } from "./review-notes.ts";
 import { IllegalTransition, moveOrder, movePiece, type PieceStatus } from "./status.ts";
 
@@ -109,8 +109,8 @@ async function record(tx: Tx, piece: PieceRow, who: Who, s: Signal): Promise<voi
       lane: laneOf(piece.lane).id,
       kind: "taste",
       stage: s.stage,
-      // 1.6a's platforms (youtube, linkedin) are wider than config's list; the column is a varchar.
-      platform: (s.platform ?? null) as Platform | null,
+      // The piece's platform names come from its packages (1.6a profiles); the column is a varchar.
+      platform: (s.platform ?? null) as PlatformName | null,
       target: s.target ?? targetRef("piece", piece.id),
       text: s.text,
       summary: s.summary,
@@ -121,7 +121,7 @@ async function record(tx: Tx, piece: PieceRow, who: Who, s: Signal): Promise<voi
   );
 }
 
-const label = (platform: string): string => PLATFORM_LABEL[platform as Platform] ?? platform.replace(/_/g, " ");
+const label = (platform: string): string => platformLabel(platform);
 
 /** Rye's words on the decision: taste at the edit stage, about the piece. */
 async function noteSignal(tx: Tx, piece: PieceRow, who: Who, decision: string, note: string | null): Promise<void> {
