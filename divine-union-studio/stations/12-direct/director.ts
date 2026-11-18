@@ -27,7 +27,6 @@ import { lanePrompt, loadLearningDocs } from "../../shared/learning-docs.ts";
 import { lessonText, lessonsFor, type Lesson } from "../../shared/lessons.ts";
 import type { LaneId } from "../../shared/lanes.ts";
 import type { Messenger } from "../../shared/messenger.ts";
-import { errorText } from "../../shared/notify.ts";
 import type { Fill, OrderV1, Protect } from "../../shared/order-contract.ts";
 import { getPiece, type PieceRow } from "../../shared/pieces.ts";
 import { PROFILES, type PlatformId } from "../../shared/platforms.ts";
@@ -377,15 +376,17 @@ async function applyAndSave(deps: DirectDeps, s: PieceScene, current: Edl, ops: 
     return { ok: true, edl: await saveEdl(deps, { ...built.edl, approve_odds: odds ?? current.approve_odds }, note) };
   } catch (err) {
     // Two changes from the same version: the first one wins; this one was made against an EDL that is no longer the newest.
-    if (err instanceof VersionTaken) return { ok: false, errors: [`${err.message}; this change was not applied, so send it again on the new version`], taken: true };
+    if (err instanceof VersionTaken) return { ok: false, errors: [`${err.message}; this change was not applied`], taken: true };
     throw err;
   }
 }
 
 /**
  * Rye's Redo: the current EDL, his note and pins in; ops out; applied and
- * checked, with one retry. A second failure keeps the current version and
- * tells Rye why: a silent fallback would drop his note.
+ * checked, with one retry. A second failure, or another edit taking the
+ * version first, keeps the current version and answers with the errors
+ * (never a silent fallback, which would drop his note). The revise job
+ * (app/direct-jobs.ts) puts the piece back in review and tells Rye why.
  */
 export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note: string; pins?: readonly FramePin[] }, opts: DirectOptions = {}): Promise<ReviseResult> {
   const s = await sceneOf(deps, pieceId);
@@ -421,17 +422,11 @@ export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note:
     const parsed = ReviseOutput.safeParse(res.output);
     if (parsed.success) {
       const out = await applyAndSave(deps, s, current, parsed.data.ops, "revise", parsed.data.approve_odds, redo.note, opts.now);
-      if (out.ok) return out;
-      if (out.taken) {
-        await deps.messenger?.send(`Piece ${pieceId} changed while this Redo ran (${out.errors[0]}). Send the note again.`).catch((err) => console.error(`Couldn't tell Rye: ${errorText(err)}`));
-        return out;
-      }
+      if (out.ok || out.taken) return out;
       errors = out.errors;
     } else errors = issues(parsed.error);
     prompt = `${first}\n\n# Your previous ops failed\n${errors.slice(0, 30).map((e) => `- ${e}`).join("\n")}\nReturn corrected ops.`;
   }
-  const text = `Piece ${pieceId}: the Redo didn't pass Check twice, so v${current.version} stays. ${errors.slice(0, 3).join("; ")}`;
-  await deps.messenger?.send(text).catch((err) => console.error(`Couldn't tell Rye: ${errorText(err)}`));
   return { ok: false, errors };
 }
 

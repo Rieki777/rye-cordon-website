@@ -87,7 +87,7 @@ test("a revise that fails Check twice reopens review on the current version, wit
   const [job] = await db.select().from(jobs).where(eq(jobs.kind, "direct_revise"));
   const ctx = { deps: deps(), shuttingDown: false } as unknown as Ctx;
   const asked = agent.requests.length;
-  expect(await directReviseSpec.run(ctx, job!, new AbortController().signal)).toEqual({ done: true });
+  expect(await directReviseSpec.run(ctx, job!, new AbortController().signal)).toEqual({ done: true, worked: false });
   expect(agent.requests.length).toBe(asked);
   expect((await newestGate()).id).toBe(fresh.id);
   expect(messenger.sent).toHaveLength(1);

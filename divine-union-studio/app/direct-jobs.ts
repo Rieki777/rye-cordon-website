@@ -1,16 +1,19 @@
 // The mining and Director jobs (M1 1.4, worker role). mine runs per order
 // and lane as the child of the first piece driver that needs it; direct per
 // piece; direct_revise when a Redo (1.7) or the critic (1.8) asks, with
-// reviseJob() building the job.
+// reviseJob() building the job. A revise that makes no new version puts the
+// piece back in review with the reason (reopenAfterRevise), and tells Rye.
 import { and, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { createHash } from "node:crypto";
-import { jobs, pieces } from "../shared/db/schema.ts";
+import { jobs, orders, pieces } from "../shared/db/schema.ts";
 import { enqueue, recordRecipe, wakeJobs, type Job, type NewJob } from "../shared/jobs.ts";
 import { isLaneId } from "../shared/lanes.ts";
 import { currentRecipe } from "../shared/stations.ts";
 import { MiningCeiling, mineLane } from "../stations/11-mine/mine.ts";
 import { errorText } from "../shared/notify.ts";
+import { getPiece } from "../shared/pieces.ts";
 import { movePiece } from "../shared/status.ts";
+import { reopenAfterRevise } from "../stations/05-review/piece-review.ts";
 import { directPiece, reviseEdl, type DirectDeps, type FramePin } from "../stations/12-direct/director.ts";
 import { parseMineSubject } from "../stations/12-direct/steps.ts";
 import type { Ctx } from "./context.ts";
@@ -98,10 +101,22 @@ export const directReviseSpec: JobSpec = {
         .from(jobs)
         .where(and(eq(jobs.kind, "direct_revise"), eq(jobs.subject, job.subject), eq(jobs.status, "running"), ne(jobs.id, job.id)));
       if (running.length) return { defer: new Date(Date.now() + REVISE_WAIT_MS) };
+      const db = ctx.deps.db;
+      // Killed meanwhile, or already back in review (a retry after the reopen): nothing to revise.
+      if ((await getPiece(db, job.subject))?.status !== "redo") return { done: true, worked: false };
       const payload = job.payload as unknown as RevisePayload;
       const res = await reviseEdl(directDeps(ctx), job.subject, { note: payload.note, pins: payload.pins ?? [] }, { jobKey: job.idempotencyKey, signal });
       // The new version goes back through the flow (render, QC, package), which opens its review (1.7).
-      if (res.ok) await movePiece(ctx.deps.db, job.subject, "making", { redoNote: null });
+      if (res.ok) await movePiece(db, job.subject, "making", { redoNote: null });
+      else {
+        // No new version: review reopens on the current one, and Rye hears why (the card and the room show it too).
+        const gate = await reopenAfterRevise(db, job.subject, res.taken ? { kind: "taken" } : { kind: "failed", error: res.errors[0] ?? "no reason given" });
+        const piece = gate ? await getPiece(db, job.subject) : null;
+        if (piece?.lastError) {
+          const [order] = await db.select({ seq: orders.seq }).from(orders).where(eq(orders.id, piece.orderId));
+          await ctx.deps.messenger.send(`Piece ${piece.n} of order ${order?.seq ?? piece.orderId}: ${piece.lastError}`).catch((err) => console.error(`Couldn't tell Rye: ${errorText(err)}`));
+        }
+      }
       return { done: true };
     }),
 };
