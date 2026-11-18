@@ -10,7 +10,6 @@ import type { Db } from "../../shared/db/client.ts";
 import { ENHANCE_KINDS, enhanceWindows } from "../../shared/db/schema.ts";
 import { recordFeedback, targetRef } from "../../shared/feedback-events.ts";
 import type { LaneId } from "../../shared/lanes.ts";
-import { proxyKeyOf } from "../09-normalize/normalize.ts";
 
 export type Moment = { sourceId: string; inSec: number; outSec: number };
 export type Window = { sourceId: string; inSec: number; outSec: number };
@@ -19,8 +18,16 @@ export type WindowRow = typeof enhanceWindows.$inferSelect;
 
 const ms = (x: number) => Math.round(x * 1000) / 1000;
 
-/** Moments to windows: per source, padded, clamped to the recording, merged where they meet. */
-export function keptWindows(moments: readonly Moment[], durations: ReadonlyMap<string, number>, padSec = 2): Window[] {
+/**
+ * The longest window one job makes. A longer stretch (a long-form moment) is
+ * split into back-to-back windows of about this length, so one job's time
+ * limit stays sane and a failure costs one piece, not the whole take; render
+ * joins the pieces (enhancedWindowFor hands back every piece of a range).
+ */
+export const MAX_WINDOW_SEC = 120;
+
+/** Moments to windows: per source, padded, clamped to the recording, merged where they meet, split when long. */
+export function keptWindows(moments: readonly Moment[], durations: ReadonlyMap<string, number>, padSec = 2, maxSec = MAX_WINDOW_SEC): Window[] {
   const bySource = new Map<string, { inSec: number; outSec: number }[]>();
   for (const m of moments) {
     if (!(m.outSec > m.inSec)) continue;
@@ -29,17 +36,27 @@ export function keptWindows(moments: readonly Moment[], durations: ReadonlyMap<s
     bySource.set(m.sourceId, [...(bySource.get(m.sourceId) ?? []), span]);
   }
   const out: Window[] = [];
-  for (const [sourceId, spans] of [...bySource.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    spans.sort((a, b) => a.inSec - b.inSec);
+  const push = (sourceId: string, w: { inSec: number; outSec: number }) => {
+    // Equal pieces, each at most maxSec, on whole frames at 30 fps.
+    const n = Math.max(1, Math.ceil((w.outSec - w.inSec) / maxSec - 1e-9));
+    const step = (w.outSec - w.inSec) / n;
+    for (let i = 0; i < n; i++) {
+      const inSec = i === 0 ? w.inSec : Math.round((w.inSec + i * step) * 30) / 30;
+      const outSec = i === n - 1 ? w.outSec : Math.round((w.inSec + (i + 1) * step) * 30) / 30;
+      out.push({ sourceId, inSec: ms(inSec), outSec: ms(outSec) });
+    }
+  };
+  for (const [sourceId, spans] of [...bySource.entries()].sort(([x], [y]) => x.localeCompare(y))) {
+    spans.sort((x, y) => x.inSec - y.inSec);
     let cur: { inSec: number; outSec: number } | null = null;
-    for (const s of spans) {
-      if (cur && s.inSec <= cur.outSec) cur.outSec = Math.max(cur.outSec, s.outSec);
+    for (const sp of spans) {
+      if (cur && sp.inSec <= cur.outSec) cur.outSec = Math.max(cur.outSec, sp.outSec);
       else {
-        if (cur) out.push({ sourceId, inSec: ms(cur.inSec), outSec: ms(cur.outSec) });
-        cur = { ...s };
+        if (cur) push(sourceId, cur);
+        cur = { ...sp };
       }
     }
-    if (cur) out.push({ sourceId, inSec: ms(cur.inSec), outSec: ms(cur.outSec) });
+    if (cur) push(sourceId, cur);
   }
   return out;
 }
@@ -90,34 +107,57 @@ export async function windowsOfOrder(db: Db, orderId: string): Promise<WindowRow
   return db.select().from(enhanceWindows).where(eq(enhanceWindows.orderId, orderId));
 }
 
+export type EnhancedPiece = { key: string; windowId: string; inSec: number; outSec: number; taste: boolean };
+export type EnhancedVoicePiece = EnhancedPiece & { tier: string | null; original: boolean };
+
 export type EnhancedMedia = {
-  /** Where the enhanced picture is, and where in source time its first frame sits. */
-  picture: { key: string; windowId: string; inSec: number; outSec: number; taste: boolean } | null;
-  /** The voice to play: the enhanced one, or the original when Rye chose it. */
-  voice: { key: string; windowId: string; inSec: number; outSec: number; tier: string | null; taste: boolean; original: boolean } | null;
+  /**
+   * The enhanced picture over [inSec, outSec], as back-to-back pieces in
+   * order (one, unless the range crosses a split), each with where in source
+   * time it starts. Null when any part of the range has none: render then
+   * uses the raw source for the whole range.
+   */
+  picture: EnhancedPiece[] | null;
+  /** The voice to play, the same way; a piece is the original take where Rye chose it. */
+  voice: EnhancedVoicePiece[] | null;
   /** True when anything enhanced is used. */
   enhanced: boolean;
 };
 
+/** Done windows of one kind that cover [inSec, outSec] back to back, newest first where several overlap; null on a gap. */
+function cover<T extends { inSec: number; outSec: number }>(rows: readonly T[], inSec: number, outSec: number): T[] | null {
+  const eps = 1e-3;
+  const out: T[] = [];
+  let at = inSec;
+  while (at < outSec - eps) {
+    const next = rows.find((r) => r.inSec <= at + eps && r.outSec > at + eps);
+    if (!next) return null;
+    out.push(next);
+    at = next.outSec;
+  }
+  return out.length ? out : null;
+}
+
 /**
- * The enhanced media covering [inSec, outSec] of a source: the done window of
- * each kind that holds the whole range (the newest when several do). Render
- * calls this and nothing else to find enhanced media; null parts mean "use
- * the raw source", and render asks for that window to be made.
+ * The enhanced media covering [inSec, outSec] of a source. Render calls this
+ * and nothing else to find enhanced media; null parts mean "use the raw
+ * source", and render asks for those windows to be made.
  */
 export async function enhancedWindowFor(db: Db, sourceId: string, inSec: number, outSec: number): Promise<EnhancedMedia> {
   const rows = await db
     .select()
     .from(enhanceWindows)
-    .where(and(eq(enhanceWindows.sourceId, sourceId), inArray(enhanceWindows.status, ["done"]), lte(enhanceWindows.inSec, inSec + 1e-6), gte(enhanceWindows.outSec, outSec - 1e-6)))
+    .where(and(eq(enhanceWindows.sourceId, sourceId), inArray(enhanceWindows.status, ["done"]), lte(enhanceWindows.inSec, outSec), gte(enhanceWindows.outSec, inSec)))
     .orderBy(desc(enhanceWindows.updatedAt));
-  const pic = rows.find((r) => r.kind === "picture" && r.pictureKey);
-  const voc = rows.find((r) => r.kind === "voice" && r.voiceKey);
-  const voiceOriginal = voc ? voc.choice === "original" || !voc.voiceKey : false;
-  const picture = pic && pic.choice !== "original" ? { key: pic.pictureKey as string, windowId: pic.id, inSec: pic.inSec, outSec: pic.outSec, taste: pic.taste } : null;
-  const voiceKey = voc ? (voiceOriginal ? voc.originalVoiceKey : voc.voiceKey) : null;
-  const voice = voc && voiceKey ? { key: voiceKey, windowId: voc.id, inSec: voc.inSec, outSec: voc.outSec, tier: voc.voiceTier, taste: voc.taste, original: voiceOriginal } : null;
-  return { picture, voice, enhanced: !!picture || (!!voice && !voice.original) };
+  const pics = cover(rows.filter((r) => r.kind === "picture" && r.pictureKey && r.choice !== "original"), inSec, outSec);
+  const vocs = cover(rows.filter((r) => r.kind === "voice" && (r.voiceKey || r.originalVoiceKey)), inSec, outSec);
+  const picture = pics?.map((r) => ({ key: r.pictureKey as string, windowId: r.id, inSec: r.inSec, outSec: r.outSec, taste: r.taste })) ?? null;
+  const voice =
+    vocs?.map((r) => {
+      const original = r.choice === "original" || !r.voiceKey;
+      return { key: (original ? r.originalVoiceKey : r.voiceKey) as string, windowId: r.id, inSec: r.inSec, outSec: r.outSec, tier: r.voiceTier, taste: r.taste, original };
+    }) ?? null;
+  return { picture, voice, enhanced: !!picture || !!voice?.some((v) => !v.original) };
 }
 
 /**
@@ -158,8 +198,8 @@ export async function beforeAfterFor(db: Db, orderId: string, sourceIds?: readon
     sourceId: r.sourceId,
     inSec: r.inSec,
     outSec: r.outSec,
-    // The picture's before is the proxy at the same times.
-    before: r.kind === "voice" ? r.originalVoiceKey : proxyKeyOf(r.sourceId),
+    // Both sides at the same size, rate and encode: the picture's before is rendered uncorrected beside the after.
+    before: r.kind === "voice" ? r.originalVoiceKey : r.originalPictureKey,
     after: r.kind === "voice" ? r.voiceKey : r.pictureKey,
     choice: r.choice,
     tier: r.voiceTier,

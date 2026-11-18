@@ -837,6 +837,8 @@ export const enhanceWindows = mysqlTable(
     pictureKey: varchar("picture_key", { length: 512 }),
     voiceKey: varchar("voice_key", { length: 512 }),
     originalVoiceKey: varchar("original_voice_key", { length: 512 }),
+    // A taste picture window's before: the same size, rate and encode as the after, uncorrected.
+    originalPictureKey: varchar("original_picture_key", { length: 512 }),
     scoreBefore: json("score_before").$type<Record<string, unknown>>(),
     scoreAfter: json("score_after").$type<Record<string, unknown>>(),
     status: mysqlEnum("status", ENHANCE_STATUSES).notNull(),

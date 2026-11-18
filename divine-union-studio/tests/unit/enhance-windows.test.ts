@@ -40,6 +40,18 @@ describe("keptWindows", () => {
       { sourceId: "B", inSec: 0, outSec: 30 },
     ]);
   });
+  test("a long stretch is split into back-to-back windows of at most two minutes, on whole frames", () => {
+    const w = keptWindows([{ sourceId: "A", inSec: 10, outSec: 500 }], new Map([["A", 600]]));
+    expect(w.length).toBe(5);
+    expect(w[0]!.inSec).toBe(8);
+    expect(w.at(-1)!.outSec).toBe(502);
+    for (let i = 1; i < w.length; i++) expect(w[i]!.inSec).toBe(w[i - 1]!.outSec);
+    for (const x of w) {
+      expect(x.outSec - x.inSec).toBeLessThanOrEqual(120);
+      expect(Math.abs(x.inSec * 30 - Math.round(x.inSec * 30))).toBeLessThan(1e-6);
+    }
+  });
+
   test("empty and backwards moments are dropped", () => {
     expect(keptWindows([{ sourceId: "A", inSec: 5, outSec: 5 }, { sourceId: "A", inSec: 9, outSec: 3 }], d)).toEqual([]);
   });
@@ -84,13 +96,13 @@ describe("enhancedWindowFor and the toggle", () => {
     const found = await enhancedWindowFor(db, "S", 10, 20);
     expect(found).toMatchObject({
       enhanced: true,
-      picture: { key: "enh/p.mp4", inSec: 8, outSec: 32 },
-      voice: { key: "enh/b.wav", tier: "B", taste: true, original: false },
+      picture: [{ key: "enh/p.mp4", inSec: 8, outSec: 32 }],
+      voice: [{ key: "enh/b.wav", tier: "B", taste: true, original: false }],
     });
     expect(await enhancedWindowFor(db, "S", 30, 40)).toEqual({ picture: null, voice: null, enhanced: false });
     await chooseWindow(db, v!.id, "original", { lane: "seeds", via: "web", note: "too dry" });
     const after = await enhancedWindowFor(db, "S", 10, 20);
-    expect(after.voice).toMatchObject({ key: "enh/orig.flac", original: true });
+    expect(after.voice).toMatchObject([{ key: "enh/orig.flac", original: true }]);
     const [note] = await db.select().from(feedbackEvents).where(eq(feedbackEvents.target, `window:${v!.id}`));
     expect(note).toMatchObject({ lane: "seeds", stage: "enhance", kind: "taste", via: "web" });
     expect(note!.text).toBe("Picked the original voice (tier B) over the enhanced one. too dry");
@@ -99,8 +111,34 @@ describe("enhancedWindowFor and the toggle", () => {
   test("the review room's pairs: taste windows only, with before and after", async () => {
     const [v, quiet] = await ensureWindows(db, "O2", [{ sourceId: "S", inSec: 0, outSec: 10 }, { sourceId: "S", inSec: 20, outSec: 30 }], "voice", "enhance.voice@1#x");
     await updateWindow(db, v!.id, { status: "done", voiceTier: "C", voiceKey: "c.wav", originalVoiceKey: "o.flac", taste: true, flags: ["noisy"] });
+    // A taste picture window: its before is rendered beside it at the same size (not the 540p proxy).
+    const [pic] = await ensureWindows(db, "O2", [{ sourceId: "S", inSec: 0, outSec: 10 }], "picture", "enhance_picture@1#y");
+    await updateWindow(db, pic!.id, { status: "done", pictureKey: "p-after.mp4", originalPictureKey: "p-before.mp4", taste: true, flags: ["taste_stabilized"] });
     await updateWindow(db, quiet!.id, { status: "done", voiceTier: "A", voiceKey: "a.flac", originalVoiceKey: "o2.flac", taste: false });
     const pairs = await beforeAfterFor(db, "O2");
-    expect(pairs).toEqual([{ windowId: v!.id, kind: "voice", sourceId: "S", inSec: 0, outSec: 10, before: "o.flac", after: "c.wav", choice: null, tier: "C", flags: ["noisy"] }]);
+    expect(pairs).toEqual([
+      { windowId: v!.id, kind: "voice", sourceId: "S", inSec: 0, outSec: 10, before: "o.flac", after: "c.wav", choice: null, tier: "C", flags: ["noisy"] },
+      { windowId: pic!.id, kind: "picture", sourceId: "S", inSec: 0, outSec: 10, before: "p-before.mp4", after: "p-after.mp4", choice: null, tier: null, flags: ["taste_stabilized"] },
+    ]);
+  });
+});
+
+describe("split windows", () => {
+  test("a range across a split comes back as its pieces in order; a gap means none; the enhance step waits for every piece", async () => {
+    await media("SL", 600);
+    const moments = [{ sourceId: "SL", inSec: 10, outSec: 300 }];
+    const { windows } = await enhanceOrder(db, "ORDL", "rye", moments);
+    const voice = windows.filter((w) => w.kind === "voice").sort((a, b) => a.inSec - b.inSec);
+    expect(voice.length).toBe(3);
+    for (const w of windows) if (!(w.kind === "voice" && w.inSec === voice[1]!.inSec)) await updateWindow(db, w.id, { status: "done", voiceKey: `v-${w.inSec}.flac`, originalVoiceKey: "o.flac", pictureKey: `p-${w.inSec}.mp4` });
+    expect(await enhanceDone(db, "ORDL", moments)).toBe(false);
+    // The middle voice piece is missing: no voice for the range, the picture pieces in order.
+    const partial = await enhancedWindowFor(db, "SL", 50, 250);
+    expect(partial.voice).toBeNull();
+    expect(partial.picture!.map((p) => p.inSec)).toEqual(windows.filter((w) => w.kind === "picture").map((w) => w.inSec).sort((a, b) => a - b));
+    await updateWindow(db, voice[1]!.id, { status: "done", voiceKey: "v-mid.flac", originalVoiceKey: "o.flac" });
+    expect(await enhanceDone(db, "ORDL", moments)).toBe(true);
+    const whole = await enhancedWindowFor(db, "SL", 50, 250);
+    expect(whole.voice!.map((v) => v.key)).toEqual([`v-${voice[0]!.inSec}.flac`, "v-mid.flac", `v-${voice[2]!.inSec}.flac`]);
   });
 });
