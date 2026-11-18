@@ -100,6 +100,55 @@ export class MediaTools {
     });
   }
 
+  /**
+   * Decodes the picture at `fps`, scaled to w x h, as raw `rgb24` or `gray`
+   * frames, one callback per frame (with its time), streamed.
+   */
+  async frames(
+    input: string,
+    opts: { fps: number; width: number; height: number; pixFmt: "rgb24" | "gray"; at?: number; span?: number; signal?: AbortSignal; limitMs?: number },
+    onFrame: (frame: Buffer, t: number) => void,
+  ): Promise<number> {
+    const bytes = opts.width * opts.height * (opts.pixFmt === "rgb24" ? 3 : 1);
+    const args = ["-hide_banner", "-nostdin", "-v", "error", "-dn", "-sn", "-an"];
+    if (opts.at) args.push("-ss", opts.at.toFixed(3));
+    if (opts.span) args.push("-t", opts.span.toFixed(3));
+    args.push("-i", input, "-map", "0:V:0", "-vf", `fps=${opts.fps},scale=w=${opts.width}:h=${opts.height}:flags=area,format=${opts.pixFmt}`);
+    args.push("-f", "rawvideo", "-pix_fmt", opts.pixFmt, "-");
+    const limitMs = opts.limitMs ?? 30 * MINUTE;
+    return new Promise((resolve, reject) => {
+      const child = spawn(this.ffmpegPath, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+      let carry: Buffer = Buffer.alloc(0);
+      let n = 0;
+      let err = "";
+      const timer = setTimeout(() => child.kill("SIGKILL"), limitMs);
+      const onAbort = () => child.kill("SIGKILL");
+      opts.signal?.addEventListener("abort", onAbort, { once: true });
+      child.stdout.on("data", (d: Buffer) => {
+        carry = carry.length ? Buffer.concat([carry, d]) : d;
+        while (carry.length >= bytes) {
+          onFrame(Buffer.from(carry.subarray(0, bytes)), (opts.at ?? 0) + n / opts.fps);
+          n++;
+          carry = carry.subarray(bytes);
+        }
+      });
+      child.stderr.on("data", (d: Buffer) => {
+        err = (err + d.toString("utf8")).slice(-16 * 1024);
+      });
+      child.on("error", (e) => reject(new Error(`ffmpeg could not run: ${e.message}`)));
+      child.on("close", (code) => {
+        clearTimeout(timer);
+        opts.signal?.removeEventListener("abort", onAbort);
+        if (opts.signal?.aborted) {
+          const e = new Error("ffmpeg was aborted");
+          e.name = "AbortError";
+          reject(e);
+        } else if (code !== 0) reject(new Error(`ffmpeg exited with code ${code}\n${stderrTail(err)}`));
+        else resolve(n);
+      });
+    });
+  }
+
   /** All of the decoded audio in one array: only for short windows (sync windows, enhance windows). */
   async pcmAll(input: string, opts: { rate: number; at?: number; span?: number; filters?: string; signal?: AbortSignal }): Promise<Float32Array> {
     const parts: Float32Array[] = [];
