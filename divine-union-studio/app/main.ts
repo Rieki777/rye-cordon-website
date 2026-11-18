@@ -221,7 +221,7 @@ const app = buildApp({
     // M1 1.3: tier A's denoiser on this image (spike S4).
     deepFilterCheck(deepFilterFrom()),
     // M1 1.5: a real 2-second HyperFrames overlay on this image's Chrome (spike S1).
-    graphicsCheck(new MediaTools()),
+    graphicsCheck(new MediaTools(), { role }),
   ],
 });
 
