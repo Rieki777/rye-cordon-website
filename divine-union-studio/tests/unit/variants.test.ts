@@ -2,8 +2,8 @@
 // variants render only on the primary aspect, length ids drop the right
 // segments, and recaption_of takes another platform's render.
 import { describe, expect, test } from "vitest";
-import { timeline, type Version } from "../../shared/edl.ts";
-import { variantFor, variantMatrix } from "../../stations/14-render/variants.ts";
+import { parseEdl, timeline, type Version } from "../../shared/edl.ts";
+import { keyPart, variantFor, variantMatrix } from "../../stations/14-render/variants.ts";
 import { edlFixture, seg, sixBySix, wordsOf } from "../helpers/edl.ts";
 
 const words = wordsOf(sixBySix());
@@ -32,6 +32,23 @@ const variants = {
   ],
   aspects: ["9:16", "4:5"] as const,
 };
+
+describe("ids in keys (review fix 9)", () => {
+  test("the EDL refuses a hook or length id that isn't short and key-safe", () => {
+    const edl = edlFixture(words);
+    expect(parseEdl({ ...edl, variants: { ...edl.variants, hooks: [{ id: "h1/../../x", hook_card: null, open_segment: null }] } }).ok).toBe(false);
+    expect(parseEdl({ ...edl, variants: { ...edl.variants, lengths: [{ id: "a-very-long-length-id", drop_segments: [] }] } }).ok).toBe(false);
+    expect(parseEdl({ ...edl, versions: [{ ...edl.versions[0]!, hook: "h 1" }] }).ok).toBe(false);
+    expect(parseEdl({ ...edl, variants: { ...edl.variants, lengths: [{ id: "L30", drop_segments: [] }] }, versions: [{ ...edl.versions[0]!, length: "L30" }] }).ok).toBe(true);
+  });
+
+  test("a variant key is storage-safe whatever ids reach it", () => {
+    const edl = edlFixture(words);
+    const raw = { ...edl, variants: { ...edl.variants, hooks: [{ id: "h/1", hook_card: null, open_segment: null }] }, versions: [{ ...edl.versions[0]!, hook: "h/1" }] };
+    expect(variantMatrix(raw).master.key).toBe("9x16-full-h_1");
+    expect(keyPart("x".repeat(40))).toHaveLength(16);
+  });
+});
 
 describe("the matrix", () => {
   test("platforms that draw the same thing share one variant; the first version's is the master", () => {

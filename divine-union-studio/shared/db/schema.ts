@@ -943,7 +943,7 @@ export const renders = mysqlTable(
     variantKey: varchar("variant_key", { length: 64 }).notNull(),
     aspect: varchar("aspect", { length: 8 }).notNull(),
     lengthId: varchar("length_id", { length: 16 }).notNull(),
-    hookId: varchar("hook_id", { length: 8 }).notNull(),
+    hookId: varchar("hook_id", { length: 16 }).notNull(),
     role: mysqlEnum("role", RENDER_ROLES).notNull(),
     recipeHash: char("recipe_hash", { length: 64 }).notNull(),
     // The r{n} in the file name: 1 for the first render of this variant and EDL version.

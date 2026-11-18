@@ -42,6 +42,8 @@ export type VariantSpec = {
 export type Matrix = { master: VariantSpec; variants: VariantSpec[]; all: VariantSpec[] };
 
 export const aspectSlug = (a: Aspect): string => a.replace(":", "x");
+/** A hook or length id as it goes in a variant key: letters, digits, - and _ only, at most 16. */
+export const keyPart = (id: string): string => id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 16) || "_";
 
 /** What a render draws besides the cut: two versions with the same signature share a render. */
 type Signature = { onscreenText: string | null; ending: { kind: Ending; text: string | null }; burn: boolean; lufs: number; tp: number };
@@ -92,7 +94,8 @@ export function variantMatrix(edl: Pick<Edl, "segments" | "variants" | "versions
     if (groups.some((g) => g.aspect === primaryAspect && g.length === masterGroup.length && g.hook === h.id)) continue;
     groups.push({ aspect: primaryAspect, length: masterGroup.length, hook: h.id, sig: masterGroup.sig, platforms: [], recaptions: [], order: groups.length });
   }
-  const base = (g: Group) => `${aspectSlug(g.aspect)}-${g.length}-${g.hook}`;
+  // Ids are checked by the EDL schema; the key is made safe for storage keys whatever comes in.
+  const base = (g: Group) => `${aspectSlug(g.aspect)}-${keyPart(g.length)}-${keyPart(g.hook)}`;
   const clash = (g: Group) => groups.filter((x) => base(x) === base(g)).length > 1;
   const specs = groups.map((g): VariantSpec => {
     const size = SAFE_ZONES[g.aspect];
