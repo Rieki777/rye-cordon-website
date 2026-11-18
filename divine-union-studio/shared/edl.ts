@@ -315,7 +315,13 @@ export class WordIndex {
     for (const { n, transcript } of sources) {
       const src = `s${n}`;
       const lines = transcriptLines(transcript, n);
-      const lineOf = (k: number): string => lines.find((l) => l.firstWord && l.lastWord && wordParts(l.firstWord).k <= k && k <= wordParts(l.lastWord).k)?.id ?? `${src}:L0`;
+      // Each word's line, in one pass over the lines (a long recording has tens of thousands of words).
+      const lineOfK: string[] = [];
+      for (const l of lines) {
+        if (!l.firstWord || !l.lastWord) continue;
+        for (let k = wordParts(l.firstWord).k; k <= wordParts(l.lastWord).k; k++) lineOfK[k] = l.id;
+      }
+      const lineOf = (k: number): string => lineOfK[k] ?? `${src}:L0`;
       const list: WordInfo[] = [];
       let k = 0;
       for (const u of transcript.utterances) {

@@ -182,6 +182,20 @@ test("every text a viewer reads is listed with where it is", () => {
   ]);
 });
 
+test("a 3-hour transcript is indexed in one pass, fast", () => {
+  // About 27,000 words: three hours at two and a half words a second.
+  const sentences = Array.from({ length: 4500 }, (_, i) => `Line ${i} has six words here.`);
+  const t = timedTranscript(sentences, { wordSec: 0.3, gapSec: 0.1, sentenceGapSec: 0.4 });
+  expect(t.duration_sec).toBeGreaterThan(3 * 3600 - 600);
+  const started = performance.now();
+  const big = wordsOf(t);
+  const ms = performance.now() - started;
+  expect(big.of("s1")).toHaveLength(27000);
+  expect(big.get("s1:w26995")?.line).toBe("s1:L4500");
+  expect(big.get("s1:w7")?.line).toBe("s1:L2");
+  expect(ms).toBeLessThan(1500);
+});
+
 test("a second source has its own words", () => {
   const two = new WordIndex([
     { n: 1, transcript: sixBySix() },
