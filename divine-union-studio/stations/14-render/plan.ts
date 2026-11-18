@@ -15,6 +15,7 @@ import { getUpload } from "../../shared/repo.ts";
 import type { Recipe } from "../../shared/stations.ts";
 import type { Transcript } from "../../shared/transcript.ts";
 import { audioKeyOf } from "../09-normalize/normalize.ts";
+import { mediaRecipe, recipeKey } from "../13-enhance/recipes.ts";
 import { enhancedWindowFor } from "../13-enhance/windows.ts";
 import type { FramingMode, FramingWord, ShotSize } from "./framing.ts";
 import { TEMPLATES_DIR, type RenderKit } from "./graphics/kit.ts";
@@ -134,6 +135,7 @@ export interface MediaLookup {
 /** The app's lookup: enhanced windows (1.3), then the mezzanine and the raw upload; the FLAC normalize made. */
 export function dbLookup(db: Db): MediaLookup {
   const media = new Map<string, Promise<SourceRow | null>>();
+  let keys: Promise<RecipeKeys> | null = null;
   const mediaOf = (sourceId: string) => {
     let p = media.get(sourceId);
     if (!p) {
@@ -147,32 +149,63 @@ export function dbLookup(db: Db): MediaLookup {
     return p;
   };
   return {
-    picture: async (id, from, to) => picturePieces(db, id, from, to, await mediaOf(id)),
-    voice: async (id, from, to) => voicePieces(db, id, from, to, await mediaOf(id)),
+    picture: async (id, from, to) => picturePieces(db, id, from, to, await mediaOf(id), await (keys ??= currentRecipeKeys(db))),
+    voice: async (id, from, to) => voicePieces(db, id, from, to, await mediaOf(id), await (keys ??= currentRecipeKeys(db))),
     faces: async (id) => (await mediaOf(id))?.signalsKey ?? null,
   };
 }
 
+/**
+ * Pieces in play order, each clipped to start where the one before it ended
+ * (and to [from, to]): enhanced windows can overlap (an earlier Redo, other
+ * moments), and an overlap played twice would repeat picture and sound.
+ */
+export function clipToCursor(pieces: readonly MediaPiece[], from: number, to: number): MediaPiece[] {
+  const out: MediaPiece[] = [];
+  let at = from;
+  for (const p of pieces) {
+    const a = Math.max(at, p.from);
+    const b = Math.min(to, p.to);
+    if (b - a <= 1e-6) continue;
+    out.push({ ...p, from: a, to: b });
+    at = b;
+  }
+  return out;
+}
+
+type RecipeKeys = { picture: string; voice: string };
+
+/** The enhance recipes' keys now: only windows made with them are used. */
+async function currentRecipeKeys(db: Db): Promise<RecipeKeys> {
+  return { picture: recipeKey(await mediaRecipe(db, "enhance_picture")), voice: recipeKey(await mediaRecipe(db, "enhance")) };
+}
+
 /** Picture for [from, to] of a source: the enhanced window, else the mezzanine, else the raw file (flagged not enhanced). */
-async function picturePieces(db: Db, sourceId: string, from: number, to: number, media: SourceRow | null): Promise<MediaPiece[]> {
-  const e = await enhancedWindowFor(db, sourceId, from, to);
-  if (e.picture) return e.picture.map((p) => ({ kind: "enhanced" as const, key: p.key, fileStart: p.inSec, from: Math.max(from, p.inSec), to: Math.min(to, p.outSec), windowId: p.windowId, original: false }));
+async function picturePieces(db: Db, sourceId: string, from: number, to: number, media: SourceRow | null, keys: RecipeKeys): Promise<MediaPiece[]> {
+  const e = await enhancedWindowFor(db, sourceId, from, to, { recipeKeys: keys });
+  if (e.picture)
+    return clipToCursor(
+      e.picture.map((p) => ({ kind: "enhanced" as const, key: p.key, fileStart: p.inSec, from: p.inSec, to: p.outSec, windowId: p.windowId, original: false })),
+      from,
+      to,
+    );
   if (media?.mezzKey) return [{ kind: "mezz", key: media.mezzKey, fileStart: 0, from, to, windowId: null, original: false }];
   const upload = await getUpload(db, sourceId);
   return [{ kind: "raw", key: upload.r2Key, fileStart: 0, from, to, windowId: null, original: false }];
 }
 
 /** Voice for [from, to] of the audio source: the enhanced (or chosen original) window, else the source's FLAC; silence before the recording starts. */
-async function voicePieces(db: Db, sourceId: string, from: number, to: number, media: SourceRow | null): Promise<MediaPiece[]> {
+async function voicePieces(db: Db, sourceId: string, from: number, to: number, media: SourceRow | null, keys: RecipeKeys): Promise<MediaPiece[]> {
   const out: MediaPiece[] = [];
   if (from < 0) {
     out.push({ kind: "silence", key: null, fileStart: 0, from, to: Math.min(0, to), windowId: null, original: false });
     from = 0;
   }
   if (to <= from) return out;
-  const e = await enhancedWindowFor(db, sourceId, from, to);
+  const e = await enhancedWindowFor(db, sourceId, from, to, { recipeKeys: keys });
   if (e.voice) {
-    for (const v of e.voice) out.push({ kind: "enhanced", key: v.key, fileStart: v.inSec, from: Math.max(from, v.inSec), to: Math.min(to, v.outSec), windowId: v.windowId, original: v.original });
+    const pieces = e.voice.map((v) => ({ kind: "enhanced" as const, key: v.key, fileStart: v.inSec, from: v.inSec, to: v.outSec, windowId: v.windowId, original: v.original }));
+    out.push(...clipToCursor(pieces, from, to));
     return out;
   }
   out.push({ kind: "flac", key: media?.audioKey ?? audioKeyOf(sourceId), fileStart: 0, from, to, windowId: null, original: true });

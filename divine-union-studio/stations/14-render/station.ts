@@ -399,8 +399,9 @@ export class FfmpegVariantRenderer implements VariantRenderer {
       await assemble(deps.tools, { size: { width: spec.width, height: spec.height }, fps, spans, grade: grade.chain, overlays, ass, audio: mix.path, out, encode }, work, signal);
       // QC's first line: every frame is there (S1's dropped frames would show here).
       const frames = await countFrames(deps.tools, out, signal);
-      const want = totalFrames(spans);
-      if (frames !== want) flags.push(`frame_count:${frames}/${want}`);
+      // The plan's frames, not the spans': a span lost or doubled anywhere is a failed render, never a flag.
+      if (totalFrames(spans) !== plan.frames) throw new Error(`render ${row.id}: the picture spans hold ${totalFrames(spans)} frames, the plan ${plan.frames}`);
+      if (frames !== plan.frames) throw new Error(`render ${row.id}: the file has ${frames} frames, the plan ${plan.frames}`);
       const loudness = await measureLoudness(deps.tools, out, spec.loudness, { signal });
       const reviewDir = path.join(work, "review");
       await mkdir(reviewDir, { recursive: true });

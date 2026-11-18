@@ -7,6 +7,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import type { Db } from "../../shared/db/client.ts";
 import { enhanceWindows, pieces, renders } from "../../shared/db/schema.ts";
 import { defaultKits } from "../../stations/14-render/graphics/kit.ts";
+import { MEDIA_DEFAULTS } from "../../shared/stations.ts";
+import { recipeKey } from "../../stations/13-enhance/recipes.ts";
 import { EdlNotChecked, planPieceRenders, renderVariant, type RenderDeps } from "../../stations/14-render/station.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { EDL_ORDER, EDL_PIECE, EDL_SOURCE, edlFixture, seg, sixBySix, wordsOf } from "../helpers/edl.ts";
@@ -71,7 +73,7 @@ describe("the content address", () => {
 
   test("a changed input renders anew under the same EDL version: r2", async () => {
     // An enhanced voice window appears for the source, chosen as the original take.
-    await db.insert(enhanceWindows).values({ id: "01JWIN00000000000000000001", orderId: EDL_ORDER, sourceId: EDL_SOURCE, kind: "voice", inSec: 0, outSec: 30, recipeKey: "enhance@1#x", status: "done", voiceKey: "enhanced/v.flac", originalVoiceKey: "enhanced/o.flac", choice: "original" });
+    await db.insert(enhanceWindows).values({ id: "01JWIN00000000000000000001", orderId: EDL_ORDER, sourceId: EDL_SOURCE, kind: "voice", inSec: 0, outSec: 30, recipeKey: recipeKey(MEDIA_DEFAULTS.enhance), status: "done", voiceKey: "enhanced/v.flac", originalVoiceKey: "enhanced/o.flac", choice: "original" });
     const { rows, children } = await renderAll(2);
     expect(children).toHaveLength(1);
     expect(rows[0]!.attempt).toBe(2);

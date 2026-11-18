@@ -214,6 +214,10 @@ describe.skipIf(!have.ffmpeg)("rendering an EDL", () => {
     expect(bright).toBeGreaterThan(0);
   });
 
+  test("a render whose frames differ from the plan's fails; it is never a flag", async () => {
+    await expect(new FfmpegVariantRenderer().render(deps(), row, { ...plan, frames: plan.frames + 1 }, null)).rejects.toThrow(/frames, the plan/);
+  });
+
   test("a second render of the same plan is the same file, byte for byte", async () => {
     const out = await new FfmpegVariantRenderer().render(deps(), row, plan, null);
     const second = path.join(dir, "second.mp4");
