@@ -15,6 +15,7 @@
 import { paidCallKey } from "../../shared/jobs.ts";
 import type { BudgetLane } from "../../shared/config.ts";
 import type { ProviderLayer } from "../../shared/providers/layer.ts";
+import { ProviderError } from "../../shared/providers/errors.ts";
 import type { ProviderResult } from "../../shared/providers/types.ts";
 import { betterThan, quality, stillBad, type VoiceScores } from "../09-normalize/voice-scores.ts";
 import type { TierThresholds, VoicePreset } from "./recipes.ts";
@@ -80,13 +81,32 @@ export async function runRemoteTiers(deps: RemoteDeps, input: RemoteInput): Prom
     subject: input.orderId,
     jobId: input.job.id ?? null,
   });
+  /**
+   * A tier that errors is skipped with a flag; the window keeps what it has.
+   * The ledger already holds whatever the call may have cost, and a budget
+   * stop (not a provider error) goes up to the job.
+   */
+  const attempt = async (tier: Tier, run: () => Promise<ProviderResult>): Promise<ProviderResult | null> => {
+    try {
+      return await run();
+    } catch (err) {
+      // A rate limit spent nothing and passes: the job's retry asks again later.
+      if (!(err instanceof ProviderError) || err.kind === "rate_limited") throw err;
+      flags.push(`tier_${tier.toLowerCase()}_${err.kind}`);
+      return null;
+    }
+  };
   // B: Auphonic, or a free no-op without its key.
-  const b = await deps.providers.enhance.clean(
-    { audio: { r2Key: input.originalKey }, ...(input.preset.auphonicPreset ? { preset: input.preset.auphonicPreset } : {}) },
-    call("B", "voice tier B"),
+  const b = await attempt("B", () =>
+    deps.providers.enhance.clean(
+      { audio: { r2Key: input.originalKey }, ...(input.preset.auphonicPreset ? { preset: input.preset.auphonicPreset } : {}) },
+      call("B", "voice tier B"),
+    ),
   );
   let last: Candidate | null = null;
-  if (b.skipped) {
+  if (!b) {
+    // Flagged above.
+  } else if (b.skipped) {
     flags.push("no_auphonic");
   } else {
     const key = firstAudio(b);
@@ -97,22 +117,21 @@ export async function runRemoteTiers(deps: RemoteDeps, input: RemoteInput): Prom
   }
   // C: only after B ran and still scores badly.
   if (last && stillBad(last.scores, input.thresholds) && deps.providers.configured("elevenlabs")) {
-    const c = await deps.providers.voice.isolate({ audio: { r2Key: input.originalKey } }, call("C", "voice tier C"));
-    const key = firstAudio(c);
+    const c = await attempt("C", () => deps.providers.voice.isolate({ audio: { r2Key: input.originalKey } }, call("C", "voice tier C")));
+    const key = c ? firstAudio(c) : null;
     if (key) {
-      last = { tier: "C", key, scores: await deps.score(key), callId: c.callId || null };
+      last = { tier: "C", key, scores: await deps.score(key), callId: c?.callId || null };
       tried.push(last);
     }
   }
   // D: only when Modal is set up, and what came before still scores badly.
   if (last && stillBad(last.scores, input.thresholds) && deps.providers.configured("modal")) {
     const url = await deps.presign(input.originalKey);
-    const d = await deps.providers.gpu.run(
-      { ...TIER_D_APP, input: { audio_url: url }, estimateSec: Math.max(30, Math.ceil(input.durationSec * 0.5) + 20) },
-      call("D", "voice tier D"),
+    const d = await attempt("D", () =>
+      deps.providers.gpu.run({ ...TIER_D_APP, input: { audio_url: url }, estimateSec: Math.max(30, Math.ceil(input.durationSec * 0.5) + 20) }, call("D", "voice tier D")),
     );
-    const key = firstAudio(d);
-    if (key) tried.push({ tier: "D", key, scores: await deps.score(key), callId: d.callId || null });
+    const key = d ? firstAudio(d) : null;
+    if (key) tried.push({ tier: "D", key, scores: await deps.score(key), callId: d?.callId || null });
   }
   return pick(original, tried, flags);
 }

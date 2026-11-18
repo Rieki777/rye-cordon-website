@@ -24,7 +24,9 @@
     "brain:dry": "node --env-file-if-exists=.env scripts/brain-dry.ts",
     "canon:merge": "node --env-file-if-exists=.env scripts/canon-merge.ts",
     "evolve:digest": "node --env-file-if-exists=.env scripts/evolve-digest.ts",
-    "smoke": "node --env-file-if-exists=.env scripts/smoke.ts"
+    "smoke": "node --env-file-if-exists=.env scripts/smoke.ts",
+    "enhance:bakeoff": "node --env-file-if-exists=.env scripts/enhance-bakeoff.ts",
+    "modal:deploy": "modal deploy modal/voice_enhance.py"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.282",
