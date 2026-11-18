@@ -37,6 +37,8 @@ export const STATION_IDS = [
   "generate",
   "package",
   "publish",
+  // M1 1.5: render assembles, grades, mixes and encodes; graphics (above) is its HyperFrames layer.
+  "render",
 ] as const;
 export type StationId = (typeof STATION_IDS)[number];
 
@@ -84,13 +86,15 @@ export const STATIONS: Record<StationId, StationInfo> = {
   // M1 1.4: mining learns moment choice (stage story); the Director learns editing (stage edit), where its runs load lessons from.
   mine: { id: "mine", label: "Mine", stage: "story", built: true, noun: "moment set" },
   direct: { id: "direct", label: "Direct", stage: "edit", built: true, noun: "edit list" },
-  graphics: { id: "graphics", label: "Graphics", stage: "graphics", built: false, noun: "graphic" },
+  graphics: { id: "graphics", label: "Graphics", stage: "graphics", built: true, noun: "graphics layer" },
   voice: { id: "voice", label: "Voice", stage: "voice", built: false, noun: "voiceover" },
   music: { id: "music", label: "Music", stage: "music", built: false, noun: "cue" },
   broll: { id: "broll", label: "B-roll", stage: "broll", built: false, noun: "B-roll pick" },
   generate: { id: "generate", label: "Generate", stage: "generate", built: false, noun: "shot" },
   package: { id: "package", label: "Package", stage: "package", built: false, noun: "package" },
   publish: { id: "publish", label: "Publish", stage: "publish", built: false, noun: "post plan" },
+  // M1 1.5: a render's notes are about the edit.
+  render: { id: "render", label: "Render", stage: "edit", built: true, noun: "render" },
 };
 
 export const isStationId = (s: string): s is StationId => (STATION_IDS as readonly string[]).includes(s);
@@ -115,6 +119,8 @@ export const IMPL_VERSION: Record<string, number> = {
   // M1 1.3
   "gcc-phat": 1,
   tiers: 1,
+  // M1 1.5
+  hyperframes: 1,
 };
 
 /** The routes a station not built yet will call, from shared/providers/routes.ts. */
@@ -160,6 +166,10 @@ export function defaultRecipe(config: Config, station: StationId): Recipe {
       return recipe(station, "claude", ["anthropic"], { model: config.models.miner, judge: "mine-judge.md", select: "mine-select.md" }, "mine-chunk.md");
     case "direct":
       return recipe(station, "claude", ["anthropic"], { model: config.models.director, long: config.storyBrain.modelLong, check: "check@1", revise: "direct-revise.md" }, "direct.md");
+    // M1 1.5: render and its graphics layer; stations/14-render/recipe.ts reads them.
+    case "render":
+    case "graphics":
+      return RENDER_DEFAULTS[station];
     default:
       return { station, impl: "none", version: 0, routes: PLANNED_ROUTES[station] ?? [], prompt: null, params: {} };
   }
@@ -198,6 +208,30 @@ export const MEDIA_DEFAULTS: Record<"normalize" | "sync" | "enhance" | "enhance_
     crf: 16,
     max_long_edge: 3840,
     fps: 30,
+  }),
+};
+
+/**
+ * M1 1.5: the render station's default recipes, with no config in them, so
+ * the render jobs resolve a recipe from the database alone. Every value
+ * here is in each render's content address (renders.recipe_hash).
+ */
+export const RENDER_DEFAULTS: Record<"render" | "graphics", Recipe> = {
+  render: recipe("render", "ffmpeg", [], {
+    preset: "medium",
+    crf: 18,
+    threads: 8,
+    audio_kbps: 192,
+    level_lufs: -20,
+    grain_seed: 1111,
+    proxy_long_edge: 1280,
+    proxy_crf: 26,
+  }),
+  graphics: recipe("graphics", "hyperframes", [], {
+    hyperframes: "0.8.160",
+    browser: "chrome-headless-shell@152.0.7977.30",
+    workers: 2,
+    window_merge_sec: 2,
   }),
 };
 

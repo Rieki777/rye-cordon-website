@@ -1,0 +1,467 @@
+// The render station (WP 1.5, render role): every variant of every piece
+// from its EDL. Three jobs:
+// - render_piece (a piece's master, or the rest after the critic): the
+//   matrix, one plan and one row per variant (the same plan hash finds the
+//   done row: a cache hit), and a render_variant child for each not done;
+// - render_variant: the graphics child first (once), then the mix, the
+//   picture, the composite, the encode and the review assets, then the row;
+// - graphics: the HyperFrames overlay windows, packed and stored. When it
+//   fails, dies or times out, the variant renders with libass calm captions
+//   and no beats (graphics: libass_fallback), so a piece always renders.
+// Render never calls a paid API (WP 0.5).
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { and, desc, eq } from "drizzle-orm";
+import { ulid } from "ulid";
+import { getJson, putFile, putJson, type BlobStore } from "../../shared/blob.ts";
+import type { Db } from "../../shared/db/client.ts";
+import { jobs, renders, stationRecipes } from "../../shared/db/schema.ts";
+import type { NewJob } from "../../shared/jobs.ts";
+import { getPiece, type PieceRow } from "../../shared/pieces.ts";
+import { RENDER_DEFAULTS, type Recipe } from "../../shared/stations.ts";
+import { parseMediaProbe, type MediaProbe, type ProbeJson } from "../../shared/media.ts";
+import { runProcess } from "../04-cut/ffmpeg.ts";
+import { sdrChain } from "../09-normalize/sdr.ts";
+import type { MediaTools } from "../09-normalize/tools.ts";
+import type { FaceBox } from "../09-normalize/faces.ts";
+import { DEFAULT_ENCODE, assemble, totalFrames, type AssemblePlan, type PictureSpan } from "./assemble.ts";
+import { frameSegment, type CropPiece, type PicturePiece } from "./framing.ts";
+import { gradeFilter } from "./grade.ts";
+import { PROJECT_DIR, type RenderKits } from "./graphics/kit.ts";
+import { buildFallbackAss } from "./graphics/libass.ts";
+import { buildProject, hyperframesInstalled, packFrames, type GraphicsRenderer } from "./graphics/render.ts";
+import { overlayWindows } from "./graphics/vars.ts";
+import { measureLoudness, mixAudio, samplesOf, type AudioSpan, type MixSegment } from "./mix.ts";
+import { loadEdl, planVariant, wordsFor, type MediaPiece, type VariantPlan } from "./plan.ts";
+import { makeReviewAssets } from "./review-assets.ts";
+import { variantMatrix, type VariantSpec } from "./variants.ts";
+
+export type RenderRow = typeof renders.$inferSelect;
+export type RenderRole = "master" | "variants";
+
+export type RenderDeps = {
+  db: Db;
+  blobs: BlobStore;
+  tools: MediaTools;
+  kits: RenderKits;
+  graphics: GraphicsRenderer;
+  /**
+   * The input ffmpeg reads for a stored key: a presigned link by default
+   * (ffmpeg seeks inside it, spike S2), or a local download (tests, a store
+   * without range reads).
+   */
+  resolve?: (key: string, dir: string) => Promise<string>;
+};
+
+/** The renderer behind render_variant: real ffmpeg in production, a fake in the unit and acceptance tests. */
+export interface VariantRenderer {
+  render(deps: RenderDeps, row: RenderRow, plan: VariantPlan, graphicsWindows: GraphicsManifest | null, signal?: AbortSignal): Promise<RenderOutputs>;
+}
+
+export type GraphicsManifest = { schema: "graphics/1"; windows: { key: string; startFrame: number; frames: number }[]; workers: number; ms: number };
+
+export type RenderOutputs = {
+  finalKey: string;
+  bytes: number;
+  frames: number;
+  durationSec: number;
+  loudness: { i: number; tp: number; lra: number } | null;
+  review: { proxyKey: string; posterKey: string; spriteKey: string; vttKey: string; contactKey: string | null; hookSheetKey: string | null };
+  flags: string[];
+};
+
+// ---- Keys --------------------------------------------------------------------------------
+
+export const finalKeyOf = (r: Pick<RenderRow, "orderId" | "pieceId" | "variantKey" | "edlVersion" | "attempt">) =>
+  `final/${r.orderId}/${r.pieceId}/${r.variantKey}-e${r.edlVersion}-r${r.attempt}.mp4`;
+export const reviewDirOf = (r: Pick<RenderRow, "orderId" | "pieceId" | "variantKey" | "edlVersion" | "attempt">) =>
+  `review/${r.orderId}/${r.pieceId}/${r.variantKey}-e${r.edlVersion}-r${r.attempt}`;
+export const planKeyOf = (r: Parameters<typeof reviewDirOf>[0]) => `${reviewDirOf(r)}/plan.json`;
+export const renderPieceKey = (pieceId: string, edlVersion: number, role: RenderRole) => `render_piece:${pieceId}:e${edlVersion}:${role}`;
+export const renderVariantKey = (renderId: string) => `render_variant:${renderId}`;
+export const graphicsKey = (renderId: string) => `graphics:${renderId}`;
+
+// ---- Recipes -------------------------------------------------------------------------------
+
+/** The recipe a render station runs now: adopted, or the default. */
+export async function renderRecipe(db: Db, station: "render" | "graphics"): Promise<Recipe> {
+  const [row] = await db.select().from(stationRecipes).where(eq(stationRecipes.station, station));
+  return row?.recipe ?? RENDER_DEFAULTS[station];
+}
+
+const num = (r: Recipe, k: string, d: number) => (typeof r.params[k] === "number" ? (r.params[k] as number) : d);
+const str = (r: Recipe, k: string, d: string) => (typeof r.params[k] === "string" ? (r.params[k] as string) : d);
+
+// ---- Rows ----------------------------------------------------------------------------------
+
+export async function getRender(db: Db, id: string): Promise<RenderRow | null> {
+  const [row] = await db.select().from(renders).where(eq(renders.id, id));
+  return row ?? null;
+}
+
+export async function rendersOf(db: Db, pieceId: string, edlVersion?: number): Promise<RenderRow[]> {
+  return db
+    .select()
+    .from(renders)
+    .where(and(eq(renders.pieceId, pieceId), edlVersion === undefined ? undefined : eq(renders.edlVersion, edlVersion)))
+    .orderBy(desc(renders.createdAt));
+}
+
+async function updateRender(db: Db, id: string, set: Partial<Omit<RenderRow, "id" | "createdAt">>): Promise<void> {
+  await db.update(renders).set(set).where(eq(renders.id, id));
+}
+
+/** The row for this plan: the existing one when the content address matches (a cache hit), else a new queued one. */
+async function ensureRender(db: Db, plan: VariantPlan, hash: string, role: "master" | "variant"): Promise<{ row: RenderRow; created: boolean }> {
+  const where = and(eq(renders.pieceId, plan.pieceId), eq(renders.variantKey, plan.spec.key), eq(renders.recipeHash, hash));
+  const [found] = await db.select().from(renders).where(where);
+  if (found) return { row: found, created: false };
+  const earlier = await db
+    .select({ id: renders.id })
+    .from(renders)
+    .where(and(eq(renders.pieceId, plan.pieceId), eq(renders.variantKey, plan.spec.key), eq(renders.edlVersion, plan.edlVersion)));
+  const s = plan.spec;
+  try {
+    await db.insert(renders).values({
+      id: ulid(),
+      pieceId: plan.pieceId,
+      orderId: plan.orderId,
+      edlVersion: plan.edlVersion,
+      variantKey: s.key,
+      aspect: s.aspect,
+      lengthId: s.length,
+      hookId: s.hook,
+      role,
+      recipeHash: hash,
+      attempt: earlier.length + 1,
+      status: "queued",
+      platforms: s.platforms,
+      width: s.width,
+      height: s.height,
+      fps: s.fps,
+      durationSec: plan.frames / s.fps,
+      frames: plan.frames,
+      graphics: "none",
+      enhanced: plan.enhanced,
+      flags: plan.flags,
+    });
+  } catch (err) {
+    const e = err as { code?: string; cause?: { code?: string } };
+    if (e.code !== "ER_DUP_ENTRY" && e.cause?.code !== "ER_DUP_ENTRY") throw err;
+  }
+  const [row] = await db.select().from(renders).where(where);
+  if (!row) throw new Error(`render row for ${plan.pieceId} ${s.key} vanished`);
+  return { row, created: true };
+}
+
+// ---- render_piece --------------------------------------------------------------------------
+
+export type PieceRenderResult = { rows: RenderRow[]; children: NewJob[] };
+
+/**
+ * The matrix of the piece's EDL version, one plan and row per variant of the
+ * role, and the render_variant jobs still to run (as children of parentId).
+ */
+export async function planPieceRenders(deps: RenderDeps, pieceId: string, edlVersion: number, role: RenderRole, parentId: string | null): Promise<PieceRenderResult> {
+  const piece = await getPiece(deps.db, pieceId);
+  if (!piece) throw new Error(`No piece ${pieceId}`);
+  const edl = await loadEdl(deps.blobs, piece.orderId, piece.id, edlVersion);
+  const words = await wordsFor(deps.blobs, edl);
+  const kit = await deps.kits.kitFor(edl.lane, edl.series);
+  const [recipe, graphicsRecipe] = await Promise.all([renderRecipe(deps.db, "render"), renderRecipe(deps.db, "graphics")]);
+  const matrix = variantMatrix(edl);
+  const specs: VariantSpec[] = role === "master" ? [matrix.master] : matrix.variants;
+  const rows: RenderRow[] = [];
+  const children: NewJob[] = [];
+  for (const spec of specs) {
+    const { plan, hash } = await planVariant({ db: deps.db }, { edl, words, spec, kit, recipe, graphicsRecipe, pieceId: piece.id, orderId: piece.orderId, edlVersion });
+    const { row } = await ensureRender(deps.db, plan, hash, spec.role);
+    if (row.status !== "done") {
+      await putJson(deps.blobs, planKeyOf(row), plan);
+      children.push({ kind: "render_variant", subject: row.id, idempotencyKey: renderVariantKey(row.id), laneId: piece.lane, parentId, payload: { pieceId: piece.id, orderId: piece.orderId } });
+    }
+    rows.push(row);
+  }
+  return { rows, children };
+}
+
+// ---- render_variant ------------------------------------------------------------------------
+
+/** Whether the variant needs its graphics child first: one for each render, made once. */
+export async function graphicsGate(db: Db, row: RenderRow, plan: VariantPlan): Promise<{ need: false } | { need: true; job: NewJob | null }> {
+  if (!plan.layout.items.length || row.graphicsKey) return { need: false };
+  const [g] = await db.select({ status: jobs.status }).from(jobs).where(eq(jobs.idempotencyKey, graphicsKey(row.id)));
+  if (!g) return { need: true, job: { kind: "graphics", subject: row.id, idempotencyKey: graphicsKey(row.id), maxAttempts: 2, payload: { pieceId: row.pieceId, orderId: row.orderId } } };
+  if (g.status === "done" || g.status === "dead") return { need: false };
+  return { need: true, job: null };
+}
+
+/** Renders one variant: its row goes running, then done with every key. A done row is left alone (a retry, a double tap). */
+export async function renderVariant(deps: RenderDeps, renderer: VariantRenderer, renderId: string, signal?: AbortSignal): Promise<RenderRow> {
+  const row = await getRender(deps.db, renderId);
+  if (!row) throw new Error(`No render ${renderId}`);
+  if (row.status === "done") return row;
+  const plan = (await getJson(deps.blobs, planKeyOf(row))) as VariantPlan;
+  await updateRender(deps.db, row.id, { status: "running", error: null });
+  const manifest = row.graphicsKey ? ((await getJson(deps.blobs, row.graphicsKey)) as GraphicsManifest) : null;
+  const graphics = manifest ? "hyperframes" : plan.layout.items.length ? "libass_fallback" : "none";
+  const out = await renderer.render(deps, { ...row, graphics }, plan, manifest, signal);
+  const flags = [...new Set([...(row.flags ?? []), ...out.flags, ...(graphics === "libass_fallback" ? ["graphics_libass_fallback"] : [])])];
+  const dir = reviewDirOf(row);
+  await putJson(deps.blobs, `${dir}/cues.json`, { schema: "cues/1", fps: plan.spec.fps, cues: plan.cues });
+  await putJson(deps.blobs, `${dir}/timeline.json`, plan.timeline);
+  await putJson(deps.blobs, `${dir}/layout.json`, { schema: "layout/1", graphics, ...plan.layout });
+  await updateRender(deps.db, row.id, {
+    status: "done",
+    graphics,
+    finalKey: out.finalKey,
+    bytes: out.bytes,
+    frames: out.frames,
+    durationSec: out.durationSec,
+    loudness: out.loudness,
+    proxyKey: out.review.proxyKey,
+    posterKey: out.review.posterKey,
+    spriteKey: out.review.spriteKey,
+    vttKey: out.review.vttKey,
+    contactKey: out.review.contactKey,
+    hookSheetKey: out.review.hookSheetKey,
+    cuesKey: `${dir}/cues.json`,
+    timelineKey: `${dir}/timeline.json`,
+    layoutKey: `${dir}/layout.json`,
+    flags,
+  });
+  return (await getRender(deps.db, row.id))!;
+}
+
+/** A dead render_variant: the row fails with why, so the piece's step can say so. */
+export async function failRender(db: Db, renderId: string, error: string): Promise<void> {
+  await db.update(renders).set({ status: "failed", error: error.slice(0, 4000) }).where(eq(renders.id, renderId));
+}
+
+/** The graphics job's failure on the row, so the variant knows why it fell back to libass. */
+export async function noteGraphicsFailure(db: Db, renderId: string, why: string): Promise<void> {
+  const row = await getRender(db, renderId);
+  if (!row) return;
+  await updateRender(db, renderId, { flags: [...new Set([...(row.flags ?? []), `graphics_failed:${why.slice(0, 120)}`])] });
+}
+
+// ---- graphics ------------------------------------------------------------------------------
+
+/** Renders and stores every overlay window of one variant, and records the manifest on its row. */
+export async function renderGraphics(deps: RenderDeps, renderId: string, signal?: AbortSignal): Promise<GraphicsManifest> {
+  const row = await getRender(deps.db, renderId);
+  if (!row) throw new Error(`No render ${renderId}`);
+  if (row.graphicsKey) return (await getJson(deps.blobs, row.graphicsKey)) as GraphicsManifest;
+  const plan = (await getJson(deps.blobs, planKeyOf(row))) as VariantPlan;
+  const kit = await deps.kits.kitFor(plan.lane, plan.series);
+  const mergeSec = num(plan.graphicsRecipe, "window_merge_sec", 2);
+  const windows = overlayWindows(plan.layout, mergeSec);
+  const started = Date.now();
+  const dir = await mkdtemp(path.join(tmpdir(), "du-gfx-"));
+  const stored: GraphicsManifest["windows"] = [];
+  try {
+    for (const w of windows) {
+      const project = path.join(dir, `w${w.index}`);
+      await buildProject(project, kit, w, { width: plan.spec.width, height: plan.spec.height }, plan.spec.fps);
+      const frames = await deps.graphics.renderWindow(project, path.join(dir, `w${w.index}-out`), { frames: w.frames, signal });
+      const packed = path.join(dir, `w${w.index}.mkv`);
+      await packFrames(deps.tools, frames, plan.spec.fps, w.frames, packed, signal);
+      const key = `${reviewDirOf(row)}/gfx/w${w.index}.mkv`;
+      await putFile(deps.blobs, key, packed, "video/x-matroska");
+      stored.push({ key, startFrame: w.startFrame, frames: w.frames });
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+  const manifest: GraphicsManifest = { schema: "graphics/1", windows: stored, workers: (deps.graphics as { workers?: number }).workers ?? 0, ms: Date.now() - started };
+  const key = `${reviewDirOf(row)}/gfx/manifest.json`;
+  await putJson(deps.blobs, key, manifest);
+  await updateRender(deps.db, row.id, { graphicsKey: key });
+  return manifest;
+}
+
+export const graphicsAvailable = (): boolean => hyperframesInstalled();
+
+// ---- The real renderer -----------------------------------------------------------------------
+
+/** Faces from a source's signals.json (analyze, WP 1.3), [] when there are none. */
+async function facesOf(blobs: BlobStore, key: string | null): Promise<FaceBox[]> {
+  if (!key) return [];
+  try {
+    const s = (await getJson(blobs, key)) as { faces?: FaceBox[] };
+    return s.faces ?? [];
+  } catch {
+    return [];
+  }
+}
+
+const defaultResolve = (blobs: BlobStore) => async (key: string) => blobs.presignGet(key, 6 * 3600);
+
+export class FfmpegVariantRenderer implements VariantRenderer {
+  async render(deps: RenderDeps, row: RenderRow, plan: VariantPlan, manifest: GraphicsManifest | null, signal?: AbortSignal): Promise<RenderOutputs> {
+    const work = await mkdtemp(path.join(tmpdir(), "du-render-"));
+    const resolve = deps.resolve ?? defaultResolve(deps.blobs);
+    const inputs = new Map<string, string>();
+    const inputOf = async (key: string) => {
+      if (!inputs.has(key)) inputs.set(key, await resolve(key, work));
+      return inputs.get(key)!;
+    };
+    const probes = new Map<string, MediaProbe>();
+    const probeOf = async (input: string) => {
+      if (!probes.has(input)) {
+        const { stdout } = await runProcess(deps.tools.ffprobePath, ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", input], {
+          signal,
+          deadline: Date.now() + 60_000,
+          limit: "1-minute",
+        });
+        probes.set(input, parseMediaProbe(JSON.parse(stdout) as ProbeJson));
+      }
+      return probes.get(input)!;
+    };
+    try {
+      const spec = plan.spec;
+      const fps = spec.fps;
+      const flags: string[] = [];
+      const filters = await deps.tools.filters();
+      const kit = await deps.kits.kitFor(plan.lane, plan.series);
+      // The picture: per segment, framed from its face track, cut into spans by framing piece and media piece.
+      const spans: PictureSpan[] = [];
+      const faceCache = new Map<string, FaceBox[]>();
+      for (const seg of plan.segments) {
+        const first = seg.picture[0];
+        if (!first?.key) throw new Error(`segment ${seg.id} has no picture`);
+        const firstInput = await inputOf(first.key);
+        const probe = await probeOf(firstInput);
+        const source = { width: probe.width, height: probe.height };
+        if (seg.facesKey && !faceCache.has(seg.facesKey)) faceCache.set(seg.facesKey, await facesOf(deps.blobs, seg.facesKey));
+        const pieces = frameSegment({
+          source,
+          output: { width: spec.width, height: spec.height },
+          mode: seg.framing,
+          inSec: seg.in,
+          outSec: seg.in + seg.frames / fps,
+          fps,
+          faces: seg.facesKey ? (faceCache.get(seg.facesKey) ?? []) : [],
+          words: seg.words,
+          shots: seg.shots,
+          ceilingSec: kit.shot_hold_ceiling_sec,
+        });
+        for (const fp of pieces) {
+          for (const mp of seg.picture) {
+            const m0 = Math.round((mp.from - seg.in) * fps);
+            const m1 = Math.round((mp.to - seg.in) * fps);
+            const a = Math.max(fp.from, m0);
+            const b = Math.min(fp.to, seg.frames, m1 === m0 ? seg.frames : m1);
+            if (b <= a) continue;
+            const input = await inputOf(mp.key!);
+            const p = await probeOf(input);
+            const toSdr = mp.kind === "raw" ? sdrChain(p, { width: p.width, height: p.height }, filters).chain : null;
+            spans.push({ input, seek: seg.in + a / fps - mp.fileStart, frames: b - a, source: { width: p.width, height: p.height }, toSdr, framing: slice(fp, a, b) });
+          }
+        }
+      }
+      // The voice.
+      const segments: MixSegment[] = [];
+      for (const seg of plan.segments) {
+        const spansA: AudioSpan[] = [];
+        for (const v of seg.voice) {
+          const dur = Math.max(0, v.to - v.from);
+          if (v.kind === "silence" || !v.key) spansA.push({ input: "", seek: 0, dur });
+          else spansA.push({ input: await inputOf(v.key), seek: Math.max(0, v.from - v.fileStart), dur });
+        }
+        segments.push({ id: seg.id, spans: spansA, samples: samplesOf(seg.frames, fps), fadeMs: seg.fadeMs });
+      }
+      const mix = await mixAudio(deps.tools, segments, spec.loudness, path.join(work, "mix.wav"), { signal });
+      // Graphics: the stored overlay windows, or libass captions when the overlay failed.
+      const overlays = [];
+      for (const w of manifest?.windows ?? []) overlays.push({ input: await inputOf(w.key), startFrame: w.startFrame, frames: w.frames });
+      let ass: AssemblePlan["ass"] = null;
+      if (!manifest && row.graphics === "libass_fallback") {
+        const text = buildFallbackAss(plan.layout, kit);
+        if (text) {
+          const file = path.join(work, "captions.ass");
+          await writeFile(file, text, "utf8");
+          ass = { path: file, fontsDir: path.join(PROJECT_DIR, "assets", "fonts") };
+        }
+      }
+      const grade = gradeFilter(kit.grade, num(plan.recipe, "grain_seed", 1111));
+      if (grade.unknown) flags.push(`grade_unknown:${kit.grade.name}`);
+      const out = path.join(work, "final.mp4");
+      const encode = { preset: str(plan.recipe, "preset", DEFAULT_ENCODE.preset), crf: num(plan.recipe, "crf", DEFAULT_ENCODE.crf), threads: num(plan.recipe, "threads", DEFAULT_ENCODE.threads), audioKbps: num(plan.recipe, "audio_kbps", DEFAULT_ENCODE.audioKbps) };
+      await assemble(deps.tools, { size: { width: spec.width, height: spec.height }, fps, spans, grade: grade.chain, overlays, ass, audio: mix.path, out, encode }, work, signal);
+      // QC's first line: every frame is there (S1's dropped frames would show here).
+      const frames = await countFrames(deps.tools, out, signal);
+      const want = totalFrames(spans);
+      if (frames !== want) flags.push(`frame_count:${frames}/${want}`);
+      const loudness = await measureLoudness(deps.tools, out, spec.loudness, { signal });
+      const reviewDir = path.join(work, "review");
+      await mkdir(reviewDir, { recursive: true });
+      const beatStarts = plan.layout.items.filter((i) => i.kind !== "caption").map((i) => i.start);
+      const files = await makeReviewAssets(deps.tools, out, reviewDir, {
+        width: spec.width,
+        height: spec.height,
+        fps,
+        durationSec: frames / fps,
+        posterSec: Math.min(1, (frames - 1) / fps),
+        beatStarts,
+        master: row.role === "master",
+        proxyLongEdge: num(plan.recipe, "proxy_long_edge", 1280),
+        proxyCrf: num(plan.recipe, "proxy_crf", 26),
+        signal,
+      });
+      const finalKey = finalKeyOf(row);
+      const dir = reviewDirOf(row);
+      await putFile(deps.blobs, finalKey, out, "video/mp4");
+      const up = async (file: string | null, name: string, type: string) => {
+        if (!file) return null;
+        const key = `${dir}/${name}`;
+        await putFile(deps.blobs, key, file, type);
+        return key;
+      };
+      const review = {
+        proxyKey: (await up(files.proxy, "proxy.mp4", "video/mp4"))!,
+        posterKey: (await up(files.poster, "poster.jpg", "image/jpeg"))!,
+        spriteKey: (await up(files.sprite, "sprite.jpg", "image/jpeg"))!,
+        vttKey: (await up(files.vtt, "sprite.vtt", "text/vtt"))!,
+        contactKey: await up(files.contact, "contact.jpg", "image/jpeg"),
+        hookSheetKey: await up(files.hooks, "hooks.jpg", "image/jpeg"),
+      };
+      return { finalKey, bytes: (await stat(out)).size, frames, durationSec: frames / fps, loudness, review, flags };
+    } finally {
+      await rm(work, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+}
+
+/** A framing piece cut to frames [a, b) of its segment. */
+function slice(p: PicturePiece, a: number, b: number): PicturePiece {
+  if (p.kind !== "crop") return { ...p, from: a, to: b };
+  const crop: CropPiece = { ...p, from: a, to: b, path: p.path.slice(a - p.from, b - p.from) };
+  return crop;
+}
+
+/** Video frames in a file, by counting packets (fast: no decode). */
+export async function countFrames(tools: MediaTools, file: string, signal?: AbortSignal): Promise<number> {
+  const { stdout } = await runProcess(tools.ffprobePath, ["-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file], {
+    signal,
+    deadline: Date.now() + 120_000,
+    limit: "2-minute",
+  });
+  return Number(stdout.trim().split(/\s+/)[0]) || 0;
+}
+
+/** Downloads a key into dir (tests, or a store without range reads). */
+export const downloadResolve =
+  (blobs: BlobStore) =>
+  async (key: string, dir: string): Promise<string> => {
+    const local = path.join(dir, "in", key.replace(/[^A-Za-z0-9._-]+/g, "_"));
+    if (!existsSync(local)) {
+      await mkdir(path.dirname(local), { recursive: true });
+      await blobs.download(key, local);
+    }
+    return local;
+  };
+
+export type { PieceRow, MediaPiece };

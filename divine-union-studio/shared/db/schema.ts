@@ -922,6 +922,61 @@ export const edls = mysqlTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.pieceId, t.version] })],
+// M1 1.5: render (docs/plans/wp-1.5-render.md). One row per rendered variant
+// of one EDL version of a piece: the master first, the rest after the critic.
+// stations/14-render is the only writer. recipe_hash is the content address
+// (the render recipe, the variant, the EDL version and every input), so the
+// same inputs never render twice.
+export const RENDER_ROLES = ["master", "variant"] as const;
+export const RENDER_STATUSES = ["queued", "running", "done", "failed"] as const;
+export const RENDER_GRAPHICS = ["hyperframes", "libass_fallback", "none"] as const;
+
+export const renders = mysqlTable(
+  "renders",
+  {
+    id: varchar("id", { length: 26 }).primaryKey(),
+    pieceId: varchar("piece_id", { length: 40 }).notNull(),
+    orderId: varchar("order_id", { length: 26 }).notNull(),
+    edlVersion: int("edl_version").notNull(),
+    variantKey: varchar("variant_key", { length: 64 }).notNull(),
+    aspect: varchar("aspect", { length: 8 }).notNull(),
+    lengthId: varchar("length_id", { length: 16 }).notNull(),
+    hookId: varchar("hook_id", { length: 8 }).notNull(),
+    role: mysqlEnum("role", RENDER_ROLES).notNull(),
+    recipeHash: char("recipe_hash", { length: 64 }).notNull(),
+    // The r{n} in the file name: 1 for the first render of this variant and EDL version.
+    attempt: int("attempt").notNull().default(1),
+    status: mysqlEnum("status", RENDER_STATUSES).notNull(),
+    // The platform versions this render serves, recaptions included.
+    platforms: json("platforms").$type<string[]>().notNull(),
+    finalKey: varchar("final_key", { length: 512 }),
+    proxyKey: varchar("proxy_key", { length: 512 }),
+    posterKey: varchar("poster_key", { length: 512 }),
+    spriteKey: varchar("sprite_key", { length: 512 }),
+    vttKey: varchar("vtt_key", { length: 512 }),
+    contactKey: varchar("contact_key", { length: 512 }),
+    hookSheetKey: varchar("hook_sheet_key", { length: 512 }),
+    cuesKey: varchar("cues_key", { length: 512 }),
+    timelineKey: varchar("timeline_key", { length: 512 }),
+    layoutKey: varchar("layout_key", { length: 512 }),
+    // The graphics job's manifest (its overlay windows), once it has rendered.
+    graphicsKey: varchar("graphics_key", { length: 512 }),
+    width: int("width").notNull(),
+    height: int("height").notNull(),
+    fps: double("fps").notNull(),
+    durationSec: double("duration_sec").notNull(),
+    frames: int("frames"),
+    bytes: bigint("bytes", { mode: "number" }),
+    graphics: mysqlEnum("graphics", RENDER_GRAPHICS).notNull().default("none"),
+    enhanced: boolean("enhanced").notNull().default(false),
+    // Measured on the finished file: integrated LUFS, true peak, range.
+    loudness: json("loudness").$type<{ i: number; tp: number; lra: number }>(),
+    flags: json("flags").$type<string[]>().notNull(),
+    error: text("error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("renders_content").on(t.pieceId, t.variantKey, t.recipeHash), index("renders_piece").on(t.pieceId, t.edlVersion)],
 );
 
 // M1 1.7: review
