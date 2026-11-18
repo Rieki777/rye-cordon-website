@@ -20,8 +20,8 @@ const ORDER = "01J8X00000000000000000ABCD";
 const PIECE = `${ORDER}-p01`;
 
 async function seed() {
-  await t.db.insert(orders).values({ id: ORDER, lane: "seeds", status: "producing", toggles: { shorts: true, longform: false, rush: false }, createdBy: "rye" });
-  await t.db.insert(pieces).values({ id: PIECE, orderId: ORDER, n: 1, lane: "seeds", series: null, format: "short", status: "making", spec: { fills: FIXTURE_FILLS }, planVersion: 1, edlVersion: 1 });
+  await t.db.insert(orders).values({ id: ORDER, lane: "regen-civics", status: "producing", toggles: { shorts: true, longform: false, rush: false }, createdBy: "rye" });
+  await t.db.insert(pieces).values({ id: PIECE, orderId: ORDER, n: 1, lane: "regen-civics", series: null, format: "short", status: "making", spec: { fills: FIXTURE_FILLS }, planVersion: 1, edlVersion: 1 });
 }
 
 test("a piece that reaches the review step goes to review with one open gate, and the card is pinged", async () => {
@@ -36,7 +36,7 @@ test("a piece that reaches the review step goes to review with one open gate, an
   const [row] = await t.db.select().from(pieces).where(eq(pieces.id, PIECE));
   expect([row?.status, row?.step]).toEqual(["in_review", "review"]);
   const open = await t.db.select().from(gates).where(and(eq(gates.subjectRef, PIECE), eq(gates.status, "open")));
-  expect(open.map((g) => [g.kind, g.laneId])).toEqual([["piece_review", "seeds"]]);
+  expect(open.map((g) => [g.kind, g.laneId])).toEqual([["piece_review", "regen-civics"]]);
   expect((await t.db.select().from(jobs).where(eq(jobs.kind, "review_ping"))).map((j) => j.subject)).toEqual([ORDER]);
 
   const again = await advance(registry, PIECE_GROUPS, s, { log: () => undefined });

@@ -40,7 +40,7 @@ test("a batch approves every piece, one gate decision each, in one transaction",
 test("all or nothing: an error part way rolls every decision back", async () => {
   const { pieceIds, gates: gs } = await seedReviewOrder(db, source, [{ critic: "flagged" }, { critic: "flagged" }, { critic: "flagged" }]);
   // The last gate in id order breaks mid-decision: a compare gate whose trial sample is missing throws a plain error.
-  const broken = await openGate(db, { laneId: "seeds", kind: "compare", subjectRef: "trial-sample-gone" });
+  const broken = await openGate(db, { laneId: "regen-civics", kind: "compare", subjectRef: "trial-sample-gone" });
   const items = [
     ...gs.map((g) => ({ gateId: g.id, decision: "approve" as const, version: g.version, opts: { review: { critic: "flagged" as const } } })),
     { gateId: broken.id, decision: "a" as const, version: broken.version },

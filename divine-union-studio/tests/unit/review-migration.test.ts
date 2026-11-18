@@ -46,7 +46,7 @@ const piece = (id: string, status: "queued" | "making" = "making") => ({
   id,
   orderId: "01J8X000000000000000ORDER1",
   n: 1,
-  lane: "seeds",
+  lane: "regen-civics",
   series: null,
   format: "short" as const,
   status,
@@ -78,7 +78,7 @@ test("gates from before keep their rows and have no choice", async () => {
 
 test("a piece_review gate opens on a piece and can carry a choice", async () => {
   await db.insert(pieces).values(piece("01J8X000000000000000ORDER1-p01"));
-  const gate = await openGate(db, { laneId: "seeds", kind: "piece_review", subjectRef: "01J8X000000000000000ORDER1-p01" });
+  const gate = await openGate(db, { laneId: "regen-civics", kind: "piece_review", subjectRef: "01J8X000000000000000ORDER1-p01" });
   await db.update(gates).set({ choice: { hook: "h2", platforms: { tiktok: false } } }).where(eq(gates.id, gate.id));
   const [row] = await db.select().from(gates).where(eq(gates.id, gate.id));
   expect(row?.kind).toBe("piece_review");

@@ -27,7 +27,7 @@ const orderStatus = async (id: string) => (await db.select().from(orders).where(
 
 test("opening a review puts the piece in review and opens one gate; the order's status stays its driver's", async () => {
   const { orderId, pieceIds, gates: [g] } = await seedReviewOrder(db, source, [{}]);
-  expect(g).toMatchObject({ kind: "piece_review", status: "open", subjectRef: pieceIds[0], laneId: "seeds" });
+  expect(g).toMatchObject({ kind: "piece_review", status: "open", subjectRef: pieceIds[0], laneId: "regen-civics" });
   expect((await piece(pieceIds[0]!)).status).toBe("in_review");
   expect(await orderStatus(orderId)).toBe("producing");
 });
@@ -46,10 +46,10 @@ test("Approve with a hook pick and a platform off saves the choice and the signa
   const rows = (await events()).map((e) => [e.lane, e.stage, e.platform, e.target, e.kind, e.text]);
   const target = `piece:${pieceIds[0]}`;
   expect(rows).toEqual([
-    ["seeds", "edit", null, target, "taste", "Good one"],
-    ["seeds", "edit", null, target, "taste", "Picked hook h2 over h1"],
-    ["seeds", "package", "tiktok", target, "taste", "Excluded TikTok from an approved piece"],
-    ["seeds", "critic", null, target, "taste", "Approved a piece the critic flagged"],
+    ["regen-civics", "edit", null, target, "taste", "Good one"],
+    ["regen-civics", "edit", null, target, "taste", "Picked hook h2 over h1"],
+    ["regen-civics", "package", "tiktok", target, "taste", "Excluded TikTok from an approved piece"],
+    ["regen-civics", "critic", null, target, "taste", "Approved a piece the critic flagged"],
   ]);
 });
 
@@ -72,7 +72,7 @@ test("a Redo needs a note or a pin, carries its pins, and comes back as the next
   const pin = await addFrameNote(
     db,
     { pieceId: id, renderId: `${id}-master`, edlVersion: 1, frameIn: 412, fps: FPS, text: "cut this pause" },
-    { lane: "seeds", via: "web", segments: source.get(id)!.segments },
+    { lane: "regen-civics", via: "web", segments: source.get(id)!.segments },
   );
   const res = await decideGate(db, g!.id, "redo", "Tighter", "rye", "web", g!.version, { pins: [pin.id] });
   expect(res.ok).toBe(true);
@@ -82,7 +82,7 @@ test("a Redo needs a note or a pin, carries its pins, and comes back as the next
   expect(await orderStatus(orderId)).toBe("producing");
 
   const pinEvent = (await events()).find((e) => e.target === `piece:${id}@f412`);
-  expect(pinEvent).toMatchObject({ lane: "seeds", stage: "edit", kind: "taste", text: "cut this pause", summary: "At 0:13.7 (frame 412), segment s2, beat setup" });
+  expect(pinEvent).toMatchObject({ lane: "regen-civics", stage: "edit", kind: "taste", text: "cut this pause", summary: "At 0:13.7 (frame 412), segment s2, beat setup" });
 
   const fresh = await fakeRevise(db, id);
   expect(fresh.id).not.toBe(g!.id);
@@ -93,7 +93,7 @@ test("a Redo needs a note or a pin, carries its pins, and comes back as the next
 
 test("a pin from another piece is refused", async () => {
   const { pieceIds, gates: [g] } = await seedReviewOrder(db, source, [{}, {}]);
-  const other = await addFrameNote(db, { pieceId: pieceIds[1]!, renderId: "r", edlVersion: 1, frameIn: 3, fps: FPS, text: "x" }, { lane: "seeds", via: "web" });
+  const other = await addFrameNote(db, { pieceId: pieceIds[1]!, renderId: "r", edlVersion: 1, frameIn: 3, fps: FPS, text: "x" }, { lane: "regen-civics", via: "web" });
   expect(await decideGate(db, g!.id, "redo", null, "rye", "web", g!.version, { pins: [other.id] })).toMatchObject({ ok: false, reason: "not_allowed" });
 });
 
@@ -137,12 +137,12 @@ test("Kill, then its why; killing a critic-passed piece is a critic signal", asy
 test("a fill dropped before a Redo goes into the Redo's note; a kept one into the Approve's choice", async () => {
   const { pieceIds, gates: [a, b] } = await seedReviewOrder(db, source, [{}, {}]);
   const fill = { id: "f1", kind: "broll", show: "hands in soil" };
-  await addFillNote(db, { pieceId: pieceIds[0]!, edlVersion: 1, fill, action: "drop" }, { lane: "seeds", via: "web" });
+  await addFillNote(db, { pieceId: pieceIds[0]!, edlVersion: 1, fill, action: "drop" }, { lane: "regen-civics", via: "web" });
   expect((await decideGate(db, a!.id, "redo", null, "rye", "web", a!.version)).ok).toBe(true);
   expect((await piece(pieceIds[0]!)).redoNote).toBe("Drop fill f1.");
 
-  await addFillNote(db, { pieceId: pieceIds[1]!, edlVersion: 1, fill, action: "drop" }, { lane: "seeds", via: "web" });
-  await addFillNote(db, { pieceId: pieceIds[1]!, edlVersion: 1, fill, action: "keep", text: "this is the shot" }, { lane: "seeds", via: "web" });
+  await addFillNote(db, { pieceId: pieceIds[1]!, edlVersion: 1, fill, action: "drop" }, { lane: "regen-civics", via: "web" });
+  await addFillNote(db, { pieceId: pieceIds[1]!, edlVersion: 1, fill, action: "keep", text: "this is the shot" }, { lane: "regen-civics", via: "web" });
   expect((await decideGate(db, b!.id, "approve", null, "rye", "web", b!.version)).ok).toBe(true);
   const [row] = await db.select().from(gates).where(eq(gates.id, b!.id));
   expect(row?.choice).toEqual({ fills: { f1: "keep" } });

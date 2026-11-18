@@ -114,7 +114,7 @@ export const FIXTURE_FILLS: Fill[] = [
 ];
 
 /** An order in producing with these pieces, each making, its fixture materials set, then opened for review. */
-export async function seedReviewOrder(db: Db, source: FixtureReviewSource, list: FixturePiece[], lane: LaneId = "seeds") {
+export async function seedReviewOrder(db: Db, source: FixtureReviewSource, list: FixturePiece[], lane: LaneId = "regen-civics") {
   const orderId = ulid();
   await db.insert(orders).values({
     id: orderId,

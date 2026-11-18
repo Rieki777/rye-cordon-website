@@ -22,8 +22,8 @@ export function piece(over: Partial<PieceView> = {}): PieceView {
   return {
     id: "01J8X00000000000000000ABCD-p01",
     n: 1,
-    lane: "seeds",
-    laneLabel: "SEEDS",
+    lane: "regen-civics",
+    laneLabel: "Regen Civics",
     format: "short",
     status: "in_review",
     edlVersion: 1,

@@ -120,7 +120,7 @@ test("a package edit keeps its before and after, per platform", async () => {
   const rows = (await t.db.select().from(feedbackEvents)).filter((e) => e.stage === "package");
   // An unchanged field (hashtags) isn't an edit.
   expect(rows.map((e) => [e.lane, e.platform, e.target, e.text])).toEqual([
-    ["seeds", "youtube_shorts", `package:${p}-pkg-yt`, 'Changed the title from "Planting day in the rain" to "Rain, then seeds"'],
+    ["regen-civics", "youtube_shorts", `package:${p}-pkg-yt`, 'Changed the title from "Planting day in the rain" to "Rain, then seeds"'],
   ]);
   expect((await api(`/api/packages/${order.pieceIds[0]}-pkg-yt/edit`, { body: { pieceId: p, fields: { title: "x" } } })).status).toBe(404);
   expect((await api(`/api/packages/${p}-pkg-yt/edit`, { body: { pieceId: p, fields: { color: "x" } } })).status).toBe(400);
@@ -142,7 +142,7 @@ test("frame notes are checked against the render they name", async () => {
   const saved = (await body(good)).note;
   expect(saved).toMatchObject({ frameIn: 640, frameOut: 700, fps: FPS, text: "logo covers the face", voice: false });
   const [ev] = await t.db.select().from(feedbackEvents).where(eq(feedbackEvents.target, `piece:${p}@f640`));
-  expect(ev).toMatchObject({ lane: "seeds", stage: "edit", platform: "youtube_shorts", kind: "taste", summary: "From 0:21.3 to 0:23.3 (frames 640 to 700), segment s3, beat payoff" });
+  expect(ev).toMatchObject({ lane: "regen-civics", stage: "edit", platform: "youtube_shorts", kind: "taste", summary: "From 0:21.3 to 0:23.3 (frames 640 to 700), segment s3, beat payoff" });
   const reply = await note({ parentId: saved.id, text: "and the caption too" });
   expect((await body(reply)).note).toMatchObject({ parentId: saved.id, frameIn: null });
 });

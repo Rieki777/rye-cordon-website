@@ -100,12 +100,12 @@ test("approve with a hook pick, Redo with a frame note back as v2, kill with why
   // Every note is a feedback_events row with its lane, stage, platform and target.
   const events = await t.db.select().from(feedbackEvents).orderBy(feedbackEvents.id);
   expect(events.map((e) => [e.lane, e.stage, e.platform, e.target, e.via, e.text])).toEqual([
-    ["seeds", "edit", null, `piece:${one.id}`, "web", "Picked hook h2 over h1"],
-    ["seeds", "package", "tiktok", `package:${pkg}`, "web", 'Changed the title from "Planting day" to "Rain first, then seeds"'],
-    ["seeds", "edit", null, `piece:${two.id}@f412`, "web", "the pause drags here"],
-    ["seeds", "edit", null, `piece:${two.id}`, "web", "Tighter overall"],
-    ["seeds", "critic", null, `piece:${three.id}`, "web", "Killed a piece the critic passed"],
-    ["seeds", "edit", null, `piece:${three.id}`, "web", "Off lane for SEEDS"],
+    ["regen-civics", "edit", null, `piece:${one.id}`, "web", "Picked hook h2 over h1"],
+    ["regen-civics", "package", "tiktok", `package:${pkg}`, "web", 'Changed the title from "Planting day" to "Rain first, then seeds"'],
+    ["regen-civics", "edit", null, `piece:${two.id}@f412`, "web", "the pause drags here"],
+    ["regen-civics", "edit", null, `piece:${two.id}`, "web", "Tighter overall"],
+    ["regen-civics", "critic", null, `piece:${three.id}`, "web", "Killed a piece the critic passed"],
+    ["regen-civics", "edit", null, `piece:${three.id}`, "web", "Off lane for SEEDS"],
   ]);
   for (const e of events) expect(e.kind).toBe("taste");
 
