@@ -139,3 +139,35 @@ test("fitLines cuts the longest lines first, to one length, and leaves the short
   expect(fitLines(["a", "b"], 10)).toBe("a\nb");
   expect(fitLines(["short", "x".repeat(50), "y".repeat(30)], 40)).toBe(`short\n${"x".repeat(13)}...\n${"y".repeat(13)}...`);
 });
+
+// WP 0.4: a card's buttons carry its gate.
+const GATE = "01J8X00000000000000000GATE";
+
+test("with a gate, the buttons carry the gate and the letter", () => {
+  expect(renderClipCard(42, 1, clip, brief, 0, GATE).buttons).toEqual([
+    [
+      { text: "Approve", data: `g:${GATE}:a` },
+      { text: "Redo", data: `g:${GATE}:r` },
+      { text: "Kill", data: `g:${GATE}:k` },
+    ],
+  ]);
+  expect(renderClipVideoCard(42, 1, clip, brief, 3, GATE).buttons).toEqual([[{ text: "Approve", data: `g:${GATE}:a` }, { text: "Kill", data: `g:${GATE}:k` }]]);
+  const lf = longformOf();
+  expect(renderLongformCard(42, `${SOURCE}-long`, lf, brief, GATE).buttons).toEqual([[{ text: "Approve", data: `g:${GATE}:a` }, { text: "Kill", data: `g:${GATE}:k` }]]);
+});
+
+test("gate button data fits Telegram's 64-byte limit, even with the longest clip id, and parses back", () => {
+  const longest = { ...clip, clip_id: "x".repeat(40) };
+  const datas = [
+    ...renderClipCard(42, 1, longest, brief, 0, GATE).buttons.flat(),
+    ...renderClipCard(42, 1, longest, brief, 0).buttons.flat(),
+    ...renderLongformCard(42, "x".repeat(40), longformOf(), brief, GATE).buttons.flat(),
+  ].map((b) => b.data);
+  for (const data of datas) expect(Buffer.byteLength(data)).toBeLessThanOrEqual(64);
+  expect(Buffer.byteLength(`g:${GATE}:a`)).toBe(30);
+  expect(parseButton(`g:${GATE}:a`)).toEqual({ action: "approve", gateId: GATE });
+  expect(parseButton(`g:${GATE}:r`)).toEqual({ action: "redo", gateId: GATE });
+  expect(parseButton(`g:${GATE}:k`)).toEqual({ action: "kill", gateId: GATE });
+  expect(parseButton(`g:${GATE}:x`)).toBeNull();
+  expect(parseButton(`k:${SOURCE}-long`)).toEqual({ action: "kill", clipId: `${SOURCE}-long` });
+});

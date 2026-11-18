@@ -1,9 +1,12 @@
+import { asc, eq } from "drizzle-orm";
 import { existsSync } from "node:fs";
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import type { Db } from "../../shared/db/client.ts";
-import { briefs, clips, uploads } from "../../shared/db/schema.ts";
+import { briefs, clips, feedback, uploads } from "../../shared/db/schema.ts";
+import { decideGate, getGate, latestGate } from "../../shared/gates.ts";
 import { clipsOf, getClip, getUpload } from "../../shared/repo.ts";
-import { onButton, saturdayBatch, sendCards, setRedoNote } from "../../stations/05-review/review.ts";
+import { transitionClip } from "../../shared/status.ts";
+import { answerWhy, onButton, saturdayBatch, sendCards, setRedoNote } from "../../stations/05-review/review.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { MemoryBlobStore } from "../helpers/fake-storage.ts";
 import { FakeMessenger } from "../helpers/fake-telegram.ts";
@@ -146,4 +149,90 @@ test("unknown or out-of-turn buttons are answered, never ignored", async () => {
   await onButton(deps(), "cb1", "zz");
   await onButton(deps(), "cb2", `a:${sourceId}-c01`);
   expect(messenger.answers.map((a) => a.text)).toEqual(["Unknown button", `#${seq}-1 is drafted; nothing changed.`]);
+});
+
+// WP 0.4: the buttons and the notes are a thin surface over decideGate.
+describe("gates", () => {
+  /** One clip's card out; its gate and the buttons it was sent with. */
+  async function cardOut() {
+    const { sourceId } = await seedCut(db, blobs);
+    const { seq } = await getUpload(db, sourceId);
+    await sendCards(deps(), sourceId);
+    const gate = await latestGate(db, `${sourceId}-c01`);
+    if (!gate) throw new Error("no gate");
+    const card = messenger.cards()[0];
+    const data = (text: string) => card?.opts.buttons?.[0]?.find((b) => b.text === text)?.data ?? "";
+    return { sourceId, seq, gate, card, data };
+  }
+  const reviewsOf = (clipId: string) => db.select().from(feedback).where(eq(feedback.clipId, clipId)).orderBy(asc(feedback.id));
+
+  test("a card's buttons carry its gate, and a tap decides it from Telegram", async () => {
+    const { sourceId, gate, card, data } = await cardOut();
+    expect(data("Approve")).toBe(`g:${gate.id}:a`);
+    expect(gate.tgMessageId).toBe(card?.id);
+    await onButton(deps(), "cb", data("Approve"));
+    expect(messenger.answers).toEqual([{ callbackId: "cb", text: "Approved" }]);
+    expect(await getGate(db, gate.id)).toMatchObject({ status: "approved", version: 1, decidedBy: "rye", decidedVia: "telegram" });
+    expect(await reviewsOf(`${sourceId}-c01`)).toMatchObject([{ verdict: "approve", gateId: gate.id }]);
+  });
+
+  test("Redo, then the note, both through the gate", async () => {
+    const { sourceId, seq, gate, data } = await cardOut();
+    await onButton(deps(), "cb", data("Redo"));
+    const prompt = messenger.sent.at(-1);
+    expect([prompt?.text, prompt?.opts.forceReply]).toEqual([`One line for #${seq}-1: what should change?`, true]);
+    expect(messenger.answers).toEqual([{ callbackId: "cb", text: "Redo" }]);
+    expect((await getClip(db, `${sourceId}-c01`)).redoPromptMessageId).toBe(prompt?.id);
+    expect(await setRedoNote(db, `${sourceId}-c01`, "open on the price")).toBe(true);
+    expect(await getGate(db, gate.id)).toMatchObject({ status: "redo", version: 2, decisionNote: "open on the price" });
+    expect(await reviewsOf(`${sourceId}-c01`)).toMatchObject([{ verdict: "redo", text: "open on the price", gateId: gate.id }]);
+  });
+
+  test("a Redo note for a card still in review is refused", async () => {
+    const { sourceId } = await cardOut();
+    expect(await setRedoNote(db, `${sourceId}-c01`, "open on the price")).toBe(false);
+    expect((await getClip(db, `${sourceId}-c01`)).state).toBe("in_review");
+  });
+
+  test("Kill, then the why: each answer is added to the Kill", async () => {
+    const { sourceId, seq, gate, data } = await cardOut();
+    await onButton(deps(), "cb", data("Kill"));
+    const ask = messenger.sent.at(-1);
+    expect(ask?.text).toBe(`Killed #${seq}-1. Why? One line teaches the system. Or skip it.`);
+    expect(await answerWhy(db, ask?.id ?? 0, "too long")).toBe(true);
+    expect(await answerWhy(db, ask?.id ?? 0, "and flat")).toBe(true);
+    expect(await answerWhy(db, 999_999, "not a why")).toBe(false);
+    expect(await getGate(db, gate.id)).toMatchObject({ status: "killed", version: 3, decisionNote: "too long\nand flat" });
+    expect(await reviewsOf(`${sourceId}-c01`)).toMatchObject([{ verdict: "kill", text: "too long\nand flat", promptMessageId: ask?.id }]);
+  });
+
+  test("a tap after the review room decided it changes nothing", async () => {
+    const { seq, gate, data } = await cardOut();
+    await decideGate(db, gate.id, "approve", null, "rye", "web", 0);
+    await onButton(deps(), "cb", data("Kill"));
+    expect(messenger.answers).toEqual([{ callbackId: "cb", text: `#${seq}-1 is approved; nothing changed.` }]);
+  });
+
+  test("a card a Redo has replaced is out of date", async () => {
+    const { sourceId, seq, gate, data } = await cardOut();
+    await decideGate(db, gate.id, "redo", "funnier", "rye", "web", 0);
+    await transitionClip(db, `${sourceId}-c01`, "drafted", { redoNote: null, incrementRedo: true });
+    await sendCards(deps(), sourceId);
+    await onButton(deps(), "cb", data("Approve"));
+    expect(messenger.answers).toEqual([{ callbackId: "cb", text: `That card is out of date. Use the newest card for #${seq}-1.` }]);
+    expect((await getClip(db, `${sourceId}-c01`)).state).toBe("in_review");
+  });
+
+  test("an unknown gate is an unknown button", async () => {
+    await onButton(deps(), "cb", "g:01J8X00000000000000000NONE:a");
+    expect(messenger.answers).toEqual([{ callbackId: "cb", text: "Unknown button" }]);
+  });
+
+  test("a card from before gates still works: its tap makes the gate and decides it", async () => {
+    const { sourceId } = await seedCut(db, blobs);
+    await db.update(clips).set({ state: "in_review", cardMessageId: 7 }).where(eq(clips.clipId, `${sourceId}-c01`));
+    await onButton(deps(), "cb", `k:${sourceId}-c01`);
+    expect(messenger.answers).toEqual([{ callbackId: "cb", text: "Killed" }]);
+    expect(await latestGate(db, `${sourceId}-c01`)).toMatchObject({ status: "killed", tgMessageId: 7, decidedVia: "telegram" });
+  });
 });

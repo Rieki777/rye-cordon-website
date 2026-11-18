@@ -2,11 +2,22 @@
 import type { Platform } from "../../shared/config.ts";
 import type { Brief, Clip, Longform, LongformRender } from "../../shared/contract.ts";
 import { isRedFlag, type Flag } from "../../shared/flags.ts";
+import { MAX_REDOS } from "../../shared/gates.ts";
 import { clipCode } from "../../shared/ids.ts";
 import { laneLabel, type LaneTag } from "../../shared/lanes.ts";
 import { MAX_CAPTION, type Button } from "../../shared/messenger.ts";
 
-export const MAX_REDOS = 3;
+export { MAX_REDOS };
+
+/** The three buttons' letters in callback data. */
+export type ButtonLetter = "a" | "r" | "k";
+
+/**
+ * What a button sends back. With its gate: g:<gateId>:<letter>, 30 bytes,
+ * well under Telegram's 64. Without one (a card from before gates): <letter>:<clipId>.
+ */
+export const buttonData = (letter: ButtonLetter, clipId: string, gateId?: string): string =>
+  gateId ? `g:${gateId}:${letter}` : `${letter}:${clipId}`;
 
 export const PLATFORM_LABEL: Record<Platform, string> = {
   youtube_shorts: "YouTube Shorts",
@@ -73,17 +84,17 @@ function cardEnd(flags: readonly Flag[], notes: readonly string[]): string[] {
   return [...(lines.length ? ["", ...lines] : []), "", FRAME_CHECK];
 }
 
-function clipButtons(clipId: string, redoCount: number): Button[][] {
-  const buttons: Button[] = [{ text: "Approve", data: `a:${clipId}` }];
-  if (redoCount < MAX_REDOS) buttons.push({ text: "Redo", data: `r:${clipId}` });
-  buttons.push({ text: "Kill", data: `k:${clipId}` });
+function clipButtons(clipId: string, redoCount: number, gateId?: string): Button[][] {
+  const buttons: Button[] = [{ text: "Approve", data: buttonData("a", clipId, gateId) }];
+  if (redoCount < MAX_REDOS) buttons.push({ text: "Redo", data: buttonData("r", clipId, gateId) });
+  buttons.push({ text: "Kill", data: buttonData("k", clipId, gateId) });
   return [buttons];
 }
 
-const longformButtons = (clipId: string): Button[][] => [
+const longformButtons = (clipId: string, gateId?: string): Button[][] => [
   [
-    { text: "Approve", data: `a:${clipId}` },
-    { text: "Kill", data: `k:${clipId}` },
+    { text: "Approve", data: buttonData("a", clipId, gateId) },
+    { text: "Kill", data: buttonData("k", clipId, gateId) },
   ],
 ];
 
@@ -93,41 +104,41 @@ const longformBody = (lf: Longform): string[] => [
   `Edit notes: ${lf.edit_notes}`,
 ];
 
-export function renderClipCard(seq: number, n: number, clip: Clip, brief: Brief, redoCount: number): Card {
+export function renderClipCard(seq: number, n: number, clip: Clip, brief: Brief, redoCount: number, gateId?: string): Card {
   const lines = [
     ...clipHead(seq, n, clip, brief),
     ...clip.platforms.map((p) => `${PLATFORM_LABEL[p]}: ${clip.caption_by_platform[p] ?? ""}`),
     ...cardEnd(clip.risk_flags, clip.flag_notes),
   ];
-  return { text: lines.join("\n"), buttons: clipButtons(clip.clip_id, redoCount) };
+  return { text: lines.join("\n"), buttons: clipButtons(clip.clip_id, redoCount, gateId) };
 }
 
 /**
  * The caption on a clip's video card, within Telegram's 1024 characters. It
  * leaves out the per-platform captions; Approve sends those copy-ready.
  */
-export function renderClipVideoCard(seq: number, n: number, clip: Clip, brief: Brief, redoCount: number): Card {
+export function renderClipVideoCard(seq: number, n: number, clip: Clip, brief: Brief, redoCount: number, gateId?: string): Card {
   const lines = [...clipHead(seq, n, clip, brief), ...cardEnd(clip.risk_flags, clip.flag_notes)];
-  return { text: fitLines(lines, MAX_CAPTION), buttons: clipButtons(clip.clip_id, redoCount) };
+  return { text: fitLines(lines, MAX_CAPTION), buttons: clipButtons(clip.clip_id, redoCount, gateId) };
 }
 
-export function renderLongformCard(seq: number, clipId: string, lf: Longform, lane: LaneTag): Card {
+export function renderLongformCard(seq: number, clipId: string, lf: Longform, lane: LaneTag, gateId?: string): Card {
   const lines = [
     `${codeAndLane(seq, 0, lane)}  long-form, about ${Math.round(lf.target_length_sec / 60)} min`,
     ...longformBody(lf),
     ...cardEnd(lf.risk_flags, lf.flag_notes),
   ];
-  return { text: lines.join("\n"), buttons: longformButtons(clipId) };
+  return { text: lines.join("\n"), buttons: longformButtons(clipId, gateId) };
 }
 
 /** The caption on the long-form's rough cut, within Telegram's 1024 characters. */
-export function renderLongformVideoCard(seq: number, clipId: string, lf: Longform, render: LongformRender, lane: LaneTag): Card {
+export function renderLongformVideoCard(seq: number, clipId: string, lf: Longform, render: LongformRender, lane: LaneTag, gateId?: string): Card {
   const lines = [
     `${codeAndLane(seq, 0, lane)}  rough cut, ${runningTime(render.duration_sec)}`,
     ...longformBody(lf),
     ...cardEnd(lf.risk_flags, lf.flag_notes),
   ];
-  return { text: fitLines(lines, MAX_CAPTION), buttons: longformButtons(clipId) };
+  return { text: fitLines(lines, MAX_CAPTION), buttons: longformButtons(clipId, gateId) };
 }
 
 /** One field Rye pastes. Its label goes in the header message, never in the text to copy. */

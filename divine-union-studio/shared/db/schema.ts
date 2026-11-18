@@ -288,6 +288,8 @@ export const spendLedger = mysqlTable(
     index("spend_ledger_key").on(t.idempotencyKey, t.kind),
     index("spend_ledger_kind_created").on(t.kind, t.createdAt),
   ],
+);
+
 /** Every decision Rye owes. Today: a clip's card and the long-form's. The rest come with orders and the film engine. */
 export const GATE_KINDS = [
   "clip_review",

@@ -101,9 +101,9 @@ export async function askedWhy(db: Db, id: number, promptMessageId: number): Pro
   await db.update(feedback).set({ promptMessageId }).where(eq(feedback.id, id));
 }
 
-/** The review whose "why?" went out as this message. */
+/** The review whose "why?" went out as this message: the newest, should a message id ever repeat. */
 export async function findByWhyPrompt(db: Db, promptMessageId: number): Promise<FeedbackRow | null> {
-  const [row] = await db.select().from(feedback).where(eq(feedback.promptMessageId, promptMessageId)).limit(1);
+  const [row] = await db.select().from(feedback).where(eq(feedback.promptMessageId, promptMessageId)).orderBy(desc(feedback.id)).limit(1);
   return row ?? null;
 }
 

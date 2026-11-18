@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "../shared/db/client.ts";
 import { uploads } from "../shared/db/schema.ts";
-import { attachFeedbackText, recordFeedback } from "../shared/feedback.ts";
+import { recordVerdict } from "../shared/feedback.ts";
 import { clipCode } from "../shared/ids.ts";
 import { laneFromText, laneLabel, laneOf } from "../shared/lanes.ts";
 import {
@@ -16,7 +16,7 @@ import {
 import { transitionUpload } from "../shared/status.ts";
 import { ingest, ingestIdea, type NewUpload } from "../stations/01-capture/ingest.ts";
 import { captureHint, sizeRefusal, type Inbound, type MessageInbound, type Sender } from "../stations/01-capture/telegram.ts";
-import { onButton, setRedoNote } from "../stations/05-review/review.ts";
+import { answerWhy, onButton, setRedoNote } from "../stations/05-review/review.ts";
 import { runCommand } from "./commands.ts";
 import type { Ctx } from "./context.ts";
 
@@ -68,13 +68,13 @@ async function onText(ctx: Ctx, i: Extract<Inbound, { type: "text" }>): Promise<
       await messenger.send(ok ? `Redoing ${code}.` : `${code} is no longer waiting for a redo note.`);
       return;
     }
-    if (await attachFeedbackText(db, i.replyTo, i.text)) {
+    if (await answerWhy(db, i.replyTo, i.text)) {
       await messenger.send("Got it. That goes into the lessons.");
       return;
     }
     const carded = await findClipByCard(db, i.replyTo);
     if (carded) {
-      await recordFeedback(db, carded, "note", i.text);
+      await recordVerdict(db, carded, "note", i.text);
       await messenger.send(`Noted for ${await codeOf(db, carded)}.`);
       return;
     }
