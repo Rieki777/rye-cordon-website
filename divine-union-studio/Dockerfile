@@ -25,6 +25,17 @@ RUN git clone https://github.com/tdlib/telegram-bot-api /botapi \
  && cmake --build /botapi/build --target telegram-bot-api -j"$(( $(nproc) < 4 ? $(nproc) : 4 ))" \
  && strip /botapi/build/telegram-bot-api
 
+# M1 1.1: drop. The Studio's web pages (the drop page; the review room later):
+# Vite builds web/dist with the dev dependencies, and only web/dist goes on.
+FROM node:22-trixie-slim AS web
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+WORKDIR /build
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY web ./web
+RUN pnpm web:build
+
 # Stage 3: what the service runs on. Debian trixie, for its ffmpeg 7.1 (the
 # renderer stays valid on bookworm's 5.1 too). The two binaries above are built
 # on bookworm and run on trixie's newer glibc and OpenSSL 3 (libssl3t64); the
@@ -47,6 +58,8 @@ RUN for bin in /usr/local/bin/telegram-bot-api /usr/local/bin/whisper-cli; do \
       if ldd "$bin" | grep -q "not found"; then echo "$bin needs a library this image lacks" >&2; exit 1; fi; \
     done
 COPY . .
+# M1 1.1: drop. The built page, served by the api role.
+COPY --from=web /build/web/dist ./web/dist
 
 # Stage 4: the renderer's integration tests, on this image's own ffmpeg, with
 # the dev dependencies they need. DU_REQUIRE_MEDIA_TOOLS turns a missing tool

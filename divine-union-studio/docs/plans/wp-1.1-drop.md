@@ -240,6 +240,26 @@ page can be tried without Telegram. `pnpm web:dev` runs Vite on 5173 with
 - `tests/unit/roles.test.ts`: the api also claims `multipart_sweep`.
 - Manual, on Rye's iPhone: spike S3 (section 1).
 
+## 7b. Built (2026-11-17)
+
+- Everything above is built and tested. `pnpm drop:dev` was run in a
+  browser at phone size: login link, three files (one of two 64 MiB parts)
+  through real Uppy, a typed brief, Send, "All safe in the Studio", the ack
+  printed; a reload continued the open draft. No CSP errors.
+- **Telegram's in-app browser** keeps its own cookies, so a link opened there
+  signs in that browser only. The `/drop` reply tells Rye to long-press and
+  pick Open in Safari; spike S3 confirms which one he uses.
+- **Decisions for the coordinator:**
+  1. Uppy 6 has no per-step callbacks (section 3): S3-shaped server routes
+     behind `signRequest`. The browser still only PUTs parts to R2.
+  2. Reuse links `order_files.source_id` to the existing upload: no second
+     uploads row, no second Deepgram bill. 1.2 reads an order's sources with
+     `sourcesOf()`, not `uploads.order_id` (which names the first order only).
+  3. `Deps` gains `multipart` (`app/context.ts`, block `// M1 1.1: drop`).
+  4. Before 1.2 merges, a submitted order just waits: the ack says "Planning
+     now" as the plan words it, and `order.json` is 1.2's to write.
+  5. Migration renumbering at the 0.8 rebase (section 0).
+
 ## 8. Rye's steps for this package
 
 1. Railway, studio-api, Settings, Networking, Custom Domain: add `studio.multiplayer.earth` and copy the target it shows.
