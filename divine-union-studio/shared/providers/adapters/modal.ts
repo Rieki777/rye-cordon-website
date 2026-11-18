@@ -46,15 +46,27 @@ export const MODAL_APPS = ["voice-enhance"] as const;
 
 export type ModalKeys = { workspace: string; proxyTokenId: string; proxyTokenSecret: string };
 
+/** Input links Modal may be handed: R2's presigned hosts only, so the app never fetches anything else. */
+export const MODAL_INPUT_HOSTS = ["*.r2.cloudflarestorage.com"];
+/** The most audio a result may be (a 10-minute window of 48 kHz stereo FLAC is about 60 MB). */
+export const MODAL_MAX_RESULT_BYTES = 200 * 1024 * 1024;
+
+const hostOk = (host: string, allowed: readonly string[]) =>
+  allowed.some((h) => (h.startsWith("*.") ? host.endsWith(h.slice(1)) && host.length > h.length - 1 : host === h));
+
 export class ModalAdapter implements Adapter {
   readonly provider = "modal" as const;
   private readonly http: ProviderHttp;
   private readonly keys: ModalKeys;
   private readonly fetchImpl: typeof fetch;
   private readonly resolve: Resolver | undefined;
+  private readonly inputHosts: readonly string[];
+  private readonly maxBytes: number;
 
-  constructor(opts: ModalKeys & { fetchImpl?: typeof fetch; resolve?: Resolver }) {
+  constructor(opts: ModalKeys & { fetchImpl?: typeof fetch; resolve?: Resolver; inputHosts?: readonly string[]; maxBytes?: number }) {
     this.keys = { workspace: opts.workspace, proxyTokenId: opts.proxyTokenId, proxyTokenSecret: opts.proxyTokenSecret };
+    this.inputHosts = opts.inputHosts ?? MODAL_INPUT_HOSTS;
+    this.maxBytes = opts.maxBytes ?? MODAL_MAX_RESULT_BYTES;
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.resolve = opts.resolve;
     this.http = new ProviderHttp("modal", this.fetchImpl, [opts.proxyTokenId, opts.proxyTokenSecret]);
@@ -78,6 +90,12 @@ export class ModalAdapter implements Adapter {
     const fn = String(req.input.fn ?? "");
     if (!fn) throw new ProviderRefused("modal", "A Modal job needs a function");
     const base = this.base(app);
+    // Every link in the input must be https on R2, so the app can be handed nothing else to fetch.
+    for (const v of Object.values((req.input.input ?? {}) as Record<string, unknown>)) {
+      if (typeof v !== "string" || !/^https?:/i.test(v)) continue;
+      const u = new URL(v);
+      if (u.protocol !== "https:" || !hostOk(u.hostname, this.inputHosts)) throw new ProviderRefused("modal", `Modal takes input links on R2 only, not ${u.hostname}`);
+    }
     const { body } = await this.http.json<{ call_id?: string }>(
       `${base}/submit`,
       { method: "POST", headers: this.headers(true), body: JSON.stringify({ fn, input: req.input.input ?? {} }) },
@@ -99,7 +117,13 @@ export class ModalAdapter implements Adapter {
       if (j.state === "running") return { state: "running", providerJobId: callId, handle };
       return { state: "failed", message: this.http.scrub(`Modal: ${j.error ?? "the job failed"}`) };
     }
+    const declared = Number(res.headers.get("content-length"));
+    if (Number.isFinite(declared) && declared > this.maxBytes) {
+      void res.body?.cancel().catch(() => undefined);
+      return { state: "failed", message: `Modal: the result is ${declared} bytes, over the ${this.maxBytes} cap` };
+    }
     const data = Buffer.from(await res.arrayBuffer());
+    if (data.length > this.maxBytes) return { state: "failed", message: `Modal: the result is over the ${this.maxBytes} byte cap` };
     if (!data.length) throw new ProviderFailed("modal", "Modal answered with no audio");
     const done: Done = { state: "done", providerJobId: callId, outputs: [{ data, contentType: type || "audio/flac" }] };
     const gpuSeconds = Number(res.headers.get("x-gpu-seconds"));
