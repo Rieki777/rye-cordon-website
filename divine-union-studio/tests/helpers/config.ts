@@ -17,6 +17,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     sorter: { model: "test-sorter-model" },
     models: { planner: "test-planner-model", miner: "test-model", director: "test-model", critic: "test-model", packager: "test-model" },
     orders: { maxPieces: 40 },
+    mining: { jobCeilingUsd: 6 },
     dailyClaudeBudgetUsd: 10,
     budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: ["youtube_shorts", "tiktok", "instagram"],

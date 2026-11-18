@@ -50,6 +50,7 @@ test("every station has a stable id; the built ones have a real recipe, the rest
     "sync",
     "enhance",
     "enhance_picture",
+    "mine",
     "direct",
     "graphics",
     "voice",
@@ -83,6 +84,20 @@ test("every station has a stable id; the built ones have a real recipe, the rest
   expect(defaultRecipe(config, "normalize")).toMatchObject({ impl: "ffmpeg", params: { proxy_short_edge: 540, fps: 30 } });
   expect(defaultRecipe(config, "sync")).toMatchObject({ impl: "gcc-phat", params: { min_confidence: 15 } });
   expect(defaultRecipe(config, "enhance_picture").params).toMatchObject({ max_exposure_stops: 0.7, max_match_gain: 1.25 });
+  // M1 1.4: mining and the Director are built, each with its Claude recipe.
+  expect(defaultRecipe(config, "mine")).toEqual({
+    station: "mine",
+    impl: "claude",
+    version: 1,
+    routes: ["anthropic"],
+    prompt: { file: "mine-chunk.md", hash: "" },
+    params: { model: "test-model", judge: "mine-judge.md", select: "mine-select.md" },
+  });
+  expect(defaultRecipe(config, "direct")).toMatchObject({ impl: "claude", prompt: { file: "direct.md" }, params: { model: "test-model", long: "test-model-long", check: "check@1", revise: "direct-revise.md" } });
+  expect(STATIONS.direct.built).toBe(true);
+  // Mining learns moment choice; the Director learns editing.
+  expect(STATIONS.mine.stage).toBe("story");
+  expect(STATIONS.direct.stage).toBe("edit");
   // The story brain's verdicts land where its runs load lessons from.
   expect(STATIONS.story_brain.stage).toBe("story");
   expect(STATIONS.transcribe.stage).toBe("transcribe");

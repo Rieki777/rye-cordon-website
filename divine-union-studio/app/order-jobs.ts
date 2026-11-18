@@ -13,11 +13,14 @@ import { failOrder, moveOrder, movePiece, setPieceStep } from "../shared/status.
 import { FLOW, ORDER_GROUPS, PIECE_GROUPS, advance } from "../stations/10-plan/flow.ts";
 import { buildOrderSheet, planOrder, replanOrder, trySendCard, type PlanDeps } from "../stations/10-plan/plan.ts";
 import { registerOrderSteps } from "../stations/10-plan/steps.ts";
+import { registerDirectSteps } from "../stations/12-direct/steps.ts";
 import type { Ctx } from "./context.ts";
 import type { JobSpec, Outcome } from "./worker.ts";
 
 // M1 1.2: the app's flow gets 1.2's steps once, when the worker loads.
 registerOrderSteps();
+// M1 1.4: mining and the Director.
+registerDirectSteps();
 
 /** A driver whose work is made elsewhere looks again this often. */
 export const LOOK_AGAIN_MS = 30_000;

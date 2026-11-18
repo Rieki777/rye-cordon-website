@@ -243,3 +243,37 @@ after every step (`shared/pieces.ts`): the row as it stands (`status`,
 `step`, `plan_version`, `edl_version`, `redo_count`, `spec`). For people and
 agents to read; stations read rows through their owners' functions, never
 this file.
+
+# Contract: the EDL (`schema_version: 3`, M1 1.4)
+
+`orders/{orderId}/pieces/{pieceId}/edl-v{n}.json`, zod in `shared/edl.ts`
+(`Edl`, `parseEdl`). The Director (`stations/12-direct/director.ts`) writes
+v1; a Redo (`reviseEdl`) and the critic's fixes (1.8, `applyCriticFix`)
+write later versions as EDL ops (`EdlOp`, applied by `applyEdlOps`). Every
+version has an `edls` row (piece, version, R2 key, who made it, the check
+result, `approve_odds`), and `pieces.edl_version` is the newest.
+
+- **Word ids, never times or text.** Every anchor is a transcript word id
+  `s{n}:w{k}`. A segment's `in` and `out` are filled by code from its words
+  and pads. The contract refuses a segment that runs backwards, a source
+  missing from `sources`, and words of another source.
+- **One timeline for everyone.** `timeline()`, `outputTime()`,
+  `beatWindows()` and `captionCues()` turn word ids into output times after
+  the cuts, per hook and length variant. The renderer and Check use the same
+  functions, so a moved cut never strands a beat.
+- **Versions.** One per platform of the piece, each with its own hook,
+  on-screen text and ending (`recaption_of` only for Facebook Reels from the
+  piece's Instagram Reel). Two versions on one account are never
+  near-identical (Check C21).
+- **Live spine.** Segments come only from the piece's mined moments, with
+  their protected holds; a segment's sound (`audio_from`) is its own source
+  or a synced angle of it. `fills` are the plan's fill intents placed on
+  words; in M1 every fill has `placeholder: true` and the renderer skips it.
+- **Check** (`stations/12-direct/check.ts`, rules C01 to C23, `check@1`)
+  writes `check`: errors, warnings and the Divine Union flags. When the
+  Director fails Check twice, a fallback EDL (`made_by: fallback`: the
+  moments, calm captions, no beats) is saved anyway so the piece shows in
+  review with its own check result. A fallback that fails its check is
+  saved with `check.ok` false and `check_ok` false on its row. **The
+  renderer renders only an EDL whose `check.ok` is true, and refuses every
+  other.**

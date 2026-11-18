@@ -27,6 +27,8 @@ export const STATION_IDS = [
   "sync",
   "enhance",
   "enhance_picture",
+  // M1 1.4: mining, per order and lane.
+  "mine",
   "direct",
   "graphics",
   "voice",
@@ -79,7 +81,9 @@ export const STATIONS: Record<StationId, StationInfo> = {
   sync: { id: "sync", label: "Sync", stage: "enhance", built: true, noun: "sync" },
   enhance: { id: "enhance", label: "Enhance voice", stage: "enhance", built: true, noun: "cleaned voice" },
   enhance_picture: { id: "enhance_picture", label: "Enhance picture", stage: "enhance", built: true, noun: "cleaned picture" },
-  direct: { id: "direct", label: "Direct", stage: "direct", built: false, noun: "edit list" },
+  // M1 1.4: mining learns moment choice (stage story); the Director learns editing (stage edit), where its runs load lessons from.
+  mine: { id: "mine", label: "Mine", stage: "story", built: true, noun: "moment set" },
+  direct: { id: "direct", label: "Direct", stage: "edit", built: true, noun: "edit list" },
   graphics: { id: "graphics", label: "Graphics", stage: "graphics", built: false, noun: "graphic" },
   voice: { id: "voice", label: "Voice", stage: "voice", built: false, noun: "voiceover" },
   music: { id: "music", label: "Music", stage: "music", built: false, noun: "cue" },
@@ -152,6 +156,10 @@ export function defaultRecipe(config: Config, station: StationId): Recipe {
     case "enhance":
     case "enhance_picture":
       return MEDIA_DEFAULTS[station];
+    case "mine":
+      return recipe(station, "claude", ["anthropic"], { model: config.models.miner, judge: "mine-judge.md", select: "mine-select.md" }, "mine-chunk.md");
+    case "direct":
+      return recipe(station, "claude", ["anthropic"], { model: config.models.director, long: config.storyBrain.modelLong, check: "check@1", revise: "direct-revise.md" }, "direct.md");
     default:
       return { station, impl: "none", version: 0, routes: PLANNED_ROUTES[station] ?? [], prompt: null, params: {} };
   }

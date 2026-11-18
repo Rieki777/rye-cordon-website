@@ -98,6 +98,12 @@ export function plausiblePrice(text: string, floorUsd: number): Hit | null {
   return null;
 }
 
+/**
+ * Words that name the joke (WP K: the absurdity is the tell). Nothing a
+ * Divine Union viewer reads may carry them: Check (C14) and the brand kit's
+ * own lines both refuse them.
+ */
+export const EXPLICIT_TELL = /#satire|\b(?:comedy|comedic|comedies|satire|satires|satirical|parody|parodies|parodic|just kidding|jk)\b/i;
 /** "$11,111": how the floor reads on a card. */
 export const usd = (n: number): string => `$${n.toLocaleString("en-US")}`;
 

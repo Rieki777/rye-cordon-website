@@ -488,10 +488,13 @@ test("/recipes lists every station and what it runs, and the trial on it", async
   expect(lines[8]).toBe("sync: gcc-phat@1 late_window=true min_confidence=15 rate=8000 search_sec=30 window_sec=60");
   expect(lines[9]).toMatch(/^enhance: tiers@1 max_clipping=0\.002 .* presets=v1 still_bad_snr_db=12$/);
   expect(lines[10]).toMatch(/^enhance_picture: ffmpeg@1 crf=16 .* max_exposure_stops=0\.7 .* wb_strength=0\.5$/);
-  expect(lines[11]).toBe(
-    "Not built yet: direct, graphics (stills), voice (voice), music (music, sfx), broll (general, wide), generate (cheap, general, performance, wide, transform, stills), package, publish.",
+  // WP 1.4: mining and the Director, built.
+  expect(lines[11]?.replace(/#[0-9a-f]{12}/, "#hash")).toBe("mine: claude@1 model=test-model judge=mine-judge.md select=mine-select.md prompt=mine-chunk.md#hash");
+  expect(lines[12]?.replace(/#[0-9a-f]{12}/, "#hash")).toBe("direct: claude@1 model=test-model long=test-model-long check=check@1 revise=direct-revise.md prompt=direct.md#hash");
+  expect(lines[13]).toBe(
+    "Not built yet: graphics (stills), voice (voice), music (music, sfx), broll (general, wide), generate (cheap, general, performance, wide, transform, stills), package, publish.",
   );
-  expect(lines[12]).toBe("/trial <station> <recipe> tries a new one in shadow.");
+  expect(lines[14]).toBe("/trial <station> <recipe> tries a new one in shadow.");
 });
 
 test("trials are Rye's: a partner's /trial, /trials and /recipes are turned away and change nothing", async () => {

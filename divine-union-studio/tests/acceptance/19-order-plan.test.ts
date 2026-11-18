@@ -2,7 +2,8 @@
 // order with fake transcripts reaches plan_review on its own, the G0 card goes
 // out, Rye taps Edit and replies with a note, plan v2 comes back keeping the
 // unchanged piece's number, he approves, and the pieces are queued and walk
-// the flow (every step after planning passes through until its package lands).
+// the flow: mining and the Director (WP 1.4) run on the fake studio, every
+// later step passes through until its package lands.
 import { asc } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { jobs, pieces } from "../../shared/db/schema.ts";
@@ -11,6 +12,7 @@ import { getOrder } from "../../shared/orders.ts";
 import { button, text } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
+import { studioResponder } from "../helpers/fake-studio.ts";
 import { ORDER_ID, modelPiece, seedOrder } from "../helpers/order-plans.ts";
 
 let t: TestApp;
@@ -57,7 +59,8 @@ test("a submitted order is planned, edited, approved, and its pieces are queued 
   expect(card2?.text).toContain(" 3  2 shorts, 30-45 s: Shorts, TikTok, Reels. Two aura tax shorts (video 1)");
   expect(t.agent.requests.at(-1)?.purpose).toBe("order_replan");
 
-  // Approve: pieces queued, then the piece driver walks them through every (not yet built) step.
+  // Approve: pieces queued, then the piece driver walks them through mining, the Director and every step not built yet.
+  t.agent.otherwise(studioResponder());
   const gate2 = await latestGate(t.db, ORDER_ID);
   await t.app.handle(button(`g:${gate2!.id}:a`));
   expect(await getOrder(t.db, ORDER_ID)).toMatchObject({ status: "producing" });

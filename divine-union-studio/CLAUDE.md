@@ -84,6 +84,8 @@ stations/
   08-analytics/  weekly metrics, what-works, shoot sheet (v4)
   10-plan/       M1 orders: the flow and its drivers, the router and per-lane
                  planner, the estimate, the G0 card, plan edits, clarifying questions
+  11-mine/       M1 multi-video mining per order and lane: chunks, the blind judge, select
+  12-direct/     M1 the Director, Check (C01 to C23), EDL ops, the fallback EDL
 shared/          db schema, contract, status, queue, agent wrapper, kayfabe
 app/             wiring: inbound routing, commands, worker loops, main.ts
 scripts/         brief-validate, brain-dry, canon-merge, smoke
@@ -173,6 +175,20 @@ Edit replans keeping unchanged piece ids, Kill kills. Steps plug into
 `stations/10-plan/flow.ts` with `registerStep`; a step nobody registered
 passes through. `/orders`, `/order 14` and `/costs order 14` show orders, one
 order, and its spend beside the estimate.
+
+Mining and the Director (M1 1.4, `docs/plans/wp-1.4-direct.md`): one `mine`
+job per order and lane (`stations/11-mine/`) reads the lane's sources in
+overlapping chunks, a blind judge scores shuffled batches on the lane's
+`mining.md` rubric, and select fills the pieces; every paid step is
+checkpointed in R2, so a retry never pays twice, and a job stops at
+`MINE_JOB_CEILING_USD`. Each piece then gets an edit decision list, EDL v3
+(`orders/{orderId}/pieces/{pieceId}/edl-v{n}.json`, zod in `shared/edl.ts`,
+see `docs/contract.md`): word ids only, one version per platform, fills as
+placeholders. Check (`stations/12-direct/check.ts`, C01 to C23) must pass;
+the Director retries once, then a fallback EDL arrives so a piece always
+shows. The renderer renders only an EDL whose `check.ok` is true. Brand
+kits are data (`docs/lanes/<lane>/brand.json`, read through `BrandKits` in
+`shared/brand.ts`); every kit is DRAFT until Rye approves it.
 
 Swappable stations (WP 0.8, `docs/plans/wp-0.8-stations.md`): every station
 has a stable id and a versioned recipe in `shared/stations.ts`

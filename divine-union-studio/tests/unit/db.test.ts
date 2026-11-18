@@ -33,6 +33,8 @@ test("the migration creates every table", async () => {
     // WP 1.3 (0014_media).
     "color_fits",
     "drive_seen",
+    // M1 1.4
+    "edls",
     "enhance_windows",
     "feedback",
     "feedback_events",
@@ -40,6 +42,8 @@ test("the migration creates every table", async () => {
     "jobs",
     "lesson_ops",
     "lessons",
+    // M1 1.4
+    "moments",
     "order_files",
     // M1 1.2
     "order_plans",

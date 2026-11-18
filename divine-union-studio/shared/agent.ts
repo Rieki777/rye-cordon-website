@@ -30,8 +30,22 @@ export type AgentRequest = {
   /**
    * "lessons" folds Rye's reviews into the lessons. "sort" files Rye's notes as taste, process or bug. "check" is /check's tiny test calls.
    * M1 1.2: "order_route" splits an order's asks across lanes (no bible), "order_plan" plans one lane's pieces, "order_replan" applies Rye's Edit note.
+   * M1 1.4: "mine_chunk" finds candidates in one chunk, "mine_judge" scores a shuffled batch blind, "mine_select" fills the pieces (and runs the blind stranger test), "direct" writes a piece's EDL, "direct_revise" turns a Redo note or critic fixes into EDL ops.
    */
-  purpose: "story_brain" | "redo" | "lessons" | "sort" | "check" | "order_route" | "order_plan" | "order_replan";
+  purpose:
+    | "story_brain"
+    | "redo"
+    | "lessons"
+    | "sort"
+    | "check"
+    | "order_route"
+    | "order_plan"
+    | "order_replan"
+    | "mine_chunk"
+    | "mine_judge"
+    | "mine_select"
+    | "direct"
+    | "direct_revise";
   /** M1 1.2: images sent with the prompt, fetched from R2 by runAgent. */
   images?: readonly AgentImage[];
   /** Filled by runAgent from images: what the runner sends. Callers never set it. */
@@ -177,6 +191,12 @@ const PURPOSE_NOTE: Record<AgentRequest["purpose"], string> = {
   order_route: "order router",
   order_plan: "order planner",
   order_replan: "order replan",
+  // M1 1.4: mining and the Director
+  mine_chunk: "miner",
+  mine_judge: "mining judge",
+  mine_select: "mining select",
+  direct: "director",
+  direct_revise: "director revise",
 };
 
 /** M1 1.2: the request's images as the runner sends them. Throws before anything is reserved. */

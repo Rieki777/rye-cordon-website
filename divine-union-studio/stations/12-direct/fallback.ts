@@ -1,0 +1,77 @@
+// The fallback EDL (WP 1.4): when the Director's output fails Check twice,
+// a piece still arrives. Its moments as segments, calm captions, no beats, no
+// fills, one version per platform and at most one per account (a second
+// surface of the same account would be a near-duplicate). Made by code from
+// the kit, so it needs no paid call.
+import type { BrandKit } from "../../shared/brand.ts";
+import type { ModelEdl, ModelSegment, Version, WordIndex } from "../../shared/edl.ts";
+import { accountOf, editProfileFor } from "../../shared/edit-profiles.ts";
+import type { LaneId } from "../../shared/lanes.ts";
+import { PROFILES, type PlatformId } from "../../shared/platforms.ts";
+import { PAD_MARGIN_SEC, type CheckMoment } from "./check.ts";
+
+export type Fallback = { model: ModelEdl; warnings: string[] };
+
+/** A pad in the kit's range, shrunk to the gap when the next word is close. */
+function padFor(kit: BrandKit, gapSec: number | null): number {
+  const mid = Math.round((kit.pad_ms.min + kit.pad_ms.max) / 2);
+  if (gapSec === null) return mid;
+  return Math.max(0, Math.min(mid, Math.floor((gapSec - PAD_MARGIN_SEC) * 1000)));
+}
+
+export function fallbackModel(o: { lane: LaneId; platforms: readonly PlatformId[]; moments: readonly CheckMoment[]; kit: BrandKit; words: WordIndex }): Fallback {
+  const { kit, words } = o;
+  const warnings: string[] = [];
+  const segments: ModelSegment[] = o.moments.map((m, i) => {
+    const a = words.get(m.in_word);
+    const b = words.get(m.out_word);
+    const before = words.prev(m.in_word);
+    const after = words.next(m.out_word);
+    return {
+      id: `g${i + 1}`,
+      src: m.src,
+      in_word: m.in_word,
+      out_word: m.out_word,
+      pad_in_ms: padFor(kit, a && before ? a.start - before.end : null),
+      pad_out_ms: padFor(kit, b && after ? after.start - b.end : null),
+      fade_ms: 30,
+      audio_from: m.src,
+      hold_after_ms: m.end_hold_ms,
+      protected_pauses: m.end_hold_ms > 0 ? [{ after_word: m.out_word, ms: m.end_hold_ms }] : [],
+    };
+  });
+  const accounts = new Set<string>();
+  const versions: Version[] = [];
+  for (const p of o.platforms) {
+    const prof = editProfileFor(p, o.lane);
+    if (prof.recaptionOf && o.platforms.includes(prof.recaptionOf) && p !== prof.recaptionOf) continue; // added after its source below
+    if (accounts.has(accountOf(p))) {
+      warnings.push(`fallback: left out ${PROFILES[p].label}, which would repeat another version on the same ${accountOf(p)} account`);
+      continue;
+    }
+    accounts.add(accountOf(p));
+    versions.push({ platform: p, hook: "h1", length: "full", aspect: PROFILES[p].aspect, onscreen_text: null, ending: { kind: prof.endings[0]!, text: null }, recaption_of: null });
+  }
+  for (const p of o.platforms) {
+    const src = editProfileFor(p, o.lane).recaptionOf;
+    const from = versions.find((v) => v.platform === src);
+    if (src && from && p !== src) versions.push({ ...from, platform: p, recaption_of: src });
+  }
+  return {
+    model: {
+      segments,
+      framing: { default: "auto", per_segment: [], per_aspect: [], shots: [] },
+      captions: { mode: kit.captions.style, emphasis: [], max_words: kit.captions.max_words, lead_frames: kit.captions.lead_frames },
+      beats: [],
+      sound: { voice: kit.voice_preset, bed: null, bed_db: kit.sound.bed_db, hits: [] },
+      grade: kit.grade.name,
+      pause_policy: kit.pause_policy,
+      variants: { hooks: [{ id: "h1", hook_card: null, open_segment: null }], lengths: [{ id: "full", drop_segments: [] }], aspects: [...new Set(versions.map((v) => v.aspect))] },
+      versions,
+      fills: [],
+      chapters: [],
+      approve_odds: 0,
+    },
+    warnings,
+  };
+}

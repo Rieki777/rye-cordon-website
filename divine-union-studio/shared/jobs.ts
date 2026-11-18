@@ -50,6 +50,10 @@ export const JOB_KINDS = [
   "mezz",
   "enhance_voice_remote",
   "enhance_order",
+  // M1 1.4: mining (per order and lane), the Director and its revise (per piece).
+  "mine",
+  "direct",
+  "direct_revise",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
@@ -111,6 +115,10 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   mezz: "render",
   enhance_voice_remote: "worker",
   enhance_order: "worker",
+  // M1 1.4: Claude runs and pure-code checks: worker.
+  mine: "worker",
+  direct: "worker",
+  direct_revise: "worker",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind. */
@@ -493,6 +501,17 @@ export async function prioritize(db: Db, subject: string, priority: number): Pro
     .update(jobs)
     .set({ priority })
     .where(and(eq(jobs.subject, subject), inArray(jobs.status, CLAIMABLE), lt(jobs.priority, priority)));
+}
+
+// M1 1.4: mining
+/** Queued jobs of a kind on these subjects run now instead of at their look-again time: the lane's mine job ends, its pieces' drivers go on. */
+export async function wakeJobs(db: Db, kind: JobKind, subjects: readonly string[], now = new Date()): Promise<number> {
+  if (subjects.length === 0) return 0;
+  const res = await db
+    .update(jobs)
+    .set({ runAfter: now })
+    .where(and(eq(jobs.kind, kind), inArray(jobs.subject, [...subjects]), eq(jobs.status, "queued"), sql`${jobs.runAfter} > ${now}`));
+  return affected(res);
 }
 
 /** The recipe a station ran with, on its job row (WP 0.8), so its output traces to exactly what made it. */

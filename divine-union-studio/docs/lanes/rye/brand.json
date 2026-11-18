@@ -1,0 +1,520 @@
+{
+  "schema": "brand/1",
+  "lane": "rye",
+  "version": 1,
+  "status": "draft",
+  "direction": "Field Journal tokens (the site's own), blue ink accent",
+  "fonts": [
+    {
+      "id": "newsreader",
+      "family": "Newsreader",
+      "file": "assets/fonts/Newsreader-VF.ttf",
+      "license": "OFL",
+      "role": "display"
+    },
+    {
+      "id": "schibsted",
+      "family": "Schibsted Grotesk",
+      "file": "assets/fonts/SchibstedGrotesk-VF.ttf",
+      "license": "OFL",
+      "role": "text"
+    },
+    {
+      "id": "plex-mono",
+      "family": "IBM Plex Mono",
+      "file": "assets/fonts/IBMPlexMono-Regular.ttf",
+      "license": "OFL",
+      "role": "mono"
+    }
+  ],
+  "colors": {
+    "kraft": "#EFE4CC",
+    "paper": "#F8F2E3",
+    "ink": "#24261D",
+    "blue": "#2B5672"
+  },
+  "captions": {
+    "engine": "hyperframes",
+    "style": "plain",
+    "font": "schibsted",
+    "max_words": 6,
+    "lead_frames": 2,
+    "case": "as_spoken",
+    "emphasis": "none"
+  },
+  "beats": {
+    "allowed": [
+      "hook_card",
+      "lower_third",
+      "title",
+      "end_card"
+    ],
+    "templates": {
+      "hook_card": {
+        "template": "rye/hook_card",
+        "fields": [
+          "text"
+        ],
+        "max_chars": 48
+      },
+      "lower_third": {
+        "template": "rye/lower_third",
+        "fields": [
+          "who",
+          "text"
+        ],
+        "max_chars": 48
+      },
+      "title": {
+        "template": "rye/title",
+        "fields": [
+          "text"
+        ],
+        "max_chars": 48
+      },
+      "end_card": {
+        "template": "rye/end_card",
+        "fields": [
+          "text",
+          "cta"
+        ],
+        "max_chars": 60
+      }
+    }
+  },
+  "motion": {
+    "durations": [
+      0.35,
+      0.7,
+      1.4
+    ],
+    "ease": "power2.out",
+    "max_move_px": 24
+  },
+  "tone_ceiling": "warm",
+  "grade": {
+    "name": "natural",
+    "strength": 0.3,
+    "grain": 0
+  },
+  "pause_policy": "natural",
+  "pad_ms": {
+    "min": 30,
+    "max": 150
+  },
+  "cut_floor_sec": 2.5,
+  "shot_hold_ceiling_sec": 5,
+  "safe_box": {},
+  "layouts": {
+    "default": {
+      "caption": {
+        "x": 0.112,
+        "y": 0.5625,
+        "w": 0.7,
+        "h": 0.083
+      },
+      "caption_px": 64,
+      "beats": {
+        "hook_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.2
+          },
+          "px": 90
+        },
+        "lower_third": {
+          "box": {
+            "x": 0.112,
+            "y": 0.48,
+            "w": 0.7,
+            "h": 0.06
+          },
+          "px": 35
+        },
+        "chapter_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.3,
+            "w": 0.7,
+            "h": 0.2
+          },
+          "px": 56
+        },
+        "title": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.2
+          },
+          "px": 90
+        },
+        "signature": {
+          "box": {
+            "x": 0.3,
+            "y": 0.25,
+            "w": 0.4,
+            "h": 0.2
+          },
+          "px": 56
+        },
+        "disclosure": {
+          "box": {
+            "x": 0.112,
+            "y": 0.61,
+            "w": 0.7,
+            "h": 0.035
+          },
+          "px": 35
+        },
+        "end_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.3,
+            "w": 0.7,
+            "h": 0.3
+          },
+          "px": 56
+        }
+      }
+    },
+    "16:9": {
+      "caption": {
+        "x": 0.1,
+        "y": 0.8,
+        "w": 0.8,
+        "h": 0.12
+      },
+      "caption_px": 48,
+      "beats": {
+        "hook_card": {
+          "box": {
+            "x": 0.1,
+            "y": 0.15,
+            "w": 0.8,
+            "h": 0.3
+          },
+          "px": 90
+        },
+        "lower_third": {
+          "box": {
+            "x": 0.1,
+            "y": 0.66,
+            "w": 0.5,
+            "h": 0.1
+          },
+          "px": 35
+        },
+        "chapter_card": {
+          "box": {
+            "x": 0.1,
+            "y": 0.3,
+            "w": 0.8,
+            "h": 0.3
+          },
+          "px": 90
+        },
+        "title": {
+          "box": {
+            "x": 0.1,
+            "y": 0.15,
+            "w": 0.8,
+            "h": 0.3
+          },
+          "px": 90
+        },
+        "signature": {
+          "box": {
+            "x": 0.4,
+            "y": 0.2,
+            "w": 0.2,
+            "h": 0.3
+          },
+          "px": 56
+        },
+        "disclosure": {
+          "box": {
+            "x": 0.1,
+            "y": 0.7,
+            "w": 0.8,
+            "h": 0.06
+          },
+          "px": 35
+        },
+        "end_card": {
+          "box": {
+            "x": 0.1,
+            "y": 0.25,
+            "w": 0.8,
+            "h": 0.5
+          },
+          "px": 56
+        }
+      }
+    },
+    "4:5": {
+      "caption": {
+        "x": 0.112,
+        "y": 0.7,
+        "w": 0.7,
+        "h": 0.18
+      },
+      "caption_px": 48,
+      "beats": {
+        "hook_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 72
+        },
+        "lower_third": {
+          "box": {
+            "x": 0.112,
+            "y": 0.52,
+            "w": 0.7,
+            "h": 0.08
+          },
+          "px": 35
+        },
+        "chapter_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.3,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 56
+        },
+        "title": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 72
+        },
+        "signature": {
+          "box": {
+            "x": 0.35,
+            "y": 0.25,
+            "w": 0.3,
+            "h": 0.24
+          },
+          "px": 56
+        },
+        "disclosure": {
+          "box": {
+            "x": 0.112,
+            "y": 0.62,
+            "w": 0.7,
+            "h": 0.06
+          },
+          "px": 35
+        },
+        "end_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.25,
+            "w": 0.7,
+            "h": 0.4
+          },
+          "px": 56
+        }
+      }
+    },
+    "1:1": {
+      "caption": {
+        "x": 0.112,
+        "y": 0.7,
+        "w": 0.7,
+        "h": 0.18
+      },
+      "caption_px": 48,
+      "beats": {
+        "hook_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 72
+        },
+        "lower_third": {
+          "box": {
+            "x": 0.112,
+            "y": 0.52,
+            "w": 0.7,
+            "h": 0.08
+          },
+          "px": 35
+        },
+        "chapter_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.3,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 56
+        },
+        "title": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 72
+        },
+        "signature": {
+          "box": {
+            "x": 0.35,
+            "y": 0.25,
+            "w": 0.3,
+            "h": 0.24
+          },
+          "px": 56
+        },
+        "disclosure": {
+          "box": {
+            "x": 0.112,
+            "y": 0.62,
+            "w": 0.7,
+            "h": 0.06
+          },
+          "px": 35
+        },
+        "end_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.25,
+            "w": 0.7,
+            "h": 0.4
+          },
+          "px": 56
+        }
+      }
+    },
+    "2:3": {
+      "caption": {
+        "x": 0.112,
+        "y": 0.7,
+        "w": 0.7,
+        "h": 0.18
+      },
+      "caption_px": 48,
+      "beats": {
+        "hook_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 72
+        },
+        "lower_third": {
+          "box": {
+            "x": 0.112,
+            "y": 0.52,
+            "w": 0.7,
+            "h": 0.08
+          },
+          "px": 35
+        },
+        "chapter_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.3,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 56
+        },
+        "title": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 72
+        },
+        "signature": {
+          "box": {
+            "x": 0.35,
+            "y": 0.25,
+            "w": 0.3,
+            "h": 0.24
+          },
+          "px": 56
+        },
+        "disclosure": {
+          "box": {
+            "x": 0.112,
+            "y": 0.62,
+            "w": 0.7,
+            "h": 0.06
+          },
+          "px": 35
+        },
+        "end_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.25,
+            "w": 0.7,
+            "h": 0.4
+          },
+          "px": 56
+        }
+      }
+    }
+  },
+  "voice_preset": "studio_clean_room",
+  "ambience_keep": 0.5,
+  "disclosure_line": null,
+  "end_card": {
+    "required": false,
+    "endings": [
+      "button",
+      "end_card"
+    ],
+    "text": "multiplayer.earth"
+  },
+  "sound": {
+    "beds": [],
+    "hits": [],
+    "bed_db": -24
+  },
+  "assets": [
+    {
+      "id": "newsreader",
+      "kind": "font",
+      "license": "OFL",
+      "ai_generated": false,
+      "commercial_rights": false
+    },
+    {
+      "id": "schibsted",
+      "kind": "font",
+      "license": "OFL",
+      "ai_generated": false,
+      "commercial_rights": false
+    },
+    {
+      "id": "plex-mono",
+      "kind": "font",
+      "license": "OFL",
+      "ai_generated": false,
+      "commercial_rights": false
+    }
+  ],
+  "series": {}
+}
