@@ -1,58 +1,68 @@
-// The lessons stage: folds Rye's new reviews into the lessons the story
-// brain follows, by a few small operations with counters. It never
-// rewrites the list: one rewrite can shrink a good list to almost nothing
-// (ACE, arXiv 2510.04618). Rye's own rules are kept word for word. Each run
-// belongs to one lane: it reads that lane's reviews and lessons and writes
-// lessons for that lane only.
+// The lessons stage: folds Rye's new reviews and taste notes into the
+// lessons every agent run follows, by a few small operations with counters.
+// It never rewrites the list: one rewrite can shrink a good list to almost
+// nothing (ACE, arXiv 2510.04618). Rye's own rules are kept word for word.
+// Each run belongs to one lane: it reads that lane's reviews, notes and
+// lessons and writes lessons for that lane only. Every change it makes is
+// logged in lesson_ops.
+//
+// Notes are the taste notes in feedback_events that came with no review
+// (/feedback, later the review room and MCP). A note that came with a review
+// (a Redo note, a Kill's why) arrives as that review, so nothing is read twice.
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { describeStop, runAgent, type AgentRunner } from "../../shared/agent.ts";
-import type { Config } from "../../shared/config.ts";
+import { PLATFORMS, type Config } from "../../shared/config.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { LESSON_SCOPES, LESSON_SOURCES, LESSON_STAGES, feedback, lessons } from "../../shared/db/schema.ts";
+import { LESSON_SCOPES, LESSON_SOURCES, LESSON_STAGES, feedback, feedbackEvents, lessons } from "../../shared/db/schema.ts";
+import { unfoldedTaste, type FeedbackEvent } from "../../shared/feedback-events.ts";
 import { earlierFeedback, reviewLine, unfoldedFeedback, type FeedbackRow } from "../../shared/feedback.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
 import { noEmDash } from "../../shared/kayfabe.ts";
 import { laneOf, type LaneId } from "../../shared/lanes.ts";
 import { lanePrompt } from "../../shared/learning-docs.ts";
-import { STAGE_FOR_SCOPE, liveLessons, type Lesson } from "../../shared/lessons.ts";
+import { ALL_STAGES, STAGE_FOR_SCOPE, lessonsFor, logLessonOp, type Lesson, type LessonOpName } from "../../shared/lessons.ts";
 
 /** Required on every run; never defaults (CLAUDE.md rule 5). */
 export const LESSONS_CAPS = { maxTurns: 4, maxBudgetUsd: 0.5 } as const;
-/** A run starts once this many reviews are waiting, */
+/** A run starts once this many reviews and notes are waiting, */
 export const RUN_AFTER_REVIEWS = 5;
-/** or once the oldest waiting review is this old. */
+/** or once the oldest waiting one is this old. */
 export const RUN_AFTER_MS = 24 * 60 * 60_000;
 /** Earlier reviews a run sees, for context. */
 const EARLIER_REVIEWS = 30;
+/** Every live lesson the run may confirm, contradict, sharpen or retire. */
+const LIVE_LESSONS = 200;
 
 export type LessonsDeps = { db: Db; agent: AgentRunner; config: Config };
 
 export class LessonsFailed extends Error {}
 
-/** waiting is oldest first. A /lessons refresh (forced) runs on any. */
-export function shouldRun(waiting: readonly FeedbackRow[], opts: { now?: Date; forced?: boolean } = {}): boolean {
-  const oldest = waiting[0];
-  if (!oldest) return false;
-  const age = (opts.now ?? new Date()).getTime() - oldest.createdAt.getTime();
+/** waiting is reviews and notes, in any order. A /lessons refresh (forced) runs on any. */
+export function shouldRun(waiting: readonly { createdAt: Date }[], opts: { now?: Date; forced?: boolean } = {}): boolean {
+  if (waiting.length === 0) return false;
+  const oldest = Math.min(...waiting.map((w) => w.createdAt.getTime()));
+  const age = (opts.now ?? new Date()).getTime() - oldest;
   return opts.forced === true || waiting.length >= RUN_AFTER_REVIEWS || age >= RUN_AFTER_MS;
 }
 
 // One object type with optional fields, since the model's schema can't use
-// oneOf. add needs text and scope (and may set a stage); edit an id and
-// text; confirm, contradict and retire an id. review_ids are the new
-// reviews behind the change.
+// oneOf. add needs text and scope (and may set a stage and a platform); edit
+// an id and text; confirm, contradict and retire an id. review_ids and
+// note_ids are the new reviews and notes behind the change.
 const LessonOp = z.object({
   op: z.enum(["add", "edit", "confirm", "contradict", "retire"]),
   id: z.number().int().optional(),
   text: z.string().optional(),
   scope: z.enum(LESSON_SCOPES).optional(),
   stage: z.enum(LESSON_STAGES).optional(),
+  platform: z.enum(PLATFORMS).optional(),
   source: z.enum(LESSON_SOURCES).optional(),
   review_ids: z.array(z.number().int()).optional(),
+  note_ids: z.array(z.number().int()).optional(),
 });
 export type LessonOp = z.infer<typeof LessonOp>;
 
@@ -60,17 +70,36 @@ export const LessonsOutput = z.object({ ops: z.array(LessonOp), summary: z.strin
 
 export const lessonsJsonSchema = (): Record<string, unknown> => plainJsonSchema(LessonsOutput);
 
-/** The run's input: the lessons as they stand, the new reviews in full, and earlier ones for context. */
-export function buildLessonsPrompt(current: readonly Lesson[], fresh: readonly FeedbackRow[], earlier: readonly FeedbackRow[]): string {
+/** A lesson's scope in the prompt: its stage, and its platform if it has one. */
+const scopeOf = (l: Lesson): string => `${l.scope}, stage ${l.stage}${l.platform ? `, platform ${l.platform}` : ""}`;
+
+/** One note in the prompt, with what is known about it. */
+function noteLine(e: FeedbackEvent): string {
+  const known = [e.stage ? `stage ${e.stage}` : null, e.platform ? `platform ${e.platform}` : null, e.target ? `about ${e.target}` : null]
+    .filter(Boolean)
+    .join(", ");
+  return `- note ${e.id}${known ? ` (${known})` : ""}: Rye's words: ${JSON.stringify(e.text)}`;
+}
+
+/** The run's input: the lessons as they stand, the new reviews and notes in full, and earlier reviews for context. */
+export function buildLessonsPrompt(
+  current: readonly Lesson[],
+  fresh: readonly FeedbackRow[],
+  earlier: readonly FeedbackRow[],
+  notes: readonly FeedbackEvent[] = [],
+): string {
   const orNone = (lines: string[]) => (lines.length ? lines.join("\n") : "(none yet)");
   return [
     "# Current lessons",
-    orNone(current.map((l) => `- id ${l.id} (${l.source}, ${l.scope}, stage ${l.stage}, helpful ${l.helpful}, harmful ${l.harmful}): ${l.text}`)),
+    orNone(current.map((l) => `- id ${l.id} (${l.source}, ${scopeOf(l)}, helpful ${l.helpful}, harmful ${l.harmful}): ${l.text}`)),
     "# New reviews",
     "Oldest first. Cite these ids in review_ids.",
-    fresh
-      .map((r) => `- review ${r.id}: ${r.verdict}. Rye's words: ${r.text ? JSON.stringify(r.text) : "none"}\n  clip: ${JSON.stringify(r.clip)}`)
-      .join("\n"),
+    orNone(
+      fresh.map((r) => `- review ${r.id}: ${r.verdict}. Rye's words: ${r.text ? JSON.stringify(r.text) : "none"}\n  clip: ${JSON.stringify(r.clip)}`),
+    ),
+    "# New notes",
+    "Rye's taste notes outside a review, oldest first. Cite these ids in note_ids.",
+    orNone(notes.map(noteLine)),
     "# Earlier reviews",
     "For context only.",
     orNone(earlier.map((r) => `- review ${r.id}: ${reviewLine(r)}`)),
@@ -84,36 +113,42 @@ const clean = (text: string | undefined): string => noEmDash(text ?? "").trim();
 const words = (text: string): string =>
   ` ${clean(text).replace(/[‘’]/g, "'").toLowerCase().replace(/[^\p{L}\p{N}']+/gu, " ").trim()} `;
 
-/** Rye's own rule must be Rye's words: it appears in what Rye wrote on a review it cites. */
-function quotesRye(text: string, cited: readonly FeedbackRow[]): boolean {
-  const said = words(text);
-  return said.trim() !== "" && cited.some((r) => r.text !== null && words(r.text).includes(said));
+/** Rye's own rule must be Rye's words: it appears in what Rye wrote on a review or note it cites. */
+function quotesRye(text: string, said: readonly string[]): boolean {
+  const rule = words(text);
+  return rule.trim() !== "" && said.some((s) => words(s).includes(rule));
 }
 
 type Step = { insert: typeof lessons.$inferInsert } | { update: Partial<Lesson> } | { ignore: string };
 
+/** What an op cites from this run: its reviews and notes, and Rye's words on them. */
+type Cited = { reviews: number[]; notes: number[]; said: string[] };
+const count = (c: Cited): number => c.reviews.length + c.notes.length;
+
 /**
- * What one operation does, decided before anything is written. cited is the
- * op's review ids that belong to this run. Rye's own rules are never edited
- * or retired by a run; a run can only count reviews for or against them.
+ * What one operation does, decided before anything is written. Rye's own
+ * rules are never edited or retired by a run; a run can only count reviews
+ * and notes for or against them.
  */
-function stepFor(op: LessonOp, lesson: Lesson | undefined, cited: number[], reviews: readonly FeedbackRow[], lane: LaneId): Step {
+function stepFor(op: LessonOp, lesson: Lesson | undefined, cited: Cited, lane: LaneId): Step {
   const text = clean(op.text);
   switch (op.op) {
     case "add": {
       if (!text || !op.scope) return { ignore: "it needs text and a scope" };
-      if (cited.length === 0) return { ignore: "it cites none of this run's reviews" };
+      if (count(cited) === 0) return { ignore: "it cites none of this run's reviews or notes" };
       // A rule in Rye's own words must be Rye's words; otherwise it is learned like any other.
-      const rye = op.source === "rye" && quotesRye(text, reviews.filter((r) => cited.includes(r.id)));
+      const rye = op.source === "rye" && quotesRye(text, cited.said);
       return {
         insert: {
           text,
           lane,
           scope: op.scope,
           stage: op.stage ?? STAGE_FOR_SCOPE[op.scope],
+          platform: op.platform ?? null,
           source: rye ? "rye" : "learned",
-          helpful: cited.length,
-          evidence: cited,
+          helpful: count(cited),
+          evidence: cited.reviews,
+          evidenceEvents: cited.notes.length ? cited.notes : null,
         },
       };
     }
@@ -123,37 +158,55 @@ function stepFor(op: LessonOp, lesson: Lesson | undefined, cited: number[], revi
       if (lesson.source === "rye") return { ignore: "Rye's own rules change only when Rye drops them" };
       if (op.op === "retire") return { update: { status: "retired" } };
       if (!text) return { ignore: "it needs text" };
-      return { update: { text, helpful: lesson.helpful + cited.length, evidence: [...new Set([...lesson.evidence, ...cited])] } };
+      return {
+        update: {
+          text,
+          helpful: lesson.helpful + count(cited),
+          evidence: [...new Set([...lesson.evidence, ...cited.reviews])],
+          ...(cited.notes.length ? { evidenceEvents: [...new Set([...(lesson.evidenceEvents ?? []), ...cited.notes])] } : {}),
+        },
+      };
     case "confirm":
-    case "contradict":
+    case "contradict": {
       if (!lesson) return { ignore: "no such lesson" };
-      if (cited.length === 0) return { ignore: "it cites none of this run's reviews" };
-      return { update: op.op === "confirm" ? { helpful: lesson.helpful + cited.length } : { harmful: lesson.harmful + cited.length } };
+      if (count(cited) === 0) return { ignore: "it cites none of this run's reviews or notes" };
+      const notes = cited.notes.length ? { evidenceEvents: [...new Set([...(lesson.evidenceEvents ?? []), ...cited.notes])] } : {};
+      return {
+        update: op.op === "confirm" ? { helpful: lesson.helpful + count(cited), ...notes } : { harmful: lesson.harmful + count(cited), ...notes },
+      };
+    }
   }
 }
 
-/** Another run folded these reviews first: two processes overlap during a deploy. */
+/** Another run folded these reviews or notes first: two processes overlap during a deploy. */
 class Raced extends Error {}
 
-/** The one lane a run's reviews belong to. A run never mixes lanes. */
-function laneOfReviews(reviews: readonly FeedbackRow[]): LaneId {
-  const lanes = [...new Set(reviews.map((r) => r.lane))];
-  if (lanes.length !== 1) throw new LessonsFailed(`a lessons run needs reviews from exactly one lane, not ${lanes.length}`);
+/** The one lane a run's reviews and notes belong to. A run never mixes lanes. */
+function laneOfRun(reviews: readonly FeedbackRow[], notes: readonly FeedbackEvent[]): LaneId {
+  const lanes = [...new Set([...reviews.map((r) => r.lane), ...notes.map((n) => n.lane)])];
+  if (lanes.length !== 1) throw new LessonsFailed(`a lessons run needs reviews and notes from exactly one lane, not ${lanes.length}`);
   return laneOf(lanes[0] ?? "").id;
 }
 
 /**
- * Applies a run's operations and folds its reviews in, in one transaction.
- * Returns how many lessons changed. The reviews' lane is the run's lane: only
- * its lessons can change, and new lessons join it. Operations on unknown or
- * retired lessons, or another lane's, and any missing what they need, are
- * ignored with a log line. If another run already folded these reviews,
- * nothing changes.
+ * Applies a run's operations and folds its reviews and notes in, in one
+ * transaction. Returns how many lessons changed. The run's lane is its
+ * reviews' and notes' lane: only its lessons can change, and new lessons join
+ * it. Operations on unknown or retired lessons, or another lane's, and any
+ * missing what they need, are ignored with a log line. If another run already
+ * folded these reviews or notes, nothing changes. Every change is logged.
  */
-export async function applyLessonOps(db: Db, ops: readonly LessonOp[], reviews: readonly FeedbackRow[], now = new Date()): Promise<number> {
-  if (reviews.length === 0) return 0;
-  const lane = laneOfReviews(reviews);
+export async function applyLessonOps(
+  db: Db,
+  ops: readonly LessonOp[],
+  reviews: readonly FeedbackRow[],
+  now = new Date(),
+  notes: readonly FeedbackEvent[] = [],
+): Promise<number> {
+  if (reviews.length === 0 && notes.length === 0) return 0;
+  const lane = laneOfRun(reviews, notes);
   const reviewIds = reviews.map((r) => r.id);
+  const noteIds = notes.map((n) => n.id);
   try {
     return await db.transaction(async (tx) => {
       if (reviewIds.length) {
@@ -163,42 +216,79 @@ export async function applyLessonOps(db: Db, ops: readonly LessonOp[], reviews: 
           .where(and(inArray(feedback.id, reviewIds), isNull(feedback.foldedAt)));
         if (folded.affectedRows !== reviewIds.length) throw new Raced();
       }
+      if (noteIds.length) {
+        const [folded] = await tx
+          .update(feedbackEvents)
+          .set({ foldedAt: now })
+          .where(and(inArray(feedbackEvents.id, noteIds), isNull(feedbackEvents.foldedAt)));
+        if (folded.affectedRows !== noteIds.length) throw new Raced();
+      }
       const live = new Map(
         (await tx.select().from(lessons).where(and(eq(lessons.status, "active"), eq(lessons.lane, lane)))).map((l) => [l.id, l]),
       );
       let changed = 0;
       for (const op of ops) {
-        const cited = [...new Set(op.review_ids ?? [])].filter((id) => reviewIds.includes(id));
+        const citedReviews = [...new Set(op.review_ids ?? [])].filter((id) => reviewIds.includes(id));
+        const citedNotes = [...new Set(op.note_ids ?? [])].filter((id) => noteIds.includes(id));
+        const said = [
+          ...reviews.filter((r) => citedReviews.includes(r.id)).flatMap((r) => (r.text ? [r.text] : [])),
+          ...notes.filter((n) => citedNotes.includes(n.id)).map((n) => n.text),
+        ];
         const lesson = op.id === undefined ? undefined : live.get(op.id);
-        const step = stepFor(op, lesson, cited, reviews, lane);
+        const step = stepFor(op, lesson, { reviews: citedReviews, notes: citedNotes, said }, lane);
         if ("ignore" in step) {
           console.warn(`Lessons: ignored ${op.op}${op.id === undefined ? "" : ` ${op.id}`}: ${step.ignore}`);
           continue;
         }
+        let lessonId: number;
+        let text: string | null = null;
         if ("insert" in step) {
-          await tx.insert(lessons).values(step.insert);
+          const [saved] = await tx.insert(lessons).values(step.insert).$returningId();
+          lessonId = saved.id;
+          text = step.insert.text;
         } else if (lesson) {
           await tx.update(lessons).set(step.update).where(eq(lessons.id, lesson.id));
           if (step.update.status === "retired") live.delete(lesson.id);
           else live.set(lesson.id, { ...lesson, ...step.update });
+          lessonId = lesson.id;
+          text = op.op === "edit" ? (step.update.text ?? null) : null;
+        } else {
+          continue;
         }
+        await logLessonOp(
+          tx,
+          { lessonId, lane, op: op.op as LessonOpName, by: "lessons run", reviewIds: citedReviews, eventIds: citedNotes, text },
+          now,
+        );
         changed++;
       }
       return changed;
     });
   } catch (err) {
     if (!(err instanceof Raced)) throw err;
-    console.warn("Lessons: another run already read these reviews, so this run changed nothing.");
+    console.warn("Lessons: another run already read these reviews or notes, so this run changed nothing.");
     return 0;
   }
 }
 
-export type LearnResult = { lane: LaneId; reviews: number; changed: number; summary: string };
+export type LearnResult = { lane: LaneId; reviews: number; notes: number; changed: number; summary: string };
+
+/** The paid key's step: the reviews and notes this run folds in, so a retry over the same ones keeps it. */
+function runStep(reviews: readonly { id: number }[], notes: readonly { id: number }[]): string {
+  const span = (rows: readonly { id: number }[]) => {
+    const ids = rows.map((r) => r.id);
+    return `${Math.min(...ids)}-${Math.max(...ids)}-${ids.length}`;
+  };
+  const r = reviews.length ? span(reviews) : "";
+  const n = notes.length ? `n${span(notes)}` : "";
+  return `claude-${[r, n].filter(Boolean).join("-")}`;
+}
 
 /**
- * One lessons run over one lane's waiting reviews, if a run is due (or
- * forced by /lessons refresh). Null when none was due. Throws LessonsFailed
- * when the run stops early or returns something else; its reviews then stay waiting.
+ * One lessons run over one lane's waiting reviews and taste notes, if a run
+ * is due (or forced by /lessons refresh). Null when none was due. Throws
+ * LessonsFailed when the run stops early or returns something else; its
+ * reviews and notes then stay waiting.
  */
 export async function learn(
   deps: LessonsDeps,
@@ -206,16 +296,16 @@ export async function learn(
 ): Promise<LearnResult | null> {
   const now = new Date();
   const lane = laneOf(opts.lane);
-  const fresh = await unfoldedFeedback(deps.db, { lane: lane.id, now, all: opts.forced });
-  if (!shouldRun(fresh, { now, forced: opts.forced })) return null;
-  // The lessons job recurs on one row, so the paid key names the reviews this
-  // run folds in: a retry over the same reviews keeps it, new reviews change it.
-  const ids = fresh.map((f) => f.id);
-  const paidKey = opts.jobKey && ids.length
-    ? { idempotencyKey: paidCallKey(opts.jobKey, `claude-${Math.min(...ids)}-${Math.max(...ids)}-${ids.length}`) }
-    : {};
+  const [fresh, notes] = await Promise.all([
+    unfoldedFeedback(deps.db, { lane: lane.id, now, all: opts.forced }),
+    unfoldedTaste(deps.db, lane.id),
+  ]);
+  if (!shouldRun([...fresh, ...notes], { now, forced: opts.forced })) return null;
+  // The lessons job recurs on one row, so the paid key names the reviews and
+  // notes this run folds in: a retry over the same ones keeps it, new ones change it.
+  const paidKey = opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, runStep(fresh, notes)) } : {};
   const [current, earlier, template] = await Promise.all([
-    liveLessons(deps.db, lane.id),
+    lessonsFor(deps.db, { lane: lane.id, stage: ALL_STAGES, all: true, limit: LIVE_LESSONS }),
     earlierFeedback(deps.db, lane.id, EARLIER_REVIEWS),
     readFile(path.join(deps.config.promptsDir, "lessons.md"), "utf8"),
   ]);
@@ -234,7 +324,7 @@ export async function learn(
       lane: lane.id,
       model: deps.config.storyBrain.model,
       systemPrompt,
-      prompt: buildLessonsPrompt(current, fresh, earlier),
+      prompt: buildLessonsPrompt(current, fresh, earlier, notes),
       jsonSchema: lessonsJsonSchema(),
       ...LESSONS_CAPS,
       signal: opts.signal,
@@ -247,6 +337,6 @@ export async function learn(
     const issues = out.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);
     throw new LessonsFailed(`the output didn't match the schema: ${issues.slice(0, 3).join("; ")}`);
   }
-  const changed = await applyLessonOps(deps.db, out.data.ops, fresh);
-  return { lane: lane.id, reviews: fresh.length, changed, summary: clean(out.data.summary) };
+  const changed = await applyLessonOps(deps.db, out.data.ops, fresh, new Date(), notes);
+  return { lane: lane.id, reviews: fresh.length, notes: notes.length, changed, summary: clean(out.data.summary) };
 }

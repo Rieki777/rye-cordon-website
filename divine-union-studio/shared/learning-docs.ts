@@ -10,7 +10,7 @@ import { examples, quoted, recentFeedback, reviewLine, type FeedbackRow } from "
 import type { Flag } from "./flags.ts";
 import { flagTriggersFor } from "./kayfabe.ts";
 import { laneDir, laneOf, type Lane, type LaneId } from "./lanes.ts";
-import { STORY_BRAIN_STAGES, activeLessons, lessonText } from "./lessons.ts";
+import { STORY_BRAIN_STAGES, lessonText, lessonsFor } from "./lessons.ts";
 
 /** The lane files the story brain reads, in prompt order, when they exist. kayfabe.md only in a kayfabe lane. */
 export const LANE_FILES = ["bible.md", "canon.md", "voice.md", "what-works.md", "kayfabe.md", "real-offers.md"] as const;
@@ -38,7 +38,7 @@ export type LearningDocs = {
 
 /** The lessons the story brain follows, with Rye's own rules marked as Rye's words. */
 async function tasteOf(db: Db, lane: LaneId): Promise<string> {
-  const active = await activeLessons(db, { lane, stages: STORY_BRAIN_STAGES });
+  const active = await lessonsFor(db, { lane, stage: STORY_BRAIN_STAGES });
   return active.length ? active.map((l) => `- ${lessonText(l, "Rye's own words")}`).join("\n") : "(no lessons yet)";
 }
 

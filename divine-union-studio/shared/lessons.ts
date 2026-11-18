@@ -1,15 +1,22 @@
-// The lessons the story brain follows, learned from Rye's reviews and kept
-// in the database. A lessons run (stations/05-review/learn.ts) changes them
-// a little at a time; Rye reads them with /lessons and drops any of them.
-// Lessons belong to one lane and one stage. A lesson learned in one lane
-// never steers another.
-import { and, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
-import type { Db } from "./db/client.ts";
-import { lessons, type LESSON_SCOPES, type LESSON_STAGES } from "./db/schema.ts";
+// The lessons every agent run follows, learned from Rye's reviews and notes
+// and kept in the database. A lessons run (stations/05-review/learn.ts)
+// changes them a little at a time; Rye reads them with /lessons and /lesson
+// and drops any of them with /forget. Every change is logged in lesson_ops.
+//
+// lessonsFor() is the only loader (WP 0.7). Its walls: one lane, the stages
+// asked for, the platform asked for (or every platform), never a retired
+// lesson. A lesson learned in one lane never steers another.
+import { and, asc, eq, inArray, isNull, or, gt } from "drizzle-orm";
+import type { Platform } from "./config.ts";
+import type { Conn, Db } from "./db/client.ts";
+import { LESSON_STAGES, lessonOps, lessons, type LESSON_OPS, type LESSON_SCOPES } from "./db/schema.ts";
+import { PLATFORM_LABEL } from "./feedback-events.ts";
 import type { LaneId } from "./lanes.ts";
 
 export type Lesson = typeof lessons.$inferSelect;
 export type LessonStage = (typeof LESSON_STAGES)[number];
+export type LessonOpName = (typeof LESSON_OPS)[number];
+export type LessonOpRow = typeof lessonOps.$inferSelect;
 
 /** The stages the story brain works in: which moments (story), how they are cut (edit), how they are titled and captioned (package). */
 export const STORY_BRAIN_STAGES: readonly LessonStage[] = ["story", "edit", "package"];
@@ -26,48 +33,139 @@ export const STAGE_FOR_SCOPE: Record<(typeof LESSON_SCOPES)[number], LessonStage
 /** How many lessons the story brain reads. */
 export const ACTIVE_LESSONS = 12;
 
-/** Most reviews for over against first, then the most recently changed. */
-const BEST_FIRST = [desc(sql`${lessons.helpful} - ${lessons.harmful}`), desc(lessons.updatedAt), desc(lessons.id)];
+// ---- The rank -------------------------------------------------------------
 
-export type LessonFilter = { lane: LaneId; stages?: readonly LessonStage[]; limit?: number };
+/** Recency is worth 1 on the day a lesson changed, half that 30 days later. */
+export const RECENCY_HALF_LIFE_DAYS = 30;
+/** A lesson for the run's own platform beats a general one with the same reviews. */
+export const PLATFORM_MATCH_BONUS = 1;
+export type RankContext = { platform?: Platform | null; now?: Date };
 
-/** What a lane's runs read: Rye's own rules, and learned lessons with more reviews for than against, in that lane (and those stages). */
-export async function activeLessons(db: Db, { lane, stages, limit = ACTIVE_LESSONS }: LessonFilter): Promise<Lesson[]> {
-  return db
+/**
+ * helpful - harmful, plus recency (0 to 1), plus the platform match. Rye's
+ * own rules get no bonus in the rank; they are always in use whatever their counts.
+ */
+export function lessonScore(l: Pick<Lesson, "helpful" | "harmful" | "updatedAt" | "platform">, ctx: RankContext = {}): number {
+  const now = (ctx.now ?? new Date()).getTime();
+  const ageDays = Math.max(0, now - l.updatedAt.getTime()) / (24 * 60 * 60_000);
+  const recency = 0.5 ** (ageDays / RECENCY_HALF_LIFE_DAYS);
+  const platform = ctx.platform && l.platform === ctx.platform ? PLATFORM_MATCH_BONUS : 0;
+  return l.helpful - l.harmful + recency + platform;
+}
+
+/** Best first. Ties: the most recently changed, then the highest id. */
+export function rankLessons<L extends Lesson>(rows: readonly L[], ctx: RankContext = {}): L[] {
+  const scored = rows.map((l) => ({ l, s: lessonScore(l, ctx) }));
+  scored.sort((a, b) => b.s - a.s || b.l.updatedAt.getTime() - a.l.updatedAt.getTime() || b.l.id - a.l.id);
+  return scored.map((x) => x.l);
+}
+
+// ---- The loader -------------------------------------------------------------
+
+export type LessonQuery = {
+  lane: LaneId;
+  /** One stage, or several. */
+  stage: LessonStage | readonly LessonStage[];
+  /** That platform's lessons and the general ones. Left out: a run for every platform, which gets them all. */
+  platform?: Platform | null;
+  /** At most this many, best first. ACTIVE_LESSONS unless set. */
+  limit?: number;
+  /** Every live lesson in scope, not only those in use: what the lessons run confirms, contradicts or retires. */
+  all?: boolean;
+  now?: Date;
+};
+
+/**
+ * The lessons a run in this scope follows, best first. In use: Rye's own
+ * rules, and learned lessons with more reviews for than against.
+ */
+export async function lessonsFor(db: Conn, q: LessonQuery): Promise<Lesson[]> {
+  const stages = typeof q.stage === "string" ? [q.stage] : [...q.stage];
+  if (stages.length === 0) return [];
+  const rows = await db
     .select()
     .from(lessons)
     .where(
       and(
         eq(lessons.status, "active"),
-        eq(lessons.lane, lane),
-        stages ? inArray(lessons.stage, [...stages]) : undefined,
-        or(eq(lessons.source, "rye"), gt(lessons.helpful, lessons.harmful)),
+        eq(lessons.lane, q.lane),
+        inArray(lessons.stage, stages),
+        q.platform ? or(isNull(lessons.platform), eq(lessons.platform, q.platform)) : undefined,
+        q.all ? undefined : or(eq(lessons.source, "rye"), gt(lessons.helpful, lessons.harmful)),
       ),
-    )
-    .orderBy(...BEST_FIRST)
-    .limit(limit);
+    );
+  return rankLessons(rows, { platform: q.platform, now: q.now }).slice(0, q.limit ?? ACTIVE_LESSONS);
 }
 
-/** Every lesson in the lane not retired, for that lane's lessons run to confirm, contradict, sharpen or retire. */
-export async function liveLessons(db: Db, lane: LaneId): Promise<Lesson[]> {
-  return db
-    .select()
-    .from(lessons)
-    .where(and(eq(lessons.status, "active"), eq(lessons.lane, lane)))
-    .orderBy(...BEST_FIRST);
+/** Every stage there is, for a loader that wants the whole lane (/lessons, the lessons run). */
+export const ALL_STAGES: readonly LessonStage[] = LESSON_STAGES;
+
+/** Live lessons in the lane that are not in use yet: more reviews against than for. Shown by /lessons so nothing is hidden. */
+export async function waitingLessons(db: Db, lane: LaneId): Promise<Lesson[]> {
+  const all = await lessonsFor(db, { lane, stage: ALL_STAGES, all: true, limit: 1000 });
+  const inUse = new Set((await lessonsFor(db, { lane, stage: ALL_STAGES, limit: 1000 })).map((l) => l.id));
+  return all.filter((l) => !inUse.has(l.id));
 }
 
-/** Rye drops a lesson, Rye's own included. False if no active lesson has that id. */
+// ---- One lesson, and its history --------------------------------------------
+
+export async function getLesson(db: Conn, id: number): Promise<Lesson | null> {
+  const [row] = await db.select().from(lessons).where(eq(lessons.id, id));
+  return row ?? null;
+}
+
+export type NewLessonOp = {
+  lessonId: number;
+  lane: string;
+  op: LessonOpName;
+  by: "lessons run" | "rye";
+  reviewIds?: readonly number[];
+  eventIds?: readonly number[];
+  text?: string | null;
+};
+
+/** Logs one change to a lesson. */
+export async function logLessonOp(conn: Conn, op: NewLessonOp, now = new Date()): Promise<void> {
+  await conn.insert(lessonOps).values({
+    lessonId: op.lessonId,
+    lane: op.lane,
+    op: op.op,
+    by: op.by,
+    reviewIds: [...(op.reviewIds ?? [])],
+    eventIds: [...(op.eventIds ?? [])],
+    text: op.text ?? null,
+    createdAt: now,
+  });
+}
+
+/** Every change to one lesson, oldest first. */
+export async function lessonHistory(db: Db, id: number): Promise<LessonOpRow[]> {
+  return db.select().from(lessonOps).where(eq(lessonOps.lessonId, id)).orderBy(asc(lessonOps.id));
+}
+
+/** Rye drops a lesson, Rye's own included (/forget, /lessons drop). The lesson it retired, or null if no active lesson has that id. */
+export async function forgetLesson(db: Db, id: number): Promise<Lesson | null> {
+  return db.transaction(async (tx) => {
+    const [res] = await tx
+      .update(lessons)
+      .set({ status: "retired" })
+      .where(and(eq(lessons.id, id), eq(lessons.status, "active")));
+    if (res.affectedRows !== 1) return null;
+    const l = await getLesson(tx, id);
+    if (!l) return null;
+    await logLessonOp(tx, { lessonId: id, lane: l.lane, op: "forget", by: "rye" });
+    return l;
+  });
+}
+
+/** True if Rye dropped it. Kept for /lessons drop. */
 export async function dropLesson(db: Db, id: number): Promise<boolean> {
-  const [res] = await db
-    .update(lessons)
-    .set({ status: "retired" })
-    .where(and(eq(lessons.id, id), eq(lessons.status, "active")));
-  return res.affectedRows === 1;
+  return (await forgetLesson(db, id)) !== null;
 }
 
 /** "[edit] Keep the stare after a price. (4 for, 0 against)". mine names Rye's own rules: "yours" to Rye. */
 export function lessonText(l: Lesson, mine: string): string {
   const whose = l.source === "rye" ? `${mine}, ` : "";
-  return `[${l.scope}] ${l.text} (${whose}${l.helpful} for, ${l.harmful} against)`;
+  const only = l.platform ? `, ${PLATFORM_LABEL[l.platform as Platform] ?? l.platform} only` : "";
+  return `[${l.scope}${only}] ${l.text} (${whose}${l.helpful} for, ${l.harmful} against)`;
 }

@@ -3,9 +3,10 @@
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import type { Db } from "../../shared/db/client.ts";
-import { agentRuns, feedback, lessons } from "../../shared/db/schema.ts";
+import { agentRuns, feedback, feedbackEvents, lessonOps, lessons } from "../../shared/db/schema.ts";
+import { recordFeedback, unfoldedTaste, type NewFeedback } from "../../shared/feedback-events.ts";
 import { REASON_WAIT_MS, unfoldedFeedback, type FeedbackRow } from "../../shared/feedback.ts";
-import { activeLessons, type Lesson } from "../../shared/lessons.ts";
+import { ALL_STAGES, lessonsFor, type Lesson } from "../../shared/lessons.ts";
 import { LessonsFailed, RUN_AFTER_MS, applyLessonOps, learn, lessonsJsonSchema, shouldRun } from "../../stations/05-review/learn.ts";
 import { testConfig } from "../helpers/config.ts";
 import { createTestDb } from "../helpers/db.ts";
@@ -17,7 +18,7 @@ let drop: () => Promise<void>;
 beforeAll(async () => ({ db, drop } = await createTestDb()));
 afterAll(() => drop());
 beforeEach(async () => {
-  for (const table of [feedback, lessons, agentRuns]) await db.delete(table);
+  for (const table of [feedback, feedbackEvents, lessons, lessonOps, agentRuns]) await db.delete(table);
 });
 
 /** A saved review, as read back. */
@@ -183,10 +184,10 @@ describe("the active set", () => {
     const newer = await lesson({ helpful: 3 });
     await db.update(lessons).set({ updatedAt: new Date(Date.now() - 60_000) }).where(eq(lessons.id, older.id));
 
-    expect(ids(await activeLessons(db, { lane: "divine-union" }))).toEqual([strong.id, newer.id, older.id, rye.id]);
+    expect(ids(await lessonsFor(db, { lane: "divine-union", stage: ALL_STAGES }))).toEqual([strong.id, newer.id, older.id, rye.id]);
 
     for (let i = 0; i < 12; i++) await lesson({ helpful: 1 });
-    expect(await activeLessons(db, { lane: "divine-union" })).toHaveLength(12);
+    expect(await lessonsFor(db, { lane: "divine-union", stage: ALL_STAGES })).toHaveLength(12);
   });
 });
 
@@ -209,7 +210,7 @@ describe("a run", () => {
 
     const result = await learn(deps(agent), { lane: "divine-union" });
 
-    expect(result).toEqual({ lane: "divine-union", reviews: 5, changed: 1, summary: "Clips end on the laugh, confirmed." });
+    expect(result).toEqual({ lane: "divine-union", reviews: 5, notes: 0, changed: 1, summary: "Clips end on the laugh, confirmed." });
     const req = agent.requests[0];
     expect([req?.purpose, req?.sourceId, req?.model, req?.maxTurns, req?.maxBudgetUsd]).toEqual(["lessons", null, "test-model", 4, 0.5]);
     expect(req?.systemPrompt).toContain("You keep the taste notes");
@@ -246,5 +247,82 @@ describe("a run", () => {
     expect(schema.properties.ops.items.required).toEqual(["op"]);
     const text = JSON.stringify(schema);
     for (const keyword of ["oneOf", "minimum", "maximum", "$schema"]) expect(text).not.toContain(`"${keyword}"`);
+  });
+});
+
+describe("taste notes (WP 0.7)", () => {
+  const deps = (agent: FakeAgent) => ({ db, agent, config: testConfig() });
+  const note = (text: string, over: Partial<NewFeedback> = {}) =>
+    recordFeedback(db, { lane: "divine-union", text, via: "telegram", kind: "taste", ...over });
+
+  test("taste notes count toward a run, are read in full, cited as evidence, folded in, and every change is logged", async () => {
+    const current = await lesson({ helpful: 2 });
+    const notes = [
+      await note("captions feel too big", { stage: "edit", platform: "tiktok" }),
+      await note("captions feel too big on tiktok"),
+      await note("hold the stare"),
+    ];
+    // Not read: a note that came with a review, a process note, another lane's note, an unsorted one.
+    await note("start on the price", { reviewId: 1 });
+    await note("too many cards", { kind: "process" });
+    await note("SEEDS-NOTE open on the land", { lane: "seeds" });
+    await note("hmm", { kind: "unsorted" });
+    const reviews = [await review(), await review()];
+    const agent = new FakeAgent().enqueue(
+      success({
+        ops: [
+          { op: "add", text: "Keep captions small on TikTok.", scope: "edit", platform: "tiktok", note_ids: [notes[0]!.id, notes[1]!.id] },
+          { op: "confirm", id: current.id, note_ids: [notes[2]!.id], review_ids: [reviews[0]!.id] },
+          { op: "add", text: "Not backed.", scope: "edit", note_ids: [999] },
+        ],
+        summary: "New: small captions on TikTok.",
+      }),
+    );
+
+    const result = await learn(deps(agent), { lane: "divine-union" });
+
+    expect(result).toMatchObject({ reviews: 2, notes: 3, changed: 2 });
+    const prompt = agent.requests[0]?.prompt ?? "";
+    expect(prompt).toContain(
+      `# New notes\n\nRye's taste notes outside a review, oldest first. Cite these ids in note_ids.\n\n- note ${notes[0]!.id} (stage edit, platform tiktok): Rye's words: "captions feel too big"`,
+    );
+    for (const absent of ["start on the price", "too many cards", "SEEDS-NOTE", '"hmm"']) expect(prompt).not.toContain(absent);
+
+    const added = (await all()).find((l) => l.text === "Keep captions small on TikTok.");
+    expect(added).toMatchObject({
+      lane: "divine-union",
+      stage: "edit",
+      platform: "tiktok",
+      helpful: 2,
+      evidence: [],
+      evidenceEvents: [notes[0]!.id, notes[1]!.id],
+    });
+    expect(await get(current.id)).toMatchObject({ helpful: 4, evidenceEvents: [notes[2]!.id] });
+    expect(await unfoldedTaste(db, "divine-union")).toEqual([]);
+    const ops = await db.select().from(lessonOps).orderBy(asc(lessonOps.id));
+    expect(ops.map((o) => [o.lessonId, o.op, o.by, o.reviewIds, o.eventIds, o.text])).toEqual([
+      [added!.id, "add", "lessons run", [], [notes[0]!.id, notes[1]!.id], "Keep captions small on TikTok."],
+      [current.id, "confirm", "lessons run", [reviews[0]!.id], [notes[2]!.id], null],
+    ]);
+  });
+
+  test("notes alone start a run; a rule quoted from a note is Rye's own", async () => {
+    const notes = [];
+    for (let i = 0; i < 4; i++) notes.push(await note(`note ${i}`));
+    notes.push(await note("Never start on the setup."));
+    const agent = new FakeAgent().enqueue(
+      success({ ops: [{ op: "add", text: "Never start on the setup.", scope: "clips", source: "rye", note_ids: [notes[4]!.id] }], summary: "" }),
+    );
+    const result = await learn(deps(agent), { lane: "divine-union" });
+    expect(result).toMatchObject({ reviews: 0, notes: 5, changed: 1 });
+    expect((await all()).map((l) => [l.source, l.text])).toEqual([["rye", "Never start on the setup."]]);
+  });
+
+  test("a second run over the same notes changes nothing", async () => {
+    const n = await note("keep it short");
+    const add = { op: "add" as const, text: "Keep it short.", scope: "edit" as const, note_ids: [n.id] };
+    expect(await applyLessonOps(db, [add], [], new Date(), [n])).toBe(1);
+    expect(await applyLessonOps(db, [add], [], new Date(), [n])).toBe(0);
+    expect(await all()).toHaveLength(1);
   });
 });

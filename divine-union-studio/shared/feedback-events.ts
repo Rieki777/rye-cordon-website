@@ -24,8 +24,9 @@
 //   kind      taste, process or bug when the surface knows; unsorted (the default) for the sorter.
 //   reviewId  the feedback row this note came with, if any.
 //   confirm   Rye hears back in one line (heardLine) once the note is sorted.
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Platform } from "./config.ts";
-import type { Conn } from "./db/client.ts";
+import type { Conn, Db } from "./db/client.ts";
 import { feedbackEvents, type FEEDBACK_KINDS } from "./db/schema.ts";
 import type { Surface } from "./gates.ts";
 import { laneOf, type LaneId } from "./lanes.ts";
@@ -75,6 +76,24 @@ export async function recordFeedback(db: Conn, input: NewFeedback, now = new Dat
   };
   const [saved] = await db.insert(feedbackEvents).values(row).$returningId();
   return { id: saved.id, ...row };
+}
+
+/**
+ * The lane's taste notes no lessons run has read yet, oldest first. Notes
+ * that came with a review are left out: the lessons run reads the review.
+ */
+export async function unfoldedTaste(db: Db, lane: LaneId): Promise<FeedbackEvent[]> {
+  return db
+    .select()
+    .from(feedbackEvents)
+    .where(and(eq(feedbackEvents.lane, lane), eq(feedbackEvents.kind, "taste"), isNull(feedbackEvents.reviewId), isNull(feedbackEvents.foldedAt)))
+    .orderBy(asc(feedbackEvents.id));
+}
+
+/** The notes with these ids, oldest first. */
+export async function eventsById(db: Conn, ids: readonly number[]): Promise<FeedbackEvent[]> {
+  if (ids.length === 0) return [];
+  return db.select().from(feedbackEvents).where(inArray(feedbackEvents.id, [...ids])).orderBy(asc(feedbackEvents.id));
 }
 
 /** "bug: the card never came" sorts itself: Rye named the kind. Anything else waits for the sorter. */

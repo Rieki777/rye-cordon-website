@@ -116,7 +116,7 @@ test("/lessons lists what the story brain follows; /lessons drop retires any of 
   const add = async (row: Omit<typeof lessons.$inferInsert, "evidence">) => (await t.db.insert(lessons).values({ ...row, evidence: [] }).$returningId())[0]?.id;
   const stare = await add({ text: "Keep the stare after a price.", scope: "edit", source: "learned", helpful: 4 });
   const setup = await add({ text: "Never start on the setup.", scope: "clips", source: "rye", helpful: 1, harmful: 2 });
-  await add({ text: "Karaoke captions on everything.", scope: "edit", source: "learned", helpful: 1, harmful: 1 });
+  const karaoke = await add({ text: "Karaoke captions on everything.", scope: "edit", source: "learned", helpful: 1, harmful: 1 });
   t.messenger.clear();
 
   await t.app.handle(command("lessons"));
@@ -125,7 +125,9 @@ test("/lessons lists what the story brain follows; /lessons drop retires any of 
       "Lessons from your reviews:",
       `${stare}. [edit] Keep the stare after a price. (4 for, 0 against)`,
       `${setup}. [clips] Never start on the setup. (yours, 1 for, 2 against)`,
-      "/lessons drop <number> removes one.",
+      // Nothing is hidden: a lesson not in use yet is named.
+      `Not in use yet, more reviews against than for: ${karaoke}.`,
+      "/lesson <number> shows why. /forget <number> drops one.",
     ].join("\n"),
   ]);
 
@@ -195,7 +197,11 @@ test("/lessons and /stats take a lane, and the default lane reads as before", as
   await t.app.handle(command("lessons", "refresh amora"));
 
   expect(t.messenger.texts()).toEqual([
-    ["Lessons from your SEEDS reviews:", `${seedsLesson?.id}. [clips] Open on the land itself. (yours, 1 for, 0 against)`, "/lessons drop <number> removes one."].join("\n"),
+    [
+      "Lessons from your SEEDS reviews:",
+      `${seedsLesson?.id}. [clips] Open on the land itself. (yours, 1 for, 0 against)`,
+      "/lesson <number> shows why. /forget <number> drops one.",
+    ].join("\n"),
     "No Regen Civics lessons yet. The first ones come after 5 reviews.",
     [
       "Your first call on the last SEEDS clip:",

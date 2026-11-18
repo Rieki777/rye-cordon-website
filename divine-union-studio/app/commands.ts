@@ -9,7 +9,7 @@ import { reviewStats } from "../shared/feedback.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
 import { prioritize } from "../shared/jobs.ts";
 import { LANES, laneFromText, laneLabel, laneOf, parseLaneArg, type LaneId } from "../shared/lanes.ts";
-import { activeLessons, dropLesson, lessonText } from "../shared/lessons.ts";
+import { ALL_STAGES, dropLesson, lessonText, lessonsFor, waitingLessons } from "../shared/lessons.ts";
 import { STAGE_LABEL } from "../shared/notify.ts";
 import { clipsOf, findUploadByAck, findUploadBySeq, recentUploads, type UploadRow } from "../shared/repo.ts";
 import { killUpload, retryUpload, type Stage } from "../shared/status.ts";
@@ -178,15 +178,21 @@ async function canon(ctx: Ctx, args: string): Promise<void> {
 /** /lessons [lane]: a lane's lessons, the default lane's without one. */
 async function listLessons(ctx: Ctx, lane: LaneId): Promise<void> {
   const where = named(ctx, lane);
-  const active = await activeLessons(ctx.deps.db, { lane });
+  const [active, waiting] = await Promise.all([
+    lessonsFor(ctx.deps.db, { lane, stage: ALL_STAGES }),
+    waitingLessons(ctx.deps.db, lane),
+  ]);
+  if (active.length === 0 && waiting.length === 0) {
+    return void (await ctx.deps.messenger.send(`No${where ? ` ${where}` : ""} lessons yet. The first ones come after 5 reviews.`));
+  }
+  // Nothing in the memory is hidden: lessons not in use yet are named too.
   await ctx.deps.messenger.send(
-    active.length
-      ? [
-          `Lessons from your${where ? ` ${where}` : ""} reviews:`,
-          ...active.map((l) => `${l.id}. ${lessonText(l, "yours")}`),
-          "/lessons drop <number> removes one.",
-        ].join("\n")
-      : `No${where ? ` ${where}` : ""} lessons yet. The first ones come after 5 reviews.`,
+    [
+      active.length ? `Lessons from your${where ? ` ${where}` : ""} reviews:` : `No${where ? ` ${where}` : ""} lessons in use yet.`,
+      ...active.map((l) => `${l.id}. ${lessonText(l, "yours")}`),
+      ...(waiting.length ? [`Not in use yet, more reviews against than for: ${waiting.map((l) => l.id).join(", ")}.`] : []),
+      "/lesson <number> shows why. /forget <number> drops one.",
+    ].join("\n"),
   );
 }
 

@@ -93,7 +93,8 @@ review ids, note ids, text, time), and so is Rye's `/forget`. That is the
   `all: true` drops the bar (the lessons run sees every live lesson).
 - The rank, `rankLessons()` (pure): helpful minus harmful, plus recency
   (1.0 decaying with a 30-day half-life on `updated_at`), plus 1 for a
-  platform match, plus 2 for Rye's own words. Ties: newest, then highest id.
+  platform match. Ties: newest, then highest id. Rye's own rules get no
+  bonus: they are always in use, and a bonus would reorder what Rye sees today.
 
 Wired into the story brain and the redo (`loadLearningDocs`), the lessons
 run (in place of `liveLessons`) and `/lessons` (in place of `activeLessons`).

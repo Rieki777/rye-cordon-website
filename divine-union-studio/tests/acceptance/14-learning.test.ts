@@ -80,7 +80,7 @@ test("a Kill's reason and four more reviews teach two lessons, and the next brie
       "Lessons from your reviews:",
       `${beat}. [clips] End one beat after the laugh, never on the explanation. (2 for, 0 against)`,
       `${setup}. [clips] Never start on the setup. (yours, 1 for, 0 against)`,
-      "/lessons drop <number> removes one.",
+      "/lesson <number> shows why. /forget <number> drops one.",
     ].join("\n"),
   );
 
