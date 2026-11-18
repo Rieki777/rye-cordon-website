@@ -6,9 +6,13 @@
 // hours it cost; output_files[].download_url needs the key to download.
 import type { Adapter, AdapterRequest, Done, Failed, Running } from "../adapter.ts";
 import { ProviderFailed, ProviderRefused } from "../errors.ts";
+import { safeFetch, type Resolver } from "../download.ts";
 import { ProviderHttp } from "../http.ts";
 
 const API = "https://auphonic.com/api";
+
+/** Where Auphonic serves results; its download links need the key. */
+export const AUPHONIC_FILE_HOSTS = ["auphonic.com", "*.auphonic.com"];
 const DONE = 3;
 /** Error, incomplete, outdated, stopping: none of them will finish. */
 const ENDED_BADLY = new Set([2, 9, 11, 13]);
@@ -28,10 +32,14 @@ export class AuphonicAdapter implements Adapter {
   readonly provider = "auphonic" as const;
   private readonly http: ProviderHttp;
   private readonly key: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly resolve: Resolver | undefined;
 
-  constructor(opts: { key: string; fetchImpl?: typeof fetch }) {
+  constructor(opts: { key: string; fetchImpl?: typeof fetch; resolve?: Resolver }) {
     this.key = opts.key;
-    this.http = new ProviderHttp("auphonic", opts.fetchImpl ?? fetch, [opts.key]);
+    this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.resolve = opts.resolve;
+    this.http = new ProviderHttp("auphonic", this.fetchImpl, [opts.key]);
   }
 
   private headers(json = false): Record<string, string> {
@@ -84,10 +92,11 @@ export class AuphonicAdapter implements Adapter {
   }
 
   async download(url: string, signal: AbortSignal): Promise<Response> {
-    // Output links need the key; only Auphonic gets it.
-    const host = new URL(url).hostname;
-    const headers = host === "auphonic.com" || host.endsWith(".auphonic.com") ? this.headers() : undefined;
-    return this.http.request(url, { headers }, signal, "Auphonic download");
+    // Output links need the key, and only Auphonic's own hosts are ever fetched.
+    return safeFetch(this.fetchImpl, url, { hosts: AUPHONIC_FILE_HOSTS, headersFor: () => this.headers() }, signal, {
+      resolve: this.resolve,
+      provider: "auphonic",
+    });
   }
 
   async check(signal: AbortSignal): Promise<void> {

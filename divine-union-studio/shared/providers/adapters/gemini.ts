@@ -9,10 +9,14 @@
 //   Extend and edit send the earlier video inline.
 import type { Adapter, AdapterRequest, Done, Failed, Output, Running } from "../adapter.ts";
 import { ProviderFailed, ProviderRefused } from "../errors.ts";
+import { fetchInput, safeFetch, type DownloadPolicy, type Resolver } from "../download.ts";
 import { ProviderHttp } from "../http.ts";
 import type { Op } from "../types.ts";
 
 export const GEMINI_API = "https://generativelanguage.googleapis.com/v1beta";
+
+/** Where Gemini serves files: its own API (with the key) and the storage its downloads redirect to (without). */
+export const GEMINI_FILE_HOSTS = ["generativelanguage.googleapis.com", "storage.googleapis.com"];
 
 type Part = { text?: string; inlineData?: { mimeType: string; data: string }; inline_data?: { mime_type: string; data: string } };
 type GenerateResponse = {
@@ -44,10 +48,17 @@ export class GeminiAdapter implements Adapter {
   private readonly http: ProviderHttp;
   private readonly key: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly resolve: Resolver | undefined;
+  private readonly files: DownloadPolicy;
 
-  constructor(opts: { key: string; fetchImpl?: typeof fetch }) {
+  constructor(opts: { key: string; fetchImpl?: typeof fetch; resolve?: Resolver }) {
     this.key = opts.key;
     this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.resolve = opts.resolve;
+    this.files = {
+      hosts: GEMINI_FILE_HOSTS,
+      headersFor: (u) => (u.hostname === "generativelanguage.googleapis.com" ? this.headers(false) : undefined),
+    };
     this.http = new ProviderHttp("gemini", this.fetchImpl, [opts.key]);
   }
 
@@ -55,11 +66,10 @@ export class GeminiAdapter implements Adapter {
     return json ? { "x-goog-api-key": this.key, "Content-Type": "application/json" } : { "x-goog-api-key": this.key };
   }
 
-  /** An input link's bytes as base64, for parts sent inline. */
+  /** An input link's bytes as base64, for parts sent inline. A failure here is refused: nothing reached Gemini. */
   private async inline(url: string, signal: AbortSignal): Promise<{ mime: string; data: string }> {
-    const res = await this.http.request(url, {}, signal, "Gemini input");
-    const mime = res.headers.get("content-type")?.split(";")[0]?.trim() || "application/octet-stream";
-    return { mime, data: Buffer.from(await res.arrayBuffer()).toString("base64") };
+    const { data, contentType } = await fetchInput(this.fetchImpl, url, signal, { resolve: this.resolve, provider: "gemini" });
+    return { mime: contentType, data: data.toString("base64") };
   }
 
   async submit(req: AdapterRequest, signal: AbortSignal): Promise<Done | Running> {
@@ -179,9 +189,7 @@ export class GeminiAdapter implements Adapter {
   }
 
   async download(url: string, signal: AbortSignal): Promise<Response> {
-    // Gemini's file links need the key; nothing else gets it.
-    const headers = new URL(url).hostname === "generativelanguage.googleapis.com" ? this.headers(false) : undefined;
-    return this.http.request(url, { headers }, signal, "Gemini download");
+    return safeFetch(this.fetchImpl, url, this.files, signal, { resolve: this.resolve, provider: "gemini" });
   }
 
   async check(signal: AbortSignal): Promise<void> {

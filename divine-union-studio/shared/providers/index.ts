@@ -10,6 +10,7 @@ import { FalAdapter } from "./adapters/fal.ts";
 import { GeminiAdapter } from "./adapters/gemini.ts";
 import { ModalStub } from "./adapters/modal.ts";
 import { ReplicateAdapter } from "./adapters/replicate.ts";
+import type { Resolver } from "./download.ts";
 import { scrub } from "./http.ts";
 import type { ProviderId } from "./types.ts";
 
@@ -40,13 +41,15 @@ export function providerKeysFrom(env: NodeJS.ProcessEnv): ProviderKeys {
   return keys;
 }
 
-export function buildAdapters(keys: ProviderKeys, fetchImpl: typeof fetch = fetch): Partial<Record<ProviderId, Adapter>> {
+/** resolve: how download hosts are looked up (DNS by default), so an internal address is never fetched. */
+export function buildAdapters(keys: ProviderKeys, fetchImpl: typeof fetch = fetch, resolve?: Resolver): Partial<Record<ProviderId, Adapter>> {
   const out: Partial<Record<ProviderId, Adapter>> = {};
-  if (keys.replicate) out.replicate = new ReplicateAdapter({ token: keys.replicate, fetchImpl });
-  if (keys.fal) out.fal = new FalAdapter({ key: keys.fal, fetchImpl });
-  if (keys.gemini) out.gemini = new GeminiAdapter({ key: keys.gemini, fetchImpl });
-  if (keys.elevenlabs) out.elevenlabs = new ElevenLabsAdapter({ key: keys.elevenlabs, fetchImpl });
-  if (keys.auphonic) out.auphonic = new AuphonicAdapter({ key: keys.auphonic, fetchImpl });
+  const opts = { fetchImpl, ...(resolve ? { resolve } : {}) };
+  if (keys.replicate) out.replicate = new ReplicateAdapter({ token: keys.replicate, ...opts });
+  if (keys.fal) out.fal = new FalAdapter({ key: keys.fal, ...opts });
+  if (keys.gemini) out.gemini = new GeminiAdapter({ key: keys.gemini, ...opts });
+  if (keys.elevenlabs) out.elevenlabs = new ElevenLabsAdapter({ key: keys.elevenlabs, ...opts });
+  if (keys.auphonic) out.auphonic = new AuphonicAdapter({ key: keys.auphonic, ...opts });
   if (keys.modal) out.modal = new ModalStub();
   return out;
 }

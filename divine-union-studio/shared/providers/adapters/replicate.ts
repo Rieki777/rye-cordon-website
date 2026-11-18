@@ -3,10 +3,14 @@
 // ("owner/name:version") takes POST /v1/predictions. Async: we poll
 // GET /v1/predictions/{id}. Bearer token from REPLICATE_API_TOKEN.
 import type { Adapter, AdapterRequest, Done, Failed, Running } from "../adapter.ts";
+import { safeFetch, type DownloadPolicy, type Resolver } from "../download.ts";
 import { ProviderHttp } from "../http.ts";
 import { findMediaUrls, mapInputs } from "../map.ts";
 
 const API = "https://api.replicate.com/v1";
+
+/** Where Replicate serves outputs. Its own API (file links) gets the token; the CDN never does. */
+export const REPLICATE_FILE_HOSTS = ["replicate.delivery", "*.replicate.delivery", "api.replicate.com"];
 
 type Prediction = {
   id: string;
@@ -21,10 +25,17 @@ export class ReplicateAdapter implements Adapter {
   private readonly http: ProviderHttp;
   private readonly token: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly resolve: Resolver | undefined;
+  private readonly files: DownloadPolicy;
 
-  constructor(opts: { token: string; fetchImpl?: typeof fetch }) {
+  constructor(opts: { token: string; fetchImpl?: typeof fetch; resolve?: Resolver }) {
     this.token = opts.token;
     this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.resolve = opts.resolve;
+    this.files = {
+      hosts: REPLICATE_FILE_HOSTS,
+      headersFor: (u) => (u.hostname === "api.replicate.com" ? { Authorization: `Bearer ${this.token}` } : undefined),
+    };
     this.http = new ProviderHttp("replicate", this.fetchImpl, [opts.token]);
   }
 
@@ -69,9 +80,7 @@ export class ReplicateAdapter implements Adapter {
   }
 
   async download(url: string, signal: AbortSignal): Promise<Response> {
-    // replicate.delivery links are public; only Replicate's own API gets the token.
-    const headers = new URL(url).hostname === "api.replicate.com" ? { Authorization: `Bearer ${this.token}` } : undefined;
-    return this.http.request(url, { headers }, signal, "Replicate download");
+    return safeFetch(this.fetchImpl, url, this.files, signal, { resolve: this.resolve, provider: "replicate" });
   }
 
   async check(signal: AbortSignal): Promise<void> {

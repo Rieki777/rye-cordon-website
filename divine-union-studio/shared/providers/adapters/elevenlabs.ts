@@ -8,18 +8,26 @@
 // Default voices expire 2026-12-31 (audio.md section 0): pass a designed or cloned voice id.
 import type { Adapter, AdapterRequest, Done, Failed, Running } from "../adapter.ts";
 import { ProviderFailed, ProviderRefused } from "../errors.ts";
+import { fetchInput, safeFetch, type Resolver } from "../download.ts";
 import { ProviderHttp } from "../http.ts";
 
 const API = "https://api.elevenlabs.io";
+
+/** ElevenLabs answers with the audio itself; a link would only ever be its own API host. */
+export const ELEVENLABS_FILE_HOSTS = ["api.elevenlabs.io"];
 
 export class ElevenLabsAdapter implements Adapter {
   readonly provider = "elevenlabs" as const;
   private readonly http: ProviderHttp;
   private readonly key: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly resolve: Resolver | undefined;
 
-  constructor(opts: { key: string; fetchImpl?: typeof fetch }) {
+  constructor(opts: { key: string; fetchImpl?: typeof fetch; resolve?: Resolver }) {
     this.key = opts.key;
-    this.http = new ProviderHttp("elevenlabs", opts.fetchImpl ?? fetch, [opts.key]);
+    this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.resolve = opts.resolve;
+    this.http = new ProviderHttp("elevenlabs", this.fetchImpl, [opts.key]);
   }
 
   private json(body: unknown): RequestInit {
@@ -42,10 +50,10 @@ export class ElevenLabsAdapter implements Adapter {
       }
       case "voice.isolate": {
         if (!req.input.audio) throw new ProviderRefused("elevenlabs", "Voice isolation needs the audio");
-        const source = await this.http.request(req.input.audio, {}, signal, "ElevenLabs input");
-        const type = source.headers.get("content-type")?.split(";")[0]?.trim() || "audio/wav";
+        // A failure fetching our own audio is refused: nothing reached ElevenLabs.
+        const source = await fetchInput(this.fetchImpl, req.input.audio, signal, { resolve: this.resolve, provider: "elevenlabs" });
         const form = new FormData();
-        form.append("audio", new Blob([await source.arrayBuffer()], { type }), "audio");
+        form.append("audio", new Blob([new Uint8Array(source.data)], { type: source.contentType }), "audio");
         res = await this.http.request(`${API}/v1/audio-isolation`, { method: "POST", headers: { "xi-api-key": this.key }, body: form }, signal, "ElevenLabs isolation");
         break;
       }
@@ -89,7 +97,10 @@ export class ElevenLabsAdapter implements Adapter {
   async cancel(): Promise<void> {}
 
   async download(url: string, signal: AbortSignal): Promise<Response> {
-    return this.http.request(url, {}, signal, "ElevenLabs download");
+    return safeFetch(this.fetchImpl, url, { hosts: ELEVENLABS_FILE_HOSTS, headersFor: () => ({ "xi-api-key": this.key }) }, signal, {
+      resolve: this.resolve,
+      provider: "elevenlabs",
+    });
   }
 
   async check(signal: AbortSignal): Promise<void> {

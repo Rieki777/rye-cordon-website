@@ -6,10 +6,14 @@
 // and api.fal.ai. fal bills nothing for a failed request.
 import type { Adapter, AdapterRequest, Done, Failed, Running } from "../adapter.ts";
 import { ProviderFailed, ProviderRefused } from "../errors.ts";
+import { safeFetch, type Resolver } from "../download.ts";
 import { ProviderHttp } from "../http.ts";
 import { findMediaUrls, mapInputs } from "../map.ts";
 
 const QUEUE = "https://queue.fal.run";
+
+/** Where fal serves outputs. None of them gets the key. */
+export const FAL_FILE_HOSTS = ["fal.media", "*.fal.media", "v3.fal.media", "storage.googleapis.com"];
 
 type Submitted = { request_id: string; status_url: string; response_url: string; cancel_url: string };
 type Status = { status: "IN_QUEUE" | "IN_PROGRESS" | "COMPLETED"; error?: string | null; error_type?: string | null };
@@ -18,10 +22,14 @@ export class FalAdapter implements Adapter {
   readonly provider = "fal" as const;
   private readonly http: ProviderHttp;
   private readonly key: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly resolve: Resolver | undefined;
 
-  constructor(opts: { key: string; fetchImpl?: typeof fetch }) {
+  constructor(opts: { key: string; fetchImpl?: typeof fetch; resolve?: Resolver }) {
     this.key = opts.key;
-    this.http = new ProviderHttp("fal", opts.fetchImpl ?? fetch, [opts.key]);
+    this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.resolve = opts.resolve;
+    this.http = new ProviderHttp("fal", this.fetchImpl, [opts.key]);
   }
 
   private headers(): Record<string, string> {
@@ -72,8 +80,7 @@ export class FalAdapter implements Adapter {
   }
 
   async download(url: string, signal: AbortSignal): Promise<Response> {
-    // fal.media links are public.
-    return this.http.request(url, {}, signal, "fal download");
+    return safeFetch(this.fetchImpl, url, { hosts: FAL_FILE_HOSTS }, signal, { resolve: this.resolve, provider: "fal" });
   }
 
   async check(signal: AbortSignal): Promise<void> {

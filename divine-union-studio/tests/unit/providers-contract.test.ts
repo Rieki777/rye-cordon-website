@@ -25,6 +25,8 @@ import { MemoryBlobStore } from "../helpers/fake-storage.ts";
 import { ReplayFetch, loadFixtures, replayMismatches } from "../helpers/replay-fetch.ts";
 
 const signal = () => new AbortController().signal;
+/** DNS for the recorded hosts: a public address, so the download guard lets them through without the network. */
+const PUBLIC = async () => ["93.184.216.34"];
 
 // A request sent wrong fails its test, even when the adapter wrapped the error.
 afterEach(() => {
@@ -68,7 +70,7 @@ describe("Replicate", () => {
   const fx = loadFixtures("replicate");
   const make = (name: string) => {
     const replay = new ReplayFetch(fx[name] ?? []);
-    return { replay, a: new ReplicateAdapter({ token: "test-replicate-token", fetchImpl: replay.fetch }) };
+    return { replay, a: new ReplicateAdapter({ token: "test-replicate-token", fetchImpl: replay.fetch, resolve: PUBLIC }) };
   };
 
   test("submits to the model's predictions endpoint with mapped inputs, polls the id, downloads the output", async () => {
@@ -128,7 +130,7 @@ describe("fal", () => {
   const fx = loadFixtures("fal");
   const make = (name: string) => {
     const replay = new ReplayFetch(fx[name] ?? []);
-    return { replay, a: new FalAdapter({ key: "test-fal-key", fetchImpl: replay.fetch }) };
+    return { replay, a: new FalAdapter({ key: "test-fal-key", fetchImpl: replay.fetch, resolve: PUBLIC }) };
   };
 
   test("submits to the queue, polls the saved status link, reads the result link", async () => {
@@ -204,7 +206,7 @@ describe("Gemini", () => {
   const fx = loadFixtures("gemini");
   const make = (name: string) => {
     const replay = new ReplayFetch(fx[name] ?? []);
-    return { replay, a: new GeminiAdapter({ key: "test-gemini-key", fetchImpl: replay.fetch }) };
+    return { replay, a: new GeminiAdapter({ key: "test-gemini-key", fetchImpl: replay.fetch, resolve: PUBLIC }) };
   };
   const imageReq = (input: ResolvedInput, op: Op = "image.generate"): AdapterRequest => ({
     op,
@@ -291,7 +293,7 @@ describe("ElevenLabs", () => {
   const fx = loadFixtures("elevenlabs");
   const make = (name: string) => {
     const replay = new ReplayFetch(fx[name] ?? []);
-    return { replay, a: new ElevenLabsAdapter({ key: "test-eleven-key", fetchImpl: replay.fetch }) };
+    return { replay, a: new ElevenLabsAdapter({ key: "test-eleven-key", fetchImpl: replay.fetch, resolve: PUBLIC }) };
   };
 
   test("TTS posts the text to the voice, answers with the audio, the request id and the characters used", async () => {
@@ -339,7 +341,7 @@ describe("Auphonic", () => {
   const fx = loadFixtures("auphonic");
   const make = (name: string) => {
     const replay = new ReplayFetch(fx[name] ?? []);
-    return { replay, a: new AuphonicAdapter({ key: "test-auphonic-key", fetchImpl: replay.fetch }) };
+    return { replay, a: new AuphonicAdapter({ key: "test-auphonic-key", fetchImpl: replay.fetch, resolve: PUBLIC }) };
   };
 
   test("makes a production from the link, starts it, polls to Done, reads the credits used, downloads with the key", async () => {
@@ -408,7 +410,7 @@ describe("through the layer", () => {
       timeZone: "America/Los_Angeles",
       budgets: DEFAULT_MONTHLY_BUDGETS,
       blobs,
-      adapters: buildAdapters({ fal: "test-fal-key" }, replay.fetch),
+      adapters: buildAdapters({ fal: "test-fal-key" }, replay.fetch, PUBLIC),
       sleep: async () => undefined,
     });
     const res = await layer.video.generate("general", { prompt: "a forest garden at noon", durationSec: 5 }, { lane: "seeds", purpose: "insert", key: "contract:fal:1", signal: signal() });

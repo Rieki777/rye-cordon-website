@@ -30,11 +30,15 @@ export class ProviderHttp {
     return scrub(text, this.secrets);
   }
 
-  /** The response if it is 2xx; otherwise the right ProviderError. A stop rethrows as is. */
+  /**
+   * The response if it is 2xx; otherwise the right ProviderError. A stop
+   * rethrows as is. Redirects are never followed: these requests carry a
+   * key, and a redirect would carry it to another host. A 3xx fails.
+   */
   async request(url: string, init: RequestInit, signal: AbortSignal, label = this.provider): Promise<Response> {
     let res: Response;
     try {
-      res = await this.fetchImpl(url, { ...init, signal });
+      res = await this.fetchImpl(url, { ...init, redirect: "manual", signal });
     } catch (err) {
       if (signal.aborted) throw signal.reason ?? err;
       throw new ProviderFailed(this.provider, this.scrub(`${label}: ${err instanceof Error ? err.message : String(err)}`));
