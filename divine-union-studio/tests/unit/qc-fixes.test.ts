@@ -1,0 +1,88 @@
+// The critic's fix ops (WP 1.8): each of the six compiles to one of 1.4's EDL
+// ops, what can't apply is rejected with its reason, and the caption band
+// goes through applyEdlOps and Check like every other change.
+import { beforeAll, describe, expect, test } from "vitest";
+import type { BrandKit } from "../../shared/brand.ts";
+import type { Edl } from "../../shared/edl.ts";
+import { checkEdl } from "../../stations/12-direct/check.ts";
+import { applyEdlOps } from "../../stations/12-direct/ops.ts";
+import { buildEdl, toModel } from "../../stations/12-direct/times.ts";
+import type { QcIssue } from "../../stations/15-qc/detectors.ts";
+import { compileFixes, fixesForIssues } from "../../stations/15-qc/fixes.ts";
+import { kitOf, lintContext } from "../helpers/check.ts";
+import { edlFixture, sixBySix, wordsOf } from "../helpers/edl.ts";
+
+const words = wordsOf(sixBySix());
+let du: BrandKit;
+beforeAll(async () => {
+  du = await kitOf("divine-union");
+});
+const edl = () => edlFixture(words);
+const one = (fix: unknown, e: Edl = edl()) => compileFixes(e, words, du, [fix], { hook: "h1", length: "full" });
+
+describe("each of the six", () => {
+  test("move_beat: the time becomes the word under it", () => {
+    const { compiled } = one({ op: "move_beat", beat: "b1", to_sec: 1.7 });
+    expect(compiled[0]!.op).toMatchObject({ op: "set_beat", beat: "b1", set: { at: expect.stringMatching(/^s1:w\d+$/) } });
+    expect((compiled[0]!.op as { set: { at: string } }).set.at).not.toBe("s1:w1");
+  });
+  test("shorten_text: a beat, a hook card or a platform's on-screen text, only shorter", () => {
+    expect(one({ op: "shorten_text", target: "beat", id: "b1", text: "Aura assessed." }).compiled[0]!.op).toEqual({ op: "set_beat", beat: "b1", set: { text: "Aura assessed." } });
+    expect(one({ op: "shorten_text", target: "onscreen", id: "tiktok", text: "Assessed." }).compiled[0]!.op).toEqual({ op: "set_version", platform: "tiktok", set: { onscreen_text: "Assessed." } });
+    const hooked = edlFixture(words, { variants: { hooks: [{ id: "h1", hook_card: "Your aura is overdue.", open_segment: null }], lengths: [{ id: "full", drop_segments: [] }], aspects: ["9:16"] } });
+    expect(one({ op: "shorten_text", target: "hook", id: "h1", text: "Overdue." }, hooked).compiled[0]!.op).toEqual({ op: "set_hook", hook: "h1", hook_card: "Overdue.", open_segment: null });
+    expect(one({ op: "shorten_text", target: "beat", id: "b1", text: "Your aura has been assessed, at length." }).rejected[0]!.why).toMatch(/not shorter/);
+  });
+  test("caption_band, framing, swap_template, drop_beat", () => {
+    expect(one({ op: "caption_band", band: "upper" }).compiled[0]!.op).toEqual({ op: "set_captions", set: { band: "upper" } });
+    expect(one({ op: "framing", segment: "g2", mode: "speaker" }).compiled[0]!.op).toEqual({ op: "set_framing", segment: "g2", mode: "speaker" });
+    expect(one({ op: "swap_template", beat: "b1", kind: "title" }).compiled[0]!.op).toEqual({ op: "set_beat", beat: "b1", set: { kind: "title" } });
+    expect(one({ op: "drop_beat", beat: "b1" }).compiled[0]!.op).toEqual({ op: "remove_beat", beat: "b1" });
+  });
+});
+
+describe("what never applies", () => {
+  test("unknown beats and segments, a kind the lane has no box for, a band already set", () => {
+    expect(one({ op: "drop_beat", beat: "b9" }).rejected[0]!.why).toBe("no beat b9");
+    expect(one({ op: "framing", segment: "g9", mode: "fit" }).rejected[0]!.why).toBe("no segment g9");
+    expect(one({ op: "swap_template", beat: "b1", kind: "lower_third" }).rejected[0]!.why).toMatch(/not one of this lane's beats/);
+    expect(one({ op: "caption_band", band: "kit" }).rejected[0]!.why).toMatch(/already/);
+    expect(one({ op: "move_beat", beat: "b1", to_sec: 999 }).rejected.length).toBe(0);
+  });
+  test("Divine Union: a shorter text that names the genre, or carries an em-dash, never lands", () => {
+    expect(one({ op: "shorten_text", target: "beat", id: "b1", text: "A parody notice." }).rejected[0]!.why).toMatch(/absurdity is the tell/);
+    expect(one({ op: "shorten_text", target: "beat", id: "b1", text: "Aura — assessed." }).rejected[0]!.why).toBe("no em-dash");
+  });
+  test("the disclosure stays", () => {
+    const e = edlFixture(words, { beats: [{ id: "d1", kind: "disclosure", at: null, text: "Made with care.", who: null, cta: null, motion: "fade", duration: 0.7, hold_sec: 1 }] });
+    expect(one({ op: "drop_beat", beat: "d1" }, e).rejected[0]!.why).toBe("the disclosure stays");
+    expect(one({ op: "swap_template", beat: "d1", kind: "title" }, e).rejected[0]!.why).toBe("the disclosure stays as it is");
+  });
+});
+
+describe("through applyEdlOps and Check", () => {
+  test("a caption band fix is a new model that passes Check C08", () => {
+    const e = edl();
+    const { compiled } = one({ op: "caption_band", band: "lower" }, e);
+    const applied = applyEdlOps(toModel(e), compiled.map((c) => c.op));
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    expect(applied.model.captions.band).toBe("lower");
+    const next = buildEdl(applied.model, { ...e, version: 2, made_by: "critic_fix" }, words);
+    const check = checkEdl(next, lintContext(words, du));
+    expect(check.errors.filter((x) => x.startsWith("C08"))).toEqual([]);
+  });
+});
+
+describe("technical QC's Director-fixable failures", () => {
+  const issue = (code: QcIssue["code"], data: Record<string, string>, kind = "caption"): QcIssue => ({ code, class: "director", fail: true, at: 1, message: "", target: { item: "c1", kind }, data });
+  test("a caption below the safe zone goes to the floor; over a face in the top half, down; in the bottom half, up", () => {
+    expect(fixesForIssues([issue("text_outside_safe", { side: "bottom" })], edl())).toEqual([{ op: "caption_band", band: "lower" }]);
+    expect(fixesForIssues([issue("text_on_face", { face_side: "top" })], edl())).toEqual([{ op: "caption_band", band: "lower" }]);
+    expect(fixesForIssues([issue("text_on_face", { face_side: "bottom" })], edl())).toEqual([{ op: "caption_band", band: "upper" }]);
+  });
+  test("one band move at most; a beat's problem is left to the critic", () => {
+    expect(fixesForIssues([issue("text_outside_safe", { side: "bottom" }), issue("text_on_face", { face_side: "bottom" })], edl()).length).toBe(1);
+    expect(fixesForIssues([issue("text_on_face", { face_side: "top" }, "hook_card")], edl())).toEqual([]);
+  });
+});
