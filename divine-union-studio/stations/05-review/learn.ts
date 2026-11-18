@@ -221,7 +221,13 @@ export async function learn(
   ]);
   const systemPrompt = lanePrompt(template, { lane, rules: "" });
   const res = await runAgent(
-    { db: deps.db, agent: deps.agent, dailyBudgetUsd: deps.config.dailyClaudeBudgetUsd, timeZone: deps.config.timezone },
+    {
+      db: deps.db,
+      agent: deps.agent,
+      dailyBudgetUsd: deps.config.dailyClaudeBudgetUsd,
+      timeZone: deps.config.timezone,
+      budgets: deps.config.budgets,
+    },
     {
       purpose: "lessons",
       sourceId: null,

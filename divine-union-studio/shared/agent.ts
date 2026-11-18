@@ -1,11 +1,15 @@
 // The only file that imports the Claude Agent SDK. Every unattended Claude
 // run goes through runAgent(), which requires budget caps, enforces the
-// daily ceiling, times out hung runs, and logs every run.
+// daily ceiling, reserves its cap in the spend ledger, times out hung runs,
+// and logs every run.
 import { eq } from "drizzle-orm";
+import { ulid } from "ulid";
 import { assertDailyBudget } from "./budget.ts";
+import type { MonthlyBudgets } from "./config.ts";
 import type { Db } from "./db/client.ts";
 import { agentRuns } from "./db/schema.ts";
 import type { LaneId } from "./lanes.ts";
+import { release as releaseSpend, reserve, settle as settleSpend } from "./ledger.ts";
 
 export type AgentOutcome =
   | "success"
@@ -34,6 +38,7 @@ export type AgentRequest = {
   /**
    * The same on every retry of the job that makes this call (paidCallKey in
    * shared/jobs.ts), so the ledger can tell a retry from a new spend.
+   * Without one, the run is reserved under a fresh key of its own.
    */
   idempotencyKey?: string;
 };
@@ -118,7 +123,22 @@ export class SdkAgentRunner implements AgentRunner {
 /** A hung CLI must not stall a stage loop forever. */
 export const AGENT_TIMEOUT_MS = 15 * 60_000;
 
-export type AgentDeps = { db: Db; agent: AgentRunner; dailyBudgetUsd: number; timeZone: string; timeoutMs?: number };
+/** budgets: the ledger's monthly budgets (config.budgets). */
+export type AgentDeps = {
+  db: Db;
+  agent: AgentRunner;
+  dailyBudgetUsd: number;
+  timeZone: string;
+  budgets: MonthlyBudgets;
+  timeoutMs?: number;
+};
+
+const PURPOSE_NOTE: Record<AgentRequest["purpose"], string> = {
+  story_brain: "story brain",
+  redo: "redo",
+  lessons: "lessons",
+  check: "check",
+};
 
 /** For failure messages. Aborted and timed-out runs never report a cost. */
 export function describeStop(res: AgentResult): string {
@@ -131,18 +151,28 @@ export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<Agen
     throw new Error("runAgent: maxTurns and maxBudgetUsd must be positive numbers");
   }
   await assertDailyBudget(deps.db, deps.dailyBudgetUsd, deps.timeZone);
-  // LEDGER HOOK (WP 0.3): reserve the cap under req.idempotencyKey here. A
-  // key that already settled is a retry of a call that was paid for: return
-  // its saved result instead of running again. Today the key only travels
-  // with the request; agent_runs below stays the spend record.
+  // The monthly ledger (shared/ledger.ts): the cap is reserved under the
+  // job's paid-call key, so a retry after a crash reuses its reservation.
+  // Throws BudgetExceeded past the monthly cap, before anything runs.
+  const reservation = await reserve(deps, {
+    lane: req.lane,
+    provider: "anthropic",
+    estimateUsd: req.maxBudgetUsd,
+    key: req.idempotencyKey ?? `agent:${ulid()}`,
+    subject: req.sourceId,
+    note: PURPOSE_NOTE[req.purpose],
+  });
   // Log the run before it starts, at its full cap. The daily ceiling then
   // counts runs still in flight, and runs that never report a cost keep it.
   const [run] = await deps.db
     .insert(agentRuns)
     .values({ sourceId: req.sourceId, lane: req.lane, purpose: req.purpose, model: req.model, turns: 0, costUsd: req.maxBudgetUsd, outcome: "running" })
     .$returningId();
-  const settle = (outcome: string, costUsd: number, turns: number) =>
-    deps.db.update(agentRuns).set({ outcome, costUsd, turns }).where(eq(agentRuns.id, run.id));
+  const settle = async (outcome: string, costUsd: number, turns: number) => {
+    await deps.db.update(agentRuns).set({ outcome, costUsd, turns }).where(eq(agentRuns.id, run.id));
+    if (outcome === "rejected") await releaseSpend(deps.db, reservation.key, { agentRunId: run.id });
+    else await settleSpend(deps.db, reservation.key, costUsd, { agentRunId: run.id });
+  };
   const timeout = AbortSignal.timeout(deps.timeoutMs ?? AGENT_TIMEOUT_MS);
   const signal = req.signal ? AbortSignal.any([req.signal, timeout]) : timeout;
   let result: AgentResult;

@@ -143,10 +143,11 @@ const agent = new SdkAgentRunner();
 const renderer = new FfmpegRenderer();
 
 // /check's Claude calls go through runAgent, so they count toward the daily
-// budget and show in /status. Each is cut off after 2 minutes.
+// budget, show in /status, and go in the ledger under the reserve. Each is
+// cut off after 2 minutes.
 const askClaude: AskClaude = async (prompt, jsonSchema, caps) => {
   const res = await runAgent(
-    { db, agent, dailyBudgetUsd: config.dailyClaudeBudgetUsd, timeZone: config.timezone },
+    { db, agent, dailyBudgetUsd: config.dailyClaudeBudgetUsd, timeZone: config.timezone, budgets: config.budgets },
     {
       purpose: "check",
       sourceId: null,

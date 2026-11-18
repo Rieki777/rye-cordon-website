@@ -43,6 +43,7 @@ export const agentDeps = (deps: StoryBrainDeps) => ({
   agent: deps.agent,
   dailyBudgetUsd: deps.config.dailyClaudeBudgetUsd,
   timeZone: deps.config.timezone,
+  budgets: deps.config.budgets,
 });
 
 /** prompts/story-brain.md, filled in for the lane whose docs these are. */

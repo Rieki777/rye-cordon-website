@@ -2,9 +2,11 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { ApiRejected, SdkAgentRunner, runAgent, type AgentRequest } from "../../shared/agent.ts";
-import { DailyBudgetExceeded } from "../../shared/budget.ts";
+import { BudgetExceeded, DailyBudgetExceeded } from "../../shared/budget.ts";
+import { DEFAULT_MONTHLY_BUDGETS } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { agentRuns } from "../../shared/db/schema.ts";
+import { agentRuns, appState, spendLedger } from "../../shared/db/schema.ts";
+import { reserve, setBudget } from "../../shared/ledger.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { FakeAgent, success } from "../helpers/fake-agent.ts";
 
@@ -14,7 +16,13 @@ beforeAll(async () => ({ db, drop } = await createTestDb()));
 afterAll(() => drop());
 beforeEach(async () => {
   await db.delete(agentRuns);
+  await db.delete(spendLedger);
+  await db.delete(appState);
 });
+
+/** The ledger's rows, oldest first: kind, amount, key. */
+const ledger = async () =>
+  (await db.select().from(spendLedger).orderBy(spendLedger.id)).map((r) => [r.kind, r.amountUsd, r.idempotencyKey]);
 
 const REQ: AgentRequest = {
   purpose: "story_brain",
@@ -27,7 +35,13 @@ const REQ: AgentRequest = {
   maxTurns: 12,
   maxBudgetUsd: 2,
 };
-const deps = (agent: FakeAgent, dailyBudgetUsd = 10) => ({ db, agent, dailyBudgetUsd, timeZone: "America/Los_Angeles" });
+const deps = (agent: FakeAgent, dailyBudgetUsd = 10) => ({
+  db,
+  agent,
+  dailyBudgetUsd,
+  timeZone: "America/Los_Angeles",
+  budgets: DEFAULT_MONTHLY_BUDGETS,
+});
 
 test("logs every run with its cost and outcome", async () => {
   const agent = new FakeAgent().enqueue(success({ ok: true }, 0.37, 4));
@@ -139,11 +153,97 @@ test("a bad key fails at the first retry notice instead of after ten retries, an
     ),
   );
   await expect(runner.run(REQ)).rejects.toThrow(ApiRejected);
-  await expect(runAgent({ db, agent: runner, dailyBudgetUsd: 10, timeZone: "America/Los_Angeles" }, REQ)).rejects.toThrow(
-    "Anthropic API refused the run: authentication_failed (HTTP 401). Check ANTHROPIC_API_KEY and the model IDs.",
-  );
+  await expect(
+    runAgent({ db, agent: runner, dailyBudgetUsd: 10, timeZone: "America/Los_Angeles", budgets: DEFAULT_MONTHLY_BUDGETS }, REQ),
+  ).rejects.toThrow("Anthropic API refused the run: authentication_failed (HTTP 401). Check ANTHROPIC_API_KEY and the model IDs.");
   const [row] = await db.select().from(agentRuns);
   expect([row?.outcome, row?.costUsd]).toEqual(["rejected", 0]);
+  // The ledger gives the reservation back.
+  expect((await ledger()).map(([kind, amount]) => [kind, amount])).toEqual([
+    ["reserve", 2],
+    ["release", 2],
+  ]);
+});
+
+test("every run reserves its cap in the ledger, then settles at the reported cost", async () => {
+  let during: unknown[] = [];
+  const agent = new FakeAgent().enqueue(async () => {
+    during = await ledger();
+    return success({}, 0.37, 3);
+  });
+  await runAgent(deps(agent), { ...REQ, idempotencyKey: "story_brain:01J8X:0:claude-1" });
+  expect(during).toEqual([["reserve", 2, "story_brain:01J8X:0:claude-1"]]);
+  expect(await ledger()).toEqual([
+    ["reserve", 2, "story_brain:01J8X:0:claude-1"],
+    ["actual", 0.37, "story_brain:01J8X:0:claude-1"],
+  ]);
+  const [run] = await db.select().from(agentRuns);
+  const rows = await db.select().from(spendLedger).orderBy(spendLedger.id);
+  expect(rows.map((r) => [r.laneId, r.provider, r.subject, r.note])).toEqual([
+    ["divine-union", "anthropic", REQ.sourceId, "story brain"],
+    ["divine-union", "anthropic", REQ.sourceId, "story brain"],
+  ]);
+  expect(rows[1]?.agentRunId).toBe(run?.id);
+});
+
+test("a run with no key gets one of its own; a run outside every lane is booked under the reserve", async () => {
+  await runAgent(deps(new FakeAgent().enqueue(success({}, 0.01, 1))), { ...REQ, purpose: "check", lane: null, sourceId: null });
+  const rows = await db.select().from(spendLedger);
+  expect(rows.map((r) => [r.kind, r.laneId, r.note])).toEqual([
+    ["reserve", "reserve", "check"],
+    ["actual", "reserve", "check"],
+  ]);
+  expect(rows[0]?.idempotencyKey).toMatch(/^agent:[0-9A-Z]{26}$/);
+});
+
+test("runs that never report a cost keep their whole cap in the ledger", async () => {
+  const hung = new FakeAgent().enqueue(
+    (req) =>
+      new Promise((resolve) => {
+        req.signal?.addEventListener("abort", () => resolve({ outcome: "aborted", output: null, costUsd: 0, turns: 0 }));
+      }),
+  );
+  await runAgent({ ...deps(hung), timeoutMs: 50 }, { ...REQ, idempotencyKey: "hung" });
+  const crashed = new FakeAgent().enqueue(() => {
+    throw new Error("CLI crashed");
+  });
+  await expect(runAgent(deps(crashed), { ...REQ, idempotencyKey: "crashed" })).rejects.toThrow("CLI crashed");
+  expect((await ledger()).filter(([kind]) => kind === "actual")).toEqual([
+    ["actual", 2, "hung"],
+    ["actual", 2, "crashed"],
+  ]);
+});
+
+test("a retry finds its reservation still open and reuses it", async () => {
+  // The first attempt reserved, then its worker died mid-run.
+  await reserve({ db, timeZone: "America/Los_Angeles", budgets: DEFAULT_MONTHLY_BUDGETS }, {
+    lane: "divine-union",
+    provider: "anthropic",
+    estimateUsd: 2,
+    key: "story_brain:u:0:claude-1",
+  });
+  await runAgent(deps(new FakeAgent().enqueue(success({}, 0.5, 2))), { ...REQ, idempotencyKey: "story_brain:u:0:claude-1" });
+  expect(await ledger()).toEqual([
+    ["reserve", 2, "story_brain:u:0:claude-1"],
+    ["actual", 0.5, "story_brain:u:0:claude-1"],
+  ]);
+});
+
+test("the monthly cap stops a run before it starts, and nothing is logged", async () => {
+  await setBudget(db, "cap", 1);
+  const agent = new FakeAgent();
+  const err = await runAgent(deps(agent), REQ).catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(BudgetExceeded);
+  expect(err).not.toBeInstanceOf(DailyBudgetExceeded);
+  expect(agent.requests).toHaveLength(0);
+  expect(await db.select().from(agentRuns)).toHaveLength(0);
+  expect(await ledger()).toEqual([]);
+});
+
+test("the daily ceiling still stops a run first, before anything goes in the ledger", async () => {
+  await db.insert(agentRuns).values({ purpose: "story_brain", model: "m", turns: 1, costUsd: 10, outcome: "success" });
+  await expect(runAgent(deps(new FakeAgent(), 10), { ...REQ, idempotencyKey: "k" })).rejects.toThrow(DailyBudgetExceeded);
+  expect(await ledger()).toEqual([]);
 });
 
 test("a rate-limit retry is left to the CLI", async () => {
