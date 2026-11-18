@@ -193,6 +193,12 @@ export async function reviewStats(db: Db, { lane, limit = 30 }: { lane: LaneId; 
   };
 }
 
+/** The reviews with these ids, oldest first: a lesson's evidence. */
+export async function reviewsById(db: Db, ids: readonly number[]): Promise<FeedbackRow[]> {
+  if (ids.length === 0) return [];
+  return db.select().from(feedback).where(inArray(feedback.id, [...ids])).orderBy(asc(feedback.id));
+}
+
 /** Rye's last reviews in the lane, newest first. */
 export async function recentFeedback(db: Db, lane: LaneId, limit: number): Promise<FeedbackRow[]> {
   return db.select().from(feedback).where(eq(feedback.lane, lane)).orderBy(desc(feedback.id)).limit(limit);

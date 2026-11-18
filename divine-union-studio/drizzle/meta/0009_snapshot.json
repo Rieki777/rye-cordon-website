@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "fb552d18-a2c2-417b-b6d7-27e4eca50180",
+  "id": "6f858a98-89a2-47cd-94d6-a6ad1077f973",
   "prevId": "0eca72a2-a4f0-4193-92dc-0cac04a1c64d",
   "tables": {
     "agent_runs": {
@@ -684,7 +684,7 @@
         },
         "kind": {
           "name": "kind",
-          "type": "enum('taste','process','bug','unsorted')",
+          "type": "enum('process','taste','bug','unsorted')",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,

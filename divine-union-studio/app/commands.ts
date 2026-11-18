@@ -4,7 +4,6 @@ import type { Config } from "../shared/config.ts";
 import { canonWithStatus, decideCanon, addCanonItems, type CanonType } from "../shared/canon.ts";
 import { runChecks } from "../shared/checks.ts";
 import { CANON_TYPES, uploads } from "../shared/db/schema.ts";
-import { recordFeedback } from "../shared/feedback-events.ts";
 import { reviewStats } from "../shared/feedback.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
 import { prioritize } from "../shared/jobs.ts";
@@ -18,6 +17,7 @@ import { ingestIdea } from "../stations/01-capture/ingest.ts";
 import { saturdayBatch, sendCards } from "../stations/05-review/review.ts";
 import type { Ctx } from "./context.ts";
 import { budgetCommand, costsCommand } from "./costs.ts";
+import { backlogCommand, feedbackCommand, forgetCommand, lessonCommand, stageStatLines } from "./memory.ts";
 import { requestLessonsRefresh } from "./worker.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
@@ -39,7 +39,10 @@ export function helpText(config: Config): string {
     "/budget  this month's spend by lane. /budget seeds 200 sets a lane's monthly budget",
     "/costs  this month's spend, top providers and the biggest items",
     "/check  test every outside service live, plus a test render (a few cents)",
-    "/feedback <text>  a note on how the Studio works, for the build list",
+    "/feedback <text>  a note on anything: taste becomes a lesson, process and bugs go on /backlog",
+    "/lesson 3  why the story brain follows lesson 3: its reviews, notes and history",
+    "/forget 3  drop lesson 3",
+    "/backlog  your process and bug notes, open and planned. /backlog done 3",
   ].join("\n");
 }
 
@@ -240,16 +243,9 @@ async function stats(ctx: Ctx, args: string): Promise<void> {
   if (s.guessed > 0) {
     lines.push(`The story brain guessed Approve or not: right on ${s.right} of ${s.guessed} (${percent(s.right, s.guessed)}).`);
   }
+  // The memory engine's stage metrics, when the lane's gates saw decisions this month.
+  lines.push(...(await stageStatLines(ctx, lane)));
   await ctx.deps.messenger.send(lines.join("\n"));
-}
-
-/** /feedback <text>: the process door. The note is stored for the build list, in the lane its hashtag names. */
-async function feedbackCommand(ctx: Ctx, args: string): Promise<void> {
-  const text = args.trim();
-  if (!text) return void (await ctx.deps.messenger.send("Usage: /feedback <text>"));
-  const lane = laneFromText(text)?.lane ?? ctx.deps.config.defaultLane;
-  await recordFeedback(ctx.deps.db, { lane, text, kind: "process", via: "telegram" });
-  await ctx.deps.messenger.send("Got it. That goes on the build list.");
 }
 
 export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
@@ -283,6 +279,12 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return check(ctx);
     case "feedback":
       return feedbackCommand(ctx, c.args);
+    case "backlog":
+      return backlogCommand(ctx, c.args);
+    case "lesson":
+      return lessonCommand(ctx, c.args);
+    case "forget":
+      return forgetCommand(ctx, c.args);
     default:
       await ctx.deps.messenger.send(helpText(ctx.deps.config));
   }

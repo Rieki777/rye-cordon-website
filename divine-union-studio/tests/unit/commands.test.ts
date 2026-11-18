@@ -241,15 +241,32 @@ test("/canon files an item under a tagged lane", async () => {
   ]);
 });
 
-test("/feedback stores a process note and confirms it in one line; a hashtag picks the lane", async () => {
+test("/feedback stores a note, the sorter files it, and Rye hears what was heard in one line; a hashtag picks the lane", async () => {
   await t.app.handle(command("feedback", "too many cards"));
+  // Nothing yet: the line comes once the note is sorted, within seconds.
+  expect(t.messenger.texts()).toEqual([]);
+  const [first] = await t.db.select().from(feedbackEvents);
+  t.agent.enqueue(success({ notes: [{ id: first?.id, kind: "process", summary: "too many cards" }] }, 0.01, 1));
+  await t.app.drain();
   await t.app.handle(command("feedback", "#seeds the ship cards need the series name"));
+  const second = (await t.db.select().from(feedbackEvents).orderBy(asc(feedbackEvents.id)))[1];
+  t.agent.enqueue(success({ notes: [{ id: second?.id, kind: "taste", stage: "package", summary: "ship cards need the series name" }] }, 0.01, 1));
+  await t.app.drain();
   await t.app.handle(command("feedback"));
-  expect(t.messenger.texts()).toEqual(["Got it. That goes on the build list.", "Got it. That goes on the build list.", "Usage: /feedback <text>"]);
-  const rows = await t.db.select().from(feedbackEvents).orderBy(asc(feedbackEvents.id));
-  expect(rows.map((r) => [r.lane, r.kind, r.stage, r.target, r.text, r.by, r.via])).toEqual([
-    ["divine-union", "process", null, null, "too many cards", "rye", "telegram"],
-    ["seeds", "process", null, null, "#seeds the ship cards need the series name", "rye", "telegram"],
+
+  expect(t.messenger.texts()).toEqual([
+    "Noted for the build list: too many cards.",
+    "Noted for SEEDS titles and captions: ship cards need the series name.",
+    "Usage: /feedback <text>",
   ]);
-  expect(helpText(t.config)).toContain("/feedback <text>");
+  expect(t.agent.requests.map((r) => [r.purpose, r.lane])).toEqual([
+    ["sort", "divine-union"],
+    ["sort", "seeds"],
+  ]);
+  const rows = await t.db.select().from(feedbackEvents).orderBy(asc(feedbackEvents.id));
+  expect(rows.map((r) => [r.lane, r.kind, r.stage, r.target, r.text, r.by, r.via, r.confirmPending])).toEqual([
+    ["divine-union", "process", null, null, "too many cards", "rye", "telegram", false],
+    ["seeds", "taste", "package", null, "#seeds the ship cards need the series name", "rye", "telegram", false],
+  ]);
+  expect(helpText(t.config)).toContain("/feedback <text>  a note on anything: taste becomes a lesson, process and bugs go on /backlog");
 });

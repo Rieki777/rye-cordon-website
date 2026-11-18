@@ -123,7 +123,7 @@ const STAGE_WORDS: Record<string, string> = {
 };
 
 /** The summary as a sentence: its own end mark, or a period. */
-function sentence(text: string): string {
+export function sentence(text: string): string {
   const t = text.trim().replace(/\s+/g, " ");
   return /[.!?]$/.test(t) ? t : `${t}.`;
 }

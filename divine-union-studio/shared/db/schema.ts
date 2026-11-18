@@ -345,7 +345,7 @@ export const gates = mysqlTable(
 );
 
 /** How a note is sorted. unsorted: waiting for the sorter (stations/05-review/sort.ts). */
-export const FEEDBACK_KINDS = ["taste", "process", "bug", "unsorted"] as const;
+export const FEEDBACK_KINDS = ["process", "taste", "bug", "unsorted"] as const;
 
 // Every note Rye makes about the work (WP 0.4; the memory engine in WP 0.7):
 // a gate decision's note, a reply to a card, /feedback, and later web and
