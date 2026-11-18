@@ -194,9 +194,11 @@ workers, the HyperFrames pin).
   its `brand.json` (`kit.json`). The renderer reads only the `RenderKit`
   subset, typed so 1.4's `BrandKit` fits; at merge, `ctx.deps.renderKits`
   can be 1.4's `FileBrandKits` and the copies deleted.
-- **Not done here:** the lockfile entry for `hyperframes@0.8.160` and the
-  chrome-headless-shell SHA-256 (this machine's link fetched about 10 KB/s);
-  see the report. Without the CLI the graphics job flags
+- **Not done here:** the chrome-headless-shell SHA-256 and a local
+  HyperFrames run (this machine's link fetched about 10 KB/s, so neither the
+  100 MB browser nor the package's tarballs arrived; the lockfile entry did).
+  The Docker build prints the zip's SHA-256 to pin in `CHS_SHA256`, and its
+  verify stage runs `graphics.test.ts` for real. Without the CLI the graphics job flags
   `graphics_failed:hyperframes is not installed` and every variant renders
   with libass captions, so nothing breaks, but nothing has beats either.
 
