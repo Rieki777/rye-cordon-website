@@ -80,21 +80,30 @@ package meets them through two small interfaces, described at the end.*
     placeholder whose output range has words spoken while a face is on
     screen (words alone when there is no face model).
 13. **Learning.** The critic loads `critic`-stage lessons through
-    `lessonsFor()` and Rye's recent `critic`-stage notes. `criticSignal()`
-    builds the implicit feedback row 1.7 records when Rye approves a flagged
-    piece or kills a passed one; `criticAgreement()` in `shared/metrics.ts`
-    is "critic agreed with Rye" per lane.
+    `lessonsFor()` and Rye's recent `critic`-stage notes. 1.7's gate already
+    records "approved a piece the critic flagged" and "killed a piece the
+    critic passed" from `materials.critic`, which `withQc()` fills (decision
+    15); `criticAgreement()` in `shared/metrics.ts` is "critic agreed with
+    Rye" per lane.
+15. **The review room (1.7, merged during this package).** QC plugs into
+    its `ReviewSource` seam and changes none of its logic: `withQc(source)`
+    (`stations/15-qc/review.ts`) fills `materials.qc` (technical QC on the
+    master and every variant; a variant not yet through QC is a flag) and
+    `materials.critic` (the last round's verdict, 1 to 10 score and notes).
+    1.7's own `isClean()` then makes a piece batchable. `app/main.ts` wraps
+    `noMaterials` today; the 1.5 merge wraps its renders' source the same way.
 14. **qc_results** adds `piece_id`, `edl_version` and `role` to the plan's
     columns, so the loop and `qcClean` need no join to 1.5's table, and a
     unique key on (render, layer) so a retry never writes twice. Migration
-    0016 on this base; the merge regenerates it after 0016_renders and
-    0017_review.
+    0017_qc on this base (after 1.7's 0016_review); the merge regenerates it
+    as 0018_qc after 1.5's 0017_renders.
 
 ## Files
 
 - `stations/15-qc/detectors.ts` (pure parsers and checks), `technical.ts`
   (the ffmpeg passes), `critic.ts`, `fixes.ts`, `loop.ts` (interface, rows,
-  steps, `qcClean`); `app/qc-jobs.ts` (the `qc` and `critic` job specs).
+  steps, `qcClean`), `review.ts` (`withQc` for 1.7's room); `app/qc-jobs.ts`
+  (the `qc` and `critic` job specs).
 - `prompts/critic.md`; `docs/lanes/{divine-union,regen-civics,rye}/critic.md`.
 - `shared/checkpoint.ts`; small blocks in `shared/jobs.ts`,
   `shared/agent.ts`, `shared/stations.ts`, `shared/db/schema.ts`,
@@ -126,7 +135,6 @@ package meets them through two small interfaces, described at the end.*
   fills). The detector is here.
 - Auto re-master and re-render with an offset: 1.5 implements
   `QcRenderSource.remaster`; until then those failures are flags.
-- Showing scores on the review card: 1.7 reads `qcSummary()`.
 
 ## For the merges
 
@@ -136,6 +144,7 @@ package meets them through two small interfaces, described at the end.*
   `graphics/vars.ts` through `captionBox()`. Regenerate this migration.
   Steps: `qc_master` and `critic` after `render_master`, `qc_variants` after
   `render_variants` (1.5's names, already in `PIECE_STEPS`).
-- **1.7:** batch approve's "passed QC with no flags" is `qcClean(db, pieceId)`;
-  the card shows `qcSummary(db, pieceId)`; on approve of a flagged piece or
-  kill of a passed one, record `criticSignal(...)` with `recordFeedback()`.
+- **1.7 (merged):** done here through `withQc()`; batch approve's "passed QC
+  with no flags" is 1.7's `isClean()` over those materials, the same rule as
+  `qcClean(db, pieceId, renders)`. The 1.5 merge passes `() => deps.qcRenders`
+  to `withQc` so a variant not yet through QC keeps a piece out of the batch.

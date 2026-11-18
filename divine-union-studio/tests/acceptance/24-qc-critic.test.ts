@@ -1,10 +1,10 @@
 // M1 acceptance test 24 (docs/plans/m1-drop-and-uplevel.md 1.8): a piece
 // through its master, QC fail, fix, pass, then its variants with technical
-// QC only. The order is planned and approved as Rye would (G0), then the
-// worker drains. Render (1.5) is not merged on this base, so its two steps
+// QC only, and it waits in the review room ready for batch approve. The
+// order is planned and approved as Rye would (G0), then the worker drains. Render (1.5) is not merged on this base, so its two steps
 // are stood in for by fakes that "render" into a FakeQcRenders source as the
 // flow reaches them; technical QC measures the layout only. Package (1.6b)
-// and review (1.7) pass through. At the 1.5 merge this test moves to the
+// passes through. At the 1.5 merge this test moves to the
 // real render steps, as acceptance 22 does.
 import { asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
@@ -13,7 +13,10 @@ import { latestGate } from "../../shared/gates.ts";
 import { getPiece } from "../../shared/pieces.ts";
 import { FLOW, type StepDef } from "../../stations/10-plan/flow.ts";
 import { latestEdl } from "../../stations/12-direct/director.ts";
+import { noMaterials } from "../../shared/review-source.ts";
+import { orderReview } from "../../stations/05-review/piece-review.ts";
 import { qcClean, qcSummary } from "../../stations/15-qc/loop.ts";
+import { withQc } from "../../stations/15-qc/review.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { timedTranscript } from "../helpers/edl.ts";
 import { button } from "../helpers/events.ts";
@@ -70,7 +73,8 @@ test("a piece through master, QC fail, fix, pass, variants", async () => {
 
   const [piece] = await t.db.select().from(pieces).orderBy(asc(pieces.id));
   // The master's caption band sat below the safe zone: a critic fix made v2, re-rendered, and it passed.
-  expect(piece).toMatchObject({ status: "making", step: "end", edlVersion: 2 });
+  // It waits in the review room (1.7's step, last in the flow).
+  expect(piece).toMatchObject({ status: "in_review", step: "review", edlVersion: 2 });
   const versions = await t.db.select().from(edls).where(eq(edls.pieceId, piece!.id)).orderBy(asc(edls.version));
   expect(versions.map((v) => [v.version, v.madeBy, v.checkOk])).toEqual([
     [1, "director", true],
@@ -99,7 +103,10 @@ test("a piece through master, QC fail, fix, pass, variants", async () => {
   expect(criticRuns.length).toBe(2);
   expect(criticRuns.every((r) => r.sourceId === ORDER_ID && r.maxTurns === 3 && r.maxBudgetUsd === 0.1 && r.images?.length === 2)).toBe(true);
 
-  // What 1.7's batch approve and card read.
+  // What 1.7's batch approve and card read: the room's materials carry QC (withQc), and the piece batches.
   expect(await qcClean(t.db, piece!.id, renders)).toBe(true);
+  const room = await orderReview(t.db, withQc(noMaterials, () => renders), ORDER_ID);
+  expect(room!.pieces.map((p) => [p.clean, p.waiting, p.batchable])).toEqual([[true, true, true]]);
+  expect(room!.batch.count).toBe(1);
   expect(await qcSummary(t.db, piece!.id)).toMatchObject({ edlVersion: 2, round: 2, pass: true, flags: [], overall: 10 });
 });

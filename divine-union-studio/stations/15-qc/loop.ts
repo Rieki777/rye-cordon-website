@@ -19,14 +19,12 @@ import { getJson, type BlobStore } from "../../shared/blob.ts";
 import { FileBrandKits, safeZoneFor, type BrandKit, type BrandKits } from "../../shared/brand.ts";
 import type { Config } from "../../shared/config.ts";
 import type { Conn, Db } from "../../shared/db/client.ts";
-import { edls, jobs, qcResults } from "../../shared/db/schema.ts";
+import { jobs, qcResults } from "../../shared/db/schema.ts";
 import { edlKey, outputTime, parseEdl, timeline, type Edl, type EdlOp, type VersionPick, type WordIndex } from "../../shared/edl.ts";
-import type { NewFeedback } from "../../shared/feedback-events.ts";
 import type { NewJob } from "../../shared/jobs.ts";
-import { laneOf, type LaneId } from "../../shared/lanes.ts";
+import type { LaneId } from "../../shared/lanes.ts";
 import { getPiece, type PieceRow } from "../../shared/pieces.ts";
 import { SAFE_ZONES, type Aspect, type PlatformId } from "../../shared/platforms.ts";
-import type { Surface } from "../../shared/gates.ts";
 import type { AgentRunner } from "../../shared/agent.ts";
 import type { Messenger } from "../../shared/messenger.ts";
 import { audioKeyOf } from "../09-normalize/normalize.ts";
@@ -614,27 +612,3 @@ export async function qcClean(db: Conn, pieceId: string, renders?: QcRenderSourc
   }
   return true;
 }
-
-/**
- * The implicit taste signal (M1 plan 2.7) 1.7 records with recordFeedback()
- * when Rye's call goes against the critic's: approving a piece it flagged,
- * or killing one it passed. Null when they agree. Stage critic, so the
- * lessons stage can fold it into critic lessons.
- */
-export async function criticSignal(db: Conn, pieceId: string, decision: "approve" | "kill", via: Surface): Promise<NewFeedback | null> {
-  const piece = await getPiece(db, pieceId);
-  if (!piece) return null;
-  const summary = await qcSummary(db, pieceId);
-  if (!summary) return null;
-  const clean = await qcClean(db, pieceId);
-  const lane = piece.lane as LaneId;
-  if (decision === "approve" && !clean) {
-    const what = summary.note ?? summary.flags[0] ?? "QC flagged it";
-    return { lane, stage: "critic", target: `piece:${pieceId}`, via, kind: "taste", text: `Approved a piece the critic flagged. The critic said: ${what}`.slice(0, 2000), summary: "Approved a piece the critic flagged" };
-  }
-  if (decision === "kill" && clean) {
-    return { lane, stage: "critic", target: `piece:${pieceId}`, via, kind: "taste", text: `Killed a piece the critic passed${summary.overall !== null ? ` (it scored ${summary.overall} of 10)` : ""}.`, summary: "Killed a piece the critic passed" };
-  }
-  return null;
-}
-

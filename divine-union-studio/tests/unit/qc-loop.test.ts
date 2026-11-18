@@ -1,8 +1,8 @@
 // The QC loop (WP 1.8) over real MySQL with fakes for the render source, the
 // technical measurements and the critic: a safe-zone failure becomes an EDL
 // op, a new EDL version and a new master render, then passes; two fix rounds,
-// then Rye; what code can't apply goes to the Director as a note; the steps
-// and qcClean() for 1.7's batch approve.
+// then Rye; what code can't apply goes to the Director as a note; the steps;
+// qcClean(), and what 1.7's room reads through withQc() (its batch approve).
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import type { Ctx } from "../../app/context.ts";
@@ -14,7 +14,10 @@ import { getPiece } from "../../shared/pieces.ts";
 import { StepRegistry, type StepCtx } from "../../stations/10-plan/flow.ts";
 import { mineLane } from "../../stations/11-mine/mine.ts";
 import { directPiece, latestEdl } from "../../stations/12-direct/director.ts";
-import { MAX_FIX_ROUNDS, criticSignal, qcClean, qcSummary, registerQcSteps, roundOf, runCriticJob, runQcJob, type QcDeps } from "../../stations/15-qc/loop.ts";
+import { MAX_FIX_ROUNDS, qcClean, qcSummary, registerQcSteps, roundOf, runCriticJob, runQcJob, type QcDeps } from "../../stations/15-qc/loop.ts";
+import { FixtureReviewSource, emptyMaterials, noMaterials } from "../../shared/review-source.ts";
+import { contextOf, isClean } from "../../stations/05-review/piece-review.ts";
+import { withQc } from "../../stations/15-qc/review.ts";
 import { testConfig } from "../helpers/config.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { FakeAgent, success } from "../helpers/fake-agent.ts";
@@ -214,7 +217,7 @@ describe("the steps", () => {
   });
 });
 
-describe("what Rye's calls teach", () => {
+describe("the review room (1.7) reads QC through withQc", () => {
   async function judged(pass: boolean) {
     renders.layoutOptions = { outside: false };
     critic(pass ? criticAnswer() : criticAnswer({ failed: ["illegible_text"], note: "The card is too small to read." }));
@@ -222,25 +225,43 @@ describe("what Rye's calls teach", () => {
     await runQcJob(deps(), m.id);
     await runCriticJob(deps(), P02A, { jobKey: "k" });
   }
+  const materials = async (src = withQc(noMaterials, () => renders)) => src.materials(db, (await getPiece(db, P02A))!);
 
-  test("approving a piece the critic flagged, or killing one it passed, is a critic-stage taste signal; agreeing is none", async () => {
-    await judged(false);
-    // Round 1 failed and was fixed: v2's master is judged too, and it still fails the same way.
-    const m = await master();
-    await runQcJob(deps(), m.id);
-    await runCriticJob(deps(), P02A, { jobKey: "k2" });
-    const flagged = await criticSignal(db, P02A, "approve", "web");
-    expect(flagged).toMatchObject({ lane: "divine-union", stage: "critic", target: `piece:${P02A}`, kind: "taste", summary: "Approved a piece the critic flagged" });
-    expect(flagged!.text).toContain("The card is too small to read.");
-    expect(await criticSignal(db, P02A, "kill", "web")).toBeNull();
+  test("before any QC the room sees none, so nothing batches", async () => {
+    const m = await materials();
+    expect([m.qc, m.critic]).toEqual([null, null]);
+    expect(isClean(m)).toBe(false);
   });
 
-  test("killing a piece the critic passed", async () => {
+  test("a clean piece is clean in the room: batch approve takes it, and the gate knows the critic passed it", async () => {
     await judged(true);
     const v = await renders.render((await latestEdl(db, blobs, P02A))!, "variant");
+    expect((await materials()).qc!.flags).toEqual(["1 variant not through QC yet"]);
     await runQcJob(deps(), v.id);
-    expect(await criticSignal(db, P02A, "kill", "telegram")).toMatchObject({ summary: "Killed a piece the critic passed", text: "Killed a piece the critic passed (it scored 10 of 10)." });
-    expect(await criticSignal(db, P02A, "approve", "telegram")).toBeNull();
+    const m = await materials();
+    expect(m).toMatchObject({ qc: { passed: true, flags: [] }, critic: { passed: true, score: 10, notes: ["Reads well at phone size."] } });
+    expect(isClean(m)).toBe(true);
+    expect(contextOf(m).critic).toBe("passed");
+  });
+
+  test("a flagged piece never batches, and the gate knows the critic flagged it", async () => {
+    await judged(false);
+    // Round 1 failed and was fixed: v2's master is judged too, and it still fails the same way.
+    const m2 = await master();
+    await runQcJob(deps(), m2.id);
+    await runCriticJob(deps(), P02A, { jobKey: "k2" });
+    const m = await materials();
+    expect(m.critic).toMatchObject({ passed: false, notes: ["The card is too small to read.", "illegible text: illegible text at 1.5 s"] });
+    expect(isClean(m)).toBe(false);
+    expect(contextOf(m).critic).toBe("flagged");
+  });
+
+  test("the wrapped source keeps everything else", async () => {
+    const fixture = new FixtureReviewSource();
+    const piece = (await getPiece(db, P02A))!;
+    fixture.set(P02A, { ...emptyMaterials(piece), title: "The aura tax", kayfabe: ["health_claim"] });
+    const m = await materials(withQc(fixture));
+    expect(m).toMatchObject({ title: "The aura tax", kayfabe: ["health_claim"], qc: null });
   });
 
   test("critic agreed with Rye, per lane", async () => {
