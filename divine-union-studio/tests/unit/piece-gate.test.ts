@@ -159,3 +159,21 @@ test("a stale version is already decided, and a decided piece can't be decided a
   expect((await decideGate(db, g!.id, "approve", null, "rye", "web", g!.version)).ok).toBe(true);
   expect(await decideGate(db, g!.id, "kill", null, "rye", "telegram", g!.version)).toMatchObject({ ok: false, reason: "already_decided" });
 });
+
+test("an old Redo's gate can't kill or note a piece that is back on a newer gate", async () => {
+  const { pieceIds, gates: [g] } = await seedReviewOrder(db, source, [{}]);
+  const id = pieceIds[0]!;
+  const redo = await decideGate(db, g!.id, "redo", "slower", "rye", "web", g!.version);
+  expect(redo.ok).toBe(true);
+  if (!redo.ok) return;
+  const fresh = await fakeRevise(db, id);
+  // The piece is in review again on its new gate: the old gate's Kill is not allowed.
+  expect(await decideGate(db, g!.id, "kill", "nah", "rye", "web", redo.gate.version)).toMatchObject({ ok: false, reason: "not_allowed" });
+  expect((await piece(id)).status).toBe("in_review");
+  // Back in redo on the new gate: a late note on the old one doesn't touch the new Redo.
+  expect((await decideGate(db, fresh.id, "redo", "the ending too", "rye", "web", fresh.version)).ok).toBe(true);
+  expect(await decideGate(db, g!.id, "redo", "a stray thought", "rye", "web", redo.gate.version)).toMatchObject({ ok: false, reason: "not_allowed" });
+  expect(await decideGate(db, g!.id, "kill", null, "rye", "web", redo.gate.version)).toMatchObject({ ok: false, reason: "not_allowed" });
+  expect((await piece(id)).redoNote).toBe("the ending too");
+  expect((await piece(id)).status).toBe("redo");
+});

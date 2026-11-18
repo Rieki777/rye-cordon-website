@@ -9,7 +9,7 @@
 // Every note, and every implicit signal (a hook pick, a platform turned off,
 // overruling the critic), is a feedback_events row with lane, stage,
 // platform and target. The order's own status is 1.2's order driver's (app/order-jobs.ts).
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "./db/client.ts";
 import { gates, pieces, reviewNotes } from "./db/schema.ts";
@@ -110,6 +110,17 @@ async function record(tx: Tx, piece: PieceRow, who: Who, s: Signal): Promise<voi
 
 const label = (platform: string): string => platformLabel(platform);
 
+/** Refuses a gate that isn't its piece's newest: an old Redo's gate never reaches the piece on a newer one. */
+async function mustBeNewest(tx: Tx, gate: GateRow): Promise<void> {
+  const [newest] = await tx
+    .select({ id: gates.id })
+    .from(gates)
+    .where(and(eq(gates.subjectRef, gate.subjectRef), eq(gates.kind, "piece_review")))
+    .orderBy(desc(gates.openedAt), desc(gates.id))
+    .limit(1);
+  if (newest && newest.id !== gate.id) throw new NotAllowed(`piece ${gate.subjectRef} has a newer review than this one`);
+}
+
 /** Rye's words on the decision: taste at the edit stage, about the piece. */
 async function noteSignal(tx: Tx, piece: PieceRow, who: Who, decision: string, note: string | null): Promise<void> {
   if (note === null) return;
@@ -190,10 +201,10 @@ export const pieceReviewEffects: Effects = {
   decide: async (tx, gate, decision, note, opts, who) => {
     const piece = await lockPiece(tx, gate.subjectRef);
     if (decision !== "approve" && decision !== "redo" && decision !== "kill") throw new NotAllowed(`a piece takes Approve, Redo or Kill, not ${decision}`);
-    // Kill may follow a Redo still waiting on its voice note, as a clip's can.
-    if (piece.status !== "in_review" && !(decision === "kill" && piece.status === "redo")) {
-      throw new NotAllowed(`piece ${piece.id} is ${piece.status}, not in review`);
-    }
+    await mustBeNewest(tx, gate);
+    // Kill may follow a Redo still waiting on its revise, as a clip's can: only while the piece is still in that Redo.
+    const want = gate.status === "redo" ? "redo" : "in_review";
+    if (piece.status !== want) throw new NotAllowed(`piece ${piece.id} is ${piece.status}, not ${want === "redo" ? "waiting on its Redo" : "in review"}`);
     if (decision === "approve") await approve(tx, gate, piece, note, opts, who);
     else if (decision === "redo") await redo(tx, piece, note, opts, who);
     else await kill(tx, piece, note, opts, who);
@@ -201,6 +212,7 @@ export const pieceReviewEffects: Effects = {
   },
   addNote: async (tx, gate, decision, note, opts, who) => {
     const piece = await lockPiece(tx, gate.subjectRef);
+    await mustBeNewest(tx, gate);
     if (decision === "redo") {
       // The words a voice-only Redo waited for (note_transcribe), or a second thought.
       if (piece.status !== "redo") throw new NotAllowed(`piece ${piece.id} is no longer waiting on its Redo`);

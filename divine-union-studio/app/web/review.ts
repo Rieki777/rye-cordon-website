@@ -368,6 +368,7 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
       const gate = await getGate(db, id(ctx));
       if (!gate || gate.kind !== "piece_review") throw new HttpError(404, "no_gate", "No piece review with that id");
       const p = await pieceReviewOf(deps, gate.subjectRef);
+      if (p.gate?.id !== gate.id) throw new HttpError(409, "old_gate", "That review is an older one. Reload to see the piece's current version.");
       if (body.decision === "approve") checkChoice(p.materials, body.choice);
       const voiceKey = body.voice ? await voiceKeyOf(deps, body.voice, p.piece.id) : null;
       const result = await decideGate(db, gate.id, body.decision, body.note ?? null, OWNER, "web", body.version, {

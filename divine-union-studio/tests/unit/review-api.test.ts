@@ -263,3 +263,14 @@ test("a voice ticket works once: a second note or decision with it is refused", 
   expect((await t.db.select().from(reviewNotes)).filter((r) => r.voiceKey !== null)).toHaveLength(1);
   expect(await t.db.select().from(jobs).where(eq(jobs.kind, "note_transcribe"))).toHaveLength(1);
 });
+
+test("a decision on a gate that isn't the piece's newest is refused", async () => {
+  const p = order.pieceIds[0]!;
+  const g = order.gates[0]!;
+  const redo = await body(await api(`/api/gates/${g.id}/decide`, { body: { decision: "redo", version: g.version, note: "slower" } }));
+  const { fakeRevise } = await import("../helpers/review.ts");
+  await fakeRevise(t.db, p);
+  const res = await api(`/api/gates/${g.id}/decide`, { body: { decision: "kill", version: redo.gate.version, note: "never mind" } });
+  expect([res.status, (await body(res)).code]).toEqual([409, "old_gate"]);
+  expect(await pieceStatus(p)).toBe("in_review");
+});
