@@ -9,7 +9,7 @@ import { isMediaTimeout } from "../stations/09-normalize/sdr.ts";
 import { defaultKits, type RenderKits } from "../stations/14-render/graphics/kit.ts";
 import { HyperframesCli, hyperframesInstalled } from "../stations/14-render/graphics/render.ts";
 import {
-  EdlNotChecked,
+  EdlRefused,
   FfmpegVariantRenderer,
   failRender,
   getRender,
@@ -67,7 +67,7 @@ export const renderPieceSpec: JobSpec = {
     } catch (err) {
       if (stopping(ctx, signal)) return { release: true };
       // The step fails the piece with Check's errors; retrying would only refuse again.
-      if (err instanceof EdlNotChecked) return DONE;
+      if (err instanceof EdlRefused) return DONE;
       throw err;
     }
   },

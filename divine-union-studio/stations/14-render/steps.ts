@@ -10,7 +10,7 @@ import { jobs, renders } from "../../shared/db/schema.ts";
 import { getPiece } from "../../shared/pieces.ts";
 import type { PieceStep, StepDef } from "../10-plan/flow.ts";
 import { loadEdl } from "./plan.ts";
-import { renderPieceKey, type RenderRole } from "./station.ts";
+import { edlRefusal, renderPieceKey, type RenderRole } from "./station.ts";
 
 function renderStep(role: RenderRole): StepDef {
   const pieceOf = async (s: Parameters<StepDef["done"]>[0]) => (s.pieceId ? getPiece(s.ctx.deps.db, s.pieceId) : null);
@@ -42,7 +42,8 @@ function renderStep(role: RenderRole): StepDef {
       const { db, blobs } = s.ctx.deps;
       const edl = await loadEdl(blobs, piece.orderId, piece.id, piece.edlVersion).catch((err: Error) => err);
       if (edl instanceof Error) return `EDL v${piece.edlVersion} can't be read: ${edl.message.slice(0, 200)}`;
-      if (!edl.check.ok) return `EDL v${piece.edlVersion} failed Check, so it is not rendered: ${edl.check.errors.slice(0, 3).join("; ") || "no errors listed"}`;
+      const refused = await edlRefusal(db, piece, edl, piece.edlVersion);
+      if (refused) return refused;
       const [job] = await db.select({ status: jobs.status, lastError: jobs.lastError }).from(jobs).where(eq(jobs.idempotencyKey, renderPieceKey(piece.id, piece.edlVersion, role)));
       if (job?.status === "dead") return `render_${role} stopped: ${(job.lastError ?? "the job died").slice(0, 300)}`;
       // While render_piece runs, a failed row is about to be tried again (up to three tries): not final yet.

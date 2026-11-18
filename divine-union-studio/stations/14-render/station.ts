@@ -13,11 +13,12 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { ulid } from "ulid";
 import { getJson, putFile, putJson, type BlobStore } from "../../shared/blob.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { jobs, renders, stationRecipes } from "../../shared/db/schema.ts";
+import { jobs, renders, stationRecipes, uploads } from "../../shared/db/schema.ts";
+import type { Edl } from "../../shared/edl.ts";
 import type { NewJob } from "../../shared/jobs.ts";
 import { getPiece, type PieceRow } from "../../shared/pieces.ts";
 import { RENDER_DEFAULTS, type Recipe } from "../../shared/stations.ts";
@@ -201,8 +202,33 @@ async function retryRender(db: Db, row: RenderRow): Promise<RenderRow | null> {
 
 // ---- render_piece --------------------------------------------------------------------------
 
-/** An EDL with check.ok false: refused, never retried (the step says why). */
-export class EdlNotChecked extends Error {}
+/** An EDL the renderer won't render: refused, never retried (the step says why). */
+export class EdlRefused extends Error {}
+/** An EDL with check.ok false (1.4's rule). */
+export class EdlNotChecked extends EdlRefused {}
+
+/**
+ * Why this EDL may not be rendered for this piece, or null. Check must have
+ * passed; the EDL must be the one the piece and the key say (its lane, piece,
+ * order and version); and the lane wall: every source must be one of this
+ * piece's own videos (its plan spec's sources) and an upload of its order.
+ */
+export async function edlRefusal(db: Db, piece: PieceRow, edl: Edl, edlVersion: number): Promise<string | null> {
+  if (!edl.check.ok) return `EDL v${edlVersion} failed Check, so it is not rendered: ${edl.check.errors.slice(0, 3).join("; ") || "no errors listed"}`;
+  const wrong: string[] = [];
+  if (edl.lane !== piece.lane) wrong.push(`lane ${edl.lane} (the piece is ${piece.lane})`);
+  if (edl.piece_id !== piece.id) wrong.push(`piece ${edl.piece_id}`);
+  if (edl.order_id !== piece.orderId) wrong.push(`order ${edl.order_id}`);
+  if (edl.version !== edlVersion) wrong.push(`version ${edl.version} at v${edlVersion}'s key`);
+  if (wrong.length) return `EDL v${edlVersion} is not this piece's: ${wrong.join(", ")}`;
+  const own = new Set(((piece.spec as { sources?: { source_id?: string }[] }).sources ?? []).map((s) => s.source_id).filter(Boolean));
+  const ids = [...new Set(Object.values(edl.sources).map((s) => s.source_id))];
+  const rows = ids.length ? await db.select({ id: uploads.sourceId, orderId: uploads.orderId }).from(uploads).where(inArray(uploads.sourceId, ids)) : [];
+  const inOrder = new Set(rows.filter((r) => r.orderId === piece.orderId).map((r) => r.id));
+  const outside = ids.filter((id) => !own.has(id) || !inOrder.has(id));
+  if (outside.length) return `EDL v${edlVersion} uses ${outside.length === 1 ? "a source" : "sources"} outside this piece's own videos (${outside.join(", ")}): the lane wall holds`;
+  return null;
+}
 
 export type PieceRenderResult = { rows: RenderRow[]; children: NewJob[] };
 
@@ -214,8 +240,9 @@ export async function planPieceRenders(deps: RenderDeps, pieceId: string, edlVer
   const piece = await getPiece(deps.db, pieceId);
   if (!piece) throw new Error(`No piece ${pieceId}`);
   const edl = await loadEdl(deps.blobs, piece.orderId, piece.id, edlVersion);
-  // 1.4's rule: an EDL that failed Check (a saved fallback) is never rendered.
-  if (!edl.check.ok) throw new EdlNotChecked(`EDL v${edlVersion} of ${pieceId} failed Check: ${edl.check.errors.slice(0, 3).join("; ")}`);
+  // 1.4's rule: an EDL that failed Check (a saved fallback) is never rendered; nor one that isn't this piece's, or crosses the lane wall.
+  const refused = await edlRefusal(deps.db, piece, edl, edlVersion);
+  if (refused) throw edl.check.ok ? new EdlRefused(refused) : new EdlNotChecked(refused);
   const words = await wordsFor(deps.blobs, edl);
   const kit = await deps.kits.kitFor(edl.lane, edl.series);
   const [recipe, graphicsRecipe] = await Promise.all([renderRecipe(deps.db, "render"), renderRecipe(deps.db, "graphics")]);

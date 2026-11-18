@@ -5,7 +5,8 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import type { Db } from "../../shared/db/client.ts";
-import { enhanceWindows, pieces, renders } from "../../shared/db/schema.ts";
+import { enhanceWindows, pieces, renders, uploads } from "../../shared/db/schema.ts";
+import { putJson } from "../../shared/blob.ts";
 import { defaultKits } from "../../stations/14-render/graphics/kit.ts";
 import { MEDIA_DEFAULTS } from "../../shared/stations.ts";
 import { recipeKey } from "../../stations/13-enhance/recipes.ts";
@@ -27,7 +28,7 @@ beforeAll(async () => {
   ({ db, drop } = await createTestDb());
   blobs = new MemoryBlobStore();
   await seedOrder(db, blobs, { orderId: EDL_ORDER, sources: [{ sourceId: EDL_SOURCE, transcript: sixBySix() }] });
-  await db.insert(pieces).values({ id: EDL_PIECE, orderId: EDL_ORDER, n: 1, lane: "divine-union", series: null, format: "short", status: "making", spec: {}, planVersion: 1, edlVersion: 1 });
+  await db.insert(pieces).values({ id: EDL_PIECE, orderId: EDL_ORDER, n: 1, lane: "divine-union", series: null, format: "short", status: "making", spec: { sources: [{ source_id: EDL_SOURCE, hint_lines: [] }] }, planVersion: 1, edlVersion: 1 });
   deps = { db, blobs, tools: fakeMediaTools(), kits: defaultKits(), graphics: new FakeGraphics() };
 });
 afterAll(() => drop());
@@ -111,6 +112,21 @@ describe("the content address", () => {
   test("two rows of one variant and EDL version never share an attempt number", async () => {
     const [row] = await db.select().from(renders).where(eq(renders.edlVersion, 2));
     await expect(db.insert(renders).values({ ...row!, id: "01JDUPLICATE0000000000000X", recipeHash: "f".repeat(64) })).rejects.toThrow();
+  });
+
+  test("the lane wall: an EDL with another lane's video, or not this piece's, is refused", async () => {
+    // A Regen Civics upload in the same order, synced into a Divine Union EDL.
+    await db.insert(uploads).values({ sourceId: "01JSRCRC00000000000000000Z", origin: "web", originRef: `${EDL_ORDER}:9`, kind: "media", r2Key: "raw/regen-civics/x.mov", mime: "video/quicktime", bytes: 1, status: "transcribed", lane: "regen-civics", orderId: EDL_ORDER });
+    await putJson(blobs, "transcripts/01JSRCRC00000000000000000Z.json", sixBySix());
+    const base = edlFixture(words, { version: 5 });
+    const crossLane = { ...base, sources: { ...base.sources, s2: { source_id: "01JSRCRC00000000000000000Z", sync_group: "g1", offset_sec: 0, drift_ppm: 0 } } };
+    await putEdl(blobs, crossLane);
+    await expect(planPieceRenders(deps, EDL_PIECE, 5, "master", null)).rejects.toThrow(/outside this piece's own videos.*lane wall/);
+    // An EDL saved under this piece's key that names another lane or piece.
+    await putEdl(blobs, { ...base, version: 6, lane: "regen-civics" });
+    await expect(planPieceRenders(deps, EDL_PIECE, 6, "master", null)).rejects.toThrow(/not this piece's: lane regen-civics/);
+    await putJson(blobs, `orders/${EDL_ORDER}/pieces/${EDL_PIECE}/edl-v7.json`, { ...base, version: 3 });
+    await expect(planPieceRenders(deps, EDL_PIECE, 7, "master", null)).rejects.toThrow(/version 3 at v7's key/);
   });
 
   test("an EDL that failed Check is refused", async () => {

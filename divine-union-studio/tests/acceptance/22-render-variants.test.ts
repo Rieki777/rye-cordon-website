@@ -61,7 +61,7 @@ beforeEach(async () => {
     ],
   });
   await putEdl(t.blobs, edl);
-  await t.db.insert(pieces).values({ id: EDL_PIECE, orderId: EDL_ORDER, n: 1, lane: "divine-union", series: null, format: "short", status: "queued", spec: {}, planVersion: 1, edlVersion: 1 });
+  await t.db.insert(pieces).values({ id: EDL_PIECE, orderId: EDL_ORDER, n: 1, lane: "divine-union", series: null, format: "short", status: "queued", spec: { sources: [{ source_id: EDL_SOURCE, hint_lines: [] }] }, planVersion: 1, edlVersion: 1 });
   // 1.4's mining and Director already ran: the lane's mine job is done, the piece has its moment and EDL v1.
   const { id: mineJob } = await enqueue(t.db, { kind: "mine", subject: mineSubject(EDL_ORDER, "divine-union"), idempotencyKey: `mine:${mineSubject(EDL_ORDER, "divine-union")}:0`, laneId: "divine-union" });
   await t.db.update(jobs).set({ status: "done", finishedAt: new Date() }).where(eq(jobs.id, mineJob));
