@@ -4,7 +4,9 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { REPO_DOCS_DIR } from "../../shared/config.ts";
 import { fileBacklog } from "../../shared/backlog.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { gates, lessons, spendLedger, uploads } from "../../shared/db/schema.ts";
@@ -116,6 +118,12 @@ test("the digest holds the month's notes, reviews, lesson changes, stage metrics
   // The same digest built straight from the database.
   const built = await buildDigest(db, { month: "2026-11", timeZone: TZ, now: NOV });
   expect(Digest.parse(JSON.parse(JSON.stringify(built)))).toEqual(d);
+});
+
+test("the digest folder is never committed: it holds Rye's own notes", async () => {
+  const ignore = await readFile(fileURLToPath(new URL("../../.gitignore", import.meta.url)), "utf8");
+  expect(ignore.split(/\r?\n/)).toContain("docs/evolve/inputs/");
+  expect(path.relative(REPO_DOCS_DIR, digestPath(REPO_DOCS_DIR, "2026-11")).split(path.sep).slice(0, 2)).toEqual(["evolve", "inputs"]);
 });
 
 test("the digest reads inside a read-only transaction: a write there is refused", async () => {

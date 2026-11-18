@@ -4,3 +4,5 @@ node_modules/
 !.env.example
 *.log
 .DS_Store
+# pnpm evolve:digest output: Rye's own notes. The monthly review reads it locally; it is never committed.
+docs/evolve/inputs/

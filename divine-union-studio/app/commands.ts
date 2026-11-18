@@ -8,7 +8,7 @@ import { reviewStats } from "../shared/feedback.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
 import { prioritize } from "../shared/jobs.ts";
 import { LANES, laneFromText, laneLabel, laneOf, parseLaneArg, type LaneId } from "../shared/lanes.ts";
-import { ALL_STAGES, dropLesson, lessonText, lessonsFor, waitingLessons } from "../shared/lessons.ts";
+import { ACTIVE_LESSONS, ALL_STAGES, dropLesson, lessonText, lessonsFor, waitingLessons } from "../shared/lessons.ts";
 import { STAGE_LABEL } from "../shared/notify.ts";
 import { clipsOf, findUploadByAck, findUploadBySeq, recentUploads, type UploadRow } from "../shared/repo.ts";
 import { killUpload, retryUpload, type Stage } from "../shared/status.ts";
@@ -181,18 +181,21 @@ async function canon(ctx: Ctx, args: string): Promise<void> {
 /** /lessons [lane]: a lane's lessons, the default lane's without one. */
 async function listLessons(ctx: Ctx, lane: LaneId): Promise<void> {
   const where = named(ctx, lane);
-  const [active, waiting] = await Promise.all([
-    lessonsFor(ctx.deps.db, { lane, stage: ALL_STAGES }),
+  const [all, waiting] = await Promise.all([
+    lessonsFor(ctx.deps.db, { lane, stage: ALL_STAGES, limit: Number.MAX_SAFE_INTEGER }),
     waitingLessons(ctx.deps.db, lane),
   ]);
-  if (active.length === 0 && waiting.length === 0) {
+  if (all.length === 0 && waiting.length === 0) {
     return void (await ctx.deps.messenger.send(`No${where ? ` ${where}` : ""} lessons yet. The first ones come after 5 reviews.`));
   }
-  // Nothing in the memory is hidden: lessons not in use yet are named too.
+  const active = all.slice(0, ACTIVE_LESSONS);
+  const unshown = all.slice(ACTIVE_LESSONS);
+  // Nothing in the memory is hidden: lessons past the list and lessons not in use yet are named too.
   await ctx.deps.messenger.send(
     [
       active.length ? `Lessons from your${where ? ` ${where}` : ""} reviews:` : `No${where ? ` ${where}` : ""} lessons in use yet.`,
       ...active.map((l) => `${l.id}. ${lessonText(l, "yours")}`),
+      ...(unshown.length ? [`${unshown.length} more not shown: ${unshown.map((l) => l.id).join(", ")}.`] : []),
       ...(waiting.length ? [`Not in use yet, more reviews against than for: ${waiting.map((l) => l.id).join(", ")}.`] : []),
       "/lesson <number> shows why. /forget <number> drops one.",
     ].join("\n"),
@@ -243,8 +246,14 @@ async function stats(ctx: Ctx, args: string): Promise<void> {
   if (s.guessed > 0) {
     lines.push(`The story brain guessed Approve or not: right on ${s.right} of ${s.guessed} (${percent(s.right, s.guessed)}).`);
   }
-  // The memory engine's stage metrics, when the lane's gates saw decisions this month.
-  lines.push(...(await stageStatLines(ctx, lane)));
+  // The memory engine's stage metrics, when the lane's gates saw decisions
+  // this month. A failure there never takes the rest of /stats down.
+  try {
+    lines.push(...(await stageStatLines(ctx, lane)));
+  } catch (err) {
+    console.error("Couldn't load the stage metrics for /stats:", err);
+    lines.push("Stage metrics couldn't load right now. The numbers above are from your reviews.");
+  }
   await ctx.deps.messenger.send(lines.join("\n"));
 }
 

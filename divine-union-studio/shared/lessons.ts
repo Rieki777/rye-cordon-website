@@ -100,6 +100,21 @@ export async function lessonsFor(db: Conn, q: LessonQuery): Promise<Lesson[]> {
 /** Every stage there is, for a loader that wants the whole lane (/lessons, the lessons run). */
 export const ALL_STAGES: readonly LessonStage[] = LESSON_STAGES;
 
+/** The stages a run that reads this stage loads together: the story brain's three, or the stage alone. */
+export const runStagesOf = (stage: LessonStage): readonly LessonStage[] => (STORY_BRAIN_STAGES.includes(stage) ? STORY_BRAIN_STAGES : [stage]);
+
+/**
+ * Where a live lesson ranks in what its runs load (1 is first), counting only
+ * lessons in use; null when it isn't in use (more against than for, or
+ * retired). Runs read the top ACTIVE_LESSONS.
+ */
+export async function loadedRank(db: Conn, l: Lesson): Promise<number | null> {
+  if (l.status !== "active") return null;
+  const ranked = await lessonsFor(db, { lane: l.lane as LaneId, stage: runStagesOf(l.stage), limit: Number.MAX_SAFE_INTEGER });
+  const i = ranked.findIndex((x) => x.id === l.id);
+  return i < 0 ? null : i + 1;
+}
+
 /** Live lessons in the lane that are not in use yet: more reviews against than for. Shown by /lessons so nothing is hidden. */
 export async function waitingLessons(db: Db, lane: LaneId): Promise<Lesson[]> {
   const all = await lessonsFor(db, { lane, stage: ALL_STAGES, all: true, limit: 1000 });

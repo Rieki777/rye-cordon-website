@@ -7,7 +7,7 @@ import { quoted, reviewLine, reviewsById } from "../shared/feedback.ts";
 import type { Platform } from "../shared/config.ts";
 import { laneFromText, laneOf, parseLaneArg, type LaneId } from "../shared/lanes.ts";
 import { monthOf, monthSpend } from "../shared/ledger.ts";
-import { forgetLesson, getLesson, lessonHistory, lessonsFor, type LessonOpName } from "../shared/lessons.ts";
+import { ACTIVE_LESSONS, forgetLesson, getLesson, lessonHistory, loadedRank, type LessonOpName } from "../shared/lessons.ts";
 import { costPerPiece, stageMetricsFor, type StageSummary } from "../shared/metrics.ts";
 import type { Ctx } from "./context.ts";
 import { requestSort } from "./worker.ts";
@@ -83,6 +83,13 @@ const DID: Record<LessonOpName, string> = {
   forget: "dropped by you",
 };
 
+/** 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st. */
+const ordinal = (n: number): string => {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const end = teen ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
+  return `${n}${end}`;
+};
+
 /** /lesson <id>: the lesson, its counts and status, the reviews and notes behind it, and every change to it. Retired ones too. */
 export async function lessonCommand(ctx: Ctx, args: string): Promise<void> {
   const { db, messenger } = ctx.deps;
@@ -91,15 +98,22 @@ export async function lessonCommand(ctx: Ctx, args: string): Promise<void> {
   const l = await getLesson(db, id);
   if (!l) return void (await messenger.send(`No lesson ${id}.`));
   const lane = laneOf(l.lane);
-  const [reviews, notes, history, inUse] = await Promise.all([
+  const [reviews, notes, history, rank] = await Promise.all([
     reviewsById(db, l.evidence),
     eventsById(db, l.evidenceEvents ?? []),
     lessonHistory(db, l.id),
-    lessonsFor(db, { lane: lane.id, stage: l.stage, limit: 1000 }),
+    loadedRank(db, l),
   ]);
   const scope = [lane.label, `stage ${l.stage}`, l.platform ? `${PLATFORM_LABEL[l.platform as Platform] ?? l.platform} only` : null].filter(Boolean);
+  // "In use" means what runs actually load: the top ACTIVE_LESSONS for its stages.
   const status =
-    l.status === "retired" ? "Retired." : inUse.some((x) => x.id === l.id) ? "In use." : "Not in use yet: more reviews against than for.";
+    l.status === "retired"
+      ? "Retired."
+      : rank === null
+        ? "Not in use yet: more reviews against than for."
+        : rank <= ACTIVE_LESSONS
+          ? "In use."
+          : `Not loaded now: runs read the top ${ACTIVE_LESSONS}, and this ranks ${ordinal(rank)}.`;
   const evidence = [
     ...reviews.map((r) => `- review ${r.id}: ${reviewLine(r)}`),
     ...notes.map((e) => `- note ${e.id}, ${day(ctx, e.createdAt)}: ${quoted(e.text)}`),

@@ -1,8 +1,8 @@
 // The memory, in Telegram (WP 0.7): /feedback with a kind, /backlog,
 // /lesson, /forget, and the stage lines in /stats. Nothing in the memory is
 // hidden from Rye.
-import { asc, eq } from "drizzle-orm";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { asc, eq, sql } from "drizzle-orm";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { helpText } from "../../app/commands.ts";
 import { fileBacklog } from "../../shared/backlog.ts";
 import { SORT_PAUSE_KEY } from "../../app/worker.ts";
@@ -165,6 +165,40 @@ test("/stats adds this month's gates per stage, and what an approved piece cost"
     "Long-form: 1 piece, 100% approved first time, 0% Redos, 2.0 h to decide",
     "Spend this month: $1.50, $0.50 per approved piece",
   ]);
+});
+
+test("/lesson says in use only when runs load it: a lesson past the top 12 says so; /lessons says when more exist than it shows", async () => {
+  const add = async (text: string, helpful: number) =>
+    (await t.db.insert(lessons).values({ text, lane: "divine-union", scope: "edit", stage: "edit", source: "learned", helpful, evidence: [] }).$returningId())[0]!.id;
+  const top: number[] = [];
+  for (let i = 0; i < 12; i++) top.push(await add(`Strong ${i}.`, 20 - i));
+  const thirteenth = await add("Thirteenth.", 2);
+  const fourteenth = await add("Fourteenth.", 2);
+
+  await t.app.handle(command("lesson", String(top[0])));
+  await t.app.handle(command("lesson", String(thirteenth)));
+  await t.app.handle(command("lessons"));
+
+  const [first, past, list] = t.messenger.texts();
+  expect(first?.split("\n")[1]).toBe("Learned, 20 for, 0 against. In use.");
+  expect(past?.split("\n")[1]).toMatch(/^Learned, 2 for, 0 against\. Not loaded now: runs read the top 12, and this ranks 1[34]th\.$/);
+  const lines = list?.split("\n") ?? [];
+  expect(lines.filter((l) => /^\d+\. \[edit\]/.test(l))).toHaveLength(12);
+  expect(lines.at(-2)).toMatch(new RegExp(`^2 more not shown: (${thirteenth}, ${fourteenth}|${fourteenth}, ${thirteenth})\\.$`));
+});
+
+test("/stats still answers when the stage metrics can't load", async () => {
+  await seedFeedback(t.db, { verdict: "approve", approveOdds: 0.8 });
+  await t.db.execute(sql`DROP VIEW stage_metrics`);
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await t.app.handle(command("stats"));
+  } finally {
+    errors.mockRestore();
+  }
+  const lines = t.messenger.texts()[0]?.split("\n") ?? [];
+  expect(lines[0]).toBe("Your first call on the last clip:");
+  expect(lines.at(-1)).toBe("Stage metrics couldn't load right now. The numbers above are from your reviews.");
 });
 
 test("a broken sorter pauses: later notes are saved, not sent, so it fails and alerts once, not once per note", async () => {
