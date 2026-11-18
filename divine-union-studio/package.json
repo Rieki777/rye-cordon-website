@@ -19,6 +19,7 @@
     "brief:validate": "node scripts/brief-validate.ts",
     "brain:dry": "node --env-file-if-exists=.env scripts/brain-dry.ts",
     "canon:merge": "node --env-file-if-exists=.env scripts/canon-merge.ts",
+    "evolve:digest": "node --env-file-if-exists=.env scripts/evolve-digest.ts",
     "smoke": "node --env-file-if-exists=.env scripts/smoke.ts"
   },
   "dependencies": {

@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "../shared/db/client.ts";
 import { uploads } from "../shared/db/schema.ts";
+import { recordFeedback, targetRef } from "../shared/feedback-events.ts";
 import { recordVerdict } from "../shared/feedback.ts";
 import { clipCode } from "../shared/ids.ts";
 import { laneFromText, laneLabel, laneOf } from "../shared/lanes.ts";
@@ -74,7 +75,17 @@ async function onText(ctx: Ctx, i: Extract<Inbound, { type: "text" }>): Promise<
     }
     const carded = await findClipByCard(db, i.replyTo);
     if (carded) {
-      await recordVerdict(db, carded, "note", i.text);
+      const reviewId = await recordVerdict(db, carded, "note", i.text);
+      // The memory engine: the note is a taste note about the clip, read by the lessons stage as its review.
+      const [up] = await db.select({ lane: uploads.lane }).from(uploads).where(eq(uploads.sourceId, carded.sourceId));
+      await recordFeedback(db, {
+        lane: laneOf(up?.lane ?? ctx.deps.config.defaultLane).id,
+        kind: "taste",
+        target: targetRef("clip", carded.clipId),
+        text: i.text,
+        via: "telegram",
+        reviewId,
+      });
       await messenger.send(`Noted for ${await codeOf(db, carded)}.`);
       return;
     }

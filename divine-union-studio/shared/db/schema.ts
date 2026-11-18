@@ -9,6 +9,7 @@ import {
   json,
   mysqlEnum,
   mysqlTable,
+  mysqlView,
   text,
   uniqueIndex,
   varchar,
@@ -199,8 +200,12 @@ export const lessons = mysqlTable("lessons", {
   // Reviews for and against it.
   helpful: int("helpful").notNull().default(0),
   harmful: int("harmful").notNull().default(0),
+  // The platform it is for (a config PLATFORMS value). Null: every platform (WP 0.7).
+  platform: varchar("platform", { length: 32 }),
   // The feedback ids behind it.
   evidence: json("evidence").$type<number[]>().notNull(),
+  // The feedback_events ids behind it: Rye's notes that are not reviews (WP 0.7). Null: none.
+  evidenceEvents: json("evidence_events").$type<number[]>(),
   status: mysqlEnum("status", ["active", "retired"]).notNull().default("active"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -339,11 +344,12 @@ export const gates = mysqlTable(
   ],
 );
 
-/** How a note is sorted (WP 0.7 builds the sorter). Null: not sorted yet. */
-export const FEEDBACK_KINDS = ["process", "taste", "bug"] as const;
+/** How a note is sorted. unsorted: waiting for the sorter (stations/05-review/sort.ts). */
+export const FEEDBACK_KINDS = ["process", "taste", "bug", "unsorted"] as const;
 
-// Free-text feedback not tied to a gate: the /feedback door now, notes on any
-// stage from WP 0.7. shared/feedback-events.ts recordFeedback() is the writer.
+// Every note Rye makes about the work (WP 0.4; the memory engine in WP 0.7):
+// a gate decision's note, a reply to a card, /feedback, and later web and
+// MCP notes. shared/feedback-events.ts recordFeedback() is the writer.
 export const feedbackEvents = mysqlTable(
   "feedback_events",
   {
@@ -351,13 +357,80 @@ export const feedbackEvents = mysqlTable(
     lane: lane(),
     // Where in the making it is about (a LESSON_STAGES value, or a later station's name). Null: the workflow itself.
     stage: varchar("stage", { length: 32 }),
+    // The platform it is about (a config PLATFORMS value). Null: every platform, or none.
+    platform: varchar("platform", { length: 32 }),
     // The exact thing it is about, as "<kind>:<id>" ("clip:01J...-c01", "gate:01J..."). Null: nothing in particular.
     target: varchar("target", { length: 128 }),
-    kind: mysqlEnum("kind", FEEDBACK_KINDS),
+    kind: mysqlEnum("kind", FEEDBACK_KINDS).notNull().default("unsorted"),
     text: text("text").notNull(),
+    // The sorter's one line: what the Studio heard. Null until sorted.
+    summary: varchar("summary", { length: 255 }),
+    // The review (feedback row) this note came with. The lessons stage reads that review, not this row.
+    reviewId: int("review_id"),
+    // Rye hears back in one line once it is sorted.
+    confirmPending: boolean("confirm_pending").notNull().default(false),
+    // When a lessons run read it.
+    foldedAt: datetime("folded_at", { fsp: 3 }),
     by: varchar("by", { length: 64 }).notNull(),
     via: mysqlEnum("via", SURFACES).notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("feedback_events_lane").on(t.lane, t.createdAt)],
+  (t) => [index("feedback_events_lane").on(t.lane, t.createdAt), index("feedback_events_kind").on(t.kind, t.lane)],
 );
+
+export const LESSON_OPS = ["add", "edit", "confirm", "contradict", "retire", "forget"] as const;
+
+// Every change to a lesson, by a lessons run or by Rye (/forget): the
+// lesson's history for /lesson, and the month's lesson changes for the digest.
+export const lessonOps = mysqlTable(
+  "lesson_ops",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    lessonId: int("lesson_id").notNull(),
+    lane: lane(),
+    op: mysqlEnum("op", LESSON_OPS).notNull(),
+    // "lessons run" or "rye".
+    by: varchar("by", { length: 32 }).notNull(),
+    reviewIds: json("review_ids").$type<number[]>().notNull(),
+    eventIds: json("event_ids").$type<number[]>().notNull(),
+    // The lesson's text after an add or an edit.
+    text: text("text"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("lesson_ops_lesson").on(t.lessonId), index("lesson_ops_lane").on(t.lane, t.createdAt)],
+);
+
+export const BACKLOG_KINDS = ["process", "bug"] as const;
+export const BACKLOG_STATUSES = ["open", "planned", "done", "wontfix"] as const;
+
+// The build list: process and bug notes, one row per note (WP 0.7). /backlog shows it.
+export const backlog = mysqlTable(
+  "backlog",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    lane: lane(),
+    kind: mysqlEnum("kind", BACKLOG_KINDS).notNull(),
+    // The feedback_events row it came from: one backlog item per note.
+    eventId: int("event_id").notNull().unique(),
+    summary: varchar("summary", { length: 255 }).notNull(),
+    status: mysqlEnum("status", BACKLOG_STATUSES).notNull().default("open"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("backlog_status").on(t.status, t.lane)],
+);
+
+// One row per decided gate. Migration 0008_memory creates it by hand; drizzle-kit
+// leaves an existing view alone. shared/metrics.ts adds it up per lane and
+// stage. first_pass is 1 on the subject's first decided gate.
+export const stageMetrics = mysqlView("stage_metrics", {
+  gateId: varchar("gate_id", { length: 26 }).notNull(),
+  lane: varchar("lane", { length: 32 }).notNull(),
+  stage: varchar("stage", { length: 32 }).notNull(),
+  subject: varchar("subject", { length: 64 }).notNull(),
+  status: varchar("status", { length: 16 }).notNull(),
+  firstPass: int("first_pass").notNull(),
+  openedAt: datetime("opened_at", { fsp: 3 }).notNull(),
+  decidedAt: datetime("decided_at", { fsp: 3 }).notNull(),
+  decisionSec: int("decision_sec").notNull(),
+}).existing();

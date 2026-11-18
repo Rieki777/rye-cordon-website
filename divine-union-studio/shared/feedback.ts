@@ -132,15 +132,16 @@ export const REASON_WAIT_MS = 10 * 60_000;
  * The lane's reviews no lessons run has read yet, oldest first. A Kill still
  * waiting for its reason is held back for up to REASON_WAIT_MS, unless all is set.
  */
-export async function unfoldedFeedback(db: Db, opts: { lane: LaneId; now?: Date; all?: boolean }): Promise<FeedbackRow[]> {
+export async function unfoldedFeedback(db: Db, opts: { lane: LaneId; now?: Date; all?: boolean; limit?: number }): Promise<FeedbackRow[]> {
   const cutoff = new Date((opts.now ?? new Date()).getTime() - REASON_WAIT_MS);
   const ready = or(ne(feedback.verdict, "kill"), isNotNull(feedback.text), lte(feedback.createdAt, cutoff));
   const waiting = and(eq(feedback.lane, opts.lane), isNull(feedback.foldedAt));
-  return db
+  const q = db
     .select()
     .from(feedback)
     .where(opts.all ? waiting : and(waiting, ready))
     .orderBy(asc(feedback.id));
+  return opts.limit === undefined ? q : q.limit(opts.limit);
 }
 
 /** The lane's last reviews that earlier lessons runs read, oldest first. */
@@ -191,6 +192,12 @@ export async function reviewStats(db: Db, { lane, limit = 30 }: { lane: LaneId; 
     guessed: guesses.length,
     right: guesses.filter((f) => ((f.approveOdds ?? 0) >= 0.5) === (f.verdict === "approve")).length,
   };
+}
+
+/** The reviews with these ids, oldest first: a lesson's evidence. */
+export async function reviewsById(db: Db, ids: readonly number[]): Promise<FeedbackRow[]> {
+  if (ids.length === 0) return [];
+  return db.select().from(feedback).where(inArray(feedback.id, [...ids])).orderBy(asc(feedback.id));
 }
 
 /** Rye's last reviews in the lane, newest first. */

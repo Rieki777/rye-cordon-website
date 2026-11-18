@@ -2,7 +2,7 @@
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import type { Db } from "../../shared/db/client.ts";
-import { briefs, clips, feedback, gates, jobs, uploads } from "../../shared/db/schema.ts";
+import { briefs, clips, feedback, feedbackEvents, gates, jobs, uploads } from "../../shared/db/schema.ts";
 import { decideGate, gateForClip, getGate, latestGate, MAX_REDOS, openGate, reopenAfterFailedRedo, type GateRow } from "../../shared/gates.ts";
 import { scheduleRedoJobs } from "../../shared/queue.ts";
 import { getClip } from "../../shared/repo.ts";
@@ -247,4 +247,20 @@ test("a clip has one open gate at most, even when two open at once", async () =>
   const opened = await Promise.all([openGate(db, input), openGate(db, input), openGate(db, input)]);
   expect(new Set(opened.map((g) => g.id)).size).toBe(1);
   expect(await db.select().from(gates).where(eq(gates.subjectRef, "race-c01"))).toHaveLength(1);
+});
+
+test("every note on a decision lands in the memory as a taste note tied to its review (WP 0.7)", async () => {
+  await db.delete(feedbackEvents);
+  const { sourceId, clipGate, longGate } = await cardsOut();
+  // A Redo tap, then its note; a Kill, then its why. A decision without a note adds nothing.
+  await decideGate(db, clipGate.id, "redo", null, "rye", "telegram", 0);
+  await decideGate(db, clipGate.id, "redo", "start on the price", "rye", "telegram", 1);
+  await decideGate(db, longGate.id, "kill", null, "rye", "telegram", 0);
+  await decideGate(db, longGate.id, "kill", "too slow", "rye", "web", 1);
+  const [redoReview, killReview] = (await reviews()).filter((r) => r.text !== null);
+  const events = await db.select().from(feedbackEvents).orderBy(asc(feedbackEvents.id));
+  expect(events.map((e) => [e.lane, e.kind, e.target, e.text, e.reviewId, e.via, e.confirmPending])).toEqual([
+    ["divine-union", "taste", `clip:${sourceId}-c01`, "start on the price", redoReview?.id, "telegram", false],
+    ["divine-union", "taste", `clip:${sourceId}-long`, "too slow", killReview?.id, "web", false],
+  ]);
 });

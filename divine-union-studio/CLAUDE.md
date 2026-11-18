@@ -117,6 +117,8 @@ pnpm db:migrate       apply migrations by hand (the app also runs them at boot)
 pnpm brief:validate <path>   validate a brief.json against the contract
 pnpm brain:dry <source_id>   run the story brain and print the brief, no writes
 pnpm canon:merge      fold approved canon-inbox items into each lane's canon.md
+pnpm evolve:digest [YYYY-MM]  write docs/evolve/inputs/YYYY-MM.json for the
+                      monthly Evolve review (read-only against DATABASE_URL)
 pnpm smoke            one live call to each outside service (keys in .env)
 ```
 
@@ -128,8 +130,18 @@ show the month's spend from the ledger (`shared/ledger.ts`), which every
 paid call reserves in before it runs; `/budget seeds 200` sets a lane's
 monthly budget. A hashtag in a caption or
 note picks an upload's lane (`#du`, `#seeds`, `#ship`, `#civics`, `#rye`);
-without one it goes to `DEFAULT_LANE`. `/feedback <text>` stores a note about
-the workflow itself (`shared/feedback-events.ts`).
+without one it goes to `DEFAULT_LANE`.
+
+The memory engine (WP 0.7, `docs/plans/wp-0.7-memory.md`): every note Rye
+makes is a `feedback_events` row (`shared/feedback-events.ts`), whether a
+gate decision's note, a reply to a card, or `/feedback <text>`. The sorter
+(`stations/05-review/sort.ts`) files unsorted ones as taste, process or bug;
+process and bugs go on the `backlog` (`/backlog`). Taste becomes lessons.
+Every agent run loads lessons through `shared/lessons.ts` `lessonsFor()` and
+nothing else. `/lesson 3` shows a lesson's evidence and history, `/forget 3`
+drops it, and `/stats` adds per-stage metrics (`shared/metrics.ts`). A later
+package that takes Rye's notes calls `recordFeedback()` with its lane, stage,
+platform and target.
 
 Every human decision is a row in `gates` and goes through
 `shared/gates.ts` `decideGate()`, whatever surface it comes from. Telegram's

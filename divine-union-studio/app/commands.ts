@@ -4,12 +4,11 @@ import type { Config } from "../shared/config.ts";
 import { canonWithStatus, decideCanon, addCanonItems, type CanonType } from "../shared/canon.ts";
 import { runChecks } from "../shared/checks.ts";
 import { CANON_TYPES, uploads } from "../shared/db/schema.ts";
-import { recordFeedback } from "../shared/feedback-events.ts";
 import { reviewStats } from "../shared/feedback.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
 import { prioritize } from "../shared/jobs.ts";
 import { LANES, laneFromText, laneLabel, laneOf, parseLaneArg, type LaneId } from "../shared/lanes.ts";
-import { activeLessons, dropLesson, lessonText } from "../shared/lessons.ts";
+import { ACTIVE_LESSONS, ALL_STAGES, dropLesson, lessonText, lessonsFor, waitingLessons } from "../shared/lessons.ts";
 import { STAGE_LABEL } from "../shared/notify.ts";
 import { clipsOf, findUploadByAck, findUploadBySeq, recentUploads, type UploadRow } from "../shared/repo.ts";
 import { killUpload, retryUpload, type Stage } from "../shared/status.ts";
@@ -18,6 +17,7 @@ import { ingestIdea } from "../stations/01-capture/ingest.ts";
 import { saturdayBatch, sendCards } from "../stations/05-review/review.ts";
 import type { Ctx } from "./context.ts";
 import { budgetCommand, costsCommand } from "./costs.ts";
+import { backlogCommand, feedbackCommand, forgetCommand, lessonCommand, stageStatLines } from "./memory.ts";
 import { requestLessonsRefresh } from "./worker.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
@@ -39,7 +39,10 @@ export function helpText(config: Config): string {
     "/budget  this month's spend by lane. /budget seeds 200 sets a lane's monthly budget",
     "/costs  this month's spend, top providers and the biggest items",
     "/check  test every outside service live, plus a test render (a few cents)",
-    "/feedback <text>  a note on how the Studio works, for the build list",
+    "/feedback <text>  a note on anything: taste becomes a lesson, process and bugs go on /backlog",
+    "/lesson 3  why the story brain follows lesson 3: its reviews, notes and history",
+    "/forget 3  drop lesson 3",
+    "/backlog  your process and bug notes, open and planned. /backlog done 3",
   ].join("\n");
 }
 
@@ -178,15 +181,24 @@ async function canon(ctx: Ctx, args: string): Promise<void> {
 /** /lessons [lane]: a lane's lessons, the default lane's without one. */
 async function listLessons(ctx: Ctx, lane: LaneId): Promise<void> {
   const where = named(ctx, lane);
-  const active = await activeLessons(ctx.deps.db, { lane });
+  const [all, waiting] = await Promise.all([
+    lessonsFor(ctx.deps.db, { lane, stage: ALL_STAGES, limit: Number.MAX_SAFE_INTEGER }),
+    waitingLessons(ctx.deps.db, lane),
+  ]);
+  if (all.length === 0 && waiting.length === 0) {
+    return void (await ctx.deps.messenger.send(`No${where ? ` ${where}` : ""} lessons yet. The first ones come after 5 reviews.`));
+  }
+  const active = all.slice(0, ACTIVE_LESSONS);
+  const unshown = all.slice(ACTIVE_LESSONS);
+  // Nothing in the memory is hidden: lessons past the list and lessons not in use yet are named too.
   await ctx.deps.messenger.send(
-    active.length
-      ? [
-          `Lessons from your${where ? ` ${where}` : ""} reviews:`,
-          ...active.map((l) => `${l.id}. ${lessonText(l, "yours")}`),
-          "/lessons drop <number> removes one.",
-        ].join("\n")
-      : `No${where ? ` ${where}` : ""} lessons yet. The first ones come after 5 reviews.`,
+    [
+      active.length ? `Lessons from your${where ? ` ${where}` : ""} reviews:` : `No${where ? ` ${where}` : ""} lessons in use yet.`,
+      ...active.map((l) => `${l.id}. ${lessonText(l, "yours")}`),
+      ...(unshown.length ? [`${unshown.length} more not shown: ${unshown.map((l) => l.id).join(", ")}.`] : []),
+      ...(waiting.length ? [`Not in use yet, more reviews against than for: ${waiting.map((l) => l.id).join(", ")}.`] : []),
+      "/lesson <number> shows why. /forget <number> drops one.",
+    ].join("\n"),
   );
 }
 
@@ -234,16 +246,15 @@ async function stats(ctx: Ctx, args: string): Promise<void> {
   if (s.guessed > 0) {
     lines.push(`The story brain guessed Approve or not: right on ${s.right} of ${s.guessed} (${percent(s.right, s.guessed)}).`);
   }
+  // The memory engine's stage metrics, when the lane's gates saw decisions
+  // this month. A failure there never takes the rest of /stats down.
+  try {
+    lines.push(...(await stageStatLines(ctx, lane)));
+  } catch (err) {
+    console.error("Couldn't load the stage metrics for /stats:", err);
+    lines.push("Stage metrics couldn't load right now. The numbers above are from your reviews.");
+  }
   await ctx.deps.messenger.send(lines.join("\n"));
-}
-
-/** /feedback <text>: the process door. The note is stored for the build list, in the lane its hashtag names. */
-async function feedbackCommand(ctx: Ctx, args: string): Promise<void> {
-  const text = args.trim();
-  if (!text) return void (await ctx.deps.messenger.send("Usage: /feedback <text>"));
-  const lane = laneFromText(text)?.lane ?? ctx.deps.config.defaultLane;
-  await recordFeedback(ctx.deps.db, { lane, text, kind: "process", via: "telegram" });
-  await ctx.deps.messenger.send("Got it. That goes on the build list.");
 }
 
 export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
@@ -277,6 +288,12 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return check(ctx);
     case "feedback":
       return feedbackCommand(ctx, c.args);
+    case "backlog":
+      return backlogCommand(ctx, c.args);
+    case "lesson":
+      return lessonCommand(ctx, c.args);
+    case "forget":
+      return forgetCommand(ctx, c.args);
     default:
       await ctx.deps.messenger.send(helpText(ctx.deps.config));
   }

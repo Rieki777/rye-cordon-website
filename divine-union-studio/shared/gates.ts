@@ -15,8 +15,10 @@
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { monotonicFactory } from "ulid";
 import type { Conn, Db, Tx } from "./db/client.ts";
-import { clips, gates, type GATE_KINDS, type SURFACES } from "./db/schema.ts";
+import { clips, feedback, gates, type GATE_KINDS, type SURFACES } from "./db/schema.ts";
+import { recordFeedback, targetRef } from "./feedback-events.ts";
 import { appendVerdictText, recordVerdict, type Verdict } from "./feedback.ts";
+import { laneOf } from "./lanes.ts";
 import { getClip, getUpload } from "./repo.ts";
 import { IllegalTransition, transitionClip, transitionGate, type GateStatus } from "./status.ts";
 
@@ -161,6 +163,17 @@ export async function gateForClip(db: Db, clipId: string, now = new Date()): Pro
   return latest;
 }
 
+/** The gate's review with this verdict: where a note added after the decision went. */
+async function reviewOf(tx: Tx, gateId: string, verdict: Verdict): Promise<number | null> {
+  const [row] = await tx
+    .select({ id: feedback.id })
+    .from(feedback)
+    .where(and(eq(feedback.gateId, gateId), eq(feedback.verdict, verdict)))
+    .orderBy(desc(feedback.id))
+    .limit(1);
+  return row?.id ?? null;
+}
+
 /** Thrown inside the transaction to roll it back and answer not_allowed. */
 class NotAllowed extends Error {}
 
@@ -267,6 +280,16 @@ export async function decideGate(
             .where(and(eq(gates.id, gate.id), eq(gates.version, gate.version)));
         } else {
           return { ok: false, reason: "already_decided", gate } as const;
+        }
+        // The memory engine (WP 0.7): every note on a decision is a taste note
+        // about its subject, tied to the review the lessons stage reads.
+        if (text !== null) {
+          const reviewId = feedbackId ?? (await reviewOf(tx, gate.id, VERDICT[decision]));
+          await recordFeedback(
+            tx,
+            { lane: laneOf(gate.laneId).id, kind: "taste", target: targetRef("clip", gate.subjectRef), text, by, via, reviewId },
+            now,
+          );
         }
         const after = await getGate(tx, gate.id);
         if (!after) throw new Error(`gate ${gate.id} vanished mid-decision`);

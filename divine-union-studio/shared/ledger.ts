@@ -281,6 +281,27 @@ export async function monthSpend(deps: Pick<LedgerDeps, "db" | "timeZone">, now 
   return sumSpend(await monthItems(deps.db, month), month);
 }
 
+export type LaneProviderSpend = { lane: BudgetLane; provider: string; usd: number };
+
+/**
+ * The month's spend by lane, by provider, and by both (the monthly digest,
+ * WP 0.7). Takes a transaction too, so the digest reads it read-only.
+ */
+export async function monthBreakdown(c: Conn, month: Month): Promise<{ spend: MonthSpend; byLaneAndProvider: LaneProviderSpend[] }> {
+  const items = await monthItems(c, month);
+  const pairs = new Map<string, LaneProviderSpend & { n: number }>();
+  for (const item of items) {
+    const key = `${item.lane}\u0000${item.provider}`;
+    const p = pairs.get(key) ?? { lane: item.lane, provider: item.provider, usd: 0, n: 0 };
+    p.n += micros(item.amountUsd);
+    pairs.set(key, p);
+  }
+  const byLaneAndProvider = [...pairs.values()]
+    .map(({ lane, provider, n }) => ({ lane, provider, usd: fromMicros(n) }))
+    .sort((a, b) => a.lane.localeCompare(b.lane) || a.provider.localeCompare(b.provider));
+  return { spend: sumSpend(items, month), byLaneAndProvider };
+}
+
 /** The month's n biggest single calls, biggest first. */
 export async function biggestItems(deps: Pick<LedgerDeps, "db" | "timeZone">, n = 5, now = new Date()): Promise<Item[]> {
   const items = await monthItems(deps.db, monthOf(now, deps.timeZone));
