@@ -103,3 +103,8 @@ test("JOB_CONCURRENCY refuses more than one at a time for a kind that must run a
   expect(parseConcurrency("lessons=1")).toEqual({ lessons: 1 });
   expect(() => parseConcurrency("lessons=2")).toThrow(/lessons runs one job at a time/);
 });
+
+test("M1 1.2: each order purpose has a model, STORY_BRAIN_MODEL unless set", () => {
+  expect(loadConfig(ENV).models).toEqual({ planner: "model-a", miner: "model-a", director: "model-a", critic: "model-a", packager: "model-a" });
+  expect(loadConfig({ ...ENV, PLANNER_MODEL: "planner-x", CRITIC_MODEL: "" }).models).toMatchObject({ planner: "planner-x", critic: "model-a" });
+});

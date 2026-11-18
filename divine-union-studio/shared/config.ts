@@ -55,6 +55,12 @@ const Env = z.object({
   STORY_BRAIN_MODEL_LONG: z.string().min(1),
   // The feedback sorter (WP 0.7): a small, cheap model is enough to say taste, process or bug.
   SORTER_MODEL: z.string().min(1).default("claude-haiku-5-5"),
+  // M1 1.2: a model per order purpose, each STORY_BRAIN_MODEL unless set.
+  PLANNER_MODEL: z.string().min(1).optional(),
+  MINER_MODEL: z.string().min(1).optional(),
+  DIRECTOR_MODEL: z.string().min(1).optional(),
+  CRITIC_MODEL: z.string().min(1).optional(),
+  PACKAGER_MODEL: z.string().min(1).optional(),
   DAILY_CLAUDE_BUDGET_USD: z.coerce.number().positive().default(10),
   ENABLED_PLATFORMS: z.string().default("youtube_shorts,tiktok,instagram"),
   DRIVE_POLL_MINUTES: z.coerce.number().int().min(1).max(59).default(5),
@@ -130,6 +136,8 @@ export type Config = {
   storyBrain: { model: string; modelLong: string };
   /** The feedback sorter (stations/05-review/sort.ts): Haiku-class. */
   sorter: { model: string };
+  /** M1 1.2: the model for each order purpose (each defaults to STORY_BRAIN_MODEL). */
+  models: { planner: string; miner: string; director: string; critic: string; packager: string };
   dailyClaudeBudgetUsd: number;
   /** The ledger's defaults (shared/ledger.ts). Overrides from /budget live in the database. */
   budgets: MonthlyBudgets;
@@ -273,6 +281,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     deepgram: { apiKey: e.DEEPGRAM_API_KEY, model: e.DEEPGRAM_MODEL },
     storyBrain: { model: e.STORY_BRAIN_MODEL, modelLong: e.STORY_BRAIN_MODEL_LONG },
     sorter: { model: e.SORTER_MODEL },
+    models: {
+      planner: e.PLANNER_MODEL ?? e.STORY_BRAIN_MODEL,
+      miner: e.MINER_MODEL ?? e.STORY_BRAIN_MODEL,
+      director: e.DIRECTOR_MODEL ?? e.STORY_BRAIN_MODEL,
+      critic: e.CRITIC_MODEL ?? e.STORY_BRAIN_MODEL,
+      packager: e.PACKAGER_MODEL ?? e.STORY_BRAIN_MODEL,
+    },
     dailyClaudeBudgetUsd: e.DAILY_CLAUDE_BUDGET_USD,
     budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: parsePlatforms(e.ENABLED_PLATFORMS),

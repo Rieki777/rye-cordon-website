@@ -14,6 +14,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     deepgram: { apiKey: "test", model: "nova-3" },
     storyBrain: { model: "test-model", modelLong: "test-model-long" },
     sorter: { model: "test-sorter-model" },
+    models: { planner: "test-planner-model", miner: "test-model", director: "test-model", critic: "test-model", packager: "test-model" },
     dailyClaudeBudgetUsd: 10,
     budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: ["youtube_shorts", "tiktok", "instagram"],
