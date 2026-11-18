@@ -38,7 +38,17 @@ export type LedgerDeps = { db: Db; timeZone: string; budgets: MonthlyBudgets };
 /** The plan's running costs: under the cap, never drawn from a lane's budget. */
 export const RUNNING_COST_PROVIDERS: ReadonlySet<string> = new Set(["anthropic", "deepgram"]);
 
-const PROVIDER_LABELS: Record<string, string> = { anthropic: "Claude", deepgram: "Deepgram" };
+/** How Rye sees a provider. One not listed shows its id, capitalized. */
+const PROVIDER_LABELS: Record<string, string> = {
+  anthropic: "Claude",
+  deepgram: "Deepgram",
+  elevenlabs: "ElevenLabs",
+  fal: "fal",
+  gemini: "Gemini",
+  replicate: "Replicate",
+  auphonic: "Auphonic",
+  modal: "Modal",
+};
 export const providerLabel = (p: string): string => PROVIDER_LABELS[p] ?? p.charAt(0).toUpperCase() + p.slice(1);
 
 export type PaidCall = {

@@ -16,6 +16,7 @@ import { captureHint, type Inbound } from "../stations/01-capture/telegram.ts";
 import { ingestIdea } from "../stations/01-capture/ingest.ts";
 import { saturdayBatch, sendCards } from "../stations/05-review/review.ts";
 import type { Ctx } from "./context.ts";
+import { budgetCommand, costsCommand } from "./costs.ts";
 import { requestLessonsRefresh } from "./worker.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
@@ -34,6 +35,8 @@ export function helpText(config: Config): string {
     "/stats  how your last 30 first calls went, and how well the story brain guessed them",
     "/lessons seeds, /stats seeds, /lessons refresh seeds  the same for one lane",
     `Lanes: ${LANES.map((l) => `#${l.tags[0]} ${l.label}`).join(", ")}, #ship ReGen Ship on SEEDS. Put one in a caption or note.`,
+    "/budget  this month's spend by lane. /budget seeds 200 sets a lane's monthly budget",
+    "/costs  this month's spend, top providers and the biggest items",
     "/check  test every outside service live, plus a test render (a few cents)",
   ].join("\n");
 }
@@ -255,6 +258,10 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return lessonsCommand(ctx, c.args);
     case "stats":
       return stats(ctx, c.args);
+    case "budget":
+      return budgetCommand(ctx, c.args);
+    case "costs":
+      return costsCommand(ctx);
     case "check":
       return check(ctx);
     default:

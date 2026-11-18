@@ -33,6 +33,7 @@ test("the migration creates every table", async () => {
     "feedback",
     "jobs",
     "lessons",
+    "spend_ledger",
     "transcripts",
     "uploads",
   ]);

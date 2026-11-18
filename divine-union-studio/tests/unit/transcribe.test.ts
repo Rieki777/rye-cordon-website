@@ -101,7 +101,7 @@ test("a whisper transcript costs nothing, and a failed call gives its reservatio
 
 test("a text upload pays nothing and writes nothing to the ledger", async () => {
   const blobs = new MemoryBlobStore();
-  const id = await seedUpload(db, { kind: "idea", mime: "text/plain", r2Key: `inbox/${"x"}/idea.txt` });
+  const id = await seedUpload(db, { kind: "idea", mime: "text/plain", r2Key: "inbox/x/idea.txt" });
   await blobs.put("inbox/x/idea.txt", "An idea.", "text/plain");
   await transcribeStation({ db, blobs, transcriber: new FakeTranscriber(AURA_TAX), config: testConfig() }, id);
   expect(await ledgerOf(id)).toEqual([]);
