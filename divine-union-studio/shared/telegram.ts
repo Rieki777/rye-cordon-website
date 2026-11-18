@@ -7,6 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import {
   MAX_CAPTION,
+  MessageGone,
   MessageRejected,
   type Button,
   type LocalFile,
@@ -42,7 +43,10 @@ function keyboard(rows: Button[][]): InlineKeyboard {
   const kb = new InlineKeyboard();
   rows.forEach((row, i) => {
     if (i > 0) kb.row();
-    for (const b of row) kb.text(b.text, b.data);
+    for (const b of row) {
+      if (b.url !== undefined) kb.url(b.text, b.url);
+      else kb.text(b.text, b.data);
+    }
   });
   return kb;
 }
@@ -110,6 +114,21 @@ export class GrammyMessenger implements Messenger {
 
   async answerButton(callbackId: string, text?: string): Promise<void> {
     await this.api.answerCallbackQuery(callbackId, text ? { text } : undefined);
+  }
+
+  // M1 1.7: the order card, edited in place.
+  async edit(messageId: number, text: string, opts: Pick<SendOptions, "buttons"> = {}): Promise<void> {
+    const body = text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}${CUT_NOTE}` : text;
+    try {
+      await this.api.editMessageText(this.chatId, messageId, body, {
+        reply_markup: opts.buttons ? keyboard(opts.buttons) : undefined,
+        link_preview_options: { is_disabled: true },
+      });
+    } catch (err) {
+      if (err instanceof GrammyError && /message is not modified/i.test(err.description)) return;
+      if (err instanceof GrammyError && /message (to edit )?not found|message can't be edited/i.test(err.description)) throw new MessageGone(err.description);
+      throw err;
+    }
   }
 }
 

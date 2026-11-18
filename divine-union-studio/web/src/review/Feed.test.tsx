@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+// M1 1.7: the feed's gestures. Swipe right approves (with the hook picked),
+// swipe left opens the Redo sheet, a long press opens a note at the frame on
+// screen, and a vertical move (the feed scrolling) does nothing.
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { Feed } from "./Feed.tsx";
+import { piece, quietMedia, recordFetch } from "./fixtures.test-util.ts";
+import type { Choice } from "./types.ts";
+
+beforeEach(() => {
+  quietMedia();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function show(choices: Record<string, Choice> = {}) {
+  const onChanged = vi.fn();
+  const say = vi.fn();
+  render(<Feed pieces={[piece()]} choices={choices} setChoice={() => undefined} onChanged={onChanged} say={say} />);
+  return { swipe: screen.getByTestId(`swipe-${piece().id}`), onChanged, say };
+}
+
+const drag = (el: HTMLElement, from: [number, number], to: [number, number]) => {
+  fireEvent.pointerDown(el, { clientX: from[0], clientY: from[1], pointerId: 1 });
+  fireEvent.pointerMove(el, { clientX: to[0], clientY: to[1], pointerId: 1 });
+  fireEvent.pointerUp(el, { clientX: to[0], clientY: to[1], pointerId: 1 });
+};
+
+test("swipe right approves the piece with the hook Rye picked", async () => {
+  const calls = recordFetch(() => ({ ok: true, gate: { id: "g", version: 1, status: "approved" } }));
+  const { swipe, say } = show({ [piece().id]: { hook: "h2", platforms: { tiktok: false } } });
+  await act(async () => drag(swipe, [100, 300], [260, 310]));
+  expect(calls).toEqual([
+    { url: "/api/gates/01J8X0000000000000000GATE1/decide", method: "POST", body: { decision: "approve", choice: { hook: "h2", platforms: { tiktok: false } }, version: 0 } },
+  ]);
+  expect(say).toHaveBeenCalledWith("Approved Planting day");
+});
+
+test("swipe left opens the Redo sheet, and its note goes with the Redo", async () => {
+  const calls = recordFetch();
+  const { swipe } = show();
+  await act(async () => drag(swipe, [300, 300], [120, 290]));
+  expect(calls).toEqual([]);
+  const sheet = screen.getByRole("dialog", { name: "Redo: what should change?" });
+  expect(sheet).toBeTruthy();
+  const send = screen.getByRole("button", { name: "Send Redo" }) as HTMLButtonElement;
+  expect(send.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Note"), { target: { value: "open on the laugh" } });
+  await act(async () => fireEvent.click(send));
+  expect(calls.map((c) => c.body)).toEqual([{ decision: "redo", note: "open on the laugh", pins: [], version: 0 }]);
+});
+
+test("a long press opens a note pinned to the frame on screen", async () => {
+  vi.useFakeTimers();
+  const calls = recordFetch(() => ({ ok: true, note: {} }));
+  const { swipe } = show();
+  const video = swipe.querySelector("video")!;
+  video.currentTime = 412.2 / 30;
+  fireEvent.timeUpdate(video);
+  fireEvent.pointerDown(swipe, { clientX: 100, clientY: 300, pointerId: 1 });
+  await act(async () => {
+    vi.advanceTimersByTime(600);
+  });
+  fireEvent.pointerUp(swipe, { clientX: 101, clientY: 301, pointerId: 1 });
+  expect(screen.getByRole("dialog", { name: "Note on this frame" })).toBeTruthy();
+  expect(screen.getByText("At 0:13.7 (frame 412)")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Note"), { target: { value: "the logo covers his face" } });
+  vi.useRealTimers();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save note" })));
+  expect(calls.map((c) => [c.url, c.body])).toEqual([
+    ["/api/pieces/01J8X00000000000000000ABCD-p01/notes", { edlVersion: 1, renderId: "p01-master", frameIn: 412, fps: 30, text: "the logo covers his face" }],
+  ]);
+});
+
+test("a vertical move is the feed scrolling: nothing happens", async () => {
+  const calls = recordFetch();
+  const { swipe } = show();
+  await act(async () => drag(swipe, [100, 500], [150, 200]));
+  expect(calls).toEqual([]);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a piece already decided has no gestures and no decision buttons", async () => {
+  const calls = recordFetch();
+  render(<Feed pieces={[piece({ waiting: false, status: "approved" })]} choices={{}} setChoice={() => undefined} onChanged={() => undefined} say={() => undefined} />);
+  await act(async () => drag(screen.getByTestId(`swipe-${piece().id}`), [100, 300], [300, 300]));
+  expect(calls).toEqual([]);
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});

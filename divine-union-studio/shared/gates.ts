@@ -12,13 +12,14 @@
 // the note, and a Kill's "why?" after the Kill. A call with the gate's own
 // decision, a note and the current version adds the note. Any other call on
 // a decided gate is "already decided".
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { monotonicFactory } from "ulid";
 import type { Conn, Db, Tx } from "./db/client.ts";
 import { clips, feedback, gates, trialSamples, trials, COMPARE_PICKS, LESSON_STAGES, type COMPARE_VERDICTS, type GATE_KINDS, type SURFACES } from "./db/schema.ts";
 import { recordFeedback, targetRef } from "./feedback-events.ts";
 import { GateNotAllowed } from "./gate-errors.ts";
 import { orderPlanEffects } from "./order-gate.ts";
+import { pieceReviewEffects, type PieceDecideOptions } from "./piece-gate.ts";
 import { appendVerdictText, recordVerdict, type Verdict } from "./feedback.ts";
 import { laneOf } from "./lanes.ts";
 import type { Plan } from "./order-contract.ts";
@@ -87,7 +88,8 @@ export async function latestGate(conn: Conn, subjectRef: string): Promise<GateRo
   return row ?? null;
 }
 
-export type NewGate = { laneId: string; kind: GateKind; subjectRef: string; tgMessageId?: number | null };
+/** subjectVersion: the version of the subject the gate decides (M1 1.7: a piece's EDL version). */
+export type NewGate = { laneId: string; kind: GateKind; subjectRef: string; tgMessageId?: number | null; subjectVersion?: number | null };
 
 /** The subject's newest gate whose card actually went out. A gate opened for a card whose send failed doesn't count. */
 export async function latestShownGate(conn: Conn, subjectRef: string): Promise<GateRow | null> {
@@ -135,6 +137,7 @@ export async function openGate(conn: Conn, input: NewGate, now = new Date()): Pr
     version: 0,
     tgMessageId: input.tgMessageId ?? null,
     choice: null,
+    subjectVersion: input.subjectVersion ?? null,
     openedAt: now,
     decidedAt: null,
   };
@@ -206,7 +209,7 @@ async function reviewOf(tx: Tx, gateId: string, verdict: Verdict): Promise<numbe
 const NotAllowed = GateNotAllowed;
 
 /** Who decided, from where, and when. */
-type Who = { by: string; via: Surface; now: Date };
+export type Who = { by: string; via: Surface; now: Date };
 
 /**
  * What a decision does to a gate's subject. Each returns the id of the review
@@ -358,6 +361,8 @@ const EFFECTS: Partial<Record<GateKind, Effects>> = {
   compare: compareEffects,
   // M1 1.2: G0, the order's plan (shared/order-gate.ts).
   order_plan: orderPlanEffects,
+  // M1 1.7: G-final, a piece's review (shared/piece-gate.ts).
+  piece_review: pieceReviewEffects,
 };
 
 export type DecideOptions = {
@@ -368,7 +373,7 @@ export type DecideOptions = {
   plan?: Plan;
   /** M1 1.2, G0: a web edit without a note: the next plan version, already in R2, that the Redo writes in place of a replan. */
   newPlan?: { plan: Plan; r2Key: string };
-};
+} & PieceDecideOptions;
 
 /** A gate is decided from open. Kill may also follow a Redo that is still waiting, as a clip could always be killed mid-Redo. */
 const decidable = (gate: GateRow, decision: Decision, effects: Effects): boolean =>
@@ -394,56 +399,138 @@ export async function decideGate(
   opts: DecideOptions = {},
 ): Promise<DecideResult> {
   const now = opts.now ?? new Date();
-  const text = note === null || note.trim() === "" ? null : note;
-  // The gate as the transaction found it, for a not_allowed answer after the rollback.
-  const seen: { gate: GateRow | null } = { gate: null };
   try {
-    return await db.transaction(
-      async (tx) => {
-        const [gate] = await tx.select().from(gates).where(eq(gates.id, gateId)).for("update");
-        seen.gate = gate ?? null;
-        if (!gate) return { ok: false, reason: "not_found" } as const;
-        const effects = EFFECTS[gate.kind];
-        if (!effects) throw new NotAllowed(`no decisions on ${gate.kind} gates yet`);
-        const to = STATUS_OF[decision];
-        if (gate.version !== expectedVersion) return { ok: false, reason: "already_decided", gate } as const;
-        let feedbackId: number | null;
-        let noted = false;
-        const who = { by, via, now };
-        if (decidable(gate, decision, effects)) {
-          feedbackId = await effects.decide(tx, gate, decision, text, opts, who);
-          await transitionGate(tx, gate.id, to, gate.version, { decisionNote: text, decidedBy: by, decidedVia: via, decidedAt: now });
-          await effects.after?.(tx, gate, decision, text, opts, who);
-        } else if (gate.status === to && text !== null) {
-          feedbackId = await effects.addNote(tx, gate, decision, text, opts, who);
-          noted = true;
-          await tx
-            .update(gates)
-            .set({ decisionNote: sql`CONCAT_WS(${"\n"}, ${gates.decisionNote}, ${text})`, version: sql`${gates.version} + 1` })
-            .where(and(eq(gates.id, gate.id), eq(gates.version, gate.version)));
-        } else {
-          return { ok: false, reason: "already_decided", gate } as const;
-        }
-        // The memory engine (WP 0.7): every note on a decision is a taste note
-        // about its subject, tied to the review the lessons stage reads.
-        if (text !== null && !effects.ownsFeedback && isClipDecision(decision)) {
-          const reviewId = feedbackId ?? (await reviewOf(tx, gate.id, VERDICT[decision]));
-          await recordFeedback(
-            tx,
-            { lane: laneOf(gate.laneId).id, kind: "taste", ...(effects.feedback?.(gate) ?? { target: targetRef("clip", gate.subjectRef), stage: null }), text, by, via, reviewId },
-            now,
-          );
-        }
-        const after = await getGate(tx, gate.id);
-        if (!after) throw new Error(`gate ${gate.id} vanished mid-decision`);
-        return { ok: true, gate: after, noted, feedbackId } as const;
-      },
-      { isolationLevel: "read committed" },
-    );
+    return await db.transaction((tx) => decideIn(tx, gateId, decision, note, { by, via, now }, expectedVersion, opts), {
+      isolationLevel: "read committed",
+    });
   } catch (err) {
-    if (!(err instanceof NotAllowed) || !seen.gate) throw err;
-    return { ok: false, reason: "not_allowed", gate: seen.gate, why: err.message };
+    if (err instanceof Refused) return { ok: false, reason: "not_allowed", gate: err.gate, why: err.message };
+    throw err;
   }
+}
+
+/** A refusal from inside decideIn, with the gate as the transaction found it, for the not_allowed answer after the rollback. */
+class Refused extends GateNotAllowed {
+  readonly gate: GateRow;
+
+  constructor(gate: GateRow, why: string) {
+    super(why);
+    this.gate = gate;
+  }
+}
+
+/**
+ * decideGate's body, inside the caller's transaction (M1 1.7: one decision of
+ * a batch runs it in its own savepoint). A refusal throws, so the caller's
+ * transaction or savepoint rolls back whatever the effects had written.
+ */
+export async function decideIn(
+  tx: Tx,
+  gateId: string,
+  decision: Decision,
+  note: string | null,
+  who: Who,
+  expectedVersion: number,
+  opts: DecideOptions = {},
+): Promise<Extract<DecideResult, { ok: true }> | Exclude<DecideResult, { ok: true } | { reason: "not_allowed" }>> {
+  const text = note === null || note.trim() === "" ? null : note;
+  const { by, via, now } = who;
+  const [gate] = await tx.select().from(gates).where(eq(gates.id, gateId)).for("update");
+  if (!gate) return { ok: false, reason: "not_found" } as const;
+  try {
+    const effects = EFFECTS[gate.kind];
+    if (!effects) throw new NotAllowed(`no decisions on ${gate.kind} gates yet`);
+    const to = STATUS_OF[decision];
+    if (gate.version !== expectedVersion) return { ok: false, reason: "already_decided", gate } as const;
+    let feedbackId: number | null;
+    let noted = false;
+    if (decidable(gate, decision, effects)) {
+      feedbackId = await effects.decide(tx, gate, decision, text, opts, who);
+      await transitionGate(tx, gate.id, to, gate.version, { decisionNote: text, decidedBy: by, decidedVia: via, decidedAt: now });
+      await effects.after?.(tx, gate, decision, text, opts, who);
+    } else if (gate.status === to && text !== null) {
+      feedbackId = await effects.addNote(tx, gate, decision, text, opts, who);
+      noted = true;
+      await tx
+        .update(gates)
+        .set({ decisionNote: sql`CONCAT_WS(${"\n"}, ${gates.decisionNote}, ${text})`, version: sql`${gates.version} + 1` })
+        .where(and(eq(gates.id, gate.id), eq(gates.version, gate.version)));
+    } else {
+      return { ok: false, reason: "already_decided", gate } as const;
+    }
+    // The memory engine (WP 0.7): every note on a decision is a taste note
+    // about its subject, tied to the review the lessons stage reads.
+    if (text !== null && !effects.ownsFeedback && isClipDecision(decision)) {
+      const reviewId = feedbackId ?? (await reviewOf(tx, gate.id, VERDICT[decision]));
+      await recordFeedback(
+        tx,
+        { lane: laneOf(gate.laneId).id, kind: "taste", ...(effects.feedback?.(gate) ?? { target: targetRef("clip", gate.subjectRef), stage: null }), text, by, via, reviewId },
+        now,
+      );
+    }
+    const after = await getGate(tx, gate.id);
+    if (!after) throw new Error(`gate ${gate.id} vanished mid-decision`);
+    return { ok: true, gate: after, noted, feedbackId } as const;
+  } catch (err) {
+    if (err instanceof GateNotAllowed && !(err instanceof Refused)) throw new Refused(gate, err.message);
+    throw err;
+  }
+}
+
+// M1 1.7: batch decisions (G-final's "Approve the 19").
+export type BatchItem = { gateId: string; decision: Decision; version: number; note?: string | null; opts?: DecideOptions };
+export type BatchSkip = { gateId: string; reason: "already_decided" | "not_allowed" | "not_found"; why?: string };
+export type BatchResult = { decided: GateRow[]; skipped: BatchSkip[] };
+
+/**
+ * Decides many gates in one transaction: one decision per gate, each in its
+ * own savepoint. A gate decided meanwhile (another surface, a stale version)
+ * or not allowed (a long-form in a batch, a piece no longer in review) is
+ * skipped and reported, and changes nothing; the rest commit together. Any
+ * other error rolls the whole batch back. The gates are locked in id order
+ * first, so two batches at once can't deadlock.
+ */
+export async function decideGates(
+  db: Db,
+  items: readonly BatchItem[],
+  by: string,
+  via: Surface,
+  opts: { now?: Date; batch?: boolean } = {},
+): Promise<BatchResult> {
+  const now = opts.now ?? new Date();
+  const sorted = [...items].sort((a, b) => (a.gateId < b.gateId ? -1 : a.gateId > b.gateId ? 1 : 0));
+  if (new Set(sorted.map((i) => i.gateId)).size !== sorted.length) throw new Error("a batch names a gate twice");
+  if (sorted.length === 0) return { decided: [], skipped: [] };
+  return db.transaction(
+    async (tx) => {
+      await tx
+        .select({ id: gates.id })
+        .from(gates)
+        .where(inArray(gates.id, sorted.map((i) => i.gateId)))
+        .orderBy(asc(gates.id))
+        .for("update");
+      const decided: GateRow[] = [];
+      const skipped: BatchSkip[] = [];
+      for (const item of sorted) {
+        try {
+          const res = await tx.transaction((sp) =>
+            decideIn(sp, item.gateId, item.decision, item.note ?? null, { by, via, now }, item.version, {
+              ...item.opts,
+              now,
+              batch: opts.batch ?? true,
+            }),
+          );
+          if (res.ok) decided.push(res.gate);
+          else skipped.push({ gateId: item.gateId, reason: res.reason });
+        } catch (err) {
+          if (!(err instanceof GateNotAllowed)) throw err;
+          skipped.push({ gateId: item.gateId, reason: "not_allowed", why: err.message });
+        }
+      }
+      return { decided, skipped };
+    },
+    { isolationLevel: "read committed" },
+  );
 }
 
 /**

@@ -3,7 +3,7 @@ import { spentTodayUsd } from "../shared/budget.ts";
 import type { Config } from "../shared/config.ts";
 import { canonWithStatus, decideCanon, addCanonItems, type CanonType } from "../shared/canon.ts";
 import { runChecks } from "../shared/checks.ts";
-import { CANON_TYPES, uploads } from "../shared/db/schema.ts";
+import { CANON_TYPES, orders, uploads } from "../shared/db/schema.ts";
 import { reviewStats } from "../shared/feedback.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
 import { prioritize } from "../shared/jobs.ts";
@@ -58,7 +58,7 @@ export function helpText(config: Config): string {
     "/trial transcribe whisper  try a new recipe in shadow; you compare both blind. /trial stop 3, /trial adopt 3",
     "/trials  the trials and their scores",
     "/drop  a link to the drop page: send 5 or 6 videos and a brief at once. /drop civics picks the lane. /drop logout-all signs every device out",
-    "/review  a link to the review room",
+    "/review  a link to the review room. /review 14 opens order 14",
     "/orders  your last 10 orders. /order 14 shows one; /costs order 14 its spend beside the estimate",
   ].join("\n");
 }
@@ -298,7 +298,15 @@ async function linkCommand(ctx: Ctx, page: "drop" | "review", args: string): Pro
   }
   const lane = page === "drop" && arg ? parseLaneArg(arg) : null;
   if (page === "drop" && arg && !lane) return void (await messenger.send(`No lane ${arg}. Lanes: ${LANE_ARGS}.`));
-  const next = lane ? `/drop?lane=${lane}` : `/${page}`;
+  // M1 1.7: /review 14 opens order 14's room.
+  let orderId: string | null = null;
+  if (page === "review" && arg) {
+    const seq = Number(arg.replace(/^#/, ""));
+    const [order] = Number.isInteger(seq) ? await db.select({ id: orders.id }).from(orders).where(eq(orders.seq, seq)) : [];
+    if (!order) return void (await messenger.send(`No order ${arg}. /review alone opens the room.`));
+    orderId = order.id;
+  }
+  const next = lane ? `/drop?lane=${lane}` : orderId ? `/review/${orderId}` : `/${page}`;
   const link = await createLoginLink({ db, secret: config.studio.sessionSecret, publicUrl: config.studio.publicUrl }, next);
   const what = page === "drop" ? `Your drop link${lane ? ` for ${laneOf(lane).label}` : ""}` : "Your review room link";
   await messenger.send(`${what}, good once for 10 minutes:\n${link}\nLong-press it and pick Open in Safari, so the page stays signed in.`);

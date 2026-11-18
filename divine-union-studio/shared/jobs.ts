@@ -54,6 +54,9 @@ export const JOB_KINDS = [
   "mine",
   "direct",
   "direct_revise",
+  // M1 1.7: review
+  "review_ping",
+  "note_transcribe",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
@@ -119,6 +122,10 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   mine: "worker",
   direct: "worker",
   direct_revise: "worker",
+  // M1 1.7: review. The order card is Telegram; at most one queued ping per order (pingOrder).
+  review_ping: "worker",
+  // A voice note from the review room through Deepgram, a paid call, so the worker's.
+  note_transcribe: "worker",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind. */

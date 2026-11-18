@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
-import { MessageRejected, type LocalFile, type Messenger, type SendOptions, type TelegramFiles, type VideoOptions } from "../../shared/messenger.ts";
+import { MessageGone, MessageRejected, type LocalFile, type Messenger, type SendOptions, type TelegramFiles, type VideoOptions } from "../../shared/messenger.ts";
 
 /** A file as it was when sent. Cards delete their temp files right after, so its size is read at once. */
 export type SentFile = LocalFile & { bytes: number };
@@ -72,6 +72,19 @@ export class FakeMessenger implements Messenger {
 
   async answerButton(callbackId: string, text?: string): Promise<void> {
     this.answers.push({ callbackId, text });
+  }
+
+  /** Every edit, in order (M1 1.7: the order card). The message itself changes in sent too. */
+  readonly edits: { id: number; text: string }[] = [];
+  /** Message ids that are gone: editing one throws MessageGone. */
+  readonly gone = new Set<number>();
+
+  async edit(messageId: number, text: string, opts: Pick<SendOptions, "buttons"> = {}): Promise<void> {
+    const msg = this.sent.find((m) => m.id === messageId);
+    if (!msg || this.gone.has(messageId)) throw new MessageGone(`message ${messageId} to edit not found`);
+    this.edits.push({ id: messageId, text });
+    msg.text = text;
+    msg.opts = { ...msg.opts, buttons: opts.buttons };
   }
 
   texts(): string[] {

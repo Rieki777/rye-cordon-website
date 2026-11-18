@@ -161,6 +161,33 @@ export function emergencyNote(t: Transcript): string | null {
   return scanWindow(t, 0, Number.POSITIVE_INFINITY, ["emergency"])[0]?.note ?? null;
 }
 
+/** What a package lint found: refused, an explicit tell (rule 2, never published); flags, notes for Rye that block nothing. */
+export type PackageLint = { refused: string[]; flags: string[] };
+
+// CLAUDE.md rule 2 (Rye, 2026-11-17): the absurdity is the tell, so nothing viewers read says it.
+const EXPLICIT_TELLS: readonly { pattern: RegExp; what: string }[] = [
+  { pattern: /comed(?:y|ies)/i, what: '"comedy"' },
+  { pattern: /#satire\b/i, what: "#satire" },
+];
+
+/**
+ * A Divine Union package's fields (what viewers read: title, description,
+ * hashtags, ...), as the review room checks an edit before it is saved. Field
+ * names read as words ("first_comment" is "the first comment").
+ */
+export function lintPackageFields(fields: Readonly<Record<string, string>>, opts: KayfabeOptions = {}): PackageLint {
+  const o = settled(opts);
+  const refused: string[] = [];
+  const flags: string[] = [];
+  for (const [field, text] of Object.entries(fields)) {
+    const where = `the ${field.replace(/_/g, " ")}`;
+    for (const t of EXPLICIT_TELLS) if (t.pattern.test(text)) refused.push(`${where} says ${t.what}`);
+    const m = plausiblePrice(text, o.priceFloorUsd);
+    if (m) flags.push(`price_too_plausible: '${m.match}' in ${where}, under the ${usd(o.priceFloorUsd)} floor`);
+  }
+  return { refused, flags };
+}
+
 const EM_DASH = /\s*—\s*/g;
 /** docs/lanes/divine-union/voice.md: no em-dashes anywhere Rye or an audience reads. */
 export const noEmDash = (text: string): string => text.replace(EM_DASH, ", ");

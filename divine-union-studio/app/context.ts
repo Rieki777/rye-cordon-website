@@ -10,6 +10,7 @@ import type { Messenger, TelegramFiles } from "../shared/messenger.ts";
 import type { MultipartStore } from "../shared/multipart.ts";
 import type { Alerter } from "../shared/notify.ts";
 import type { ProviderLayer } from "../shared/providers/layer.ts";
+import type { ReviewSource } from "../shared/review-source.ts";
 import type { Recipe } from "../shared/stations.ts";
 import type { DriveClient } from "../stations/01-capture/drive.ts";
 import type { Transcriber } from "../stations/02-transcribe/transcriber.ts";
@@ -35,6 +36,13 @@ export type Deps = {
   // M1 1.1: drop
   /** R2 multipart uploads for the drop page (shared/multipart.ts); a fake S3 in tests. */
   multipart: MultipartStore;
+  // M1 1.7: review
+  /**
+   * What the review room shows about a piece that other stations make
+   * (shared/review-source.ts). Unset: noMaterials, until 1.5, 1.6b and 1.8
+   * land; tests and pnpm review:dev pass the fixture.
+   */
+  review?: ReviewSource;
   /** The live checks /check runs: one real call to each outside service, and a real render. */
   checks: () => Check[];
   /**

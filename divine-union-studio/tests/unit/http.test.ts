@@ -236,3 +236,12 @@ test("the version is package.json's, plus the git sha when Railway gives one", (
     release: sha,
   });
 });
+
+// M1 1.7: pnpm review:dev serves unauthenticated /__r2/* routes, so it listens on loopback only.
+test("listen can bind to loopback only, and review:dev does", async () => {
+  server = makeHttpServer({ role: "api", sha: "abc123", pingDb: async () => undefined });
+  const addr = (await listen(server, 0, "127.0.0.1")) as AddressInfo;
+  expect(addr.address).toBe("127.0.0.1");
+  const script = readFileSync(new URL("../../scripts/review-dev.ts", import.meta.url), "utf8");
+  expect(script).toMatch(/await listen\(server, PORT, "127\.0\.0\.1"\)/);
+});

@@ -1,6 +1,10 @@
 import type { Readable } from "node:stream";
 
-export type Button = { text: string; data: string };
+/**
+ * A button: a callback with its data, or, with url set, a link that opens a
+ * page (M1 1.7: "Open review room"; its data is then unused, by convention "").
+ */
+export type Button = { text: string; data: string; url?: string };
 
 export type SendOptions = {
   buttons?: Button[][];
@@ -23,6 +27,9 @@ export type VideoOptions = SendOptions & { caption: string; width?: number; heig
  */
 export class MessageRejected extends Error {}
 
+/** The message to edit is gone (deleted, or too old to edit): send a new one instead. */
+export class MessageGone extends Error {}
+
 /** Everything the system says. Acks, cards, and alerts all go to Rye's chat. */
 export interface Messenger {
   /** To Rye. Returns the Telegram message id. */
@@ -36,6 +43,11 @@ export interface Messenger {
   /** A one-line receipt in someone else's chat, such as Rye's partner's. */
   sendTo(chatId: number, text: string): Promise<void>;
   answerButton(callbackId: string, text?: string): Promise<void>;
+  /**
+   * M1 1.7: changes a text message Rye already has, buttons and all (the
+   * order card). Unchanged text is fine; a message that is gone throws MessageGone.
+   */
+  edit(messageId: number, text: string, opts?: Pick<SendOptions, "buttons">): Promise<void>;
 }
 
 /** Downloads a file sent to the bot: up to 20 MB from Telegram's cloud server, up to 2 GB in big-file mode. */

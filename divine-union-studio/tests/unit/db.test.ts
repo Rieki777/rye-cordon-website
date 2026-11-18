@@ -51,6 +51,8 @@ test("the migration creates every table", async () => {
     // M1 1.2
     "pieces",
     "provider_calls",
+    // M1 1.7 (0016_review).
+    "review_notes",
     "source_media",
     "spend_ledger",
     // A view (WP 0.7): one row per decided gate.
