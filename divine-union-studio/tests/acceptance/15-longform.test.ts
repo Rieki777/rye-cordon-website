@@ -46,7 +46,7 @@ test("a worthwhile long-form gets a rough cut and a video card, and Approve send
     "A",
     "B",
     "C",
-    "d. a comedy ministry",
+    "d. Field Adjacency from $111,111.",
     "Thumbnail ideas:\n- t",
     "Captions for YouTube: upload this .srt",
   ]);
