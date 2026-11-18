@@ -20,4 +20,5 @@ CREATE TABLE `review_notes` (
 	CONSTRAINT `review_notes_voice` UNIQUE(`voice_key`)
 );
 --> statement-breakpoint
+ALTER TABLE `gates` ADD `subject_version` int;--> statement-breakpoint
 CREATE INDEX `review_notes_piece` ON `review_notes` (`piece_id`,`created_at`);

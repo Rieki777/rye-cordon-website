@@ -71,17 +71,17 @@ afterAll(async () => {
   await rm(before, { recursive: true, force: true });
 });
 
-test("gates from before keep their rows and have no choice", async () => {
+test("gates from before keep their rows and have no choice or subject version", async () => {
   const [row] = await db.select().from(gates);
-  expect([row?.kind, row?.status, row?.choice]).toEqual(["clip_review", "approved", null]);
+  expect([row?.kind, row?.status, row?.choice, row?.subjectVersion]).toEqual(["clip_review", "approved", null, null]);
 });
 
 test("a piece_review gate opens on a piece and can carry a choice", async () => {
   await db.insert(pieces).values(piece("01J8X000000000000000ORDER1-p01"));
-  const gate = await openGate(db, { laneId: "regen-civics", kind: "piece_review", subjectRef: "01J8X000000000000000ORDER1-p01" });
+  const gate = await openGate(db, { laneId: "regen-civics", kind: "piece_review", subjectRef: "01J8X000000000000000ORDER1-p01", subjectVersion: 1 });
   await db.update(gates).set({ choice: { hook: "h2", platforms: { tiktok: false } } }).where(eq(gates.id, gate.id));
   const [row] = await db.select().from(gates).where(eq(gates.id, gate.id));
-  expect(row?.kind).toBe("piece_review");
+  expect([row?.kind, row?.subjectVersion]).toEqual(["piece_review", 1]);
   expect(row?.choice).toEqual({ hook: "h2", platforms: { tiktok: false } });
 });
 

@@ -88,7 +88,8 @@ export async function latestGate(conn: Conn, subjectRef: string): Promise<GateRo
   return row ?? null;
 }
 
-export type NewGate = { laneId: string; kind: GateKind; subjectRef: string; tgMessageId?: number | null };
+/** subjectVersion: the version of the subject the gate decides (M1 1.7: a piece's EDL version). */
+export type NewGate = { laneId: string; kind: GateKind; subjectRef: string; tgMessageId?: number | null; subjectVersion?: number | null };
 
 /** The subject's newest gate whose card actually went out. A gate opened for a card whose send failed doesn't count. */
 export async function latestShownGate(conn: Conn, subjectRef: string): Promise<GateRow | null> {
@@ -136,6 +137,7 @@ export async function openGate(conn: Conn, input: NewGate, now = new Date()): Pr
     version: 0,
     tgMessageId: input.tgMessageId ?? null,
     choice: null,
+    subjectVersion: input.subjectVersion ?? null,
     openedAt: now,
     decidedAt: null,
   };

@@ -5,15 +5,15 @@
 //   reviewStep       the step in 1.2's flow (stations/10-plan/steps.ts registers it)
 //   orderReview      everything the room and the order card read about an order's pieces
 //   batchSet         "Approve the 19 that passed QC with no flags": shorts only
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Conn, Db } from "../../shared/db/client.ts";
-import { gates, orders } from "../../shared/db/schema.ts";
+import { gates, orders, pieces } from "../../shared/db/schema.ts";
 import { latestGate, openGate, type GateRow } from "../../shared/gates.ts";
 import { ensureJob } from "../../shared/jobs.ts";
 import { BATCHABLE_FORMATS, type ReviewContext } from "../../shared/piece-gate.ts";
 import { getPiece, piecesOf } from "../../shared/pieces.ts";
 import type { Materials, PieceRow, ReviewSource } from "../../shared/review-source.ts";
-import { IllegalTransition, PIECE_STATUSES, movePiece, setPieceStep } from "../../shared/status.ts";
+import { IllegalTransition, PIECE_STATUSES, transitionPiece } from "../../shared/status.ts";
 import type { StepDef } from "../10-plan/flow.ts";
 
 export { getPiece };
@@ -35,29 +35,33 @@ export async function pingOrder(db: Db, orderId: string, laneId: string | null =
 }
 
 /**
- * The review step's work, once the piece's package step is done: the piece
- * goes to in_review and its piece_review gate opens (or the open one comes
- * back, so a second call changes nothing), the order goes to in_review, and
- * the order card is pinged.
+ * The review step's work, once the piece's package step is done, in one
+ * transaction: the piece goes to in_review at step review and its
+ * piece_review gate opens on its EDL version (or the open one comes back, so
+ * a second call changes nothing). Then the order card is pinged. A piece
+ * that can't open its gate stays making.
  */
 export async function openPieceReview(db: Db, pieceId: string, now = new Date()): Promise<GateRow> {
-  const piece = await getPiece(db, pieceId);
-  if (!piece) throw new Error(`no piece ${pieceId}`);
-  if (piece.status === "making") {
-    await movePiece(db, pieceId, "in_review");
-    await setPieceStep(db, pieceId, "review");
-  }
-  const now2 = await getPiece(db, pieceId);
-  if (now2?.status !== "in_review") throw new IllegalTransition(`piece ${pieceId} is ${now2?.status}, not ready for review`);
-  const gate = await openGate(db, { laneId: piece.lane, kind: "piece_review", subjectRef: pieceId }, now);
+  const { gate, piece } = await db.transaction(async (tx) => {
+    const [piece] = await tx.select().from(pieces).where(eq(pieces.id, pieceId)).for("update");
+    if (!piece) throw new Error(`no piece ${pieceId}`);
+    if (piece.status === "making") await transitionPiece(tx, pieceId, "in_review", { step: "review" });
+    else if (piece.status !== "in_review") throw new IllegalTransition(`piece ${pieceId} is ${piece.status}, not ready for review`);
+    const gate = await openGate(tx, { laneId: piece.lane, kind: "piece_review", subjectRef: pieceId, subjectVersion: piece.edlVersion }, now);
+    return { gate, piece };
+  });
   await pingOrder(db, piece.orderId, piece.lane);
   return gate;
 }
 
+/** A gate that counts as the review of a version: open, or decided (not expired). */
+const REVIEWED: readonly string[] = ["open", "approved", "redo", "killed", "decided"];
+
 /**
  * The review step, the last of 1.2's piece flow. Its work is quick and in the
  * database, so it runs in the driver and asks for no child job; done once
- * the piece has left making (in review, or decided).
+ * the piece's newest review gate is on its current EDL version, open or
+ * decided (a killed or dropped piece has nothing left to review).
  */
 export const reviewStep: StepDef = {
   kind: "review_ping",
@@ -67,8 +71,16 @@ export const reviewStep: StepDef = {
   },
   done: async (s) => {
     if (!s.pieceId) return true;
-    const piece = await getPiece(s.ctx.deps.db, s.pieceId);
-    return !piece || piece.status !== "making";
+    const db = s.ctx.deps.db;
+    const piece = await getPiece(db, s.pieceId);
+    if (!piece || piece.status === "killed" || piece.status === "dropped") return true;
+    const [gate] = await db
+      .select()
+      .from(gates)
+      .where(and(eq(gates.subjectRef, piece.id), eq(gates.kind, "piece_review")))
+      .orderBy(desc(gates.openedAt), desc(gates.id))
+      .limit(1);
+    return !!gate && gate.subjectVersion === piece.edlVersion && REVIEWED.includes(gate.status);
   },
 };
 

@@ -349,6 +349,8 @@ export const gates = mysqlTable(
     tgMessageId: int("tg_message_id"),
     // M1 1.2: what an Approve chose (a hook variant, the platforms kept). 1.7 fills it.
     choice: json("choice").$type<Record<string, unknown>>(),
+    // M1 1.7: the subject's version the gate decides (a piece's EDL version). Null for unversioned subjects.
+    subjectVersion: int("subject_version"),
     openedAt: datetime("opened_at", { fsp: 3 }).notNull().$defaultFn(() => new Date()),
     decidedAt: datetime("decided_at", { fsp: 3 }),
     // The subject while the gate is open, else null: its unique key allows one open gate per subject.

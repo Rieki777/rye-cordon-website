@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "f6dde114-8fc6-4315-b2ba-d0633e233e69",
+  "id": "61e83c35-39b1-413c-a54e-4d54996bb487",
   "prevId": "96edacd3-a92f-4d27-9f71-a8edbf841f34",
   "tables": {
     "agent_runs": {
@@ -1249,6 +1249,13 @@
         "choice": {
           "name": "choice",
           "type": "json",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "subject_version": {
+          "name": "subject_version",
+          "type": "int",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
