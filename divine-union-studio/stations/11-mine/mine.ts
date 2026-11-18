@@ -35,7 +35,7 @@ import { chunkLines } from "./chunks.ts";
 import { momentEnd } from "./ends.ts";
 import { batches, judgeOutput, judgePrompt, seeded, shuffled, totals, type Blind } from "./judge.ts";
 import { mergeCandidates, type Candidate } from "./merge.ts";
-import { SelectOutput, StrangerOutput, enforceSelection, selectionErrors, type PiecePick, type SelPiece } from "./select.ts";
+import { SelectOutput, StrangerOutput, allowedAngles, enforceSelection, selectionErrors, type PiecePick, type SelPiece, type SyncedVideo } from "./select.ts";
 
 export const CHUNK_CAPS = { maxTurns: 3, maxBudgetUsd: 0.25 } as const;
 export const JUDGE_CAPS = { maxTurns: 3, maxBudgetUsd: 0.15 } as const;
@@ -228,6 +228,8 @@ export async function mineLane(deps: MineDeps, orderId: string, lane: LaneId, op
   // 5. Select, with one retry on broken rules; then code drops what still breaks them.
   const selPieces: SelPiece[] = pieces.map((p) => ({ piece_id: p.id, sources: specView(p).sources.map((s) => s.source_id), spans: specView(p).sources.length > 1 }));
   const selCands = ranked.map((c) => ({ code: c.code, source_id: c.source_id, premise: c.premise }));
+  // This lane's videos with their sync groups (a flagged sync is no sync).
+  const videos: SyncedVideo[] = order.sources.filter((s) => ids.has(s.source_id)).map((s) => ({ n: s.n, source_id: s.source_id, group: s.sync && !s.sync.flagged ? s.sync.group : null }));
   let picks: PiecePick[] = [];
   if (ranked.length) {
     const selectSystem = await systemOf(deps, "mine-select.md", docs);
@@ -245,7 +247,7 @@ export async function mineLane(deps: MineDeps, orderId: string, lane: LaneId, op
     for (let attempt = 1; attempt <= 2; attempt++) {
       const out = await run(deps, { ...common, purpose: "mine_select", systemPrompt: selectSystem, prompt, jsonSchema: plainJsonSchema(SelectOutput), ...key(`select-${attempt}`) }, SELECT_CAPS);
       const parsed = SelectOutput.safeParse(out);
-      const errors = parsed.success ? selectionErrors(parsed.data.pieces, selPieces, selCands) : parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+      const errors = parsed.success ? selectionErrors(parsed.data.pieces, selPieces, selCands, videos) : parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
       if (parsed.success) picks = parsed.data.pieces;
       if (errors.length === 0) break;
       if (attempt === 2) report.warnings.push(`select broke its rules twice; code dropped the picks that broke them: ${errors.slice(0, 3).join("; ")}`);
@@ -292,7 +294,8 @@ export async function mineLane(deps: MineDeps, orderId: string, lane: LaneId, op
     const end = momentEnd(kayfabe, words.get(last)!, words.next(last));
     const at = placed.get(c.code);
     const stranger = at ? report.stranger.find((v) => v.code === at.piece) : undefined;
-    const angles = at ? at.angles.flatMap((n) => order.sources.find((s) => s.n === n && s.source_id !== c.source_id)?.source_id ?? []) : [];
+    // Lane wall: only the piece's own videos, synced with this one, are ever an angle.
+    const angles = at ? allowedAngles(at.angles, c.source_id, selPieces.find((p) => p.piece_id === at.piece)!, videos) : [];
     return {
       id: ulid(),
       orderId,

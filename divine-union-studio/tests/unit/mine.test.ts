@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import type { AgentRequest } from "../../shared/agent.ts";
 import { getJson } from "../../shared/blob.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { agentRuns, moments, orderFiles, orders, pieces, spendLedger, transcripts, uploads } from "../../shared/db/schema.ts";
+import { agentRuns, moments, orderFiles, orders, pieces, spendLedger, syncGroups, syncMembers, transcripts, uploads } from "../../shared/db/schema.ts";
 import type { LaneId } from "../../shared/lanes.ts";
 import { transcriptLines, type TranscriptLine } from "../../shared/transcript-lines.ts";
 import { CHUNK_SEC, OVERLAP_SEC, chunkLines } from "../../stations/11-mine/chunks.ts";
@@ -16,7 +16,7 @@ import { batches, judgePrompt, seeded, shuffled, totals } from "../../stations/1
 import { DATA_RULE } from "../../stations/10-plan/route.ts";
 import { mergeCandidates, type Candidate } from "../../stations/11-mine/merge.ts";
 import { mineLane, mineReportKey, momentsOfPiece, parseRubric, recordMomentVerdict, type MineDeps } from "../../stations/11-mine/mine.ts";
-import { enforceSelection, selectionErrors } from "../../stations/11-mine/select.ts";
+import { allowedAngles, enforceSelection, selectionErrors } from "../../stations/11-mine/select.ts";
 import { feedbackEvents } from "../../shared/db/schema.ts";
 import { testConfig } from "../helpers/config.ts";
 import { createTestDb } from "../helpers/db.ts";
@@ -122,6 +122,21 @@ describe("select's rules", () => {
     expect(warnings).toEqual(["p4 was meant to span videos but its moments come from one"]);
   });
 
+  test("an angle counts only from the piece's own videos, synced with the moment's", () => {
+    const videos = [
+      { n: 1, source_id: "A", group: "g1" },
+      { n: 2, source_id: "B", group: "g1" },
+      { n: 3, source_id: "C", group: null },
+      { n: 4, source_id: "D", group: "g1" },
+    ];
+    const piece = { piece_id: "p4", sources: ["A", "B", "C"], spans: true };
+    // B: synced and the piece's. C: the piece's, not synced. D: synced, another lane's video. A: the moment itself.
+    expect(allowedAngles([2, 3, 4, 1, 9], "A", piece, videos)).toEqual(["B"]);
+    expect(allowedAngles([2], "C", piece, videos)).toEqual([]);
+    const errors = selectionErrors([{ piece_id: "p4", outline: [{ code: "c5", angles: [4] }, { code: "c4", angles: [] }] }], pieces, [...cands.slice(0, 4), { code: "c5", source_id: "A", premise: "ministry" }], videos);
+    expect(errors).toContain("p4: c5's angle video 4 is not a synced video of this piece");
+  });
+
   test("a good stitch passes", () => {
     expect(selectionErrors([{ piece_id: "p4", outline: o("c5", "c4") }], pieces, cands)).toEqual([]);
   });
@@ -161,7 +176,7 @@ let blobs: MemoryBlobStore;
 let agent: FakeAgent;
 const deps = (): MineDeps => ({ db, blobs, agent, config: testConfig() });
 beforeEach(async () => {
-  for (const t of [orders, orderFiles, uploads, transcripts, pieces, moments, agentRuns, spendLedger, feedbackEvents]) await db.delete(t);
+  for (const t of [orders, orderFiles, uploads, transcripts, pieces, moments, agentRuns, spendLedger, feedbackEvents, syncGroups, syncMembers]) await db.delete(t);
   blobs = new MemoryBlobStore();
   agent = new FakeAgent().otherwise(studioResponder());
 });
@@ -261,6 +276,49 @@ test("lane wall: a Regen Civics run sees no Divine Union file, flag or rubric, a
   expect(textOf(agent.requests[0]!)).toContain("docs/lanes/regen-civics/bible.md");
   const rows = await db.select().from(moments);
   expect(rows.every((r) => r.endHoldMs === 0)).toBe(true);
+});
+
+test("lane wall through angles: a Regen Civics moment never takes a Divine Union video as its angle, synced or not", async () => {
+  // Video 1 feeds a Regen Civics piece, video 2 a Divine Union piece; the two phones were synced.
+  await seedOrder(db, blobs, {
+    lane: "regen-civics",
+    sources: [
+      { sourceId: SOURCE_A, transcript: timedTranscript(SPOKEN_A) },
+      { sourceId: SOURCE_B, transcript: timedTranscript(SPOKEN_B) },
+    ],
+  });
+  await db.insert(syncGroups).values({ id: "01JSYNCGROUP00000000000001", orderId: ORDER_ID, name: "g1", referenceSourceId: SOURCE_A });
+  await db.insert(syncMembers).values([
+    { groupId: "01JSYNCGROUP00000000000001", sourceId: SOURCE_A, offsetSec: 0, confidence: 40, method: "gcc-phat" },
+    { groupId: "01JSYNCGROUP00000000000001", sourceId: SOURCE_B, offsetSec: 1.2, confidence: 40, method: "gcc-phat" },
+  ]);
+  const row = (id: string, lane: LaneId, source: string) => ({
+    id,
+    orderId: ORDER_ID,
+    n: 1,
+    lane,
+    series: null,
+    format: "short" as const,
+    status: "making" as const,
+    spec: planPiece(1, { lane, sources: [{ source_id: source, hint_lines: [] }] }) as unknown as Record<string, unknown>,
+    planVersion: 1,
+  });
+  await db.insert(pieces).values([row(`${ORDER_ID}-p01`, "regen-civics", SOURCE_A), row(`${ORDER_ID}-p02`, "divine-union", SOURCE_B)]);
+  // The select run names video 2 as the angle of everything it picks.
+  const studio = studioResponder();
+  agent.otherwise((req) => {
+    const res = studio(req);
+    if (req.purpose !== "mine_select" || req.systemPrompt.startsWith("You are a stranger") || !res) return res;
+    const out = res.output as { pieces: { outline: { angles: number[] }[] }[] };
+    for (const p of out.pieces) for (const o of p.outline) o.angles = [2];
+    return res;
+  });
+  await mineLane(deps(), ORDER_ID, "regen-civics");
+  const picked = await db.select().from(moments).where(eq(moments.picked, true));
+  expect(picked.length).toBeGreaterThan(0);
+  expect(picked.every((m) => m.angles === null && m.sourceId === SOURCE_A)).toBe(true);
+  // The run never saw the Divine Union video at all.
+  for (const r of agent.requests) expect(r.prompt).not.toContain("s2:L");
 });
 
 test("running again rewrites the lane's moments", async () => {

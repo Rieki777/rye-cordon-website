@@ -190,6 +190,38 @@ describe("C21: no near-duplicates", () => {
   });
 });
 
+describe("C22 and C23: a segment's sound is its own take, or a synced angle of it from the piece's own videos", () => {
+  const two = wordsOf(sixBySix(), sixBySix());
+  const src = (group: string | null) => ({ source_id: "01JSRCB0000000000000000000", sync_group: group, offset_sec: 0.4, drift_ppm: 0 });
+  const withAudio = (group: string | null, sGroup: string | null = group) =>
+    edlFixture(two, {
+      sources: { s1: { source_id: "01JSRCA0000000000000000000", sync_group: sGroup, offset_sec: 0, drift_ppm: 0 }, s2: src(group) },
+      segments: [seg("g1", "s1:w1", "s1:w12", { audio_from: "s2" }), seg("g2", "s1:w13", "s1:w18", { hold_after_ms: 900 })],
+    });
+  const angled = [
+    { src: "s1", in_word: "s1:w1", out_word: "s1:w12", end_hold_ms: 0, angles: ["s2"] },
+    { src: "s1", in_word: "s1:w13", out_word: "s1:w18", end_hold_ms: 900, angles: [] },
+  ];
+  const ctxFor = (moments: typeof angled, sources = ["01JSRCA0000000000000000000", "01JSRCB0000000000000000000"]) =>
+    lintContext(two, du, { moments, piece: { length_sec: { min: 5, max: 15 }, platforms: ["tiktok"], fills: [], protect: [], sources } });
+
+  test("pass: the synced second phone's sound, named as the moment's angle", () => {
+    const res = checkEdl(withAudio("g1"), ctxFor(angled));
+    expect(res.errors.filter((e) => /^C2[23]/.test(e))).toEqual([]);
+  });
+
+  test("fail: sound from a phone that isn't synced with the take", () => {
+    expect(checkEdl(withAudio(null, null), ctxFor(angled)).errors).toContain("C23 g1: audio_from s2 is not s1 or a synced angle of it");
+    expect(checkEdl(withAudio("g2", "g1"), ctxFor(angled)).errors).toContain("C23 g1: audio_from s2 is not s1 or a synced angle of it");
+  });
+
+  test("fail: a synced angle the miner never named for this moment, or a video that isn't the piece's", () => {
+    const noAngle = angled.map((m) => ({ ...m, angles: [] }));
+    expect(checkEdl(withAudio("g1"), ctxFor(noAngle)).errors).toContain("C22 g1: its sound s2 is not one of this moment's angles");
+    expect(checkEdl(withAudio("g1"), ctxFor(angled, ["01JSRCA0000000000000000000"])).errors).toContain("C22: source s2 (01JSRCB0000000000000000000) is not one of this piece's videos");
+  });
+});
+
 describe("C22: real talking is the backbone", () => {
   test("fail: footage from outside the piece's moments; one line of context is fine", () => {
     const far = edlFixture(words, { segments: [seg("g1", "s1:w1", "s1:w12"), seg("g2", "s1:w25", "s1:w30")], beats: [] });

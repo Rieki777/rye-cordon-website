@@ -20,7 +20,7 @@ import { studioResponder } from "../helpers/fake-studio.ts";
 import { MemoryBlobStore } from "../helpers/fake-storage.ts";
 import { FakeMessenger } from "../helpers/fake-telegram.ts";
 import { P01, P02A, P02B, seedMakingOrder } from "../helpers/mining.ts";
-import { ORDER_ID } from "../helpers/order-plans.ts";
+import { ORDER_ID, SOURCE_B } from "../helpers/order-plans.ts";
 
 let db: Db;
 let drop: () => Promise<void>;
@@ -158,6 +158,18 @@ describe("lane walls", () => {
   });
 });
 
+describe("lane wall through angles", () => {
+  test("a stored angle from a video that isn't the piece's never reaches the prompt, the words or the EDL", async () => {
+    await mined("regen-civics");
+    // p02a draws on video 1 only; a stale row names video 2 as its angle.
+    await db.update(moments).set({ angles: [SOURCE_B] }).where(eq(moments.pieceId, P02A));
+    const edl = await directPiece(deps(), P02A);
+    expect(Object.keys(edl.sources)).toEqual(["s1"]);
+    expect(agent.requests[0]!.prompt).not.toContain("other angles");
+    expect(edl.segments.every((s) => s.audio_from === "s1")).toBe(true);
+  });
+});
+
 describe("revise and the critic", () => {
   test("a Redo note with a frame pin becomes ops, a revise version with the note", async () => {
     await mined();
@@ -204,7 +216,10 @@ describe("revise and the critic", () => {
   test("two revises from the same version: one v2 row, and the blob is that row's EDL", async () => {
     await mined();
     await directPiece(deps(), P02A);
-    agent.enqueue(success({ ops: [{ op: "set_captions", set: { max_words: 5 } }], approve_odds: 0.7 }), success({ ops: [{ op: "set_captions", set: { max_words: 4 } }], approve_odds: 0.4 }));
+    // Each revise gets the ops its own note asks for, whichever asks first.
+    const byNote = (req: AgentRequest) =>
+      req.prompt.includes("Five words.") ? success({ ops: [{ op: "set_captions", set: { max_words: 5 } }], approve_odds: 0.7 }) : success({ ops: [{ op: "set_captions", set: { max_words: 4 } }], approve_odds: 0.4 });
+    agent.enqueue(byNote, byNote);
     const [a, b] = await Promise.all([reviseEdl(deps(), P02A, { note: "Five words." }), reviseEdl(deps(), P02A, { note: "Four words." })]);
     expect([a.ok, b.ok].sort()).toEqual([false, true]);
     const lost = (a.ok ? b : a) as { ok: false; errors: string[] };

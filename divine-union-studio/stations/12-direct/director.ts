@@ -99,29 +99,36 @@ export async function sceneOf(deps: DirectDeps, pieceId: string): Promise<PieceS
   const piece = await getPiece(deps.db, pieceId);
   if (!piece) throw new DirectFailed(`piece ${pieceId} not found`);
   const order = await buildOrderSheet(deps.db, deps.blobs, piece.orderId);
-  const moments = await momentsOfPiece(deps.db, pieceId);
+  const spec = specOf(piece);
+  // Lane wall: an angle counts only when it is one of this piece's own videos, synced with the moment's (a flagged sync is no sync).
+  const own = new Set(spec.sources.map((x) => x.source_id));
+  const groupOf = (id: string): string | null => {
+    const src = order.sources.find((x) => x.source_id === id);
+    return src?.sync && !src.sync.flagged ? src.sync.group : null;
+  };
+  const moments = (await momentsOfPiece(deps.db, pieceId)).map((m) => ({ ...m, angles: (m.angles ?? []).filter((a) => own.has(a) && groupOf(m.sourceId) !== null && groupOf(a) === groupOf(m.sourceId)) }));
   if (moments.length === 0) throw new DirectFailed(`piece ${pieceId} has no moments to cut`);
-  const ids = new Set(moments.flatMap((m) => [m.sourceId, ...(m.angles ?? [])]));
+  const ids = new Set(moments.flatMap((m) => [m.sourceId, ...m.angles]));
   const words = await wordsOfOrder(deps.blobs, order, ids);
   const kit = await kitsOf(deps).kitFor(piece.lane as LaneId, piece.series);
   const sources: Edl["sources"] = {};
   for (const id of ids) {
     const s = order.sources.find((x) => x.source_id === id);
-    if (s) sources[`s${s.n}`] = { source_id: id, sync_group: s.sync?.group ?? null, offset_sec: s.sync?.offset_sec ?? 0, drift_ppm: s.sync?.drift_ppm ?? 0 };
+    if (s) sources[`s${s.n}`] = { source_id: id, sync_group: groupOf(id), offset_sec: s.sync?.offset_sec ?? 0, drift_ppm: s.sync?.drift_ppm ?? 0 };
   }
-  const checkMoments = moments.map((m) => ({ src: srcKey(order, m.sourceId), in_word: m.wordFrom, out_word: m.wordTo, end_hold_ms: m.endHoldMs }));
+  const checkMoments = moments.map((m) => ({ src: srcKey(order, m.sourceId), in_word: m.wordFrom, out_word: m.wordTo, end_hold_ms: m.endHoldMs, angles: m.angles.map((a) => srcKey(order, a)) }));
   const siblings = await deps.db
     .select({ id: pieces.id })
     .from(pieces)
     .where(and(eq(pieces.orderId, piece.orderId), eq(pieces.lane, piece.lane), ne(pieces.id, pieceId), inArray(pieces.status, ["making", "in_review", "approved", "redo"])));
   const others = (await Promise.all(siblings.map((s) => latestEdl(deps.db, deps.blobs, s.id)))).filter((e): e is Edl => e !== null);
-  return { piece, spec: specOf(piece), order, moments, checkMoments, words, kit, sources, others };
+  return { piece, spec, order, moments, checkMoments, words, kit, sources, others };
 }
 
 const checkContext = (s: PieceScene, now?: Date): CheckContext => ({
   words: s.words,
   kit: s.kit,
-  piece: { length_sec: s.spec.length_sec, platforms: s.spec.platforms, fills: s.spec.fills ?? [], protect: s.spec.protect ?? [] },
+  piece: { length_sec: s.spec.length_sec, platforms: s.spec.platforms, fills: s.spec.fills ?? [], protect: s.spec.protect ?? [], sources: s.spec.sources.map((x) => x.source_id) },
   moments: s.checkMoments,
   windows: null,
   others: s.others,

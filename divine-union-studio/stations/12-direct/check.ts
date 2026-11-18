@@ -10,7 +10,7 @@
 // no pause compression in Divine Union). Live spine, AI fills: fills only
 // from the plan's intents, never over a punchline, a face mid-line or a
 // reaction hold. Per-platform versions and the near-duplicate check follow
-// the social plan 3.1.
+// the social plan 3.1. C23 (review round): a segment's sound is its own take or a synced angle.
 import { CEILING_MOTIONS, layoutFor, safeZoneFor, type BrandKit, type Box } from "../../shared/brand.ts";
 import {
   beatWindows,
@@ -56,13 +56,14 @@ const ALLOWED_LICENSES = new Set(["own", "CC0", "OFL", "Apache-2.0", "generated"
 const PICTURE_FILLS = new Set(["cutaway", "broll", "illustrated_moment", "transition", "jumpcut_cover"]);
 
 /** One mined moment of the piece: its words, and the hold after its punchline. */
-export type CheckMoment = { src: string; in_word: string; out_word: string; end_hold_ms: number };
+/** One mined moment of the piece: its words, the hold after its punchline, and the synced angles the miner allowed (src keys). */
+export type CheckMoment = { src: string; in_word: string; out_word: string; end_hold_ms: number; angles?: readonly string[] };
 
 export type CheckContext = {
   words: WordIndex;
   kit: BrandKit;
   /** The piece as the plan gave it. */
-  piece: { length_sec: { min: number; max: number }; platforms: readonly PlatformId[]; fills: readonly Fill[]; protect: readonly Protect[] };
+  piece: { length_sec: { min: number; max: number }; platforms: readonly PlatformId[]; fills: readonly Fill[]; protect: readonly Protect[]; /** The piece's own videos (source ids); left out: not checked. */ sources?: readonly string[] };
   /** The piece's moments (C05 holds, C19 punchlines, C22 the spine). Left out: those rules skip. */
   moments?: readonly CheckMoment[];
   /** 1.3's enhanced windows; null until 1.3 makes them. */
@@ -436,9 +437,22 @@ function spineRules(edl: Edl, ctx: CheckContext, o: Out): void {
   if (ctx.moments?.length) {
     const lineK = (id: string) => Number(/:L(\d+)$/.exec(words.get(id)?.line ?? "")?.[1] ?? 0);
     for (const s of edl.segments) {
-      const ok = ctx.moments.some((m) => m.src === s.src && lineK(s.in_word) >= lineK(m.in_word) - 1 && lineK(s.out_word) <= lineK(m.out_word) + 1);
-      if (!ok) o.errors.push(`C22 ${s.id}: ${s.in_word}-${s.out_word} is not from this piece's moments`);
+      const m = ctx.moments.find((x) => x.src === s.src && lineK(s.in_word) >= lineK(x.in_word) - 1 && lineK(s.out_word) <= lineK(x.out_word) + 1);
+      if (!m) o.errors.push(`C22 ${s.id}: ${s.in_word}-${s.out_word} is not from this piece's moments`);
+      // Its sound too: its own take, or an angle the miner allowed for that moment.
+      else if (s.audio_from !== s.src && !(m.angles ?? []).includes(s.audio_from)) o.errors.push(`C22 ${s.id}: its sound ${s.audio_from} is not one of this moment's angles`);
     }
+  }
+  // Lane wall: every source the EDL names is one of the piece's own videos.
+  if (ctx.piece.sources) {
+    for (const [key, src] of Object.entries(edl.sources)) if (!ctx.piece.sources.includes(src.source_id)) o.errors.push(`C22: source ${key} (${src.source_id}) is not one of this piece's videos`);
+  }
+  // C23: a segment's sound is its own source, or a source synced with it.
+  for (const s of edl.segments) {
+    if (s.audio_from === s.src) continue;
+    const own = edl.sources[s.src]?.sync_group ?? null;
+    const other = edl.sources[s.audio_from]?.sync_group ?? null;
+    if (own === null || other !== own) o.errors.push(`C23 ${s.id}: audio_from ${s.audio_from} is not ${s.src} or a synced angle of it`);
   }
 }
 

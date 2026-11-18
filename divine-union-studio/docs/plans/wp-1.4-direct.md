@@ -189,7 +189,8 @@ anchor, tone ceilings, virtual camera, pause compression).
 | C19 | Fills: from planned intents, inside the kept words, never over a punchline, a protected range or pause, or a Divine Union reaction hold; picture fills on line boundaries; placeholders | error |
 | C20 | One version per platform; hook and on-screen text differ (re-caption excepted); ending allowed | error (warning in a fallback) |
 | C21 | Near-duplicates on one account; same hook and opening across accounts | error |
-| C22 | Segments only from the piece's moments | error |
+| C22 | Segments, and their sound, only from the piece's moments and their allowed angles; every source one of the piece's own videos | error |
+| C23 | A segment's sound (`audio_from`) is its own source or one synced with it | error |
 
 ### Smaller decisions
 
