@@ -11,7 +11,7 @@ import { Link } from "wouter";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, ArrowDown, ArrowUpRight, BookOpen } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
-import KnowledgeWeave from "@/components/games/KnowledgeWeave";
+import TwoExpeditions from "@/components/expedition/TwoExpeditions";
 import { Eyebrow, Reveal, AMORA_FACTS, ROLES, DECK, TRIAD, PILLARS, LiveSeasonLine } from "@/components/games/GameSections";
 import { gameById } from "@/components/games/gamesData";
 import { characters } from "@/components/quest/questData";
@@ -235,19 +235,22 @@ function ShipStop() {
 
 function RestStop() {
   return (
-    <Waypoint id="play" n="III" color="#9a4a26" side="center" width={1120} label="Waypoint three: a rest stop with a 60 second experiment">
+    <Waypoint id="play" n="III" color="#9a4a26" side="center" width={1120} label="Waypoint three: a rest stop with a 60 second expedition">
       <div className="text-center max-w-3xl mx-auto mb-8 pt-2">
-        <p className="mpe-mono text-[0.72rem] mb-3" style={{ color: "var(--teal)" }}>Rest stop · a 60 second experiment</p>
+        <p className="mpe-mono text-[0.72rem] mb-3" style={{ color: "var(--teal)" }}>Rest stop · a 60 second expedition</p>
         <h2 className="mpe-display text-4xl sm:text-5xl md:text-6xl mb-4">
-          The game that <span className="mpe-gold-text">remembers</span>.
+          How far can one person <span className="mpe-gold-text">carry it?</span>
         </h2>
         <p className="mpe-soft text-lg leading-relaxed">
-          My latest obsession is weaving games on top of living knowledge bases. Most communities quietly depend on one or
-          two people who hold everything in their heads. When those people burn out or move on, the game collapses. Send me
-          on sabbatical and try it both ways.
+          Two expeditions set out for the same village. In the first, the founder carries everything in one pack: every
+          role, every promise, the ledger, the land plan. In the second, it all lives in a shared village book, and
+          everyone carries a little. Same people, same easy pace. Watch how far each one gets.
+        </p>
+        <p className="mpe-hand text-[1.6rem] leading-tight mt-3">
+          around 9 in 10 startups never reach their village. so many end the same way: the founder runs out.
         </p>
       </div>
-      <KnowledgeWeave />
+      <TwoExpeditions />
     </Waypoint>
   );
 }
