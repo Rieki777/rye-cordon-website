@@ -50,6 +50,13 @@
       "when": 1794961680046,
       "tag": "0006_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1794963458186,
+      "tag": "0007_gates",
+      "breakpoints": true
     }
   ]
 }
