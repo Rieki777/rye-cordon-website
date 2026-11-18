@@ -9,7 +9,7 @@
 //
 // Everything here is in 5.1 (the list at the bottom of
 // stations/04-cut/ffmpeg.ts): sendcmd(f) with crop's x and y commands, crop
-// (exact), fps(start_time), tpad(stop=-1, stop_mode=clone), trim(end_frame),
+// (exact), fps(start_time), tpad(stop, stop_mode=clone), trim(end_frame),
 // setpts with N and TB, scale, boxblur, lutyuv, overlay(eof_action, format),
 // concat, curves, noise, ass(fontsdir), setparams, format; the encoder flags
 // -profile:v, -g, -keyint_min, -sc_threshold, -flags +cgop, -threads,
@@ -51,6 +51,12 @@ export type AssemblePlan = {
   encode: EncodeSettings;
 };
 
+/**
+ * The most frames a span may be padded with its last frame (a source that ends a
+ * frame or two early on the grid). A longer shortfall leaves the render short,
+ * and the frame count against the plan fails it (station.ts).
+ */
+export const PAD_FRAMES = 2;
 const BT709_FRAMES = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv";
 export const totalFrames = (spans: readonly PictureSpan[]): number => spans.reduce((n, s) => n + s.frames, 0);
 
@@ -86,7 +92,7 @@ export function pictureGraph(plan: Omit<AssemblePlan, "audio" | "out" | "encode"
   const { fps } = plan;
   plan.spans.forEach((s, i) => {
     const sdr = s.toSdr ? `${s.toSdr},` : "";
-    parts.push(`[${i}:V:0]${sdr}fps=${fps}:start_time=0,tpad=stop=-1:stop_mode=clone,trim=end_frame=${s.frames},setpts=PTS-STARTPTS,format=yuv420p[t${i}]`);
+    parts.push(`[${i}:V:0]${sdr}fps=${fps}:start_time=0,tpad=stop=${PAD_FRAMES}:stop_mode=clone,trim=end_frame=${s.frames},setpts=PTS-STARTPTS,format=yuv420p[t${i}]`);
     parts.push(spanFraming(s, plan.size, i, cmdFiles[i] ?? null, `[t${i}]`, `[p${i}]`));
   });
   const n = plan.spans.length;
@@ -122,6 +128,9 @@ export function encodeArgs(e: EncodeSettings, fps: number, frames: number): stri
   ];
 }
 
+/** A presigned link drops now and then on a long read: reconnect rather than end early (http protocol options, in 5.1). */
+export const httpInput = (input: string): string[] => (/^https?:\/\//i.test(input) ? ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "10"] : []);
+
 /** The ffmpeg argv for the encode, after writing each crop span's sendcmd file into `workDir`. */
 export async function assembleArgs(plan: AssemblePlan, workDir: string): Promise<string[]> {
   const cmdFiles: (string | null)[] = [];
@@ -134,9 +143,10 @@ export async function assembleArgs(plan: AssemblePlan, workDir: string): Promise
     await writeFile(file, sendcmdFile(s.framing, plan.fps, `fr${i}`), "utf8");
     cmdFiles.push(file);
   }
-  const args: string[] = [];
+  // -xerror: a read error stops the render instead of turning into an early end.
+  const args: string[] = ["-xerror"];
   // A quarter frame early, so the first frame kept is the one at `seek` (not a duplicate the fps grid makes of the next).
-  for (const s of plan.spans) args.push("-threads", "2", "-dn", "-sn", "-an", "-ss", Math.max(0, s.seek - 0.25 / plan.fps).toFixed(6), "-t", ((s.frames + 2) / plan.fps + 0.5).toFixed(6), "-i", s.input);
+  for (const s of plan.spans) args.push("-threads", "2", ...httpInput(s.input), "-dn", "-sn", "-an", "-ss", Math.max(0, s.seek - 0.25 / plan.fps).toFixed(6), "-t", ((s.frames + 2) / plan.fps + 0.5).toFixed(6), "-i", s.input);
   for (const o of plan.overlays) args.push("-i", o.input);
   args.push("-i", plan.audio);
   const audioIdx = plan.spans.length + plan.overlays.length;

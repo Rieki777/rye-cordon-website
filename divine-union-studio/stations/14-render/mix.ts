@@ -18,6 +18,8 @@ export const LEVEL_LUFS = -20;
 export const MAX_LEVEL_DB = 12;
 export const MIN_FADE_MS = 12;
 export const MAX_FADE_MS = 40;
+/** The most silence a voice span is padded with at its end (a file a few ms short). A longer shortfall fails the mix. */
+export const PAD_SAMPLES = 2400;
 
 /** One stretch of a file that plays in a segment: `seek` seconds into it, for `dur` seconds. An empty input is silence. */
 export type AudioSpan = { input: string; seek: number; dur: number };
@@ -68,7 +70,7 @@ export function mixGraph(segments: readonly MixSegment[], o: { gains: readonly n
       const idx = inputs.length;
       inputs.push(span);
       parts.push(
-        `[${idx}:a:0]aresample=${RATE}:async=1:first_pts=0,aformat=sample_fmts=fltp:sample_rates=${RATE}:channel_layouts=stereo,apad,atrim=end_sample=${n},asetpts=PTS-STARTPTS[${label}]`,
+        `[${idx}:a:0]aresample=${RATE}:async=1:first_pts=0,aformat=sample_fmts=fltp:sample_rates=${RATE}:channel_layouts=stereo,apad=pad_len=${PAD_SAMPLES},atrim=end_sample=${n},asetpts=PTS-STARTPTS[${label}]`,
       );
     });
     if (!labels.length) {
@@ -126,6 +128,10 @@ export async function mixAudio(
   const measured = parseLoudnorm(await run([...inputArgs(pass1.inputs), "-filter_complex", pass1.graph, "-map", "[aout]", "-f", "null", "-"]));
   const pass2 = mixGraph(segments, { gains, target, measured, measure: false });
   await run([...inputArgs(pass2.inputs), "-filter_complex", pass2.graph, "-map", "[aout]", "-c:a", "pcm_s24le", "-ar", String(RATE), "-ac", "2", "-fflags", "+bitexact", "-flags:a", "+bitexact", out]);
+  // Every sample is there, or the mix fails: a voice file read short must never become silence.
+  const want = segments.reduce((n, s) => n + s.samples, 0);
+  const got = Math.round((await tools.audioInfo(out, opts.signal)).durationSec * RATE);
+  if (Math.abs(got - want) > RATE / 1000) throw new Error(`the mix has ${got} samples, the plan ${want}: a voice input read short`);
   return { path: out, loudness: await measureLoudness(tools, out, target, opts), gains };
 }
 

@@ -2,12 +2,13 @@
 // every overlay; overlays on exact frame times (spike S1); the voice mapped
 // through the sync; fades at every join and only there; the grade seeded.
 import { describe, expect, test } from "vitest";
-import { pictureGraph, encodeArgs, DEFAULT_ENCODE, type PictureSpan } from "../../stations/14-render/assemble.ts";
+import { tmpdir } from "node:os";
+import { PAD_FRAMES, assembleArgs, pictureGraph, encodeArgs, DEFAULT_ENCODE, type PictureSpan } from "../../stations/14-render/assemble.ts";
 import { gradeFilter } from "../../stations/14-render/grade.ts";
 import { buildFallbackAss, assColor, assTime } from "../../stations/14-render/graphics/libass.ts";
 import { defaultKits } from "../../stations/14-render/graphics/kit.ts";
 import { graphicsLayout } from "../../stations/14-render/graphics/vars.ts";
-import { levelGain, mapSourceTime, mixGraph, samplesOf } from "../../stations/14-render/mix.ts";
+import { PAD_SAMPLES, levelGain, mapSourceTime, mixGraph, samplesOf } from "../../stations/14-render/mix.ts";
 import { variantMatrix } from "../../stations/14-render/variants.ts";
 import { edlFixture, sixBySix, wordsOf } from "../helpers/edl.ts";
 
@@ -39,6 +40,31 @@ describe("the picture graph", () => {
     // Never an option newer than 5.1.
     expect(encodeArgs(DEFAULT_ENCODE, 30, 120).join(" ")).not.toContain("fps_mode");
     expect(encodeArgs(DEFAULT_ENCODE, 30, 120)).toEqual(expect.arrayContaining(["-frames:v", "120", "-flags", "+cgop", "-threads", "8"]));
+  });
+
+  test("a short read fails instead of freezing: links reconnect, -xerror, and at most two frames of padding", async () => {
+    const plan = {
+      size: { width: 1080, height: 1920 },
+      fps: 30,
+      spans: [span({ input: "https://r2.example/raw/a.mov?sig=1" }), span({ input: "/tmp/enhanced.mp4" })],
+      grade: null,
+      overlays: [],
+      ass: null,
+      audio: "/tmp/mix.wav",
+      out: "/tmp/out.mp4",
+      encode: DEFAULT_ENCODE,
+    };
+    const args = await assembleArgs(plan, tmpdir());
+    expect(args[0]).toBe("-xerror");
+    const link = args.indexOf("https://r2.example/raw/a.mov?sig=1");
+    expect(args.slice(Math.max(0, link - 20), link)).toEqual(expect.arrayContaining(["-reconnect", "1", "-reconnect_streamed", "1"]));
+    const file = args.indexOf("/tmp/enhanced.mp4");
+    expect(args.slice(link + 1, file)).not.toContain("-reconnect");
+    const graph = args[args.indexOf("-filter_complex") + 1]!;
+    expect(graph).toContain(`tpad=stop=${PAD_FRAMES}:stop_mode=clone`);
+    expect(graph).not.toContain("tpad=stop=-1");
+    const mix = mixGraph([{ id: "g1", spans: [{ input: "a.flac", seek: 0, dur: 1 }], samples: 48000, fadeMs: 20 }], { gains: [0], target: { lufs: -14, truePeakDb: -1.5 }, measured: null, measure: true });
+    expect(mix.graph).toContain(`apad=pad_len=${PAD_SAMPLES}`);
   });
 
   test("the grade's curve scales with strength and its grain is seeded", () => {

@@ -304,13 +304,30 @@ async function facesOf(blobs: BlobStore, key: string | null): Promise<FaceBox[]>
 
 const defaultResolve = (blobs: BlobStore) => async (key: string) => blobs.presignGet(key, 6 * 3600);
 
+/** Downloads a key into dir and checks its size against the store's: a short download fails here, not as a frozen frame later. */
+export const verifiedDownload =
+  (blobs: BlobStore) =>
+  async (key: string, dir: string): Promise<string> => {
+    const file = await downloadResolve(blobs)(key, dir);
+    const want = (await blobs.head(key))?.bytes;
+    const got = (await stat(file)).size;
+    if (want === undefined || got !== want) throw new Error(`download of ${key} is ${got} bytes, the store has ${want ?? "nothing"}`);
+    return file;
+  };
+
 export class FfmpegVariantRenderer implements VariantRenderer {
   async render(deps: RenderDeps, row: RenderRow, plan: VariantPlan, manifest: GraphicsManifest | null, signal?: AbortSignal): Promise<RenderOutputs> {
     const work = await mkdtemp(path.join(tmpdir(), "du-render-"));
     const resolve = deps.resolve ?? defaultResolve(deps.blobs);
+    const local = deps.resolve ?? verifiedDownload(deps.blobs);
     const inputs = new Map<string, string>();
-    const inputOf = async (key: string) => {
-      if (!inputs.has(key)) inputs.set(key, await resolve(key, work));
+    /**
+     * Small files (enhanced windows, overlay windows) are downloaded and
+     * checked for size first; whole sources (mezzanine, raw, the FLAC) are
+     * read through a link, with reconnects and -xerror (assemble.ts).
+     */
+    const inputOf = async (key: string, small = false) => {
+      if (!inputs.has(key)) inputs.set(key, await (small ? local : resolve)(key, work));
       return inputs.get(key)!;
     };
     const probes = new Map<string, MediaProbe>();
@@ -337,7 +354,7 @@ export class FfmpegVariantRenderer implements VariantRenderer {
       for (const seg of plan.segments) {
         const first = seg.picture[0];
         if (!first?.key) throw new Error(`segment ${seg.id} has no picture`);
-        const firstInput = await inputOf(first.key);
+        const firstInput = await inputOf(first.key, first.kind === "enhanced");
         const probe = await probeOf(firstInput);
         const source = { width: probe.width, height: probe.height };
         if (seg.facesKey && !faceCache.has(seg.facesKey)) faceCache.set(seg.facesKey, await facesOf(deps.blobs, seg.facesKey));
@@ -361,7 +378,7 @@ export class FfmpegVariantRenderer implements VariantRenderer {
             const a = Math.max(fp.from, m0);
             const b = Math.min(fp.to, seg.frames, m1);
             if (b <= a) continue;
-            const input = await inputOf(mp.key!);
+            const input = await inputOf(mp.key!, mp.kind === "enhanced");
             const p = await probeOf(input);
             const toSdr = mp.kind === "raw" ? sdrChain(p, { width: p.width, height: p.height }, filters).chain : null;
             spans.push({ input, seek: seg.in + a / fps - mp.fileStart, frames: b - a, source: { width: p.width, height: p.height }, toSdr, framing: slice(fp, a, b) });
@@ -375,14 +392,20 @@ export class FfmpegVariantRenderer implements VariantRenderer {
         for (const v of seg.voice) {
           const dur = Math.max(0, v.to - v.from);
           if (v.kind === "silence" || !v.key) spansA.push({ input: "", seek: 0, dur });
-          else spansA.push({ input: await inputOf(v.key), seek: Math.max(0, v.from - v.fileStart), dur });
+          else spansA.push({ input: await inputOf(v.key, v.kind === "enhanced"), seek: Math.max(0, v.from - v.fileStart), dur });
         }
         segments.push({ id: seg.id, spans: spansA, samples: samplesOf(seg.frames, fps), fadeMs: seg.fadeMs });
       }
       const mix = await mixAudio(deps.tools, segments, spec.loudness, path.join(work, "mix.wav"), { signal });
       // Graphics: the stored overlay windows, or libass captions when the overlay failed.
       const overlays = [];
-      for (const w of manifest?.windows ?? []) overlays.push({ input: await inputOf(w.key), startFrame: w.startFrame, frames: w.frames });
+      for (const w of manifest?.windows ?? []) {
+        const input = await inputOf(w.key, true);
+        // A short window would end early and overlay pass would drop its captions without a word: count it first.
+        const have = await countFrames(deps.tools, input, signal);
+        if (have !== w.frames) throw new Error(`overlay window ${w.key} has ${have} frames, not ${w.frames}`);
+        overlays.push({ input, startFrame: w.startFrame, frames: w.frames });
+      }
       let ass: AssemblePlan["ass"] = null;
       if (!manifest && row.graphics === "libass_fallback") {
         const text = buildFallbackAss(plan.layout, kit);

@@ -214,6 +214,18 @@ describe.skipIf(!have.ffmpeg)("rendering an EDL", () => {
     expect(bright).toBeGreaterThan(0);
   });
 
+  test("an input that ends before its span fails the render, picture or voice, instead of freezing or going silent", async () => {
+    // Phone A cut to its first 2 s, where g1 needs 0.87 to 3.47 s.
+    const short = path.join(dir, "short.mp4");
+    ffmpeg(["-i", path.join(dir, "phone-a.mp4"), "-t", "2", "-c", "copy", short]);
+    await blobs.put("src/short.mp4", readFileSync(short), "video/mp4");
+    const g1 = plan.segments[0]!;
+    const picture = { ...plan, segments: [{ ...g1, picture: g1.picture.map((p) => ({ ...p, key: "src/short.mp4" })) }, ...plan.segments.slice(1)] };
+    await expect(new FfmpegVariantRenderer().render(deps(), row, picture, null)).rejects.toThrow(/frames, the plan/);
+    const voice = { ...plan, segments: [{ ...g1, voice: g1.voice.map((v) => ({ ...v, key: "src/short.mp4" })) }, ...plan.segments.slice(1)] };
+    await expect(new FfmpegVariantRenderer().render(deps(), row, voice, null)).rejects.toThrow(/read short/);
+  });
+
   test("a render whose frames differ from the plan's fails; it is never a flag", async () => {
     await expect(new FfmpegVariantRenderer().render(deps(), row, { ...plan, frames: plan.frames + 1 }, null)).rejects.toThrow(/frames, the plan/);
   });
