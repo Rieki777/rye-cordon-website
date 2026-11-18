@@ -451,15 +451,20 @@ export default function LivingGround({
             ctx.strokeStyle = "rgba(248,242,227,0.95)";
             ctx.lineWidth = 5;
             const nm = q.p.name.replace(/­/g, "");
-            ctx.strokeText(nm, x, ty);
+            // keep the tag on screen near the edges of a phone
+            const half = ctx.measureText(nm).width / 2 + 8;
+            const lx = Math.max(half, Math.min(W - half, x));
+            ctx.strokeText(nm, lx, ty);
             ctx.fillStyle = "#2b5672";
-            ctx.fillText(nm, x, ty);
+            ctx.fillText(nm, lx, ty);
             ctx.font = `500 ${Math.round(10 * Math.max(0.9, k))}px "IBM Plex Mono", monospace`;
             const tag = `${LAYERS[q.p.layer - 1].toUpperCase()} LAYER`;
             ctx.lineWidth = 4;
-            ctx.strokeText(tag, x, ty + 15);
+            const half2 = ctx.measureText(tag).width / 2 + 8;
+            const tx = Math.max(half2, Math.min(W - half2, x));
+            ctx.strokeText(tag, tx, ty + 15);
             ctx.fillStyle = "#6b4a2a";
-            ctx.fillText(tag, x, ty + 15);
+            ctx.fillText(tag, tx, ty + 15);
             ctx.globalAlpha = 1;
           }
         }
