@@ -23,7 +23,9 @@ import { MemoryBlobStore } from "../helpers/fake-storage.ts";
 import { mediaTools } from "./media.ts";
 
 const have = mediaTools();
-const installed = hyperframesInstalled();
+// The pinned CLI and the pinned browser: the image sets HYPERFRAMES_BROWSER_PATH. Without it HyperFrames
+// falls back to whatever Chrome the machine has (on the dev machine it hung on a desktop Chrome), so it skips.
+const installed = hyperframesInstalled() && (!!process.env.HYPERFRAMES_BROWSER_PATH || process.env.DU_REQUIRE_MEDIA_TOOLS === "1");
 if (process.env.DU_REQUIRE_MEDIA_TOOLS === "1" && !installed) throw new Error("DU_REQUIRE_MEDIA_TOOLS is set, but the pinned HyperFrames CLI is not installed");
 const dir = mkdtempSync(path.join(tmpdir(), "graphics-"));
 const tools = new MediaTools();

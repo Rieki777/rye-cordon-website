@@ -12,10 +12,11 @@
 // it). Telemetry, update checks, skills and auto-installs are off; the CLI
 // is always node_modules/hyperframes/bin/hyperframes.mjs, never npx (npx
 // from another folder reaches for the registry: S1).
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { runProcess, type Runner } from "../../04-cut/ffmpeg.ts";
+import { stderrTail, type RunLimits, type Runner } from "../../04-cut/ffmpeg.ts";
 import type { MediaTools } from "../../09-normalize/tools.ts";
 import { PROJECT_DIR, TEMPLATES_DIR, type RenderKit } from "./kit.ts";
 import type { OverlayWindow } from "./vars.ts";
@@ -55,6 +56,77 @@ export type GraphicsRenderer = {
 /** Whether the pinned CLI is installed here (the integration test skips without it, except in the image). */
 export const hyperframesInstalled = (cli = HYPERFRAMES_CLI): boolean => existsSync(cli);
 
+/**
+ * The workers each HyperFrames render runs (never auto: S1). HYPERFRAMES_WORKERS
+ * when set; otherwise 1 in the single service (ROLE unset or all: the api and
+ * the worker share its memory) and 2 on a render service. The plan's hash
+ * records this number, the one that actually runs.
+ */
+export function graphicsWorkers(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(env.HYPERFRAMES_WORKERS);
+  if (Number.isInteger(n) && n >= 1) return Math.min(n, 8);
+  const role = (env.ROLE ?? "").trim().toLowerCase();
+  return role === "" || role === "all" ? 1 : 2;
+}
+
+/** Kills a process and everything it started: its process group on Linux, its tree on Windows. Gone already is fine. */
+export function killTree(pid: number): void {
+  try {
+    if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    else process.kill(-pid, "SIGKILL");
+  } catch {
+    // ESRCH: nothing left.
+  }
+}
+
+/**
+ * runProcess for a CLI that starts browsers: the child leads its own process
+ * group, and a timeout, an abort or even a clean exit kills the whole group,
+ * so no Chrome is ever left behind (the image's tini reaps what remains).
+ */
+export function runGroup(cmd: string, args: readonly string[], limits: RunLimits): Promise<{ stdout: string; stderr: string }> {
+  const { signal } = limits;
+  const name = path.basename(cmd);
+  if (signal?.aborted) return Promise.reject(Object.assign(new Error(`${name} was aborted before it started`), { name: "AbortError" }));
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
+    const out: Buffer[] = [];
+    let err = "";
+    let why: "aborted" | "timed out" | null = null;
+    child.stdout.on("data", (d: Buffer) => out.push(d));
+    child.stderr.on("data", (d: Buffer) => {
+      err = (err + d.toString("utf8")).slice(-64 * 1024);
+    });
+    const kill = (reason: "aborted" | "timed out") => {
+      why ??= reason;
+      if (child.pid) killTree(child.pid);
+    };
+    const onAbort = () => kill("aborted");
+    signal?.addEventListener("abort", onAbort, { once: true });
+    const timer = setTimeout(() => kill("timed out"), Math.max(0, limits.deadline - Date.now()));
+    let settled = false;
+    const finish = (fail: Error | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      // Whatever the CLI left running in its group goes with it.
+      if (child.pid) killTree(child.pid);
+      if (fail) reject(fail);
+      else resolve({ stdout: Buffer.concat(out).toString("utf8"), stderr: err });
+    };
+    child.on("error", (e) => finish(new Error(`${name} could not run: ${e.message}`)));
+    child.on("close", (code, sig) => {
+      const tail = stderrTail(err);
+      const detail = tail ? `\n${tail}` : "";
+      if (why === "aborted") finish(Object.assign(new Error(`${name} was aborted${detail}`), { name: "AbortError" }));
+      else if (why === "timed out") finish(new Error(`${name} ran past the ${limits.limit} limit and was killed${detail}`));
+      else if (code !== 0) finish(new Error(`${name} exited with ${code === null ? `signal ${sig}` : `code ${code}`}${detail}`));
+      else finish(null);
+    });
+  });
+}
+
 /** A time limit for a window: setup plus about 0.3 s of wall time per frame on one worker (S1: 18.7 s for 450 frames), doubled, with a floor. */
 export const windowLimitMs = (frames: number, workers: number): number => Math.round(90_000 + (frames * 600) / Math.max(1, Math.min(workers, 4)) + frames * 100);
 
@@ -68,9 +140,9 @@ export class HyperframesCli implements GraphicsRenderer {
   constructor(opts: HyperframesOptions = {}) {
     this.cli = opts.cli ?? HYPERFRAMES_CLI;
     this.node = opts.node ?? process.execPath;
-    this.workers = opts.workers ?? (Number(process.env.HYPERFRAMES_WORKERS) || 2);
+    this.workers = opts.workers ?? graphicsWorkers();
     this.browserPath = opts.browserPath !== undefined ? opts.browserPath : (process.env.HYPERFRAMES_BROWSER_PATH ?? null);
-    this.run = opts.run ?? runProcess;
+    this.run = opts.run ?? runGroup;
     // Children inherit this process's environment (runProcess). These only switch things off, so
     // they are set for the process once rather than per call, where two renders at once would race.
     Object.assign(process.env, HYPERFRAMES_ENV, this.browserPath ? { HYPERFRAMES_BROWSER_PATH: this.browserPath } : {});
