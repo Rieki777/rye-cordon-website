@@ -9,7 +9,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { ulid } from "ulid";
 import { z } from "zod";
 import type { BlobStore } from "../../shared/blob.ts";
+import { DEFAULT_PRICE_FLOOR_USD } from "../../shared/absurdity.ts";
 import type { Config } from "../../shared/config.ts";
+import { lintPackageFields } from "../../shared/kayfabe.ts";
 import type { PlatformName } from "../../shared/platforms.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { gates, orders } from "../../shared/db/schema.ts";
@@ -20,7 +22,16 @@ import type { MultipartStore } from "../../shared/multipart.ts";
 import { fillsOf } from "../../shared/piece-fills.ts";
 import { PIECE_MAX_REDOS } from "../../shared/piece-gate.ts";
 import { MAX_NOTE_CHARS, addFillNote, addFrameNote, fillStates, getNote, notesOf, voiceNoteOf, type ReviewNote } from "../../shared/review-notes.ts";
-import { noMaterials, rendersOf, type Materials, type Media, type PieceRow, type ReviewSource } from "../../shared/review-source.ts";
+import {
+  noMaterials,
+  rendersOf,
+  type Materials,
+  type Media,
+  type PackageLintUpdate,
+  type PieceRow,
+  type PlatformPackage,
+  type ReviewSource,
+} from "../../shared/review-source.ts";
 import { contextOf, getPiece, orderReview, pingOrder, type PieceReview } from "../../stations/05-review/piece-review.ts";
 import { queueNoteTranscript } from "../review-jobs.ts";
 import { desc, eq, inArray } from "drizzle-orm";
@@ -43,7 +54,7 @@ export type ReviewRoomDeps = {
   multipart: MultipartStore;
   review?: ReviewSource;
   auth: AuthDeps;
-  config: Pick<Config, "defaultLane">;
+  config: Pick<Config, "defaultLane"> & { kayfabe?: Pick<Config["kayfabe"], "priceFloorUsd"> };
 };
 
 type Handler = (req: IncomingMessage, res: ServerResponse, ctx: RouteCtx & { session: Session }) => Promise<void>;
@@ -294,6 +305,27 @@ function checkChoice(m: Materials, choice: unknown): void {
   }
 }
 
+/** The flags the room's own package lint writes; a re-lint replaces them. */
+const ROOM_LINT_PREFIXES = ["price_too_plausible:"] as const;
+
+/**
+ * A package edit, checked before it is saved (CLAUDE.md rule 2, Divine Union
+ * only): an edit that adds "comedy" or #satire to what viewers read is
+ * refused; a price under the floor is a price_too_plausible flag on the
+ * package, which blocks nothing (rule 1). Null: the lane isn't held to it.
+ */
+function lintEdit(deps: ReviewRoomDeps, piece: PieceRow, pkg: PlatformPackage, fields: Record<string, string>): PackageLintUpdate | null {
+  if (!laneOf(piece.lane).kayfabe) return null;
+  const opts = { priceFloorUsd: deps.config.kayfabe?.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD };
+  const before = lintPackageFields(pkg.fields, opts);
+  const after = lintPackageFields({ ...pkg.fields, ...fields }, opts);
+  const added = after.refused.filter((r) => !before.refused.includes(r));
+  if (added.length) {
+    throw new HttpError(422, "kayfabe_tell", `The ${pkg.label} package can't say that: ${added.join("; ")}. The absurdity is the tell; nothing viewers read names the joke.`);
+  }
+  return { prefixes: ROOM_LINT_PREFIXES, entries: after.flags };
+}
+
 /** A package edit's before and after, into the memory: taste at the package stage, per platform. */
 async function recordEdit(deps: ReviewRoomDeps, piece: PieceRow, packageId: string, platform: string, before: Record<string, string>, after: Record<string, string>) {
   for (const field of Object.keys(after)) {
@@ -371,6 +403,21 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
       if (p.gate?.id !== gate.id) throw new HttpError(409, "old_gate", "That review is an older one. Reload to see the piece's current version.");
       if (body.decision === "approve") checkChoice(p.materials, body.choice);
       const voiceKey = body.voice ? await voiceKeyOf(deps, body.voice, p.piece.id) : null;
+      // Edits made with the Approve are linted first (a refusal changes nothing), then saved with
+      // their before and after and the package's new lint, all before the decision.
+      const edits = body.decision === "approve" ? ((body.choice as { edits?: Record<string, Record<string, string>> } | undefined)?.edits ?? {}) : {};
+      const linted = Object.entries(edits).map(([pkg, fields]) => {
+        const at = p.materials.platforms.find((x) => x.packageId === pkg)!;
+        return { pkg, fields, lint: lintEdit(deps, p.piece, at, fields) };
+      });
+      const flags: string[] = [];
+      if (gate.status === "open" && gate.version === body.version) {
+        for (const { pkg, fields, lint } of linted) {
+          const done = await sourceOf(deps).editPackage(db, pkg, fields, lint ? { lint } : {});
+          if (done) await recordEdit(deps, p.piece, pkg, done.platform, done.before, done.after);
+          flags.push(...(lint?.entries ?? []));
+        }
+      }
       const result = await decideGate(db, gate.id, body.decision, body.note ?? null, OWNER, "web", body.version, {
         now: nowOf(deps),
         choice: body.choice,
@@ -379,12 +426,6 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
         review: contextOf(p.materials),
       });
       if (!result.ok) throw decisionError(result);
-      // Edits made with the Approve go to their packages, each with its before and after.
-      const edits = body.decision === "approve" ? ((body.choice as { edits?: Record<string, Record<string, string>> } | undefined)?.edits ?? {}) : {};
-      for (const [pkg, fields] of Object.entries(edits)) {
-        const done = await sourceOf(deps).editPackage(db, pkg, fields);
-        if (done) await recordEdit(deps, p.piece, pkg, done.platform, done.before, done.after);
-      }
       if (voiceKey) {
         const note = await saveNote(() =>
           addFrameNote(
@@ -396,7 +437,7 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
         await queueNoteTranscript(db, note.id, p.piece.lane, { gateId: gate.id, decision: body.decision });
       }
       await pingOrder(db, p.piece.orderId, p.piece.lane);
-      sendJson(res, 200, { ok: true, gate: gateView(result.gate), piece: { id: p.piece.id, status: (await getPiece(db, p.piece.id))?.status } });
+      sendJson(res, 200, { ok: true, gate: gateView(result.gate), piece: { id: p.piece.id, status: (await getPiece(db, p.piece.id))?.status }, flags });
     }),
 
     route("POST", "/api/gates/batch", async (req, res) => {
@@ -492,10 +533,11 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
       if (!pkg) throw new HttpError(404, "no_package", "That package isn't on this piece");
       if (p.piece.status !== "in_review") throw new HttpError(409, "not_in_review", `This piece is ${p.piece.status}; its packages are settled.`);
       for (const f of Object.keys(body.fields)) if (!(f in pkg.fields)) throw new HttpError(400, "bad_field", `The ${pkg.label} package has no ${f}`);
-      const done = await sourceOf(deps).editPackage(db, id(ctx), body.fields);
+      const lint = lintEdit(deps, p.piece, pkg, body.fields);
+      const done = await sourceOf(deps).editPackage(db, id(ctx), body.fields, lint ? { lint } : {});
       if (!done) throw new HttpError(404, "no_package", "That package is gone");
       await recordEdit(deps, p.piece, id(ctx), done.platform, done.before, done.after);
-      sendJson(res, 200, { ok: true, before: done.before, after: done.after });
+      sendJson(res, 200, { ok: true, before: done.before, after: done.after, flags: lint?.entries ?? [] });
     }),
 
     route("POST", "/api/windows/:id/choice", async (req, res, ctx) => {

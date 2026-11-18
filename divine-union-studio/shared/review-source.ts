@@ -94,13 +94,25 @@ export type Materials = {
   spendUsd: number;
 };
 
+/** The room's own lint on a package: entries starting with one of these prefixes are replaced by entries. */
+export type PackageLintUpdate = { prefixes: readonly string[]; entries: readonly string[] };
+
+/** A package's lint after the room's re-lint: its other entries kept, the room's replaced. */
+export function relint(lint: readonly string[], update: PackageLintUpdate): string[] {
+  return [...lint.filter((l) => !update.prefixes.some((p) => l.startsWith(p))), ...update.entries];
+}
+
 export type PackageEdit = { pieceId: string; platform: string; before: Record<string, string>; after: Record<string, string> };
 export type WindowChoice = { pieceId: string; kind: "voice" | "picture"; before: "enhanced" | "original" | null };
 
 export interface ReviewSource {
   materials(conn: Conn, piece: PieceRow): Promise<Materials>;
-  /** Changes a package's fields; null when there is no such package. Returns the fields before and after. */
-  editPackage(conn: Conn, packageId: string, fields: Record<string, string>): Promise<PackageEdit | null>;
+  /**
+   * Changes a package's fields; null when there is no such package. Returns
+   * the fields before and after. lint: the room's re-lint of the edited
+   * package (Divine Union's price flags), which replaces its earlier ones.
+   */
+  editPackage(conn: Conn, packageId: string, fields: Record<string, string>, opts?: { lint?: PackageLintUpdate }): Promise<PackageEdit | null>;
   /** Original or enhanced for one window; null when there is no such window. */
   chooseWindow(conn: Conn, windowId: string, choice: "enhanced" | "original"): Promise<WindowChoice | null>;
 }
@@ -173,7 +185,7 @@ export class FixtureReviewSource implements ReviewSource {
     };
   }
 
-  async editPackage(_conn: Conn, packageId: string, fields: Record<string, string>): Promise<PackageEdit | null> {
+  async editPackage(_conn: Conn, packageId: string, fields: Record<string, string>, opts: { lint?: PackageLintUpdate } = {}): Promise<PackageEdit | null> {
     for (const [pieceId, m] of this.byPiece) {
       const p = m.platforms.find((x) => x.packageId === packageId);
       if (!p) continue;
@@ -185,6 +197,7 @@ export class FixtureReviewSource implements ReviewSource {
         after[k] = value;
         p.fields[k] = value;
       }
+      if (opts.lint) p.lint = relint(p.lint, opts.lint);
       this.edits.push({ packageId, fields });
       return { pieceId, platform: p.platform, before, after };
     }

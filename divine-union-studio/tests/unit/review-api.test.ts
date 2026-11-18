@@ -274,3 +274,46 @@ test("a decision on a gate that isn't the piece's newest is refused", async () =
   expect([res.status, (await body(res)).code]).toEqual([409, "old_gate"]);
   expect(await pieceStatus(p)).toBe("in_review");
 });
+
+// CLAUDE.md rule 2 on Divine Union: an edit that adds "comedy" or #satire to what viewers read is refused;
+// a price under the floor is a price_too_plausible flag on the package, never a block.
+test("Divine Union package edits are linted before the Approve: an explicit tell is refused, a plausible price flagged", async () => {
+  const du = await seedReviewOrder(t.db, t.review, [{}, {}], "divine-union");
+  const [p1, p2] = du.pieceIds as [string, string];
+  const [g1, g2] = du.gates;
+  const pkg1 = `${p1}-pkg-tiktok`;
+  const told = await api(`/api/gates/${g1!.id}/decide`, { body: { decision: "approve", version: g1!.version, choice: { edits: { [pkg1]: { title: "A comedy about seeds" } } } } });
+  expect([told.status, (await body(told)).code]).toEqual([422, "kayfabe_tell"]);
+  expect(await gateStatus(g1!.id)).toBe("open");
+  expect(t.review.get(p1)!.platforms[0]!.fields.title).toBe("Planting day");
+
+  const pkg2 = `${p2}-pkg-tiktok`;
+  const priced = await api(`/api/gates/${g2!.id}/decide`, {
+    body: { decision: "approve", version: g2!.version, choice: { edits: { [pkg2]: { description: "Field Adjacency, now $40." } } } },
+  });
+  expect(priced.status).toBe(200);
+  expect(await body(priced)).toMatchObject({ piece: { status: "approved" }, flags: [expect.stringMatching(/^price_too_plausible: '\$40' in the description/)] });
+  expect(t.review.get(p2)!.platforms[0]!.lint).toEqual([expect.stringMatching(/^price_too_plausible: '\$40'/)]);
+  const edit = (await t.db.select().from(feedbackEvents)).find((e) => e.target === `package:${pkg2}`);
+  expect(edit?.text).toBe('Changed the description from "Seeds in, hands dirty." to "Field Adjacency, now $40."');
+});
+
+test("the package edit route lints a Divine Union package the same way; other lanes aren't held to it", async () => {
+  const du = await seedReviewOrder(t.db, t.review, [{}], "divine-union");
+  const p = du.pieceIds[0]!;
+  const edit = (piece: string, fields: Record<string, string>) => api(`/api/packages/${piece}-pkg-tiktok/edit`, { body: { pieceId: piece, fields } });
+  const tagged = await edit(p, { hashtags: "#garden #satire" });
+  expect([tagged.status, (await body(tagged)).code]).toEqual([422, "kayfabe_tell"]);
+  expect(t.review.get(p)!.platforms[0]!.fields.hashtags).toBe("#garden #seeds");
+  const priced = await edit(p, { title: "Sessions from $99" });
+  expect(priced.status).toBe(200);
+  expect((await body(priced)).flags).toEqual([expect.stringMatching(/^price_too_plausible: '\$99' in the title/)]);
+  // A flagged package keeps the piece out of the batch.
+  const review = await body(await api(`/api/orders/${du.orderId}/review`));
+  expect(review.batch.count).toBe(0);
+  // The fix clears the flag.
+  expect((await body(await edit(p, { title: "Sessions from $111,111" }))).flags).toEqual([]);
+  expect(t.review.get(p)!.platforms[0]!.lint).toEqual([]);
+  // Regen Civics is sincere: rule 2 is Divine Union's.
+  expect((await edit(order.pieceIds[0]!, { title: "No comedy here" })).status).toBe(200);
+});
