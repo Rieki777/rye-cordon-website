@@ -121,3 +121,20 @@ function noMaterialsOf() {
     spendUsd: 0,
   };
 }
+
+describe("3: a deploy mid-critic is never a judgment", () => {
+  test("a stopped run throws, writes no row, and the job runs again", async () => {
+    const m = await master();
+    await runQcJob(deps(), m.id);
+    const stop = new AbortController();
+    agent = new FakeAgent().enqueue(async () => {
+      stop.abort();
+      return { outcome: "aborted", output: null, costUsd: 0, turns: 0 };
+    });
+    await expect(runCriticJob(deps(), P02A, { jobKey: "k", signal: stop.signal })).rejects.toThrow(/stopped before it answered/);
+    expect(await db.select().from(qcResults).where(eq(qcResults.layer, "critic"))).toEqual([]);
+    // The rerun judges it.
+    critic(criticAnswer());
+    expect((await runCriticJob(deps(), P02A, { jobKey: "k" }))!.status).toBe("none");
+  });
+});

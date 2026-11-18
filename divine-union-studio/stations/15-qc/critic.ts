@@ -48,6 +48,10 @@ export const CRITIC_CHECKS = ["text_over_mouth", "text_outside_safe", "illegible
 export type CriticCheck = (typeof CRITIC_CHECKS)[number];
 
 export class CriticFailed extends Error {}
+/** The run was stopped (a deploy, a lost lease): no judgment at all. The job is handed back and runs again. */
+export class CriticAborted extends Error {
+  override name = "AbortError";
+}
 
 // ---- The lane's rubric ---------------------------------------------------------------
 
@@ -292,6 +296,7 @@ export async function runCritic(deps: CriticDeps, s: CriticScene, opts: { jobKey
         },
       );
       spent += res.outcome === "aborted" || res.outcome === "timed_out" ? CRITIC_CAPS.maxBudgetUsd : res.costUsd;
+      if (opts.signal?.aborted || res.outcome === "aborted") throw new CriticAborted("the critic run was stopped before it answered");
       if (res.outcome !== "success") throw new CriticFailed(`the critic stopped: ${describeStop(res)}`);
       output = res.output;
       if (ck) await writeCheckpoint(deps.blobs, ck, { output, costUsd: res.costUsd });

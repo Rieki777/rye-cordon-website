@@ -384,7 +384,8 @@ export async function runCriticJob(d: QcDeps, pieceId: string, opts: { jobKey?: 
         opts,
       );
     } catch (err) {
-      if (!(err instanceof CriticFailed)) throw err;
+      // A stopped run (a deploy) is never a judgment: the job is handed back and runs again.
+      if (!(err instanceof CriticFailed) || opts.signal?.aborted) throw err;
       criticError = err.message;
     }
   } else criticError = "the master has no contact sheet";
