@@ -148,6 +148,19 @@ Every human decision is a row in `gates` and goes through
 buttons and force-reply notes are a thin layer over it; never decide a clip
 in a handler.
 
+Swappable stations (WP 0.8, `docs/plans/wp-0.8-stations.md`): every station
+has a stable id and a versioned recipe in `shared/stations.ts`
+(implementation, version, routes, prompt file and hash, key settings).
+Every run records its recipe on its job row (`jobs.recipe`); the story
+brain also puts it in `brief.ext.story_brain`. `/recipes` lists them. A
+shadow trial (`shared/trials.ts`, `app/trials.ts`) runs a candidate recipe
+dry on a sample of real jobs in its own `trial` job, tagged in the ledger
+with `trial_id` and held to the trial's cap, and sends a blind compare card
+(gate kind `compare`). `/trial <station> <recipe>`, `/trials`,
+`/trial stop 3`, and `/trial adopt 3` (Rye's word only). A candidate never
+writes a station's real output. A new station joins with a `TrialPlugin` and
+one `offerTrial()` call after its real output is saved.
+
 Local renders need ffmpeg and ffprobe on PATH (the integration tests skip
 without them). Production is Debian trixie's ffmpeg 7.1, and the renderer
 stays valid on bookworm's 5.1 too: use no filter or option newer than 5.1, and

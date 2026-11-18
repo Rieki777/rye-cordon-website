@@ -103,7 +103,7 @@ Gate kind `compare` (new), subject `trial:<sampleId>`, decided through
 `decideGate()` like every gate. Its decisions are `a`, `b`, `same`,
 `neither`; the gate ends in a new status `decided` (the `stage_metrics` view
 counts only approved, redo and killed, so compare gates stay out of the
-clip numbers). The compare effects (`shared/compare.ts`) write the pick and
+clip numbers). The compare effects (in `shared/gates.ts`, beside the clip effects) write the pick and
 verdict on the sample and record a feedback event in the same transaction:
 kind `taste`, the lane, `stage` = the station's memory stage, target
 `trial:<sampleId>`, text naming what was preferred and Rye's note. A note
@@ -134,7 +134,8 @@ title, and the long-form call.
 ## 4. Commands (Rye only; the ear already turns partners' commands away)
 
 - `/recipes`: each station's current recipe, and the trial running on it.
-- `/trial <station> <impl> [key=value ...] [every=5] [lane=seeds] [cap=5]`:
+- `/trial <station> <impl> [key=value ...] [every=5] [lane=seeds] [cap=5]`
+  (`rate=` is the same as `every=`):
   starts a trial. `/trial transcribe whisper`, `/trial transcribe deepgram model=nova-2`,
   `/trial story_brain claude model=claude-opus-4-1`, `/trial story_brain claude prompt=story-brain-next.md`.
   Refused when the candidate is the current recipe, a key is unknown, a
