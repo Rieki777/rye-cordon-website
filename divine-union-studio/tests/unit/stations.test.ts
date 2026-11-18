@@ -45,7 +45,11 @@ test("every station has a stable id; the built ones have a real recipe, the rest
     "cut",
     "review",
     "lessons",
+    // WP 1.3
+    "normalize",
+    "sync",
     "enhance",
+    "enhance_picture",
     "direct",
     "graphics",
     "voice",
@@ -73,8 +77,12 @@ test("every station has a stable id; the built ones have a real recipe, the rest
     prompt: { file: "story-brain.md", hash: "" },
     params: { model: "test-model", long: "test-model-long" },
   });
-  expect(defaultRecipe(config, "enhance")).toMatchObject({ impl: "none", routes: ["enhance", "isolate"] });
-  expect(STATIONS.enhance.built).toBe(false);
+  // WP 1.3: the voice tiers call Auphonic, the isolator and Modal; their feedback lands at the enhance stage.
+  expect(defaultRecipe(config, "enhance")).toMatchObject({ impl: "tiers", version: 1, routes: ["enhance", "isolate", "gpu"] });
+  expect(STATIONS.enhance).toMatchObject({ built: true, stage: "enhance" });
+  expect(defaultRecipe(config, "normalize")).toMatchObject({ impl: "ffmpeg", params: { proxy_short_edge: 540, fps: 30 } });
+  expect(defaultRecipe(config, "sync")).toMatchObject({ impl: "gcc-phat", params: { min_confidence: 15 } });
+  expect(defaultRecipe(config, "enhance_picture").params).toMatchObject({ max_exposure_stops: 0.7, max_match_gain: 1.25 });
   // The story brain's verdicts land where its runs load lessons from.
   expect(STATIONS.story_brain.stage).toBe("story");
   expect(STATIONS.transcribe.stage).toBe("transcribe");

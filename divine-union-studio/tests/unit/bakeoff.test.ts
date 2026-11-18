@@ -1,21 +1,24 @@
-// WP 1.3: the bake-off harness (stations/13-enhance/bakeoff.ts): snippets
-// through tier A at 12 and 18 dB, tier B and the original, as a blind trial
-// set; Rye's picks as taste and as the next recipe version. The media part
-// runs real ffmpeg on a generated FLAC and skips without it.
+// WP 1.3: the bake-off harness (stations/13-enhance/bakeoff.ts) on WP 0.8's
+// trials: blind pairs of tier A as the lane runs it against tier A at 18 dB,
+// tier B and the original, each a trial sample with a compare gate; Rye's
+// picks through decideGate; the next recipe from his verdicts, adopted only
+// on his word. The media part runs real ffmpeg and skips without it.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { getJson, putJson } from "../../shared/blob.ts";
+import { getJson } from "../../shared/blob.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { feedbackEvents, sourceMedia } from "../../shared/db/schema.ts";
+import { feedbackEvents, sourceMedia, spendLedger, trialSamples } from "../../shared/db/schema.ts";
+import { MEDIA_DEFAULTS } from "../../shared/stations.ts";
+import { startTrial } from "../../shared/trials.ts";
 import { MediaTools } from "../../stations/09-normalize/tools.ts";
 import {
-  bestSnippet, blindOrder, manifestKeyOf, recordBakeoffPick, runBakeoff, suggestedVoiceRecipe, type BakeoffManifest,
+  adoptBakeoff, bestSnippet, challengerRecipe, recordBakeoffPick, runBakeoff, suggestedVoiceRecipe, type BakeoffSide,
 } from "../../stations/13-enhance/bakeoff.ts";
-import { recipeFor } from "../../stations/13-enhance/recipes.ts";
+import { mediaRecipe, voicePreset } from "../../stations/13-enhance/recipes.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { makeTestLayer } from "../helpers/fake-providers.ts";
 import { MemoryBlobStore } from "../helpers/fake-storage.ts";
@@ -26,7 +29,7 @@ let drop: () => Promise<void>;
 beforeAll(async () => ({ db, drop } = await createTestDb()));
 afterAll(() => drop());
 
-describe("picking and labels", () => {
+describe("picking and recipes", () => {
   test("the snippet is the 20 s with the most words", () => {
     const words = [{ start: 40, end: 41 }, { start: 41.2, end: 43 }, { start: 44, end: 50 }, { start: 5, end: 6 }];
     // The first stretch that holds them all.
@@ -35,56 +38,18 @@ describe("picking and labels", () => {
     expect(bestSnippet(words, 12)).toEqual({ inSec: 0, outSec: 12 });
   });
 
-  test("the blind order is fixed per sample and holds every take", () => {
-    const a = blindOrder(["original", "a12", "a18", "b"], "o:s1");
-    expect(blindOrder(["original", "a12", "a18", "b"], "o:s1")).toEqual(a);
-    expect([...a].sort()).toEqual(["a12", "a18", "b", "original"]);
-  });
-});
-
-const scores = (snrDb: number) => ({ snrDb, wind: 0, reverb: 0, clipping: 0, music: 0, speechSec: 10, durationSec: 20, speechShare: 0.5 });
-function manifest(picks: ("a12" | "a18" | "b" | "original")[]): BakeoffManifest {
-  return {
-    schema: "bakeoff/1", orderId: "O1", lane: "seeds", createdAt: "2026-11-17T00:00:00Z", recipe: "enhance.voice@1", notes: [],
-    samples: picks.map((pick, i) => ({
-      sourceId: `S${i}`, inSec: 0, outSec: 20, pick, note: null, blind: ["a12", "b", "original", "a18"],
-      variants: [{ id: "original", key: "o", scores: scores([25, 9, 22][i] ?? 20) }, { id: "a12", key: "a", scores: null }, { id: "a18", key: "a2", scores: null }, { id: "b", key: "b", scores: null }],
-    })),
-  };
-}
-
-describe("picks", () => {
-  test("a pick by blind label is saved and recorded as taste", async () => {
-    const blobs = new MemoryBlobStore();
-    await putJson(blobs, manifestKeyOf("O1"), manifest(["a12"]));
-    await (async () => {
-      const m = (await getJson(blobs, manifestKeyOf("O1"))) as BakeoffManifest;
-      m.samples[0]!.pick = null;
-      await putJson(blobs, manifestKeyOf("O1"), m);
-    })();
-    const after = await recordBakeoffPick({ db, blobs }, "O1", "S0", "b", { via: "web", note: "warmer" });
-    expect(after.samples[0]).toMatchObject({ pick: "b", note: "warmer" });
-    const [row] = await db.select().from(feedbackEvents).where(eq(feedbackEvents.target, "trial:bakeoff:O1:S0"));
-    expect(row).toMatchObject({ lane: "seeds", stage: "enhance", kind: "taste", text: "Bake-off: picked tier B (Auphonic). warmer" });
-    await expect(recordBakeoffPick({ db, blobs }, "O1", "S0", "Z", { via: "web" })).rejects.toThrow("No take Z");
-  });
-
-  test("the picks make the next recipe version: the cap picked most, the SNR line between A and B", () => {
-    expect(suggestedVoiceRecipe({ ...manifest(["a18"]), samples: [{ ...manifest(["a18"]).samples[0]!, pick: null }] })).toBeNull();
-    const next = suggestedVoiceRecipe(manifest(["a18", "b", "a18"]))!;
-    const current = recipeFor("enhance.voice");
-    expect(next.version).toBe(current.version + 1);
-    const presets = next.params.presets as Record<string, { denoiseDb: number }>;
-    expect(presets.seeds!.denoiseDb).toBe(18);
-    expect((next.params.thresholds as { minSnrDb: number }).minSnrDb).toBe(15.5);
-    // Other lanes keep their presets.
-    expect(presets.rye).toEqual((current.params.presets as Record<string, unknown>).rye);
+  test("each challenger stands for a recipe: 18 dB for the lane, tier B forced, or no cleaning", () => {
+    const cur = MEDIA_DEFAULTS.enhance;
+    expect(voicePreset(challengerRecipe(cur, "seeds", "a18"), "seeds")).toMatchObject({ denoiseDb: 18, noisyDenoiseDb: 18 });
+    expect(voicePreset(challengerRecipe(cur, "seeds", "a18"), "rye").denoiseDb).toBe(12);
+    expect(challengerRecipe(cur, "seeds", "b").params["seeds.force_tier"]).toBe("B");
+    expect(challengerRecipe(cur, "seeds", "original")).toMatchObject({ impl: "none", routes: [], params: {} });
   });
 });
 
 const tools = mediaTools();
 describe.skipIf(!tools.ffmpeg)("the trial set", () => {
-  test("for each source: the original, tier A at 12 and 18 dB; tier B noted as missing without Auphonic", { timeout: 180_000 }, async () => {
+  test("pairs as trial samples with compare gates; picks through decideGate; the next recipe, adopted on Rye's word", { timeout: 300_000 }, async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "bakeoff-"));
     try {
       const flac = path.join(dir, "s.flac");
@@ -94,16 +59,47 @@ describe.skipIf(!tools.ffmpeg)("the trial set", () => {
       await blobs.put("audio/BK1.flac", readFileSync(flac), "audio/flac");
       await db.insert(sourceMedia).values({ sourceId: "BK1", orderId: "OB", probe: { durationSec: 30 }, camera: "x", audioKey: "audio/BK1.flac" });
       const { layer } = makeTestLayer(db, { without: ["auphonic"], blobs });
-      const m = await runBakeoff({ db, blobs, tools: new MediaTools(), providers: layer, deepFilter: { bin: null, attenFlag: "--atten-lim" } }, { orderId: "OB", lane: "seeds" });
-      expect(m.samples).toHaveLength(1);
-      const s = m.samples[0]!;
-      expect(s.outSec - s.inSec).toBe(20);
-      expect(s.variants.map((v) => v.id)).toEqual(["original", "a12", "a18"]);
-      for (const v of s.variants) expect(blobs.objects.has(v.key)).toBe(true);
-      expect(m.notes[0]).toMatch(/no tier B/);
-      expect(blobs.objects.has(manifestKeyOf("OB"))).toBe(true);
+      const deps = { db, blobs, tools: new MediaTools(), providers: layer, deepFilter: { bin: null, attenFlag: "--atten-lim-db" } };
+      const res = await runBakeoff(deps, { orderId: "OB", lane: "seeds" });
+      expect(res.trial).toMatchObject({ station: "enhance", status: "active", lane: "seeds", sampleEvery: 1 });
+      // No Auphonic key: the a18 and original pairs only, and nothing booked.
+      expect(res.pairs.map((p) => p.take)).toEqual(["a18", "original"]);
+      expect(res.notes[0]).toMatch(/no tier B/);
+      expect(await db.select().from(spendLedger)).toHaveLength(0);
+      const samples = await db.select().from(trialSamples).where(eq(trialSamples.trialId, res.trial.id));
+      expect(samples.every((s) => s.status === "shown" && s.gateId && s.currentKey && s.candidateKey)).toBe(true);
+      const side = (await getJson(blobs, samples[0]!.candidateKey!)) as BakeoffSide;
+      expect(blobs.objects.has(side.audioKey)).toBe(true);
+      expect(side.outSec - side.inSec).toBe(20);
+      // Running it again makes no new pairs.
+      expect((await runBakeoff(deps, { orderId: "OB", lane: "seeds" })).pairs.map((p) => p.gateId).sort()).toEqual(res.pairs.map((p) => p.gateId).sort());
+      // Rye prefers the 18 dB take: whichever blind side it showed as.
+      const a18 = res.pairs.find((p) => p.take === "a18")!;
+      const sample = samples.find((s) => s.gateId === a18.gateId)!;
+      const pick = sample.aIs === "candidate" ? "a" : "b";
+      expect((await recordBakeoffPick(db, a18.gateId, pick, { via: "web", note: "cleaner, still sounds like me" })).ok).toBe(true);
+      const [after] = await db.select().from(trialSamples).where(eq(trialSamples.id, sample.id));
+      expect(after).toMatchObject({ verdict: "candidate", status: "decided" });
+      const notes = await db.select().from(feedbackEvents).where(eq(feedbackEvents.target, `trial:${sample.id}`));
+      expect(notes[0]).toMatchObject({ lane: "seeds", stage: "enhance", kind: "taste" });
+      const next = (await suggestedVoiceRecipe(db, blobs, res.trial.id))!;
+      expect(next.version).toBe(MEDIA_DEFAULTS.enhance.version + 1);
+      expect(voicePreset(next, "seeds").denoiseDb).toBe(18);
+      // Nothing changes until Rye adopts it.
+      expect(voicePreset(await mediaRecipe(db, "enhance"), "seeds").denoiseDb).toBe(12);
+      expect((await adoptBakeoff(db, blobs, res.trial.id, "rye"))?.decision).toBe("adopted");
+      expect(voicePreset(await mediaRecipe(db, "enhance"), "seeds").denoiseDb).toBe(18);
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     }
+  });
+
+  test("another lane's trial on the station refuses a new bake-off", async () => {
+    const blobs = new MemoryBlobStore();
+    const { layer } = makeTestLayer(db, { without: ["auphonic"], blobs });
+    // The first test left its trial adopted (stopped); start another lane's.
+    const t = await startTrial(db, { station: "enhance", current: MEDIA_DEFAULTS.enhance, candidate: MEDIA_DEFAULTS.enhance, lane: "rye", sampleEvery: 1, capUsd: 1 });
+    expect(t.ok).toBe(true);
+    await expect(runBakeoff({ db, blobs, tools: new MediaTools(), providers: layer, deepFilter: { bin: null, attenFlag: "--atten-lim-db" } }, { orderId: "OC", lane: "seeds" })).rejects.toThrow(/already running on enhance/);
   });
 });

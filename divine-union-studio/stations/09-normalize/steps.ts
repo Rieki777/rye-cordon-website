@@ -8,17 +8,18 @@ import type { Db } from "../../shared/db/client.ts";
 import { jobs, sourceMedia } from "../../shared/db/schema.ts";
 import type { JobKind, NewJob } from "../../shared/jobs.ts";
 import type { LaneId } from "../../shared/lanes.ts";
-import { recipeFor, recipeHash } from "../13-enhance/recipes.ts";
+import { mediaRecipe, recipeHash } from "../13-enhance/recipes.ts";
 import { MEZZ_PRIORITY } from "./mezz.ts";
 
 export type OrderStepCtx = { db: Db; orderId: string; lane: LaneId; sourceIds: readonly string[] };
 
 export type StepDef<C> = { kind: JobKind; enqueue(ctx: C): Promise<NewJob[]>; done(ctx: C): Promise<boolean> };
 
-export const normalizeKey = (sourceId: string) => `normalize:${sourceId}:${recipeHash(recipeFor("normalize"))}`;
-export const analyzeKey = (sourceId: string) => `analyze:${sourceId}:${recipeHash(recipeFor("enhance.voice"))}`;
-export const syncKey = (orderId: string) => `sync:${orderId}:${recipeHash(recipeFor("sync"))}`;
-export const colorFitKey = (orderId: string) => `color_fit:${orderId}:${recipeHash(recipeFor("enhance.picture"))}`;
+// Job keys carry the recipe the station runs now (adopted or default), so a new recipe re-runs the work.
+export const normalizeKey = async (db: Db, sourceId: string) => `normalize:${sourceId}:${recipeHash(await mediaRecipe(db, "normalize"))}`;
+export const analyzeKey = async (db: Db, sourceId: string) => `analyze:${sourceId}:${recipeHash(await mediaRecipe(db, "enhance"))}`;
+export const syncKey = async (db: Db, orderId: string) => `sync:${orderId}:${recipeHash(await mediaRecipe(db, "sync"))}`;
+export const colorFitKey = async (db: Db, orderId: string) => `color_fit:${orderId}:${recipeHash(await mediaRecipe(db, "enhance_picture"))}`;
 export const mezzKey = (sourceId: string) => `mezz:${sourceId}`;
 
 async function allStamped(db: Db, sourceIds: readonly string[], col: "normalizedAt" | "analyzedAt"): Promise<boolean> {
@@ -39,31 +40,38 @@ async function jobsEnded(db: Db, keys: readonly string[]): Promise<boolean> {
 /** Per source, fast, so planning starts early; the mezzanine rides along at the lowest priority. */
 export const normalizeStep: StepDef<OrderStepCtx> = {
   kind: "normalize",
-  enqueue: async (ctx) =>
-    ctx.sourceIds.flatMap((sourceId): NewJob[] => [
-      { kind: "normalize", subject: sourceId, idempotencyKey: normalizeKey(sourceId), laneId: ctx.lane, payload: { orderId: ctx.orderId }, priority: 5 },
-      { kind: "mezz", subject: sourceId, idempotencyKey: mezzKey(sourceId), laneId: ctx.lane, payload: { orderId: ctx.orderId }, priority: MEZZ_PRIORITY },
-    ]),
+  enqueue: async (ctx) => {
+    const out: NewJob[] = [];
+    for (const sourceId of ctx.sourceIds) {
+      out.push({ kind: "normalize", subject: sourceId, idempotencyKey: await normalizeKey(ctx.db, sourceId), laneId: ctx.lane, payload: { orderId: ctx.orderId }, priority: 5 });
+      out.push({ kind: "mezz", subject: sourceId, idempotencyKey: mezzKey(sourceId), laneId: ctx.lane, payload: { orderId: ctx.orderId }, priority: MEZZ_PRIORITY });
+    }
+    return out;
+  },
   done: (ctx) => allStamped(ctx.db, ctx.sourceIds, "normalizedAt"),
 };
 
 /** Per source, after transcribe: signals.json and the voice tier. */
 export const analyzeStep: StepDef<OrderStepCtx> = {
   kind: "analyze",
-  enqueue: async (ctx) => ctx.sourceIds.map((sourceId) => ({ kind: "analyze" as const, subject: sourceId, idempotencyKey: analyzeKey(sourceId), laneId: ctx.lane, payload: { orderId: ctx.orderId } })),
+  enqueue: async (ctx) => {
+    const out: NewJob[] = [];
+    for (const sourceId of ctx.sourceIds) out.push({ kind: "analyze", subject: sourceId, idempotencyKey: await analyzeKey(ctx.db, sourceId), laneId: ctx.lane, payload: { orderId: ctx.orderId } });
+    return out;
+  },
   done: (ctx) => allStamped(ctx.db, ctx.sourceIds, "analyzedAt"),
 };
 
 /** Per order: sync, then the color fits that need its offsets. */
 export const syncStep: StepDef<OrderStepCtx> = {
   kind: "sync",
-  enqueue: async (ctx) => [{ kind: "sync", subject: ctx.orderId, idempotencyKey: syncKey(ctx.orderId), laneId: ctx.lane, payload: { orderId: ctx.orderId, sourceIds: [...ctx.sourceIds] } }],
-  done: (ctx) => jobsEnded(ctx.db, [syncKey(ctx.orderId)]),
+  enqueue: async (ctx) => [{ kind: "sync", subject: ctx.orderId, idempotencyKey: await syncKey(ctx.db, ctx.orderId), laneId: ctx.lane, payload: { orderId: ctx.orderId, sourceIds: [...ctx.sourceIds] } }],
+  done: async (ctx) => jobsEnded(ctx.db, [await syncKey(ctx.db, ctx.orderId)]),
 };
 
 /** True once the order's sync job has finished (done, or dead and told to Rye). */
 export async function syncFinished(db: Db, orderId: string): Promise<boolean> {
-  const [row] = await db.select({ status: jobs.status }).from(jobs).where(eq(jobs.idempotencyKey, syncKey(orderId)));
+  const [row] = await db.select({ status: jobs.status }).from(jobs).where(eq(jobs.idempotencyKey, await syncKey(db, orderId)));
   return row?.status === "done";
 }
 
