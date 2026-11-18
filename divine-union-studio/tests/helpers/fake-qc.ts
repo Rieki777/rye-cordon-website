@@ -10,7 +10,7 @@ import { SAFE_ZONES, type PlatformId } from "../../shared/platforms.ts";
 import { passes, textIssues, type QcLayout } from "../../stations/15-qc/detectors.ts";
 import type { QcRender, QcRenderSource } from "../../stations/15-qc/loop.ts";
 import type { TechnicalInput, TechnicalResult } from "../../stations/15-qc/technical.ts";
-import { CRITIC_CHECKS, CRITIC_DIMENSIONS } from "../../stations/15-qc/critic.ts";
+import { CRITIC_CHECKS, CRITIC_DIMENSIONS, type CriticAnswer } from "../../stations/15-qc/critic.ts";
 import { success } from "./fake-agent.ts";
 import type { MemoryBlobStore } from "./fake-storage.ts";
 
@@ -33,8 +33,8 @@ export function fakeLayout(edl: Edl, o: { outside?: boolean } = {}): QcLayout {
     height: H,
     safe: FAKE_SAFE,
     items: [
-      { id: "c1", kind: "caption", text: "There is a tax on your aura.", start: 0.2, end: 2, box: { x: 140, y, w: 800, h: 160 } },
-      ...edl.beats.map((b, i) => ({ id: b.id, kind: b.kind, text: b.text ?? "", start: i, end: i + 2, box: { x: 140, y: FAKE_SAFE.y + 300, w: 800, h: 200 } })),
+      { id: "c1", kind: "caption", text: "There is a tax on your aura.", start: 0.2, end: 2, box: { x: 140, y, w: 700, h: 160 } },
+      ...edl.beats.map((b, i) => ({ id: b.id, kind: b.kind, text: b.text ?? "", start: i, end: i + 2, box: { x: 140, y: FAKE_SAFE.y + 300, w: 700, h: 200 } })),
     ],
   };
 }
@@ -113,12 +113,7 @@ export function fakeTechnical(extra: (input: TechnicalInput) => TechnicalResult[
   };
 }
 
-export type Answer = {
-  dimensions: { name: string; score: number; at_sec: number | null; problem: string; fix: string }[];
-  checks: { name: string; pass: boolean; at_sec: number | null; note: string }[];
-  worst: { at_sec: number; problem: string; fix: unknown }[];
-  note: string;
-};
+export type Answer = CriticAnswer;
 
 /** A critic answer: every dimension 2 and every check passing, unless over says otherwise. */
 export function criticAnswer(over: { scores?: Record<string, number>; failed?: string[]; worst?: Answer["worst"]; note?: string } = {}): Answer {
