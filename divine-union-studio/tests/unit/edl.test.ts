@@ -18,10 +18,14 @@ import {
   viewerTexts,
 } from "../../shared/edl.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
+import { EdlOps } from "../../shared/edl.ts";
 import { transcriptLines } from "../../shared/transcript-lines.ts";
+import { applyEdlOps } from "../../stations/12-direct/ops.ts";
+import { BadAnchors, buildEdl, toModel, type EdlMeta } from "../../stations/12-direct/times.ts";
 import { EDL_ORDER, EDL_PIECE, edlFixture, seg, sixBySix, timedTranscript, wordsOf } from "../helpers/edl.ts";
 
 const words = wordsOf(sixBySix());
+const metaOf = (e: Edl): EdlMeta => ({ piece_id: e.piece_id, order_id: e.order_id, lane: e.lane, series: e.series, version: e.version, made_by: e.made_by, recipe: e.recipe, fps: e.fps, sources: e.sources, assets: e.assets });
 
 describe("the contract", () => {
   test("an EDL survives JSON and the schema unchanged", () => {
@@ -185,4 +189,82 @@ test("a second source has its own words", () => {
   ]);
   expect(two.get("s2:w1")?.text).toBe("Hello");
   expect(two.of("s2")).toHaveLength(5);
+});
+
+describe("applyEdlOps", () => {
+  const base = () => toModel(edlFixture(words, { segments: [seg("g1", "s1:w1", "s1:w6"), seg("g2", "s1:w7", "s1:w12"), seg("g3", "s1:w13", "s1:w18", { hold_after_ms: 900 })] }));
+
+  test("moves a cut, drops and reorders segments, and rebuilds times from the words", () => {
+    const res = applyEdlOps(base(), [
+      { op: "set_segment", segment: "g3", set: { in_word: "s1:w14" } },
+      { op: "drop_segment", segment: "g2" },
+      { op: "move_segment", segment: "g3", after: null },
+    ]);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.model.segments.map((s) => [s.id, s.in_word])).toEqual([
+      ["g3", "s1:w14"],
+      ["g1", "s1:w1"],
+    ]);
+    const edl = buildEdl(res.model, metaOf(edlFixture(words)), words);
+    expect(edl.segments[0]).toMatchObject({ in: 7.85, out: 10.8 });
+  });
+
+  test("beats, captions, hooks, versions, sound and framing", () => {
+    const res = applyEdlOps(base(), [
+      { op: "set_beat", beat: "b1", set: { text: "Per aura." } },
+      { op: "add_beat", beat: { id: "e", kind: "end_card", at: null, text: "Now booking.", who: null, cta: null, motion: "fade", duration: 0.7, hold_sec: 1.5 } },
+      { op: "set_captions", set: { max_words: 5 } },
+      { op: "set_hook", hook: "h2", hook_card: "Your aura is overdue.", open_segment: "g3" },
+      { op: "set_version", platform: "tiktok", set: { hook: "h2" } },
+      { op: "set_sound", set: { bed_db: -14 } },
+      { op: "set_framing", segment: "g2", mode: "speaker" },
+    ]);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.model.beats.map((b) => b.text)).toEqual(["Per aura.", "Now booking."]);
+    expect(res.model.captions.max_words).toBe(5);
+    expect(res.model.variants.hooks.map((h) => h.id)).toEqual(["h1", "h2"]);
+    expect(res.model.versions[0]?.hook).toBe("h2");
+    expect(res.model.sound.bed_db).toBe(-14);
+    expect(res.model.framing.per_segment).toEqual([{ segment: "g2", mode: "speaker" }]);
+  });
+
+  test("an op that doesn't apply is named and nothing changes", () => {
+    const before = base();
+    const res = applyEdlOps(before, [{ op: "drop_segment", segment: "g9" }, { op: "remove_beat", beat: "zz" }, { op: "set_version", platform: "linkedin", set: { hook: "h1" } }]);
+    expect(res).toEqual({ ok: false, errors: ["op 1 (drop_segment): no segment g9", "op 2 (remove_beat): no beat zz", "op 3 (set_version): no linkedin version"] });
+    expect(before.segments).toHaveLength(3);
+  });
+
+  test("ops parse from JSON", () => {
+    expect(EdlOps.safeParse([{ op: "drop_segment", segment: "g1" }]).success).toBe(true);
+    expect(EdlOps.safeParse([{ op: "explode" }]).success).toBe(false);
+  });
+});
+
+describe("buildEdl", () => {
+  test("times come from the words and a moment's hold can't come out smaller", () => {
+    const model = toModel(edlFixture(words));
+    model.segments[1] = { ...model.segments[1]!, hold_after_ms: 200, protected_pauses: [] };
+    const edl = buildEdl(model, metaOf(edlFixture(words)), words, [{ src: "s1", in_word: "s1:w13", out_word: "s1:w18", end_hold_ms: 900 }]);
+    expect(edl.segments[1]).toMatchObject({ hold_after_ms: 900, protected_pauses: [{ after_word: "s1:w18", ms: 900 }], out: 10.8 });
+    expect(edl.enhance_asks).toEqual([
+      { src: "s1", in: 0.85, out: 6.75 },
+      { src: "s1", in: 7.45, out: 10.8 },
+    ]);
+  });
+
+  test("a segment on a word nobody said can't become an EDL", () => {
+    const model = toModel(edlFixture(words));
+    model.segments[0] = { ...model.segments[0]!, out_word: "s1:w400" };
+    expect(() => buildEdl(model, metaOf(edlFixture(words)), words)).toThrow(BadAnchors);
+  });
+
+  test("toModel and buildEdl round trip an EDL", () => {
+    const edl = edlFixture(words, { framing: { default: "auto", segments: { g2: "speaker" }, aspects: { "16:9": "fit" }, shots: [] } });
+    const again = buildEdl(toModel(edl), metaOf(edl), words);
+    expect({ ...again, check: edl.check, enhance_asks: [] }).toEqual(edl);
+    expect(again.enhance_asks).toHaveLength(2);
+  });
 });
