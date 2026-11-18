@@ -161,12 +161,13 @@ export async function killClipsOf(db: Db, sourceId: string): Promise<number> {
   return res.affectedRows;
 }
 
-// A gate is decided once. The one way back: a failed Redo puts its card back.
+// A gate is decided once, with two exceptions: a failed Redo puts its card back,
+// and Kill may follow a Redo still waiting, as CLIP_FROM.killed allows.
 const GATE_FROM: Record<GateStatus, readonly GateStatus[]> = {
   open: ["redo"],
   approved: ["open"],
   redo: ["open"],
-  killed: ["open"],
+  killed: ["open", "redo"],
   expired: ["open"],
 };
 

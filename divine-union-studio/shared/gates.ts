@@ -12,7 +12,7 @@
 // the note, and a Kill's "why?" after the Kill. A call with the gate's own
 // decision, a note and the current version adds the note. Any other call on
 // a decided gate is "already decided".
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { monotonicFactory } from "ulid";
 import type { Conn, Db, Tx } from "./db/client.ts";
 import { clips, gates, type GATE_KINDS, type SURFACES } from "./db/schema.ts";
@@ -60,21 +60,46 @@ export async function latestGate(conn: Conn, subjectRef: string): Promise<GateRo
 
 export type NewGate = { laneId: string; kind: GateKind; subjectRef: string; tgMessageId?: number | null };
 
-/** Opens a gate on the subject. If one is already open there, that one comes back, so a resent card keeps its gate. */
-export async function openGate(conn: Conn, input: NewGate, now = new Date()): Promise<GateRow> {
-  const [open] = await conn
+/** The subject's newest gate whose card actually went out. A gate opened for a card whose send failed doesn't count. */
+export async function latestShownGate(conn: Conn, subjectRef: string): Promise<GateRow | null> {
+  const [row] = await conn
     .select()
     .from(gates)
-    .where(and(eq(gates.subjectRef, input.subjectRef), eq(gates.kind, input.kind), eq(gates.status, "open")))
-    .orderBy(desc(gates.openedAt))
+    .where(and(eq(gates.subjectRef, subjectRef), isNotNull(gates.tgMessageId)))
+    .orderBy(desc(gates.openedAt), desc(gates.id))
     .limit(1);
+  return row ?? null;
+}
+
+const openGateOf = async (conn: Conn, subjectRef: string): Promise<GateRow | null> => {
+  const [row] = await conn
+    .select()
+    .from(gates)
+    .where(and(eq(gates.subjectRef, subjectRef), eq(gates.status, "open")))
+    .limit(1);
+  return row ?? null;
+};
+
+function isDuplicateKey(err: unknown): boolean {
+  const e = err as { code?: string; cause?: { code?: string } } | null;
+  return e?.code === "ER_DUP_ENTRY" || e?.cause?.code === "ER_DUP_ENTRY";
+}
+
+/**
+ * Opens a gate on the subject. If one is already open there, that one comes
+ * back, so a resent card keeps its gate. A subject has one open gate at most:
+ * the unique key on open_subject makes a second open at the same moment fail,
+ * and that call gets the first one's gate.
+ */
+export async function openGate(conn: Conn, input: NewGate, now = new Date()): Promise<GateRow> {
+  const open = await openGateOf(conn, input.subjectRef);
   if (open) return open;
-  const row: GateRow = {
+  const values = {
     id: newId(now.getTime()),
     laneId: input.laneId,
     kind: input.kind,
     subjectRef: input.subjectRef,
-    status: "open",
+    status: "open" as const,
     decisionNote: null,
     decidedBy: null,
     decidedVia: null,
@@ -83,8 +108,15 @@ export async function openGate(conn: Conn, input: NewGate, now = new Date()): Pr
     openedAt: now,
     decidedAt: null,
   };
-  await conn.insert(gates).values(row);
-  return row;
+  try {
+    await conn.insert(gates).values(values);
+  } catch (err) {
+    if (!isDuplicateKey(err)) throw err;
+    const winner = await openGateOf(conn, input.subjectRef);
+    if (!winner) throw err;
+    return winner;
+  }
+  return { ...values, openSubject: input.subjectRef };
 }
 
 /** The Telegram card that shows the gate. Display only, so the version stays. */
@@ -94,24 +126,36 @@ export async function setGateMessage(conn: Conn, gateId: string, messageId: numb
 
 const clipKind = (n: number): GateKind => (n === 0 ? "longform_review" : "clip_review");
 
+const REOPENED = { decisionNote: null, decidedBy: null, decidedVia: null, decidedAt: null };
+
 /**
- * The gate a clip's card stands for. A card from before gates (or sent by an
- * older process mid-deploy) gets its gate here, on the spot: an open one for a
- * card out for review, a redo one for a clip waiting on its note. Null for a
- * clip with no card and no gate.
+ * The gate a clip's card stands for, brought in line with the clip first. An
+ * older process mid-deploy moves clips without touching gates, so:
+ * - a card out for review with no open gate reopens its Redo's gate, or gets
+ *   a new one (a card from before gates gets its gate here, on the spot);
+ * - a clip waiting on its Redo note moves its open gate to redo, or gets a
+ *   redo gate.
+ * Null for a clip with no card and no gate.
  */
 export async function gateForClip(db: Db, clipId: string, now = new Date()): Promise<GateRow | null> {
   const latest = await latestGate(db, clipId);
   const [clip] = await db.select().from(clips).where(eq(clips.clipId, clipId));
   if (!clip) return latest;
   if (clip.state === "in_review" && latest?.status !== "open") {
+    if (latest?.status === "redo" && (await transitionGate(db, latest.id, "open", latest.version, REOPENED))) return getGate(db, latest.id);
     const up = await getUpload(db, clip.sourceId);
     return openGate(db, { laneId: up.lane, kind: clipKind(clip.n), subjectRef: clipId, tgMessageId: clip.cardMessageId }, now);
   }
-  if (clip.state === "redo" && !latest) {
+  if (clip.state === "redo" && latest?.status !== "redo") {
+    const tapped = { decisionNote: clip.redoNote, decidedBy: "rye", decidedVia: "telegram" as const, decidedAt: now };
+    if (latest?.status === "open") {
+      await transitionGate(db, latest.id, "redo", latest.version, tapped);
+      return getGate(db, latest.id);
+    }
+    if (latest) return latest;
     const up = await getUpload(db, clip.sourceId);
     const gate = await openGate(db, { laneId: up.lane, kind: clipKind(clip.n), subjectRef: clipId, tgMessageId: clip.cardMessageId }, now);
-    await transitionGate(db, gate.id, "redo", 0, { decisionNote: clip.redoNote, decidedBy: "rye", decidedVia: "telegram", decidedAt: now });
+    await transitionGate(db, gate.id, "redo", 0, tapped);
     return getGate(db, gate.id);
   }
   return latest;
@@ -122,7 +166,7 @@ class NotAllowed extends Error {}
 
 /** What a decision does to a gate's subject. Each returns the id of the review it saved, if any. */
 type Effects = {
-  decide: (tx: Tx, gate: GateRow, decision: Decision, note: string | null) => Promise<number | null>;
+  decide: (tx: Tx, gate: GateRow, decision: Decision, note: string | null, opts: DecideOptions) => Promise<number | null>;
   addNote: (tx: Tx, gate: GateRow, decision: Decision, note: string) => Promise<number | null>;
 };
 
@@ -140,12 +184,12 @@ async function clipTransition(tx: Tx, clipId: string, to: "approved" | "killed" 
 // A clip's card and the long-form's. Each verdict is saved as a review with
 // the card as Rye saw it; a Redo's review waits for its note, as it always has.
 const clipEffects: Effects = {
-  decide: async (tx, gate, decision, note) => {
+  decide: async (tx, gate, decision, note, opts) => {
     const clip = await getClip(tx, gate.subjectRef);
     if (decision === "redo") {
       if (clip.n === 0) throw new NotAllowed(`the long-form ${clip.clipId} has no Redo`);
       if (clip.redoCount >= MAX_REDOS) throw new NotAllowed(`clip ${clip.clipId} has had ${MAX_REDOS} Redos`);
-      await clipTransition(tx, clip.clipId, "redo", { redoPromptMessageId: null, redoNote: note });
+      await clipTransition(tx, clip.clipId, "redo", { redoPromptMessageId: opts.redoPromptMessageId ?? null, redoNote: note });
       return note === null ? null : recordVerdict(tx, clip, "redo", note, gate.id);
     }
     await clipTransition(tx, clip.clipId, decision === "approve" ? "approved" : "killed");
@@ -168,6 +212,15 @@ const clipEffects: Effects = {
 
 const EFFECTS: Partial<Record<GateKind, Effects>> = { clip_review: clipEffects, longform_review: clipEffects };
 
+export type DecideOptions = {
+  now?: Date;
+  /** Telegram only: the force-reply prompt a Redo tap sent, so Rye's reply finds the clip. Saved with the Redo. */
+  redoPromptMessageId?: number | null;
+};
+
+/** A gate is decided from open. Kill may also follow a Redo that is still waiting, as a clip could always be killed mid-Redo. */
+const decidable = (status: GateStatus, decision: Decision): boolean => status === "open" || (status === "redo" && decision === "kill");
+
 /**
  * Decides the gate, in one transaction: checks the version, records the
  * decision, moves the subject on and saves the review. A stale version, or a
@@ -184,8 +237,9 @@ export async function decideGate(
   by: string,
   via: Surface,
   expectedVersion: number,
-  now = new Date(),
+  opts: DecideOptions = {},
 ): Promise<DecideResult> {
+  const now = opts.now ?? new Date();
   const text = note === null || note.trim() === "" ? null : note;
   // The gate as the transaction found it, for a not_allowed answer after the rollback.
   const seen: { gate: GateRow | null } = { gate: null };
@@ -201,8 +255,8 @@ export async function decideGate(
         if (gate.version !== expectedVersion) return { ok: false, reason: "already_decided", gate } as const;
         let feedbackId: number | null;
         let noted = false;
-        if (gate.status === "open") {
-          feedbackId = await effects.decide(tx, gate, decision, text);
+        if (decidable(gate.status, decision)) {
+          feedbackId = await effects.decide(tx, gate, decision, text, opts);
           await transitionGate(tx, gate.id, to, gate.version, { decisionNote: text, decidedBy: by, decidedVia: via, decidedAt: now });
         } else if (gate.status === to && text !== null) {
           feedbackId = await effects.addNote(tx, gate, decision, text);
@@ -227,22 +281,28 @@ export async function decideGate(
 }
 
 /**
- * A Redo run failed or died: the clip goes back to review and its gate opens
- * again at a new version, so the card that is out works again. Throws
- * IllegalTransition, as transitionClip does, when the clip isn't waiting on a Redo.
+ * A Redo run failed or died: the clip goes back to review and its Redo's gate
+ * opens again at a new version, so the card that is out works again. If the
+ * run got as far as opening the new card's gate but the card never went out
+ * (no message id), that gate expires first. Throws IllegalTransition, as
+ * transitionClip does, when the clip isn't waiting on a Redo or its new card.
  */
 export async function reopenAfterFailedRedo(db: Db, clipId: string): Promise<void> {
   await db.transaction(async (tx) => {
-    const [gate] = await tx
+    const all = await tx
       .select()
       .from(gates)
       .where(eq(gates.subjectRef, clipId))
       .orderBy(desc(gates.openedAt), desc(gates.id))
-      .limit(1)
       .for("update");
     await transitionClip(tx, clipId, "in_review", { redoNote: null, redoPromptMessageId: null });
-    if (gate?.status === "redo") {
-      await transitionGate(tx, gate.id, "open", gate.version, { decisionNote: null, decidedBy: null, decidedVia: null, decidedAt: null });
+    const newest = all[0];
+    let stillOpen = newest?.status === "open";
+    if (newest && stillOpen && newest.tgMessageId === null) {
+      await transitionGate(tx, newest.id, "expired", newest.version);
+      stillOpen = false;
     }
+    const redo = all.find((g) => g.status === "redo");
+    if (!stillOpen && redo) await transitionGate(tx, redo.id, "open", redo.version, REOPENED);
   });
 }

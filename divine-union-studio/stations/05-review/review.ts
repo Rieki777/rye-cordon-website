@@ -10,7 +10,7 @@ import type { Brief, Clip, Render } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { clips, uploads } from "../../shared/db/schema.ts";
 import { askedWhy, attachFeedbackText, findByWhyPrompt } from "../../shared/feedback.ts";
-import { decideGate, gateForClip, getGate, latestGate, openGate, setGateMessage, type Decision, type GateRow } from "../../shared/gates.ts";
+import { decideGate, gateForClip, getGate, latestShownGate, openGate, setGateMessage, type Decision, type GateRow } from "../../shared/gates.ts";
 import { clipCode } from "../../shared/ids.ts";
 import { MessageRejected, type LocalFile, type Messenger } from "../../shared/messenger.ts";
 import { errorText } from "../../shared/notify.ts";
@@ -192,8 +192,11 @@ export async function onButton(deps: ReviewDeps, callbackId: string, data: strin
   const { db, messenger } = deps;
   let gate: GateRow | null;
   if ("gateId" in parsed) {
-    gate = await getGate(db, parsed.gateId);
-    if (!gate) return void (await messenger.answerButton(callbackId, "Unknown button"));
+    const tapped = await getGate(db, parsed.gateId);
+    if (!tapped) return void (await messenger.answerButton(callbackId, "Unknown button"));
+    // Bring the gate in line with its clip first, in case an older process moved the clip mid-deploy.
+    await gateForClip(db, tapped.subjectRef);
+    gate = await getGate(db, tapped.id);
   } else {
     gate = await gateForClip(db, parsed.clipId);
   }
@@ -202,7 +205,9 @@ export async function onButton(deps: ReviewDeps, callbackId: string, data: strin
   const code = clipCode(up.seq, row.n);
   const nothingChanged = async () => messenger.answerButton(callbackId, `${code} is ${(await getClip(db, row.clipId)).state}; nothing changed.`);
   if (!gate) return void (await nothingChanged());
-  if (gate.status !== "open" && (await latestGate(db, gate.subjectRef))?.id !== gate.id) {
+  // Out of date only when a newer card actually went out; a gate whose card failed to send doesn't count.
+  const shown = gate.status === "open" ? null : await latestShownGate(db, gate.subjectRef);
+  if (shown && shown.id !== gate.id) {
     return void (await messenger.answerButton(callbackId, `That card is out of date. Use the newest card for ${code}.`));
   }
   // Each verdict is saved before anything else is sent, so a failed send never loses it.
@@ -221,13 +226,9 @@ export async function onButton(deps: ReviewDeps, callbackId: string, data: strin
     // The prompt goes out before the Redo is decided, as it always has: a failed send leaves the card as it was.
     if (gate.status !== "open" || row.state !== "in_review" || row.n === 0) return void (await nothingChanged());
     const promptId = await messenger.send(`One line for ${code}: what should change?`, { forceReply: true });
-    const res = await decideGate(db, gate.id, "redo", null, RYE, "telegram", gate.version);
+    // Rye's reply to the prompt finds the clip, and so its gate, by its id, saved with the Redo.
+    const res = await decideGate(db, gate.id, "redo", null, RYE, "telegram", gate.version, { redoPromptMessageId: promptId });
     if (!res.ok) return void (await nothingChanged());
-    // Rye's reply to the prompt finds the clip, and so its gate, by this id.
-    await db
-      .update(clips)
-      .set({ redoPromptMessageId: promptId })
-      .where(and(eq(clips.clipId, row.clipId), eq(clips.state, "redo")));
     await messenger.answerButton(callbackId, "Redo");
   }
 }

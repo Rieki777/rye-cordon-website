@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import type { Db } from "../../shared/db/client.ts";
 import { briefs, clips, feedback, uploads } from "../../shared/db/schema.ts";
-import { decideGate, getGate, latestGate } from "../../shared/gates.ts";
+import { decideGate, getGate, latestGate, openGate } from "../../shared/gates.ts";
 import { clipsOf, getClip, getUpload } from "../../shared/repo.ts";
 import { transitionClip } from "../../shared/status.ts";
 import { answerWhy, onButton, saturdayBatch, sendCards, setRedoNote } from "../../stations/05-review/review.ts";
@@ -234,5 +234,46 @@ describe("gates", () => {
     await onButton(deps(), "cb", `k:${sourceId}-c01`);
     expect(messenger.answers).toEqual([{ callbackId: "cb", text: "Killed" }]);
     expect(await latestGate(db, `${sourceId}-c01`)).toMatchObject({ status: "killed", tgMessageId: 7, decidedVia: "telegram" });
+  });
+});
+
+describe("gates, review fixes", () => {
+  async function cardOut() {
+    const { sourceId } = await seedCut(db, blobs);
+    const { seq } = await getUpload(db, sourceId);
+    await sendCards(deps(), sourceId);
+    const gate = await latestGate(db, `${sourceId}-c01`);
+    if (!gate) throw new Error("no gate");
+    const card = messenger.cards()[0];
+    const data = (text: string) => card?.opts.buttons?.[0]?.find((b) => b.text === text)?.data ?? "";
+    return { sourceId, seq, gate, data };
+  }
+
+  test("a card is out of date only when a newer card actually went out", async () => {
+    const { sourceId, seq, gate, data } = await cardOut();
+    await decideGate(db, gate.id, "redo", "funnier", "rye", "web", 0);
+    await transitionClip(db, `${sourceId}-c01`, "drafted", { redoNote: null, incrementRedo: true });
+    // The redone card's gate opened, but its send hasn't happened (or failed).
+    await openGate(db, { laneId: "divine-union", kind: "clip_review", subjectRef: `${sourceId}-c01` });
+    await onButton(deps(), "cb", data("Approve"));
+    expect(messenger.answers).toEqual([{ callbackId: "cb", text: `#${seq}-1 is drafted; nothing changed.` }]);
+  });
+
+  test("a gate tap brings the gate in line with the clip first: a card an older process put back still works", async () => {
+    const { sourceId, gate, data } = await cardOut();
+    await decideGate(db, gate.id, "redo", "funnier", "rye", "web", 0);
+    // An older process's Redo failed and put the clip back without touching the gate.
+    await transitionClip(db, `${sourceId}-c01`, "in_review", { redoNote: null, redoPromptMessageId: null });
+    await onButton(deps(), "cb", data("Approve"));
+    expect(messenger.answers).toEqual([{ callbackId: "cb", text: "Approved" }]);
+    expect(await getGate(db, gate.id)).toMatchObject({ status: "approved", version: 3 });
+  });
+
+  test("Kill on a card waiting for its Redo note kills the clip", async () => {
+    const { sourceId, data } = await cardOut();
+    await onButton(deps(), "cb1", data("Redo"));
+    await onButton(deps(), "cb2", data("Kill"));
+    expect(messenger.answers.map((a) => a.text)).toEqual(["Redo", "Killed"]);
+    expect((await getClip(db, `${sourceId}-c01`)).state).toBe("killed");
   });
 });

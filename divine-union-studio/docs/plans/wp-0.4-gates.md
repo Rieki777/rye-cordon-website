@@ -54,6 +54,19 @@ double tap or a tap racing the review room. Old cards (`a:<clipId>`) keep
 working: they resolve to the clip's latest gate, made on the spot for a
 card from before this package.
 
+**After review (2026-11-17):**
+- A failed Redo whose new card never went out expires that card's gate (no
+  `tg_message_id`) and reopens the Redo's gate. "Out of date" compares only
+  with gates whose card was delivered.
+- Kill may follow a Redo that is still waiting (`GATE_FROM.killed` includes
+  `redo`), as a clip always could be killed mid-Redo.
+- `gateForClip` brings the gate in line with a clip an older process moved
+  (clip in `redo` with an open gate, or back `in_review` with a `redo` gate),
+  and a `g:` tap runs it first.
+- The Redo prompt's message id is saved inside the Redo's transaction.
+- One open gate per subject: a stored generated column `open_subject` with a
+  unique key. The backfill skips clips that have a gate.
+
 ## File by file
 
 **`shared/db/schema.ts` + `drizzle/0007_gates.sql`** (`pnpm db:generate`,

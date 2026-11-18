@@ -6,7 +6,7 @@ import { briefs, clips, feedback, gates, jobs, uploads } from "../../shared/db/s
 import { decideGate, gateForClip, getGate, latestGate, MAX_REDOS, openGate, reopenAfterFailedRedo, type GateRow } from "../../shared/gates.ts";
 import { scheduleRedoJobs } from "../../shared/queue.ts";
 import { getClip } from "../../shared/repo.ts";
-import { killUpload } from "../../shared/status.ts";
+import { killUpload, transitionClip } from "../../shared/status.ts";
 import { sendCards } from "../../stations/05-review/review.ts";
 import { briefOf, longformOf } from "../helpers/builders.ts";
 import { createTestDb } from "../helpers/db.ts";
@@ -197,4 +197,54 @@ test("a card from before gates gets its gate on the spot; a clip with no card ge
   expect(gate).toMatchObject({ kind: "clip_review", status: "open", version: 0, tgMessageId: 7, laneId: "divine-union" });
   expect((await gateForClip(db, `${sourceId}-c01`))?.id).toBe(gate?.id);
   expect(await gateForClip(db, "no-such-clip")).toBeNull();
+});
+
+// Review fixes.
+test("a failed Redo whose new card never went out: the undelivered gate expires and the Redo's gate opens again", async () => {
+  const { sourceId, clipGate } = await cardsOut();
+  const clipId = `${sourceId}-c01`;
+  await decideGate(db, clipGate.id, "redo", "funnier", "rye", "web", 0);
+  await transitionClip(db, clipId, "drafted", { redoNote: null, incrementRedo: true });
+  const unsent = await openGate(db, { laneId: "divine-union", kind: "clip_review", subjectRef: clipId });
+  await reopenAfterFailedRedo(db, clipId);
+  expect(await getGate(db, unsent.id)).toMatchObject({ status: "expired" });
+  expect(await getGate(db, clipGate.id)).toMatchObject({ status: "open", version: 2 });
+  expect((await getClip(db, clipId)).state).toBe("in_review");
+});
+
+test("Kill while a Redo waits: the clip is killed, as it always could be", async () => {
+  const { sourceId, clipGate } = await cardsOut();
+  await decideGate(db, clipGate.id, "redo", null, "rye", "telegram", 0);
+  const res = await decideGate(db, clipGate.id, "kill", null, "rye", "telegram", 1);
+  expect(res).toMatchObject({ ok: true, noted: false, gate: { status: "killed", version: 2 } });
+  expect((await getClip(db, `${sourceId}-c01`)).state).toBe("killed");
+  expect(await reviews()).toMatchObject([{ verdict: "kill", gateId: clipGate.id }]);
+  // Approve can't follow a Redo, though.
+  const other = await cardsOut();
+  await decideGate(db, other.clipGate.id, "redo", "again", "rye", "web", 0);
+  expect(await decideGate(db, other.clipGate.id, "approve", null, "rye", "web", 1)).toMatchObject({ ok: false, reason: "already_decided" });
+});
+
+test("the Redo prompt's message id is saved with the Redo, in the same transaction", async () => {
+  const { sourceId, clipGate } = await cardsOut();
+  await decideGate(db, clipGate.id, "redo", null, "rye", "telegram", 0, { redoPromptMessageId: 55 });
+  expect((await getClip(db, `${sourceId}-c01`)).redoPromptMessageId).toBe(55);
+});
+
+test("gateForClip brings the gate in line with a clip an older process moved", async () => {
+  const { sourceId, clipGate } = await cardsOut();
+  const clipId = `${sourceId}-c01`;
+  // An older process took the Redo tap: the clip waits on its note, the gate is still open.
+  await transitionClip(db, clipId, "redo", { redoPromptMessageId: 8 });
+  expect(await gateForClip(db, clipId)).toMatchObject({ id: clipGate.id, status: "redo", version: 1, decidedVia: "telegram" });
+  // Then its Redo failed and the card went back: the gate opens again.
+  await transitionClip(db, clipId, "in_review", { redoPromptMessageId: null });
+  expect(await gateForClip(db, clipId)).toMatchObject({ id: clipGate.id, status: "open", version: 2 });
+});
+
+test("a clip has one open gate at most, even when two open at once", async () => {
+  const input = { laneId: "divine-union", kind: "clip_review" as const, subjectRef: "race-c01" };
+  const opened = await Promise.all([openGate(db, input), openGate(db, input), openGate(db, input)]);
+  expect(new Set(opened.map((g) => g.id)).size).toBe(1);
+  expect(await db.select().from(gates).where(eq(gates.subjectRef, "race-c01"))).toHaveLength(1);
 });

@@ -1,5 +1,7 @@
 // End-to-end flows through the wired app that the acceptance tests don't cover.
+import { desc, eq } from "drizzle-orm";
 import { afterEach, expect, test } from "vitest";
+import { gates } from "../../shared/db/schema.ts";
 import { latestGate } from "../../shared/gates.ts";
 import { getClip, getUpload } from "../../shared/repo.ts";
 import { longformOf, modelClip, modelOutput, transcriptOf } from "../helpers/builders.ts";
@@ -194,4 +196,26 @@ test("after a failed Redo, the original card's own buttons decide its reopened g
   expect(t.messenger.answers).toEqual([{ callbackId: "cb-1", text: "Approved" }]);
   expect((await getClip(t.db, clipId)).state).toBe("approved");
   expect(await latestGate(t.db, clipId)).toMatchObject({ status: "approved", version: 4 });
+});
+
+test("a Redo whose new card fails to send puts the original card back, and that card still decides", async () => {
+  t = await makeTestApp();
+  const clipId = await cardOut();
+  const original = t.messenger.videos()[0]?.opts.buttons?.[0] ?? [];
+  const data = (text: string) => original.find((b) => b.text === text)?.data ?? "";
+  await t.app.handle(button(data("Redo")));
+  const prompt = t.messenger.find(/^One line for #1-1/);
+  t.agent.enqueue(success(modelClip({ start: 15.0, hook_line: "The aura tax is four hundred." })));
+  // The redone card is rendered and saved, then Telegram drops the send.
+  t.messenger.failNext(/^#1-1 .*0:15\.0/);
+  await t.app.handle(text("start on the price", 52, prompt?.id ?? null));
+  await t.app.drain();
+  expect(t.messenger.find(/^Redo failed for #1-1: .*Bad Gateway.*The original card still works\.$/)).toBeDefined();
+  const [newest] = await t.db.select().from(gates).where(eq(gates.subjectRef, clipId)).orderBy(desc(gates.openedAt), desc(gates.id)).limit(1);
+  expect(newest).toMatchObject({ status: "expired", tgMessageId: null });
+  t.messenger.clear();
+
+  await t.app.handle(button(data("Approve")));
+  expect(t.messenger.answers).toEqual([{ callbackId: "cb-1", text: "Approved" }]);
+  expect((await getClip(t.db, clipId)).state).toBe("approved");
 });
