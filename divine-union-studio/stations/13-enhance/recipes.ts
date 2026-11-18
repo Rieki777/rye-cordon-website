@@ -66,7 +66,7 @@ export type TierThresholds = {
 export const DEFAULT_THRESHOLDS: TierThresholds = {
   minSnrDb: 18,
   maxWind: 0.35,
-  maxReverb: 0.3,
+  maxReverb: 0.04,
   maxClipping: 0.002,
   musicLikely: 0.5,
   stillBadSnrDb: 12,
