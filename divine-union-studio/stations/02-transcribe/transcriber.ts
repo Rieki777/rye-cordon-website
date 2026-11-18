@@ -3,9 +3,9 @@ import type { Transcript } from "../../shared/transcript.ts";
 
 /**
  * idempotencyKey is the same on every retry of the job (paidCallKey in
- * shared/jobs.ts). LEDGER HOOK (WP 0.3): reserve the estimate under it before
- * the call; Deepgram itself takes no key, so the ledger is what stops a retry
- * paying twice.
+ * shared/jobs.ts). The station reserves Deepgram's estimate under it in the
+ * ledger before the call; Deepgram itself takes no key, so the ledger is
+ * what keeps a retry from being reserved twice.
  */
 export type TranscribeOptions = {
   idempotencyKey?: string;

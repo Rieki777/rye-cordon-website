@@ -1,7 +1,15 @@
 import { Transcript } from "../../shared/transcript.ts";
 import type { TranscribeOptions, Transcriber } from "./transcriber.ts";
 
-type DeepgramWord = { word: string; punctuated_word?: string; start: number; end: number };
+/**
+ * What a minute of audio costs on pay-as-you-go: Nova-3 pre-recorded
+ * ($0.0043) plus speaker diarization ($0.0020), from deepgram.com/pricing
+ * as recalled on 2026-11-17. Check it there when the bill disagrees; the
+ * ledger's estimates and actuals both use it.
+ */
+export const DEEPGRAM_USD_PER_MINUTE = 0.0043 + 0.002;
+
+type DeepgramWord ={ word: string; punctuated_word?: string; start: number; end: number };
 type DeepgramResponse = {
   metadata?: { duration?: number };
   results?: {
