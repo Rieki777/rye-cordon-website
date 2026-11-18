@@ -73,6 +73,22 @@ still waiting on words (its spoken note, or a pinned voice note) holds
 which opens a fresh gate. Tests do that
 with a fake revise (`tests/helpers/review.ts`).
 
+A revise that ends without a new version (Check failed twice, or another
+edit took the version: `VersionTaken`) never leaves the piece stuck in
+`redo`. The job calls `reopenAfterRevise` (`stations/05-review/piece-review.ts`):
+in one transaction, `redo -> in_review` (the one use of that transition),
+`redo_note` cleared, and a fresh `piece_review` gate on the current EDL
+version. The reason sits on the piece (`failed_stage` = `revise`,
+`last_error`, cleared by the next move), so the order card adds a line and
+the room's payload carries it as `reopened`: "The re-edit didn't pass its
+checks: <first Check error>. Redo again with a different note, Approve as
+is, or Kill." or "Another edit landed first. Redo again on the new version,
+Approve as is, or Kill." Rye gets the same line once in Telegram. The Redo
+still counts toward the cap (its revise was paid for); with none left the
+line offers Approve or Kill only. A reopened piece is never in the batch.
+His Redo note stays the one feedback row the Redo made, and the old Redo's
+gate is refused (not the newest).
+
 ## 1. Data: `drizzle/0016_review.sql` (after 1.4's `0015_edl`)
 
 As the M1 plan says, with three refinements (all add-only):

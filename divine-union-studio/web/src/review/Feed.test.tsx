@@ -91,3 +91,9 @@ test("a piece already decided has no gestures and no decision buttons", async ()
   expect(calls).toEqual([]);
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });
+
+test("a piece back in review after a failed re-edit says why, above its chips", () => {
+  const why = "The re-edit didn't pass its checks: C07: a cut lands mid-word. Redo again with a different note, Approve as is, or Kill.";
+  render(<Feed pieces={[piece({ reopened: why, redoCount: 1 })]} choices={{}} setChoice={() => undefined} onChanged={vi.fn()} say={vi.fn()} />);
+  expect(screen.getByRole("status").textContent).toBe(why);
+});

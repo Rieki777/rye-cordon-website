@@ -47,6 +47,8 @@ export function orderCard(r: OrderReview, publicUrl: string): { text: string; bu
     if (c.making) text += ` ${c.making} still making.`;
     if (decided.length) text += `\nSo far: ${decided.join(", ")}.`;
   }
+  // A Redo whose re-edit made no new version is back in review: the card says why.
+  for (const p of r.pieces) if (p.reopened) text += `\nPiece ${p.piece.n}: ${p.reopened}`;
   const row: Button[] = [{ text: "Open review room", data: "", url: roomUrl(publicUrl, r.order.id) }];
   if (r.batch.count > 0) row.push({ text: `Approve the ${r.batch.count}`, data: `ob:${r.order.id}:${r.batch.count}:${batchTag(r.batch.items.map((i) => i.gateId))}` });
   return { text, buttons: [row] };

@@ -10,28 +10,35 @@ import { isLongForm, type Choice, type PieceView } from "./types.ts";
 
 export function PieceChips({ piece }: { piece: PieceView }) {
   return (
-    <div className="rr-chips">
-      {piece.qc === null ? <Chip>QC not run</Chip> : piece.qc.passed && piece.qc.flags.length === 0 ? <Chip tone="good">QC passed</Chip> : <Chip tone="bad" title={piece.qc.flags.join("; ")}>QC: {piece.qc.flags[0] ?? "failed"}</Chip>}
-      {piece.critic ? (
-        <Chip tone={piece.critic.passed ? "good" : "warn"} title={piece.critic.notes.join("; ")}>
-          Critic {piece.critic.score ?? ""}
-          {piece.critic.passed ? "" : `: ${piece.critic.notes[0] ?? "flagged"}`}
-        </Chip>
+    <>
+      {piece.reopened ? (
+        <p className="rr-error" role="status">
+          {piece.reopened}
+        </p>
       ) : null}
-      {piece.kayfabe.map((k) => (
-        <Chip key={k} tone="warn" title="Kayfabe flag: shown, never blocking">
-          {k}
-        </Chip>
-      ))}
-      {piece.taste.map((k) => (
-        <Chip key={k} tone="info">
-          {k}
-        </Chip>
-      ))}
-      {piece.fills.length ? <Chip tone="info">{piece.fills.length} planned fills</Chip> : null}
-      {isLongForm(piece) ? <Chip tone="info">{piece.format}: its own Approve</Chip> : null}
-      {piece.redoCount ? <Chip>v{piece.edlVersion}, redo {piece.redoCount} of {piece.maxRedos}</Chip> : null}
-    </div>
+      <div className="rr-chips">
+        {piece.qc === null ? <Chip>QC not run</Chip> : piece.qc.passed && piece.qc.flags.length === 0 ? <Chip tone="good">QC passed</Chip> : <Chip tone="bad" title={piece.qc.flags.join("; ")}>QC: {piece.qc.flags[0] ?? "failed"}</Chip>}
+        {piece.critic ? (
+          <Chip tone={piece.critic.passed ? "good" : "warn"} title={piece.critic.notes.join("; ")}>
+            Critic {piece.critic.score ?? ""}
+            {piece.critic.passed ? "" : `: ${piece.critic.notes[0] ?? "flagged"}`}
+          </Chip>
+        ) : null}
+        {piece.kayfabe.map((k) => (
+          <Chip key={k} tone="warn" title="Kayfabe flag: shown, never blocking">
+            {k}
+          </Chip>
+        ))}
+        {piece.taste.map((k) => (
+          <Chip key={k} tone="info">
+            {k}
+          </Chip>
+        ))}
+        {piece.fills.length ? <Chip tone="info">{piece.fills.length} planned fills</Chip> : null}
+        {isLongForm(piece) ? <Chip tone="info">{piece.format}: its own Approve</Chip> : null}
+        {piece.redoCount ? <Chip>v{piece.edlVersion}, redo {piece.redoCount} of {piece.maxRedos}</Chip> : null}
+      </div>
+    </>
   );
 }
 

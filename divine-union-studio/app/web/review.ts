@@ -149,6 +149,7 @@ async function pieceView(deps: ReviewRoomDeps, p: PieceReview) {
     waiting: p.waiting,
     clean: p.clean,
     batchable: p.batchable,
+    reopened: p.reopened,
     title: m.title,
     master: await mediaView(blobs, m.master),
     hooks: await Promise.all(m.hooks.map(async (h) => ({ id: h.id, label: h.label, media: await mediaView(blobs, h.media) }))),

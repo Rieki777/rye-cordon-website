@@ -275,6 +275,27 @@ test("a decision on a gate that isn't the piece's newest is refused", async () =
   expect(await pieceStatus(p)).toBe("in_review");
 });
 
+// 1.7 follow-up: a Redo whose re-edit ended without a new version is back in review, and the room says why.
+test("a piece reopened after a failed re-edit carries the reason, and its fresh gate takes Approve, Redo and Kill", async () => {
+  const p = order.pieceIds[0]!;
+  const g = order.gates[0]!;
+  const redo = await body(await api(`/api/gates/${g.id}/decide`, { body: { decision: "redo", version: g.version, note: "slower" } }));
+  const { reopenAfterRevise } = await import("../../stations/05-review/piece-review.ts");
+  const fresh = await reopenAfterRevise(t.db, p, { kind: "failed", error: "C07: a cut lands mid-word" });
+  const why = "The re-edit didn't pass its checks: C07: a cut lands mid-word. Redo again with a different note, Approve as is, or Kill.";
+  const room = await body(await api(`/api/orders/${order.orderId}/review`));
+  expect(room.pieces[0]).toMatchObject({ status: "in_review", reopened: why, waiting: true, batchable: false, gate: { id: fresh!.id, status: "open" } });
+  expect(room.pieces[2]).toMatchObject({ reopened: null });
+  expect((await body(await api(`/api/pieces/${p}`))).piece).toMatchObject({ reopened: why });
+  // The old Redo's gate is refused; the fresh one decides.
+  const old = await api(`/api/gates/${g.id}/decide`, { body: { decision: "kill", version: redo.gate.version } });
+  expect([old.status, (await body(old)).code]).toEqual([409, "old_gate"]);
+  const res = await api(`/api/gates/${fresh!.id}/decide`, { body: { decision: "approve", version: fresh!.version } });
+  expect(res.status).toBe(200);
+  expect(await pieceStatus(p)).toBe("approved");
+  expect((await body(await api(`/api/orders/${order.orderId}/review`))).pieces[0].reopened).toBeNull();
+});
+
 // CLAUDE.md rule 2 on Divine Union: an edit that adds "comedy" or #satire to what viewers read is refused;
 // a price under the floor is a price_too_plausible flag on the package, never a block.
 test("Divine Union package edits are linted before the Approve: an explicit tell is refused, a plausible price flagged", async () => {

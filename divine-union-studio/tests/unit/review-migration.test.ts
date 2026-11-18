@@ -112,5 +112,6 @@ test("pieces move only the ways shared/status.ts allows", async () => {
   expect(await movePiece(db, id, "making", { edlVersion: 2 })).toBe(true);
   const [row] = await db.select().from(pieces).where(eq(pieces.id, id));
   expect([row?.status, row?.redoCount, row?.edlVersion]).toEqual(["making", 1, 2]);
-  expect(PIECE_FROM.in_review).toEqual(["making"]);
+  // redo -> in_review: a revise that ended without a new version reopens review (1.7).
+  expect(PIECE_FROM.in_review).toEqual(["making", "redo"]);
 });

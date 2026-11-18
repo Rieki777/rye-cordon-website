@@ -52,6 +52,7 @@ unchanged. Only uploads that belong to an order take the M1 path.
       |             G0            = Telegram card (and the web order sheet): Approve / Edit / Kill
       v
  PIECE: queued -> making -> in_review (G-final) -> approved | redo -> making ... | killed
+                  (a revise with no new version: redo -> in_review, a fresh gate, and why)
                   making = mine (per order and lane) -> direct + check  ||  enhance (kept windows)
                            -> render master -> QC -> critic (fix loop, at most 2) -> render variants -> QC
                            -> package -> open piece_review gate -> ping

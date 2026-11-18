@@ -12,6 +12,7 @@ import { addFillNote, addFrameNote, setNoteText } from "../../shared/review-note
 import { FixtureReviewSource } from "../../shared/review-source.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { FPS, fakeRevise, seedReviewOrder } from "../helpers/review.ts";
+import { reopenAfterRevise, reopenReason } from "../../stations/05-review/piece-review.ts";
 
 let db: Db;
 let drop: () => Promise<void>;
@@ -220,4 +221,53 @@ test("a Redo with a spoken note to come holds its typed pins too, until the word
   expect((await piece(id)).redoNote).toBeNull();
   expect((await decideGate(db, g!.id, "redo", "Open on the laugh.", "rye", "web", res.gate.version)).ok).toBe(true);
   expect((await piece(id)).redoNote).toBe("Open on the laugh.\nAt 0:01.0 (frame 30): this one");
+});
+
+// M1 1.7 follow-up: a revise that ends without a new version reopens review on a fresh gate.
+test("Approve, Redo and Kill all work from a reopened review; the old Redo's gate can't be decided", async () => {
+  const { pieceIds, gates: firsts } = await seedReviewOrder(db, source, [{}, {}, {}]);
+  const reopened = [];
+  for (const [i, id] of pieceIds.entries()) {
+    const g = firsts[i]!;
+    const redo = await decideGate(db, g.id, "redo", `round ${i}`, "rye", "web", g.version);
+    expect(redo.ok).toBe(true);
+    const fresh = await reopenAfterRevise(db, id, { kind: "failed", error: "C07: a cut lands mid-word" });
+    expect(fresh).toMatchObject({ status: "open", subjectVersion: 1 });
+    expect(await piece(id)).toMatchObject({ status: "in_review", redoNote: null, lastError: expect.stringMatching(/^The re-edit didn't pass its checks: C07: a cut lands mid-word\./) });
+    // A second reopen (a retried job) changes nothing.
+    expect(await reopenAfterRevise(db, id, { kind: "failed", error: "again" })).toBeNull();
+    reopened.push({ old: redo.ok ? redo.gate : g, fresh: fresh! });
+  }
+  const [a, b, c] = reopened as [(typeof reopened)[0], (typeof reopened)[0], (typeof reopened)[0]];
+  expect((await decideGate(db, a.fresh.id, "approve", null, "rye", "web", a.fresh.version)).ok).toBe(true);
+  expect((await decideGate(db, b.fresh.id, "redo", "a different note", "rye", "web", b.fresh.version)).ok).toBe(true);
+  expect((await decideGate(db, c.fresh.id, "kill", "not this one", "rye", "web", c.fresh.version)).ok).toBe(true);
+  expect(await Promise.all(pieceIds.map(async (id) => (await piece(id)).status))).toEqual(["approved", "redo", "killed"]);
+  expect((await piece(pieceIds[1]!))).toMatchObject({ redoNote: "a different note", redoCount: 2, lastError: null });
+  // The old Redo's gate, still marked redo, can't reach the piece now that a newer review exists.
+  for (const { old } of reopened) {
+    expect(await decideGate(db, old.id, "kill", "late", "rye", "web", old.version)).toMatchObject({ ok: false, reason: "not_allowed" });
+  }
+});
+
+test("a reopened review offers Redo only while Redos are left", async () => {
+  expect(reopenReason({ kind: "failed", error: "C07: x" }, true)).toBe("The re-edit didn't pass its checks: C07: x. Redo again with a different note, Approve as is, or Kill.");
+  expect(reopenReason({ kind: "failed", error: "C07: x." }, false)).toBe("The re-edit didn't pass its checks: C07: x. Approve as is, or Kill.");
+  expect(reopenReason({ kind: "taken" }, true)).toBe("Another edit landed first. Redo again on the new version, Approve as is, or Kill.");
+  expect(reopenReason({ kind: "taken" }, false)).toBe("Another edit landed first. Approve as is, or Kill.");
+  // A long Check error is cut, so the card stays short.
+  expect(reopenReason({ kind: "failed", error: "x".repeat(1000) }, true).length).toBeLessThan(400);
+});
+
+test("after the last Redo's re-edit fails, the reopened review offers Approve and Kill only", async () => {
+  const { pieceIds: [id] } = await seedReviewOrder(db, source, [{}]);
+  for (let i = 1; i <= 3; i++) {
+    const g = (await db.select().from(gates).where(eq(gates.subjectRef, id!)).orderBy(gates.openedAt, gates.id)).at(-1)!;
+    expect((await decideGate(db, g.id, "redo", `round ${i}`, "rye", "web", g.version)).ok).toBe(true);
+    expect(await reopenAfterRevise(db, id!, { kind: "failed", error: "C07: x" })).not.toBeNull();
+  }
+  expect(await piece(id!)).toMatchObject({ status: "in_review", redoCount: 3, lastError: "The re-edit didn't pass its checks: C07: x. Approve as is, or Kill." });
+  const g = (await db.select().from(gates).where(eq(gates.subjectRef, id!)).orderBy(gates.openedAt, gates.id)).at(-1)!;
+  expect(await decideGate(db, g.id, "redo", "once more", "rye", "web", g.version)).toMatchObject({ ok: false, reason: "not_allowed" });
+  expect((await decideGate(db, g.id, "approve", null, "rye", "web", g.version)).ok).toBe(true);
 });

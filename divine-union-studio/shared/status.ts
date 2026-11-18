@@ -257,7 +257,9 @@ export const PIECE_FROM: Record<PieceStatus, readonly PieceStatus[]> = {
   queued: [],
   // failed -> making is a retry from where it failed; redo -> making is a Redo's new version.
   making: ["queued", "redo", "failed"],
-  in_review: ["making"],
+  // redo -> in_review: a Redo's revise ended without a new version (Check failed twice, or another
+  // edit took the version), so review reopens on the current one (stations/05-review/piece-review.ts).
+  in_review: ["making", "redo"],
   redo: ["in_review"],
   approved: ["in_review"],
   killed: ["queued", "making", "in_review", "redo", "failed"],
