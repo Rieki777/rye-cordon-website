@@ -1,19 +1,23 @@
-// This package's order steps in 1.2's registry shape (M1 plan 2.5):
-// `registerStep(step, { kind, enqueue(ctx), done(ctx) })`. 1.2 owns
-// stations/10-plan/flow.ts; when both have merged, flow.ts registers these
-// in its `// M1 1.3` block. Until then nothing calls them but the tests, so
-// today's pipeline is unchanged.
+// This package's order steps in the flow (stations/10-plan/flow.ts, M1 plan
+// 2.5): normalize (per source; the mezzanine rides along outside the flow),
+// analyze (per source, after transcribe) and sync (per order). flow.ts
+// registers them in its `// M1 1.3` block. Each step's jobs hang under the
+// order_advance driver, which waits for them; a dead normalize or analyze
+// job fails the order with the reason, a dead sync only leaves the angles
+// unsynced (Rye has heard).
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "../../shared/db/client.ts";
 import { jobs, sourceMedia } from "../../shared/db/schema.ts";
-import type { JobKind, NewJob } from "../../shared/jobs.ts";
-import type { LaneId } from "../../shared/lanes.ts";
+import { enqueue, type JobKind, type NewJob } from "../../shared/jobs.ts";
+import { isLaneId, type LaneId } from "../../shared/lanes.ts";
+import { getOrder, sourcesOf } from "../../shared/orders.ts";
+import type { StepCtx, StepDef as FlowStepDef } from "../10-plan/flow.ts";
 import { mediaRecipe, recipeHash } from "../13-enhance/recipes.ts";
 import { MEZZ_PRIORITY } from "./mezz.ts";
 
 export type OrderStepCtx = { db: Db; orderId: string; lane: LaneId; sourceIds: readonly string[] };
 
-export type StepDef<C> = { kind: JobKind; enqueue(ctx: C): Promise<NewJob[]>; done(ctx: C): Promise<boolean> };
+export type StepDef<C> = { kind: JobKind; enqueue(ctx: C): Promise<NewJob[]>; done(ctx: C): Promise<boolean>; failed?(ctx: C): Promise<string | null> };
 
 // Job keys carry the recipe the station runs now (adopted or default), so a new recipe re-runs the work.
 export const normalizeKey = async (db: Db, sourceId: string) => `normalize:${sourceId}:${recipeHash(await mediaRecipe(db, "normalize"))}`;
@@ -37,18 +41,27 @@ async function jobsEnded(db: Db, keys: readonly string[]): Promise<boolean> {
   return rows.length === keys.length && rows.every((r) => r.status === "done" || r.status === "dead");
 }
 
-/** Per source, fast, so planning starts early; the mezzanine rides along at the lowest priority. */
+/** The sources whose job under `keys` died, as "a reason" for the driver, or null. */
+async function deadOf(db: Db, kind: JobKind, keys: readonly string[], what: string): Promise<string | null> {
+  if (!keys.length) return null;
+  const rows = await db.select({ subject: jobs.subject, lastError: jobs.lastError }).from(jobs).where(and(inArray(jobs.idempotencyKey, [...keys]), eq(jobs.status, "dead"), eq(jobs.kind, kind)));
+  if (!rows.length) return null;
+  return `${what} failed for ${rows.length} video${rows.length === 1 ? "" : "s"}: ${(rows[0]!.lastError ?? "no error recorded").split("\n")[0]!.slice(0, 160)}`;
+}
+
+/** Per source, fast, so planning starts early. The mezzanine goes on the queue at the lowest priority, outside the flow: no order waits on it. */
 export const normalizeStep: StepDef<OrderStepCtx> = {
   kind: "normalize",
   enqueue: async (ctx) => {
     const out: NewJob[] = [];
     for (const sourceId of ctx.sourceIds) {
       out.push({ kind: "normalize", subject: sourceId, idempotencyKey: await normalizeKey(ctx.db, sourceId), laneId: ctx.lane, payload: { orderId: ctx.orderId }, priority: 5 });
-      out.push({ kind: "mezz", subject: sourceId, idempotencyKey: mezzKey(sourceId), laneId: ctx.lane, payload: { orderId: ctx.orderId }, priority: MEZZ_PRIORITY });
+      await enqueue(ctx.db, { kind: "mezz", subject: sourceId, idempotencyKey: mezzKey(sourceId), laneId: ctx.lane, payload: { orderId: ctx.orderId }, priority: MEZZ_PRIORITY });
     }
     return out;
   },
   done: (ctx) => allStamped(ctx.db, ctx.sourceIds, "normalizedAt"),
+  failed: async (ctx) => deadOf(ctx.db, "normalize", await Promise.all(ctx.sourceIds.map((id) => normalizeKey(ctx.db, id))), "normalize"),
 };
 
 /** Per source, after transcribe: signals.json and the voice tier. */
@@ -60,9 +73,10 @@ export const analyzeStep: StepDef<OrderStepCtx> = {
     return out;
   },
   done: (ctx) => allStamped(ctx.db, ctx.sourceIds, "analyzedAt"),
+  failed: async (ctx) => deadOf(ctx.db, "analyze", await Promise.all(ctx.sourceIds.map((id) => analyzeKey(ctx.db, id))), "analyze"),
 };
 
-/** Per order: sync, then the color fits that need its offsets. */
+/** Per order: sync, then the color fits that need its offsets. A dead sync is done: the angles stay apart. */
 export const syncStep: StepDef<OrderStepCtx> = {
   kind: "sync",
   enqueue: async (ctx) => [{ kind: "sync", subject: ctx.orderId, idempotencyKey: await syncKey(ctx.db, ctx.orderId), laneId: ctx.lane, payload: { orderId: ctx.orderId, sourceIds: [...ctx.sourceIds] } }],
@@ -76,3 +90,30 @@ export async function syncFinished(db: Db, orderId: string): Promise<boolean> {
 }
 
 export const ORDER_STEPS_1_3 = { normalize: normalizeStep, analyze: analyzeStep, sync: syncStep } as const;
+
+/** The flow's view of an order: its lane and its source videos (never the voice brief). */
+async function orderCtx(s: StepCtx): Promise<OrderStepCtx> {
+  const { db } = s.ctx.deps;
+  const order = await getOrder(db, s.orderId);
+  const lane: LaneId = order && isLaneId(order.lane) ? order.lane : "divine-union";
+  return { db, orderId: s.orderId, lane, sourceIds: await sourcesOf(db, s.orderId) };
+}
+
+/** One of this package's steps in the flow's shape. */
+function forFlow(step: StepDef<OrderStepCtx>): FlowStepDef {
+  return {
+    kind: step.kind,
+    enqueue: async (s) => step.enqueue(await orderCtx(s)),
+    done: async (s) => step.done(await orderCtx(s)),
+    failed: async (s) => (step.failed ? step.failed(await orderCtx(s)) : null),
+  };
+}
+
+/** normalize, analyze and sync, for flow.ts to register (or a test's own registry). */
+export function mediaOrderSteps(): [step: "normalize" | "analyze" | "sync", def: FlowStepDef][] {
+  return [
+    ["normalize", forFlow(normalizeStep)],
+    ["analyze", forFlow(analyzeStep)],
+    ["sync", forFlow(syncStep)],
+  ];
+}

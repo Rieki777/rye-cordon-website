@@ -1,25 +1,24 @@
-// Acceptance test 20 (M1 1.3): an order of three generated sources, two of
-// them the same moment on two phones (the second started 2.5 s later, at
-// 44.1 kHz, with its own room noise), goes through this package's order
-// steps as jobs: normalize (and the mezzanine), analyze, sync and the color
-// fit, on real ffmpeg. The two phones sync at the right offset, the third
-// stays apart, and order.json's sources carry the proxy, the signals, the
-// voice tier and the sync. The order's status moving to `planning` is 1.2's
-// flow (order_advance); at that rebase this test drives order_advance
-// instead of the steps directly. Skips without ffmpeg.
+// Acceptance test 20 (M1 1.3): a submitted order of three generated
+// sources, two of them the same moment on two phones (the second started
+// 2.5 s later, at 44.1 kHz, with its own room noise), is driven by
+// order_advance through the flow on real ffmpeg: normalize (the mezzanine
+// alongside), transcribe from the FLAC normalize made, analyze, sync and the
+// color fit, then planning. The two phones sync at the right offset, the
+// third stays apart, and order.json's sources carry the proxy, the signals,
+// the voice tier and the sync. Skips without ffmpeg.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
-import { ulid } from "ulid";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { getJson, putJson } from "../../shared/blob.ts";
-import { colorFits, jobs, sourceMedia, syncMembers, uploads } from "../../shared/db/schema.ts";
-import { enqueue } from "../../shared/jobs.ts";
-import { applySourcesPatch, orderSourcesPatch } from "../../stations/09-normalize/order-patch.ts";
-import { ORDER_STEPS_1_3, type OrderStepCtx } from "../../stations/09-normalize/steps.ts";
+import { getJson } from "../../shared/blob.ts";
+import { colorFits, jobs, sourceMedia, syncMembers } from "../../shared/db/schema.ts";
+import { orderJsonKey, type OrderSource } from "../../shared/order-contract.ts";
+import { getOrder } from "../../shared/orders.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
+import { success } from "../helpers/fake-agent.ts";
+import { ORDER_ID, SOURCE_A, SOURCE_B, modelPiece, seedOrder } from "../helpers/order-plans.ts";
 import { mix, noise, resample, speechLike } from "../helpers/signals.ts";
 import { mediaTools } from "../integration/media.ts";
 
@@ -58,10 +57,11 @@ function phone(name: string, audioFile: string, seconds: number, created: string
   return out;
 }
 
+const SOURCE_C = "01JSRCC0000000000000000000";
+
 describe.skipIf(!tools.ffmpeg)("acceptance 20: normalize and sync an order", () => {
   let t: TestApp;
-  const orderId = ulid();
-  const ids = { a: ulid(), b: ulid(), c: ulid() };
+  const ids = { a: SOURCE_A, b: SOURCE_B, c: SOURCE_C };
 
   beforeAll(async () => {
     t = await makeTestApp();
@@ -81,14 +81,21 @@ describe.skipIf(!tools.ffmpeg)("acceptance 20: normalize and sync an order", () 
       b: phone("b", path.join(dir, "b.wav"), 40, "2026-11-12T16:00:02.000000Z", "smptebars"),
       c: phone("c", path.join(dir, "c.wav"), 30, null, "rgbtestsrc"),
     };
+    // A submitted order whose videos are in R2 and not yet understood: nothing normalized, nothing transcribed.
+    await seedOrder(t.db, t.blobs, {
+      status: "submitted",
+      understood: false,
+      sources: [{ sourceId: ids.a, status: "received" }, { sourceId: ids.b, status: "received" }, { sourceId: ids.c, status: "received" }],
+    });
+    const { readFileSync } = await import("node:fs");
     for (const [k, file] of Object.entries(files) as [keyof typeof ids, string][]) {
-      const key = `raw/seeds/${orderId}/${ids[k]}.mp4`;
-      await t.blobs.put(key, (await import("node:fs")).readFileSync(file), "video/mp4");
-      await t.db.insert(uploads).values({
-        sourceId: ids[k], origin: "telegram", originRef: `accept20-${k}`, kind: "media", r2Key: key, mime: "video/mp4",
-        bytes: 1, lane: "seeds", status: "transcribed",
-      });
+      await t.blobs.put(`raw/divine-union/${ORDER_ID}/${ids[k]}.mov`, readFileSync(file), "video/mp4");
     }
+    // The planner's two runs, once understanding is done.
+    t.agent.enqueue(
+      success({ groups: [{ lane: "divine-union", series: null, ask: "shorts", videos: [1, 2, 3] }], deferred: [], clarify: [] }),
+      success({ pieces: [modelPiece({ intent: "The two angles", videos: [{ video: 1, hint_lines: [] }, { video: 2, hint_lines: [] }] })], shoot_list: [], questions: [], deferred: [] }),
+    );
   }, 300_000);
 
   afterAll(async () => {
@@ -96,22 +103,32 @@ describe.skipIf(!tools.ffmpeg)("acceptance 20: normalize and sync an order", () 
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   });
 
-  test("the steps run as jobs: every source normalized and analyzed, the two phones synced at 2.5 s, the third apart", { timeout: 600_000 }, async () => {
-    const ctx: OrderStepCtx = { db: t.db, orderId, lane: "seeds", sourceIds: [ids.a, ids.b, ids.c] };
-    for (const step of [ORDER_STEPS_1_3.normalize, ORDER_STEPS_1_3.analyze, ORDER_STEPS_1_3.sync]) {
-      expect(await step.done(ctx)).toBe(false);
-      for (const job of await step.enqueue(ctx)) await enqueue(t.db, job);
-      await t.app.drain();
-      expect(await step.done(ctx)).toBe(true);
-    }
+  test("order_advance drives normalize, transcribe (from the FLAC), analyze and sync, and the order reaches planning", { timeout: 900_000 }, async () => {
+    // A source's transcription waits for its FLAC.
+    for (let i = 0; i < 40 && (await getOrder(t.db, ORDER_ID))?.status !== "plan_review"; i++) await t.app.drain(200);
+    const order = await getOrder(t.db, ORDER_ID);
+    // Understanding done, planned, and out for G0.
+    expect(order).toMatchObject({ status: "plan_review", planVersion: 1 });
+    // Every source was transcribed from normalize's FLAC, never the raw video.
+    expect(t.transcriber.calls).toHaveLength(3);
+    for (const url of t.transcriber.calls) expect(url).toMatch(/audio\/01JSRC[ABC]0+\.flac/);
     const media = await t.db.select().from(sourceMedia);
     expect(media).toHaveLength(3);
     for (const m of media) {
       expect(m.proxyKey && t.blobs.objects.has(m.proxyKey)).toBe(true);
       expect(m.audioKey && t.blobs.objects.has(m.audioKey)).toBe(true);
       expect(m.signalsKey && t.blobs.objects.has(m.signalsKey)).toBe(true);
-      expect(m.mezzKey && t.blobs.objects.has(m.mezzKey)).toBe(true);
       expect(m.voiceTier).not.toBeNull();
+    }
+    // The mezzanine ran outside the flow, at the lowest priority.
+    const mezz = await t.db.select().from(jobs).where(eq(jobs.kind, "mezz"));
+    expect(mezz.every((j) => j.parentId === null && j.priority === -10)).toBe(true);
+    // The steps' jobs hung under the driver.
+    const driver = (await t.db.select().from(jobs).where(eq(jobs.kind, "order_advance")))[0]!;
+    for (const kind of ["normalize", "analyze", "sync"] as const) {
+      const rows = await t.db.select().from(jobs).where(eq(jobs.kind, kind));
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((j) => j.status === "done" && j.parentId === driver.id)).toBe(true);
     }
     const members = await t.db.select().from(syncMembers);
     expect(members.map((m) => m.sourceId).sort()).toEqual([ids.a, ids.b].sort());
@@ -121,32 +138,26 @@ describe.skipIf(!tools.ffmpeg)("acceptance 20: normalize and sync an order", () 
     expect(Math.abs(mb.offsetSec - ma.offsetSec - -2.5)).toBeLessThan(0.005);
     expect(members.every((m) => !m.flagged && m.confidence >= 15)).toBe(true);
     // The color fit ran for the synced phone that isn't the reference.
-    const fits = await t.db.select().from(colorFits).where(eq(colorFits.orderId, orderId));
-    expect(fits).toHaveLength(1);
-    const dead = await t.db.select().from(jobs).where(eq(jobs.status, "dead"));
-    expect(dead).toEqual([]);
+    expect(await t.db.select().from(colorFits).where(eq(colorFits.orderId, ORDER_ID))).toHaveLength(1);
+    expect(await t.db.select().from(jobs).where(eq(jobs.status, "dead"))).toEqual([]);
   });
 
   test("order.json's sources carry the proxy, signals, voice tier and sync", async () => {
-    const key = `orders/${orderId}/order.json`;
-    await putJson(t.blobs, key, {
-      schema: "order/1",
-      order_id: orderId,
-      sources: [ids.a, ids.b, ids.c].map((source_id, i) => ({ source_id, n: i + 1, voice_tier: null, sync: null })),
-    });
-    const sheet = (await getJson(t.blobs, key)) as { sources: { source_id: string }[] };
-    const patched = applySourcesPatch(sheet, await orderSourcesPatch(t.db, orderId, [ids.a, ids.b, ids.c]));
-    await putJson(t.blobs, key, patched);
-    const back = (await getJson(t.blobs, key)) as { sources: Record<string, unknown>[] };
-    const [a, b, c] = back.sources as { sync: { group: string; offset_sec: number; flagged: boolean; confidence: number } | null; proxy_key: string; signals_key: string; voice_tier: string }[];
+    const sheet = (await getJson(t.blobs, orderJsonKey(ORDER_ID))) as { sources: OrderSource[] };
+    const [a, b, c] = sheet.sources;
     expect(a!.sync?.group).toBe("g1");
     expect(b!.sync?.group).toBe("g1");
     expect(Math.abs(b!.sync!.offset_sec - a!.sync!.offset_sec + 2.5)).toBeLessThan(0.005);
+    expect(a!.sync!.confidence).toBeGreaterThan(0.5);
+    expect(a!.sync!.confidence).toBeLessThanOrEqual(1);
     expect(c!.sync).toBeNull();
     for (const s of [a, b, c]) {
       expect(s!.proxy_key).toMatch(/^proxy\//);
+      expect(s!.audio_key).toMatch(/^audio\/.*\.flac$/);
       expect(s!.signals_key).toMatch(/^signals\/.*\/signals\.json$/);
       expect(["A", "B"]).toContain(s!.voice_tier);
     }
+    expect(a!.recorded_at).toBe("2026-11-12T16:00:00.000Z");
+    expect(c!.recorded_at).toBeNull();
   });
 });

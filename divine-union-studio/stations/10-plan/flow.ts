@@ -13,6 +13,7 @@
 // Steps in one group start together; the next group waits for all of them.
 import type { Ctx } from "../../app/context.ts";
 import { enqueue, type JobKind, type NewJob } from "../../shared/jobs.ts";
+import { mediaOrderSteps } from "../09-normalize/steps.ts";
 
 export const ORDER_STEPS = ["normalize", "transcribe", "analyze", "sync", "plan"] as const;
 export const PIECE_STEPS = [
@@ -81,6 +82,10 @@ export const FLOW = new StepRegistry();
 
 /** Adds a step to the running app's flow. Each package registers in its own block. */
 export const registerStep = (step: Step, def: StepDef): void => FLOW.register(step, def);
+
+// M1 1.3: normalize, analyze and sync (stations/09-normalize/steps.ts). The
+// piece step `enhance` registers when 1.4's moments land: it needs them.
+for (const [step, def] of mediaOrderSteps()) registerStep(step, def);
 
 export type Advance =
   /** Every group is done or skipped. */
