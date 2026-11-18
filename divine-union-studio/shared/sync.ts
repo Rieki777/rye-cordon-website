@@ -337,6 +337,9 @@ export function buildGroups(sources: readonly SyncSource[], pairs: readonly Pair
       members.set(id, { sourceId: id, offsetSec: guess ? (guess.b === id ? guess.offsetSec : -guess.offsetSec) : 0, driftPpm: 0, confidence: guess?.confidence ?? 0, flagged: true });
     }
     if (members.size < 2) continue;
+    // The reference is as sure as its strongest synced pair.
+    const refMember = members.get(ref.sourceId) as GroupMember;
+    refMember.confidence = Math.max(0, ...edges.filter((e) => e.a === ref.sourceId || e.b === ref.sourceId).map((e) => e.confidence));
     groups.push({ name: "", referenceId: ref.sourceId, members: [...members.values()] });
   }
   groups.forEach((g, i) => (g.name = `g${i + 1}`));

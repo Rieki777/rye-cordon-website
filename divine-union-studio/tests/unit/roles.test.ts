@@ -24,7 +24,8 @@ test("every job kind belongs to exactly one role", () => {
 
 test("api captures and sweeps the drop page's uploads, render cuts, the worker runs the rest, all runs everything", () => {
   expect(kindsOf("api")).toEqual(["capture", "multipart_sweep"]);
-  expect(kindsOf("render")).toEqual(["cut"]);
+  // WP 1.3: everything that decodes or encodes media is render's; the paid voice tiers and the order parent are the worker's.
+  expect(kindsOf("render")).toEqual(["cut", "normalize", "analyze", "sync", "color_fit", "enhance_picture", "enhance_voice", "mezz"]);
   expect(kindsOf("worker")).toEqual([
     "transcribe",
     "story_brain",
@@ -38,6 +39,9 @@ test("api captures and sweeps the drop page's uploads, render cuts, the worker r
     "piece_advance",
     "order_plan",
     "order_replan",
+    // M1 1.3
+    "enhance_voice_remote",
+    "enhance_order",
   ]);
   expect(kindsOf("all")).toEqual([...JOB_KINDS]);
 });

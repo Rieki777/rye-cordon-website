@@ -46,7 +46,7 @@ const probeOf = (row: { probe: Record<string, unknown> }) => row.probe as unknow
 // The parent: windows and the jobs that make them
 // ---------------------------------------------------------------------------
 
-export type EnhanceOrderResult = { parentId: string; windows: WindowRow[] };
+export type EnhanceOrderResult = { parentId: string; parentKey: string; windows: WindowRow[] };
 
 /**
  * Turns the order's moments into kept windows, a row per window and kind,
@@ -73,8 +73,9 @@ export async function enhanceOrder(db: Db, orderId: string, lane: LaneId, moment
       laneId: lane,
       payload: { orderId },
     }));
-  const { parentId } = await enqueueFamily(db, { kind: "enhance_order", subject: orderId, idempotencyKey: `enhance_order:${orderId}:${hash}`, laneId: lane, payload: { orderId } }, children);
-  return { parentId, windows: all };
+  const parentKey = `enhance_order:${orderId}:${hash}`;
+  const { parentId } = await enqueueFamily(db, { kind: "enhance_order", subject: orderId, idempotencyKey: parentKey, laneId: lane, payload: { orderId } }, children);
+  return { parentId, parentKey, windows: all };
 }
 
 /** A piece's enhance step is done when no window its moments need is still queued. */
@@ -317,39 +318,56 @@ export async function colorFitOrder(deps: MediaDeps, orderId: string, signal?: A
   const p = recipe.params as { matchStrength: number; matchFlagDelta: number; wbStrength: number };
   const groups = await deps.db.select().from(syncGroups).where(eq(syncGroups.orderId, orderId));
   const fits: { sceneKey: string; camera: string; delta: number; flagged: boolean }[] = [];
-  for (const g of groups) {
-    const members = await deps.db.select().from(syncMembers).where(eq(syncMembers.groupId, g.id));
-    const ref = members.find((m) => m.sourceId === g.referenceSourceId);
-    if (!ref) continue;
-    const refMedia = await mediaRow(deps.db, ref.sourceId);
-    const refSignals = await signalsOf(deps.blobs, refMedia.signalsKey);
-    const refUrl = await deps.blobs.presignGet(refMedia.proxyKey ?? "", 3600);
-    for (const m of members) {
-      if (m.sourceId === ref.sourceId || m.flagged) continue;
-      const media = await mediaRow(deps.db, m.sourceId);
-      const signals = await signalsOf(deps.blobs, media.signalsKey);
-      const url = await deps.blobs.presignGet(media.proxyKey ?? "", 3600);
-      const refDur = Number(probeOf(refMedia).durationSec);
-      const dur = Number(probeOf(media).durationSec);
-      // Reference time t is the member's t + offset.
-      const from = Math.max(0, -m.offsetSec);
-      const to = Math.min(refDur, dur - m.offsetSec);
-      if (!(to - from > 1)) continue;
-      const pairs: ColorPair[] = [];
-      for (let i = 0; i < 10; i++) {
-        const t = from + ((i + 0.5) * (to - from)) / 10;
-        const a = await tinyFrame(deps.tools, refUrl, t, signal);
-        const b = await tinyFrame(deps.tools, url, t + m.offsetSec, signal);
-        if (a && b) pairs.push(...pairsFromFrames(a, b, shotGains(refSignals, t, p.wbStrength), shotGains(signals, t + m.offsetSec, p.wbStrength)));
-      }
-      const fit = colorFitOf(pairs, { strength: p.matchStrength, flagDelta: p.matchFlagDelta });
-      const row = { matrix: fit.matrix, strength: fit.strength, delta: fit.delta, flagged: fit.flagged, referenceCamera: ref.sourceId };
-      await deps.db
-        .insert(colorFits)
-        .values({ id: ulid(), orderId, sceneKey: g.name, camera: m.sourceId, ...row })
-        .onDuplicateKeyUpdate({ set: row });
-      fits.push({ sceneKey: g.name, camera: m.sourceId, delta: fit.delta, flagged: fit.flagged });
+  // Proxies are small: read them locally, each is seeked ten times.
+  const dir = await mkdtemp(path.join(tmpdir(), `fit-${orderId}-`));
+  const local = new Map<string, string>();
+  const proxyOf = async (sourceId: string, key: string | null): Promise<string> => {
+    if (!key) throw new Error(`source ${sourceId} has no proxy`);
+    let file = local.get(sourceId);
+    if (!file) {
+      file = path.join(dir, `${sourceId}.mp4`);
+      await deps.blobs.download(key, file);
+      local.set(sourceId, file);
     }
+    return file;
+  };
+  try {
+    for (const g of groups) {
+      const members = await deps.db.select().from(syncMembers).where(eq(syncMembers.groupId, g.id));
+      const ref = members.find((m) => m.sourceId === g.referenceSourceId);
+      if (!ref) continue;
+      const refMedia = await mediaRow(deps.db, ref.sourceId);
+      const refSignals = await signalsOf(deps.blobs, refMedia.signalsKey);
+      const refUrl = await proxyOf(ref.sourceId, refMedia.proxyKey);
+      for (const m of members) {
+        if (m.sourceId === ref.sourceId || m.flagged) continue;
+        const media = await mediaRow(deps.db, m.sourceId);
+        const signals = await signalsOf(deps.blobs, media.signalsKey);
+        const url = await proxyOf(m.sourceId, media.proxyKey);
+        const refDur = Number(probeOf(refMedia).durationSec);
+        const dur = Number(probeOf(media).durationSec);
+        // Reference time t is the member's t + offset.
+        const from = Math.max(0, -m.offsetSec);
+        const to = Math.min(refDur, dur - m.offsetSec);
+        if (!(to - from > 1)) continue;
+        const pairs: ColorPair[] = [];
+        for (let i = 0; i < 10; i++) {
+          const t = from + ((i + 0.5) * (to - from)) / 10;
+          const a = await tinyFrame(deps.tools, refUrl, t, signal);
+          const b = await tinyFrame(deps.tools, url, t + m.offsetSec, signal);
+          if (a && b) pairs.push(...pairsFromFrames(a, b, shotGains(refSignals, t, p.wbStrength), shotGains(signals, t + m.offsetSec, p.wbStrength)));
+        }
+        const fit = colorFitOf(pairs, { strength: p.matchStrength, flagDelta: p.matchFlagDelta });
+        const row = { matrix: fit.matrix, strength: fit.strength, delta: fit.delta, flagged: fit.flagged, referenceCamera: ref.sourceId };
+        await deps.db
+          .insert(colorFits)
+          .values({ id: ulid(), orderId, sceneKey: g.name, camera: m.sourceId, ...row })
+          .onDuplicateKeyUpdate({ set: row });
+        fits.push({ sceneKey: g.name, camera: m.sourceId, delta: fit.delta, flagged: fit.flagged });
+      }
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
   return fits;
 }

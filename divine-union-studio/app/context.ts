@@ -13,6 +13,8 @@ import type { Recipe } from "../shared/stations.ts";
 import type { DriveClient } from "../stations/01-capture/drive.ts";
 import type { Transcriber } from "../stations/02-transcribe/transcriber.ts";
 import type { Renderer } from "../stations/04-cut/renderer.ts";
+import type { MediaTools } from "../stations/09-normalize/tools.ts";
+import type { DeepFilter } from "../stations/13-enhance/voice.ts";
 
 /** Every external system, behind an interface. Tests swap in fakes. */
 export type Deps = {
@@ -40,6 +42,9 @@ export type Deps = {
    * from the recipe and config; tests pass fakes.
    */
   makeTranscriber?: (recipe: Recipe) => Transcriber | null;
+  // M1 1.3: the media stations' ffmpeg and ffprobe (default: the ones on PATH) and deep-filter.
+  media?: MediaTools;
+  deepFilter?: DeepFilter;
 };
 
 export type Ctx = {
