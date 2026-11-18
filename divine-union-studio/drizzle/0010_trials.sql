@@ -65,3 +65,13 @@ ALTER TABLE `gates`
 ALTER TABLE `jobs` ADD `recipe` json;
 --> statement-breakpoint
 ALTER TABLE `spend_ledger` ADD `trial_id` int, ADD INDEX `spend_ledger_trial` (`trial_id`);
+--> statement-breakpoint
+-- stage_metrics (0008_memory) also counts decided compare gates, as their own stage.
+CREATE OR REPLACE VIEW `stage_metrics` AS
+SELECT `g`.`id` AS `gate_id`, `g`.`lane_id` AS `lane`, CAST(`g`.`kind` AS CHAR(32)) AS `stage`, `g`.`subject_ref` AS `subject`,
+  CAST(`g`.`status` AS CHAR(16)) AS `status`,
+  IF(ROW_NUMBER() OVER (PARTITION BY `g`.`subject_ref` ORDER BY `g`.`opened_at`, `g`.`id`) = 1, 1, 0) AS `first_pass`,
+  `g`.`opened_at` AS `opened_at`, `g`.`decided_at` AS `decided_at`,
+  TIMESTAMPDIFF(SECOND, `g`.`opened_at`, `g`.`decided_at`) AS `decision_sec`
+FROM `gates` `g`
+WHERE `g`.`status` IN ('approved', 'redo', 'killed', 'decided') AND `g`.`decided_at` IS NOT NULL;

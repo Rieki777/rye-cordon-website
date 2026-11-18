@@ -24,6 +24,7 @@
 //   kind      taste, process or bug when the surface knows; unsorted (the default) for the sorter.
 //   reviewId  the feedback row this note came with, if any.
 //   confirm   Rye hears back in one line (heardLine) once the note is sorted.
+//   record    kept, but saved as folded, so no lessons run reads it.
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Platform } from "./config.ts";
 import type { Conn, Db } from "./db/client.ts";
@@ -47,6 +48,11 @@ export type NewFeedback = {
   summary?: string | null;
   reviewId?: number | null;
   confirm?: boolean;
+  /**
+   * Kept as a record, never read by a lessons run (WP 0.8: a compare pick
+   * with no words, or a note on a stage no lesson is for). Saved as folded now.
+   */
+  record?: boolean;
 };
 
 /** What a note is about, as one string: targetRef("clip", id) is "clip:<id>". */
@@ -69,7 +75,7 @@ export async function recordFeedback(db: Conn, input: NewFeedback, now = new Dat
     summary: input.summary?.slice(0, SUMMARY_CHARS) ?? null,
     reviewId: input.reviewId ?? null,
     confirmPending: input.confirm ?? false,
-    foldedAt: null,
+    foldedAt: input.record ? now : null,
     by: input.by ?? "rye",
     via: input.via,
     createdAt: now,

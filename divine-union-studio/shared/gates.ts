@@ -15,12 +15,12 @@
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { monotonicFactory } from "ulid";
 import type { Conn, Db, Tx } from "./db/client.ts";
-import { clips, feedback, gates, trialSamples, trials, COMPARE_PICKS, type COMPARE_VERDICTS, type GATE_KINDS, type SURFACES } from "./db/schema.ts";
+import { clips, feedback, gates, trialSamples, trials, COMPARE_PICKS, LESSON_STAGES, type COMPARE_VERDICTS, type GATE_KINDS, type SURFACES } from "./db/schema.ts";
 import { recordFeedback, targetRef } from "./feedback-events.ts";
 import { appendVerdictText, recordVerdict, type Verdict } from "./feedback.ts";
 import { laneOf } from "./lanes.ts";
 import { getClip, getUpload } from "./repo.ts";
-import { STATIONS, isStationId, recipeRef } from "./stations.ts";
+import { STATIONS, isStationId, type StationId } from "./stations.ts";
 import { IllegalTransition, transitionClip, transitionGate, type GateStatus } from "./status.ts";
 
 /** A clip gets at most this many Redos, whichever surface asks. */
@@ -263,11 +263,11 @@ const clipEffects: Effects = {
 };
 
 /** How the memory reads a compare verdict. */
-const PREFERRED: Record<CompareVerdict, (current: string, candidate: string) => string> = {
-  current: (cur, cand) => `preferred the current recipe, ${cur}, over the candidate, ${cand}`,
-  candidate: (cur, cand) => `preferred the candidate, ${cand}, over the current recipe, ${cur}`,
-  same: (cur, cand) => `rated the current recipe, ${cur}, and the candidate, ${cand}, the same`,
-  neither: (cur, cand) => `liked neither the current recipe, ${cur}, nor the candidate, ${cand}`,
+const PREFERRED: Record<CompareVerdict, string> = {
+  current: "preferred the one from the recipe in use",
+  candidate: "preferred the new one",
+  same: "rated them the same",
+  neither: "liked neither",
 };
 
 async function sampleOfGate(tx: Tx, gateId: string) {
@@ -278,41 +278,64 @@ async function sampleOfGate(tx: Tx, gateId: string) {
   return { sample, trial, station: trial.station };
 }
 
-// A shadow trial's pair (WP 0.8). The pick and what it means go on the sample;
-// every pick, with or without a note, is a taste event at the station's stage,
-// so the memory engine learns from Rye's side-by-side calls.
+/**
+ * Rye's pick, and his words if any, as the memory keeps it. It names no
+ * recipe, model or prompt: text a lessons run may read must never steer a
+ * story brain toward a tool's name. The trial target links back to those.
+ */
+function compareText(station: StationId, verdict: CompareVerdict, note: string | null): string {
+  const two = `two ${STATIONS[station].noun}s`;
+  const said = PREFERRED[verdict];
+  return `On a blind comparison of ${two}, Rye ${said}${note ? `: ${note}` : "."}`;
+}
+
+/**
+ * A pick goes into the memory as taste at the station's stage. A note is for
+ * the lessons run only at a stage some lesson is for; a bare pick, or a note
+ * at any other stage (transcribe), is kept as a record, folded, so no
+ * lessons run reads it. Both still count in the trial's score and the stage metrics.
+ */
+async function recordPick(tx: Tx, gate: GateRow, station: StationId, sampleId: string, text: string, forLessons: boolean, who: Who) {
+  const stage = STATIONS[station].stage;
+  await recordFeedback(
+    tx,
+    {
+      lane: laneOf(gate.laneId).id,
+      kind: "taste",
+      stage,
+      target: targetRef("trial", sampleId),
+      text,
+      by: who.by,
+      via: who.via,
+      record: !(forLessons && (LESSON_STAGES as readonly string[]).includes(stage)),
+    },
+    who.now,
+  );
+}
+
+// A shadow trial's pair (WP 0.8). The pick and what it means go on the sample,
+// and into the memory (recordPick).
 const compareEffects: Effects = {
   ownsFeedback: true,
   decide: async (tx, gate, decision, note, _opts, who) => {
     if (!isComparePick(decision)) throw new NotAllowed(`a compare card takes A, B, Same or Neither, not ${decision}`);
-    const { sample, trial, station } = await sampleOfGate(tx, gate.id);
+    const { sample, station } = await sampleOfGate(tx, gate.id);
     const verdict = pickVerdict(sample.aIs ?? "current", decision);
     await tx
       .update(trialSamples)
       .set({ pick: decision, verdict, note, status: "decided", decidedAt: who.now })
       .where(eq(trialSamples.id, sample.id));
-    const said = PREFERRED[verdict](recipeRef(sample.currentRecipe ?? trial.currentRecipe), recipeRef(sample.candidateRecipe ?? trial.candidateRecipe));
-    const text = `Blind comparison, trial ${trial.id} (${STATIONS[station].label.toLowerCase()}): Rye ${said}.${note ? ` His note: ${note}` : ""}`;
-    await recordFeedback(
-      tx,
-      { lane: laneOf(gate.laneId).id, kind: "taste", stage: STATIONS[station].stage, target: targetRef("trial", sample.id), text, by: who.by, via: who.via },
-      who.now,
-    );
+    await recordPick(tx, gate, station, sample.id, compareText(station, verdict, note), note !== null, who);
     return null;
   },
   addNote: async (tx, gate, decision, note, who) => {
     const { sample, trial, station } = await sampleOfGate(tx, gate.id);
-    if (sample.pick !== decision) throw new NotAllowed(`trial ${trial.id}'s comparison was decided as ${sample.pick ?? "nothing"}`);
+    if (sample.pick !== decision || !sample.verdict) throw new NotAllowed(`trial ${trial.id}'s comparison was decided as ${sample.pick ?? "nothing"}`);
     await tx
       .update(trialSamples)
       .set({ note: sample.note ? `${sample.note}\n${note}` : note })
       .where(eq(trialSamples.id, sample.id));
-    const text = `Note on a blind comparison, trial ${trial.id} (${STATIONS[station].label.toLowerCase()}), where Rye picked the ${sample.verdict} side: ${note}`;
-    await recordFeedback(
-      tx,
-      { lane: laneOf(gate.laneId).id, kind: "taste", stage: STATIONS[station].stage, target: targetRef("trial", sample.id), text, by: who.by, via: who.via },
-      who.now,
-    );
+    await recordPick(tx, gate, station, sample.id, compareText(station, sample.verdict, note), true, who);
     return null;
   },
 };

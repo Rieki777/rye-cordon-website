@@ -60,24 +60,26 @@ export type StationInfo = {
    */
   stage: string;
   built: boolean;
+  /** What it makes, as Rye reads it: "transcript", "brief". */
+  noun: string;
 };
 
 export const STATIONS: Record<StationId, StationInfo> = {
-  capture: { id: "capture", label: "Capture", stage: "capture", built: true },
-  transcribe: { id: "transcribe", label: "Transcribe", stage: "transcribe", built: true },
-  story_brain: { id: "story_brain", label: "Story brain", stage: "story", built: true },
-  cut: { id: "cut", label: "Cut", stage: "edit", built: true },
-  review: { id: "review", label: "Review", stage: "review", built: true },
-  lessons: { id: "lessons", label: "Lessons", stage: "lessons", built: true },
-  enhance: { id: "enhance", label: "Enhance", stage: "enhance", built: false },
-  direct: { id: "direct", label: "Direct", stage: "direct", built: false },
-  graphics: { id: "graphics", label: "Graphics", stage: "graphics", built: false },
-  voice: { id: "voice", label: "Voice", stage: "voice", built: false },
-  music: { id: "music", label: "Music", stage: "music", built: false },
-  broll: { id: "broll", label: "B-roll", stage: "broll", built: false },
-  generate: { id: "generate", label: "Generate", stage: "generate", built: false },
-  package: { id: "package", label: "Package", stage: "package", built: false },
-  publish: { id: "publish", label: "Publish", stage: "publish", built: false },
+  capture: { id: "capture", label: "Capture", stage: "capture", built: true, noun: "upload" },
+  transcribe: { id: "transcribe", label: "Transcribe", stage: "transcribe", built: true, noun: "transcript" },
+  story_brain: { id: "story_brain", label: "Story brain", stage: "story", built: true, noun: "brief" },
+  cut: { id: "cut", label: "Cut", stage: "edit", built: true, noun: "cut" },
+  review: { id: "review", label: "Review", stage: "review", built: true, noun: "card" },
+  lessons: { id: "lessons", label: "Lessons", stage: "lessons", built: true, noun: "lesson set" },
+  enhance: { id: "enhance", label: "Enhance", stage: "enhance", built: false, noun: "cleanup" },
+  direct: { id: "direct", label: "Direct", stage: "direct", built: false, noun: "edit list" },
+  graphics: { id: "graphics", label: "Graphics", stage: "graphics", built: false, noun: "graphic" },
+  voice: { id: "voice", label: "Voice", stage: "voice", built: false, noun: "voiceover" },
+  music: { id: "music", label: "Music", stage: "music", built: false, noun: "cue" },
+  broll: { id: "broll", label: "B-roll", stage: "broll", built: false, noun: "B-roll pick" },
+  generate: { id: "generate", label: "Generate", stage: "generate", built: false, noun: "shot" },
+  package: { id: "package", label: "Package", stage: "package", built: false, noun: "package" },
+  publish: { id: "publish", label: "Publish", stage: "publish", built: false, noun: "post plan" },
 };
 
 export const isStationId = (s: string): s is StationId => (STATION_IDS as readonly string[]).includes(s);
