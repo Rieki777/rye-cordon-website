@@ -20,6 +20,7 @@ import { captureHint, sizeRefusal, type Inbound, type MessageInbound, type Sende
 import { answerWhy, onButton, setRedoNote } from "../stations/05-review/review.ts";
 import { runCommand } from "./commands.ts";
 import type { Ctx } from "./context.ts";
+import { answerCompareNote, isCompareButton, onCompareButton } from "./trials.ts";
 
 const NOTE_WINDOW_MS = 60 * 60_000;
 
@@ -60,7 +61,7 @@ async function codeOf(db: Db, row: ClipRow): Promise<string> {
 
 async function onText(ctx: Ctx, i: Extract<Inbound, { type: "text" }>): Promise<void> {
   const { db, messenger } = ctx.deps;
-  // A reply answers, in this order: a Redo prompt, the "why?" after a Kill, a card, an upload's ack.
+  // A reply answers, in this order: a Redo prompt, the "why?" after a Kill, a trial pick's note line, a card, an upload's ack.
   if (i.replyTo !== null) {
     const redo = await findClipByRedoPrompt(db, i.replyTo);
     if (redo) {
@@ -73,6 +74,7 @@ async function onText(ctx: Ctx, i: Extract<Inbound, { type: "text" }>): Promise<
       await messenger.send("Got it. That goes into the lessons.");
       return;
     }
+    if (await answerCompareNote(ctx, i.replyTo, i.text)) return;
     const carded = await findClipByCard(db, i.replyTo);
     if (carded) {
       const reviewId = await recordVerdict(db, carded, "note", i.text);
@@ -184,6 +186,8 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
     case "command":
       return runCommand(ctx, i);
     case "button":
+      // A trial's compare card (WP 0.8), or a clip's card.
+      if (isCompareButton(i.data)) return onCompareButton(ctx, i.callbackId, i.data);
       return onButton(ctx.deps, i.callbackId, i.data);
     case "unsupported":
       await messenger.send(`I take video, voice notes, audio, and text. ${captureHint(ctx.deps.config)}`);

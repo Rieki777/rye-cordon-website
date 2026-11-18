@@ -8,6 +8,7 @@ import type { LaneId } from "../shared/lanes.ts";
 import type { Messenger, TelegramFiles } from "../shared/messenger.ts";
 import type { Alerter } from "../shared/notify.ts";
 import type { ProviderLayer } from "../shared/providers/layer.ts";
+import type { Recipe } from "../shared/stations.ts";
 import type { DriveClient } from "../stations/01-capture/drive.ts";
 import type { Transcriber } from "../stations/02-transcribe/transcriber.ts";
 import type { Renderer } from "../stations/04-cut/renderer.ts";
@@ -29,6 +30,12 @@ export type Deps = {
   providers: ProviderLayer;
   /** The live checks /check runs: one real call to each outside service, and a real render. */
   checks: () => Check[];
+  /**
+   * The transcriber for a recipe other than the default (WP 0.8: an adopted
+   * one, or a trial's candidate). Unset in production, where it is built
+   * from the recipe and config; tests pass fakes.
+   */
+  makeTranscriber?: (recipe: Recipe) => Transcriber | null;
 };
 
 export type Ctx = {
@@ -47,4 +54,6 @@ export type Ctx = {
    * live loops look every minute; tick() and drain() look on every pass.
    */
   lessons: { everyMs: number };
+  /** Picks which side a trial's card shows as A (WP 0.8). Math.random unless a test sets it. */
+  random?: () => number;
 };

@@ -18,6 +18,7 @@ import { saturdayBatch, sendCards } from "../stations/05-review/review.ts";
 import type { Ctx } from "./context.ts";
 import { budgetCommand, costsCommand } from "./costs.ts";
 import { backlogCommand, feedbackCommand, forgetCommand, lessonCommand, stageStatLines } from "./memory.ts";
+import { recipesCommand, trialCommand, trialsCommand } from "./trials.ts";
 import { requestLessonsRefresh } from "./worker.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
@@ -43,6 +44,9 @@ export function helpText(config: Config): string {
     "/lesson 3  why the story brain follows lesson 3: its reviews, notes and history",
     "/forget 3  drop lesson 3",
     "/backlog  your process and bug notes, open and planned. /backlog done 3",
+    "/recipes  the recipe each station runs now",
+    "/trial transcribe whisper  try a new recipe in shadow; you compare both blind. /trial stop 3, /trial adopt 3",
+    "/trials  the trials and their scores",
   ].join("\n");
 }
 
@@ -294,6 +298,12 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return lessonCommand(ctx, c.args);
     case "forget":
       return forgetCommand(ctx, c.args);
+    case "recipes":
+      return recipesCommand(ctx);
+    case "trial":
+      return trialCommand(ctx, c.args);
+    case "trials":
+      return trialsCommand(ctx);
     default:
       await ctx.deps.messenger.send(helpText(ctx.deps.config));
   }
