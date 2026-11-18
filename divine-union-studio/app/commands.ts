@@ -20,6 +20,7 @@ import { budgetCommand, costsCommand } from "./costs.ts";
 import { backlogCommand, feedbackCommand, forgetCommand, lessonCommand, stageStatLines } from "./memory.ts";
 import { recipesCommand, trialCommand, trialsCommand } from "./trials.ts";
 import { requestLessonsRefresh } from "./worker.ts";
+import { createLoginLink } from "./web/auth.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
@@ -47,6 +48,8 @@ export function helpText(config: Config): string {
     "/recipes  the recipe each station runs now",
     "/trial transcribe whisper  try a new recipe in shadow; you compare both blind. /trial stop 3, /trial adopt 3",
     "/trials  the trials and their scores",
+    "/drop  a link to the drop page: send 5 or 6 videos and a brief at once. /drop seeds picks the lane",
+    "/review  a link to the review room",
   ].join("\n");
 }
 
@@ -261,6 +264,26 @@ async function stats(ctx: Ctx, args: string): Promise<void> {
   await ctx.deps.messenger.send(lines.join("\n"));
 }
 
+// M1 1.1: drop
+/**
+ * /drop [lane] and /review: a one-time link to the page (10 minutes, works
+ * once). /drop seeds preselects SEEDS. Telegram shows no preview, so nothing
+ * opens the link before Rye does.
+ */
+async function linkCommand(ctx: Ctx, page: "drop" | "review", args: string): Promise<void> {
+  const { db, config, messenger } = ctx.deps;
+  if (!config.studio.sessionSecret) {
+    return void (await messenger.send("The drop page is off: STUDIO_SESSION_SECRET isn't set on studio-api."));
+  }
+  const arg = args.trim();
+  const lane = page === "drop" && arg ? parseLaneArg(arg) : null;
+  if (page === "drop" && arg && !lane) return void (await messenger.send(`No lane ${arg}. Lanes: ${LANE_ARGS}.`));
+  const next = lane ? `/drop?lane=${lane}` : `/${page}`;
+  const link = await createLoginLink({ db, secret: config.studio.sessionSecret, publicUrl: config.studio.publicUrl }, next);
+  const what = page === "drop" ? `Your drop link${lane ? ` for ${laneOf(lane).label}` : ""}` : "Your review room link";
+  await messenger.send(`${what}, good once for 10 minutes:\n${link}\nLong-press it and pick Open in Safari, so the page stays signed in.`);
+}
+
 export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
   switch (c.name) {
     case "status":
@@ -304,6 +327,11 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return trialCommand(ctx, c.args);
     case "trials":
       return trialsCommand(ctx);
+    // M1 1.1: drop
+    case "drop":
+      return linkCommand(ctx, "drop", c.args);
+    case "review":
+      return linkCommand(ctx, "review", c.args);
     default:
       await ctx.deps.messenger.send(helpText(ctx.deps.config));
   }

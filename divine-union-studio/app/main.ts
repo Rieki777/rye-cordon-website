@@ -2,7 +2,7 @@
 // ROLE picks what this process runs (docs/deploy-roles.md):
 // - all (the default): everything below in one process, the single service.
 // - api: the bot and its Bot API server, commands and taps, the Drive and
-//   Saturday crons, capture jobs.
+//   Saturday crons, capture jobs, the drop page (M1 1.1) and its sweep.
 // - worker: the station jobs except renders; agent runs.
 // - render: the cut jobs (ffmpeg).
 // Every role runs the jobs housekeeping and the HTTP server (/health).
@@ -52,6 +52,7 @@ import { buildApp } from "./build.ts";
 import { closeHttpServer, listen, makeHttpServer } from "./http.ts";
 import { pollTelegram, shutdownSequence } from "./lifecycle.ts";
 import { NO_TELEGRAM_FILES, RoutedMessenger, bigFileInDb } from "./roles.ts";
+import { webRoutes } from "./web/routes.ts";
 
 // Railway waits RAILWAY_DEPLOYMENT_DRAINING_SECONDS (120) between SIGTERM and
 // SIGKILL. Running stages get 90 seconds of that to finish.
@@ -239,9 +240,12 @@ if (ownsBot) app.checkDrive().catch(logAlertFailure);
 
 // /health on PORT, for Railway's healthcheck. A port that can't be had is
 // logged, not fatal: the pipeline matters more than the probe.
-const http = makeHttpServer({ role, sha: version.sha, pingDb: () => db.execute(sql`SELECT 1`) });
+// M1 1.1: drop. The api also serves the drop page and its API, once STUDIO_SESSION_SECRET is set.
+const web = ownsBot ? webRoutes(app.ctx.deps) : null;
+if (ownsBot && !web) console.log("The drop page is off: STUDIO_SESSION_SECRET isn't set.");
+const http = makeHttpServer({ role, sha: version.sha, pingDb: () => db.execute(sql`SELECT 1`) }, web?.routes ?? [], web?.web ?? {});
 await listen(http, config.port).then(
-  () => console.log(`HTTP on port ${config.port}: /health`),
+  () => console.log(`HTTP on port ${config.port}: /health${web ? `, the drop page at ${config.studio.publicUrl}/drop` : ""}`),
   (err) => {
     console.error(`The HTTP server couldn't listen on port ${config.port}: ${errorText(err)}`);
     report.error(err, { where: "http" });
