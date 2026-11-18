@@ -5,10 +5,13 @@ import { asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { helpText } from "../../app/commands.ts";
 import { fileBacklog } from "../../shared/backlog.ts";
-import { backlog, gates, lessonOps, lessons, spendLedger } from "../../shared/db/schema.ts";
+import { SORT_PAUSE_KEY } from "../../app/worker.ts";
+import { getState, setState } from "../../shared/app-state.ts";
+import { backlog, feedbackEvents, gates, jobs, lessonOps, lessons, spendLedger } from "../../shared/db/schema.ts";
 import { recordFeedback } from "../../shared/feedback-events.ts";
 import { logLessonOp } from "../../shared/lessons.ts";
 import { command } from "../helpers/events.ts";
+import { success } from "../helpers/fake-agent.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { seedFeedback } from "../helpers/seed.ts";
 
@@ -162,6 +165,34 @@ test("/stats adds this month's gates per stage, and what an approved piece cost"
     "Long-form: 1 piece, 100% approved first time, 0% Redos, 2.0 h to decide",
     "Spend this month: $1.50, $0.50 per approved piece",
   ]);
+});
+
+test("a broken sorter pauses: later notes are saved, not sent, so it fails and alerts once, not once per note", async () => {
+  await t.app.handle(command("feedback", "too many cards"));
+  t.agent.enqueue({ outcome: "error_max_turns", output: null, costUsd: 0.05, turns: 3 });
+  await t.app.drain();
+  await t.app.handle(command("feedback", "captions feel too big"));
+  await t.app.handle(command("feedback", "the hooks run long"));
+  await t.app.drain();
+
+  expect(t.agent.requests.map((r) => r.purpose)).toEqual(["sort"]);
+  expect(t.messenger.texts()).toEqual([
+    "Sorting your notes failed: error_max_turns after $0.05 and 3 turns. They are saved and get sorted on the next try, in 60 minutes.",
+    "Saved. Sorting is paused after a failure; this note gets sorted on the next try.",
+    "Saved. Sorting is paused after a failure; this note gets sorted on the next try.",
+  ]);
+  expect((await t.db.select().from(feedbackEvents)).map((e) => e.kind)).toEqual(["unsorted", "unsorted", "unsorted"]);
+  expect((await t.db.select().from(jobs)).filter((j) => j.kind === "sort" && j.subject === "now" && j.status === "queued")).toEqual([]);
+
+  // Once the wait is over, a new note asks for a run again; a run that works lifts the pause.
+  await setState(t.db, SORT_PAUSE_KEY, new Date(Date.now() - 1000).toISOString());
+  const ids = (await t.db.select().from(feedbackEvents).orderBy(asc(feedbackEvents.id))).map((e) => e.id);
+  await t.app.handle(command("feedback", "one more"));
+  const last = (await t.db.select().from(feedbackEvents).orderBy(asc(feedbackEvents.id))).at(-1)!.id;
+  t.agent.enqueue(success({ notes: [...ids, last].map((id) => ({ id, kind: "taste", summary: `note ${id}` })) }, 0.01, 1));
+  await t.app.drain();
+  expect(t.agent.requests).toHaveLength(2);
+  expect(await getState(t.db, SORT_PAUSE_KEY)).toBeNull();
 });
 
 test("the help text lists the memory commands", () => {

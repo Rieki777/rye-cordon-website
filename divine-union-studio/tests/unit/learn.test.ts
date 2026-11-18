@@ -6,8 +6,8 @@ import type { Db } from "../../shared/db/client.ts";
 import { agentRuns, feedback, feedbackEvents, lessonOps, lessons } from "../../shared/db/schema.ts";
 import { recordFeedback, unfoldedTaste, type NewFeedback } from "../../shared/feedback-events.ts";
 import { REASON_WAIT_MS, unfoldedFeedback, type FeedbackRow } from "../../shared/feedback.ts";
-import { ALL_STAGES, lessonsFor, type Lesson } from "../../shared/lessons.ts";
-import { LessonsFailed, RUN_AFTER_MS, applyLessonOps, learn, lessonsJsonSchema, shouldRun } from "../../stations/05-review/learn.ts";
+import { ALL_STAGES, forgetLesson, lessonsFor, type Lesson } from "../../shared/lessons.ts";
+import { LESSONS_BATCH, LessonsFailed, RUN_AFTER_MS, applyLessonOps, learn, lessonsJsonSchema, shouldRun } from "../../stations/05-review/learn.ts";
 import { testConfig } from "../helpers/config.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { FakeAgent, success } from "../helpers/fake-agent.ts";
@@ -324,5 +324,90 @@ describe("taste notes (WP 0.7)", () => {
     expect(await applyLessonOps(db, [add], [], new Date(), [n])).toBe(1);
     expect(await applyLessonOps(db, [add], [], new Date(), [n])).toBe(0);
     expect(await all()).toHaveLength(1);
+  });
+});
+
+describe("review fixes (WP 0.7)", () => {
+  const deps = (agent: FakeAgent) => ({ db, agent, config: testConfig() });
+  const note = (text: string, over: Partial<NewFeedback> = {}) =>
+    recordFeedback(db, { lane: "divine-union", text, via: "telegram", kind: "taste", ...over });
+
+  test("a lesson Rye forgot is named in the prompt and never added again, however it is cased or punctuated", async () => {
+    const gone = await lesson({ text: "Karaoke captions on everything." });
+    await forgetLesson(db, gone.id);
+    // Another lane's forgotten lesson is not this lane's business.
+    const elsewhere = await lesson({ lane: "seeds", text: "SEEDS-FORGOTTEN open wide." });
+    await forgetLesson(db, elsewhere.id);
+    // A lesson the run itself retired is not one Rye removed.
+    await lesson({ text: "Retired by a run.", status: "retired" });
+    const notes = [];
+    for (let i = 0; i < 5; i++) notes.push(await note(`note ${i}`));
+    const ids = notes.map((n) => n.id);
+    const agent = new FakeAgent().enqueue(
+      success({
+        ops: [
+          { op: "add", text: "karaoke captions, on everything", scope: "edit", note_ids: ids },
+          { op: "add", text: "Keep captions small.", scope: "edit", note_ids: ids },
+        ],
+        summary: "",
+      }),
+    );
+
+    const result = await learn(deps(agent), { lane: "divine-union" });
+
+    const prompt = agent.requests[0]?.prompt ?? "";
+    expect(prompt).toContain("# Lessons Rye removed\n\nRye removed these. Never add them again, in any wording.\n\n- Karaoke captions on everything.");
+    expect(prompt).not.toContain("SEEDS-FORGOTTEN");
+    expect(prompt).not.toContain("- Retired by a run.");
+    expect(result?.changed).toBe(1);
+    expect((await all()).filter((l) => l.status === "active").map((l) => l.text)).toEqual(["Keep captions small."]);
+  });
+
+  test("a big backlog drains over several capped runs: 40 reviews and 40 notes each, oldest first", async () => {
+    const notes = [];
+    for (let i = 0; i < 200; i++) notes.push(await note(`note ${i}`));
+    const reviews = [];
+    for (let i = 0; i < 45; i++) reviews.push(await review());
+    const agent = new FakeAgent();
+    for (let run = 0; run < 5; run++) agent.enqueue(success({ ops: [], summary: "" }));
+
+    const first = await learn(deps(agent), { lane: "divine-union" });
+
+    expect(first).toMatchObject({ reviews: LESSONS_BATCH, notes: LESSONS_BATCH });
+    expect(LESSONS_BATCH).toBe(40);
+    const prompt = agent.requests[0]?.prompt ?? "";
+    expect(prompt).toContain(`- note ${notes[39]!.id}:`);
+    expect(prompt).not.toContain(`- note ${notes[40]!.id}:`);
+    expect(prompt).toContain(`- review ${reviews[39]!.id}:`);
+    expect(prompt).not.toContain(`- review ${reviews[40]!.id}:`);
+    expect(await unfoldedTaste(db, "divine-union")).toHaveLength(160);
+
+    const counts = [first?.notes];
+    for (let run = 1; run < 5; run++) counts.push((await learn(deps(agent), { lane: "divine-union" }))?.notes);
+    expect(counts).toEqual([40, 40, 40, 40, 40]);
+    expect(await unfoldedTaste(db, "divine-union")).toEqual([]);
+    expect(await unfoldedFeedback(db, { lane: "divine-union", all: true })).toEqual([]);
+  });
+
+  test("Rye's own words must be a whole clause or sentence he wrote, not a piece of one", async () => {
+    const negated = await note("don't keep it short, let it breathe");
+    const whole = await note("Keep it moving. Always.");
+    const span = await note("End on the laugh, never on the explanation!");
+    const add = (text: string, id: number) => ({ op: "add" as const, text, scope: "edit" as const, source: "rye" as const, note_ids: [id] });
+
+    await applyLessonOps(
+      db,
+      [add("Keep it short.", negated.id), add("Keep it moving.", whole.id), add("End on the laugh, never on the explanation.", span.id), add("on the laugh", span.id)],
+      [],
+      new Date(),
+      [negated, whole, span],
+    );
+
+    expect((await all()).map((l) => [l.text, l.source])).toEqual([
+      ["Keep it short.", "learned"],
+      ["Keep it moving.", "rye"],
+      ["End on the laugh, never on the explanation.", "rye"],
+      ["on the laugh", "learned"],
+    ]);
   });
 });

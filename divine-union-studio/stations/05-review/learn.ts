@@ -24,7 +24,7 @@ import { paidCallKey } from "../../shared/jobs.ts";
 import { noEmDash } from "../../shared/kayfabe.ts";
 import { laneOf, type LaneId } from "../../shared/lanes.ts";
 import { lanePrompt } from "../../shared/learning-docs.ts";
-import { ALL_STAGES, STAGE_FOR_SCOPE, lessonsFor, logLessonOp, type Lesson, type LessonOpName } from "../../shared/lessons.ts";
+import { ALL_STAGES, STAGE_FOR_SCOPE, forgottenLessons, lessonsFor, logLessonOp, type Lesson, type LessonOpName } from "../../shared/lessons.ts";
 
 /** Required on every run; never defaults (CLAUDE.md rule 5). */
 export const LESSONS_CAPS = { maxTurns: 4, maxBudgetUsd: 0.5 } as const;
@@ -36,6 +36,12 @@ export const RUN_AFTER_MS = 24 * 60 * 60_000;
 const EARLIER_REVIEWS = 30;
 /** Every live lesson the run may confirm, contradict, sharpen or retire. */
 const LIVE_LESSONS = 200;
+/**
+ * A run reads at most this many reviews, and this many notes, oldest first.
+ * A big backlog drains over several capped runs instead of one run that
+ * can't fit its budget and so never finishes.
+ */
+export const LESSONS_BATCH = 40;
 
 export type LessonsDeps = { db: Db; agent: AgentRunner; config: Config };
 
@@ -87,11 +93,15 @@ export function buildLessonsPrompt(
   fresh: readonly FeedbackRow[],
   earlier: readonly FeedbackRow[],
   notes: readonly FeedbackEvent[] = [],
+  forgotten: readonly Lesson[] = [],
 ): string {
   const orNone = (lines: string[]) => (lines.length ? lines.join("\n") : "(none yet)");
   return [
     "# Current lessons",
     orNone(current.map((l) => `- id ${l.id} (${l.source}, ${scopeOf(l)}, helpful ${l.helpful}, harmful ${l.harmful}): ${l.text}`)),
+    ...(forgotten.length
+      ? ["# Lessons Rye removed", "Rye removed these. Never add them again, in any wording.", forgotten.map((l) => `- ${l.text}`).join("\n")]
+      : []),
     "# New reviews",
     "Oldest first. Cite these ids in review_ids.",
     orNone(
@@ -113,11 +123,36 @@ const clean = (text: string | undefined): string => noEmDash(text ?? "").trim();
 const words = (text: string): string =>
   ` ${clean(text).replace(/[‘’]/g, "'").toLowerCase().replace(/[^\p{L}\p{N}']+/gu, " ").trim()} `;
 
-/** Rye's own rule must be Rye's words: it appears in what Rye wrote on a review or note it cites. */
-function quotesRye(text: string, said: readonly string[]): boolean {
-  const rule = words(text);
-  return rule.trim() !== "" && said.some((s) => words(s).includes(rule));
+/** Where a sentence or clause ends: . ! ? ; : , a dash, or a line break. */
+const CLAUSE_END = /[.!?;:,\n]|\s[-–]\s/;
+
+/**
+ * Rye's own rule must be Rye's words: one clause or sentence he wrote on a
+ * review or note it cites, or a run of them, whole. A piece of a clause
+ * doesn't count, so "Keep it short" is not in "don't keep it short".
+ */
+export function quotesRye(text: string, said: readonly string[]): boolean {
+  const rule = words(text).trim();
+  if (rule === "") return false;
+  return said.some((s) => {
+    const clauses = clean(s)
+      .split(CLAUSE_END)
+      .map((c) => words(c).trim())
+      .filter(Boolean);
+    for (let i = 0; i < clauses.length; i++) {
+      let run = "";
+      for (let j = i; j < clauses.length; j++) {
+        run = run ? `${run} ${clauses[j]}` : clauses[j]!;
+        if (run === rule) return true;
+        if (run.length >= rule.length) break;
+      }
+    }
+    return false;
+  });
 }
+
+/** For the forgotten check: the same words, whatever the case and punctuation. */
+const sameWords = (a: string, b: string): boolean => words(a).trim() !== "" && words(a) === words(b);
 
 type Step = { insert: typeof lessons.$inferInsert } | { update: Partial<Lesson> } | { ignore: string };
 
@@ -130,12 +165,14 @@ const count = (c: Cited): number => c.reviews.length + c.notes.length;
  * rules are never edited or retired by a run; a run can only count reviews
  * and notes for or against them.
  */
-function stepFor(op: LessonOp, lesson: Lesson | undefined, cited: Cited, lane: LaneId): Step {
+function stepFor(op: LessonOp, lesson: Lesson | undefined, cited: Cited, lane: LaneId, forgotten: readonly Lesson[]): Step {
   const text = clean(op.text);
   switch (op.op) {
     case "add": {
       if (!text || !op.scope) return { ignore: "it needs text and a scope" };
       if (count(cited) === 0) return { ignore: "it cites none of this run's reviews or notes" };
+      const removed = forgotten.find((f) => sameWords(f.text, text));
+      if (removed) return { ignore: `Rye removed this lesson (${removed.id})` };
       // A rule in Rye's own words must be Rye's words; otherwise it is learned like any other.
       const rye = op.source === "rye" && quotesRye(text, cited.said);
       return {
@@ -226,6 +263,7 @@ export async function applyLessonOps(
       const live = new Map(
         (await tx.select().from(lessons).where(and(eq(lessons.status, "active"), eq(lessons.lane, lane)))).map((l) => [l.id, l]),
       );
+      const forgotten = await forgottenLessons(tx, lane);
       let changed = 0;
       for (const op of ops) {
         const citedReviews = [...new Set(op.review_ids ?? [])].filter((id) => reviewIds.includes(id));
@@ -235,7 +273,7 @@ export async function applyLessonOps(
           ...notes.filter((n) => citedNotes.includes(n.id)).map((n) => n.text),
         ];
         const lesson = op.id === undefined ? undefined : live.get(op.id);
-        const step = stepFor(op, lesson, { reviews: citedReviews, notes: citedNotes, said }, lane);
+        const step = stepFor(op, lesson, { reviews: citedReviews, notes: citedNotes, said }, lane, forgotten);
         if ("ignore" in step) {
           console.warn(`Lessons: ignored ${op.op}${op.id === undefined ? "" : ` ${op.id}`}: ${step.ignore}`);
           continue;
@@ -297,16 +335,17 @@ export async function learn(
   const now = new Date();
   const lane = laneOf(opts.lane);
   const [fresh, notes] = await Promise.all([
-    unfoldedFeedback(deps.db, { lane: lane.id, now, all: opts.forced }),
-    unfoldedTaste(deps.db, lane.id),
+    unfoldedFeedback(deps.db, { lane: lane.id, now, all: opts.forced, limit: LESSONS_BATCH }),
+    unfoldedTaste(deps.db, lane.id, LESSONS_BATCH),
   ]);
   if (!shouldRun([...fresh, ...notes], { now, forced: opts.forced })) return null;
   // The lessons job recurs on one row, so the paid key names the reviews and
   // notes this run folds in: a retry over the same ones keeps it, new ones change it.
   const paidKey = opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, runStep(fresh, notes)) } : {};
-  const [current, earlier, template] = await Promise.all([
+  const [current, earlier, forgotten, template] = await Promise.all([
     lessonsFor(deps.db, { lane: lane.id, stage: ALL_STAGES, all: true, limit: LIVE_LESSONS }),
     earlierFeedback(deps.db, lane.id, EARLIER_REVIEWS),
+    forgottenLessons(deps.db, lane.id),
     readFile(path.join(deps.config.promptsDir, "lessons.md"), "utf8"),
   ]);
   const systemPrompt = lanePrompt(template, { lane, rules: "" });
@@ -324,7 +363,7 @@ export async function learn(
       lane: lane.id,
       model: deps.config.storyBrain.model,
       systemPrompt,
-      prompt: buildLessonsPrompt(current, fresh, earlier, notes),
+      prompt: buildLessonsPrompt(current, fresh, earlier, notes, forgotten),
       jsonSchema: lessonsJsonSchema(),
       ...LESSONS_CAPS,
       signal: opts.signal,

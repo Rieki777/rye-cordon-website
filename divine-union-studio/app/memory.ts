@@ -45,7 +45,8 @@ export async function feedbackCommand(ctx: Ctx, args: string): Promise<void> {
     return;
   }
   await recordFeedback(db, { lane, text: args, via: "telegram", confirm: true });
-  await requestSort(db);
+  // While the sorter waits out a failure, the note waits with it; Rye hears that now, and the line once it is sorted.
+  if (!(await requestSort(db))) await messenger.send("Saved. Sorting is paused after a failure; this note gets sorted on the next try.");
 }
 
 const BACKLOG_FOOTER = "/backlog done 3 closes one. Also: planned, wontfix, open.";

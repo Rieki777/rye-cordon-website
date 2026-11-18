@@ -132,15 +132,16 @@ export const REASON_WAIT_MS = 10 * 60_000;
  * The lane's reviews no lessons run has read yet, oldest first. A Kill still
  * waiting for its reason is held back for up to REASON_WAIT_MS, unless all is set.
  */
-export async function unfoldedFeedback(db: Db, opts: { lane: LaneId; now?: Date; all?: boolean }): Promise<FeedbackRow[]> {
+export async function unfoldedFeedback(db: Db, opts: { lane: LaneId; now?: Date; all?: boolean; limit?: number }): Promise<FeedbackRow[]> {
   const cutoff = new Date((opts.now ?? new Date()).getTime() - REASON_WAIT_MS);
   const ready = or(ne(feedback.verdict, "kill"), isNotNull(feedback.text), lte(feedback.createdAt, cutoff));
   const waiting = and(eq(feedback.lane, opts.lane), isNull(feedback.foldedAt));
-  return db
+  const q = db
     .select()
     .from(feedback)
     .where(opts.all ? waiting : and(waiting, ready))
     .orderBy(asc(feedback.id));
+  return opts.limit === undefined ? q : q.limit(opts.limit);
 }
 
 /** The lane's last reviews that earlier lessons runs read, oldest first. */

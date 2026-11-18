@@ -6,7 +6,7 @@
 // lessonsFor() is the only loader (WP 0.7). Its walls: one lane, the stages
 // asked for, the platform asked for (or every platform), never a retired
 // lesson. A lesson learned in one lane never steers another.
-import { and, asc, eq, inArray, isNull, or, gt } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, gt } from "drizzle-orm";
 import type { Platform } from "./config.ts";
 import type { Conn, Db } from "./db/client.ts";
 import { LESSON_STAGES, lessonOps, lessons, type LESSON_OPS, type LESSON_SCOPES } from "./db/schema.ts";
@@ -156,6 +156,16 @@ export async function forgetLesson(db: Db, id: number): Promise<Lesson | null> {
     await logLessonOp(tx, { lessonId: id, lane: l.lane, op: "forget", by: "rye" });
     return l;
   });
+}
+
+/** The lane's lessons Rye dropped (/forget, /lessons drop), newest first. A lessons run never adds them again. */
+export async function forgottenLessons(db: Conn, lane: LaneId): Promise<Lesson[]> {
+  const forgot = db.select({ id: lessonOps.lessonId }).from(lessonOps).where(and(eq(lessonOps.lane, lane), eq(lessonOps.op, "forget")));
+  return db
+    .select()
+    .from(lessons)
+    .where(and(eq(lessons.lane, lane), eq(lessons.status, "retired"), inArray(lessons.id, forgot)))
+    .orderBy(desc(lessons.id));
 }
 
 /** True if Rye dropped it. Kept for /lessons drop. */

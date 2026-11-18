@@ -4,6 +4,7 @@
 // own errors and fails loudly to Telegram with /retry, exactly as before; the
 // job's own retries are for errors that escape it (the database down, say),
 // and a job that runs out of them is told to Rye once.
+import { deleteState, getState, setState } from "../shared/app-state.ts";
 import { BudgetExceeded } from "../shared/budget.ts";
 import type { Db } from "../shared/db/client.ts";
 import {
@@ -401,12 +402,28 @@ const SORT_EVERY = "all";
 const SORT_NOW = "now";
 /** The sorter's key in ctx.inflight, so shutdown can stop it. */
 const SORTING = "sort";
-/** After a failed sorter run, the next one waits this long. A new /feedback note tries again at once. */
+/** After a failed sorter run, the next one waits this long, and so does every new note. */
 const SORT_RETRY_MINUTES = 60;
+/** app_state: until when the sorter is paused after a failure (ISO time). Gone once a run works. */
+export const SORT_PAUSE_KEY = "sort:paused_until";
 
-/** /feedback: sort the new note now, next in line. One waiting request covers any number of notes. */
-export async function requestSort(db: Db): Promise<void> {
+/** The end of the sorter's wait after a failure, or null when it isn't paused. */
+async function sortPausedUntil(db: Db, now = new Date()): Promise<Date | null> {
+  const until = await getState(db, SORT_PAUSE_KEY);
+  const at = until ? new Date(until) : null;
+  return at && at.getTime() > now.getTime() ? at : null;
+}
+
+/**
+ * /feedback: sort the new note now, next in line. One waiting request covers
+ * any number of notes. False, and no run, while the sorter waits after a
+ * failure: the note is saved and sorted on the next try, so a broken sorter
+ * fails and alerts once, not once per note.
+ */
+export async function requestSort(db: Db): Promise<boolean> {
+  if (await sortPausedUntil(db)) return false;
   await ensureJob(db, { kind: "sort", subject: SORT_NOW, payload: { now: true }, priority: 1, maxAttempts: 1 }, { reuse: ["queued"] });
+  return true;
 }
 
 /**
@@ -422,6 +439,11 @@ export const sortSpec: JobSpec = {
   run: async (ctx, job, signal) => {
     const oneOff = job.payload.now === true;
     const next = (ms: number, worked: boolean): Outcome => (oneOff ? { done: true, worked } : { rerun: later(ms), worked });
+    // Paused after a failure: this job waits out the pause too, so no second run pays or alerts.
+    const pausedUntil = await getState(ctx.deps.db, SORT_PAUSE_KEY);
+    const waitMs = pausedUntil ? new Date(pausedUntil).getTime() - Date.now() : 0;
+    if (waitMs > 0) return next(waitMs, false);
+    const pause = async (ms: number) => setState(ctx.deps.db, SORT_PAUSE_KEY, new Date(Date.now() + ms).toISOString());
     const run = inflight(ctx, SORTING, signal);
     try {
       let worked = false;
@@ -438,13 +460,17 @@ export const sortSpec: JobSpec = {
         }
       }
       if (failure) throw failure;
+      // A run that works lifts an old pause.
+      if (pausedUntil) await deleteState(ctx.deps.db, SORT_PAUSE_KEY);
       return next(ctx.lessons.everyMs, worked);
     } catch (err) {
       if (stopping(ctx, signal)) return RELEASE;
       if (err instanceof BudgetExceeded) {
+        await pause(15 * MINUTE);
         await budgetAlert(ctx, err);
         return next(15 * MINUTE, true);
       }
+      await pause(SORT_RETRY_MINUTES * MINUTE);
       await ctx.alerter.alert(
         "sort",
         `Sorting your notes failed: ${errorText(err)}. They are saved and get sorted on the next try, in ${SORT_RETRY_MINUTES} minutes.`,

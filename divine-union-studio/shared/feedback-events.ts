@@ -82,12 +82,13 @@ export async function recordFeedback(db: Conn, input: NewFeedback, now = new Dat
  * The lane's taste notes no lessons run has read yet, oldest first. Notes
  * that came with a review are left out: the lessons run reads the review.
  */
-export async function unfoldedTaste(db: Db, lane: LaneId): Promise<FeedbackEvent[]> {
-  return db
+export async function unfoldedTaste(db: Db, lane: LaneId, limit?: number): Promise<FeedbackEvent[]> {
+  const q = db
     .select()
     .from(feedbackEvents)
     .where(and(eq(feedbackEvents.lane, lane), eq(feedbackEvents.kind, "taste"), isNull(feedbackEvents.reviewId), isNull(feedbackEvents.foldedAt)))
     .orderBy(asc(feedbackEvents.id));
+  return limit === undefined ? q : q.limit(limit);
 }
 
 /** The notes with these ids, oldest first. */
