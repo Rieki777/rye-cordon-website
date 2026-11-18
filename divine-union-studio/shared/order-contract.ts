@@ -49,6 +49,65 @@ export const Brief = z.object({
   toggles: Toggles,
 });
 
+// ---- Live spine, AI fills (the Studio plan 2b) ----------------------------------
+// On-screen talking is always live. Fills are laid over or between the real
+// footage: planned here, shown at G0, executed by M2's 2.5.
+
+export const FILL_KINDS = ["cutaway", "broll", "overlay", "transition", "illustrated_moment", "jumpcut_cover"] as const;
+/** Where a fill comes from, cheapest and most real first. A fill lists the ones it would accept, in this order. */
+export const FILL_SOURCES = ["library", "stock", "graphic", "still_parallax", "ai_image", "ai_video"] as const;
+/** What a fill may never cover. reaction_hold: Divine Union's held reaction after a line. */
+export const PROTECT_KINDS = ["punchline", "face_mid_line", "reaction_hold"] as const;
+
+/** A transcript word id, s{n}:w{k} (shared/transcript-lines.ts). */
+const WordId = z.string().regex(/^s\d+:w\d+$/, "a word id is s{n}:w{k}");
+/** A range of one source's words, first to last. */
+export const WordRange = z.object({ source_id: z.string().min(1), from: WordId, to: WordId });
+
+export const Fill = z.object({
+  /** The words it sits on or between. Null only in director mode, where nothing is filmed yet. */
+  anchor: WordRange.nullable(),
+  kind: z.enum(FILL_KINDS),
+  /** What it shows. */
+  show: z.string().min(1),
+  /** Why it helps the piece. */
+  why: z.string().min(1),
+  /** The sources it would accept, in FILL_SOURCES order. */
+  sources: z.array(z.enum(FILL_SOURCES)).min(1),
+  /** A rough cost at the first source that would do. */
+  est_usd: z.number().min(0),
+});
+export type Fill = z.infer<typeof Fill>;
+
+export const Protect = WordRange.extend({ kind: z.enum(PROTECT_KINDS) });
+export type Protect = z.infer<typeof Protect>;
+
+/** The brief check (workflow scan W2): every piece names its turn, its payoff, one memorable moment and a recurring motif. */
+export const BriefCheck = z.object({
+  turn: z.string().min(1),
+  payoff: z.string().min(1),
+  moment: z.string().min(1),
+  motif: z.string().min(1),
+});
+
+/** Director mode: a talking part Rye films live, and the fills the Studio makes around it. */
+export const ShootItem = z.object({
+  n: z.number().int().min(1),
+  lane: z.enum(LANE_IDS),
+  series: z.string().nullable(),
+  /** The piece this part is for. */
+  intent: z.string().min(1),
+  /** What to say, in Rye's words or close to them. */
+  say: z.string().min(1),
+  angle: z.string().min(1),
+  /** Which phone (main, selfie, a second phone). */
+  phone: z.string().min(1),
+  place: z.string().min(1),
+  length_sec: z.number().positive(),
+  fills: z.array(Fill),
+});
+export type ShootItem = z.infer<typeof ShootItem>;
+
 export const PlanPiece = z.object({
   piece_id: z.string().regex(/^[0-9A-Za-z]+-p\d{2}$/, "piece_id is <orderId>-pNN"),
   n: z.number().int().min(1),
@@ -75,12 +134,21 @@ export const PlanPiece = z.object({
   deferred: z.array(z.string()),
   /** Its enhance spend would pass the lane's remaining budget: tier A only, not dropped (WP 1.2). */
   tier_a_only: z.boolean().default(false),
+  /** The brief check (W2), shown on the G0 card. */
+  check: BriefCheck,
+  /** The fill intents over or between the live spine (plan 2b). Planned and shown in M1, made in M2. */
+  fills: z.array(Fill).default([]),
+  /** What no fill may cover: punchlines, faces mid-line, Divine Union's reaction holds. */
+  protect: z.array(Protect).default([]),
 });
 export type PlanPiece = z.infer<typeof PlanPiece>;
 
 export const Plan = z.object({
   version: z.number().int().min(1),
   made_by: z.enum(["planner", "rye"]),
+  /** pieces: from footage. director: no footage yet, so a shoot list of the live parts to film (plan 2b, rule 3). */
+  mode: z.enum(["pieces", "director"]).default("pieces"),
+  shoot_list: z.array(ShootItem).default([]),
   /** Rye's words that shaped this version, newest last. */
   notes: z.array(z.string()),
   pieces: z.array(PlanPiece),
@@ -127,7 +195,52 @@ export const pieceCount = (plan: Pick<Plan, "pieces">): number =>
   plan.pieces.filter((p) => p.status === "planned").reduce((n, p) => n + p.count, 0);
 
 /** The rules on one plan piece against its order. Each error names the piece. */
-export function pieceErrors(piece: PlanPiece, order: Pick<OrderV1, "order_id" | "sources">): string[] {
+/** What a check may know beyond the order: each lane's own platform list (its bible's Platforms line). */
+export type CheckContext = { lanePlatforms?: Partial<Record<LaneId, readonly PlatformId[]>> };
+
+const wordAt = (id: string): { n: number; k: number } => {
+  const m = /^s(\d+):w(\d+)$/.exec(id);
+  return { n: Number(m?.[1] ?? 0), k: Number(m?.[2] ?? 0) };
+};
+
+/** A word range's problems against its order: an unknown source, words of another video, or upside down. */
+function rangeErrors(at: string, r: z.infer<typeof WordRange>, order: Pick<OrderV1, "sources">): string[] {
+  const source = order.sources.find((s) => s.source_id === r.source_id);
+  if (!source) return [`${at}: source ${r.source_id} is not in this order`];
+  const a = wordAt(r.from);
+  const b = wordAt(r.to);
+  if (a.n !== source.n || b.n !== source.n) return [`${at}: words ${r.from}-${r.to} are not video ${source.n}'s`];
+  return a.k > b.k ? [`${at}: words ${r.from}-${r.to} run backwards`] : [];
+}
+
+const overlaps = (x: z.infer<typeof WordRange>, y: z.infer<typeof WordRange>): boolean =>
+  x.source_id === y.source_id && wordAt(x.from).k <= wordAt(y.to).k && wordAt(y.from).k <= wordAt(x.to).k;
+
+const PROTECT_WORD: Record<(typeof PROTECT_KINDS)[number], string> = { punchline: "a punchline", face_mid_line: "a face mid-line", reaction_hold: "a reaction hold" };
+
+/** Fill rules (plan 2b): sources in order, anchors on the piece's own videos, never over a protected range; Divine Union protects its reaction holds. */
+export function fillErrors(at: string, fills: readonly Fill[], protect: readonly Protect[], order: Pick<OrderV1, "sources">, opts: { director: boolean; kayfabe: boolean }): string[] {
+  const errors: string[] = [];
+  for (const p of protect) errors.push(...rangeErrors(`${at} protect`, p, order));
+  fills.forEach((fill, i) => {
+    const where = `${at} fill ${i + 1}`;
+    const ranks = fill.sources.map((x) => FILL_SOURCES.indexOf(x));
+    if (ranks.some((r, j) => j > 0 && r <= ranks[j - 1]!)) errors.push(`${where}: sources go in the order ${FILL_SOURCES.join(" > ")}`);
+    if (opts.director) {
+      if (fill.anchor) errors.push(`${where}: nothing is filmed yet, so no anchor`);
+      return;
+    }
+    if (!fill.anchor) return void errors.push(`${where}: no anchor words`);
+    errors.push(...rangeErrors(where, fill.anchor, order));
+    for (const p of protect) if (overlaps(fill.anchor, p)) errors.push(`${where}: it would cover ${PROTECT_WORD[p.kind]} (${p.from}-${p.to})`);
+  });
+  if (opts.kayfabe && !opts.director && fills.length > 0 && !protect.some((p) => p.kind === "reaction_hold")) {
+    errors.push(`${at}: a Divine Union piece with fills names the reaction holds they must leave alone`);
+  }
+  return errors;
+}
+
+export function pieceErrors(piece: PlanPiece, order: Pick<OrderV1, "order_id" | "sources">, ctx: CheckContext = {}): string[] {
   const at = `piece ${piece.n}`;
   const errors: string[] = [];
   if (piece.piece_id !== pieceId(order.order_id, piece.n)) errors.push(`${at}: piece_id ${piece.piece_id} is not ${pieceId(order.order_id, piece.n)}`);
@@ -145,13 +258,16 @@ export function pieceErrors(piece: PlanPiece, order: Pick<OrderV1, "order_id" | 
   if (piece.sources.length === 0) errors.push(`${at}: no source`);
   const known = new Set(order.sources.map((s) => s.source_id));
   for (const s of piece.sources) if (!known.has(s.source_id)) errors.push(`${at}: source ${s.source_id} is not in this order`);
+  const own = ctx.lanePlatforms?.[piece.lane];
+  if (own) for (const p of piece.platforms) if (!own.includes(p)) errors.push(`${at}: ${lane.label} does not post to ${PROFILES[p].label} (${p})`);
+  errors.push(...fillErrors(at, piece.fills, piece.protect, order, { director: false, kayfabe: lane.kayfabe }));
   return errors;
 }
 
 export type OrderValidation = { ok: true; order: OrderV1 } | { ok: false; errors: string[] };
 
 /** The one check every writer and reader of order.json runs. */
-export function validateOrder(input: unknown): OrderValidation {
+export function validateOrder(input: unknown, ctx: CheckContext = {}): OrderValidation {
   const parsed = OrderV1.safeParse(input);
   if (!parsed.success) return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`) };
   const order = parsed.data;
@@ -160,7 +276,18 @@ export function validateOrder(input: unknown): OrderValidation {
   if (order.plan) {
     const ns = order.plan.pieces.map((p) => p.n);
     if (new Set(ns).size !== ns.length) errors.push("plan: two pieces share a number");
-    for (const piece of order.plan.pieces) errors.push(...pieceErrors(piece, order));
+    for (const piece of order.plan.pieces) errors.push(...pieceErrors(piece, order, ctx));
+    if (order.plan.mode === "director") {
+      if (order.plan.pieces.some((p) => p.status === "planned")) errors.push("plan: director mode plans a shoot list, not pieces");
+      if (order.plan.shoot_list.length === 0) errors.push("plan: director mode needs a shoot list");
+      for (const item of order.plan.shoot_list) {
+        const lane = laneOf(item.lane);
+        if (item.series !== null && !lane.series.includes(item.series)) errors.push(`shoot ${item.n}: series ${item.series} is not a series of ${lane.label}`);
+        errors.push(...fillErrors(`shoot ${item.n}`, item.fills, [], order, { director: true, kayfabe: lane.kayfabe }));
+      }
+    } else if (order.plan.shoot_list.length > 0) {
+      errors.push("plan: a shoot list is only for director mode");
+    }
   }
   return errors.length ? { ok: false, errors } : { ok: true, order };
 }

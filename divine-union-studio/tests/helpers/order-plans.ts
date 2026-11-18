@@ -32,6 +32,9 @@ export function planPiece(n: number, over: Partial<PlanPiece> = {}, orderId = OR
     status: "planned",
     deferred: [],
     tier_a_only: false,
+    check: { turn: "the price drops", payoff: "per aura", moment: "the long stare", motif: "the receipt" },
+    fills: [],
+    protect: [],
     ...over,
   };
 }
@@ -61,6 +64,8 @@ export function orderSheet(orderId = ORDER_ID): OrderV1 {
     plan: {
       version: 1,
       made_by: "planner",
+      mode: "pieces",
+      shoot_list: [],
       notes: [],
       pieces: [
         planPiece(1, {}, orderId),
@@ -164,5 +169,11 @@ export const modelPiece = (over: Record<string, unknown> = {}) => ({
   hook_variants: 2,
   post_window: null,
   deferred: [],
+  check: { turn: "the roof is on", payoff: "it rains", moment: "the first drop", motif: "the bucket" },
+  fills: [],
+  protect: [],
   ...over,
 });
+
+/** The router's answer: groups, nothing deferred, no questions. */
+export const routeOut = (groups: unknown[], deferred: string[] = [], clarify: unknown[] = []) => ({ groups, deferred, clarify });
