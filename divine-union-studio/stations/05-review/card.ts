@@ -1,5 +1,5 @@
 // What Rye sees on Telegram. Plain text: no markup to escape.
-import type { Platform } from "../../shared/config.ts";
+import type { BriefPlatform } from "../../shared/config.ts";
 import type { Brief, Clip, Longform, LongformRender } from "../../shared/contract.ts";
 import { isRedFlag, type Flag } from "../../shared/flags.ts";
 import { MAX_REDOS } from "../../shared/gates.ts";
@@ -19,7 +19,7 @@ export type ButtonLetter = "a" | "r" | "k";
 export const buttonData = (letter: ButtonLetter, clipId: string, gateId?: string): string =>
   gateId ? `g:${gateId}:${letter}` : `${letter}:${clipId}`;
 
-export const PLATFORM_LABEL: Record<Platform, string> = {
+export const PLATFORM_LABEL: Record<BriefPlatform, string> = {
   youtube_shorts: "YouTube Shorts",
   tiktok: "TikTok",
   instagram: "Instagram",

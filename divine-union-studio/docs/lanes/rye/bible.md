@@ -37,3 +37,16 @@ Personal. First person. Sincere. No satire.
 ## Flags
 
 Flag triggers: none
+
+## Where it posts
+
+DRAFT from the account map (`docs/research/2026-11-17/distribution.md` 6.5):
+Rye's existing personal accounts. Rye edits this line.
+
+Platforms: instagram_reel, threads, linkedin, x
+
+## Made for kids
+
+A truthful declaration, never flipped to pass a check. Rye edits this line.
+
+Made for kids: no

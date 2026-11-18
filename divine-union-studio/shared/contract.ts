@@ -1,14 +1,14 @@
 // brief.json, as specified in docs/contract.md. Every station validates on
 // read and on write. Tests never mock this module.
 import { z } from "zod";
-import { PLATFORMS, type Platform } from "./config.ts";
+import { BRIEF_PLATFORMS, type BriefPlatform } from "./config.ts";
 import { CANON_TYPES } from "./db/schema.ts";
 import { FLAGS } from "./flags.ts";
 import { DEFAULT_LANE_ID, LANE_IDS, laneOf, type LaneId } from "./lanes.ts";
 import { hasWordTimings, type Transcript } from "./transcript.ts";
 
 const Flag = z.enum(FLAGS);
-const PlatformName = z.enum(PLATFORMS);
+const PlatformName = z.enum(BRIEF_PLATFORMS);
 const Ext = z.record(z.string(), z.unknown());
 
 export const LAUGH_TYPES = ["deadpan", "escalation", "callback", "corpse", "audience_reaction", "visual", "silence"] as const;
@@ -177,7 +177,7 @@ export const Brief = z.preprocess(upgradeBrief, BriefV2);
 export type Brief = z.infer<typeof Brief>;
 
 export type ValidationContext = {
-  enabledPlatforms: readonly Platform[];
+  enabledPlatforms: readonly BriefPlatform[];
   realOffersAvailable: boolean;
   transcript?: Transcript;
   /**

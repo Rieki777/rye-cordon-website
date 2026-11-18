@@ -50,3 +50,17 @@ a clip for Rye's eye; they never block it. Change the line or set it to
 "none".
 
 Flag triggers: financial_instruction, health_claim
+
+## Where it posts
+
+DRAFT from the account map (`docs/research/2026-11-17/distribution.md` 6.5),
+the "Now" accounts. The Amora series posts to Amora's own accounts (a
+packaging and posting concern, not a different list). Rye edits this line.
+
+Platforms: youtube_long, youtube_short, tiktok, instagram_reel, facebook_reel, facebook_video, linkedin, x, threads, bluesky
+
+## Made for kids
+
+A truthful declaration, never flipped to pass a check. Rye edits this line.
+
+Made for kids: no
