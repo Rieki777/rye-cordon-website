@@ -49,6 +49,8 @@ M0 started 2026-11-17. Waiting on Rye:
 
 ## Weave-ins from the workflow scan (docs/research/2026-11-17/workflow-scan.md)
 
+Approved by Rye on 2026-11-17 ("build them into our workflow"). Each lands in the package named below.
+
 | # | Weave-in | Goes into | Effort |
 |---|---|---|---|
 | W1 | Shot rubric: 7 dimensions scored 0 to 2, each failure with a timestamp and one fix; every critique must point at the problem and propose a fix | 1.8 critic; M4 QC | 1 day, prompt files |
@@ -89,4 +91,6 @@ Plan corrections from the scan:
 | 2026-11-17 | Divine Union look reopened: liked A1 (bare serif hook card), B3 (11,111 counter), B4 (quiet greige end card); disliked A2 and B2 (caption and lower third); "not in love" overall. A narrative brief plus a fresh visual direction brief come first; brand kits stay swappable until then | Rye |
 | 2026-11-17 | Social accounts wait for a social media plan (lane x platform, unique content per platform; first audiences TikTok, YouTube, LinkedIn, Instagram/Facebook) | Rye |
 | 2026-11-17 | Generated video at 720p is fine; don't pay a premium for 1080p generation. Final masters render at platform size, and generated shots are upscaled only when it's cheap and passes a blind trial (W3) | Rye |
+| 2026-11-17 | Live spine, AI fills: on-screen talking is always live; AI shots and fillers are laid over real footage to bring filmed scenes to life. Director mode for ideas proposes a live shoot list plus generated fills. No AI presenters or lip-sync by default. Planner and Director plan fill intents; M2 2.5 is the scene-augmentation engine; M4 is reshaped (plan section 2b) | Rye |
+| 2026-11-17 | Weave-ins W1 to W11 (scan plus lean film recipe) approved | Rye |
 | 2026-11-17 | One-month services and cost audit scheduled for 2026-12-17; monthly Evolve review on the 1st | Rye |

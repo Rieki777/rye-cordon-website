@@ -114,6 +114,41 @@ Uploads go straight to storage, resume if the phone sleeps, and have no 2 GB lim
 A first order of 6 videos should return in hours, not days. Most of the
 time goes to rendering and Rye's review.
 
+## 2b. Live spine, AI fills (Rye, 2026-11-17)
+
+How the Studio uses AI generation, in Rye's words: on-screen talking is
+always live. Typically he hands over raw video full of talking, and the AI
+shots and fillers are laid over it to bring an already-filmed scene to life.
+
+The rules every station follows:
+
+1. **The spine is real footage.** Rye's (and his guests') real talking is
+   the backbone of every piece. Its timing, words and performance drive the
+   edit. No AI presenter, no AI lip-sync of a real or invented speaker in the
+   default flow.
+2. **AI fills, it doesn't replace.** Generated shots, images and graphics
+   appear as:
+   - cutaways that show what Rye is describing;
+   - B-roll and scene-setters;
+   - transitions;
+   - illustrated moments (the RV becoming a pirate ship, a forest-garden village he's talking about);
+   - overlays such as sacred geometry behind him or a map;
+   - short filler shots that cover a jump cut.
+   They sit on top of, or between, the live spine and never cover a punchline or a face mid-line.
+3. **Director mode for ideas.** When Rye talks out an idea instead of sending footage (a voice note or text brief for an original), the Studio acts as his director. It proposes:
+   - **what to film live:** a shoot list with the talking parts, the angles, which phone, where, and roughly how long;
+   - **what the Studio will generate around it.**
+   Rye films, drops the footage, and the normal order flow takes over. Fully generated pieces are the exception, used only when Rye asks or when a moment has no possible live version, and never with fake on-screen talking.
+4. **Budget follows the spine.** Because generation covers only the
+   illustrated moments, the lean recipe (W11) is the default everywhere: real
+   footage, stock, stills with parallax and graphics first, then AI video
+   only where motion and characters truly matter.
+
+What this changes in the build:
+- **M2's AI cutaways (2.5) are the main way generation reaches Rye's content.** This is the scene-augmentation engine: find visual moments in the transcript, decide fill type (library, stock, graphic, still plus parallax, AI image, AI video), generate cheaply, color-match to the live footage, and composite on word boundaries.
+- **M4 becomes "Director mode plus scene augmentation."** It keeps the film engine's bible, board and money gate for the generated parts. It adds the shoot-list output for Rye's live parts, and it drops AI presenters and lip-sync from the default path.
+- **The order planner (1.2) and Director (1.4) plan "fill intents" on each piece** (where a cutaway or overlay would help, and why), even before M2 can execute them, so the review room can show the planned fills.
+
 ## 3. Lanes
 
 A lane is one engagement with its own audience. Lanes share the engine, the
@@ -308,9 +343,9 @@ milestone, and a demo on his own footage at the end of each.
 |---|---|---|
 | **M0 Foundations** (about 1.5 weeks) | Same bot, sturdier; costs visible | 0.1 lanes in the code (lane id everywhere, Divine Union rules scoped to its lane, lessons by lane and stage); 0.2 jobs table; 0.3 ledger for every paid call plus `/costs`; 0.4 decisions out of Telegram (one `decideGate()`); 0.5 split into api, worker and render, plus Sentry; 0.6 provider layer with fakes |
 | **M1 Drop and up-level** (about 3 to 4 weeks) | **Drop 5 or 6 videos plus a prompt; get studio-cleaned, cut, captioned, branded pieces for every platform, packaged and approved in the review room** | 1.1 drop page; 1.2 orders and the order planner (G0); 1.3 normalize, sync, enhance; 1.4 multi-video mining and the lane-aware Director with checks (Studio S1 and S2); 1.5 render service and variants; 1.6 platform profiles and packaging; 1.7 review room v1; 1.8 QC and the critic |
-| **M2 The magic** (about 3 weeks) | Pieces with B-roll, graphics depth, his voice or a designed voice, music, sound, and AI cutaways where they help | 2.1 library and `/find`; 2.2 B-roll station; 2.3 voiceover and voice clone; 2.4 music and sound; 2.5 AI cutaways through the provider layer; 2.6 hook variants and lessons per lane |
+| **M2 The magic** (about 3 weeks) | Pieces with B-roll, graphics depth, his voice or a designed voice, music, sound, and AI fills over his live footage (section 2b) | 2.1 library and `/find`; 2.2 B-roll station; 2.3 voiceover and voice clone; 2.4 music and sound; 2.5 AI cutaways through the provider layer; 2.6 hook variants and lessons per lane |
 | **M3 Out to the world** (about 2 to 3 weeks, overlapping M2) | Approved pieces post themselves on schedule; numbers come back and teach | 3.1 YouTube and Meta adapters; 3.2 Upload-Post adapter, Bluesky, X; 3.3 the calendar per lane; 3.4 analytics into lessons; 3.5 comment intake (replies stay manual); 3.6 our MCP server for Claude chat |
-| **M4 Originals** (about 4 weeks, after the P0 pilot) | Idea in, film out: the SEEDS priestess episode | The film engine from the November 8 plan: showrunner, bible, board, animatic (the money gate), shoot, QC, edit, versions |
+| **M4 Director mode plus scene augmentation** (about 4 weeks) | Idea in: a shoot list for Rye's live parts plus generated scenes around them (section 2b); the SEEDS priestess series as stylized generated scenes narrated live | The film engine from the November 8 plan, reshaped: showrunner, shoot list, bible, board, animatic (the money gate), generate fills, QC, edit, versions. Lean recipe (W11) and the scan's weave-ins (W3 to W10) built in. No AI presenters or lip-sync by default |
 | **M5 Transform** (about 3 weeks) | Real footage plus a prompt: the ReGen Ship pirate piece | Consent registry, identity-first transforms, VFX elements and mattes, color match |
 
 **Order and timing:**
