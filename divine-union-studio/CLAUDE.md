@@ -128,7 +128,13 @@ show the month's spend from the ledger (`shared/ledger.ts`), which every
 paid call reserves in before it runs; `/budget seeds 200` sets a lane's
 monthly budget. A hashtag in a caption or
 note picks an upload's lane (`#du`, `#seeds`, `#ship`, `#civics`, `#rye`);
-without one it goes to `DEFAULT_LANE`.
+without one it goes to `DEFAULT_LANE`. `/feedback <text>` stores a note about
+the workflow itself (`shared/feedback-events.ts`).
+
+Every human decision is a row in `gates` and goes through
+`shared/gates.ts` `decideGate()`, whatever surface it comes from. Telegram's
+buttons and force-reply notes are a thin layer over it; never decide a clip
+in a handler.
 
 Local renders need ffmpeg and ffprobe on PATH (the integration tests skip
 without them). Production is Debian trixie's ffmpeg 7.1, and the renderer

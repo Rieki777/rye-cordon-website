@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { eq } from "drizzle-orm";
-import { agentRuns, canonInbox, jobs, lessons, uploads } from "../../shared/db/schema.ts";
+import { asc, eq } from "drizzle-orm";
+import { agentRuns, canonInbox, feedbackEvents, jobs, lessons, uploads } from "../../shared/db/schema.ts";
 import { getUpload } from "../../shared/repo.ts";
 import { helpText } from "../../app/commands.ts";
 import { modelOutput } from "../helpers/builders.ts";
@@ -233,4 +233,17 @@ test("/canon files an item under a tagged lane", async () => {
       "/canon approve 3 or /canon reject 3",
     ].join("\n"),
   ]);
+});
+
+test("/feedback stores a process note and confirms it in one line; a hashtag picks the lane", async () => {
+  await t.app.handle(command("feedback", "too many cards"));
+  await t.app.handle(command("feedback", "#seeds the ship cards need the series name"));
+  await t.app.handle(command("feedback"));
+  expect(t.messenger.texts()).toEqual(["Got it. That goes on the build list.", "Got it. That goes on the build list.", "Usage: /feedback <text>"]);
+  const rows = await t.db.select().from(feedbackEvents).orderBy(asc(feedbackEvents.id));
+  expect(rows.map((r) => [r.lane, r.kind, r.stage, r.target, r.text, r.by, r.via])).toEqual([
+    ["divine-union", "process", null, null, "too many cards", "rye", "telegram"],
+    ["seeds", "process", null, null, "#seeds the ship cards need the series name", "rye", "telegram"],
+  ]);
+  expect(helpText(t.config)).toContain("/feedback <text>");
 });

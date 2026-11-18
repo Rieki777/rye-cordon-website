@@ -4,6 +4,7 @@ import type { Config } from "../shared/config.ts";
 import { canonWithStatus, decideCanon, addCanonItems, type CanonType } from "../shared/canon.ts";
 import { runChecks } from "../shared/checks.ts";
 import { CANON_TYPES, uploads } from "../shared/db/schema.ts";
+import { recordFeedback } from "../shared/feedback-events.ts";
 import { reviewStats } from "../shared/feedback.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
 import { prioritize } from "../shared/jobs.ts";
@@ -38,6 +39,7 @@ export function helpText(config: Config): string {
     "/budget  this month's spend by lane. /budget seeds 200 sets a lane's monthly budget",
     "/costs  this month's spend, top providers and the biggest items",
     "/check  test every outside service live, plus a test render (a few cents)",
+    "/feedback <text>  a note on how the Studio works, for the build list",
   ].join("\n");
 }
 
@@ -235,6 +237,15 @@ async function stats(ctx: Ctx, args: string): Promise<void> {
   await ctx.deps.messenger.send(lines.join("\n"));
 }
 
+/** /feedback <text>: the process door. The note is stored for the build list, in the lane its hashtag names. */
+async function feedbackCommand(ctx: Ctx, args: string): Promise<void> {
+  const text = args.trim();
+  if (!text) return void (await ctx.deps.messenger.send("Usage: /feedback <text>"));
+  const lane = laneFromText(text)?.lane ?? ctx.deps.config.defaultLane;
+  await recordFeedback(ctx.deps.db, { lane, text, kind: "process", via: "telegram" });
+  await ctx.deps.messenger.send("Got it. That goes on the build list.");
+}
+
 export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
   switch (c.name) {
     case "status":
@@ -264,6 +275,8 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return costsCommand(ctx);
     case "check":
       return check(ctx);
+    case "feedback":
+      return feedbackCommand(ctx, c.args);
     default:
       await ctx.deps.messenger.send(helpText(ctx.deps.config));
   }

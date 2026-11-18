@@ -3,7 +3,7 @@
 // lessons stage learns from them.
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import type { Brief, Clip, Edit, LAUGH_TYPES, Longform, Segment } from "./contract.ts";
-import type { Db } from "./db/client.ts";
+import type { Conn, Db } from "./db/client.ts";
 import { feedback, type VERDICTS } from "./db/schema.ts";
 import { clipCode } from "./ids.ts";
 import type { LaneId } from "./lanes.ts";
@@ -62,8 +62,19 @@ export function clipSnapshot(brief: Brief, item: Clip | Longform, n: number, seq
   };
 }
 
-/** Saves Rye's verdict on one card, with the card as it is now, in the brief's lane. Returns the row's id. */
-export async function recordFeedback(db: Db, row: ClipRow, verdict: Verdict, text: string | null = null): Promise<number> {
+/**
+ * Saves Rye's verdict on one card, with the card as it is now, in the brief's
+ * lane, and the gate it decided. Returns the row's id. Decisions come here
+ * through shared/gates.ts decideGate(); a reply to a card comes straight here
+ * as a "note". For notes not about a card, see shared/feedback-events.ts.
+ */
+export async function recordVerdict(
+  db: Conn,
+  row: ClipRow,
+  verdict: Verdict,
+  text: string | null = null,
+  gateId: string | null = null,
+): Promise<number> {
   const [up, brief] = await Promise.all([getUpload(db, row.sourceId), getBrief(db, row.sourceId)]);
   const item = row.n === 0 ? brief.longform : brief.clips.find((c) => c.clip_id === row.clipId);
   if (!item) throw new Error(`${row.clipId} is not in brief ${brief.source_id}`);
@@ -79,6 +90,7 @@ export async function recordFeedback(db: Db, row: ClipRow, verdict: Verdict, tex
       clip,
       approveOdds: clip.approve_odds,
       firstPass: row.redoCount === 0,
+      gateId,
     })
     .$returningId();
   return saved.id;
@@ -87,6 +99,21 @@ export async function recordFeedback(db: Db, row: ClipRow, verdict: Verdict, tex
 /** The "why?" after a Kill went out as this message, so Rye's reply finds the Kill. */
 export async function askedWhy(db: Db, id: number, promptMessageId: number): Promise<void> {
   await db.update(feedback).set({ promptMessageId }).where(eq(feedback.id, id));
+}
+
+/** The review whose "why?" went out as this message: the newest, should a message id ever repeat. */
+export async function findByWhyPrompt(db: Db, promptMessageId: number): Promise<FeedbackRow | null> {
+  const [row] = await db.select().from(feedback).where(eq(feedback.promptMessageId, promptMessageId)).orderBy(desc(feedback.id)).limit(1);
+  return row ?? null;
+}
+
+/** Adds a note to the gate's review with this verdict: a Kill's reason that came after the Kill. */
+export async function appendVerdictText(conn: Conn, gateId: string, verdict: Verdict, text: string): Promise<number> {
+  const [res] = await conn
+    .update(feedback)
+    .set({ text: sql`CONCAT_WS(${"\n"}, ${feedback.text}, ${text})` })
+    .where(and(eq(feedback.gateId, gateId), eq(feedback.verdict, verdict)));
+  return res.affectedRows;
 }
 
 /** Rye's answer to a Kill's "why?". A second answer is added to the first. False if the message was not that question. */

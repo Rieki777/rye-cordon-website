@@ -5,6 +5,10 @@ import { fileURLToPath } from "node:url";
 import * as schema from "./schema.ts";
 
 export type Db = MySql2Database<typeof schema>;
+/** A transaction on the db. */
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+/** The db or a transaction on it: for writes that must land together, such as a gate's decision. */
+export type Conn = Db | Tx;
 
 export function makeDb(url: string): { db: Db; pool: mysql.Pool } {
   // timezone "Z": JS Dates go in and come out as UTC.

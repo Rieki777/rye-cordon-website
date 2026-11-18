@@ -1,4 +1,6 @@
-// Station 5: review cards, the Saturday batch, and the three buttons.
+// Station 5: review cards, the Saturday batch, and the three buttons. The
+// buttons and the force-reply notes are a thin surface over
+// shared/gates.ts decideGate(), which the review room and MCP call too.
 import { and, eq } from "drizzle-orm";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,12 +9,13 @@ import type { BlobStore } from "../../shared/blob.ts";
 import type { Brief, Clip, Render } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { clips, uploads } from "../../shared/db/schema.ts";
-import { askedWhy, recordFeedback } from "../../shared/feedback.ts";
+import { askedWhy, attachFeedbackText, findByWhyPrompt } from "../../shared/feedback.ts";
+import { decideGate, gateForClip, getGate, latestShownGate, openGate, setGateMessage, type Decision, type GateRow } from "../../shared/gates.ts";
 import { clipCode } from "../../shared/ids.ts";
 import { MessageRejected, type LocalFile, type Messenger } from "../../shared/messenger.ts";
 import { errorText } from "../../shared/notify.ts";
 import { clipsOf, getBrief, getClip, getUpload, type ClipRow } from "../../shared/repo.ts";
-import { IllegalTransition, transitionClip } from "../../shared/status.ts";
+import { transitionClip } from "../../shared/status.ts";
 import {
   copyHeader,
   copyParts,
@@ -84,26 +87,32 @@ async function sendVideoCard(deps: ReviewDeps, card: Card, render: Render, filen
 const fileName = (brief: Brief, seq: number, n: number, ext: string): string => `${brief.lane}-${clipCode(seq, n).slice(1)}.${ext}`;
 
 /** A clip or long-form with a render gets a video card; without one (audio, v1), the text card. */
-async function deliverCard(deps: ReviewDeps, seq: number, brief: Brief, row: ClipRow): Promise<number> {
+async function deliverCard(deps: ReviewDeps, seq: number, brief: Brief, row: ClipRow, gateId: string): Promise<number> {
   if (row.n === 0) {
     const lf = brief.longform ?? missingLongform(brief);
     if (lf.render) {
-      return sendVideoCard(deps, renderLongformVideoCard(seq, row.clipId, lf, lf.render, brief), lf.render, fileName(brief, seq, 0, "mp4"));
+      const card = renderLongformVideoCard(seq, row.clipId, lf, lf.render, brief, gateId);
+      return sendVideoCard(deps, card, lf.render, fileName(brief, seq, 0, "mp4"));
     }
-    const card = renderLongformCard(seq, row.clipId, lf, brief);
+    const card = renderLongformCard(seq, row.clipId, lf, brief, gateId);
     return deps.messenger.send(card.text, { buttons: card.buttons });
   }
   const clip = clipOf(brief, row.clipId);
   if (clip.render) {
-    return sendVideoCard(deps, renderClipVideoCard(seq, row.n, clip, brief, row.redoCount), clip.render, fileName(brief, seq, row.n, "mp4"));
+    const card = renderClipVideoCard(seq, row.n, clip, brief, row.redoCount, gateId);
+    return sendVideoCard(deps, card, clip.render, fileName(brief, seq, row.n, "mp4"));
   }
-  const card = renderClipCard(seq, row.n, clip, brief, row.redoCount);
+  const card = renderClipCard(seq, row.n, clip, brief, row.redoCount, gateId);
   return deps.messenger.send(card.text, { buttons: card.buttons });
 }
 
+/** Opens the card's gate, sends the card with the gate in its buttons, then puts the clip in review. */
 export async function sendCard(deps: ReviewDeps, seq: number, brief: Brief, row: ClipRow): Promise<void> {
-  const messageId = await deliverCard(deps, seq, brief, row);
+  const kind = row.n === 0 ? "longform_review" : "clip_review";
+  const gate = await openGate(deps.db, { laneId: brief.lane, kind, subjectRef: row.clipId });
+  const messageId = await deliverCard(deps, seq, brief, row, gate.id);
   await transitionClip(deps.db, row.clipId, "in_review", { cardMessageId: messageId });
+  await setGateMessage(deps.db, gate.id, messageId);
 }
 
 function missingLongform(brief: Brief): never {
@@ -137,14 +146,21 @@ export async function saturdayBatch(deps: ReviewDeps): Promise<number> {
   return sent;
 }
 
-export type ButtonAction = { action: "approve" | "redo" | "kill"; clipId: string };
+/** A card's button: its gate (g:<gateId>:<letter>), or the clip on a card from before gates (<letter>:<clipId>). */
+export type ButtonAction = { action: Decision; clipId: string } | { action: Decision; gateId: string };
+
+const ACTION: Record<string, Decision> = { a: "approve", r: "redo", k: "kill" };
 
 export function parseButton(data: string): ButtonAction | null {
+  const g = /^g:([0-9A-Za-z]{1,40}):([ark])$/.exec(data);
+  if (g?.[1] && g[2]) return { action: ACTION[g[2]] as Decision, gateId: g[1] };
   const m = /^([ark]):(.+)$/.exec(data);
-  if (!m || !m[2]) return null;
-  const action = m[1] === "a" ? "approve" : m[1] === "r" ? "redo" : "kill";
-  return { action, clipId: m[2] };
+  if (!m || !m[1] || !m[2]) return null;
+  return { action: ACTION[m[1]] as Decision, clipId: m[2] };
 }
+
+/** Who decides from Rye's chat. Partners never get cards. */
+const RYE = "rye";
 
 async function sendApproval(deps: ReviewDeps, seq: number, row: ClipRow): Promise<void> {
   const brief = await getBrief(deps.db, row.sourceId);
@@ -173,42 +189,71 @@ export async function onButton(deps: ReviewDeps, callbackId: string, data: strin
     await deps.messenger.answerButton(callbackId, "Unknown button");
     return;
   }
-  const row = await getClip(deps.db, parsed.clipId);
-  const up = await getUpload(deps.db, row.sourceId);
+  const { db, messenger } = deps;
+  let gate: GateRow | null;
+  if ("gateId" in parsed) {
+    const tapped = await getGate(db, parsed.gateId);
+    if (!tapped) return void (await messenger.answerButton(callbackId, "Unknown button"));
+    // Bring the gate in line with its clip first, in case an older process moved the clip mid-deploy.
+    await gateForClip(db, tapped.subjectRef);
+    gate = await getGate(db, tapped.id);
+  } else {
+    gate = await gateForClip(db, parsed.clipId);
+  }
+  const row = await getClip(db, gate?.subjectRef ?? ("clipId" in parsed ? parsed.clipId : ""));
+  const up = await getUpload(db, row.sourceId);
   const code = clipCode(up.seq, row.n);
-  try {
-    // Each verdict is saved before anything else is sent, so a failed send never loses it.
-    if (parsed.action === "approve") {
-      await transitionClip(deps.db, row.clipId, "approved");
-      await deps.messenger.answerButton(callbackId, "Approved");
-      await recordFeedback(deps.db, row, "approve");
-      await sendApproval(deps, up.seq, row);
-    } else if (parsed.action === "kill") {
-      await transitionClip(deps.db, row.clipId, "killed");
-      await deps.messenger.answerButton(callbackId, "Killed");
-      const id = await recordFeedback(deps.db, row, "kill");
-      const why = await deps.messenger.send(`Killed ${code}. Why? One line teaches the system. Or skip it.`, { forceReply: true });
-      await askedWhy(deps.db, id, why);
-    } else {
-      if (row.state !== "in_review" || row.n === 0) throw new IllegalTransition(`clip ${row.clipId} cannot be redone`);
-      const promptId = await deps.messenger.send(`One line for ${code}: what should change?`, { forceReply: true });
-      await transitionClip(deps.db, row.clipId, "redo", { redoPromptMessageId: promptId, redoNote: null });
-      await deps.messenger.answerButton(callbackId, "Redo");
-    }
-  } catch (err) {
-    if (!(err instanceof IllegalTransition)) throw err;
-    await deps.messenger.answerButton(callbackId, `${code} is ${row.state}; nothing changed.`);
+  const nothingChanged = async () => messenger.answerButton(callbackId, `${code} is ${(await getClip(db, row.clipId)).state}; nothing changed.`);
+  if (!gate) return void (await nothingChanged());
+  // Out of date only when a newer card actually went out; a gate whose card failed to send doesn't count.
+  const shown = gate.status === "open" ? null : await latestShownGate(db, gate.subjectRef);
+  if (shown && shown.id !== gate.id) {
+    return void (await messenger.answerButton(callbackId, `That card is out of date. Use the newest card for ${code}.`));
+  }
+  // Each verdict is saved before anything else is sent, so a failed send never loses it.
+  if (parsed.action === "approve") {
+    const res = await decideGate(db, gate.id, "approve", null, RYE, "telegram", gate.version);
+    if (!res.ok) return void (await nothingChanged());
+    await messenger.answerButton(callbackId, "Approved");
+    await sendApproval(deps, up.seq, row);
+  } else if (parsed.action === "kill") {
+    const res = await decideGate(db, gate.id, "kill", null, RYE, "telegram", gate.version);
+    if (!res.ok) return void (await nothingChanged());
+    await messenger.answerButton(callbackId, "Killed");
+    const why = await messenger.send(`Killed ${code}. Why? One line teaches the system. Or skip it.`, { forceReply: true });
+    if (res.feedbackId !== null) await askedWhy(db, res.feedbackId, why);
+  } else {
+    // The prompt goes out before the Redo is decided, as it always has: a failed send leaves the card as it was.
+    if (gate.status !== "open" || row.state !== "in_review" || row.n === 0) return void (await nothingChanged());
+    const promptId = await messenger.send(`One line for ${code}: what should change?`, { forceReply: true });
+    // Rye's reply to the prompt finds the clip, and so its gate, by its id, saved with the Redo.
+    const res = await decideGate(db, gate.id, "redo", null, RYE, "telegram", gate.version, { redoPromptMessageId: promptId });
+    if (!res.ok) return void (await nothingChanged());
+    await messenger.answerButton(callbackId, "Redo");
   }
 }
 
-/** Rye's reply to the Redo prompt, saved as a review of the clip it replaces. The redo worker picks it up. */
+/**
+ * Rye's reply to the Redo prompt: the note the Redo waits for, through
+ * decideGate. It is saved as a review of the clip it replaces, and the redo
+ * scheduler picks the clip up. False if the clip isn't waiting for a note.
+ */
 export async function setRedoNote(db: Db, clipId: string, note: string): Promise<boolean> {
-  const [res] = await db
-    .update(clips)
-    .set({ redoNote: note })
-    .where(and(eq(clips.clipId, clipId), eq(clips.state, "redo")));
-  if (res.affectedRows !== 1) return false;
-  await recordFeedback(db, await getClip(db, clipId), "redo", note);
-  return true;
+  const gate = await gateForClip(db, clipId);
+  if (gate?.status !== "redo") return false;
+  return (await decideGate(db, gate.id, "redo", note, RYE, "telegram", gate.version)).ok;
+}
+
+/**
+ * Rye's answer to a Kill's "why?", added to the Kill through decideGate. A
+ * second answer is added to the first. A Kill from before gates keeps its old
+ * path. False if the message was not that question.
+ */
+export async function answerWhy(db: Db, promptMessageId: number, text: string): Promise<boolean> {
+  const review = await findByWhyPrompt(db, promptMessageId);
+  if (!review) return false;
+  const gate = review.gateId ? await getGate(db, review.gateId) : null;
+  if (gate && (await decideGate(db, gate.id, "kill", text, RYE, "telegram", gate.version)).ok) return true;
+  return attachFeedbackText(db, promptMessageId, text);
 }
 

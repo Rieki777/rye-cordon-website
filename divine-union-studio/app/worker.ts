@@ -33,6 +33,7 @@ import { holdClip, holdUpload, releaseClip, releaseUpload, scheduleRedoJobs, sch
 import { clipsOf, getBrief, getClip, getUpload } from "../shared/repo.ts";
 import { report } from "../shared/sentry.ts";
 import { IllegalTransition, failUpload, transitionClip, transitionUpload, type Stage, type UploadStatus } from "../shared/status.ts";
+import { reopenAfterFailedRedo } from "../shared/gates.ts";
 import { captureStation } from "../stations/01-capture/capture.ts";
 import { transcribeStation } from "../stations/02-transcribe/station.ts";
 import { redoStation } from "../stations/03-story-brain/redo.ts";
@@ -280,7 +281,7 @@ export const redoSpec: JobSpec = {
       if (stopping(ctx, signal)) return RELEASE;
       if ((await getClip(db, clipId)).state === "killed") return DONE;
       if (err instanceof BudgetExceeded) await budgetAlert(ctx, err);
-      await transitionClip(db, clipId, "in_review", { redoNote: null, redoPromptMessageId: null });
+      await reopenAfterFailedRedo(db, clipId);
       await messenger.send(`Redo failed for #${up.seq}-${row.n}: ${errorText(err)}. The original card still works.`);
     } finally {
       run.done();
@@ -290,7 +291,7 @@ export const redoSpec: JobSpec = {
   // Put the card back, as a failed Redo does. Safe to run twice.
   onDead: async (ctx, job) => {
     try {
-      await transitionClip(ctx.deps.db, job.subject, "in_review", { redoNote: null, redoPromptMessageId: null });
+      await reopenAfterFailedRedo(ctx.deps.db, job.subject);
     } catch (err) {
       if (!(err instanceof IllegalTransition)) throw err;
     }
