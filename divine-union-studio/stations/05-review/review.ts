@@ -86,7 +86,7 @@ async function sendVideoCard(deps: ReviewDeps, card: Card, render: Render, filen
   }
 }
 
-/** What Rye's saved copy is called, after its lane: divine-union-42-1.mp4, seeds-42-1.mp4. */
+/** What Rye's saved copy is called, after its lane: divine-union-42-1.mp4, regen-civics-42-1.mp4. */
 const fileName = (brief: Brief, seq: number, n: number, ext: string): string => `${brief.lane}-${clipCode(seq, n).slice(1)}.${ext}`;
 
 /** A clip or long-form with a render gets a video card; without one (audio, v1), the text card. */

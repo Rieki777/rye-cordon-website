@@ -7,7 +7,7 @@ import { CANON_TYPES, uploads } from "../shared/db/schema.ts";
 import { reviewStats } from "../shared/feedback.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
 import { prioritize } from "../shared/jobs.ts";
-import { LANES, laneFromText, laneLabel, laneOf, parseLaneArg, type LaneId } from "../shared/lanes.ts";
+import { LANES, laneFromText, laneLabel, laneOf, mergedNote, parseLaneArg, seriesTags, type LaneId } from "../shared/lanes.ts";
 import { ACTIVE_LESSONS, ALL_STAGES, dropLesson, lessonText, lessonsFor, waitingLessons } from "../shared/lessons.ts";
 import { STAGE_LABEL } from "../shared/notify.ts";
 import { clipsOf, findUploadByAck, findUploadBySeq, recentUploads, type UploadRow } from "../shared/repo.ts";
@@ -25,6 +25,14 @@ import { orderCommand, orderCostsCommand, ordersCommand } from "./order-commands
 
 type Command = Extract<Inbound, { type: "command" }>;
 
+/** "#ship ReGen Ship and #priestess Priestess on Regen Civics". */
+const SERIES_LINE = LANES.filter((l) => l.series.length)
+  .map((l) => {
+    const series = seriesTags().filter((s) => s.lane === l.id).map((s) => `#${s.tag} ${s.series}`);
+    return `${series.join(" and ")} on ${l.label}`;
+  })
+  .join("; ");
+
 export function helpText(config: Config): string {
   return [
     `Send video, voice notes, or text. ${captureHint(config)}`,
@@ -37,9 +45,9 @@ export function helpText(config: Config): string {
     "/canon  list the canon inbox. /canon <text> adds one; /canon approve 3, /canon reject 3",
     "/lessons  what your reviews taught the story brain. /lessons drop 3, /lessons refresh",
     "/stats  how your last 30 first calls went, and how well the story brain guessed them",
-    "/lessons seeds, /stats seeds, /lessons refresh seeds  the same for one lane",
-    `Lanes: ${LANES.map((l) => `#${l.tags[0]} ${l.label}`).join(", ")}, #ship ReGen Ship on SEEDS. Put one in a caption or note.`,
-    "/budget  this month's spend by lane. /budget seeds 200 sets a lane's monthly budget",
+    "/lessons civics, /stats civics, /lessons refresh civics  the same for one lane",
+    `Lanes: ${LANES.map((l) => `#${l.tags[0]} ${l.label}`).join(", ")}; ${SERIES_LINE}. Put one in a caption or note.`,
+    "/budget  this month's spend by lane. /budget civics 200 sets a lane's monthly budget",
     "/costs  this month's spend, top providers and the biggest items",
     "/check  test every outside service live, plus a test render (a few cents)",
     "/feedback <text>  a note on anything: taste becomes a lesson, process and bugs go on /backlog",
@@ -49,7 +57,7 @@ export function helpText(config: Config): string {
     "/recipes  the recipe each station runs now",
     "/trial transcribe whisper  try a new recipe in shadow; you compare both blind. /trial stop 3, /trial adopt 3",
     "/trials  the trials and their scores",
-    "/drop  a link to the drop page: send 5 or 6 videos and a brief at once. /drop seeds picks the lane. /drop logout-all signs every device out",
+    "/drop  a link to the drop page: send 5 or 6 videos and a brief at once. /drop civics picks the lane. /drop logout-all signs every device out",
     "/review  a link to the review room",
     "/orders  your last 10 orders. /order 14 shows one; /costs order 14 its spend beside the estimate",
   ].join("\n");
@@ -144,7 +152,7 @@ async function retry(ctx: Ctx, c: Command): Promise<void> {
   await messenger.send(`Retrying #${up.seq} from the ${stageLabel(up.failedStage)}.`);
 }
 
-/** Lane names for a reply: "du, seeds, civics, rye". */
+/** Lane names for a reply: "du, civics, rye". */
 const LANE_ARGS = LANES.map((l) => l.tags[0]).join(", ");
 
 /** A lane outside the default lane is named in replies; the default lane reads as it always has. */
@@ -187,20 +195,24 @@ async function canon(ctx: Ctx, args: string): Promise<void> {
   await messenger.send(`Added to the canon inbox as ${type}${where ? ` for ${where}` : ""}.`);
 }
 
+/** "SEEDS is part of Regen Civics now (since 2026-11-17).\n" before a reply, when Rye named a merged lane. */
+const withNote = (note: string | null, text: string): string => (note ? `${note}\n${text}` : text);
+
 /** /lessons [lane]: a lane's lessons, the default lane's without one. */
-async function listLessons(ctx: Ctx, lane: LaneId): Promise<void> {
+async function listLessons(ctx: Ctx, lane: LaneId, note: string | null = null): Promise<void> {
   const where = named(ctx, lane);
+  const send = (text: string) => ctx.deps.messenger.send(withNote(note, text));
   const [all, waiting] = await Promise.all([
     lessonsFor(ctx.deps.db, { lane, stage: ALL_STAGES, limit: Number.MAX_SAFE_INTEGER }),
     waitingLessons(ctx.deps.db, lane),
   ]);
   if (all.length === 0 && waiting.length === 0) {
-    return void (await ctx.deps.messenger.send(`No${where ? ` ${where}` : ""} lessons yet. The first ones come after 5 reviews.`));
+    return void (await send(`No${where ? ` ${where}` : ""} lessons yet. The first ones come after 5 reviews.`));
   }
   const active = all.slice(0, ACTIVE_LESSONS);
   const unshown = all.slice(ACTIVE_LESSONS);
   // Nothing in the memory is hidden: lessons past the list and lessons not in use yet are named too.
-  await ctx.deps.messenger.send(
+  await send(
     [
       active.length ? `Lessons from your${where ? ` ${where}` : ""} reviews:` : `No${where ? ` ${where}` : ""} lessons in use yet.`,
       ...active.map((l) => `${l.id}. ${lessonText(l, "yours")}`),
@@ -216,7 +228,7 @@ async function lessonsCommand(ctx: Ctx, args: string): Promise<void> {
   const [verb = "", rest = ""] = args.split(/\s+(.*)/s);
   if (!args) return listLessons(ctx, ctx.deps.config.defaultLane);
   const lane = parseLaneArg(verb);
-  if (lane && !rest.trim()) return listLessons(ctx, lane);
+  if (lane && !rest.trim()) return listLessons(ctx, lane, mergedNote(verb));
   if (verb === "drop") {
     const id = Number(rest.trim());
     if (!rest.trim() || !Number.isInteger(id)) return void (await messenger.send("Which one? /lessons drop 3"));
@@ -229,7 +241,7 @@ async function lessonsCommand(ctx: Ctx, args: string): Promise<void> {
     // The lessons job picks this up on its next pass, within seconds: one lane, or every lane.
     await requestLessonsRefresh(ctx.deps.db, only);
     const where = only ? named(ctx, only) : null;
-    await messenger.send(`Reading your${where ? ` ${where}` : ""} reviews now.`);
+    await messenger.send(withNote(mergedNote(rest), `Reading your${where ? ` ${where}` : ""} reviews now.`));
     return;
   }
   await messenger.send("Usage: /lessons, /lessons drop 3, or /lessons refresh");
@@ -242,11 +254,13 @@ async function stats(ctx: Ctx, args: string): Promise<void> {
   const arg = args.trim();
   const lane = arg ? parseLaneArg(arg) : ctx.deps.config.defaultLane;
   if (!lane) return void (await ctx.deps.messenger.send(`No lane ${arg}. Lanes: ${LANE_ARGS}.`));
+  const note = mergedNote(arg);
   const where = named(ctx, lane);
   const s = await reviewStats(ctx.deps.db, { lane });
-  if (s.clips === 0) return void (await ctx.deps.messenger.send(where ? `No ${where} reviews yet.` : "No reviews yet."));
+  if (s.clips === 0) return void (await ctx.deps.messenger.send(withNote(note, where ? `No ${where} reviews yet.` : "No reviews yet.")));
   const of = where ? ` ${where}` : "";
   const lines = [
+    ...(note ? [note] : []),
     s.clips === 1 ? `Your first call on the last${of} clip:` : `Your first call on the last ${s.clips}${of} clips:`,
     `Approved as is: ${s.approved} (${percent(s.approved, s.clips)})`,
     `Killed: ${s.killed} (${percent(s.killed, s.clips)})`,
@@ -269,7 +283,7 @@ async function stats(ctx: Ctx, args: string): Promise<void> {
 // M1 1.1: drop
 /**
  * /drop [lane] and /review: a one-time link to the page (10 minutes, works
- * once). /drop seeds preselects SEEDS. Telegram shows no preview, so nothing
+ * once). /drop civics preselects Regen Civics (so does /drop seeds). Telegram shows no preview, so nothing
  * opens the link before Rye does.
  */
 async function linkCommand(ctx: Ctx, page: "drop" | "review", args: string): Promise<void> {

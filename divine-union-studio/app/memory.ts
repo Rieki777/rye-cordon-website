@@ -34,7 +34,7 @@ export async function feedbackCommand(ctx: Ctx, args: string): Promise<void> {
   const { db, messenger, config } = ctx.deps;
   if (!args.trim()) return void (await messenger.send("Usage: /feedback <text>"));
   const lane = laneFromText(args)?.lane ?? config.defaultLane;
-  // The kind may follow a lane tag: "#seeds bug: ...". Rye's words are saved whole.
+  // The kind may follow a lane tag: "#civics bug: ...". Rye's words are saved whole.
   const tags = /^(\s*#[\w-]+\s+)*/.exec(args)?.[0] ?? "";
   const { kind, text: said } = kindPrefix(args.slice(tags.length));
   if (!said.trim()) return void (await messenger.send("Usage: /feedback <text>"));
@@ -50,7 +50,7 @@ export async function feedbackCommand(ctx: Ctx, args: string): Promise<void> {
 }
 
 const BACKLOG_FOOTER = "/backlog done 3 closes one. Also: planned, wontfix, open.";
-const BACKLOG_USAGE = "Usage: /backlog, /backlog seeds, or /backlog done 3 (or planned, wontfix, open)";
+const BACKLOG_USAGE = "Usage: /backlog, /backlog civics, or /backlog done 3 (or planned, wontfix, open)";
 
 /** /backlog [lane], /backlog done|planned|wontfix|open <id>. */
 export async function backlogCommand(ctx: Ctx, args: string): Promise<void> {

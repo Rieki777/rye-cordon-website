@@ -13,7 +13,7 @@ import type { Conn, Db } from "./db/client.ts";
 import { ORDER_FILE_ROLES, ORDER_FILE_STATUSES, feedbackEvents, orderFiles, orders, transcripts, uploads, type OrderToggles } from "./db/schema.ts";
 import { recordFeedback, targetRef } from "./feedback-events.ts";
 import { newSourceId } from "./ids.ts";
-import { isLaneId, type LaneId } from "./lanes.ts";
+import { resolveLane, type LaneId } from "./lanes.ts";
 import type { Messenger } from "./messenger.ts";
 import { NoSuchUpload, bareEtag, type MultipartStore, type Part } from "./multipart.ts";
 import { initialUploadStatus, killOrder, moveOrder } from "./status.ts";
@@ -123,7 +123,7 @@ export async function latestDraft(db: Conn): Promise<Order | null> {
 /** The lane of Rye's last order, for the page to preselect. */
 export async function lastLane(db: Conn): Promise<LaneId | null> {
   const [row] = await db.select({ lane: orders.lane }).from(orders).orderBy(desc(orders.createdAt), desc(orders.id)).limit(1);
-  return row && isLaneId(row.lane) ? row.lane : null;
+  return resolveLane(row?.lane);
 }
 
 async function mustGetOrder(conn: Conn, orderId: string): Promise<Order> {
@@ -150,9 +150,11 @@ function parseToggles(value: unknown): OrderToggles {
   return { shorts: t.shorts === true, longform: t.longform === true, rush: t.rush === true };
 }
 
+/** A lane's id, or a merged lane's name (seeds), which means the lane it joined. */
 function parseLane(value: unknown): LaneId {
-  if (typeof value !== "string" || !isLaneId(value)) throw new OrderError(400, "bad_lane", `No lane ${String(value)}`);
-  return value;
+  const lane = typeof value === "string" ? resolveLane(value) : null;
+  if (!lane) throw new OrderError(400, "bad_lane", `No lane ${String(value)}`);
+  return lane;
 }
 
 /** A new draft order: Rye's lane and toggles. */

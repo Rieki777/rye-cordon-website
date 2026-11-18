@@ -40,7 +40,7 @@ import { BudgetExceeded, startOfLocalDay } from "./budget.ts";
 import { BUDGET_LANES, type BudgetLane, type MonthlyBudgets } from "./config.ts";
 import type { Db } from "./db/client.ts";
 import { appState, spendLedger } from "./db/schema.ts";
-import { LANES } from "./lanes.ts";
+import { LANES, resolveLane } from "./lanes.ts";
 
 export type LedgerDeps = { db: Db; timeZone: string; budgets: MonthlyBudgets };
 
@@ -173,17 +173,20 @@ export function monthOf(now: Date, timeZone: string): Month {
 
 const budgetLane = (lane: BudgetLane | null): BudgetLane => lane ?? "reserve";
 
-/** "SEEDS", "Reserve". */
+/** A stored lane_id as a budget lane: a merged lane's name (seeds) counts for the lane it joined. */
+const storedBudgetLane = (laneId: string): BudgetLane => (laneId === "reserve" ? "reserve" : (resolveLane(laneId) ?? (laneId as BudgetLane)));
+
+/** "Regen Civics", "Reserve". */
 export function budgetLaneLabel(lane: BudgetLane): string {
   return LANES.find((l) => l.id === lane)?.label ?? "Reserve";
 }
 
-/** How /budget names a lane: its first tag ("du", "seeds"), or "reserve". */
+/** How /budget names a lane: its first tag ("du", "civics"), or "reserve". */
 export function budgetLaneArg(lane: BudgetLane): string {
   return LANES.find((l) => l.id === lane)?.tags[0] ?? lane;
 }
 
-/** A round number above the budget, for "/budget seeds 200 raises it". */
+/** A round number above the budget, for "/budget civics 200 raises it". */
 export const raisedBudget = (b: number): number => (b < 50 ? b + 20 : Math.ceil((b + 1) / 50) * 50);
 
 // ---- Budgets --------------------------------------------------------------
@@ -269,7 +272,7 @@ async function itemsWhere(c: Conn, where: SQL | undefined): Promise<Item[]> {
     const amountUsd = real.length ? sum(real) : provisional.length ? sum(provisional) : released ? 0 : r.amountUsd;
     return {
       key: r.idempotencyKey,
-      lane: r.laneId as BudgetLane,
+      lane: storedBudgetLane(r.laneId),
       provider: r.provider,
       note: r.note,
       createdAt: r.createdAt,

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { BRIEF_PLATFORMS, type BriefPlatform } from "./config.ts";
 import { CANON_TYPES } from "./db/schema.ts";
 import { FLAGS } from "./flags.ts";
-import { DEFAULT_LANE_ID, LANE_IDS, laneOf, type LaneId } from "./lanes.ts";
+import { DEFAULT_LANE_ID, LANE_IDS, laneOf, resolveLane, type LaneId } from "./lanes.ts";
 import { hasWordTimings, type Transcript } from "./transcript.ts";
 
 const Flag = z.enum(FLAGS);
@@ -132,7 +132,8 @@ const BriefV2 = ModelOutput.extend({
   duration_sec: z.number().min(0),
   rye_note: z.string().nullable(),
   // The lane, and a series inside it. Briefs from before lanes are Divine Union's.
-  lane: z.enum(LANE_IDS).default(DEFAULT_LANE_ID),
+  // A merged lane's name (seeds, before 2026-11-17) reads as the lane it joined.
+  lane: z.preprocess((v) => (typeof v === "string" ? (resolveLane(v) ?? v) : v), z.enum(LANE_IDS).default(DEFAULT_LANE_ID)),
   series: z.string().min(1).nullable().default(null),
   clips: z.array(Clip),
   longform: Longform.nullable(),

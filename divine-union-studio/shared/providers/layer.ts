@@ -2,7 +2,7 @@
 // here. docs/plans/wp-0.6-providers.md has the design; in short:
 //
 //   const shot = await deps.providers.video.generate("performance", { prompt, durationSec: 8 }, {
-//     lane: "seeds", purpose: "shot 3", key: paidCallKey(job, "shot-3"), signal, subject: orderId,
+//     lane: "regen-civics", purpose: "shot 3", key: paidCallKey(job, "shot-3"), signal, subject: orderId,
 //   });
 //   shot.assets[0].r2Key   // the clip, already in R2
 //
@@ -38,7 +38,7 @@ import type { BlobStore } from "../blob.ts";
 import type { MonthlyBudgets } from "../config.ts";
 import type { Db } from "../db/client.ts";
 import { ensureJob } from "../jobs.ts";
-import { isLaneId } from "../lanes.ts";
+import { resolveLane } from "../lanes.ts";
 import { recordSafely, release, reserve, settle } from "../ledger.ts";
 import { errorText } from "../notify.ts";
 import type { Adapter, AdapterRequest, Done, Output, ResolvedInput } from "./adapter.ts";
@@ -774,7 +774,7 @@ export class ProviderLayer {
     const job = await ensureJob(this.deps.db, {
       kind: "provider_poll",
       subject: row.id,
-      laneId: isLaneId(row.laneId) ? row.laneId : null,
+      laneId: resolveLane(row.laneId),
       parentId: call.parentJobId ?? null,
       maxAttempts: 10,
     });

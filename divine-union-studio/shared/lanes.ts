@@ -4,8 +4,20 @@
 // section 3). A lane's bible lives in docs/lanes/<id>/.
 import path from "node:path";
 
-export const LANE_IDS = ["divine-union", "seeds", "regen-civics", "rye"] as const;
+export const LANE_IDS = ["divine-union", "regen-civics", "rye"] as const;
 export type LaneId = (typeof LANE_IDS)[number];
+
+/**
+ * Lanes that merged into another. Their name still works wherever a lane
+ * comes in (a hashtag, a command, DEFAULT_LANE, a stored brief or job) and
+ * means the lane they joined. Migration 0013_seeds_merge moved the stored
+ * rows (docs/plans/wp-l-seeds-merge.md).
+ */
+export const MERGED_LANES = {
+  // "ReGen Civics is my evolution of SEEDS." (Rye, 2026-11-17)
+  seeds: { into: "regen-civics", name: "SEEDS", on: "2026-11-17" },
+} as const satisfies Record<string, { into: LaneId; name: string; on: string }>;
+export type MergedLane = keyof typeof MERGED_LANES;
 
 /** What a lane makes by default. The order planner (1.2) picks per piece. */
 export const FORMATS = ["short", "longform", "episode", "explainer"] as const;
@@ -37,10 +49,16 @@ export type Lane = {
 
 /** The tag that picks a series, and the series and lane it means. */
 const SERIES_TAGS: Record<string, { lane: LaneId; series: string }> = {
-  ship: { lane: "seeds", series: "ReGen Ship" },
+  ship: { lane: "regen-civics", series: "ReGen Ship" },
+  // A working name until Rye names the series.
+  priestess: { lane: "regen-civics", series: "Priestess" },
   // M1 1.2: Amora content is a series on Regen Civics (decision 2026-11-17).
   amora: { lane: "regen-civics", series: "Amora" },
 };
+
+/** Every series tag, in order: what the help text lists. */
+export const seriesTags = (): { tag: string; lane: LaneId; series: string }[] =>
+  Object.entries(SERIES_TAGS).map(([tag, s]) => ({ tag, ...s }));
 
 export const LANES: readonly Lane[] = [
   {
@@ -56,18 +74,6 @@ export const LANES: readonly Lane[] = [
     series: [],
   },
   {
-    id: "seeds",
-    name: "SEEDS",
-    label: "SEEDS",
-    tone: "sincere, made for family co-viewing",
-    kayfabe: false,
-    satire: false,
-    docsDir: "docs/lanes/seeds",
-    defaultFormats: ["longform", "short", "episode"],
-    tags: ["seeds"],
-    series: ["ReGen Ship"],
-  },
-  {
     id: "regen-civics",
     name: "Regen Civics",
     label: "Regen Civics",
@@ -75,9 +81,9 @@ export const LANES: readonly Lane[] = [
     kayfabe: false,
     satire: false,
     docsDir: "docs/lanes/regen-civics",
-    defaultFormats: ["explainer", "short"],
+    defaultFormats: ["explainer", "short", "longform", "episode"],
     tags: ["civics", "regen"],
-    series: ["Amora"],
+    series: ["ReGen Ship", "Priestess", "Amora"],
   },
   {
     id: "rye",
@@ -98,8 +104,24 @@ export const DEFAULT_LANE_ID: LaneId = "divine-union";
 
 export const isLaneId = (id: string): id is LaneId => (LANE_IDS as readonly string[]).includes(id);
 
+/** The lane a stored or typed name means: a lane's id, or a merged lane's new home. Null for neither. */
+export function resolveLane(name: string | null | undefined): LaneId | null {
+  if (!name) return null;
+  if (isLaneId(name)) return name;
+  return (MERGED_LANES as Record<string, { into: LaneId }>)[name]?.into ?? null;
+}
+
+/** "SEEDS is part of Regen Civics now (since 2026-11-17).", for a merged lane's name or tag. Null otherwise. */
+export function mergedNote(arg: string): string | null {
+  const key = arg.trim().replace(/^#/, "").toLowerCase();
+  const merged = (MERGED_LANES as Record<string, { into: LaneId; name: string; on: string }>)[key];
+  return merged ? `${merged.name} is part of ${laneOf(merged.into).label} now (since ${merged.on}).` : null;
+}
+
+/** A lane by its id, or by a merged lane's name (which means the lane it joined). */
 export function laneOf(id: string): Lane {
-  const lane = LANES.find((l) => l.id === id);
+  const resolved = resolveLane(id);
+  const lane = LANES.find((l) => l.id === resolved);
   if (!lane) throw new Error(`Unknown lane ${id}. Lanes: ${LANE_IDS.join(", ")}`);
   return lane;
 }
@@ -112,12 +134,14 @@ export function laneDir(docsDir: string, lane: Lane): string {
 /** A lane and, inside it, a series (or null). What uploads, briefs and cards carry. */
 export type LaneTag = { lane: LaneId; series: string | null };
 
-/** A tag (without #): a series tag, a lane's id, or one of its tags. */
+/** A tag (without #): a series tag, a lane's id or a merged lane's name, or one of its tags. */
 function tagged(tag: string): LaneTag | null {
   const t = tag.toLowerCase();
   const series = SERIES_TAGS[t];
   if (series) return { lane: series.lane, series: series.series };
-  const lane = LANES.find((l) => l.id === t || l.tags.includes(t));
+  const named = resolveLane(t);
+  if (named) return { lane: named, series: null };
+  const lane = LANES.find((l) => l.tags.includes(t));
   return lane ? { lane: lane.id, series: null } : null;
 }
 
@@ -126,7 +150,7 @@ export type FoundTag = LaneTag & { tag: string };
 
 /**
  * Every lane hashtag in a caption or note, in order. A tag stuck to a word,
- * another #, or a slash (site.com/#seeds) is not a lane tag.
+ * another #, or a slash (site.com/#civics) is not a lane tag.
  */
 export function laneTagsIn(text: string | null | undefined): FoundTag[] {
   const found: FoundTag[] = [];
@@ -139,7 +163,7 @@ export function laneTagsIn(text: string | null | undefined): FoundTag[] {
 
 /**
  * The lane the tags pick: the first tag's lane, with a series from any tag
- * in that lane (#seeds ... #ship is the ReGen Ship). Null without a tag.
+ * in that lane (#civics ... #ship is the ReGen Ship). Null without a tag.
  */
 export function laneFromText(text: string | null | undefined): LaneTag | null {
   const found = laneTagsIn(text);
@@ -156,11 +180,10 @@ export function ignoredTags(text: string | null | undefined): string[] {
   return first ? [...new Set(found.filter((f) => f.lane !== first.lane).map((f) => f.tag))] : [];
 }
 
-/** A lane named in a command: its id or its tag, with or without #. */
+/** A lane named in a command: its id, a merged lane's name, or a tag, with or without #. */
 export function parseLaneArg(arg: string): LaneId | null {
   const a = arg.trim().replace(/^#/, "").toLowerCase();
   if (!a) return null;
-  if (isLaneId(a)) return a;
   return tagged(a)?.lane ?? null;
 }
 
@@ -173,7 +196,7 @@ export function mayRoute(from: LaneId, to: LaneId): boolean {
   return !laneOf(from).kayfabe || laneOf(to).kayfabe;
 }
 
-/** "Divine Union", or "SEEDS: ReGen Ship" for a series. */
+/** "Divine Union", or "Regen Civics: ReGen Ship" for a series. */
 export function laneLabel(tag: LaneTag): string {
   const label = laneOf(tag.lane).label;
   return tag.series ? `${label}: ${tag.series}` : label;

@@ -476,7 +476,7 @@ const TRIAL_USAGE = [
   "Usage: /trial <station> <recipe> [setting=value ...]",
   "/trial transcribe whisper, /trial transcribe deepgram model=nova-2",
   "/trial story_brain claude model=<id>, or prompt=<file in prompts/>",
-  "Options: every=5 (1 in 5 jobs), lane=seeds, cap=5 (dollars).",
+  "Options: every=5 (1 in 5 jobs), lane=civics, cap=5 (dollars).",
   "/trial stop 3, /trial adopt 3, /trials",
 ].join("\n");
 

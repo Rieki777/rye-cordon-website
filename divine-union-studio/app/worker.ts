@@ -29,7 +29,7 @@ import {
   type Role,
 } from "../shared/jobs.ts";
 import { emergencyNote } from "../shared/kayfabe.ts";
-import { LANE_IDS, isLaneId, laneOf, type LaneId } from "../shared/lanes.ts";
+import { LANE_IDS, laneOf, resolveLane, type LaneId } from "../shared/lanes.ts";
 import { errorText, failLoudly } from "../shared/notify.ts";
 import { holdClip, holdUpload, releaseClip, releaseUpload, scheduleRedoJobs, scheduleUploadJobs, type Hold } from "../shared/queue.ts";
 import { clipsOf, getBrief, getClip, getUpload } from "../shared/repo.ts";
@@ -337,7 +337,7 @@ export async function requestLessonsRefresh(db: Db, lane: LaneId | null = null):
   );
 }
 
-/** "5 reviews", "5 SEEDS reviews" outside the default lane, "5 reviews and 2 notes", "2 notes". */
+/** "5 reviews", "5 Regen Civics reviews" outside the default lane, "5 reviews and 2 notes", "2 notes". */
 function reviewsIn(ctx: Ctx, lane: LaneId, n: number, notes = 0): string {
   const label = lane === ctx.deps.config.defaultLane ? "" : `${laneOf(lane).label} `;
   const parts: string[] = [];
@@ -346,7 +346,7 @@ function reviewsIn(ctx: Ctx, lane: LaneId, n: number, notes = 0): string {
   return parts.join(" and ");
 }
 
-/** "/lessons", or "/lessons seeds" outside the default lane. */
+/** "/lessons", or "/lessons civics" outside the default lane. */
 const lessonsCommand = (ctx: Ctx, lane: LaneId): string =>
   lane === ctx.deps.config.defaultLane ? "/lessons" : `/lessons ${laneOf(lane).tags[0] ?? lane}`;
 
@@ -364,7 +364,8 @@ export const lessonsSpec: JobSpec = {
   schedule: (ctx) => ensureJob(ctx.deps.db, { kind: "lessons", subject: LESSONS_EVERY }),
   run: async (ctx, job, signal) => {
     const forced = job.payload.forced === true;
-    const only = typeof job.payload.lane === "string" && isLaneId(job.payload.lane) ? job.payload.lane : null;
+    // A merged lane's name in an older job (seeds) means the lane it joined.
+    const only = typeof job.payload.lane === "string" ? resolveLane(job.payload.lane) : null;
     const next = (ms: number, worked: boolean): Outcome => (forced ? { done: true, worked } : { rerun: later(ms), worked });
     const { messenger } = ctx.deps;
     const run = inflight(ctx, LESSONS, signal);
