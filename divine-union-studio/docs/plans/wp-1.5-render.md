@@ -170,7 +170,37 @@ workers, the HyperFrames pin).
   transparent and composites with its first frame at its start time; a
   forced failure falls back to libass and still produces a file.
 
-## 9. Railway
+## 9. As built (2026-11-18)
+
+- **Timings, dev machine (16 threads, ffmpeg 8.1):** the two-phone piece,
+  156 frames (5.2 s) of 1080x1920: leveling, the two-pass master, the encode
+  at x264 veryfast on 4 threads, the frame count, the loudness measure and
+  every review asset (proxy, poster, sprite, contact and hook sheets) in
+  4.0 s, about 0.8x real time. HyperFrames could not be timed here
+  (below); S1's numbers stand: about 25 s wall for a short's overlay on one
+  worker, 11 s on four.
+- **-fps_mode is not used** (section 3). The integration tests count every
+  frame (156 of 156, 210 of 210 with an overlay window).
+- **The content address includes the EDL version**, so a Redo renders every
+  variant of the new version, even one whose cut did not change. Reusing a
+  render across versions is an M2 saving.
+- **An EDL whose check.ok is false is never rendered** (1.4's rule): the
+  step fails the piece with Check's errors and render_piece is not retried.
+- **Frames are whole:** each segment's picture starts on a whole source
+  frame and the voice is mapped from that same instant; segment frame counts
+  follow timeline()'s times, so cues stay within half a frame however many
+  joins.
+- **Kits:** until 1.4 merges, each lane's template folder carries a copy of
+  its `brand.json` (`kit.json`). The renderer reads only the `RenderKit`
+  subset, typed so 1.4's `BrandKit` fits; at merge, `ctx.deps.renderKits`
+  can be 1.4's `FileBrandKits` and the copies deleted.
+- **Not done here:** the lockfile entry for `hyperframes@0.8.160` and the
+  chrome-headless-shell SHA-256 (this machine's link fetched about 10 KB/s);
+  see the report. Without the CLI the graphics job flags
+  `graphics_failed:hyperframes is not installed` and every variant renders
+  with libass captions, so nothing breaks, but nothing has beats either.
+
+## 10. Railway
 
 `studio-render`: 8 GB, 8 vCPU, one replica, `ROLE=render`,
 `JOB_CONCURRENCY=render_variant=2,graphics=2`, `HYPERFRAMES_WORKERS=2`.
