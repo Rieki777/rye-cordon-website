@@ -69,6 +69,9 @@ export function assembleBrief(
   out: ModelOutput,
   run: { model: string; turns: number; costUsd: number; retries: number },
 ): Brief {
+  // brief.json v2 is unchanged: drop page uploads belong to an order (M1 1.1), and
+  // the story brain's scheduler never picks them (shared/queue.ts).
+  if (up.origin === "web") throw new Error(`#${up.seq} came from the drop page with an order; the story brain doesn't brief it`);
   return {
     schema_version: 2,
     source_id: up.sourceId,

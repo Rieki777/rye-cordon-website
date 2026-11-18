@@ -1,6 +1,7 @@
 import {
   bigint,
   boolean,
+  char,
   datetime,
   decimal,
   double,
@@ -46,7 +47,8 @@ export const uploads = mysqlTable(
   {
     sourceId: varchar("source_id", { length: 26 }).primaryKey(),
     seq: int("seq").autoincrement().notNull().unique(),
-    origin: mysqlEnum("origin", ["telegram", "drive"]).notNull(),
+    // web: the drop page (M1 1.1), straight to R2.
+    origin: mysqlEnum("origin", ["telegram", "drive", "web"]).notNull(),
     originRef: varchar("origin_ref", { length: 255 }).notNull(),
     contentHash: varchar("content_hash", { length: 128 }),
     kind: mysqlEnum("kind", ["media", "idea"]).notNull(),
@@ -65,6 +67,8 @@ export const uploads = mysqlTable(
     ackMessageId: int("ack_message_id"),
     leaseUntil: datetime("lease_until", { fsp: 3 }),
     leaseToken: varchar("lease_token", { length: 26 }),
+    // M1 1.1: the order it came with (the drop page). The story brain and cut skip these; 1.2 takes them.
+    orderId: varchar("order_id", { length: 26 }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -72,6 +76,7 @@ export const uploads = mysqlTable(
     uniqueIndex("uploads_origin_ref").on(t.origin, t.originRef),
     uniqueIndex("uploads_content_hash").on(t.contentHash),
     index("uploads_status").on(t.status),
+    index("uploads_order").on(t.orderId),
   ],
 );
 
@@ -583,4 +588,96 @@ export const stationRecipes = mysqlTable("station_recipes", {
   trialId: int("trial_id"),
   adoptedBy: varchar("adopted_by", { length: 64 }).notNull(),
   updatedAt: updatedAt(),
+});
+
+// M1 1.1: drop
+/** Where an order stands: every value M1 needs, written once (shared/status.ts moves them). */
+export const ORDER_STATUSES = [
+  "draft",
+  "submitted",
+  "understanding",
+  "planning",
+  "plan_review",
+  "producing",
+  "in_review",
+  "done",
+  "killed",
+  "failed",
+] as const;
+export const ORDER_FILE_ROLES = ["source", "brief"] as const;
+export const ORDER_FILE_STATUSES = ["uploading", "complete", "aborted", "reused"] as const;
+
+/** The quick toggles on the drop page. */
+export type OrderToggles = { shorts: boolean; longform: boolean; rush: boolean };
+
+// One drop: the videos Rye sent together and his brief (M1 1.1). shared/orders.ts
+// writes it; shared/status.ts is the only writer of status.
+export const orders = mysqlTable(
+  "orders",
+  {
+    id: varchar("id", { length: 26 }).primaryKey(),
+    seq: int("seq").autoincrement().notNull().unique(),
+    lane: lane(),
+    status: mysqlEnum("status", ORDER_STATUSES).notNull(),
+    briefText: text("brief_text"),
+    // The voice brief's upload, once it is safe in R2.
+    briefSourceId: varchar("brief_source_id", { length: 26 }),
+    toggles: json("toggles").$type<OrderToggles>().notNull(),
+    rush: boolean("rush").notNull().default(false),
+    // Rye tapped Send. The order is submitted once every file is safe and a brief exists.
+    sendRequestedAt: datetime("send_requested_at", { fsp: 3 }),
+    submittedAt: datetime("submitted_at", { fsp: 3 }),
+    planVersion: int("plan_version").notNull().default(0),
+    failedStage: varchar("failed_stage", { length: 32 }),
+    lastError: text("last_error"),
+    // The Telegram message that said the order is in.
+    tgAckMessageId: int("tg_ack_message_id"),
+    createdBy: varchar("created_by", { length: 64 }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("orders_status").on(t.status)],
+);
+
+// One file of an order: a source video or the voice brief. The browser PUTs
+// its parts straight to R2; the server records the multipart here. A file
+// already in the Studio (same fingerprint) is a reused row linked to its source.
+export const orderFiles = mysqlTable(
+  "order_files",
+  {
+    id: varchar("id", { length: 26 }).primaryKey(),
+    orderId: varchar("order_id", { length: 26 }).notNull(),
+    role: mysqlEnum("role", ORDER_FILE_ROLES).notNull(),
+    // 1-based, in the order the files were picked.
+    n: int("n").notNull(),
+    // SHA-256 (hex) of the first and last MiB, the size and lastModified, from the browser.
+    fingerprint: char("fingerprint", { length: 64 }).notNull(),
+    filename: varchar("filename", { length: 255 }).notNull(),
+    mime: varchar("mime", { length: 128 }).notNull(),
+    bytes: bigint("bytes", { mode: "number" }).notNull(),
+    lastModified: bigint("last_modified", { mode: "number" }).notNull(),
+    r2Key: varchar("r2_key", { length: 512 }).notNull(),
+    // The R2 multipart upload. Null for the brief's single PUT and for a reused file.
+    uploadId: varchar("upload_id", { length: 255 }),
+    partSize: int("part_size").notNull(),
+    status: mysqlEnum("status", ORDER_FILE_STATUSES).notNull(),
+    // The upload it became (complete) or links to (reused).
+    sourceId: varchar("source_id", { length: 26 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("order_files_order_print").on(t.orderId, t.fingerprint),
+    index("order_files_print").on(t.fingerprint),
+    index("order_files_status").on(t.status, t.updatedAt),
+  ],
+);
+
+// The one-time links the bot sends (/drop, /review): each works once, for 10 minutes.
+export const webLogins = mysqlTable("web_logins", {
+  jti: varchar("jti", { length: 26 }).primaryKey(),
+  next: varchar("next", { length: 128 }).notNull(),
+  expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
+  usedAt: datetime("used_at", { fsp: 3 }),
+  createdAt: createdAt(),
 });

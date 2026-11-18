@@ -1,7 +1,7 @@
-// The only module that changes uploads.status, clips.state or gates.status.
+// The only module that changes uploads.status, clips.state, gates.status or orders.status.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Conn, Db } from "./db/client.ts";
-import { CLIP_STATES, GATE_STATUSES, UPLOAD_STATUSES, clips, gates, uploads } from "./db/schema.ts";
+import { CLIP_STATES, GATE_STATUSES, ORDER_STATUSES, UPLOAD_STATUSES, clips, gates, orders, uploads } from "./db/schema.ts";
 
 export type UploadStatus = (typeof UPLOAD_STATUSES)[number];
 export type ClipState = (typeof CLIP_STATES)[number];
@@ -186,4 +186,58 @@ export async function transitionGate(conn: Conn, gateId: string, to: GateStatus,
     .set({ status: to, version: sql`${gates.version} + 1`, ...update })
     .where(and(eq(gates.id, gateId), eq(gates.version, version), inArray(gates.status, [...GATE_FROM[to]])));
   return res.affectedRows === 1;
+}
+
+// M1 1.1: drop. Every order status and transition M1 needs, in full, so later
+// packages add none. A drop starts as a draft; Send plus every file safe makes
+// it submitted; 1.2 and later packages move it on from there.
+export { ORDER_STATUSES };
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/** For each target: the statuses an order may enter it from. A draft is only ever created. */
+export const ORDER_FROM: Record<OrderStatus, readonly OrderStatus[]> = {
+  draft: [],
+  submitted: ["draft"],
+  // failed -> understanding (and on) is a retry from where it failed.
+  understanding: ["submitted", "failed"],
+  // plan_review -> planning is Rye's Edit at G0: a new plan.
+  planning: ["understanding", "plan_review", "failed"],
+  plan_review: ["planning"],
+  // in_review -> producing: a Redo puts a piece back in the making.
+  producing: ["plan_review", "in_review", "failed"],
+  in_review: ["producing"],
+  done: ["in_review"],
+  killed: ["draft", "submitted", "understanding", "planning", "plan_review", "producing", "in_review", "failed"],
+  failed: ["submitted", "understanding", "planning", "plan_review", "producing", "in_review"],
+};
+
+export type OrderUpdate = Partial<
+  Pick<typeof orders.$inferInsert, "submittedAt" | "planVersion" | "tgAckMessageId" | "failedStage" | "lastError">
+>;
+
+/** Moves the order to `to` from a status ORDER_FROM allows; false (and no change) otherwise. */
+export async function moveOrder(conn: Conn, orderId: string, to: OrderStatus, update: OrderUpdate = {}): Promise<boolean> {
+  const from = ORDER_FROM[to];
+  if (from.length === 0) return false;
+  const clear = to === "failed" ? {} : { failedStage: null, lastError: null };
+  const [res] = await conn
+    .update(orders)
+    .set({ status: to, ...clear, ...update })
+    .where(and(eq(orders.id, orderId), inArray(orders.status, [...from])));
+  return res.affectedRows === 1;
+}
+
+/** moveOrder that throws IllegalTransition instead of answering false. */
+export async function transitionOrder(conn: Conn, orderId: string, to: OrderStatus, update: OrderUpdate = {}): Promise<void> {
+  if (!(await moveOrder(conn, orderId, to, update))) throw new IllegalTransition(`order ${orderId} cannot move to ${to}`);
+}
+
+/** Fails the order at a stage, with the error. False when it was already failed, killed or done. */
+export async function failOrder(conn: Conn, orderId: string, stage: string, error: string): Promise<boolean> {
+  return moveOrder(conn, orderId, "failed", { failedStage: stage.slice(0, 32), lastError: error.slice(0, 4000) });
+}
+
+/** False when there was nothing left to kill. */
+export async function killOrder(conn: Conn, orderId: string): Promise<boolean> {
+  return moveOrder(conn, orderId, "killed");
 }
