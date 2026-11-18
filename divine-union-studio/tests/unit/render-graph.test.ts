@@ -117,9 +117,32 @@ describe("the libass fallback", () => {
     expect(ass).toContain("PlayResX: 1080");
     expect(ass).toContain(`Style: Cap,Newsreader,${cap.px},${assColor("#F4EDE1")}`);
     expect(ass).toContain(`,2,${cap.box.x},${1080 - cap.box.x - cap.box.w},${1920 - cap.box.y - cap.box.h},1`);
-    expect(ass).toContain(`Dialogue: 0,${assTime(cap.start)},${assTime(cap.end)},Cap,,0,0,0,,{\\fad(`);
+    // Captions on the top layer, over every beat.
+    expect(ass).toContain(`Dialogue: 9,${assTime(cap.start)},${assTime(cap.end)},Cap,,0,0,0,,{\\fad(`);
     expect(ass).toContain("{\\i1}auras.{\\i0}");
     expect(assTime(3723.456)).toBe("1:02:03.46");
-    expect(buildFallbackAss({ ...layout, items: layout.items.filter((i) => i.kind !== "caption") }, kit)).toBeNull();
+    expect(buildFallbackAss({ ...layout, items: [] }, kit)).toBeNull();
+  });
+
+  test("the fallback never drops a disclosure line, and draws the end card and every beat's text in its box", async () => {
+    const words = wordsOf(sixBySix());
+    const kit = await defaultKits().kitFor("regen-civics", "Priestess");
+    const edl = edlFixture(words, {
+      lane: "regen-civics",
+      beats: [
+        { id: "b1", kind: "disclosure", at: "s1:w2", text: "Animated with AI tools", who: null, cta: null, motion: "fade", duration: 0.35, hold_sec: 2 },
+        { id: "b2", kind: "end_card", at: null, text: "Join the build", who: null, cta: "multiplayer.earth", motion: "fade", duration: 0.7, hold_sec: 1.4 },
+      ],
+      versions: [{ ...edlFixture(words).versions[0]!, ending: { kind: "end_card", text: null } }],
+    });
+    const layout = graphicsLayout(edl, words, variantMatrix(edl).master, kit);
+    const ass = buildFallbackAss(layout, kit)!;
+    const disclosure = layout.items.find((i) => i.kind === "disclosure")!;
+    expect(ass).toMatch(new RegExp(`Dialogue: 3,${assTime(disclosure.start).replace(/\./g, "\\.")},[^\\n]*,Beat,,${disclosure.box.x},[^\\n]*Animated with AI tools`));
+    expect(ass).toContain("Style: Card,");
+    expect(ass).toMatch(/Dialogue: 1,[^\n]*,Card,,[^\n]*\\p1\}m 0 0 l 1080 0 1080 1920 0 1920/);
+    expect(ass).toMatch(/Dialogue: 2,[^\n]*,CardText,,[^\n]*Join the build\\N\{\\fs\d+\}multiplayer\.earth/);
+    // The on-screen text is drawn too.
+    expect(ass).toContain("Your aura has been assessed.");
   });
 });
