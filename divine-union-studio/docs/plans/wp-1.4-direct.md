@@ -75,6 +75,17 @@ not this package's.*
   (`picked` false when no piece took it), for "more like this" later. The
   whole run (chunks, batches, scores, picks, stranger verdicts) is written
   to `orders/{orderId}/mine/{lane}.json`.
+- **Money on retry** (review round): every paid step's parsed output is
+  checkpointed at `orders/{orderId}/mine/{lane}/calls/<paid-call key>.json`,
+  so a retry of the job (a crash, a deploy handing it back) reuses it and
+  pays nothing; only a run lost mid-flight is paid again. A chunk keeps its
+  12 strongest candidates (the miner rates each 0 to 4), so the judge's
+  batches stay bounded. `MINE_JOB_CEILING_USD` (default $6) stops a job
+  before a run would pass it: Rye hears it once, and the lane's pieces fail
+  at mine without retries.
+- **Angles** (review round): an angle counts only when it is one of the
+  piece's own videos and in the moment's sync group; the lane wall holds
+  even when two lanes' phones were synced.
 
 ### The Director
 

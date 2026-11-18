@@ -8,7 +8,9 @@ import { jobs, pieces } from "../shared/db/schema.ts";
 import { recordRecipe, wakeJobs, type Job, type NewJob } from "../shared/jobs.ts";
 import { isLaneId } from "../shared/lanes.ts";
 import { currentRecipe } from "../shared/stations.ts";
-import { mineLane } from "../stations/11-mine/mine.ts";
+import { MiningCeiling, mineLane } from "../stations/11-mine/mine.ts";
+import { errorText } from "../shared/notify.ts";
+import { movePiece } from "../shared/status.ts";
 import { directPiece, reviseEdl, type DirectDeps, type FramePin } from "../stations/12-direct/director.ts";
 import { parseMineSubject } from "../stations/12-direct/steps.ts";
 import type { Ctx } from "./context.ts";
@@ -35,9 +37,17 @@ export const mineSpec: JobSpec = {
       if (!isLaneId(lane)) throw new Error(`mine job for unknown lane ${lane}`);
       const recipe = await currentRecipe(ctx.deps.db, ctx.deps.config, "mine");
       await recordRecipe(ctx.deps.db, job.id, recipe);
-      await mineLane(ctx.deps, orderId, lane, { jobKey: job.idempotencyKey, signal });
-      // The lane's other pieces were told to look again in 30 s: they go on now.
       const lanePieces = await ctx.deps.db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.orderId, orderId), eq(pieces.lane, lane), inArray(pieces.status, ["queued", "making"])));
+      try {
+        await mineLane(ctx.deps, orderId, lane, { jobKey: job.idempotencyKey, signal });
+      } catch (err) {
+        if (!(err instanceof MiningCeiling)) throw err;
+        // The ceiling is a decision, not a glitch: no retry. Rye hears it once, and the lane's pieces stop at mine.
+        for (const p of lanePieces) await movePiece(ctx.deps.db, p.id, "failed", { failedStage: "mine", lastError: err.message });
+        await ctx.deps.messenger.send(err.message).catch((e) => console.error(`Couldn't tell Rye: ${errorText(e)}`));
+        return { done: true };
+      }
+      // The lane's other pieces were told to look again in 30 s: they go on now.
       await wakeJobs(ctx.deps.db, "piece_advance", lanePieces.map((p) => p.id));
       return { done: true };
     }),

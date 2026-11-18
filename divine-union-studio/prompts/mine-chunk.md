@@ -20,7 +20,8 @@ only find.
 
 ## What to return
 
-`candidates`: 8 to 15 when the chunk has them, fewer when it doesn't. Each:
+`candidates`: 8 to 12 when the chunk has them, fewer when it doesn't (only
+the 12 strongest are kept). Each:
 - `from` and `to`: the first and last line ids of the moment, in this
   chunk (`s2:L14`, `s2:L19`). A moment is whole: setup, the line, and what
   follows it. Never stop mid-thought.
@@ -30,6 +31,8 @@ only find.
 - `stands_alone`: true if a stranger with no context would follow it.
 - `fits`: the ids of the pieces it could serve, from the list. Empty if
   none fits but the moment is strong.
+- `strength`: your own rating, 0 to 4, of how good the moment is for this
+  lane.
 
 ## Rules
 

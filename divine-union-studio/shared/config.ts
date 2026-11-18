@@ -65,6 +65,8 @@ const Env = z.object({
   PACKAGER_MODEL: z.string().min(1).optional(),
   // M1 1.2: the most pieces one order may plan (count expanded).
   MAX_PIECES_PER_ORDER: z.coerce.number().int().min(1).max(200).default(40),
+  // M1 1.4: the most one mining job (an order's lane) may spend on Claude, in USD.
+  MINE_JOB_CEILING_USD: z.coerce.number().positive().default(6),
   DAILY_CLAUDE_BUDGET_USD: z.coerce.number().positive().default(10),
   ENABLED_PLATFORMS: z.string().default("youtube_shorts,tiktok,instagram"),
   DRIVE_POLL_MINUTES: z.coerce.number().int().min(1).max(59).default(5),
@@ -156,6 +158,8 @@ export type Config = {
   models: { planner: string; miner: string; director: string; critic: string; packager: string };
   /** M1 1.2: order limits. */
   orders: { maxPieces: number };
+  /** M1 1.4: one mining job stops before a run would take it past this, in USD. */
+  mining: { jobCeilingUsd: number };
   dailyClaudeBudgetUsd: number;
   /** The ledger's defaults (shared/ledger.ts). Overrides from /budget live in the database. */
   budgets: MonthlyBudgets;
@@ -323,6 +327,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       packager: e.PACKAGER_MODEL ?? e.STORY_BRAIN_MODEL,
     },
     orders: { maxPieces: e.MAX_PIECES_PER_ORDER },
+    mining: { jobCeilingUsd: e.MINE_JOB_CEILING_USD },
     dailyClaudeBudgetUsd: e.DAILY_CLAUDE_BUDGET_USD,
     budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: parsePlatforms(e.ENABLED_PLATFORMS),

@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import type { AgentRequest } from "../../shared/agent.ts";
 import { getJson } from "../../shared/blob.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { agentRuns, moments, orderFiles, orders, pieces, spendLedger, syncGroups, syncMembers, transcripts, uploads } from "../../shared/db/schema.ts";
+import { agentRuns, jobs, moments, orderFiles, orders, pieces, spendLedger, syncGroups, syncMembers, transcripts, uploads } from "../../shared/db/schema.ts";
 import type { LaneId } from "../../shared/lanes.ts";
 import { transcriptLines, type TranscriptLine } from "../../shared/transcript-lines.ts";
 import { CHUNK_SEC, OVERLAP_SEC, chunkLines } from "../../stations/11-mine/chunks.ts";
@@ -15,7 +15,11 @@ import { DU_HOLD_MAX_MS, momentEnd } from "../../stations/11-mine/ends.ts";
 import { batches, judgePrompt, seeded, shuffled, totals } from "../../stations/11-mine/judge.ts";
 import { DATA_RULE } from "../../stations/10-plan/route.ts";
 import { mergeCandidates, type Candidate } from "../../stations/11-mine/merge.ts";
-import { mineLane, mineReportKey, momentsOfPiece, parseRubric, recordMomentVerdict, type MineDeps } from "../../stations/11-mine/mine.ts";
+import { MAX_CANDIDATES_PER_CHUNK, MiningCeiling, mineLane, mineReportKey, momentsOfPiece, parseRubric, recordMomentVerdict, type MineDeps } from "../../stations/11-mine/mine.ts";
+import { mineSpec } from "../../app/direct-jobs.ts";
+import type { Ctx } from "../../app/context.ts";
+import { enqueue } from "../../shared/jobs.ts";
+import { FakeMessenger } from "../helpers/fake-telegram.ts";
 import { allowedAngles, enforceSelection, selectionErrors } from "../../stations/11-mine/select.ts";
 import { feedbackEvents } from "../../shared/db/schema.ts";
 import { testConfig } from "../helpers/config.ts";
@@ -176,7 +180,7 @@ let blobs: MemoryBlobStore;
 let agent: FakeAgent;
 const deps = (): MineDeps => ({ db, blobs, agent, config: testConfig() });
 beforeEach(async () => {
-  for (const t of [orders, orderFiles, uploads, transcripts, pieces, moments, agentRuns, spendLedger, feedbackEvents, syncGroups, syncMembers]) await db.delete(t);
+  for (const t of [orders, orderFiles, uploads, transcripts, pieces, moments, agentRuns, spendLedger, feedbackEvents, syncGroups, syncMembers, jobs]) await db.delete(t);
   blobs = new MemoryBlobStore();
   agent = new FakeAgent().otherwise(studioResponder());
 });
@@ -319,6 +323,81 @@ test("lane wall through angles: a Regen Civics moment never takes a Divine Union
   expect(picked.every((m) => m.angles === null && m.sourceId === SOURCE_A)).toBe(true);
   // The run never saw the Divine Union video at all.
   for (const r of agent.requests) expect(r.prompt).not.toContain("s2:L");
+});
+
+describe("money on retry", () => {
+  const THREE = [SOURCE_A, SOURCE_B, "01JSRCC0000000000000000000"];
+  async function seedThree(lane: LaneId = "divine-union") {
+    await seedOrder(db, blobs, { lane, sources: THREE.map((sourceId, i) => ({ sourceId, transcript: timedTranscript(i === 1 ? SPOKEN_B : SPOKEN_A) })) });
+    await db.insert(pieces).values({
+      id: `${ORDER_ID}-p01`,
+      orderId: ORDER_ID,
+      n: 1,
+      lane,
+      series: null,
+      format: "short",
+      status: "making",
+      spec: planPiece(1, { lane, sources: THREE.map((s) => ({ source_id: s, hint_lines: [] })) }) as unknown as Record<string, unknown>,
+      planVersion: 1,
+    });
+  }
+  const chunkKeys = async () => (await db.select().from(spendLedger)).filter((r) => r.kind === "reserve" && r.idempotencyKey.includes(":chunk-")).map((r) => r.idempotencyKey);
+
+  test("a retry after two chunks pays nothing for those two: their outputs come back from R2", async () => {
+    await seedThree();
+    const studio = studioResponder();
+    let chunks = 0;
+    agent.otherwise((req) => {
+      if (req.purpose === "mine_chunk" && ++chunks === 3) throw new Error("the worker was redeployed");
+      return studio(req);
+    });
+    await expect(mineLane(deps(), ORDER_ID, "divine-union", { jobKey: "mine:o:du:0" })).rejects.toThrow(/redeployed/);
+    const before = await chunkKeys();
+    expect(before.filter((k) => /chunk-[12]-1$/.test(k))).toHaveLength(2);
+    agent.requests.length = 0;
+    agent.otherwise(studioResponder());
+    await mineLane(deps(), ORDER_ID, "divine-union", { jobKey: "mine:o:du:0" });
+    // Only the third chunk ran again; chunks 1 and 2 were never sent a second time.
+    expect(agent.requests.filter((r) => r.purpose === "mine_chunk").map((r) => /# Video (\d+)/.exec(r.prompt)?.[1])).toEqual(["3"]);
+    const after = await chunkKeys();
+    expect(after.filter((k) => /chunk-[12]-1/.test(k))).toEqual(before.filter((k) => /chunk-[12]-1/.test(k)));
+    // A second run of the same job pays for nothing it already has.
+    agent.requests.length = 0;
+    await mineLane(deps(), ORDER_ID, "divine-union", { jobKey: "mine:o:du:0" });
+    expect(agent.requests).toEqual([]);
+  });
+
+  test("the job's ceiling stops mining before a run would pass it, with a clear error", async () => {
+    await seedThree();
+    // Each chunk run reserves its $0.25 cap and costs $0.05: the third would pass $0.30.
+    const config = { ...testConfig(), mining: { jobCeilingUsd: 0.3 } };
+    const err = await mineLane({ db, blobs, agent, config }, ORDER_ID, "divine-union", { jobKey: "mine:o:du:1" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MiningCeiling);
+    expect((err as Error).message).toMatch(/Mining Divine Union for order \d+ stopped before chunk 3-1: it would pass the \$0\.30 ceiling for one mining job \(\$0\.10 spent\)/);
+    expect(await chunkKeys()).toHaveLength(2);
+  });
+
+  test("a mine job that hits its ceiling tells Rye once and fails the lane's pieces at mine", async () => {
+    await seedThree();
+    const messenger = new FakeMessenger();
+    const config = { ...testConfig(), mining: { jobCeilingUsd: 0.3 } };
+    const { id } = await enqueue(db, { kind: "mine", subject: `${ORDER_ID}:divine-union`, idempotencyKey: `mine:${ORDER_ID}:divine-union:0`, laneId: "divine-union" });
+    const [job] = await db.select().from(jobs).where(eq(jobs.id, id));
+    const ctx = { deps: { db, blobs, agent, config, messenger }, shuttingDown: false } as unknown as Ctx;
+    expect(await mineSpec.run(ctx, job!, new AbortController().signal)).toEqual({ done: true });
+    expect(messenger.sent.map((m) => m.text)).toEqual([expect.stringMatching(/^Mining Divine Union for order \d+ stopped before chunk 3-1/)]);
+    expect(await db.select({ status: pieces.status, stage: pieces.failedStage }).from(pieces)).toEqual([{ status: "failed", stage: "mine" }]);
+  });
+
+  test("a chunk keeps at most 12 candidates, its strongest", async () => {
+    const many = Array.from({ length: 20 }, (_, i) => `Sentence number ${i + 1} is spoken here.`);
+    await seedOrder(db, blobs, { lane: "divine-union", sources: [{ sourceId: SOURCE_A, transcript: timedTranscript(many) }] });
+    await db.insert(pieces).values({ id: `${ORDER_ID}-p01`, orderId: ORDER_ID, n: 1, lane: "divine-union", series: null, format: "short", status: "making", spec: planPiece(1) as unknown as Record<string, unknown>, planVersion: 1 });
+    const report = await mineLane(deps(), ORDER_ID, "divine-union");
+    expect(report.chunks[0]!.candidates).toBe(MAX_CANDIDATES_PER_CHUNK);
+    // The studio rates single lines 3 and pairs 2: the twelve kept are all single lines.
+    expect(report.candidates.every((c) => c.from === c.to)).toBe(true);
+  });
 });
 
 test("running again rewrites the lane's moments", async () => {
