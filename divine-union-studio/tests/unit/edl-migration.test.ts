@@ -1,4 +1,4 @@
-// M1 1.4, migration 0016_edl on a database from before it: pieces keep
+// M1 1.4, the _edl migration on a database from before it: pieces keep
 // their rows; moments and edls take rows; setPieceEdlVersion and wakeJobs.
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/mysql2/migrator";
@@ -29,7 +29,7 @@ async function admin(query: string): Promise<void> {
   }
 }
 
-/** The migrations folder as it stood before 0016_edl. */
+/** The migrations folder as it stood before the _edl migration. */
 async function migrationsBefore(): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), "drizzle-before-edl-"));
   await mkdir(path.join(dir, "meta"));
@@ -55,8 +55,11 @@ afterAll(async () => {
   await admin(`DROP DATABASE \`${name}\``);
 });
 
-test("the migration is named 0014 and only adds tables", async () => {
-  const sql = await readFile(path.join(DRIZZLE, "0016_edl.sql"), "utf8");
+test("the _edl migration is in the journal and only adds tables", async () => {
+  const journal = JSON.parse(await readFile(path.join(DRIZZLE, "meta", "_journal.json"), "utf8")) as { entries: { tag: string }[] };
+  const tag = journal.entries.find((e) => e.tag.endsWith("_edl"))?.tag;
+  expect(tag).toMatch(/^\d{4}_edl$/);
+  const sql = await readFile(path.join(DRIZZLE, `${tag}.sql`), "utf8");
   expect(sql).not.toMatch(/\bDROP\b|\bALTER\b/);
   expect(sql).toContain("CREATE TABLE `moments`");
   expect(sql).toContain("CREATE TABLE `edls`");
