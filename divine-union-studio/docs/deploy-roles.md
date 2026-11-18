@@ -6,7 +6,7 @@ One image runs as any part of the Studio. The `ROLE` variable picks which.
 |---|---|---|---|
 | unset or `all` | everything, in one service (how it runs today) | all | 1 |
 | `api` | the bot and its Bot API server, commands and taps, the Drive poller, the Saturday reel, capture | `capture` | **1 only** (one long poll, one Bot API server) |
-| `worker` | transcription, story brain, Redo, lessons; agent runs | `transcribe`, `story_brain`, `redo`, `lessons` | 1, later 2 |
+| `worker` | transcription, story brain, Redo, lessons, the feedback sorter; agent runs | `transcribe`, `story_brain`, `redo`, `lessons`, `sort` | 1, later 2 |
 | `render` | cuts and long-form renders (ffmpeg) | `cut` | 1 to 3 |
 
 Which kinds go where is set in one place: `ROLE_OF_KIND` in `shared/jobs.ts`.
