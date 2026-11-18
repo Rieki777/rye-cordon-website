@@ -2,7 +2,7 @@ import { access } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { REPO_DOCS_DIR, loadConfig } from "../../shared/config.ts";
-import { DEFAULT_LANE_ID, LANES, LANE_IDS, laneDir, laneFromText, laneLabel, laneOf, laneTagsIn, parseLaneArg } from "../../shared/lanes.ts";
+import { DEFAULT_LANE_ID, LANES, LANE_IDS, laneDir, laneFromText, laneLabel, laneOf, laneTagsIn, mayRoute, parseLaneArg } from "../../shared/lanes.ts";
 
 test("four lanes, and only Divine Union has kayfabe and satire on", () => {
   expect(LANE_IDS).toEqual(["divine-union", "seeds", "regen-civics", "rye"]);
@@ -107,4 +107,11 @@ test("the draft bibles keep a safety net: Regen Civics flags money and health, S
   } finally {
     await drop();
   }
+});
+
+test("M1 1.2: Divine Union footage never routes to a sincere lane; sincere footage may go anywhere", () => {
+  for (const to of ["seeds", "regen-civics", "rye"] as const) expect(mayRoute("divine-union", to)).toBe(false);
+  expect(mayRoute("divine-union", "divine-union")).toBe(true);
+  expect(mayRoute("seeds", "regen-civics")).toBe(true);
+  expect(mayRoute("rye", "divine-union")).toBe(true);
 });

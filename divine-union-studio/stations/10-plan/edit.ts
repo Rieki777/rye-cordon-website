@@ -7,12 +7,15 @@
 import { putJson } from "../../shared/blob.ts";
 import { decideGate, latestGate } from "../../shared/gates.ts";
 import { laneOf, type LaneId } from "../../shared/lanes.ts";
-import { Plan, orderJsonKey, pieceErrors, planKey, type PlanPiece } from "../../shared/order-contract.ts";
+import { Plan, orderJsonKey, pieceErrors, type CheckContext, type PlanPiece } from "../../shared/order-contract.ts";
 import { getOrder } from "../../shared/orders.ts";
 import type { PlatformId } from "../../shared/platforms.ts";
-import { PLATFORM_SHORT, lengthText, sendPlanCard } from "./card.ts";
-import { pieceUsd } from "./estimate.ts";
-import { buildOrderSheet, loadPlan, type PlanDeps } from "./plan.ts";
+import { PLATFORM_SHORT, lengthText } from "./card.ts";
+import { byLaneOf, pieceUsd, writeEstimate } from "./estimate.ts";
+import { buildOrderSheet, lanePlatformsOf, loadPlan, trySendCard, type PlanDeps } from "./plan.ts";
+
+/** A web edit's version: its own key per gate, so two edits racing never write the same file. */
+export const editPlanKey = (orderId: string, version: number, gateId: string): string => `orders/${orderId}/plans/v${version}-${gateId}.json`;
 
 export type PlanOp =
   | { op: "drop"; n: number }
@@ -53,7 +56,7 @@ export function describeOp(op: PlanOp, plan: Plan): string {
  * line (a piece's Claude spend follows its format and count; overheads such as
  * mining stay). Made by Rye. Errors name the piece when an op breaks a rule.
  */
-export function applyOps(plan: Plan, ops: readonly PlanOp[], order: Parameters<typeof pieceErrors>[1]): { plan: Plan; errors: string[] } {
+export function applyOps(plan: Plan, ops: readonly PlanOp[], order: Parameters<typeof pieceErrors>[1], ctx: CheckContext = {}): { plan: Plan; errors: string[] } {
   const errors: string[] = [];
   const pieces = plan.pieces.map((p) => ({ ...p }));
   for (const op of ops) {
@@ -77,7 +80,7 @@ export function applyOps(plan: Plan, ops: readonly PlanOp[], order: Parameters<t
   });
   const live = (ps: readonly PlanPiece[]) => ps.filter((p) => p.status === "planned").reduce((n, p) => n + p.est_usd, 0);
   const total = Math.max(0, Math.round((plan.est_usd_total - live(plan.pieces) + live(repriced)) * 100) / 100);
-  for (const p of repriced) if (p.status === "planned") errors.push(...pieceErrors(p, order));
+  for (const p of repriced) if (p.status === "planned") errors.push(...pieceErrors(p, order, ctx));
   const next = Plan.parse({ ...plan, version: plan.version + 1, made_by: "rye", pieces: repriced, est_usd_total: total });
   return { plan: next, errors };
 }
@@ -93,21 +96,25 @@ export async function editOrderPlan(deps: PlanDeps, orderId: string, expectedVer
   if (!order) return { ok: false, reason: "not_found" };
   const gate = await latestGate(deps.db, orderId);
   if (order.status !== "plan_review" || order.planVersion !== expectedVersion || gate?.status !== "open") return { ok: false, reason: "stale" };
-  const plan = await loadPlan(deps.blobs, orderId, expectedVersion);
+  const plan = await loadPlan(deps.db, deps.blobs, orderId, expectedVersion);
   const summary = ops.map((op) => describeOp(op, plan)).join("\n");
   if (ops.some((op) => op.op === "note")) {
     const res = await decideGate(deps.db, gate.id, "redo", summary, by, "web", gate.version, { plan });
     return res.ok ? { ok: true, version: expectedVersion, replanning: true } : { ok: false, reason: "stale" };
   }
   const sheet = await buildOrderSheet(deps.db, deps.blobs, orderId);
-  const { plan: next, errors } = applyOps(plan, ops, sheet);
+  const lanes = [...plan.pieces.map((p) => p.lane), ...ops.flatMap((op) => (op.op === "set_lane" ? [op.lane] : []))];
+  const { plan: next, errors } = applyOps(plan, ops, sheet, { lanePlatforms: await lanePlatformsOf(deps.config, lanes) });
   if (errors.length) return { ok: false, reason: "invalid", errors };
-  // In R2 first: if the decision loses a race, the unused file is harmless and the next edit overwrites it.
-  const key = planKey(orderId, next.version);
+  // In R2 first, under a key no other edit can share (this gate, this version): if the decision loses
+  // a race, the unused file is harmless and never overwrites the winner's. Approve reads order_plans.r2_key.
+  const key = editPlanKey(orderId, next.version, gate.id);
   await putJson(deps.blobs, key, next);
+  // The effect writes the version and opens the next gate in the same transaction.
   const res = await decideGate(deps.db, gate.id, "redo", summary || "Edited the plan", by, "web", gate.version, { plan, newPlan: { plan: next, r2Key: key } });
   if (!res.ok) return { ok: false, reason: "stale" };
   await putJson(deps.blobs, orderJsonKey(orderId), { ...sheet, plan: next });
-  await sendPlanCard(deps, sheet, next);
+  await writeEstimate(deps.db, orderId, next.version, { byLane: byLaneOf(next) });
+  await trySendCard(deps, sheet, next);
   return { ok: true, version: next.version, replanning: false };
 }

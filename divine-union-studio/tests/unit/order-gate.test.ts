@@ -41,7 +41,7 @@ let blobs: MemoryBlobStore;
 let agent: FakeAgent;
 let messenger: FakeMessenger;
 const deps = (): PlanDeps => ({ db, blobs, agent, messenger, config: testConfig() });
-const planDeps = () => ({ db, messenger, loadPlan: (id: string, v: number) => loadPlan(blobs, id, v) });
+const planDeps = () => ({ db, messenger, loadPlan: (id: string, v: number) => loadPlan(db, blobs, id, v) });
 let seq = 0;
 
 beforeEach(async () => {
@@ -51,12 +51,13 @@ beforeEach(async () => {
   messenger = new FakeMessenger();
   ({ seq } = await seedOrder(db, blobs, { status: "understanding" }));
   agent.enqueue(
-    success({ groups: [{ lane: "divine-union", series: null, ask: "a long one and shorts", videos: [1, 2] }], deferred: [] }),
+    success({ groups: [{ lane: "divine-union", series: null, ask: "a long one and shorts", videos: [1, 2] }], deferred: [], clarify: [] }),
     success({
       pieces: [
         modelPiece({ format: "longform", intent: "The whole session", platforms: ["youtube_long"], length_sec: { min: 480, max: 720 }, hook_variants: 1 }),
         modelPiece({ count: 3, intent: "Aura tax shorts" }),
       ],
+      shoot_list: [],
       questions: [],
       deferred: [],
     }),
@@ -86,7 +87,7 @@ describe("approve", () => {
     expect(rows[1]?.spec).toMatchObject({ intent: "Aura tax shorts", count: 3, platforms: ["youtube_short", "tiktok", "instagram_reel"] });
     expect(await gateNow()).toMatchObject({ status: "approved", decidedVia: "telegram", decidedBy: "rye" });
     const [review] = await reviews();
-    expect(review).toMatchObject({ clipId: `${ORDER_ID}-plan`, sourceId: ORDER_ID, verdict: "approve", firstPass: true, lane: "divine-union" });
+    expect(review).toMatchObject({ clipId: `${ORDER_ID}-plan-du`, sourceId: ORDER_ID, verdict: "approve", firstPass: true, lane: "divine-union" });
     expect(review?.clip).toMatchObject({ kind: "plan", code: `#${seq} plan v1`, version: 1, pieces: [{ n: 1, format: "longform" }, { n: 2, count: 3 }] });
     expect(messenger.answers.at(-1)?.text).toBe("Approved");
     expect(messenger.sent.at(-1)?.text).toBe(`Order ${seq} approved: 4 pieces in the making.`);
@@ -95,7 +96,7 @@ describe("approve", () => {
   test("a stale version is already_decided; a second tap changes nothing", async () => {
     const gate = await gateNow();
     await tap("a", gate);
-    const plan = await loadPlan(blobs, ORDER_ID, 1);
+    const plan = await loadPlan(db, blobs, ORDER_ID, 1);
     expect(await decideGate(db, gate.id, "approve", null, "rye", "web", gate.version, { plan })).toMatchObject({ ok: false, reason: "already_decided" });
     await tap("a", gate);
     expect(messenger.answers.at(-1)?.text).toBe(`Order ${seq} is producing; nothing changed.`);
@@ -104,7 +105,7 @@ describe("approve", () => {
 
   test("a decision on a plan version the order has moved past is not allowed", async () => {
     const gate = await gateNow();
-    const plan = await loadPlan(blobs, ORDER_ID, 1);
+    const plan = await loadPlan(db, blobs, ORDER_ID, 1);
     const res = await decideGate(db, gate.id, "approve", null, "rye", "web", gate.version, { plan: { ...plan, version: 2 } });
     expect(res).toMatchObject({ ok: false, reason: "not_allowed", why: `order ${ORDER_ID}'s plan is at v1, not v2` });
     expect(await getOrder(db, ORDER_ID)).toMatchObject({ status: "plan_review" });
@@ -124,7 +125,7 @@ describe("Edit, then the replan", () => {
 
     expect(await setOrderEditNote(planDeps(), ORDER_ID, "Drop the shorts, add one pirate short instead.")).toBe(true);
     expect(await getOrder(db, ORDER_ID)).toMatchObject({ status: "planning" });
-    expect(await reviews()).toMatchObject([{ verdict: "redo", text: "Drop the shorts, add one pirate short instead.", clipId: `${ORDER_ID}-plan` }]);
+    expect(await reviews()).toMatchObject([{ verdict: "redo", text: "Drop the shorts, add one pirate short instead.", clipId: `${ORDER_ID}-plan-du` }]);
     const [event] = await db.select().from(feedbackEvents);
     expect(event).toMatchObject({ kind: "taste", stage: "order", target: `order:${ORDER_ID}`, via: "telegram" });
     // A second note on the same Edit is refused: it already has one.
@@ -136,6 +137,7 @@ describe("Edit, then the replan", () => {
           modelPiece({ keep: 1, format: "longform", intent: "The whole session", platforms: ["youtube_long"], length_sec: { min: 480, max: 720 }, hook_variants: 1 }),
           modelPiece({ intent: "One pirate short", length_sec: { min: 20, max: 30 } }),
         ],
+        shoot_list: [],
         questions: [],
         deferred: [],
       }),
@@ -200,7 +202,7 @@ describe("web edits", () => {
     const res = await editOrderPlan(deps(), ORDER_ID, 1, [{ op: "drop", n: 2 }, { op: "set_length", n: 1, min: 600, max: 840 }]);
     expect(res).toEqual({ ok: true, version: 2, replanning: false });
     expect(agent.requests).toHaveLength(before);
-    const v2 = await loadPlan(blobs, ORDER_ID, 2);
+    const v2 = await loadPlan(db, blobs, ORDER_ID, 2);
     expect(v2).toMatchObject({ version: 2, made_by: "rye" });
     expect(v2.pieces.map((p) => [p.n, p.status, p.length_sec.max])).toEqual([
       [1, "planned", 840],

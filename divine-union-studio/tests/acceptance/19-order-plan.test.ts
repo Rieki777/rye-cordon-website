@@ -24,8 +24,8 @@ const longform = modelPiece({ format: "longform", intent: "The whole session", p
 test("a submitted order is planned, edited, approved, and its pieces are queued and made", async () => {
   const { seq } = await seedOrder(t.db, t.blobs, { status: "submitted" });
   t.agent.enqueue(
-    success({ groups: [{ lane: "divine-union", series: null, ask: "a YouTube piece and shorts, with my voice on the long one", videos: [1, 2] }], deferred: [] }),
-    success({ pieces: [{ ...longform, adds: { graphics: true, broll: false, voiceover: "Rye", music: false, ai_shots: false } }, modelPiece({ count: 3, intent: "Aura tax shorts" })], questions: [], deferred: [] }),
+    success({ groups: [{ lane: "divine-union", series: null, ask: "a YouTube piece and shorts, with my voice on the long one", videos: [1, 2] }], deferred: [], clarify: [] }),
+    success({ pieces: [{ ...longform, adds: { graphics: true, broll: false, voiceover: "Rye", music: false, ai_shots: false } }, modelPiece({ count: 3, intent: "Aura tax shorts" })], shoot_list: [], questions: [], deferred: [] }),
   );
 
   // Understanding (normalize, analyze and sync pass through; the sources are transcribed), then the plan.
@@ -46,7 +46,7 @@ test("a submitted order is planned, edited, approved, and its pieces are queued 
   await t.app.handle(button(`g:${gate1!.id}:r`));
   const prompt = t.messenger.sent.at(-1);
   expect(prompt?.text).toBe(`What should change in order ${seq}'s plan?`);
-  t.agent.enqueue(success({ pieces: [{ ...longform, keep: 1 }, modelPiece({ count: 2, intent: "Two aura tax shorts" })], questions: [], deferred: [] }));
+  t.agent.enqueue(success({ pieces: [{ ...longform, keep: 1 }, modelPiece({ count: 2, intent: "Two aura tax shorts" })], shoot_list: [], questions: [], deferred: [] }));
   await t.app.handle(text("Only two shorts.", 50, prompt!.id));
   expect(t.messenger.sent.at(-1)?.text).toBe(`Replanning order ${seq} with that.`);
   await t.app.drain();

@@ -3,15 +3,15 @@
 // specs: one live job per order (or piece) walks the flow
 // (stations/10-plan/flow.ts) from where it stands, waits on the jobs it
 // started (fan-in), and looks again later when the work is made elsewhere.
-import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
-import { orders, pieces } from "../shared/db/schema.ts";
+import { and, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
+import { gates, orders, pieces } from "../shared/db/schema.ts";
 import { ensureJob, type Job } from "../shared/jobs.ts";
 import { errorText } from "../shared/notify.ts";
 import { getOrder } from "../shared/orders.ts";
 import { getPiece, piecesOf, writePieceJson } from "../shared/pieces.ts";
 import { failOrder, moveOrder, movePiece, setPieceStep } from "../shared/status.ts";
 import { FLOW, ORDER_GROUPS, PIECE_GROUPS, advance } from "../stations/10-plan/flow.ts";
-import { planOrder, replanOrder, type PlanDeps } from "../stations/10-plan/plan.ts";
+import { buildOrderSheet, planOrder, replanOrder, trySendCard, type PlanDeps } from "../stations/10-plan/plan.ts";
 import { registerOrderSteps } from "../stations/10-plan/steps.ts";
 import type { Ctx } from "./context.ts";
 import type { JobSpec, Outcome } from "./worker.ts";
@@ -35,8 +35,13 @@ const LIVE_PIECE = ["queued", "making", "in_review", "redo", "approved", "failed
 export const orderAdvanceSpec: JobSpec = {
   kind: "order_advance",
   schedule: async (ctx) => {
-    const rows = await ctx.deps.db.select({ id: orders.id, lane: orders.lane }).from(orders).where(inArray(orders.status, [...DRIVEN]));
+    // Planning with no plan yet is driven too, so a plan job that died gets a new one.
+    const rows = await ctx.deps.db
+      .select({ id: orders.id, lane: orders.lane })
+      .from(orders)
+      .where(or(inArray(orders.status, [...DRIVEN]), and(eq(orders.status, "planning"), eq(orders.planVersion, 0))));
     for (const r of rows) await ensureJob(ctx.deps.db, { kind: "order_advance", subject: r.id, laneId: r.lane });
+    await resendMissingCards(ctx);
   },
   run: async (ctx, job: Job): Promise<Outcome> => {
     const { db, messenger } = ctx.deps;
@@ -44,23 +49,26 @@ export const orderAdvanceSpec: JobSpec = {
     if (!order) return { done: true, worked: false };
     if (order.status === "submitted") await moveOrder(db, order.id, "understanding");
     const status = (await getOrder(db, order.id))?.status;
-    if (status === "understanding") {
+    const current = await getOrder(db, order.id);
+    if (status === "understanding" || (status === "planning" && current?.planVersion === 0)) {
       const res = await advance(FLOW, ORDER_GROUPS, { ctx, orderId: order.id, pieceId: null, driverJobId: job.id });
       if (res.state === "children") return { waitForChildren: true };
       if (res.state === "waiting") return { defer: later(LOOK_AGAIN_MS) };
       if (res.state === "failed") {
         // The plan step fails the order itself and says so; anything else is said here.
-        if (await failOrder(db, order.id, res.at, res.error)) await messenger.send(`Order ${order.seq} stopped at ${res.at}: ${res.error}`);
+        if (await failOrder(db, order.id, res.at, res.error)) await messenger.send(`Order ${order.seq} stopped at ${res.at}: ${res.error}`).catch(() => undefined);
         return { done: true };
       }
       return { done: true };
     }
     if (status === "producing" || status === "in_review") {
       const live = await piecesOf(db, order.id, LIVE_PIECE);
-      if (live.length > 0 && live.every((p) => p.status === "in_review" || p.status === "approved")) await moveOrder(db, order.id, "in_review");
-      if (live.length > 0 && live.every((p) => p.status === "approved")) {
+      // Nothing to make (a director-mode shoot list, or every piece dropped): the order is done.
+      if (live.every((p) => p.status === "in_review" || p.status === "approved")) await moveOrder(db, order.id, "in_review");
+      if (live.every((p) => p.status === "approved")) {
         await moveOrder(db, order.id, "done");
-        await messenger.send(`Order ${order.seq} is done: every piece approved.`);
+        const why = live.length ? "every piece approved" : "nothing left to make";
+        await messenger.send(`Order ${order.seq} is done: ${why}.`).catch(() => undefined);
         return { done: true };
       }
       return { defer: later(PRODUCING_CHECK_MS) };
@@ -68,6 +76,32 @@ export const orderAdvanceSpec: JobSpec = {
     return { done: true, worked: false };
   },
 };
+
+/** A card is resent when its gate has had no message for this long (the send failed, or the process died after the save). */
+export const CARD_RESEND_AFTER_MS = 60_000;
+
+/**
+ * The reconciler: every order waiting at G0 whose open gate never got its
+ * card (Telegram was down) gets the card again. Never throws: it runs on every pass.
+ */
+export async function resendMissingCards(ctx: Ctx, now = new Date()): Promise<number> {
+  const { db, blobs } = ctx.deps;
+  const rows = await db
+    .select({ orderId: orders.id })
+    .from(orders)
+    .innerJoin(gates, and(eq(gates.subjectRef, orders.id), eq(gates.status, "open"), eq(gates.kind, "order_plan")))
+    .where(and(eq(orders.status, "plan_review"), isNull(gates.tgMessageId), lt(gates.openedAt, new Date(now.getTime() - CARD_RESEND_AFTER_MS))));
+  let sent = 0;
+  for (const r of rows) {
+    try {
+      const sheet = await buildOrderSheet(db, blobs, r.orderId);
+      if (sheet.plan && (await trySendCard(planDeps(ctx), sheet, sheet.plan))) sent++;
+    } catch (err) {
+      console.error(`Couldn't resend the plan card for order ${r.orderId}: ${errorText(err)}`);
+    }
+  }
+  return sent;
+}
 
 export const pieceAdvanceSpec: JobSpec = {
   kind: "piece_advance",

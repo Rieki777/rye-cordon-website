@@ -117,8 +117,24 @@ export function readyText(minutes: number): string {
   return `about ${Math.round(minutes / 60)} h`;
 }
 
+/**
+ * A priced plan's spend by lane, read back from the plan itself (a web edit's
+ * version): each lane's live pieces, plus its share of what is not a piece
+ * (mining), in proportion to its pieces.
+ */
+export function byLaneOf(plan: Plan): Priced["byLane"] {
+  const live = plan.pieces.filter((p) => p.status === "planned");
+  const pieces = new Map<LaneId, number>();
+  for (const p of live) pieces.set(p.lane, (pieces.get(p.lane) ?? 0) + p.est_usd);
+  const sum = [...pieces.values()].reduce((n, v) => n + v, 0);
+  const overhead = Math.max(0, plan.est_usd_total - sum);
+  const out: Priced["byLane"] = new Map();
+  for (const [lane, v] of pieces) out.set(lane, { claudeUsd: round(v + (sum > 0 ? (overhead * v) / sum : overhead / pieces.size)), enhanceUsd: 0 });
+  return out;
+}
+
 /** The estimate rows: one per lane and provider, keyed by order and version, so a resent card never doubles them. */
-export async function writeEstimate(db: Db, orderId: string, version: number, priced: Priced, now = new Date()): Promise<void> {
+export async function writeEstimate(db: Db, orderId: string, version: number, priced: Pick<Priced, "byLane">, now = new Date()): Promise<void> {
   for (const [lane, v] of priced.byLane) {
     const rows = [
       { provider: "anthropic", usd: v.claudeUsd },

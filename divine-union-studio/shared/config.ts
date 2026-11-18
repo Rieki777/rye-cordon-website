@@ -61,6 +61,8 @@ const Env = z.object({
   DIRECTOR_MODEL: z.string().min(1).optional(),
   CRITIC_MODEL: z.string().min(1).optional(),
   PACKAGER_MODEL: z.string().min(1).optional(),
+  // M1 1.2: the most pieces one order may plan (count expanded).
+  MAX_PIECES_PER_ORDER: z.coerce.number().int().min(1).max(200).default(40),
   DAILY_CLAUDE_BUDGET_USD: z.coerce.number().positive().default(10),
   ENABLED_PLATFORMS: z.string().default("youtube_shorts,tiktok,instagram"),
   DRIVE_POLL_MINUTES: z.coerce.number().int().min(1).max(59).default(5),
@@ -138,6 +140,8 @@ export type Config = {
   sorter: { model: string };
   /** M1 1.2: the model for each order purpose (each defaults to STORY_BRAIN_MODEL). */
   models: { planner: string; miner: string; director: string; critic: string; packager: string };
+  /** M1 1.2: order limits. */
+  orders: { maxPieces: number };
   dailyClaudeBudgetUsd: number;
   /** The ledger's defaults (shared/ledger.ts). Overrides from /budget live in the database. */
   budgets: MonthlyBudgets;
@@ -288,6 +292,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       critic: e.CRITIC_MODEL ?? e.STORY_BRAIN_MODEL,
       packager: e.PACKAGER_MODEL ?? e.STORY_BRAIN_MODEL,
     },
+    orders: { maxPieces: e.MAX_PIECES_PER_ORDER },
     dailyClaudeBudgetUsd: e.DAILY_CLAUDE_BUDGET_USD,
     budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: parsePlatforms(e.ENABLED_PLATFORMS),

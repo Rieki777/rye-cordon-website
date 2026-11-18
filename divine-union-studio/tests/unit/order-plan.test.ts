@@ -19,7 +19,7 @@ import { createTestDb } from "../helpers/db.ts";
 import { FakeAgent, success } from "../helpers/fake-agent.ts";
 import { MemoryBlobStore } from "../helpers/fake-storage.ts";
 import { FakeMessenger } from "../helpers/fake-telegram.ts";
-import { ORDER_ID, SOURCE_A, SOURCE_B, modelPiece, orderSheet, planPiece, seedOrder } from "../helpers/order-plans.ts";
+import { ORDER_ID, SOURCE_A, SOURCE_B, modelPiece, orderSheet, planPiece, routeOut, seedOrder } from "../helpers/order-plans.ts";
 
 let db: Db;
 let drop: () => Promise<void>;
@@ -37,9 +37,9 @@ beforeEach(async () => {
   messenger = new FakeMessenger();
 });
 
-const route = (groups: unknown[], deferred: string[] = []) => success({ groups, deferred }, 0.05, 1);
-const lanePlan = (pieces: unknown[], extra: { questions?: string[]; deferred?: string[] } = {}) =>
-  success({ pieces, questions: extra.questions ?? [], deferred: extra.deferred ?? [] }, 0.2, 2);
+const route = (groups: unknown[], deferred: string[] = [], clarify: unknown[] = []) => success(routeOut(groups, deferred, clarify), 0.05, 1);
+const lanePlan = (pieces: unknown[], extra: { questions?: string[]; deferred?: string[]; shoot_list?: unknown[] } = {}) =>
+  success({ pieces, shoot_list: extra.shoot_list ?? [], questions: extra.questions ?? [], deferred: extra.deferred ?? [] }, 0.2, 2);
 const textOf = (r: AgentRequest | undefined) => `${r?.systemPrompt}\n${r?.prompt}`;
 
 /** What each lane's material says, so a leak shows up as text in another lane's run. */
@@ -127,7 +127,15 @@ describe("the plan, the card and the ledger", () => {
     expect(gate).toMatchObject({ kind: "order_plan", subjectRef: ORDER_ID, status: "open", laneId: "divine-union" });
     const card = messenger.sent.at(-1);
     expect(card?.text.split("\n")[0]).toBe(`Order ${seq} plan (v1): 4 pieces, est. $${plan!.est_usd_total.toFixed(2)}, ready in ${readyText(plan!.est_ready_minutes)}`);
-    expect(card?.text).toContain("Divine Union\n 1  Long-form, 8-12 min: YouTube. The whole session (videos 1, 2)\n 2  3 shorts, 30-45 s: Shorts, TikTok, Reels. Aura tax shorts (video 1)");
+    // Each piece shows its brief check (W2) under its line.
+    expect(card?.text).toContain(
+      [
+        "Divine Union",
+        " 1  Long-form, 8-12 min: YouTube. The whole session (videos 1, 2)",
+        "    turn: the roof is on; payoff: it rains; moment: the first drop; motif: the bucket",
+        " 2  3 shorts, 30-45 s: Shorts, TikTok, Reels. Aura tax shorts (video 1)",
+      ].join("\n"),
+    );
     expect(card?.text).toContain("Not yet: posting.");
     expect(card?.text).toContain("Not yet: narration in your voice (M2, voiceover). Piece 1 ships without it.");
     expect(card?.opts.buttons).toEqual([
@@ -222,15 +230,20 @@ describe("the estimate", () => {
 
 test("the order sheet's sources come from order_files in pick order, with transcript durations", async () => {
   await seedOrder(db, blobs, { status: "understanding" });
-  agent.enqueue(route([{ lane: "divine-union", series: null, ask: "shorts", videos: [9] }]), lanePlan([modelPiece({ videos: [{ video: 2, hint_lines: [] }] })]));
+  // A video number the router made up is an error it fixes on its retry, never "every video".
+  agent.enqueue(
+    route([{ lane: "divine-union", series: null, ask: "shorts", videos: [9] }]),
+    route([{ lane: "divine-union", series: null, ask: "shorts", videos: [1, 2] }]),
+    lanePlan([modelPiece({ videos: [{ video: 2, hint_lines: [] }] })]),
+  );
   const plan = await planOrder(deps(), ORDER_ID);
-  // A video number the router made up means every video.
-  expect(agent.requests[1]?.prompt).toContain("video 1:");
+  expect(agent.requests[1]?.prompt).toContain("- groups[0]: there is no video 9");
+  expect(agent.requests[2]?.prompt).toContain("video 1:");
   expect(plan?.pieces[0]?.sources).toEqual([{ source_id: SOURCE_B, hint_lines: [] }]);
   const order = (await getJson(blobs, orderJsonKey(ORDER_ID))) as { sources: { source_id: string; n: number; duration_sec: number }[] };
   expect(order.sources.map((s) => [s.source_id, s.n, s.duration_sec])).toEqual([
     [SOURCE_A, 1, 612.4],
     [SOURCE_B, 2, 612.4],
   ]);
-  expect((await db.select().from(agentRuns).orderBy(asc(agentRuns.id))).map((r) => r.purpose)).toEqual(["order_route", "order_plan"]);
+  expect((await db.select().from(agentRuns).orderBy(asc(agentRuns.id))).map((r) => r.purpose)).toEqual(["order_route", "order_route", "order_plan"]);
 });

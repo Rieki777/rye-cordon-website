@@ -1,8 +1,9 @@
 // The order steps WP 1.2 registers in the flow (stations/10-plan/flow.ts).
 // normalize, analyze and sync are 1.3's and pass through until it lands.
 import { and, eq, inArray } from "drizzle-orm";
-import { uploads } from "../../shared/db/schema.ts";
+import { jobs, uploads } from "../../shared/db/schema.ts";
 import { getOrder } from "../../shared/orders.ts";
+import { clarifyDone, clarifyOf } from "./clarify.ts";
 import { registerStep, StepRegistry, type StepDef } from "./flow.ts";
 
 const TRANSCRIBED = new Set(["transcribed", "briefed", "cut"]);
@@ -34,8 +35,16 @@ export const transcribeStep: StepDef = {
 export const planStep: StepDef = {
   kind: "order_plan",
   enqueue: async (s) => {
-    const order = await getOrder(s.ctx.deps.db, s.orderId);
-    return [{ kind: "order_plan", subject: s.orderId, idempotencyKey: `order_plan:${s.orderId}:v1`, laneId: order?.lane ?? null }];
+    const { db } = s.ctx.deps;
+    const order = await getOrder(db, s.orderId);
+    // Waiting on Rye's answers to the clarifying questions: nothing to start yet.
+    const clarify = await clarifyOf(db, s.orderId);
+    if (clarify && !clarifyDone(clarify)) return [];
+    // One live plan job at a time; each new attempt (after one ended without a plan, or a retry from failed) gets its own key.
+    const mine = await db.select({ key: jobs.idempotencyKey, status: jobs.status }).from(jobs).where(and(eq(jobs.kind, "order_plan"), eq(jobs.subject, s.orderId)));
+    const live = mine.find((j) => j.status === "queued" || j.status === "running" || j.status === "failed");
+    const key = live?.key ?? `order_plan:${s.orderId}:${mine.length}`;
+    return [{ kind: "order_plan", subject: s.orderId, idempotencyKey: key, laneId: order?.lane ?? null }];
   },
   done: async (s) => {
     const order = await getOrder(s.ctx.deps.db, s.orderId);

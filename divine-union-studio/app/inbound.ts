@@ -68,7 +68,7 @@ async function onText(ctx: Ctx, i: Extract<Inbound, { type: "text" }>): Promise<
     // M1 1.2: the answer to G0's "What should change?" replans the order.
     const edited = await findOrderByEditPrompt(db, i.replyTo);
     if (edited) {
-      const planDeps = { db, messenger, loadPlan: (orderId: string, version: number) => loadPlan(ctx.deps.blobs, orderId, version) };
+      const planDeps = { db, messenger, loadPlan: (orderId: string, version: number) => loadPlan(db, ctx.deps.blobs, orderId, version) };
       const ok = await setOrderEditNote(planDeps, edited.orderId, i.text);
       await messenger.send(ok ? `Replanning order ${edited.seq} with that.` : `Order ${edited.seq} is no longer waiting for an edit note.`);
       return;
