@@ -27,7 +27,7 @@ export function setCsrf(value: string): void {
 
 export function csrfValue(): string {
   if (csrf) return csrf;
-  const m = /(?:^|;\s*)studio_csrf=([^;]+)/.exec(document.cookie);
+  const m = /(?:^|;\s*)(?:__Host-)?studio_csrf=([^;]+)/.exec(document.cookie);
   return m ? decodeURIComponent(m[1]!) : "";
 }
 

@@ -34,7 +34,7 @@ import {
 import { HttpError, readBody, readJson, sendJson, type Route, type RouteCtx } from "../http.ts";
 import { guarded, type AuthDeps, type Session } from "./auth.ts";
 
-export type DropDeps = OrderDeps & { auth: Pick<AuthDeps, "secret" | "now">; config: Pick<Config, "defaultLane" | "r2"> };
+export type DropDeps = OrderDeps & { auth: AuthDeps; config: Pick<Config, "defaultLane" | "r2"> };
 
 /** A lane's toggles before Rye touches them: its default formats. */
 export function laneDefaults(lane: Lane): OrderToggles {

@@ -192,6 +192,22 @@ function withoutBlanks(env: NodeJS.ProcessEnv): Record<string, string> {
   return Object.fromEntries(Object.entries(env).filter((kv): kv is [string, string] => (kv[1] ?? "").trim() !== ""));
 }
 
+// M1 1.1: drop
+/**
+ * With the drop page on (STUDIO_SESSION_SECRET set), its address must be
+ * set and https: the session cookies are Secure and __Host-. Plain http only
+ * for this machine (localhost, 127.0.0.1), for local tests. Anything else
+ * stops the boot, loudly.
+ */
+export function checkStudioUrl(url: string | undefined): void {
+  if (!url) throw new Error("STUDIO_SESSION_SECRET is set, so set STUDIO_PUBLIC_URL too (https://studio.multiplayer.earth).");
+  const u = new URL(url);
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) {
+    throw new Error(`STUDIO_PUBLIC_URL must be https (got ${u.origin}). Plain http is only for localhost.`);
+  }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const set = withoutBlanks(env);
   const parsed = Env.safeParse(set);
@@ -201,6 +217,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const e = parsed.data;
   const role = parseRole(e.ROLE);
+  // M1 1.1: drop
+  if (e.STUDIO_SESSION_SECRET) checkStudioUrl(e.STUDIO_PUBLIC_URL);
   const apiId = pair(["DU_TELEGRAM_API_ID", e.DU_TELEGRAM_API_ID], ["DU_TELEGRAM_API_HASH", e.DU_TELEGRAM_API_HASH]);
   const serviceAccountJson = pair(
     ["GOOGLE_SERVICE_ACCOUNT_JSON", e.GOOGLE_SERVICE_ACCOUNT_JSON],

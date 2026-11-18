@@ -3,7 +3,7 @@
 // and anything that changes something needs the CSRF value.
 import { SignJWT } from "jose";
 import type { AddressInfo } from "node:net";
-import type { Server } from "node:http";
+import type { IncomingMessage, Server } from "node:http";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { closeHttpServer, listen, makeHttpServer, sendJson } from "../../app/http.ts";
 import {
@@ -11,6 +11,9 @@ import {
   CSRF_HEADER,
   RateLimiter,
   SESSION_COOKIE,
+  bumpSessionEpoch,
+  clientIp,
+  cookieNames,
   createLoginLink,
   createSession,
   enterRoute,
@@ -22,6 +25,8 @@ import { webLogins } from "../../shared/db/schema.ts";
 import { createTestDb } from "../helpers/db.ts";
 
 const SECRET = "a-test-secret-that-is-at-least-32-characters";
+/** On https the cookies carry the __Host- prefix. */
+const C = cookieNames(true);
 let db: Awaited<ReturnType<typeof createTestDb>>;
 let server: Server | null = null;
 let clock: { now: Date };
@@ -65,17 +70,19 @@ test("a link works once: it sets the session and the CSRF cookie and sends Rye t
   expect(res.status).toBe(303);
   expect(res.headers.get("location")).toBe("/drop?lane=seeds");
   const raw = res.headers.getSetCookie();
-  const session = raw.find((c) => c.startsWith(`${SESSION_COOKIE}=`)) ?? "";
+  const session = raw.find((c) => c.startsWith(`${C.session}=`)) ?? "";
+  expect(C).toEqual({ session: `__Host-${SESSION_COOKIE}`, csrf: `__Host-${CSRF_COOKIE}` });
+  expect(session).not.toMatch(/Domain=/i);
   expect(session).toMatch(/Path=\//);
   expect(session).toMatch(/Max-Age=5184000/);
   expect(session).toMatch(/HttpOnly/);
   expect(session).toMatch(/Secure/);
   expect(session).toMatch(/SameSite=Lax/);
-  const csrf = raw.find((c) => c.startsWith(`${CSRF_COOKIE}=`)) ?? "";
+  const csrf = raw.find((c) => c.startsWith(`${C.csrf}=`)) ?? "";
   expect(csrf).not.toMatch(/HttpOnly/);
 
   const cookies = cookiesOf(res);
-  const me = await fetch(`${base}/api/me`, { headers: { cookie: `${SESSION_COOKIE}=${cookies[SESSION_COOKIE]}` } });
+  const me = await fetch(`${base}/api/me`, { headers: { cookie: `${C.session}=${cookies[C.session]}` } });
   expect(await me.json()).toEqual({ sub: "rye" });
 
   const again = await fetch(local(link), { redirect: "manual" });
@@ -136,14 +143,14 @@ test("next must be one of the Studio's pages", async () => {
 test("API routes need the session; changing something also needs the CSRF header, cookie and claim to agree", async () => {
   expect((await fetch(`${base}/api/me`)).status).toBe(401);
   const { token, csrf } = await createSession(deps);
-  const jar = `${SESSION_COOKIE}=${token}; ${CSRF_COOKIE}=${csrf}`;
+  const jar = `${C.session}=${token}; ${C.csrf}=${csrf}`;
   expect((await fetch(`${base}/api/me`, { headers: { cookie: jar } })).status).toBe(200);
   const post = (headers: Record<string, string>) => fetch(`${base}/api/thing`, { method: "POST", headers });
   expect((await post({ cookie: jar })).status).toBe(403);
   expect((await post({ cookie: jar, [CSRF_HEADER]: "wrong" })).status).toBe(403);
-  expect((await post({ cookie: `${SESSION_COOKIE}=${token}`, [CSRF_HEADER]: csrf })).status).toBe(403);
+  expect((await post({ cookie: `${C.session}=${token}`, [CSRF_HEADER]: csrf })).status).toBe(403);
   const other = await createSession(deps);
-  expect((await post({ cookie: `${SESSION_COOKIE}=${token}; ${CSRF_COOKIE}=${other.csrf}`, [CSRF_HEADER]: other.csrf })).status).toBe(403);
+  expect((await post({ cookie: `${C.session}=${token}; ${C.csrf}=${other.csrf}`, [CSRF_HEADER]: other.csrf })).status).toBe(403);
   expect((await post({ cookie: jar, [CSRF_HEADER]: csrf })).status).toBe(200);
   // A session expires after 60 days.
   clock.now = new Date(clock.now.getTime() + 61 * 86_400_000);
@@ -168,4 +175,59 @@ test("on plain http (local tests) the cookies drop Secure", async () => {
   const res = await fetch(link.replace("http://localhost:3000", base), { redirect: "manual" });
   expect(res.status).toBe(303);
   for (const c of res.headers.getSetCookie()) expect(c).not.toMatch(/Secure/);
+  // No __Host- prefix without Secure: browsers would refuse the cookie.
+  expect(Object.keys(cookiesOf(res)).sort()).toEqual([CSRF_COOKIE, SESSION_COOKIE]);
+});
+
+// Security review, 2026-11-17.
+test("/drop logout-all's epoch signs out every session made before it", async () => {
+  const before = await createSession(deps);
+  const jar = (s: { token: string; csrf: string }) => `${C.session}=${s.token}; ${C.csrf}=${s.csrf}`;
+  expect((await fetch(`${base}/api/me`, { headers: { cookie: jar(before) } })).status).toBe(200);
+  await bumpSessionEpoch(db.db);
+  expect((await fetch(`${base}/api/me`, { headers: { cookie: jar(before) } })).status).toBe(401);
+  const after = await createSession(deps);
+  expect((await fetch(`${base}/api/me`, { headers: { cookie: jar(after) } })).status).toBe(200);
+  // A token with no epoch (forged with the right key, or from before epochs) is refused too.
+  const old = await new SignJWT({ csrf: "x" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject("rye")
+    .setIssuer("divine-union-studio")
+    .setAudience("studio-session")
+    .setExpirationTime(Math.floor(clock.now.getTime() / 1000) + 300)
+    .sign(new TextEncoder().encode(SECRET));
+  expect((await fetch(`${base}/api/me`, { headers: { cookie: `${C.session}=${old}` } })).status).toBe(401);
+});
+
+test("the client's address is the rightmost X-Forwarded-For hop (Railway's edge appends it), then X-Real-IP", () => {
+  const req = (headers: Record<string, string>) => ({ headers, socket: { remoteAddress: "10.0.0.9" } }) as unknown as IncomingMessage;
+  expect(clientIp(req({ "x-forwarded-for": "6.6.6.6, 1.2.3.4" }))).toBe("1.2.3.4");
+  expect(clientIp(req({ "x-forwarded-for": "1.2.3.4" }))).toBe("1.2.3.4");
+  expect(clientIp(req({ "x-real-ip": "5.5.5.5" }))).toBe("5.5.5.5");
+  expect(clientIp(req({}))).toBe("10.0.0.9");
+});
+
+test("a spoofed leftmost hop doesn't dodge the limit", async () => {
+  for (let i = 0; i < 10; i++) {
+    const res = await fetch(`${base}/enter?t=nope`, { redirect: "manual", headers: { "x-forwarded-for": `9.9.9.${i}, 1.2.3.4` } });
+    expect(res.status).toBe(401);
+  }
+  expect((await fetch(`${base}/enter?t=nope`, { redirect: "manual", headers: { "x-forwarded-for": "7.7.7.7, 1.2.3.4" } })).status).toBe(429);
+});
+
+test("the rate limiter holds at most maxKeys addresses, dropping the least recently seen", () => {
+  let now = 0;
+  const limiter = new RateLimiter(2, 60_000, () => now, 3);
+  expect(limiter.take("a")).toBe(true);
+  expect(limiter.take("a")).toBe(true);
+  expect(limiter.take("a")).toBe(false);
+  limiter.take("b");
+  limiter.take("c");
+  expect(limiter.size).toBe(3);
+  now = 1;
+  limiter.take("d");
+  expect(limiter.size).toBe(3);
+  // "a" was the least recently seen, so it went, and starts over.
+  expect(limiter.take("a")).toBe(true);
+  expect(limiter.size).toBe(3);
 });

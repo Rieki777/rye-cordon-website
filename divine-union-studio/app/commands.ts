@@ -20,7 +20,7 @@ import { budgetCommand, costsCommand } from "./costs.ts";
 import { backlogCommand, feedbackCommand, forgetCommand, lessonCommand, stageStatLines } from "./memory.ts";
 import { recipesCommand, trialCommand, trialsCommand } from "./trials.ts";
 import { requestLessonsRefresh } from "./worker.ts";
-import { createLoginLink } from "./web/auth.ts";
+import { bumpSessionEpoch, createLoginLink } from "./web/auth.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
@@ -48,7 +48,7 @@ export function helpText(config: Config): string {
     "/recipes  the recipe each station runs now",
     "/trial transcribe whisper  try a new recipe in shadow; you compare both blind. /trial stop 3, /trial adopt 3",
     "/trials  the trials and their scores",
-    "/drop  a link to the drop page: send 5 or 6 videos and a brief at once. /drop seeds picks the lane",
+    "/drop  a link to the drop page: send 5 or 6 videos and a brief at once. /drop seeds picks the lane. /drop logout-all signs every device out",
     "/review  a link to the review room",
   ].join("\n");
 }
@@ -276,6 +276,10 @@ async function linkCommand(ctx: Ctx, page: "drop" | "review", args: string): Pro
     return void (await messenger.send("The drop page is off: STUDIO_SESSION_SECRET isn't set on studio-api."));
   }
   const arg = args.trim();
+  if (page === "drop" && arg.toLowerCase() === "logout-all") {
+    await bumpSessionEpoch(db);
+    return void (await messenger.send("Signed out of the Studio's pages on every device. /drop sends a new link."));
+  }
   const lane = page === "drop" && arg ? parseLaneArg(arg) : null;
   if (page === "drop" && arg && !lane) return void (await messenger.send(`No lane ${arg}. Lanes: ${LANE_ARGS}.`));
   const next = lane ? `/drop?lane=${lane}` : `/${page}`;

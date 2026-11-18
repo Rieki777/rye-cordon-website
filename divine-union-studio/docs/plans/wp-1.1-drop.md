@@ -260,12 +260,39 @@ page can be tried without Telegram. `pnpm web:dev` runs Vite on 5173 with
      now" as the plan words it, and `order.json` is 1.2's to write.
   5. Migration renumbering at the 0.8 rebase (section 0).
 
+## 7c. After the security review (2026-11-17)
+
+- A removed file picked again whose upload is alive goes back to complete
+  (or reused): no multipart, nothing sent. Every restart (R2 lost the
+  upload, a size mismatch, a removed file whose upload died) opens its
+  multipart at a fresh key under the order's own prefix, never another
+  order's. A broken object is deleted only when no uploads row or other file
+  points at it.
+- UploadPart and the brief's PutObject sign Content-Length, so R2 refuses a
+  PUT of any other size before it lands. The ListParts size check stays.
+- At most 12 videos an order and 3 open drafts (one identity, so per session
+  and overall are the same).
+- GETs change nothing: `GET .../parts` answers `upload_gone`, and the page
+  registers the file again (a POST) to start it over at its new key.
+- `/enter` counts the rightmost X-Forwarded-For hop (Railway's edge appends
+  it), then X-Real-IP; the limiter holds at most 10,000 addresses, oldest out.
+- Sessions carry an epoch (`app_state` `web:session_epoch`); `/drop
+  logout-all` raises it and every older session stops at once. On https the
+  cookies are `__Host-studio_session` and `__Host-studio_csrf`.
+- With `STUDIO_SESSION_SECRET` set, the boot stops unless `STUDIO_PUBLIC_URL`
+  is set and https (plain http only for localhost, for local tests).
+- The sweep's line says how many uploads it stopped and how many finished
+  videos stay.
+- **The localhost origins in the R2 CORS rule (section 8 step 4) come out
+  once local testing is done.** They let any page on this machine's
+  localhost use presigned URLs it holds; nothing else.
+
 ## 8. Rye's steps for this package
 
 1. Railway, studio-api, Settings, Networking, Custom Domain: add `studio.multiplayer.earth` and copy the target it shows.
 2. Namecheap, multiplayer.earth, Advanced DNS: add a CNAME, Host `studio`, Value the Railway target, TTL Automatic (and the TXT record if Railway shows one).
 3. Railway, all three services: add `STUDIO_PUBLIC_URL=https://studio.multiplayer.earth` and `STUDIO_SESSION_SECRET=${{secret(48)}}` (the same value on each). Until DNS works, use the Railway domain of studio-api as `STUDIO_PUBLIC_URL`.
-4. Cloudflare R2, the Studio bucket, Settings, CORS policy: paste `[{"AllowedOrigins":["https://studio.multiplayer.earth","https://<studio-api>.up.railway.app","http://localhost:3000","http://localhost:5173"],"AllowedMethods":["PUT","GET","HEAD"],"AllowedHeaders":["*"],"ExposeHeaders":["ETag"],"MaxAgeSeconds":3600}]` with the studio-api Railway domain filled in (the last two are for local tests; remove them later if you like).
+4. Cloudflare R2, the Studio bucket, Settings, CORS policy: paste `[{"AllowedOrigins":["https://studio.multiplayer.earth","https://<studio-api>.up.railway.app","http://localhost:3000","http://localhost:5173"],"AllowedMethods":["PUT","GET","HEAD"],"AllowedHeaders":["*"],"ExposeHeaders":["ETag"],"MaxAgeSeconds":3600}]` with the studio-api Railway domain filled in. The last two are for local tests only: take them out once local testing is done.
 5. R2 lifecycle: abort incomplete multipart uploads after 2 days (whole bucket).
 6. R2 lifecycle: prefix `raw/`, Infrequent Access at 30 days, delete at 180 days.
 7. The spike S3 test in section 1, on your iPhone.

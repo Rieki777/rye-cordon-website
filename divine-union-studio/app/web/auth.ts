@@ -7,17 +7,33 @@
 //            studio_session (HttpOnly) and studio_csrf (readable) cookies, 303 to next
 //   /api/*   the session; POST, PUT and DELETE also need x-studio-csrf equal to the
 //            studio_csrf cookie and to the session's csrf claim (double submit)
+//   epoch    every session carries the epoch it was made in (app_state); /drop
+//            logout-all raises it, and older sessions stop working at once
+//   https    the cookies are __Host-studio_session and __Host-studio_csrf
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { SignJWT, jwtVerify } from "jose";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ulid } from "ulid";
+import { getState, setState } from "../../shared/app-state.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { webLogins } from "../../shared/db/schema.ts";
 import { HttpError, parseCookies, type Route, type RouteCtx } from "../http.ts";
 
 export const SESSION_COOKIE = "studio_session";
 export const CSRF_COOKIE = "studio_csrf";
+/**
+ * The cookie names. On https they carry the __Host- prefix: Secure, Path=/,
+ * no Domain, so no other host (a subdomain) can set or shadow them.
+ */
+export function cookieNames(https: boolean): { session: string; csrf: string } {
+  return https ? { session: `__Host-${SESSION_COOKIE}`, csrf: `__Host-${CSRF_COOKIE}` } : { session: SESSION_COOKIE, csrf: CSRF_COOKIE };
+}
+const isHttps = (deps: Pick<AuthDeps, "publicUrl">): boolean => deps.publicUrl.startsWith("https://");
+/** app_state: sessions made before this number are signed out (/drop logout-all raises it). */
+export const SESSION_EPOCH_KEY = "web:session_epoch";
+/** /enter keeps this many IPs at most; the oldest go first. */
+export const ENTER_MAX_KEYS = 10_000;
 export const CSRF_HEADER = "x-studio-csrf";
 export const LINK_TTL_MS = 10 * 60_000;
 export const SESSION_DAYS = 60;
@@ -79,11 +95,23 @@ export async function createLoginLink(deps: AuthDeps, next = "/drop"): Promise<s
   return `${deps.publicUrl}/enter?t=${encodeURIComponent(token)}`;
 }
 
-/** A 60-day session token with its CSRF value. */
-export async function createSession(deps: Pick<AuthDeps, "secret" | "now">): Promise<{ token: string; csrf: string }> {
+/** The current session epoch: 0 until /drop logout-all first runs. */
+export async function sessionEpoch(db: Db): Promise<number> {
+  return Number((await getState(db, SESSION_EPOCH_KEY)) ?? 0) || 0;
+}
+
+/** Signs out every session now open (/drop logout-all). Returns the new epoch. */
+export async function bumpSessionEpoch(db: Db): Promise<number> {
+  const next = (await sessionEpoch(db)) + 1;
+  await setState(db, SESSION_EPOCH_KEY, String(next));
+  return next;
+}
+
+/** A 60-day session token with its CSRF value, in the current epoch. */
+export async function createSession(deps: Pick<AuthDeps, "db" | "secret" | "now">): Promise<{ token: string; csrf: string }> {
   const now = nowOf(deps);
   const csrf = randomBytes(24).toString("base64url");
-  const token = await new SignJWT({ csrf })
+  const token = await new SignJWT({ csrf, epoch: await sessionEpoch(deps.db) })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(OWNER)
     .setIssuer(ISSUER)
@@ -126,22 +154,24 @@ export async function spendLink(deps: AuthDeps, token: string): Promise<Entered>
   return { ok: true, next: to, session: await createSession(deps) };
 }
 
-/** The session in the request's cookie, or null. */
-export async function sessionOf(deps: Pick<AuthDeps, "secret" | "now">, req: IncomingMessage): Promise<Session | null> {
-  const token = parseCookies(req)[SESSION_COOKIE];
+/** The session in the request's cookie, or null: a bad token, an expired one, or one from before the last logout-all. */
+export async function sessionOf(deps: AuthDeps, req: IncomingMessage): Promise<Session | null> {
+  const token = parseCookies(req)[cookieNames(isHttps(deps)).session];
   if (!token) return null;
+  let payload: Record<string, unknown>;
   try {
-    const { payload } = await jwtVerify(token, key(deps.secret), {
+    ({ payload } = await jwtVerify(token, key(deps.secret), {
       algorithms: ["HS256"],
       issuer: ISSUER,
       audience: SESSION_AUDIENCE,
       currentDate: nowOf(deps),
-    });
-    if (payload.sub !== OWNER || typeof payload.csrf !== "string") return null;
-    return { sub: payload.sub, csrf: payload.csrf };
+    }));
   } catch {
     return null;
   }
+  if (payload.sub !== OWNER || typeof payload.csrf !== "string" || typeof payload.epoch !== "number") return null;
+  if (payload.epoch < (await sessionEpoch(deps.db))) return null;
+  return { sub: OWNER, csrf: payload.csrf };
 }
 
 function same(a: string, b: string): boolean {
@@ -156,13 +186,13 @@ const MUTATING = new Set(["POST", "PUT", "DELETE", "PATCH"]);
  * Checks the session (401 without one) and, on a mutating request, the
  * double-submit CSRF value (403). Returns the session.
  */
-export async function requireSession(deps: Pick<AuthDeps, "secret" | "now">, req: IncomingMessage): Promise<Session> {
+export async function requireSession(deps: AuthDeps, req: IncomingMessage): Promise<Session> {
   const session = await sessionOf(deps, req);
   if (!session) throw new HttpError(401, "no_session", "Not signed in. Send /drop in Telegram for a link.");
   if (MUTATING.has(req.method ?? "")) {
     const header = req.headers[CSRF_HEADER];
     const sent = Array.isArray(header) ? header[0] : header;
-    const cookie = parseCookies(req)[CSRF_COOKIE];
+    const cookie = parseCookies(req)[cookieNames(isHttps(deps)).csrf];
     if (!sent || !cookie || !same(sent, cookie) || !same(sent, session.csrf)) throw new HttpError(403, "bad_csrf", "The page's CSRF value is missing or wrong. Reload it.");
   }
   return session;
@@ -170,7 +200,7 @@ export async function requireSession(deps: Pick<AuthDeps, "secret" | "now">, req
 
 /** A route that needs Rye's session (and CSRF when it changes something). */
 export function guarded(
-  deps: Pick<AuthDeps, "secret" | "now">,
+  deps: AuthDeps,
   method: Route["method"],
   path: string,
   handle: (req: IncomingMessage, res: ServerResponse, ctx: RouteCtx & { session: Session }) => void | Promise<void>,
@@ -185,39 +215,61 @@ export function guarded(
   };
 }
 
-/** Counts tries per key in a sliding window. In memory: the api runs one replica. */
+/**
+ * Counts tries per key in a sliding window. In memory: the api runs one
+ * replica. At most maxKeys keys; past that the least recently seen goes, so
+ * a flood of fake addresses can't grow it without bound.
+ */
 export class RateLimiter {
   private readonly hits = new Map<string, number[]>();
   private readonly limit: number;
   private readonly windowMs: number;
   private readonly now: () => number;
+  private readonly maxKeys: number;
 
-  constructor(limit = ENTER_LIMIT, windowMs = ENTER_WINDOW_MS, now: () => number = Date.now) {
+  constructor(limit = ENTER_LIMIT, windowMs = ENTER_WINDOW_MS, now: () => number = Date.now, maxKeys = ENTER_MAX_KEYS) {
     this.limit = limit;
     this.windowMs = windowMs;
     this.now = now;
+    this.maxKeys = maxKeys;
+  }
+
+  /** Keys held now. */
+  get size(): number {
+    return this.hits.size;
   }
 
   /** True if this try is allowed (and counts it). */
   take(key: string): boolean {
     const now = this.now();
     const recent = (this.hits.get(key) ?? []).filter((t) => now - t < this.windowMs);
-    if (recent.length >= this.limit) {
-      this.hits.set(key, recent);
-      return false;
+    // Delete and set again, so the Map's order is least recently seen first.
+    this.hits.delete(key);
+    while (this.hits.size >= this.maxKeys) {
+      const oldest = this.hits.keys().next().value;
+      if (oldest === undefined) break;
+      this.hits.delete(oldest);
     }
-    recent.push(now);
+    const allowed = recent.length < this.limit;
+    if (allowed) recent.push(now);
     this.hits.set(key, recent);
-    if (this.hits.size > 10_000) for (const [k, v] of this.hits) if (v.every((t) => now - t >= this.windowMs)) this.hits.delete(k);
-    return true;
+    return allowed;
   }
 }
 
-/** The caller's address: the first X-Forwarded-For hop (Railway's proxy), else the socket's. */
+const header = (req: IncomingMessage, name: string): string | undefined => {
+  const v = req.headers[name];
+  return Array.isArray(v) ? v.join(",") : v;
+};
+
+/**
+ * The caller's address. Railway's edge appends the address it saw to
+ * X-Forwarded-For, so the rightmost hop is the one a client can't forge
+ * (the leftmost is whatever the client sent). Then X-Real-IP, then the socket.
+ */
 export function clientIp(req: IncomingMessage): string {
-  const fwd = req.headers["x-forwarded-for"];
-  const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(",")[0]?.trim();
-  return first || req.socket.remoteAddress || "unknown";
+  const hops = (header(req, "x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return hops.at(-1) || header(req, "x-real-ip")?.trim() || req.socket.remoteAddress || "unknown";
 }
 
 function cookie(name: string, value: string, opts: { httpOnly: boolean; secure: boolean; maxAge: number }): string {
@@ -239,7 +291,8 @@ function page(res: ServerResponse, status: number, text: string): void {
 
 /** GET /enter?t=...: spends a one-time link and sets the session. */
 export function enterRoute(deps: AuthDeps, limiter = new RateLimiter()): Route {
-  const secure = deps.publicUrl.startsWith("https://");
+  const secure = isHttps(deps);
+  const names = cookieNames(secure);
   return {
     method: "GET",
     path: "/enter",
@@ -256,8 +309,8 @@ export function enterRoute(deps: AuthDeps, limiter = new RateLimiter()): Route {
         location: entered.next,
         "cache-control": "no-store",
         "set-cookie": [
-          cookie(SESSION_COOKIE, entered.session.token, { httpOnly: true, secure, maxAge }),
-          cookie(CSRF_COOKIE, entered.session.csrf, { httpOnly: false, secure, maxAge }),
+          cookie(names.session, entered.session.token, { httpOnly: true, secure, maxAge }),
+          cookie(names.csrf, entered.session.csrf, { httpOnly: false, secure, maxAge }),
         ],
       });
       res.end();
