@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Segment } from "../../shared/contract.ts";
+import { isHdr } from "../../shared/media.ts";
 import {
   FPS,
   LONGFORM_SIZE,
@@ -100,10 +101,8 @@ const seconds = (s: string | undefined): number | null => {
   return s === undefined || s === "N/A" || !Number.isFinite(n) ? null : n;
 };
 
-/** PQ (HDR10, Dolby Vision 5) or HLG (iPhone, Dolby Vision 8.4), or the BT.2020 gamut that comes with them. */
-export function isHdr(v: Pick<FfprobeStream, "color_transfer" | "color_primaries">): boolean {
-  return v.color_transfer === "smpte2084" || v.color_transfer === "arib-std-b67" || v.color_primaries === "bt2020";
-}
+// HDR detection lives in shared/media.ts, shared with normalize (WP 1.3).
+export { isHdr };
 
 /** The first audio stream's codec, channels and layout, which choose the stereo step (stereoStep). */
 function audioOf(a: FfprobeStream | undefined): Pick<SourceProbe, "audioCodec" | "channels" | "channelLayout"> {
@@ -761,3 +760,21 @@ export class FfmpegRenderer implements Renderer {
 // (AUDIO_OUT at the end), and pan names its own. 7.1 sweeps until nothing
 // changes. Deliberately not used: -fps_mode, -display_rotation, the
 // aresample ochl option, and the "-/filter_complex" file syntax.
+//
+// M1 1.3 (normalize, analyze, sync, enhance: stations/09-normalize and
+// stations/13-enhance) adds, all in 5.1: highpass(f, poles), lowpass(f),
+// equalizer(f, t=q, w, g), deesser(i, m, f), acompressor(threshold, ratio,
+// attack, release, knee, makeup), alimiter(limit), afftdn(nr, nf), amerge,
+// volume, asetnsamples(n), ebur128(metadata), ametadata(mode=print, key,
+// file), silencedetect(noise, d), select with the scene score, metadata
+// (mode=print, file), anullsrc(r, cl) with -t, colorchannelmixer (all
+// sixteen coefficients, on rgba so the alpha column carries the offset),
+// normalize(smoothing, independence, strength), hqdn3d, tile, vidstabdetect
+// (shakiness, accuracy, result) and vidstabtransform (input, smoothing,
+// optzoom, interpol), scale flags lanczos and area, and the encoder options
+// -g, -keyint_min, -sc_threshold. Deliberately not used: vidstabdetect's
+// fileformat (newer than 5.1, so analyze measures shake itself by phase
+// correlation), colorcorrect's analyze modes and grayworld (5.0, but a
+// null-pointer fix landed in 2026; white balance is our own gray world),
+// adynamicequalizer and dialoguenhance (changed or added after 5.1),
+// libplacebo, and the metadata filter's direct option.

@@ -28,7 +28,7 @@ test("a submitted order is planned, edited, approved, and its pieces are queued 
     success({ pieces: [{ ...longform, adds: { graphics: true, broll: false, voiceover: "Rye", music: false, ai_shots: false } }, modelPiece({ count: 3, intent: "Aura tax shorts" })], shoot_list: [], questions: [], deferred: [] }),
   );
 
-  // Understanding (normalize, analyze and sync pass through; the sources are transcribed), then the plan.
+  // Understanding (the seed has the sources normalized, analyzed, synced and transcribed, so 1.3's steps are done), then the plan.
   await t.app.drain();
   expect(await getOrder(t.db, ORDER_ID)).toMatchObject({ status: "plan_review", planVersion: 1 });
   const card = t.messenger.sent.find((m) => m.text.startsWith(`Order ${seq} plan (v1)`));

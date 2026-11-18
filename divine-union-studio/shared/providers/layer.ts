@@ -96,7 +96,7 @@ export const KEY_VARS: Record<ProviderId, string> = {
   gemini: "GEMINI_API_KEY",
   elevenlabs: "ELEVENLABS_API_KEY",
   auphonic: "AUPHONIC_API_KEY",
-  modal: "MODAL_TOKEN_ID and MODAL_TOKEN_SECRET",
+  modal: "MODAL_TOKEN_ID, MODAL_TOKEN_SECRET, MODAL_WORKSPACE, MODAL_PROXY_TOKEN_ID and MODAL_PROXY_TOKEN_SECRET",
 };
 
 export type LayerDeps = {

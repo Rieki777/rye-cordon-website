@@ -483,10 +483,15 @@ test("/recipes lists every station and what it runs, and the trial on it", async
     "review: telegram-cards@1",
     "lessons: claude@1 model=test-model prompt=lessons.md#hash",
   ]);
-  expect(lines[7]).toBe(
-    "Not built yet: enhance (enhance, isolate), direct, graphics (stills), voice (voice), music (music, sfx), broll (general, wide), generate (cheap, general, performance, wide, transform, stills), package, publish.",
+  // WP 1.3's media stations, built.
+  expect(lines[7]).toBe("normalize: ffmpeg@1 flac_rate=48000 fps=30 mezz_short_edge=1080 proxy_crf=28 proxy_short_edge=540 stills=12");
+  expect(lines[8]).toBe("sync: gcc-phat@1 late_window=true min_confidence=15 rate=8000 search_sec=30 window_sec=60");
+  expect(lines[9]).toMatch(/^enhance: tiers@1 max_clipping=0\.002 .* presets=v1 still_bad_snr_db=12$/);
+  expect(lines[10]).toMatch(/^enhance_picture: ffmpeg@1 crf=16 .* max_exposure_stops=0\.7 .* wb_strength=0\.5$/);
+  expect(lines[11]).toBe(
+    "Not built yet: direct, graphics (stills), voice (voice), music (music, sfx), broll (general, wide), generate (cheap, general, performance, wide, transform, stills), package, publish.",
   );
-  expect(lines[8]).toBe("/trial <station> <recipe> tries a new one in shadow.");
+  expect(lines[12]).toBe("/trial <station> <recipe> tries a new one in shadow.");
 });
 
 test("trials are Rye's: a partner's /trial, /trials and /recipes are turned away and change nothing", async () => {

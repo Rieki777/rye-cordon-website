@@ -30,7 +30,10 @@ test("the migration creates every table", async () => {
     "briefs",
     "canon_inbox",
     "clips",
+    // WP 1.3 (0014_media).
+    "color_fits",
     "drive_seen",
+    "enhance_windows",
     "feedback",
     "feedback_events",
     "gates",
@@ -44,10 +47,13 @@ test("the migration creates every table", async () => {
     // M1 1.2
     "pieces",
     "provider_calls",
+    "source_media",
     "spend_ledger",
     // A view (WP 0.7): one row per decided gate.
     "stage_metrics",
     "station_recipes",
+    "sync_groups",
+    "sync_members",
     "transcripts",
     "trial_samples",
     "trials",

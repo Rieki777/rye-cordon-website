@@ -32,6 +32,7 @@ import type { Messenger } from "../shared/messenger.ts";
 import { R2Multipart } from "../shared/multipart.ts";
 import { errorText } from "../shared/notify.ts";
 import { buildAdapters, providerChecks, secretsOf } from "../shared/providers/index.ts";
+import { deepFilterCheck, deepFilterFrom } from "../stations/13-enhance/voice.ts";
 import { ProviderLayer } from "../shared/providers/layer.ts";
 import { flushSentry, initSentry, report } from "../shared/sentry.ts";
 import {
@@ -215,6 +216,8 @@ const app = buildApp({
     ...providerChecks(providers.adapters(), secretsOf(config.providers.keys)),
     // Counts by status, the oldest queued job, and any dead ones.
     jobsCheck(db),
+    // M1 1.3: tier A's denoiser on this image (spike S4).
+    deepFilterCheck(deepFilterFrom()),
   ],
 });
 

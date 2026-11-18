@@ -52,6 +52,8 @@ import { offerTrial, trialSpec } from "./trials.ts";
 // M1 1.1: drop
 import { multipartSweepSpec } from "./drop-jobs.ts";
 import { orderAdvanceSpec, orderPlanSpec, orderReplanSpec, pieceAdvanceSpec } from "./order-jobs.ts";
+// M1 1.3: normalize, sync and enhance
+import { MEDIA_SPECS } from "./media-jobs.ts";
 
 const MINUTE = 60_000;
 /** How often the live loop looks for reviews to learn from. */
@@ -513,6 +515,8 @@ export const SPECS: readonly JobSpec[] = [
   trialSpec,
   // M1 1.1: drop
   multipartSweepSpec,
+  // M1 1.3: normalize, sync and enhance (the order flow enqueues them).
+  ...MEDIA_SPECS,
 ];
 const SPEC_OF = new Map<string, JobSpec>(SPECS.map((s) => [s.kind, s]));
 

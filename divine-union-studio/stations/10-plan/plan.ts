@@ -10,6 +10,7 @@
 // Live spine, AI fills (the Studio plan 2b): each piece carries its brief
 // check and its fill intents; an order with no videos is director mode and
 // gets a shoot list of the live parts to film.
+import { orderSourcesPatch } from "../09-normalize/order-patch.ts";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -120,6 +121,22 @@ export async function buildOrderSheet(db: Db, blobs: BlobStore, orderId: string)
       },
     ];
   });
+  // M1 1.3: what normalize, analyze and sync made of each source.
+  const media = await orderSourcesPatch(db, orderId, ids);
+  for (const src of sources) {
+    const m = media[src.source_id];
+    if (!m) continue;
+    Object.assign(src, {
+      duration_sec: src.duration_sec || m.duration_sec || 0,
+      camera: m.camera,
+      recorded_at: m.recorded_at,
+      audio_key: m.audio_key,
+      proxy_key: m.proxy_key,
+      signals_key: m.signals_key,
+      voice_tier: m.voice_tier,
+      sync: m.sync,
+    });
+  }
   const voice = order.briefSourceId ? await transcriptOf(blobs, `transcripts/${order.briefSourceId}.json`) : null;
   const plan = order.planVersion > 0 ? await loadPlan(db, blobs, orderId, order.planVersion) : null;
   return {

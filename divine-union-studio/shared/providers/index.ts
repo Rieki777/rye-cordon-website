@@ -8,14 +8,15 @@ import { AuphonicAdapter } from "./adapters/auphonic.ts";
 import { ElevenLabsAdapter } from "./adapters/elevenlabs.ts";
 import { FalAdapter } from "./adapters/fal.ts";
 import { GeminiAdapter } from "./adapters/gemini.ts";
-import { ModalStub } from "./adapters/modal.ts";
+import { ModalAdapter, ModalStub } from "./adapters/modal.ts";
 import { ReplicateAdapter } from "./adapters/replicate.ts";
 import type { Resolver } from "./download.ts";
 import { scrub } from "./http.ts";
 import type { ProviderId } from "./types.ts";
 
 export type ProviderKeys = Partial<Record<"replicate" | "fal" | "gemini" | "elevenlabs" | "auphonic", string>> & {
-  modal?: { tokenId: string; tokenSecret: string };
+  // WP 1.3: the deploy token, plus the endpoint's workspace and proxy auth token (all three, or the stub stays).
+  modal?: { tokenId: string; tokenSecret: string; workspace?: string; proxyTokenId?: string; proxyTokenSecret?: string };
 };
 
 /** Each provider's key env var. Modal takes two. */
@@ -37,7 +38,13 @@ export function providerKeysFrom(env: NodeJS.ProcessEnv): ProviderKeys {
   }
   const tokenId = get("MODAL_TOKEN_ID");
   const tokenSecret = get("MODAL_TOKEN_SECRET");
-  if (tokenId && tokenSecret) keys.modal = { tokenId, tokenSecret };
+  if (tokenId && tokenSecret) {
+    keys.modal = { tokenId, tokenSecret };
+    const workspace = get("MODAL_WORKSPACE");
+    const proxyTokenId = get("MODAL_PROXY_TOKEN_ID");
+    const proxyTokenSecret = get("MODAL_PROXY_TOKEN_SECRET");
+    if (workspace && proxyTokenId && proxyTokenSecret) Object.assign(keys.modal, { workspace, proxyTokenId, proxyTokenSecret });
+  }
   return keys;
 }
 
@@ -50,14 +57,20 @@ export function buildAdapters(keys: ProviderKeys, fetchImpl: typeof fetch = fetc
   if (keys.gemini) out.gemini = new GeminiAdapter({ key: keys.gemini, ...opts });
   if (keys.elevenlabs) out.elevenlabs = new ElevenLabsAdapter({ key: keys.elevenlabs, ...opts });
   if (keys.auphonic) out.auphonic = new AuphonicAdapter({ key: keys.auphonic, ...opts });
-  if (keys.modal) out.modal = new ModalStub();
+  const m = keys.modal;
+  if (m) {
+    out.modal =
+      m.workspace && m.proxyTokenId && m.proxyTokenSecret
+        ? new ModalAdapter({ workspace: m.workspace, proxyTokenId: m.proxyTokenId, proxyTokenSecret: m.proxyTokenSecret, ...opts })
+        : new ModalStub();
+  }
   return out;
 }
 
 /** Every secret in the keys, for scrubbing. */
 export function secretsOf(keys: ProviderKeys): string[] {
   const { modal, ...rest } = keys;
-  return [...Object.values(rest), ...(modal ? [modal.tokenId, modal.tokenSecret] : [])].filter((s): s is string => !!s);
+  return [...Object.values(rest), ...(modal ? [modal.tokenId, modal.tokenSecret, modal.proxyTokenId, modal.proxyTokenSecret] : [])].filter((s): s is string => !!s);
 }
 
 /**

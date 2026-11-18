@@ -2,7 +2,10 @@
 // order seeded in the database with its sources transcribed.
 import { putJson } from "../../shared/blob.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { orderFiles, orders, transcripts, uploads } from "../../shared/db/schema.ts";
+import { eq } from "drizzle-orm";
+import { jobs, orderFiles, orders, sourceMedia, transcripts, uploads } from "../../shared/db/schema.ts";
+import { enqueue } from "../../shared/jobs.ts";
+import { syncKey } from "../../stations/09-normalize/steps.ts";
 import type { LaneId } from "../../shared/lanes.ts";
 import { pieceId, type OrderV1, type PlanPiece } from "../../shared/order-contract.ts";
 import type { OrderStatus } from "../../shared/status.ts";
@@ -97,6 +100,12 @@ export type SeedOrder = {
   briefText?: string;
   /** Upload status of each source: transcribed by default (with a transcript in blobs). */
   sources?: { sourceId: string; status?: "received" | "transcribed"; transcript?: Transcript }[];
+  /**
+   * M1 1.3: the sources already normalized and analyzed and the order
+   * synced (rows only, no media), so the flow's 1.3 steps are done and a
+   * test about planning needs no ffmpeg. Default true; acceptance 20 runs them for real.
+   */
+  understood?: boolean;
 };
 
 /** An order in the database with its source uploads (origin web) and, for transcribed ones, their transcripts. */
@@ -150,6 +159,27 @@ export async function seedOrder(db: Db, blobs: MemoryBlobStore, s: SeedOrder = {
       await putJson(blobs, `transcripts/${src.sourceId}.json`, t);
       await db.insert(transcripts).values({ sourceId: src.sourceId, r2Key: `transcripts/${src.sourceId}.json`, engine: t.engine, durationSec: t.duration_sec, wordCount: 12, speakers: 1 });
     }
+  }
+  if (s.understood ?? true) {
+    for (const src of sources) {
+      const media = {
+        orderId,
+        probe: { durationSec: 612.4, width: 1920, height: 1080 },
+        camera: "Apple iPhone 16 Pro",
+        audioKey: `audio/${src.sourceId}.flac`,
+        proxyKey: `proxy/${src.sourceId}.mp4`,
+        signalsKey: `signals/${src.sourceId}/signals.json`,
+        voiceTier: "A" as const,
+        normalizedAt: now,
+        analyzedAt: now,
+      };
+      // The planner sends each source's contact sheet (next to signals.json) as an image.
+      await blobs.put(`signals/${src.sourceId}/contact.jpg`, Buffer.from([0xff, 0xd8, 0xff, 0xd9]), "image/jpeg");
+      // Tests that reseed in one database (between cases) find the row there already.
+      await db.insert(sourceMedia).values({ sourceId: src.sourceId, ...media }).onDuplicateKeyUpdate({ set: media });
+    }
+    const { id } = await enqueue(db, { kind: "sync", subject: orderId, idempotencyKey: await syncKey(db, orderId), laneId: lane });
+    await db.update(jobs).set({ status: "done", finishedAt: now }).where(eq(jobs.id, id));
   }
   const [row] = await db.select({ seq: orders.seq }).from(orders);
   return { orderId, seq: row?.seq ?? 0 };

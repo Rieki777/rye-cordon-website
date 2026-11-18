@@ -22,7 +22,11 @@ export const STATION_IDS = [
   "cut",
   "review",
   "lessons",
+  // M1 1.3: normalize and sync run on every order source; enhance is the voice, enhance_picture the picture.
+  "normalize",
+  "sync",
   "enhance",
+  "enhance_picture",
   "direct",
   "graphics",
   "voice",
@@ -71,7 +75,10 @@ export const STATIONS: Record<StationId, StationInfo> = {
   cut: { id: "cut", label: "Cut", stage: "edit", built: true, noun: "cut" },
   review: { id: "review", label: "Review", stage: "review", built: true, noun: "card" },
   lessons: { id: "lessons", label: "Lessons", stage: "lessons", built: true, noun: "lesson set" },
-  enhance: { id: "enhance", label: "Enhance", stage: "enhance", built: false, noun: "cleanup" },
+  normalize: { id: "normalize", label: "Normalize", stage: "enhance", built: true, noun: "proxy" },
+  sync: { id: "sync", label: "Sync", stage: "enhance", built: true, noun: "sync" },
+  enhance: { id: "enhance", label: "Enhance voice", stage: "enhance", built: true, noun: "cleaned voice" },
+  enhance_picture: { id: "enhance_picture", label: "Enhance picture", stage: "enhance", built: true, noun: "cleaned picture" },
   direct: { id: "direct", label: "Direct", stage: "direct", built: false, noun: "edit list" },
   graphics: { id: "graphics", label: "Graphics", stage: "graphics", built: false, noun: "graphic" },
   voice: { id: "voice", label: "Voice", stage: "voice", built: false, noun: "voiceover" },
@@ -101,11 +108,13 @@ export const IMPL_VERSION: Record<string, number> = {
   claude: 1,
   ffmpeg: 1,
   "telegram-cards": 1,
+  // M1 1.3
+  "gcc-phat": 1,
+  tiers: 1,
 };
 
 /** The routes a station not built yet will call, from shared/providers/routes.ts. */
 const PLANNED_ROUTES: Partial<Record<StationId, string[]>> = {
-  enhance: ["enhance", "isolate"],
   graphics: ["stills"],
   voice: ["voice"],
   music: ["music", "sfx"],
@@ -137,10 +146,52 @@ export function defaultRecipe(config: Config, station: StationId): Recipe {
       return recipe(station, "telegram-cards", [], {});
     case "lessons":
       return recipe(station, "claude", ["anthropic"], { model: config.storyBrain.model }, "lessons.md");
+    // M1 1.3: the media stations' defaults; stations/13-enhance/recipes.ts reads them.
+    case "normalize":
+    case "sync":
+    case "enhance":
+    case "enhance_picture":
+      return MEDIA_DEFAULTS[station];
     default:
       return { station, impl: "none", version: 0, routes: PLANNED_ROUTES[station] ?? [], prompt: null, params: {} };
   }
 }
+
+/**
+ * M1 1.3: the media stations' default recipes, with no config in them, so
+ * the media jobs can resolve a recipe from the database alone
+ * (mediaRecipe in stations/13-enhance/recipes.ts). The voice presets per lane
+ * live in code; a `<lane>.<field>` param overrides one (the bake-off's picks).
+ */
+export const MEDIA_DEFAULTS: Record<"normalize" | "sync" | "enhance" | "enhance_picture", Recipe> = {
+  normalize: recipe("normalize", "ffmpeg", [], { proxy_short_edge: 540, fps: 30, proxy_crf: 28, stills: 12, flac_rate: 48_000, mezz_short_edge: 1080 }),
+  sync: recipe("sync", "gcc-phat", [], { rate: 8000, window_sec: 60, min_confidence: 15, search_sec: 30, late_window: true }),
+  enhance: recipe("enhance", "tiers", ["enhance", "isolate", "gpu"], {
+    presets: "v1",
+    pad_sec: 2,
+    min_snr_db: 18,
+    max_wind: 0.35,
+    max_reverb: 0.04,
+    max_clipping: 0.002,
+    music_likely: 0.5,
+    still_bad_snr_db: 12,
+  }),
+  enhance_picture: recipe("enhance_picture", "ffmpeg", [], {
+    wb_strength: 0.5,
+    normalize: "smoothing=30:independence=0:strength=0.4",
+    max_exposure_stops: 0.7,
+    exposure_target: 0.45,
+    match_strength: 0.7,
+    match_flag_delta: 0.08,
+    max_match_gain: 1.25,
+    max_stabilize_crop: 0.1,
+    taste_exposure_stops: 0.3,
+    taste_wb_shift: 0.06,
+    crf: 16,
+    max_long_edge: 3840,
+    fps: 30,
+  }),
+};
 
 /** A prompt file's name as /trial takes it: a plain .md file in prompts/, never a path. */
 export const isPromptFile = (file: string): boolean => /^[a-z0-9][a-z0-9._-]*\.md$/i.test(file) && !file.includes("..");

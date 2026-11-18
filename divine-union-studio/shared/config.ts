@@ -93,6 +93,13 @@ const Env = z.object({
   AUPHONIC_API_KEY: z.string().optional(),
   MODAL_TOKEN_ID: z.string().optional(),
   MODAL_TOKEN_SECRET: z.string().optional(),
+  // M1 1.3: the Modal endpoint (tier D) and deep-filter (tier A's denoiser).
+  MODAL_WORKSPACE: z.string().optional(),
+  MODAL_PROXY_TOKEN_ID: z.string().optional(),
+  MODAL_PROXY_TOKEN_SECRET: z.string().optional(),
+  DEEP_FILTER_BIN: z.string().optional(),
+  DEEP_FILTER_ATTEN_FLAG: z.string().optional(),
+  FACE_MODEL_PATH: z.string().optional(),
   // Caps on each provider output saved to R2, in MB.
   PROVIDER_MAX_VIDEO_MB: z.coerce.number().positive().optional(),
   PROVIDER_MAX_AUDIO_MB: z.coerce.number().positive().optional(),
