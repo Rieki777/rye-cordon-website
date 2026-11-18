@@ -36,6 +36,10 @@ export const MAX_BRIEF_BYTES = 25 * 1000 * 1000;
 export const MAX_BRIEF_CHARS = 4000;
 /** Presigned URLs live this long. */
 export const SIGN_TTL_SECONDS = 15 * 60;
+/** Source videos one order takes. */
+export const MAX_FILES_PER_ORDER = 12;
+/** Open drafts at once (one identity, so per session and overall are the same). */
+export const MAX_OPEN_DRAFTS = 3;
 /** Part URLs one request may ask for. */
 export const MAX_PARTS_PER_SIGN = 20;
 /** A multipart with no activity this long is aborted (R2's lifecycle rule says the same). */
@@ -155,6 +159,10 @@ function parseLane(value: unknown): LaneId {
 export async function createDraft(deps: Pick<OrderDeps, "db" | "now">, input: { lane: LaneId; toggles: OrderToggles; by?: string }): Promise<Order> {
   const lane = parseLane(input.lane);
   const toggles = parseToggles(input.toggles);
+  const [open] = await deps.db.select({ n: count() }).from(orders).where(eq(orders.status, "draft"));
+  if ((open?.n ?? 0) >= MAX_OPEN_DRAFTS) {
+    throw new OrderError(409, "too_many_drafts", `${MAX_OPEN_DRAFTS} orders are open already. Send one or start over on one first.`);
+  }
   const now = nowOf(deps);
   const id = ulid(now.getTime());
   await deps.db
@@ -213,12 +221,25 @@ function isDuplicateKey(err: unknown): boolean {
   return e?.code === "ER_DUP_ENTRY" || e?.cause?.code === "ER_DUP_ENTRY";
 }
 
-/** The ticket for a row, signing a PUT for a brief and listing parts for a source. */
+/**
+ * The ticket for a row, signing a PUT for a brief and listing parts for a
+ * source. A POST path: if R2 lost the upload, a fresh one starts here.
+ */
 async function ticketOf(deps: OrderDeps, f: OrderFile): Promise<FileTicket> {
   if (f.status === "complete" || f.status === "reused") return { fileId: f.id, role: f.role, status: f.status, key: f.r2Key, sourceId: f.sourceId };
-  if (f.role === "brief") return { fileId: f.id, role: "brief", status: "uploading", key: f.r2Key, putUrl: await deps.multipart.signPut(f.r2Key, f.mime, SIGN_TTL_SECONDS) };
+  if (f.role === "brief") {
+    return { fileId: f.id, role: "brief", status: "uploading", key: f.r2Key, putUrl: await deps.multipart.signPut(f.r2Key, f.mime, SIGN_TTL_SECONDS, f.bytes) };
+  }
   if (!f.uploadId) throw new Error(`file ${f.id} is uploading with no upload id`);
-  return { fileId: f.id, role: "source", status: "uploading", key: f.r2Key, uploadId: f.uploadId, partSize: f.partSize, parts: await listOrRestart(deps, f) };
+  let parts: Part[];
+  try {
+    parts = await goodParts(deps, f);
+  } catch (err) {
+    if (!(err instanceof NoSuchUpload)) throw err;
+    await restart(deps, f);
+    parts = [];
+  }
+  return { fileId: f.id, role: "source", status: "uploading", key: f.r2Key, uploadId: f.uploadId ?? "", partSize: f.partSize, parts };
 }
 
 /** The size part n of the file must have. */
@@ -230,26 +251,69 @@ const partBytes = (f: Pick<OrderFile, "bytes" | "partSize">, n: number): number 
 /**
  * The upload's finished parts, the ones the page may skip: each the right
  * size for its place. A short part is left out, so the page sends it again.
- * If R2 lost the upload (aborted after 2 days), a fresh one starts.
+ * Throws NoSuchUpload if R2 lost the upload (aborted after 2 days).
  */
-async function listOrRestart(deps: OrderDeps, f: OrderFile): Promise<Part[]> {
-  try {
-    const parts = await deps.multipart.listParts(f.r2Key, f.uploadId ?? "");
-    return parts.filter((p) => p.n >= 1 && p.n <= partsIn(f) && p.size === partBytes(f, p.n));
-  } catch (err) {
-    if (!(err instanceof NoSuchUpload)) throw err;
-    await restart(deps, f);
-    return [];
-  }
+async function goodParts(deps: OrderDeps, f: OrderFile): Promise<Part[]> {
+  const parts = await deps.multipart.listParts(f.r2Key, f.uploadId ?? "");
+  return parts.filter((p) => p.n >= 1 && p.n <= partsIn(f) && p.size === partBytes(f, p.n));
 }
 
-/** A fresh multipart for the same file, row and key. */
+/** True for a key under this order's own prefix: raw/{lane}/{orderId}/. */
+export const isOwnKey = (orderId: string, key: string): boolean => {
+  const parts = key.split("/");
+  return parts.length === 4 && parts[0] === "raw" && parts[2] === orderId;
+};
+
+/** A key no object has: under this order's prefix, named for a fresh id. */
+async function freshKey(deps: OrderDeps, f: Pick<OrderFile, "orderId" | "filename">): Promise<string> {
+  const order = await mustGetOrder(deps.db, f.orderId);
+  return rawKey(parseLane(order.lane), f.orderId, ulid(nowOf(deps).getTime()), f.filename);
+}
+
+/**
+ * A fresh multipart for the file, at a fresh key under its own order's
+ * prefix: never over an object something may already point at, and never on
+ * another order's key (a file taken over from an abandoned draft).
+ */
 async function restart(deps: OrderDeps, f: OrderFile): Promise<string> {
-  const { uploadId } = await deps.multipart.create(f.r2Key, f.mime);
-  await deps.db.update(orderFiles).set({ uploadId, status: "uploading", updatedAt: nowOf(deps) }).where(eq(orderFiles.id, f.id));
-  f.uploadId = uploadId;
-  f.status = "uploading";
+  const key = await freshKey(deps, f);
+  if (!isOwnKey(f.orderId, key)) throw new Error(`refusing a multipart outside order ${f.orderId}: ${key}`);
+  const { uploadId } = await deps.multipart.create(key, f.mime);
+  await deps.db
+    .update(orderFiles)
+    .set({ r2Key: key, uploadId, status: "uploading", sourceId: null, updatedAt: nowOf(deps) })
+    .where(eq(orderFiles.id, f.id));
+  Object.assign(f, { r2Key: key, uploadId, status: "uploading", sourceId: null });
   return uploadId;
+}
+
+/**
+ * An object may be deleted only when nothing else points at it: no uploads
+ * row, and no other order's file (a reuse).
+ */
+async function onlyThisFileHolds(deps: OrderDeps, key: string, fileId: string): Promise<boolean> {
+  const [up] = await deps.db.select({ n: count() }).from(uploads).where(eq(uploads.r2Key, key));
+  const [other] = await deps.db.select({ n: count() }).from(orderFiles).where(and(eq(orderFiles.r2Key, key), ne(orderFiles.id, fileId)));
+  return (up?.n ?? 0) === 0 && (other?.n ?? 0) === 0;
+}
+
+/**
+ * A file Rye removed and picked again, whose upload is safe and alive: it
+ * goes back to complete (it was uploaded with this order) or reused, with
+ * nothing sent again and no multipart opened. Null when the upload is gone.
+ */
+async function relink(deps: OrderDeps, order: Order, f: OrderFile): Promise<FileTicket | null> {
+  if (!f.sourceId) return null;
+  const [up] = await deps.db.select({ status: uploads.status, originRef: uploads.originRef }).from(uploads).where(eq(uploads.sourceId, f.sourceId));
+  if (!up || up.status === "failed" || up.status === "killed") return null;
+  const status = up.originRef === `web:${f.id}` ? ("complete" as const) : ("reused" as const);
+  const now = nowOf(deps);
+  if (f.role === "brief") {
+    await deps.db.update(orderFiles).set({ status: "aborted", updatedAt: now }).where(and(eq(orderFiles.orderId, order.id), eq(orderFiles.role, "brief"), eq(orderFiles.status, "uploading")));
+    await deps.db.update(orders).set({ briefSourceId: f.sourceId, updatedAt: now }).where(eq(orders.id, order.id));
+  }
+  await deps.db.update(orderFiles).set({ status, updatedAt: now }).where(eq(orderFiles.id, f.id));
+  return { fileId: f.id, role: f.role, status, key: f.r2Key, sourceId: f.sourceId };
 }
 
 async function nextN(conn: Conn, orderId: string, role: OrderFileRole): Promise<number> {
@@ -317,9 +381,18 @@ export async function registerFile(deps: OrderDeps, orderId: string, input: NewF
   const [mine] = await deps.db.select().from(orderFiles).where(and(eq(orderFiles.orderId, orderId), eq(orderFiles.fingerprint, input.fingerprint)));
   if (mine) {
     if (mine.status === "aborted") {
-      if (mine.role === "source") await restart(deps, mine);
-      else await deps.db.update(orderFiles).set({ status: "uploading", updatedAt: now }).where(eq(orderFiles.id, mine.id));
-      mine.status = "uploading";
+      // Removed and picked again. Safe already: linked back, nothing sent. Otherwise a fresh key.
+      const back = await relink(deps, order, mine);
+      if (back) return back;
+      if (mine.role === "source") {
+        await atMostFiles(deps.db, orderId);
+        await restart(deps, mine);
+      } else {
+        await deps.db.update(orderFiles).set({ status: "aborted", updatedAt: now }).where(and(eq(orderFiles.orderId, orderId), eq(orderFiles.role, "brief"), eq(orderFiles.status, "uploading")));
+        const r2Key = await freshKey(deps, mine);
+        await deps.db.update(orderFiles).set({ status: "uploading", r2Key, sourceId: null, updatedAt: now }).where(eq(orderFiles.id, mine.id));
+        Object.assign(mine, { status: "uploading", r2Key, sourceId: null });
+      }
     } else {
       await deps.db.update(orderFiles).set({ updatedAt: now }).where(eq(orderFiles.id, mine.id));
     }
@@ -328,6 +401,7 @@ export async function registerFile(deps: OrderDeps, orderId: string, input: NewF
 
   const base = { orderId, role, fingerprint: input.fingerprint, filename: name, mime, bytes: input.size, lastModified: Math.trunc(input.lastModified) };
   if (role === "source") {
+    await atMostFiles(deps.db, orderId);
     const linked = await reusable(deps.db, input.fingerprint);
     if (linked) {
       const id = ulid(now.getTime());
@@ -357,6 +431,17 @@ export async function registerFile(deps: OrderDeps, orderId: string, input: NewF
     return registerFile(deps, orderId, input);
   }
   return ticketOf(deps, row);
+}
+
+/** Refuses a source past MAX_FILES_PER_ORDER (removed files don't count). */
+async function atMostFiles(conn: Conn, orderId: string): Promise<void> {
+  const [row] = await conn
+    .select({ n: count() })
+    .from(orderFiles)
+    .where(and(eq(orderFiles.orderId, orderId), eq(orderFiles.role, "source"), ne(orderFiles.status, "aborted")));
+  if ((row?.n ?? 0) >= MAX_FILES_PER_ORDER) {
+    throw new OrderError(409, "too_many_files", `An order takes at most ${MAX_FILES_PER_ORDER} videos. Send this one and start another.`);
+  }
 }
 
 async function insertFile(deps: OrderDeps, row: typeof orderFiles.$inferInsert): Promise<boolean> {
@@ -393,14 +478,25 @@ export async function signParts(deps: OrderDeps, fileId: string, ns: readonly nu
   }
   await deps.db.update(orderFiles).set({ updatedAt: nowOf(deps) }).where(eq(orderFiles.id, fileId));
   const uploadId = file.uploadId;
-  return Promise.all([...new Set(ns)].map(async (n) => ({ n, url: await deps.multipart.signPart(file.r2Key, uploadId, n, SIGN_TTL_SECONDS) })));
+  return Promise.all(
+    [...new Set(ns)].map(async (n) => ({ n, url: await deps.multipart.signPart(file.r2Key, uploadId, n, SIGN_TTL_SECONDS, partBytes(file, n)) })),
+  );
 }
 
-/** The parts R2 has for the file. */
+/**
+ * The parts R2 has for the file, for a GET: it changes nothing. If R2 lost
+ * the upload it answers upload_gone, and the page registers the file again
+ * (a POST), which starts a fresh one.
+ */
 export async function finishedParts(deps: OrderDeps, fileId: string): Promise<Part[]> {
   const { file } = await openFile(deps, fileId);
   if (file.role !== "source" || !file.uploadId) return [];
-  return listOrRestart(deps, file);
+  try {
+    return await goodParts(deps, file);
+  } catch (err) {
+    if (!(err instanceof NoSuchUpload)) throw err;
+    throw new OrderError(409, "upload_gone", "R2 lost this upload; pick the file again to start it over", { restart: true });
+  }
 }
 
 /**
@@ -472,9 +568,15 @@ export async function completeFile(deps: OrderDeps, fileId: string, browserParts
   const head = await deps.blobs.head(file.r2Key);
   if (!head) throw new OrderError(409, "not_uploaded", `${file.filename} isn't in R2 yet`);
   if (head.bytes !== file.bytes) {
-    await deps.blobs.delete(file.r2Key);
+    const bad = file.r2Key;
+    // The broken object goes only if nothing else points at it; the file starts over at a fresh key either way.
+    if (await onlyThisFileHolds(deps, bad, file.id)) await deps.blobs.delete(bad);
     if (file.role === "source") await restart(deps, file);
-    console.error(`Drop: ${file.r2Key} is ${head.bytes} bytes, the file is ${file.bytes}: size mismatch, sent again`);
+    else {
+      const r2Key = await freshKey(deps, file);
+      await deps.db.update(orderFiles).set({ r2Key, updatedAt: nowOf(deps) }).where(eq(orderFiles.id, file.id));
+    }
+    console.error(`Drop: ${bad} is ${head.bytes} bytes, the file is ${file.bytes}: size mismatch, sent again`);
     throw new OrderError(409, "size_mismatch", `${file.filename} arrived as ${head.bytes} of ${file.bytes} bytes; it uploads again`, { restart: true });
   }
 
@@ -657,6 +759,21 @@ async function abortOpenFiles(deps: OrderDeps, orderId: string, only?: (f: Order
 export type SweepResult = { aborted: number; killed: number[]; briefNotes: number };
 
 /**
+ * Exactly what the sweep did to week-old drafts: which orders, how many
+ * unfinished uploads it stopped (R2 drops their parts), and how many finished
+ * videos it left alone (they stay in R2 and are transcribed as usual).
+ */
+export function sweepLine(seqs: readonly number[], stopped: number, finished: number): string {
+  const many = seqs.length > 1;
+  const list = many ? `${seqs.slice(0, -1).join(", ")} and ${seqs.at(-1)}` : String(seqs[0]);
+  const did = stopped
+    ? `Stopped ${stopped} unfinished upload${stopped === 1 ? "; its parts are" : "s; their parts are"} deleted.`
+    : "No uploads were running.";
+  const kept = finished ? ` ${finished} finished video${finished === 1 ? "" : "s"} stay${finished === 1 ? "s" : ""} in the Studio.` : "";
+  return `Dropped unsent order${many ? "s" : ""} ${list}: nothing done on ${many ? "them" : "it"} for a week. ${did}${kept}`;
+}
+
+/**
  * The hourly sweep (job multipart_sweep): multiparts idle for 2 days are
  * aborted; drafts with nothing done on them or their files for 7 days are
  * killed and Rye is told once; brief notes still owed (a voice brief whose
@@ -685,15 +802,16 @@ export async function sweepOrders(deps: OrderDeps): Promise<SweepResult> {
     .where(and(eq(orders.status, "draft"), lt(orders.updatedAt, idleBefore), notInArray(orders.id, busy)))
     .orderBy(asc(orders.seq));
   const killed: number[] = [];
+  let stopped = 0;
+  let finished = 0;
   for (const order of idle) {
-    await abortOpenFiles(deps, order.id);
-    if (await killOrder(deps.db, order.id)) killed.push(order.seq);
+    const n = await abortOpenFiles(deps, order.id);
+    if (!(await killOrder(deps.db, order.id))) continue;
+    killed.push(order.seq);
+    stopped += n;
+    finished += (await filesOf(deps.db, order.id)).filter((f) => f.role === "source" && f.status === "complete").length;
   }
-  if (killed.length) {
-    const many = killed.length > 1;
-    const list = many ? `${killed.slice(0, -1).join(", ")} and ${killed.at(-1)}` : String(killed[0]);
-    await deps.messenger.send(`Dropped unsent order${many ? "s" : ""} ${list}: idle for a week. ${many ? "Their" : "Its"} uploads were cleared.`);
-  }
+  if (killed.length) await deps.messenger.send(sweepLine(killed, stopped, finished));
 
   let briefNotes = 0;
   const owed = await deps.db

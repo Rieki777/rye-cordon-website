@@ -36,6 +36,8 @@ type SignRequest = { method: string; key: string; uploadId?: string; partNumber?
 
 /** Codes the server refuses with that a retry can fix: it reset the upload or left the bad parts out. */
 const RETRYABLE = new Set(["short_part", "size_mismatch", "upload_gone", "parts_mismatch", "missing_parts"]);
+/** Codes after which the server has started the file over at a new key: the page registers it again first. */
+const RESTARTS = new Set(["size_mismatch", "upload_gone"]);
 const MAX_AUTO_RETRIES = 8;
 const RETRY_MS = 4000;
 
@@ -50,6 +52,8 @@ export class Uploads {
   /** Uppy file id -> our item id. */
   private readonly itemOfUppy = new Map<string, string>();
   private readonly retries = new Map<string, number>();
+  /** Uppy files whose next try must register again first (RESTARTS). */
+  private readonly restartNext = new Set<string>();
   /** Our item id -> the picked file, for a retry before Uppy had it. */
   private readonly files = new Map<string, File>();
   private partSize = 64 * 1024 * 1024;
@@ -124,7 +128,27 @@ export class Uploads {
 
   private retryOne(uppyId: string): void {
     this.patchUppy(uppyId, { status: "uploading", error: null });
-    void this.uppy.retryUpload(uppyId).catch((err: unknown) => this.failed(uppyId, err));
+    void (this.restartNext.delete(uppyId) ? this.reregister(uppyId) : Promise.resolve())
+      .then(() => this.uppy.retryUpload(uppyId))
+      .catch((err: unknown) => this.failed(uppyId, err));
+  }
+
+  /**
+   * The server started this file over (R2 lost the upload, or it arrived
+   * the wrong size): register it again, a POST, which gives the fresh
+   * uploadId and key; Uppy's next try resumes from those.
+   */
+  private async reregister(uppyId: string): Promise<void> {
+    const id = this.itemOfUppy.get(uppyId);
+    const file = id ? this.files.get(id) : undefined;
+    if (!file) throw new Error("The file is gone; pick it again");
+    const ticket = await api<Ticket>(`/api/orders/${await this.orderId()}/files`, {
+      method: "POST",
+      body: { name: file.name, size: file.size, type: file.type, lastModified: file.lastModified, fingerprint: await fingerprint(file) },
+    });
+    if (ticket.status !== "uploading" || ticket.role !== "source") throw new Error("The server has this file another way now; pick it again");
+    this.fileOfKey.set(ticket.key, ticket.fileId);
+    this.uppy.setFileState(uppyId, { s3Multipart: { uploadId: ticket.uploadId, key: ticket.key } });
   }
 
   private failed(uppyId: string, err: unknown): void {
@@ -133,6 +157,7 @@ export class Uploads {
     const n = (this.retries.get(uppyId) ?? 0) + 1;
     this.retries.set(uppyId, n);
     const fixable = RETRYABLE.has(code) || !code;
+    if (RESTARTS.has(code)) this.restartNext.add(uppyId);
     if (!fixable || n > MAX_AUTO_RETRIES) {
       this.patchUppy(uppyId, { status: "failed", error: message });
       return;
@@ -230,10 +255,15 @@ export class Uploads {
     const item = this.items.find((i) => i.id === id);
     if (!item) return;
     const uppyId = [...this.itemOfUppy].find(([, v]) => v === id)?.[0];
-    if (uppyId && item.status !== "safe") {
-      // Uppy calls the server's abort for an upload it started.
+    const uploading = uppyId !== undefined && item.status !== "safe";
+    if (uppyId) {
+      // Uppy calls the server's abort for an upload still running; a finished one it just forgets,
+      // so picking the same file again starts clean (the server links it back if it is safe).
       this.uppy.removeFile(uppyId);
-    } else if (item.fileId && item.status !== "failed") {
+      this.itemOfUppy.delete(uppyId);
+      this.restartNext.delete(uppyId);
+    }
+    if (!uploading && item.fileId && item.status !== "failed") {
       await api(`/api/files/${item.fileId}/abort`, { method: "POST" }).catch((err: unknown) => {
         if (!(err instanceof ApiError) || err.status !== 409) throw err;
       });

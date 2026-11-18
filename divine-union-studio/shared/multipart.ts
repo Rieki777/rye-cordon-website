@@ -21,14 +21,14 @@ export class NoSuchUpload extends Error {}
 
 export interface MultipartStore {
   create(key: string, contentType: string): Promise<{ uploadId: string }>;
-  /** A presigned UploadPart URL, good for ttlSeconds. */
-  signPart(key: string, uploadId: string, partNumber: number, ttlSeconds: number): Promise<string>;
+  /** A presigned UploadPart URL, good for ttlSeconds, for exactly `bytes` (Content-Length is signed). */
+  signPart(key: string, uploadId: string, partNumber: number, ttlSeconds: number, bytes: number): Promise<string>;
   /** Every part S3 has for the upload, by number. */
   listParts(key: string, uploadId: string): Promise<Part[]>;
   complete(key: string, uploadId: string, parts: readonly Pick<Part, "n" | "etag">[]): Promise<void>;
   abort(key: string, uploadId: string): Promise<void>;
-  /** A presigned single PutObject URL (the voice brief), good for ttlSeconds. */
-  signPut(key: string, contentType: string, ttlSeconds: number): Promise<string>;
+  /** A presigned single PutObject URL (the voice brief), good for ttlSeconds, for exactly `bytes`. */
+  signPut(key: string, contentType: string, ttlSeconds: number, bytes: number): Promise<string>;
 }
 
 /** S3 sends ETags in quotes; compare and store them without. */
@@ -69,10 +69,14 @@ export class R2Multipart implements MultipartStore {
     return { uploadId: res.UploadId };
   }
 
-  async signPart(key: string, uploadId: string, partNumber: number, ttlSeconds: number): Promise<string> {
-    return getSignedUrl(this.s3, new UploadPartCommand({ Bucket: this.bucket, Key: key, UploadId: uploadId, PartNumber: partNumber }), {
-      expiresIn: ttlSeconds,
-    });
+  // ContentLength goes in the signature (X-Amz-SignedHeaders content-length;host),
+  // so R2 refuses a PUT of any other size: an empty or short body never lands.
+  async signPart(key: string, uploadId: string, partNumber: number, ttlSeconds: number, bytes: number): Promise<string> {
+    return getSignedUrl(
+      this.s3,
+      new UploadPartCommand({ Bucket: this.bucket, Key: key, UploadId: uploadId, PartNumber: partNumber, ContentLength: bytes }),
+      { expiresIn: ttlSeconds },
+    );
   }
 
   async listParts(key: string, uploadId: string): Promise<Part[]> {
@@ -111,7 +115,9 @@ export class R2Multipart implements MultipartStore {
     await mapped(() => this.s3.send(new AbortMultipartUploadCommand({ Bucket: this.bucket, Key: key, UploadId: uploadId })), key);
   }
 
-  async signPut(key: string, contentType: string, ttlSeconds: number): Promise<string> {
-    return getSignedUrl(this.s3, new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: contentType }), { expiresIn: ttlSeconds });
+  async signPut(key: string, contentType: string, ttlSeconds: number, bytes: number): Promise<string> {
+    return getSignedUrl(this.s3, new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: contentType, ContentLength: bytes }), {
+      expiresIn: ttlSeconds,
+    });
   }
 }

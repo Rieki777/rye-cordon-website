@@ -17,6 +17,7 @@ import {
   registerFile,
   requestSend,
   setBriefText,
+  sweepLine,
   sweepOrders,
   trySubmit,
   updateDraft,
@@ -177,9 +178,28 @@ test("the sweep aborts multiparts idle for 2 days and kills drafts idle for 7, t
   expect((await getOrder(t.db, live.id))?.status).toBe("killed");
   if (busy.status !== "uploading" || busy.role !== "source") throw new Error("expected an upload");
   expect(t.s3.aborted).toContain(busy.uploadId);
-  expect(t.messenger.texts()).toEqual([`Dropped unsent order ${live.seq}: idle for a week. Its uploads were cleared.`]);
+  // Both uploads were already stopped at 2 days idle, so dropping the order stopped none.
+  expect(t.messenger.texts()).toEqual([`Dropped unsent order ${live.seq}: nothing done on it for a week. No uploads were running.`]);
   expect(await sweepOrders(deps)).toMatchObject({ aborted: 0, killed: [] });
   expect(t.messenger.sent).toHaveLength(1);
+});
+
+test("the sweep's line says exactly what it cleared and what it kept", () => {
+  expect(sweepLine([12], 0, 0)).toBe("Dropped unsent order 12: nothing done on it for a week. No uploads were running.");
+  expect(sweepLine([12, 13, 14], 3, 1)).toBe(
+    "Dropped unsent orders 12, 13 and 14: nothing done on them for a week. Stopped 3 unfinished uploads; their parts are deleted. 1 finished video stays in the Studio.",
+  );
+  expect(sweepLine([12, 13], 1, 2)).toBe(
+    "Dropped unsent orders 12 and 13: nothing done on them for a week. Stopped 1 unfinished upload; its parts are deleted. 2 finished videos stay in the Studio.",
+  );
+});
+
+test("at most 3 open drafts at once", async () => {
+  for (let i = 0; i < 3; i++) await createDraft(deps, { lane: "seeds", toggles: TOGGLES });
+  await expect(createDraft(deps, { lane: "seeds", toggles: TOGGLES })).rejects.toMatchObject({ status: 409, code: "too_many_drafts" });
+  const open = await latestDraft(t.db);
+  await cancelDraft(deps, open!.id);
+  expect((await createDraft(deps, { lane: "seeds", toggles: TOGGLES })).status).toBe("draft");
 });
 
 test("the brief and its transcript become one taste note for the order, once", async () => {

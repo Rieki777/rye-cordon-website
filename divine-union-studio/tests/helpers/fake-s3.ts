@@ -39,9 +39,9 @@ export class FakeS3 implements MultipartStore {
     return up;
   }
 
-  async signPart(key: string, uploadId: string, partNumber: number, ttlSeconds: number): Promise<string> {
+  async signPart(key: string, uploadId: string, partNumber: number, ttlSeconds: number, bytes: number): Promise<string> {
     this.upload(key, uploadId);
-    const url = `https://acct.r2.test/bucket/${key}?uploadId=${uploadId}&partNumber=${partNumber}&X-Amz-Expires=${ttlSeconds}`;
+    const url = `https://acct.r2.test/bucket/${key}?uploadId=${uploadId}&partNumber=${partNumber}&X-Amz-Expires=${ttlSeconds}&len=${bytes}`;
     this.signed.push(url);
     return url;
   }
@@ -73,14 +73,24 @@ export class FakeS3 implements MultipartStore {
     this.aborted.push(uploadId);
   }
 
-  async signPut(key: string, contentType: string, ttlSeconds: number): Promise<string> {
-    const url = `https://acct.r2.test/bucket/${key}?put=1&type=${encodeURIComponent(contentType)}&X-Amz-Expires=${ttlSeconds}`;
+  async signPut(key: string, contentType: string, ttlSeconds: number, bytes: number): Promise<string> {
+    const url = `https://acct.r2.test/bucket/${key}?put=1&type=${encodeURIComponent(contentType)}&X-Amz-Expires=${ttlSeconds}&len=${bytes}`;
     this.signed.push(url);
     return url;
   }
 
-  /** The browser's PUT to a signed URL. Returns the ETag R2 would send back. */
+  /**
+   * The browser's PUT to a signed URL. Returns the ETag R2 would send back.
+   * The URL signs Content-Length, so a body of any other size is refused, as R2 does.
+   */
   async put(url: string, body: Buffer): Promise<string> {
+    const len = new URL(url).searchParams.get("len");
+    if (len !== null && Number(len) !== body.length) throw new Error(`403 SignatureDoesNotMatch: Content-Length ${body.length}, signed ${len}`);
+    return this.store(url, body);
+  }
+
+  /** A part stored whatever its size: what a broken PUT that got past the signature would leave. */
+  async store(url: string, body: Buffer): Promise<string> {
     if (!this.signed.includes(url)) throw new Error(`403: ${url} was never signed`);
     const u = new URL(url);
     const key = decodeURIComponent(u.pathname.replace(/^\/bucket\//, ""));
