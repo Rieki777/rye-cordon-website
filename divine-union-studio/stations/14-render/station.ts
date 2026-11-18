@@ -354,11 +354,12 @@ export class FfmpegVariantRenderer implements VariantRenderer {
           ceilingSec: kit.shot_hold_ceiling_sec,
         });
         for (const fp of pieces) {
-          for (const mp of seg.picture) {
-            const m0 = Math.round((mp.from - seg.in) * fps);
-            const m1 = Math.round((mp.to - seg.in) * fps);
+          for (const [k, mp] of seg.picture.entries()) {
+            // Media pieces meet on whole frames; the first starts the segment and the last ends it, so no frame is lost to rounding.
+            const m0 = k === 0 ? 0 : Math.round((mp.from - seg.in) * fps);
+            const m1 = k === seg.picture.length - 1 ? seg.frames : Math.round((mp.to - seg.in) * fps);
             const a = Math.max(fp.from, m0);
-            const b = Math.min(fp.to, seg.frames, m1 === m0 ? seg.frames : m1);
+            const b = Math.min(fp.to, seg.frames, m1);
             if (b <= a) continue;
             const input = await inputOf(mp.key!);
             const p = await probeOf(input);

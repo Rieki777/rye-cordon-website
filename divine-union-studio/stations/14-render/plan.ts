@@ -205,7 +205,7 @@ export async function planVariant(
     if (!src || !aud) throw new Error(`segment ${s.id} names a source the EDL doesn't list (${s.src}, ${s.audio_from})`);
     // The picture starts on a whole source frame, and the voice is mapped from that same instant.
     const pIn = Math.round(s.in * fps) / fps;
-    const pOut = s.in + frames / fps;
+    const pOut = pIn + frames / fps;
     const picture = await lookup.picture(src.source_id, pIn, pOut);
     const aIn = s.audio_from === s.src ? pIn : mapSourceTime(pIn, src, aud);
     const aOut = s.audio_from === s.src ? pOut : mapSourceTime(pOut, src, aud);
