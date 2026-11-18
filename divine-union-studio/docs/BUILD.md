@@ -87,4 +87,5 @@ Plan corrections from the scan:
 | 2026-11-17 | Approved downloads: deep-filter 0.5.6 binary, onnxruntime-node 1.31.1, YuNet face model (for package 1.3) | Rye |
 | 2026-11-17 | Divine Union look reopened: liked A1 (bare serif hook card), B3 (11,111 counter), B4 (quiet greige end card); disliked A2 and B2 (caption and lower third); "not in love" overall. A narrative brief plus a fresh visual direction brief come first; brand kits stay swappable until then | Rye |
 | 2026-11-17 | Social accounts wait for a social media plan (lane x platform, unique content per platform; first audiences TikTok, YouTube, LinkedIn, Instagram/Facebook) | Rye |
+| 2026-11-17 | Generated video at 720p is fine; don't pay a premium for 1080p generation. Final masters render at platform size, and generated shots are upscaled only when it's cheap and passes a blind trial (W3) | Rye |
 | 2026-11-17 | One-month services and cost audit scheduled for 2026-12-17; monthly Evolve review on the 1st | Rye |
