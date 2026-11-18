@@ -40,6 +40,8 @@ const Env = z.object({
   ANTHROPIC_API_KEY: z.string().min(1),
   STORY_BRAIN_MODEL: z.string().min(1),
   STORY_BRAIN_MODEL_LONG: z.string().min(1),
+  // The feedback sorter (WP 0.7): a small, cheap model is enough to say taste, process or bug.
+  SORTER_MODEL: z.string().min(1).default("claude-haiku-5-5"),
   DAILY_CLAUDE_BUDGET_USD: z.coerce.number().positive().default(10),
   ENABLED_PLATFORMS: z.string().default("youtube_shorts,tiktok,instagram"),
   DRIVE_POLL_MINUTES: z.coerce.number().int().min(1).max(59).default(5),
@@ -87,6 +89,8 @@ export type Config = {
   drive: { serviceAccountJson: string; folderId: string; pollMinutes: number } | null;
   deepgram: { apiKey: string; model: string };
   storyBrain: { model: string; modelLong: string };
+  /** The feedback sorter (stations/05-review/sort.ts): Haiku-class. */
+  sorter: { model: string };
   dailyClaudeBudgetUsd: number;
   /** The ledger's defaults (shared/ledger.ts). Overrides from /budget live in the database. */
   budgets: MonthlyBudgets;
@@ -202,6 +206,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         : null,
     deepgram: { apiKey: e.DEEPGRAM_API_KEY, model: e.DEEPGRAM_MODEL },
     storyBrain: { model: e.STORY_BRAIN_MODEL, modelLong: e.STORY_BRAIN_MODEL_LONG },
+    sorter: { model: e.SORTER_MODEL },
     dailyClaudeBudgetUsd: e.DAILY_CLAUDE_BUDGET_USD,
     budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: parsePlatforms(e.ENABLED_PLATFORMS),

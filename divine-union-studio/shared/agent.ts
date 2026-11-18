@@ -21,8 +21,8 @@ export type AgentOutcome =
   | "timed_out";
 
 export type AgentRequest = {
-  /** "lessons" folds Rye's reviews into the lessons. "check" is /check's tiny test calls. */
-  purpose: "story_brain" | "redo" | "lessons" | "check";
+  /** "lessons" folds Rye's reviews into the lessons. "sort" files Rye's notes as taste, process or bug. "check" is /check's tiny test calls. */
+  purpose: "story_brain" | "redo" | "lessons" | "sort" | "check";
   sourceId: string | null;
   /** The one lane whose docs and lessons this run read. Null only for a run outside every lane (/check). */
   lane: LaneId | null;
@@ -137,6 +137,7 @@ const PURPOSE_NOTE: Record<AgentRequest["purpose"], string> = {
   story_brain: "story brain",
   redo: "redo",
   lessons: "lessons",
+  sort: "feedback sorter",
   check: "check",
 };
 

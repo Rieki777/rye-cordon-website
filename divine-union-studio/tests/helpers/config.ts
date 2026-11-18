@@ -10,6 +10,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     drive: { serviceAccountJson: "", folderId: "folder-1", pollMinutes: 5 },
     deepgram: { apiKey: "test", model: "nova-3" },
     storyBrain: { model: "test-model", modelLong: "test-model-long" },
+    sorter: { model: "test-sorter-model" },
     dailyClaudeBudgetUsd: 10,
     budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: ["youtube_shorts", "tiktok", "instagram"],

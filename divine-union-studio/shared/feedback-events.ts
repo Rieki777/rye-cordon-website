@@ -1,30 +1,37 @@
-// Feedback not tied to a gate: the /feedback door ("too many cards"), and
-// from WP 0.7 a note on any stage, by tap, text or voice. Decisions on a gate
-// go through shared/gates.ts decideGate(), and their reviews live in the
-// `feedback` table (shared/feedback.ts).
+// Every note Rye makes about the work, as one row in feedback_events: the
+// memory engine's intake (WP 0.4, WP 0.7; docs/plans/wp-0.7-memory.md).
 //
-// The API is one writer. WP 0.7 builds the memory engine on these rows: the
-// taste, process and bug sorter fills `kind` where it is null, and taste
-// notes become lessons in their lane and stage.
+//   - a gate decision's note (the Redo note, a Kill's why): decideGate()
+//     mirrors it here as taste, with the review it came with (review_id);
+//   - a reply to a card, mirrored the same way;
+//   - /feedback, unsorted until the sorter (stations/05-review/sort.ts)
+//     files it as taste, process or bug;
+//   - later, notes from the review room and MCP.
 //
-//   recordFeedback(db, { lane, text, via, by?, stage?, target?, kind? })
+// Taste notes become lessons in their lane, stage and platform (the lessons
+// stage reads the ones that mirror no review). Process and bug notes go on
+// the backlog (shared/backlog.ts).
 //
-//   lane    the lane it is about (shared/lanes.ts); the default lane when none is named.
-//   text    Rye's words, as he wrote them (trimmed). Empty is refused.
-//   via     the surface it came from: telegram, web or mcp.
-//   by      who sent it; "rye" unless said otherwise.
-//   stage   where in the making it is about: a LESSON_STAGES value, or a later
-//           station's name. Null: the workflow itself.
-//   target  the exact thing, as targetRef(kind, id): "clip:<clipId>",
-//           "gate:<gateId>", "upload:<sourceId>". Null: nothing in particular.
-//   kind    process, taste or bug when the surface knows (/feedback is
-//           process). Null: not sorted yet.
+//   recordFeedback(conn, { lane, text, via, by?, stage?, platform?, target?, kind?, summary?, reviewId?, confirm? })
+//
+//   lane      the lane it is about (shared/lanes.ts).
+//   text      Rye's words, as he wrote them (trimmed). Empty is refused.
+//   via       the surface it came from: telegram, web or mcp.
+//   by        who sent it; "rye" unless said otherwise.
+//   stage     where in the making: a LESSON_STAGES value, or a later station's name. Null: the workflow itself.
+//   platform  a config PLATFORMS value, or null for every platform.
+//   target    the exact thing, as targetRef(kind, id): "clip:<clipId>", "gate:<gateId>". Null: nothing in particular.
+//   kind      taste, process or bug when the surface knows; unsorted (the default) for the sorter.
+//   reviewId  the feedback row this note came with, if any.
+//   confirm   Rye hears back in one line (heardLine) once the note is sorted.
+import type { Platform } from "./config.ts";
 import type { Conn } from "./db/client.ts";
 import { feedbackEvents, type FEEDBACK_KINDS } from "./db/schema.ts";
 import type { Surface } from "./gates.ts";
-import type { LaneId } from "./lanes.ts";
+import { laneOf, type LaneId } from "./lanes.ts";
 
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
+export type SortedKind = Exclude<FeedbackKind, "unsorted">;
 export type FeedbackEvent = typeof feedbackEvents.$inferSelect;
 
 export type NewFeedback = {
@@ -33,12 +40,19 @@ export type NewFeedback = {
   via: Surface;
   by?: string;
   stage?: string | null;
+  platform?: Platform | null;
   target?: string | null;
-  kind?: FeedbackKind | null;
+  kind?: FeedbackKind;
+  summary?: string | null;
+  reviewId?: number | null;
+  confirm?: boolean;
 };
 
 /** What a note is about, as one string: targetRef("clip", id) is "clip:<id>". */
 export const targetRef = (kind: string, id: string): string => `${kind}:${id}`;
+
+/** The sorter's summary column holds at most this much. */
+export const SUMMARY_CHARS = 255;
 
 /** Stores one note and returns it as saved. */
 export async function recordFeedback(db: Conn, input: NewFeedback, now = new Date()): Promise<FeedbackEvent> {
@@ -47,13 +61,65 @@ export async function recordFeedback(db: Conn, input: NewFeedback, now = new Dat
   const row = {
     lane: input.lane,
     stage: input.stage ?? null,
+    platform: input.platform ?? null,
     target: input.target ?? null,
-    kind: input.kind ?? null,
+    kind: input.kind ?? ("unsorted" as const),
     text,
+    summary: input.summary?.slice(0, SUMMARY_CHARS) ?? null,
+    reviewId: input.reviewId ?? null,
+    confirmPending: input.confirm ?? false,
+    foldedAt: null,
     by: input.by ?? "rye",
     via: input.via,
     createdAt: now,
   };
   const [saved] = await db.insert(feedbackEvents).values(row).$returningId();
   return { id: saved.id, ...row };
+}
+
+/** "bug: the card never came" sorts itself: Rye named the kind. Anything else waits for the sorter. */
+export function kindPrefix(text: string): { kind: SortedKind | null; text: string } {
+  const m = /^\s*(bug|process|taste)\s*:\s*/i.exec(text);
+  if (!m) return { kind: null, text };
+  return { kind: m[1]!.toLowerCase() as SortedKind, text: text.slice(m[0].length) };
+}
+
+/** How Rye reads a platform. */
+export const PLATFORM_LABEL: Record<Platform, string> = {
+  youtube_shorts: "YouTube Shorts",
+  tiktok: "TikTok",
+  instagram: "Instagram",
+  x: "X",
+  threads: "Threads",
+};
+
+/** How Rye reads a stage in "Noted for SEEDS edits". A later station's name reads as itself. */
+const STAGE_WORDS: Record<string, string> = {
+  story: "story picks",
+  bible: "bibles",
+  board: "boards",
+  shot: "shots",
+  edit: "edits",
+  package: "titles and captions",
+};
+
+/** The summary as a sentence: its own end mark, or a period. */
+function sentence(text: string): string {
+  const t = text.trim().replace(/\s+/g, " ");
+  return /[.!?]$/.test(t) ? t : `${t}.`;
+}
+
+/**
+ * The one line Rye gets back once a note is sorted:
+ * "Noted for SEEDS edits: captions feel too big." The default lane isn't named, as in every other reply.
+ */
+export function heardLine(e: FeedbackEvent, defaultLane: LaneId): string {
+  const lane = e.lane === defaultLane ? null : laneOf(e.lane).label;
+  const said = sentence(e.summary ?? e.text);
+  if (e.kind === "process") return `Noted for the ${lane ? `${lane} ` : ""}build list: ${said}`;
+  if (e.kind === "bug") return `Noted as a ${lane ? `${lane} ` : ""}bug to fix: ${said}`;
+  const platform = e.platform ? (PLATFORM_LABEL[e.platform as Platform] ?? e.platform) : null;
+  const stage = e.stage ? (STAGE_WORDS[e.stage] ?? e.stage) : null;
+  const where = [lane, platform, stage].filter(Boolean).join(" ");
+  return where ? `Noted for ${where}: ${said}` : `Noted: ${said}`;
 }

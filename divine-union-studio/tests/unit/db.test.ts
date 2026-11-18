@@ -26,6 +26,7 @@ test("the migration creates every table", async () => {
     "__drizzle_migrations",
     "agent_runs",
     "app_state",
+    "backlog",
     "briefs",
     "canon_inbox",
     "clips",
@@ -34,8 +35,11 @@ test("the migration creates every table", async () => {
     "feedback_events",
     "gates",
     "jobs",
+    "lesson_ops",
     "lessons",
     "spend_ledger",
+    // A view (WP 0.7): one row per decided gate.
+    "stage_metrics",
     "transcripts",
     "uploads",
   ]);
