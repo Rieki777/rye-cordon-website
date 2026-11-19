@@ -8,10 +8,12 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { inflateRawSync } from "node:zlib";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { agentRuns, lessons, packages } from "../../shared/db/schema.ts";
+import { agentRuns, jobs, lessons, packages } from "../../shared/db/schema.ts";
 import { effectiveFields, packagesOf } from "../../shared/packages.ts";
 import type { PlatformId } from "../../shared/platforms.ts";
 import { PACKAGE_CAPS } from "../../stations/16-package/copy.ts";
+import { coverJobKey, packageStep } from "../../stations/16-package/steps.ts";
+import { enqueue } from "../../shared/jobs.ts";
 import { coverPiece, laneSettings, packagePiece, paidPlacementFrom, zipPackage, type PackageDeps } from "../../stations/16-package/station.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { success } from "../helpers/fake-agent.ts";
@@ -135,6 +137,33 @@ test("lint fails: one retry with the errors, then code trims and says so; a retr
   await t.db.delete(packages);
   await packagePiece(deps, PIECE, { jobKey: "package:x:e1" });
   expect(t.agent.requests).toHaveLength(2);
+});
+
+test("a platform the run left out retries; nothing clean left stays a lint error, draft after covers, and the step goes on", async () => {
+  const { deps, renders } = await setup("divine-union", ["tiktok", "instagram_reel"]);
+  // First try: no instagram_reel at all. Second: it comes back, but all tell.
+  const first = cleanCopy(["tiktok"]);
+  const second = cleanCopy(["tiktok", "instagram_reel"]);
+  second.platforms[1]!.description = "A comedy about auras.";
+  t.agent.enqueue(success(first), success(second));
+  const rows = await packagePiece(deps, PIECE, { jobKey: "package:e:e1" });
+  expect(t.agent.requests[1]!.prompt).toContain("instagram_reel: the caption is empty");
+  const reel = rows.find((r) => r.platform === "instagram_reel")!;
+  expect(reel.fields.description).toBe("");
+  expect(reel.lint).toContain("lint: the caption is empty");
+  await coverPiece({ db: t.db, blobs: t.blobs, config: t.config, renders, covers: new FakeCovers() }, PIECE);
+  const after = await packagesOf(t.db, PIECE, 1);
+  expect(after.map((r) => [r.platform, r.status])).toEqual([
+    ["tiktok", "ready"],
+    ["instagram_reel", "draft"],
+  ]);
+  // The step is done once the covers ran: the piece reaches review with its broken package flagged.
+  t.app.ctx.deps.packageRenders = renders;
+  const s = { ctx: t.app.ctx, orderId: rows[0]!.orderId, pieceId: PIECE, driverJobId: null };
+  expect(await packageStep.done(s)).toBe(false);
+  const { id } = await enqueue(t.db, { kind: "cover", subject: PIECE, idempotencyKey: coverJobKey(PIECE, 1), laneId: "divine-union" });
+  await t.db.update(jobs).set({ status: "done" }).where(eq(jobs.id, id));
+  expect(await packageStep.done(s)).toBe(true);
 });
 
 test("made for kids and paid placement come from the lane bible, never from the run", async () => {

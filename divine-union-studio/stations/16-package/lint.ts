@@ -13,7 +13,7 @@
 //           price, a health claim, and what the trim changed.
 import { DEFAULT_PRICE_FLOOR_USD } from "../../shared/absurdity.ts";
 import type { Flag } from "../../shared/flags.ts";
-import { TRIGGERS, lintPackageFields, noEmDash, stripTells } from "../../shared/kayfabe.ts";
+import { TRIGGERS, dropTellSentences, hasTell, isBroken, lintPackageFields, noEmDash } from "../../shared/kayfabe.ts";
 import type { Lane } from "../../shared/lanes.ts";
 import { PROFILES, textLength, type PlatformId, type PlatformProfile } from "../../shared/platforms.ts";
 import { chaptersBlock, type PackageChapter } from "./chapters.ts";
@@ -91,11 +91,14 @@ export function lintPackage(text: PackageText, ctx: LintContext): LintResult {
   // Lengths, as the platform counts them.
   if (text.title !== null) {
     if (p.text.titleMax === null) err("no_field", "title", `${p.label} has no title`);
+    // An empty title is a missing one (WP 1.6b review): the run retries, then the trim fills it.
+    else if (text.title.trim() === "") err("no_field", "title", "the title is empty");
     else if (textLength(text.title, "chars") > p.text.titleMax) err("too_long", "title", `the title is ${textLength(text.title, "chars")} characters, over ${p.label}'s ${p.text.titleMax}`);
     for (const c of p.text.titleForbidden) if (text.title.includes(c)) err("forbidden_char", "title", `the title has "${c}", which ${p.label} refuses`);
   } else if (p.text.titleMax !== null) {
     err("no_field", "title", `${p.label} needs a title`);
   }
+  if (p.text.descriptionMax > 0 && text.description.trim() === "") err("no_field", "description", "the caption is empty");
   const posted = postText(text, ctx.chapters);
   const len = textLength(posted, unit);
   if (len > p.text.descriptionMax) {
@@ -168,6 +171,12 @@ export function fitWords(s: string, max: number, unit: PlatformProfile["text"]["
   return out;
 }
 
+/** The caption's first sentence or line: a title's fallback. */
+const firstLine = (description: string): string => description.split(/(?<=[.?!])\s|\n/)[0]?.trim() ?? "";
+
+/** Whether lint entries hold an error code couldn't fix (trim notes and flags aren't errors). */
+export const hasLintErrors = (entries: readonly string[]): boolean => entries.some((e) => e.startsWith("lint: ") && !e.startsWith("lint: trimmed "));
+
 const SELLING = /^the first comment (?:names a price|asks people to book|carries a link)/;
 
 /**
@@ -184,22 +193,30 @@ export function trimPackage(text: PackageText, ctx: LintContext): { text: Packag
   const first = lintPackage(t, ctx).errors;
   if (first.length === 0) return { text: t, notes };
 
-  // Words the lane can't say come out first, so the lengths are measured after.
+  // Words the lane can't say come out first, a whole sentence at a time, so the lengths are measured after.
   if (first.some((e) => e.code === "kayfabe")) {
     if (t.first_comment !== null && first.some((e) => SELLING.test(e.message))) {
       t.first_comment = null;
       note("the first comment: it sold something (Divine Union sells nothing)");
     }
-    for (const f of ["title", "description", "first_comment", "alt_text"] as const) {
-      const v = t[f];
-      if (v === null) continue;
-      const s = stripTells(v);
-      if (s !== v) {
-        t[f] = s as never;
-        note(`${where(f)}: words that name the joke or Rye's real identity`);
-      }
+    if (hasTell(t.description)) {
+      t.description = dropTellSentences(t.description);
+      note("the caption: a sentence that named the joke or Rye");
     }
-    const kept = t.hashtags.filter((h) => stripTells(h) === h && h !== "#");
+    if (t.title !== null && hasTell(t.title)) {
+      const kept = dropTellSentences(t.title);
+      // Nothing readable left: the caption's first line, itself clean, is the title.
+      t.title = isBroken(kept) ? firstLine(t.description) : kept;
+      note(isBroken(kept) ? "the title: it named the joke or Rye, so it is the caption's first line" : "the title: a phrase that named the joke or Rye");
+    }
+    for (const f of ["first_comment", "alt_text"] as const) {
+      const v = t[f];
+      if (v === null || !hasTell(v)) continue;
+      const kept = dropTellSentences(v);
+      t[f] = isBroken(kept) ? null : kept;
+      note(`${where(f)}: ${isBroken(kept) ? "nothing left once the joke or Rye was out" : "a sentence that named the joke or Rye"}`);
+    }
+    const kept = t.hashtags.filter((h) => !hasTell(h));
     if (kept.length !== t.hashtags.length) {
       t.hashtags = kept;
       note("the hashtags: a tag that names the joke or Rye's real identity");
@@ -226,6 +243,7 @@ export function trimPackage(text: PackageText, ctx: LintContext): { text: Packag
     t.hashtags = t.hashtags.slice(0, limit);
     note(`the hashtags to ${p.label}'s ${limit}`);
   }
+  if (t.title !== null && t.title.trim() === "" && p.text.titleMax !== null) t.title = null;
   if (t.title !== null) {
     let title = t.title;
     for (const c of p.text.titleForbidden) title = title.split(c).join("");
@@ -241,7 +259,7 @@ export function trimPackage(text: PackageText, ctx: LintContext): { text: Packag
     }
     t.title = title;
   } else if (p.text.titleMax !== null) {
-    t.title = fitWords(t.description.split(/(?<=[.?!])\s/)[0] ?? "", p.text.titleMax, "chars");
+    t.title = fitWords(firstLine(t.description), p.text.titleMax, "chars");
     note("the title: taken from the caption's first line");
   }
   if (SEARCH_LANES.includes(ctx.lane.id) && p.text.titleMax === null && ctx.searchPhrase?.trim() && first.some((e) => e.code === "search_phrase" && e.field === "description")) {

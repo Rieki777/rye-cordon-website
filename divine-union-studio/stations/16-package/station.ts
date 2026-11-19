@@ -33,7 +33,7 @@ import { captionsFile, captionsFormatsOf } from "./captions-files.ts";
 import { chaptersFor, type PackageChapter } from "./chapters.ts";
 import { writeCopy, type CopyResult } from "./copy.ts";
 import { coverTitle, momentOn, pickMoments, scoreFrame, spread, wordGaps, type Moment } from "./cover.ts";
-import { hashtagLine, lintEntries, postText, type PackageText } from "./lint.ts";
+import { hasLintErrors, hashtagLine, lintEntries, postText, type PackageText } from "./lint.ts";
 import type { CoverFrame, CoverRenderer, PackageRender, PackageRenderSource } from "./render-source.ts";
 import { DEFAULT_SPACING_HOURS, suggestPostAt } from "./schedule.ts";
 import { zip, type ZipEntry } from "./zip.ts";
@@ -297,7 +297,8 @@ export async function coverPiece(deps: CoverDeps, pieceId: string, signal?: Abor
     }
     await deps.db
       .update(packages)
-      .set({ fields: { ...row.fields, ...update }, lint, status: "ready" })
+      // A package with an error code couldn't fix stays draft: not ready to post until Rye edits it (WP 1.6b review).
+      .set({ fields: { ...row.fields, ...update }, lint, status: hasLintErrors(lint) ? "draft" : "ready" })
       .where(and(eq(packages.id, row.id), eq(packages.status, "draft")));
   }
   return packagesOf(deps.db, pieceId, piece.edlVersion);

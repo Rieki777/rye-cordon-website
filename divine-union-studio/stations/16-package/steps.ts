@@ -12,6 +12,7 @@ import type { NewJob } from "../../shared/jobs.ts";
 import { packagesOf } from "../../shared/packages.ts";
 import { getPiece } from "../../shared/pieces.ts";
 import type { StepCtx, StepDef } from "../10-plan/flow.ts";
+import { hasLintErrors } from "./lint.ts";
 import { packageRendersOf } from "./sources.ts";
 
 export const packageJobKey = (pieceId: string, version: number): string => `package:${pieceId}:e${version}`;
@@ -63,7 +64,12 @@ export const packageStep: StepDef = {
     }
     const piece = await pieceOf(s);
     const rows = await packagesOf(s.ctx.deps.db, piece.id, piece.edlVersion);
-    return rows.length > 0 && rows.every((r) => r.status !== "draft");
+    if (rows.length === 0) return false;
+    if (rows.every((r) => r.status !== "draft")) return true;
+    // A package still draft after its covers has an error code couldn't fix: the piece goes on to
+    // review with it (not ready to post), where Rye's edit is its fix.
+    const cover = await lastJob(s, coverJobKey(piece.id, piece.edlVersion));
+    return cover?.status === "done" && rows.every((r) => r.status !== "draft" || hasLintErrors(r.lint));
   },
   failed: async (s) => {
     if (await passing(s)) return null;

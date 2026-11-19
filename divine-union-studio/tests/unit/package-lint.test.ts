@@ -115,7 +115,7 @@ test("trim is the last resort: every error fixed in code, each change noted", ()
   const c = ctx("youtube_short", { lane: DU });
   const t = text({
     title: `The <assessment> of your aura, ${"and its paperwork ".repeat(6)}`,
-    description: "A comedy ministry — and its findings.",
+    description: "A comedy ministry. The findings — in full.",
     hashtags: ["#aura", "#satire", "#tax", "#ministry", "#field"],
     first_comment: "Book now.",
   });
@@ -123,7 +123,8 @@ test("trim is the last resort: every error fixed in code, each change noted", ()
   expect(lintPackage(fixed, c).errors).toEqual([]);
   expect(fixed.title!.length).toBeLessThanOrEqual(100);
   expect(fixed.title).not.toMatch(/[<>]/);
-  expect(fixed.description).toBe("A ministry, and its findings.");
+  // The sentence that names the joke goes whole; the em-dash in the rest becomes a comma.
+  expect(fixed.description).toBe("The findings, in full.");
   expect(fixed.hashtags).toEqual(["#aura", "#tax", "#ministry"]);
   expect(fixed.first_comment).toBeNull();
   expect(notes.every((n) => n.startsWith("lint: trimmed "))).toBe(true);

@@ -246,19 +246,31 @@ export function lintPackageFields(fields: Readonly<Record<string, string>>, opts
   return { refused, flags };
 }
 
+/** M1 1.6b: whether a text names the joke or Rye (what a Divine Union viewer may never read). */
+export const hasTell = (text: string): boolean => new RegExp(EXPLICIT_TELL.source, "i").test(text) || identityIn(text).length > 0;
+
 /**
  * M1 1.6b: what code does when a Divine Union field still says what it can't
- * after the retry: the words that name the joke and the real-identity words
- * come out. A first comment that sells is dropped whole by the caller.
+ * after the retry: every sentence (or line) that names the joke or Rye goes
+ * whole, so what is left reads as written, never with a word cut from its
+ * middle (WP 1.6b review). A first comment that sells is dropped whole by the caller.
  */
-export function stripTells(text: string): string {
+export function dropTellSentences(text: string): string {
   return text
-    .replace(EXPLICIT_TELLS, "")
-    .replace(REAL_IDENTITY, "")
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/\s+([.,!?;:])/g, "$1")
+    .split("\n")
+    .map((line) =>
+      line
+        .split(/(?<=[.!?])\s+/)
+        .filter((s) => !hasTell(s))
+        .join(" "),
+    )
+    .filter((line, i, all) => line.trim() !== "" || all.length === 1)
+    .join("\n")
     .trim();
 }
+
+/** M1 1.6b: a field with nothing a viewer could read left: empty, punctuation, a lone letter. */
+export const isBroken = (text: string): boolean => !/[\p{L}\p{N}]{2,}/u.test(text);
 
 const EM_DASH = /\s*—\s*/g;
 /** docs/lanes/divine-union/voice.md: no em-dashes anywhere Rye or an audience reads. */
