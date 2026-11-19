@@ -7,6 +7,7 @@ import type { Ctx } from "../../app/context.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { agentRuns, edls, gates, jobs, moments, orderFiles, orders, pieces, qcResults, spendLedger, transcripts, uploads } from "../../shared/db/schema.ts";
 import { enqueue } from "../../shared/jobs.ts";
+import { criticAgreement } from "../../shared/metrics.ts";
 import { getPiece } from "../../shared/pieces.ts";
 import { noMaterials } from "../../shared/review-source.ts";
 import { isClean } from "../../stations/05-review/piece-review.ts";
@@ -307,6 +308,19 @@ describe("12: intended fades and the end card's hold", () => {
     const layout = { width: 1080, height: 1920, safe: { x: 0, y: 0, w: 1080, h: 1920 }, items: [{ id: "e1", kind: "end_card", text: "", start: 8, end: 10, box: { x: 0, y: 0, w: 10, h: 10 } }, { id: "c1", kind: "caption", text: "x", start: 0, end: 1, box: { x: 0, y: 0, w: 10, h: 10 } }] };
     expect(cardWindows(layout)).toEqual([{ start: 8, end: 10 }]);
     expect(deadAirIssues([{ start: 8.1, end: 10 }], cardWindows(layout), "regen-civics")).toEqual([]);
+  });
+});
+
+describe("14: critic agreed with Rye counts the critic's own call", () => {
+  test("a critic pass on a piece technical QC failed, approved by Rye, is agreement", async () => {
+    tech = fakeTechnical(() => [{ code: "black", class: "rye", fail: true, at: 1, message: "black" }]);
+    const m = await master();
+    await runQcJob(deps(), m.id);
+    const out = await runCriticJob(deps(), P02A, { jobKey: "k" });
+    expect(out!.row).toMatchObject({ pass: false, metrics: { critic_pass: true } });
+    await db.insert(gates).values({ id: "01JGATE0000000000000000002", laneId: "divine-union", kind: "piece_review", subjectRef: P02A, status: "approved", decidedAt: new Date(Date.now() + 1000), openedAt: new Date() });
+    const range = { from: new Date(Date.now() - 3_600_000), to: new Date(Date.now() + 3_600_000) };
+    expect(await criticAgreement(db, range)).toEqual([{ lane: "divine-union", decisions: 1, agreed: 1, rate: 1 }]);
   });
 });
 
