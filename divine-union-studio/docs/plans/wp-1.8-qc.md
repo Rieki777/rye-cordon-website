@@ -98,11 +98,49 @@ package meets them through two small interfaces, described at the end.*
     0017_qc on this base (after 1.7's 0016_review); the merge regenerates it
     as 0018_qc after 1.5's 0017_renders.
 
+## Review fixes (2026-11-19)
+
+- **Nothing unjudged batches.** A master through technical QC with no
+  critic round reads as flagged ("The critic didn't run"); 1.7's `isClean`
+  needs the critic's pass whenever QC ran; a dead critic job writes a
+  handoff row that says so.
+- **Cards no edit may lose.** Check C24 (the series' disclosure line, word
+  for word), C25 (an end card for every `end_card` ending; a beat when the
+  kit requires end cards) and C26 (Divine Union: no anchored beat on a
+  punchline or over a reaction hold) hold the Director, its revise, the
+  critic and the fallback (which now carries the disclosure). `compileFixes`
+  refuses every op on a disclosure, dropping or swapping a needed end card,
+  and `move_beat` onto a Divine Union punchline or hold.
+- **Fix rounds only where they help.** A critic pass applies only
+  Director-class technical fixes; Rye-class and unmastered failures go to
+  Rye. Divine Union never takes the revise fallback (it could move timing).
+  The round follows `edls.made_by = critic_fix` (a critic-origin revise is
+  saved as one); `applyCriticFix` refuses a version that is no longer the
+  newest; the critic job carries its master's render id. A deploy mid-run
+  hands the job back and is never recorded as a judgment.
+- **Only the newest attempts count** (`stations/15-qc/view.ts`): a newest
+  master or variant still rendering, failed, or not through QC is a flag.
+- **Bounded protected ranges.** Each ends at the next word, never covers
+  speech, and stops at `QC_PROTECTED_MAX_SEC_KAYFABE` (4 s) or
+  `QC_PROTECTED_MAX_SEC` (2 s); the EDL refuses a pause or hold over 10 s.
+- Code moves a stuck-out caption to the other side; the edit's fades reach
+  the black check; silence under the end card is no dead air; layout boxes
+  are scaled to the render's pixels; "critic agreed with Rye" reads
+  `metrics.critic_pass`; the critic's revise fallback has its own message.
+
+**Worst-case spend per piece** (Claude, at the caps): each critic round is
+at most 2 runs (W1's one retry) at $0.10, and a piece has at most 3 rounds
+(`MAX_FIX_ROUNDS` 2, then a judging round): $0.60. In a sincere lane each
+fix round may fall back to one `direct_revise` job (2 runs at $0.30): at
+most 2 x $0.60 = $1.20 more, so $1.80 a piece. Divine Union never revises:
+$0.60. A re-mastered master reuses its verdict and pays nothing.
+
 ## Files
 
 - `stations/15-qc/detectors.ts` (pure parsers and checks), `technical.ts`
   (the ffmpeg passes), `critic.ts`, `fixes.ts`, `loop.ts` (interface, rows,
-  steps, `qcClean`), `review.ts` (`withQc` for 1.7's room); `app/qc-jobs.ts`
+  steps), `view.ts` (newest attempts, `qcMaterials`, `qcClean`), `review.ts`
+  (`withQc` for 1.7's room); `app/qc-jobs.ts`
   (the `qc` and `critic` job specs).
 - `prompts/critic.md`; `docs/lanes/{divine-union,regen-civics,rye}/critic.md`.
 - `shared/checkpoint.ts`; small blocks in `shared/jobs.ts`,
@@ -121,6 +159,8 @@ package meets them through two small interfaces, described at the end.*
 - `tests/unit/qc-loop.test.ts` (MySQL, fakes): a safe-zone failure becomes
   an op, EDL v2 and a new master render, then passes; two fix rounds then
   Rye; `qcClean`.
+- `tests/unit/qc-hardening.test.ts` and `tests/unit/edl-lint/cards.test.ts`:
+  the review fixes above.
 - `tests/unit/prompts.test.ts` (W10): every `prompts/*.md` keeps its
   required sections and placeholders.
 - `tests/integration/qc.test.ts` (real ffmpeg): a black gap, a freeze, a
