@@ -41,13 +41,24 @@ describe("each of the six", () => {
   });
 });
 
+describe("move_beat in Divine Union", () => {
+  test("never onto a punchline or over a reaction hold; the setup is fine", () => {
+    // Output times: w1 near 0.15 s; the second sentence (moment 1's punchline, w7-w12) from about 3.45 s.
+    const onPunch = one({ op: "move_beat", beat: "b1", to_sec: 3.6 });
+    expect(onPunch.compiled).toEqual([]);
+    expect(onPunch.rejected[0]!.why).toMatch(/moving beat b1 to 3\.60 s: it lands on a punchline/);
+    expect(one({ op: "move_beat", beat: "b1", to_sec: 0.6 }).compiled.length).toBe(1);
+  });
+});
+
 describe("what never applies", () => {
   test("unknown beats and segments, a kind the lane has no box for, a band already set", () => {
     expect(one({ op: "drop_beat", beat: "b9" }).rejected[0]!.why).toBe("no beat b9");
     expect(one({ op: "framing", segment: "g9", mode: "fit" }).rejected[0]!.why).toBe("no segment g9");
     expect(one({ op: "swap_template", beat: "b1", kind: "lower_third" }).rejected[0]!.why).toMatch(/not one of this lane's beats/);
     expect(one({ op: "caption_band", band: "kit" }).rejected[0]!.why).toMatch(/already/);
-    expect(one({ op: "move_beat", beat: "b1", to_sec: 999 }).rejected.length).toBe(0);
+    // Past the end is the last word: the punchline, so Divine Union refuses it.
+    expect(one({ op: "move_beat", beat: "b1", to_sec: 999 }).rejected[0]!.why).toMatch(/punchline/);
   });
   test("Divine Union: a shorter text that names the genre, or carries an em-dash, never lands", () => {
     expect(one({ op: "shorten_text", target: "beat", id: "b1", text: "A parody notice." }).rejected[0]!.why).toMatch(/absurdity is the tell/);

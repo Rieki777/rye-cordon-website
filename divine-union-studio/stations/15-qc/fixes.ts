@@ -13,6 +13,7 @@ import { BEAT_KINDS, CAPTION_BANDS, FRAMING_MODES, locate, type CaptionBand, typ
 import { EXPLICIT_TELL } from "../../shared/absurdity.ts";
 import { laneOf } from "../../shared/lanes.ts";
 import { PLATFORM_IDS } from "../../shared/platforms.ts";
+import { beatSpineConflict } from "../12-direct/check.ts";
 import type { QcIssue } from "./detectors.ts";
 
 export const CRITIC_FIX_OPS = ["move_beat", "shorten_text", "caption_band", "framing", "swap_template", "drop_beat"] as const;
@@ -99,6 +100,12 @@ export function compileFixes(edl: Edl, words: WordIndex, kit: BrandKit, fixes: r
         }
         if (beat.at === at.word) {
           no(`beat ${fix.beat} already lands at ${fix.to_sec.toFixed(2)} s`);
+          break;
+        }
+        // Divine Union: never onto a punchline or over a reaction hold (Check C26 holds every edit to it).
+        const conflict = beatSpineConflict(edl, words, { ...beat, at: at.word });
+        if (conflict) {
+          no(`moving beat ${fix.beat} to ${fix.to_sec.toFixed(2)} s: ${conflict}`);
           break;
         }
         compiled.push({ fix, op: { op: "set_beat", beat: fix.beat, set: { at: at.word } } });

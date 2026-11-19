@@ -60,6 +60,24 @@ describe("C25: the end card", () => {
   });
 });
 
+describe("C26: Divine Union's payoff stays clear of beats", () => {
+  const titleAt = (at: string): Beat => ({ id: "t1", kind: "title", at, text: "Notice.", who: null, cta: null, motion: "fade", duration: 0.7, hold_sec: 0.5 });
+  const c26 = (edl: Edl, kit: BrandKit) => checkEdl(edl, lintContext(words, kit)).errors.filter((e) => e.startsWith("C26"));
+  test("fail: a beat landing on a punchline word", () => {
+    expect(c26(edlFixture(words, { beats: [titleAt("s1:w8")] }), du)).toEqual(["C26 beat t1: it lands on a punchline (s1:w7-s1:w12); in Divine Union a beat never covers the payoff"]);
+  });
+  test("fail: a beat showing over the reaction hold", () => {
+    // g2 is w13-w18 with its 900 ms hold; a title at w12's segment end runs into nothing, one late in g2 runs over the hold.
+    const errors = c26(edlFixture(words, { beats: [{ ...titleAt("s1:w18"), hold_sec: 2 }] }), du);
+    expect(errors.join(" ")).toMatch(/C26 beat t1: it (lands on a punchline|shows over the reaction hold after s1:w18)/);
+  });
+  test("pass: the setup is free; other lanes don't run it; end cards are placed at the end", () => {
+    expect(c26(edlFixture(words, { beats: [titleAt("s1:w2")] }), du)).toEqual([]);
+    expect(c26(edlFixture(words, { lane: "regen-civics", beats: [titleAt("s1:w8")] }), civics)).toEqual([]);
+    expect(c26(edlFixture(words, { beats: [endCard()] }), du)).toEqual([]);
+  });
+});
+
 describe("today's edits still pass", () => {
   test("the Director fixtures, and the fallback, carry no C24 or C25 error", () => {
     expect(errorsOf(edlFixture(words), du)).toEqual([]);
