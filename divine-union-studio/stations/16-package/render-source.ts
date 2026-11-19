@@ -1,15 +1,16 @@
-// What packaging reads from a render (WP 1.6b), and what makes its covers.
-// 1.5 (stations/14-render) is not merged; this is the whole seam. The 1.5
-// merge writes one PackageRenderSource over its renders table and sets
-// Deps.packageRenders, and sets Deps.covers to hyperframesCovers(new
-// HyperframesCli()) (stations/16-package/cover.ts); nothing else changes.
-// Without a source the package step passes through, as 1.8's QC steps do.
+// What packaging reads from a render (WP 1.6b), and what makes its covers:
+// the whole seam with 1.5 (stations/14-render). In the app it is
+// RendersTableSource (renders.ts) over 1.5's renders table, and covers are
+// hyperframesCovers() over 1.5's GraphicsRenderer (cover.ts); tests pass
+// fakes through Deps.packageRenders and Deps.covers.
 import type { Cue } from "../../shared/edl.ts";
 import type { PlatformId } from "../../shared/platforms.ts";
 
 /** One finished render of a piece's EDL version, as packaging needs it (1.5's renders row, done). */
 export type PackageRender = {
   id: string;
+  pieceId: string;
+  orderId: string;
   role: "master" | "variant";
   edlVersion: number;
   /** The platform versions it serves, recaptions included (renders.platforms). */

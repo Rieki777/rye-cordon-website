@@ -79,6 +79,8 @@ export class FakePackageRenders implements PackageRenderSource {
       const size = aspect === "16:9" ? { width: 1920, height: 1080 } : { width: 1080, height: 1920 };
       r.renders.push({
         id: `R${String(i + 1).padStart(25, "0")}`,
+        pieceId: edl.piece_id,
+        orderId: edl.order_id,
         role: i === 0 ? "master" : "variant",
         edlVersion: edl.version,
         platforms: edl.versions.filter((v) => v.aspect === aspect).map((v) => v.platform),
@@ -112,57 +114,6 @@ export class FakePackageRenders implements PackageRenderSource {
       out.push({ timeSec: t, key, sharpness: this.sharpness(t), face: GOOD_FACE });
     }
     return out;
-  }
-}
-
-/**
- * A render source for any piece the flow made: as if 1.5 had rendered each
- * EDL version, one render per aspect, the first the master, with two cues.
- * What the 1.5 merge replaces with its renders table.
- */
-export class FlowFakeRenders implements PackageRenderSource {
-  readonly asked: string[] = [];
-  private readonly blobs: MemoryBlobStore;
-
-  constructor(blobs: MemoryBlobStore) {
-    this.blobs = blobs;
-  }
-
-  async rendersOf(pieceId: string, edlVersion: number): Promise<PackageRender[]> {
-    this.asked.push(`${pieceId}@${edlVersion}`);
-    const orderId = pieceId.split("-")[0]!;
-    if (!(await this.blobs.head(edlKey(orderId, pieceId, edlVersion)))) return [];
-    const edl = (await import("../../shared/edl.ts")).Edl.parse(JSON.parse((await this.blobs.get(edlKey(orderId, pieceId, edlVersion))).toString()));
-    return [...new Set(edl.versions.map((v) => v.aspect))].map((aspect, i) => ({
-      id: `R${pieceId.slice(-4)}${i}`.padEnd(26, "0"),
-      role: i === 0 ? "master" : "variant",
-      edlVersion,
-      platforms: edl.versions.filter((v) => v.aspect === aspect).map((v) => v.platform),
-      hookId: edl.versions[0]!.hook,
-      lengthId: edl.versions[0]!.length,
-      finalKey: `final/${orderId}/${pieceId}/${aspect.replace(":", "x")}.mp4`,
-      cuesKey: `review/${orderId}/${pieceId}/cues.json`,
-      ...(aspect === "16:9" ? { width: 1920, height: 1080 } : { width: 1080, height: 1920 }),
-      fps: 30,
-      durationSec: 20,
-    }));
-  }
-
-  async cuesOf(): Promise<Cue[]> {
-    return [
-      { words: [], text: "There is a tax", emphasis: [], start: 0, end: 1.2, segment: "g1" },
-      { words: [], text: "on your aura.", emphasis: [], start: 1.2, end: 2.4, segment: "g1" },
-    ];
-  }
-
-  async framesAt(render: PackageRender, times: readonly number[]): Promise<CoverFrame[]> {
-    return Promise.all(
-      times.map(async (t) => {
-        const key = `review/test/${render.id}/${t.toFixed(3)}.jpg`;
-        await this.blobs.put(key, Buffer.from("jpeg"), "image/jpeg");
-        return { timeSec: t, key, sharpness: 0.8, face: GOOD_FACE };
-      }),
-    );
   }
 }
 

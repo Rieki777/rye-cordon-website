@@ -77,9 +77,8 @@ export type Deps = {
   /** Technical QC on a local file. Unset in production (ffmpeg, stations/15-qc/technical.ts); tests pass a fake. */
   qcTechnical?: (input: TechnicalInput) => Promise<TechnicalResult>;
   // M1 1.6b: package. What packaging reads of a render (stations/16-package/render-source.ts) and what
-  // draws its covers. The 1.5 merge sets packageRenders over its renders table and covers to
-  // hyperframesCovers(new HyperframesCli()); unset, the package step passes through (no renders yet)
-  // and a package's cover is left to Rye.
+  // draws its covers. Unset: 1.5's renders table (RendersTableSource) and HyperFrames through `graphics`
+  // (stations/16-package/sources.ts). Tests pass fakes.
   packageRenders?: PackageRenderSource;
   covers?: CoverRenderer;
 };

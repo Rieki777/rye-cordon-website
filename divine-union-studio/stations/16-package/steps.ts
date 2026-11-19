@@ -4,14 +4,15 @@
 // (worker: the copy run, lint, captions files, chapters, the posting
 // suggestion; draft packages), then `cover` (render: the covers; ready).
 // Done when every package of the piece's current EDL version is ready (or
-// already settled). With no render source (Deps.packageRenders unset, before
-// 1.5 merges) or no EDL yet, the step passes with a log line.
+// already settled). A piece with no EDL yet, or no finished render of its
+// version in 1.5's renders table, passes with a log line.
 import { desc, eq } from "drizzle-orm";
 import { jobs } from "../../shared/db/schema.ts";
 import type { NewJob } from "../../shared/jobs.ts";
 import { packagesOf } from "../../shared/packages.ts";
 import { getPiece } from "../../shared/pieces.ts";
 import type { StepCtx, StepDef } from "../10-plan/flow.ts";
+import { packageRendersOf } from "./sources.ts";
 
 export const packageJobKey = (pieceId: string, version: number): string => `package:${pieceId}:e${version}`;
 export const coverJobKey = (pieceId: string, version: number): string => `cover:${pieceId}:e${version}`;
@@ -24,11 +25,16 @@ async function pieceOf(s: StepCtx) {
   return piece;
 }
 
-/** Why the step passes without packaging, or null when it packages. */
+/**
+ * Why the step passes without packaging, or null when it packages: no EDL
+ * yet, or no finished render of this version (1.5 doesn't render an EDL that
+ * failed Check, and a piece with nothing rendered has nothing to post).
+ */
 async function passing(s: StepCtx): Promise<string | null> {
-  if (!s.ctx.deps.packageRenders) return "no render source yet (1.5)";
   const piece = await pieceOf(s);
-  return piece.edlVersion < 1 ? "the piece has no EDL yet" : null;
+  if (piece.edlVersion < 1) return `piece ${piece.id} has no EDL yet`;
+  const rendered = await packageRendersOf(s.ctx).rendersOf(piece.id, piece.edlVersion);
+  return rendered.length ? null : `piece ${piece.id} has no finished render of v${piece.edlVersion}`;
 }
 
 async function lastJob(s: StepCtx, key: string) {

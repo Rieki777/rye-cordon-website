@@ -496,11 +496,13 @@ test("/recipes lists every station and what it runs, and the trial on it", async
   expect(lines[14]?.replace(/#[0-9a-f]{12}/, "#hash")).toBe("critic: claude@1 model=test-model fix_rounds=2 prompt=critic.md#hash");
   // WP 1.5: the graphics layer and the render, built.
   expect(lines[15]).toBe("graphics: hyperframes@1 browser=chrome-headless-shell@152.0.7977.30 hyperframes=0.8.160 window_merge_sec=2 workers=2");
-  expect(lines[16]).toBe("render: ffmpeg@1 audio_kbps=192 crf=18 grain_seed=1111 level_lufs=-20 preset=medium proxy_crf=26 proxy_long_edge=1280 threads=8");
-  expect(lines[17]).toBe(
-    "Not built yet: voice (voice), music (music, sfx), broll (general, wide), generate (cheap, general, performance, wide, transform, stills), package, publish.",
+  // WP 1.6b: packaging, built.
+  expect(lines[16]?.replace(/#[0-9a-f]{12}/, "#hash")).toBe("package: claude@1 model=test-model covers=hyperframes prompt=package.md#hash");
+  expect(lines[17]).toBe("render: ffmpeg@1 audio_kbps=192 crf=18 grain_seed=1111 level_lufs=-20 preset=medium proxy_crf=26 proxy_long_edge=1280 threads=8");
+  expect(lines[18]).toBe(
+    "Not built yet: voice (voice), music (music, sfx), broll (general, wide), generate (cheap, general, performance, wide, transform, stills), publish.",
   );
-  expect(lines[18]).toBe("/trial <station> <recipe> tries a new one in shadow.");
+  expect(lines[19]).toBe("/trial <station> <recipe> tries a new one in shadow.");
 });
 
 test("trials are Rye's: a partner's /trial, /trials and /recipes are turned away and change nothing", async () => {

@@ -1,13 +1,14 @@
 // M1 acceptance test 25 (docs/plans/m1-drop-and-uplevel.md 1.6b): a rendered
-// piece (a fake render source, as 1.5's renders table will be) gets a
-// package per platform, all lint-clean. The order is planned and approved as
-// Rye would (G0), the worker drains: mining and the Director (fake runs),
-// render and QC passing through until 1.5 and 1.8 land, then the package
-// step's two jobs (the copy run, the covers), then 1.7's review.
+// piece (1.5's render jobs on its fake renderer, read back from the renders
+// table) gets a package per platform, all lint-clean. The order is planned
+// and approved as Rye would (G0), the worker drains: mining and the Director
+// (fake runs), 1.5's renders, QC passing through until 1.8 lands, then the
+// package step's two jobs (the copy run; the covers, through HyperFrames'
+// fake), then 1.7's review.
 import { asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { getJson } from "../../shared/blob.ts";
-import { agentRuns, jobs, pieces } from "../../shared/db/schema.ts";
+import { agentRuns, jobs, pieces, renders } from "../../shared/db/schema.ts";
 import { latestGate } from "../../shared/gates.ts";
 import { pieceJsonKey } from "../../shared/order-contract.ts";
 import { packagesOf } from "../../shared/packages.ts";
@@ -20,7 +21,6 @@ import { button } from "../helpers/events.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { timedTranscript } from "../helpers/edl.ts";
 import { success } from "../helpers/fake-agent.ts";
-import { FakeCovers, FlowFakeRenders, packageResponder } from "../helpers/fake-package.ts";
 import { studioResponder } from "../helpers/fake-studio.ts";
 import { SPOKEN_A, SPOKEN_B } from "../helpers/mining.ts";
 import { ORDER_ID, SOURCE_A, SOURCE_B, modelPiece, routeOut, seedOrder } from "../helpers/order-plans.ts";
@@ -32,10 +32,6 @@ beforeEach(async () => {
 afterEach(() => t.cleanup());
 
 test("a rendered piece gets a lint-clean package per platform, then goes to review", async () => {
-  const renders = new FlowFakeRenders(t.blobs);
-  const covers = new FakeCovers();
-  t.app.ctx.deps.packageRenders = renders;
-  t.app.ctx.deps.covers = covers;
   await seedOrder(t.db, t.blobs, {
     status: "submitted",
     briefText: "Two shorts from the first video.",
@@ -50,9 +46,7 @@ test("a rendered piece gets a lint-clean package per platform, then goes to revi
   );
   await t.app.drain();
   const gate = await latestGate(t.db, ORDER_ID);
-  const studio = studioResponder();
-  const pack = packageResponder();
-  t.agent.otherwise((req) => (req.purpose === "package" ? success(pack(req.prompt), 0.05, 1) : studio(req)));
+  t.agent.otherwise(studioResponder());
   await t.app.handle(button(`g:${gate!.id}:a`));
   await t.app.drain();
 
@@ -87,7 +81,11 @@ test("a rendered piece gets a lint-clean package per platform, then goes to revi
   const runs = (await t.db.select().from(agentRuns)).filter((r) => r.purpose === "package");
   expect(runs).toHaveLength(2);
   expect(runs.every((r) => r.sourceId === ORDER_ID && r.lane === "divine-union")).toBe(true);
-  // Every cover was the lane's own.
-  expect(covers.drawn.every((d) => d.lane === "divine-union")).toBe(true);
+  // Every render the packages name is a finished row in 1.5's table, and each cover is a PNG HyperFrames drew.
+  const rendered = await t.db.select().from(renders);
+  for (const p of made) for (const r of await packagesOf(t.db, p.id, p.edlVersion)) {
+    expect(rendered.find((x) => x.id === r.renderId)).toMatchObject({ status: "done", pieceId: p.id });
+    if (r.fields.cover_key) expect((await t.blobs.get(r.fields.cover_key)).subarray(0, 4)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  }
   expect(await t.db.select().from(pieces).where(eq(pieces.status, "failed"))).toEqual([]);
 });
