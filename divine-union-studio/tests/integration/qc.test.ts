@@ -143,5 +143,8 @@ describe.skipIf(!tools.ffmpeg)("technical QC on real files", () => {
     expect(codes(await run(base(file)))).toContain("dead_air");
     const protectedPause = await run(base(file, { protected: [{ start: 2, end: 4.2 }] }));
     expect(codes(protectedPause)).not.toContain("dead_air");
+    // The same silence under the end card is the card holding, not dead air.
+    const layout = { width: W, height: H, safe: { x: 0, y: 0, w: W, h: H }, items: [{ id: "e1", kind: "end_card", text: "Now booking.", start: 2, end: 4.4, box: { x: 20, y: 100, w: 140, h: 60 } }] };
+    expect(codes(await run(base(file, { layout })))).not.toContain("dead_air");
   });
 });

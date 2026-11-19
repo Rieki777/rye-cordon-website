@@ -218,6 +218,8 @@ export function editOnTimeline(
     }
   }
   const protectedRanges = withoutSpeech(prot, speech);
+  // The edit's own fades at each join (fade_ms), so a fade to black there is intended.
+  const fades = tl.flatMap((t) => (t.segment.fade_ms > 0 ? [{ start: t.start, end: t.start + t.segment.fade_ms / 1000 }, { start: t.end - t.segment.fade_ms / 1000, end: t.end }] : []));
   const shotChanges = edl.framing.shots.filter((x) => x.after_word).flatMap((x) => {
     const t = at(x.after_word!, "end");
     return t === null ? [] : [t];
@@ -227,7 +229,7 @@ export function editOnTimeline(
     const b = at(f.to_word, "end");
     return a === null || b === null ? [] : [{ id: f.id, kind: f.kind, start: a, end: b }];
   });
-  return { segments, protected: protectedRanges, speech, fills, shotChanges, references, sourceOf, expectedDurationSec: tl.at(-1)?.end ?? null };
+  return { segments, protected: protectedRanges, fades, speech, fills, shotChanges, references, sourceOf, expectedDurationSec: tl.at(-1)?.end ?? null };
 }
 
 /** Ranges with every spoken stretch cut out of them. */
@@ -294,6 +296,7 @@ export async function runQcJob(d: QcDeps, renderId: string, opts: { signal?: Abo
       segments: onTl.segments,
       shotChanges: onTl.shotChanges,
       protected: onTl.protected,
+      fades: onTl.fades,
       layout,
       speech: onTl.speech,
       fills: onTl.fills,

@@ -170,6 +170,11 @@ export function freezeIssues(freezes: readonly Range[], protectedRanges: readonl
     .map((f) => ({ code: "freeze" as const, class: "rye" as const, fail: true, at: r3(f.start), message: `the picture is frozen for ${(f.end - f.start).toFixed(2)} s at ${f.start.toFixed(2)} s` }));
 }
 
+/** The windows an end card (or a card ending) is on screen: silence under them is the card holding, not dead air. */
+export function cardWindows(layout: QcLayout | null): Range[] {
+  return (layout?.items ?? []).filter((i) => i.kind === "end_card" || i.kind === "ending").map((i) => ({ start: i.start, end: i.end }));
+}
+
 /** Dead air: silence over the lane's maximum. A protected pause (Divine Union's held reactions) passes, and nothing longer than it does. */
 export function deadAirIssues(silences: readonly Range[], protectedRanges: readonly Range[], lane: string): QcIssue[] {
   const max = deadAirMax(lane);

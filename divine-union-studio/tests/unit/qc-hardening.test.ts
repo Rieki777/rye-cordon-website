@@ -15,6 +15,7 @@ import { mineLane } from "../../stations/11-mine/mine.ts";
 import { applyCriticFix, directPiece, latestEdl, reviseEdl } from "../../stations/12-direct/director.ts";
 import { criticJobKey, editOnTimeline, qcClean, registerQcSteps, roundOf, runCriticJob, runQcJob, withoutSpeech, type QcDeps } from "../../stations/15-qc/loop.ts";
 import { MAX_HOLD_MS, parseEdl } from "../../shared/edl.ts";
+import { cardWindows, deadAirIssues } from "../../stations/15-qc/detectors.ts";
 import { edlFixture, seg, sixBySix, wordsOf } from "../helpers/edl.ts";
 import { withQc } from "../../stations/15-qc/review.ts";
 import { testConfig } from "../helpers/config.ts";
@@ -294,6 +295,18 @@ describe("7: a protected pause excuses only its own silence", () => {
     const bad = { ...e, segments: e.segments.map((s, i) => (i === 0 ? { ...s, hold_after_ms: 60_000 } : s)) };
     expect(parseEdl(bad).ok).toBe(false);
     expect(MAX_HOLD_MS).toBe(10_000);
+  });
+});
+
+describe("12: intended fades and the end card's hold", () => {
+  test("the edit's fades reach the black check; the end card's window is excused from dead air", () => {
+    const words6 = wordsOf(sixBySix());
+    const fades = editOnTimeline(edlFixture(words6), words6, {}).fades!;
+    expect(fades.length).toBe(4);
+    expect(fades[0]!.end - fades[0]!.start).toBeCloseTo(0.03, 3);
+    const layout = { width: 1080, height: 1920, safe: { x: 0, y: 0, w: 1080, h: 1920 }, items: [{ id: "e1", kind: "end_card", text: "", start: 8, end: 10, box: { x: 0, y: 0, w: 10, h: 10 } }, { id: "c1", kind: "caption", text: "x", start: 0, end: 1, box: { x: 0, y: 0, w: 10, h: 10 } }] };
+    expect(cardWindows(layout)).toEqual([{ start: 8, end: 10 }]);
+    expect(deadAirIssues([{ start: 8.1, end: 10 }], cardWindows(layout), "regen-civics")).toEqual([]);
   });
 });
 

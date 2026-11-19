@@ -23,6 +23,7 @@ import { SCORE_RATE, quality, scoreSamples } from "../09-normalize/voice-scores.
 import {
   avIssues,
   blackIssues,
+  cardWindows,
   cutRateIssues,
   cutsOf,
   deadAirIssues,
@@ -155,7 +156,8 @@ export async function technicalQc(deps: TechnicalDeps, input: TechnicalInput): P
   // 3. Dead air.
   const quiet = await tools.ffmpeg(["-vn", "-dn", "-sn", "-i", input.file, "-af", "silencedetect=n=-50dB:d=0.5", "-f", "null", "-"], { signal });
   const silences = parseSilence(quiet, duration);
-  issues.push(...deadAirIssues(silences, input.protected, input.lane));
+  // The end card holds on its own: silence under it is no dead air.
+  issues.push(...deadAirIssues(silences, [...input.protected, ...cardWindows(input.layout)], input.lane));
 
   // 4. Loudness and true peak.
   const loud = parseEbur128(await tools.ffmpeg(["-vn", "-dn", "-sn", "-i", input.file, "-af", "ebur128=peak=true", "-f", "null", "-"], { signal }));
