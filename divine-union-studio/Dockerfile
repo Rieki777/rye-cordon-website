@@ -65,14 +65,14 @@ RUN mkdir -p /out/deepfilter /out/models \
 
 # Stage 2c (M1 1.5): chrome-headless-shell for HyperFrames, the graphics layer
 # (spike S1, docs/plans/wp-1.5-spike-s1.md): Chrome for Testing's build, pinned
-# by version and checksum. CHS_MD5 is Google's own stored MD5 of the object
-# (its x-goog-hash, for 152.0.7977.30 linux64, 119,388,396 bytes), checked
-# until a SHA-256 is pinned in CHS_SHA256 (checked whenever set). A mismatch,
-# or neither checksum set, fails the build.
+# by version and checksum. CHS_SHA256 was computed from the zip on 2026-11-19,
+# and that zip matched CHS_MD5, Google's own stored MD5 of the object (its
+# x-goog-hash, for 152.0.7977.30 linux64, 119,388,396 bytes). Both are checked;
+# a mismatch, or neither set, fails the build. A new CHS_VERSION needs both anew.
 FROM debian:bookworm-slim AS chromeshell
 ARG CHS_VERSION
 ARG CHS_MD5=5e903740bd679cc55fa93a56d07ccd0c
-ARG CHS_SHA256=
+ARG CHS_SHA256=1b150320178ecabe39726bcf3198ebb896ba2b7a07d870db1710914c42d55221
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl unzip \
  && rm -rf /var/lib/apt/lists/*
