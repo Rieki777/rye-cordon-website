@@ -33,6 +33,8 @@ async function pieceOf(s: StepCtx) {
 async function passing(s: StepCtx): Promise<string | null> {
   const piece = await pieceOf(s);
   if (piece.edlVersion < 1) return `piece ${piece.id} has no EDL yet`;
+  // Packaging never adds a platform: a spec that names none has nothing to package.
+  if (!((piece.spec as { platforms?: unknown[] }).platforms ?? []).length) return `piece ${piece.id} names no platform`;
   const rendered = await packageRendersOf(s.ctx).rendersOf(piece.id, piece.edlVersion);
   return rendered.length ? null : `piece ${piece.id} has no finished render of v${piece.edlVersion}`;
 }
