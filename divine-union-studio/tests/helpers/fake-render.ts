@@ -25,8 +25,8 @@ export class FakeVariantRenderer implements VariantRenderer {
     const finalKey = finalKeyOf(row);
     const dir = reviewDirOf(row);
     await deps.blobs.put(finalKey, Buffer.from(`fake ${row.variantKey}`), "video/mp4");
-    // M1 1.8: the master's sheets, for the critic's images.
-    if (row.role === "master") for (const name of ["contact.jpg", "hooks.jpg"]) await deps.blobs.put(`${dir}/${name}`, Buffer.from(`fake ${name}`), "image/jpeg");
+    // M1 1.7 and 1.8: the review assets as bytes, so the room has something to play and the critic its sheets.
+    for (const name of ["proxy.mp4", "poster.jpg", "sprite.jpg", "sprite.vtt", ...(row.role === "master" ? ["contact.jpg", "hooks.jpg"] : [])]) await deps.blobs.put(`${dir}/${name}`, Buffer.from(`fake ${name}`), "application/octet-stream");
     return {
       finalKey,
       bytes: 10,
