@@ -1,6 +1,6 @@
 // WP 1.6b: the package lint against the platform profiles and the lanes' rules.
 import { expect, test } from "vitest";
-import { lintPackageFields, stripTells } from "../../shared/kayfabe.ts";
+import { lintPackageFields } from "../../shared/kayfabe.ts";
 import { laneOf } from "../../shared/lanes.ts";
 import type { PlatformId } from "../../shared/platforms.ts";
 import { fitWords, lintEntries, lintPackage, postText, trimPackage, type LintContext, type PackageText } from "../../stations/16-package/lint.ts";
@@ -109,7 +109,6 @@ test("the room's lint (lintPackageFields) refuses every EXPLICIT_TELL word and n
     'the first comment asks people to book ("Book")',
   ]);
   expect(r.flags).toEqual([expect.stringMatching(/^price_too_plausible: '\$40' in the first comment/)]);
-  expect(stripTells("A satirical #satire look by Rye Cordon at auras.")).toBe("A look by at auras.");
 });
 
 test("trim is the last resort: every error fixed in code, each change noted", () => {

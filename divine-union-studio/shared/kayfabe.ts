@@ -169,12 +169,39 @@ export type PackageLint = { refused: string[]; flags: string[] };
 const EXPLICIT_TELLS = new RegExp(EXPLICIT_TELL.source, "gi");
 
 // M1 1.6b: package. Divine Union never links to Rye's real identity; his character is Brad Gardens
-// (kayfabe.md, the bio tell). "Rye" counts with a capital R and not before a bread or a whiskey.
-export const REAL_IDENTITY =
-  /\bRye\b(?!\s+(?:bread|whiske?y|toast|flour|grass|berries|field))|\b[Cc][Oo][Rr][Dd][Oo][Nn]\b|[Mm]ultiplayer\.[Ee]arth|\b[Rr][Ee][Gg][Ee][Nn]\s?[Cc][Ii][Vv][Ii][Cc][Ss]\b|@[Rr][Yy][Ee]\w*/g;
-// A Divine Union first comment sells nothing: no price, no booking word, no link (kayfabe.md; the fraud line).
-const BOOKING = /\b(?:book(?:ing|ed|s)?|reserve|reservations?|sign[\s-]?up|enroll(?:ment)?|apply|order now|buy|purchase|checkout|dm (?:us|me)|link in (?:bio|profile)|spots? (?:left|open)|available now)\b/i;
-const LINK = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|shop|store|earth|link|me|app)\b/i;
+// (kayfabe.md, the bio tell). Two checks (WP 1.6b review): the word "Rye" (or "RYE") as a name, not
+// before a bread or a field; and, on a copy with case, #, @, -, _, . and spaces taken out, every run-together
+// form of his name, sites and handles (#RyeCordon, ryecordon.com, r.y.e cordon, @regencivics).
+// Divine Union's own handle (@themostdivineunion) is its own, and passes.
+export const REAL_IDENTITY = /\b(?:Rye|RYE)\b(?!\s+(?:bread|whiske?y|toast|flour|grass|berries|field))|@rye\b/g;
+/** Rye's name, sites and handles as they read run together, lowercase, no separators. */
+export const IDENTITY_KEYS = [
+  "ryecordon",
+  "cordon",
+  "rieki",
+  "multiplayerearth",
+  "regencivics",
+  "regenearth",
+  "seedsregenerative",
+  "ryecordonwebsite",
+] as const;
+const squash = (text: string): string => text.toLowerCase().replace(/[#@\-_.\s]+/g, "");
+
+/** Every way a text names Rye: the name as a word, and each run-together key it holds. */
+export function identityIn(text: string): string[] {
+  const words = [...text.matchAll(REAL_IDENTITY)].map((m) => m[0]);
+  const flat = squash(text);
+  const keys = IDENTITY_KEYS.filter((k) => flat.includes(k));
+  // ryecordon holds cordon: name the longest.
+  const named = keys.filter((k) => !keys.some((o) => o !== k && o.includes(k)));
+  return [...new Set([...words, ...named])];
+}
+
+// A Divine Union first comment sells nothing: no price, no booking, payment or contact word, no link
+// (kayfabe.md; the fraud line). A link is anything domain-like ("bradgardens.tv", "bit.ly/x") or "dot com".
+const BOOKING =
+  /\b(?:book(?:ing|ed|s)?|reserve|reservations?|sign[\s-]?up|enroll(?:ment)?|apply|order now|buy|purchase|checkout|dm|dms|direct message|message (?:us|me)|inbox us|schedule|scheduling|appointments?|consultations?|venmo|paypal|cash ?app|zelle|send (?:you )?(?:the )?details|details sent|link in (?:bio|profile)|spots? (?:left|open)|available now)\b/i;
+const LINK = /https?:\/\/|\bwww\.|\b[\w-]+\.[a-z]{2,}\b|\bdot\s+(?:com|net|org|tv|io|co)\b/i;
 const HEALTH = TRIGGERS.find((t) => t.flag === "health_claim")!;
 
 /** The lint entries a re-lint of a package replaces: its kayfabe flags (the review room's, M1 1.7; 1.6b's). */
@@ -199,8 +226,9 @@ export function lintPackageFields(fields: Readonly<Record<string, string>>, opts
   const flags: string[] = [];
   for (const [field, text] of Object.entries(fields)) {
     const where = `the ${field.replace(/_/g, " ")}`;
-    for (const tell of quoteAll(text, EXPLICIT_TELLS)) refused.push(`${where} says ${tell.startsWith("#") ? tell : `"${tell.toLowerCase()}"`}`);
-    const who = quoteAll(text, REAL_IDENTITY);
+    const tells = [...new Set(quoteAll(text, EXPLICIT_TELLS).map((t) => t.toLowerCase().replace(/\s+/g, " ")))];
+    if (tells.length) refused.push(`${where} says ${tells.map((t) => `"${t}"`).join(", ")}`);
+    const who = identityIn(text);
     if (who.length) refused.push(`${where} names Rye's real identity (${who.map((w) => `"${w}"`).join(", ")}); in Divine Union he is Brad Gardens`);
     if (field === "first_comment" && text.trim() !== "") {
       const price = pricesIn(text)[0];
