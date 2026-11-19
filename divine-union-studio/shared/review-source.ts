@@ -92,7 +92,24 @@ export type Materials = {
   fillFrames: FillFrames;
   /** What the piece has cost so far. */
   spendUsd: number;
+  /** The master's contact sheet and hook sheet (what the critic saw), when rendered. */
+  sheets?: { contactKey: string | null; hookSheetKey: string | null } | null;
+  /** What the room says in place of media: Check's errors on a fallback edit, a render still running or failed. */
+  notices?: string[];
 };
+
+/** One platform's package as the packaging station (1.6b) gives it to the room. */
+export type PackageMaterials = Pick<PlatformPackage, "platform" | "packageId" | "fields" | "lint">;
+
+/**
+ * The seam for 1.6b: the packages of a piece's current EDL version, and their
+ * edits. The renders source (stations/14-render/review-source.ts) puts each
+ * on its platform's render; without one a platform shows its media and no fields.
+ */
+export interface PackageSource {
+  packagesOf(conn: Conn, piece: PieceRow): Promise<PackageMaterials[]>;
+  editPackage: ReviewSource["editPackage"];
+}
 
 /** The room's own lint on a package: entries starting with one of these prefixes are replaced by entries. */
 export type PackageLintUpdate = { prefixes: readonly string[]; entries: readonly string[] };

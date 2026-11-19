@@ -172,6 +172,9 @@ async function pieceView(deps: ReviewRoomDeps, p: PieceReview) {
       })),
     ),
     segments: m.segments,
+    // The master's contact and hook sheets (what the critic saw), signed like the rest; and what the room says in place of media.
+    sheets: m.sheets ? { contact: await sign(blobs, m.sheets.contactKey), hooks: await sign(blobs, m.sheets.hookSheetKey) } : null,
+    notices: m.notices ?? [],
     fills: fillsOf(p.piece).map((f) => ({ ...f, startFrame: m.fillFrames[f.id]?.startFrame ?? null, endFrame: m.fillFrames[f.id]?.endFrame ?? null, state: fills[f.id] ?? null })),
     spendUsd: m.spendUsd || p.piece.estUsd,
     notes: (await notesOf(db, p.piece.id)).map(noteView),

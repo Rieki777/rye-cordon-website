@@ -5,7 +5,9 @@
 // through 1.5's real render steps and jobs (with acceptance 22's fake
 // renderer, HyperFrames and ffmpeg) and 1.8's QC over the renders table.
 // Technical QC measures only the layout, and fails the first master once:
-// its caption below the safe zone. Package (1.6b) passes through.
+// its caption below the safe zone. Package (1.6b) passes through. Then the
+// review room shows the piece through the renders source: a playable proxy
+// and the critic's sheets, signed.
 import { asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { edls, jobs, pieces, qcResults, renders } from "../../shared/db/schema.ts";
@@ -17,6 +19,8 @@ import type { QcIssue } from "../../stations/15-qc/detectors.ts";
 import { qcClean, qcSummary } from "../../stations/15-qc/loop.ts";
 import { rendersSource } from "../../stations/15-qc/renders-source.ts";
 import { withQc } from "../../stations/15-qc/review.ts";
+import { RendersReviewSource } from "../../stations/14-render/review-source.ts";
+import { signIn, startWeb } from "../helpers/web.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { timedTranscript } from "../helpers/edl.ts";
 import { button } from "../helpers/events.ts";
@@ -105,4 +109,27 @@ test("a piece through master, QC fail, fix, pass, variants", async () => {
   expect(room!.pieces.map((p) => [p.clean, p.waiting, p.batchable])).toEqual([[true, true, true]]);
   expect(room!.batch.count).toBe(1);
   expect(await qcSummary(t.db, piece!.id)).toMatchObject({ edlVersion: 2, round: 2, pass: true, flags: [], overall: 10 });
+
+  // In the review room (the renders source, as app/main.ts wires it): the v2 master plays from its
+  // signed proxy, the critic's sheets show, and every signed link points at an asset that is there.
+  t.app.ctx.deps.review = withQc(new RendersReviewSource({ blobs: t.blobs }), () => t.app.ctx.deps.qcRenders);
+  const web = await startWeb(t);
+  try {
+    const api = await signIn(t, web.base);
+    const res = await api(`/api/orders/${ORDER_ID}/review`);
+    expect(res.status).toBe(200);
+    const [shown] = ((await res.json()) as { pieces: Record<string, any>[] }).pieces;
+    const masterRow = v2.find((r) => r.role === "master")!;
+    expect(shown!.master).toMatchObject({ renderId: masterRow.id, fps: masterRow.fps, frames: masterRow.frames });
+    expect(shown!.hooks.length).toBeGreaterThan(0);
+    expect(shown!.notices).toEqual([]);
+    const keyOf = (url: string) => decodeURIComponent(new URL(url).pathname.slice(1));
+    for (const url of [shown!.master.url, shown!.master.poster, shown!.master.sprite, shown!.sheets.contact, shown!.sheets.hooks]) {
+      expect(url).toMatch(/^https:\/\/r2\.test\/review\//);
+      expect(await t.blobs.head(keyOf(url)), url).not.toBeNull();
+    }
+    expect(keyOf(shown!.master.url)).toBe(masterRow.proxyKey);
+  } finally {
+    await web.stop();
+  }
 });
