@@ -23,6 +23,7 @@ import { edls, pieces } from "../../shared/db/schema.ts";
 import { Edl, EdlOps, ModelEdl, edlKey, locate, type EdlMaker, type EdlOp, type WordIndex } from "../../shared/edl.ts";
 import { editProfileFor } from "../../shared/edit-profiles.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
+import { errorText } from "../../shared/notify.ts";
 import { lanePrompt, loadLearningDocs } from "../../shared/learning-docs.ts";
 import { lessonText, lessonsFor, type Lesson } from "../../shared/lessons.ts";
 import type { LaneId } from "../../shared/lanes.ts";
