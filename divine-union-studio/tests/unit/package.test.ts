@@ -204,6 +204,17 @@ test("a cover that fails to render leaves a note, and the package is still ready
   expect(row!.lint).toEqual(["cover: none, chrome went away"]);
 });
 
+test("stills that can't be read leave the cover to Rye, and the package still goes to review", async () => {
+  const { deps, renders } = await setup("rye", ["instagram_reel"]);
+  t.agent.enqueue(success(cleanCopy(["instagram_reel"])));
+  await packagePiece(deps, PIECE);
+  renders.framesAt = async () => {
+    throw new Error("ffmpeg could not seek");
+  };
+  const [row] = await coverPiece({ db: t.db, blobs: t.blobs, config: t.config, renders, covers: new FakeCovers() }, PIECE);
+  expect([row!.status, row!.lint]).toEqual(["ready", ["cover: none, the master's stills: ffmpeg could not seek"]]);
+});
+
 test("the zip holds the file, the cover, caption.txt, the captions files and meta.json with the declarations", async () => {
   const { deps, renders } = await setup("divine-union", SHORTS);
   t.agent.enqueue(success(cleanCopy(SHORTS)));

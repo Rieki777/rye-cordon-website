@@ -241,7 +241,15 @@ export async function coverPiece(deps: CoverDeps, pieceId: string, signal?: Abor
   const words = await wordsOf(deps, edl);
   const renders = await deps.renders.rendersOf(pieceId, piece.edlVersion);
   const master = renders.find((r) => r.role === "master") ?? renders[0] ?? null;
-  const picks = master ? await coverMoments(deps.renders, master, edl, words, signal) : [];
+  // Stills that can't be read leave every cover to Rye (a note each); the packages still go to review.
+  let picks: Awaited<ReturnType<typeof coverMoments>> = [];
+  let noStills: string | null = null;
+  try {
+    picks = master ? await coverMoments(deps.renders, master, edl, words, signal) : [];
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    noStills = `cover: none, the master's stills: ${err instanceof Error ? err.message : String(err)}`;
+  }
   const stills = new Map<string, CoverFrame | null>();
   const stillAt = async (render: PackageRender, t: number): Promise<CoverFrame | null> => {
     const k = `${render.id}@${t}`;
@@ -281,7 +289,7 @@ export async function coverPiece(deps: CoverDeps, pieceId: string, signal?: Abor
           if (long) update.thumb_keys = keys;
         }
       } else if (profile.cover.kind !== "none" && render) {
-        lint.push("cover: none, the master gave no moment between words");
+        lint.push(noStills ?? "cover: none, the master gave no moment between words");
       }
     } catch (err) {
       if (signal?.aborted) throw err;
