@@ -62,7 +62,10 @@ export function fallbackModel(o: { lane: LaneId; platforms: readonly PlatformId[
       segments,
       framing: { default: "auto", per_segment: [], per_aspect: [], shots: [] },
       captions: { mode: kit.captions.style, emphasis: [], max_words: kit.captions.max_words, lead_frames: kit.captions.lead_frames },
-      beats: [],
+      // A lane or series with a disclosure line shows it (Check C24), placed at the end.
+      beats: kit.disclosure_line
+        ? [{ id: "d1", kind: "disclosure", at: null, text: kit.disclosure_line, who: null, cta: null, motion: "fade", duration: kit.motion.durations[0]!, hold_sec: null }]
+        : [],
       sound: { voice: kit.voice_preset, bed: null, bed_db: kit.sound.bed_db, hits: [] },
       grade: kit.grade.name,
       pause_policy: kit.pause_policy,

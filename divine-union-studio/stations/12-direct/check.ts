@@ -11,7 +11,9 @@
 // from the plan's intents, never over a punchline, a face mid-line or a
 // reaction hold. Per-platform versions and the near-duplicate check follow
 // the social plan 3.1. C23 (review round): a segment's sound is its own take or a synced angle.
-import { CEILING_MOTIONS, layoutFor, safeZoneFor, type BrandKit, type Box } from "../../shared/brand.ts";
+// C24 and C25 (WP 1.8 review): the disclosure line and the end card are never lost.
+// C26 (WP 1.8 review): in Divine Union no anchored beat lands on a punchline or shows over a hold.
+import { CEILING_MOTIONS, captionBox, layoutFor, safeZoneFor, type BrandKit, type Box } from "../../shared/brand.ts";
 import {
   beatWindows,
   captionCues,
@@ -22,6 +24,7 @@ import {
   timelineDuration,
   viewerTexts,
   wordParts,
+  type Beat,
   type Edl,
   type EdlCheck,
   type Version,
@@ -201,9 +204,11 @@ function screenRules(edl: Edl, ctx: CheckContext, o: Out): void {
     for (const aspect of aspects) {
       const layout = layoutFor(kit, aspect);
       const frame = SAFE_ZONES[aspect];
-      if (cues.length && !inside(layout.caption, aspect, kit)) o.errors.push(`C08 ${aspect}: the caption box is outside the safe zone`);
+      // M1 1.8: the box of the EDL's caption band (the critic's caption_band fix), the kit's when it has none.
+      const box = captionBox(kit, aspect, edl.captions.band);
+      if (cues.length && !inside(box, aspect, kit)) o.errors.push(`C08 ${aspect}: the caption box${edl.captions.band && edl.captions.band !== "kit" ? ` (band ${edl.captions.band})` : ""} is outside the safe zone`);
       const long = cues.reduce((m, c) => (c.text.length > m.length ? c.text : m), "");
-      if (long && !textFits(long, layout.caption, layout.caption_px, frame)) o.errors.push(`C08 ${aspect}: the caption "${long}" overflows its box`);
+      if (long && !textFits(long, box, layout.caption_px, frame)) o.errors.push(`C08 ${aspect}: the caption "${long}" overflows its box`);
     }
   }
   // C08: beats.
@@ -560,6 +565,64 @@ function distinctRules(edl: Edl, ctx: CheckContext, o: Out): void {
   }
 }
 
+// ---- C26 (WP 1.8 review): Divine Union's punchlines and holds stay clear of beats ------------
+
+/**
+ * Why an anchored beat in a kayfabe lane can't sit where it is, or null: it
+ * lands on a punchline word, or it shows over a reaction hold or a protected
+ * pause. Cards placed at the end (an end card, a disclosure) are left out.
+ * Moments when known, else the segments themselves.
+ */
+export function beatSpineConflict(edl: Edl, words: WordIndex, beat: Beat, moments?: readonly CheckMoment[]): string | null {
+  if (!laneOf(edl.lane).kayfabe || beat.at === null) return null;
+  const spans: CheckMoment[] = moments?.length ? [...moments] : edl.segments.map((s) => ({ src: s.src, in_word: s.in_word, out_word: s.out_word, end_hold_ms: s.hold_after_ms }));
+  for (const m of spans) {
+    const line = punchlineOf(m, words);
+    if (line && overlapsRange(beat.at, beat.at, line[0], line[1])) return `it lands on a punchline (${line[0]}-${line[1]})`;
+  }
+  for (const pick of picksOf(edl)) {
+    const tl = timeline(edl, pick);
+    const win = beatWindows({ ...edl, beats: [beat] }, words, pick)[0];
+    if (!win) continue;
+    for (const t of tl) {
+      const s = t.segment;
+      const holds = [...s.protected_pauses.map((p) => ({ after: p.after_word, ms: p.ms })), ...(s.hold_after_ms > 0 ? [{ after: s.out_word, ms: s.hold_after_ms }] : [])];
+      for (const h of holds) {
+        const from = outputTime(tl, words, h.after, "end");
+        if (from === null) continue;
+        if (Math.min(win.end, from + h.ms / 1000) - Math.max(win.start, from) > 0.05) return `it shows over the reaction hold after ${h.after}`;
+      }
+    }
+  }
+  return null;
+}
+
+function beatSpineRules(edl: Edl, ctx: CheckContext, o: Out): void {
+  for (const b of edl.beats) {
+    const why = beatSpineConflict(edl, ctx.words, b, ctx.moments);
+    if (why) o.errors.push(`C26 beat ${b.id}: ${why}; in Divine Union a beat never covers the payoff`);
+  }
+}
+
+// ---- C24 and C25 (WP 1.8 review): the cards no edit may lose -------------------------------
+
+function cardRules(edl: Edl, ctx: CheckContext, o: Out): void {
+  const { kit } = ctx;
+  // C24: a lane or series with a disclosure line shows it, word for word.
+  if (kit.disclosure_line) {
+    const own = edl.beats.filter((b) => b.kind === "disclosure");
+    if (own.length === 0) o.errors.push(`C24: this series carries the disclosure "${kit.disclosure_line}"; the edit has no disclosure beat`);
+    for (const b of own) if ((b.text ?? "").trim() !== kit.disclosure_line.trim()) o.errors.push(`C24 beat ${b.id}: the disclosure reads "${b.text ?? ""}"; it must read "${kit.disclosure_line}"`);
+  }
+  // C25: a version that ends on an end card has one.
+  const beat = edl.beats.some((b) => b.kind === "end_card");
+  for (const v of edl.versions) {
+    if (v.ending.kind !== "end_card" || beat) continue;
+    if (kit.end_card.required) o.errors.push(`C25 ${v.platform}: it ends on an end card and the kit requires one; the edit has no end_card beat`);
+    else if (!v.ending.text && !kit.end_card.text) o.errors.push(`C25 ${v.platform}: it ends on an end card with no card: add an end_card beat or the card's text`);
+  }
+}
+
 /** Every rule over one EDL. ok: no errors. */
 export function checkEdl(edl: Edl, ctx: CheckContext): EdlCheck {
   const o: Out = { errors: [], warnings: [], flags: [] };
@@ -571,6 +634,8 @@ export function checkEdl(edl: Edl, ctx: CheckContext): EdlCheck {
   textRules(edl, ctx, o);
   framingRules(edl, ctx, o);
   spineRules(edl, ctx, o);
+  cardRules(edl, ctx, o);
+  beatSpineRules(edl, ctx, o);
   versionRules(edl, ctx, o);
   distinctRules(edl, ctx, o);
   const dedupe = (xs: string[]) => [...new Set(xs)];

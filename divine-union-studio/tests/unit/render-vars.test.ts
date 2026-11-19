@@ -64,6 +64,23 @@ describe("the safe zone", () => {
   });
 });
 
+describe("the caption band (M1 1.8)", () => {
+  test("captions sit in the EDL's band, through captionBox, and stay inside the safe zone", async () => {
+    const kit = await kits.kitFor("divine-union", null);
+    const yOf = (band?: "kit" | "upper" | "lower") => {
+      const edl = edlFixture(words, { captions: { mode: "calm", emphasis: [], max_words: 6, lead_frames: 2, ...(band ? { band } : {}) } });
+      const layout = graphicsLayout(edl, words, specFor(edl, "9:16"), kit);
+      expect(outsideSafe(layout)).toEqual([]);
+      return layout.items.find((i) => i.kind === "caption")!.box.y;
+    };
+    const kitY = yOf();
+    expect(yOf("kit")).toBe(kitY);
+    expect(yOf("upper")).toBeLessThan(960);
+    expect(yOf("upper")).toBeLessThan(kitY);
+    expect(yOf("lower")).toBeGreaterThanOrEqual(kitY);
+  });
+});
+
 describe("what it draws", () => {
   test("captions are captionCues() exactly, drawn last", async () => {
     const kit = await kits.kitFor("divine-union", null);

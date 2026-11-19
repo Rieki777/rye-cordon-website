@@ -3,7 +3,8 @@
 // poster, a sprite sheet with its WebVTT thumbnail track, and for the master
 // a phone-size contact sheet (frames at each beat and every 3 s, tiles
 // 360x640) and a hook sheet (6 frames from the first 2 s) for the critic
-// (1.8). Filters, all in 5.1: scale, select with n, tile, fps.
+// (1.8), each scaled to at most 1568 px on the long edge for the critic's
+// run. Filters, all in 5.1: scale (flags=area), select with n, tile, fps.
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { MediaTools } from "../09-normalize/tools.ts";
@@ -69,6 +70,22 @@ function thin<T>(xs: readonly T[], n: number): T[] {
 }
 
 /** The sheet's grid and size: 6 portrait tiles of 360x640 or 4 landscape of 640x360 a row. */
+/**
+ * M1 1.8: the critic's sheets go to Claude as images of at most 1568 px on
+ * the long edge (shared/agent.ts, the M1 plan 2.3). A sheet bigger than that
+ * is scaled down to fit, even sides; null when it already fits.
+ */
+export const SHEET_MAX_EDGE = 1568;
+export function sheetFit(width: number, height: number, max = SHEET_MAX_EDGE): { width: number; height: number } | null {
+  const s = max / Math.max(width, height);
+  if (s >= 1) return null;
+  return { width: Math.min(max, even(width * s)), height: Math.min(max, even(height * s)) };
+}
+const fitTo = (width: number, height: number): string => {
+  const f = sheetFit(width, height);
+  return f ? `,scale=w=${f.width}:h=${f.height}:flags=area` : "";
+};
+
 export function contactLayout(tiles: number, portrait: boolean): { cols: number; rows: number; width: number; height: number; cell: { w: number; h: number } } {
   const cell = portrait ? { w: 360, h: 640 } : { w: 640, h: 360 };
   const cols = Math.max(1, Math.min(tiles, portrait ? 6 : 4));
@@ -126,10 +143,11 @@ export async function makeReviewAssets(
     const cell = grid.cell;
     const scale = `scale=w=${cell.w}:h=${cell.h}:force_original_aspect_ratio=decrease,pad=w=${cell.w}:h=${cell.h}:x=(ow-iw)/2:y=(oh-ih)/2`;
     files.contact = path.join(dir, "contact.jpg");
-    await run(["-i", final, "-vf", `${selectFrames(cf)},${scale},tile=${grid.cols}x${grid.rows}`, "-frames:v", "1", "-q:v", "3", files.contact]);
+    await run(["-i", final, "-vf", `${selectFrames(cf)},${scale},tile=${grid.cols}x${grid.rows}${fitTo(grid.width, grid.height)}`, "-frames:v", "1", "-q:v", "3", files.contact]);
     const hf = hookFrames(o.fps, o.durationSec);
     files.hooks = path.join(dir, "hooks.jpg");
-    await run(["-i", final, "-vf", `${selectFrames(hf)},${scale},tile=${portrait ? "6x1" : "3x2"}`, "-frames:v", "1", "-q:v", "3", files.hooks]);
+    const hookGrid = portrait ? { cols: 6, rows: 1 } : { cols: 3, rows: 2 };
+    await run(["-i", final, "-vf", `${selectFrames(hf)},${scale},tile=${hookGrid.cols}x${hookGrid.rows}${fitTo(hookGrid.cols * cell.w, hookGrid.rows * cell.h)}`, "-frames:v", "1", "-q:v", "3", files.hooks]);
   }
   return files;
 }

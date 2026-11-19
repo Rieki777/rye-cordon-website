@@ -56,6 +56,10 @@ import { closeHttpServer, listen, makeHttpServer } from "./http.ts";
 import { pollTelegram, shutdownSequence } from "./lifecycle.ts";
 import { NO_TELEGRAM_FILES, RoutedMessenger, bigFileInDb } from "./roles.ts";
 import { webRoutes } from "./web/routes.ts";
+// M1 1.8: QC in the review room
+import { noMaterials } from "../shared/review-source.ts";
+import { withQc } from "../stations/15-qc/review.ts";
+import { rendersSource } from "../stations/15-qc/renders-source.ts";
 
 // Railway waits RAILWAY_DEPLOYMENT_DRAINING_SECONDS (120) between SIGTERM and
 // SIGKILL. Running stages get 90 seconds of that to finish.
@@ -203,6 +207,11 @@ const app = buildApp({
   providers,
   // M1 1.1: drop. The drop page's uploads, on the same R2 client.
   multipart: new R2Multipart(blobs),
+  // M1 1.8: QC reads 1.5's renders table, and the review room's materials carry QC's and the critic's
+  // verdicts (batch approve reads them). 1.5 has no review source of its own yet, so withQc wraps
+  // noMaterials; a renders review source is wrapped the same way when it lands.
+  qcRenders: rendersSource(db),
+  review: withQc(noMaterials, () => app.ctx.deps.qcRenders),
   checks: () => [
     // /check arriving at all proves the bot works; this line says which mode it is in.
     { name: "telegram", run: async () => (telegramServer ? "big-file mode, files up to 2 GB" : "files up to 20 MB") },

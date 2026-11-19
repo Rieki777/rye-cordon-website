@@ -59,6 +59,8 @@ import { MEDIA_SPECS } from "./media-jobs.ts";
 import { noteTranscribeSpec, reviewPingSpec } from "./review-jobs.ts";
 // M1 1.5: render
 import { RENDER_SPECS } from "./render-jobs.ts";
+// M1 1.8: QC and the vision critic
+import { QC_SPECS } from "./qc-jobs.ts";
 
 const MINUTE = 60_000;
 /** How often the live loop looks for reviews to learn from. */
@@ -531,6 +533,8 @@ export const SPECS: readonly JobSpec[] = [
   noteTranscribeSpec,
   // M1 1.5: render (the order flow's render steps enqueue render_piece).
   ...RENDER_SPECS,
+  // M1 1.8: QC and the vision critic
+  ...QC_SPECS,
 ];
 const SPEC_OF = new Map<string, JobSpec>(SPECS.map((s) => [s.kind, s]));
 

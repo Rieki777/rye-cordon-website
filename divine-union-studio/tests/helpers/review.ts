@@ -15,6 +15,7 @@ export type FixturePiece = {
   format?: Format;
   /** QC: passed (default), flagged, or not run. */
   qc?: "passed" | "flagged" | "none";
+  /** The critic: passed (default when QC ran), flagged, or not run. */
   critic?: "passed" | "flagged" | "none";
   kayfabe?: string[];
   title?: string;
@@ -68,7 +69,8 @@ export function fixtureMaterials(pieceId: string, p: FixturePiece = {}): Omit<Ma
       },
     ],
     qc: p.qc === "none" ? null : { passed: p.qc !== "flagged", flags: p.qc === "flagged" ? ["loudness -11.2 LUFS, over -13"] : [] },
-    critic: p.critic === "none" || p.critic === undefined ? null : { passed: p.critic === "passed", score: p.critic === "passed" ? 8 : 4, notes: p.critic === "flagged" ? ["the hook lands late"] : [] },
+    // M1 1.8: a piece through QC has a critic's verdict too; it passed unless the test says otherwise.
+    critic: p.critic === "none" || (p.critic === undefined && p.qc === "none") ? null : { passed: (p.critic ?? "passed") === "passed", score: (p.critic ?? "passed") === "passed" ? 8 : 4, notes: p.critic === "flagged" ? ["the hook lands late"] : [] },
     kayfabe: p.kayfabe ?? [],
     taste: [],
     windows: [

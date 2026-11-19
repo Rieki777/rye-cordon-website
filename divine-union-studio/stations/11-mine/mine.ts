@@ -15,6 +15,7 @@ import { ulid } from "ulid";
 import { z } from "zod";
 import { describeStop, runAgent, type AgentDeps, type AgentRequest, type AgentRunner } from "../../shared/agent.ts";
 import { getJson, putJson, type BlobStore } from "../../shared/blob.ts";
+import { callKeyFile, readCheckpoint, writeCheckpoint } from "../../shared/checkpoint.ts";
 import type { Config } from "../../shared/config.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
@@ -123,9 +124,7 @@ async function systemOf(deps: MineDeps, file: string, docs: LearningDocs): Promi
 export class MiningCeiling extends Error {}
 
 /** Where a paid step's parsed output is kept, by its paid-call key, so a retry of the job reuses it. */
-export const checkpointKey = (orderId: string, lane: LaneId, callKey: string): string => `orders/${orderId}/mine/${lane}/calls/${callKey.replace(/[^A-Za-z0-9._-]/g, "_")}.json`;
-
-type Checkpoint = { output: unknown; costUsd: number };
+export const checkpointKey = (orderId: string, lane: LaneId, callKey: string): string => `orders/${orderId}/mine/${lane}/calls/${callKeyFile(callKey)}`;
 type Caps = { maxTurns: number; maxBudgetUsd: number };
 type PaidRequest = Omit<AgentRequest, "model" | "maxTurns" | "maxBudgetUsd" | "idempotencyKey">;
 
@@ -143,8 +142,8 @@ function paidSteps(deps: MineDeps, orderId: string, lane: LaneId, seq: number, j
     async run(step: string, req: PaidRequest, caps: Caps): Promise<unknown> {
       const callKey = jobKey ? paidCallKey(jobKey, step) : null;
       const ck = callKey ? checkpointKey(orderId, lane, callKey) : null;
-      if (ck && (await deps.blobs.head(ck))) {
-        const saved = (await getJson(deps.blobs, ck)) as Checkpoint;
+      const saved = ck ? await readCheckpoint(deps.blobs, ck) : null;
+      if (saved) {
         spent += saved.costUsd;
         return saved.output;
       }
@@ -156,7 +155,7 @@ function paidSteps(deps: MineDeps, orderId: string, lane: LaneId, seq: number, j
       const res = await runAgent(agentDepsOf(deps), { ...req, model: deps.config.models.miner, ...caps, ...(callKey ? { idempotencyKey: callKey } : {}) });
       spent += res.outcome === "aborted" || res.outcome === "timed_out" ? caps.maxBudgetUsd : res.costUsd;
       if (res.outcome !== "success") throw new MiningFailed(`the ${req.purpose} run stopped: ${describeStop(res)}`);
-      if (ck) await putJson(deps.blobs, ck, { output: res.output, costUsd: res.costUsd } satisfies Checkpoint);
+      if (ck) await writeCheckpoint(deps.blobs, ck, { output: res.output, costUsd: res.costUsd });
       return res.output;
     },
   };

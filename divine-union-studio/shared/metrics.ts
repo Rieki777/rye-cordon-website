@@ -11,9 +11,9 @@
 // A stage is a gate kind: clip_review and longform_review today, order_plan,
 // bible, fine_cut and the rest as they come. approve_odds stays in
 // shared/feedback.ts reviewStats.
-import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, lte } from "drizzle-orm";
 import type { Conn } from "./db/client.ts";
-import { stageMetrics } from "./db/schema.ts";
+import { gates, qcResults, stageMetrics } from "./db/schema.ts";
 import type { LaneId } from "./lanes.ts";
 
 export type StageDecision = typeof stageMetrics.$inferSelect;
@@ -87,6 +87,38 @@ export async function stageDecisions(db: Conn, q: MetricsRange): Promise<StageDe
 /** Per lane and stage, over [from, to). */
 export async function stageMetricsFor(db: Conn, q: MetricsRange): Promise<StageSummary[]> {
   return summarize(await stageDecisions(db, q));
+}
+
+// M1 1.8: "critic agreed with Rye". A piece's review (piece_review, 1.7)
+// agrees with the critic when Rye approves a piece the critic passed in its
+// last round before his call, or redoes or kills one it failed. The critic's
+// own verdict (metrics.critic_pass), never the round's pass, which technical
+// QC can fail; a round the critic never judged is left out.
+export type CriticAgreement = { lane: string; decisions: number; agreed: number; rate: number | null };
+
+export async function criticAgreement(db: Conn, q: MetricsRange): Promise<CriticAgreement[]> {
+  const decided = await db
+    .select({ lane: gates.laneId, subject: gates.subjectRef, status: gates.status, decidedAt: gates.decidedAt })
+    .from(gates)
+    .where(and(eq(gates.kind, "piece_review"), inArray(gates.status, ["approved", "redo", "killed"]), gte(gates.decidedAt, q.from), lt(gates.decidedAt, q.to), q.lane ? eq(gates.laneId, q.lane) : undefined));
+  const out = new Map<string, CriticAgreement>();
+  for (const g of decided) {
+    const [row] = await db
+      .select({ metrics: qcResults.metrics })
+      .from(qcResults)
+      .where(and(eq(qcResults.pieceId, g.subject), eq(qcResults.layer, "critic"), lte(qcResults.createdAt, g.decidedAt!)))
+      .orderBy(desc(qcResults.createdAt))
+      .limit(1);
+    // The critic's own call, not the round's (which technical QC can fail); a round it never judged is no call.
+    const judged = (row?.metrics as { critic_pass?: boolean | null } | undefined)?.critic_pass;
+    if (typeof judged !== "boolean") continue;
+    const a = out.get(g.lane) ?? { lane: g.lane, decisions: 0, agreed: 0, rate: null };
+    a.decisions++;
+    if ((g.status === "approved") === judged) a.agreed++;
+    a.rate = a.agreed / a.decisions;
+    out.set(g.lane, a);
+  }
+  return [...out.values()].sort((a, b) => a.lane.localeCompare(b.lane));
 }
 
 /** Spend over approved pieces; null with none approved. */

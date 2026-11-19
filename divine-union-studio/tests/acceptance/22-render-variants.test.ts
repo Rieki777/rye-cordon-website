@@ -10,15 +10,17 @@ import { jobs, moments, pieces, renders } from "../../shared/db/schema.ts";
 import { enqueue } from "../../shared/jobs.ts";
 import { mineSubject } from "../../stations/12-direct/steps.ts";
 import type { Version } from "../../shared/edl.ts";
-import { FLOW } from "../../stations/10-plan/flow.ts";
+import { rendersSource } from "../../stations/15-qc/renders-source.ts";
+import { success } from "../helpers/fake-agent.ts";
+import { criticAnswer, fakeTechnical } from "../helpers/fake-qc.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { EDL_ORDER, EDL_PIECE, EDL_SOURCE, edlFixture, sixBySix, wordsOf } from "../helpers/edl.ts";
 import { FakeGraphics, FakeVariantRenderer, fakeMediaTools, putEdl } from "../helpers/fake-render.ts";
 import { seedOrder } from "../helpers/order-plans.ts";
 
-// The critic is 1.8's; until it lands, this test stands in for it.
+// 1.8's QC and critic run on the renders (technical QC measures only the layout here); the critic
+// holds until the test lets it answer, so the variants wait for it.
 let criticDone = false;
-if (!FLOW.has("critic")) FLOW.register("critic", { kind: "piece_advance", enqueue: async () => [], done: async () => criticDone });
 
 let t: TestApp;
 let renderer: FakeVariantRenderer;
@@ -41,7 +43,8 @@ beforeEach(async () => {
   t = await makeTestApp();
   renderer = new FakeVariantRenderer();
   graphics = new FakeGraphics();
-  Object.assign(t.app.ctx.deps, { variantRenderer: renderer, graphics, renderTools: fakeMediaTools() });
+  Object.assign(t.app.ctx.deps, { variantRenderer: renderer, graphics, renderTools: fakeMediaTools(), qcRenders: rendersSource(t.db), qcTechnical: fakeTechnical().run });
+  t.agent.otherwise((req) => (req.purpose === "critic" && criticDone ? success(criticAnswer()) : null));
   await seedOrder(t.db, t.blobs, { orderId: EDL_ORDER, status: "producing", sources: [{ sourceId: EDL_SOURCE, transcript: sixBySix() }] });
   const edl = edlFixture(words, {
     variants: {

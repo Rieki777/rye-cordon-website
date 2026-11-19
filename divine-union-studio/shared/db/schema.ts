@@ -1027,3 +1027,37 @@ export const reviewNotes = mysqlTable(
   // One row per voice note: a ticket can't be spent twice. Typed notes have no key, and nulls don't clash.
   (t) => [index("review_notes_piece").on(t.pieceId, t.createdAt), uniqueIndex("review_notes_voice").on(t.voiceKey)],
 );
+
+// M1 1.8: QC and the vision critic (docs/plans/wp-1.8-qc.md). One row per
+// render and layer: technical QC on every rendered variant, the critic on
+// each master. stations/15-qc is the only writer. render_id is 1.5's
+// renders.id; piece_id, edl_version and role are here so the loop and
+// qcClean() never join another station's table. round: the critic round the
+// row belongs to (1 for a piece's first master, one more per fix).
+export const QC_LAYERS = ["technical", "critic"] as const;
+export const QC_ROLES = ["master", "variant"] as const;
+
+export const qcResults = mysqlTable(
+  "qc_results",
+  {
+    id: varchar("id", { length: 26 }).primaryKey(),
+    renderId: varchar("render_id", { length: 26 }).notNull(),
+    pieceId: varchar("piece_id", { length: 40 }).notNull(),
+    edlVersion: int("edl_version").notNull(),
+    role: mysqlEnum("role", QC_ROLES).notNull(),
+    layer: mysqlEnum("layer", QC_LAYERS).notNull(),
+    round: int("round").notNull(),
+    pass: boolean("pass").notNull(),
+    // What was measured: loudness, offsets, counts, the face model used.
+    metrics: json("metrics").$type<Record<string, unknown>>().notNull(),
+    // Each failure or flag: code, class (auto, director, rye), time, message.
+    issues: json("issues").$type<Record<string, unknown>[]>().notNull(),
+    // The critic's rubric: 0 to 2 per dimension, the derived 1 to 10, its checks.
+    scores: json("scores").$type<Record<string, unknown>>(),
+    // The fix ops proposed and what became of them (applied as a new EDL version, sent to revise, or handed to Rye).
+    fixes: json("fixes").$type<Record<string, unknown>>(),
+    agentRunId: int("agent_run_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("qc_results_one").on(t.renderId, t.layer), index("qc_results_render").on(t.renderId), index("qc_results_piece").on(t.pieceId, t.edlVersion)],
+);

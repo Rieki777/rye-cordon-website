@@ -23,6 +23,7 @@ import { edls, pieces } from "../../shared/db/schema.ts";
 import { Edl, EdlOps, ModelEdl, edlKey, locate, type EdlMaker, type EdlOp, type WordIndex } from "../../shared/edl.ts";
 import { editProfileFor } from "../../shared/edit-profiles.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
+import { errorText } from "../../shared/notify.ts";
 import { lanePrompt, loadLearningDocs } from "../../shared/learning-docs.ts";
 import { lessonText, lessonsFor, type Lesson } from "../../shared/lessons.ts";
 import type { LaneId } from "../../shared/lanes.ts";
@@ -367,11 +368,13 @@ const ReviseOutput = z.object({ ops: EdlOps, approve_odds: z.number().min(0).max
 export type ReviseResult = { ok: true; edl: Edl } | { ok: false; errors: string[]; taken?: boolean };
 
 /** Ops applied to the newest EDL and checked; the new version saved, or the errors. */
-async function applyAndSave(deps: DirectDeps, s: PieceScene, current: Edl, ops: readonly EdlOp[], madeBy: "revise" | "critic_fix", odds: number | null, note: string | null, now?: Date): Promise<ReviseResult> {
+async function applyAndSave(deps: DirectDeps, s: PieceScene, current: Edl, ops: readonly EdlOp[], madeBy: "revise" | "critic_fix", odds: number | null, note: string | null, now?: Date, dryRun = false): Promise<ReviseResult> {
   const applied = applyEdlOps(toModel(current), ops);
   if (!applied.ok) return { ok: false, errors: applied.errors };
   const built = assemble(s, { ...applied.model, approve_odds: odds ?? current.approve_odds ?? 0 }, s.piece.edlVersion + 1, madeBy, now);
   if (built.errors.length) return { ok: false, errors: built.errors };
+  // M1 1.8: the critic tries its fixes one by one before saving the set that passes.
+  if (dryRun) return { ok: true, edl: { ...built.edl, approve_odds: odds ?? current.approve_odds } };
   try {
     return { ok: true, edl: await saveEdl(deps, { ...built.edl, approve_odds: odds ?? current.approve_odds }, note) };
   } catch (err) {
@@ -388,7 +391,8 @@ async function applyAndSave(deps: DirectDeps, s: PieceScene, current: Edl, ops: 
  * (never a silent fallback, which would drop his note). The revise job
  * (app/direct-jobs.ts) puts the piece back in review and tells Rye why.
  */
-export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note: string; pins?: readonly FramePin[] }, opts: DirectOptions = {}): Promise<ReviseResult> {
+export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note: string; pins?: readonly FramePin[]; /** M1 1.8: the critic's fixes, not Rye's note: a critic_fix version, and its own message. */ from?: "rye" | "critic" }, opts: DirectOptions = {}): Promise<ReviseResult> {
+  const critic = redo.from === "critic";
   const s = await sceneOf(deps, pieceId);
   const current = await latestEdl(deps.db, deps.blobs, pieceId);
   if (!current) throw new DirectFailed(`piece ${pieceId} has no EDL to revise`);
@@ -421,21 +425,25 @@ export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note:
     if (res.outcome !== "success") throw new DirectFailed(`the Director's revise stopped: ${describeStop(res)}`);
     const parsed = ReviseOutput.safeParse(res.output);
     if (parsed.success) {
-      const out = await applyAndSave(deps, s, current, parsed.data.ops, "revise", parsed.data.approve_odds, redo.note, opts.now);
+      const out = await applyAndSave(deps, s, current, parsed.data.ops, critic ? "critic_fix" : "revise", parsed.data.approve_odds, redo.note, opts.now);
       if (out.ok || out.taken) return out;
       errors = out.errors;
     } else errors = issues(parsed.error);
     prompt = `${first}\n\n# Your previous ops failed\n${errors.slice(0, 30).map((e) => `- ${e}`).join("\n")}\nReturn corrected ops.`;
   }
+  // M1 1.8: the critic's fallback has no review to reopen (the piece is still making), so it tells Rye
+  // itself, in its own words; Rye's Redo is reopened and told by its caller (app/direct-jobs.ts).
+  if (critic) await deps.messenger?.send(`Piece ${pieceId}: the critic's fix didn't pass its checks, so v${current.version} stays and the piece comes to you as is. The critic said: ${redo.note}`).catch((err) => console.error(`Couldn't tell Rye: ${errorText(err)}`));
   return { ok: false, errors };
 }
 
-/** The critic's fix ops (1.8): applied and checked as a critic_fix version, or the errors and no new version. */
-export async function applyCriticFix(deps: DirectDeps, pieceId: string, ops: readonly EdlOp[], note: string | null = null, now?: Date): Promise<ReviseResult> {
+/** The critic's fix ops (1.8): applied and checked as a critic_fix version, or the errors and no new version. dryRun: applied and checked, nothing saved. */
+export async function applyCriticFix(deps: DirectDeps, pieceId: string, ops: readonly EdlOp[], note: string | null = null, now?: Date, opts: { dryRun?: boolean; /** The version the critic judged: refused when it is no longer the newest. */ fromVersion?: number } = {}): Promise<ReviseResult> {
   const s = await sceneOf(deps, pieceId);
   const current = await latestEdl(deps.db, deps.blobs, pieceId);
   if (!current) throw new DirectFailed(`piece ${pieceId} has no EDL to fix`);
-  return applyAndSave(deps, s, current, ops, "critic_fix", null, note, now);
+  if (opts.fromVersion !== undefined && current.version !== opts.fromVersion) return { ok: false, errors: [`the critic judged v${opts.fromVersion}; piece ${pieceId} is on v${current.version} now`], taken: true };
+  return applyAndSave(deps, s, current, ops, "critic_fix", null, note, now, opts.dryRun ?? false);
 }
 
 

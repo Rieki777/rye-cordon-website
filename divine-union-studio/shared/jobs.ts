@@ -61,6 +61,9 @@ export const JOB_KINDS = [
   "render_piece",
   "render_variant",
   "graphics",
+  // M1 1.8: technical QC on every rendered variant, and the vision critic on each master.
+  "qc",
+  "critic",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
@@ -134,6 +137,9 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   render_piece: "render",
   render_variant: "render",
   graphics: "render",
+  // M1 1.8: QC decodes the finished files (render); the critic is a paid Claude run (worker).
+  qc: "render",
+  critic: "worker",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind. */

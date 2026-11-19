@@ -137,5 +137,13 @@ describe.skipIf(!have.ffmpeg)("the libass fallback", () => {
     expect(out.frames).toBe(plan.frames);
     expect((await blobs.head(out.finalKey))?.bytes).toBeGreaterThan(1000);
     expect(out.review.contactKey).toBeTruthy();
+    // M1 1.8: the critic sees both sheets at most 1568 px on the long edge.
+    for (const key of [out.review.contactKey!, out.review.hookSheetKey!]) {
+      const file = path.join(dir, path.basename(key));
+      await blobs.download(key, file);
+      const p = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", file], { encoding: "utf8" });
+      const [w, h] = p.stdout.trim().split(",").map(Number);
+      expect(Math.max(w!, h!), key).toBeLessThanOrEqual(1568);
+    }
   }, 300_000);
 });
