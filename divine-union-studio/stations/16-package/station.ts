@@ -235,7 +235,8 @@ export async function coverMoments(renders: PackageRenderSource, master: Package
 export async function coverPiece(deps: CoverDeps, pieceId: string, signal?: AbortSignal): Promise<PackageRow[]> {
   const piece = await getPiece(deps.db, pieceId);
   if (!piece) throw new PackageFailed(`piece ${pieceId} not found`);
-  const rows = (await packagesOf(deps.db, pieceId, piece.edlVersion)).filter((r) => r.status === "draft");
+  // Drafts, and any package whose words were edited since its cover (review.ts: "cover: refreshing"), approved ones too.
+  const rows = (await packagesOf(deps.db, pieceId, piece.edlVersion)).filter((r) => r.status === "draft" || r.lint.some((l) => l.startsWith("cover: refreshing")));
   if (rows.length === 0) return packagesOf(deps.db, pieceId, piece.edlVersion);
   const edl = await edlOf(deps.db, deps.blobs, pieceId, piece.edlVersion);
   const words = await wordsOf(deps, edl);
@@ -260,7 +261,8 @@ export async function coverPiece(deps: CoverDeps, pieceId: string, signal?: Abor
     const p = row.platform as PlatformId;
     const profile = PROFILES[p];
     const f = effectiveFields(row);
-    const lint = [...row.lint];
+    // This run's cover notes replace the last ones.
+    const lint = row.lint.filter((l) => !l.startsWith("cover:"));
     const update: Partial<PackageFields> = {};
     const render = row.renderId ? (renders.find((r) => r.id === row.renderId) ?? null) : null;
     try {
@@ -298,8 +300,9 @@ export async function coverPiece(deps: CoverDeps, pieceId: string, signal?: Abor
     await deps.db
       .update(packages)
       // A package with an error code couldn't fix stays draft: not ready to post until Rye edits it (WP 1.6b review).
-      .set({ fields: { ...row.fields, ...update }, lint, status: hasLintErrors(lint) ? "draft" : "ready" })
-      .where(and(eq(packages.id, row.id), eq(packages.status, "draft")));
+      // A new cover makes any zip stale. An approved or excluded package keeps its status.
+      .set({ fields: { ...row.fields, ...update }, lint, zipKey: null, status: row.status === "draft" || row.status === "ready" ? (hasLintErrors(lint) ? "draft" : "ready") : row.status })
+      .where(and(eq(packages.id, row.id), eq(packages.updatedAt, row.updatedAt)));
   }
   return packagesOf(deps.db, pieceId, piece.edlVersion);
 }

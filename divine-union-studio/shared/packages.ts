@@ -1,6 +1,6 @@
 // The packages table (M1 1.6b, docs/plans/wp-1.6b-package.md): one package
 // per piece, platform and EDL version. stations/16-package writes them; the
-// review room (1.7) reads them through withPackages() and edits their text;
+// review room (1.7) reads them through packageSource() (stations/16-package/review.ts) and edits their text;
 // G-final's Approve settles them (settlePackages). Nothing else writes here.
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Conn } from "./db/client.ts";

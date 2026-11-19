@@ -8,8 +8,11 @@ import { effectiveFields, packagesOf, roomFields } from "../../shared/packages.t
 import type { PlatformId } from "../../shared/platforms.ts";
 import { openPieceReview } from "../../stations/05-review/piece-review.ts";
 import { packageZipSpec } from "../../app/package-jobs.ts";
-import { withPackages } from "../../stations/16-package/review.ts";
+import { RendersReviewSource } from "../../stations/14-render/review-source.ts";
+import { withQc } from "../../stations/15-qc/review.ts";
+import { COVER_REFRESHING, packageSource, refreshKey } from "../../stations/16-package/review.ts";
 import { coverPiece, packagePiece } from "../../stations/16-package/station.ts";
+import { coverSpec } from "../../app/package-jobs.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { success } from "../helpers/fake-agent.ts";
 import { FakeCovers, FakePackageRenders, PIECE, cleanCopy, piecesWords, seedPackagePiece } from "../helpers/fake-package.ts";
@@ -24,8 +27,8 @@ let ids: Record<string, string>;
 
 beforeEach(async () => {
   t = await makeTestApp();
-  // Production's wiring (app/main.ts): the room's packages are the packages table's.
-  t.app.ctx.deps.review = withPackages(t.review, t.config);
+  // Production's wiring (app/main.ts): the renders' media source, its packages from the packages table.
+  t.app.ctx.deps.review = withQc(new RendersReviewSource({ blobs: t.blobs, packages: packageSource(t.config) }), () => undefined);
   const edl = await seedPackagePiece(t.db, t.blobs, "divine-union", SHORTS);
   const renders = FakePackageRenders.forEdl(t.blobs, edl, piecesWords());
   t.app.ctx.deps.packageRenders = renders;
@@ -71,7 +74,8 @@ test("an edit is saved on top of what the run wrote, linted in full, and its bef
   expect(r.edited).toEqual({ title: "Sessions from $40" });
   expect(r.fields.title).toBe("Your aura, assessed");
   expect(effectiveFields(r).title).toBe("Sessions from $40");
-  expect(r.lint).toEqual([expect.stringMatching(/^price_too_plausible: '\$40' in the title/)]);
+  // The title changed, so its cover is being redrawn too.
+  expect(r.lint).toEqual([expect.stringMatching(/^price_too_plausible: '\$40' in the title/), COVER_REFRESHING]);
   const fb = (await t.db.select().from(feedbackEvents)).filter((e) => e.target === `package:${ids.youtube_short}`);
   expect(fb.map((e) => [e.stage, e.kind, e.platform, e.text])).toEqual([["package", "taste", "youtube_short", 'Changed the title from "Your aura, assessed" to "Sessions from $40"']]);
 
@@ -82,7 +86,7 @@ test("an edit is saved on top of what the run wrote, linted in full, and its bef
   await edit("instagram_reel", { hashtags: "#a #b" });
   await edit("youtube_short", { title: "Sessions from $111,111" });
   expect((await row(ids.instagram_reel!)).lint).toEqual([]);
-  expect((await row(ids.youtube_short!)).lint).toEqual([]);
+  expect((await row(ids.youtube_short!)).lint).toEqual([COVER_REFRESHING]);
   expect(roomFields("instagram_reel", effectiveFields(await row(ids.instagram_reel!))).hashtags).toBe("#a #b");
 });
 
@@ -114,4 +118,40 @@ test("the zip route queues a zip, then hands back a link once it is made", async
   const second = await body(await api(`/api/packages/${ids.tiktok}/zip`, { body: {} }));
   expect(second).toMatchObject({ ok: true, url: expect.any(String) });
   expect(await api(`/api/packages/nope/zip`, { body: {} }).then((r) => r.status)).toBe(404);
+});
+
+test("an edit to the title or caption redraws the cover: draft, refreshing, zip cleared, a cover job queued; then the new words", async () => {
+  // A zip made before the edit.
+  await t.db.update(packages).set({ zipKey: "packages/old.zip" }).where(eq(packages.id, ids.youtube_short!));
+  expect((await edit("youtube_short", { title: "The Ministry has assessed you" })).status).toBe(200);
+  const r = await row(ids.youtube_short!);
+  expect([r.status, r.zipKey, r.lint]).toEqual(["draft", null, [COVER_REFRESHING]]);
+  // The room shows the cover as refreshing.
+  const shown = (await body(await api(`/api/pieces/${PIECE}`))).piece.platforms.find((p: any) => p.platform === "youtube_short");
+  expect(shown.lint).toEqual([COVER_REFRESHING]);
+  const [job] = await t.db.select().from(jobs).where(eq(jobs.idempotencyKey, refreshKey(r, r.edited!)));
+  expect(job).toMatchObject({ kind: "cover", subject: PIECE, status: "queued" });
+  const covers = new FakeCovers();
+  t.app.ctx.deps.covers = covers;
+  expect(await coverSpec.run(t.app.ctx, job!, new AbortController().signal)).toEqual({ done: true });
+  const after = await row(ids.youtube_short!);
+  expect([after.status, after.lint]).toEqual(["ready", []]);
+  expect((await t.blobs.get(after.fields.cover_key!)).toString()).toBe("png:divine-union:1080x1920:The Ministry has assessed you");
+  expect(covers.drawn.map((d) => d.title)).toEqual(["The Ministry has assessed you"]);
+  // A hashtag edit draws nothing new.
+  await edit("tiktok", { hashtags: "#aura" });
+  expect((await row(ids.tiktok!)).status).toBe("ready");
+});
+
+test("an Approve's edits redraw the cover and the package stays approved", async () => {
+  const gate = (await body(await api(`/api/pieces/${PIECE}`))).piece.gate;
+  await api(`/api/gates/${gate.id}/decide`, { body: { decision: "approve", version: gate.version, choice: { edits: { [ids.youtube_short!]: { title: "Approved words" } } } } });
+  const r = await row(ids.youtube_short!);
+  expect([r.status, r.lint]).toEqual(["approved", [COVER_REFRESHING]]);
+  const [job] = await t.db.select().from(jobs).where(eq(jobs.idempotencyKey, refreshKey(r, r.edited!)));
+  t.app.ctx.deps.covers = new FakeCovers();
+  await coverSpec.run(t.app.ctx, job!, new AbortController().signal);
+  const after = await row(ids.youtube_short!);
+  expect([after.status, after.lint]).toEqual(["approved", []]);
+  expect((await t.blobs.get(after.fields.cover_key!)).toString()).toContain("Approved words");
 });
