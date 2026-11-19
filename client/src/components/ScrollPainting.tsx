@@ -3,7 +3,10 @@
  * fixed behind the page. As the reader scrolls from top to bottom, the
  * painting travels from its sky to its roots, eased with a gentle lerp so it
  * glides instead of jumping. One transform per frame, only while moving.
- * Reduced motion: it still follows the scroll, without easing.
+ * Reduced motion: no parallax. The painting holds still at its sky, like a
+ * fixed backdrop, while the page scrolls over it.
+ * Phones get the small file through <picture>, and the painting never
+ * competes with the page's own content for bandwidth (fetchPriority low).
  */
 
 import { useEffect, useRef } from "react";
@@ -23,7 +26,8 @@ export default function ScrollPainting({ painting }: { painting: PaintingId }) {
   useEffect(() => {
     const img = imgRef.current;
     if (!img) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let reduce = mq.matches;
     let current = 0;
     let target = 0;
     let raf = 0;
@@ -35,6 +39,11 @@ export default function ScrollPainting({ painting }: { painting: PaintingId }) {
       iw = img.offsetWidth;
       const travel = Math.max(0, ih - window.innerHeight);
       const scrollable = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      if (reduce) {
+        // no parallax: the painting holds still, like a fixed backdrop
+        target = 0;
+        return;
+      }
       const p = Math.min(1, Math.max(0, window.scrollY / scrollable));
       target = p * travel;
     };
@@ -67,7 +76,13 @@ export default function ScrollPainting({ painting }: { painting: PaintingId }) {
       apply(current);
     };
 
+    const onMotionPref = () => {
+      reduce = mq.matches;
+      kick();
+    };
+
     if (img.complete) onLoad();
+    mq.addEventListener?.("change", onMotionPref);
     img.addEventListener("load", onLoad);
     window.addEventListener("scroll", kick, { passive: true });
     window.addEventListener("resize", kick);
@@ -78,6 +93,7 @@ export default function ScrollPainting({ painting }: { painting: PaintingId }) {
     return () => {
       cancelAnimationFrame(raf);
       img.removeEventListener("load", onLoad);
+      mq.removeEventListener?.("change", onMotionPref);
       window.removeEventListener("scroll", kick);
       window.removeEventListener("resize", kick);
       ro.disconnect();
@@ -86,15 +102,16 @@ export default function ScrollPainting({ painting }: { painting: PaintingId }) {
 
   return (
     <div className="fj-painting" aria-hidden="true">
-      <img
-        ref={imgRef}
-        src={`/images/paintings/${painting}-full.webp`}
-        srcSet={`/images/paintings/${painting}-mobile.webp 720w, /images/paintings/${painting}-full.webp 1440w`}
-        sizes="100vw"
-        alt={ALT[painting]}
-        decoding="async"
-        fetchPriority="high"
-      />
+      <picture>
+        <source media="(max-width: 767px)" srcSet={`/images/paintings/${painting}-mobile.webp`} />
+        <img
+          ref={imgRef}
+          src={`/images/paintings/${painting}-full.webp`}
+          alt={ALT[painting]}
+          decoding="async"
+          fetchPriority="low"
+        />
+      </picture>
     </div>
   );
 }

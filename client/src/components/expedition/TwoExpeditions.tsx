@@ -15,9 +15,9 @@ import { Pause, Play, RotateCcw, UserPlus, Moon, Sun, Volume2, VolumeX } from "l
 
 /* ---------- palette ---------- */
 const INK = "#24261d";
-const RUST = "#9a4a26";
+const RUST = "#7a5230";
 const SAP = "#4b6b3a";
-const SEA = "#2b5672";
+const SEA = "#2c6464";
 const PAPER = "#f8f2e3";
 const FAINT = "#6b6a58";
 
@@ -92,15 +92,27 @@ export interface Sim {
   a: { mile: number; fuel: number; pack: number; camp: number | null; asked: number; answered: number };
   b: { mile: number; fuel: number; held: number; travelers: number; restMile: number | null; arrived: number | null; asked: number };
   resting: boolean;
+  setup: boolean; // B is still at the trailhead setting up its Game
+  passedAt: number | null; // the day B caught up with A
+  passedMile: number | null; // where it happened
+  restDays: number; // days the founder spent resting (in B, riding the rest car)
   joinedAt: number | null;
   joiners: string[];
   beats: Beat[];
 }
 
-const BASE = 0.66;
 const DT = 0.25;
+/* A: one founder deciding everything is fast at first, then the pack and the
+   empty tank slow them down. B: sits down for two weeks to set up the Game
+   with Rye coaching, then speeds up as more people play. */
+const A_TOP = 1.4; // miles a day on a full tank
+const A_DRAIN = 1.3;
+export const SETUP_DAYS = 14;
+const B_RAMP = 6; // days to get up to walking speed after setup
 const AUTO_REST_DAY = 58;
-const JOIN_MILES = [5, 12, 20, 30, 40, 50];
+/* The first traveler sits down to help set up the Game; the rest join on the trail. */
+export const FIRST_JOIN_DAY = 9;
+const JOIN_MILES = [12, 20, 30, 40, 50];
 const JOINERS = ["Kai", "Mira", "Leo", "Nia", "Tomás", "Bea"];
 const JOIN_QUESTS = [
   "the water and soil quest",
@@ -131,12 +143,12 @@ const B_MILESTONE: Record<number, string> = {
 /* Six kinds of knowledge every village makes. In A they pile into one pack;
    in B they're set into the Game, where anyone can pick them up. */
 export const KINDS = [
-  { key: "agree", label: "Agreements", share: 0.24, color: "#4b6b3a" },
-  { key: "decide", label: "Decisions", share: 0.2, color: "#2b5672" },
-  { key: "quest", label: "Quests and roles", share: 0.2, color: "#9a4a26" },
-  { key: "ledger", label: "Ledger entries", share: 0.14, color: "#b8862f" },
-  { key: "land", label: "The land plan", share: 0.12, color: "#6f8f4a" },
-  { key: "story", label: "Our story", share: 0.1, color: "#7a5a8a" },
+  { key: "agree", label: "Agreements", share: 0.24, color: "#4f7a3a" },
+  { key: "decide", label: "Decisions", share: 0.2, color: "#2c6464" },
+  { key: "quest", label: "Quests and roles", share: 0.2, color: "#7a5230" },
+  { key: "ledger", label: "Ledger entries", share: 0.14, color: "#c8822e" },
+  { key: "land", label: "The land plan", share: 0.12, color: "#8fa86a" },
+  { key: "story", label: "Our story", share: 0.1, color: "#5a4426" },
 ] as const;
 export type KindKey = (typeof KINDS)[number]["key"];
 export function splitKinds(total: number) {
@@ -146,7 +158,7 @@ export function splitKinds(total: number) {
 /* The questions a village asks along the way, and what in the Game answers them. */
 const QUESTIONS: Array<{ d: number; who: string; q: string; game: string; kind: KindKey }> = [
   { d: 6, who: "Mara", q: "Where does the well go?", game: "the water agreement", kind: "agree" },
-  { d: 15, who: "Teo", q: "Who holds the keys to the tool shed?", game: "the roles in the Game", kind: "quest" },
+  { d: 15, who: "Teo", q: "Who holds the keys to the tool shed?", game: "the tool shed role", kind: "quest" },
   { d: 26, who: "Ana", q: "Can my sister's family join us?", game: "the welcome quest", kind: "quest" },
   { d: 37, who: "Juno", q: "How do we decide on a second greenhouse?", game: "the decision circle", kind: "decide" },
   { d: 49, who: "Sol", q: "Where did last moon's money go?", game: "the ledger", kind: "ledger" },
@@ -173,17 +185,22 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
   let packWarned = false;
   let fumesWarned = false;
   let aheadNoted = false;
+  let passedAt: number | null = null;
+  let passedMile: number | null = null;
+  let restDays = 0;
+  beat(0, "b-setup", "B sits down at the trailhead with me as their coach to set up the Game: how they decide, what they hold in common, their first quests. A is already walking.", "b");
 
-  // events land at the start of their step
+  // events land at the start of their step; keys carry the event's index so they never repeat
   const applyEvents = (upTo: number) => {
     while (ei < evs.length && evs[ei].d <= upTo + 1e-9) {
+      const idx = ei;
       const e = evs[ei++];
       if (e.t === "rest" && !resting) {
         resting = true;
         b.restMile = b.mile;
         beat(
           e.d,
-          `rest-${e.d}`,
+          `rest-${idx}`,
           a.camp !== null
             ? "The founder rests. A was already camped. In B they climb into the rest car, and the village carries them along."
             : "The founder rests. A stops where it stands, because every answer lives in one head. In B they climb into the rest car, and the village carries them along.",
@@ -194,7 +211,7 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
         b.restMile = null;
         beat(
           e.d,
-          `back-${e.d}`,
+          `back-${idx}`,
           a.camp !== null
             ? "The founder is back. In B they step down from the rest car right where the group is."
             : "The founder is back. A can move again, but the pack is just as heavy. In B they step down from the rest car, miles further on.",
@@ -204,8 +221,10 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
         joinedAt = e.d;
         beat(
           e.d,
-          `join-${e.d}`,
-          `You join B at mile ${Math.floor(b.mile)}. You open the Game and take a quest. Nobody needed to ask the founder.`,
+          `join-${idx}`,
+          b.mile < 1
+            ? "You sit down with B at the trailhead and help set up the Game. You take a quest before anyone has walked a step."
+            : `You join B at mile ${Math.floor(b.mile)}. You open the Game and take a quest. Nobody needed to ask the founder.`,
           "b",
         );
       }
@@ -219,8 +238,9 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
       autoRested = true;
       resting = true;
       b.restMile = b.mile;
-      beat(d, "auto-rest", "In B the founder takes a whole moon off in the rest car. The village carries them, and nobody stops walking.", "b");
+      beat(d, "auto-rest", "In B the founder climbs into the rest car for a long rest. The village carries them, and nobody stops walking.", "b");
     }
+    if (resting) restDays += step;
 
     // questions: in A they queue for the founder, in B the Game answers them
     a.asked += Q_RATE_A * step;
@@ -231,7 +251,7 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
     while (qi < QUESTIONS.length && QUESTIONS[qi].d <= d + step) {
       const q = QUESTIONS[qi++];
       const why = a.camp !== null ? "The founder's fire is out, so in A it waits." : resting ? "The founder is resting, so in A it waits." : "In A it joins the line for the founder.";
-      beat(q.d, `q-${q.d}`, `${q.who} asks: "${q.q}" ${why} In B, ${q.game} in the Game already answers it.`, "both");
+      beat(q.d, `q-${q.d}`, `${q.who} asks: "${q.q}" ${why} In B, the Game already answers it: ${q.game}.`, "both");
     }
 
     // A: one founder's pack
@@ -240,16 +260,17 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
         a.fuel = Math.min(100, a.fuel + 1.5 * step);
       } else {
         const before = a.mile;
-        const sp = BASE * 1.2 * (0.2 + 0.8 * (a.fuel / 100));
+        const f = Math.max(0, a.fuel) / 100;
+        const sp = A_TOP * (0.12 + 0.88 * f * f);
         a.mile = Math.min(MILES, a.mile + sp * step);
         a.pack += sp * step * 2.6;
-        a.fuel -= step * (0.55 + a.pack * 0.05);
+        a.fuel -= step * (A_DRAIN + a.pack * 0.008);
         for (const m of MILESTONES) if (m.m > 0 && before < m.m && a.mile >= m.m) beat(d, `a-${m.m}`, A_MILESTONE[m.m], "a");
         if (!aheadNoted && a.mile > b.mile + 0.6) {
           aheadNoted = true;
-          beat(d, "a-ahead", "A pulls ahead. One person deciding everything is quick, for now.", "a");
+          beat(d, "a-ahead", "A sets off fast. One person deciding everything is quick, at first.", "a");
         }
-        if (!packWarned && a.pack >= 26) {
+        if (!packWarned && a.pack >= 60) {
           packWarned = true;
           beat(d, "a-pack", "The pack fills up. Every role, promise and password lives with the founder, so every choice waits for them. A slows down.", "a");
         }
@@ -263,7 +284,7 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
           beat(
             d + step,
             "a-camp",
-            `Day ${Math.round(d + step)}. A makes camp at mile ${Math.floor(a.mile)}. Not a bad idea, an empty founder. The fire goes out.`,
+            `Day ${Math.round(d + step)}. A makes camp at mile ${Math.floor(a.mile)}. The idea was good. The founder ran empty, and the fire goes out.`,
             "a",
           );
         }
@@ -272,17 +293,36 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
 
     // B: a Game the whole village plays
     const before = b.mile;
-    const auto = JOIN_MILES.filter((m) => b.mile >= m).length;
+    const auto = (d + step >= FIRST_JOIN_DAY ? 1 : 0) + JOIN_MILES.filter((m) => b.mile >= m).length;
     while (joiners.length < auto) {
       const i = joiners.length;
       joiners.push(JOINERS[i]);
-      beat(d, `b-join-${i}`, `${JOINERS[i]} joins B, plays the Game, and takes ${JOIN_QUESTS[i]}.`, "b");
+      if (i === 0) beat(FIRST_JOIN_DAY, "b-join-0", `${JOINERS[0]} hears what B is setting up and sits down to help. ${JOINERS[0]} takes ${JOIN_QUESTS[0]} before anyone has walked a step.`, "b");
+      else beat(d, `b-join-${i}`, `${JOINERS[i]} joins B, plays the Game, and takes ${JOIN_QUESTS[i]}.`, "b");
     }
     b.travelers = 3 + joiners.length + (joinedAt !== null ? 1 : 0);
-    const sb = BASE * (0.92 + 0.02 * b.travelers);
-    b.mile = Math.min(MILES, b.mile + sb * step);
+    if (d < SETUP_DAYS) {
+      // setting up the Game: nobody moves, but the Game fills quickly
+      b.held += 1.8 * step;
+      if (d < 7 && d + step >= 7) beat(7, "b-setup-mid", "B writes its first agreements, roles and quests into the Game. Still at the trailhead. A is miles down the trail.", "b");
+      if (d + step >= SETUP_DAYS) beat(SETUP_DAYS, "b-setout", "The Game is set up. I step back to coach from the side, and B sets out. Anyone can pick up anything now.", "b");
+    } else {
+      const ramp = Math.min(1, (d - SETUP_DAYS) / B_RAMP);
+      const sb = ramp * (0.5 + 0.11 * b.travelers);
+      b.mile = Math.min(MILES, b.mile + sb * step);
+    }
     // everyone adds to the Game as they play: more players, more held
     b.held += (b.mile - before) * 1.5 + 0.12 * b.travelers * step;
+    if (passedAt === null && d >= SETUP_DAYS && a.mile > 1 && b.mile >= a.mile) {
+      passedAt = d + step;
+      passedMile = b.mile;
+      beat(
+        d + step,
+        "b-pass",
+        `Day ${Math.round(d + step)}. B catches up to A at mile ${Math.floor(b.mile)} and walks past. The Game carries what the founder carries alone.`,
+        "both",
+      );
+    }
     b.asked += Q_RATE_B * b.travelers * step;
     b.fuel = resting ? Math.min(100, b.fuel + 1.5 * step) : Math.max(0, b.fuel - 0.12 * step);
     for (const m of MILESTONES) if (m.m > 0 && before < m.m && b.mile >= m.m) beat(d, `b-${m.m}`, B_MILESTONE[m.m], "b");
@@ -294,18 +334,48 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
   b.travelers = 3 + joiners.length + (joinedAt !== null ? 1 : 0);
 
   if (day >= DAYS) {
+    const waiting = Math.round(a.asked - a.answered);
+    const aWhere =
+      a.mile < 1
+        ? "A never left the trailhead"
+        : a.camp !== null
+          ? `A is camped at mile ${Math.floor(a.mile)}`
+          : resting
+            ? `A is stopped at mile ${Math.floor(a.mile)}, waiting for the founder`
+            : `A is at mile ${Math.floor(a.mile)}`;
+    const bWhere = b.arrived !== null ? `B reached the next village` : `B is at mile ${Math.floor(b.mile)} and still going`;
     beat(
       DAYS,
       "end",
-      `Day 90. A is camped at mile ${Math.floor(a.mile)}, with ${Math.round(a.asked - a.answered)} questions still waiting on the founder. B is at mile ${Math.floor(b.mile)} and still walking. Same people, same pace, a different game.`,
+      `Day 90. ${aWhere}, with ${waiting} ${waiting === 1 ? "question" : "questions"} still waiting on the founder. ${bWhere}. Same people, a different game.`,
       "both",
     );
   }
-  return { day, a, b, resting, joinedAt, joiners, beats };
+  return { day, a, b, resting, setup: day < SETUP_DAYS, passedAt, passedMile, restDays, joinedAt, joiners, beats };
 }
 
+/* Pressing rest and then back on the same day cancels out, so spamming the
+   button never floods the trail log. */
+export function toggleRest(events: Ev[], day: number, resting: boolean): Ev[] {
+  const last = events[events.length - 1];
+  const t: EvType = resting ? "back" : "rest";
+  if (last && last.t === (resting ? "rest" : "back") && Math.floor(last.d) === Math.floor(day)) return events.slice(0, -1);
+  return [...events, { d: day, t }];
+}
+
+/* Status words, shared by the header, the end card and the tests. */
+export function aStatusOf(sim: Sim): string {
+  if (sim.a.camp !== null) return `camped day ${Math.round(sim.a.camp)}`;
+  if (sim.day <= 0) return "at the trailhead";
+  if (sim.resting) return "stopped, waiting for the founder";
+  return "walking";
+}
+
+/* Only these lines are read out to a screen reader. */
+const ANNOUNCE = new Set(["b-setout", "b-pass", "a-camp", "end"]);
+
 /* ---------- drawing: a solarpunk field kit ---------- */
-const PANEL = "#3f6f8f";
+const PANEL = "#2c6464"; // river
 
 /* a food forest tree: a canopy with fruit */
 function Tree({ x, y, s = 1, c = "#7f9566" }: { x: number; y: number; s?: number; c?: string }) {
@@ -315,7 +385,7 @@ function Tree({ x, y, s = 1, c = "#7f9566" }: { x: number; y: number; s?: number
       <path d="M-12 -20 c-2 -10 8 -16 13 -12 c5 -6 15 0 11 9 c5 6 -3 13 -10 10 c-5 5 -15 1 -14 -7z" fill={c} opacity={0.88} stroke={INK} strokeWidth={1} />
       <circle cx={-5} cy={-22} r={1.8} fill="#d9822b" />
       <circle cx={5} cy={-17} r={1.8} fill="#d9822b" />
-      <circle cx={3} cy={-28} r={1.6} fill="#c25a3a" />
+      <circle cx={3} cy={-28} r={1.6} fill="#c8822e" />
     </g>
   );
 }
@@ -326,7 +396,7 @@ function Panel({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
     <g transform={`translate(${x} ${y}) scale(${s})`}>
       <path d="M0 0 v-9" stroke={INK} strokeWidth={1} />
       <path d="M-8 -9 l14 -5 l3 5 l-14 5z" fill={PANEL} stroke={INK} strokeWidth={0.9} />
-      <path d="M-4 -10.5 l4 6 M1 -12.3 l4 6" stroke="#9cc3dc" strokeWidth={0.6} />
+      <path d="M-4 -10.5 l4 6 M1 -12.3 l4 6" stroke="#a9c9bf" strokeWidth={0.6} />
     </g>
   );
 }
@@ -458,8 +528,11 @@ function Note({ x: want, y, lines, size = 26, color = SEA, anchor = "start" }: {
   );
 }
 
-/* What an expedition has built so far: each appears when it reaches that mile. */
-function Builds({ reached }: { reached: number }) {
+/* What an expedition has built so far: each appears when it reaches that mile.
+   It only redraws when a new build appears, so it takes the build level, not the mile. */
+const BUILD_AT = [8, 18, 30, 44, 56, 63.5];
+const buildLevel = (mile: number) => BUILD_AT.reduce((lv, m) => (mile >= m ? m : lv), 0);
+const Builds = memo(function Builds({ reached }: { reached: number }) {
   const out: ReactNode[] = [];
   const at = (m: number) => {
     const x = xOf(m);
@@ -505,7 +578,7 @@ function Builds({ reached }: { reached: number }) {
         {/* the commons hall: a pavilion under a solar roof, the treasury inside */}
         <path d="M-16 0 v-16 M16 0 v-16" stroke={INK} strokeWidth={1.3} />
         <path d="M-21 -15 l21 -9 l21 9z" fill={PANEL} stroke={INK} strokeWidth={1} />
-        <path d="M-11 -19 l4 4 M-2 -23 l4 8 M8 -19 l4 4" stroke="#9cc3dc" strokeWidth={0.6} />
+        <path d="M-11 -19 l4 4 M-2 -23 l4 8 M8 -19 l4 4" stroke="#a9c9bf" strokeWidth={0.6} />
         <circle cx={0} cy={-6} r={4.5} fill="#e8b04a" stroke={INK} strokeWidth={0.9} />
         <path d="M0 -8 v4" stroke={INK} strokeWidth={0.9} />
       </g></g>,
@@ -538,7 +611,7 @@ function Builds({ reached }: { reached: number }) {
     );
   }
   return <>{out}</>;
-}
+});
 
 /* The landscape is static: one memoized svg under the moving parts. */
 const Land = memo(function Land({ uid }: { uid: string }) {
@@ -575,7 +648,9 @@ const Land = memo(function Land({ uid }: { uid: string }) {
   );
 });
 
-function Milestones({ reached, fs }: { reached: number; fs: number }) {
+/* Takes the last milestone mile reached, so it only redraws when a flag goes up. */
+const flagLevel = (mile: number) => MILESTONES.reduce((lv, { m }) => (m <= mile + 1e-6 ? m : lv), 0);
+const Milestones = memo(function Milestones({ reached, fs }: { reached: number; fs: number }) {
   return (
     <>
       {MILESTONES.map(({ m, label }) => {
@@ -601,7 +676,7 @@ function Milestones({ reached, fs }: { reached: number; fs: number }) {
       })}
     </>
   );
-}
+});
 
 function Walked({ uid, mile }: { uid: string; mile: number }) {
   const x = xOf(mile);
@@ -645,7 +720,7 @@ function PackTokens({ x, y, n }: { x: number; y: number; n: number }) {
   );
 }
 
-function LaneA({ sim, fs }: { sim: Sim; fs: number }) {
+function LaneA({ sim, fs, playing }: { sim: Sim; fs: number; playing: boolean }) {
   const { a, resting } = sim;
   const x = xOf(a.mile);
   const y = yAt(x);
@@ -691,7 +766,7 @@ function LaneA({ sim, fs }: { sim: Sim; fs: number }) {
   } else {
     scene = (
       <g key="walk">
-        <Walker x={x} y={y + 2} pack={pack} color={RUST} walking={sim.day > 0 && sim.day < DAYS} />
+        <Walker x={x} y={y + 2} pack={pack} color={RUST} walking={playing && sim.day < DAYS} />
         {pack > 0.4 && <PackTokens x={x - 14 - pack * 1.2} y={y - 14 - pack * 1.2} n={a.pack} />}
         {sim.day > 0 && (
           <text x={x} y={y - 50 - pack * 3.4} textAnchor="middle" fontFamily="Caveat, cursive" fontSize={20 * Math.min(fs, 1.15)} fill={RUST}>
@@ -705,8 +780,8 @@ function LaneA({ sim, fs }: { sim: Sim; fs: number }) {
   return (
     <>
       <Walked uid="a" mile={a.mile} />
-      <Builds reached={a.mile} />
-      <Milestones reached={a.mile} fs={fs} />
+      <Builds reached={buildLevel(a.mile)} />
+      <Milestones reached={flagLevel(a.mile)} fs={fs} />
       {scene}
     </>
   );
@@ -724,7 +799,7 @@ function GameCart({ x, y, held }: { x: number; y: number; held: number }) {
       {/* solar canopy */}
       <path d="M-24 -14 v-30 M24 -14 v-30" stroke={INK} strokeWidth={1.2} />
       <path d="M-30 -42 l30 -10 l30 10 z" fill={PANEL} stroke={INK} strokeWidth={1} />
-      <path d="M-16 -46 l4 4 M-4 -50 l4 8 M10 -48 l4 6" stroke="#9cc3dc" strokeWidth={0.6} />
+      <path d="M-16 -46 l4 4 M-4 -50 l4 8 M10 -48 l4 6" stroke="#a9c9bf" strokeWidth={0.6} />
       {/* the board: a hex of slots that fill as the village learns */}
       <path d="M-26 -14 l6 -12 h40 l6 12 z" fill="#efe1bd" stroke={INK} strokeWidth={1.1} />
       {Array.from({ length: 12 }, (_, i) => {
@@ -751,7 +826,7 @@ function RestCar({ x, y, riders }: { x: number; y: number; riders: Array<{ key: 
       <path d="M-24 -10 h48 l-4 8 h-40 z" fill="#d9c49a" stroke={INK} strokeWidth={1.1} />
       <path d="M-20 -10 v-22 M20 -10 v-22" stroke={INK} strokeWidth={1.1} />
       <path d="M-26 -30 q26 -14 52 0 q-26 -6 -52 0z" fill="#8fa86a" stroke={INK} strokeWidth={1} />
-      <path d="M-20 -22 q20 12 40 0" fill="none" stroke="#b5653b" strokeWidth={1.4} />
+      <path d="M-20 -22 q20 12 40 0" fill="none" stroke="#a37445" strokeWidth={1.4} />
       {riders.slice(0, 2).map((r, i) => (
         <g key={r.key} transform={`translate(${-8 + i * 14} -18)`} stroke={r.color} strokeWidth={1.4} fill="none" strokeLinecap="round">
           <circle r={3.2} fill={PAPER} />
@@ -771,11 +846,23 @@ function RestCar({ x, y, riders }: { x: number; y: number; riders: Array<{ key: 
   );
 }
 
-function LaneB({ sim, fs, onJoin }: { sim: Sim; fs: number; onJoin: () => void }) {
+/* Where B's group, the Game cart and the rest car stand on the trail.
+   Later on the cart and rest car roll behind the walkers. Early on there is no
+   room behind them, so the rest car starts just past the trailhead with the cart
+   ahead of it, and both roll slower than the walkers until the walkers have
+   passed them. Nothing ever slides off the left edge. */
+export function convoy(mile: number, walkers: number, narrow = false) {
+  const gap = narrow ? 24 : 31;
+  const lead = xOf(mile);
+  const cartBehind = lead - walkers * gap - 42;
+  const carEarly = 92 + (lead - 30) * 0.3;
+  const carX = Math.max(cartBehind - 102, carEarly);
+  return { lead, gap, cartX: carX + 102, carX };
+}
+
+/* the people B draws walking, and who is in the rest car */
+function bGroup(sim: Sim) {
   const { b, resting, joinedAt } = sim;
-  const lead = xOf(b.mile);
-  const moving = sim.day > 0 && sim.day < DAYS && b.mile < MILES;
-  // the group: everyone walking (the founder among them unless resting), you at the back
   const people: Array<{ key: string; color: string; dashed?: boolean; label?: string }> = [];
   const riders: Array<{ key: string; color: string }> = [];
   const crew = b.travelers - (joinedAt !== null ? 1 : 0);
@@ -796,25 +883,84 @@ function LaneB({ sim, fs, onJoin }: { sim: Sim; fs: number; onJoin: () => void }
   if (joinedAt !== null) people.splice(Math.min(people.length, 3), 0, { key: "you", color: SEA, dashed: true, label: "you" });
   // past eight walkers the group just reads as a crowd, so draw the front of it
   people.splice(8);
-  const gap = 31;
-  const cartX = lead - people.length * gap - 42;
-  const carX = cartX - 102;
+  return { people, riders };
+}
+
+const SETUP_X = 150;
+
+/* the part of lane B a phone should keep on screen */
+function bKeep(sim: Sim, narrow: boolean): [number, number] {
+  const { people } = bGroup(sim);
+  if (sim.setup) return [SETUP_X - 100, SETUP_X + 70 + people.length * 30 + 20];
+  const c = convoy(sim.b.mile, people.length, narrow);
+  return [c.carX - 40, c.lead + 30];
+}
+
+function LaneB({ sim, fs, playing, onJoin }: { sim: Sim; fs: number; playing: boolean; onJoin: () => void }) {
+  const WIN = useContext(WinCtx);
+  const { b, resting, joinedAt } = sim;
+  const moving = playing && !sim.setup && sim.day < DAYS && b.mile < MILES;
+  const { people, riders } = bGroup(sim);
+  const label = 20 * Math.min(fs, 1.15);
+  if (sim.setup) {
+    // gathered at the trailhead around the Game, with Rye coaching. Nobody bobs: nobody is walking yet.
+    const gx = SETUP_X;
+    const pct = Math.round((sim.day / SETUP_DAYS) * 100);
+    return (
+      <>
+        <Walked uid="b" mile={0} />
+        <Milestones reached={0} fs={fs} />
+        <GameCart x={gx} y={yAt(gx)} held={b.held} />
+        {people.map((p, i) => {
+          const x = gx + 70 + i * 30;
+          return (
+            <g key={p.key}>
+              <Walker x={x} y={yAt(x) + 2} pack={0} color={p.color} dashed={p.dashed} walking={false} />
+              {p.label && (
+                <text x={x} y={yAt(x) - 44} textAnchor="middle" fontFamily="Caveat, cursive" fontSize={label} fill={p.color}>
+                  {p.label}
+                </text>
+              )}
+            </g>
+          );
+        })}
+        <Walker x={gx - 62} y={yAt(gx - 62) + 2} pack={0} color={SAP} walking={false} />
+        <text x={gx - 62} y={yAt(gx - 62) - 46} textAnchor="middle" fontFamily="Caveat, cursive" fontSize={label} fill={SAP}>
+          Rye, coaching
+        </text>
+        <Note
+          x={gx - 40}
+          y={yAt(gx) - 92}
+          size={24 * Math.min(fs, 1.15)}
+          lines={fs > 1 ? ["setting up the Game", `${pct}% ready`] : [`setting up the Game together. ${pct}% ready. nobody's moving yet.`]}
+        />
+      </>
+    );
+  }
+  const { lead, gap, cartX, carX } = convoy(b.mile, people.length, fs > 1);
+  // the rest car caption: two short lines just above the car
+  const capSize = 24 * Math.min(fs, 1.15);
+  const capW = 25 * capSize * 0.4;
+  const capX = Math.max(WIN.from + 10, Math.min(carX - 60, WIN.to - capW - 10));
+  // the "you?" ghost: the first open spot that misses the cart, the rest car, the walkers and the caption
+  const busy: Array<[number, number]> = [
+    [cartX - 50, cartX + 50],
+    [carX - 40, carX + 52],
+    [lead - (people.length - 1) * gap - 16, lead + 16],
+  ];
+  if (resting) busy.push([capX - 10, capX + capW + 10]);
+  const ghostX = [carX - 78, lead + 46, cartX + 70, lead + 120, carX - 130].find(
+    (gx) => gx > Math.max(40, WIN.from + 20) && gx + 50 < Math.min(W - 20, WIN.to - 10) && busy.every(([l, r]) => gx + 50 < l || gx - 16 > r),
+  );
   return (
     <>
       <Walked uid="b" mile={b.mile} />
-      <Builds reached={b.mile} />
-      <Milestones reached={b.mile} fs={fs} />
+      <Builds reached={buildLevel(b.mile)} />
+      <Milestones reached={flagLevel(b.mile)} fs={fs} />
       {/* the Game, and the rest car it pulls */}
-      {cartX > 30 && <GameCart x={cartX} y={yAt(cartX)} held={b.held} />}
-      {carX > 30 && <RestCar x={carX} y={yAt(carX)} riders={riders} />}
-      {resting && carX > 30 && (
-        <Note
-          x={Math.max(16, carX - (fs > 1 ? 90 : 230))}
-          y={yAt(carX) - 84}
-          size={24 * Math.min(fs, 1.15)}
-          lines={fs > 1 ? ["the founder rests.", "the village carries them."] : ["the founder rests in the rest car. the village carries them."]}
-        />
-      )}
+      <RestCar x={carX} y={yAt(carX)} riders={riders} />
+      <GameCart x={cartX} y={yAt(cartX)} held={b.held} />
+      {resting && <Note x={capX} y={yAt(carX) - 84} size={capSize} lines={["the founder rests.", "the village carries them."]} />}
       {people.map((p, i) => {
         // the rest of the line is still coming onto the map from the left
         const x = lead - i * gap;
@@ -823,30 +969,20 @@ function LaneB({ sim, fs, onJoin }: { sim: Sim; fs: number; onJoin: () => void }
           <g key={p.key}>
             <Walker x={x} y={yAt(x) + 2} pack={0} color={p.color} dashed={p.dashed} walking={moving} delay={i * 130} />
             {p.label && (
-              <text x={x} y={yAt(x) - 44} textAnchor="middle" fontFamily="Caveat, cursive" fontSize={20 * Math.min(fs, 1.15)} fill={p.color}>
+              <text x={x} y={yAt(x) - 44} textAnchor="middle" fontFamily="Caveat, cursive" fontSize={label} fill={p.color}>
                 {p.label}
               </text>
             )}
           </g>
         );
       })}
-      {joinedAt === null && sim.day > 0 && sim.day < DAYS && (
+      {joinedAt === null && sim.day < DAYS && ghostX !== undefined && (
         <g className="xp-you" onClick={onJoin} aria-hidden="true">
-          {(() => {
-            let jx = Math.max(60, carX - 60);
-            // stay clear of the rest car note
-            if (resting && jx > carX - 160) jx = Math.max(60, carX - 170);
-            const jy = yAt(jx) - 30;
-            return (
-              <>
-                <Walker x={jx} y={jy} dashed color={SEA} walking={false} />
-                <path d={`M${jx + 10} ${jy - 30} q16 -10 34 -2`} stroke={SEA} strokeDasharray="3 4" fill="none" strokeWidth={1.2} />
-                <text x={jx} y={jy - 46} textAnchor="middle" fontFamily="Caveat, cursive" fontSize={26 * Math.min(fs, 1.15)} fill={SEA}>
-                  you?
-                </text>
-              </>
-            );
-          })()}
+          <Walker x={ghostX} y={yAt(ghostX) - 30} dashed color={SEA} walking={false} />
+          <path d={`M${ghostX + 10} ${yAt(ghostX) - 60} q16 -10 34 -2`} stroke={SEA} strokeDasharray="3 4" fill="none" strokeWidth={1.2} />
+          <text x={ghostX} y={yAt(ghostX) - 76} textAnchor="middle" fontFamily="Caveat, cursive" fontSize={26 * Math.min(fs, 1.15)} fill={SEA}>
+            you?
+          </text>
         </g>
       )}
     </>
@@ -854,8 +990,23 @@ function LaneB({ sim, fs, onJoin }: { sim: Sim; fs: number; onJoin: () => void }
 }
 
 /* A lane: static land underneath, moving parts on top. On phones the lane is a
-   wide strip that pans to follow the walkers. */
-function Lane({ uid, focusMile, label, dusk = false, children }: { uid: "a" | "b"; focusMile: number; label: string; dusk?: boolean; children: (fs: number) => ReactNode }) {
+   wide strip that pans to follow the walkers; `keep` names the stretch (in trail
+   units) it tries to keep on screen. */
+function Lane({
+  uid,
+  focusMile,
+  keep,
+  label,
+  dusk = false,
+  children,
+}: {
+  uid: "a" | "b";
+  focusMile: number;
+  keep?: (narrow: boolean) => [number, number];
+  label: string;
+  dusk?: boolean;
+  children: (fs: number) => ReactNode;
+}) {
   const view = useRef<HTMLDivElement>(null);
   const [vw, setVw] = useState(0);
   useEffect(() => {
@@ -868,8 +1019,13 @@ function Lane({ uid, focusMile, label, dusk = false, children }: { uid: "a" | "b
   const narrow = vw > 0 && vw < 640;
   const track = narrow ? Math.max(vw * 2.4, 820) : vw;
   const fs = narrow ? 1.25 : 1;
-  const focus = (xOf(focusMile) / W) * track;
-  const offset = narrow ? Math.max(0, Math.min(track - vw, focus - vw * 0.58)) : 0;
+  let want = (xOf(focusMile) / W) * track - vw * 0.58;
+  if (narrow && keep) {
+    const [lo, hi] = keep(true).map((x) => (x / W) * track);
+    // fit the whole stretch if it fits, otherwise keep its front in view
+    want = hi - lo <= vw ? (lo + hi) / 2 - vw / 2 : hi - vw;
+  }
+  const offset = narrow ? Math.max(0, Math.min(track - vw, want)) : 0;
   const win: Win = narrow ? { from: (offset / track) * W, to: ((offset + vw) / track) * W } : { from: 0, to: W };
   return (
     <div ref={view} className="xp-view" role="img" aria-label={label}>
@@ -887,8 +1043,16 @@ function Lane({ uid, focusMile, label, dusk = false, children }: { uid: "a" | "b
 function Fuel({ level, color, who }: { level: number; color: string; who: string }) {
   const pct = Math.round(Math.max(0, Math.min(100, level)));
   return (
-    <span className="inline-flex items-center gap-2" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`${who} fuel`}>
-      <span className="mpe-mono text-[0.68rem] uppercase">fuel</span>
+    <span
+      className="inline-flex items-center gap-2"
+      role="meter"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={pct}
+      aria-valuetext={`fuel ${fuelWord(level)}`}
+      aria-label={`${who} fuel`}
+    >
+      <span className="mpe-mono xp-small uppercase">fuel</span>
       <span className={`xp-fuel${pct > 0 && pct < 25 ? " xp-fuel-low" : ""}`}>
         <span style={{ width: `${pct}%`, background: pct < 25 ? RUST : color }} />
       </span>
@@ -944,7 +1108,7 @@ function chime(freq: number, gain = 0.07) {
     /* no sound is fine */
   }
 }
-const BEAT_TONE: Record<string, number> = { "a-camp": 196, "auto-rest": 392, end: 523.25 };
+const BEAT_TONE: Record<string, number> = { "a-camp": 196, "auto-rest": 392, "b-pass": 783.99, end: 523.25 };
 function toneFor(key: string) {
   if (BEAT_TONE[key]) return BEAT_TONE[key];
   if (key.startsWith("b-join") || key.startsWith("join")) return 659.25;
@@ -953,13 +1117,42 @@ function toneFor(key: string) {
   return 440;
 }
 
+/* How long the pass stamp stays across both lanes, in trail days (about 4 seconds of play). */
+const PASS_SHOW = 6;
+/* React commits about 14 times a second while walking; the rest is the browser coasting. */
+const COMMIT_MS = 1000 / 14;
+
+/* Styles this component owns: small text sizes, the pass stamp, the phone caption,
+   and pausing the looping animations whenever the lanes are off screen. */
+const XP_CSS = `
+.xp .xp-small, .xp .xp-lane-h .mpe-chip { font-size: 0.6875rem; letter-spacing: .06em; }
+.xp-off .xp-bob, .xp-off .xp-glow, .xp-off .xp-spin, .xp-off .xp-smoke, .xp-off .xp-fuel-low { animation-play-state: paused; }
+.xp-lanes { position: relative; }
+.xp-passmark { position: absolute; top: 50%; z-index: 4; pointer-events: none; transform: translate(-50%, -50%) rotate(-4deg);
+  background: #2f5236; color: #f8f2e3; border: 2px solid #f8f2e3; outline: 1.5px solid #2f5236; border-radius: 6px;
+  padding: 8px 14px; white-space: nowrap; box-shadow: 4px 5px 0 #c9b88f; animation: xp-passpop .55s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes xp-passpop { from { transform: translate(-50%, -50%) rotate(-4deg) scale(.4); opacity: 0; } to { transform: translate(-50%, -50%) rotate(-4deg) scale(1); opacity: 1; } }
+.xp-passline { position: absolute; top: 0; bottom: 0; z-index: 2; width: 0; border-left: 2px dashed #2f5236; opacity: .55; pointer-events: none; }
+.xp-cap { display: none; }
+@media (max-width: 767px) {
+  .xp-cap { margin: 0; padding: 8px 12px; border-top: 1.5px solid var(--ink); background: #fbf3dc; font-size: 0.8rem; line-height: 1.4;
+    height: calc(4 * 1.4em + 16px); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+}
+.xp-seam { position: relative; height: 16px; }
+@media (max-width: 639px) { .xp .xp-stamp-h { display: none; } }
+@media (prefers-reduced-motion: reduce) { .xp-passmark { animation: none; } }
+`;
+
 /* ---------- the experiment ---------- */
 export default function TwoExpeditions() {
   const [day, setDay] = useState(0);
   const [events, setEvents] = useState<Ev[]>([]);
   const [playing, setPlaying] = useState(false);
+  const [onScreen, setOnScreen] = useState(true);
   const root = useRef<HTMLDivElement>(null);
   const visible = useRef(true);
+  const dayRef = useRef(0);
+  const lastInput = useRef<"none" | "key" | "pointer">("none");
 
   const lanes = useRef<HTMLDivElement>(null);
   const [sound, setSound] = useState(false);
@@ -968,20 +1161,31 @@ export default function TwoExpeditions() {
   const sim = useMemo(() => simulate(day, events), [day, events]);
   const done = day >= DAYS;
 
-  // walk: 90 days in about 60 seconds, paused while the experiment is off screen
+  useEffect(() => {
+    dayRef.current = day;
+  }, [day]);
+
+  // walk: 90 days in about 60 seconds, paused while the experiment is off screen.
+  // The day runs every frame in a ref, but React only hears about it ~14 times a second.
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
     let last = performance.now();
+    let committed = last;
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       if (visible.current) {
-        setDay((d) => {
-          const n = Math.min(DAYS, d + dt * (DAYS / 60));
-          if (n >= DAYS) setPlaying(false);
-          return n;
-        });
+        dayRef.current = Math.min(DAYS, dayRef.current + dt * (DAYS / 60));
+        if (dayRef.current >= DAYS) {
+          setDay(DAYS);
+          setPlaying(false);
+          return;
+        }
+        if (now - committed >= COMMIT_MS) {
+          committed = now;
+          setDay(dayRef.current);
+        }
       }
       raf = requestAnimationFrame(tick);
     };
@@ -992,12 +1196,37 @@ export default function TwoExpeditions() {
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    const io = new IntersectionObserver(([e]) => (visible.current = e.isIntersecting), { threshold: 0.05 });
+    const io = new IntersectionObserver(
+      ([e]) => {
+        visible.current = e.isIntersecting;
+        setOnScreen(e.isIntersecting);
+      },
+      { threshold: 0.05 },
+    );
     io.observe(el);
     return () => io.disconnect();
   }, []);
 
-  // set out on its own the first time most of both trails are on screen
+  // remember whether the last thing the visitor did was a key press or a pointer
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!e.metaKey && !e.ctrlKey) lastInput.current = "key";
+    };
+    const ptr = () => (lastInput.current = "pointer");
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("pointerdown", ptr, true);
+    window.addEventListener("wheel", ptr, { capture: true, passive: true });
+    window.addEventListener("touchstart", ptr, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("pointerdown", ptr, true);
+      window.removeEventListener("wheel", ptr, true);
+      window.removeEventListener("touchstart", ptr, true);
+    };
+  }, []);
+
+  // set out on its own the first time most of both trails are on screen, but only
+  // when motion is welcome and the visitor got here by scrolling, not by keyboard
   useEffect(() => {
     const el = lanes.current;
     if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -1005,8 +1234,8 @@ export default function TwoExpeditions() {
       ([e]) => {
         if (e.isIntersecting && !started.current) {
           started.current = true;
-          setPlaying(true);
           io.disconnect();
+          if (lastInput.current !== "key" && !el.parentElement?.contains(document.activeElement)) setPlaying(true);
         }
       },
       { threshold: 0.6 },
@@ -1036,13 +1265,15 @@ export default function TwoExpeditions() {
     setDay(0);
     setEvents([]);
   };
-  const toggleRest = () => {
+  const onRest = () => {
     if (done) return;
-    setEvents((es) => [...es, { d: day, t: sim.resting ? "back" : "rest" }]);
+    started.current = true;
+    setEvents((es) => toggleRest(es, day, sim.resting));
     if (!playing && day === 0) setPlaying(true);
   };
   const join = useCallback(() => {
     if (sim.joinedAt !== null || done) return;
+    started.current = true;
     setEvents((es) => [...es, { d: day, t: "join" }]);
     if (!playing) setPlaying(true);
   }, [sim.joinedAt, done, day, playing]);
@@ -1056,75 +1287,155 @@ export default function TwoExpeditions() {
   const log = sim.beats.slice(-3).reverse();
   const latest = log[0];
   const intro =
-    "Two expeditions stand at the trailhead, headed for the same village. Press Set out, then send the founder to rest whenever you like.";
-  const farther = sim.a.mile > 1 ? sim.b.mile / sim.a.mile : 0;
-  const aStatus = sim.a.camp !== null ? `camped day ${Math.round(sim.a.camp)}` : sim.resting && day > 0 ? "waiting for the founder" : day > 0 ? "walking" : "at the trailhead";
+    "Two expeditions stand at the trailhead, headed for the same village. A sets off alone right away. B sits down first to set up its Game, with me as their coach. Send the founder to rest whenever you like, or join B as a traveler.";
+  const aNeverLeft = sim.a.mile < 1;
+  const farther = aNeverLeft ? 0 : sim.b.mile / sim.a.mile;
+  const aStatus = aNeverLeft && sim.day > 0 && sim.a.camp === null && !sim.resting ? "at the trailhead" : aStatusOf(sim);
   const aWaiting = Math.round(sim.a.asked - sim.a.answered);
   const aKinds = splitKinds(sim.a.pack);
   const bKinds = splitKinds(sim.b.held);
-  const bStatus = day === 0 ? "at the trailhead" : sim.b.arrived !== null ? "at the next village" : "still walking";
+  const bStatus = sim.setup ? "setting up the Game" : sim.b.arrived !== null ? "at the next village" : "still walking";
   const bResting = (sim.resting ? 1 : 0) + (sim.b.travelers >= 6 ? 1 : 0);
+  const passed = sim.passedAt !== null && sim.passedMile !== null;
+  const passNow = passed && day - sim.passedAt! < PASS_SHOW;
+  const passLeft = passed ? Math.max(20, Math.min(80, (xOf(sim.passedMile!) / W) * 100)) : 50;
+  const stamp =
+    sim.a.camp !== null && farther >= 1.5
+      ? `${farther.toFixed(1)}× farther`
+      : passed
+        ? `passed A · day ${Math.round(sim.passedAt!)}`
+        : aNeverLeft && sim.b.mile >= 1
+          ? `${Math.floor(sim.b.mile)} miles, A never left`
+          : "";
+
+  // the end of the walk, said once: on the card and to a screen reader
+  const restDays = Math.round(sim.restDays);
+  const youWalked = sim.joinedAt !== null ? Math.max(1, Math.floor(sim.b.mile - simulate(sim.joinedAt, []).b.mile)) : 0;
+  const endSummary = [
+    aNeverLeft ? "In A the founder rested from the start, and nobody else could lead." : "A started faster.",
+    aNeverLeft
+      ? `B spent its first two weeks setting up the Game, then went ${Math.floor(sim.b.mile)} miles while A never left.`
+      : `B spent its first two weeks setting up the Game${passed ? `, caught A on day ${Math.round(sim.passedAt!)},` : ""} and went ${farther >= 1.05 ? `${farther.toFixed(1)} times as far` : "just as far"}.`,
+    restDays >= 1 ? `Its founder rode ${restDays} ${restDays === 1 ? "day" : "days"} in the rest car.` : "",
+    aWaiting > 0
+      ? `In A, ${aWaiting} ${aWaiting === 1 ? "question is" : "questions are"} still waiting on ${sim.a.camp !== null ? "one tired founder" : "the founder"}.`
+      : "",
+    "In B the Game answered every question, because the whole village holds what it knows.",
+    youWalked ? `You walked ${youWalked} of those miles with us.` : "",
+    "That's the game I'm building.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  // a screen reader hears only the big moments: setup done, the pass, the camp, the end
+  const announce = done ? `Day 90. ${endSummary}` : ([...sim.beats].reverse().find((b) => ANNOUNCE.has(b.key))?.text ?? "");
 
   return (
-    <div ref={root} className="xp">
-      <div ref={lanes}>
+    <div ref={root} className={`xp${onScreen ? "" : " xp-off"}`}>
+      <style>{XP_CSS}</style>
+      <p className="sr-only" aria-live="polite" aria-atomic="true">
+        {announce}
+      </p>
+      <div ref={lanes} className="xp-lanes">
       {/* Lane A */}
       <section className="xp-lane" aria-label="Expedition A, the founder company">
         <header className="xp-lane-h">
-          <div>
-            <p className="mpe-mono text-[0.68rem] uppercase m-0 mb-1" style={{ color: FAINT }}>Expedition A · the founder company</p>
-            <p className="mpe-display text-[1.35rem] sm:text-[1.6rem] m-0">One founder&apos;s pack</p>
+          <div className="flex flex-wrap justify-between items-end gap-x-4 gap-y-1 w-full">
+            <div>
+              <p className="mpe-mono xp-small uppercase m-0 mb-1 hidden sm:block" style={{ color: FAINT }}>Expedition A · the founder company</p>
+              <p className="mpe-display text-[1.1rem] sm:text-[1.6rem] m-0">
+                <span className="sm:hidden">A · </span>One founder&apos;s pack
+              </p>
+            </div>
+            <span className="mpe-mono text-[0.72rem] uppercase whitespace-nowrap">
+              mile <b className="xp-mile">{Math.floor(sim.a.mile)}</b> · <span className="hidden sm:inline">{aStatus}</span>
+              <span className="sm:hidden">{aStatus.startsWith("stopped") ? "waiting" : aStatus}</span>
+            </span>
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-2 items-center">
-            <span className="mpe-chip mpe-mono text-[0.68rem] uppercase px-2 py-1" style={{ color: RUST }}>
-              {Math.round(sim.a.pack)} things only the founder knows
+            <span className="mpe-chip mpe-mono uppercase px-2 py-1" style={{ color: RUST }}>
+              {Math.round(sim.a.pack)}<span className="hidden sm:inline"> things only the founder knows</span><span className="sm:hidden"> in one head</span>
             </span>
-            {aWaiting > 0 && (
-              <span className="mpe-chip mpe-mono text-[0.68rem] uppercase px-2 py-1" style={{ color: RUST, borderStyle: "dashed" }}>
-                {aWaiting} {aWaiting === 1 ? "question" : "questions"} waiting on them
-              </span>
-            )}
+            <span
+              className="mpe-chip mpe-mono uppercase px-2 py-1"
+              style={{ color: RUST, borderStyle: "dashed", visibility: aWaiting > 0 ? "visible" : "hidden" }}
+              aria-hidden={aWaiting > 0 ? undefined : true}
+            >
+              {aWaiting} <span className="hidden sm:inline">{aWaiting === 1 ? "question" : "questions"} </span>waiting<span className="hidden sm:inline"> on them</span>
+            </span>
             <Fuel level={sim.a.fuel} color="#c9a36a" who="Expedition A, the founder's" />
-            <span className="mpe-mono text-[0.72rem] uppercase">
-              mile <b className="xp-mile">{Math.floor(sim.a.mile)}</b> · {aStatus}
-            </span>
           </div>
         </header>
         <Lane uid="a" focusMile={sim.a.mile} dusk={sim.a.camp !== null} label={`Expedition A: mile ${Math.floor(sim.a.mile)}, ${aStatus}.`}>
-          {(fs) => <LaneA sim={sim} fs={fs} />}
+          {(fs) => <LaneA sim={sim} fs={fs} playing={playing} />}
         </Lane>
       </section>
 
       {/* Lane B */}
-      <section className="xp-lane mt-4" aria-label="Expedition B, the village game">
-        <header className="xp-lane-h">
-          <div>
-            <p className="mpe-mono text-[0.68rem] uppercase m-0 mb-1" style={{ color: FAINT }}>Expedition B · the village game</p>
-            <p className="mpe-display text-[1.35rem] sm:text-[1.6rem] m-0">A Game the whole village plays</p>
+      <div className="xp-seam">
+        {passNow && (
+          <div className="xp-passmark mpe-mono text-[0.8rem] sm:text-[0.95rem] uppercase" style={{ left: `${passLeft}%` }} aria-hidden="true">
+            B passes A · day {Math.round(sim.passedAt!)}
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-2 items-center">
-            <span className="mpe-chip mpe-mono text-[0.68rem] uppercase px-2 py-1" style={{ color: SAP }}>
-              {Math.round(sim.b.held)} things the Game holds<span className="hidden sm:inline"> · anyone can play</span>
-            </span>
-            <span className="mpe-chip mpe-mono text-[0.68rem] uppercase px-2 py-1" style={{ color: SEA }}>
-              {sim.b.travelers} travelers{bResting ? ` · ${bResting} in the rest car` : ""}
-            </span>
-            {sim.a.camp !== null && farther >= 1.5 && (
-              <span className="xp-stamp mpe-mono text-[0.68rem] uppercase" key={Math.floor(farther * 2)}>
-                {farther.toFixed(1)}× farther
-              </span>
-            )}
-            <Fuel level={sim.b.fuel} color={SAP} who="Expedition B, the founder's" />
-            <span className="mpe-mono text-[0.72rem] uppercase">
+        )}
+      </div>
+
+      <section className="xp-lane" aria-label="Expedition B, the village game">
+        <header className="xp-lane-h">
+          <div className="flex flex-wrap justify-between items-end gap-x-4 gap-y-1 w-full">
+            <div>
+              <p className="mpe-mono xp-small uppercase m-0 mb-1 hidden sm:block" style={{ color: FAINT }}>Expedition B · the village game</p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p className="mpe-display text-[1.1rem] sm:text-[1.6rem] m-0">
+                  <span className="sm:hidden">B · </span>A Game the whole village plays
+                </p>
+                {/* the stamp always holds its place, so it never pushes the lane down when it lands */}
+                <span
+                  className="xp-stamp xp-stamp-h mpe-mono xp-small uppercase"
+                  key={stamp.includes("farther") ? Math.floor(farther * 2) : stamp}
+                  style={stamp ? undefined : { visibility: "hidden", animation: "none" }}
+                  aria-hidden={stamp ? undefined : true}
+                >
+                  {stamp || "passed A · day 00"}
+                </span>
+              </div>
+            </div>
+            <span className="mpe-mono text-[0.72rem] uppercase whitespace-nowrap">
               mile <b className="xp-mile">{Math.floor(sim.b.mile)}</b> · {bStatus}
             </span>
           </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 items-center">
+            <span className="mpe-chip mpe-mono uppercase px-2 py-1" style={{ color: SAP }}>
+              {Math.round(sim.b.held)}<span className="hidden sm:inline"> things the Game holds · anyone can play</span><span className="sm:hidden"> in the Game</span>
+            </span>
+            <span className="mpe-chip mpe-mono uppercase px-2 py-1" style={{ color: SEA }}>
+              {sim.b.travelers} travelers{bResting ? <span className="hidden sm:inline"> · {bResting} in the rest car</span> : null}
+            </span>
+            <Fuel level={sim.b.fuel} color={SAP} who="Expedition B, the founder's" />
+          </div>
         </header>
-        <Lane uid="b" focusMile={Math.max(0, sim.b.mile - 2)} label={`Expedition B: mile ${Math.floor(sim.b.mile)}, ${bStatus}, ${sim.b.travelers} travelers.`}>
-          {(fs) => <LaneB sim={sim} fs={fs} onJoin={join} />}
+        <Lane
+          uid="b"
+          focusMile={Math.max(0, sim.b.mile - 2)}
+          keep={(narrow) => bKeep(sim, narrow)}
+          label={`Expedition B: mile ${Math.floor(sim.b.mile)}, ${bStatus}, ${sim.b.travelers} travelers.`}
+        >
+          {(fs) => <LaneB sim={sim} fs={fs} playing={playing} onJoin={join} />}
         </Lane>
+        {/* on phones the trail log is far below, so the latest line rides along under lane B */}
+        <p className="xp-cap md:hidden" aria-hidden="true">
+          {latest ? (
+            <>
+              <span className="mpe-mono xp-small uppercase mr-2" style={{ color: RUST }}>day {Math.max(1, Math.round(latest.d))}</span>
+              {latest.text}
+            </>
+          ) : (
+            intro
+          )}
+        </p>
       </section>
 
+      {/* the moment B walks past A, stamped across both lanes */}
+      {passNow && <div className="xp-passline hidden md:block" style={{ left: `${passLeft}%` }} aria-hidden="true" />}
       </div>
 
       <div className="grid lg:grid-cols-[1.35fr_1fr] gap-7 mt-7 items-start [&>*]:min-w-0">
@@ -1160,7 +1471,7 @@ export default function TwoExpeditions() {
               {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
               {playing ? "Pause" : done ? "Walk it again" : day > 0 ? "Keep walking" : "Set out"}
             </button>
-            <button type="button" onClick={toggleRest} aria-disabled={done} className="mpe-btn mpe-btn-ghost aria-disabled:opacity-40">
+            <button type="button" onClick={onRest} aria-disabled={done} className="mpe-btn mpe-btn-ghost aria-disabled:opacity-40">
               {sim.resting ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               {sim.resting ? "Bring the founder back" : "Send the founder to rest"}
             </button>
@@ -1193,29 +1504,25 @@ export default function TwoExpeditions() {
             </button>
           </div>
           {done ? (
-            <div className="xp-end mt-5" aria-live="polite">
+            <div className="xp-end mt-5">
               <p className="mpe-mono text-[0.68rem] uppercase m-0 mb-3" style={{ color: RUST }}>Day 90 · three moons on the trail</p>
               <div className="grid grid-cols-2 gap-4 mb-4">
                 <div>
-                  <p className="mpe-mono text-[0.62rem] uppercase m-0" style={{ color: FAINT }}>A · one pack</p>
+                  <p className="mpe-mono text-[0.68rem] uppercase m-0" style={{ color: FAINT }}>A · one pack</p>
                   <p className="mpe-display text-5xl m-0 mt-1">{Math.floor(sim.a.mile)}<span className="text-xl"> mi</span></p>
-                  <p className="m-0 text-[0.9rem]" style={{ color: FAINT }}>{sim.a.camp !== null ? `camped on day ${Math.round(sim.a.camp)}` : "still walking"}</p>
+                  <p className="m-0 text-[0.9rem]" style={{ color: FAINT }}>{aNeverLeft ? "never left the trailhead" : aStatusOf(sim)}</p>
                 </div>
                 <div>
-                  <p className="mpe-mono text-[0.62rem] uppercase m-0" style={{ color: SAP }}>B · village game</p>
+                  <p className="mpe-mono text-[0.68rem] uppercase m-0" style={{ color: SAP }}>B · village game</p>
                   <p className="mpe-display text-5xl m-0 mt-1" style={{ color: SAP }}>{Math.floor(sim.b.mile)}<span className="text-xl"> mi</span></p>
-                  <p className="m-0 text-[0.9rem]" style={{ color: FAINT }}>{sim.b.travelers} travelers, still walking</p>
+                  <p className="m-0 text-[0.9rem]" style={{ color: FAINT }}>
+                    {sim.b.travelers} travelers, {sim.b.arrived !== null ? "at the next village" : "still walking"}
+                  </p>
                 </div>
               </div>
-              <p className="m-0 text-[1.05rem] leading-relaxed">
-                Same people, same pace. B went {farther >= 1 ? `${farther.toFixed(1)} times` : "just"} as far
-                {sim.resting ? ", and its founder rode a whole moon in the rest car" : ""}. In A, {aWaiting} questions are
-                still waiting on one tired founder. In B the Game answered every one, because the whole village holds what
-                it knows.
-                {sim.joinedAt !== null ? ` You walked ${Math.max(1, Math.floor(sim.b.mile - (simulate(sim.joinedAt, []).b.mile)))} of those miles with us.` : ""} That&apos;s the game I&apos;m building.
-              </p>
+              <p className="m-0 text-[1.05rem] leading-relaxed">{endSummary}</p>
               <div className="flex flex-wrap gap-2.5 mt-4">
-                <a href="#your-path" className="mpe-btn mpe-btn-gold !bg-[#4b6b3a] hover:!bg-[#3c5730]">Walk with us</a>
+                <a href="#your-path" className="mpe-btn mpe-btn-gold">Walk with us</a>
                 <button type="button" onClick={play} className="mpe-btn mpe-btn-ghost">
                   <RotateCcw className="w-4 h-4" />
                   Walk it again
@@ -1227,7 +1534,7 @@ export default function TwoExpeditions() {
             <p className="mpe-mono text-[0.68rem] uppercase m-0 mb-2" style={{ color: RUST }}>
               From the trail log{latest ? ` · day ${Math.max(1, Math.round(latest.d))}` : ""}
             </p>
-            <p className="m-0 text-[1.02rem] leading-relaxed" aria-live="polite">
+            <p className="m-0 text-[1.02rem] leading-relaxed">
               {latest ? latest.text : intro}
             </p>
             {log.slice(1).map((b) => (
@@ -1254,6 +1561,11 @@ export default function TwoExpeditions() {
                 <th scope="row">Distance</th>
                 <td>{Math.floor(sim.a.mile)} miles</td>
                 <td><b>{Math.floor(sim.b.mile)} miles</b></td>
+              </tr>
+              <tr>
+                <th scope="row">Days setting up</th>
+                <td>none, straight out</td>
+                <td><b>{SETUP_DAYS}, with me coaching</b></td>
               </tr>
               <tr>
                 <th scope="row">Where the knowledge lives</th>

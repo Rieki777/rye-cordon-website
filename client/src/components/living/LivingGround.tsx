@@ -38,7 +38,7 @@ const FLOWERS = new Set(["hibiscus", "comfrey", "tulsi", "nasturtium", "passionf
 // the top of the coastal painting is sky, then the sunset sea between two
 // green hillsides: nothing grows on the sky or the water
 const SKY = 0.17;
-const isGround = (u: number, v: number) => v > 0.255 || (v > SKY && (u < 0.2 || u > 0.8));
+const isGround = (u: number, v: number, narrow = false) => v > 0.255 || (!narrow && v > SKY && (u < 0.2 || u > 0.8));
 const SKY_END = 0.235; // airships fly above this line
 const SKIP =
   "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[role=dialog],[contenteditable],p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,img,video,figure,iframe,svg,canvas,table,.ex-card,.mpe-card,header,nav,footer,[data-no-sprout]";
@@ -62,8 +62,8 @@ export default function LivingGround({
   onShip,
   apiRef,
 }: {
-  onFound: (ids: string[], latest: Plant | null) => void;
-  onShip: (ids: string[], latest: Ship | null) => void;
+  onFound: (ids: string[], latest: Plant | null, isNew: boolean) => void;
+  onShip: (ids: string[], latest: Ship | null, isNew: boolean, quiet?: boolean) => void;
   apiRef: React.MutableRefObject<ForestApi | null>;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -170,6 +170,10 @@ export default function LivingGround({
     const sy = (v: number) => v * ph() - paint.offset;
 
     const resize = () => {
+      track?.querySelectorAll<HTMLElement>(".lg-ship").forEach((el) => {
+        const v = Number(el.dataset.v);
+        if (Number.isFinite(v)) el.style.top = `${(v * ph()).toFixed(1)}px`;
+      });
       dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       W = window.innerWidth;
       H = window.innerHeight;
@@ -183,7 +187,7 @@ export default function LivingGround({
       if (!(target instanceof Element)) return false;
       if (target.closest(SKIP)) return false;
       const [u, v] = toWorld(x, y);
-      return isGround(u, v) && y > 70; // not the sky or sea, not under the header
+      return isGround(u, v, W < 760) && y > 70; // not the sky or sea, not under the header
     };
 
     // ---------- the sky fleet (DOM + CSS, so floating costs no JS) ----------
@@ -199,7 +203,7 @@ export default function LivingGround({
       if (!target) return false;
       if (target.closest(SKIP)) return false;
       const [u, v] = toWorld(x, y);
-      return !isGround(u, v) && v < SKY_END && y > 70;
+      return !isGround(u, v, W < 760) && v < SKY_END && y > 70;
     };
     const armSky = () => {
       if (skyArmed) return;
@@ -207,8 +211,10 @@ export default function LivingGround({
       const img = new Image();
       img.src = "/images/plants/airships.webp";
     };
-    const launch = (x: number, y: number, chosen?: Ship) => {
+    const launch = (x0: number, y0: number, chosen?: Ship, quiet = false) => {
       armSky();
+      let x = x0;
+      let y = y0;
       const now = performance.now();
       if (!shipBag.length) {
         shipBag = SHIPS.slice();
@@ -222,15 +228,27 @@ export default function LivingGround({
         s0 = chosen;
         shipBag = shipBag.filter((b) => b.id !== chosen.id);
       } else s0 = shipBag.pop()!;
-      const [u, v] = toWorld(x, y);
       const h = s0.h * k * (0.92 + Math.random() * 0.16);
       const [rx, ry, rw, rh] = s0.rect;
       const w = (rw / rh) * h;
+      // keep the hull below the header and off the sacred seed
+      y = Math.max(y, 92 + h * 0.5);
+      const seedEl = document.querySelector(".seed");
+      if (seedEl) {
+        const r = seedEl.getBoundingClientRect();
+        if (x > r.left - w * 0.3 && x < r.right + w * 0.3 && y > r.top - h * 0.3 && y < r.bottom + h * 0.3) {
+          x = r.left > w + 24 ? r.left - w * 0.55 : r.right + w * 0.55;
+        }
+      }
+      x = Math.max(w * 0.5 + 8, Math.min(W - w * 0.5 - 8, x));
+      const [u, v] = toWorld(x, y);
       const scale = h / rh;
       const el = document.createElement("div");
       el.className = "lg-ship";
       el.style.left = `${(u * 100).toFixed(3)}%`;
       el.style.top = `${(v * ph()).toFixed(1)}px`;
+      el.dataset.v = String(v);
+      el.style.setProperty("--h", `${h.toFixed(1)}px`);
       el.style.setProperty("--drift", `${Math.random() < 0.5 ? -1 : 1}`);
       el.style.setProperty("--dur", `${(34 + Math.random() * 26).toFixed(1)}s`);
       el.style.setProperty("--bob", `${(5 + Math.random() * 3).toFixed(1)}s`);
@@ -243,6 +261,10 @@ export default function LivingGround({
       const tag = document.createElement("span");
       tag.className = "lg-ship-tag";
       tag.textContent = s0.name;
+      // keep the name on screen near the edges
+      const half = s0.name.length * 5.5 + 8;
+      if (x - half < 8) tag.style.marginLeft = `${(8 - (x - half)).toFixed(0)}px`;
+      else if (x + half > W - 8) tag.style.marginLeft = `${(W - 8 - (x + half)).toFixed(0)}px`;
       el.append(art, tag);
       track.appendChild(el);
       fleet.push({ el, born: now });
@@ -257,7 +279,7 @@ export default function LivingGround({
       shipTravel = 0;
       const isNew = !shipsFound.has(s0.id);
       shipsFound.add(s0.id);
-      shipRef.current(Array.from(shipsFound), isNew ? s0 : null);
+      shipRef.current(Array.from(shipsFound), s0, isNew, quiet);
       if (e_touch) navigator.vibrate?.(8);
     };
     const placeSky = () => {
@@ -373,7 +395,7 @@ export default function LivingGround({
       travel = 0;
       const isNew = !found.has(p.id);
       found.add(p.id);
-      foundRef.current(Array.from(found), isNew ? p : null);
+      foundRef.current(Array.from(found), p, isNew);
       loadAtlas();
       kick();
     };
@@ -467,7 +489,7 @@ export default function LivingGround({
         ctx.save();
         ctx.translate(x, y);
         ctx.scale(1, 0.36);
-        ctx.strokeStyle = `rgba(154,74,38,${0.75 * (1 - t)})`;
+        ctx.strokeStyle = `rgba(122, 82, 48,${0.75 * (1 - t)})`;
         ctx.lineWidth = 1.3;
         ctx.beginPath();
         ctx.arc(0, 0, R, 0, Math.PI * 2);
@@ -543,7 +565,7 @@ export default function LivingGround({
             const half = ctx.measureText(nm).width / 2 + 8;
             const lx = Math.max(half, Math.min(W - half, x));
             ctx.strokeText(nm, lx, ty);
-            ctx.fillStyle = "#2b5672";
+            ctx.fillStyle = "#2c6464";
             ctx.fillText(nm, lx, ty);
             ctx.font = `500 ${Math.round(10 * Math.max(0.9, k))}px "IBM Plex Mono", monospace`;
             const tag = `${LAYERS[q.p.layer - 1].toUpperCase()} LAYER`;
@@ -737,14 +759,21 @@ export default function LivingGround({
       ptr.st = performance.now();
       if (e.pointerType === "mouse" && e.button === 0 && isLand(e.target, e.clientX, e.clientY)) {
         ptr.down = true;
+        document.documentElement.classList.add("lg-dragging");
         spawn(e.clientX, e.clientY);
       } else if (e.pointerType === "mouse" && e.button === 0 && isSky(e.target as Element, e.clientX, e.clientY)) {
         launch(e.clientX, e.clientY);
       }
     };
     const onUp = (e: PointerEvent) => {
+      if (ptr.down) {
+        document.documentElement.classList.remove("lg-dragging");
+        window.getSelection()?.removeAllRanges();
+      }
       ptr.down = false;
       if (e.pointerType === "mouse") return;
+      // a tap that stops a fling is not a planting
+      if (performance.now() - lastScrollT < 320) return;
       const moved = Math.hypot(e.clientX - ptr.sx, e.clientY - ptr.sy);
       if (moved < 12 && performance.now() - ptr.st < 500 && isLand(e.target, e.clientX, e.clientY)) {
         e_touch = true;
@@ -762,6 +791,9 @@ export default function LivingGround({
       ptr.down = false;
     };
 
+    let lastScrollT = 0;
+    const onScroll = () => (lastScrollT = performance.now());
+    window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerdown", onDown, { passive: true });
     window.addEventListener("pointerup", onUp, { passive: true });
@@ -805,7 +837,7 @@ export default function LivingGround({
       ];
       for (const [x, y] of spots) {
         if (isSky(document.elementFromPoint(x, y), x, y)) {
-          launch(x, y, SHIPS[0]);
+          launch(x, y, SHIPS[0], true);
           return;
         }
       }
@@ -838,13 +870,8 @@ export default function LivingGround({
         const now = performance.now();
         plants.forEach((q) => (q.dying = q.dying || now));
         found.clear();
-        foundRef.current([], null);
-        fleet.splice(0).forEach((f) => {
-          f.el.classList.add("is-leaving");
-          window.setTimeout(() => f.el.remove(), 1800);
-        });
-        shipsFound.clear();
-        shipRef.current([], null);
+        bag = [];
+        foundRef.current([], null, false);
         kick();
       },
       setHover: (on) => {
@@ -870,6 +897,8 @@ export default function LivingGround({
       cancelAnimationFrame(raf);
       if (idle) (window as unknown as { cancelIdleCallback?: (n: number) => void }).cancelIdleCallback?.(idleId);
       else clearTimeout(idleId);
+      window.removeEventListener("scroll", onScroll);
+      document.documentElement.classList.remove("lg-dragging");
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointerup", onUp);
@@ -905,6 +934,27 @@ export function FieldGuide() {
   const layersDone = useRef(false);
   const allDone = useRef(false);
   const toastTimer = useRef(0);
+  const [heard, setHeard] = useState("");
+  const [tucked, setTucked] = useState(false);
+  const plantBtn = useRef<HTMLButtonElement>(null);
+
+  // on phones the chip tucks away while you scroll down, and comes back when you stop
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let t = 0;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (window.innerWidth < 768 && y > lastY + 4) setTucked(true);
+      lastY = y;
+      clearTimeout(t);
+      t = window.setTimeout(() => setTucked(false), 900);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      clearTimeout(t);
+    };
+  }, []);
 
   useEffect(() => {
     setTouch(!window.matchMedia("(pointer: fine)").matches);
@@ -949,8 +999,12 @@ export function FieldGuide() {
     toastTimer.current = window.setTimeout(() => setToast(null), ms);
   };
 
-  const onFound = (ids: string[], latest: Plant | null) => {
+  const onFound = (ids: string[], latest: Plant | null, isNew: boolean) => {
     setFound(ids);
+    if (latest) {
+      const name = latest.name.replace(/\u00AD/g, "");
+      setHeard(`${isNew ? "Planted" : "Planted another"} ${name}, ${LAYERS[latest.layer - 1].toLowerCase()} layer. ${ids.length} of 27 found.`);
+    }
     window.dispatchEvent(
       new CustomEvent("forest:change", { detail: { ids, n: ids.length, layers: new Set(ids.map((id) => PLANTS.find((p) => p.id === id)!.layer)).size } }),
     );
@@ -969,16 +1023,31 @@ export function FieldGuide() {
       layersDone.current = true;
       say("Every layer is alive. That's a food forest.", 5200);
       api.current?.celebrate();
-    } else if (latest && ids.length === 1) {
+    } else if (latest && isNew && ids.length === 1) {
       say(`${latest.name}: ${latest.note}.`, 3600);
     }
   };
 
-  const onShip = (ids: string[], latest: Ship | null) => {
+  const onShip = (ids: string[], latest: Ship | null, isNew: boolean, quiet = false) => {
     setShips(ids);
-    if (ids.length) setHint(false);
-    if (ids.length === SHIPS.length && latest) say("All seven airships are flying. The sky is full of villages.", 5200);
-    else if (latest && ids.length <= 2) say(`${latest.name}: ${latest.note}.`, 3800);
+    if (quiet || !latest) return;
+    setHint(false);
+    setHeard(`${latest.name} launched. ${ids.length} of 7 airships seen.`);
+    if (ids.length === SHIPS.length && isNew) say("You've met all seven airships. The sky is full of villages.", 5200);
+    else if (isNew && ids.length <= 2) say(`${latest.name}: ${latest.note}.`, 3800);
+  };
+
+  // close the panel first, so it isn't covering the land it looks for; if no land
+  // is on screen, walk down to the first waypoint and plant there
+  const plantForMe = () => {
+    setOpen(false);
+    requestAnimationFrame(() => {
+      if (api.current?.plantSomewhere()) return;
+      const target = document.getElementById("amora") ?? document.getElementById("base-camp");
+      if (!target) return say("Scroll to some open land and try again.");
+      target.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+      window.setTimeout(() => api.current?.plantSomewhere() || say("Scroll to some open land and try again."), 900);
+    });
   };
 
   const n = found.length;
@@ -987,14 +1056,31 @@ export function FieldGuide() {
   return (
     <>
       <LivingGround onFound={onFound} onShip={onShip} apiRef={api} />
+      {/* the chip comes first, so Tab moves from it straight into the open panel */}
       <div ref={guideRef} className="lg-guide" data-no-sprout>
-        {toast && (
-          <p className="lg-toast" role="status">
-            {toast}
-          </p>
-        )}
+        <button
+          ref={chipRef}
+          type="button"
+          className={`lg-chip ${n === 0 ? "is-empty" : ""} ${n === 0 && hint ? "is-hint" : ""} ${tucked && !open ? "is-tucked" : ""}`}
+          aria-expanded={open}
+          aria-controls="lg-panel"
+          onClick={() => setOpen((o) => !o)}
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+            <path d="M12 21v-9" />
+            <path d="M12 12c0-4 3-6.5 7-6.5 0 4-3 6.5-7 6.5Z" />
+            <path d="M12 14.5c0-3-2.4-5-5.5-5 0 3 2.4 5 5.5 5Z" />
+            <path d="M7 21h10" />
+          </svg>
+          <span className="lg-chip-t">{n === 0 && hint ? (touch ? "Tap the sky, then the land" : "Move over the sky and the land") : "Food forest"}</span>
+          <span className="lg-chip-n">
+            {n}
+            <span aria-hidden="true">/</span>
+            <span className="sr-only"> of </span>27
+          </span>
+        </button>
         {open && (
-          <div id="lg-panel" className="lg-panel" role="dialog" aria-label="Your food forest">
+          <div id="lg-panel" className="lg-panel" role="region" aria-label="Your food forest">
             <p className="mpe-mono text-[0.68rem] mb-1" style={{ color: "#4b6b3a" }}>
               Field guide · {layerCount} of 9 layers
             </p>
@@ -1007,7 +1093,7 @@ export function FieldGuide() {
               <span className="lg-ships">
                 {SHIPS.map((sh) => (
                   <span key={sh.id} className={ships.includes(sh.id) ? "lg-slot is-found" : "lg-slot"} title={ships.includes(sh.id) ? sh.name : "not seen yet"}>
-                    {ships.includes(sh.id) ? sh.name : "?"}
+                    {ships.includes(sh.id) ? sh.name : <><span aria-hidden="true">?</span><span className="sr-only">not seen yet</span></>}
                   </span>
                 ))}
               </span>
@@ -1020,7 +1106,7 @@ export function FieldGuide() {
                   <span className="lg-slots">
                     {PLANTS.filter((p) => p.layer === i + 1).map((p) => (
                       <span key={p.id} className={found.includes(p.id) ? "lg-slot is-found" : "lg-slot"} title={found.includes(p.id) ? p.name : "not found yet"}>
-                        {found.includes(p.id) ? p.name : "?"}
+                        {found.includes(p.id) ? p.name : <><span aria-hidden="true">?</span><span className="sr-only">not found yet</span></>}
                       </span>
                     ))}
                   </span>
@@ -1028,7 +1114,7 @@ export function FieldGuide() {
               ))}
             </ol>
             <div className="flex flex-wrap gap-2 mt-3">
-              <button type="button" className="lg-btn lg-btn-ink" onClick={() => api.current?.plantSomewhere() || say("Scroll to some open land and try again.")}>
+              <button ref={plantBtn} type="button" className="lg-btn lg-btn-ink" onClick={plantForMe}>
                 Plant one for me
               </button>
               <button type="button" className="lg-btn" onClick={() => api.current?.launchSomewhere() || say("The airships fly in the sky at the top of the page.")}>
@@ -1047,33 +1133,28 @@ export function FieldGuide() {
                   {hover ? "Plant as I move: on" : "Plant as I move: off"}
                 </button>
               )}
-              <button type="button" className="lg-btn" onClick={() => api.current?.clear()} disabled={n === 0}>
+              <button
+                type="button"
+                className="lg-btn"
+                onClick={() => {
+                  api.current?.clear();
+                  plantBtn.current?.focus();
+                }}
+                disabled={n === 0}
+              >
                 Return it to the soil
               </button>
             </div>
           </div>
         )}
-        <button
-          ref={chipRef}
-          type="button"
-          className={`lg-chip ${n === 0 ? "is-empty" : ""} ${n === 0 && hint ? "is-hint" : ""}`}
-          aria-expanded={open}
-          aria-controls="lg-panel"
-          onClick={() => setOpen((o) => !o)}
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
-            <path d="M12 21v-9" />
-            <path d="M12 12c0-4 3-6.5 7-6.5 0 4-3 6.5-7 6.5Z" />
-            <path d="M12 14.5c0-3-2.4-5-5.5-5 0 3 2.4 5 5.5 5Z" />
-            <path d="M7 21h10" />
-          </svg>
-          <span className="lg-chip-t">{n === 0 && hint ? (touch ? "Tap the sky, then the land" : "Move over the sky and the land") : "Food forest"}</span>
-          <span className="lg-chip-n">
-            {n}
-            <span aria-hidden="true">/</span>
-            <span className="sr-only"> of </span>27
-          </span>
-        </button>
+        {toast && (
+          <p className="lg-toast" aria-hidden="true">
+            {toast}
+          </p>
+        )}
+        <p className="sr-only" role="status" aria-live="polite">
+          {heard || toast || ""}
+        </p>
       </div>
     </>
   );

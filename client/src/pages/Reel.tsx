@@ -12,18 +12,25 @@ import ScrollPainting from "@/components/ScrollPainting";
 import { useReel, isVideo, when, type ReelEntry } from "@/components/reel/useReel";
 
 type Filter = "all" | "video" | "writing";
+const FILTERS: Array<[Filter, string, string]> = [
+  ["all", "Everything", "All"],
+  ["video", "📽️ Videos", "📽️"],
+  ["writing", "📜 Writings", "📜"],
+];
+const FILTER_NAME: Record<Filter, string> = { all: "Everything", video: "Videos", writing: "Writings" };
 
-function Media({ item, active, reduce }: { item: ReelEntry; active: boolean; reduce: boolean }) {
+function Media({ item, active, reduce, eager }: { item: ReelEntry; active: boolean; reduce: boolean; eager: boolean }) {
   const [play, setPlay] = useState(false);
   useEffect(() => {
     if (!active) setPlay(false);
   }, [active]);
   const live = active && (play || !reduce);
   const thumb = item.thumbnail;
+  const load = eager ? "eager" : "lazy";
   if (item.youtubeId) {
     return (
       <div className="reel-media">
-        {thumb && <img className="reel-blur" src={thumb} alt="" aria-hidden="true" loading="lazy" />}
+        {thumb && <img className="reel-blur" src={thumb.replace("hqdefault", "default")} alt="" aria-hidden="true" loading={load} decoding="async" />}
         {live ? (
           <iframe
             className="reel-frame"
@@ -34,9 +41,9 @@ function Media({ item, active, reduce }: { item: ReelEntry; active: boolean; red
           />
         ) : (
           <button type="button" className="reel-poster" onClick={() => setPlay(true)} aria-label={`Play ${item.title}`}>
-            {thumb && <img src={thumb} alt="" loading="lazy" />}
+            {thumb && <img src={thumb} alt="" loading={load} decoding="async" fetchPriority={eager ? "high" : "auto"} />}
             <span className="reel-play">
-              <Play className="w-7 h-7" fill="currentColor" />
+              <Play className="w-7 h-7" fill="currentColor" aria-hidden="true" />
             </span>
           </button>
         )}
@@ -61,9 +68,14 @@ function Media({ item, active, reduce }: { item: ReelEntry; active: boolean; red
     );
   }
   // a writing: a page of the journal
+  const small = thumb?.replace(/-960\.webp$/, "-480.webp");
   return (
     <div className="reel-media reel-page">
-      {thumb ? <img className="reel-cover" src={thumb} alt="" loading="lazy" /> : <span className="reel-scroll-icon" aria-hidden="true">📜</span>}
+      {thumb ? (
+        <img className="reel-cover" src={small} srcSet={small !== thumb ? `${small} 480w, ${thumb} 960w` : undefined} sizes="(min-width: 600px) 520px, 100vw" alt="" loading={load} decoding="async" />
+      ) : (
+        <span className="reel-scroll-icon" aria-hidden="true">📜</span>
+      )}
     </div>
   );
 }
@@ -72,16 +84,15 @@ export default function Reel() {
   const { items, loading } = useReel();
   const [filter, setFilter] = useState<Filter>("all");
   const [active, setActive] = useState(0);
+  const [toast, setToast] = useState("");
   const feed = useRef<HTMLDivElement>(null);
+  const target = useRef(0);
+  const linked = useRef(false);
   const reduce = useMemo(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
 
-  useEffect(() => {
-    document.title = "📽️ & 📜 · Rye Cordon | multiplayer.earth";
-  }, []);
-
   const list = useMemo(
-    () => items.filter((i) => (filter === "all" ? true : filter === "video" ? isVideo(i) : !isVideo(i))),
-    [items, filter],
+    () => (loading ? [] : items.filter((i) => (filter === "all" ? true : filter === "video" ? isVideo(i) : !isVideo(i)))),
+    [items, filter, loading],
   );
 
   // which piece is on screen
@@ -90,7 +101,12 @@ export default function Reel() {
     if (!root) return;
     const io = new IntersectionObserver(
       (es) => {
-        for (const e of es) if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.i));
+        for (const e of es)
+          if (e.isIntersecting) {
+            const i = Number((e.target as HTMLElement).dataset.i);
+            setActive(i);
+            target.current = i;
+          }
       },
       { root, threshold: 0.6 },
     );
@@ -98,33 +114,73 @@ export default function Reel() {
     return () => io.disconnect();
   }, [list]);
 
-  // deep link: /reel?item=<id>
+  const slideTo = (i: number, smooth: boolean) => {
+    const el = feed.current?.querySelector<HTMLElement>(`[data-i="${i}"]`);
+    // scroll only the feed, never the page around it
+    if (el) feed.current?.scrollTo({ top: el.offsetTop, behavior: smooth && !reduce ? "smooth" : "auto" });
+  };
+
+  // a deep link (/reel?item=<id>) opens that piece once, then the address is cleaned up
   useEffect(() => {
-    if (loading) return;
-    const want = new URLSearchParams(window.location.search).get("item");
-    const i = want ? list.findIndex((x) => x.id === want) : -1;
-    const el = i > 0 ? feed.current?.querySelector<HTMLElement>(`[data-i="${i}"]`) : null;
-    feed.current?.scrollTo({ top: el ? el.offsetTop : 0 });
+    if (loading || linked.current) return;
+    linked.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const want = params.get("item");
+    if (!want) return;
+    const i = list.findIndex((x) => x.id === want);
+    if (i > 0) requestAnimationFrame(() => slideTo(i, false));
+    params.delete("item");
+    const q = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${q ? `?${q}` : ""}`);
   }, [loading, list]);
 
   const go = (d: number) => {
-    const next = Math.max(0, Math.min(list.length - 1, active + d));
-    const el = feed.current?.querySelector<HTMLElement>(`[data-i="${next}"]`);
-    // scroll only the feed, never the page around it
-    if (el) feed.current?.scrollTo({ top: el.offsetTop, behavior: reduce ? "auto" : "smooth" });
+    const total = list.length + 1; // the closing card counts too
+    const next = Math.max(0, Math.min(total - 1, target.current + d));
+    target.current = next;
+    slideTo(next, true);
   };
+
+  // arrow keys work as soon as the page opens, unless you're typing somewhere
+  useEffect(() => {
+    feed.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("input, textarea, select, [contenteditable], iframe")) return;
+      if (e.key === "ArrowDown" || e.key === "j" || e.key === "PageDown") {
+        e.preventDefault();
+        go(1);
+      } else if (e.key === "ArrowUp" || e.key === "k" || e.key === "PageUp") {
+        e.preventDefault();
+        go(-1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const share = async (it: ReelEntry) => {
     const link = `${window.location.origin}/reel?item=${encodeURIComponent(it.id)}`;
     try {
       if (navigator.share) await navigator.share({ title: it.title, url: link });
-      else await navigator.clipboard.writeText(link);
+      else {
+        await navigator.clipboard.writeText(link);
+        setToast("Link copied");
+        window.setTimeout(() => setToast(""), 2200);
+      }
     } catch {
       /* dismissed */
     }
   };
 
+  const pick = (f: Filter) => {
+    setFilter(f);
+    target.current = 0;
+    feed.current?.scrollTo({ top: 0 });
+  };
+
   const videos = items.filter(isVideo).length;
+  const now = list[active];
 
   return (
     <>
@@ -139,112 +195,116 @@ export default function Reel() {
             <span className="sr-only">Videos and writings</span>
           </h1>
           <p className="mpe-soft text-[0.98rem] leading-relaxed mt-3">
-            Every video I publish lands here first, alongside everything I've written. Scroll like you would on your phone.
+            My latest videos land here, alongside everything I've written. Scroll like you would on your phone, or use the
+            arrow keys.
           </p>
-          <p className="mpe-hand text-xl mt-3">
-            {videos} videos · {items.length - videos} writings
-          </p>
+          <p className="mpe-hand text-xl mt-3">{loading ? "gathering the reel..." : `${videos} videos · ${items.length - videos} writings`}</p>
           <div className="reel-filters" role="group" aria-label="Show">
-            {(
-              [
-                ["all", "Everything"],
-                ["video", "📽️ Videos"],
-                ["writing", "📜 Writings"],
-              ] as Array<[Filter, string]>
-            ).map(([f, label]) => (
-              <button
-                key={f}
-                type="button"
-                aria-pressed={filter === f}
-                onClick={() => {
-                  setFilter(f);
-                  feed.current?.scrollTo({ top: 0 });
-                }}
-              >
+            {FILTERS.map(([f, label]) => (
+              <button key={f} type="button" aria-pressed={filter === f} onClick={() => pick(f)}>
                 {label}
               </button>
             ))}
           </div>
           <div className="reel-nav">
             <button type="button" onClick={() => go(-1)} aria-label="Previous piece" disabled={active === 0}>
-              <ChevronUp className="w-5 h-5" />
+              <ChevronUp className="w-5 h-5" aria-hidden="true" />
             </button>
-            <button type="button" onClick={() => go(1)} aria-label="Next piece" disabled={active >= list.length - 1}>
-              <ChevronDown className="w-5 h-5" />
+            <button type="button" onClick={() => go(1)} aria-label="Next piece" disabled={active >= list.length}>
+              <ChevronDown className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
         </aside>
 
         <div className="reel-mbar" role="group" aria-label="Show">
-          {(
-            [
-              ["all", "All"],
-              ["video", "📽️"],
-              ["writing", "📜"],
-            ] as Array<[Filter, string]>
-          ).map(([f, label]) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={filter === f}
-              aria-label={f === "all" ? "Everything" : f === "video" ? "Videos" : "Writings"}
-              onClick={() => {
-                setFilter(f);
-                feed.current?.scrollTo({ top: 0 });
-              }}
-            >
-              {label}
+          {FILTERS.map(([f, , short]) => (
+            <button key={f} type="button" aria-pressed={filter === f} aria-label={FILTER_NAME[f]} onClick={() => pick(f)}>
+              {short}
             </button>
           ))}
         </div>
-        <div
-          ref={feed}
-          className="reel-feed"
-          tabIndex={0}
-          aria-label="Reel. Use the up and down arrow keys to move between pieces."
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown" || e.key === "j") {
-              e.preventDefault();
-              go(1);
-            } else if (e.key === "ArrowUp" || e.key === "k") {
-              e.preventDefault();
-              go(-1);
-            }
-          }}
-        >
+
+        {/* what screen readers hear as the feed moves */}
+        <p className="sr-only" aria-live="polite">
+          {now ? `${active + 1} of ${list.length}: ${now.title}. ${isVideo(now) ? "Video" : "Writing"}, ${when(now.publishedAt)}.` : ""}
+        </p>
+        {toast && (
+          <p className="reel-toast" role="status">
+            {toast}
+          </p>
+        )}
+
+        <div ref={feed} className="reel-feed" role="feed" aria-busy={loading} aria-label="Reel. Use the up and down arrow keys to move between pieces." tabIndex={-1}>
+          {loading && (
+            <div className="reel-slide" aria-hidden="true">
+              <div className="reel-card reel-skeleton">
+                <div className="reel-media" />
+                <div className="reel-info">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              </div>
+            </div>
+          )}
           {list.map((it, i) => (
-            <section key={it.id} data-i={i} className="reel-slide" aria-label={it.title}>
-              <article className={`reel-card ${isVideo(it) ? "is-video" : "is-writing"}`}>
-                <Media item={it} active={i === active} reduce={reduce} />
+            <article key={it.id} data-i={i} className="reel-slide" aria-posinset={i + 1} aria-setsize={list.length} aria-labelledby={`reel-t-${i}`}>
+              <div className={`reel-card ${isVideo(it) ? "is-video" : "is-writing"}`}>
+                <Media item={it} active={i === active} reduce={reduce} eager={i < 2} />
                 <div className="reel-info">
                   <p className="reel-meta">
                     {it.lane && <span className="reel-lane">{it.lane}</span>}
-                    <span>{isVideo(it) ? (it.kind === "short" ? "📽️ Short" : "📽️ Video") : `📜 ${it.minutes ?? 3} min read`}</span>
+                    <span>
+                      <span aria-hidden="true">{isVideo(it) ? "📽️ " : "📜 "}</span>
+                      {isVideo(it) ? (it.kind === "short" ? "Short" : "Video") : `${it.minutes ?? 3} min read`}
+                    </span>
                     <span>{when(it.publishedAt)}</span>
                   </p>
-                  <h2 className="reel-title">{it.title}</h2>
+                  <h2 id={`reel-t-${i}`} className="reel-title">
+                    {it.title}
+                  </h2>
                   {it.caption && <p className="reel-caption">{it.caption}</p>}
                   <div className="reel-actions">
                     {isVideo(it) ? (
                       <a href={it.url} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold !py-2.5 !px-4">
                         Watch on {it.platform ?? "YouTube"}
-                        <ArrowUpRight className="w-4 h-4" />
+                        <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                       </a>
                     ) : (
                       <Link href={it.url} className="mpe-btn mpe-btn-gold !py-2.5 !px-4">
                         Read it
-                        <ArrowUpRight className="w-4 h-4" />
+                        <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                       </Link>
                     )}
                     <button type="button" className="mpe-btn mpe-btn-ghost !py-2.5 !px-3" onClick={() => share(it)} aria-label={`Share ${it.title}`}>
-                      <Share2 className="w-4 h-4" />
+                      <Share2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
-              </article>
-            </section>
+              </div>
+            </article>
           ))}
-          {!list.length && <p className="reel-empty mpe-hand text-2xl">{loading ? "loading the reel..." : "nothing here yet"}</p>}
+          {!loading && (
+            <article data-i={list.length} className="reel-slide" aria-labelledby="reel-end">
+              <div className="reel-card reel-end">
+                <div className="reel-info">
+                  <p className="mpe-hand text-2xl">that's the reel for now</p>
+                  <h2 id="reel-end" className="reel-title !text-3xl">More is always on its way.</h2>
+                  <p className="reel-caption !line-clamp-none">
+                    Every new video from the studio lands here first. In the meantime, there's more to explore.
+                  </p>
+                  <div className="flex flex-wrap gap-2.5 mt-4">
+                    <Link href="/blog" className="mpe-btn mpe-btn-ghost !py-2.5">All writings</Link>
+                    <a href="https://www.youtube.com/@SEEDSRegenerativeEconomies" target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-ghost !py-2.5">
+                      The YouTube channel <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                    </a>
+                    <Link href="/roles" className="mpe-btn mpe-btn-gold !py-2.5">Explore open roles</Link>
+                    <Link href="/" className="mpe-btn mpe-btn-ghost !py-2.5">Back to the trail</Link>
+                  </div>
+                </div>
+              </div>
+            </article>
+          )}
         </div>
       </div>
     </>

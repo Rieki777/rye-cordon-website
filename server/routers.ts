@@ -41,7 +41,7 @@ export const appRouter = router({
       )
       .mutation(async ({ input }) => {
         const typeLabels: Record<string, string> = {
-          "village-consulting": "Village Consulting ($20K+ / 3 month minimum)",
+          "village-consulting": "Village Consulting ($21K+ / 3 month minimum)",
           "one-on-one-coaching": "1-on-1 Coaching ($15K / 1 year minimum)",
           "speaking": "Speaking / Educational",
           "other": "Other Inquiry",

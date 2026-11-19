@@ -36,8 +36,8 @@ const MAX_TOTAL_BYTES = 30 * 1024 * 1024;
 
 export const QUEST_PATHS = {
   stage: { label: "The Storyteller: bring Rye to your stage", inquiryType: "speaking" },
-  village: { label: "The Village Founder: design your village's infinite game", inquiryType: "village-consulting" },
-  seeker: { label: "The Seeker: a full life reset", inquiryType: "one-on-one-coaching" },
+  village: { label: "The Village Game Designer: design your village's infinite game", inquiryType: "village-consulting" },
+  seeker: { label: "The Guide: a full life reset", inquiryType: "one-on-one-coaching" },
   crew: { label: "The Crewmate: join Amora or the ReGen Ship", inquiryType: "other" },
   wildcard: { label: "The Wildcard: something else", inquiryType: "other" },
 } as const;

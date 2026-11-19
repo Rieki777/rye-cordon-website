@@ -61,10 +61,14 @@ export function useReel() {
   return { items, loading };
 }
 
+/** a small thumbnail for strips and lists */
+export const smallThumb = (t?: string) => t?.replace("hqdefault", "mqdefault").replace(/-960\.webp$/, "-480.webp");
+
 export const isVideo = (e: ReelEntry) => e.kind === "video" || e.kind === "short" || !!e.videoUrl || !!e.youtubeId;
 
+const DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 export function when(iso: string) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return DATE.format(d);
 }

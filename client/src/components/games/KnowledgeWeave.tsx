@@ -287,7 +287,7 @@ export default function KnowledgeWeave() {
                   y1={rp.y}
                   x2={C}
                   y2={C}
-                  stroke="#9a4a26"
+                  stroke="#7a5230"
                   strokeOpacity={justWoven?.endsWith(k) ? 1 : 0.7}
                   strokeWidth={2}
                   className="mpe-flow"
@@ -296,8 +296,8 @@ export default function KnowledgeWeave() {
             })}
 
           {/* codex */}
-          <circle cx={C} cy={C} r={64} fill="url(#kw-codex)" stroke={mode === "woven" ? "#9a4a26" : "rgba(36,38,29,0.5)"} strokeWidth={mode === "woven" ? 2 : 1} />
-          {mode === "woven" && <circle cx={C} cy={C} r={74} fill="none" stroke="#9a4a26" strokeOpacity={0.3} className="mpe-breathe" />}
+          <circle cx={C} cy={C} r={64} fill="url(#kw-codex)" stroke={mode === "woven" ? "#7a5230" : "rgba(36,38,29,0.5)"} strokeWidth={mode === "woven" ? 2 : 1} />
+          {mode === "woven" && <circle cx={C} cy={C} r={74} fill="none" stroke="#7a5230" strokeOpacity={0.3} className="mpe-breathe" />}
           <text x={C} y={C - 6} textAnchor="middle" fill="#24261d" fontSize={15 * fs} fontFamily="JetBrains Mono, monospace" letterSpacing="3">
             {status === "stalled" ? "STALLED" : "CODEX"}
           </text>
@@ -320,7 +320,7 @@ export default function KnowledgeWeave() {
           {/* players */}
           {players.map((pl, i) => {
             const { x, y } = playerPos(i, Math.max(players.length, 5));
-            const ring = pl.isRye ? "#9a4a26" : "#24261d";
+            const ring = pl.isRye ? "#7a5230" : "#24261d";
             return (
               <g
                 key={pl.id}

@@ -54,3 +54,13 @@ describe("reel", () => {
     expect(merged.map((m) => m.id)).toEqual(["yt:short000001", "studio:ep5"]);
   });
 });
+
+describe("captions", () => {
+  it("skips labels, links and timestamps", async () => {
+    const { pickCaption } = await import("./reel");
+    expect(pickCaption("Theme:\nhttps://x.y\n00:00 Introduction\nOpen community call for anyone working on regenerative land.")).toBe(
+      "Open community call for anyone working on regenerative land.",
+    );
+    expect(pickCaption("Get the code:")).toBeUndefined();
+  });
+});

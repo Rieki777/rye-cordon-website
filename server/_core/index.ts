@@ -9,6 +9,7 @@ import { registerVoiceQuestRoutes } from "../voiceQuest";
 import { registerReelRoutes } from "../reel";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { securityHeaders, wwwRedirect } from "./http";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -32,9 +33,15 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 async function startServer() {
   const app = express();
   const server = createServer(app);
-  // Configure body parser with larger size limit for file uploads
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  app.disable("x-powered-by");
+  app.use(wwwRedirect);
+  app.use(securityHeaders);
+  // Voice quest answers arrive as base64 JSON (up to 30 MB of audio, about
+  // 40 MB encoded), so that one route keeps a large limit. Everything else
+  // is small forms and tRPC calls.
+  app.use("/api/quest", express.json({ limit: "45mb" }));
+  app.use(express.json({ limit: "1mb" }));
+  app.use(express.urlencoded({ limit: "1mb", extended: true }));
   // Railway healthcheck gates deploy promotion on this responding.
   app.get("/health", (_req, res) => {
     res.json({ ok: true });

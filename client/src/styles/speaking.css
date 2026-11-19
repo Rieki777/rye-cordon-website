@@ -1,0 +1,16 @@
+/* /speaking: text over the forest painting sits on paper, never on the bare painting. */
+
+/* The nav gets solid paper on this page (the class is set by Speaking.tsx). */
+html.mpe-speaking header.fixed {
+  background-color: #f8f2e3 !important;
+  border-bottom: 1.5px solid #24261d;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.sp-paper {
+  background: #f8f2e3;
+  border: 1.5px solid #24261d;
+  border-radius: 10px;
+  box-shadow: 6px 8px 0 rgba(201, 184, 143, 0.95);
+}

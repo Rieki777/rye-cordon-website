@@ -224,9 +224,9 @@ export default function VoiceAnswer({
             onClick={recording ? stop : start}
             aria-label={recording ? "Stop recording" : "Start recording your answer"}
             className="relative shrink-0 w-24 h-24 rounded-full grid place-items-center transition-transform active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4"
-            style={{ background: recording ? "#a3462a" : accent, color: "#f8f2e3", outlineColor: accent, boxShadow: "4px 5px 0 var(--tan)" }}
+            style={{ background: recording ? "#4f7a3a" : accent, color: "#f8f2e3", outlineColor: accent, boxShadow: "4px 5px 0 var(--tan)" }}
           >
-            {recording && <span className="absolute inset-0 rounded-full animate-ping opacity-30" style={{ background: "#a3462a" }} />}
+            {recording && <span className="absolute inset-0 rounded-full animate-ping opacity-30" style={{ background: "#4f7a3a" }} />}
             {recording ? <Square className="w-8 h-8 relative" /> : <Mic className="w-9 h-9 relative" />}
           </button>
           <div className="flex-1 min-w-0">
@@ -288,7 +288,7 @@ export default function VoiceAnswer({
       )}
 
       {error && (
-        <p className="mt-4 text-[0.95rem]" style={{ color: "#a3462a" }} role="alert">
+        <p className="mt-4 text-[0.95rem]" style={{ color: "#4f7a3a" }} role="alert">
           {error}
         </p>
       )}

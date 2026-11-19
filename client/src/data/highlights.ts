@@ -21,7 +21,7 @@ const yt = (id: string, title: string, views: number): Highlight => ({
   title,
   url: `https://www.youtube.com/watch?v=${id}`,
   youtubeId: id,
-  thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+  thumbnail: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
   platform: "YouTube",
   views,
 });
