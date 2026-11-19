@@ -208,7 +208,7 @@ export async function technicalQc(deps: TechnicalDeps, input: TechnicalInput): P
   metrics.face_model = deps.faces.name;
   metrics.faces = faces?.length ?? null;
   if (input.layout) {
-    issues.push(...textIssues(input.layout, faces, input.profileSafe), ...endCardIssues(input.layout));
+    issues.push(...textIssues(input.layout, faces, input.profileSafe, { width: probe.width, height: probe.height }), ...endCardIssues(input.layout));
   } else metrics.layout = "none";
   if (faces) {
     const fl = faceLumaIssues(faces, input.segments);

@@ -314,11 +314,18 @@ export const TEXT_ON_FACE_SHARE = 0.15;
  * when given) and off every face on screen while it shows. Fixable by the
  * Director: data says which way the text should go.
  */
-export function textIssues(layout: QcLayout, faces: readonly FaceSample[] | null, profileSafe?: Rect): QcIssue[] {
+export function textIssues(layout: QcLayout, faces: readonly FaceSample[] | null, profileSafe?: Rect, frame?: { width: number; height: number }): QcIssue[] {
   const out: QcIssue[] = [];
-  for (const item of layout.items) {
+  // The layout's boxes are in its own frame; faces and the profile's zone are in the render's pixels.
+  const sx = frame ? frame.width / layout.width : 1;
+  const sy = frame ? frame.height / layout.height : 1;
+  const scale = (b: Rect): Rect => ({ x: b.x * sx, y: b.y * sy, w: b.w * sx, h: b.h * sy });
+  const safe = scale(layout.safe);
+  const height = layout.height * sy;
+  for (const raw of layout.items) {
+    const item = { ...raw, box: scale(raw.box) };
     const target = { item: item.id, kind: item.kind };
-    const zones = [layout.safe, ...(profileSafe ? [profileSafe] : [])];
+    const zones = [safe, ...(profileSafe ? [profileSafe] : [])];
     const outside = zones.find((z) => !insideRect(item.box, z));
     if (outside) {
       const below = item.box.y + item.box.h > outside.y + outside.h + 1;
@@ -343,7 +350,7 @@ export function textIssues(layout: QcLayout, faces: readonly FaceSample[] | null
         at: r3(hit.t),
         message: `${item.kind} ${item.id} covers a face at ${hit.t.toFixed(2)} s`,
         target,
-        data: { face_side: faceMid < layout.height / 2 ? "top" : "bottom" },
+        data: { face_side: faceMid < height / 2 ? "top" : "bottom" },
       });
     }
   }

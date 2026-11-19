@@ -162,6 +162,15 @@ describe("text and faces", () => {
     expect(faceLumaIssues(faces, segs).issues.map((i) => i.code)).toEqual(["face_luma"]);
     expect(faceLumaIssues(faces.map((f) => ({ ...f, luma: 0.5 })), segs).issues).toEqual([]);
   });
+  test("a layout at another size is scaled into the render's pixels before faces and the profile's zone", () => {
+    // The same layout at half size (540x960) on a 1080x1920 render.
+    const half: QcLayout = { width: 540, height: 960, safe: { x: 30, y: 105, w: 450, h: 645 }, items: [{ ...LAYOUT.items[1]!, box: { x: 60, y: 150, w: 420, h: 100 } }] };
+    const face = [{ t: 1, box: { x: 400, y: 350, w: 300, h: 360 }, luma: 0.5 }];
+    const profile = { x: 60, y: 210, w: 900, h: 1290 };
+    expect(textIssues(half, face, profile, { width: 1080, height: 1920 }).map((i) => [i.code, i.data?.face_side])).toEqual([["text_on_face", "top"]]);
+    // Unscaled, the half-size box would miss the face and sit outside the profile's zone.
+    expect(textIssues(half, face, profile).map((i) => i.code)).toEqual(["text_outside_safe"]);
+  });
   test("an end card under 1.5 s is a flag", () => {
     const card = { ...LAYOUT, items: [{ id: "e1", kind: "end_card", text: "", start: 9, end: 10, box: { x: 120, y: 300, w: 840, h: 200 } }] };
     expect(endCardIssues(card).map((i) => [i.code, i.fail])).toEqual([["end_card_short", false]]);
