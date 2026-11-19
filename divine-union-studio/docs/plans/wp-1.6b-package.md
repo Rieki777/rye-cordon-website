@@ -60,9 +60,11 @@ Per piece in the making, after its variants pass QC (step `package`, after
   fps), the cues of one render, and stills of the master at given times with
   their sharpness and face box. The cover image comes from a `CoverRenderer`;
   `hyperframesCovers()` adapts 1.5's `GraphicsRenderer` (its `renderWindow`,
-  one frame) to it over this package's cover templates. Without a render
-  source (today's base), the step passes through with a log line, as 1.8's
-  QC steps do.
+  one frame) to it over this package's cover templates. In the app both
+  come from `sources.ts`: `RendersTableSource` (`renders.ts`) over 1.5's
+  renders table and HyperFrames through `Deps.graphics`. A piece with no
+  finished render of its version (an EDL that failed Check is never
+  rendered) passes the step with a log line.
 - **Cover templates** live where 1.5 keeps the lane looks:
   `stations/14-render/graphics/templates/<lane>/cover/style.css`, with the
   shared skeleton in `templates/shared/cover/index.html`. No cover says
@@ -87,10 +89,12 @@ Per piece in the making, after its variants pass QC (step `package`, after
 
 `stations/16-package/`: `copy.ts`, `lint.ts`, `captions-files.ts`,
 `chapters.ts`, `cover.ts`, `schedule.ts`, `zip.ts`, `render-source.ts`,
-`station.ts`, `steps.ts`, `review.ts` (`withPackages` for 1.7's room);
+`renders.ts`, `sources.ts`, `station.ts`, `steps.ts`, `review.ts`
+(`withPackages` for 1.7's room);
 `shared/packages.ts`; `shared/checkpoint.ts` (identical to 1.8's);
 `app/package-jobs.ts`; `prompts/package.md`; the cover templates;
-`drizzle/0017_packages.sql` (regenerated at merge after 1.5's and 1.8's).
+`drizzle/0018_packages.sql` (after 1.5's 0017_renders; regenerated as
+0019 once 1.8's 0018_qc merges first).
 
 Hot-file blocks (`// M1 1.6b: package`): `shared/jobs.ts` (`package`,
 `cover`, `package_zip`), `shared/db/schema.ts`, `shared/agent.ts`
@@ -103,32 +107,30 @@ Hot-file blocks (`// M1 1.6b: package`): `shared/jobs.ts` (`package`,
 `package-lint`, `captions-files`, `chapters`, `schedule`, `cover`, `zip`,
 `package` (fake agent: lane walls, the AI label from assets, made for kids
 from the bible, retry then trim), `package-review` (the room's edits on real
-rows, settle on Approve), `tests/acceptance/25-package.test.ts` (a rendered
-piece through a fake render source gets a lint-clean package per platform).
+rows, settle on Approve), `package-renders` (1.5's rows, cues, stills),
+`tests/acceptance/25-package.test.ts` (an order through the flow: 1.5's
+render jobs on their fakes, then a lint-clean package per platform read back
+from the renders table, covers through HyperFrames' fake).
 
-## As built: what the merges wire (2026-11-18)
+## As built (2026-11-19, rebased onto 1.5)
 
-**The 1.5 merge.** One class over the renders table, set on
-`Deps.packageRenders` in `app/main.ts`, implementing `PackageRenderSource`
-(`stations/16-package/render-source.ts`):
+**Wired to 1.5.** `stations/16-package/renders.ts` `RendersTableSource`
+implements `PackageRenderSource` over 1.5's renders table:
 
 ```ts
-rendersOf(pieceId, edlVersion): Promise<PackageRender[]>  // done rows: id, role, edlVersion, platforms,
-                                                           // hookId, lengthId, finalKey, cuesKey, width, height, fps, durationSec
-cuesOf(render): Promise<Cue[]>                             // getJson(cuesKey).cues ({ schema: "cues/1", fps, cues })
-framesAt(render, times, signal?): Promise<CoverFrame[]>    // a JPEG still per time in R2 (key), its sharpness
-                                                           // (Laplacian variance, 1 = sharp), the largest face box (0..1)
+rendersOf(pieceId, edlVersion)  // 1.5's rendersOf(): done rows with a file, the newest attempt per variant, master first
+cuesOf(render)                  // getJson(cues_key).cues, 1.5's { schema: "cues/1", fps, cues }
+framesAt(render, times)         // ffmpeg -ss on the final file (a presigned link, or renderResolve): a JPEG under
+                                // packages/{orderId}/{pieceId}/e{v}/stills/, and a bgr24 frame at the face
+                                // model's size for sharpness (Laplacian variance, v/(v+100)) and the largest face
 ```
 
-and `Deps.covers = hyperframesCovers(new HyperframesCli(), { fontsFor })`
-(`stations/16-package/cover.ts`; it calls `renderWindow(project, out, {
-frames: 1 })`, 1.5's `GraphicsRenderer` shape, so no type import is needed).
-Until then the package step passes with "step package passes: no render
-source yet (1.5)". The cover templates are new files in 1.5's folder
-(`templates/shared/cover/index.html`, `templates/<lane>/cover/style.css`); the
-skeleton copies 1.5's `templates/shared/gsap.min.js` when it is there. Tests
-use `tests/helpers/fake-package.ts` (`FakePackageRenders`, `FlowFakeRenders`,
-`FakeCovers`).
+Covers are `hyperframesCovers(Deps.graphics ?? new HyperframesCli(), {
+fontsFor })` with the brand kits' vendored fonts (`sources.ts`). Both reuse
+1.5's `renderTools`, `renderResolve` and `graphics`, so tests run the whole
+flow on 1.5's fakes; `Deps.packageRenders` and `Deps.covers` remain for
+tests that pass their own. The cover templates are new files beside 1.5's
+lane looks and copy its `templates/shared/gsap.min.js`.
 
 **Step order with 1.8.** `PIECE_GROUPS` (1.2) is `... render_variants,
 qc_variants, package, review`. This package registers `package` in its own
@@ -150,9 +152,10 @@ records each field's before and after with `recordFeedback()` (stage
 `review: withPackages(noMaterials, config)`; with 1.8 it becomes
 `withPackages(withQc(noMaterials, ...), config)`.
 
-**Migration.** `0017_packages` here; 1.5 has `0017_renders` and 1.8
-`0017_qc`. Regenerate this one at merge with the next free number
-(`pnpm db:generate --name packages` after deleting it and its snapshot).
+**Migration.** `0018_packages`, generated after 1.5's `0017_renders`. 1.8
+merges first with `0018_qc`, so at this branch's merge delete
+`0018_packages.sql`, its snapshot and its journal entry, take 1.8's, and run
+`pnpm db:generate --name packages` to get `0019_packages`.
 `shared/checkpoint.ts` is byte-identical to 1.8's, so their adds merge clean.
 
 **Other hot files.** `shared/jobs.ts` (`package` worker, `cover` and
