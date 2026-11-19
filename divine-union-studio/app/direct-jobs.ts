@@ -107,7 +107,9 @@ export const directReviseSpec: JobSpec = {
       const payload = job.payload as unknown as RevisePayload;
       const res = await reviseEdl(directDeps(ctx), job.subject, { note: payload.note, pins: payload.pins ?? [] }, { jobKey: job.idempotencyKey, signal });
       // The new version goes back through the flow (render, QC, package), which opens its review (1.7).
-      if (res.ok) await movePiece(db, job.subject, "making", { redoNote: null });
+      // The step starts over: the walk that opened the review left the piece on the end step, and the
+      // piece driver skips a making piece there, so the new version would never render or reach review.
+      if (res.ok) await movePiece(db, job.subject, "making", { redoNote: null, step: null });
       else {
         // No new version: review reopens on the current one, and Rye hears why (the card and the room show it too).
         const gate = await reopenAfterRevise(db, job.subject, res.taken ? { kind: "taken" } : { kind: "failed", error: res.errors[0] ?? "no reason given" });

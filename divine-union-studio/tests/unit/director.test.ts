@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import type { Ctx } from "../../app/context.ts";
 import { directReviseSpec } from "../../app/direct-jobs.ts";
+import { END_STEP } from "../../app/order-jobs.ts";
 import type { Job } from "../../shared/jobs.ts";
 import type { AgentRequest } from "../../shared/agent.ts";
 import { getJson } from "../../shared/blob.ts";
@@ -254,12 +255,14 @@ describe("revise and the critic", () => {
   test("a Redo's revise job makes the next version and sends the piece back through the flow", async () => {
     await mined();
     await directPiece(deps(), P02A);
-    await db.update(pieces).set({ status: "redo", redoNote: "Smaller caption phrases." }).where(eq(pieces.id, P02A));
+    // The walk that opened the review left the piece on the flow's end step.
+    await db.update(pieces).set({ status: "redo", step: END_STEP, redoNote: "Smaller caption phrases." }).where(eq(pieces.id, P02A));
     agent.enqueue(success({ ops: [{ op: "set_captions", set: { max_words: 5 } }], approve_odds: 0.7 }));
     const job = { id: "j1", kind: "direct_revise", subject: P02A, idempotencyKey: "direct_revise:x", payload: { note: "Smaller caption phrases." } } as unknown as Job;
     const ctx = { deps: deps(), shuttingDown: false } as unknown as Ctx;
     expect(await directReviseSpec.run(ctx, job, new AbortController().signal)).toEqual({ done: true });
-    expect(await getPiece(db, P02A)).toMatchObject({ status: "making", edlVersion: 2, redoNote: null });
+    // The step starts over, so the piece driver walks the new version: render, QC, review.
+    expect(await getPiece(db, P02A)).toMatchObject({ status: "making", step: null, edlVersion: 2, redoNote: null });
   });
 
   test("the critic's fix ops make a critic_fix version, or name what's wrong", async () => {
