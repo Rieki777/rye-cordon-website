@@ -90,12 +90,12 @@ describe("the loop", () => {
     const r1 = await runCriticJob(deps(), P02A, { jobKey: `critic:${P02A}:e1:${m1.id}` });
     expect(r1).toMatchObject({ status: "applied", edlVersion: 2 });
     expect(r1!.row).toMatchObject({ layer: "critic", round: 1, pass: false });
-    expect(r1!.row.fixes).toMatchObject({ status: "applied", ops: [{ op: "set_captions", set: { band: "lower" } }], edl_version: 2 });
+    expect(r1!.row.fixes).toMatchObject({ status: "applied", ops: [{ op: "set_captions", set: { band: "upper" } }], edl_version: 2 });
     const e2 = (await latestEdl(db, blobs, P02A))!;
-    expect(e2).toMatchObject({ version: 2, made_by: "critic_fix", captions: { band: "lower" } });
+    expect(e2).toMatchObject({ version: 2, made_by: "critic_fix", captions: { band: "upper" } });
     expect(e2.check.ok).toBe(true);
     const [row] = await db.select().from(edls).where(eq(edls.version, 2));
-    expect(row!.note).toContain("Fixed: captions to the lower band.");
+    expect(row!.note).toContain("Fixed: captions to the upper band.");
     expect((await getPiece(db, P02A))!.edlVersion).toBe(2);
 
     // The new version's master: QC and the critic pass, round 2.

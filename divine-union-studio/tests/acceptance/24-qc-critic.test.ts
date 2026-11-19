@@ -80,7 +80,7 @@ test("a piece through master, QC fail, fix, pass, variants", async () => {
     [1, "director", true],
     [2, "critic_fix", true],
   ]);
-  expect((await latestEdl(t.db, t.blobs, piece!.id))!.captions.band).toBe("lower");
+  expect((await latestEdl(t.db, t.blobs, piece!.id))!.captions.band).toBe("upper");
 
   const rows = await t.db.select().from(qcResults).orderBy(asc(qcResults.edlVersion), asc(qcResults.createdAt));
   expect(rows.map((r) => [r.edlVersion, r.role, r.layer, r.round, r.pass])).toEqual([

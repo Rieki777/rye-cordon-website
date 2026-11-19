@@ -109,8 +109,9 @@ describe("through applyEdlOps and Check", () => {
 
 describe("technical QC's Director-fixable failures", () => {
   const issue = (code: QcIssue["code"], data: Record<string, string>, kind = "caption"): QcIssue => ({ code, class: "director", fail: true, at: 1, message: "", target: { item: "c1", kind }, data });
-  test("a caption below the safe zone goes to the floor; over a face in the top half, down; in the bottom half, up", () => {
-    expect(fixesForIssues([issue("text_outside_safe", { side: "bottom" })], edl())).toEqual([{ op: "caption_band", band: "lower" }]);
+  test("code always moves the caption away: off the bottom, up; off the top, down; off a face, to the other half", () => {
+    expect(fixesForIssues([issue("text_outside_safe", { side: "bottom" })], edl())).toEqual([{ op: "caption_band", band: "upper" }]);
+    expect(fixesForIssues([issue("text_outside_safe", { side: "top" })], edl())).toEqual([{ op: "caption_band", band: "lower" }]);
     expect(fixesForIssues([issue("text_on_face", { face_side: "top" })], edl())).toEqual([{ op: "caption_band", band: "lower" }]);
     expect(fixesForIssues([issue("text_on_face", { face_side: "bottom" })], edl())).toEqual([{ op: "caption_band", band: "upper" }]);
   });

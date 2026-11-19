@@ -145,7 +145,7 @@ describe("4, 5: what a fix round may start", () => {
     const m = await master();
     await runQcJob(deps(), m.id);
     const out = await runCriticJob(deps(), P02A, { jobKey: "k" });
-    expect(out!.row.fixes).toMatchObject({ status: "applied", ops: [{ op: "set_captions", set: { band: "lower" } }] });
+    expect(out!.row.fixes).toMatchObject({ status: "applied", ops: [{ op: "set_captions", set: { band: "upper" } }] });
   });
 
   test("Divine Union: what code can't apply goes to Rye with the critic's notes, never to a revise", async () => {

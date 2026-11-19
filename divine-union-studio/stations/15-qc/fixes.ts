@@ -201,7 +201,7 @@ export function compileFixes(edl: Edl, words: WordIndex, kit: BrandKit, fixes: r
 
 /**
  * Technical QC's Director-fixable failures as fix ops. A caption below the
- * safe zone or over a face moves its band away; a beat that does the same
+ * safe zone or over a face moves its band to the other side, away from it; a beat that does the same
  * is left to the critic, which sees the frame (a beat's fix needs taste).
  */
 export function fixesForIssues(issues: readonly QcIssue[], edl: Pick<Edl, "captions">): CriticFix[] {
@@ -212,7 +212,7 @@ export function fixesForIssues(issues: readonly QcIssue[], edl: Pick<Edl, "capti
   };
   for (const i of issues) {
     if (i.class !== "director" || i.target?.kind !== "caption") continue;
-    if (i.code === "text_outside_safe" && i.data?.side !== "side") band(i.data?.side === "top" ? "upper" : "lower");
+    if (i.code === "text_outside_safe" && i.data?.side !== "side") band(i.data?.side === "top" ? "lower" : "upper");
     if (i.code === "text_on_face") band(i.data?.face_side === "bottom" ? "upper" : "lower");
   }
   return out;
