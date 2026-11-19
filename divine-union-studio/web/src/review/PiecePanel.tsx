@@ -16,6 +16,11 @@ export function PieceChips({ piece }: { piece: PieceView }) {
           {piece.reopened}
         </p>
       ) : null}
+      {(piece.notices ?? []).map((n) => (
+        <p key={n} className="rr-error" role="status">
+          {n}
+        </p>
+      ))}
       <div className="rr-chips">
         {piece.qc === null ? <Chip>QC not run</Chip> : piece.qc.passed && piece.qc.flags.length === 0 ? <Chip tone="good">QC passed</Chip> : <Chip tone="bad" title={piece.qc.flags.join("; ")}>QC: {piece.qc.flags[0] ?? "failed"}</Chip>}
         {piece.critic ? (
@@ -101,6 +106,24 @@ export function PiecePanel({ piece, choice, setChoice, onChanged }: { piece: Pie
               pickLabel="Keep this hook"
             />
           ) : null}
+        </section>
+      ) : null}
+
+      {piece.sheets && (piece.sheets.contact || piece.sheets.hooks) ? (
+        <section>
+          <h3>What the critic saw</h3>
+          <div className="rr-row rr-wrap">
+            {piece.sheets.hooks ? (
+              <a href={piece.sheets.hooks} target="_blank" rel="noreferrer">
+                <img className="rr-sheet" src={piece.sheets.hooks} alt="Hook sheet: six frames from the first 2 seconds" loading="lazy" />
+              </a>
+            ) : null}
+            {piece.sheets.contact ? (
+              <a href={piece.sheets.contact} target="_blank" rel="noreferrer">
+                <img className="rr-sheet" src={piece.sheets.contact} alt="Contact sheet: a frame at each beat and every 3 seconds" loading="lazy" />
+              </a>
+            ) : null}
+          </div>
         </section>
       ) : null}
 

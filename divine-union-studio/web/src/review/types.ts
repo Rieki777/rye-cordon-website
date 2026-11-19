@@ -83,6 +83,10 @@ export type PieceView = {
   taste: string[];
   windows: WindowView[];
   segments: Segment[] | null;
+  /** The master's contact and hook sheets (what the critic saw), signed; null before the master renders. */
+  sheets?: { contact: string | null; hooks: string | null } | null;
+  /** What the room says in place of media: Check's errors on a fallback edit, a render still running or failed. */
+  notices?: string[];
   fills: FillView[];
   spendUsd: number;
   notes: NoteView[];

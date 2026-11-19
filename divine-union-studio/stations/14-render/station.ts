@@ -36,7 +36,7 @@ import { buildProject, graphicsWorkers, hyperframesInstalled, packFrames, type G
 import { overlayWindows } from "./graphics/vars.ts";
 import { measureLoudness, mixAudio, samplesOf, type AudioSpan, type MixSegment } from "./mix.ts";
 import { loadEdl, planVariant, wordsFor, type MediaPiece, type VariantPlan } from "./plan.ts";
-import { makeReviewAssets } from "./review-assets.ts";
+import { captionsVttKeyOf, cuesVtt, makeReviewAssets } from "./review-assets.ts";
 import { variantMatrix, type VariantSpec } from "./variants.ts";
 
 export type RenderRow = typeof renders.$inferSelect;
@@ -306,6 +306,8 @@ export async function renderVariant(deps: RenderDeps, renderer: VariantRenderer,
   await putJson(deps.blobs, `${dir}/cues.json`, { schema: "cues/1", fps: plan.spec.fps, cues: plan.cues });
   await putJson(deps.blobs, `${dir}/timeline.json`, plan.timeline);
   await putJson(deps.blobs, `${dir}/layout.json`, { schema: "layout/1", graphics, ...plan.layout });
+  // M1 1.7 (the review room's renders source): captions the file doesn't burn in, as WebVTT for the player.
+  if (!plan.spec.burnCaptions && plan.cues.length) await deps.blobs.put(captionsVttKeyOf(dir), cuesVtt(plan.cues), "text/vtt");
   await updateRender(deps.db, row.id, {
     status: "done",
     graphics,

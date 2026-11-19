@@ -9,6 +9,20 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { MediaTools } from "../09-normalize/tools.ts";
 
+/** Where a render's WebVTT captions live (only for captions it doesn't burn in): next to its cues. */
+export const captionsVttKeyOf = (reviewDir: string): string => `${reviewDir}/captions.vtt`;
+
+const vttTime = (s: number): string => {
+  const ms = Math.max(0, Math.round(s * 1000));
+  const p = (n: number, w = 2) => String(n).padStart(w, "0");
+  return `${p(Math.floor(ms / 3_600_000))}:${p(Math.floor((ms % 3_600_000) / 60_000))}:${p(Math.floor((ms % 60_000) / 1000))}.${p(ms % 1000, 3)}`;
+};
+
+/** A render's caption cues (output seconds) as WebVTT. */
+export function cuesVtt(cues: readonly { text: string; start: number; end: number }[]): string {
+  return `WEBVTT\n\n${cues.map((c, i) => `${i + 1}\n${vttTime(c.start)} --> ${vttTime(Math.max(c.end, c.start + 0.001))}\n${c.text.replace(/\*([^*]+)\*/g, "<i>$1</i>").replace(/-->/g, "->")}`).join("\n\n")}\n`;
+}
+
 export const SPRITE_COLS = 10;
 export const SPRITE_WIDTH = 160;
 
