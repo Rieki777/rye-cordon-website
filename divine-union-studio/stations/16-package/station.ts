@@ -12,7 +12,9 @@
 // packaging never adds a platform or an account). Divine Union never gets a
 // LinkedIn package: Rye's LinkedIn carries regenerative content only.
 import { and, desc, eq, ne } from "drizzle-orm";
-import { readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { monotonicFactory } from "ulid";
 import type { AgentRunner } from "../../shared/agent.ts";
@@ -36,7 +38,7 @@ import { coverTitle, momentOn, pickMoments, scoreFrame, spread, wordGaps, type M
 import { hasLintErrors, hashtagLine, lintEntries, postText, type PackageText } from "./lint.ts";
 import type { CoverFrame, CoverRenderer, PackageRender, PackageRenderSource } from "./render-source.ts";
 import { DEFAULT_SPACING_HOURS, suggestPostAt } from "./schedule.ts";
-import { zip, type ZipEntry } from "./zip.ts";
+import { zipToFile, type ZipSource } from "./zip.ts";
 
 export type PackageDeps = { db: Db; blobs: BlobStore; agent: AgentRunner; config: Config; renders: PackageRenderSource; now?: () => Date };
 export type CoverDeps = { db: Db; blobs: BlobStore; config: Pick<Config, "docsDir">; renders: PackageRenderSource; covers: CoverRenderer };
@@ -262,9 +264,11 @@ export async function coverPiece(deps: CoverDeps, pieceId: string, signal?: Abor
     const profile = PROFILES[p];
     const f = effectiveFields(row);
     // This run's cover notes replace the last ones.
-    const lint = row.lint.filter((l) => !l.startsWith("cover:"));
+    const lint = row.lint.filter((l) => !l.startsWith("cover:") && !l.startsWith("render:"));
     const update: Partial<PackageFields> = {};
-    const render = row.renderId ? (renders.find((r) => r.id === row.renderId) ?? null) : null;
+    // The render it was made on, or the newest attempt of the same version when that row is gone.
+    const render = pinnedRender(renders, row);
+    if (!render) lint.push(`render: no render of v${row.version} serves ${profile.label}, so no cover`);
     try {
       if (render && picks.length) {
         const pick = pickOf(edl, p);
@@ -301,7 +305,7 @@ export async function coverPiece(deps: CoverDeps, pieceId: string, signal?: Abor
       .update(packages)
       // A package with an error code couldn't fix stays draft: not ready to post until Rye edits it (WP 1.6b review).
       // A new cover makes any zip stale. An approved or excluded package keeps its status.
-      .set({ fields: { ...row.fields, ...update }, lint, zipKey: null, status: row.status === "draft" || row.status === "ready" ? (hasLintErrors(lint) ? "draft" : "ready") : row.status })
+      .set({ fields: { ...row.fields, ...update }, lint, zipKey: null, renderId: render?.id ?? row.renderId, status: row.status === "draft" || row.status === "ready" ? (hasLintErrors(lint) ? "draft" : "ready") : row.status })
       .where(and(eq(packages.id, row.id), eq(packages.updatedAt, row.updatedAt)));
   }
   return packagesOf(deps.db, pieceId, piece.edlVersion);
@@ -341,32 +345,71 @@ export function metaJson(row: PackageRow, f: PackageFields): Record<string, unkn
       paid_placement: { value: f.paid_placement, flags: p.extraFlags },
     },
     status: row.status,
-    lint: row.lint,
   };
 }
 
-/** The package's zip under packages/{orderId}/: the file, cover, caption.txt, captions files, meta.json. Made once. */
+/** What a package says now, as a short stamp: a zip job and a zip file are keyed on it, so a stale one is never reused. */
+export const packageStamp = (row: Pick<PackageRow, "updatedAt">): string => String(row.updatedAt.getTime());
+
+/** Why a package can't be zipped now, or null. A draft or a cover still being redrawn isn't finished. */
+export function zipRefusal(row: Pick<PackageRow, "status" | "lint">): string | null {
+  if (row.status !== "ready" && row.status !== "approved") return `the package is ${row.status}`;
+  if (row.lint.some((l) => l.startsWith("cover: refreshing"))) return "its cover is being redrawn";
+  return null;
+}
+
+/**
+ * The render a package plays: the one it was made on, or, when that row is
+ * gone (a retried render under a new attempt), the newest finished render of
+ * the same version that serves its platform. The caller re-pins the package
+ * to it in the write it makes anyway.
+ */
+export function pinnedRender(renders: readonly PackageRender[], row: Pick<PackageRow, "renderId" | "platform">): PackageRender | null {
+  return (row.renderId ? renders.find((r) => r.id === row.renderId) : undefined) ?? renderFor(renders, row.platform as PlatformId);
+}
+
+/**
+ * The package's zip under packages/{orderId}/: the file, cover, caption.txt,
+ * captions files, meta.json. Streamed: the video goes from R2 to a temp file
+ * to the zip to R2 and is never held in memory. Refused while the package
+ * isn't finished; written back only when the package is still what it was
+ * when the zip started (an edit meanwhile makes it stale).
+ */
 export async function zipPackage(deps: Pick<CoverDeps, "db" | "blobs" | "renders">, packageId: string): Promise<string> {
   const [row] = await deps.db.select().from(packages).where(eq(packages.id, packageId));
   if (!row) throw new PackageFailed(`no package ${packageId}`);
-  // An edit clears the zip (review.ts), so a kept one always matches what the package says.
   if (row.zipKey) return row.zipKey;
+  const refused = zipRefusal(row);
+  if (refused) throw new PackageFailed(`package ${packageId} can't be zipped: ${refused}`);
   const f = effectiveFields(row);
   const p = row.platform as PlatformId;
-  const entries: ZipEntry[] = [];
-  const render = row.renderId ? (await deps.renders.rendersOf(row.pieceId, row.version)).find((r) => r.id === row.renderId) : undefined;
-  if (render) entries.push({ name: `${p}.mp4`, data: await deps.blobs.get(render.finalKey) });
-  if (f.cover_key) entries.push({ name: "cover.png", data: await deps.blobs.get(f.cover_key) });
-  for (const [i, k] of f.thumb_keys.entries()) entries.push({ name: `thumb-${"abc"[i]}.png`, data: await deps.blobs.get(k) });
-  entries.push({ name: "caption.txt", data: Buffer.from(captionTxt(p, f)) });
-  if (f.first_comment) entries.push({ name: "first-comment.txt", data: Buffer.from(`${f.first_comment}\n`) });
-  if (f.captions_srt_key) entries.push({ name: `${p}.srt`, data: await deps.blobs.get(f.captions_srt_key) });
-  if (f.captions_vtt_key) entries.push({ name: `${p}.vtt`, data: await deps.blobs.get(f.captions_vtt_key) });
-  entries.push({ name: "meta.json", data: Buffer.from(`${JSON.stringify(metaJson(row, f), null, 2)}\n`) });
-  const key = `${packageDir(row.orderId, row.pieceId, row.version)}/${p}-${row.id}.zip`;
-  await deps.blobs.put(key, zip(entries), "application/zip");
-  await deps.db.update(packages).set({ zipKey: key }).where(eq(packages.id, row.id));
-  return key;
+  const render = pinnedRender(await deps.renders.rendersOf(row.pieceId, row.version), row);
+  if (!render) throw new PackageFailed(`package ${packageId} has no finished render of v${row.version}`);
+  const dir = await mkdtemp(path.join(tmpdir(), "zip-"));
+  try {
+    const video = path.join(dir, `${p}.mp4`);
+    await deps.blobs.download(render.finalKey, video);
+    const entries: ZipSource[] = [{ name: `${p}.mp4`, path: video }];
+    if (f.cover_key) entries.push({ name: "cover.png", data: await deps.blobs.get(f.cover_key) });
+    for (const [i, k] of f.thumb_keys.entries()) entries.push({ name: `thumb-${"abc"[i]}.png`, data: await deps.blobs.get(k) });
+    entries.push({ name: "caption.txt", data: Buffer.from(captionTxt(p, f)) });
+    if (f.first_comment) entries.push({ name: "first-comment.txt", data: Buffer.from(`${f.first_comment}\n`) });
+    if (f.captions_srt_key) entries.push({ name: `${p}.srt`, data: await deps.blobs.get(f.captions_srt_key) });
+    if (f.captions_vtt_key) entries.push({ name: `${p}.vtt`, data: await deps.blobs.get(f.captions_vtt_key) });
+    entries.push({ name: "meta.json", data: Buffer.from(`${JSON.stringify(metaJson(row, f), null, 2)}\n`) });
+    const out = path.join(dir, "package.zip");
+    await zipToFile(entries, out);
+    const key = `${packageDir(row.orderId, row.pieceId, row.version)}/${p}-${row.id}-${packageStamp(row)}.zip`;
+    await deps.blobs.putStream(key, createReadStream(out), "application/zip");
+    const [saved] = await deps.db
+      .update(packages)
+      .set({ zipKey: key, renderId: render.id })
+      .where(and(eq(packages.id, row.id), eq(packages.updatedAt, row.updatedAt)));
+    if ((saved as unknown as { affectedRows?: number })?.affectedRows === 0) throw new PackageFailed(`package ${packageId} changed while its zip was made; zip it again`);
+    return key;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 /** A package's lint now, from its text with Rye's edits (the room's re-lint; stations/16-package/review.ts). */

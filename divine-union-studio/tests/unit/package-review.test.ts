@@ -3,7 +3,7 @@
 // memory), the Approve settles them, and a zip is one tap away.
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { feedbackEvents, jobs, packages } from "../../shared/db/schema.ts";
+import { feedbackEvents, jobs, packages, pieces } from "../../shared/db/schema.ts";
 import { effectiveFields, packagesOf, roomFields } from "../../shared/packages.ts";
 import type { PlatformId } from "../../shared/platforms.ts";
 import { openPieceReview } from "../../stations/05-review/piece-review.ts";
@@ -118,6 +118,32 @@ test("the zip route queues a zip, then hands back a link once it is made", async
   const second = await body(await api(`/api/packages/${ids.tiktok}/zip`, { body: {} }));
   expect(second).toMatchObject({ ok: true, url: expect.any(String) });
   expect(await api(`/api/packages/nope/zip`, { body: {} }).then((r) => r.status)).toBe(404);
+});
+
+test("the zip route: 409 for a package of an older version or not finished; an edit after a zip queues a new one", async () => {
+  // Not finished: a draft, or a cover being redrawn.
+  await t.db.update(packages).set({ status: "draft" }).where(eq(packages.id, ids.tiktok!));
+  const draft = await api(`/api/packages/${ids.tiktok}/zip`, { body: {} });
+  expect([draft.status, (await body(draft)).code]).toEqual([409, "not_ready"]);
+  await t.db.update(packages).set({ status: "ready" }).where(eq(packages.id, ids.tiktok!));
+  // Zipped once, then edited: the old zip is gone and a new job, keyed on the edit, is queued.
+  await api(`/api/packages/${ids.tiktok}/zip`, { body: {} });
+  const [first] = await t.db.select().from(jobs).where(eq(jobs.kind, "package_zip"));
+  await packageZipSpec.run(t.app.ctx, first!, new AbortController().signal);
+  const zipped = (await row(ids.tiktok!)).zipKey;
+  expect(zipped).toMatch(/\.zip$/);
+  await edit("tiktok", { hashtags: "#aura #notice" });
+  expect((await row(ids.tiktok!)).zipKey).toBeNull();
+  expect((await api(`/api/packages/${ids.tiktok}/zip`, { body: {} })).status).toBe(202);
+  const queued = await t.db.select().from(jobs).where(eq(jobs.kind, "package_zip"));
+  expect(queued).toHaveLength(2);
+  expect(new Set(queued.map((j) => j.idempotencyKey)).size).toBe(2);
+  await packageZipSpec.run(t.app.ctx, queued.find((j) => j.status === "queued")!, new AbortController().signal);
+  expect((await row(ids.tiktok!)).zipKey).not.toBe(zipped);
+  // A package of an older version: the piece has moved on.
+  await t.db.update(pieces).set({ edlVersion: 2 }).where(eq(pieces.id, PIECE));
+  const old = await api(`/api/packages/${ids.tiktok}/zip`, { body: {} });
+  expect([old.status, (await body(old)).code]).toEqual([409, "old_version"]);
 });
 
 test("an edit to the title or caption redraws the cover: draft, refreshing, zip cleared, a cover job queued; then the new words", async () => {

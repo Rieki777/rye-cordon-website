@@ -262,9 +262,63 @@ test("the zip holds the file, the cover, caption.txt, the captions files and met
     paid_placement: { value: false, flags: ["paidProductPlacementDetails.hasPaidProductPlacement"] },
   });
   expect(meta.account).toBe("youtube");
+  // Lint is for Rye's card, not the zip (review finding 13).
+  expect(meta).not.toHaveProperty("lint");
   // Made once: asking again gives the same key.
   expect(await zipPackage({ db: t.db, blobs: t.blobs, renders }, yt.id)).toBe(key);
   expect(effectiveFields((await t.db.select().from(packages).where(eq(packages.id, yt.id)))[0]!).title).toBe("Your aura, assessed");
+  // The video was streamed (downloaded to disk), never read whole from the store.
+  const reads: string[] = [];
+  const get = t.blobs.get.bind(t.blobs);
+  const download = t.blobs.download.bind(t.blobs);
+  let downloading = false;
+  t.blobs.get = async (k) => (downloading || reads.push(k), get(k));
+  t.blobs.download = async (k, dest) => {
+    downloading = true;
+    try {
+      return await download(k, dest);
+    } finally {
+      downloading = false;
+    }
+  };
+  await t.db.update(packages).set({ zipKey: null }).where(eq(packages.id, yt.id));
+  await zipPackage({ db: t.db, blobs: t.blobs, renders }, yt.id);
+  expect(reads.some((k) => k.endsWith(".mp4"))).toBe(false);
+});
+
+test("a zip is refused while the package is draft; one whose package changed while it was made isn't written back", async () => {
+  const { deps, renders } = await setup("divine-union", ["tiktok"]);
+  t.agent.enqueue(success(cleanCopy(["tiktok"])));
+  const [draft] = await packagePiece(deps, PIECE);
+  await expect(zipPackage({ db: t.db, blobs: t.blobs, renders }, draft!.id)).rejects.toThrow(/can't be zipped: the package is draft/);
+  await coverPiece({ db: t.db, blobs: t.blobs, config: t.config, renders, covers: new FakeCovers() }, PIECE);
+  // An edit lands while the video downloads.
+  const download = t.blobs.download.bind(t.blobs);
+  t.blobs.download = async (k, dest) => {
+    await t.db.update(packages).set({ edited: { hashtags: "#aura" } }).where(eq(packages.id, draft!.id));
+    return download(k, dest);
+  };
+  await expect(zipPackage({ db: t.db, blobs: t.blobs, renders }, draft!.id)).rejects.toThrow(/changed while its zip was made/);
+  expect((await t.db.select().from(packages).where(eq(packages.id, draft!.id)))[0]!.zipKey).toBeNull();
+});
+
+test("a package whose render row is gone is re-pinned to the newest attempt of the same version", async () => {
+  const { deps, renders } = await setup("divine-union", ["tiktok"]);
+  t.agent.enqueue(success(cleanCopy(["tiktok"])));
+  const [row] = await packagePiece(deps, PIECE);
+  // 1.5 retried the render: the old row is gone, a new attempt serves TikTok.
+  const old = renders.renders.splice(0, 1)[0]!;
+  renders.renders.push({ ...old, id: "R9".padEnd(26, "9"), finalKey: old.finalKey.replace("-r1", "-r2") });
+  await t.blobs.put(old.finalKey.replace("-r1", "-r2"), Buffer.from("mp4:r2"), "video/mp4");
+  const [covered] = await coverPiece({ db: t.db, blobs: t.blobs, config: t.config, renders, covers: new FakeCovers() }, PIECE);
+  expect(covered!.renderId).toBe("R9".padEnd(26, "9"));
+  expect(covered!.fields.cover_timestamp_ms).toEqual(expect.any(Number));
+  const key = await zipPackage({ db: t.db, blobs: t.blobs, renders }, row!.id);
+  expect(readZip(await t.blobs.get(key)).get("tiktok.mp4")).toBe("mp4:r2");
+  // None at all: the zip says so.
+  renders.renders.length = 0;
+  await t.db.update(packages).set({ zipKey: null }).where(eq(packages.id, row!.id));
+  await expect(zipPackage({ db: t.db, blobs: t.blobs, renders }, row!.id)).rejects.toThrow(/no finished render/);
 });
 
 /** A zip's entries as text, in order. */
