@@ -175,16 +175,21 @@ $0.60. A re-mastered master reuses its verdict and pays nothing.
   fills). The detector is here.
 - Auto re-master and re-render with an offset: 1.5 implements
   `QcRenderSource.remaster`; until then those failures are flags.
+- A review source over 1.5's renders (the room's media): 1.5 has none yet,
+  so `withQc` wraps `noMaterials`; a renders source is wrapped the same way.
 
-## For the merges
+## Wired at the 1.5 merge (2026-11-19)
 
-- **1.5:** set `deps.qcRenders` to an adapter over `renders` (role, keys,
-  `layout_key`, `contact_key`, `hook_sheet_key`, `final_key`, size, fps,
-  duration, bytes, platforms, status). Read `captions.band` in
-  `graphics/vars.ts` through `captionBox()`. Regenerate this migration.
-  Steps: `qc_master` and `critic` after `render_master`, `qc_variants` after
-  `render_variants` (1.5's names, already in `PIECE_STEPS`).
-- **1.7 (merged):** done here through `withQc()`; batch approve's "passed QC
-  with no flags" is 1.7's `isClean()` over those materials, the same rule as
-  `qcClean(db, pieceId, renders)`. The 1.5 merge passes `() => deps.qcRenders`
-  to `withQc` so a variant not yet through QC keeps a piece out of the batch.
+- `deps.qcRenders` is `rendersSource(db)` (`stations/15-qc/renders-source.ts`,
+  the one place QC reads `renders`), set in `app/main.ts`; the review room's
+  source is `withQc(noMaterials, () => deps.qcRenders)`.
+- `graphics/vars.ts` places captions in `captionBox(kit, aspect, captions.band)`.
+- `review-assets.ts` scales the contact and hook sheets to at most 1568 px
+  on the long edge (`sheetFit`).
+- Steps: `qc_master` and `critic` after `render_master`, `qc_variants` after
+  `render_variants`. Acceptance 22 and 24 run 1.5's real render steps with
+  the fake renderer and 1.8's QC over the renders table.
+- Migration `0018_qc`, after `0017_renders`.
+- 1.7: batch approve's "passed QC with no flags" is 1.7's `isClean()` over
+  `withQc`'s materials, the same rule as `qcClean(db, pieceId, renders)`.
+
