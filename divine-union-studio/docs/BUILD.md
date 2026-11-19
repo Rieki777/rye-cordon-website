@@ -38,9 +38,9 @@ M0 started 2026-11-17. Waiting on Rye:
 | 1.2 | Orders and the order planner; G0 order sheet | 0.1, 0.4 | live (320500b), with W2, fill intents and director mode | |
 | 1.3 | Normalize, sound sync, the Enhance station (voice and picture), Auphonic routing | 0.6 | live 2026-11-18 (2749d10; the first deploy failed: the image left out tests/helpers) | enhance.md, section 6; bake-off on Rye's clips |
 | 1.4 | Multi-video mining; the lane-aware Director, its edit list (contract v3) and the Check validators; per-lane brand kits in HyperFrames | 0.1, 1.2 | live 2026-11-18 (3f5c18b; migration 0015_edl) | Ports the video-use and IT Reelsmaker rules |
-| 1.5 | Render service: master plus platform variants, the graphics composite | 0.5, 1.4 | built; review fixes in progress (migration 0017_renders) | |
+| 1.5 | Render service: master plus platform variants, the graphics composite | 0.5, 1.4 | live 2026-11-19 (0062f94; migration 0017_renders; HyperFrames verified in the image; Chrome pinned by SHA-256) | |
 | 1.6 | Platform profiles and the packaging station | 1.5 | 1.6a live; 1.6b building | distribution.md, section 2 |
-| 1.7 | Review room v1: phone feed, desktop board, batch approve, frame notes, per-order Telegram pings | 0.4, 1.5 | live 2026-11-18 (3398a81; migration 0016_review). Follow-up in progress: a failed re-edit reopens review | |
+| 1.7 | Review room v1: phone feed, desktop board, batch approve, frame notes, per-order Telegram pings | 0.4, 1.5 | live 2026-11-18 (3398a81; migration 0016_review). Follow-up live: a failed re-edit reopens review; a successful Redo re-renders | |
 | 1.8 | QC (technical) and the vision critic on contact sheets | 1.5 | building | |
 | M2 | Library and `/find`, B-roll, voiceover and clone, music and sound, AI cutaways, hook variants | M1 | not started | |
 | M3 | Publishing adapters, calendar, analytics, comment intake, our MCP server | M1 | not started | |
@@ -104,3 +104,5 @@ Plan corrections from the scan:
 | 2026-11-17 | Divine Union tell: the absurdity is the tell. Never say "comedy"; prices clear an absurdity floor ($11,111+ or absurd units); health-type claims are always absurd in kind and stay hard-flagged; the bio carries an in-world absurd line. Package K builds it | Rye |
 | 2026-11-17 | SEEDS merges into Regen Civics ("ReGen Civics is my evolution of SEEDS"). All regeneration content, the ReGen Ship and the priestess series go to Regen Civics. The SEEDS YouTube channel (2,220 subscribers) becomes Regen Civics' YouTube home; handle "regencivics" on the other platforms. Package L merges the lanes in code | Rye |
 | 2026-11-17 | One-month services and cost audit scheduled for 2026-12-17; monthly Evolve review on the 1st | Rye |
+| 2026-11-19 | Approved the chrome-headless-shell download (152.0.7977.30, to pin its SHA-256) | Rye |
+| 2026-11-19 | Music videos and Suno join the Studio; quality bar "Working as Intended" (Telosapien); the hymns first, in Regen Civics. Plan: docs/plans/2026-11-19-music-videos.md, decisions in its section 12 | Rye |
