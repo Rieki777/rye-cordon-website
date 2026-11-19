@@ -12,6 +12,7 @@
 //   fits its box; the template clips to the box, so nothing ever crosses it.
 import { DEFAULT_BEAT_HOLD_SEC, EXIT_SHARE, beatWindows, captionCues, readingTimeSec, type BeatKind, type Edl, type MotionPreset, type WordIndex } from "../../../shared/edl.ts";
 import type { VariantSpec } from "../variants.ts";
+import { captionBox } from "../../../shared/brand.ts";
 import { kitLayout, kitSafeZone, type KitBox, type RenderKit } from "./kit.ts";
 
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -188,7 +189,8 @@ export function graphicsLayout(
     }
   }
   if (spec.burnCaptions && edl.captions.mode !== "none") {
-    const capBox = boxIn(layout.caption, spec, safe);
+    // M1 1.8: the EDL's caption band (the critic's caption_band fix) through captionBox, the kit's box when it has none.
+    const capBox = boxIn(captionBox(kit, spec.aspect, edl.captions.band), spec, safe);
     const glyph = glyphOf(kit, kit.captions.font);
     const calm = edl.captions.mode === "calm" && kit.captions.style === "calm";
     for (const [i, c] of captionCues(edl, words, pick).entries()) {
