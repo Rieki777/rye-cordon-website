@@ -226,6 +226,21 @@ export const JOB_STATUSES = ["queued", "running", "done", "failed", "dead"] as c
 // lessons run, and soon a render or a provider poll. uploads.status and
 // clips.state stay the record of where work is; a job is how a worker gets
 // to run the next step. shared/jobs.ts is the only writer.
+// M10: Rye's messages that Telegram refused, sent again with backoff
+// (shared/outbox.ts). A sent row is deleted.
+export const outbox = mysqlTable(
+  "outbox",
+  {
+    id: bigint("id", { mode: "number", unsigned: true }).autoincrement().primaryKey(),
+    text: text("text").notNull(),
+    attempts: int("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    nextAt: datetime("next_at", { fsp: 3 }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+  },
+  (t) => [index("outbox_next").on(t.nextAt)],
+);
+
 export const jobs = mysqlTable(
   "jobs",
   {

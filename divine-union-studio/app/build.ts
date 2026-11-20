@@ -45,7 +45,8 @@ export function buildApp(deps: Deps): App {
     inflight: new Map(),
     running: new Map(),
     shuttingDown: false,
-    alerter: new Alerter(deps.messenger),
+    // M10: an alert Telegram refuses is kept in the outbox and sent again.
+    alerter: new Alerter(deps.messenger, deps.db),
     strangers: { day: "", told: new Set(), capped: false },
     lessons: { everyMs: 0 },
   };

@@ -162,6 +162,13 @@
       "when": 1795151690534,
       "tag": "0022_job_lease_losses",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1795151714171,
+      "tag": "0023_outbox",
+      "breakpoints": true
     }
   ]
 }

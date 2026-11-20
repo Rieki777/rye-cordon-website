@@ -40,6 +40,7 @@ import { holdClip, holdUpload, releaseClip, releaseUpload, scheduleRedoJobs, sch
 import { clipsOf, getBrief, getClip, getUpload } from "../shared/repo.ts";
 import { report } from "../shared/sentry.ts";
 import { HEAVY_KINDS, mediaSlots } from "../shared/media-slots.ts";
+import { flushOutbox } from "../shared/outbox.ts";
 import { NO_SUCH_KEY_PLAIN, mentionsNoSuchKey } from "../shared/storage-rules.ts";
 import { IllegalTransition, failUpload, transitionClip, transitionUpload, type Stage, type UploadStatus } from "../shared/status.ts";
 import { reopenAfterFailedRedo } from "../shared/gates.ts";
@@ -730,6 +731,8 @@ export async function alertDead(ctx: Ctx): Promise<number> {
  */
 export async function housekeeping(ctx: Ctx): Promise<void> {
   await reclaimExpired(ctx.deps.db);
+  // M10: Rye's messages Telegram refused, sent again once due.
+  await flushOutbox(ctx.deps.db, ctx.deps.messenger).catch((err) => console.error("The outbox couldn't be sent:", err));
   await tellRestart(ctx);
   await alertDead(ctx);
   await warnBudgets(ctx);
