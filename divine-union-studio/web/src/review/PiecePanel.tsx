@@ -115,12 +115,12 @@ export function PiecePanel({ piece, choice, setChoice, onChanged }: { piece: Pie
           <div className="rr-row rr-wrap">
             {piece.sheets.hooks ? (
               <a href={piece.sheets.hooks} target="_blank" rel="noreferrer">
-                <img className="rr-sheet" src={piece.sheets.hooks} alt="Hook sheet: six frames from the first 2 seconds" loading="lazy" />
+                <img className="rr-critic-sheet" src={piece.sheets.hooks} alt="Hook sheet: six frames from the first 2 seconds" loading="lazy" />
               </a>
             ) : null}
             {piece.sheets.contact ? (
               <a href={piece.sheets.contact} target="_blank" rel="noreferrer">
-                <img className="rr-sheet" src={piece.sheets.contact} alt="Contact sheet: a frame at each beat and every 3 seconds" loading="lazy" />
+                <img className="rr-critic-sheet" src={piece.sheets.contact} alt="Contact sheet: a frame at each beat and every 3 seconds" loading="lazy" />
               </a>
             ) : null}
           </div>
