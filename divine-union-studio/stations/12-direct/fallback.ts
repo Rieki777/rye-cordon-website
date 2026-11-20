@@ -6,7 +6,8 @@
 import type { BrandKit } from "../../shared/brand.ts";
 import type { ModelEdl, ModelSegment, Version, WordIndex } from "../../shared/edl.ts";
 import { accountOf, editProfileFor } from "../../shared/edit-profiles.ts";
-import type { LaneId } from "../../shared/lanes.ts";
+import { spokenFindings } from "../../shared/caption-scan.ts";
+import { laneOf, type LaneId } from "../../shared/lanes.ts";
 import { PROFILES, type PlatformId } from "../../shared/platforms.ts";
 import { PAD_MARGIN_SEC, type CheckMoment } from "./check.ts";
 
@@ -57,11 +58,14 @@ export function fallbackModel(o: { lane: LaneId; platforms: readonly PlatformId[
     const from = versions.find((v) => v.platform === src);
     if (src && from && p !== src) versions.push({ ...from, platform: p, recaption_of: src });
   }
+  // Red-team H2: code can't cut inside a moment, so a tell or Rye's name said in one is masked in the captions (Check C27 then asks Rye to bleep or cut it).
+  const mask = laneOf(o.lane).kayfabe ? [...new Set(o.moments.flatMap((m) => spokenFindings(words.range(m.in_word, m.out_word)).flatMap((f) => f.ids)))] : [];
+  if (mask.length) warnings.push(`fallback: masked ${mask.length} spoken word${mask.length === 1 ? "" : "s"} in the captions (${mask.join(", ")}) that name the joke or Rye; bleep or cut them`);
   return {
     model: {
       segments,
       framing: { default: "auto", per_segment: [], per_aspect: [], shots: [] },
-      captions: { mode: kit.captions.style, emphasis: [], max_words: kit.captions.max_words, lead_frames: kit.captions.lead_frames },
+      captions: { mode: kit.captions.style, emphasis: [], max_words: kit.captions.max_words, lead_frames: kit.captions.lead_frames, ...(mask.length ? { mask } : {}) },
       // A lane or series with a disclosure line shows it (Check C24), placed at the end.
       beats: kit.disclosure_line
         ? [{ id: "d1", kind: "disclosure", at: null, text: kit.disclosure_line, who: null, cta: null, motion: "fade", duration: kit.motion.durations[0]!, hold_sec: null }]

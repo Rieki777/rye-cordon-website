@@ -13,6 +13,7 @@
 // the social plan 3.1. C23 (review round): a segment's sound is its own take or a synced angle.
 // C24 and C25 (WP 1.8 review): the disclosure line and the end card are never lost.
 // C26 (WP 1.8 review): in Divine Union no anchored beat lands on a punchline or shows over a hold.
+// C27 (red-team H2): in Divine Union what is said, captioned, never names the joke or Rye.
 import { CEILING_MOTIONS, captionBox, layoutFor, safeZoneFor, type BrandKit, type Box } from "../../shared/brand.ts";
 import {
   beatWindows,
@@ -34,6 +35,7 @@ import {
 import { accountOf, editProfileFor } from "../../shared/edit-profiles.ts";
 import { DEFAULT_PRICE_FLOOR_USD, tellsIn } from "../../shared/absurdity.ts";
 import { TRIGGERS, identityIn } from "../../shared/kayfabe.ts";
+import { spokenScan } from "../../shared/caption-scan.ts";
 import { laneOf } from "../../shared/lanes.ts";
 import type { Fill, Protect } from "../../shared/order-contract.ts";
 import { PROFILES, SAFE_ZONES, type Aspect, type PlatformId } from "../../shared/platforms.ts";
@@ -273,6 +275,10 @@ function anchorRules(edl: Edl, ctx: CheckContext, o: Out): void {
     }
   }
   for (const id of edl.captions.emphasis) anchor("caption emphasis", id);
+  // Red-team H2: a masked word is a word the piece plays.
+  for (const id of edl.captions.mask ?? []) {
+    if (!ctx.words.has(id) || !edl.segments.some((s) => segmentHas(s, id))) o.errors.push(`C11: the caption mask names ${id}, which no segment plays`);
+  }
   for (const h of edl.sound.hits) anchor(`sound hit ${h.id}`, h.at);
   for (const c of edl.chapters) anchor(`chapter "${c.title}"`, c.at);
   for (const f of edl.fills) {
@@ -336,6 +342,11 @@ function textRules(edl: Edl, ctx: CheckContext, o: Out): void {
       break;
     }
   }
+  // C27 (red-team H2): what is said is captioned, so it is held to the same rules (shared/caption-scan.ts).
+  const spoken = spokenScan(edl, ctx.words, opts);
+  o.errors.push(...spoken.errors);
+  o.warnings.push(...spoken.warnings);
+  o.flags.push(...spoken.flags);
 }
 
 // ---- C16 to C18: framing, hooks, enhanced windows -------------------------------------

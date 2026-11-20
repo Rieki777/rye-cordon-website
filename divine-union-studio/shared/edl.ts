@@ -105,6 +105,13 @@ export const Captions = z.object({
   lead_frames: z.number().int().min(0),
   /** M1 1.8: the caption band (left out: the kit's box). Check C08 measures the banded box. */
   band: z.enum(CAPTION_BANDS).optional(),
+  /**
+   * Red-team H2: words never captioned. Each shows as MASK_TEXT ("[ ]") in
+   * the burned-in captions and the SRT and VTT, timed on its own word. Divine
+   * Union masks a tell or Rye's name the audio still says (Check C27), and
+   * Rye's card then asks him to bleep or cut it. Left out: none.
+   */
+  mask: z.array(WordId).optional(),
 });
 
 export const Beat = z.object({
@@ -499,7 +506,11 @@ export const CUE_BREAK_GAP_SEC = 0.3;
 /** A cue never lingers more than this after its last word. */
 export const CUE_LINGER_SEC = 1.5;
 
-export type Cue = { words: string[]; text: string; emphasis: string[]; start: number; end: number; segment: string };
+/** What a masked word reads as in the captions (Captions.mask). */
+export const MASK_TEXT = "[ ]";
+
+/** texts: each word as captioned, in order (a masked word is MASK_TEXT; cues saved before it have none); text is them joined by spaces. */
+export type Cue = { words: string[]; texts?: string[]; text: string; emphasis: string[]; start: number; end: number; segment: string };
 
 const sentenceEnd = (text: string): boolean => /[.?!]["')\]]*$/.test(text);
 
@@ -514,6 +525,9 @@ export function captionCues(edl: Pick<Edl, "segments" | "variants" | "captions" 
   if (edl.captions.mode === "none") return [];
   const lead = edl.captions.lead_frames / edl.fps;
   const emphasis = new Set(edl.captions.emphasis);
+  const mask = new Set(edl.captions.mask ?? []);
+  // A masked word keeps its punctuation, so the phrase still breaks where it did ("[ ].").
+  const shown = (w: WordInfo): string => (mask.has(w.id) ? `${/^[("'“‘]+/.exec(w.text)?.[0] ?? ""}${MASK_TEXT}${/[.,;:!?…"'”’)]+$/.exec(w.text)?.[0] ?? ""}` : w.text);
   const cues: Cue[] = [];
   for (const t of timeline(edl, pick)) {
     const own = words.range(t.segment.in_word, t.segment.out_word);
@@ -539,10 +553,12 @@ export function captionCues(edl: Pick<Edl, "segments" | "variants" | "captions" 
       const start = Math.max(t.start, round3(at(first, "start") - lead));
       const until = next ? round3(at(next.words[0]!, "start") - lead) : t.end;
       const end = Math.min(until, round3(at(last, "end") + CUE_LINGER_SEC), t.end);
+      const texts = c.words.map(shown);
       cues.push({
         words: c.words.map((w) => w.id),
-        text: c.words.map((w) => w.text).join(" "),
-        emphasis: c.words.filter((w) => emphasis.has(w.id)).map((w) => w.id),
+        texts,
+        text: texts.join(" "),
+        emphasis: c.words.filter((w) => emphasis.has(w.id) && !mask.has(w.id)).map((w) => w.id),
         start,
         end: Math.max(end, start),
         segment: t.segment.id,

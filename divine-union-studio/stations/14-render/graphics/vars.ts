@@ -196,7 +196,8 @@ export function graphicsLayout(
     for (const [i, c] of captionCues(edl, words, pick).entries()) {
       const html = c.words
         .map((id, k) => {
-          const word = c.text.split(" ")[k] ?? "";
+          // Each word as captioned: a masked one (Captions.mask) reads "[ ]", which has a space of its own.
+          const word = c.texts?.[k] ?? c.text.split(" ")[k] ?? "";
           return italic && c.emphasis.includes(id) ? `<em>${esc(word)}</em>` : esc(word);
         })
         .join(" ");
