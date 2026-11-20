@@ -176,7 +176,8 @@ function fieldOf(refusal: string): LintField {
  * a note says so.
  */
 export function cleanChapters(chapters: readonly PackageChapter[], lane: Lane, platform: PlatformId): { chapters: PackageChapter[]; note: string | null } {
-  if (lane.kayfabe && chapters.some((c) => hasTell(c.title) || sells(c.title))) return { chapters: [], note: "lint: trimmed the chapters: one named the joke or Rye, or sold something, so there are none" };
+  if (lane.kayfabe && chapters.some((c) => hasTell(c.title))) return { chapters: [], note: "lint: trimmed the chapters: one named the joke or Rye, so there are none" };
+  if (lane.kayfabe && chapters.some((c) => sells(c.title))) return { chapters: [], note: "lint: trimmed the chapters: one sold something, so there are none" };
   const refused = PROFILES[platform].text.descriptionForbidden ?? [];
   let changed = false;
   const out = chapters.map((c) => {
