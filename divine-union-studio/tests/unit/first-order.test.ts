@@ -66,7 +66,7 @@ describe("first-order defaults", () => {
     expect(v1?.pieces[0]?.platforms).toEqual(["youtube_short", "tiktok"]);
     const run = agent.requests.find((r) => r.purpose === "order_plan");
     expect(run?.prompt).toContain("Plan at most 3 pieces in all (a count of 3 is 3 pieces). Each piece goes to at most 2 platforms.");
-    const card = messenger.sent.find((m) => m.text.includes("plan (v1)"));
+    const card = messenger.sent.find((m) => /^Order [0-9]+ plan: /.test(m.text));
     expect(card?.text).toContain("First orders: at most 3 pieces, 2 platforms a piece, until 3 orders are approved (0 so far).");
   });
 
@@ -77,7 +77,7 @@ describe("first-order defaults", () => {
     agent.enqueue(...plan());
     const v1 = await planOrder(deps(), ORDER_ID);
     expect(v1?.pieces[0]?.platforms).toHaveLength(3);
-    expect(messenger.sent.find((m) => m.text.includes("plan (v1)"))?.text).not.toContain("First orders");
+    expect(messenger.sent.find((m) => /^Order [0-9]+ plan: /.test(m.text))?.text).not.toContain("First orders");
   });
 
   test("limits as high as the order cap are off: no note", async () => {

@@ -54,7 +54,7 @@ describe("a lane whose planner fails twice", () => {
     expect(plan?.pieces.map((p) => [p.n, p.lane, p.intent])).toEqual([[1, "regen-civics", "Seed bank shorts"]]);
     expect(plan?.notes).toEqual(["Rye pieces skipped: Rye doesn't post to YouTube Shorts"]);
     expect((await getOrder(db, ORDER_ID))?.status).toBe("plan_review");
-    const card = messenger.sent.find((m) => m.text.includes("plan (v1)"));
+    const card = messenger.sent.find((m) => /^Order [0-9]+ plan: /.test(m.text));
     expect(card?.text).toContain("Rye pieces skipped: Rye doesn't post to YouTube Shorts");
     expect(card?.text).not.toMatch(/—|piece 10\d\d/);
   });
