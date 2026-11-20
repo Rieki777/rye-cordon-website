@@ -215,6 +215,6 @@ test("the plan card shows the estimate as a range, up to where the order pauses"
   const sheet = orderSheet();
   const plan = { ...sheet.plan!, pieces: [planPiece(1)], est_usd_total: 7.2 };
   const card = renderPlanCard({ seq: 9, sources: sheet.sources }, plan, "G1");
-  expect(card.text.split("\n")[1]).toBe("Cost: $7.20 to $10.80; past that it pauses and asks you.");
-  expect(renderPlanCard({ seq: 9, sources: sheet.sources }, plan, "G1", 2).text.split("\n")[1]).toBe("Cost: $7.20 to $14.40; past that it pauses and asks you.");
+  expect(card.text.split("\n")[1]).toBe("If it runs past $10.80, it pauses and asks you.");
+  expect(renderPlanCard({ seq: 9, sources: sheet.sources }, plan, "G1", { budgetMargin: 2 }).text.split("\n")[1]).toBe("If it runs past $14.40, it pauses and asks you.");
 });

@@ -50,7 +50,7 @@
 .rr-faint { color: var(--rr-faint); font-size: 0.86rem; }
 .rr-empty { color: var(--rr-faint); padding: 24px 8px; text-align: center; }
 .rr-error { color: var(--rr-bad); font-size: 0.9rem; }
-.rr-link { background: none; border: 0; padding: 0; color: var(--rr-accent); text-decoration: underline; cursor: pointer; font-size: 0.9rem; }
+.rr-link { background: none; border: 0; padding: 0; color: var(--rr-accent); text-decoration: underline; cursor: pointer; font-size: 0.9rem; min-height: 44px; display: inline-flex; align-items: center; }
 .rr-link:disabled { color: var(--rr-faint); text-decoration: none; cursor: default; }
 
 .rr-btn { min-height: 40px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--rr-line); background: var(--rr-panel); cursor: pointer; font-weight: 500; touch-action: manipulation; }
@@ -61,6 +61,11 @@
 .rr-btn-redo { border-color: var(--rr-warn); color: var(--rr-warn); }
 .rr-btn-kill { border-color: var(--rr-bad); color: var(--rr-bad); }
 .rr-rec-on { background: var(--rr-bad); color: #fff; }
+/* Hold to record (QA 10): no callout, magnifier or selection while held. */
+.rr-hold { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
+/* A swipe's Approve waits 5 seconds with an Undo (QA 10). */
+.rr-undo { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.8); color: #fff; z-index: 2; }
+.rr-undo .rr-btn { min-height: 44px; }
 
 .rr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .rr-chip { font-size: 0.75rem; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--rr-line); background: var(--rr-panel); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -136,7 +141,7 @@
 .rr-field textarea { font-size: 0.95rem; color: var(--rr-ink); border: 1px solid var(--rr-line); border-radius: 6px; padding: 6px 8px; background: var(--rr-bg); resize: vertical; }
 .rr-window { margin-bottom: 8px; }
 /* The critic's sheets: phone-size frames, never wider than the panel. */
-.rr-sheet { display: block; max-width: 100%; max-height: 220px; border-radius: 6px; border: 1px solid var(--rr-line); }
+.rr-critic-sheet { display: block; max-width: 100%; max-height: 220px; border-radius: 6px; border: 1px solid var(--rr-line); }
 .rr-compare { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
 .rr-compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .rr-compare-cell { margin: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: #000; }
@@ -162,3 +167,27 @@
   .rr-board-side { position: static; max-height: none; }
   .rr-grid { display: block; overflow-x: auto; }
 }
+
+/* The order sheet (QA M6): /order/14. */
+.os-summary { font-size: 1.15rem; font-weight: 600; margin: 4px 0 8px; line-height: 1.35; }
+.os-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.os-piece { background: var(--rr-panel); border: 1px solid var(--rr-line); border-radius: var(--rr-radius); padding: 10px 12px; }
+.os-piece p { margin: 4px 0 0; }
+.os-dropped { opacity: 0.55; }
+.os-check { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 6px 0 0; font-size: 0.9rem; }
+.os-check dt { color: var(--rr-faint); }
+.os-check dd { margin: 0; }
+.os-actions { position: sticky; bottom: 0; background: var(--rr-bg); padding: 10px 0 max(10px, env(safe-area-inset-bottom)); }
+.os-actions .rr-btn { min-height: 48px; }
+.os-said { border-color: var(--rr-good); }
+
+/* A platform's files (QA B1): a button, then a real link to tap. */
+.rr-download-row { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; }
+.rr-download { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin: 0 0 8px; text-decoration: none; }
+
+/* A piece with no video to approve (QA M3), and the technical words behind a plain line. */
+.rr-blocked { border: 1px solid var(--rr-bad); border-radius: 8px; padding: 10px 12px; margin: 6px 0; display: flex; flex-direction: column; gap: 4px; }
+.rr-blocked strong { color: var(--rr-bad); }
+.rr-blocked p { margin: 0; }
+.rr-details summary { cursor: pointer; color: var(--rr-faint); font-size: 0.86rem; min-height: 44px; display: flex; align-items: center; }
+.rr-details pre { white-space: pre-wrap; word-break: break-word; font-size: 0.78rem; color: var(--rr-soft); margin: 4px 0 0; }

@@ -31,6 +31,7 @@ import { onOrderBudgetButton } from "../10-plan/budget-card.ts";
 import type { Config } from "../../shared/config.ts";
 import { isClarifyButton, onClarifyButton } from "../10-plan/clarify.ts";
 import { loadPlan } from "../10-plan/plan.ts";
+import { KILL_PROMPT } from "../../shared/kill-prompt.ts";
 
 export type ReviewDeps = { db: Db; messenger: Messenger; blobs: BlobStore; /** Red team H5: G0 Approve sets the order budget with its margin. */ config?: Pick<Config, "orders"> };
 
@@ -235,7 +236,7 @@ export async function onButton(deps: ReviewDeps, callbackId: string, data: strin
     const res = await decideGate(db, gate.id, "kill", null, RYE, "telegram", gate.version);
     if (!res.ok) return void (await nothingChanged());
     await messenger.answerButton(callbackId, "Killed");
-    const why = await messenger.send(`Killed ${code}. Why? One line teaches the system. Or skip it.`, { forceReply: true });
+    const why = await messenger.send(`Killed ${code}. ${KILL_PROMPT}`, { forceReply: true });
     if (res.feedbackId !== null) await askedWhy(db, res.feedbackId, why);
   } else {
     // The prompt goes out before the Redo is decided, as it always has: a failed send leaves the card as it was.

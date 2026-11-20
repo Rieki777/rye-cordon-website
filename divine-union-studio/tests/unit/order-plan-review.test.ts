@@ -31,7 +31,7 @@ import { enqueue, claim, fail } from "../../shared/jobs.ts";
 import { getOrder } from "../../shared/orders.ts";
 import { onButton } from "../../stations/05-review/review.ts";
 import { applyLessonOps } from "../../stations/05-review/learn.ts";
-import { setOrderEditNote } from "../../stations/10-plan/card.ts";
+import { fillsLine, setOrderEditNote } from "../../stations/10-plan/card.ts";
 import { editOrderPlan } from "../../stations/10-plan/edit.ts";
 import { loadPlan, planOrder, replanOrder, type PlanDeps } from "../../stations/10-plan/plan.ts";
 import { DATA_RULE } from "../../stations/10-plan/route.ts";
@@ -161,7 +161,9 @@ describe("fills and director mode", () => {
       est_usd: 0.04,
     });
     expect(plan?.pieces[0]?.protect).toEqual([{ source_id: SOURCE_A, from: "s1:w11", to: "s1:w12", kind: "reaction_hold" }]);
-    expect(messenger.texts().at(-1)).toContain("    fills: 2 (cutaway: a receipt printing; overlay: sacred geometry)");
+    // QA copy: the fills are on the order sheet, not the card.
+    expect(messenger.texts().at(-1)).not.toContain("fills:");
+    expect(fillsLine(plan!.pieces[0]!.fills)).toBe("fills: 2 (cutaway: a receipt printing; overlay: sacred geometry)");
   });
 
   test("a voice-note order with no videos gets a shoot list of the live parts to film", async () => {
@@ -172,10 +174,10 @@ describe("fills and director mode", () => {
     expect(plan).toMatchObject({ mode: "director", pieces: [], shoot_list: [{ n: 1, lane: "divine-union", say: "There is a tax on your aura.", fills: [{ anchor: null }] }] });
     expect(agent.requests[1]?.prompt).toContain("# Director mode");
     const card = messenger.texts().at(-1) ?? "";
-    expect(card).toMatch(/^Order \d+ shoot list \(v1\): 1 live part to film/);
+    expect(card).toMatch(/^Order \d+ shoot list: 1 part to film, about /);
     expect(card).toContain(' 1  Film: "There is a tax on your aura."');
     expect(card).toContain("    eye level, close, main phone, the temple room, about 30 s. For: The aura tax, explained");
-    expect(card).toContain("    fills: 1 (illustrated moment: an aura with a price tag)");
+    expect(card).not.toContain("fills:");
     // Approving a shoot list makes no pieces; the order is done once the driver looks.
     await tap("a");
     expect(messenger.texts().at(-1)).toMatch(/approved: film the parts, then drop the footage\.$/);
@@ -238,7 +240,7 @@ describe("G0 is never without its gate", () => {
     expect(await resendMissingCards(ctx(), new Date(Date.now() + 120_000))).toBe(1);
     const gate = await gateNow();
     expect(gate.tgMessageId).toBe(messenger.sent.at(-1)?.id);
-    expect(messenger.texts().at(-1)).toMatch(/^Order \d+ plan \(v1\)/);
+    expect(messenger.texts().at(-1)).toMatch(/^Order \d+ plan: /);
   });
 
   test("a Kill during a replan: the replan saves nothing, writes no estimate, and says so", async () => {
@@ -305,7 +307,7 @@ describe("web edits", () => {
 
   test("the next gate opens with the version, even when the card can't go out", async () => {
     await planned();
-    messenger.failNext(/^Order \d+ plan \(v2\)/);
+    messenger.failNext(/^Order \d+ new plan: /);
     expect(await editOrderPlan(deps(), ORDER_ID, 1, [{ op: "drop", n: 1 }])).toMatchObject({ ok: true, version: 2 });
     expect(await gateNow()).toMatchObject({ status: "open", tgMessageId: null });
   });

@@ -105,7 +105,8 @@ test("a piece through master, QC fail, fix, pass, variants", async () => {
   // What 1.7's batch approve and card read: the room's materials carry QC (withQc), and the piece batches.
   const source = rendersSource(t.db);
   expect(await qcClean(t.db, piece!.id, source)).toBe(true);
-  const room = await orderReview(t.db, withQc(noMaterials, () => source), ORDER_ID);
+  // Production's wiring (app/main.ts): the renders' media under QC, so the room sees the done master (QA M3: no master, no Approve).
+  const room = await orderReview(t.db, withQc(new RendersReviewSource({ blobs: t.blobs }), () => source), ORDER_ID);
   expect(room!.pieces.map((p) => [p.clean, p.waiting, p.batchable])).toEqual([[true, true, true]]);
   expect(room!.batch.count).toBe(1);
   expect(await qcSummary(t.db, piece!.id)).toMatchObject({ edlVersion: 2, round: 2, pass: true, flags: [], overall: 10 });

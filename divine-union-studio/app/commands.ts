@@ -33,9 +33,48 @@ const SERIES_LINE = LANES.filter((l) => l.series.length)
   })
   .join("; ");
 
+/** /help and /start: the five commands that do almost everything, one line each (the steelman, 2026-11-19). */
+export const SHORT_HELP = [
+  "/drop  send your videos and a brief; the Studio plans, cuts and packages them",
+  "/review  watch what's ready: Approve, Redo or Kill",
+  "/orders  your last 10 orders and where each stands",
+  "/feedback <text>  a note on anything; it teaches the Studio",
+  "/help all  every other command",
+];
+
+/** "#du Divine Union, #civics Regen Civics, #rye Rye". */
+const LANE_TAGS = LANES.map((l) => `#${l.tags[0]} ${l.label}`).join(", ");
+
+/** /start: the five, then how to stay signed in, what costs money, and lanes. */
+export function startText(config: Config): string {
+  return [
+    "Welcome to the Studio. Five commands do almost everything:",
+    ...SHORT_HELP,
+    "",
+    "Add the Studio to your Home Screen: open a /drop link in Safari, tap Share, then Add to Home Screen. You stay signed in for 60 days, so you don't need a new link every time.",
+    "Nothing costs more than a few cents until you approve a plan.",
+    `Lanes: tap one on the drop page, or put ${LANE_TAGS} in a caption or note. Without one it goes to ${laneOf(config.defaultLane).label}.`,
+    "Before you film: /guide.",
+  ].join("\n");
+}
+
+/** /guide: the shoot guide, one screen, one message. */
+export const GUIDE_TEXT = [
+  "Shoot guide",
+  "Light: face a window or a lamp. Nothing bright behind you.",
+  "Phone: Settings, Camera, Record Video: 4K at 30 fps. HDR Video on or off both work; SDR (off) is safest when you mix phones. Clean the lens, prop the phone at eye level.",
+  "Mic: a clip-on mic if you have one. If not, stay within an arm's length of the phone, in a quiet room (no fan, no music).",
+  "Start every take with 3 seconds of quiet: room tone the Studio uses to clean the sound.",
+  "Film the things you talk about: hands, the place, the object. They become cutaways.",
+  "Keep each file under 5 GB, about 25 minutes of 4K30. Running long? Stop and start a new take.",
+  "Then /drop.",
+].join("\n");
+
+/** /help all: every command. */
 export function helpText(config: Config): string {
   return [
     `Send video, voice notes, or text. ${captureHint(config)}`,
+    "/guide  the shoot guide: light, phone settings, mic, room tone",
     "/status  the last 10 uploads",
     "/rush 42  send #42's review cards now",
     "/reel  send every waiting card now, without waiting for Saturday",
@@ -367,7 +406,17 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return linkCommand(ctx, "drop", c.args);
     case "review":
       return linkCommand(ctx, "review", c.args);
+    // The steelman's onboarding: five commands first, the rest behind /help all.
+    case "start":
+      await ctx.deps.messenger.send(startText(ctx.deps.config));
+      return;
+    case "guide":
+      await ctx.deps.messenger.send(GUIDE_TEXT);
+      return;
+    case "help":
+      await ctx.deps.messenger.send(/^\s*all\b/i.test(c.args) ? helpText(ctx.deps.config) : SHORT_HELP.join("\n"));
+      return;
     default:
-      await ctx.deps.messenger.send(helpText(ctx.deps.config));
+      await ctx.deps.messenger.send(SHORT_HELP.join("\n"));
   }
 }

@@ -50,6 +50,8 @@ export type Deps = {
    * land; tests and pnpm review:dev pass the fixture.
    */
   review?: ReviewSource;
+  /** QA M7: the room's Retry on a failed piece (app/web/retry.ts); fix-flow wires its retry here. Unset: Retry answers 501. */
+  pieceRetry?: import("./web/retry.ts").PieceRetry;
   /** The live checks /check runs: one real call to each outside service, and a real render. */
   checks: () => Check[];
   /**

@@ -20,15 +20,22 @@ import { MEDIA_TTL_SECONDS } from "./review.ts";
 
 export type PackageRouteDeps = { db: Db; blobs: BlobStore; auth: AuthDeps };
 
+/** Why a package can't be zipped yet, as Rye reads it. */
+function notReady(row: { status: string }, refused: string): string {
+  if (row.status === "draft") return "the package is still being written";
+  if (row.status === "excluded") return "this platform was turned off";
+  return refused;
+}
+
 export function packageRoutes(deps: PackageRouteDeps): Route[] {
   return [
     guarded(deps.auth, "POST", "/api/packages/:id/zip", async (_req, res, ctx) => {
       const row = await getPackage(deps.db, ctx.params.id ?? "");
-      if (!row) throw new HttpError(404, "no_package", "No such package");
+      if (!row) throw new HttpError(404, "no_package", "These files are gone. Reload the room.");
       const piece = await getPiece(deps.db, row.pieceId);
-      if (!piece || piece.edlVersion !== row.version) throw new HttpError(409, "old_version", `That package is for v${row.version}; the piece is on v${piece?.edlVersion ?? "?"}.`);
+      if (!piece || piece.edlVersion !== row.version) throw new HttpError(409, "old_version", "These files are for an older version of the piece. Reload the room for the new one.");
       const refused = zipRefusal(row);
-      if (refused) throw new HttpError(409, "not_ready", `No zip yet: ${refused}.`);
+      if (refused) throw new HttpError(409, "not_ready", `The files aren't ready yet: ${notReady(row, refused)}. Try again in a minute.`);
       if (row.zipKey) return sendJson(res, 200, { ok: true, url: await deps.blobs.presignGet(row.zipKey, MEDIA_TTL_SECONDS) });
       await enqueue(deps.db, zipJob(row.id, row.lane, packageStamp(row)));
       sendJson(res, 202, { ok: true, queued: true });

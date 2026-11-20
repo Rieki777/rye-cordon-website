@@ -160,8 +160,8 @@ describe("Edit, then the replan", () => {
     // A new gate on v2, its card out; the old card is out of date.
     const gate2 = await gateNow();
     expect(gate2).toMatchObject({ status: "open", kind: "order_plan" });
-    expect(messenger.sent.at(-1)?.text).toMatch(new RegExp(`^Order ${seq} plan \\(v2\\): 2 pieces`));
-    expect(messenger.sent.at(-1)?.text).toContain(" 2  dropped: ");
+    expect(messenger.sent.at(-1)?.text).toMatch(new RegExp(`^Order ${seq} new plan: 2 pieces`));
+    expect(messenger.sent.at(-1)?.text).toContain(" 2  Dropped: ");
     const [old] = await db.select().from(gates).where(eq(gates.status, "redo"));
     await tap("a", old);
     expect(messenger.answers.at(-1)?.text).toBe(`That card is out of date. Use the newest card for order ${seq}.`);
@@ -189,7 +189,7 @@ describe("kill", () => {
     await tap("k");
     expect(await getOrder(db, ORDER_ID)).toMatchObject({ status: "killed" });
     const why = messenger.sent.at(-1);
-    expect(why?.text).toBe(`Killed order ${seq}. Why? One line teaches the planner. Or skip it.`);
+    expect(why?.text).toBe(`Killed order ${seq}. Why? One line teaches the Studio. Or skip it.`);
     expect(await answerWhy(db, why!.id, "Wrong videos.")).toBe(true);
     expect(await reviews()).toMatchObject([{ verdict: "kill", text: "Wrong videos." }]);
     expect(await db.select().from(feedbackEvents)).toMatchObject([{ stage: "order", target: `order:${ORDER_ID}`, text: "Wrong videos." }]);
@@ -211,7 +211,7 @@ describe("web edits", () => {
     expect(await getOrder(db, ORDER_ID)).toMatchObject({ status: "plan_review", planVersion: 2 });
     expect((await db.select().from(feedbackEvents))[0]?.text).toBe("Dropped piece 2: Aura tax shorts\nSet piece 1: The whole session to 10-14 min");
     expect(await gateNow()).toMatchObject({ status: "open" });
-    expect(messenger.sent.at(-1)?.text).toMatch(new RegExp(`^Order ${seq} plan \\(v2\\): 1 pieces`));
+    expect(messenger.sent.at(-1)?.text).toMatch(new RegExp(`^Order ${seq} new plan: 1 piece,`));
     // The page showed v1: a second edit from it is stale.
     expect(await editOrderPlan(deps(), ORDER_ID, 1, [{ op: "restore", n: 2 }])).toEqual({ ok: false, reason: "stale" });
   });

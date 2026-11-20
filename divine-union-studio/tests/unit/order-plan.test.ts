@@ -126,24 +126,18 @@ describe("the plan, the card and the ledger", () => {
     const [gate] = await db.select().from(gates);
     expect(gate).toMatchObject({ kind: "order_plan", subjectRef: ORDER_ID, status: "open", laneId: "divine-union" });
     const card = messenger.sent.at(-1);
-    expect(card?.text.split("\n")[0]).toBe(`Order ${seq} plan (v1): 4 pieces, est. $${plan!.est_usd_total.toFixed(2)}, ready in ${readyText(plan!.est_ready_minutes)}`);
-    // Each piece shows its brief check (W2) under its line.
+    // QA copy: one line first, then the pieces in plain words (the brief check is on the order sheet).
+    expect(card?.text.split("\n")[0]).toMatch(new RegExp(`^Order ${seq} plan: 4 pieces, about \\$\\d+, ready by \\d{1,2}:\\d\\d (am|pm), about \\d+ minutes of your review\\.$`));
+    expect(readyText(plan!.est_ready_minutes)).toMatch(/^about/);
     expect(card?.text).toContain(
-      [
-        "Divine Union",
-        " 1  Long-form, 8-12 min: YouTube. The whole session (videos 1, 2)",
-        "    turn: the roof is on; payoff: it rains; moment: the first drop; motif: the bucket",
-        " 2  3 shorts, 30-45 s: Shorts, TikTok, Reels. Aura tax shorts (video 1)",
-      ].join("\n"),
+      ["Divine Union", " 1  Long-form, 8-12 min, for YouTube: The whole session (videos 1, 2)", " 2  3 shorts, 30-45 s, for Shorts, TikTok, Reels: Aura tax shorts (video 1)"].join("\n"),
     );
-    expect(card?.text).toContain("Not yet: posting.");
-    expect(card?.text).toContain("Not yet: narration in your voice (M2, voiceover). Piece 1 ships without it.");
-    expect(card?.opts.buttons).toEqual([
-      [
-        { text: "Approve plan", data: `g:${gate!.id}:a` },
-        { text: "Edit", data: `g:${gate!.id}:r` },
-        { text: "Kill", data: `g:${gate!.id}:k` },
-      ],
+    expect(card?.text).not.toContain("turn:");
+    expect(card?.text).toContain("Not yet: posting (later), narration in your voice (next build). Piece 1 ships without them.");
+    expect(card?.opts.buttons?.[0]).toEqual([
+      { text: "Approve plan", data: `g:${gate!.id}:a` },
+      { text: "Edit", data: `g:${gate!.id}:r` },
+      { text: "Kill", data: `g:${gate!.id}:k` },
     ]);
     expect(gate?.tgMessageId).toBe(card?.id);
     // The estimate in the ledger: an estimate row per lane and provider, never counted.
@@ -230,7 +224,9 @@ describe("the estimate", () => {
     ]);
     expect(short.plan.pieces[1]?.est_usd).toBeCloseTo(pieceUsd({ format: "short" }) * 2, 3);
     const card = renderPlanCard({ seq: 9, sources: tierB.sources }, short.plan, "G1");
-    expect(card.text).toContain("[tier A only]");
+    // QA copy: the tier A note is on the order sheet (its piece's Details), not the card.
+    expect(card.text).not.toContain("tier A only");
+    expect(short.plan.pieces[1]?.tier_a_only).toBe(true);
     // Tier A sources (or unknown) never pay for cleanup.
     expect(pricePlan(plan, sheet.sources, { "regen-civics": 0 }).plan.pieces.map((x) => x.tier_a_only)).toEqual([false, false]);
   });

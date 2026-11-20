@@ -14,6 +14,7 @@ import { latestGate, openGate, type GateRow } from "../../shared/gates.ts";
 import { ensureJob } from "../../shared/jobs.ts";
 import { BATCHABLE_FORMATS, PIECE_MAX_REDOS, type ReviewContext } from "../../shared/piece-gate.ts";
 import { getPiece, piecesOf } from "../../shared/pieces.ts";
+import { isCheckFailure, plainCheckError, plainNotice, plainQcFlag, plainText } from "../../shared/plain.ts";
 import type { Materials, PieceRow, ReviewSource } from "../../shared/review-source.ts";
 import { IllegalTransition, PIECE_STATUSES, movePiece, transitionPiece } from "../../shared/status.ts";
 import type { StepDef } from "../10-plan/flow.ts";
@@ -80,9 +81,17 @@ const firstError = (error: string): string => {
   return one.length > 240 ? `${one.slice(0, 239)}…` : one;
 };
 
+/** A re-edit's first error in plain words (QA copy): a Check code says what it means; an op that didn't apply says so. */
+function plainReviseError(error: string): string {
+  const one = firstError(error);
+  if (/^\s*C\d\d\b/.test(one)) return plainCheckError(one).replace(/\.$/, "").replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+  if (/^op \d+/.test(one)) return "your change couldn't be applied to the edit";
+  return plainText(one).replace(/\.$/, "").replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+}
+
 /** What the card and the room say about a reopened review, and what Rye can do from it. */
 export function reopenReason(miss: ReviseMiss, redoLeft: boolean): string {
-  const why = miss.kind === "failed" ? `The re-edit didn't pass its checks: ${firstError(miss.error)}.` : "Another edit landed first.";
+  const why = miss.kind === "failed" ? `The re-edit didn't pass its checks: ${plainReviseError(miss.error)}.` : "Another edit landed first.";
   const redo = miss.kind === "failed" ? "Redo again with a different note, " : "Redo again on the new version, ";
   return `${why} ${redoLeft ? redo : ""}Approve as is, or Kill.`;
 }
@@ -151,12 +160,94 @@ export type PieceReview = {
   batchable: boolean;
   /** Back in review after a Redo's re-edit made no new version: why, and what he can do. */
   reopened: string | null;
+  /** It has a finished master render: only then can it be approved (QA M3). */
+  approvable: boolean;
+  /** Waiting with nothing to approve: why, in plain words, and the technical line behind it. */
+  blocked: Blocked | null;
+  /** Waiting but not in the batch: why, in plain words (QA M7). */
+  holdBack: string | null;
+  /** Stopped on an error: what happened and what to do, with the error as the detail (QA M7). */
+  failure: { text: string; detail: string } | null;
 };
+
+const lower = (s: string): string => (/^[A-Z][a-z]/.test(s) ? `${s.charAt(0).toLowerCase()}${s.slice(1)}` : s);
+const withStop = (s: string): string => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+
+/** Why a waiting piece isn't in "Approve the N that passed QC with no flags", in plain words; null when it is. */
+export function holdBackOf(p: Pick<PieceReview, "piece" | "materials" | "waiting" | "batchable" | "reopened" | "blocked">): string | null {
+  if (!p.waiting || p.batchable) return null;
+  const m = p.materials;
+  if (p.blocked) return withStop(p.blocked.title);
+  if (p.reopened) return "You asked for a change that didn't land, so it takes its own decision.";
+  if (!BATCHABLE_FORMATS.includes(p.piece.format)) return "Long-form takes its own Approve.";
+  if (m.qc === null) return "Its quality checks haven't run yet.";
+  if (!m.qc.passed || m.qc.flags.length) return `Quality check: ${m.qc.flags.length ? lower(plainQcFlag(m.qc.flags[0]!)) : "it didn't pass."}`;
+  if (m.kayfabe.length) return withStop(`Kayfabe flag: ${m.kayfabe[0]}`);
+  if (m.critic === null) return "The critic hasn't looked at it.";
+  if (!m.critic.passed) return withStop(`The critic flagged it${m.critic.notes[0] ? `: ${m.critic.notes[0]}` : ""}`);
+  if (m.taste.length) return withStop(`Your call: ${m.taste[0]}`);
+  const lint = m.platforms.find((x) => x.lint.length);
+  if (lint) return withStop(`The ${lint.label} package: ${lint.lint[0]!.replace(/_/g, " ")}`);
+  return "It needs its own look.";
+}
+
+/** The steps a piece can stop at, as Rye says them. */
+const STEP_WORD: Record<string, string> = {
+  mine: "mining",
+  direct: "edit",
+  direct_revise: "re-edit",
+  revise: "re-edit",
+  enhance: "cleanup",
+  render: "render",
+  qc: "quality check",
+  critic: "critic",
+  package: "packaging",
+  cover: "cover",
+  review: "review",
+};
+
+/** A failed piece: where it stopped and why, in plain words, ending with what Rye can do. */
+export function failureOf(piece: Pick<PieceRow, "status" | "failedStage" | "lastError">): { text: string; detail: string } | null {
+  if (piece.status !== "failed") return null;
+  const step = piece.failedStage ? (STEP_WORD[piece.failedStage] ?? piece.failedStage.replace(/_/g, " ")) : null;
+  const raw = piece.lastError?.trim() ?? "";
+  const why = raw ? plainNotice(raw.length > 300 ? `${raw.slice(0, 299)}…` : raw).text : "";
+  const head = `This piece stopped${step ? ` at the ${step} step` : ""}`;
+  return { text: `${head}${why ? `: ${lower(why)}` : "."} Tap Retry, or Kill it.`, detail: raw || "No error was recorded." };
+}
+
+/** What the room says about a piece in review that has no video to approve. */
+export type Blocked = { title: string; text: string; detail: string };
+
+/** Redo or Kill: the only ways on for a piece with no render. */
+const BLOCKED_NEXT = "Tap Redo with a note, or Kill it.";
+
+/** Why a piece has nothing to approve, from its notices: a Check failure needs a Redo, anything else says what happened. */
+export function blockedOf(m: Materials): Blocked {
+  const notices = m.notices ?? [];
+  const check = notices.find(isCheckFailure);
+  const plain = plainNotice(check ?? notices[0] ?? "Not rendered yet");
+  return {
+    title: check ? "Needs a Redo: the edit didn't pass its checks" : "Needs a Redo: there's no video to approve",
+    text: `${plain.text} ${BLOCKED_NEXT}`,
+    detail: notices.length ? notices.join("\n") : plain.detail,
+  };
+}
+
+/** The decide route's refusal of an Approve on a piece with no render. */
+export function blockedRefusal(m: Materials): string {
+  const check = (m.notices ?? []).some(isCheckFailure);
+  return `This piece has no video to approve yet: ${check ? "the edit didn't pass its checks" : "nothing rendered"}. ${BLOCKED_NEXT}`;
+}
 
 export type OrderReview = {
   order: Order;
   pieces: PieceReview[];
-  counts: { ready: number; passedQc: number; flagged: number; making: number; approved: number; redo: number; killed: number };
+  /**
+   * ready: waiting with a video to approve. needsRedo: waiting with none (not ready, QA M3).
+   * making: queued, making or in redo. failed: stopped on an error (never "still making").
+   */
+  counts: { ready: number; passedQc: number; flagged: number; making: number; failed: number; needsRedo: number; approved: number; redo: number; killed: number };
   batch: { items: { gateId: string; version: number; pieceId: string }[]; count: number; spendUsd: number };
 };
 
@@ -207,9 +298,22 @@ export async function orderReview(db: Db, source: ReviewSource, orderId: string)
     const waiting = piece.status === "in_review" && gate?.status === "open";
     const clean = isClean(materials);
     const reopened = waiting ? reopenedBecause(piece) : null;
-    list.push({ piece, gate, materials, clean, waiting, reopened, batchable: waiting && clean && reopened === null && BATCHABLE_FORMATS.includes(piece.format) });
+    const approvable = materials.master !== null;
+    const p = {
+      piece,
+      gate,
+      materials,
+      clean,
+      waiting,
+      reopened,
+      approvable,
+      blocked: waiting && !approvable ? blockedOf(materials) : null,
+      batchable: waiting && approvable && clean && reopened === null && BATCHABLE_FORMATS.includes(piece.format),
+      failure: failureOf(piece),
+    };
+    list.push({ ...p, holdBack: holdBackOf(p) });
   }
-  const ready = list.filter((p) => p.waiting);
+  const ready = list.filter((p) => p.waiting && p.approvable);
   const batch = list.filter((p) => p.batchable);
   return {
     order,
@@ -218,7 +322,9 @@ export async function orderReview(db: Db, source: ReviewSource, orderId: string)
       ready: ready.length,
       passedQc: ready.filter((p) => p.clean).length,
       flagged: ready.filter((p) => isFlagged(p.materials)).length,
-      making: list.filter((p) => ["queued", "making", "redo", "failed"].includes(p.piece.status)).length,
+      making: list.filter((p) => ["queued", "making", "redo"].includes(p.piece.status)).length,
+      failed: list.filter((p) => p.piece.status === "failed").length,
+      needsRedo: list.filter((p) => p.waiting && !p.approvable).length,
       approved: list.filter((p) => p.piece.status === "approved").length,
       redo: list.filter((p) => p.piece.status === "redo").length,
       killed: list.filter((p) => p.piece.status === "killed").length,

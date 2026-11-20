@@ -7,7 +7,7 @@ import { queueNoteTranscript, transcribeNote } from "../../app/review-jobs.ts";
 import { feedbackEvents, jobs, pieces, reviewNotes, spendLedger } from "../../shared/db/schema.ts";
 import { decideGate } from "../../shared/gates.ts";
 import { addFrameNote } from "../../shared/review-notes.ts";
-import { batchTag, orderCard, parseOrderButton } from "../../stations/05-review/order-card.ts";
+import { DOWNLOAD_LINE, batchTag, orderCard, parseOrderButton } from "../../stations/05-review/order-card.ts";
 import { orderReview, reopenAfterRevise } from "../../stations/05-review/piece-review.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { button, command } from "../helpers/events.ts";
@@ -30,7 +30,8 @@ test("one card per order, sent once and edited as pieces are decided", async () 
   expect(card.text).toBe(`Order ${seq}: 4 pieces ready, 3 passed QC, 1 flagged.`);
   expect(card.opts.buttons).toEqual([
     [
-      { text: "Open review room", data: "", url: `https://studio.test/review/${orderId}` },
+      // A one-time sign-in link to the room (QA M5; tests/unit/room-links.test.ts).
+      { text: "Open review room", data: "", url: expect.stringMatching(/^https:\/\/studio\.test\/enter\?t=/) },
       { text: "Approve the 2", data: `ob:${orderId}:2:${batchTag([gates[0]!.id, gates[1]!.id])}` },
     ],
   ]);
@@ -53,7 +54,7 @@ test("Approve the N from Telegram approves the shorts that passed, never the lon
   expect(await Promise.all(pieceIds.map(status))).toEqual(["approved", "approved", "in_review", "in_review"]);
   await t.app.drain();
   expect(cards()).toHaveLength(1);
-  expect(cards()[0]!.text).toBe(`Order ${seq}: 2 pieces ready, 1 passed QC, 1 flagged.\nSo far: 2 approved.`);
+  expect(cards()[0]!.text).toBe(`Order ${seq}: 2 pieces ready, 1 passed QC, 1 flagged.\nSo far: 2 approved. ${DOWNLOAD_LINE}`);
   expect(cards()[0]!.opts.buttons?.[0]).toHaveLength(1);
 });
 
@@ -74,7 +75,7 @@ test("a piece back in review after a failed re-edit says why on the card, and is
   expect((await decideGate(t.db, gates[0]!.id, "redo", "slower", "rye", "web", gates[0]!.version)).ok).toBe(true);
   expect(await reopenAfterRevise(t.db, `${orderId}-p01`, { kind: "failed", error: "C07: a cut lands mid-word" })).not.toBeNull();
   await t.app.drain();
-  const why = "Piece 1: The re-edit didn't pass its checks: C07: a cut lands mid-word. Redo again with a different note, Approve as is, or Kill.";
+  const why = "Piece 1: The re-edit didn't pass its checks: captions show up before the words are said. Redo again with a different note, Approve as is, or Kill.";
   expect(t.messenger.edits.at(-1)?.text).toBe(`Order ${seq}: 2 pieces ready, 2 passed QC, 0 flagged.\n${why}`);
   // Rye asked for a change that didn't land: the piece takes its own decision, never the batch's.
   expect(cards()[0]!.opts.buttons?.[0]?.[1]).toEqual({ text: "Approve the 1", data: `ob:${orderId}:1:${batchTag([gates[1]!.id])}` });

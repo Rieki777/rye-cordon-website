@@ -181,7 +181,7 @@ describe.skipIf(!tools.ffmpeg)("the whole pipeline on a real video", () => {
     await t.app.handle(button(`a:${sourceId}-c01`));
     await t.app.handle(button(`k:${sourceId}-c02`));
     const why = t.messenger.sent.at(-1);
-    expect([why?.text, why?.opts.forceReply]).toEqual(["Killed #1-2. Why? One line teaches the system. Or skip it.", true]);
+    expect([why?.text, why?.opts.forceReply]).toEqual(["Killed #1-2. Why? One line teaches the Studio. Or skip it.", true]);
     await t.app.handle(text("the title covers the joke", 70, why?.id ?? null));
     expect(t.messenger.texts().at(-1)).toBe("Got it. That goes into the lessons.");
     await t.app.handle(button(`a:${sourceId}-long`));

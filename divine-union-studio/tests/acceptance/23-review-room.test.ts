@@ -95,7 +95,7 @@ test("approve with a hook pick, Redo with a frame note back as v2, kill with why
   await orderAdvanceSpec.run(t.app.ctx, { subject: orderId } as Job, new AbortController().signal);
   const [order] = await t.db.select().from(orders).where(eq(orders.id, orderId));
   expect(order?.status).toBe("done");
-  expect(t.messenger.texts()).toContain(`Order ${seq} is done: every piece approved.`);
+  expect(t.messenger.texts()).toContain(`Order ${seq} is done: every piece approved. Get the files: /review ${seq}, then Package and download.`);
 
   // Every note is a feedback_events row with its lane, stage, platform and target.
   const events = await t.db.select().from(feedbackEvents).orderBy(feedbackEvents.id);
@@ -113,5 +113,5 @@ test("approve with a hook pick, Redo with a frame note back as v2, kill with why
   // One card for the whole order, edited along the way.
   await t.app.drain();
   expect(t.messenger.cards()).toHaveLength(1);
-  expect(t.messenger.cards()[0]!.text).toBe(`Order ${seq}: every piece decided. 5 approved, 1 killed.`);
+  expect(t.messenger.cards()[0]!.text).toBe(`Order ${seq}: every piece decided. 5 approved, 1 killed. Get the files: Open review room, then Package and download.`);
 });

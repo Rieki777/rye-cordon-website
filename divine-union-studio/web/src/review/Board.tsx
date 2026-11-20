@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Chip } from "../ui/index.tsx";
 import { Batch } from "./Batch.tsx";
 import { decisionError, pinsOf, useDecisions } from "./decisions.ts";
+import { FailedPanel } from "./Failed.tsx";
 import { NoteSheet } from "./NoteSheet.tsx";
 import { PieceChips, PiecePanel } from "./PiecePanel.tsx";
 import { Player } from "./Player.tsx";
@@ -14,7 +15,8 @@ import type { Choice, OrderReviewView, PieceView } from "./types.ts";
 export type Filter = "all" | "needs" | "qc" | "kayfabe";
 
 export function matches(p: PieceView, f: Filter): boolean {
-  if (f === "needs") return p.waiting;
+  // A failed piece needs him too: Retry or Kill.
+  if (f === "needs") return p.waiting || p.failure !== null;
   if (f === "qc") return p.qc !== null && (!p.qc.passed || p.qc.flags.length > 0);
   if (f === "kayfabe") return p.kayfabe.length > 0;
   return true;
@@ -65,7 +67,7 @@ export function Board({
       if (k === "arrowdown" || k === "arrowup") {
         const next = shown[Math.min(shown.length - 1, Math.max(0, at + (k === "arrowdown" ? 1 : -1)))];
         if (next) setFocusId(next.id);
-      } else if (focus?.waiting && k === "a") {
+      } else if (focus?.waiting && focus.approvable && k === "a") {
         void decisions.approve(focus, choiceOf(focus)).catch((err) => {
           say(decisionError(err));
           onChanged();
@@ -134,6 +136,8 @@ export function Board({
                             {p.format} · {p.status.replace("_", " ")} · ${p.spendUsd.toFixed(2)}
                           </div>
                           <PieceChips piece={p} />
+                          {p.holdBack && !p.blocked ? <p className="rr-faint rr-holdback">Not in the batch: {p.holdBack}</p> : null}
+                          {p.failure ? <p className="rr-error">{p.failure.text}</p> : null}
                         </div>
                       </div>
                     </td>
@@ -168,6 +172,7 @@ export function Board({
               </a>
             </div>
             <Player key={`${focus.id}-v${focus.edlVersion}`} piece={focus} onChanged={onChanged} keys />
+            <FailedPanel piece={focus} onChanged={onChanged} say={say} />
             {focus.waiting ? (
               <div className="rr-actions">
                 <Button variant="redo" onClick={() => setSheet("redo")} disabled={focus.redoCount >= focus.maxRedos}>
@@ -176,17 +181,19 @@ export function Board({
                 <Button variant="kill" onClick={() => setSheet("kill")}>
                   Kill (X)
                 </Button>
-                <Button
-                  variant="approve"
-                  onClick={() =>
-                    void decisions.approve(focus, choiceOf(focus)).catch((err) => {
-                      say(decisionError(err));
-                      onChanged();
-                    })
-                  }
-                >
-                  Approve (A)
-                </Button>
+                {focus.approvable ? (
+                  <Button
+                    variant="approve"
+                    onClick={() =>
+                      void decisions.approve(focus, choiceOf(focus)).catch((err) => {
+                        say(decisionError(err));
+                        onChanged();
+                      })
+                    }
+                  >
+                    Approve (A)
+                  </Button>
+                ) : null}
               </div>
             ) : null}
             <PiecePanel piece={focus} choice={choiceOf(focus)} setChoice={(c) => setChoice(focus.id, c)} onChanged={onChanged} />

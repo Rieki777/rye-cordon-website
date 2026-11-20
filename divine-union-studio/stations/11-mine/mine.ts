@@ -153,7 +153,7 @@ function paidSteps(deps: MineDeps, orderId: string, lane: LaneId, seq: number, j
         beforeRun: () => {
           if (spent + caps.maxBudgetUsd > ceiling + 1e-9) {
             throw new MiningCeiling(
-              `Mining ${laneOf(lane).label} for order ${seq} stopped before ${step.replace("-", " ")}: it would pass the $${ceiling.toFixed(2)} ceiling for one mining job ($${spent.toFixed(2)} spent). MINE_JOB_CEILING_USD sets it.`,
+              `Mining ${laneOf(lane).label} for order ${seq} stopped before ${step.replace("-", " ")}: it would pass the $${ceiling.toFixed(2)} ceiling for one mining job ($${spent.toFixed(2)} spent). To go on, ask Claude Code to raise the mining limit, then retry the order.`,
             );
           }
         },

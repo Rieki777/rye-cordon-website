@@ -5,6 +5,7 @@ import { orderFiles, orderPlans, orders, pieces, spendLedger } from "../shared/d
 import { laneOf } from "../shared/lanes.ts";
 import { budgetLaneLabel, providerLabel } from "../shared/ledger.ts";
 import type { Ctx } from "./context.ts";
+import { createLoginLink } from "./web/auth.ts";
 
 const usd = (n: number): string => `$${n.toFixed(2)}`;
 const words = (status: string): string => status.replace(/_/g, " ");
@@ -55,7 +56,12 @@ export async function orderCommand(ctx: Ctx, args: string): Promise<void> {
   if (o.status === "failed") lines.push(`Stopped at ${o.failedStage ?? "a step"}: ${o.lastError ?? "no error recorded"}`);
   const byStatus = await ctx.deps.db.select({ status: pieces.status, n: count() }).from(pieces).where(eq(pieces.orderId, o.id)).groupBy(pieces.status);
   if (byStatus.length) lines.push(`Pieces: ${byStatus.map((r) => `${r.n} ${words(r.status)}`).join(", ")}.`);
-  if (o.status === "plan_review") lines.push("The plan card is waiting: Approve, Edit or Kill.");
+  if (o.status === "plan_review") {
+    const { sessionSecret, publicUrl } = ctx.deps.config.studio;
+    // QA M6: the sheet, signed in like /review (one-time link, 10 minutes).
+    const sheet = sessionSecret ? await createLoginLink({ db: ctx.deps.db, secret: sessionSecret, publicUrl }, `/order/${o.seq}`) : null;
+    lines.push(sheet ? `The plan is waiting: Approve, Edit or Kill on its card, or on the order sheet (good once, for 10 minutes):\n${sheet}` : "The plan card is waiting: Approve, Edit or Kill.");
+  }
   if (o.briefText) lines.push(`Brief: ${o.briefText.slice(0, 200)}`);
   await ctx.deps.messenger.send(lines.join("\n"));
 }

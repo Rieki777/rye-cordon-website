@@ -9,7 +9,13 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
+import { eq } from "drizzle-orm";
 import { createDB } from "mysql-memory-server";
+import { ulid } from "ulid";
+import { putJson } from "../shared/blob.ts";
+import { orderPlans, orders, pieces } from "../shared/db/schema.ts";
+import { openGate } from "../shared/gates.ts";
+import { orderJsonKey, planKey } from "../shared/order-contract.ts";
 import { listen, makeHttpServer, type Route } from "../app/http.ts";
 import { createLoginLink } from "../app/web/auth.ts";
 import { webRoutes } from "../app/web/routes.ts";
@@ -122,6 +128,64 @@ const { orderId } = await seedReviewOrder(db, review, [
   { title: "The long walk", format: "longform" },
   { title: "Health claim test", kayfabe: ["health claim: cures colds"], lane: "divine-union" },
 ]);
+// A piece whose edit failed Check (no render: Redo or Kill only), and one that stopped on an error (Retry or Kill).
+const [, noRender, stopped] = (await db.select().from(pieces).where(eq(pieces.orderId, orderId))).map((p) => p.id);
+review.set(noRender!, {
+  ...review.get(noRender!)!,
+  master: null,
+  hooks: [],
+  notices: ["This edit failed Check, so it wasn't rendered: C06 h1/full: \"Seeds in\" is on screen 0.94 s; it needs 1.20 s"],
+});
+await db.update(pieces).set({ status: "failed", failedStage: "render", lastError: "The master failed to render: ffmpeg exited 1" }).where(eq(pieces.id, stopped!));
+
+// An order whose plan waits at G0, for the order sheet (/order/<seq>).
+const planOrderId = ulid();
+await db.insert(orders).values({ id: planOrderId, lane: "divine-union", status: "plan_review", planVersion: 1, toggles: { shorts: true, longform: true, rush: false }, briefText: "fixture plan", createdBy: "rye", submittedAt: new Date() });
+const src = "01J8X00000000000000000SRC1";
+const piece = (n: number, over: Record<string, unknown>) => ({
+  piece_id: `${planOrderId}-p0${n}`,
+  n,
+  lane: "divine-union",
+  series: null,
+  format: "short",
+  intent: "The aura tax, explained",
+  count: 1,
+  platforms: ["youtube_short", "tiktok", "instagram_reel"],
+  length_sec: { min: 30, max: 45 },
+  sources: [{ source_id: src, hint_lines: [] }],
+  adds: { graphics: true, broll: false, voiceover: null, music: false, ai_shots: false },
+  hook_variants: 2,
+  post_window: null,
+  est_usd: 0.4,
+  status: "planned",
+  deferred: [],
+  tier_a_only: false,
+  check: { turn: "the price drops", payoff: "per aura", moment: "the long stare", motif: "the receipt" },
+  fills: [],
+  protect: [],
+  ...over,
+});
+const plan = {
+  version: 1,
+  made_by: "planner",
+  mode: "pieces",
+  shoot_list: [],
+  notes: [],
+  pieces: [
+    piece(1, { format: "longform", intent: "The whole session", platforms: ["youtube_long"], length_sec: { min: 480, max: 720 }, hook_variants: 1, deferred: ["narration in your voice (M2, voiceover)"] }),
+    piece(2, { count: 6, intent: "Aura tax shorts", tier_a_only: true, fills: [{ anchor: null, kind: "cutaway", show: "a receipt printing", why: "the price lands", sources: ["graphic"], est_usd: 0.04 }] }),
+  ],
+  questions: ["Should the long one open on the receipt or the stare?"],
+  deferred: [],
+  est_usd_total: 4.2,
+  est_ready_minutes: 40,
+};
+await putJson(r2, planKey(planOrderId, 1), plan);
+await putJson(r2, orderJsonKey(planOrderId), { sources: [{ source_id: src, n: 1 }] });
+await db.insert(orderPlans).values({ orderId: planOrderId, version: 1, r2Key: planKey(planOrderId, 1), madeBy: "planner", estUsd: 4.2 });
+await openGate(db, { laneId: "divine-union", kind: "order_plan", subjectRef: planOrderId });
+const [{ seq: planSeq }] = await db.select({ seq: orders.seq }).from(orders).where(eq(orders.id, planOrderId)) as [{ seq: number }];
+
 const config = {
   studio: { publicUrl: BASE, sessionSecret: SECRET },
   r2: { accountId: "dev", accessKeyId: "", secretAccessKey: "", bucket: "dev", endpoint: BASE },
@@ -168,6 +232,7 @@ const server = makeHttpServer({ role: "api", sha: "dev", pingDb: async () => und
 // Loopback only: /__r2/* has no session check, so nothing off this machine may reach it.
 await listen(server, PORT, "127.0.0.1");
 console.log(`review:dev on ${BASE}. Open this link (works once, for 10 minutes):\n\n  ${await createLoginLink({ db, secret: SECRET, publicUrl: BASE }, `/review/${orderId}`)}\n`);
+console.log(`Once signed in, the order sheet is ${BASE}/order/${planSeq} and the drop page ${BASE}/drop.`);
 console.log("Ctrl+C stops it; the database is thrown away. Voice notes upload but aren't transcribed here.");
 // No worker runs here: the order card is redrawn every few seconds instead of by review_ping.
 setInterval(() => void sendOrderCard({ db, messenger, review, config }, orderId).catch(console.error), 3000).unref();

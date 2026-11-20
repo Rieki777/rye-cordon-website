@@ -17,8 +17,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { ulid } from "ulid";
 import { getState, setState } from "../../shared/app-state.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { webLogins } from "../../shared/db/schema.ts";
-import { HttpError, parseCookies, type Route, type RouteCtx } from "../http.ts";
+import { orders, webLogins } from "../../shared/db/schema.ts";
+import { HttpError, parseCookies, readJson, sendJson, type Route, type RouteCtx } from "../http.ts";
 
 export const SESSION_COOKIE = "studio_session";
 export const CSRF_COOKIE = "studio_csrf";
@@ -188,12 +188,12 @@ const MUTATING = new Set(["POST", "PUT", "DELETE", "PATCH"]);
  */
 export async function requireSession(deps: AuthDeps, req: IncomingMessage): Promise<Session> {
   const session = await sessionOf(deps, req);
-  if (!session) throw new HttpError(401, "no_session", "Not signed in. Send /drop in Telegram for a link.");
+  if (!session) throw new HttpError(401, "no_session", "You're signed out. Send /review or /drop in Telegram for a new link.");
   if (MUTATING.has(req.method ?? "")) {
     const header = req.headers[CSRF_HEADER];
     const sent = Array.isArray(header) ? header[0] : header;
     const cookie = parseCookies(req)[cookieNames(isHttps(deps)).csrf];
-    if (!sent || !cookie || !same(sent, cookie) || !same(sent, session.csrf)) throw new HttpError(403, "bad_csrf", "The page's CSRF value is missing or wrong. Reload it.");
+    if (!sent || !cookie || !same(sent, cookie) || !same(sent, session.csrf)) throw new HttpError(403, "bad_csrf", "This page is out of date. Reload it, then try again.");
   }
   return session;
 }
@@ -289,6 +289,48 @@ function page(res: ServerResponse, status: number, text: string): void {
   res.end(html);
 }
 
+/**
+ * The page a link was for, read from its signature but not its expiry or
+ * its use: a spent or expired card link still says where it went. Null
+ * for a token that isn't one of our links.
+ */
+export async function linkNext(deps: Pick<AuthDeps, "secret">, token: string): Promise<string | null> {
+  try {
+    const { payload } = await jwtVerify(token, key(deps.secret), { algorithms: ["HS256"], issuer: ISSUER, audience: LINK_AUDIENCE, clockTolerance: 10 * 365 * 86_400 });
+    return safeNext(payload.next);
+  } catch {
+    return null;
+  }
+}
+
+/** The Telegram command that sends a new link to this page: /drop, /review, /review 14, /order 14. */
+export async function commandFor(db: Db, next: string | null): Promise<string> {
+  if (!next) return "/review or /drop";
+  const path = next.split("?")[0]!;
+  const order = /^\/order\/(\d+)$/.exec(path);
+  if (order) return `/order ${order[1]}`;
+  const room = /^\/review\/([0-9A-Za-z]+)/.exec(path);
+  if (room) {
+    const [row] = await db.select({ seq: orders.seq }).from(orders).where(eq(orders.id, room[1]!));
+    return row ? `/review ${row.seq}` : "/review";
+  }
+  return path.startsWith("/review") ? "/review" : path.startsWith("/order") ? "/orders" : "/drop";
+}
+
+/**
+ * POST /api/link { next }: a fresh one-time link to a page, for the page's
+ * "Copy a link for Safari" (QA M5). Telegram's in-app browser has its own
+ * cookies; this lets Rye carry the sign-in over to Safari in one paste.
+ */
+export function linkRoute(deps: AuthDeps): Route {
+  return guarded(deps, "POST", "/api/link", async (req, res) => {
+    const body = (await readJson(req)) as { next?: unknown };
+    const next = safeNext(body.next);
+    if (!next) throw new HttpError(400, "bad_next", "That page can't have a link.");
+    sendJson(res, 200, { ok: true, link: await createLoginLink(deps, next) });
+  });
+}
+
 /** GET /enter?t=...: spends a one-time link and sets the session. */
 export function enterRoute(deps: AuthDeps, limiter = new RateLimiter()): Route {
   const secure = isHttps(deps);
@@ -297,12 +339,18 @@ export function enterRoute(deps: AuthDeps, limiter = new RateLimiter()): Route {
     method: "GET",
     path: "/enter",
     handle: async (req, res, ctx) => {
-      if (!limiter.take(clientIp(req))) return page(res, 429, "Too many tries. Wait ten minutes, then send /drop in Telegram for a new link.");
+      if (!limiter.take(clientIp(req))) return page(res, 429, "Too many tries. Wait ten minutes, then send /review or /drop in Telegram for a new link.");
       const token = ctx.query.get("t") ?? "";
       const entered = await spendLink(deps, token);
       if (!entered.ok) {
+        const next = await linkNext(deps, token);
+        // A card's link, tapped again or late, in a browser that is already signed in: just open the page.
+        if (next && (await sessionOf(deps, req))) {
+          res.writeHead(303, { location: next, "cache-control": "no-store" });
+          return void res.end();
+        }
         const why = entered.reason === "used" ? "This link was already used or has expired." : "This link doesn't work.";
-        return page(res, 401, `${why} Send /drop in Telegram for a new one.`);
+        return page(res, 401, `${why} Send ${await commandFor(deps.db, next)} in Telegram for a new one.`);
       }
       const maxAge = SESSION_DAYS * 86_400;
       res.writeHead(303, {

@@ -4,6 +4,7 @@
 // order when everything is there. The screen stays on while anything uploads.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, api, setCsrf, type LaneInfo, type OrderView, type SendAnswer, type SessionView, type Toggles } from "../lib/api.ts";
+import { LanePick, needsLaneTap } from "./LanePick.tsx";
 import { startRecording, recordingType, type Recording } from "./recorder.ts";
 import { Uploads, removeBrief, uploadBrief, type Item } from "./uploads.ts";
 import { ScreenLock } from "./wake-lock.ts";
@@ -60,6 +61,8 @@ export function Drop() {
   const [session, setSession] = useState<SessionView | null>(null);
   const [signedOut, setSignedOut] = useState(false);
   const [lane, setLane] = useState<string>("");
+  // A lane chip tapped, a lane in the link (/drop civics), or a draft's lane: a lane he chose.
+  const [laneTapped, setLaneTapped] = useState(false);
   const [toggles, setToggles] = useState<Toggles>({ shorts: true, longform: false, rush: false });
   const touched = useRef(false);
   const [order, setOrder] = useState<OrderView | null>(null);
@@ -119,10 +122,13 @@ export function Drop() {
         setCsrf(s.csrf);
         setSession(s);
         const asked = new URLSearchParams(location.search).get("lane");
-        const pick = s.draft?.lane ?? (s.lanes.some((l) => l.id === asked) ? asked! : s.lastLane);
+        const named = s.lanes.some((l) => l.id === asked);
+        const pick = s.draft?.lane ?? (named ? asked! : s.lastLane);
         setLane(pick);
+        if (named) setLaneTapped(true);
         if (s.draft) {
           orderPromise.current = Promise.resolve(s.draft.id);
+          setLaneTapped(true);
           setOrder(s.draft);
           setToggles(s.draft.toggles);
           setBrief(s.draft.briefText ?? "");
@@ -169,6 +175,7 @@ export function Drop() {
   }, [sendAsked, submitted, refresh]);
 
   const changeLane = (l: LaneInfo) => {
+    setLaneTapped(true);
     setLane(l.id);
     const next = touched.current ? toggles : l.defaults;
     setToggles(next);
@@ -291,7 +298,9 @@ export function Drop() {
   const sources = live.length + kept.length + missing.length;
   const hasBrief = brief.trim().length > 0 || voice.state === "ready" || voice.state === "uploading";
   const waiting = items.filter((i) => i.status === "hashing" || i.status === "uploading" || i.status === "paused").length + missing.length;
-  const canSend = sources > 0 && hasBrief && !sendAsked;
+  // QA M10: on the first order the default lane never picks itself; he taps one.
+  const mustTap = needsLaneTap(session.firstOrder === true && !order?.sendRequested, laneTapped);
+  const canSend = sources > 0 && hasBrief && !sendAsked && !mustTap;
   const recordable = recordingType() !== null;
   const seconds = voice.state === "recording" ? Math.floor((now - voice.since) / 1000) : 0;
 
@@ -311,15 +320,7 @@ export function Drop() {
       )}
       {problem && <p className="card problem">{problem}</p>}
 
-      <section aria-label="Lane">
-        <div className="chips" role="radiogroup" aria-label="Lane">
-          {session.lanes.map((l) => (
-            <button key={l.id} type="button" role="radio" aria-checked={lane === l.id} className={`chip ${lane === l.id ? "chip-on" : ""}`} onClick={() => changeLane(l)}>
-              {l.label}
-            </button>
-          ))}
-        </div>
-      </section>
+      <LanePick lanes={session.lanes} lane={lane} ask={mustTap} disabled={sendAsked} onPick={changeLane} />
 
       <section aria-label="Videos" className="stack">
         <button type="button" className="btn btn-big" onClick={() => picker.current?.click()} disabled={sendAsked}>
@@ -449,7 +450,8 @@ export function Drop() {
       <button type="button" className="btn btn-send" onClick={() => void send()} disabled={!canSend}>
         {sendAsked ? "Sent" : "Send"}
       </button>
-      {!sendAsked && sources > 0 && !hasBrief && <p className="mono faint center">Add a voice note or a line of text, then Send.</p>}
+      {!sendAsked && mustTap && <p className="mono faint center">Tap the lane this order is for, then Send.</p>}
+      {!sendAsked && !mustTap && sources > 0 && !hasBrief && <p className="mono faint center">Add a voice note or a line of text, then Send.</p>}
       {order && !sendAsked && (
         <button type="button" className="link center" onClick={() => void startOver()}>
           Start over

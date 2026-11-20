@@ -2,17 +2,21 @@
 // Type it, or hold to record (the drop page's recorder); a recording uploads
 // to a key the server picks and comes back as a ticket.
 import { useEffect, useRef, useState } from "react";
+import { KILL_PROMPT } from "../../../shared/kill-prompt.ts";
 import { startRecording, recordingType, type Recording } from "../drop/recorder.ts";
 import { Button, Sheet } from "../ui/index.tsx";
 import { uploadVoice } from "./room-api.ts";
 
 export type NoteMode = "redo" | "kill" | "frame";
 
+/** What a Kill asks, word for word the same in the room and in Telegram. */
+export { KILL_PROMPT };
+
 export type NoteResult = { text: string; voice: string | null };
 
 const TITLES: Record<NoteMode, string> = {
   redo: "Redo: what should change?",
-  kill: "Kill: why? One line teaches the system",
+  kill: "Kill this piece?",
   frame: "Note on this frame",
 };
 
@@ -22,9 +26,12 @@ export function NoteSheet({
   pieceId,
   where,
   pins = 0,
+  allowVoice = true,
   onClose,
   onSend,
 }: {
+  /** False where the route takes words only (a failed piece's Kill). */
+  allowVoice?: boolean;
   open: boolean;
   mode: NoteMode;
   pieceId: string;
@@ -91,6 +98,7 @@ export function NoteSheet({
 
   return (
     <Sheet open={open} title={TITLES[mode]} onClose={onClose}>
+      {mode === "kill" ? <p className="rr-faint">{KILL_PROMPT}</p> : null}
       {where ? <p className="rr-faint">{where}</p> : null}
       {mode === "redo" && pins > 0 ? <p className="rr-faint">{pins === 1 ? "Your frame note goes with it." : `Your ${pins} frame notes go with it.`}</p> : null}
       <textarea
@@ -103,13 +111,19 @@ export function NoteSheet({
         onChange={(e) => setText(e.target.value)}
       />
       <div className="rr-row">
-        {recordingType() !== null ? (
+        {allowVoice && recordingType() !== null ? (
           <Button
             aria-label="Hold to record"
-            className={state === "recording" ? "rr-rec-on" : ""}
-            onPointerDown={() => void hold()}
+            // QA 10: no iOS callout, magnifier or text selection while the finger is down.
+            className={`rr-hold${state === "recording" ? " rr-rec-on" : ""}`}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              void hold();
+            }}
             onPointerUp={() => void release()}
+            onPointerCancel={() => void release()}
             onPointerLeave={() => state === "recording" && void release()}
+            onContextMenu={(e) => e.preventDefault()}
           >
             {state === "recording" ? "Recording, let go to stop" : state === "uploading" ? "Saving the recording" : voice ? "Recorded. Hold to redo it" : "Hold to record"}
           </Button>

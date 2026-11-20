@@ -37,14 +37,18 @@ test("/order 14 says where it stands, its plan and pieces", async () => {
   const seq = await seedPlanned();
   await t.db.insert(pieces).values({ id: `${ORDER_ID}-p01`, orderId: ORDER_ID, n: 1, format: "short", status: "dropped", spec: {}, planVersion: 2 });
   await t.app.handle(command("order", String(seq)));
-  expect(t.messenger.texts()[0]).toBe(
-    [
-      `Order ${seq}: plan review (Divine Union). 2 videos.`,
-      "Plan: plan v2 (your edit), est. $2.40.",
-      "Pieces: 1 dropped.",
-      "The plan card is waiting: Approve, Edit or Kill.",
-      "Brief: A YouTube piece about the session, some shorts, and narration in my voice on the long one.",
-    ].join("\n"),
+  expect(t.messenger.texts()[0]).toMatch(
+    new RegExp(
+      [
+        `^Order ${seq}: plan review \\(Divine Union\\)\\. 2 videos\\.`,
+        "Plan: plan v2 \\(your edit\\), est\\. \\$2\\.40\\.",
+        "Pieces: 1 dropped\\.",
+        // QA M6: the order sheet, signed in like /review.
+        "The plan is waiting: Approve, Edit or Kill on its card, or on the order sheet \\(good once, for 10 minutes\\):",
+        "https://studio\\.test/enter\\?t=\\S+",
+        "Brief: A YouTube piece about the session, some shorts, and narration in my voice on the long one\\.$",
+      ].join("\n"),
+    ),
   );
   await t.app.handle(command("order", "999"));
   expect(t.messenger.texts().at(-1)).toBe("No order 999.");

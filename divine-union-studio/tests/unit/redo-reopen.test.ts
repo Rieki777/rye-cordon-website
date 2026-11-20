@@ -63,7 +63,7 @@ async function revise(): Promise<void> {
 
 const newestGate = async () => (await db.select().from(gates).where(eq(gates.subjectRef, P02A)).orderBy(desc(gates.openedAt), desc(gates.id)))[0]!;
 
-const FAILED = "The re-edit didn't pass its checks: op 1 (drop_segment): no segment g9. Redo again with a different note, Approve as is, or Kill.";
+const FAILED = "The re-edit didn't pass its checks: your change couldn't be applied to the edit. Redo again with a different note, Approve as is, or Kill.";
 const TAKEN = "Another edit landed first. Redo again on the new version, Approve as is, or Kill.";
 const seq = async () => (await db.select({ seq: orders.seq }).from(orders).where(eq(orders.id, ORDER_ID)))[0]!.seq;
 

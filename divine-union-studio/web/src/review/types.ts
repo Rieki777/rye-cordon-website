@@ -73,11 +73,24 @@ export type PieceView = {
   batchable: boolean;
   /** Back in review after a Redo's re-edit made no new version: why, and what Rye can do. */
   reopened: string | null;
+  /** A finished master render to approve (QA M3). Without one: Redo or Kill only. */
+  approvable: boolean;
+  /** Waiting with no video: what the room says, and the technical line behind Details. */
+  blocked: { title: string; text: string; detail: string } | null;
+  /** Waiting but not in the batch: why, in plain words (QA M7). */
+  holdBack: string | null;
+  /** Stopped on an error: what happened and what to do; the error behind Details. */
+  failure: { text: string; detail: string } | null;
+  canRetry: boolean;
   title: string;
   master: MediaView | null;
   hooks: { id: string; label: string; media: MediaView }[];
   platforms: PlatformView[];
   qc: { passed: boolean; flags: string[] } | null;
+  /** QC's flags in plain words, one per flag (the originals are qc.flags). */
+  qcPlain?: string[];
+  /** The notices in plain words, each with its original as the detail. */
+  problems?: { text: string; detail: string }[];
   critic: { passed: boolean; score: number | null; notes: string[] } | null;
   kayfabe: string[];
   taste: string[];
@@ -92,7 +105,7 @@ export type PieceView = {
   notes: NoteView[];
 };
 
-export type Counts = { ready: number; passedQc: number; flagged: number; making: number; approved: number; redo: number; killed: number };
+export type Counts = { ready: number; passedQc: number; flagged: number; making: number; failed: number; needsRedo: number; approved: number; redo: number; killed: number };
 
 export type OrderReviewView = {
   order: { id: string; seq: number; lane: string; laneLabel: string; status: string };

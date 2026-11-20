@@ -3,8 +3,9 @@
 // turn a platform off), the hook variants and the enhanced windows, each
 // with a side-by-side compare.
 import { useState } from "react";
-import { Button, Chip } from "../ui/index.tsx";
+import { Button, Chip, Details } from "../ui/index.tsx";
 import { Compare } from "./Compare.tsx";
+import { Download } from "./Download.tsx";
 import { chooseWindow, editPackage } from "./room-api.ts";
 import { isLongForm, type Choice, type PieceView } from "./types.ts";
 
@@ -16,13 +17,30 @@ export function PieceChips({ piece }: { piece: PieceView }) {
           {piece.reopened}
         </p>
       ) : null}
-      {(piece.notices ?? []).map((n) => (
-        <p key={n} className="rr-error" role="status">
-          {n}
-        </p>
-      ))}
+      {piece.blocked ? (
+        <div className="rr-blocked" role="status">
+          <strong>{piece.blocked.title}</strong>
+          <p>{piece.blocked.text}</p>
+          <Details text={piece.blocked.detail} />
+        </div>
+      ) : (
+        (piece.problems ?? (piece.notices ?? []).map((n) => ({ text: n, detail: n }))).map((n) => (
+          <div key={n.detail} className="rr-problem" role="status">
+            <p className="rr-error">{n.text}</p>
+            {n.detail !== n.text ? <Details text={n.detail} /> : null}
+          </div>
+        ))
+      )}
       <div className="rr-chips">
-        {piece.qc === null ? <Chip>QC not run</Chip> : piece.qc.passed && piece.qc.flags.length === 0 ? <Chip tone="good">QC passed</Chip> : <Chip tone="bad" title={piece.qc.flags.join("; ")}>QC: {piece.qc.flags[0] ?? "failed"}</Chip>}
+        {piece.qc === null ? (
+          <Chip>Quality checks not run yet</Chip>
+        ) : piece.qc.passed && piece.qc.flags.length === 0 ? (
+          <Chip tone="good">Quality checks passed</Chip>
+        ) : (
+          <Chip tone="bad" title={piece.qc.flags.join("; ")}>
+            {piece.qcPlain?.[0] ?? piece.qc.flags[0] ?? "Quality checks failed"}
+          </Chip>
+        )}
         {piece.critic ? (
           <Chip tone={piece.critic.passed ? "good" : "warn"} title={piece.critic.notes.join("; ")}>
             Critic {piece.critic.score ?? ""}
@@ -40,8 +58,12 @@ export function PieceChips({ piece }: { piece: PieceView }) {
           </Chip>
         ))}
         {piece.fills.length ? <Chip tone="info">{piece.fills.length} planned fills</Chip> : null}
-        {isLongForm(piece) ? <Chip tone="info">{piece.format}: its own Approve</Chip> : null}
-        {piece.redoCount ? <Chip>v{piece.edlVersion}, redo {piece.redoCount} of {piece.maxRedos}</Chip> : null}
+        {isLongForm(piece) ? <Chip tone="info">{piece.format === "longform" ? "Long-form" : `${piece.format.charAt(0).toUpperCase()}${piece.format.slice(1)}`}: its own Approve</Chip> : null}
+        {piece.redoCount ? (
+          <Chip>
+            Version {piece.edlVersion}, Redo {piece.redoCount} of {piece.maxRedos}
+          </Chip>
+        ) : null}
       </div>
     </>
   );
@@ -84,6 +106,8 @@ function PackageFields({ piece, platform, onSaved }: { piece: PieceView; platfor
 
 export function PiecePanel({ piece, choice, setChoice, onChanged }: { piece: PieceView; choice: Choice; setChoice: (c: Choice) => void; onChanged: () => void }) {
   const [compare, setCompare] = useState<"hooks" | string | null>(null);
+  // Bumped by "Get all the files": every platform's Download starts.
+  const [all, setAll] = useState(0);
   const hookPick = choice.hook ?? piece.hooks[0]?.id ?? null;
   return (
     <div className="rr-panel">
@@ -115,12 +139,12 @@ export function PiecePanel({ piece, choice, setChoice, onChanged }: { piece: Pie
           <div className="rr-row rr-wrap">
             {piece.sheets.hooks ? (
               <a href={piece.sheets.hooks} target="_blank" rel="noreferrer">
-                <img className="rr-sheet" src={piece.sheets.hooks} alt="Hook sheet: six frames from the first 2 seconds" loading="lazy" />
+                <img className="rr-critic-sheet" src={piece.sheets.hooks} alt="Hook sheet: six frames from the first 2 seconds" loading="lazy" />
               </a>
             ) : null}
             {piece.sheets.contact ? (
               <a href={piece.sheets.contact} target="_blank" rel="noreferrer">
-                <img className="rr-sheet" src={piece.sheets.contact} alt="Contact sheet: a frame at each beat and every 3 seconds" loading="lazy" />
+                <img className="rr-critic-sheet" src={piece.sheets.contact} alt="Contact sheet: a frame at each beat and every 3 seconds" loading="lazy" />
               </a>
             ) : null}
           </div>
@@ -161,10 +185,16 @@ export function PiecePanel({ piece, choice, setChoice, onChanged }: { piece: Pie
       {piece.platforms.length ? (
         <section>
           <h3>Packages</h3>
+          {piece.platforms.some((pl) => pl.packageId && choice.platforms[pl.platform] !== false) ? (
+            <Button variant="primary" onClick={() => setAll((n) => n + 1)}>
+              Get all the files
+            </Button>
+          ) : null}
           {piece.platforms.map((pl) => {
             const kept = choice.platforms[pl.platform] !== false;
             return (
-              <details key={pl.platform} className="rr-platform" open={piece.platforms.length === 1}>
+              <div key={pl.platform}>
+              <details className="rr-platform" open={piece.platforms.length === 1}>
                 <summary>
                   <label className="rr-toggle" onClick={(e) => e.stopPropagation()}>
                     <input
@@ -180,6 +210,8 @@ export function PiecePanel({ piece, choice, setChoice, onChanged }: { piece: Pie
                 </summary>
                 <PackageFields piece={piece} platform={pl} onSaved={onChanged} />
               </details>
+              {pl.packageId && kept ? <Download packageId={pl.packageId} label={pl.label} start={all} /> : null}
+              </div>
             );
           })}
         </section>

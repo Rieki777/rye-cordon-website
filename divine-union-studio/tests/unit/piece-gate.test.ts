@@ -233,7 +233,7 @@ test("Approve, Redo and Kill all work from a reopened review; the old Redo's gat
     expect(redo.ok).toBe(true);
     const fresh = await reopenAfterRevise(db, id, { kind: "failed", error: "C07: a cut lands mid-word" });
     expect(fresh).toMatchObject({ status: "open", subjectVersion: 1 });
-    expect(await piece(id)).toMatchObject({ status: "in_review", redoNote: null, lastError: expect.stringMatching(/^The re-edit didn't pass its checks: C07: a cut lands mid-word\./) });
+    expect(await piece(id)).toMatchObject({ status: "in_review", redoNote: null, lastError: expect.stringMatching(/^The re-edit didn't pass its checks: captions show up before the words are said\./) });
     // A second reopen (a retried job) changes nothing.
     expect(await reopenAfterRevise(db, id, { kind: "failed", error: "again" })).toBeNull();
     reopened.push({ old: redo.ok ? redo.gate : g, fresh: fresh! });
@@ -251,8 +251,8 @@ test("Approve, Redo and Kill all work from a reopened review; the old Redo's gat
 });
 
 test("a reopened review offers Redo only while Redos are left", async () => {
-  expect(reopenReason({ kind: "failed", error: "C07: x" }, true)).toBe("The re-edit didn't pass its checks: C07: x. Redo again with a different note, Approve as is, or Kill.");
-  expect(reopenReason({ kind: "failed", error: "C07: x." }, false)).toBe("The re-edit didn't pass its checks: C07: x. Approve as is, or Kill.");
+  expect(reopenReason({ kind: "failed", error: "C07: x" }, true)).toBe("The re-edit didn't pass its checks: captions show up before the words are said. Redo again with a different note, Approve as is, or Kill.");
+  expect(reopenReason({ kind: "failed", error: "C07: x." }, false)).toBe("The re-edit didn't pass its checks: captions show up before the words are said. Approve as is, or Kill.");
   expect(reopenReason({ kind: "taken" }, true)).toBe("Another edit landed first. Redo again on the new version, Approve as is, or Kill.");
   expect(reopenReason({ kind: "taken" }, false)).toBe("Another edit landed first. Approve as is, or Kill.");
   // A long Check error is cut, so the card stays short.
@@ -266,7 +266,7 @@ test("after the last Redo's re-edit fails, the reopened review offers Approve an
     expect((await decideGate(db, g.id, "redo", `round ${i}`, "rye", "web", g.version)).ok).toBe(true);
     expect(await reopenAfterRevise(db, id!, { kind: "failed", error: "C07: x" })).not.toBeNull();
   }
-  expect(await piece(id!)).toMatchObject({ status: "in_review", redoCount: 3, lastError: "The re-edit didn't pass its checks: C07: x. Approve as is, or Kill." });
+  expect(await piece(id!)).toMatchObject({ status: "in_review", redoCount: 3, lastError: "The re-edit didn't pass its checks: captions show up before the words are said. Approve as is, or Kill." });
   const g = (await db.select().from(gates).where(eq(gates.subjectRef, id!)).orderBy(gates.openedAt, gates.id)).at(-1)!;
   expect(await decideGate(db, g.id, "redo", "once more", "rye", "web", g.version)).toMatchObject({ ok: false, reason: "not_allowed" });
   expect((await decideGate(db, g.id, "approve", null, "rye", "web", g.version)).ok).toBe(true);
