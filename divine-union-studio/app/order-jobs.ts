@@ -16,6 +16,7 @@ import { registerOrderSteps } from "../stations/10-plan/steps.ts";
 import { registerDirectSteps } from "../stations/12-direct/steps.ts";
 import { registerQcSteps } from "../stations/15-qc/loop.ts";
 import { orderDoneLine } from "../stations/05-review/order-card.ts";
+import { registerEnhanceStep } from "../stations/13-enhance/steps.ts";
 import type { Ctx } from "./context.ts";
 import type { JobSpec, Outcome } from "./worker.ts";
 
@@ -23,6 +24,8 @@ import type { JobSpec, Outcome } from "./worker.ts";
 registerOrderSteps();
 // M1 1.4: mining and the Director.
 registerDirectSteps();
+// M1 1.3: enhance, beside direct (it reads the moments mining picked).
+registerEnhanceStep();
 // M1 1.8: QC and the vision critic (after 1.5's render steps, by their names).
 registerQcSteps();
 

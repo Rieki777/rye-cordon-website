@@ -87,7 +87,8 @@ export const FLOW = new StepRegistry();
 export const registerStep = (step: Step, def: StepDef): void => FLOW.register(step, def);
 
 // M1 1.3: normalize, analyze and sync (stations/09-normalize/steps.ts). The
-// piece step `enhance` registers when 1.4's moments land: it needs them.
+// piece step `enhance` (stations/13-enhance/steps.ts) registers in
+// app/order-jobs.ts beside 1.4's steps: it reads the moments mining picked.
 for (const [step, def] of mediaOrderSteps()) registerStep(step, def);
 
 // M1 1.5: render_master and render_variants (stations/14-render/steps.ts).
