@@ -148,7 +148,12 @@ describe("the plan, the card and the ledger", () => {
     expect(gate?.tgMessageId).toBe(card?.id);
     // The estimate in the ledger: an estimate row per lane and provider, never counted.
     const rows = await db.select().from(spendLedger).where(eq(spendLedger.kind, "estimate"));
-    expect(rows.map((r) => [r.idempotencyKey, r.subject, r.amountUsd])).toEqual([[`estimate:${ORDER_ID}:v1:divine-union:anthropic`, ORDER_ID, plan!.est_usd_total]]);
+    // Red team H5: Claude and the Deepgram minutes the order already paid for.
+    expect(rows.map((r) => [r.idempotencyKey, r.subject])).toEqual([
+      [`estimate:${ORDER_ID}:v1:divine-union:anthropic`, ORDER_ID],
+      [`estimate:${ORDER_ID}:v1:divine-union:deepgram`, ORDER_ID],
+    ]);
+    expect(rows.reduce((n, r) => n + r.amountUsd, 0)).toBeCloseTo(plan!.est_usd_total, 3);
     // Every run is the order's: subject the order id, under the job's caps.
     expect(agent.requests.map((r) => [r.sourceId, r.maxTurns, r.maxBudgetUsd])).toEqual([
       [ORDER_ID, 3, 0.15],
