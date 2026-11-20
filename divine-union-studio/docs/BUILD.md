@@ -41,7 +41,7 @@ M0 started 2026-11-17. Waiting on Rye:
 | 1.5 | Render service: master plus platform variants, the graphics composite | 0.5, 1.4 | live 2026-11-19 (0062f94; migration 0017_renders; HyperFrames verified in the image; Chrome pinned by SHA-256) | |
 | 1.6 | Platform profiles and the packaging station | 1.5 | 1.6a live; 1.6b built; review fixes in progress (migration 0019_packages) | distribution.md, section 2 |
 | 1.7 | Review room v1: phone feed, desktop board, batch approve, frame notes, per-order Telegram pings | 0.4, 1.5 | live 2026-11-18 (3398a81; migration 0016_review). Follow-up live: a failed re-edit reopens review; a successful Redo re-renders | |
-| 1.8 | QC (technical) and the vision critic on contact sheets | 1.5 | live 2026-11-19 (ea42a84; migration 0018_qc; Check C24 to C26). Follow-up building: the review room's render media source | |
+| 1.8 | QC (technical) and the vision critic on contact sheets | 1.5 | live 2026-11-19 (ea42a84; migration 0018_qc; Check C24 to C26). Follow-up live: the review room shows the renders' media (78fc076) | |
 | M2 | Library and `/find`, B-roll, voiceover and clone, music and sound, AI cutaways, hook variants | M1 | not started | |
 | M3 | Publishing adapters, calendar, analytics, comment intake, our MCP server | M1 | not started | |
 | M4 | Film engine (originals); P0 pilot first | M2 | not started | 2026-11-08 plan |
