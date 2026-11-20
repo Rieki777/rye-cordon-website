@@ -26,3 +26,22 @@ test("a dead job that hit NoSuchKey says a stored file is gone, in plain words",
   expect(line).toContain("a file it needs is gone from storage");
   expect(line).not.toContain("NoSuchKey");
 });
+
+test("a dead job's line carries no link, no query string and no secret", async () => {
+  const { withoutLinks } = await import("../../app/worker.ts");
+  process.env.TEST_SECRET_TOKEN = "s3cr3t-value-123";
+  try {
+    const job = {
+      kind: "normalize",
+      subject: "S1",
+      attempts: 3,
+      lastError: "ffprobe exited with code 1\nhttps://acct.r2.cloudflarestorage.com/divine-union/raw/x.mov?X-Amz-Algorithm=AWS4&X-Amz-Signature=abcdef: Server returned 403 (s3cr3t-value-123)",
+    } as Job;
+    const line = deadLine(job);
+    expect(line).toContain("[link]");
+    expect(line).not.toMatch(/X-Amz|Signature|r2\.cloudflarestorage|s3cr3t/);
+    expect(withoutLinks("see mysql://root:pw@db:3306/x")).toBe("see [link]");
+  } finally {
+    delete process.env.TEST_SECRET_TOKEN;
+  }
+});

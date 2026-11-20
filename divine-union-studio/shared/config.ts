@@ -126,6 +126,8 @@ const Env = z.object({
   KAYFABE_EXTRA_TELLS: z.string().default(""),
   // C1: the dump tool the nightly backup runs (the image's MariaDB client).
   MYSQLDUMP_BIN: z.string().min(1).default("mariadb-dump"),
+  // LOW: MySQL connections per process.
+  DB_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
   // H7: heavy media jobs this process runs at once (shared/media-slots.ts). Unset: 2, or 4 on render.
   MEDIA_SLOTS: z.coerce.number().int().min(1).max(16).optional(),
   // H7: x264 threads per variant encode, a ceiling on the render recipe's. Unset: 4, or 8 on render.
@@ -198,6 +200,8 @@ export type Config = {
   /** Operations (the 2026-11-19 red-team fixes): the backup's dump tool. */
   ops: {
     mysqldumpBin: string;
+    /** LOW: MySQL connections per process (DB_POOL_SIZE, default 10). */
+    dbPoolSize: number;
     /** H7: heavy media jobs at once in this process; null means the role's default (mediaSlotsOf). */
     mediaSlots: number | null;
     /** H7: x264 threads per encode; null means the role's default (x264ThreadsOf). */
@@ -384,7 +388,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       },
     },
     kayfabe: { priceFloorUsd: e.DU_PRICE_FLOOR_USD, bioTell: e.KAYFABE_BIO_TELL, extraTells: currentExtraTells() },
-    ops: { mysqldumpBin: e.MYSQLDUMP_BIN, mediaSlots: e.MEDIA_SLOTS ?? null, x264Threads: e.X264_THREADS ?? null },
+    ops: { mysqldumpBin: e.MYSQLDUMP_BIN, dbPoolSize: e.DB_POOL_SIZE, mediaSlots: e.MEDIA_SLOTS ?? null, x264Threads: e.X264_THREADS ?? null },
     docsDir: REPO_DOCS_DIR,
     promptsDir: REPO_PROMPTS_DIR,
   };

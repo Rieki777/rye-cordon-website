@@ -77,7 +77,7 @@ onLedgerError((err, context) => report.error(err, { where: context }));
 const version = versionOf();
 
 const config = loadConfig();
-const { db, pool } = makeDb(config.databaseUrl);
+const { db, pool } = makeDb(config.databaseUrl, config.ops.dbPoolSize);
 // Every role migrates at boot; a lock keeps services started by one deploy from racing.
 // H8: a database that isn't there yet (a MySQL restart, a deploy racing it) is retried with
 // backoff, never a silent crash loop; after 3 minutes Rye hears once, through the local Bot

@@ -12,7 +12,12 @@ One image runs as any part of the Studio. The `ROLE` variable picks which.
 Which kinds go where is set in one place: `ROLE_OF_KIND` in `shared/jobs.ts`.
 Every role serves `GET /health` on `PORT` and runs the jobs housekeeping
 (expired leases, dead-job alerts), so a dead job is told even if only one
-service is up. Capture stays on the api because, in big-file mode, the
+service is up. `/health` says only `{"ok":true}` (200) or `{"ok":false}`
+(503, the database is down); nothing about the setup goes out publicly.
+`GET /version` answers `{"sha":"<RAILWAY_GIT_COMMIT_SHA>"}` (or `null`)
+with no auth and no role, for the deploy watcher, which reads the sha there
+now instead of from `/health`. `/status` in Telegram shows Rye the build and
+the role. Capture stays on the api because, in big-file mode, the
 downloaded file sits on the api's disk.
 
 Nothing here has to happen now. With `ROLE` unset the current service
@@ -39,6 +44,7 @@ them). Per-role variables are a later change.
 | `MEDIA_SLOTS` (H7) | unset: 2 (ROLE=all at 6 GB stays under about 4.5 GB) | unset: 2 | unset: 4 (8 GB) |
 | `X264_THREADS` (H7) | unset: 4 | unset: 4 | unset: 8 |
 | `MYSQLDUMP_BIN` (C1) | unset (`mariadb-dump`) | unset | unset |
+| `DB_POOL_SIZE` (LOW) | unset: 10 MySQL connections per process | unset: 10 | unset: 10 |
 | Volume (Bot API login) | keep it here | none | none (a volume blocks replicas) |
 
 `RAILWAY_GIT_COMMIT_SHA` and `RAILWAY_ENVIRONMENT_NAME` come from Railway

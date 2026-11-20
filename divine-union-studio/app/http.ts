@@ -254,12 +254,18 @@ export function makeHttpServer(deps: HealthDeps, routes: readonly Route[] = [], 
     method: "GET",
     path: "/health",
     handle: async (req, res) => {
-      // Only the status, the role and the sha go out: never the error, never the setup.
+      // LOW: only up or down goes out publicly; the role and the sha are on /version and /status.
       const up = await dbUp();
-      sendJson(res, up ? 200 : 503, { ok: up, role: deps.role, sha: deps.sha }, req.method === "HEAD");
+      sendJson(res, up ? 200 : 503, { ok: up }, req.method === "HEAD");
     },
   };
-  const matchers = [healthRoute, ...routes].map(matcherOf);
+  // LOW: the build, for the deploy watcher: the sha alone, never the role or the setup. No database check.
+  const versionRoute: Route = {
+    method: "GET",
+    path: "/version",
+    handle: (req, res) => sendJson(res, 200, { sha: deps.sha }, req.method === "HEAD"),
+  };
+  const matchers = [healthRoute, versionRoute, ...routes].map(matcherOf);
   const root = web.staticDir ? path.resolve(web.staticDir) : null;
   const spa = web.spaRoutes ?? [];
   const isSpa = (p: string) => spa.some((r) => p === r || p.startsWith(`${r}/`));

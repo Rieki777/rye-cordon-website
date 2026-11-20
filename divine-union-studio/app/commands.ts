@@ -1,6 +1,7 @@
 import { and, count, eq, gt } from "drizzle-orm";
 import { spentTodayUsd } from "../shared/ledger.ts";
 import { outboxWaiting } from "../shared/outbox.ts";
+import { versionOf } from "../shared/version.ts";
 import { DEFAULT_DRAIN_SECONDS } from "./lifecycle.ts";
 import type { Config } from "../shared/config.ts";
 import { canonWithStatus, decideCanon, addCanonItems, type CanonType } from "../shared/canon.ts";
@@ -114,6 +115,9 @@ async function deployLines(ctx: Ctx): Promise<string[]> {
     const kinds = running.sort((a, b) => b.n - a.n).map((r) => (r.n > 1 ? `${r.kind} x${r.n}` : r.kind)).join(", ");
     out.push(`Not safe to deploy yet: ${total} running (${kinds}). A deploy now waits up to ${Math.round(DEFAULT_DRAIN_SECONDS / 60)} minutes for them, then hands the rest back.`);
   }
+  // LOW: the build and role, for Rye (public /health no longer says them).
+  const v = versionOf();
+  out.push(`Build ${v.label}${ctx.deps.config.role === "all" ? "" : `, role ${ctx.deps.config.role}`}.`);
   if (waiting) out.push(`${waiting} message${waiting === 1 ? "" : "s"} to you waiting to send again (Telegram refused them).`);
   return out;
 }

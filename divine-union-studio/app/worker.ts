@@ -38,7 +38,7 @@ import { LANE_IDS, laneOf, resolveLane, type LaneId } from "../shared/lanes.ts";
 import { errorText, failLoudly } from "../shared/notify.ts";
 import { holdClip, holdUpload, releaseClip, releaseUpload, scheduleRedoJobs, scheduleUploadJobs, type Hold } from "../shared/queue.ts";
 import { clipsOf, getBrief, getClip, getUpload } from "../shared/repo.ts";
-import { report } from "../shared/sentry.ts";
+import { report, scrubText, secretsIn } from "../shared/sentry.ts";
 import { HEAVY_KINDS, mediaSlots } from "../shared/media-slots.ts";
 import { flushOutbox } from "../shared/outbox.ts";
 import { NO_SUCH_KEY_PLAIN, mentionsNoSuchKey } from "../shared/storage-rules.ts";
@@ -675,11 +675,21 @@ async function runClaimed(ctx: Ctx, spec: JobSpec, job: Job): Promise<boolean> {
   }
 }
 
+/**
+ * LOW: an error as it may go to Telegram: every link (a presigned R2 URL, a
+ * provider's) becomes "[link]", a bare query string goes, and any secret in
+ * this environment is filtered, as Sentry's events are.
+ */
+export function withoutLinks(text: string): string {
+  const noLinks = text.replace(/\b(?:https?|wss?|s3|mysql):\/\/[^\s"'<>)]+/gi, "[link]").replace(/\?[^\s"'?]*(?:X-Amz-|Signature=|token=|key=)[^\s"']*/gi, "");
+  return scrubText(noLinks, secretsIn(process.env));
+}
+
 /** One line per dead job, told once: what kind, on what, and the last error. */
 export function deadLine(job: Job): string {
   // H6: R2's NoSuchKey in plain words: a stored file it needed is gone.
   const raw = job.lastError ?? "no error recorded";
-  const error = (mentionsNoSuchKey(raw) ? NO_SUCH_KEY_PLAIN : raw).replace(/\s+/g, " ").slice(0, 200);
+  const error = (mentionsNoSuchKey(raw) ? NO_SUCH_KEY_PLAIN : withoutLinks(raw)).replace(/\s+/g, " ").slice(0, 200);
   const tries = `${job.attempts} ${job.attempts === 1 ? "try" : "tries"}`;
   return `Dead job: ${job.kind} on ${job.subject} after ${tries}: ${error.replace(/\.$/, "")}.`;
 }
