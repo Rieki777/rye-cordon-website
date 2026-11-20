@@ -44,6 +44,8 @@ export type PackageDeps = { db: Db; blobs: BlobStore; agent: AgentRunner; config
 export type CoverDeps = { db: Db; blobs: BlobStore; config: Pick<Config, "docsDir">; renders: PackageRenderSource; covers: CoverRenderer };
 
 export class PackageFailed extends Error {}
+/** The lane's settings can't be read or name nothing to post to: no package, and no retry until Rye fixes the bible. */
+export class PackageSettingsMissing extends PackageFailed {}
 
 /** Everything under packages/{orderId}/ (lifecycle: Infrequent Access at 90 days, keep). */
 export const packageDir = (orderId: string, pieceId: string, version: number): string => `packages/${orderId}/${pieceId}/e${version}`;
@@ -51,18 +53,34 @@ export const packageDir = (orderId: string, pieceId: string, version: number): s
 /** The recipe as a package row keeps it: "claude@1#<prompt hash>" (a varchar 64). */
 export const recipeStamp = (r: Recipe): string => `${r.impl}@${r.version}${r.prompt?.hash ? `#${r.prompt.hash}` : ""}`.slice(0, 64);
 
-/** The lane bible's "Paid placement:" line: only "yes" is yes; a missing line is no. A truthful declaration, never flipped. */
-export function paidPlacementFrom(bible: string): boolean {
+/**
+ * The lane bible's "Paid placement:" line: yes or no; a missing line is no.
+ * Anything else throws, as madeForKidsFrom does (WP 1.6b review). A truthful
+ * declaration, never flipped.
+ */
+export function paidPlacementFrom(bible: string, where = "bible.md"): boolean {
   const line = /^Paid placement:[ \t]*(.*)$/im.exec(bible)?.[1]?.trim().toLowerCase();
-  return line !== undefined && line.startsWith("yes");
+  if (line === undefined || /^no\b/.test(line)) return false;
+  if (/^yes\b/.test(line)) return true;
+  throw new Error(`${where}: Paid placement: say yes or no, not "${line}"`);
 }
 
 /** What a lane's bible says packaging needs. */
+/** Fails closed (WP 1.6b review): a bible that can't be read, or a line it can't parse, is an error, never a default. */
 export async function laneSettings(docsDir: string, laneId: LaneId) {
   const lane = laneOf(laneId);
-  const bible = await readFile(path.join(laneDir(docsDir, lane), "bible.md"), "utf8").catch(() => "");
   const where = `${lane.docsDir}/bible.md`;
-  return { lane, platforms: lanePlatformsFrom(bible, where), madeForKids: madeForKidsFrom(bible, where), paidPlacement: paidPlacementFrom(bible), flagTriggers: flagTriggersFor(lane, bible) };
+  let bible: string;
+  try {
+    bible = await readFile(path.join(laneDir(docsDir, lane), "bible.md"), "utf8");
+  } catch (err) {
+    throw new PackageSettingsMissing(`${where} can't be read (${err instanceof Error ? err.message : String(err)}), so ${lane.label} gets no packages`);
+  }
+  try {
+    return { lane, platforms: lanePlatformsFrom(bible, where), madeForKids: madeForKidsFrom(bible, where), paidPlacement: paidPlacementFrom(bible, where), flagTriggers: flagTriggersFor(lane, bible) };
+  } catch (err) {
+    throw new PackageSettingsMissing(`${err instanceof Error ? err.message : String(err)}; ${lane.label} gets no packages until it says`);
+  }
 }
 
 /** The EDL of one version of a piece. */
@@ -85,7 +103,8 @@ async function wordsOf(deps: Pick<PackageDeps, "db" | "blobs">, edl: Edl): Promi
 export function packagePlatforms(piece: Pick<PieceRow, "lane" | "spec">, edl: Pick<Edl, "versions">, lanePlatforms: readonly PlatformId[]): PlatformId[] {
   const spec = ((piece.spec as { platforms?: string[] }).platforms ?? []) as PlatformId[];
   const versions = new Set(edl.versions.map((v) => v.platform));
-  return spec.filter((p) => p in PROFILES && (lanePlatforms.length === 0 || lanePlatforms.includes(p)) && versions.has(p) && !(laneOf(piece.lane).kayfabe && p === "linkedin"));
+  // Fails closed: a lane whose bible lists no platform posts nowhere.
+  return spec.filter((p) => p in PROFILES && lanePlatforms.includes(p) && versions.has(p) && !(laneOf(piece.lane).kayfabe && p === "linkedin"));
 }
 
 /** The render that serves a platform: its own variant, else the master if it serves it, else null. */
@@ -132,6 +151,7 @@ export async function packagePiece(deps: PackageDeps, pieceId: string, opts: Pac
   if (edl.lane !== piece.lane || edl.piece_id !== piece.id) throw new PackageFailed(`EDL v${version} of ${pieceId} is another piece's or lane's`);
   const words = await wordsOf(deps, edl);
   const settings = await laneSettings(deps.config.docsDir, piece.lane as LaneId);
+  if (settings.platforms.length === 0) throw new PackageSettingsMissing(`${settings.lane.docsDir}/bible.md lists no platforms, so ${settings.lane.label} gets no packages`);
   const platforms = packagePlatforms(piece, edl, settings.platforms);
   if (platforms.length === 0) throw new PackageFailed(`piece ${pieceId} has no platform its lane posts to`);
   const renders = await deps.renders.rendersOf(pieceId, version);

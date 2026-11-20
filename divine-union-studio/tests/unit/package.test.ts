@@ -2,7 +2,7 @@
 // source: one package per platform, lane walls, the AI label from the EDL's
 // assets, made for kids and paid placement from the bible, the retry then
 // trim, the checkpoint, covers, and the zip.
-import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
@@ -207,6 +207,30 @@ test("made for kids and paid placement come from the lane bible, never from the 
   t.agent.enqueue(success({ ...cleanCopy(["instagram_reel"]), made_for_kids: true }));
   const [row] = await packagePiece({ ...deps, config: { ...t.config, docsDir: docs } }, PIECE);
   expect([row!.fields.made_for_kids, row!.fields.paid_placement]).toEqual([true, true]);
+});
+
+test("fails closed: an unreadable bible or one with no platforms means no packages, a clear note and no retry; an unclear paid placement throws", async () => {
+  expect(() => paidPlacementFrom("Paid placement: maybe", "docs/lanes/rye/bible.md")).toThrow('docs/lanes/rye/bible.md: Paid placement: say yes or no, not "maybe"');
+  expect(paidPlacementFrom("Paid placement: yes, the sponsor")).toBe(true);
+  const docs = await mkdtemp(path.join(tmpdir(), "docs-"));
+  await cp(t.config.docsDir, docs, { recursive: true });
+  const { deps } = await setup("rye", ["instagram_reel"]);
+  // No bible at all.
+  await rm(path.join(docs, "lanes", "rye", "bible.md"));
+  await expect(laneSettings(docs, "rye")).rejects.toThrow(/docs\/lanes\/rye\/bible\.md can't be read .*so Rye gets no packages/);
+  // A bible that lists no platforms.
+  await writeFile(path.join(docs, "lanes", "rye", "bible.md"), "# Rye\n\nMade for kids: no\n");
+  const noPlatforms = { ...deps, config: { ...t.config, docsDir: docs } };
+  await expect(packagePiece(noPlatforms, PIECE)).rejects.toThrow("docs/lanes/rye/bible.md lists no platforms, so Rye gets no packages");
+  expect(await packagesOf(t.db, PIECE, 1)).toEqual([]);
+  expect(t.agent.requests).toHaveLength(0);
+  // Through the job: its one attempt is its last.
+  t.app.ctx.deps.config = noPlatforms.config;
+  t.app.ctx.deps.packageRenders = deps.renders;
+  const { id } = await enqueue(t.db, { kind: "package", subject: PIECE, idempotencyKey: "package:closed:e1", laneId: "rye", maxAttempts: 5 });
+  const [job] = await t.db.select().from(jobs).where(eq(jobs.id, id));
+  await expect(packageSpec.run(t.app.ctx, job!, new AbortController().signal)).rejects.toThrow(/lists no platforms/);
+  expect((await t.db.select().from(jobs).where(eq(jobs.id, id)))[0]!.attempts).toBe(5);
 });
 
 test("covers: three moments on the master, the lane's cover per image platform, TikTok's frame time; then ready", async () => {

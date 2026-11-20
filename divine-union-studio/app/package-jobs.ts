@@ -9,7 +9,7 @@ import { jobs } from "../shared/db/schema.ts";
 import { recordRecipe, type Job } from "../shared/jobs.ts";
 import { currentRecipe } from "../shared/stations.ts";
 import { coversOf, packageRendersOf } from "../stations/16-package/sources.ts";
-import { coverPiece, packagePiece, zipPackage } from "../stations/16-package/station.ts";
+import { PackageSettingsMissing, coverPiece, packagePiece, zipPackage } from "../stations/16-package/station.ts";
 import type { Ctx } from "./context.ts";
 import type { JobSpec, Outcome } from "./worker.ts";
 
@@ -35,6 +35,8 @@ export const packageSpec: JobSpec = {
         await packagePiece({ db: d.db, blobs: d.blobs, agent: d.agent, config: d.config, renders: packageRendersOf(ctx) }, job.subject, { jobKey: job.idempotencyKey, signal });
       } catch (err) {
         // A budget stop is a decision, not a glitch: the job fails now, with no retry that could reserve again.
+        // So is a lane bible that can't be read or lists no platforms: no retry until Rye fixes it.
+        if (err instanceof PackageSettingsMissing) await d.db.update(jobs).set({ attempts: sql`${jobs.maxAttempts}` }).where(eq(jobs.id, job.id));
         if (err instanceof BudgetExceeded) {
           await d.db.update(jobs).set({ attempts: sql`${jobs.maxAttempts}` }).where(eq(jobs.id, job.id));
           await ctx.alerter.alert(err.alertKey, err.message, 24 * 3_600_000);
