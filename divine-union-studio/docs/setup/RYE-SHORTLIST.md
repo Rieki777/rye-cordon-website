@@ -10,7 +10,7 @@ Rendering now shares the one Railway service with the bot and the web pages. A s
 
 ### 2. Gather 5 or 6 videos
 
-Include:
+Send `/guide` for the one-screen shoot guide (light, phone settings, mic, 3 seconds of room tone). Include:
 - at least one HDR iPhone clip;
 - one moment filmed on two phones at once;
 - one file over 2 GB;
@@ -20,13 +20,13 @@ Include:
 
 1. In Telegram, send the bot `/drop` (or `/drop civics` to start in Regen Civics). It answers with a one-time link, good for 10 minutes.
 2. Open the link in Safari, not inside Telegram.
-3. Pick the videos, record a voice note saying what you want (pieces, platforms, lanes), and tap Send. You can lock the phone mid-upload; it picks up again.
+3. Check the lane at the top (on your first order, tap it), pick the videos, record a voice note saying what you want (pieces, platforms), and tap Send. You can lock the phone mid-upload; it picks up again.
 
-Within about 15 minutes an order card arrives in Telegram with the plan and its cost. Approve it, or tap Edit and say what to change.
+Within about 15 minutes an order card arrives in Telegram: how many pieces, about what it costs, when it's ready, and how long your review takes. Approve it, or tap Edit and say what to change. Open order sheet shows every piece in detail, with the same buttons.
 
 ### 4. Review
 
-Send `/review` for a link to the review room. On your phone: Approve, Redo (type or say a note, pinned to a frame), or Kill (say why). On a computer the board lets you approve every clean short at once. Long-form always needs its own Approve. Nothing posts by itself yet.
+Tap Open review room on the order card (or send `/review`). On your phone: Approve, Redo (type or say a note, pinned to a frame), or Kill (say why). A swipe right approves after 5 seconds, with an Undo. On a computer the board lets you approve every clean short at once. Long-form always needs its own Approve. Nothing posts by itself yet: to get the files, open an approved piece's Package and download.
 
 ## Decisions waiting on you
 
