@@ -395,9 +395,10 @@ test("a pick that lands while the card is still going out is never overwritten",
 });
 
 test("a trial waits when its call would take the lane, the Studio or the day past 80%, and the real work never does", async () => {
-  // The day's Claude budget: the real run settles at $0.40; a $2 candidate cap would pass 80% of $2.50.
+  // The day's Claude budget: the real run settles at $0.40; a $2 candidate cap would pass 80% of $2.90.
+  // The real runs' own $2 caps still fit the ceiling ($0.80 + $2 of $2.90).
   await t.cleanup();
-  t = await makeTestApp({ config: { dailyClaudeBudgetUsd: 2.5 } });
+  t = await makeTestApp({ config: { dailyClaudeBudgetUsd: 2.9 } });
   await t.app.handle(command("trial", "story_brain claude model=cand-model every=1"));
   scriptBrains(2);
   await upload(1);
@@ -409,7 +410,7 @@ test("a trial waits when its call would take the lane, the Studio or the day pas
   // Told once, whichever real runs came first.
   expect(notes).toEqual([
     expect.stringMatching(
-      /^Trial 1 is waiting: the day's Claude budget would pass 80% \(\$0\.[48]0 of \$2\.50 spent, and the run needs up to \$2\.00\)\. The real work goes on; trials pick up again when there is room\.$/,
+      /^Trial 1 is waiting: the day's Claude budget would pass 80% \(\$0\.[48]0 of \$2\.90 spent, and the run needs up to \$2\.00\)\. The real work goes on; trials pick up again when there is room\.$/,
     ),
   ]);
   const ups = await t.db.select().from(transcripts);

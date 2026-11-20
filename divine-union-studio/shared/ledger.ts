@@ -35,8 +35,12 @@
 // - Amounts are DECIMAL(12,6) and summed in millionths of a dollar.
 // - A month is a calendar month in TZ; a call counts in the month it was reserved.
 // - estimate() records a quote (an order plan, say) that never counts.
+// - daily: the day's ceiling for the call's provider (Claude's
+//   DAILY_CLAUDE_BUDGET_USD, from runAgent), checked under the same lock as
+//   every budget: the day's settled spend plus every open reservation at its
+//   cap, plus this call's own cap, must fit.
 import { and, desc, eq, gte, inArray, like, lt, or, type SQL } from "drizzle-orm";
-import { BudgetExceeded, startOfLocalDay } from "./budget.ts";
+import { BudgetExceeded, DailyBudgetExceeded, startOfLocalDay, startOfNextLocalDay } from "./budget.ts";
 import { BUDGET_LANES, type BudgetLane, type MonthlyBudgets } from "./config.ts";
 import type { Db } from "./db/client.ts";
 import { appState, spendLedger } from "./db/schema.ts";
@@ -74,6 +78,8 @@ export type PaidCall = {
   note?: string | null;
   /** A shadow trial's candidate call (WP 0.8): tagged with the trial, and refused past the trial's own cap. */
   trial?: TrialTag | null;
+  /** The day's ceiling for this provider, checked under the lock (Claude's, from runAgent). */
+  daily?: { limitUsd: number } | null;
 };
 
 /** Which trial a candidate's paid call belongs to, and that trial's spend cap. */
@@ -105,6 +111,9 @@ export class TrialHeadroom extends BudgetExceeded {
 
 /** A trial may use a budget only up to this share of it. */
 export const TRIAL_HEADROOM = 0.8;
+
+/** A call refused only because of runs still in flight looks again this soon: they settle below their caps. */
+export const DAILY_RECHECK_MS = 15 * 60_000;
 
 export type Reservation = {
   /** The key to settle or release: the one passed in, or key#2 for a call made again. */
@@ -348,6 +357,17 @@ export async function trialSpendUsd(c: Conn, trialId: number): Promise<number> {
   return fromMicros(items.reduce((n, i) => n + micros(i.amountUsd), 0));
 }
 
+/** A provider's calls reserved since local midnight: settled at their actuals, open ones at their reservation. */
+async function dayItems(c: Conn, provider: string, timeZone: string, now: Date): Promise<Item[]> {
+  return itemsWhere(c, and(eq(spendLedger.provider, provider), gte(spendLedger.createdAt, startOfLocalDay(now, timeZone))));
+}
+
+/** The day's Claude spend: settled runs at their actuals, runs in flight at their caps. */
+export async function spentTodayUsd(db: Db, timeZone: string, now = new Date()): Promise<number> {
+  const items = await dayItems(db, "anthropic", timeZone, now);
+  return fromMicros(items.reduce((n, i) => n + micros(i.amountUsd), 0));
+}
+
 /** The month's n biggest single calls, biggest first. */
 export async function biggestItems(deps: Pick<LedgerDeps, "db" | "timeZone">, n = 5, now = new Date()): Promise<Item[]> {
   const items = await monthItems(deps.db, monthOf(now, deps.timeZone));
@@ -425,8 +445,35 @@ export async function reserve(deps: LedgerDeps, call: PaidCall, now = new Date()
       }
       key = `${call.key}#${attempt}`;
     }
-    const spend = sumSpend(await monthItems(tx, month), month);
     const needs = `this call needs about ${usd(call.estimateUsd)}`;
+    if (call.daily) {
+      // The day's ceiling, under the lock: what settled, what is in flight at its cap, and this call's cap.
+      const limit = call.daily.limitUsd;
+      const items = await dayItems(tx, call.provider, deps.timeZone, now);
+      const settled = items.filter((i) => !i.open).reduce((n, i) => n + micros(i.amountUsd), 0);
+      const inFlight = items.filter((i) => i.open).reduce((n, i) => n + micros(i.amountUsd), 0);
+      const est = micros(call.estimateUsd);
+      const label = providerLabel(call.provider);
+      if (call.trial && settled + inFlight + est > micros(limit * TRIAL_HEADROOM)) {
+        throw new TrialHeadroom(
+          `The day's ${label} budget would pass 80% (${usd(fromMicros(settled + inFlight))} of ${usd(limit)} spent, and the run needs up to ${usd(call.estimateUsd)}).`,
+          `trial-headroom:${call.trial.id}:daily:${startOfLocalDay(now, deps.timeZone).toISOString()}`,
+          call.trial.id,
+        );
+      }
+      if (settled + inFlight + est > micros(limit)) {
+        // Settled spend alone leaves no room: nothing fits until tomorrow. Otherwise room opens as the runs in flight settle.
+        const full = settled + est > micros(limit);
+        throw new DailyBudgetExceeded(
+          full
+            ? `Daily ${label} budget reached: ${usd(fromMicros(settled))} of ${usd(limit)} spent, and the next run needs up to ${usd(call.estimateUsd)}. Unattended runs wait until midnight.`
+            : `Daily ${label} budget is full for now: ${usd(fromMicros(settled))} of ${usd(limit)} spent and ${usd(fromMicros(inFlight))} in flight, and the next run needs up to ${usd(call.estimateUsd)}. Work waits for the runs in flight.`,
+          now,
+          full ? startOfNextLocalDay(now, deps.timeZone) : new Date(now.getTime() + DAILY_RECHECK_MS),
+        );
+      }
+    }
+    const spend = sumSpend(await monthItems(tx, month), month);
     if (call.trial) {
       // A trial's own cap, over its whole life, under the same lock as every budget.
       const spent = await trialSpendUsd(tx, call.trial.id);

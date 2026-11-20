@@ -1,16 +1,15 @@
 // The only file that imports the Claude Agent SDK. Every unattended Claude
-// run goes through runAgent(), which requires budget caps, enforces the
-// daily ceiling, reserves its cap in the spend ledger, times out hung runs,
-// and logs every run.
+// run goes through runAgent(), which requires budget caps, reserves its cap
+// in the spend ledger (which holds it to the day's ceiling and every budget,
+// under one lock), times out hung runs, and logs every run.
 import { eq } from "drizzle-orm";
 import { ulid } from "ulid";
 import type { BlobStore } from "./blob.ts";
-import { assertDailyBudget, spentTodayUsd, startOfLocalDay } from "./budget.ts";
 import type { MonthlyBudgets } from "./config.ts";
 import type { Db } from "./db/client.ts";
 import { agentRuns } from "./db/schema.ts";
 import type { LaneId } from "./lanes.ts";
-import { TRIAL_HEADROOM, TrialHeadroom, recordSafely, release as releaseSpend, reserve, settle as settleSpend, type TrialTag } from "./ledger.ts";
+import { recordSafely, release as releaseSpend, reserve, settle as settleSpend, type TrialTag } from "./ledger.ts";
 
 export type AgentOutcome =
   | "success"
@@ -228,24 +227,14 @@ export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<Agen
     throw new Error("runAgent: maxTurns and maxBudgetUsd must be positive numbers");
   }
   const imageData = await imageDataFor(deps, req);
-  await assertDailyBudget(deps.db, deps.dailyBudgetUsd, deps.timeZone);
-  if (req.trial) {
-    // A trial's run stays out of the day's last fifth, so it never holds up real work (WP 0.8).
-    const now = new Date();
-    const spent = await spentTodayUsd(deps.db, deps.timeZone, now);
-    if (spent + req.maxBudgetUsd > deps.dailyBudgetUsd * TRIAL_HEADROOM) {
-      throw new TrialHeadroom(
-        `The day's Claude budget would pass 80% ($${spent.toFixed(2)} of $${deps.dailyBudgetUsd.toFixed(2)} spent, and the run needs up to $${req.maxBudgetUsd.toFixed(2)}).`,
-        `trial-headroom:${req.trial.id}:daily:${startOfLocalDay(now, deps.timeZone).toISOString()}`,
-        req.trial.id,
-      );
-    }
-  }
-  // The monthly ledger (shared/ledger.ts): the cap is reserved under the
-  // job's paid-call key. A retry after a crash finds the stale reservation,
-  // keeps it counted at its cap, and runs as key#2.
-  // Throws BudgetExceeded past the monthly cap, before anything runs.
+  // The ledger (shared/ledger.ts): the cap is reserved under the job's
+  // paid-call key. A retry after a crash finds the stale reservation, keeps
+  // it counted at its cap, and runs as key#2. Under the same lock it holds
+  // the run to the day's ceiling (settled spend, runs in flight at their
+  // caps, and this run's cap; a trial stays out of the day's last fifth) and
+  // to the monthly budgets. Throws BudgetExceeded before anything runs.
   const reservation = await reserve(deps, {
+    daily: { limitUsd: deps.dailyBudgetUsd },
     lane: req.lane,
     provider: "anthropic",
     estimateUsd: req.maxBudgetUsd,
@@ -254,8 +243,8 @@ export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<Agen
     note: PURPOSE_NOTE[req.purpose],
     trial: req.trial ?? null,
   });
-  // Log the run before it starts, at its full cap. The daily ceiling then
-  // counts runs still in flight, and runs that never report a cost keep it.
+  // Log the run before it starts, at its full cap: runs that never report a
+  // cost keep it. (The ceiling itself counts the ledger, not this log.)
   let run: { id: number };
   try {
     [run] = await deps.db

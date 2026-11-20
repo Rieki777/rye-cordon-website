@@ -6,7 +6,7 @@ import { BudgetExceeded, DailyBudgetExceeded } from "../../shared/budget.ts";
 import { DEFAULT_MONTHLY_BUDGETS } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { agentRuns, appState, spendLedger } from "../../shared/db/schema.ts";
-import { reserve, setBudget } from "../../shared/ledger.ts";
+import { reserve, setBudget, settle } from "../../shared/ledger.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { FakeAgent, success } from "../helpers/fake-agent.ts";
 
@@ -93,9 +93,20 @@ test("refuses a run without positive caps, even from untyped callers", async () 
   await expect(runAgent(deps(new FakeAgent()), { ...REQ, maxBudgetUsd: 0 })).rejects.toThrow(/maxBudgetUsd/);
 });
 
+/** Claude spend settled earlier today, as the ledger has it. */
+async function spentToday(usd: number): Promise<void> {
+  const r = await reserve({ db, timeZone: "America/Los_Angeles", budgets: DEFAULT_MONTHLY_BUDGETS }, { lane: "divine-union", provider: "anthropic", estimateUsd: usd, key: "earlier" });
+  await settle(db, r.key, usd);
+}
+
 test("stops unattended runs once the day's spend reaches the ceiling", async () => {
-  await db.insert(agentRuns).values({ purpose: "story_brain", model: "m", turns: 1, costUsd: 10, outcome: "success" });
+  await spentToday(10);
   await expect(runAgent(deps(new FakeAgent(), 10), REQ)).rejects.toThrow(DailyBudgetExceeded);
+});
+
+test("stops a run whose own cap would take the day past the ceiling", async () => {
+  await spentToday(8.5);
+  await expect(runAgent(deps(new FakeAgent(), 10), REQ)).rejects.toThrow("Daily Claude budget reached: $8.50 of $10.00 spent, and the next run needs up to $2.00.");
 });
 
 test("budget caps are required by the type, so a missing cap fails the build", () => {
@@ -277,10 +288,12 @@ test("the monthly cap stops a run before it starts, and nothing is logged", asyn
   expect(await ledger()).toEqual([]);
 });
 
-test("the daily ceiling still stops a run first, before anything goes in the ledger", async () => {
-  await db.insert(agentRuns).values({ purpose: "story_brain", model: "m", turns: 1, costUsd: 10, outcome: "success" });
+test("the daily ceiling stops a run before anything of its own goes in the ledger", async () => {
+  await spentToday(10);
+  const before = await ledger();
   await expect(runAgent(deps(new FakeAgent(), 10), { ...REQ, idempotencyKey: "k" })).rejects.toThrow(DailyBudgetExceeded);
-  expect(await ledger()).toEqual([]);
+  expect(await ledger()).toEqual(before);
+  expect(await db.select().from(agentRuns)).toHaveLength(0);
 });
 
 test("a rate-limit retry is left to the CLI", async () => {

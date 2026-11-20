@@ -2,7 +2,8 @@
 // Rye only when something changed, and fails loudly without retrying hard.
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { agentRuns, lessons } from "../../shared/db/schema.ts";
+import { lessons } from "../../shared/db/schema.ts";
+import { reserve, settle } from "../../shared/ledger.ts";
 import { command } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
@@ -89,13 +90,14 @@ test("a failed run tells Rye once and waits; /lessons refresh tries again at onc
 });
 
 test("the daily budget stops a run before it starts, with the usual one alert a day", async () => {
-  await t.db.insert(agentRuns).values({ purpose: "story_brain", model: "m", turns: 1, costUsd: 10, outcome: "success" });
+  const earlier = await reserve({ db: t.db, timeZone: t.config.timezone, budgets: t.config.budgets }, { lane: "divine-union", provider: "anthropic", estimateUsd: 10, key: "earlier" });
+  await settle(t.db, earlier.key, 10);
   await reviews(5);
 
   await t.app.drain();
 
   expect(t.agent.requests).toEqual([]);
-  expect(t.messenger.texts()).toEqual(["Daily Claude budget reached: $10.00 of $10.00. Unattended runs wait until midnight."]);
+  expect(t.messenger.texts()).toEqual([expect.stringMatching(/^Daily Claude budget reached: \$10\.00 of \$10\.00 spent, and the next run needs up to \$\d+\.\d\d\. Unattended runs wait until midnight\.$/)]);
 });
 
 test("the live loop looks for reviews once a minute, and at once after /lessons refresh", async () => {
