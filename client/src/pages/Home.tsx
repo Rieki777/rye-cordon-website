@@ -13,6 +13,8 @@ import { ArrowRight, ArrowDown, ArrowUpRight, BookOpen } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
 import { FieldGuide } from "@/components/living/LivingGround";
 import SacredSeed from "@/components/living/SacredSeed";
+import VideoZeppelin from "@/components/living/VideoZeppelin";
+import { ZEPPELINS } from "@/data/zeppelins";
 import ReelStrip from "@/components/reel/ReelStrip";
 import { useReel, isVideo, when, smallThumb } from "@/components/reel/useReel";
 import { TOP, compact, type Highlight } from "@/data/highlights";
@@ -39,6 +41,16 @@ function Ext({ href, className, children }: { href: string; className: string; c
       {children}
       <ArrowUpRight className="w-4 h-4" />
     </a>
+  );
+}
+
+/* on phones, a pulsing nudge in the gaps between cards: tap the ground here */
+function PlantHint() {
+  return (
+    <p className="ex-plant-hint" aria-hidden="true">
+      <i />
+      tap the ground to plant
+    </p>
   );
 }
 
@@ -274,14 +286,11 @@ function RestStop() {
           How far can one person <span className="mpe-gold-text">carry it?</span>
         </h2>
         <p className="mpe-soft text-lg leading-relaxed">
-          Two expeditions set out for the same village. In the first, the founder carries everything in one pack: every
-          role, every promise, the ledger, the land plan, and every question waits for them. In the second, all of it
-          lives in a Game the whole village plays: our history, agreements, decisions and work, where anyone can pick it
-          up and anyone can rest. The founder sets off fast. The village sits down first to set up its Game, with me as their
-          coach. Watch who gets further.
+          Two groups head for the same village. A founder sets off alone, carrying everything. A village stops first to
+          design its Game with me as their coach, so the Game can carry it all. Watch who gets further.
         </p>
-        <p className="mpe-hand text-[1.6rem] leading-tight mt-3">
-          In my experience, most founder-led ventures never reach their village. So many end the same way: the founder runs out.
+        <p className="mpe-hand text-[1.8rem] leading-tight mt-3">
+          you can go fast and short alone, or far and joyful together.
         </p>
       </div>
       <TwoExpeditions />
@@ -675,8 +684,12 @@ export default function Home() {
           <TrailMap>
             <Trailhead />
             <AmoraStop />
+            <PlantHint />
+            <VideoZeppelin z={ZEPPELINS[0]} />
             <ShipStop />
+            <PlantHint />
             <RestStop />
+            <VideoZeppelin z={ZEPPELINS[1]} />
             <BoardStop />
             <EngineStop />
             <Lookout />

@@ -1001,6 +1001,8 @@ export function FieldGuide() {
 
   const onFound = (ids: string[], latest: Plant | null, isNew: boolean) => {
     setFound(ids);
+    // once someone has planted, the tap-here nudges between the cards go away
+    if (ids.length) document.documentElement.classList.add("lg-planted");
     if (latest) {
       const name = latest.name.replace(/\u00AD/g, "");
       setHeard(`${isNew ? "Planted" : "Planted another"} ${name}, ${LAYERS[latest.layer - 1].toLowerCase()} layer. ${ids.length} of 27 found.`);

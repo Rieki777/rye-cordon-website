@@ -871,7 +871,7 @@ html.mpe-night body { background: transparent; }
 .xp-lane-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 18px; padding: 12px 16px; border-bottom: 1.5px solid var(--ink); background: #fbf7ec; }
 .xp-mile { font: 600 1.35rem 'Newsreader', serif; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .xp-view { position: relative; overflow: hidden; }
-.xp-track { position: relative; transition: transform .35s ease-out; will-change: transform; }
+.xp-track { position: relative; transition: transform .12s linear; will-change: transform; }
 .xp-svg { display: block; width: 100%; height: auto; }
 .xp-top { position: absolute; inset: 0; height: 100%; will-change: transform; }
 .xp-fuel { display: inline-block; width: 110px; height: 10px; border: 1.5px solid var(--ink); border-radius: 6px; overflow: hidden; background: #fbf7ec; }
@@ -1216,3 +1216,64 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
 .lg-btn { min-height: 40px; }
 .lg-ship-tag { top: calc(var(--h, 100px) / 2 - 2px); text-shadow: 0 0 6px #f8f2e3, 0 0 3px #f8f2e3, 0 0 12px #f8f2e3, 0 0 2px #f8f2e3; color: #1f5f5c; }
 @media (prefers-reduced-motion: reduce) { .lg-chip { transition: none; } }
+
+/* =====================================================================
+ * Video zeppelins: they fly in beside a section carrying a theater screen
+ * ===================================================================== */
+.zep { position: relative; z-index: 3; margin: 0 auto 1.25rem; }
+.zep-flight { position: relative; width: min(540px, 104%); margin: 0 auto; opacity: 0; transition: transform 2.8s cubic-bezier(.16,.8,.25,1), opacity .9s ease; }
+.zep-from-left .zep-flight { transform: translateX(-120vw) rotate(-2deg); }
+.zep-from-right .zep-flight { transform: translateX(120vw) rotate(2deg); }
+.zep.is-in .zep-flight { transform: none; opacity: 1; }
+.zep-craft { position: relative; width: 100%; }
+.zep.is-in .zep-craft { animation: zep-bob 7s ease-in-out 2.8s infinite alternate; }
+@keyframes zep-bob { from { transform: translateY(0) rotate(-.6deg); } to { transform: translateY(-10px) rotate(.6deg); } }
+.zep-art { display: block; width: 100%; height: auto; filter: drop-shadow(0 18px 18px rgba(90,68,38,.22)); pointer-events: none; }
+.zep-screen { position: absolute; border: 0; padding: 0; overflow: hidden; background: #1b1c16; cursor: pointer; border-radius: 2px; }
+.zep-screen img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .6s ease; }
+.zep-screen:hover img, .zep-screen:focus-visible img { transform: scale(1.06); }
+.zep-play { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; display: grid; place-items: center; background: rgba(248,242,227,.95); color: #2f5236; border: 1.5px solid #24261d; box-shadow: 3px 4px 0 rgba(201,184,143,.95); animation: zep-pulse 2.4s ease-in-out infinite; }
+@keyframes zep-pulse { 0%, 100% { box-shadow: 3px 4px 0 rgba(201,184,143,.95), 0 0 0 0 rgba(232,176,74,.55); } 50% { box-shadow: 3px 4px 0 rgba(201,184,143,.95), 0 0 0 10px rgba(232,176,74,0); } }
+.zep-screen:focus-visible { outline: 3px solid #1f5f5c; outline-offset: 3px; }
+.zep-caption { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 2px) rotate(-1.5deg); white-space: nowrap; font: 600 1.35rem/1 'Caveat', cursive; color: #1f5f5c; text-shadow: 0 0 8px #f8f2e3, 0 0 3px #f8f2e3, 0 0 14px #f8f2e3; }
+@media (min-width: 1180px) {
+  .zep { height: 0; margin: 0; }
+  .zep-flight { position: absolute; top: 120px; right: calc(min(0px, (1240px - 100vw) / 2) - 14px); width: 540px; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zep-flight { transition: none; opacity: 1; transform: none !important; }
+  .zep.is-in .zep-craft, .zep-play { animation: none; }
+}
+.zep-modal { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(20,22,16,.8); }
+.zep-modal-box { position: relative; width: min(980px, 100%); background: #f8f2e3; border: 1.5px solid #24261d; border-radius: 12px; box-shadow: 10px 12px 0 rgba(201,184,143,.9); padding: 14px; }
+.zep-modal-box iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 6px; background: #000; }
+.zep-close { position: absolute; top: -16px; right: -12px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #2f5236; color: #f8f2e3; border: 1.5px solid #24261d; cursor: pointer; }
+.zep-modal-title { margin-top: 10px; font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; color: #5b5a48; }
+.zep-soon { display: grid; gap: 18px; align-items: center; }
+@media (min-width: 700px) { .zep-soon { grid-template-columns: 1.2fr 1fr; } }
+.zep-soon img { width: 100%; border-radius: 6px; border: 1.5px solid #24261d; }
+
+/* phones: wider gaps between the cards, so there's ground to plant in */
+@media (max-width: 859px) {
+  .ex-stop { margin-bottom: 8.5rem; }
+}
+.ex-plant-hint { display: none; }
+@media (max-width: 859px) {
+  html:not(.lg-planted) .ex-plant-hint { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: -6.5rem auto 3.5rem; pointer-events: none; font: 600 1.35rem/1 'Caveat', cursive; color: #1f5f5c; text-shadow: 0 0 8px #f8f2e3, 0 0 3px #f8f2e3; }
+  .ex-plant-hint i { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #2f5236; background: rgba(248,242,227,.8); position: relative; animation: ex-tap 1.8s ease-out infinite; }
+  .ex-plant-hint i::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid #4f7a3a; animation: ex-ring 1.8s ease-out infinite; }
+}
+@keyframes ex-tap { 0%, 100% { transform: scale(1); } 15% { transform: scale(.82); } 30% { transform: scale(1); } }
+@keyframes ex-ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(2.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ex-plant-hint i, .ex-plant-hint i::after { animation: none; } }
+
+/* the expedition scoreboard: the quote, then three plain rows */
+.xp-score { border: 1.5px solid var(--ink); border-radius: 10px; background: #fbf7ec; padding: 18px 18px 8px; box-shadow: 5px 7px 0 rgba(201,184,143,.95); }
+.xp-quote { margin: 0 0 14px; font: 500 1.55rem/1.15 'Newsreader', serif; letter-spacing: -0.01em; color: var(--ink); text-wrap: balance; }
+.xp-quote em { color: #4f7a3a; }
+.xp-score dl { margin: 0; }
+.xp-score dl > div { display: grid; grid-template-columns: 7.5rem 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.xp-score dt { font: 500 .66rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; color: #5b5a48; padding-top: 3px; }
+.xp-score dd { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: .95rem; }
+.xp-score dd span { color: #7a5230; }
+.xp-score dd b { color: #2f5236; }

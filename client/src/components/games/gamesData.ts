@@ -79,6 +79,8 @@ export const games: Game[] = [
     statusLabel: "Season in play",
     where: "Online, everywhere",
     accent: "#4b6b3a",
+    image: "/images/games/regencivics-board.webp",
+    imageAlt: "Watercolor of neighbors around a long table playing a game on a hand-painted map of their watershed, a solarpunk village on the hills behind",
     links: [
       { label: "regencivics.earth", href: "https://regencivics.earth" },
       { label: "Take a quest", href: "https://regencivics.earth/quest" },
