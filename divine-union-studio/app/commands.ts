@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { spentTodayUsd } from "../shared/budget.ts";
+import { spentTodayUsd } from "../shared/ledger.ts";
 import type { Config } from "../shared/config.ts";
 import { canonWithStatus, decideCanon, addCanonItems, type CanonType } from "../shared/canon.ts";
 import { runChecks } from "../shared/checks.ts";

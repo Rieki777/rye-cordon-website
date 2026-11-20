@@ -1,4 +1,4 @@
-// The only module that changes uploads.status, clips.state, gates.status, orders.status or pieces.status.
+// The only module that changes uploads.status, clips.state, gates.status, orders.status, orders.budget_hold or pieces.status.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Conn, Db } from "./db/client.ts";
 import { CLIP_STATES, GATE_STATUSES, ORDER_STATUSES, PIECE_STATUSES, UPLOAD_STATUSES, clips, gates, orders, pieces, uploads } from "./db/schema.ts";
@@ -242,6 +242,33 @@ export async function failOrder(conn: Conn, orderId: string, stage: string, erro
 /** False when there was nothing left to kill. */
 export async function killOrder(conn: Conn, orderId: string): Promise<boolean> {
   return moveOrder(conn, orderId, "killed");
+}
+
+// Red team H5: an order's budget and its hold. The hold is the order's pause
+// state for spending (orders.budget_hold): held waits on Rye's Raise or Stop
+// here (an order_budget gate), stopped spends nothing more. Only here.
+
+/** G0's Approve: what the order may spend in all. */
+export async function setOrderBudget(conn: Conn, orderId: string, budgetUsd: number): Promise<void> {
+  await conn.update(orders).set({ budgetUsd, budgetHold: null }).where(eq(orders.id, orderId));
+}
+
+/** The next paid call would pass the budget: the order pauses. False when it was already held or stopped. */
+export async function holdOrderBudget(conn: Conn, orderId: string): Promise<boolean> {
+  const [res] = await conn.update(orders).set({ budgetHold: "held" }).where(and(eq(orders.id, orderId), isNull(orders.budgetHold)));
+  return res.affectedRows === 1;
+}
+
+/** Rye's Raise: the new budget, and the order goes on. False unless it was held. */
+export async function raiseOrderBudget(conn: Conn, orderId: string, budgetUsd: number): Promise<boolean> {
+  const [res] = await conn.update(orders).set({ budgetUsd, budgetHold: null }).where(and(eq(orders.id, orderId), eq(orders.budgetHold, "held")));
+  return res.affectedRows === 1;
+}
+
+/** Rye's Stop here: the order spends nothing more. False unless it was held. */
+export async function stopOrderBudget(conn: Conn, orderId: string): Promise<boolean> {
+  const [res] = await conn.update(orders).set({ budgetHold: "stopped" }).where(and(eq(orders.id, orderId), eq(orders.budgetHold, "held")));
+  return res.affectedRows === 1;
 }
 
 // M1 1.2: orders. Every piece status and transition M1 needs. A row is made

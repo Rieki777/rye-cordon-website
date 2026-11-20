@@ -1,5 +1,5 @@
 // Redo: re-run the story brain on one clip's window with Rye's note.
-import { describeStop, runAgent } from "../../shared/agent.ts";
+import { describeStop, runAgent, stopped } from "../../shared/agent.ts";
 import { getJson } from "../../shared/blob.ts";
 import { ModelClip, modelClipJsonSchema, validateBrief, type Brief, type Clip } from "../../shared/contract.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
@@ -75,7 +75,7 @@ export async function redoStation(
       signal: opts.signal,
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `claude-${attempt + 1}`) } : {}),
     });
-    if (res.outcome !== "success") throw new StoryBrainFailed(`redo stopped: ${describeStop(res)}`);
+    if (res.outcome !== "success") throw stopped(new StoryBrainFailed(`redo stopped: ${describeStop(res)}`), res);
     const parsed = ModelClip.safeParse(res.output);
     if (parsed.success) {
       const { ext: _ext, ...previous } = current;

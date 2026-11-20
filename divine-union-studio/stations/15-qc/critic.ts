@@ -20,10 +20,10 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { EXPLICIT_TELL } from "../../shared/absurdity.ts";
-import { describeStop, runAgent, type AgentImage, type AgentRunner } from "../../shared/agent.ts";
+import { describeStop, runAgent, stopped, type AgentImage, type AgentRunner } from "../../shared/agent.ts";
 import type { BlobStore } from "../../shared/blob.ts";
 import type { BrandKit } from "../../shared/brand.ts";
-import { callKeyFile, readCheckpoint, writeCheckpoint } from "../../shared/checkpoint.ts";
+import { callKeyFile } from "../../shared/checkpoint.ts";
 import type { Config } from "../../shared/config.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
@@ -271,36 +271,30 @@ export async function runCritic(deps: CriticDeps, s: CriticScene, opts: { jobKey
   for (let attempt = 1; attempt <= 2; attempt++) {
     const callKey = opts.jobKey ? paidCallKey(opts.jobKey, `critic-${attempt}`) : null;
     const ck = callKey ? criticCheckpointKey(s.orderId, s.pieceId, callKey) : null;
-    const saved = ck ? await readCheckpoint(deps.blobs, ck) : null;
-    let output: unknown;
-    let reused = false;
-    if (saved) {
-      output = saved.output;
-      spent += saved.costUsd;
-      reused = true;
-    } else {
-      const res = await runAgent(
-        { db: deps.db, agent: deps.agent, dailyBudgetUsd: deps.config.dailyClaudeBudgetUsd, timeZone: deps.config.timezone, budgets: deps.config.budgets, blobs: deps.blobs },
-        {
-          purpose: "critic",
-          sourceId: s.orderId,
-          lane: s.lane,
-          model: deps.config.models.critic,
-          systemPrompt,
-          prompt,
-          images,
-          jsonSchema: plainJsonSchema(CriticOutput),
-          ...CRITIC_CAPS,
-          signal: opts.signal,
-          ...(callKey ? { idempotencyKey: callKey } : {}),
-        },
-      );
-      spent += res.outcome === "aborted" || res.outcome === "timed_out" ? CRITIC_CAPS.maxBudgetUsd : res.costUsd;
-      if (opts.signal?.aborted || res.outcome === "aborted") throw new CriticAborted("the critic run was stopped before it answered");
-      if (res.outcome !== "success") throw new CriticFailed(`the critic stopped: ${describeStop(res)}`);
-      output = res.output;
-      if (ck) await writeCheckpoint(deps.blobs, ck, { output, costUsd: res.costUsd });
-    }
+    // The shared checkpoint path (runAgent): a saved answer comes back and pays nothing.
+    const res = await runAgent(
+      { db: deps.db, agent: deps.agent, dailyBudgetUsd: deps.config.dailyClaudeBudgetUsd, timeZone: deps.config.timezone, budgets: deps.config.budgets, blobs: deps.blobs },
+      {
+        purpose: "critic",
+        sourceId: s.orderId,
+        orderId: s.orderId,
+        lane: s.lane,
+        model: deps.config.models.critic,
+        systemPrompt,
+        prompt,
+        images,
+        jsonSchema: plainJsonSchema(CriticOutput),
+        ...CRITIC_CAPS,
+        signal: opts.signal,
+        ...(callKey ? { idempotencyKey: callKey } : {}),
+        checkpoint: ck ? { key: ck } : false,
+      },
+    );
+    const reused = res.reused === true;
+    spent += res.outcome === "aborted" || res.outcome === "timed_out" ? CRITIC_CAPS.maxBudgetUsd : res.costUsd;
+    if (!reused && (opts.signal?.aborted || res.outcome === "aborted")) throw new CriticAborted("the critic run was stopped before it answered");
+    if (res.outcome !== "success") throw stopped(new CriticFailed(`the critic stopped: ${describeStop(res)}`), res);
+    const output = res.output;
     const parsed = CriticRead.safeParse(output);
     errors = parsed.success ? criticErrors(parsed.data) : parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);
     if (parsed.success && errors.length === 0) {

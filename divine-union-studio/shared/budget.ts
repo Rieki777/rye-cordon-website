@@ -1,24 +1,24 @@
-import { gte, sql } from "drizzle-orm";
-import type { Db } from "./db/client.ts";
-import { agentRuns } from "./db/schema.ts";
-
 /**
- * A paid call refused for money: the day's Claude ceiling, or a monthly
- * budget in the ledger (shared/ledger.ts). The work waits; Rye hears once a
- * day per alertKey.
+ * A paid call refused for money: the day's Claude ceiling, a monthly budget
+ * or an order's budget in the ledger (shared/ledger.ts). The work waits, never
+ * fails: the job defers to retryAt and the attempt doesn't count
+ * (app/worker.ts). Rye hears once a day per alertKey.
  */
 export class BudgetExceeded extends Error {
   readonly alertKey: string;
+  /** When the work looks again: the next day's window for the day's ceiling, sooner for a budget Rye can raise. Null: the caller's usual wait. */
+  readonly retryAt: Date | null;
 
-  constructor(message: string, alertKey: string) {
+  constructor(message: string, alertKey: string, retryAt: Date | null = null) {
     super(message);
     this.alertKey = alertKey;
+    this.retryAt = retryAt;
   }
 }
 
 export class DailyBudgetExceeded extends BudgetExceeded {
-  constructor(message: string, now = new Date()) {
-    super(message, `daily-budget:${now.toDateString()}`);
+  constructor(message: string, now = new Date(), retryAt: Date | null = null) {
+    super(message, `daily-budget:${now.toDateString()}`, retryAt);
   }
 }
 
@@ -50,19 +50,23 @@ export function startOfLocalDay(now: Date, timeZone: string): Date {
   return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)) - offsetMs);
 }
 
-export async function spentTodayUsd(db: Db, timeZone: string, now = new Date()): Promise<number> {
-  const [row] = await db
-    .select({ total: sql<string | null>`SUM(${agentRuns.costUsd})` })
-    .from(agentRuns)
-    .where(gte(agentRuns.createdAt, startOfLocalDay(now, timeZone)));
-  return Number(row?.total ?? 0);
+/** Midnight at the start of the next day in `timeZone`. 36 hours after today's midnight is always inside tomorrow, whatever a clock change does. */
+export function startOfNextLocalDay(now: Date, timeZone: string): Date {
+  const inside = new Date(startOfLocalDay(now, timeZone).getTime() + 36 * 3_600_000);
+  const guess = startOfLocalDay(inside, timeZone);
+  // startOfLocalDay uses the offset at the instant it is given; on a day the
+  // clocks change, midnight had the other one. Take the guess, or the hour
+  // either side of it, whichever is midnight on that day.
+  const wall = (d: Date) =>
+    new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d);
+  const day = wall(inside).split(",")[0];
+  for (const shift of [0, 3_600_000, -3_600_000]) {
+    const t = new Date(guess.getTime() + shift);
+    if (wall(t) === `${day}, 00:00`) return t;
+  }
+  return guess;
 }
 
-export async function assertDailyBudget(db: Db, limitUsd: number, timeZone: string, now = new Date()): Promise<void> {
-  const spent = await spentTodayUsd(db, timeZone, now);
-  if (spent >= limitUsd) {
-    throw new DailyBudgetExceeded(
-      `Daily Claude budget reached: $${spent.toFixed(2)} of $${limitUsd.toFixed(2)}. Unattended runs wait until midnight.`,
-    );
-  }
-}
+// The day's Claude spend and its ceiling are the ledger's now (shared/ledger.ts
+// spentTodayUsd, and reserve() under its lock), so concurrent runs can't all
+// fit in the same last dollars (red team H4, 2026-11-19).

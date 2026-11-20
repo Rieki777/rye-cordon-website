@@ -11,6 +11,7 @@ import { isLaneId } from "../shared/lanes.ts";
 import { currentRecipe } from "../shared/stations.ts";
 import { MiningCeiling, mineLane } from "../stations/11-mine/mine.ts";
 import { errorText } from "../shared/notify.ts";
+import { OrderBudgetReached } from "../shared/ledger.ts";
 import { getPiece } from "../shared/pieces.ts";
 import { movePiece } from "../shared/status.ts";
 import { reopenAfterRevise } from "../stations/05-review/piece-review.ts";
@@ -106,7 +107,17 @@ export const directReviseSpec: JobSpec = {
       // Killed meanwhile, or already back in review (a retry after the reopen): nothing to revise.
       if ((await getPiece(db, job.subject))?.status !== "redo") return { done: true, worked: false };
       const payload = job.payload as unknown as RevisePayload;
-      const res = await reviseEdl(directDeps(ctx), job.subject, { note: payload.note, pins: payload.pins ?? [], ...(payload.critic ? { from: "critic" as const } : {}) }, { jobKey: job.idempotencyKey, signal });
+      let res: Awaited<ReturnType<typeof reviseEdl>>;
+      try {
+        res = await reviseEdl(directDeps(ctx), job.subject, { note: payload.note, pins: payload.pins ?? [], ...(payload.critic ? { from: "critic" as const } : {}) }, { jobKey: job.idempotencyKey, signal });
+      } catch (err) {
+        // Red team H5: Rye stopped the order at its budget, so his Redo isn't made; review reopens on the current version.
+        if (err instanceof OrderBudgetReached && err.stopped && !payload.critic) {
+          await reopenAfterRevise(db, job.subject, { kind: "failed", error: "the order was stopped at its budget, so this Redo was not made" });
+          return { done: true };
+        }
+        throw err;
+      }
       // The new version goes back through the flow (render, QC, package), which opens its review (1.7).
       // The step starts over: the walk that opened the review left the piece on the end step, and the
       // piece driver skips a making piece there, so the new version would never render or reach review.

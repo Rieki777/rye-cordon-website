@@ -98,6 +98,7 @@ export async function runRemoteTiers(deps: RemoteDeps, input: RemoteInput): Prom
     key: paidCallKey(input.job.idempotencyKey, `voice-${tier}`),
     signal: input.signal,
     subject: input.orderId,
+    orderId: input.orderId,
     jobId: input.job.id ?? null,
   });
   let stopped = false;

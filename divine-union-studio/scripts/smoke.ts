@@ -1,18 +1,24 @@
 // pnpm smoke: one live call to each outside service, so a wrong key or a
-// rejected schema shows up before anything is built on top of it. Needs no
-// database. A check whose env vars are unset is skipped. Costs a few cents.
+// rejected schema shows up before anything is built on top of it. The paid
+// checks (Claude, Deepgram) need DATABASE_URL: they go through the ledger,
+// tagged manual, so /costs shows them. A check whose env vars are unset is
+// skipped. Costs a few cents.
 // Each generation provider gets one free call (account info or a model list,
 // never a generation), and its line is the provider and OK, or the error.
 // Exits 1 if any check fails. The deployed app runs the same checks on /check.
 import { Bot } from "grammy";
-import { SdkAgentRunner } from "../shared/agent.ts";
+import { ulid } from "ulid";
+import { SdkAgentRunner, runAgent } from "../shared/agent.ts";
 import { R2BlobStore } from "../shared/blob.ts";
 import { briefSchemaCheck, claudeCheck, deepgramCheck, r2Check, type AskClaude } from "../shared/checks.ts";
+import { DEFAULT_MONTHLY_BUDGETS, type Config } from "../shared/config.ts";
+import { makeDb } from "../shared/db/client.ts";
 import { errorText } from "../shared/notify.ts";
 import { PROVIDER_ENV, buildAdapters, providerChecks, providerKeysFrom, secretsOf } from "../shared/providers/index.ts";
 import type { ProviderId } from "../shared/providers/types.ts";
 import { GrammyMessenger } from "../shared/telegram.ts";
 import { DeepgramTranscriber } from "../stations/02-transcribe/deepgram.ts";
+import { deepgramEstimateUsd, paidTranscribe } from "../stations/02-transcribe/station.ts";
 
 type SmokeCheck = { name: string; needs: string[]; skip?: string; run: () => Promise<string> };
 
@@ -29,22 +35,48 @@ const r2 = () =>
     bucket,
   });
 
-// Attended and tiny, so these call the runner directly, without the cost
-// log. The caps are still required by AgentRequest.
+// The paid checks (Claude, Deepgram) go through the ledger like every paid
+// call, tagged manual, so their spend shows in /costs (red team, 2026-11-19).
+// They need the database the app uses: DATABASE_URL.
+let database: ReturnType<typeof makeDb> | null = null;
+const db = () => (database ??= makeDb(env.DATABASE_URL ?? "")).db;
+const ledgerDeps = () => ({ db: db(), timeZone: env.TZ || "America/Los_Angeles", budgets: DEFAULT_MONTHLY_BUDGETS });
+
 const askClaude: AskClaude = async (prompt, jsonSchema, caps) => {
-  const res = await new SdkAgentRunner().run({
-    purpose: "check",
-    sourceId: null,
-    lane: null,
-    model: env.STORY_BRAIN_MODEL ?? "",
-    systemPrompt: "You are a smoke test. Follow the instructions exactly.",
-    prompt,
-    jsonSchema,
-    ...caps,
-  });
+  const res = await runAgent(
+    { ...ledgerDeps(), agent: new SdkAgentRunner(), dailyBudgetUsd: Number(env.DAILY_CLAUDE_BUDGET_USD) || 10 },
+    {
+      purpose: "check",
+      sourceId: null,
+      lane: null,
+      model: env.STORY_BRAIN_MODEL ?? "",
+      systemPrompt: "You are a smoke test. Follow the instructions exactly.",
+      prompt,
+      jsonSchema,
+      ...caps,
+      manual: true,
+    },
+  );
   if (res.outcome !== "success") throw new Error(`run ended with ${res.outcome}`);
   return res;
 };
+
+/** Deepgram, metered in the ledger as a manual call. */
+const meteredDeepgram = () => {
+  const deepgram = new DeepgramTranscriber(env.DEEPGRAM_API_KEY ?? "", env.DEEPGRAM_MODEL || "nova-3");
+  const config = { timezone: ledgerDeps().timeZone, budgets: ledgerDeps().budgets } as Config;
+  return {
+    transcribeUrl: (url: string) =>
+      paidTranscribe({ db: db(), blobs: r2(), config }, deepgram, async () => url, {}, {
+        lane: null,
+        estimateUsd: deepgramEstimateUsd(SMOKE_WAV_BYTES, "audio/wav"),
+        key: `smoke:deepgram:${ulid()}`,
+        note: "transcription (manual: smoke)",
+      }),
+  };
+};
+/** The smoke check's two seconds of silence: well under a minute, which the estimate rounds up to. */
+const SMOKE_WAV_BYTES = 64_000;
 
 const CHECKS: SmokeCheck[] = [
   {
@@ -65,11 +97,11 @@ const CHECKS: SmokeCheck[] = [
   { name: "r2", needs: R2_VARS, run: () => r2Check(r2(), bucket).run() },
   {
     name: "deepgram",
-    needs: ["DEEPGRAM_API_KEY", ...R2_VARS],
-    run: () => deepgramCheck(r2(), new DeepgramTranscriber(env.DEEPGRAM_API_KEY ?? "", env.DEEPGRAM_MODEL || "nova-3")).run(),
+    needs: ["DEEPGRAM_API_KEY", ...R2_VARS, "DATABASE_URL"],
+    run: () => deepgramCheck(r2(), meteredDeepgram()).run(),
   },
-  { name: "claude", needs: CLAUDE_VARS, run: () => claudeCheck(askClaude).run() },
-  { name: "claude-brief-schema", needs: CLAUDE_VARS, run: () => briefSchemaCheck(askClaude).run() },
+  { name: "claude", needs: [...CLAUDE_VARS, "DATABASE_URL"], run: () => claudeCheck(askClaude).run() },
+  { name: "claude-brief-schema", needs: [...CLAUDE_VARS, "DATABASE_URL"], run: () => briefSchemaCheck(askClaude).run() },
   ...Object.entries(PROVIDER_ENV).map(([provider, name]) => ({
     name: provider,
     needs: [name],
@@ -101,4 +133,5 @@ for (const check of CHECKS) {
     console.log(`FAIL  ${check.name}: ${errorText(err)}`);
   }
 }
+await (database as ReturnType<typeof makeDb> | null)?.pool.end();
 process.exit(failed ? 1 : 0);

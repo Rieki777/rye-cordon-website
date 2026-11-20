@@ -16,8 +16,9 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { AgentImage, AgentRunner } from "../../shared/agent.ts";
-import { describeStop, runAgent, type AgentDeps } from "../../shared/agent.ts";
+import { describeStop, runAgent, stopped, type AgentDeps } from "../../shared/agent.ts";
 import { getJson, putJson, type BlobStore } from "../../shared/blob.ts";
+import { BudgetExceeded } from "../../shared/budget.ts";
 import type { Config } from "../../shared/config.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
@@ -58,7 +59,7 @@ import { Transcript } from "../../shared/transcript.ts";
 import { estimateTokens, renderLines, skimLines, transcriptLines, type TranscriptLine } from "../../shared/transcript-lines.ts";
 import { sendPlanCard } from "./card.ts";
 import { answerLines, askClarify, clarifyDone, clarifyOf } from "./clarify.ts";
-import { pricePlan, writeEstimate } from "./estimate.ts";
+import { pricePlan, sharesFromLedger, writeEstimate } from "./estimate.ts";
 import { DATA_RULE, PlanningFailed, briefText, fence, isThinBrief, routeOrder, routedLanes, sourceSummary, type RouteGroup, type RouteOutput } from "./route.ts";
 
 export const PLAN_CAPS = { maxTurns: 4, maxBudgetUsd: 0.4 } as const;
@@ -402,6 +403,7 @@ export async function planLane(
     const res = await runAgent(agentDepsOf(deps), {
       purpose,
       sourceId: order.order_id,
+      orderId: order.order_id,
       lane: run.lane,
       model: deps.config.models.planner,
       systemPrompt,
@@ -412,7 +414,7 @@ export async function planLane(
       signal: opts.signal,
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `${purpose}-${run.lane}-${attempt}`) } : {}),
     });
-    if (res.outcome !== "success") throw new PlanningFailed(`the ${laneOf(run.lane).label} planner stopped: ${describeStop(res)}`);
+    if (res.outcome !== "success") throw stopped(new PlanningFailed(`the ${laneOf(run.lane).label} planner stopped: ${describeStop(res)}`), res);
     const parsed = ModelPlan.safeParse(res.output);
     if (parsed.success) {
       errors = run.replan ? keepErrors(parsed.data, run.replan.previous) : [];
@@ -474,7 +476,7 @@ export async function trySendCard(deps: PlanDeps, order: OrderV1, plan: Plan): P
  * breaks the contract is never saved. An order killed meanwhile throws OrderGone.
  */
 export async function savePlanVersion(deps: PlanDeps, order: OrderV1, draft: Plan, note: string | null): Promise<Plan> {
-  const priced = pricePlan(draft, order.sources, await remainingBudgets(deps), order.brief.toggles.rush);
+  const priced = pricePlan(draft, order.sources, await remainingBudgets(deps), order.brief.toggles.rush, await sharesFromLedger(deps.db));
   const plan = Plan.parse(priced.plan);
   const lanes = [...plan.pieces.map((p) => p.lane), ...plan.shoot_list.map((s) => s.lane)];
   const v = validateOrder({ ...order, plan }, { lanePlatforms: await lanePlatformsOf(deps.config, lanes) });
@@ -560,6 +562,8 @@ export async function planOrder(deps: PlanDeps, orderId: string, opts: PlanOptio
     return await savePlanVersion(deps, order, draft, null);
   } catch (err) {
     if (opts.signal?.aborted) throw err;
+    // Out of budget: the order waits in planning and its job defers to the budget's window (red team M3). Never a failure.
+    if (err instanceof BudgetExceeded) throw err;
     if (err instanceof OrderGone) {
       await tell(deps, `Order ${row.seq} was killed while it was being planned; its plan was not saved.`);
       return null;
@@ -623,6 +627,7 @@ export async function replanOrder(deps: PlanDeps, orderId: string, opts: PlanOpt
     return await savePlanVersion(deps, order, draft, note);
   } catch (err) {
     if (opts.signal?.aborted) throw err;
+    if (err instanceof BudgetExceeded) throw err;
     if (err instanceof OrderGone) {
       await tell(deps, `Order ${row.seq} was killed during the replan, so plan v${row.planVersion + 1} was not saved and has no estimate.`);
       return null;

@@ -1,6 +1,6 @@
 // The order steps WP 1.2 registers in the flow (stations/10-plan/flow.ts).
 // normalize, analyze and sync are 1.3's and pass through until it lands.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { jobs, uploads } from "../../shared/db/schema.ts";
 import { getOrder } from "../../shared/orders.ts";
 import { clarifyDone, clarifyOf } from "./clarify.ts";
@@ -53,8 +53,23 @@ export const planStep: StepDef = {
     return !!order && (PLANNED as readonly string[]).includes(order.status);
   },
   failed: async (s) => {
-    const order = await getOrder(s.ctx.deps.db, s.orderId);
-    return order?.status === "failed" ? (order.lastError ?? "planning failed") : null;
+    const { db } = s.ctx.deps;
+    const order = await getOrder(db, s.orderId);
+    if (!order) return null;
+    if (order.status === "failed") return order.lastError ?? "planning failed";
+    // The newest plan job died (out of attempts) since the order last moved: the order fails with it, instead of
+    // a new plan job each pass, forever (red team M2). A retry of the order moves it, so its next job starts clean.
+    const [latest] = await db
+      .select({ status: jobs.status, lastError: jobs.lastError, finishedAt: jobs.finishedAt, attempts: jobs.attempts })
+      .from(jobs)
+      .where(and(eq(jobs.kind, "order_plan"), eq(jobs.subject, s.orderId)))
+      .orderBy(desc(jobs.id))
+      .limit(1);
+    if (latest?.status === "dead" && (!latest.finishedAt || latest.finishedAt.getTime() >= order.updatedAt.getTime())) {
+      const tries = `${latest.attempts} ${latest.attempts === 1 ? "try" : "tries"}`;
+      return `the plan job died after ${tries}: ${(latest.lastError ?? "no error recorded").replace(/\s+/g, " ").slice(0, 200)}`;
+    }
+    return null;
   },
 };
 

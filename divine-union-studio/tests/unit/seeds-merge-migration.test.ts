@@ -90,7 +90,10 @@ beforeAll(async () => {
     runAfter: new Date(),
     idempotencyKey: "lessons:refresh:seeds",
   });
-  await db.insert(orders).values({ id: "01J8X000000000000000ORDER1", lane: "seeds", status: "draft", toggles: { shorts: true, longform: false, rush: false }, createdBy: "rye" });
+  // Raw SQL: the table as it stood then, without the columns later migrations add (0020 budget_usd, budget_hold).
+  await db.execute(
+    sql`INSERT INTO orders (id, lane, status, toggles, created_by, created_at, updated_at) VALUES ('01J8X000000000000000ORDER1', 'seeds', 'draft', '{"shorts":true,"longform":false,"rush":false}', 'rye', NOW(3), NOW(3))`,
+  );
   await db.insert(pieces).values({
     id: "01J8X000000000000000ORDER1-p01",
     orderId: "01J8X000000000000000ORDER1",
@@ -102,7 +105,8 @@ beforeAll(async () => {
     spec: { lane: "seeds", series: "ReGen Ship", n: 1 },
     planVersion: 1,
   });
-  await db.insert(spendLedger).values({ laneId: "seeds", provider: "fal", kind: "reserve", amountUsd: 12, idempotencyKey: "fal:a" });
+  // Raw SQL too: spend_ledger as it stood then, before 0020 added order_id.
+  await db.execute(sql`INSERT INTO spend_ledger (lane_id, provider, kind, amount_usd, idempotency_key, created_at) VALUES ('seeds', 'fal', 'reserve', 12, 'fal:a', NOW(3))`);
   await db.insert(appState).values([
     { key: "monthly-budget:seeds", value: "200" },
     { key: "budget-warned:seeds:2026-11", value: "x" },

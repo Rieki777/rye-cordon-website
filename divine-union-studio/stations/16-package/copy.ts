@@ -11,9 +11,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { describeStop, runAgent, type AgentDeps, type AgentRunner } from "../../shared/agent.ts";
+import { describeStop, runAgent, stopped, type AgentDeps, type AgentRunner } from "../../shared/agent.ts";
 import type { BlobStore } from "../../shared/blob.ts";
-import { callKeyFile, readCheckpoint, writeCheckpoint } from "../../shared/checkpoint.ts";
+import { callKeyFile } from "../../shared/checkpoint.ts";
 import type { Config } from "../../shared/config.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
@@ -163,14 +163,20 @@ const agentDepsOf = (d: CopyDeps): AgentDeps => ({ db: d.db, agent: d.agent, dai
 async function paidStep(deps: CopyDeps, s: CopyScene, step: string, prompt: { systemPrompt: string; prompt: string }, jobKey: string | undefined, spend: { usd: number }, signal?: AbortSignal): Promise<CopyOutput> {
   const callKey = jobKey ? paidCallKey(jobKey, step) : null;
   const ck = callKey ? packageCheckpointKey(s.piece.orderId, s.piece.id, callKey) : null;
-  const saved = ck ? await readCheckpoint(deps.blobs, ck) : null;
-  if (saved) {
-    spend.usd += saved.costUsd;
-    return CopyOutput.parse(saved.output);
-  }
+  // The shared checkpoint path (runAgent): only an answer that is a package is kept, as its parsed copy.
   const res = await runAgent(agentDepsOf(deps), {
     purpose: "package",
     sourceId: s.piece.orderId,
+    orderId: s.piece.orderId,
+    checkpoint: ck
+      ? {
+          key: ck,
+          accept: (o) => {
+            const p = CopyOutput.safeParse(o);
+            return p.success ? p.data : undefined;
+          },
+        }
+      : false,
     lane: laneOf(s.piece.lane).id,
     model: deps.config.models.packager,
     systemPrompt: prompt.systemPrompt,
@@ -181,10 +187,9 @@ async function paidStep(deps: CopyDeps, s: CopyScene, step: string, prompt: { sy
     ...(signal ? { signal } : {}),
   });
   spend.usd += res.outcome === "aborted" || res.outcome === "timed_out" ? PACKAGE_CAPS.maxBudgetUsd : res.costUsd;
-  if (res.outcome !== "success") throw new PackageRunFailed(`the package run stopped: ${describeStop(res)}`);
+  if (res.outcome !== "success") throw stopped(new PackageRunFailed(`the package run stopped: ${describeStop(res)}`), res);
   const parsed = CopyOutput.safeParse(res.output);
   if (!parsed.success) throw new PackageRunFailed(`the package run's answer isn't a package: ${parsed.error.issues.map((i) => i.path.join(".")).join(", ")}`);
-  if (ck) await writeCheckpoint(deps.blobs, ck, { output: parsed.data, costUsd: res.costUsd });
   return parsed.data;
 }
 

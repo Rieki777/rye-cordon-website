@@ -1,34 +1,74 @@
-// The G0 estimate (M1 1.2): what an order's plan will cost and how long it
-// will take, priced from the per-run caps in the M1 plan (section 2.3) and
-// the Auphonic rate, written to the ledger as estimate rows (never counted
-// toward a total) so /costs order 14 can set the spend beside it.
+// The G0 estimate (M1 1.2): what an order will cost and how long it will
+// take, priced from the per-run caps in the M1 plan (section 2.3), the share
+// of its cap each kind of run really spends (the ledger's own history), and
+// the Deepgram and Auphonic rates, written to the ledger as estimate rows
+// (never counted toward a total) so /costs order 14 can set the spend beside
+// it. At G0's Approve the order's budget is this times ORDER_BUDGET_MARGIN
+// (shared/order-budget.ts). Red team H5 (2026-11-19): every run the order
+// pays for is priced, the planning and transcription it already paid too.
 import type { Db } from "../../shared/db/client.ts";
 import type { LaneId } from "../../shared/lanes.ts";
-import { estimate as ledgerEstimate } from "../../shared/ledger.ts";
+import { estimate as ledgerEstimate, runShares } from "../../shared/ledger.ts";
 import { pieceCount, type OrderSource, type Plan, type PlanPiece } from "../../shared/order-contract.ts";
 import { DEFAULT_ROUTES } from "../../shared/providers/routes.ts";
+import { DEEPGRAM_USD_PER_MINUTE } from "../02-transcribe/deepgram.ts";
 
-/** The caps per Claude run (M1 plan 2.3). */
+/** The caps per Claude run (M1 plan 2.3, and each station's own caps). */
 export const RUN_CAPS_USD = {
+  order_route: 0.15,
+  order_plan: 0.4,
   mine_chunk: 0.25,
   mine_judge: 0.15,
   mine_select: 0.2,
+  /** The blind stranger test: a mine_select run of its own, once per lane. */
+  stranger: 0.2,
   direct: 0.4,
   direct_long: 1.0,
   critic: 0.1,
   package: 0.2,
 } as const;
+export type RunKind = keyof typeof RUN_CAPS_USD;
 
 /**
- * Runs rarely spend their whole cap: a run costs about this share of it.
- * Tuned so a 6-video, 1-hour order of about 25 pieces lands in the $7 to $10
- * the M1 plan quotes. /costs order <n> beside the estimate is how it gets retuned.
+ * Without history, a run is priced at this share of its cap. The first
+ * guess (35%) was tuned to the M1 plan's quote, not to what runs spend; 60%
+ * is the red team's floor until the ledger knows better (runShares).
  */
-export const TYPICAL_SHARE = 0.35;
+export const TYPICAL_SHARE = 0.6;
+/** The share of its cap each kind of run spends, from the ledger where it has enough history (shared/ledger.ts runShares). */
+export type Shares = Partial<Record<RunKind, number>>;
+/** How the ledger names each kind of run (shared/agent.ts PURPOSE_NOTE). */
+const LEDGER_NOTE: Record<RunKind, string> = {
+  order_route: "order router",
+  order_plan: "order planner",
+  mine_chunk: "miner",
+  mine_judge: "mining judge",
+  mine_select: "mining select",
+  stranger: "mining select",
+  direct: "director",
+  direct_long: "director",
+  critic: "critic",
+  package: "packager",
+};
+const priced = (kind: RunKind, shares: Shares): number => RUN_CAPS_USD[kind] * (shares[kind] ?? TYPICAL_SHARE);
+
+/** Each kind of run's share of its cap, from the last 60 days of the ledger; a kind with too little history is left out (TYPICAL_SHARE). */
+export async function sharesFromLedger(db: Db, now = new Date()): Promise<Shares> {
+  const byNote = await runShares(db, now);
+  const out: Shares = {};
+  for (const [kind, note] of Object.entries(LEDGER_NOTE) as [RunKind, string][]) {
+    const share = byNote.get(note);
+    if (share !== undefined) out[kind] = Math.min(1, share);
+  }
+  return out;
+}
+
 /** The critic's rounds a piece is priced for (the fix loop runs at most 2). */
 export const CRITIC_ROUNDS = 2;
-/** Pieces per blind-judge batch. */
+/** Candidates per blind-judge batch. */
 export const JUDGE_BATCH = 7;
+/** Candidates a mining chunk is priced as finding (it keeps at most 12). */
+export const CANDIDATES_PER_CHUNK = 6;
 /** Minutes of source per mining chunk (8 to 10 minute chunks). */
 export const CHUNK_MINUTES = 9;
 /** Auphonic, the voice tier B cleaner (shared/providers/routes.ts enhance). */
@@ -38,22 +78,32 @@ const longFormat = (p: Pick<PlanPiece, "format">): boolean => p.format !== "shor
 
 /**
  * The package runs a piece is priced for (M1 1.6b review): the copy, and its
- * one lint retry about half the time (a guess /costs order <n> retunes; at
- * two full runs the plan's 25-piece hour would pass its $10 quote).
+ * one lint retry about half the time. The packager's share from the ledger
+ * corrects the guess as orders come in.
  */
 export const PACKAGE_RUNS = 1.5;
 
-/** One made piece's Claude spend: direct, the critic's rounds, packaging (with its retry) and its share of a judge batch. */
-export function pieceUsd(p: Pick<PlanPiece, "format">): number {
-  const direct = longFormat(p) ? RUN_CAPS_USD.direct_long : RUN_CAPS_USD.direct;
-  const caps = direct + CRITIC_ROUNDS * RUN_CAPS_USD.critic + PACKAGE_RUNS * RUN_CAPS_USD.package + RUN_CAPS_USD.mine_judge / JUDGE_BATCH;
-  return round(caps * TYPICAL_SHARE);
+/** One made piece's Claude spend: direct, the critic's rounds, packaging with its retry. */
+export function pieceUsd(p: Pick<PlanPiece, "format">, shares: Shares = {}): number {
+  const direct = priced(longFormat(p) ? "direct_long" : "direct", shares);
+  return round(direct + CRITIC_ROUNDS * priced("critic", shares) + PACKAGE_RUNS * priced("package", shares));
 }
 
-/** Mining one lane's sources: a chunk run per CHUNK_MINUTES of each, and one select run. */
-export function miningUsd(sources: readonly Pick<OrderSource, "duration_sec">[]): number {
+/** Mining one lane's sources: a chunk run per CHUNK_MINUTES of each, the blind judge's batches, one select run and the stranger test. */
+export function miningUsd(sources: readonly Pick<OrderSource, "duration_sec">[], shares: Shares = {}): number {
   const chunks = sources.reduce((n, s) => n + Math.max(1, Math.ceil(s.duration_sec / 60 / CHUNK_MINUTES)), 0);
-  return round((chunks * RUN_CAPS_USD.mine_chunk + RUN_CAPS_USD.mine_select) * TYPICAL_SHARE);
+  const batches = Math.max(1, Math.ceil((chunks * CANDIDATES_PER_CHUNK) / JUDGE_BATCH));
+  return round(chunks * priced("mine_chunk", shares) + batches * priced("mine_judge", shares) + priced("mine_select", shares) + priced("stranger", shares));
+}
+
+/** Planning the order: the router once, and one planner run per lane. Spent before G0, so the order's budget counts it. */
+export function planningUsd(lanes: number, shares: Shares = {}): number {
+  return round(priced("order_route", shares) + Math.max(1, lanes) * priced("order_plan", shares));
+}
+
+/** Transcribing the order's sources with Deepgram, at its rate per minute. Spent before G0 too. */
+export function transcriptionUsd(sources: readonly Pick<OrderSource, "duration_sec">[]): number {
+  return round(sources.reduce((n, s) => n + s.duration_sec, 0) / 60 * DEEPGRAM_USD_PER_MINUTE);
 }
 
 /** Voice cleanup a piece needs: its longest length, per made piece, at Auphonic's rate, when any of its sources is voice tier B. */
@@ -64,21 +114,24 @@ export function enhanceUsd(p: Pick<PlanPiece, "length_sec" | "count" | "sources"
 
 const round = (n: number): number => Math.round(n * 10_000) / 10_000;
 
+export type LaneSpend = { claudeUsd: number; enhanceUsd: number; deepgramUsd?: number };
 export type Priced = {
   plan: Plan;
-  /** Claude and Auphonic spend by lane, for the ledger. */
-  byLane: Map<LaneId, { claudeUsd: number; enhanceUsd: number }>;
+  /** Claude, Auphonic and Deepgram spend by lane, for the ledger. */
+  byLane: Map<LaneId, LaneSpend>;
 };
 
 /**
  * Prices a plan: each piece's est_usd (its Claude spend, plus its voice
- * cleanup unless tier A only), the total with mining, and the ready time.
- * remaining: each lane's generation budget left this month. A piece whose
- * voice cleanup would pass what is left of its lane's is tier A only, not dropped.
+ * cleanup unless tier A only), the total with mining, planning and
+ * transcription, and the ready time. remaining: each lane's generation
+ * budget left this month. A piece whose voice cleanup would pass what is
+ * left of its lane's is tier A only, not dropped. shares: what each kind of
+ * run really spends (sharesFromLedger), TYPICAL_SHARE where unknown.
  */
-export function pricePlan(plan: Plan, sources: readonly OrderSource[], remaining: Partial<Record<LaneId, number>>, rush = false): Priced {
+export function pricePlan(plan: Plan, sources: readonly OrderSource[], remaining: Partial<Record<LaneId, number>>, rush = false, shares: Shares = {}): Priced {
   const left = new Map<LaneId, number>(Object.entries(remaining) as [LaneId, number][]);
-  const byLane = new Map<LaneId, { claudeUsd: number; enhanceUsd: number }>();
+  const byLane = new Map<LaneId, LaneSpend>();
   const lanes = (lane: LaneId) => {
     const v = byLane.get(lane) ?? { claudeUsd: 0, enhanceUsd: 0 };
     byLane.set(lane, v);
@@ -86,7 +139,7 @@ export function pricePlan(plan: Plan, sources: readonly OrderSource[], remaining
   };
   const pieces = plan.pieces.map((p) => {
     if (p.status === "dropped") return { ...p, est_usd: 0, tier_a_only: false };
-    const claude = round(pieceUsd(p) * p.count);
+    const claude = round(pieceUsd(p, shares) * p.count);
     const enhance = enhanceUsd(p, sources);
     const budget = left.get(p.lane) ?? Infinity;
     const tierA = enhance > 0 && enhance > budget;
@@ -99,9 +152,15 @@ export function pricePlan(plan: Plan, sources: readonly OrderSource[], remaining
   // Mining: per lane, over the sources its live pieces use.
   for (const [lane, v] of byLane) {
     const ids = new Set(pieces.filter((p) => p.lane === lane && p.status === "planned").flatMap((p) => p.sources.map((s) => s.source_id)));
-    v.claudeUsd = round(v.claudeUsd + miningUsd(sources.filter((s) => ids.has(s.source_id))));
+    v.claudeUsd = round(v.claudeUsd + miningUsd(sources.filter((s) => ids.has(s.source_id)), shares));
   }
-  const total = round([...byLane.values()].reduce((n, v) => n + v.claudeUsd + v.enhanceUsd, 0));
+  // Planning and transcription, already paid by G0, go with the first lane: the order's budget counts all it spends.
+  const first = byLane.values().next().value;
+  if (first) {
+    first.claudeUsd = round(first.claudeUsd + planningUsd(byLane.size, shares));
+    first.deepgramUsd = transcriptionUsd(sources);
+  }
+  const total = round([...byLane.values()].reduce((n, v) => n + v.claudeUsd + v.enhanceUsd + (v.deepgramUsd ?? 0), 0));
   const priced = { ...plan, pieces };
   return { plan: { ...priced, est_usd_total: total, est_ready_minutes: readyMinutes(priced, rush) }, byLane };
 }
@@ -146,6 +205,7 @@ export async function writeEstimate(db: Db, orderId: string, version: number, pr
     const rows = [
       { provider: "anthropic", usd: v.claudeUsd },
       { provider: "auphonic", usd: v.enhanceUsd },
+      { provider: "deepgram", usd: v.deepgramUsd ?? 0 },
     ];
     for (const r of rows) {
       if (r.usd <= 0) continue;

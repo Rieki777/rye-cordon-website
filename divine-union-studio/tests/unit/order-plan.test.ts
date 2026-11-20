@@ -11,7 +11,7 @@ import { agentRuns, gates, lessons, orderFiles, orderPlans, orders, spendLedger,
 import { orderJsonKey, planKey, type Plan, type PlanPiece } from "../../shared/order-contract.ts";
 import { getOrder } from "../../shared/orders.ts";
 import { renderPlanCard } from "../../stations/10-plan/card.ts";
-import { AUPHONIC_USD_PER_MINUTE, TYPICAL_SHARE, miningUsd, pieceUsd, pricePlan, readyText } from "../../stations/10-plan/estimate.ts";
+import { AUPHONIC_USD_PER_MINUTE, TYPICAL_SHARE, miningUsd, pieceUsd, planningUsd, pricePlan, readyText, transcriptionUsd } from "../../stations/10-plan/estimate.ts";
 import { planOrder, type PlanDeps } from "../../stations/10-plan/plan.ts";
 import { laneRegistryLines } from "../../stations/10-plan/route.ts";
 import { testConfig } from "../helpers/config.ts";
@@ -148,7 +148,12 @@ describe("the plan, the card and the ledger", () => {
     expect(gate?.tgMessageId).toBe(card?.id);
     // The estimate in the ledger: an estimate row per lane and provider, never counted.
     const rows = await db.select().from(spendLedger).where(eq(spendLedger.kind, "estimate"));
-    expect(rows.map((r) => [r.idempotencyKey, r.subject, r.amountUsd])).toEqual([[`estimate:${ORDER_ID}:v1:divine-union:anthropic`, ORDER_ID, plan!.est_usd_total]]);
+    // Red team H5: Claude and the Deepgram minutes the order already paid for.
+    expect(rows.map((r) => [r.idempotencyKey, r.subject])).toEqual([
+      [`estimate:${ORDER_ID}:v1:divine-union:anthropic`, ORDER_ID],
+      [`estimate:${ORDER_ID}:v1:divine-union:deepgram`, ORDER_ID],
+    ]);
+    expect(rows.reduce((n, r) => n + r.amountUsd, 0)).toBeCloseTo(plan!.est_usd_total, 3);
     // Every run is the order's: subject the order id, under the job's caps.
     expect(agent.requests.map((r) => [r.sourceId, r.maxTurns, r.maxBudgetUsd])).toEqual([
       [ORDER_ID, 3, 0.15],
@@ -182,16 +187,17 @@ describe("the plan, the card and the ledger", () => {
 
 describe("the estimate", () => {
   const sheet = orderSheet();
-  test("each piece is priced from the run caps; mining per chunk; a 25-piece, 6-video hour lands in $7 to $10", () => {
+  test("each piece is priced from the run caps; mining per chunk; a 25-piece, 6-video hour lands in $15 to $20 at 60% of the caps", () => {
     // M1 1.6b: packaging is priced as its run and its lint retry half the time.
-    expect(pieceUsd({ format: "short" })).toBeCloseTo((0.4 + 2 * 0.1 + 1.5 * 0.2 + 0.15 / 7) * TYPICAL_SHARE, 4);
-    expect(pieceUsd({ format: "longform" })).toBeCloseTo((1.0 + 2 * 0.1 + 1.5 * 0.2 + 0.15 / 7) * TYPICAL_SHARE, 4);
-    expect(miningUsd([{ duration_sec: 612 }])).toBeCloseTo((2 * 0.25 + 0.2) * TYPICAL_SHARE, 4);
+    // Red team H5: runs at 60% of their caps without history; the judge per batch, not per piece.
+    expect(pieceUsd({ format: "short" })).toBeCloseTo((0.4 + 2 * 0.1 + 1.5 * 0.2) * TYPICAL_SHARE, 4);
+    expect(pieceUsd({ format: "longform" })).toBeCloseTo((1.0 + 2 * 0.1 + 1.5 * 0.2) * TYPICAL_SHARE, 4);
+    expect(miningUsd([{ duration_sec: 612 }])).toBeCloseTo((2 * 0.25 + 2 * 0.15 + 0.2 + 0.2) * TYPICAL_SHARE, 4);
     const priced = pricePlan(sheet.plan!, sheet.sources, {});
     const [short, long] = priced.plan.pieces;
     expect(short?.est_usd).toBeCloseTo(pieceUsd({ format: "short" }), 4);
     expect(long?.est_usd).toBeCloseTo(pieceUsd({ format: "longform" }), 4);
-    expect(priced.plan.est_usd_total).toBeCloseTo(short!.est_usd + long!.est_usd + miningUsd(sheet.sources.slice(0, 1)), 3);
+    expect(priced.plan.est_usd_total).toBeCloseTo(short!.est_usd + long!.est_usd + miningUsd(sheet.sources.slice(0, 1)) + planningUsd(1) + transcriptionUsd(sheet.sources), 3);
 
     const six = Array.from({ length: 6 }, (_, i) => ({ ...sheet.sources[0]!, source_id: `S${i}`, n: i + 1, duration_sec: 600 }));
     const big: Plan = {
@@ -201,9 +207,10 @@ describe("the estimate", () => {
         ...Array.from({ length: 8 }, (_, i) => planPiece(i + 2, { count: 3, sources: [{ source_id: six[i % 6]!.source_id, hint_lines: [] }] })),
       ],
     };
+    // At 35% this hour was quoted at $7 to $10; priced at 60% with every run it pays for, it is about $17.60.
     const total = pricePlan(big, six, {}).plan.est_usd_total;
-    expect(total).toBeGreaterThanOrEqual(7);
-    expect(total).toBeLessThanOrEqual(10);
+    expect(total).toBeGreaterThanOrEqual(15);
+    expect(total).toBeLessThanOrEqual(20);
   });
 
   test("voice tier B adds Auphonic minutes; a lane whose budget is short gets tier A only, not dropped", () => {

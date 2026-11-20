@@ -10,7 +10,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { describeStop, runAgent, type AgentDeps } from "../../shared/agent.ts";
+import { describeStop, runAgent, stopped, type AgentDeps } from "../../shared/agent.ts";
 import type { Config } from "../../shared/config.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
@@ -159,6 +159,7 @@ export async function routeOrder(
     const res = await runAgent(deps.agent, {
       purpose: "order_route",
       sourceId: order.order_id,
+      orderId: order.order_id,
       // The router reads no lane's docs; its spend is the order's default lane's.
       lane: order.lane,
       model: deps.config.models.planner,
@@ -169,7 +170,7 @@ export async function routeOrder(
       signal: opts.signal,
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `route-${attempt}`) } : {}),
     });
-    if (res.outcome !== "success") throw new PlanningFailed(`the order router stopped: ${describeStop(res)}`);
+    if (res.outcome !== "success") throw stopped(new PlanningFailed(`the order router stopped: ${describeStop(res)}`), res);
     const parsed = RouteOutput.safeParse(res.output);
     if (parsed.success) {
       const checked = checkRoute(parsed.data, order);

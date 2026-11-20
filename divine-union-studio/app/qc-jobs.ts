@@ -2,7 +2,7 @@
 // critic (worker role) runs one critic round on a piece's master and its
 // fixes. Neither schedules anything: the flow's qc_master, critic and
 // qc_variants steps make them (stations/15-qc/loop.ts).
-import { BudgetExceeded } from "../shared/budget.ts";
+import { budgetWait, isBudgetWait } from "./budget-wait.ts";
 import { enqueue, recordRecipe } from "../shared/jobs.ts";
 import { currentRecipe } from "../shared/stations.ts";
 import { loadFaceDetector, type FaceDetector } from "../stations/09-normalize/faces.ts";
@@ -72,10 +72,7 @@ export const criticSpec: JobSpec = {
       return DONE;
     } catch (err) {
       if (stopping(ctx, signal)) return { release: true };
-      if (err instanceof BudgetExceeded) {
-        await ctx.alerter.alert(err.alertKey, err.message, 24 * 3_600_000);
-        return { defer: new Date(Date.now() + 15 * 60_000) };
-      }
+      if (isBudgetWait(err)) return budgetWait(ctx, err);
       throw err;
     }
   },

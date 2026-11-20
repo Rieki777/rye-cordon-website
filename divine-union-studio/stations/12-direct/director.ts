@@ -13,7 +13,7 @@ import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { describeStop, runAgent, type AgentDeps, type AgentRunner } from "../../shared/agent.ts";
+import { describeStop, runAgent, stopped, type AgentDeps, type AgentRunner } from "../../shared/agent.ts";
 import { FileBrandKits, motionsFor, templateCatalog, type BrandKit, type BrandKits } from "../../shared/brand.ts";
 import { getJson, putJson, type BlobStore } from "../../shared/blob.ts";
 import type { Config } from "../../shared/config.ts";
@@ -333,6 +333,7 @@ export async function directPiece(deps: DirectDeps, pieceId: string, opts: Direc
     const res = await runAgent(agentDepsOf(deps), {
       purpose: "direct",
       sourceId: s.piece.orderId,
+      orderId: s.piece.orderId,
       lane: s.piece.lane as LaneId,
       model: long ? deps.config.storyBrain.modelLong : deps.config.models.director,
       systemPrompt,
@@ -342,7 +343,7 @@ export async function directPiece(deps: DirectDeps, pieceId: string, opts: Direc
       signal: opts.signal,
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `direct-${attempt}`) } : {}),
     });
-    if (res.outcome !== "success") throw new DirectFailed(`the Director stopped: ${describeStop(res)}`);
+    if (res.outcome !== "success") throw stopped(new DirectFailed(`the Director stopped: ${describeStop(res)}`), res);
     const parsed = ModelEdl.safeParse(res.output);
     if (parsed.success) {
       const built = assemble(s, parsed.data, version, "director", opts.now);
@@ -413,6 +414,7 @@ export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note:
     const res = await runAgent(agentDepsOf(deps), {
       purpose: "direct_revise",
       sourceId: s.piece.orderId,
+      orderId: s.piece.orderId,
       lane: s.piece.lane as LaneId,
       model: deps.config.models.director,
       systemPrompt,
@@ -422,7 +424,7 @@ export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note:
       signal: opts.signal,
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `revise-${attempt}`) } : {}),
     });
-    if (res.outcome !== "success") throw new DirectFailed(`the Director's revise stopped: ${describeStop(res)}`);
+    if (res.outcome !== "success") throw stopped(new DirectFailed(`the Director's revise stopped: ${describeStop(res)}`), res);
     const parsed = ReviseOutput.safeParse(res.output);
     if (parsed.success) {
       const out = await applyAndSave(deps, s, current, parsed.data.ops, critic ? "critic_fix" : "revise", parsed.data.approve_odds, redo.note, opts.now);

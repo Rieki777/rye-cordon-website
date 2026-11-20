@@ -47,7 +47,15 @@ export function normalizeDeepgram(json: DeepgramResponse): Transcript {
   });
 }
 
+/**
+ * One request per call, metered on its own (opts.meter). Deepgram's
+ * /v1/listen takes no idempotency key (its API reference documents only the
+ * Authorization and Content-Type headers, and request_id only in answers),
+ * so opts.idempotencyKey is never sent: the raw answer goes to opts.onRaw,
+ * and the station keeps it in R2 under the key for a retry to read back.
+ */
 export class DeepgramTranscriber implements Transcriber {
+  readonly metered = true;
   private readonly apiKey: string;
   private readonly model: string;
   private readonly fetchImpl: typeof fetch;
@@ -59,6 +67,11 @@ export class DeepgramTranscriber implements Transcriber {
   }
 
   async transcribeUrl(url: string, opts: TranscribeOptions = {}): Promise<Transcript> {
+    const request = () => this.request(url, opts);
+    return opts.meter ? opts.meter(request) : request();
+  }
+
+  private async request(url: string, opts: TranscribeOptions): Promise<Transcript> {
     const timeout = AbortSignal.timeout(15 * 60_000);
     const params = new URLSearchParams({
       model: this.model,
@@ -80,6 +93,9 @@ export class DeepgramTranscriber implements Transcriber {
       // A 4xx is refused before any work; a 5xx may come after it.
       throw res.status >= 400 && res.status < 500 ? new TranscriptionRefused(message, res.status) : new Error(message);
     }
-    return normalizeDeepgram((await res.json()) as DeepgramResponse);
+    const raw = (await res.json()) as DeepgramResponse;
+    // Paid for: kept before it is read, so a retry never pays for it again.
+    await opts.onRaw?.(raw);
+    return normalizeDeepgram(raw);
   }
 }

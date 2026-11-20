@@ -65,6 +65,8 @@ const Env = z.object({
   PACKAGER_MODEL: z.string().min(1).optional(),
   // M1 1.2: the most pieces one order may plan (count expanded).
   MAX_PIECES_PER_ORDER: z.coerce.number().int().min(1).max(200).default(40),
+  // Red team H5: an order may spend its G0 estimate times this (and at least $2 over it) before it pauses for Rye.
+  ORDER_BUDGET_MARGIN: z.coerce.number().min(1).default(1.5),
   // M1 1.4: the most one mining job (an order's lane) may spend on Claude, in USD.
   MINE_JOB_CEILING_USD: z.coerce.number().positive().default(6),
   // M1 1.8: the longest stretch QC excuses as a protected pause or reaction hold (silence, a held frame), in s.
@@ -163,7 +165,7 @@ export type Config = {
   /** M1 1.2: the model for each order purpose (each defaults to STORY_BRAIN_MODEL). */
   models: { planner: string; miner: string; director: string; critic: string; packager: string };
   /** M1 1.2: order limits. */
-  orders: { maxPieces: number };
+  orders: { maxPieces: number; budgetMargin: number };
   /** M1 1.4: one mining job stops before a run would take it past this, in USD. */
   mining: { jobCeilingUsd: number };
   /** M1 1.8: the longest protected pause QC excuses: in a kayfabe lane (Divine Union's held reactions), and in the others. */
@@ -338,7 +340,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       critic: e.CRITIC_MODEL ?? e.STORY_BRAIN_MODEL,
       packager: e.PACKAGER_MODEL ?? e.STORY_BRAIN_MODEL,
     },
-    orders: { maxPieces: e.MAX_PIECES_PER_ORDER },
+    orders: { maxPieces: e.MAX_PIECES_PER_ORDER, budgetMargin: e.ORDER_BUDGET_MARGIN },
     mining: { jobCeilingUsd: e.MINE_JOB_CEILING_USD },
     qc: { protectedMaxSec: { kayfabe: e.QC_PROTECTED_MAX_SEC_KAYFABE, other: e.QC_PROTECTED_MAX_SEC } },
     dailyClaudeBudgetUsd: e.DAILY_CLAUDE_BUDGET_USD,

@@ -40,6 +40,8 @@ export type CallContext = {
   signal: AbortSignal;
   /** What it was for: an upload's source_id, an order id. */
   subject?: string | null;
+  /** The order the call works for (red team H5): held to the order's budget. */
+  orderId?: string | null;
   /** The job making the call, for the ledger row. */
   jobId?: string | null;
   /** A shadow trial's candidate call (WP 0.8): the ledger tags it and holds it to the trial's cap. */

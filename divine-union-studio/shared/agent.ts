@@ -1,16 +1,17 @@
 // The only file that imports the Claude Agent SDK. Every unattended Claude
-// run goes through runAgent(), which requires budget caps, enforces the
-// daily ceiling, reserves its cap in the spend ledger, times out hung runs,
-// and logs every run.
+// run goes through runAgent(), which requires budget caps, reserves its cap
+// in the spend ledger (which holds it to the day's ceiling and every budget,
+// under one lock), times out hung runs, and logs every run.
 import { eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
 import { ulid } from "ulid";
 import type { BlobStore } from "./blob.ts";
-import { assertDailyBudget, spentTodayUsd, startOfLocalDay } from "./budget.ts";
+import { callKeyFile, readCheckpoint, writeCheckpoint, type Checkpoint } from "./checkpoint.ts";
 import type { MonthlyBudgets } from "./config.ts";
 import type { Db } from "./db/client.ts";
 import { agentRuns } from "./db/schema.ts";
 import type { LaneId } from "./lanes.ts";
-import { TRIAL_HEADROOM, TrialHeadroom, recordSafely, release as releaseSpend, reserve, settle as settleSpend, type TrialTag } from "./ledger.ts";
+import { recordSafely, release as releaseSpend, reserve, settle as settleSpend, type TrialTag } from "./ledger.ts";
 
 export type AgentOutcome =
   | "success"
@@ -74,9 +75,27 @@ export type AgentRequest = {
   idempotencyKey?: string;
   /** A shadow trial's candidate run (WP 0.8): its ledger rows carry the trial, under the trial's cap. */
   trial?: TrialTag | null;
+  /**
+   * Where a finished run's answer is kept in R2 (red team M1), so a retry of
+   * the job after a crash reads it back and pays nothing. By default every
+   * run with an idempotency key is kept under checkpoints/claude/<key>.json
+   * and reused only for the very same request. A station with its own place
+   * (mining, the critic, packaging) names the key, and that key alone
+   * identifies the call. accept: what is kept (undefined keeps nothing, so
+   * an answer that can't be used is paid for again). false: never kept.
+   * runAgent handles this; the runner never sees it.
+   */
+  checkpoint?: { key: string; accept?: (output: unknown) => unknown } | false;
+  /** Runs after a checkpoint miss, before anything is reserved: a station's own spend ceiling (mining). runAgent handles this. */
+  beforeRun?: () => void | Promise<void>;
+  /** A run made by hand (pnpm brain:dry, pnpm smoke): /costs shows it as manual. */
+  manual?: boolean;
+  /** The order this run works for: its ledger rows carry it, and its spend counts toward the order's budget (red team H5). */
+  orderId?: string | null;
 };
 
-export type AgentResult = { outcome: AgentOutcome; output: unknown; costUsd: number; turns: number };
+/** reused: the answer came from a checkpoint (a retry), and nothing was paid for it now. */
+export type AgentResult = { outcome: AgentOutcome; output: unknown; costUsd: number; turns: number; reused?: boolean };
 
 export interface AgentRunner {
   run(req: AgentRequest): Promise<AgentResult>;
@@ -181,8 +200,12 @@ export type AgentDeps = {
   timeZone: string;
   budgets: MonthlyBudgets;
   timeoutMs?: number;
-  /** M1 1.2: where a run's images are read from. Required only for a run with images. */
-  blobs?: Pick<BlobStore, "get">;
+  /**
+   * M1 1.2: where a run's images are read from. Required only for a run with
+   * images. With head and put too (a whole BlobStore), finished runs are
+   * checkpointed there (AgentRequest.checkpoint).
+   */
+  blobs?: Pick<BlobStore, "get"> & Partial<Pick<BlobStore, "head" | "put">>;
 };
 
 const PURPOSE_NOTE: Record<AgentRequest["purpose"], string> = {
@@ -223,39 +246,92 @@ export function describeStop(res: AgentResult): string {
   return `${res.outcome} after $${res.costUsd.toFixed(2)} and ${res.turns} turns`;
 }
 
+// ---- Runs that end without an answer, and retries --------------------------------
+
+/**
+ * Outcomes the same request would only repeat, paying again: out of turns,
+ * out of budget, or unable to fit the schema. A job that met one is never
+ * retried (app/worker.ts marks the attempt its last). An error during
+ * execution, an abort or a timeout may be a glitch, and is retried as usual.
+ */
+export const FINAL_STOPS: ReadonlySet<AgentOutcome> = new Set<AgentOutcome>(["error_max_turns", "error_max_budget_usd", "error_max_structured_output_retries"]);
+
+/** True for an error the job layer must not retry: marked noRetry, itself or in its cause. */
+export function isNoRetry(err: unknown): boolean {
+  for (let e = err as { noRetry?: unknown; cause?: unknown } | null | undefined, depth = 0; e && depth < 5; e = e.cause as typeof e, depth++) {
+    if (e.noRetry === true) return true;
+  }
+  return false;
+}
+
+/** Marks an error no-retry. Returns it, for `throw noRetry(new X(...))`. */
+export function noRetry<E extends Error>(err: E): E {
+  Object.defineProperty(err, "noRetry", { value: true, enumerable: false });
+  return err;
+}
+
+/** A station's error for a run that stopped without an answer: no-retry when the stop is final (FINAL_STOPS). */
+export function stopped<E extends Error>(err: E, res: Pick<AgentResult, "outcome">): E {
+  return FINAL_STOPS.has(res.outcome) ? noRetry(err) : err;
+}
+
+// ---- Checkpoints ------------------------------------------------------------------
+
+/** Where a run with an idempotency key and no station checkpoint of its own is kept. */
+export const agentCheckpointKey = (idempotencyKey: string): string => `checkpoints/claude/${callKeyFile(idempotencyKey)}`;
+
+/** What identifies a request: a default checkpoint is reused only for the very same one. */
+function requestHash(req: AgentRequest): string {
+  const { model, systemPrompt, prompt, jsonSchema, maxTurns, maxBudgetUsd, images, lane, purpose } = req;
+  return createHash("sha256")
+    .update(JSON.stringify({ model, systemPrompt, prompt, jsonSchema, maxTurns, maxBudgetUsd, images: (images ?? []).map((i) => i.r2Key), lane, purpose }))
+    .digest("hex");
+}
+
+type Kept = Checkpoint & { turns?: number; hash?: string };
+type CheckpointBlobs = Pick<BlobStore, "get" | "head" | "put">;
+const canCheckpoint = (b: AgentDeps["blobs"]): b is CheckpointBlobs => !!b && typeof (b as Partial<CheckpointBlobs>).head === "function" && typeof (b as Partial<CheckpointBlobs>).put === "function";
+
+/** The request's checkpoint: where it lives and whether it must match the request, or null when the run is never kept. */
+function checkpointOf(deps: AgentDeps, req: AgentRequest): { blobs: CheckpointBlobs; key: string; matchHash: boolean; accept: (o: unknown) => unknown } | null {
+  if (req.checkpoint === false || !canCheckpoint(deps.blobs)) return null;
+  if (req.checkpoint) return { blobs: deps.blobs, key: req.checkpoint.key, matchHash: false, accept: req.checkpoint.accept ?? ((o) => o) };
+  if (!req.idempotencyKey || req.trial) return null;
+  return { blobs: deps.blobs, key: agentCheckpointKey(req.idempotencyKey), matchHash: true, accept: (o) => o };
+}
+
 export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<AgentResult> {
   if (!(req.maxTurns > 0) || !(req.maxBudgetUsd > 0)) {
     throw new Error("runAgent: maxTurns and maxBudgetUsd must be positive numbers");
   }
-  const imageData = await imageDataFor(deps, req);
-  await assertDailyBudget(deps.db, deps.dailyBudgetUsd, deps.timeZone);
-  if (req.trial) {
-    // A trial's run stays out of the day's last fifth, so it never holds up real work (WP 0.8).
-    const now = new Date();
-    const spent = await spentTodayUsd(deps.db, deps.timeZone, now);
-    if (spent + req.maxBudgetUsd > deps.dailyBudgetUsd * TRIAL_HEADROOM) {
-      throw new TrialHeadroom(
-        `The day's Claude budget would pass 80% ($${spent.toFixed(2)} of $${deps.dailyBudgetUsd.toFixed(2)} spent, and the run needs up to $${req.maxBudgetUsd.toFixed(2)}).`,
-        `trial-headroom:${req.trial.id}:daily:${startOfLocalDay(now, deps.timeZone).toISOString()}`,
-        req.trial.id,
-      );
-    }
+  // A retry of the job after a crash: the run already finished, so its answer comes back and nothing is paid.
+  const ck = checkpointOf(deps, req);
+  const hash = requestHash(req);
+  if (ck) {
+    const saved = (await readCheckpoint(ck.blobs, ck.key)) as Kept | null;
+    if (saved && (!ck.matchHash || saved.hash === hash)) return { outcome: "success", output: saved.output, costUsd: saved.costUsd, turns: saved.turns ?? 0, reused: true };
   }
-  // The monthly ledger (shared/ledger.ts): the cap is reserved under the
-  // job's paid-call key. A retry after a crash finds the stale reservation,
-  // keeps it counted at its cap, and runs as key#2.
-  // Throws BudgetExceeded past the monthly cap, before anything runs.
+  await req.beforeRun?.();
+  const imageData = await imageDataFor(deps, req);
+  // The ledger (shared/ledger.ts): the cap is reserved under the job's
+  // paid-call key. A retry after a crash finds the stale reservation, keeps
+  // it counted at its cap, and runs as key#2. Under the same lock it holds
+  // the run to the day's ceiling (settled spend, runs in flight at their
+  // caps, and this run's cap; a trial stays out of the day's last fifth) and
+  // to the monthly budgets. Throws BudgetExceeded before anything runs.
   const reservation = await reserve(deps, {
+    daily: { limitUsd: deps.dailyBudgetUsd },
     lane: req.lane,
     provider: "anthropic",
     estimateUsd: req.maxBudgetUsd,
     key: req.idempotencyKey ?? `agent:${ulid()}`,
     subject: req.sourceId,
-    note: PURPOSE_NOTE[req.purpose],
+    note: req.manual ? `${PURPOSE_NOTE[req.purpose]} (manual)` : PURPOSE_NOTE[req.purpose],
     trial: req.trial ?? null,
+    orderId: req.orderId ?? null,
   });
-  // Log the run before it starts, at its full cap. The daily ceiling then
-  // counts runs still in flight, and runs that never report a cost keep it.
+  // Log the run before it starts, at its full cap: runs that never report a
+  // cost keep it. (The ceiling itself counts the ledger, not this log.)
   let run: { id: number };
   try {
     [run] = await deps.db
@@ -280,8 +356,9 @@ export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<Agen
   const timeout = AbortSignal.timeout(deps.timeoutMs ?? AGENT_TIMEOUT_MS);
   const signal = req.signal ? AbortSignal.any([req.signal, timeout]) : timeout;
   let result: AgentResult;
+  const { checkpoint: _ck, beforeRun: _before, manual: _manual, ...sent } = req;
   try {
-    result = await deps.agent.run({ ...req, signal, ...(imageData ? { imageData } : {}) });
+    result = await deps.agent.run({ ...sent, signal, ...(imageData ? { imageData } : {}) });
   } catch (err) {
     // A refused run cost nothing. Anything else keeps its reservation.
     if (err instanceof ApiRejected) await settle("rejected", 0, 0);
@@ -291,5 +368,12 @@ export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<Agen
   if (result.outcome === "aborted" && timeout.aborted) result = { ...result, outcome: "timed_out" };
   const reported = result.outcome !== "aborted" && result.outcome !== "timed_out";
   await settle(result.outcome, reported ? result.costUsd : req.maxBudgetUsd, result.turns);
+  if (ck && result.outcome === "success") {
+    const kept = ck.accept(result.output);
+    if (kept !== undefined) {
+      const value: Kept = { output: kept, costUsd: result.costUsd, turns: result.turns, hash };
+      await recordSafely("Claude checkpoint", () => writeCheckpoint(ck.blobs as BlobStore, ck.key, value));
+    }
+  }
   return result;
 }
