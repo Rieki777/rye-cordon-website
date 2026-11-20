@@ -258,7 +258,8 @@ export async function onPlanButton(deps: ButtonDeps, callbackId: string, gate: G
     const res = await decideGate(db, gate.id, "redo", null, RYE, "telegram", gate.version, { plan });
     if (!res.ok) return void (await nothingChanged());
     await messenger.answerButton(callbackId, "Edit");
-    const promptId = await messenger.send(`What should change in order ${order.seq}'s plan?`, { forceReply: true });
+    // QA B4: the note may be a reply, or just the next message (stations/10-plan/edit-note.ts).
+    const promptId = await messenger.send(`What should change in order ${order.seq}'s plan? Send it as your next message.`, { forceReply: true });
     await setEditPrompt(db, order.id, order.planVersion, promptId);
   }
 }

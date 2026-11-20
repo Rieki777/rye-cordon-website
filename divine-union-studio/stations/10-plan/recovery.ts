@@ -1,0 +1,217 @@
+// Recovery (QA B3, 2026-11-19): what Rye can do after something fails, from
+// Telegram (/retry order 14, /retry piece 14 2, /retry 42 on an upload) or
+// from the review room's Retry and Kill buttons. Each one re-walks the flow
+// from the failed step: everything already done and paid is reused (a done
+// step passes; a dead job is revived on its own key, so its paid calls,
+// keyed by that job, are found again and never paid twice).
+//
+// The review room's API (fix-review-ux adds the buttons):
+//
+//   retryOrder(db, orderId)            a failed order goes back (to understanding
+//                                      or planning, or producing once it has pieces);
+//                                      an order that only has failed pieces retries them all
+//   retryPiece(db, pieceId)            a failed piece goes back to making, from its
+//                                      failed step; an order that was ready with
+//                                      problems goes back to producing
+//   killFailedPiece(db, pieceId, why?) drops a failed piece (there is no review gate
+//                                      to decide: it never reached review); the why
+//                                      is a note through recordFeedback()
+//   pieceProblems(pieces)              each failed piece, in plain words, for a card
+//   orderProblems(db, orderId)         the same for one order, from the database
+//
+// Each answers { ok: true, ... } or { ok: false, reason, status? }, never
+// throws for a subject that is gone or not failed. Status moves go through
+// shared/status.ts only.
+import { and, eq, inArray, like, or } from "drizzle-orm";
+import type { Db } from "../../shared/db/client.ts";
+import { jobs, orderFiles, orders, pieces, renders, uploads } from "../../shared/db/schema.ts";
+import { recordFeedback, targetRef } from "../../shared/feedback-events.ts";
+import type { JobKind } from "../../shared/jobs.ts";
+import { laneOf } from "../../shared/lanes.ts";
+import { getOrder, sourcesOf } from "../../shared/orders.ts";
+import { getPiece, type PieceRow } from "../../shared/pieces.ts";
+import { moveOrder, movePiece, retryUpload, type OrderStatus, type PieceStatus } from "../../shared/status.ts";
+import { FLOW, ORDER_STEPS, type Step } from "./flow.ts";
+
+export type RecoveryResult =
+  | { ok: true; status: OrderStatus | PieceStatus; from: string | null; revived: number; pieces?: number }
+  | { ok: false; reason: "not_found" | "not_failed"; status?: string };
+
+/** The order steps' job kinds, for reviving an order's dead jobs. */
+const ORDER_KINDS: readonly JobKind[] = ["normalize", "analyze", "sync", "mezz", "color_fit", "order_plan"];
+
+/**
+ * Dead jobs back to queued with fresh attempts and no parent (the driver that
+ * waited on them has moved on; a new walk finds them by their key). Returns
+ * how many. The key stays, so a paid call made under it is found again.
+ */
+async function revive(db: Db, kinds: readonly JobKind[], subjects: readonly string[], prefix: string | null): Promise<number> {
+  if (!kinds.length || (!subjects.length && !prefix)) return 0;
+  const bySubject = or(...[subjects.length ? inArray(jobs.subject, [...subjects]) : undefined, prefix ? like(jobs.subject, `${prefix}%`) : undefined].filter((x) => x !== undefined));
+  const [res] = await db
+    .update(jobs)
+    .set({ status: "queued", attempts: 0, runAfter: new Date(), lastError: null, finishedAt: null, parentId: null, leaseUntil: null, leaseToken: null })
+    .where(and(eq(jobs.status, "dead"), inArray(jobs.kind, [...kinds]), bySubject));
+  return res.affectedRows;
+}
+
+/** The order's uploads: its videos and voice brief through order_files (a reused file too), and any with its order_id. */
+export async function orderUploadIds(db: Db, orderId: string): Promise<string[]> {
+  const files = await db
+    .select({ sourceId: orderFiles.sourceId })
+    .from(orderFiles)
+    .where(and(eq(orderFiles.orderId, orderId), inArray(orderFiles.status, ["complete", "reused"])));
+  const own = await db.select({ sourceId: uploads.sourceId }).from(uploads).where(eq(uploads.orderId, orderId));
+  return [...new Set([...files.flatMap((f) => (f.sourceId ? [f.sourceId] : [])), ...own.map((u) => u.sourceId)])];
+}
+
+/** Failed orders that wait on this upload (it is one of their files): a /retry of the upload brings them back too. */
+export async function failedOrdersOfUpload(db: Db, sourceId: string): Promise<string[]> {
+  const viaFiles = await db.select({ orderId: orderFiles.orderId }).from(orderFiles).where(eq(orderFiles.sourceId, sourceId));
+  const [up] = await db.select({ orderId: uploads.orderId }).from(uploads).where(eq(uploads.sourceId, sourceId));
+  const ids = [...new Set([...viaFiles.map((f) => f.orderId), ...(up?.orderId ? [up.orderId] : [])])];
+  if (!ids.length) return [];
+  const rows = await db.select({ id: orders.id }).from(orders).where(and(inArray(orders.id, ids), eq(orders.status, "failed")));
+  return rows.map((r) => r.id);
+}
+
+/**
+ * A failed order goes back and its driver walks again from the failed step.
+ * Before a plan (or at planning with none): understanding, its failed uploads
+ * back to transcribe and its dead jobs revived. A replan that failed: back to
+ * planning (the Edit note is still on the gate). An order with pieces:
+ * producing. An order that isn't failed but has failed pieces retries them.
+ */
+export async function retryOrder(db: Db, orderId: string): Promise<RecoveryResult> {
+  const order = await getOrder(db, orderId);
+  if (!order) return { ok: false, reason: "not_found" };
+  if (order.status !== "failed") {
+    const failed = await db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.orderId, orderId), eq(pieces.status, "failed")));
+    if (!failed.length) return { ok: false, reason: "not_failed", status: order.status };
+    let revived = 0;
+    for (const p of failed) {
+      const res = await retryPiece(db, p.id);
+      if (res.ok) revived += res.revived;
+    }
+    const now = await getOrder(db, orderId);
+    return { ok: true, status: now?.status ?? order.status, from: null, revived, pieces: failed.length };
+  }
+  const from = order.failedStage;
+  const [made] = await db.select({ id: pieces.id }).from(pieces).where(eq(pieces.orderId, orderId)).limit(1);
+  let to: OrderStatus;
+  if (made) to = "producing";
+  else if (order.planVersion > 0) to = "planning";
+  else to = "understanding";
+  // Its uploads that failed go back to the stage they failed at (transcribe, for an order's files).
+  const ups = await orderUploadIds(db, orderId);
+  const failedUps = ups.length ? await db.select({ id: uploads.sourceId }).from(uploads).where(and(inArray(uploads.sourceId, ups), eq(uploads.status, "failed"))) : [];
+  for (const u of failedUps) await retryUpload(db, u.id).catch(() => undefined);
+  const sources = await sourcesOf(db, orderId);
+  const revived = await revive(db, ORDER_KINDS, [orderId, ...sources], `${orderId}:`);
+  if (!(await moveOrder(db, orderId, to))) return { ok: false, reason: "not_failed", status: (await getOrder(db, orderId))?.status };
+  return { ok: true, status: to, from, revived: revived + failedUps.length };
+}
+
+/** The subjects a piece's jobs hang on: the piece, its renders, and its lane's mining. */
+async function pieceSubjects(db: Db, piece: PieceRow): Promise<string[]> {
+  const rs = await db.select({ id: renders.id }).from(renders).where(eq(renders.pieceId, piece.id));
+  return [piece.id, `${piece.orderId}:${piece.lane}`, ...rs.map((r) => r.id)];
+}
+
+/**
+ * A failed piece goes back to making; its driver walks again from the
+ * failed step (the steps before it are done and pass). The failed step's dead
+ * jobs come back on their own keys. If its order was ready with problems
+ * (in_review), it goes back to producing.
+ */
+export async function retryPiece(db: Db, pieceId: string): Promise<RecoveryResult> {
+  const piece = await getPiece(db, pieceId);
+  if (!piece) return { ok: false, reason: "not_found" };
+  if (piece.status !== "failed") return { ok: false, reason: "not_failed", status: piece.status };
+  const from = piece.failedStage;
+  const def = from ? FLOW.get(from as Step) : undefined;
+  const kinds: JobKind[] = def ? [def.kind] : [];
+  // A step whose work runs in jobs of other kinds under it: the render family, QC, packaging's covers.
+  if (from === "render_master" || from === "render_variants") kinds.push("render_variant", "graphics");
+  if (from === "package") kinds.push("cover");
+  const revived = await revive(db, kinds, await pieceSubjects(db, piece), `${piece.id}:`);
+  if (!(await movePiece(db, piece.id, "making", { step: from }))) return { ok: false, reason: "not_failed", status: (await getPiece(db, pieceId))?.status };
+  await moveOrder(db, piece.orderId, "producing");
+  return { ok: true, status: "making", from, revived };
+}
+
+/**
+ * Drops a failed piece: it never reached review, so there is no gate to
+ * decide. Rye's why, if he gave one, is a note on the piece. The order
+ * finishes once its other pieces are decided.
+ */
+export async function killFailedPiece(db: Db, pieceId: string, why: string | null = null, via: "telegram" | "web" | "mcp" = "web"): Promise<RecoveryResult> {
+  const piece = await getPiece(db, pieceId);
+  if (!piece) return { ok: false, reason: "not_found" };
+  if (piece.status !== "failed") return { ok: false, reason: "not_failed", status: piece.status };
+  if (!(await movePiece(db, piece.id, "killed"))) return { ok: false, reason: "not_failed", status: (await getPiece(db, pieceId))?.status };
+  if (why?.trim()) await recordFeedback(db, { lane: laneOf(piece.lane).id, stage: "edit", target: targetRef("piece", piece.id), text: why.trim(), via });
+  return { ok: true, status: "killed", from: piece.failedStage, revived: 0 };
+}
+
+// ---- In plain words ---------------------------------------------------------------------
+
+/** What each step is, for Rye. */
+const STEP_WORDS: Record<string, string> = {
+  normalize: "reading the videos",
+  transcribe: "transcribing",
+  analyze: "listening to the videos",
+  sync: "lining up the angles",
+  plan: "planning",
+  mine: "finding its moments",
+  direct: "the edit",
+  enhance: "cleaning the sound and picture",
+  render_master: "the render",
+  qc_master: "the quality check",
+  critic: "the review pass",
+  render_variants: "the platform versions",
+  qc_variants: "the quality check",
+  package: "packaging",
+  review: "opening its review",
+};
+
+export const stepWords = (step: string | null): string => (step ? (STEP_WORDS[step] ?? step.replace(/_/g, " ")) : "a step");
+
+/** "Claude API overloaded" out of "mining failed: Claude API overloaded": the reason, first line, short. */
+export function plainReason(error: string | null): string {
+  const line = (error ?? "no reason recorded").split("\n")[0]!.trim();
+  const m = /^[^:]{0,48}\b(failed|stopped)\b[^:]{0,24}:\s*(.+)$/.exec(line);
+  const out = (m ? m[2]! : line).replace(/—|–/g, ",");
+  return out.length > 140 ? `${out.slice(0, 139)}…` : out;
+}
+
+/** "2" for p02, "2a" for p02a: how Rye names a piece. */
+export function pieceCode(piece: Pick<PieceRow, "id" | "n">): string {
+  const m = /-p(\d+)([a-z]?)$/.exec(piece.id);
+  return m ? `${Number(m[1])}${m[2]}` : String(piece.n);
+}
+
+export type PieceProblem = { pieceId: string; code: string; step: string | null; text: string };
+
+/** Each failed piece in plain words: "Piece 2a failed at finding its moments: Claude API overloaded." */
+export function pieceProblems(rows: readonly Pick<PieceRow, "id" | "n" | "status" | "failedStage" | "lastError">[]): PieceProblem[] {
+  return rows
+    .filter((p) => p.status === "failed")
+    .map((p) => ({ pieceId: p.id, code: pieceCode(p), step: p.failedStage, text: `Piece ${pieceCode(p)} failed at ${stepWords(p.failedStage)}: ${plainReason(p.lastError)}.` }));
+}
+
+export async function orderProblems(db: Db, orderId: string): Promise<PieceProblem[]> {
+  return pieceProblems(await db.select().from(pieces).where(eq(pieces.orderId, orderId)));
+}
+
+/** The message when an order has nothing left making but some pieces failed. */
+export function problemsMessage(seq: number, problems: readonly PieceProblem[], ready: number): string {
+  const n = problems.length;
+  const head = `Order ${seq} is ready with problems: ${n} piece${n === 1 ? "" : "s"} failed${ready ? `, ${ready} ready to review` : ""}.`;
+  const first = problems[0];
+  const how = `/retry order ${seq} tries ${n === 1 ? "it" : "them"} again${first && n > 1 ? `, /retry piece ${seq} ${first.code} just one` : ""}. Kill drops one in the review room.`;
+  return [head, ...problems.slice(0, 8).map((p) => p.text), ...(n > 8 ? [`${n - 8} more in the review room.`] : []), how].join("\n");
+}
+
+/** The order steps, for a caller that wants to know an order failed before its plan. */
+export const isOrderStep = (step: string | null): boolean => !!step && (ORDER_STEPS as readonly string[]).includes(step);

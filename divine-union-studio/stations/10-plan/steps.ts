@@ -5,6 +5,7 @@ import { jobs, uploads } from "../../shared/db/schema.ts";
 import { getOrder } from "../../shared/orders.ts";
 import { clarifyDone, clarifyOf } from "./clarify.ts";
 import { registerStep, StepRegistry, type StepDef } from "./flow.ts";
+import { orderUploadIds } from "./recovery.ts";
 // M1 1.7: review
 import { reviewStep } from "../05-review/piece-review.ts";
 
@@ -15,20 +16,26 @@ const PLANNED = ["plan_review", "producing", "in_review", "done"] as const;
  * transcribe: the order's uploads (its videos and the voice brief) go through
  * the transcribe stage like any upload (its own scheduler makes the jobs; for
  * an order's uploads it asks for filler words). Done when every one is
- * transcribed; a failed one fails the order.
+ * transcribed; a failed one fails the order. The uploads are the order's
+ * files (order_files), so a reused file (the same video dropped again, its
+ * upload made by an earlier order) counts, done once it is transcribed.
  */
 export const transcribeStep: StepDef = {
   kind: "transcribe",
   enqueue: async () => [],
   done: async (s) => {
-    const rows = await s.ctx.deps.db.select({ status: uploads.status }).from(uploads).where(eq(uploads.orderId, s.orderId));
-    return rows.length > 0 && rows.every((r) => TRANSCRIBED.has(r.status));
+    const ids = await orderUploadIds(s.ctx.deps.db, s.orderId);
+    if (!ids.length) return false;
+    const rows = await s.ctx.deps.db.select({ status: uploads.status }).from(uploads).where(inArray(uploads.sourceId, ids));
+    return rows.length === ids.length && rows.every((r) => TRANSCRIBED.has(r.status));
   },
   failed: async (s) => {
+    const ids = await orderUploadIds(s.ctx.deps.db, s.orderId);
+    if (!ids.length) return null;
     const bad = await s.ctx.deps.db
       .select({ seq: uploads.seq })
       .from(uploads)
-      .where(and(eq(uploads.orderId, s.orderId), inArray(uploads.status, ["failed", "killed"])));
+      .where(and(inArray(uploads.sourceId, ids), inArray(uploads.status, ["failed", "killed"])));
     return bad.length ? `upload${bad.length > 1 ? "s" : ""} ${bad.map((r) => `#${r.seq}`).join(", ")} failed to transcribe` : null;
   },
 };

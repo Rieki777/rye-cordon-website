@@ -4,6 +4,9 @@ import { and, count, desc, eq, inArray, like, or } from "drizzle-orm";
 import { orderFiles, orderPlans, orders, pieces, spendLedger } from "../shared/db/schema.ts";
 import { laneOf } from "../shared/lanes.ts";
 import { budgetLaneLabel, providerLabel } from "../shared/ledger.ts";
+import { getOrder } from "../shared/orders.ts";
+import { EDIT_NOTE_WINDOW_MS, editNoteSince } from "../stations/10-plan/edit-note.ts";
+import { failedOrdersOfUpload, orderProblems, pieceCode, retryOrder, retryPiece, stepWords } from "../stations/10-plan/recovery.ts";
 import type { Ctx } from "./context.ts";
 import { createLoginLink } from "./web/auth.ts";
 
@@ -53,17 +56,64 @@ export async function orderCommand(ctx: Ctx, args: string): Promise<void> {
   const lines = [`Order ${o.seq}: ${words(o.status)} (${laneOf(o.lane).label}). ${await videoCount(ctx, o.id)} videos.`];
   const plan = await planLine(ctx, o.id, o.planVersion);
   if (plan) lines.push(`Plan: ${plan}.`);
-  if (o.status === "failed") lines.push(`Stopped at ${o.failedStage ?? "a step"}: ${o.lastError ?? "no error recorded"}`);
+  if (o.status === "failed") lines.push(`Stopped at ${o.failedStage ?? "a step"}: ${o.lastError ?? "no error recorded"}`, `/retry order ${o.seq} picks it up from there.`);
   const byStatus = await ctx.deps.db.select({ status: pieces.status, n: count() }).from(pieces).where(eq(pieces.orderId, o.id)).groupBy(pieces.status);
   if (byStatus.length) lines.push(`Pieces: ${byStatus.map((r) => `${r.n} ${words(r.status)}`).join(", ")}.`);
+  const problems = await orderProblems(ctx.deps.db, o.id);
+  if (problems.length) lines.push(...problems.slice(0, 8).map((p) => p.text), `/retry order ${o.seq} tries the failed pieces again.`);
   if (o.status === "plan_review") {
-    const { sessionSecret, publicUrl } = ctx.deps.config.studio;
-    // QA M6: the sheet, signed in like /review (one-time link, 10 minutes).
-    const sheet = sessionSecret ? await createLoginLink({ db: ctx.deps.db, secret: sessionSecret, publicUrl }, `/order/${o.seq}`) : null;
-    lines.push(sheet ? `The plan is waiting: Approve, Edit or Kill on its card, or on the order sheet (good once, for 10 minutes):\n${sheet}` : "The plan card is waiting: Approve, Edit or Kill.");
+    // QA B4: the true state after an Edit tap, not "the card is waiting".
+    const since = await editNoteSince(ctx.deps.db, o.id);
+    if (since && Date.now() - since.getTime() <= EDIT_NOTE_WINDOW_MS) lines.push("Waiting for your Edit note: send what should change as your next message.");
+    else if (since) lines.push(`Your Edit is waiting for its note: reply to "What should change?", or tap Approve or Kill on the plan card.`);
+    else {
+      const { sessionSecret, publicUrl } = ctx.deps.config.studio;
+      // QA M6: the sheet, signed in like /review (one-time link, 10 minutes).
+      const sheet = sessionSecret ? await createLoginLink({ db: ctx.deps.db, secret: sessionSecret, publicUrl }, `/order/${o.seq}`) : null;
+      lines.push(sheet ? `The plan is waiting: Approve, Edit or Kill on its card, or on the order sheet (good once, for 10 minutes):\n${sheet}` : "The plan card is waiting: Approve, Edit or Kill.");
+    }
   }
+  if (o.status === "planning" && o.planVersion > 0) lines.push(`Replanning with your note: plan v${o.planVersion + 1} is on its way.`);
   if (o.briefText) lines.push(`Brief: ${o.briefText.slice(0, 200)}`);
   await ctx.deps.messenger.send(lines.join("\n"));
+}
+
+// QA B3: recovery from Telegram (stations/10-plan/recovery.ts).
+
+/** /retry order 14, /retry piece 14 2 (or 2a): back to where it failed, reusing what is done and paid. */
+export async function retryOrderCommand(ctx: Ctx, args: string): Promise<void> {
+  const { db, messenger } = ctx.deps;
+  const [what = "", seqArg = "", pieceArg = ""] = args.trim().split(/\s+/);
+  const o = await orderBySeq(ctx, seqArg);
+  if (!o) return void (await messenger.send(what.toLowerCase() === "piece" ? "Usage: /retry piece 14 2" : "Usage: /retry order 14"));
+  if (what.toLowerCase() === "order") {
+    const res = await retryOrder(db, o.id);
+    if (!res.ok) return void (await messenger.send(`Order ${o.seq} is ${words(res.status ?? "gone")}, with nothing failed to retry.`));
+    if (res.pieces) return void (await messenger.send(`Retrying ${res.pieces} failed piece${res.pieces === 1 ? "" : "s"} of order ${o.seq}.`));
+    return void (await messenger.send(`Retrying order ${o.seq} from ${stepWords(res.from)}. What is done stays done.`));
+  }
+  const code = pieceArg.toLowerCase().replace(/^p/, "");
+  if (!/^\d+[a-z]?$/.test(code)) return void (await messenger.send(`Which piece? /retry piece ${o.seq} 2`));
+  const rows = (await db.select().from(pieces).where(eq(pieces.orderId, o.id))).filter((p) => pieceCode(p) === code || (/^\d+$/.test(code) && p.n === Number(code)));
+  if (!rows.length) return void (await messenger.send(`Order ${o.seq} has no piece ${code}.`));
+  const failed = rows.filter((p) => p.status === "failed");
+  if (!failed.length) return void (await messenger.send(`Piece ${code} of order ${o.seq} is ${words(rows[0]!.status)}, not failed.`));
+  for (const p of failed) await retryPiece(db, p.id);
+  const from = failed[0]!.failedStage;
+  await messenger.send(`Retrying piece ${failed.length === 1 ? pieceCode(failed[0]!) : code} of order ${o.seq} from ${stepWords(from)}.`);
+}
+
+/** After /retry of an upload: the failed orders it belongs to go back too. " Order 14 picks up where it stopped." or "". */
+export async function retryOrdersOfUpload(ctx: Ctx, sourceId: string): Promise<string> {
+  const ids = await failedOrdersOfUpload(ctx.deps.db, sourceId);
+  const back: number[] = [];
+  for (const id of ids) {
+    const res = await retryOrder(ctx.deps.db, id);
+    const o = res.ok ? await getOrder(ctx.deps.db, id) : null;
+    if (o) back.push(o.seq);
+  }
+  if (!back.length) return "";
+  return back.length === 1 ? ` Order ${back[0]} picks up where it stopped.` : ` Orders ${back.join(", ")} pick up where they stopped.`;
 }
 
 /** /costs order 14: the order's spend by lane and provider, beside its newest estimate. */

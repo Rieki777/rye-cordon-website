@@ -20,6 +20,7 @@ import type { Db } from "../../shared/db/client.ts";
 import { jobs, renders, stationRecipes, uploads } from "../../shared/db/schema.ts";
 import type { Edl } from "../../shared/edl.ts";
 import type { NewJob } from "../../shared/jobs.ts";
+import { sourcesOf } from "../../shared/orders.ts";
 import { getPiece, type PieceRow } from "../../shared/pieces.ts";
 import { RENDER_DEFAULTS, type Recipe } from "../../shared/stations.ts";
 import { parseMediaProbe, type MediaProbe, type ProbeJson } from "../../shared/media.ts";
@@ -257,8 +258,10 @@ export async function edlRefusal(db: Db, piece: PieceRow, edl: Edl, edlVersion: 
   if (wrong.length) return `EDL v${edlVersion} is not this piece's: ${wrong.join(", ")}`;
   const own = new Set(((piece.spec as { sources?: { source_id?: string }[] }).sources ?? []).map((s) => s.source_id).filter(Boolean));
   const ids = [...new Set(Object.values(edl.sources).map((s) => s.source_id))];
+  // The order's own videos are its files (order_files), so a reused file (dropped again, its upload an earlier order's) is in.
   const rows = ids.length ? await db.select({ id: uploads.sourceId, orderId: uploads.orderId }).from(uploads).where(inArray(uploads.sourceId, ids)) : [];
-  const inOrder = new Set(rows.filter((r) => r.orderId === piece.orderId).map((r) => r.id));
+  const files = new Set(await sourcesOf(db, piece.orderId));
+  const inOrder = new Set(rows.filter((r) => r.orderId === piece.orderId || files.has(r.id)).map((r) => r.id));
   const outside = ids.filter((id) => !own.has(id) || !inOrder.has(id));
   if (outside.length) return `EDL v${edlVersion} uses ${outside.length === 1 ? "a source" : "sources"} outside this piece's own videos (${outside.join(", ")}): the lane wall holds`;
   return null;

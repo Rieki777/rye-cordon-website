@@ -5,14 +5,17 @@
 // started (fan-in), and looks again later when the work is made elsewhere.
 import { and, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
 import { gates, orders, pieces } from "../shared/db/schema.ts";
-import { ensureJob, type Job } from "../shared/jobs.ts";
+import { ensureJob, wakeJobs, type Job } from "../shared/jobs.ts";
 import { errorText } from "../shared/notify.ts";
 import { getOrder } from "../shared/orders.ts";
 import { getPiece, piecesOf, writePieceJson } from "../shared/pieces.ts";
 import { failOrder, moveOrder, movePiece, setPieceStep } from "../shared/status.ts";
 import { FLOW, ORDER_GROUPS, PIECE_GROUPS, advance } from "../stations/10-plan/flow.ts";
 import { buildOrderSheet, planOrder, replanOrder, trySendCard, type PlanDeps } from "../stations/10-plan/plan.ts";
+import { pieceProblems, problemsMessage } from "../stations/10-plan/recovery.ts";
+import { settleVoiceEditNotes } from "../stations/10-plan/edit-note.ts";
 import { registerOrderSteps } from "../stations/10-plan/steps.ts";
+import { pingOrder } from "../stations/05-review/piece-review.ts";
 import { registerDirectSteps } from "../stations/12-direct/steps.ts";
 import { registerQcSteps } from "../stations/15-qc/loop.ts";
 import { orderDoneLine } from "../stations/05-review/order-card.ts";
@@ -41,6 +44,10 @@ const planDeps = (ctx: Ctx): PlanDeps => ctx.deps;
 
 const DRIVEN = ["submitted", "understanding", "producing", "in_review"] as const;
 const LIVE_PIECE = ["queued", "making", "in_review", "redo", "approved", "failed"] as const;
+/** Nothing left making: waiting on Rye (in review, or failed and needing a retry or a kill) or approved. */
+const SETTLED_PIECE: ReadonlySet<string> = new Set(["in_review", "approved", "failed"]);
+/** "Ready with problems" is said once per set of failed pieces (a restart may say it once more). */
+const PROBLEMS_MUTE_MS = 7 * 24 * 3_600_000;
 
 export const orderAdvanceSpec: JobSpec = {
   kind: "order_advance",
@@ -73,8 +80,16 @@ export const orderAdvanceSpec: JobSpec = {
     }
     if (status === "producing" || status === "in_review") {
       const live = await piecesOf(db, order.id, LIVE_PIECE);
-      // Nothing to make (a director-mode shoot list, or every piece dropped): the order is done.
-      if (live.every((p) => p.status === "in_review" || p.status === "approved")) await moveOrder(db, order.id, "in_review");
+      // Nothing left making: in review. A failed piece needs Rye (retry or kill), so it counts as settled:
+      // the order is ready with problems and says which pieces and why, once per set of failed pieces.
+      if (live.every((p) => SETTLED_PIECE.has(p.status))) {
+        await moveOrder(db, order.id, "in_review");
+        const problems = pieceProblems(live);
+        if (problems.length) {
+          const ready = live.filter((p) => p.status === "in_review").length;
+          await ctx.alerter.alert(`order-problems:${order.id}:${problems.map((p) => p.pieceId).sort().join(",")}`, problemsMessage(order.seq, problems, ready), PROBLEMS_MUTE_MS);
+        }
+      }
       if (live.every((p) => p.status === "approved")) {
         await moveOrder(db, order.id, "done");
         const why = live.length ? "every piece approved" : "nothing left to make";
@@ -132,7 +147,11 @@ export const pieceAdvanceSpec: JobSpec = {
     const res = await advance(FLOW, PIECE_GROUPS, { ctx, orderId: now.orderId, pieceId: now.id, driverJobId: job.id });
     const step = res.state === "finished" ? END_STEP : res.at;
     await setPieceStep(db, now.id, step);
-    if (res.state === "failed") await movePiece(db, now.id, "failed", { failedStage: res.at, lastError: res.error });
+    if (res.state === "failed" && (await movePiece(db, now.id, "failed", { failedStage: res.at, lastError: res.error }))) {
+      // The order card says which piece failed and why; the order driver looks again now.
+      await pingOrder(db, now.orderId, now.lane).catch((err) => console.warn(`order card ping for ${now.orderId}: ${errorText(err)}`));
+      await wakeJobs(db, "order_advance", [now.orderId]);
+    }
     const after = await getPiece(db, now.id);
     // M1 1.6b: with db, piece.json carries the version's packages.
     if (after) await writePieceJson(blobs, after, db).catch((err) => console.warn(`piece.json for ${now.id}: ${errorText(err)}`));
@@ -166,6 +185,8 @@ export const orderReplanSpec: JobSpec = {
       .from(orders)
       .where(and(eq(orders.status, "planning"), ne(orders.planVersion, 0)));
     for (const r of rows) await ensureJob(ctx.deps.db, { kind: "order_replan", subject: r.id, laneId: r.lane, payload: { from: r.v } });
+    // QA B4: a voice Edit note whose words are in becomes the note (the order then moves to planning).
+    await settleVoiceEditNotes(ctx.deps);
   },
   run: async (ctx, job, signal) => {
     try {
