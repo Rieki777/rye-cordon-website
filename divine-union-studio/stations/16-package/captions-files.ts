@@ -49,8 +49,11 @@ export function toSrt(cues: readonly Cue[]): string {
     .join("\n");
 }
 
+/** WebVTT cue text is markup: & and < start entities and tags, so they are escaped (and > with them). */
+export const vttText = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
 export function toVtt(cues: readonly Cue[]): string {
-  const body = fileCues(cues).map((c) => `${clock(c.start, ".")} --> ${clock(c.end, ".")}\n${c.text}\n`);
+  const body = fileCues(cues).map((c) => `${clock(c.start, ".")} --> ${clock(c.end, ".")}\n${vttText(c.text)}\n`);
   return ["WEBVTT\n", ...body].join("\n");
 }
 

@@ -16,6 +16,11 @@ test("VTT has its header and dot milliseconds, and passes hours", () => {
   expect(toVtt([cue(3661.0042, 3662.5, "An hour in.")])).toBe("WEBVTT\n\n01:01:01.004 --> 01:01:02.500\nAn hour in.\n");
 });
 
+test("VTT escapes & and < (and >) in cue text; SRT keeps the words as said", () => {
+  expect(toVtt([cue(0, 1, "Fees & dues <3 > all")])).toBe("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nFees &amp; dues &lt;3 &gt; all\n");
+  expect(toSrt([cue(0, 1, "Fees & dues")])).toBe("1\n00:00:00,000 --> 00:00:01,000\nFees & dues\n");
+});
+
 test("cues never overlap, empty ones go, a zero-length cue gets a millisecond", () => {
   expect(fileCues([cue(2, 3, "b"), cue(0, 2.5, "a  \n line"), cue(4, 4, "c"), cue(5, 6, "  ")])).toEqual([
     { start: 0, end: 2, text: "a line" },
