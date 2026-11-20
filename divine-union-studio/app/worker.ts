@@ -41,6 +41,7 @@ import { clipsOf, getBrief, getClip, getUpload } from "../shared/repo.ts";
 import { report, scrubText, secretsIn } from "../shared/sentry.ts";
 import { HEAVY_KINDS, mediaSlots } from "../shared/media-slots.ts";
 import { deadAlertLine, placeOf, plainReason, type Place } from "./dead-alerts.ts";
+import { tellOrderProgress } from "./order-progress.ts";
 import { flushOutbox } from "../shared/outbox.ts";
 import { NO_SUCH_KEY_PLAIN, mentionsNoSuchKey } from "../shared/storage-rules.ts";
 import { IllegalTransition, failUpload, transitionClip, transitionUpload, type Stage, type UploadStatus } from "../shared/status.ts";
@@ -782,6 +783,10 @@ export async function housekeeping(ctx: Ctx): Promise<void> {
   // M10: Rye's messages Telegram refused, sent again once due.
   await flushOutbox(ctx.deps.db, ctx.deps.messenger).catch((err) => console.error("The outbox couldn't be sent:", err));
   await tellRestart(ctx);
+  // QA M12: an order's milestones, edited into its ack, on the roles that drive orders.
+  if (ctx.deps.config.role === "all" || ctx.deps.config.role === "worker") {
+    await tellOrderProgress(ctx).catch((err) => console.error("Order progress failed:", err));
+  }
   await alertDead(ctx);
   await warnBudgets(ctx);
 }

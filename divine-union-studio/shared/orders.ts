@@ -8,6 +8,7 @@
 //   sweepOrders (hourly): stale multiparts aborted, week-old drafts dropped, brief notes owed.
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, max, ne, notInArray, sql } from "drizzle-orm";
 import { ulid } from "ulid";
+import { setState } from "./app-state.ts";
 import { getJson, type BlobStore } from "./blob.ts";
 import type { Conn, Db } from "./db/client.ts";
 import { ORDER_FILE_ROLES, ORDER_FILE_STATUSES, feedbackEvents, orderFiles, orders, transcripts, uploads, type OrderToggles } from "./db/schema.ts";
@@ -734,6 +735,9 @@ async function voiceBriefText(deps: OrderDeps, sourceId: string): Promise<string
 
 const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
 
+/** QA M12: app_state key for the ack's text, so the progress lines (app/order-progress.ts) can edit it in place. */
+export const ackTextKey = (orderId: string) => `order-ack:${orderId}`;
+
 /** "6 videos, 14.2 GB, brief: '...'": the order in one line. */
 async function ackSubmitted(deps: OrderDeps, orderId: string): Promise<void> {
   const order = await mustGetOrder(deps.db, orderId);
@@ -745,8 +749,10 @@ async function ackSubmitted(deps: OrderDeps, orderId: string): Promise<void> {
   // M12: a refused file is named, with why, so Rye knows what's left out.
   const refused = (await filesOf(deps.db, orderId)).filter((f) => f.status === "refused");
   const left = refused.map((f) => `\nLeft out: ${f.filename} (${f.refusedReason ?? "not readable video or audio"}).`).join("");
-  const id = await deps.messenger.send(`Order ${order.seq}: ${videos}, ${gb} GB, brief: ${quoted}. Planning now.${left}`);
+  const ack = `Order ${order.seq}: ${videos}, ${gb} GB, brief: ${quoted}. Planning now.${left}`;
+  const id = await deps.messenger.send(ack);
   await deps.db.update(orders).set({ tgAckMessageId: id }).where(eq(orders.id, orderId));
+  await setState(deps.db, ackTextKey(orderId), ack);
 }
 
 /**
