@@ -28,7 +28,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     jobConcurrency: {},
     providers: { keys: {}, routes: DEFAULT_ROUTES, downloadCaps: DEFAULT_DOWNLOAD_CAPS },
     kayfabe: { priceFloorUsd: DEFAULT_PRICE_FLOOR_USD, bioTell: DEFAULT_BIO_TELL, extraTells: [] },
-    ops: { mysqldumpBin: "mariadb-dump" },
+    ops: { mysqldumpBin: "mariadb-dump", mediaSlots: null, x264Threads: null },
     docsDir: REPO_DOCS_DIR,
     promptsDir: REPO_PROMPTS_DIR,
     ...overrides,

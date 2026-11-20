@@ -36,6 +36,9 @@ them). Per-role variables are a later change.
 | `JOB_CONCURRENCY` | `capture=2` if wanted | `transcribe=2,story_brain=2` if wanted | `render_variant=2,graphics=2` (M1 1.5, at 8 GB and 8 vCPU); `cut=2` if wanted |
 | `HYPERFRAMES_WORKERS` | no | no | unset: 2 by role (1 when `ROLE` is unset or `all`); 2 to 4 if set, never auto (spike S1) |
 | `SENTRY_DSN` | optional | optional | optional |
+| `MEDIA_SLOTS` (H7) | unset: 2 (ROLE=all at 6 GB stays under about 4.5 GB) | unset: 2 | unset: 4 (8 GB) |
+| `X264_THREADS` (H7) | unset: 4 | unset: 4 | unset: 8 |
+| `MYSQLDUMP_BIN` (C1) | unset (`mariadb-dump`) | unset | unset |
 | Volume (Bot API login) | keep it here | none | none (a volume blocks replicas) |
 
 `RAILWAY_GIT_COMMIT_SHA` and `RAILWAY_ENVIRONMENT_NAME` come from Railway
@@ -52,6 +55,42 @@ from the database before sends (cached 30 s), so a mode switch on the api
 needs no restart here: with no `DU_TELEGRAM_API_ROOT`, a send in big-file
 mode is refused and reported to Sentry, never sent to the cloud. Keeping the token on the
 api alone (sends through an authenticated api route) is a later hardening.
+
+## Heavy media: one limit per process (H7)
+
+`JOB_CONCURRENCY` sets loops per kind. On top of it, every heavy job in a
+process takes one of `MEDIA_SLOTS` slots (`shared/media-slots.ts`): `cut`,
+`mezz`, `normalize`, `analyze`, `enhance_picture`, `enhance_voice`,
+`render_variant`, `graphics`, `cover`, `qc`, `package_zip`, and the whisper
+fallback. A loop takes a slot before it claims, so a full process leaves the
+job queued for another replica rather than holding it. QA's peaks
+(2026-11-19): mezz 1.5 GB (4K HLG), normalize's proxy 1.0 GB, a variant encode
+about 630 MB, the review proxy 450 MB, each Chrome kind under 0.9 GB. Two
+slots on ROLE=all: the worst pair, two mezz, is 3.0 GB plus about 1 GB for the
+app, under 4.5 of the 6 GB.
+
+Code outside the job loops that does heavy media work takes a slot too:
+
+```ts
+import { withMediaSlot } from "../shared/media-slots.ts";
+const out = await withMediaSlot("my_step", () => heavyWork(), signal);
+```
+
+`withMediaSlot(label, fn, signal?)` waits for a slot in arrival order, gives
+it back when `fn` settles, and rejects if `signal` aborts the wait. For a
+step that should skip rather than wait, `mediaSlots.tryAcquire(label)`
+returns a release function or null. Never take a slot inside a job of a
+heavy kind (it already holds one; with one slot that would wait forever).
+
+`X264_THREADS` caps the render recipe's x264 threads (8) per encode. It
+changes no recipe hash, so nothing re-renders.
+
+A lease lost to a stopped process (a crash, an out-of-memory kill, a deploy
+that didn't drain) doesn't count as an attempt the first two times
+(`FREE_RECLAIMS` in `shared/jobs.ts`); the third does, so a job that keeps
+killing its own process still ends dead and told. After a restart, each
+process that picked runs up again says so once, about five minutes after
+boot: "Restarted; 2 jobs picked up again."
 
 ## Steps, in this order
 

@@ -5,6 +5,7 @@
 // process unless JOB_CONCURRENCY says otherwise (docs/deploy-roles.md).
 import { enqueue, recordRecipe, type Job } from "../shared/jobs.ts";
 import { errorText } from "../shared/notify.ts";
+import { x264ThreadsOf } from "../shared/config.ts";
 import { isMediaTimeout } from "../stations/09-normalize/sdr.ts";
 import { defaultKits, type RenderKits } from "../stations/14-render/graphics/kit.ts";
 import { HyperframesCli, hyperframesInstalled } from "../stations/14-render/graphics/render.ts";
@@ -47,6 +48,8 @@ export function renderDeps(ctx: Ctx): RenderDeps {
     kits: d.brandKits ?? (kits ??= defaultKits(d.config.docsDir)),
     graphics: d.graphics ?? (defaultGraphics ??= new HyperframesCli()),
     ...(d.renderResolve ? { resolve: d.renderResolve } : {}),
+    // H7: x264 threads by role (X264_THREADS).
+    maxThreads: x264ThreadsOf(d.config),
   };
 }
 const renderer = (ctx: Ctx) => ctx.deps.variantRenderer ?? (defaultRenderer ??= new FfmpegVariantRenderer());

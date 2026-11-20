@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { concurrencyOf } from "../shared/config.ts";
+import { concurrencyOf, mediaSlotsOf } from "../shared/config.ts";
+import { mediaSlots } from "../shared/media-slots.ts";
 import { Alerter, errorText } from "../shared/notify.ts";
 import { report } from "../shared/sentry.ts";
 import { pollDrive } from "../stations/01-capture/drive.ts";
@@ -82,6 +83,9 @@ export function buildApp(deps: Deps): App {
     start: (idleMs = 2000) => {
       // Live, the lessons stage looks for new reviews once a minute (a /lessons refresh at once).
       ctx.lessons.everyMs = LESSONS_CHECK_MS;
+      // H7: this process's media slots, and the restart count (told once, after the window).
+      mediaSlots.resize(mediaSlotsOf(deps.config));
+      ctx.restart = { bootAt: Date.now(), picked: 0, told: false };
       // JOB_CONCURRENCY loops per kind (1 unless set), so a long story-brain run never holds up a new download.
       // Only this role's kinds (every kind for ROLE=all, the single service).
       loops = specsOf(deps.config.role).flatMap((spec) =>

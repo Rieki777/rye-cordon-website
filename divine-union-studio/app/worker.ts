@@ -39,6 +39,7 @@ import { errorText, failLoudly } from "../shared/notify.ts";
 import { holdClip, holdUpload, releaseClip, releaseUpload, scheduleRedoJobs, scheduleUploadJobs, type Hold } from "../shared/queue.ts";
 import { clipsOf, getBrief, getClip, getUpload } from "../shared/repo.ts";
 import { report } from "../shared/sentry.ts";
+import { HEAVY_KINDS, mediaSlots } from "../shared/media-slots.ts";
 import { NO_SUCH_KEY_PLAIN, mentionsNoSuchKey } from "../shared/storage-rules.ts";
 import { IllegalTransition, failUpload, transitionClip, transitionUpload, type Stage, type UploadStatus } from "../shared/status.ts";
 import { reopenAfterFailedRedo } from "../shared/gates.ts";
@@ -607,8 +608,33 @@ export async function runOne(ctx: Ctx, spec: JobSpec): Promise<boolean> {
   if (ctx.shuttingDown) return false;
   const { db } = ctx.deps;
   await spec.schedule(ctx);
-  const job = await claim(db, { kinds: [spec.kind], leaseMs: JOB_LEASE_MS });
-  if (!job) return false;
+  // H7: a heavy kind takes one of this process's media slots before it claims, so a full process leaves the job queued.
+  const heavy = HEAVY_KINDS.has(spec.kind);
+  const slot = heavy ? mediaSlots.tryAcquire(spec.kind) : null;
+  if (heavy && !slot) return false;
+  let job: Job | null;
+  try {
+    job = await claim(db, { kinds: [spec.kind], leaseMs: JOB_LEASE_MS });
+  } catch (err) {
+    slot?.();
+    throw err;
+  }
+  if (!job) {
+    slot?.();
+    return false;
+  }
+  try {
+    return await runClaimed(ctx, spec, job);
+  } finally {
+    slot?.();
+  }
+}
+
+/** Runs a claimed job to its outcome: heartbeats, settles, hands back on shutdown. */
+async function runClaimed(ctx: Ctx, spec: JobSpec, job: Job): Promise<boolean> {
+  const { db } = ctx.deps;
+  // H7: a run a restart cut short, picked up again; the restart line counts these.
+  if (job.interruptedAt && ctx.restart && !ctx.restart.told) ctx.restart.picked++;
   const lost = new AbortController();
   ctx.running.set(job.id, { job, release: async () => (await release(db, job), await spec.cleanup?.(ctx, job)) });
   const timer = keepAlive(ctx, spec, job, lost);
@@ -704,8 +730,27 @@ export async function alertDead(ctx: Ctx): Promise<number> {
  */
 export async function housekeeping(ctx: Ctx): Promise<void> {
   await reclaimExpired(ctx.deps.db);
+  await tellRestart(ctx);
   await alertDead(ctx);
   await warnBudgets(ctx);
+}
+
+/**
+ * H7: how long after boot a process counts the runs it picks up again: a
+ * crashed process's leases run out within JOB_LEASE_MS, so this covers them.
+ */
+export const RESTART_WINDOW_MS = JOB_LEASE_MS + 2 * MINUTE;
+
+/** After a restart, one line once the window closes: how many cut-short runs this process picked up again. */
+export async function tellRestart(ctx: Ctx, now = Date.now()): Promise<void> {
+  const r = ctx.restart;
+  if (!r || r.told || now - r.bootAt < RESTART_WINDOW_MS) return;
+  r.told = true;
+  if (r.picked === 0) return;
+  const as = ctx.deps.config.role === "all" ? "" : ` (${ctx.deps.config.role})`;
+  await ctx.deps.messenger
+    .send(`Restarted${as}; ${plural(r.picked, "job")} picked up again.`)
+    .catch((err) => console.error("Couldn't send the restart line:", err));
 }
 
 /** One pass over every kind this process's role runs (every kind for `all`). True if any did work. */

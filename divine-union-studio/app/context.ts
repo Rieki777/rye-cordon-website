@@ -102,6 +102,11 @@ export type Ctx = {
    * live loops look every minute; tick() and drain() look on every pass.
    */
   lessons: { everyMs: number };
+  /**
+   * H7: set when the live loops start. Runs this process picks up again that a
+   * restart cut short, counted for one "Restarted; N jobs picked up again" line.
+   */
+  restart?: { bootAt: number; picked: number; told: boolean };
   /** Picks which side a trial's card shows as A (WP 0.8). Math.random unless a test sets it. */
   random?: () => number;
 };

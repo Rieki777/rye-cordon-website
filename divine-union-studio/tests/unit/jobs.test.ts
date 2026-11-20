@@ -20,6 +20,7 @@ import {
   jobStats,
   paidCallKey,
   prioritize,
+  FREE_RECLAIMS,
   reclaimExpired,
   release,
   rerun,
@@ -185,8 +186,9 @@ test("a heartbeat keeps a long job's lease alive; without one it expires and is 
   expect(await reclaimExpired(db, at(330_000))).toEqual({ requeued: 0, dead: 0 });
   // The heartbeat stops (a crash): one lease later it is claimable again.
   expect(await reclaimExpired(db, at(361_000))).toEqual({ requeued: 1, dead: 0 });
+  // H7: a lease lost to a stopped process doesn't count as an attempt.
   const again = await claim(db, { kinds: ["transcribe"], leaseMs: MINUTE, now: at(361_000) });
-  expect(again).toMatchObject({ id: c.id, attempts: 2 });
+  expect(again).toMatchObject({ id: c.id, attempts: 1, leaseLosses: 1 });
   expect(again?.leaseToken).not.toBe(c.leaseToken);
   // The crashed run lost its lease: it can't heartbeat, complete, or fail the new one.
   expect(await heartbeat(db, c, MINUTE, at(362_000))).toBe(false);
@@ -195,10 +197,15 @@ test("a heartbeat keeps a long job's lease alive; without one it expires and is 
   expect((await getJob(db, c.id))?.status).toBe("running");
 });
 
-test("an expired lease on the last attempt makes the job dead", async () => {
+test("an expired lease on the last attempt makes the job dead, once its free reclaims are used", async () => {
   await enqueue(db, job({ maxAttempts: 1 }), T0);
-  const c = (await claim(db, { kinds: ["transcribe"], leaseMs: MINUTE, now: T0 }))!;
-  expect(await reclaimExpired(db, at(2 * MINUTE))).toEqual({ requeued: 0, dead: 1 });
+  let c = (await claim(db, { kinds: ["transcribe"], leaseMs: MINUTE, now: T0 }))!;
+  // H7: the first FREE_RECLAIMS lost leases are restarts, not the job's fault.
+  for (let i = 1; i <= FREE_RECLAIMS; i++) {
+    expect(await reclaimExpired(db, at(2 * i * MINUTE))).toEqual({ requeued: 1, dead: 0 });
+    c = (await claim(db, { kinds: ["transcribe"], leaseMs: MINUTE, now: at(2 * i * MINUTE) }))!;
+  }
+  expect(await reclaimExpired(db, at(2 * (FREE_RECLAIMS + 1) * MINUTE))).toEqual({ requeued: 0, dead: 1 });
   expect(await getJob(db, c.id)).toMatchObject({ status: "dead", lastError: "lease expired: the worker stopped heartbeating" });
 });
 

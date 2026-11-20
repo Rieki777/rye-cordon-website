@@ -54,6 +54,8 @@ export type RenderDeps = {
    * without range reads).
    */
   resolve?: (key: string, dir: string) => Promise<string>;
+  /** H7: x264 threads this process allows per encode (X264_THREADS); the recipe's value is the most it uses. */
+  maxThreads?: number;
 };
 
 /** The renderer behind render_variant: real ffmpeg in production, a fake in the unit and acceptance tests. */
@@ -102,6 +104,21 @@ export const renderVariantKey = (renderId: string, attempt: number) => `render_v
 export const graphicsKey = (renderId: string, attempt = 1) => `graphics:${renderId}:a${attempt}`;
 
 // ---- Recipes -------------------------------------------------------------------------------
+
+/**
+ * The x264 settings for one encode. H7: threads is the recipe's, capped at
+ * this process's X264_THREADS. The cap changes no recipe hash (nothing
+ * re-renders); it only keeps a 6 GB single service from running 8 threads.
+ */
+export function encodeOf(recipe: Recipe, maxThreads?: number) {
+  const threads = num(recipe, "threads", DEFAULT_ENCODE.threads);
+  return {
+    preset: str(recipe, "preset", DEFAULT_ENCODE.preset),
+    crf: num(recipe, "crf", DEFAULT_ENCODE.crf),
+    threads: maxThreads ? Math.min(threads, maxThreads) : threads,
+    audioKbps: num(recipe, "audio_kbps", DEFAULT_ENCODE.audioKbps),
+  };
+}
 
 /** The recipe a render station runs now: adopted, or the default. */
 export async function renderRecipe(db: Db, station: "render" | "graphics"): Promise<Recipe> {
@@ -527,7 +544,7 @@ export class FfmpegVariantRenderer implements VariantRenderer {
       const grade = gradeFilter(kit.grade, num(plan.recipe, "grain_seed", 1111));
       if (grade.unknown) flags.push(`grade_unknown:${kit.grade.name}`);
       const out = path.join(work, "final.mp4");
-      const encode = { preset: str(plan.recipe, "preset", DEFAULT_ENCODE.preset), crf: num(plan.recipe, "crf", DEFAULT_ENCODE.crf), threads: num(plan.recipe, "threads", DEFAULT_ENCODE.threads), audioKbps: num(plan.recipe, "audio_kbps", DEFAULT_ENCODE.audioKbps) };
+      const encode = encodeOf(plan.recipe, deps.maxThreads);
       await assemble(deps.tools, { size: { width: spec.width, height: spec.height }, fps, spans, grade: grade.chain, overlays, ass, audio: mix.path, out, encode }, work, signal);
       // QC's first line: every frame is there (S1's dropped frames would show here).
       const frames = await countFrames(deps.tools, out, signal);

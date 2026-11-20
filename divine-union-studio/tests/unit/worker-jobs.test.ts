@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, expect, test, vi } from "vitest";
 import { jobs, uploads } from "../../shared/db/schema.ts";
-import { claim, enqueue, reclaimExpired } from "../../shared/jobs.ts";
+import { FREE_RECLAIMS, claim, enqueue, reclaimExpired } from "../../shared/jobs.ts";
 import { scheduleUploadJobs } from "../../shared/queue.ts";
 import { getUpload } from "../../shared/repo.ts";
 import type { Transcript } from "../../shared/transcript.ts";
@@ -24,8 +24,11 @@ const jobsOf = (subject: string) => t.db.select().from(jobs).where(eq(jobs.subje
 /** A worker claims the upload's job, then its process dies before finishing. */
 async function crashMidRun(kind: "transcribe" | "story_brain", subject: string, maxAttempts: number): Promise<void> {
   await enqueue(t.db, { kind, subject, idempotencyKey: `${kind}:${subject}:0`, maxAttempts });
-  expect((await claim(t.db, { kinds: [kind], leaseMs: 60_000 }))?.subject).toBe(subject);
-  await reclaimExpired(t.db, new Date(Date.now() + HOUR));
+  // H7: the first FREE_RECLAIMS lost leases don't count; the crash after them does.
+  for (let i = 0; i <= FREE_RECLAIMS; i++) {
+    expect((await claim(t.db, { kinds: [kind], leaseMs: 60_000 }))?.subject).toBe(subject);
+    await reclaimExpired(t.db, new Date(Date.now() + HOUR));
+  }
 }
 
 /** A received recording with its file in R2, so it can go all the way to the cut. */
@@ -151,7 +154,8 @@ test("a paid call's key is the same when its job runs again after a crash, and n
 
   t.agent.enqueue({ outcome: "error_max_turns", output: null, costUsd: 0.3, turns: 12 });
   await t.app.drain();
-  expect((await jobsOf(id)).map((j) => [j.idempotencyKey, j.attempts])).toEqual([[`story_brain:${id}:0`, 2]]);
+  // H7: the crash didn't count as an attempt.
+  expect((await jobsOf(id)).map((j) => [j.idempotencyKey, j.attempts])).toEqual([[`story_brain:${id}:0`, 1]]);
   expect(t.agent.requests.map((r) => r.idempotencyKey)).toEqual([`story_brain:${id}:0:claude-1`]);
 
   // /retry is Rye asking to pay again: a new job, a new key.

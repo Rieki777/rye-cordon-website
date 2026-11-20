@@ -259,6 +259,12 @@ export const jobs = mysqlTable(
     recipe: json("recipe").$type<Recipe>(),
     // When Rye was told this job is dead, so he is told once.
     alertedAt: datetime("alerted_at", { fsp: 3 }),
+    // H7: leases this job lost to a process that stopped (a crash, a restart,
+    // an out-of-memory kill). The first FREE_RECLAIMS don't count as attempts.
+    leaseLosses: int("lease_losses").notNull().default(0),
+    // H7: set when a run was cut short by a restart (a lease reclaimed, or
+    // handed back at shutdown); the next claim sees it and clears it.
+    interruptedAt: datetime("interrupted_at", { fsp: 3 }),
     finishedAt: datetime("finished_at", { fsp: 3 }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
