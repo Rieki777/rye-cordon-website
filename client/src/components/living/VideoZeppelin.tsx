@@ -93,7 +93,7 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
               </span>
             ) : (
               <span className="zep-soon-tag mpe-mono" aria-hidden="true">
-                film landing soon
+                landing soon
               </span>
             )}
           </button>

@@ -212,7 +212,7 @@ function AmoraStop() {
             </p>
             <div className="flex flex-wrap gap-2.5">
               <Ext href="https://amora.regencivics.earth/roles" className="mpe-btn mpe-btn-gold !py-2.5">See Amora's open roles</Ext>
-              <Link href="/roles" className="mpe-btn mpe-btn-ghost !py-2.5 whitespace-nowrap">
+              <Link href="/roles" className="mpe-btn mpe-btn-ghost !py-2.5 max-w-full text-center">
                 Explore roles across all my games
               </Link>
             </div>

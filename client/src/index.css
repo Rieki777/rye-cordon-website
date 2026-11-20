@@ -882,7 +882,7 @@ html.mpe-night body { background: transparent; }
 .xp-table thead th { padding-top: 0; }
 .xp-table tbody th, .xp-table tbody td { border-top: 1px solid var(--line); }
 .xp-table td b { font-weight: 600; }
-.xp-range { flex: 1; min-width: 0; appearance: none; -webkit-appearance: none; height: 10px; border-radius: 6px; border: 1.5px solid var(--ink);
+.xp-range { flex: 1; min-width: 0; appearance: none; -webkit-appearance: none; height: 10px; margin: 15px 0; touch-action: pan-y; border-radius: 6px; border: 1.5px solid var(--ink);
   background: linear-gradient(90deg, var(--gold) var(--p, 0%), #e6dbc0 var(--p, 0%)); cursor: pointer; }
 .xp-range::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 2px 2px 0 var(--tan); }
 .xp-range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 2px 2px 0 var(--tan); }
@@ -1220,8 +1220,8 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
 /* =====================================================================
  * Video zeppelins: they fly in beside a section carrying a theater screen
  * ===================================================================== */
-.zep { position: relative; z-index: 3; margin: 0 auto 1.25rem; }
-.zep-flight { position: relative; width: min(540px, 104%); margin: 0 auto; opacity: 0; transition: transform 2.8s cubic-bezier(.16,.8,.25,1), opacity .9s ease; }
+.zep { position: relative; z-index: 3; margin: 0 auto 3rem; }
+.zep-flight { position: relative; width: min(540px, 104%); margin: 0 auto; opacity: 0; will-change: transform; transition: transform 2.8s cubic-bezier(.16,.8,.25,1), opacity .9s ease; }
 .zep-from-left .zep-flight { transform: translateX(-120vw) rotate(-2deg); }
 .zep-from-right .zep-flight { transform: translateX(120vw) rotate(2deg); }
 .zep.is-in .zep-flight { transform: none; opacity: 1; }
@@ -1273,7 +1273,7 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
 .xp-quote em { color: #4f7a3a; }
 .xp-score dl { margin: 0; }
 .xp-score dl > div { display: grid; grid-template-columns: 7.5rem 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
-.xp-score dt { font: 500 .66rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; color: #5b5a48; padding-top: 3px; }
+.xp-score dt { font: 500 .72rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; color: #5b5a48; padding-top: 3px; }
 .xp-score dd { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: .95rem; }
 .xp-score dd span { color: #7a5230; }
 .xp-score dd b { color: #2f5236; }
@@ -1289,6 +1289,8 @@ header nav a:focus-visible, header nav button:focus-visible { outline: 2.5px sol
   .ex-me-name { margin-top: 0; }
   .ex-me-hi { top: -16px; left: -14px; }
 }
-.zep-soon-tag { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); white-space: nowrap; padding: 3px 8px; border-radius: 999px; background: rgba(248,242,227,.94); color: #2f5236; border: 1px solid #24261d; font-size: .58rem; letter-spacing: .1em; text-transform: uppercase; }
+.zep-soon-tag { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); white-space: nowrap; padding: 3px 7px; border-radius: 999px; background: rgba(248,242,227,.94); color: #2f5236; border: 1px solid #24261d; font-size: .66rem; letter-spacing: .06em; text-transform: uppercase; }
 .zep-screen { background: #2f5236; }
 .lg-ship.is-quiet .lg-ship-tag { visibility: hidden; }
+/* the header's Open roles pill steps aside on the narrowest phones so the name stays whole */
+@media (max-width: 374.98px) { .nav-btn.hidden { display: none; } }

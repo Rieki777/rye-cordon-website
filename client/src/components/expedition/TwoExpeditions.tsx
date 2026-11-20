@@ -896,33 +896,37 @@ const SETUP_CHAT: Array<{ q: string; a: string }> = [
   { q: "Where do newcomers start?", a: "A welcome quest. The Game teaches them, not one of us." },
 ];
 
-/* a speech bubble in the lane, with a tail pointing at whoever is talking */
-function Bubble({ x, y, text, who, fs, tail }: { x: number; y: number; text: string; who: string; fs: number; tail: "left" | "right" }) {
+/* a speech bubble in the lane. It stays inside the part of the lane on screen,
+   and its tail points down at whoever is talking (x is the speaker). */
+function Bubble({ x, y, text, who, fs, wrap }: { x: number; y: number; text: string; who: string; fs: number; wrap: number }) {
+  const WIN = useContext(WinCtx);
   const size = 14.5 * Math.min(fs, 1.15);
   const words = text.split(" ");
   const lines: string[] = [];
   let line = "";
   for (const w of words) {
-    if ((line + " " + w).trim().length > (fs > 1 ? 18 : 24)) {
+    if ((line + " " + w).trim().length > wrap) {
       lines.push(line.trim());
       line = w;
     } else line += " " + w;
   }
   if (line.trim()) lines.push(line.trim());
-  const w = Math.max(...lines.map((l) => l.length)) * size * 0.52 + 20;
+  // Work Sans runs about 0.56em a character; a little slack so nothing pokes out
+  const w = Math.max(who.length * size * 0.62, ...lines.map((l) => l.length * size * 0.58)) + 24;
   const h = lines.length * size * 1.25 + 26;
-  const bx = tail === "left" ? x : x - w;
+  const bx = Math.max(WIN.from + 6, Math.min(x - 16, WIN.to - 6 - w));
+  const tx = Math.max(bx + 10, Math.min(x - 2, bx + w - 26));
   // never above the top of the lane
   y = Math.max(y, VB_TOP + h + 4);
   return (
-    <g className="xp-rise">
+    <g className="xp-rise xp-bubble">
       <rect x={bx} y={y - h} width={w} height={h} rx={9} fill={PAPER} stroke={INK} strokeWidth={1.1} />
-      <path d={tail === "left" ? `M${bx + 14} ${y - 1} l-6 10 l16 -10z` : `M${bx + w - 14} ${y - 1} l6 10 l-16 -10z`} fill={PAPER} stroke={INK} strokeWidth={1.1} />
-      <text x={bx + 10} y={y - h + 14} fontFamily="IBM Plex Mono, monospace" fontSize={size * 0.76} letterSpacing={1} fill={who === "Rye" ? SEA : SAP}>
+      <path d={`M${tx + 4} ${y - 1} l-6 10 l16 -10z`} fill={PAPER} stroke={INK} strokeWidth={1.1} />
+      <text x={bx + 10} y={y - h + 15} fontFamily="IBM Plex Mono, monospace" fontSize={Math.max(size * 0.76, fs > 1 ? 15 : 11)} letterSpacing={1} fill={who === "Rye" ? SEA : SAP}>
         {who.toUpperCase()}
       </text>
       {lines.map((l, i) => (
-        <text key={i} x={bx + 10} y={y - h + 14 + (i + 1) * size * 1.25} fontFamily="Work Sans, sans-serif" fontSize={size} fill={INK}>
+        <text key={i} x={bx + 10} y={y - h + 15 + (i + 1) * size * 1.25} fontFamily="Work Sans, sans-serif" fontSize={size} fill={INK}>
           {l}
         </text>
       ))}
@@ -933,7 +937,7 @@ function Bubble({ x, y, text, who, fs, tail }: { x: number; y: number; text: str
 /* the part of lane B a phone should keep on screen */
 function bKeep(sim: Sim, narrow: boolean): [number, number] {
   const { people } = bGroup(sim);
-  if (sim.setup) return [SETUP_X - 104, SETUP_X + 70 + people.length * 30 + 150];
+  if (sim.setup) return narrow ? [SETUP_X - 96, SETUP_X + 70 + people.length * 30 + 4] : [SETUP_X - 104, SETUP_X + 70 + people.length * 30 + 150];
   const c = convoy(sim.b.mile, people.length, narrow);
   return [c.carX - 40, c.lead + 30];
 }
@@ -967,12 +971,12 @@ function LaneB({ sim, fs, playing, onJoin }: { sim: Sim; fs: number; playing: bo
           );
         })}
         <Walker x={gx - 62} y={yAt(gx - 62) + 2} pack={0} color={SAP} walking={false} />
-        {(sim.day % (SETUP_DAYS / SETUP_CHAT.length)) / (SETUP_DAYS / SETUP_CHAT.length) <= 0.4 && (
+        {(sim.day % (SETUP_DAYS / SETUP_CHAT.length)) / (SETUP_DAYS / SETUP_CHAT.length) <= (fs > 1 ? 0.45 : 0.4) && (
           <text x={gx - 62} y={yAt(gx - 62) - 46} textAnchor="middle" fontFamily="Caveat, cursive" fontSize={label} fill={SAP}>
             Rye, coaching
           </text>
         )}
-        <text x={WIN.to - 14} y={VB_TOP + 20} textAnchor="end" fontFamily="IBM Plex Mono, monospace" fontSize={11 * Math.min(fs, 1.2)} letterSpacing={1} fill={SAP}>
+        <text x={WIN.to - 14} y={fs > 1 ? H - 10 : VB_TOP + 20} textAnchor="end" fontFamily="IBM Plex Mono, monospace" fontSize={fs > 1 ? 15 : 11} letterSpacing={1} fill={SAP}>
           {`DESIGNING THE GAME · ${pct}%`}
         </text>
         {(() => {
@@ -981,11 +985,23 @@ function LaneB({ sim, fs, playing, onJoin }: { sim: Sim; fs: number; playing: bo
           const i = Math.min(SETUP_CHAT.length - 1, Math.floor(sim.day / step));
           const into = (sim.day - i * step) / step;
           const c = SETUP_CHAT[i];
+          if (fs > 1) {
+            const mid = gx + 70 + Math.min(2, people.length - 1) * 30;
+            return (
+              <g key={`${i}-${into > 0.45 ? "a" : "q"}`}>
+                {into > 0.45 ? (
+                  <Bubble x={gx - 62} y={yAt(gx - 62) - 54} text={c.a} who="Rye" fs={fs} wrap={26} />
+                ) : (
+                  <Bubble x={mid} y={yAt(mid) - 54} text={c.q} who="the village" fs={fs} wrap={26} />
+                )}
+              </g>
+            );
+          }
           const vx = gx + 70 + people.length * 30 + 6;
           return (
             <g key={i}>
-              <Bubble x={vx} y={yAt(vx) - 22} text={c.q} who="the village" fs={fs} tail="left" />
-              {into > 0.4 && <Bubble x={gx - 92} y={yAt(gx - 62) - 58} text={c.a} who="Rye" fs={fs} tail="left" />}
+              <Bubble x={vx + 16} y={yAt(vx) - 22} text={c.q} who="the village" fs={fs} wrap={24} />
+              {into > 0.4 && <Bubble x={gx - 76} y={yAt(gx - 62) - 58} text={c.a} who="Rye" fs={fs} wrap={24} />}
             </g>
           );
         })()}
@@ -1183,7 +1199,7 @@ const XP_CSS = `
 .xp .xp-small, .xp .xp-lane-h .mpe-chip { font-size: 0.6875rem; letter-spacing: .06em; }
 .xp-off .xp-bob, .xp-off .xp-glow, .xp-off .xp-spin, .xp-off .xp-smoke, .xp-off .xp-fuel-low { animation-play-state: paused; }
 .xp-lanes { position: relative; }
-.xp-passmark { position: absolute; top: 50%; z-index: 4; pointer-events: none; transform: translate(-50%, -50%) rotate(-4deg);
+.xp-passmark { position: absolute; top: 38%; z-index: 4; pointer-events: none; transform: translate(-50%, -50%) rotate(-4deg);
   background: #2f5236; color: #f8f2e3; border: 2px solid #f8f2e3; outline: 1.5px solid #2f5236; border-radius: 6px;
   padding: 8px 14px; white-space: nowrap; box-shadow: 4px 5px 0 #c9b88f; animation: xp-passpop .55s cubic-bezier(.2,1.6,.4,1) both; }
 @keyframes xp-passpop { from { transform: translate(-50%, -50%) rotate(-4deg) scale(.4); opacity: 0; } to { transform: translate(-50%, -50%) rotate(-4deg) scale(1); opacity: 1; } }
@@ -1216,10 +1232,6 @@ export default function TwoExpeditions() {
   const sim = useMemo(() => simulate(day, events), [day, events]);
   const done = day >= DAYS;
 
-  useEffect(() => {
-    dayRef.current = day;
-  }, [day]);
-
   // walk: 90 days in about 60 seconds, paused while the experiment is off screen.
   // The day runs every frame in a ref, but React only hears about it ~14 times a second.
   useEffect(() => {
@@ -1227,9 +1239,14 @@ export default function TwoExpeditions() {
     let raf = 0;
     let last = performance.now();
     let committed = last;
+    let frame = 16; // a running average of how long each frame takes
     const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000);
+      const raw = now - last;
+      const dt = Math.min(0.25, raw / 1000);
       last = now;
+      frame = frame * 0.85 + raw * 0.15;
+      // a slow phone gets fewer, cheaper commits so the walk stays smooth and on time
+      const every = frame > 28 ? 1000 / 12 : frame > 20 ? 1000 / 20 : COMMIT_MS;
       if (visible.current) {
         dayRef.current = Math.min(DAYS, dayRef.current + dt * (DAYS / 60));
         if (dayRef.current >= DAYS) {
@@ -1237,7 +1254,7 @@ export default function TwoExpeditions() {
           setPlaying(false);
           return;
         }
-        if (now - committed >= COMMIT_MS) {
+        if (now - committed >= every) {
           committed = now;
           setDay(dayRef.current);
         }
@@ -1309,6 +1326,7 @@ export default function TwoExpeditions() {
   const play = () => {
     started.current = true;
     if (done) {
+      dayRef.current = 0;
       setDay(0);
       setEvents([]);
     }
@@ -1317,6 +1335,7 @@ export default function TwoExpeditions() {
   const reset = () => {
     started.current = true;
     setPlaying(false);
+    dayRef.current = 0;
     setDay(0);
     setEvents([]);
   };
@@ -1335,6 +1354,7 @@ export default function TwoExpeditions() {
   const scrub = (v: number) => {
     started.current = true;
     setPlaying(false);
+    dayRef.current = v;
     setDay(v);
     setEvents((es) => es.filter((e) => e.d <= v));
   };

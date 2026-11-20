@@ -214,7 +214,7 @@ export default function Layout({ children }: LayoutProps) {
 
           {/* Mobile: Work With Me CTA + hamburger */}
           <div className="xl:hidden flex items-center gap-2 shrink-0 pl-2">
-            <Link href="/roles" className="nav-btn nav-btn-solid hidden min-[360px]:inline-flex">
+            <Link href="/roles" className="nav-btn nav-btn-solid hidden min-[375px]:inline-flex">
               Open roles
             </Link>
             <button

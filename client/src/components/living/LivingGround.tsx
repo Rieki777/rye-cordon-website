@@ -41,7 +41,7 @@ const SKY = 0.17;
 const isGround = (u: number, v: number, narrow = false) => v > 0.255 || (!narrow && v > SKY && (u < 0.2 || u > 0.8));
 const SKY_END = 0.235; // airships fly above this line
 const SKIP =
-  "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[role=dialog],[contenteditable],p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,img,video,figure,iframe,svg,canvas,table,.ex-card,.mpe-card,header,nav,footer,[data-no-sprout]";
+  "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[role=dialog],[contenteditable],p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,img,video,figure,iframe,svg,canvas,table,.ex-card,.mpe-card,header,nav,footer,[data-no-sprout],.zep";
 
 export type ForestApi = {
   plantSomewhere: () => boolean;
