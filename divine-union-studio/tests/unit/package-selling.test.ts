@@ -37,6 +37,10 @@ test("booking calls and links are refused in the description, the title, the alt
     ["description", "Join the waitlist"],
     ["description", "bradgardens . tv"],
     ["description", "Pay $bradgardens"],
+    ["first_comment", "email brad@gardens"],
+    ["first_comment", "Pay what you can"],
+    ["first_comment", "Tithe today"],
+    ["description", "Donate now to the field"],
   ]) {
     expect([field, value, refused({ [field!]: value! }).length > 0]).toEqual([field, value, true]);
   }

@@ -270,7 +270,7 @@ export function identityIn(text: string): string[] {
 // Red-team H1 (2026-11-19): every Divine Union field and hashtag, not only the first comment, is
 // held to the booking, contact, payment and link rules. A price outside the first comment stays a
 // flag (kayfabe.md: a cheap price is price_too_plausible); in the first comment it is refused.
-const BOOKING_WORDS = String.raw`book(?:ing|ed|s)?|reserve|reservations?|sign[\s-]?up|enroll(?:ment)?|order now|buy|purchase|checkout|dm|dms|direct message|message (?:us|me)|message \w+ for|inbox us|schedule|scheduling|appointments?|consultations?|send (?:you )?(?:the )?details|details sent|links? in (?:my |our |the )?(?:bio|profile)|check (?:my|our|the) bio|spots? (?:left|open|remain(?:ing)?)|available now|calendly|wait ?list|whats ?app|telegram (?:us|me)|text (?:us|me)|text \w+ to \d+|call (?:us|me|now|today|\+?\d)|email (?:us|me)|apply (?:now|today|here|at|via|online)`;
+const BOOKING_WORDS = String.raw`book(?:ing|ed|s)?|reserve|reservations?|sign[\s-]?up|enroll(?:ment)?|order now|buy|purchase|checkout|dm|dms|direct message|message (?:us|me)|message \w+ for|inbox us|schedule|scheduling|appointments?|consultations?|send (?:you )?(?:the )?details|details sent|links? in (?:my |our |the )?(?:bio|profile)|check (?:my|our|the) bio|spots? (?:left|open|remain(?:ing)?)|available now|calendly|wait ?list|whats ?app|telegram (?:us|me)|text (?:us|me)|text \w+ to \d+|call (?:us|me|now|today|\+?\d)|email (?:us|me)|apply (?:now|today|here|at|via|online)|pay what you (?:can|want|wish)|tithe (?:today|now|here)|donate (?:now|today|here)`;
 /** A first comment also may not say "apply" at all (WP 1.6b's rule, kept). */
 const BOOKING = new RegExp(String.raw`\b(?:${BOOKING_WORDS}|apply)\b`, "i");
 const BOOKING_ANYWHERE = new RegExp(String.raw`\b(?:${BOOKING_WORDS})\b`, "i");
@@ -279,7 +279,7 @@ const PAYMENT = /\b(?:venmo|paypal(?:\.me)?|cash ?app|zelle|send (?:the |your |m
 /** A hashtag that sells, run together ("#bookNow", "#venmo"). */
 const SELLING_TAG = /#(?:book|reserve|venmo|zelle|paypal|cash ?app|dm(?:s|me)?(?![a-z])|buy|order|checkout|linkinbio|shopnow|waitlist)/i;
 /** Contact details: a phone number or an email address. */
-const CONTACT = /(?:\+\d{1,3}[\s.-]?)?\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]?\d{4}\b|\b\d{3}-\d{4}\b|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/;
+const CONTACT = /(?:\+\d{1,3}[\s.-]?)?\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]?\d{4}\b|\b\d{3}-\d{4}\b|\b[\w.+-]+@[\w-]{2,}(?:\.[\w-]+)*\b/;
 /** A link: a scheme, www, a domain ("bradgardens.tv", "bit.ly/x"), or one spelled out ("dot com", "gardens . tv"). */
 const LINK = /https?:\/\/[^\s)]+|\bwww\.[^\s)]+|\b(?:[\w-]+\.)+[a-z]{2,}(?:\/[^\s)]*)?|\b[\w-]+\s+dot\s+(?:com|net|org|tv|io|co|me|earth|app)\b|\bdot\s+(?:com|net|org|tv|io|co)\b|\b[\w-]+\s+\.\s+(?:com|net|org|tv|io|co|me|ly|ee|earth|app|link)\b/gi;
 const HEALTH = TRIGGERS.find((t) => t.flag === "health_claim")!;
