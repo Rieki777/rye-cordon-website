@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { asc, eq } from "drizzle-orm";
 import { agentRuns, canonInbox, feedbackEvents, jobs, lessons, uploads } from "../../shared/db/schema.ts";
 import { getUpload } from "../../shared/repo.ts";
-import { helpText } from "../../app/commands.ts";
+import { SHORT_HELP, helpText } from "../../app/commands.ts";
 import { modelOutput } from "../helpers/builders.ts";
 import { command, video } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
@@ -54,14 +54,14 @@ test("/idea saves a standalone idea even right after a video", async () => {
   expect(rows.map((r) => r.kind)).toEqual(["media", "idea"]);
 });
 
-test("/kill needs a whole upload; unknown commands get the help text", async () => {
+test("/kill needs a whole upload; unknown commands get the short help", async () => {
   await t.app.handle(command("kill"));
   await t.app.handle(command("kill", "42-1"));
   await t.app.handle(command("dance"));
   expect(t.messenger.texts()).toEqual([
     "Which one? /kill 42, or reply /kill to its message.",
     "/kill stops a whole upload. To drop just #42-1, tap Kill on its card.",
-    helpText(t.config),
+    SHORT_HELP.join("\n"),
   ]);
 });
 
