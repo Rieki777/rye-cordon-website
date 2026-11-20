@@ -9,7 +9,16 @@ import { useReel, isVideo, when, smallThumb } from "./useReel";
 
 export default function ReelStrip() {
   const { items } = useReel();
-  const latest = items.slice(0, 12);
+  // one tile per series: repeated titles (weekly open sessions) show once, newest first
+  const seen = new Set<string>();
+  const latest = items
+    .filter((it) => {
+      const k = it.title.trim().toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .slice(0, 12);
   return (
     <section className="mpe-section" aria-labelledby="reel-strip-title">
       <div className="container">
@@ -23,7 +32,7 @@ export default function ReelStrip() {
                 <span aria-hidden="true">📽️ &amp; 📜</span>
                 <span className="sr-only">Videos and writings</span>
               </h2>
-              <p className="mpe-soft mt-2 max-w-xl">Every video I publish lands here first, next to everything I've written.</p>
+              <p className="mpe-soft mt-2 max-w-xl">Every video I publish shows up here, next to everything I've written.</p>
             </div>
             <Link href="/reel" className="mpe-btn mpe-btn-gold">
               Open the reel

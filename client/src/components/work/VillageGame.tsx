@@ -93,7 +93,7 @@ export default function VillageGame() {
               { k: "Quest length", v: "3 moons" },
               { k: "Party", v: "Your whole village" },
               { k: "Your part", v: "2 to 3 hrs a week" },
-              { k: "Seats", v: "A few a year" },
+              { k: "Openings", v: "A few a year" },
             ]}
           />
         </div>
@@ -177,7 +177,7 @@ export default function VillageGame() {
               </span>
               <span className="mpe-display text-xl block leading-tight">The Amora Game</span>
               <span className="mpe-soft text-sm inline-flex items-center gap-1">
-                Every role, its purpose, open seats live <ArrowUpRight className="w-3.5 h-3.5" />
+                Every role, its purpose, open roles live <ArrowUpRight className="w-3.5 h-3.5" />
               </span>
             </span>
           </a>

@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Play, X, ArrowUpRight } from "lucide-react";
 import { SPRITES, type Zeppelin } from "@/data/zeppelins";
 
@@ -12,6 +13,7 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
   const wrap = useRef<HTMLDivElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const openedAt = useRef(0);
   const [inView, setInView] = useState(false);
   const [open, setOpen] = useState(false);
   const sp = SPRITES[z.sprite];
@@ -38,13 +40,32 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
   useEffect(() => {
     if (!open) return;
     closeBtn.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return setOpen(false);
+      if (e.key !== "Tab") return;
+      // keep focus inside the film while it's open
+      const box = closeBtn.current?.closest(".zep-modal-box");
+      const items = box ? Array.from(box.querySelectorAll<HTMLElement>("button, a[href], iframe")) : [];
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const app = document.getElementById("root");
+    app?.setAttribute("inert", "");
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
+      app?.removeAttribute("inert");
       opener.current?.focus();
     };
   }, [open]);
@@ -59,23 +80,41 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
             type="button"
             className="zep-screen"
             style={{ left: `${(flip ? 1 - sx - sw : sx) * 100}%`, top: `${sy * 100}%`, width: `${sw * 100}%`, height: `${sh * 100}%` }}
-            onClick={() => setOpen(true)}
+            onClick={() => {
+              openedAt.current = Date.now();
+              setOpen(true);
+            }}
             aria-label={z.youtubeId ? `Play the film: ${z.title}` : `${z.title}: the film is landing soon`}
           >
             <img src={z.poster} alt="" loading="lazy" decoding="async" />
-            <span className="zep-play" aria-hidden="true">
-              <Play className="w-5 h-5" fill="currentColor" />
-            </span>
+            {z.youtubeId ? (
+              <span className="zep-play" aria-hidden="true">
+                <Play className="w-5 h-5" fill="currentColor" />
+              </span>
+            ) : (
+              <span className="zep-soon-tag mpe-mono" aria-hidden="true">
+                film landing soon
+              </span>
+            )}
           </button>
           <span className="zep-caption" aria-hidden="true">
-            {z.youtubeId ? `now showing: ${z.caption}` : `${z.caption}, landing soon`}
+            {z.youtubeId ? `now showing: ${z.caption}` : z.caption}
           </span>
         </div>
       </div>
 
-      {open && (
-        <div className="zep-modal" role="dialog" aria-modal="true" aria-label={z.title} onClick={() => setOpen(false)}>
+      {open && createPortal(
+        <div className="zep-modal" role="dialog" aria-modal="true" aria-label={z.title} onClick={() => Date.now() - openedAt.current > 400 && setOpen(false)}>
           <div className="zep-modal-box" onClick={(e) => e.stopPropagation()}>
+            {/* focus guards: tabbing off either end of the film loops back inside */}
+            <span
+              tabIndex={0}
+              aria-hidden="true"
+              onFocus={(e) => {
+                const items = e.currentTarget.parentElement!.querySelectorAll<HTMLElement>("button, a[href], iframe");
+                items[items.length - 1]?.focus();
+              }}
+            />
             <button ref={closeBtn} type="button" className="zep-close" onClick={() => setOpen(false)} aria-label="Close the film">
               <X className="w-5 h-5" />
             </button>
@@ -84,7 +123,6 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
                 src={`https://www.youtube-nocookie.com/embed/${z.youtubeId}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
                 title={z.title}
                 allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                allowFullScreen
               />
             ) : (
               <div className="zep-soon">
@@ -102,8 +140,10 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
               </div>
             )}
             <p className="zep-modal-title mpe-mono">{z.title}</p>
+            <span tabIndex={0} aria-hidden="true" onFocus={() => closeBtn.current?.focus()} />
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

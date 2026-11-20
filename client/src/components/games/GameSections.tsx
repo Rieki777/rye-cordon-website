@@ -160,6 +160,8 @@ function GameArt({ game }: { game: Game }) {
     return (
       <img
         src={game.image}
+        srcSet={game.imageSm ? `${game.imageSm} 640w, ${game.image} 1280w` : undefined}
+        sizes={game.imageSm ? "(max-width: 700px) 92vw, 600px" : undefined}
         alt={game.imageAlt ?? ""}
         style={{ objectPosition: game.imagePosition ?? "center" }}
         loading="lazy"
@@ -398,10 +400,6 @@ export function HiringCard() {
           See the open roles
           <ArrowUpRight className="w-4 h-4" />
         </a>
-        <a href="https://amora.cr/work-with-us/" target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-ghost whitespace-nowrap">
-          Work with us
-          <ArrowUpRight className="w-4 h-4" />
-        </a>
         <Link href="/contact" className="mpe-btn mpe-btn-ghost whitespace-nowrap">
           Write to me
         </Link>
@@ -631,7 +629,7 @@ const QUESTS = [
   { year: "2014", title: "The Heart Collaborative", body: "The first campaign. A holistic cooperative where the rules of every later game got their first playtest." },
   { year: "2017", title: "SEEDS", body: "A regenerative currency played by 10,000+ citizens around the world. Money redesigned to reward healing." },
   { year: "2019", title: "Hypha", body: "Coordination tools for organizations that run without bosses: proposals, roles and consent." },
-  { year: "2021", title: "The fatherhood quest", body: "Four years raising my children. I came back with more clarity than I left with." },
+  { year: "2022", title: "The fatherhood quest", body: "Four years raising my children. I came back with more clarity than I left with." },
   { year: "2026", title: "ReGen Civics and Village OS", body: "Back in the game, building the civic board and the open engine villages run on." },
   { year: "Now", title: "Amora and the ReGen Ship", body: "A village in Costa Rica and a pirate fleet in Cascadia. The games I'm inside every day.", now: true },
 ];

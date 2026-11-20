@@ -892,13 +892,13 @@ const SETUP_X = 150;
 const SETUP_CHAT: Array<{ q: string; a: string }> = [
   { q: "How do we decide things?", a: "By consent, in circles. Let's write it into the Game." },
   { q: "Who holds the money?", a: "Nobody alone. The ledger lives in the Game, open to all." },
-  { q: "What if someone burns out?", a: "They rest. We'll build a rest car and keep walking." },
+  { q: "And when someone burns out?", a: "They rest. We'll build a rest car and keep walking." },
   { q: "Where do newcomers start?", a: "A welcome quest. The Game teaches them, not one of us." },
 ];
 
 /* a speech bubble in the lane, with a tail pointing at whoever is talking */
 function Bubble({ x, y, text, who, fs, tail }: { x: number; y: number; text: string; who: string; fs: number; tail: "left" | "right" }) {
-  const size = 13 * Math.min(fs, 1.2);
+  const size = 14.5 * Math.min(fs, 1.15);
   const words = text.split(" ");
   const lines: string[] = [];
   let line = "";
@@ -918,7 +918,7 @@ function Bubble({ x, y, text, who, fs, tail }: { x: number; y: number; text: str
     <g className="xp-rise">
       <rect x={bx} y={y - h} width={w} height={h} rx={9} fill={PAPER} stroke={INK} strokeWidth={1.1} />
       <path d={tail === "left" ? `M${bx + 14} ${y - 1} l-6 10 l16 -10z` : `M${bx + w - 14} ${y - 1} l6 10 l-16 -10z`} fill={PAPER} stroke={INK} strokeWidth={1.1} />
-      <text x={bx + 10} y={y - h + 14} fontFamily="IBM Plex Mono, monospace" fontSize={size * 0.72} letterSpacing={1} fill={tail === "left" ? SAP : RUST}>
+      <text x={bx + 10} y={y - h + 14} fontFamily="IBM Plex Mono, monospace" fontSize={size * 0.76} letterSpacing={1} fill={who === "Rye" ? SEA : SAP}>
         {who.toUpperCase()}
       </text>
       {lines.map((l, i) => (

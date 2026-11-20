@@ -27,9 +27,9 @@ export const ZEPPELINS: Zeppelin[] = [
     from: "left",
     sprite: "zep1",
     title: "The ReGen Ship",
-    caption: "the ship's film",
+    caption: "the ship's film is on its way",
     youtubeId: null, // Rye is sending this one
-    poster: "/images/games/ship-crater-lake.webp",
+    poster: "/images/games/ship-panorama.webp",
     link: { label: "Board the ship", href: "https://regencivics.earth/ship" },
   },
   {

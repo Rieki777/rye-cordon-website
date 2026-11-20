@@ -170,7 +170,7 @@ export default function Layout({ children }: LayoutProps) {
           </Link>
 
           {/* Desktop nav */}
-          <div className={`hidden lg:flex items-center ${night ? "gap-5 xl:gap-6" : "gap-7 xl:gap-8"}`}>
+          <div className={`hidden xl:flex items-center ${night ? "gap-5 2xl:gap-6" : "gap-7 2xl:gap-8"}`}>
             {navLinks.map((link) => (
               <Link
                 key={link.href}
@@ -213,7 +213,7 @@ export default function Layout({ children }: LayoutProps) {
           </div>
 
           {/* Mobile: Work With Me CTA + hamburger */}
-          <div className="lg:hidden flex items-center gap-2 shrink-0 pl-2">
+          <div className="xl:hidden flex items-center gap-2 shrink-0 pl-2">
             <Link href="/roles" className="nav-btn nav-btn-solid hidden min-[360px]:inline-flex">
               Open roles
             </Link>
@@ -241,7 +241,7 @@ export default function Layout({ children }: LayoutProps) {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className={`lg:hidden backdrop-blur-xl border-b overflow-y-auto max-h-[calc(100dvh-64px)] ${night ? "bg-[#f8f2e3]/97 border-[#24261d]" : "bg-background/95 border-gold-warm/20"}`}
+              className={`xl:hidden backdrop-blur-xl border-b overflow-y-auto max-h-[calc(100dvh-64px)] ${night ? "bg-[#f8f2e3]/97 border-[#24261d]" : "bg-background/95 border-gold-warm/20"}`}
             >
               <div className="container py-4 flex flex-col gap-1">
                 {navLinks.map((link) => (
