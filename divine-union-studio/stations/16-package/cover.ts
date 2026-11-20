@@ -93,6 +93,28 @@ export function momentOn(edl: Pick<Edl, "segments" | "variants">, words: WordInd
   return wordGaps(edl, words, pick).find((g) => g.afterWord === moment.afterWord)?.timeSec ?? null;
 }
 
+/**
+ * Up to n cover times on one variant's own timeline, never mid-word (WP 1.6b
+ * review): the master's picks this variant plays, best first, then word gaps
+ * of the variant itself, from its middle out, for any it doesn't play.
+ */
+export function variantCoverTimes(edl: Pick<Edl, "segments" | "variants">, words: WordIndex, picks: readonly Moment[], pick: VersionPick, n: number): number[] {
+  const gaps = wordGaps(edl, words, pick);
+  const out: number[] = [];
+  for (const m of picks) {
+    const t = gaps.find((g) => g.afterWord === m.afterWord)?.timeSec;
+    if (t !== undefined && !out.includes(t)) out.push(t);
+    if (out.length === n) return out;
+  }
+  const mid = Math.floor(gaps.length / 2);
+  const order = gaps.map((g, i) => ({ g, d: Math.abs(i - mid) })).sort((a, b) => a.d - b.d);
+  for (const { g } of order) {
+    if (out.length === n) break;
+    if (out.every((t) => Math.abs(t - g.timeSec) >= MIN_MOMENT_GAP_SEC)) out.push(g.timeSec);
+  }
+  return out;
+}
+
 /** Whether a word id is one of the EDL's sources' (a moment never names a word the piece doesn't play). */
 export const ownWord = (edl: Pick<Edl, "sources">, id: string): boolean => wordParts(id).src in edl.sources;
 

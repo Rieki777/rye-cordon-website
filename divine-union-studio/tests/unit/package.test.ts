@@ -12,6 +12,8 @@ import { agentRuns, jobs, lessons, packages } from "../../shared/db/schema.ts";
 import { effectiveFields, packagesOf } from "../../shared/packages.ts";
 import type { PlatformId } from "../../shared/platforms.ts";
 import { PACKAGE_CAPS } from "../../stations/16-package/copy.ts";
+import { wordGaps } from "../../stations/16-package/cover.ts";
+import { edlKey } from "../../shared/edl.ts";
 import { coverJobKey, packageStep } from "../../stations/16-package/steps.ts";
 import { enqueue } from "../../shared/jobs.ts";
 import { coverPiece, laneSettings, packagePiece, paidPlacementFrom, zipPackage, type PackageDeps } from "../../stations/16-package/station.ts";
@@ -205,6 +207,21 @@ test("covers: three moments on the master, the lane's cover per image platform, 
   // A second run finds nothing in draft and draws nothing.
   await coverPiece({ db: t.db, blobs: t.blobs, config: t.config, renders, covers }, PIECE);
   expect(covers.drawn).toHaveLength(2);
+});
+
+test("a variant cut without the master's best moments gets its cover frame in a word gap of its own timeline", async () => {
+  const { deps, renders, edl } = await setup("divine-union", ["youtube_short", "tiktok"]);
+  // TikTok's length drops g1, where the master's sharpest moments are (near 2 s).
+  const short = { ...edl, variants: { ...edl.variants, lengths: [...edl.variants.lengths, { id: "short", drop_segments: ["g1"] }] }, versions: edl.versions.map((v) => (v.platform === "tiktok" ? { ...v, length: "short" } : v)) };
+  await t.blobs.put(edlKey(edl.order_id, PIECE, 1), JSON.stringify(short), "application/json");
+  const master = renders.renders[0]!;
+  renders.renders.splice(0, 1, { ...master, platforms: ["youtube_short"] }, { ...master, id: "RTIKTOK".padEnd(26, "0"), role: "variant", platforms: ["tiktok"], lengthId: "short" });
+  t.agent.enqueue(success(cleanCopy(["youtube_short", "tiktok"])));
+  await packagePiece(deps, PIECE);
+  await coverPiece({ db: t.db, blobs: t.blobs, config: t.config, renders, covers: new FakeCovers() }, PIECE);
+  const tiktok = (await packagesOf(t.db, PIECE, 1)).find((r) => r.platform === "tiktok")!;
+  const gaps = wordGaps(short, piecesWords(), { hook: "h1", length: "short" }).map((g) => Math.round(g.timeSec * 1000));
+  expect(gaps).toContain(tiktok.fields.cover_timestamp_ms);
 });
 
 test("long-form gets three 1280x720 thumbnails and its chapters in the description", async () => {

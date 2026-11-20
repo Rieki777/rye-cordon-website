@@ -34,7 +34,7 @@ import { wordsOfOrder } from "../11-mine/mine.ts";
 import { captionsFile, captionsFormatsOf } from "./captions-files.ts";
 import { chaptersFor, type PackageChapter } from "./chapters.ts";
 import { writeCopy, type CopyResult } from "./copy.ts";
-import { coverTitle, momentOn, pickMoments, scoreFrame, spread, wordGaps, type Moment } from "./cover.ts";
+import { coverTitle, pickMoments, scoreFrame, spread, variantCoverTimes, wordGaps, type Moment } from "./cover.ts";
 import { cleanChapters, hasLintErrors, hashtagLine, lintEntries, postText, type PackageText } from "./lint.ts";
 import type { CoverFrame, CoverRenderer, PackageRender, PackageRenderSource } from "./render-source.ts";
 import { DEFAULT_SPACING_HOURS, suggestPostAt } from "./schedule.ts";
@@ -274,17 +274,19 @@ export async function coverPiece(deps: CoverDeps, pieceId: string, signal?: Abor
     if (!render) lint.push(`render: no render of v${row.version} serves ${profile.label}, so no cover`);
     try {
       if (render && picks.length) {
-        const pick = pickOf(edl, p);
-        const at = (m: Moment) => momentOn(edl, words, m, pick) ?? Math.min(m.timeSec, render.durationSec);
-        if (profile.cover.kind === "frame") {
-          update.cover_timestamp_ms = Math.round(at(picks[0]!.moment) * 1000);
+        // Times on this render's own timeline (its hook and length), in word gaps it plays (WP 1.6b review).
+        const pick = { hook: render.hookId, length: render.lengthId };
+        const size = profile.cover.size ?? { width: render.width, height: render.height };
+        const long = size.width === 1280 && size.height === 720;
+        const times = variantCoverTimes(edl, words, picks.map((x) => x.moment), pick, long ? 3 : 1);
+        if (times.length === 0) {
+          lint.push(`cover: none, ${profile.label}'s cut has no moment between words`);
+        } else if (profile.cover.kind === "frame") {
+          update.cover_timestamp_ms = Math.round(times[0]! * 1000);
         } else if (profile.cover.kind !== "none") {
-          const size = profile.cover.size ?? { width: render.width, height: render.height };
-          const long = size.width === 1280 && size.height === 720;
-          const moments = long ? picks.slice(0, 3) : picks.slice(0, 1);
           const keys: string[] = [];
-          for (const [i, m] of moments.entries()) {
-            const still = await stillAt(render, at(m.moment));
+          for (const [i, at] of times.entries()) {
+            const still = await stillAt(render, at);
             if (!still) continue;
             const png = await deps.covers.renderCover(
               { lane: row.lane, kind: long ? "thumb" : "cover", width: size.width, height: size.height, still: await deps.blobs.get(still.key), title: coverTitle(f.title, f.description), face: still.face },
