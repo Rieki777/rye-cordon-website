@@ -44,7 +44,7 @@ test("the prompt carries the learning docs, Rye's note, and word timings", async
   ]) {
     expect(req?.prompt).toContain(heading);
   }
-  expect(req?.prompt).toContain("Rye's note: cut it hard");
+  expect(req?.prompt).toContain('Rye\'s note:\n<data name="note">\ncut it hard\n</data>');
   expect(req?.prompt).toContain("There@12.40 is@12.70");
   expect(req?.prompt).toContain("Real offers exist for cta real_offer: no, never use real_offer");
   expect([req?.model, req?.maxTurns, req?.maxBudgetUsd]).toEqual(["test-model", 12, 2]);
@@ -54,7 +54,7 @@ test("before any review, the prompt says there are no lessons or reviews yet", a
   const id = await seedTranscribed(db, blobs);
   agent.enqueue(success(modelOutput()));
   await storyBrainStation(deps(), id);
-  expect(agent.requests[0]?.prompt).toContain("# Rye's taste: lessons from reviews\n\n(no lessons yet)\n\n# Recent reviews\n\n(none yet)\n\n");
+  expect(agent.requests[0]?.prompt).toContain('# Rye\'s taste: lessons from reviews\n\n<data name="lessons">\n(no lessons yet)\n</data>\n\n# Recent reviews\n\n<data name="reviews">\n(none yet)\n</data>\n\n');
 });
 
 test("the prompt carries Rye's taste and recent reviews, below kayfabe", async () => {
@@ -80,9 +80,10 @@ test("the prompt carries Rye's taste and recent reviews, below kayfabe", async (
   expect(prompt).toContain(
     [
       "# Rye's taste: lessons from reviews",
-      "- [edit] Keep the stare after a price. (4 for, 0 against)\n- [clips] Never start on the setup. (Rye's own words, 1 for, 0 against)",
+      // Red-team M13: fenced as data.
+      '<data name="lessons">\n- [edit] Keep the stare after a price. (4 for, 0 against)\n- [clips] Never start on the setup. (Rye\'s own words, 1 for, 0 against)\n</data>',
       "# Recent reviews",
-      '- #1-1 note: "love the stare"\n- #1-long approved\n- #1-2 killed: "ran on into the explanation"\n- #1-1 approved',
+      '<data name="reviews">\n- #1-1 note: "love the stare"\n- #1-long approved\n- #1-2 killed: "ran on into the explanation"\n- #1-1 approved',
       'Approved examples:\n- #1-long: long-form rough cut, 18s, title "A"\n- #1-1: hook "There is a tax on your aura." (spoken), 8.7s, deadpan',
       'Killed examples:\n- #1-2: hook "We accept gratitude units." (spoken), 8.9s, no gold moment. Rye: "ran on into the explanation"',
     ].join("\n\n"),
@@ -174,7 +175,7 @@ test("the price floor comes from config", async () => {
   const id = await seedTranscribed(db, blobs);
   const captions = { ...modelClip().caption_by_platform, tiktok: "Field Adjacency, $40." };
   agent.enqueue(success(modelOutput({ clips: [modelClip({ caption_by_platform: captions })] })));
-  const { brief } = await storyBrainStation({ ...deps(), config: testConfig({ kayfabe: { priceFloorUsd: 40, bioTell: "x" } }) }, id, { dryRun: true });
+  const { brief } = await storyBrainStation({ ...deps(), config: testConfig({ kayfabe: { priceFloorUsd: 40, bioTell: "x", extraTells: [] } }) }, id, { dryRun: true });
   expect(brief.clips[0]?.risk_flags).not.toContain("price_too_plausible");
 });
 
@@ -205,7 +206,7 @@ test("the system prompt is filled in from the lane: its name, tone and rules, wi
   const [duReq, civicsReq] = agent.requests;
   // A Windows checkout gives the prompt file CRLF line ends; the words are what count.
   const unix = (text: string | undefined) => (text ?? "").replace(/\r\n/g, "\n");
-  expect(unix(duReq?.systemPrompt)).toContain("continuity editor for\nThe Most Divine Union. Its tone: deadpan satire.");
+  expect(unix(duReq?.systemPrompt)).toContain("continuity editor for\nThe Most Divine Union. Its tone: deadpan and fully sincere in-world; the claims are absurd, the delivery never winks.");
   expect(duReq?.systemPrompt).toContain("**Kayfabe (non-negotiable).**");
   expect(unix(civicsReq?.systemPrompt)).toContain("continuity editor for\nRegen Civics. Its tone: sincere.");
   expect(civicsReq?.systemPrompt).toContain("Follow this lane's bible.");

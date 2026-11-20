@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { DEFAULT_BIO_TELL, DEFAULT_PRICE_FLOOR_USD, plausiblePrice, usd } from "./absurdity.ts";
+import { DEFAULT_BIO_TELL, DEFAULT_PRICE_FLOOR_USD, currentExtraTells, plausiblePrice, setExtraTells, tellsIn, usd } from "./absurdity.ts";
 import { r2Endpoint } from "./blob.ts";
 import { JOB_KINDS, SERIAL_KINDS, parseRole, type JobKind, type Role } from "./jobs.ts";
 import { DEFAULT_LANE_ID, LANE_IDS, resolveLane, type LaneId } from "./lanes.ts";
@@ -119,6 +119,9 @@ const Env = z.object({
   // floor in a normal unit is flagged price_too_plausible; the bio carries the tell.
   DU_PRICE_FLOOR_USD: z.coerce.number().positive().default(DEFAULT_PRICE_FLOOR_USD),
   KAYFABE_BIO_TELL: z.string().min(1).default(DEFAULT_BIO_TELL),
+  // Red-team M7: extra words that name the joke, comma separated (Rye's call; candidates
+  // in EXTRA_TELL_CANDIDATES: funny, skit, sketch, humor). Default none.
+  KAYFABE_EXTRA_TELLS: z.string().default(""),
 });
 
 export type Config = {
@@ -181,8 +184,9 @@ export type Config = {
   /**
    * Divine Union's absurdity floor (DU_PRICE_FLOOR_USD) and the in-world bio
    * line every account bio carries (KAYFABE_BIO_TELL, checked by the M3 publisher).
+   * extraTells: KAYFABE_EXTRA_TELLS, words added to the tell list (loadConfig sets them).
    */
-  kayfabe: { priceFloorUsd: number; bioTell: string };
+  kayfabe: { priceFloorUsd: number; bioTell: string; extraTells: readonly string[] };
   docsDir: string;
   promptsDir: string;
 };
@@ -263,7 +267,8 @@ export function checkStudioUrl(url: string | undefined): void {
  * own prices clear the floor. Anything else stops the boot.
  */
 export function checkBioTell(tell: string, floorUsd: number): void {
-  if (/comedy/i.test(tell)) throw new Error('KAYFABE_BIO_TELL must not say "comedy": the absurdity is the tell.');
+  const named = tellsIn(tell)[0];
+  if (named) throw new Error(`KAYFABE_BIO_TELL must not say "${named}": the absurdity is the tell.`);
   const plausible = plausiblePrice(tell, floorUsd);
   if (plausible) throw new Error(`KAYFABE_BIO_TELL: '${plausible.match}' is under the ${usd(floorUsd)} floor (DU_PRICE_FLOOR_USD).`);
 }
@@ -279,6 +284,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const role = parseRole(e.ROLE);
   // M1 1.1: drop
   if (e.STUDIO_SESSION_SECRET) checkStudioUrl(e.STUDIO_PUBLIC_URL);
+  // Every tell check (package lint, Check C14, the brand kit) reads the extra tells from here.
+  setExtraTells(e.KAYFABE_EXTRA_TELLS.split(","));
   checkBioTell(e.KAYFABE_BIO_TELL, e.DU_PRICE_FLOOR_USD);
   const apiId = pair(["DU_TELEGRAM_API_ID", e.DU_TELEGRAM_API_ID], ["DU_TELEGRAM_API_HASH", e.DU_TELEGRAM_API_HASH]);
   const serviceAccountJson = pair(
@@ -350,7 +357,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         image: e.PROVIDER_MAX_IMAGE_MB ? e.PROVIDER_MAX_IMAGE_MB * 1024 ** 2 : DEFAULT_DOWNLOAD_CAPS.image,
       },
     },
-    kayfabe: { priceFloorUsd: e.DU_PRICE_FLOOR_USD, bioTell: e.KAYFABE_BIO_TELL },
+    kayfabe: { priceFloorUsd: e.DU_PRICE_FLOOR_USD, bioTell: e.KAYFABE_BIO_TELL, extraTells: currentExtraTells() },
     docsDir: REPO_DOCS_DIR,
     promptsDir: REPO_PROMPTS_DIR,
   };

@@ -22,7 +22,7 @@ export function r2Origins(r2: Pick<Config["r2"], "endpoint" | "bucket">): string
   return [url.origin, `${url.protocol}//${r2.bucket}.${url.host}`];
 }
 
-export type WebDeps = Pick<Deps, "db" | "blobs" | "multipart" | "messenger" | "review"> & { config: Pick<Config, "studio" | "r2" | "defaultLane"> & Partial<Pick<Config, "kayfabe">> };
+export type WebDeps = Pick<Deps, "db" | "blobs" | "multipart" | "messenger" | "review"> & { config: Pick<Config, "studio" | "r2" | "defaultLane"> & Partial<Pick<Config, "kayfabe" | "docsDir">> };
 
 /**
  * The routes and the static page for makeHttpServer, or null with the

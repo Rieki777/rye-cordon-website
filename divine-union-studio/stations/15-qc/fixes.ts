@@ -10,7 +10,8 @@
 import { z } from "zod";
 import { beatAllowed, layoutFor, type BrandKit } from "../../shared/brand.ts";
 import { BEAT_KINDS, CAPTION_BANDS, FRAMING_MODES, locate, type CaptionBand, type Edl, type EdlOp, type VersionPick, type WordIndex } from "../../shared/edl.ts";
-import { EXPLICIT_TELL } from "../../shared/absurdity.ts";
+import { tellsIn } from "../../shared/absurdity.ts";
+import { identityIn } from "../../shared/kayfabe.ts";
 import { laneOf } from "../../shared/lanes.ts";
 import { PLATFORM_IDS } from "../../shared/platforms.ts";
 import { beatSpineConflict } from "../12-direct/check.ts";
@@ -116,8 +117,12 @@ export function compileFixes(edl: Edl, words: WordIndex, kit: BrandKit, fixes: r
           no("no em-dash");
           break;
         }
-        if (kayfabe && EXPLICIT_TELL.test(fix.text)) {
+        if (kayfabe && tellsIn(fix.text).length) {
           no("the text names the joke; in Divine Union the absurdity is the tell");
+          break;
+        }
+        if (kayfabe && identityIn(fix.text).length) {
+          no("the text names Rye's real identity; in Divine Union he is Brad Gardens");
           break;
         }
         const was =

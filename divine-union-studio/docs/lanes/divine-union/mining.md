@@ -6,9 +6,9 @@ and nothing from another lane. Rye edits it.*
 Moment types are laugh types: `escalation`, `price_reveal`, `deadpan_hold`,
 `reframe`, `callback`, `non_reaction`, `jargon`, `ritual`.
 
-A good moment keeps the whole joke: setup, line, reaction hold, button. It
+A good moment keeps the whole bit: setup, line, reaction hold, button. It
 ends on the punchline plus the silence after it. Never cut the pause; the
-pause is the joke.
+pause is the payoff.
 
 Rubric: score each item 0 to 4.
 

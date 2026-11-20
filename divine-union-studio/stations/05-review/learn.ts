@@ -21,6 +21,7 @@ import type { Db } from "../../shared/db/client.ts";
 import { LESSON_SCOPES, LESSON_SOURCES, LESSON_STAGES, feedback, feedbackEvents, lessons } from "../../shared/db/schema.ts";
 import { unfoldedTaste, type FeedbackEvent } from "../../shared/feedback-events.ts";
 import { earlierFeedback, reviewLine, unfoldedFeedback, type FeedbackRow } from "../../shared/feedback.ts";
+import { DATA_RULE, fence } from "../../shared/fence.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
 import { noEmDash } from "../../shared/kayfabe.ts";
 import { laneOf, type LaneId } from "../../shared/lanes.ts";
@@ -97,24 +98,27 @@ export function buildLessonsPrompt(
   notes: readonly FeedbackEvent[] = [],
   forgotten: readonly Lesson[] = [],
 ): string {
-  const orNone = (lines: string[]) => (lines.length ? lines.join("\n") : "(none yet)");
+  // Red-team M13: Rye's words, the clips and the lessons made from them are fenced as data.
+  const orNone = (name: string, lines: string[]) => (lines.length ? fence(name, lines.join("\n")) : "(none yet)");
   return [
+    DATA_RULE,
     "# Current lessons",
-    orNone(current.map((l) => `- id ${l.id} (${l.source}, ${scopeOf(l)}, helpful ${l.helpful}, harmful ${l.harmful}): ${l.text}`)),
+    orNone("current lessons", current.map((l) => `- id ${l.id} (${l.source}, ${scopeOf(l)}, helpful ${l.helpful}, harmful ${l.harmful}): ${l.text}`)),
     ...(forgotten.length
-      ? ["# Lessons Rye removed", "Rye removed these. Never add them again, in any wording.", forgotten.map((l) => `- ${l.text}`).join("\n")]
+      ? ["# Lessons Rye removed", "Rye removed these. Never add them again, in any wording.", fence("removed lessons", forgotten.map((l) => `- ${l.text}`).join("\n"))]
       : []),
     "# New reviews",
     "Oldest first. Cite these ids in review_ids.",
     orNone(
+      "new reviews",
       fresh.map((r) => `- review ${r.id}: ${r.verdict}. Rye's words: ${r.text ? JSON.stringify(r.text) : "none"}\n  clip: ${JSON.stringify(r.clip)}`),
     ),
     "# New notes",
     "Rye's taste notes outside a review, oldest first. Cite these ids in note_ids.",
-    orNone(notes.map(noteLine)),
+    orNone("new notes", notes.map(noteLine)),
     "# Earlier reviews",
     "For context only.",
-    orNone(earlier.map((r) => `- review ${r.id}: ${reviewLine(r)}`)),
+    orNone("earlier reviews", earlier.map((r) => `- review ${r.id}: ${reviewLine(r)}`)),
   ].join("\n\n");
 }
 

@@ -13,7 +13,7 @@
 //           price, a health claim, and what the trim changed.
 import { DEFAULT_PRICE_FLOOR_USD } from "../../shared/absurdity.ts";
 import type { Flag } from "../../shared/flags.ts";
-import { TRIGGERS, dropTellSentences, hasTell, isBroken, lintPackageFields, noEmDash } from "../../shared/kayfabe.ts";
+import { TRIGGERS, dropSentences, dropTellSentences, hasTell, isBroken, lintPackageFields, noEmDash, sells } from "../../shared/kayfabe.ts";
 import type { Lane } from "../../shared/lanes.ts";
 import { PROFILES, textLength, type PlatformId, type PlatformProfile } from "../../shared/platforms.ts";
 import { chaptersBlock, type PackageChapter } from "./chapters.ts";
@@ -44,6 +44,8 @@ export type LintContext = {
   /** The long-form chapters written into the description. */
   chapters?: readonly PackageChapter[];
   priceFloorUsd?: number;
+  /** Divine Union: the hosts its real-offers.md lists (realOfferLinks). None: no link anywhere. */
+  allowedLinks?: readonly string[];
   /** A sincere lane's flag triggers from its bible (flagTriggersFor). */
   flagTriggers?: readonly Flag[];
 };
@@ -144,7 +146,7 @@ export function lintPackage(text: PackageText, ctx: LintContext): LintResult {
   // The lane's word rules: Divine Union's kayfabe in full; a sincere lane's opted-in flags.
   const words = readable(text, ctx.chapters);
   if (ctx.lane.kayfabe) {
-    const k = lintPackageFields(words, { priceFloorUsd: ctx.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD });
+    const k = lintPackageFields(words, { priceFloorUsd: ctx.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD, allowedLinks: ctx.allowedLinks ?? [] });
     for (const r of k.refused) err("kayfabe", fieldOf(r), r);
     flags.push(...k.flags);
   } else {
@@ -175,6 +177,7 @@ function fieldOf(refusal: string): LintField {
  */
 export function cleanChapters(chapters: readonly PackageChapter[], lane: Lane, platform: PlatformId): { chapters: PackageChapter[]; note: string | null } {
   if (lane.kayfabe && chapters.some((c) => hasTell(c.title))) return { chapters: [], note: "lint: trimmed the chapters: one named the joke or Rye, so there are none" };
+  if (lane.kayfabe && chapters.some((c) => sells(c.title))) return { chapters: [], note: "lint: trimmed the chapters: one sold something, so there are none" };
   const refused = PROFILES[platform].text.descriptionForbidden ?? [];
   let changed = false;
   const out = chapters.map((c) => {
@@ -212,7 +215,7 @@ const firstLine = (description: string): string => description.split(/(?<=[.?!])
 /** Whether lint entries hold an error code couldn't fix (trim notes and flags aren't errors). */
 export const hasLintErrors = (entries: readonly string[]): boolean => entries.some((e) => e.startsWith("lint: ") && !e.startsWith("lint: trimmed "));
 
-const SELLING = /^the first comment (?:names a price|asks people to book|carries a link)/;
+const SELLING = /^the first comment (?:names a price|asks people to book|names a way to pay|gives contact details|carries a link)/;
 
 /**
  * The last resort after the retry: fixes every error in code and says what
@@ -238,23 +241,32 @@ export function trimPackage(text: PackageText, ctx: LintContext): { text: Packag
       t.description = dropTellSentences(t.description);
       note("the caption: a sentence that named the joke or Rye");
     }
-    if (t.title !== null && hasTell(t.title)) {
-      const kept = dropTellSentences(t.title);
+    // Red-team H1: Divine Union sells nothing in any field, so a sentence that books, takes payment or links goes whole.
+    const sold = (s: string) => sells(s, { allowedLinks: ctx.allowedLinks ?? [] });
+    if (sold(t.description)) {
+      t.description = dropSentences(t.description, sold);
+      note("the caption: a sentence that sold something (Divine Union sells nothing)");
+    }
+    if (t.title !== null && (hasTell(t.title) || sold(t.title))) {
+      const told = hasTell(t.title);
+      const kept = dropSentences(t.title, (s) => hasTell(s) || sold(s));
       // Nothing readable left: the caption's first line, itself clean, is the title.
       t.title = isBroken(kept) ? firstLine(t.description) : kept;
-      note(isBroken(kept) ? "the title: it named the joke or Rye, so it is the caption's first line" : "the title: a phrase that named the joke or Rye");
+      const why = told ? "named the joke or Rye" : "sold something";
+      note(isBroken(kept) ? `the title: it ${why}, so it is the caption's first line` : `the title: a phrase that ${why}`);
     }
     for (const f of ["first_comment", "alt_text"] as const) {
       const v = t[f];
-      if (v === null || !hasTell(v)) continue;
-      const kept = dropTellSentences(v);
+      if (v === null || !(hasTell(v) || sold(v))) continue;
+      const told = hasTell(v);
+      const kept = dropSentences(v, (s) => hasTell(s) || sold(s));
       t[f] = isBroken(kept) ? null : kept;
-      note(`${where(f)}: ${isBroken(kept) ? "nothing left once the joke or Rye was out" : "a sentence that named the joke or Rye"}`);
+      note(`${where(f)}: ${isBroken(kept) ? `nothing left once ${told ? "the joke or Rye was" : "what it sold was"} out` : `a sentence that ${told ? "named the joke or Rye" : "sold something"}`}`);
     }
-    const kept = t.hashtags.filter((h) => !hasTell(h));
+    const kept = t.hashtags.filter((h) => !hasTell(h) && !sold(h));
     if (kept.length !== t.hashtags.length) {
       t.hashtags = kept;
-      note("the hashtags: a tag that names the joke or Rye's real identity");
+      note("the hashtags: a tag that names the joke or Rye's real identity, or sold something");
     }
   }
   for (const f of ["title", "description", "first_comment", "alt_text"] as const) {

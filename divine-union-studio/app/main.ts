@@ -214,7 +214,7 @@ const app = buildApp({
   // M1 1.7: the review room shows the renders' media (stations/14-render/review-source.ts) with QC's
   // and the critic's verdicts on top (batch approve reads them). M1 1.6b: each platform's package from
   // the packages table, and Rye's edits back to it (stations/16-package/review.ts).
-  review: withQc(new RendersReviewSource({ blobs, packages: packageSource(config) }), () => app.ctx.deps.qcRenders),
+  review: withQc(new RendersReviewSource({ blobs, packages: packageSource(config), priceFloorUsd: config.kayfabe.priceFloorUsd }), () => app.ctx.deps.qcRenders),
   checks: () => [
     // /check arriving at all proves the bot works; this line says which mode it is in.
     { name: "telegram", run: async () => (telegramServer ? "big-file mode, files up to 2 GB" : "files up to 20 MB") },

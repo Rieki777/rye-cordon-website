@@ -14,6 +14,8 @@
 //   sheets      the master's contact and hook sheets (what the critic saw)
 //   notices     a fallback edit's Check errors (never rendered, 1.5's rule),
 //               a render still running or failed
+//   kayfabe     every kayfabe flag: the EDL's, and a fresh scan of what is said
+//               (red-team H3); a flagged piece is never batchable (isClean)
 //
 // QC's verdicts are layered on by withQc (stations/15-qc/review.ts).
 import { and, eq } from "drizzle-orm";
@@ -21,6 +23,8 @@ import { getJson, type BlobStore } from "../../shared/blob.ts";
 import type { Conn } from "../../shared/db/client.ts";
 import { renders } from "../../shared/db/schema.ts";
 import { outputTime, timeline, type Edl } from "../../shared/edl.ts";
+import { spokenScan } from "../../shared/caption-scan.ts";
+import { laneOf } from "../../shared/lanes.ts";
 import { fillsOf } from "../../shared/piece-fills.ts";
 import { platformLabel } from "../../shared/platforms.ts";
 import { emptyMaterials, type Materials, type Media, type PackageSource, type PieceRow, type PlatformPackage, type ReviewSource } from "../../shared/review-source.ts";
@@ -29,7 +33,26 @@ import { loadEdl, wordsFor, type TimelineJson } from "./plan.ts";
 import { captionsVttKeyOf } from "./review-assets.ts";
 import { reviewDirOf, type RenderRow } from "./station.ts";
 
-export type RendersReviewDeps = { blobs: BlobStore; packages?: PackageSource };
+/** priceFloorUsd: DU_PRICE_FLOOR_USD, for the spoken scan's price flags (left out: the default floor). */
+export type RendersReviewDeps = { blobs: BlobStore; packages?: PackageSource; priceFloorUsd?: number };
+
+/** The Check entries that are kayfabe notes, without their rule code ("C14 health_claim: ..." is "health_claim: ..."). */
+const KAYFABE_WARNING = /^C(?:14|27) (?=[a-z_]+: )/;
+
+/**
+ * Red-team H3: every kayfabe flag on a piece, each once, for Rye's card: the
+ * EDL's own (Check's flags, and C14 and C27 warnings), and a fresh scan of what
+ * the piece says, so an EDL checked before the spoken scan still shows it.
+ */
+export async function kayfabeOf(blobs: BlobStore, edl: Edl, priceFloorUsd?: number): Promise<string[]> {
+  const notes = [...edl.check.flags.map((f) => f.note), ...edl.check.warnings.filter((w) => KAYFABE_WARNING.test(w)).map((w) => w.replace(KAYFABE_WARNING, ""))];
+  if (laneOf(edl.lane).kayfabe) {
+    const words = await wordsFor(blobs, edl).catch(() => null);
+    if (words) notes.push(...spokenScan(edl, words, priceFloorUsd === undefined ? {} : { priceFloorUsd }).flags.map((f) => f.note));
+    else notes.push("kayfabe: the transcript can't be read, so what the piece says wasn't scanned; watch it through");
+  }
+  return [...new Set(notes)];
+}
 
 /** The newest attempt of each variant (a re-render is a new attempt; the old one is history). */
 export function newestPerVariant(rows: readonly RenderRow[]): RenderRow[] {
@@ -105,8 +128,9 @@ export class RendersReviewSource implements ReviewSource {
     if (piece.edlVersion === 0) return base;
     const edl = await loadEdl(blobs, piece.orderId, piece.id, piece.edlVersion).catch(() => null);
     if (!edl) return { ...base, notices: [`EDL v${piece.edlVersion} can't be read`] };
+    const kayfabe = await kayfabeOf(blobs, edl, this.deps.priceFloorUsd);
     // A fallback edit that failed Check is never rendered (1.5's rule): Rye reads why, and sees no media.
-    if (!edl.check.ok) return { ...base, notices: [`This edit failed Check, so it wasn't rendered: ${edl.check.errors.slice(0, 5).join("; ") || "no errors listed"}`] };
+    if (!edl.check.ok) return { ...base, kayfabe, notices: [`This edit failed Check, so it wasn't rendered: ${edl.check.errors.slice(0, 5).join("; ") || "no errors listed"}`] };
 
     const rows = newestPerVariant(await conn.select().from(renders).where(and(eq(renders.pieceId, piece.id), eq(renders.edlVersion, piece.edlVersion))));
     const notices: string[] = [];
@@ -155,6 +179,7 @@ export class RendersReviewSource implements ReviewSource {
       master: masterMedia,
       hooks,
       platforms,
+      kayfabe,
       segments: timelineJson ? segmentsOf(timelineJson) : null,
       fillFrames: done ? await fillFramesOf(blobs, piece, edl, done).catch(() => ({})) : {},
       sheets: done ? { contactKey: done.contactKey, hookSheetKey: done.hookSheetKey } : null,

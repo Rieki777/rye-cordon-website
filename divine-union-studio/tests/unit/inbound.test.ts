@@ -29,7 +29,7 @@ test("a late note on a cut upload re-runs the story brain if no card has gone ou
   expect(t.messenger.texts()).toContain("Added that note to #1. Re-running the story brain with it.");
   await t.app.drain();
   expect(t.agent.requests).toHaveLength(2);
-  expect(t.agent.requests[1]?.prompt).toContain("Rye's note: make it about the late fee");
+  expect(t.agent.requests[1]?.prompt).toContain('Rye\'s note:\n<data name="note">\nmake it about the late fee\n</data>');
 });
 
 test("a late note after cards went out says to use Redo", async () => {
@@ -54,7 +54,7 @@ test("a note that comes in mid-cut re-runs the story brain once the cut finishes
   };
   await t.app.handle(video());
   await t.app.drain();
-  expect(t.agent.requests[1]?.prompt).toContain("Rye's note: open on the price");
+  expect(t.agent.requests[1]?.prompt).toContain('Rye\'s note:\n<data name="note">\nopen on the price\n</data>');
   expect(t.messenger.texts().slice(-3)).toEqual([
     "Added that note to #1. Re-running the story brain with it once the cut finishes.",
     "Your note on #1 came in mid-cut. Running the story brain again with it.",

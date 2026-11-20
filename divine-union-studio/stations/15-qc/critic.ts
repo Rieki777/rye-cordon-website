@@ -127,7 +127,7 @@ export function derivedScores(a: Pick<CriticAnswer, "dimensions">): { per: Recor
 /** Reject by default: a failed check or a dimension at 0 fails the round. */
 export const criticPasses = (a: Pick<CriticAnswer, "dimensions" | "checks">): boolean => !a.checks.some((c) => !c.pass) && !a.dimensions.some((d) => d.score === 0);
 
-const TELL_ALL = new RegExp(EXPLICIT_TELL.source, "gi");
+const TELL_ALL = new RegExp(EXPLICIT_TELL.source, `${EXPLICIT_TELL.flags}g`);
 
 /** In a kayfabe lane, every word that names the genre comes out of what Rye reads. */
 export function scrubTell(text: string, lane: LaneId): string {

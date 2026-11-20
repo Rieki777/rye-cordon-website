@@ -19,11 +19,13 @@ import path from "node:path";
 import { monotonicFactory } from "ulid";
 import type { AgentRunner } from "../../shared/agent.ts";
 import { getJson, type BlobStore } from "../../shared/blob.ts";
+import { FileBrandKits, type BrandKit } from "../../shared/brand.ts";
 import type { Config } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { edls, packages } from "../../shared/db/schema.ts";
 import { Edl, timeline, timelineDuration, type VersionPick, type WordIndex } from "../../shared/edl.ts";
 import { flagTriggersFor } from "../../shared/kayfabe.ts";
+import { allowedLinksFor } from "../../shared/learning-docs.ts";
 import { laneDir, laneOf, type LaneId } from "../../shared/lanes.ts";
 import { effectiveFields, packagesOf, type PackageFields, type PackageRow } from "../../shared/packages.ts";
 import { PROFILES, lanePlatformsFrom, madeForKidsFrom, type PlatformId } from "../../shared/platforms.ts";
@@ -46,6 +48,20 @@ export type CoverDeps = { db: Db; blobs: BlobStore; config: Pick<Config, "docsDi
 export class PackageFailed extends Error {}
 /** The lane's settings can't be read or name nothing to post to: no package, and no retry until Rye fixes the bible. */
 export class PackageSettingsMissing extends PackageFailed {}
+
+/** Piece formats that always carry the AI label: a music video's song and pictures are generated (docs/plans/2026-11-19-music-videos.md). */
+export const AI_LABEL_FORMATS: readonly string[] = ["music_video"];
+
+/**
+ * Red-team M14: whether a piece's packages carry the platform's AI label. True
+ * when any EDL asset is generated (ai_generated, or licensed "generated"),
+ * when the lane's or series' kit has a disclosure line (the Priestess: its
+ * pictures are made with AI tools), or when the format is a music video.
+ * Computed from the piece, never typed, never flipped to pass a check.
+ */
+export function aiLabelFor(edl: Pick<Edl, "assets">, kit: Pick<BrandKit, "disclosure_line">, format: string): boolean {
+  return edl.assets.some((a) => a.ai_generated || a.license === "generated") || !!kit.disclosure_line?.trim() || AI_LABEL_FORMATS.includes(format);
+}
 
 /** Everything under packages/{orderId}/ (lifecycle: Infrequent Access at 90 days, keep). */
 export const packageDir = (orderId: string, pieceId: string, version: number): string => `packages/${orderId}/${pieceId}/e${version}`;
@@ -77,7 +93,8 @@ export async function laneSettings(docsDir: string, laneId: LaneId) {
     throw new PackageSettingsMissing(`${where} can't be read (${err instanceof Error ? err.message : String(err)}), so ${lane.label} gets no packages`);
   }
   try {
-    return { lane, platforms: lanePlatformsFrom(bible, where), madeForKids: madeForKidsFrom(bible, where), paidPlacement: paidPlacementFrom(bible, where), flagTriggers: flagTriggersFor(lane, bible) };
+    const allowedLinks = lane.kayfabe ? await allowedLinksFor(docsDir, laneId) : [];
+    return { lane, platforms: lanePlatformsFrom(bible, where), madeForKids: madeForKidsFrom(bible, where), paidPlacement: paidPlacementFrom(bible, where), flagTriggers: flagTriggersFor(lane, bible), allowedLinks };
   } catch (err) {
     throw new PackageSettingsMissing(`${err instanceof Error ? err.message : String(err)}; ${lane.label} gets no packages until it says`);
   }
@@ -175,13 +192,13 @@ export async function packagePiece(deps: PackageDeps, pieceId: string, opts: Pac
       platforms,
       chapters,
     },
-    { ...opts, flagTriggers: settings.flagTriggers },
+    { ...opts, flagTriggers: settings.flagTriggers, allowedLinks: settings.allowedLinks },
   );
   const recipe = await currentRecipe(deps.db, deps.config, "package");
   const now = deps.now?.() ?? new Date();
   const dir = packageDir(piece.orderId, piece.id, version);
-  // AI label: computed from the EDL's assets, never typed, never flipped to pass a check.
-  const aiLabel = edl.assets.some((a) => a.ai_generated);
+  // AI label: computed, never typed, never flipped to pass a check (aiLabelFor).
+  const aiLabel = aiLabelFor(edl, await new FileBrandKits(deps.config.docsDir).kitFor(piece.lane as LaneId, piece.series), piece.format);
   const madeAt = new Map<string, Date[]>();
   // Ids in the order the platforms are listed, so the room shows them in the spec's order.
   const ulid = monotonicFactory();
@@ -447,6 +464,7 @@ export async function relintRow(deps: { config: Pick<Config, "docsDir" | "kayfab
     searchPhrase: f.search_phrase,
     chapters: f.chapters,
     priceFloorUsd: deps.config.kayfabe.priceFloorUsd,
+    allowedLinks: settings.allowedLinks,
     flagTriggers: settings.flagTriggers,
   });
 }

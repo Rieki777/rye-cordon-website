@@ -85,7 +85,8 @@ const KAYFABE_PACKAGE_RULES = [
   "# Kayfabe in the packages",
   "- The absurdity is the tell: no word that names the joke anywhere viewers read, in any field or hashtag.",
   "- Every price clears the absurdity floor, or is in an absurd unit or duration, or isn't there.",
-  "- The first comment sells nothing: no price, no booking word, no link. It stays in character.",
+  "- Nothing sells, in any field or hashtag: no booking call, no payment app or handle, no phone or email, no link. It stays in character.",
+  "- The first comment also names no price.",
   "- Rye's real name, his other lanes and his sites never appear. His character here is Brad Gardens.",
   "- No real health claim. Claims about auras, fields and lifetimes only.",
 ].join("\n");
@@ -205,7 +206,7 @@ export type CopyResult = {
   spentUsd: number;
 };
 
-export type CopyOptions = { jobKey?: string; signal?: AbortSignal; flagTriggers?: readonly Flag[] };
+export type CopyOptions = { jobKey?: string; signal?: AbortSignal; flagTriggers?: readonly Flag[]; /** Divine Union: the hosts real-offers.md lists (red-team H1). */ allowedLinks?: readonly string[] };
 
 const issueLine = (p: PlatformId, e: LintIssue) => `- ${p}: ${e.message}`;
 
@@ -222,6 +223,7 @@ export async function writeCopy(deps: CopyDeps, s: CopyScene, opts: CopyOptions 
     searchPhrase,
     chapters: s.chapters[platform] ?? [],
     priceFloorUsd: deps.config.kayfabe.priceFloorUsd,
+    allowedLinks: opts.allowedLinks ?? [],
     flagTriggers: opts.flagTriggers ?? [],
   });
   const errorsOf = (out: CopyOutput) =>

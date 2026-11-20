@@ -63,7 +63,7 @@ export async function readSystemPrompt(config: Config, docs: LearningDocs, file 
  * price trigger uses (DU_PRICE_FLOOR_USD). No caption gets #satire (Rye, 2026-11-17).
  */
 export function laneHandling(docs: LearningDocs, config: Pick<Config, "kayfabe">) {
-  return { flags: docs.flagTriggers, opts: { priceFloorUsd: config.kayfabe.priceFloorUsd } };
+  return { flags: docs.flagTriggers, opts: { priceFloorUsd: config.kayfabe.priceFloorUsd, tells: docs.lane.kayfabe } };
 }
 
 export function assembleBrief(
