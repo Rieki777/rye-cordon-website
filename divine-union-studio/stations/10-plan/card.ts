@@ -17,6 +17,7 @@ import { pieceCount, type Fill, type OrderV1, type Plan, type PlanPiece, type Sh
 import { getOrder } from "../../shared/orders.ts";
 import type { PlatformId } from "../../shared/platforms.ts";
 import { DEFAULT_ORDER_BUDGET_MARGIN, orderBudgetUsd } from "../../shared/order-budget.ts";
+import { cardNotes } from "./plan-notes.ts";
 
 /** Short platform names for the card. */
 export const PLATFORM_SHORT: Record<PlatformId, string> = {
@@ -174,6 +175,7 @@ export function renderPlanCard(order: Pick<OrderV1, "seq" | "sources">, plan: Pl
   }
   if (director) body.push("No footage yet: film these live, drop them, and the order goes on from there.");
   const tail: string[] = [];
+  tail.push(...cardNotes(plan)); // fix-flow hook: skipped lanes and the first-order limits (plan-notes.ts)
   for (const q of plan.questions) tail.push(`Question: ${q}`);
   const notYet = notYetLine(plan);
   if (notYet) tail.push(notYet);
@@ -258,7 +260,8 @@ export async function onPlanButton(deps: ButtonDeps, callbackId: string, gate: G
     const res = await decideGate(db, gate.id, "redo", null, RYE, "telegram", gate.version, { plan });
     if (!res.ok) return void (await nothingChanged());
     await messenger.answerButton(callbackId, "Edit");
-    const promptId = await messenger.send(`What should change in order ${order.seq}'s plan?`, { forceReply: true });
+    // QA B4: the note may be a reply, or just the next message (stations/10-plan/edit-note.ts).
+    const promptId = await messenger.send(`What should change in order ${order.seq}'s plan? Send it as your next message.`, { forceReply: true });
     await setEditPrompt(db, order.id, order.planVersion, promptId);
   }
 }

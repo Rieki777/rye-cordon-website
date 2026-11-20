@@ -24,7 +24,7 @@ import { backlogCommand, feedbackCommand, forgetCommand, lessonCommand, stageSta
 import { recipesCommand, trialCommand, trialsCommand } from "./trials.ts";
 import { requestLessonsRefresh } from "./worker.ts";
 import { bumpSessionEpoch, createLoginLink } from "./web/auth.ts";
-import { orderCommand, orderCostsCommand, ordersCommand } from "./order-commands.ts";
+import { orderCommand, orderCostsCommand, ordersCommand, retryOrderCommand, retryOrdersOfUpload } from "./order-commands.ts";
 import { requestBackup } from "./backup-jobs.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
@@ -83,7 +83,7 @@ export function helpText(config: Config): string {
     "/rush 42  send #42's review cards now",
     "/reel  send every waiting card now, without waiting for Saturday",
     "/kill 42  stop #42 and drop it",
-    "/retry 42  re-run #42 from where it failed",
+    "/retry 42  re-run #42 from where it failed. /retry order 14 and /retry piece 14 2 do the same for an order or one piece",
     "/idea <text>  save a standalone idea",
     "/canon  list the canon inbox. /canon <text> adds one; /canon approve 3, /canon reject 3",
     "/lessons  what your reviews taught the story brain. /lessons drop 3, /lessons refresh",
@@ -217,11 +217,15 @@ async function kill(ctx: Ctx, c: Command): Promise<void> {
 
 async function retry(ctx: Ctx, c: Command): Promise<void> {
   const { db, messenger } = ctx.deps;
+  // QA B3: /retry order 14 and /retry piece 14 2 (app/order-commands.ts).
+  if (/^\s*(order|piece)\b/i.test(c.args)) return retryOrderCommand(ctx, c.args);
   const up = await target(ctx, c, false);
-  if (!up) return void (await messenger.send("Which one? /retry 42"));
+  if (!up) return void (await messenger.send("Which one? /retry 42, /retry order 14, or /retry piece 14 2"));
   if (up.status !== "failed") return void (await messenger.send(`#${up.seq} is ${up.status}, not failed.`));
   await retryUpload(db, up.sourceId);
-  await messenger.send(`Retrying #${up.seq} from the ${stageLabel(up.failedStage)}.`);
+  // An order that stopped because of this upload picks up where it stopped.
+  const back = await retryOrdersOfUpload(ctx, up.sourceId);
+  await messenger.send(`Retrying #${up.seq} from the ${stageLabel(up.failedStage)}.${back}`);
 }
 
 /** Lane names for a reply: "du, civics, rye". */

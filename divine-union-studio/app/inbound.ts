@@ -20,6 +20,7 @@ import { captureHint, sizeRefusal, type Inbound, type MessageInbound, type Sende
 import { answerWhy, onButton, setRedoNote } from "../stations/05-review/review.ts";
 import { findOrderByEditPrompt, setOrderEditNote } from "../stations/10-plan/card.ts";
 import { loadPlan } from "../stations/10-plan/plan.ts";
+import { applyEditNote, holdVoiceEditNote, orderAwaitingEditNote } from "../stations/10-plan/edit-note.ts";
 import { runCommand } from "./commands.ts";
 import type { Ctx } from "./context.ts";
 import { answerCompareNote, isCompareButton, onCompareButton } from "./trials.ts";
@@ -105,6 +106,10 @@ async function onText(ctx: Ctx, i: Extract<Inbound, { type: "text" }>): Promise<
     }
     const acked = await findUploadByAck(db, i.replyTo);
     if (acked) return attachNote(ctx, acked, i.text);
+  } else {
+    // QA B4: after an Edit tap, the next plain message is its note, ahead of any upload note.
+    const waiting = await orderAwaitingEditNote(db);
+    if (waiting) return void (await applyEditNote(ctx.deps, waiting.orderId, waiting.seq, i.text));
   }
   const recent = await latestMediaSince(db, new Date(Date.now() - NOTE_WINDOW_MS));
   if (recent) return attachNote(ctx, recent, i.text);
@@ -190,7 +195,10 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
     case "media": {
       const refusal = sizeRefusal(ctx.deps.config, i.fileSize);
       if (refusal) return void (await messenger.send(refusal));
-      await ingest(ctx.deps, mediaUpload(i, i.caption));
+      // QA B4: a voice note (no caption) right after an Edit tap is the Edit's note.
+      const waiting = i.mime.startsWith("audio/") && !i.caption ? await orderAwaitingEditNote(ctx.deps.db) : null;
+      const res = await ingest(ctx.deps, mediaUpload(i, i.caption));
+      if (waiting && res.created) await holdVoiceEditNote(ctx.deps, waiting, res.sourceId);
       return;
     }
     case "text":

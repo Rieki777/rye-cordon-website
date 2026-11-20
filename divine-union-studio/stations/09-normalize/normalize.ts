@@ -89,7 +89,8 @@ export async function normalizeMedia(
   tools: MediaTools,
   input: string,
   dir: string,
-  opts: { recipe?: Recipe; probe?: MediaProbe; signal?: AbortSignal } = {},
+  // QA M9: onAudio runs once the FLAC is made, before the proxy, so transcription can start on it.
+  opts: { recipe?: Recipe; probe?: MediaProbe; signal?: AbortSignal; onAudio?: (file: string, probe: MediaProbe) => Promise<void> } = {},
 ): Promise<NormalizedFiles> {
   const p = normalizeParams(opts.recipe ?? defaultMediaRecipe("normalize"));
   const probe = opts.probe ?? (await tools.probe(input, opts.signal));
@@ -104,6 +105,7 @@ export async function normalizeMedia(
   // Limits scale with the work: an hour of 4K60 HDR gets hours, a phone clip minutes.
   const source = { width: probe.width, height: probe.height };
   await tools.ffmpeg(flacArgs(input, probe, audio, p.flacRate), { signal: opts.signal, limitMs: mediaLimitMs(probe.durationSec, { width: 640, height: 360 }) });
+  await opts.onAudio?.(audio, probe);
   await tools.ffmpeg(proxyArgs(input, probe, chain, proxy, { fps: p.fps, crf: p.proxyCrf }), {
     signal: opts.signal,
     limitMs: mediaLimitMs(probe.durationSec, source, { hdr: toneMapped, secPerHdSec: Math.max(1, probe.fps / 30) }),
@@ -183,8 +185,14 @@ export async function normalizeSource(
   const dir = await mkdtemp(path.join(tmpdir(), `norm-${sourceId}-`));
   try {
     const src = await sourceInput(deps.tools, deps.blobs, upload.r2Key, dir, opts.signal);
-    const files = await normalizeMedia(deps.tools, src.input, dir, { recipe, probe: src.probe, signal: opts.signal });
-    await putFile(deps.blobs, audioKeyOf(sourceId), files.audio, "audio/flac");
+    // QA M9: G0 needs transcripts, not pictures. The FLAC goes up and its row is written as soon as it is
+    // made, so the transcribe stage (which waits for source_media.audio_key) starts while the proxy encodes.
+    const early = async (audio: string, probe: MediaProbe) => {
+      await putFile(deps.blobs, audioKeyOf(sourceId), audio, "audio/flac");
+      const first = { orderId: opts.orderId ?? null, probe: { ...probe } as Record<string, unknown>, camera: probe.camera.slice(0, 64), audioKey: audioKeyOf(sourceId) };
+      await deps.db.insert(sourceMedia).values({ sourceId, ...first }).onDuplicateKeyUpdate({ set: { audioKey: first.audioKey } });
+    };
+    const files = await normalizeMedia(deps.tools, src.input, dir, { recipe, probe: src.probe, signal: opts.signal, onAudio: early });
     await putFile(deps.blobs, proxyKeyOf(sourceId), files.proxy, "video/mp4");
     for (const [i, still] of files.stills.entries()) await putFile(deps.blobs, stillKeyOf(sourceId, i + 1), still, "image/jpeg");
     await putFile(deps.blobs, contactKeyOf(sourceId), files.contact, "image/jpeg");

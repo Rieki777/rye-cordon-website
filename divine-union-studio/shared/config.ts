@@ -67,6 +67,10 @@ const Env = z.object({
   MAX_PIECES_PER_ORDER: z.coerce.number().int().min(1).max(200).default(40),
   // Red team H5: an order may spend its G0 estimate times this (and at least $2 over it) before it pauses for Rye.
   ORDER_BUDGET_MARGIN: z.coerce.number().min(1).default(1.5),
+  // First-order defaults: while the Studio has fewer than 3 approved orders, a plan makes at most this many
+  // pieces (count expanded), and each piece goes to at most MAX_PLATFORMS_PER_PIECE platforms.
+  FIRST_ORDER_MAX_PIECES: z.coerce.number().int().min(1).max(200).default(12),
+  MAX_PLATFORMS_PER_PIECE: z.coerce.number().int().min(1).max(13).default(3),
   // M1 1.4: the most one mining job (an order's lane) may spend on Claude, in USD.
   MINE_JOB_CEILING_USD: z.coerce.number().positive().default(6),
   // M1 1.8: the longest stretch QC excuses as a protected pause or reaction hold (silence, a held frame), in s.
@@ -173,7 +177,8 @@ export type Config = {
   /** M1 1.2: the model for each order purpose (each defaults to STORY_BRAIN_MODEL). */
   models: { planner: string; miner: string; director: string; critic: string; packager: string };
   /** M1 1.2: order limits. */
-  orders: { maxPieces: number; budgetMargin: number };
+  /** firstOrderMaxPieces and maxPlatformsPerPiece hold while fewer than FIRST_ORDERS orders are approved (stations/10-plan/plan-notes.ts). */
+  orders: { maxPieces: number; budgetMargin: number; firstOrderMaxPieces: number; maxPlatformsPerPiece: number };
   /** M1 1.4: one mining job stops before a run would take it past this, in USD. */
   mining: { jobCeilingUsd: number };
   /** M1 1.8: the longest protected pause QC excuses: in a kayfabe lane (Divine Union's held reactions), and in the others. */
@@ -239,8 +244,17 @@ export function parseConcurrency(list: string): Partial<Record<JobKind, number>>
   return out;
 }
 
+/**
+ * Kinds that run more than one at a time unless JOB_CONCURRENCY says
+ * otherwise. QA M9: two sources normalize at once (an iPhone 4K HDR proxy
+ * peaks near 1 GB of ffmpeg memory, and the mezzanine no longer runs
+ * beside it before G0). MEDIA_SLOTS (shared/media-slots.ts) still holds the
+ * process-wide limit: each normalize loop takes a slot before it claims.
+ */
+export const DEFAULT_CONCURRENCY: Partial<Record<JobKind, number>> = { normalize: 2 };
+
 export function concurrencyOf(config: Pick<Config, "jobConcurrency">, kind: JobKind): number {
-  return config.jobConcurrency[kind] ?? 1;
+  return config.jobConcurrency[kind] ?? DEFAULT_CONCURRENCY[kind] ?? 1;
 }
 
 /** H7: MEDIA_SLOTS, else 4 on an 8 GB render service and 2 everywhere else (ROLE=all at 6 GB). */
@@ -368,7 +382,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       critic: e.CRITIC_MODEL ?? e.STORY_BRAIN_MODEL,
       packager: e.PACKAGER_MODEL ?? e.STORY_BRAIN_MODEL,
     },
-    orders: { maxPieces: e.MAX_PIECES_PER_ORDER, budgetMargin: e.ORDER_BUDGET_MARGIN },
+    orders: { maxPieces: e.MAX_PIECES_PER_ORDER, budgetMargin: e.ORDER_BUDGET_MARGIN, firstOrderMaxPieces: e.FIRST_ORDER_MAX_PIECES, maxPlatformsPerPiece: e.MAX_PLATFORMS_PER_PIECE },
     mining: { jobCeilingUsd: e.MINE_JOB_CEILING_USD },
     qc: { protectedMaxSec: { kayfabe: e.QC_PROTECTED_MAX_SEC_KAYFABE, other: e.QC_PROTECTED_MAX_SEC } },
     dailyClaudeBudgetUsd: e.DAILY_CLAUDE_BUDGET_USD,

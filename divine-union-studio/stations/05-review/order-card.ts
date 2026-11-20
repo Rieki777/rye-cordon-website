@@ -17,6 +17,7 @@ import { decideGates } from "../../shared/gates.ts";
 import { MessageGone, type Button, type Messenger } from "../../shared/messenger.ts";
 import { noMaterials, type ReviewSource } from "../../shared/review-source.ts";
 import { contextOf, orderReview, pingOrder, type OrderReview } from "./piece-review.ts";
+import { pieceProblems } from "../10-plan/recovery.ts";
 
 export type CardDeps = { db: Db; messenger: Messenger; review?: ReviewSource; config: Pick<Config, "studio"> };
 
@@ -57,11 +58,13 @@ export function orderCard(r: OrderReview, publicUrl: string, link?: string): { t
     if (c.needsRedo) text += c.needsRedo === 1 ? " 1 needs a Redo: its edit didn't pass its checks." : ` ${c.needsRedo} need a Redo: their edits didn't pass their checks.`;
     if (c.making) text += ` ${c.making} still making.`;
     // QA: a failed piece isn't "still making"; it says what Rye can do.
-    if (c.failed) text += ` ${c.failed} failed: tap Retry in the review room.`;
+    if (c.failed) text += ` ${c.failed} failed: tap Retry in the review room, or /retry order ${seq}.`;
     if (decided.length) text += `\nSo far: ${decided.join(", ")}.${c.approved ? ` ${DOWNLOAD_LINE}` : ""}`;
   }
   // A Redo whose re-edit made no new version is back in review: the card says why.
   for (const p of r.pieces) if (p.reopened) text += `\nPiece ${p.piece.n}: ${p.reopened}`;
+  // QA B3 (fix-flow): a failed piece, in plain words (stations/10-plan/recovery.ts).
+  for (const p of pieceProblems(r.pieces.map((x) => x.piece))) text += `\n${p.text}`;
   const row: Button[] = [{ text: "Open review room", data: "", url: link ?? roomUrl(publicUrl, r.order.id) }];
   if (r.batch.count > 0) row.push({ text: `Approve the ${r.batch.count}`, data: `ob:${r.order.id}:${r.batch.count}:${batchTag(r.batch.items.map((i) => i.gateId))}` });
   return { text, buttons: [row] };

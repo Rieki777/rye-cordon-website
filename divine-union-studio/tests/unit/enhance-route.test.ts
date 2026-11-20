@@ -215,6 +215,25 @@ describe("never silently worse (review fixes)", () => {
     expect(out.chosen.tier).toBe("original");
   });
 
+  // QA (fix-flow): in QA 26 a provider's file that wasn't audio killed the window's remote job.
+  test("a result that can't be read at all is that tier's flag, never the job's failure", async () => {
+    const { layer, adapters } = makeTestLayer(db, { without: ["elevenlabs", "modal"] });
+    adapters.auphonic.pollScript = [okB];
+    const out = await runRemoteTiers(
+      {
+        providers: layer,
+        score: scoresBy({ auphonic: S(30) }),
+        conform: async () => {
+          throw new Error("ffprobe exited with code 1: moov atom not found");
+        },
+        presign: async (k) => k,
+      },
+      input({ tierA: { key: "a", scores: NOISY } }),
+    );
+    expect(out.flags).toContain("tier_b_unreadable");
+    expect(out.tried.map((t) => t.tier)).toEqual(["A"]);
+  });
+
   test("each scored result is handed over as it lands; a budget stop after B keeps B, the best already paid for", async () => {
     const { layer, adapters } = makeTestLayer(db);
     adapters.auphonic.pollScript = [okB];

@@ -135,6 +135,20 @@ describe.skipIf(!tools.ffmpeg)("normalize: the fixture matrix", () => {
     expect(server.bytesSent()).toBeLessThan(statSync(file).size / 3);
   });
 
+  // QA M9: G0 needs transcripts, not pictures: the FLAC is handed over before the proxy is made.
+  test("the FLAC is handed over as soon as it is made, before the proxy", { timeout: 120_000 }, async () => {
+    const file = makeSource(path.join(dir, "early.mp4"), { width: 1280, height: 720, seconds: 6, speech });
+    const sub = path.join(dir, "early-out");
+    mkdirSync(sub, { recursive: true });
+    const seen: { audio: boolean; proxy: boolean; seconds: number }[] = [];
+    await normalizeMedia(media, server.url(file), sub, {
+      onAudio: async (audio) => void seen.push({ audio: existsSync(audio), proxy: existsSync(path.join(sub, "proxy.mp4")), seconds: audioInfo(audio).seconds }),
+    });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ audio: true, proxy: false });
+    expect(Math.abs(seen[0]!.seconds - 6)).toBeLessThan(0.1);
+  });
+
   test("stills sit in the middle of twelve equal parts", () => {
     expect(stillTimes(12, 12)).toEqual([0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5]);
   });

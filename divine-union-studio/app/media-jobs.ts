@@ -84,6 +84,9 @@ const failWindow: JobSpec["onDead"] = async (ctx, job) => {
 };
 
 export const normalizeSpec = spec("normalize", async (ctx, job, signal) => {
+  // QA M9: two normalize loops (shared/config.ts DEFAULT_CONCURRENCY). Each holds one of MEDIA_SLOTS
+  // (shared/media-slots.ts): normalize is a heavy kind, so its loop takes the slot before it claims.
+  // No withMediaSlot here: a second slot inside the job could leave two jobs each waiting on the other's.
   await normalizeSource({ db: ctx.deps.db, blobs: ctx.deps.blobs, tools: mediaTools(ctx) }, job.subject, { orderId: orderOf(job) || null, signal });
   return DONE;
 });

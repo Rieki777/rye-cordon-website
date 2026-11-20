@@ -47,7 +47,7 @@ test("a submitted order is planned, edited, approved, and its pieces are queued 
   const gate1 = await latestGate(t.db, ORDER_ID);
   await t.app.handle(button(`g:${gate1!.id}:r`));
   const prompt = t.messenger.sent.at(-1);
-  expect(prompt?.text).toBe(`What should change in order ${seq}'s plan?`);
+  expect(prompt?.text).toBe(`What should change in order ${seq}'s plan? Send it as your next message.`);
   t.agent.enqueue(success({ pieces: [{ ...longform, keep: 1 }, modelPiece({ count: 2, intent: "Two aura tax shorts" })], shoot_list: [], questions: [], deferred: [] }));
   await t.app.handle(text("Only two shorts.", 50, prompt!.id));
   expect(t.messenger.sent.at(-1)?.text).toBe(`Replanning order ${seq} with that.`);

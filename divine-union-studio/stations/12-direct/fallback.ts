@@ -4,7 +4,7 @@
 // surface of the same account would be a near-duplicate). Made by code from
 // the kit, so it needs no paid call.
 import type { BrandKit } from "../../shared/brand.ts";
-import type { ModelEdl, ModelSegment, Version, WordIndex } from "../../shared/edl.ts";
+import type { Beat, Ending, ModelEdl, ModelSegment, Version, WordIndex } from "../../shared/edl.ts";
 import { accountOf, editProfileFor } from "../../shared/edit-profiles.ts";
 import { spokenFindings } from "../../shared/caption-scan.ts";
 import { laneOf, type LaneId } from "../../shared/lanes.ts";
@@ -20,7 +20,20 @@ function padFor(kit: BrandKit, gapSec: number | null): number {
   return Math.max(0, Math.min(mid, Math.floor((gapSec - PAD_MARGIN_SEC) * 1000)));
 }
 
-export function fallbackModel(o: { lane: LaneId; platforms: readonly PlatformId[]; moments: readonly CheckMoment[]; kit: BrandKit; words: WordIndex }): Fallback {
+/**
+ * A version's ending (QA M2): the profile's first, unless that is an end
+ * card the kit can't fill. With the kit's card text an end card is fine (the
+ * fallback adds the card as a beat, Check C25); without it, or when asked to
+ * avoid cards, the first other ending the platform takes here. Only a
+ * platform whose sole ending is an end card keeps one with no card.
+ */
+export function fallbackEnding(endings: readonly Ending[], kit: BrandKit, avoidEndCard = false): Ending {
+  const canCard = !!kit.end_card.text?.trim() && !avoidEndCard;
+  if (endings[0] !== "end_card" || canCard) return endings[0]!;
+  return endings.find((e) => e !== "end_card") ?? endings[0]!;
+}
+
+export function fallbackModel(o: { lane: LaneId; platforms: readonly PlatformId[]; moments: readonly CheckMoment[]; kit: BrandKit; words: WordIndex; avoidEndCard?: boolean }): Fallback {
   const { kit, words } = o;
   const warnings: string[] = [];
   const segments: ModelSegment[] = o.moments.map((m, i) => {
@@ -51,7 +64,7 @@ export function fallbackModel(o: { lane: LaneId; platforms: readonly PlatformId[
       continue;
     }
     accounts.add(accountOf(p));
-    versions.push({ platform: p, hook: "h1", length: "full", aspect: PROFILES[p].aspect, onscreen_text: null, ending: { kind: prof.endings[0]!, text: null }, recaption_of: null });
+    versions.push({ platform: p, hook: "h1", length: "full", aspect: PROFILES[p].aspect, onscreen_text: null, ending: { kind: fallbackEnding(prof.endings, kit, o.avoidEndCard), text: null }, recaption_of: null });
   }
   for (const p of o.platforms) {
     const src = editProfileFor(p, o.lane).recaptionOf;
@@ -61,15 +74,21 @@ export function fallbackModel(o: { lane: LaneId; platforms: readonly PlatformId[
   // Red-team H2: code can't cut inside a moment, so a tell or Rye's name said in one is masked in the captions (Check C27 then asks Rye to bleep or cut it).
   const mask = laneOf(o.lane).kayfabe ? [...new Set(o.moments.flatMap((m) => spokenFindings(words.range(m.in_word, m.out_word)).flatMap((f) => f.ids)))] : [];
   if (mask.length) warnings.push(`fallback: masked ${mask.length} spoken word${mask.length === 1 ? "" : "s"} in the captions (${mask.join(", ")}) that name the joke or Rye; bleep or cut them`);
+  // A lane or series with a disclosure line shows it (Check C24), placed at the end.
+  const beats: Beat[] = kit.disclosure_line
+    ? [{ id: "d1", kind: "disclosure", at: null, text: kit.disclosure_line, who: null, cta: null, motion: "fade", duration: kit.motion.durations[0]!, hold_sec: null }]
+    : [];
+  // A version that ends on an end card gets the kit's card, at the end (Check C25).
+  const cardText = kit.end_card.text?.trim();
+  if (cardText && versions.some((v) => v.ending.kind === "end_card")) {
+    beats.push({ id: "e1", kind: "end_card", at: null, text: cardText, who: null, cta: null, motion: "fade", duration: kit.motion.durations[0]!, hold_sec: null });
+  }
   return {
     model: {
       segments,
       framing: { default: "auto", per_segment: [], per_aspect: [], shots: [] },
       captions: { mode: kit.captions.style, emphasis: [], max_words: kit.captions.max_words, lead_frames: kit.captions.lead_frames, ...(mask.length ? { mask } : {}) },
-      // A lane or series with a disclosure line shows it (Check C24), placed at the end.
-      beats: kit.disclosure_line
-        ? [{ id: "d1", kind: "disclosure", at: null, text: kit.disclosure_line, who: null, cta: null, motion: "fade", duration: kit.motion.durations[0]!, hold_sec: null }]
-        : [],
+      beats,
       sound: { voice: kit.voice_preset, bed: null, bed_db: kit.sound.bed_db, hits: [] },
       grade: kit.grade.name,
       pause_policy: kit.pause_policy,

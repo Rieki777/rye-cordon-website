@@ -116,7 +116,7 @@ describe("Edit, then the replan", () => {
   test("Edit asks what should change; the reply replans; v2 keeps the unchanged piece's id and drops what Rye cut", async () => {
     await tap("r");
     const prompt = messenger.sent.at(-1);
-    expect(prompt?.text).toBe(`What should change in order ${seq}'s plan?`);
+    expect(prompt?.text).toBe(`What should change in order ${seq}'s plan? Send it as your next message.`);
     expect(prompt?.opts.forceReply).toBe(true);
     // Waiting for the note: the order is still at G0, the gate is Redo.
     expect(await getOrder(db, ORDER_ID)).toMatchObject({ status: "plan_review" });
