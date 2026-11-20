@@ -6,13 +6,14 @@ import { sourceMedia, transcripts } from "../../shared/db/schema.ts";
 import { eq } from "drizzle-orm";
 import { paidCallKey, recordRecipe } from "../../shared/jobs.ts";
 import { laneOf } from "../../shared/lanes.ts";
-import { recordSafely, release, reserve, settle, type TrialTag } from "../../shared/ledger.ts";
+import { callKeyFile, readCheckpoint, writeCheckpoint } from "../../shared/checkpoint.ts";
+import { recordSafely, release, reserve, settle, type PaidCall, type TrialTag } from "../../shared/ledger.ts";
 import { getUpload, type UploadRow } from "../../shared/repo.ts";
 import { currentRecipe, defaultRecipe, sameRecipe, type Recipe } from "../../shared/stations.ts";
 import { transitionUpload } from "../../shared/status.ts";
 import { Transcript, syntheticTranscript, wordCountOf } from "../../shared/transcript.ts";
-import { DEEPGRAM_USD_PER_MINUTE, DeepgramTranscriber } from "./deepgram.ts";
-import { FallbackTranscriber, TranscriptionRefused, type Transcriber } from "./transcriber.ts";
+import { DEEPGRAM_USD_PER_MINUTE, DeepgramTranscriber, normalizeDeepgram } from "./deepgram.ts";
+import { FallbackTranscriber, TranscriptionRefused, type Meter, type TranscribeOptions, type Transcriber } from "./transcriber.ts";
 import { WhisperTranscriber } from "./whisper.ts";
 
 export type TranscribeDeps = {
@@ -100,37 +101,68 @@ export async function transcribeMedia(
   const url = () => deps.blobs.presignGet(call.audioKey ?? up.r2Key, 3600);
   const opts = { idempotencyKey: call.key, ...(call.signal ? { signal: call.signal } : {}), ...(call.fillerWords ? { fillerWords: true } : {}) };
   if (recipe.impl === "whisper") return Transcript.parse(await transcriber.transcribeUrl(await url(), opts));
-  const reservation = await reserve(
-    { db: deps.db, timeZone: deps.config.timezone, budgets: deps.config.budgets },
-    {
-      lane: laneOf(up.lane).id,
-      provider: "deepgram",
-      estimateUsd: deepgramEstimateUsd(up.bytes, up.mime),
-      key: call.key,
-      subject: up.sourceId,
-      jobId: call.jobId ?? null,
-      note: "transcription",
-      trial: call.trial ?? null,
-    },
-  );
-  let t: Transcript;
-  try {
-    t = Transcript.parse(await transcriber.transcribeUrl(await url(), opts));
-  } catch (err) {
-    // Only a clear refusal (a 4xx) came before Deepgram did any work. A 5xx,
-    // a dropped connection, a stop or an answer we can't read may have come
-    // after it, so the call keeps its estimate.
-    await recordSafely("Deepgram", () =>
-      err instanceof TranscriptionRefused
-        ? release(deps.db, reservation.key)
-        : settle(deps.db, reservation.key, reservation.estimateUsd, { note: "transcription, failed: kept at its estimate" }),
-    );
-    throw err;
-  }
-  await recordSafely("Deepgram", () =>
-    settle(deps.db, reservation.key, actualUsd(t), { note: `transcription, ${(t.duration_sec / 60).toFixed(1)} min` }),
-  );
-  return t;
+  return paidTranscribe(deps, transcriber, url, opts, {
+    lane: laneOf(up.lane).id,
+    estimateUsd: deepgramEstimateUsd(up.bytes, up.mime),
+    key: call.key,
+    subject: up.sourceId,
+    orderId: up.orderId ?? null,
+    jobId: call.jobId ?? null,
+    note: "transcription",
+    trial: call.trial ?? null,
+  });
+}
+
+/** What a Deepgram call is booked as in the ledger. key: the paid-call key, the same on every retry of the job. */
+export type DeepgramBill = Omit<PaidCall, "provider" | "daily">;
+
+/** Where Deepgram's raw answer for a paid-call key is kept, so a retry reads it back (red team M4). */
+export const deepgramCheckpointKey = (key: string): string => `transcripts/calls/${callKeyFile(key)}`;
+
+/**
+ * A paid transcription (red team M4). A retry whose answer Deepgram already
+ * gave (the job crashed after it) reads the raw answer back from R2 and pays
+ * nothing. Otherwise every request is metered on its own: its estimate
+ * reserved before it, its real cost settled after, so the fallback's second
+ * Deepgram attempt is booked as key#2 and never rides on the first one's
+ * reservation. A transcriber that doesn't meter itself is metered as one
+ * request.
+ */
+export async function paidTranscribe(
+  deps: Pick<TranscribeDeps, "db" | "blobs" | "config">,
+  transcriber: Transcriber,
+  url: () => Promise<string>,
+  opts: TranscribeOptions,
+  bill: DeepgramBill,
+): Promise<Transcript> {
+  const ck = deepgramCheckpointKey(bill.key);
+  const saved = await readCheckpoint(deps.blobs, ck);
+  if (saved) return normalizeDeepgram(saved.output as Parameters<typeof normalizeDeepgram>[0]);
+  const ledgerDeps = { db: deps.db, timeZone: deps.config.timezone, budgets: deps.config.budgets };
+  const label = bill.note ?? "transcription";
+  const meter: Meter = async (request) => {
+    const reservation = await reserve(ledgerDeps, { ...bill, provider: "deepgram" });
+    let t: Transcript;
+    try {
+      t = Transcript.parse(await request());
+    } catch (err) {
+      // Only a clear refusal (a 4xx) came before Deepgram did any work. A 5xx,
+      // a dropped connection, a stop or an answer we can't read may have come
+      // after it, so the request keeps its estimate.
+      await recordSafely("Deepgram", () =>
+        err instanceof TranscriptionRefused
+          ? release(deps.db, reservation.key)
+          : settle(deps.db, reservation.key, reservation.estimateUsd, { note: `${label}, failed: kept at its estimate` }),
+      );
+      throw err;
+    }
+    await recordSafely("Deepgram", () => settle(deps.db, reservation.key, actualUsd(t), { note: `${label}, ${(t.duration_sec / 60).toFixed(1)} min` }));
+    return t as Awaited<ReturnType<typeof request>>;
+  };
+  const onRaw = (raw: unknown) => recordSafely("Deepgram checkpoint", () => writeCheckpoint(deps.blobs, ck, { output: raw, costUsd: 0 }));
+  const link = await url();
+  if (transcriber.metered) return Transcript.parse(await transcriber.transcribeUrl(link, { ...opts, meter, onRaw }));
+  return meter(() => transcriber.transcribeUrl(link, opts));
 }
 
 /** M1 1.3: the source's FLAC from normalize, or null. */

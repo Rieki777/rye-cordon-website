@@ -10,14 +10,11 @@ import { GateNotAllowed } from "../shared/gate-errors.ts";
 import { decideIn, type GateRow } from "../shared/gates.ts";
 import { enqueue, paidCallKey, type Job } from "../shared/jobs.ts";
 import { laneOf } from "../shared/lanes.ts";
-import { recordSafely, release, reserve, settle } from "../shared/ledger.ts";
 import { redoNoteReady } from "../shared/piece-gate.ts";
 import { feedbackFor, getNote, setNoteText, type NoteContext, type ReviewNote } from "../shared/review-notes.ts";
 import { noMaterials, rendersOf } from "../shared/review-source.ts";
 import { Transcript } from "../shared/transcript.ts";
-import { DEEPGRAM_USD_PER_MINUTE } from "../stations/02-transcribe/deepgram.ts";
-import { deepgramEstimateUsd } from "../stations/02-transcribe/station.ts";
-import { TranscriptionRefused } from "../stations/02-transcribe/transcriber.ts";
+import { deepgramEstimateUsd, paidTranscribe } from "../stations/02-transcribe/station.ts";
 import { sendOrderCard } from "../stations/05-review/order-card.ts";
 import { getOrderRow, getPiece } from "../stations/05-review/piece-review.ts";
 import type { Ctx, Deps } from "./context.ts";
@@ -67,11 +64,14 @@ async function joinDecision(tx: Tx, gate: GateRow, decision: NoteFor["decision"]
 }
 
 /**
- * One voice note through Deepgram, reserved in the ledger first. Its words
- * and what they lead to are saved in one transaction, so a retry either
- * finds the note without words and does it all again (the paid call is
- * keyed, so it isn't paid twice), or finds the words and only makes sure a
- * pinned Redo isn't still held. True when it transcribed.
+ * One voice note through Deepgram, each request reserved in the ledger first
+ * (stations/02-transcribe/station.ts paidTranscribe). Its words and what they
+ * lead to are saved in one transaction, so a retry either finds the note
+ * without words and does it again, or finds the words and only makes sure a
+ * pinned Redo isn't still held. Deepgram takes no idempotency key, so the
+ * key alone would not stop a second charge: a retry after Deepgram answered
+ * reads its raw answer back from R2 (checkpointed under the paid-call key)
+ * and pays nothing. True when it transcribed.
  */
 export async function transcribeNote(deps: Deps, job: Pick<Job, "id" | "idempotencyKey" | "subject" | "payload">, signal?: AbortSignal): Promise<boolean> {
   const { db, blobs, config } = deps;
@@ -88,24 +88,14 @@ export async function transcribeNote(deps: Deps, job: Pick<Job, "id" | "idempote
   const lane = laneOf(piece.lane).id;
   const bytes = (await blobs.head(note.voiceKey))?.bytes ?? 0;
   const key = paidCallKey(job, "transcribe");
-  const reservation = await reserve(
-    { db, timeZone: config.timezone, budgets: config.budgets },
-    { lane, provider: "deepgram", estimateUsd: deepgramEstimateUsd(bytes, "audio/mp4"), key, subject: note.pieceId, jobId: job.id, note: "review room voice note" },
+  const voiceKey = note.voiceKey;
+  const t = await paidTranscribe(
+    { db, blobs, config },
+    deps.transcriber,
+    () => blobs.presignGet(voiceKey, 3600),
+    { idempotencyKey: key, ...(signal ? { signal } : {}) },
+    { lane, estimateUsd: deepgramEstimateUsd(bytes, "audio/mp4"), key, subject: note.pieceId, jobId: job.id, note: "review room voice note" },
   );
-  let t: Transcript;
-  try {
-    const url = await blobs.presignGet(note.voiceKey, 3600);
-    t = Transcript.parse(await deps.transcriber.transcribeUrl(url, { idempotencyKey: key, ...(signal ? { signal } : {}) }));
-  } catch (err) {
-    await recordSafely("Deepgram", () =>
-      err instanceof TranscriptionRefused
-        ? release(db, reservation.key)
-        : settle(db, reservation.key, reservation.estimateUsd, { note: "review voice note, failed: kept at its estimate" }),
-    );
-    throw err;
-  }
-  const usd = t.engine === "deepgram" ? (t.duration_sec / 60) * DEEPGRAM_USD_PER_MINUTE : 0;
-  await recordSafely("Deepgram", () => settle(db, reservation.key, usd, { note: `review voice note, ${t.duration_sec.toFixed(0)} s` }));
   const materials = await (deps.review ?? noMaterials).materials(db, piece);
   const render = note.renderId ? rendersOf(materials).get(note.renderId) : undefined;
   const ctx: NoteContext = { lane, platform: render?.platform ?? null, segments: materials.segments, by: note.by, via: note.via };
