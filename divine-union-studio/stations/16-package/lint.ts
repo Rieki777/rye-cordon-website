@@ -49,7 +49,9 @@ export type LintContext = {
 };
 
 export type LintCode = "too_long" | "forbidden_char" | "too_many_hashtags" | "bad_hashtag" | "em_dash" | "search_phrase" | "no_field" | "kayfabe";
-export type LintIssue = { code: LintCode; field: TextField; message: string };
+/** A text field, or the chapters block (linted as its own field: WP 1.6b review). */
+export type LintField = TextField | "chapters";
+export type LintIssue = { code: LintCode; field: LintField; message: string };
 export type LintResult = { errors: LintIssue[]; flags: string[] };
 
 /** The lint entry prefixes a re-lint replaces (the room's and this station's). */
@@ -60,6 +62,9 @@ const HASHTAG = /^#[\p{L}\p{N}_]+$/u;
 /** How many hashtags a platform takes: what it shows (YouTube's 3), else its maximum. */
 export const hashtagLimit = (p: PlatformProfile): number | null => p.text.hashtags.shown ?? p.text.hashtags.max;
 
+/** The hashtags written into a caption ("Planting day #garden"): they count toward the platform's limit too. */
+export const hashtagsIn = (text: string): string[] => [...text.matchAll(/(?<![\p{L}\p{N}_#])#[\p{L}\p{N}_]+/gu)].map((m) => m[0]);
+
 /** "#aura #ministry". */
 export const hashtagLine = (tags: readonly string[]): string => tags.join(" ");
 
@@ -68,12 +73,13 @@ export function postText(text: Pick<PackageText, "description" | "hashtags">, ch
   return [text.description.trim(), chaptersBlock(chapters), hashtagLine(text.hashtags)].filter((s) => s !== "").join("\n\n");
 }
 
-const where = (f: TextField): string => `the ${f.replace(/_/g, " ")}`;
+const where = (f: LintField): string => `the ${f.replace(/_/g, " ")}`;
 const lower = (s: string): string => s.toLowerCase().replace(/\s+/g, " ");
 
-/** The fields as viewers read them, by field, for the word checks (hashtags as one line). */
-export function readable(text: PackageText): Partial<Record<TextField, string>> {
-  const out: Partial<Record<TextField, string>> = { description: text.description };
+/** The fields as viewers read them, by field, for the word checks (hashtags as one line, the chapters as their block). */
+export function readable(text: PackageText, chapters: readonly PackageChapter[] = []): Partial<Record<LintField, string>> {
+  const out: Partial<Record<LintField, string>> = { description: text.description };
+  if (chapters.length) out.chapters = chapters.map((c) => c.title).join("\n");
   if (text.title !== null) out.title = text.title;
   if (text.hashtags.length) out.hashtags = hashtagLine(text.hashtags);
   if (text.first_comment !== null) out.first_comment = text.first_comment;
@@ -85,7 +91,7 @@ export function lintPackage(text: PackageText, ctx: LintContext): LintResult {
   const p = PROFILES[ctx.platform];
   const errors: LintIssue[] = [];
   const flags: string[] = [];
-  const err = (code: LintCode, field: TextField, message: string) => errors.push({ code, field, message });
+  const err = (code: LintCode, field: LintField, message: string) => errors.push({ code, field, message });
   const unit = p.text.descriptionUnit;
 
   // Lengths, as the platform counts them.
@@ -99,6 +105,10 @@ export function lintPackage(text: PackageText, ctx: LintContext): LintResult {
     err("no_field", "title", `${p.label} needs a title`);
   }
   if (p.text.descriptionMax > 0 && text.description.trim() === "") err("no_field", "description", "the caption is empty");
+  for (const c of p.text.descriptionForbidden ?? []) {
+    if (text.description.includes(c)) err("forbidden_char", "description", `the caption has "${c}", which ${p.label} refuses`);
+    if ((ctx.chapters ?? []).some((ch) => ch.title.includes(c))) err("forbidden_char", "chapters", `a chapter has "${c}", which ${p.label} refuses`);
+  }
   const posted = postText(text, ctx.chapters);
   const len = textLength(posted, unit);
   if (len > p.text.descriptionMax) {
@@ -111,11 +121,15 @@ export function lintPackage(text: PackageText, ctx: LintContext): LintResult {
 
   // Hashtags.
   const limit = hashtagLimit(p);
-  if (limit !== null && text.hashtags.length > limit) err("too_many_hashtags", "hashtags", `${text.hashtags.length} hashtags, over ${p.label}'s ${limit}`);
+  const inline = hashtagsIn(text.description).length;
+  const total = text.hashtags.length + inline;
+  if (limit !== null && total > limit) {
+    err("too_many_hashtags", text.hashtags.length ? "hashtags" : "description", `${total} hashtags${inline ? ` (${inline} in the caption)` : ""}, over ${p.label}'s ${limit}`);
+  }
   for (const tag of text.hashtags) if (!HASHTAG.test(tag)) err("bad_hashtag", "hashtags", `"${tag}" isn't a hashtag`);
 
   // No em-dash anywhere anyone reads (every lane's voice rule).
-  for (const [f, s] of Object.entries(readable(text)) as [TextField, string][]) if (s.includes("—")) err("em_dash", f, `${where(f)} has an em-dash`);
+  for (const [f, s] of Object.entries(readable(text, ctx.chapters)) as [LintField, string][]) if (s.includes("—")) err("em_dash", f, `${where(f)} has an em-dash`);
 
   // Search lanes: the phrase people search leads the title (or the caption).
   if (SEARCH_LANES.includes(ctx.lane.id)) {
@@ -128,7 +142,7 @@ export function lintPackage(text: PackageText, ctx: LintContext): LintResult {
   }
 
   // The lane's word rules: Divine Union's kayfabe in full; a sincere lane's opted-in flags.
-  const words = readable(text);
+  const words = readable(text, ctx.chapters);
   if (ctx.lane.kayfabe) {
     const k = lintPackageFields(words, { priceFloorUsd: ctx.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD });
     for (const r of k.refused) err("kayfabe", fieldOf(r), r);
@@ -136,7 +150,7 @@ export function lintPackage(text: PackageText, ctx: LintContext): LintResult {
   } else {
     const on = (ctx.flagTriggers ?? []).filter((f) => SINCERE_TEXT_FLAGS.includes(f));
     for (const t of TRIGGERS.filter((x) => on.includes(x.flag))) {
-      for (const [f, s] of Object.entries(words) as [TextField, string][]) {
+      for (const [f, s] of Object.entries(words) as [LintField, string][]) {
         const m = t.find(s, { priceFloorUsd: ctx.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD });
         if (m) {
           flags.push(`${t.flag}: '${m.match}' in ${where(f)}`);
@@ -149,8 +163,29 @@ export function lintPackage(text: PackageText, ctx: LintContext): LintResult {
 }
 
 /** The field a kayfabe refusal is about ("the first comment names a price" is first_comment). */
-function fieldOf(refusal: string): TextField {
-  return TEXT_FIELDS.find((f) => refusal.startsWith(`${where(f)} `)) ?? "description";
+function fieldOf(refusal: string): LintField {
+  return ([...TEXT_FIELDS, "chapters"] as LintField[]).find((f) => refusal.startsWith(`${where(f)} `)) ?? "description";
+}
+
+/**
+ * The chapters as a package may carry them: em-dashes to commas and the
+ * platform's refused characters out; a chapter that names the joke or Rye
+ * (Divine Union) can't be fixed in place, so the piece gets no chapters, and
+ * a note says so.
+ */
+export function cleanChapters(chapters: readonly PackageChapter[], lane: Lane, platform: PlatformId): { chapters: PackageChapter[]; note: string | null } {
+  if (lane.kayfabe && chapters.some((c) => hasTell(c.title))) return { chapters: [], note: "lint: trimmed the chapters: one named the joke or Rye, so there are none" };
+  const refused = PROFILES[platform].text.descriptionForbidden ?? [];
+  let changed = false;
+  const out = chapters.map((c) => {
+    let title = noEmDash(c.title);
+    for (const ch of refused) title = title.split(ch).join("");
+    title = title.replace(/\s+/g, " ").trim();
+    if (title !== c.title) changed = true;
+    return { ...c, title };
+  });
+  if (out.some((c) => isBroken(c.title))) return { chapters: [], note: "lint: trimmed the chapters: a title had nothing left, so there are none" };
+  return { chapters: out, note: changed ? "lint: trimmed the chapters: em-dashes and refused characters" : null };
 }
 
 /** The longest run of whole words from the start that fits, as the platform counts. */
@@ -239,9 +274,20 @@ export function trimPackage(text: PackageText, ctx: LintContext): { text: Packag
   }
   t.hashtags = t.hashtags.filter((h) => HASHTAG.test(h));
   const limit = hashtagLimit(p);
-  if (limit !== null && t.hashtags.length > limit) {
-    t.hashtags = t.hashtags.slice(0, limit);
-    note(`the hashtags to ${p.label}'s ${limit}`);
+  const inline = () => hashtagsIn(t.description).length;
+  if (limit !== null && t.hashtags.length + inline() > limit) {
+    t.hashtags = t.hashtags.slice(0, Math.max(0, limit - inline()));
+    // The caption's own tags past the limit become plain words, last first, so the sentence still reads.
+    while (inline() > limit) {
+      const last = [...t.description.matchAll(/(?<![\p{L}\p{N}_#])#(?=[\p{L}\p{N}_])/gu)].at(-1)!;
+      t.description = t.description.slice(0, last.index) + t.description.slice(last.index + 1);
+    }
+    note(`the hashtags to ${p.label}'s ${limit}, the caption's included`);
+  }
+  for (const c of p.text.descriptionForbidden ?? []) {
+    if (!t.description.includes(c)) continue;
+    t.description = t.description.split(c).join("").replace(/[ \t]{2,}/g, " ").trim();
+    note(`the caption: characters ${p.label} refuses`);
   }
   if (t.title !== null && t.title.trim() === "" && p.text.titleMax !== null) t.title = null;
   if (t.title !== null) {

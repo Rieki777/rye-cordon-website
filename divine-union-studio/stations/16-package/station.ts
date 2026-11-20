@@ -35,7 +35,7 @@ import { captionsFile, captionsFormatsOf } from "./captions-files.ts";
 import { chaptersFor, type PackageChapter } from "./chapters.ts";
 import { writeCopy, type CopyResult } from "./copy.ts";
 import { coverTitle, momentOn, pickMoments, scoreFrame, spread, wordGaps, type Moment } from "./cover.ts";
-import { hasLintErrors, hashtagLine, lintEntries, postText, type PackageText } from "./lint.ts";
+import { cleanChapters, hasLintErrors, hashtagLine, lintEntries, postText, type PackageText } from "./lint.ts";
 import type { CoverFrame, CoverRenderer, PackageRender, PackageRenderSource } from "./render-source.ts";
 import { DEFAULT_SPACING_HOURS, suggestPostAt } from "./schedule.ts";
 import { zipToFile, type ZipSource } from "./zip.ts";
@@ -136,9 +136,12 @@ export async function packagePiece(deps: PackageDeps, pieceId: string, opts: Pac
   if (platforms.length === 0) throw new PackageFailed(`piece ${pieceId} has no platform its lane posts to`);
   const renders = await deps.renders.rendersOf(pieceId, version);
   const chapters: Partial<Record<PlatformId, PackageChapter[]>> = {};
+  const chapterNotes: Partial<Record<PlatformId, string>> = {};
   for (const p of platforms) {
-    const ch = chaptersFor(p, edl, words, pickOf(edl, p));
-    if (ch.length) chapters[p] = ch;
+    // The chapters are linted as their own field (WP 1.6b review): fixed in code, or none at all.
+    const ch = cleanChapters(chaptersFor(p, edl, words, pickOf(edl, p)), settings.lane, p);
+    if (ch.chapters.length) chapters[p] = ch.chapters;
+    if (ch.note) chapterNotes[p] = ch.note;
   }
   const spec = piece.spec as { intent?: string; post_window?: { after: string; before: string } | null };
   const copy: CopyResult = await writeCopy(
@@ -167,7 +170,7 @@ export async function packagePiece(deps: PackageDeps, pieceId: string, opts: Pac
     const profile = PROFILES[p];
     const render = renderFor(renders, p);
     const { text, lint } = copy.byPlatform.get(p)!;
-    const notes = [...lint];
+    const notes = [...lint, ...(chapterNotes[p] ? [chapterNotes[p]] : [])];
     if (!render) notes.push(`render: no render serves ${profile.label} yet, so no captions file or cover`);
     let srt: string | null = null;
     let vtt: string | null = null;

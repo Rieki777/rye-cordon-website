@@ -67,7 +67,7 @@ describe("every profile is complete", () => {
     // A surface that says captions come as a file takes one.
     if (p.captions !== "burned") expect(p.captionsFile?.formats.length).toBeGreaterThan(0);
     expect(p.text.descriptionMax).toBeGreaterThanOrEqual(0);
-    expect(["chars", "bytes", "utf16", "graphemes"]).toContain(p.text.descriptionUnit);
+    expect(["chars", "bytes", "utf16", "graphemes", "weighted"]).toContain(p.text.descriptionUnit);
     if (p.text.hashtags.shown !== null && p.text.hashtags.max !== null) expect(p.text.hashtags.shown).toBeLessThanOrEqual(p.text.hashtags.max);
     if (p.text.firstComment.pinByApi) expect(p.text.firstComment.supported).toBe(true);
     expect(["image", "frame", "image_or_frame", "none"]).toContain(p.cover.kind);

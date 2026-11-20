@@ -167,9 +167,11 @@ export type PlatformProfile = {
     titleMax: number | null;
     /** Description, caption or post text. unit says how it is counted. */
     descriptionMax: number;
-    descriptionUnit: "chars" | "bytes" | "utf16" | "graphemes";
+    descriptionUnit: "chars" | "bytes" | "utf16" | "graphemes" | "weighted";
     /** Characters a title may never hold. */
     titleForbidden: readonly string[];
+    /** Characters a description may never hold (M1 1.6b review), where the platform says so. */
+    descriptionForbidden?: readonly string[];
     hashtags: { shown: number | null; max: number | null; note?: string };
     /** All tags together, in characters (YouTube only). */
     tagsTotalChars?: number;
@@ -228,6 +230,9 @@ export const PROFILES: Record<PlatformId, PlatformProfile> = {
       descriptionMax: 5000,
       descriptionUnit: "bytes",
       titleForbidden: ["<", ">"],
+      // YouTube Data API, videos resource, snippet.description: "may contain all valid UTF-8
+      // characters except < and >" (https://developers.google.com/youtube/v3/docs/videos#snippet.description).
+      descriptionForbidden: ["<", ">"],
       hashtags: { shown: 3, max: 60, note: "more than 60 voids them all" },
       tagsTotalChars: 500,
       firstComment: { supported: true, pinByApi: false, note: "comments.insert, 50 units; pin in Studio" },
@@ -260,6 +265,9 @@ export const PROFILES: Record<PlatformId, PlatformProfile> = {
       descriptionMax: 5000,
       descriptionUnit: "bytes",
       titleForbidden: ["<", ">"],
+      // YouTube Data API, videos resource, snippet.description: "may contain all valid UTF-8
+      // characters except < and >" (https://developers.google.com/youtube/v3/docs/videos#snippet.description).
+      descriptionForbidden: ["<", ">"],
       hashtags: { shown: 3, max: 60, note: "more than 60 voids them all" },
       tagsTotalChars: 500,
       firstComment: { supported: true, pinByApi: false },
@@ -515,7 +523,7 @@ export const PROFILES: Record<PlatformId, PlatformProfile> = {
     text: {
       titleMax: null,
       descriptionMax: 280,
-      descriptionUnit: "chars",
+      descriptionUnit: "weighted",
       titleForbidden: [],
       hashtags: { shown: null, max: 2 },
       firstComment: { supported: true, pinByApi: false, note: "a reply to the post; links only here ($0.015 instead of $0.20)" },
@@ -668,7 +676,43 @@ export function textLength(text: string, unit: PlatformProfile["text"]["descript
       return [...new Intl.Segmenter("en", { granularity: "grapheme" }).segment(text)].length;
     case "chars":
       return [...text].length;
+    case "weighted":
+      return xWeightedLength(text);
   }
+}
+
+// M1 1.6b review: X counts a post by weight, as twitter-text v3 does (its
+// config v3: scale 100, default weight 200, weight 100 for code points in
+// 0-4351, 8192-8205, 8208-8223 and 8242-8247; an emoji sequence weighs 200;
+// every URL counts as 23 characters, transformedURLLength). The limit is 280.
+const X_LIGHT: readonly [number, number][] = [
+  [0, 4351],
+  [8192, 8205],
+  [8208, 8223],
+  [8242, 8247],
+];
+/** A URL as X sees one: a scheme, or a bare domain with a known-looking ending. */
+const X_URL = /https?:\/\/\S+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?/gi;
+const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+
+/** A post's length as X counts it (weighted; 280 is the limit). */
+export function xWeightedLength(text: string): number {
+  let units = 0;
+  const rest = text.replace(X_URL, () => {
+    units += 23;
+    return "";
+  });
+  for (const { segment } of new Intl.Segmenter("en", { granularity: "grapheme" }).segment(rest)) {
+    if (EMOJI.test(segment)) {
+      units += 2;
+      continue;
+    }
+    for (const ch of segment) {
+      const cp = ch.codePointAt(0) ?? 0;
+      units += X_LIGHT.some(([lo, hi]) => cp >= lo && cp <= hi) ? 1 : 2;
+    }
+  }
+  return units;
 }
 
 // ---- Lane settings from the bibles ------------------------------------------

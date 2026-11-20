@@ -131,7 +131,7 @@ test("trim is the last resort: every error fixed in code, each change noted", ()
   expect(notes).toEqual(
     expect.arrayContaining([
       "lint: trimmed the first comment: it sold something (Divine Union sells nothing)",
-      "lint: trimmed the hashtags to YouTube Shorts's 3",
+      "lint: trimmed the hashtags to YouTube Shorts's 3, the caption's included",
       "lint: trimmed the title to 100 characters",
     ]),
   );
