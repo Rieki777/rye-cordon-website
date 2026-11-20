@@ -53,6 +53,13 @@ export async function uploadVoice(pieceId: string, blob: Blob): Promise<string> 
 export const editPackage = (pieceId: string, packageId: string, fields: Record<string, string>) =>
   api<{ before: Record<string, string>; after: Record<string, string> }>(`/api/packages/${encodeURIComponent(packageId)}/edit`, { method: "POST", body: { pieceId, fields } });
 
+/** A failed piece, started again from where it stopped (QA M7). */
+export const retryPiece = (pieceId: string) => api<{ piece: { id: string; status: string } }>(`/api/pieces/${encodeURIComponent(pieceId)}/retry`, { method: "POST", body: {} });
+
+/** A failed piece, killed, with its why (QA M7). */
+export const killFailed = (pieceId: string, note: string | null) =>
+  api<{ piece: { id: string; status: string } }>(`/api/pieces/${encodeURIComponent(pieceId)}/kill`, { method: "POST", body: note ? { note } : {} });
+
 /** A package's zip (app/web/packages.ts): a signed link once it is made, or queued (202) while it is. */
 export const zipPackage = (packageId: string) => api<{ url?: string; queued?: boolean }>(`/api/packages/${encodeURIComponent(packageId)}/zip`, { method: "POST", body: {} });
 

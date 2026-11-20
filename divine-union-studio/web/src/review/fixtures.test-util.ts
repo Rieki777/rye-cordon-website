@@ -37,6 +37,9 @@ export function piece(over: Partial<PieceView> = {}): PieceView {
     reopened: null,
     approvable: true,
     blocked: null,
+    holdBack: null,
+    failure: null,
+    canRetry: false,
     title: "Planting day",
     master: media("p01-master"),
     hooks: [

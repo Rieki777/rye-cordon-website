@@ -77,6 +77,11 @@ export type PieceView = {
   approvable: boolean;
   /** Waiting with no video: what the room says, and the technical line behind Details. */
   blocked: { title: string; text: string; detail: string } | null;
+  /** Waiting but not in the batch: why, in plain words (QA M7). */
+  holdBack: string | null;
+  /** Stopped on an error: what happened and what to do; the error behind Details. */
+  failure: { text: string; detail: string } | null;
+  canRetry: boolean;
   title: string;
   master: MediaView | null;
   hooks: { id: string; label: string; media: MediaView }[];

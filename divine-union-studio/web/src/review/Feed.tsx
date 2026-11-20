@@ -8,6 +8,7 @@ import { Button, Sheet } from "../ui/index.tsx";
 import { decisionError, pinsOf, useDecisions } from "./decisions.ts";
 import { timecode } from "./frame.ts";
 import { gestureOf, LONG_PRESS_MS } from "./gestures.ts";
+import { FailedPanel } from "./Failed.tsx";
 import { NoteSheet, type NoteMode } from "./NoteSheet.tsx";
 import { PieceChips, PiecePanel } from "./PiecePanel.tsx";
 import { Player } from "./Player.tsx";
@@ -133,7 +134,10 @@ export function FeedCard({ piece, choice, setChoice, onChanged, say }: CardProps
           </span>
         </div>
         <PieceChips piece={piece} />
-        {can ? (
+        {piece.holdBack && can ? <p className="rr-faint">Not in the batch: {piece.holdBack}</p> : null}
+        {piece.failure ? (
+          <FailedPanel piece={piece} onChanged={onChanged} say={say} />
+        ) : can ? (
           <div className="rr-actions">
             <Button variant="redo" onClick={() => setSheet("redo")} disabled={piece.redoCount >= piece.maxRedos} aria-label="Redo">
               Redo

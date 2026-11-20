@@ -56,6 +56,8 @@ export function orderCard(r: OrderReview, publicUrl: string, link?: string): { t
     // QA M3: a piece with no video isn't ready; it needs a Redo.
     if (c.needsRedo) text += c.needsRedo === 1 ? " 1 needs a Redo: its edit didn't pass its checks." : ` ${c.needsRedo} need a Redo: their edits didn't pass their checks.`;
     if (c.making) text += ` ${c.making} still making.`;
+    // QA: a failed piece isn't "still making"; it says what Rye can do.
+    if (c.failed) text += ` ${c.failed} failed: tap Retry in the review room.`;
     if (decided.length) text += `\nSo far: ${decided.join(", ")}.${c.approved ? ` ${DOWNLOAD_LINE}` : ""}`;
   }
   // A Redo whose re-edit made no new version is back in review: the card says why.

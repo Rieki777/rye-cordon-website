@@ -14,7 +14,7 @@ import { latestGate, openGate, type GateRow } from "../../shared/gates.ts";
 import { ensureJob } from "../../shared/jobs.ts";
 import { BATCHABLE_FORMATS, PIECE_MAX_REDOS, type ReviewContext } from "../../shared/piece-gate.ts";
 import { getPiece, piecesOf } from "../../shared/pieces.ts";
-import { isCheckFailure, plainNotice } from "../../shared/plain.ts";
+import { isCheckFailure, plainNotice, plainQcFlag, plainText } from "../../shared/plain.ts";
 import type { Materials, PieceRow, ReviewSource } from "../../shared/review-source.ts";
 import { IllegalTransition, PIECE_STATUSES, movePiece, transitionPiece } from "../../shared/status.ts";
 import type { StepDef } from "../10-plan/flow.ts";
@@ -156,7 +156,57 @@ export type PieceReview = {
   approvable: boolean;
   /** Waiting with nothing to approve: why, in plain words, and the technical line behind it. */
   blocked: Blocked | null;
+  /** Waiting but not in the batch: why, in plain words (QA M7). */
+  holdBack: string | null;
+  /** Stopped on an error: what happened and what to do, with the error as the detail (QA M7). */
+  failure: { text: string; detail: string } | null;
 };
+
+const lower = (s: string): string => (/^[A-Z][a-z]/.test(s) ? `${s.charAt(0).toLowerCase()}${s.slice(1)}` : s);
+const withStop = (s: string): string => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+
+/** Why a waiting piece isn't in "Approve the N that passed QC with no flags", in plain words; null when it is. */
+export function holdBackOf(p: Pick<PieceReview, "piece" | "materials" | "waiting" | "batchable" | "reopened" | "blocked">): string | null {
+  if (!p.waiting || p.batchable) return null;
+  const m = p.materials;
+  if (p.blocked) return withStop(p.blocked.title);
+  if (p.reopened) return "You asked for a change that didn't land, so it takes its own decision.";
+  if (!BATCHABLE_FORMATS.includes(p.piece.format)) return "Long-form takes its own Approve.";
+  if (m.qc === null) return "Its quality checks haven't run yet.";
+  if (!m.qc.passed || m.qc.flags.length) return `Quality check: ${m.qc.flags.length ? lower(plainQcFlag(m.qc.flags[0]!)) : "it didn't pass."}`;
+  if (m.kayfabe.length) return withStop(`Kayfabe flag: ${m.kayfabe[0]}`);
+  if (m.critic === null) return "The critic hasn't looked at it.";
+  if (!m.critic.passed) return withStop(`The critic flagged it${m.critic.notes[0] ? `: ${m.critic.notes[0]}` : ""}`);
+  if (m.taste.length) return withStop(`Your call: ${m.taste[0]}`);
+  const lint = m.platforms.find((x) => x.lint.length);
+  if (lint) return withStop(`The ${lint.label} package: ${lint.lint[0]!.replace(/_/g, " ")}`);
+  return "It needs its own look.";
+}
+
+/** The steps a piece can stop at, as Rye says them. */
+const STEP_WORD: Record<string, string> = {
+  mine: "mining",
+  direct: "edit",
+  direct_revise: "re-edit",
+  revise: "re-edit",
+  enhance: "cleanup",
+  render: "render",
+  qc: "quality check",
+  critic: "critic",
+  package: "packaging",
+  cover: "cover",
+  review: "review",
+};
+
+/** A failed piece: where it stopped and why, in plain words, ending with what Rye can do. */
+export function failureOf(piece: Pick<PieceRow, "status" | "failedStage" | "lastError">): { text: string; detail: string } | null {
+  if (piece.status !== "failed") return null;
+  const step = piece.failedStage ? (STEP_WORD[piece.failedStage] ?? piece.failedStage.replace(/_/g, " ")) : null;
+  const raw = piece.lastError?.trim() ?? "";
+  const why = raw ? (isCheckFailure(raw) ? plainNotice(raw).text : plainText(raw.length > 300 ? `${raw.slice(0, 299)}…` : raw)) : "";
+  const head = `This piece stopped${step ? ` at the ${step} step` : ""}`;
+  return { text: `${head}${why ? `: ${lower(why)}` : "."} Tap Retry, or Kill it.`, detail: raw || "No error was recorded." };
+}
 
 /** What the room says about a piece in review that has no video to approve. */
 export type Blocked = { title: string; text: string; detail: string };
@@ -241,7 +291,7 @@ export async function orderReview(db: Db, source: ReviewSource, orderId: string)
     const clean = isClean(materials);
     const reopened = waiting ? reopenedBecause(piece) : null;
     const approvable = materials.master !== null;
-    list.push({
+    const p = {
       piece,
       gate,
       materials,
@@ -251,7 +301,9 @@ export async function orderReview(db: Db, source: ReviewSource, orderId: string)
       approvable,
       blocked: waiting && !approvable ? blockedOf(materials) : null,
       batchable: waiting && approvable && clean && reopened === null && BATCHABLE_FORMATS.includes(piece.format),
-    });
+      failure: failureOf(piece),
+    };
+    list.push({ ...p, holdBack: holdBackOf(p) });
   }
   const ready = list.filter((p) => p.waiting && p.approvable);
   const batch = list.filter((p) => p.batchable);

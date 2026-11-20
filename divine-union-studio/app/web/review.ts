@@ -16,7 +16,8 @@ import type { PlatformName } from "../../shared/platforms.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { gates, orders } from "../../shared/db/schema.ts";
 import { recordFeedback, targetRef } from "../../shared/feedback-events.ts";
-import { decideGate, decideGates, getGate, type GateRow } from "../../shared/gates.ts";
+import { decideGate, decideGates, getGate, latestGate, openGate, type GateRow } from "../../shared/gates.ts";
+import { RETRY_NOT_WIRED, type PieceRetry } from "./retry.ts";
 import { laneOf, isLaneId, type LaneId } from "../../shared/lanes.ts";
 import type { MultipartStore } from "../../shared/multipart.ts";
 import { fillsOf } from "../../shared/piece-fills.ts";
@@ -55,6 +56,8 @@ export type ReviewRoomDeps = {
   review?: ReviewSource;
   auth: AuthDeps;
   config: Pick<Config, "defaultLane"> & { kayfabe?: Pick<Config["kayfabe"], "priceFloorUsd"> };
+  /** QA M7: Retry on a failed piece, read when tapped (app/web/retry.ts; fix-flow wires it). */
+  retry?: () => PieceRetry | undefined;
 };
 
 type Handler = (req: IncomingMessage, res: ServerResponse, ctx: RouteCtx & { session: Session }) => Promise<void>;
@@ -153,6 +156,10 @@ async function pieceView(deps: ReviewRoomDeps, p: PieceReview) {
     // QA M3: no finished master render, no Approve; the room says why.
     approvable: p.approvable,
     blocked: p.blocked,
+    // QA M7: why it isn't in the batch; a failed piece's what and next step.
+    holdBack: p.holdBack,
+    failure: p.failure,
+    canRetry: p.piece.status === "failed",
     title: m.title,
     master: await mediaView(blobs, m.master),
     hooks: await Promise.all(m.hooks.map(async (h) => ({ id: h.id, label: h.label, media: await mediaView(blobs, h.media) }))),
@@ -289,6 +296,8 @@ const Note = z
     fill: z.object({ id: z.string().min(1).max(32), action: z.enum(["keep", "drop", "note"]) }).strict().optional(),
   })
   .strict();
+
+const KillFailed = z.object({ note: z.string().max(MAX_NOTE_CHARS).nullish() }).strict();
 
 const Audio = z.object({ pieceId: z.string().min(1).max(40), type: z.string().max(64), size: z.number().int().positive() }).strict();
 const PackageEdit = z
@@ -457,7 +466,10 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
         const p = byGate.get(item.gateId);
         if (!p) throw new HttpError(400, "bad_item", `Gate ${item.gateId} isn't a piece of order ${r.order.seq}`);
         // Checked now, not when the board loaded: a flag that landed since keeps the piece out.
-        if (!p.batchable) throw new HttpError(400, "not_batchable", `Piece ${p.piece.n} can't go in a batch now (flagged, not a short, or not waiting). Reload and try again.`);
+        if (!p.batchable) {
+          const why = p.holdBack ?? "it's no longer waiting for you.";
+          throw new HttpError(400, "not_batchable", `Piece ${p.piece.n} can't go in the batch: ${why.charAt(0).toLowerCase()}${why.slice(1)} Reload and try again.`);
+        }
       }
       const result = await decideGates(
         db,
@@ -468,6 +480,36 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
       );
       await pingOrder(db, r.order.id, r.order.lane);
       sendJson(res, 200, { ok: true, decided: result.decided.map((g) => g.subjectRef), skipped: result.skipped });
+    }),
+
+    // QA M7: a failed piece's Retry, through the seam fix-flow wires (app/web/retry.ts).
+    route("POST", "/api/pieces/:id/retry", async (_req, res, ctx) => {
+      const piece = await getPiece(db, id(ctx));
+      if (!piece) throw new HttpError(404, "no_piece", "That piece is gone. Reload the room.");
+      if (piece.status !== "failed") throw new HttpError(409, "not_failed", `Piece ${piece.n} is ${piece.status.replace(/_/g, " ")}, so there's nothing to retry. Reload the room.`);
+      const retry = deps.retry?.();
+      if (!retry) throw new HttpError(501, "retry_off", RETRY_NOT_WIRED);
+      const done = await retry.retryPiece(db, piece.id);
+      if (!done.ok) throw new HttpError(409, "retry_refused", done.why);
+      await pingOrder(db, piece.orderId, piece.lane);
+      sendJson(res, 200, { ok: true, piece: { id: piece.id, status: (await getPiece(db, piece.id))?.status } });
+    }),
+
+    // QA M7: Kill on a failed piece, through decideGate on its newest review gate (one is opened if it has none to decide).
+    route("POST", "/api/pieces/:id/kill", async (req, res, ctx) => {
+      const body = parse(KillFailed, await readJson(req));
+      const piece = await getPiece(db, id(ctx));
+      if (!piece) throw new HttpError(404, "no_piece", "That piece is gone. Reload the room.");
+      if (piece.status !== "failed") throw new HttpError(409, "not_failed", `Piece ${piece.n} is ${piece.status.replace(/_/g, " ")}. Kill it from its own buttons.`);
+      const newest = await latestGate(db, piece.id);
+      const gate =
+        newest && (newest.status === "open" || newest.status === "redo")
+          ? newest
+          : await openGate(db, { laneId: piece.lane, kind: "piece_review", subjectRef: piece.id, subjectVersion: piece.edlVersion }, nowOf(deps));
+      const result = await decideGate(db, gate.id, "kill", body.note?.trim() || null, OWNER, "web", gate.version, { now: nowOf(deps) });
+      if (!result.ok) throw decisionError(result);
+      await pingOrder(db, piece.orderId, piece.lane);
+      sendJson(res, 200, { ok: true, gate: gateView(result.gate), piece: { id: piece.id, status: (await getPiece(db, piece.id))?.status } });
     }),
 
     route("POST", "/api/pieces/:id/notes", async (req, res, ctx) => {

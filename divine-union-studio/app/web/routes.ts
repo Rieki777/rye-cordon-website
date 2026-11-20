@@ -23,7 +23,7 @@ export function r2Origins(r2: Pick<Config["r2"], "endpoint" | "bucket">): string
   return [url.origin, `${url.protocol}//${r2.bucket}.${url.host}`];
 }
 
-export type WebDeps = Pick<Deps, "db" | "blobs" | "multipart" | "messenger" | "review"> & { config: Pick<Config, "studio" | "r2" | "defaultLane"> & Partial<Pick<Config, "kayfabe" | "timezone">> };
+export type WebDeps = Pick<Deps, "db" | "blobs" | "multipart" | "messenger" | "review" | "pieceRetry"> & { config: Pick<Config, "studio" | "r2" | "defaultLane"> & Partial<Pick<Config, "kayfabe" | "timezone">> };
 
 /**
  * The routes and the static page for makeHttpServer, or null with the
@@ -51,7 +51,16 @@ export function webRoutes(
       ...(opts.now ? { now: opts.now } : {}),
     }),
     // M1 1.7: review
-    ...reviewRoutes({ db: deps.db, blobs: deps.blobs, multipart: deps.multipart, auth, config: deps.config, ...(deps.review ? { review: deps.review } : {}) }),
+    ...reviewRoutes({
+      db: deps.db,
+      blobs: deps.blobs,
+      multipart: deps.multipart,
+      auth,
+      config: deps.config,
+      ...(deps.review ? { review: deps.review } : {}),
+      // QA M7: read when Retry is tapped, so wiring it after the routes are built still counts.
+      retry: () => deps.pieceRetry,
+    }),
     // M1 1.6b: a package's zip on demand
     ...packageRoutes({ db: deps.db, blobs: deps.blobs, auth }),
     // QA M6: the order sheet, G0 on the web.

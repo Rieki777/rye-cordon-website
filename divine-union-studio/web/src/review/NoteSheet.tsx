@@ -25,9 +25,12 @@ export function NoteSheet({
   pieceId,
   where,
   pins = 0,
+  allowVoice = true,
   onClose,
   onSend,
 }: {
+  /** False where the route takes words only (a failed piece's Kill). */
+  allowVoice?: boolean;
   open: boolean;
   mode: NoteMode;
   pieceId: string;
@@ -106,7 +109,7 @@ export function NoteSheet({
         onChange={(e) => setText(e.target.value)}
       />
       <div className="rr-row">
-        {recordingType() !== null ? (
+        {allowVoice && recordingType() !== null ? (
           <Button
             aria-label="Hold to record"
             className={state === "recording" ? "rr-rec-on" : ""}

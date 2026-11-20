@@ -269,7 +269,9 @@ export const pieceReviewEffects: Effects = {
     await mustBeNewest(tx, gate);
     // Kill may follow a Redo still waiting on its revise, as a clip's can: only while the piece is still in that Redo.
     const want = gate.status === "redo" ? "redo" : "in_review";
-    if (piece.status !== want) throw new NotAllowed(`piece ${piece.id} is ${piece.status}, not ${want === "redo" ? "waiting on its Redo" : "in review"}`);
+    // QA M7: a piece that stopped on an error can be killed from the room (Retry is the other way on).
+    const failedKill = decision === "kill" && piece.status === "failed";
+    if (piece.status !== want && !failedKill) throw new NotAllowed(`piece ${piece.id} is ${piece.status}, not ${want === "redo" ? "waiting on its Redo" : "in review"}`);
     if (decision === "approve") await approve(tx, gate, piece, note, opts, who);
     else if (decision === "redo") await redo(tx, gate, piece, note, opts, who);
     else await kill(tx, piece, note, opts, who);
