@@ -3,7 +3,7 @@
 // turn a platform off), the hook variants and the enhanced windows, each
 // with a side-by-side compare.
 import { useState } from "react";
-import { Button, Chip } from "../ui/index.tsx";
+import { Button, Chip, Details } from "../ui/index.tsx";
 import { Compare } from "./Compare.tsx";
 import { chooseWindow, editPackage } from "./room-api.ts";
 import { isLongForm, type Choice, type PieceView } from "./types.ts";
@@ -16,11 +16,19 @@ export function PieceChips({ piece }: { piece: PieceView }) {
           {piece.reopened}
         </p>
       ) : null}
-      {(piece.notices ?? []).map((n) => (
-        <p key={n} className="rr-error" role="status">
-          {n}
-        </p>
-      ))}
+      {piece.blocked ? (
+        <div className="rr-blocked" role="status">
+          <strong>{piece.blocked.title}</strong>
+          <p>{piece.blocked.text}</p>
+          <Details text={piece.blocked.detail} />
+        </div>
+      ) : (
+        (piece.notices ?? []).map((n) => (
+          <p key={n} className="rr-error" role="status">
+            {n}
+          </p>
+        ))
+      )}
       <div className="rr-chips">
         {piece.qc === null ? <Chip>QC not run</Chip> : piece.qc.passed && piece.qc.flags.length === 0 ? <Chip tone="good">QC passed</Chip> : <Chip tone="bad" title={piece.qc.flags.join("; ")}>QC: {piece.qc.flags[0] ?? "failed"}</Chip>}
         {piece.critic ? (

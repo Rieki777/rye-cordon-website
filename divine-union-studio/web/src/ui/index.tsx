@@ -58,6 +58,16 @@ export function Dialog({ open, title, onClose, children }: { open: boolean; titl
   );
 }
 
+/** The technical words behind a plain line, closed until Rye asks. */
+export function Details({ text }: { text: string }) {
+  return (
+    <details className="rr-details">
+      <summary>Details</summary>
+      <pre>{text}</pre>
+    </details>
+  );
+}
+
 export function Chip({ tone = "plain", children, title }: { tone?: "plain" | "good" | "warn" | "bad" | "info"; children: ReactNode; title?: string }) {
   return (
     <span className={`rr-chip rr-chip-${tone}`} title={title}>

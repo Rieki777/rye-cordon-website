@@ -40,10 +40,12 @@ export function orderCard(r: OrderReview, publicUrl: string): { text: string; bu
   const seq = r.order.seq;
   const decided = [c.approved ? `${c.approved} approved` : null, c.redo ? `${c.redo} in redo` : null, c.killed ? `${c.killed} killed` : null].filter(Boolean);
   let text: string;
-  if (c.ready === 0 && c.making === 0 && decided.length) {
+  if (c.ready === 0 && c.making === 0 && c.needsRedo === 0 && c.failed === 0 && decided.length) {
     text = `Order ${seq}: every piece decided. ${decided.join(", ")}.`;
   } else {
     text = `Order ${seq}: ${plural(c.ready, "piece")} ready, ${c.passedQc} passed QC, ${c.flagged} flagged.`;
+    // QA M3: a piece with no video isn't ready; it needs a Redo.
+    if (c.needsRedo) text += c.needsRedo === 1 ? " 1 needs a Redo: its edit didn't pass its checks." : ` ${c.needsRedo} need a Redo: their edits didn't pass their checks.`;
     if (c.making) text += ` ${c.making} still making.`;
     if (decided.length) text += `\nSo far: ${decided.join(", ")}.`;
   }

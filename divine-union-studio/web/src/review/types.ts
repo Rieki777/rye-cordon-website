@@ -73,6 +73,10 @@ export type PieceView = {
   batchable: boolean;
   /** Back in review after a Redo's re-edit made no new version: why, and what Rye can do. */
   reopened: string | null;
+  /** A finished master render to approve (QA M3). Without one: Redo or Kill only. */
+  approvable: boolean;
+  /** Waiting with no video: what the room says, and the technical line behind Details. */
+  blocked: { title: string; text: string; detail: string } | null;
   title: string;
   master: MediaView | null;
   hooks: { id: string; label: string; media: MediaView }[];
@@ -92,7 +96,7 @@ export type PieceView = {
   notes: NoteView[];
 };
 
-export type Counts = { ready: number; passedQc: number; flagged: number; making: number; approved: number; redo: number; killed: number };
+export type Counts = { ready: number; passedQc: number; flagged: number; making: number; failed: number; needsRedo: number; approved: number; redo: number; killed: number };
 
 export type OrderReviewView = {
   order: { id: string; seq: number; lane: string; laneLabel: string; status: string };

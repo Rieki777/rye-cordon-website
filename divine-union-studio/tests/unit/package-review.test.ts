@@ -16,6 +16,8 @@ import { coverSpec } from "../../app/package-jobs.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { success } from "../helpers/fake-agent.ts";
 import { FakeCovers, FakePackageRenders, PIECE, cleanCopy, piecesWords, seedPackagePiece } from "../helpers/fake-package.ts";
+import { ORDER_ID } from "../helpers/order-plans.ts";
+import { seedRender } from "../helpers/render-rows.ts";
 import { signIn, startWeb, type Browser } from "../helpers/web.ts";
 
 const SHORTS: PlatformId[] = ["youtube_short", "tiktok", "instagram_reel"];
@@ -36,6 +38,8 @@ beforeEach(async () => {
   await packagePiece({ db: t.db, blobs: t.blobs, agent: t.agent, config: t.config, renders }, PIECE);
   await coverPiece({ db: t.db, blobs: t.blobs, config: t.config, renders, covers: new FakeCovers() }, PIECE);
   ids = Object.fromEntries((await packagesOf(t.db, PIECE, 1)).map((r) => [r.platform, r.id]));
+  // QA M3: only a piece with a finished master render can be approved.
+  await seedRender(t.db, t.blobs, PIECE, ORDER_ID);
   await openPieceReview(t.db, PIECE);
   web = await startWeb(t);
   api = await signIn(t, web.base);

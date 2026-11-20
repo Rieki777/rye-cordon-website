@@ -32,7 +32,7 @@ import {
   type PlatformPackage,
   type ReviewSource,
 } from "../../shared/review-source.ts";
-import { contextOf, getPiece, orderReview, pingOrder, type PieceReview } from "../../stations/05-review/piece-review.ts";
+import { blockedRefusal, contextOf, getPiece, orderReview, pingOrder, type PieceReview } from "../../stations/05-review/piece-review.ts";
 import { queueNoteTranscript } from "../review-jobs.ts";
 import { desc, eq, inArray } from "drizzle-orm";
 import { HttpError, readJson, sendJson, type Route, type RouteCtx } from "../http.ts";
@@ -150,6 +150,9 @@ async function pieceView(deps: ReviewRoomDeps, p: PieceReview) {
     clean: p.clean,
     batchable: p.batchable,
     reopened: p.reopened,
+    // QA M3: no finished master render, no Approve; the room says why.
+    approvable: p.approvable,
+    blocked: p.blocked,
     title: m.title,
     master: await mediaView(blobs, m.master),
     hooks: await Promise.all(m.hooks.map(async (h) => ({ id: h.id, label: h.label, media: await mediaView(blobs, h.media) }))),
@@ -405,6 +408,7 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
       if (!gate || gate.kind !== "piece_review") throw new HttpError(404, "no_gate", "No piece review with that id");
       const p = await pieceReviewOf(deps, gate.subjectRef);
       if (p.gate?.id !== gate.id) throw new HttpError(409, "old_gate", "That review is an older one. Reload to see the piece's current version.");
+      if (body.decision === "approve" && !p.approvable) throw new HttpError(409, "needs_redo", blockedRefusal(p.materials));
       if (body.decision === "approve") checkChoice(p.materials, body.choice);
       const voiceKey = body.voice ? await voiceKeyOf(deps, body.voice, p.piece.id) : null;
       // Edits made with the Approve are linted first (a refusal changes nothing), then saved with

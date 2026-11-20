@@ -14,6 +14,7 @@ import { latestGate, openGate, type GateRow } from "../../shared/gates.ts";
 import { ensureJob } from "../../shared/jobs.ts";
 import { BATCHABLE_FORMATS, PIECE_MAX_REDOS, type ReviewContext } from "../../shared/piece-gate.ts";
 import { getPiece, piecesOf } from "../../shared/pieces.ts";
+import { isCheckFailure, plainNotice } from "../../shared/plain.ts";
 import type { Materials, PieceRow, ReviewSource } from "../../shared/review-source.ts";
 import { IllegalTransition, PIECE_STATUSES, movePiece, transitionPiece } from "../../shared/status.ts";
 import type { StepDef } from "../10-plan/flow.ts";
@@ -151,12 +152,44 @@ export type PieceReview = {
   batchable: boolean;
   /** Back in review after a Redo's re-edit made no new version: why, and what he can do. */
   reopened: string | null;
+  /** It has a finished master render: only then can it be approved (QA M3). */
+  approvable: boolean;
+  /** Waiting with nothing to approve: why, in plain words, and the technical line behind it. */
+  blocked: Blocked | null;
 };
+
+/** What the room says about a piece in review that has no video to approve. */
+export type Blocked = { title: string; text: string; detail: string };
+
+/** Redo or Kill: the only ways on for a piece with no render. */
+const BLOCKED_NEXT = "Tap Redo with a note, or Kill it.";
+
+/** Why a piece has nothing to approve, from its notices: a Check failure needs a Redo, anything else says what happened. */
+export function blockedOf(m: Materials): Blocked {
+  const notices = m.notices ?? [];
+  const check = notices.find(isCheckFailure);
+  const plain = plainNotice(check ?? notices[0] ?? "Not rendered yet");
+  return {
+    title: check ? "Needs a Redo: the edit didn't pass its checks" : "Needs a Redo: there's no video to approve",
+    text: `${plain.text} ${BLOCKED_NEXT}`,
+    detail: notices.length ? notices.join("\n") : plain.detail,
+  };
+}
+
+/** The decide route's refusal of an Approve on a piece with no render. */
+export function blockedRefusal(m: Materials): string {
+  const check = (m.notices ?? []).some(isCheckFailure);
+  return `This piece has no video to approve yet: ${check ? "the edit didn't pass its checks" : "nothing rendered"}. ${BLOCKED_NEXT}`;
+}
 
 export type OrderReview = {
   order: Order;
   pieces: PieceReview[];
-  counts: { ready: number; passedQc: number; flagged: number; making: number; approved: number; redo: number; killed: number };
+  /**
+   * ready: waiting with a video to approve. needsRedo: waiting with none (not ready, QA M3).
+   * making: queued, making or in redo. failed: stopped on an error (never "still making").
+   */
+  counts: { ready: number; passedQc: number; flagged: number; making: number; failed: number; needsRedo: number; approved: number; redo: number; killed: number };
   batch: { items: { gateId: string; version: number; pieceId: string }[]; count: number; spendUsd: number };
 };
 
@@ -207,9 +240,20 @@ export async function orderReview(db: Db, source: ReviewSource, orderId: string)
     const waiting = piece.status === "in_review" && gate?.status === "open";
     const clean = isClean(materials);
     const reopened = waiting ? reopenedBecause(piece) : null;
-    list.push({ piece, gate, materials, clean, waiting, reopened, batchable: waiting && clean && reopened === null && BATCHABLE_FORMATS.includes(piece.format) });
+    const approvable = materials.master !== null;
+    list.push({
+      piece,
+      gate,
+      materials,
+      clean,
+      waiting,
+      reopened,
+      approvable,
+      blocked: waiting && !approvable ? blockedOf(materials) : null,
+      batchable: waiting && approvable && clean && reopened === null && BATCHABLE_FORMATS.includes(piece.format),
+    });
   }
-  const ready = list.filter((p) => p.waiting);
+  const ready = list.filter((p) => p.waiting && p.approvable);
   const batch = list.filter((p) => p.batchable);
   return {
     order,
@@ -218,7 +262,9 @@ export async function orderReview(db: Db, source: ReviewSource, orderId: string)
       ready: ready.length,
       passedQc: ready.filter((p) => p.clean).length,
       flagged: ready.filter((p) => isFlagged(p.materials)).length,
-      making: list.filter((p) => ["queued", "making", "redo", "failed"].includes(p.piece.status)).length,
+      making: list.filter((p) => ["queued", "making", "redo"].includes(p.piece.status)).length,
+      failed: list.filter((p) => p.piece.status === "failed").length,
+      needsRedo: list.filter((p) => p.waiting && !p.approvable).length,
       approved: list.filter((p) => p.piece.status === "approved").length,
       redo: list.filter((p) => p.piece.status === "redo").length,
       killed: list.filter((p) => p.piece.status === "killed").length,

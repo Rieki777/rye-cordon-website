@@ -82,7 +82,9 @@ export function FeedCard({ piece, choice, setChoice, onChanged, say }: CardProps
     setDx(0);
     if (!s) return;
     const g = gestureOf({ dx: e.clientX - s.x, dy: e.clientY - s.y, ms: Date.now() - s.at });
-    if (g === "approve") void approve();
+    if (g === "approve") {
+      if (piece.approvable) void approve();
+    }
     else if (g === "redo") setSheet("redo");
     else if (g === "note") openNote();
   };
@@ -117,9 +119,9 @@ export function FeedCard({ piece, choice, setChoice, onChanged, say }: CardProps
             {media.captions ? <track kind="captions" src={media.captions} default label="Captions" /> : null}
           </video>
         ) : (
-          <div className="rr-empty">Not rendered yet</div>
+          <div className="rr-empty">No video yet</div>
         )}
-        {dx > 40 ? <div className="rr-hint rr-hint-approve">Approve</div> : dx < -40 ? <div className="rr-hint rr-hint-redo">Redo</div> : null}
+        {dx > 40 && piece.approvable ? <div className="rr-hint rr-hint-approve">Approve</div> : dx < -40 ? <div className="rr-hint rr-hint-redo">Redo</div> : null}
       </div>
       <div className="rr-card-foot">
         <div className="rr-row rr-space">
@@ -143,9 +145,11 @@ export function FeedCard({ piece, choice, setChoice, onChanged, say }: CardProps
               Note
             </Button>
             <Button onClick={() => setPanel("package")}>Package</Button>
-            <Button variant="approve" onClick={() => void approve()} aria-label="Approve">
-              Approve
-            </Button>
+            {piece.approvable ? (
+              <Button variant="approve" onClick={() => void approve()} aria-label="Approve">
+                Approve
+              </Button>
+            ) : null}
           </div>
         ) : (
           <div className="rr-actions">

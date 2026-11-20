@@ -92,6 +92,26 @@ test("a piece already decided has no gestures and no decision buttons", async ()
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });
 
+test("a piece with no video offers Redo and Kill, never Approve, and says why with the detail behind a toggle", async () => {
+  const calls = recordFetch();
+  const blocked = {
+    title: "Needs a Redo: the edit didn't pass its checks",
+    text: "The edit didn't pass its checks: a caption isn't on screen long enough to read. Tap Redo with a note, or Kill it.",
+    detail: "This edit failed Check, so it wasn't rendered: C06 h1/full: on screen 0.94 s",
+  };
+  render(<Feed pieces={[piece({ master: null, approvable: false, blocked })]} choices={{}} setChoice={() => undefined} onChanged={vi.fn()} say={vi.fn()} />);
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Redo" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Kill" })).toBeTruthy();
+  expect(screen.getByText(blocked.title)).toBeTruthy();
+  expect(screen.getByText(blocked.text)).toBeTruthy();
+  const details = screen.getByText("Details").closest("details")!;
+  expect(details.open).toBe(false);
+  expect(details.textContent).toContain("C06");
+  await act(async () => drag(screen.getByTestId(`swipe-${piece().id}`), [100, 300], [300, 305]));
+  expect(calls).toEqual([]);
+});
+
 test("a piece back in review after a failed re-edit says why, above its chips", () => {
   const why = "The re-edit didn't pass its checks: C07: a cut lands mid-word. Redo again with a different note, Approve as is, or Kill.";
   render(<Feed pieces={[piece({ reopened: why, redoCount: 1 })]} choices={{}} setChoice={() => undefined} onChanged={vi.fn()} say={vi.fn()} />);

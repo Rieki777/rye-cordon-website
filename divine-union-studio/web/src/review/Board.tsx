@@ -65,7 +65,7 @@ export function Board({
       if (k === "arrowdown" || k === "arrowup") {
         const next = shown[Math.min(shown.length - 1, Math.max(0, at + (k === "arrowdown" ? 1 : -1)))];
         if (next) setFocusId(next.id);
-      } else if (focus?.waiting && k === "a") {
+      } else if (focus?.waiting && focus.approvable && k === "a") {
         void decisions.approve(focus, choiceOf(focus)).catch((err) => {
           say(decisionError(err));
           onChanged();
@@ -176,17 +176,19 @@ export function Board({
                 <Button variant="kill" onClick={() => setSheet("kill")}>
                   Kill (X)
                 </Button>
-                <Button
-                  variant="approve"
-                  onClick={() =>
-                    void decisions.approve(focus, choiceOf(focus)).catch((err) => {
-                      say(decisionError(err));
-                      onChanged();
-                    })
-                  }
-                >
-                  Approve (A)
-                </Button>
+                {focus.approvable ? (
+                  <Button
+                    variant="approve"
+                    onClick={() =>
+                      void decisions.approve(focus, choiceOf(focus)).catch((err) => {
+                        say(decisionError(err));
+                        onChanged();
+                      })
+                    }
+                  >
+                    Approve (A)
+                  </Button>
+                ) : null}
               </div>
             ) : null}
             <PiecePanel piece={focus} choice={choiceOf(focus)} setChoice={(c) => setChoice(focus.id, c)} onChanged={onChanged} />
