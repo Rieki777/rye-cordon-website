@@ -61,7 +61,7 @@ import { sendPlanCard } from "./card.ts";
 import { answerLines, askClarify, clarifyDone, clarifyOf } from "./clarify.ts";
 import { pricePlan, sharesFromLedger, writeEstimate } from "./estimate.ts";
 import { DATA_RULE, PlanningFailed, briefText, fence, isThinBrief, routeOrder, routedLanes, sourceSummary, type RouteGroup, type RouteOutput } from "./route.ts";
-import { LaneFailed, isCardNote, renumberDry, skipNote } from "./plan-notes.ts";
+import { LaneFailed, capPlatforms, isCardNote, planLimits, renumberDry, skipNote } from "./plan-notes.ts";
 
 export const PLAN_CAPS = { maxTurns: 4, maxBudgetUsd: 0.4 } as const;
 export const REPLAN_CAPS = { maxTurns: 4, maxBudgetUsd: 0.3 } as const;
@@ -337,6 +337,8 @@ export type LaneRun = {
   answers?: readonly string[];
   /** How many pieces (count expanded) the order has room for. */
   room: number;
+  /** First orders: the most platforms one piece goes to (stations/10-plan/plan-notes.ts planLimits). */
+  maxPlatforms?: number | null;
 };
 
 /** One lane's prompt: its bible, its order lessons, its asks, its videos, its platforms. Nothing from another lane. */
@@ -366,7 +368,7 @@ export async function buildPlanPrompt(deps: Pick<PlanDeps, "db" | "config">, ord
     ...(run.director ? [] : sourceBlocks),
     "# Platforms this lane posts to (use only these)",
     platformSection(lanePlatforms),
-    `# Room\nPlan at most ${run.room} pieces in all (a count of 3 is 3 pieces).`,
+    `# Room\nPlan at most ${run.room} pieces in all (a count of 3 is 3 pieces).${run.maxPlatforms ? ` Each piece goes to at most ${run.maxPlatforms} platforms.` : ""}`,
   ];
   if (run.replan) {
     sections.push(
@@ -558,26 +560,28 @@ export async function planOrder(deps: PlanDeps, orderId: string, opts: PlanOptio
     const shootList: ShootItem[] = [];
     const questions: string[] = [];
     const deferred: string[] = [...route.deferred];
-    const notes: string[] = [];
+    // First orders: fewer pieces and platforms until the Studio has a few approved orders.
+    const limits = await planLimits(deps.db, deps.config.orders, orderId);
+    const notes: string[] = limits.note ? [limits.note] : [];
     const lanes = routedLanes(route);
     for (const lane of lanes) {
-      const room = deps.config.orders.maxPieces - pieces.reduce((k, p) => k + p.count, 0);
+      const room = limits.maxPieces - pieces.reduce((k, p) => k + p.count, 0);
       // QA M1: one lane's planner failing twice skips that lane, with a note on the card; the rest is planned.
       let out: LaneResult;
       try {
-        out = await planLane(deps, order, { lane, groups: route.groups.filter((g) => g.lane === lane), director, answers, room }, lines, next, { ...opts, firstN: n + 1 });
+        out = await planLane(deps, order, { lane, groups: route.groups.filter((g) => g.lane === lane), director, answers, room, maxPlatforms: limits.maxPlatforms }, lines, next, { ...opts, firstN: n + 1 });
       } catch (err) {
         if (!(err instanceof LaneFailed) || lanes.length < 2) throw err;
         notes.push(skipNote(laneOf(lane).label, err.reasons));
         continue;
       }
-      pieces.push(...out.pieces);
+      pieces.push(...capPlatforms(out.pieces, limits.maxPlatforms));
       shootList.push(...out.shootList);
       questions.push(...out.questions);
       deferred.push(...out.deferred);
       notes.push(...(out.skipped ?? []));
     }
-    if (pieces.length === 0 && shootList.length === 0 && notes.length) throw new PlanningFailed(`every lane's planner failed: ${notes.join("; ")}`);
+    if (pieces.length === 0 && shootList.length === 0 && notes.some((x) => !x.startsWith("First orders:"))) throw new PlanningFailed(`every lane's planner failed: ${notes.join("; ")}`);
     const draft: Plan = {
       version: 1,
       made_by: "planner",
@@ -629,23 +633,24 @@ export async function replanOrder(deps: PlanDeps, orderId: string, opts: PlanOpt
     const questions: string[] = [];
     const deferred: string[] = [...previous.deferred];
     const director = previous.mode === "director";
-    const cardLines: string[] = [];
+    const limits = await planLimits(deps.db, deps.config.orders, orderId);
+    const cardLines: string[] = limits.note ? [limits.note] : [];
     for (const lane of lanes) {
       const mine = previous.pieces.filter((p) => p.lane === lane);
       const videos = [...new Set(mine.flatMap((p) => p.sources.map((s) => order.sources.find((o) => o.source_id === s.source_id)?.n ?? 0)))].filter(Boolean);
       const groups: RouteGroup[] = [{ lane, series: mine[0]?.series ?? null, ask: "Rye's plan so far, changed by his note", videos: videos.length ? videos : order.sources.map((s) => s.n) }];
-      const room = deps.config.orders.maxPieces - kept.reduce((k, p) => k + p.count, 0);
+      const room = limits.maxPieces - kept.reduce((k, p) => k + p.count, 0);
       // QA M1: a lane whose replan fails twice keeps its last pieces as they were, with a note; the rest is replanned.
       let out: LaneResult;
       try {
-        out = await planLane(deps, order, { lane, groups, replan: { previous: mine, note }, director, room }, lines, next, { ...opts, firstN: n + 1 });
+        out = await planLane(deps, order, { lane, groups, replan: { previous: mine, note }, director, room, maxPlatforms: limits.maxPlatforms }, lines, next, { ...opts, firstN: n + 1 });
       } catch (err) {
         if (!(err instanceof LaneFailed) || lanes.length < 2) throw err;
         kept.push(...mine.filter((p) => p.status === "planned"));
         cardLines.push(skipNote(laneOf(lane).label, err.reasons, true));
         continue;
       }
-      kept.push(...out.pieces);
+      kept.push(...capPlatforms(out.pieces, limits.maxPlatforms));
       shootList.push(...out.shootList);
       questions.push(...out.questions);
       deferred.push(...out.deferred);
