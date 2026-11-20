@@ -356,7 +356,7 @@ describe.skipIf(!tools.ffmpeg || !tools.x265)("QA: Rye's first real order, end t
     const routeReq = t.agent.requests.find((r) => r.purpose === "order_route");
     seam("plan", "major", !!routeReq && /pirate/.test(routeReq.prompt), "the router saw the voice brief's words");
 
-    const card = t.messenger.sent.find((m) => m.text.startsWith(`Order ${seq} plan (v1)`));
+    const card = t.messenger.sent.find((m) => m.text.startsWith(`Order ${seq} plan: `));
     note(`G0 card v1:\n${card?.text}`);
     seam("G0", "blocker", !!card, "the plan card v1 was sent");
     seam("G0", "major", /Not yet:.*(voice|narration)/is.test(card?.text ?? ""), "the voiceover ask is listed under Not yet");
@@ -369,7 +369,7 @@ describe.skipIf(!tools.ffmpeg || !tools.x265)("QA: Rye's first real order, end t
     await t.app.handle(text("Only one seed bank short, keep the rest.", 900, prompt.id));
     note(`after note: ${JSON.stringify(t.messenger.texts().at(-1))}`);
     const replanned = await settle("replan", async () => (await t.db.select().from(orders).where(eq(orders.id, orderId)))[0]!.planVersion >= 2 && (await t.db.select().from(orders).where(eq(orders.id, orderId)))[0]!.status === "plan_review", 20);
-    const card2 = t.messenger.sent.find((m) => m.text.startsWith(`Order ${seq} plan (v2)`));
+    const card2 = t.messenger.sent.find((m) => m.text.startsWith(`Order ${seq} new plan: `));
     note(`G0 card v2:\n${card2?.text}`);
     seam("G0", "blocker", replanned && !!card2, `plan v2 card sent: ${!!card2}`);
     const replanLanes = t.agent.requests.filter((r) => r.purpose === "order_replan").map((r) => r.lane);
