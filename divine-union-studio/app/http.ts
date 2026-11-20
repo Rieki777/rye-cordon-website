@@ -63,6 +63,8 @@ export type WebOptions = {
   spaRoutes?: readonly string[];
   /** Headers on every answer (securityHeaders()). */
   headers?: Readonly<Record<string, string>>;
+  /** H8: an answer that became a 500, with the route's pattern ("/api/orders/:id"), never the real path or query. */
+  onError?: (err: unknown, route: string) => void;
 };
 
 /** The database check, run at most once per cacheMs however often /health is asked. */
@@ -301,6 +303,11 @@ export function makeHttpServer(deps: HealthDeps, routes: readonly Route[] = [], 
         return;
       }
       console.error(`HTTP ${req.method} ${urlPath} failed:`, err);
+      try {
+        web.onError?.(err, `${req.method} ${hit ? hit.route.path : "(static)"}`);
+      } catch {
+        // Reporting never breaks the answer.
+      }
       if (!res.headersSent) sendJson(res, 500, { ok: false, error: "internal error" }, head);
       else res.end();
     });

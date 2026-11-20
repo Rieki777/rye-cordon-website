@@ -100,11 +100,17 @@ every kind until the last step.
 
 1. **Ship this code** to the current service with `ROLE` unset. Nothing
    changes. `/health` now answers on `PORT`.
-2. **Healthcheck (optional, any time after 1).** In `railway.json`, add
-   `"healthcheckPath": "/health"` and `"healthcheckTimeout": 300` under
-   `"deploy"`, or set the same in the service's Settings > Deploy >
-   Healthcheck Path. A deploy then switches over only once the new
-   process answers 200 (database reachable).
+2. **Healthcheck and drain (done in code, H8, 2026-11-19).** `railway.json`
+   has `"healthcheckPath": "/health"`, `"healthcheckTimeout": 300`,
+   `"overlapSeconds": 15` and `"drainingSeconds": 600` under `"deploy"`. A
+   deploy switches over only once the new process answers 200 (database
+   reachable and migrated); the old one then gets SIGTERM and up to 10
+   minutes to finish running work (it hands back the rest). A service-level
+   setting in Railway's dashboard overrides the file: check that none is set
+   there. A boot that can't reach the database retries with backoff; after 3
+   minutes Rye hears once through `DU_TELEGRAM_API_ROOT` (worker and render in
+   big-file mode), never through Telegram's cloud server; without it, only
+   the log and Sentry have it.
 3. **Big-file mode only:** set `DU_TELEGRAM_SERVER_LISTEN=::` on the
    current service and Deploy, so the private network can reach its Bot
    API server on port 8081. (Not yet tried on Railway: check that worker
