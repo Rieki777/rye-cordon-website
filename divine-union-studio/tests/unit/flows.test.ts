@@ -127,7 +127,7 @@ test("a note that arrives mid-run gets a second run with the note in it", async 
   }, success(modelOutput()));
   await t.app.handle(video());
   await t.app.drain();
-  expect(t.agent.requests[1]?.prompt).toContain("Rye's note: open on the price");
+  expect(t.agent.requests[1]?.prompt).toContain('Rye\'s note:\n<data name="note">\nopen on the price\n</data>');
   expect(t.messenger.texts().slice(-3)).toEqual([
     "Added that note to #1.",
     "Your note on #1 came in mid-run. Running the story brain again with it.",

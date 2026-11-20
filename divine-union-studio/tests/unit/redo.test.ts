@@ -36,7 +36,7 @@ test("Redo replaces one clip and keeps the old version, in a brief it leaves for
 
   const req = agent.requests[0];
   expect([req?.purpose, req?.maxTurns, req?.maxBudgetUsd]).toEqual(["redo", 12, 2]);
-  expect(req?.prompt).toContain('Rye pressed Redo on this clip and wrote: "open on the price"');
+  expect(req?.prompt).toContain('Rye pressed Redo on this clip and wrote:\n<data name="note">\nopen on the price\n</data>');
   expect(req?.prompt).toContain("# Transcript window (2.4s to 30.0s)");
   expect(brief.clips[0]).toEqual(clip);
   expect([clip.clip_id, clip.hook_line]).toEqual([clipId, "Your aura owes us."]);
@@ -56,8 +56,8 @@ test("the Redo prompt carries Rye's taste and recent reviews too", async () => {
   await redoStation(deps, clipId);
 
   const prompt = agent.requests[0]?.prompt ?? "";
-  expect(prompt).toContain("# Rye's taste: lessons from reviews\n\n- [edit] Keep the stare after a price. (4 for, 0 against)");
-  expect(prompt).toContain('# Recent reviews\n\n- #1-1 killed: "ran on into the explanation"');
+  expect(prompt).toContain('# Rye\'s taste: lessons from reviews\n\n<data name="lessons">\n- [edit] Keep the stare after a price. (4 for, 0 against)');
+  expect(prompt).toContain('# Recent reviews\n\n<data name="reviews">\n- #1-1 killed: "ran on into the explanation"');
 });
 
 test("the replacement clip has no render, so Station 4 renders it again", async () => {

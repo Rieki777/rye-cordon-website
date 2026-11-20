@@ -2,6 +2,7 @@
 // prompts/story-brain.md, read from disk on every run.
 import type { BriefPlatform } from "../../shared/config.ts";
 import type { Clip } from "../../shared/contract.ts";
+import { DATA_RULE, fence } from "../../shared/fence.ts";
 import type { LearningDocs } from "../../shared/learning-docs.ts";
 import { hasWordTimings, type Transcript } from "../../shared/transcript.ts";
 
@@ -30,10 +31,11 @@ export function renderTranscript(t: Transcript, { from = 0, to = Number.POSITIVE
 function docSections(docs: LearningDocs): string[] {
   return [
     ...docs.sections.flatMap((s) => [s.heading, s.body]),
+    // Red-team M13: what Rye's reviews say is his words, so it is fenced as data.
     "# Rye's taste: lessons from reviews",
-    docs.taste,
+    fence("lessons", docs.taste),
     "# Recent reviews",
-    docs.reviews,
+    fence("reviews", docs.reviews),
   ];
 }
 
@@ -59,19 +61,20 @@ function laneLines(docs: LearningDocs, series: string | null): string[] {
 
 export function buildStoryBrainPrompt(i: StoryBrainPromptInput): string {
   return [
+    DATA_RULE,
     "# This upload",
     ...laneLines(i.docs, i.series),
     `Kind: ${i.kind === "idea" ? "text-only idea (no timestamps)" : "recording"}`,
     `Duration: ${i.transcript.duration_sec.toFixed(1)} seconds`,
     `Speakers: ${i.transcript.speakers}`,
-    `Rye's note: ${i.note ?? "(none)"}`,
+    `Rye's note:${i.note === null ? " (none)" : `\n${fence("note", i.note)}`}`,
     `Enabled platforms: ${i.enabledPlatforms.join(", ")}`,
     `Real offers exist for cta real_offer: ${i.docs.realOffersAvailable ? "yes" : "no, never use real_offer"}`,
     ...docSections(i.docs),
     "# Continuity: digest of the last 20 briefs",
-    i.digest,
+    fence("digest", i.digest),
     "# Transcript",
-    renderTranscript(i.transcript, { words: i.transcript.duration_sec <= LONG_RECORDING_SEC }),
+    fence("transcript", renderTranscript(i.transcript, { words: i.transcript.duration_sec <= LONG_RECORDING_SEC })),
   ].join("\n\n");
 }
 
@@ -89,16 +92,17 @@ export type RedoPromptInput = {
 export function buildRedoPrompt(i: RedoPromptInput): string {
   const { clip_id: _id, ext: _ext, ...current } = i.clip;
   return [
+    DATA_RULE,
     "# Redo one clip",
-    `Rye pressed Redo on this clip and wrote: "${i.note}"`,
+    `Rye pressed Redo on this clip and wrote:\n${fence("note", i.note)}`,
     "Return one replacement clip object, not a whole brief. Follow the note. Keep start and end inside the transcript window below, on real word timestamps.",
     ...laneLines(i.docs, i.series),
     `Enabled platforms: ${i.enabledPlatforms.join(", ")}`,
     `Real offers exist for cta real_offer: ${i.docs.realOffersAvailable ? "yes" : "no, never use real_offer"}`,
     "# Current clip",
-    JSON.stringify(current, null, 2),
+    fence("current clip", JSON.stringify(current, null, 2)),
     `# Transcript window (${i.from.toFixed(1)}s to ${i.to.toFixed(1)}s)`,
-    renderTranscript(i.transcript, { from: i.from, to: i.to }),
+    fence("transcript", renderTranscript(i.transcript, { from: i.from, to: i.to })),
     ...docSections(i.docs),
   ].join("\n\n");
 }

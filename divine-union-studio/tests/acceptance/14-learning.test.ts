@@ -103,9 +103,11 @@ test("a Kill's reason and four more reviews teach two lessons, and the next brie
   expect(brain?.prompt).toContain(
     [
       "# Rye's taste: lessons from reviews",
-      "- [clips] End one beat after the laugh, never on the explanation. (2 for, 0 against)\n- [clips] Never start on the setup. (Rye's own words, 1 for, 0 against)",
+      // Red-team M13: fenced as data.
+      '<data name="lessons">\n- [clips] End one beat after the laugh, never on the explanation. (2 for, 0 against)\n- [clips] Never start on the setup. (Rye\'s own words, 1 for, 0 against)\n</data>',
       "# Recent reviews",
       [
+        '<data name="reviews">',
         "- #1-3 approved",
         '- #1-1 note: "the stare after the price is the joke"',
         '- #1-3 Redo: "never start on the setup"',

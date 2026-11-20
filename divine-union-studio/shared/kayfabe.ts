@@ -10,7 +10,7 @@ import type { Lane } from "./lanes.ts";
 import { hasWordTimings, type Transcript } from "./transcript.ts";
 
 /** The lane's settings for the scan. priceFloorUsd: DU_PRICE_FLOOR_USD (config.kayfabe). allowedLinks: the hosts real-offers.md lists (realOfferLinks); none, no link. */
-export type KayfabeOptions = { priceFloorUsd?: number; allowedLinks?: readonly string[] };
+export type KayfabeOptions = { priceFloorUsd?: number; allowedLinks?: readonly string[]; /** A kayfabe lane (red-team M13): applyKayfabe takes the joke and Rye out of what the story brain wrote. */ tells?: boolean };
 
 type Found = { match: string; index: number };
 type Trigger = {
@@ -58,7 +58,7 @@ export const TRIGGERS: readonly Trigger[] = [
 /** Every flag with a word trigger: what a kayfabe lane runs. */
 const ALL: readonly Flag[] = TRIGGERS.map((t) => t.flag);
 
-const settled = (opts: KayfabeOptions): Required<KayfabeOptions> => ({ priceFloorUsd: opts.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD, allowedLinks: opts.allowedLinks ?? [] });
+const settled = (opts: KayfabeOptions): Required<KayfabeOptions> => ({ priceFloorUsd: opts.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD, allowedLinks: opts.allowedLinks ?? [], tells: opts.tells ?? false });
 
 /**
  * The triggers one lane runs. A kayfabe lane runs all of them. Any other
@@ -137,8 +137,44 @@ function merge(target: Pick<Clip | Longform, "risk_flags" | "flag_notes">, hits:
 
 const titled = (titles: readonly string[]) => titles.map((t, i) => [`title ${i + 1}`, t] as const);
 
+/**
+ * Red-team M13: a story-brain text with the joke or Rye in it, fixed in code:
+ * a hashtag that names either goes, then every sentence that still does.
+ */
+function scrubTells(text: string): string {
+  const tags = text.replace(/(?<![\p{L}\p{N}_#])#[\p{L}\p{N}_]+/gu, (tag) => (hasTell(tag) ? "" : tag)).replace(/[ \t]{2,}/g, " ").trim();
+  return hasTell(tags) ? dropTellSentences(tags) : tags;
+}
+
+/** Scrubs each text that names the joke or Rye; returns where it took something out. */
+function scrubAll(texts: readonly { where: string; get: () => string; set: (s: string) => void }[]): string[] {
+  const took: string[] = [];
+  for (const { where, get, set } of texts) {
+    const was = get();
+    if (!hasTell(was)) continue;
+    set(scrubTells(was));
+    took.push(where);
+  }
+  return took;
+}
+
+const tookNote = (took: readonly string[]): string =>
+  `kayfabe: took out what named the joke or Rye (${took.join(", ")}); in Divine Union the absurdity is the tell and he is Brad Gardens`;
+
 /** What a clip says (its transcript window) and what it captions (hook, titles, every caption). */
 export function applyKayfabeToClip(clip: Clip, t: Transcript, flags: readonly Flag[] = ALL, opts: KayfabeOptions = {}): void {
+  if (opts.tells) {
+    const took = scrubAll([
+      { where: "the hook", get: () => clip.hook_line, set: (s) => (clip.hook_line = s) },
+      ...clip.title_options.map((_, i) => ({ where: `title ${i + 1}`, get: () => clip.title_options[i]!, set: (s: string) => (clip.title_options[i] = s) })),
+      ...Object.keys(clip.caption_by_platform).map((p) => ({
+        where: `the ${p} caption`,
+        get: () => clip.caption_by_platform[p as keyof Clip["caption_by_platform"]] ?? "",
+        set: (s: string) => (clip.caption_by_platform[p as keyof Clip["caption_by_platform"]] = s),
+      })),
+    ]);
+    if (took.length) clip.flag_notes.push(tookNote(took));
+  }
   merge(clip, scanWindow(t, clip.start, clip.end, flags, opts));
   const captions = Object.entries(clip.caption_by_platform).flatMap(([p, text]) => (text === undefined ? [] : [[`the ${p} caption`, text] as const]));
   merge(clip, scanTexts([["the hook", clip.hook_line], ...titled(clip.title_options), ...captions], flags, opts));
@@ -149,6 +185,13 @@ export function applyKayfabe(brief: Brief, t: Transcript, flags: readonly Flag[]
   for (const clip of brief.clips) applyKayfabeToClip(clip, t, flags, opts);
   const lf = brief.longform;
   if (lf) {
+    if (opts.tells) {
+      const took = scrubAll([
+        ...lf.title_options.map((_, i) => ({ where: `long-form title ${i + 1}`, get: () => lf.title_options[i]!, set: (s: string) => (lf.title_options[i] = s) })),
+        { where: "the long-form description", get: () => lf.description, set: (s) => (lf.description = s) },
+      ]);
+      if (took.length) lf.flag_notes.push(tookNote(took));
+    }
     merge(lf, scanWindow(t, 0, Number.POSITIVE_INFINITY, flags, opts));
     merge(lf, scanTexts([...titled(lf.title_options), ["the description", lf.description]], flags, opts));
   }
