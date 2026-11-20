@@ -79,17 +79,10 @@ beforeAll(async () => {
   await db.execute(
     sql`INSERT INTO gates (id, lane_id, kind, subject_ref, opened_at) VALUES ('01J8X0000000000000000GATE1', 'seeds', 'clip_review', ${`${SEEDS}-c01`}, NOW(3))`,
   );
-  await db.insert(jobs).values({
-    id: "01J8X00000000000000000JOB1",
-    kind: "lessons",
-    subject: "refresh:seeds",
-    laneId: "seeds",
-    payload: { lane: "seeds", forced: true },
-    status: "queued",
-    maxAttempts: 3,
-    runAfter: new Date(),
-    idempotencyKey: "lessons:refresh:seeds",
-  });
+  // Raw SQL too: the schema's jobs has columns later migrations add (H7's lease_losses, interrupted_at).
+  await db.execute(
+    sql`INSERT INTO jobs (id, kind, subject, lane_id, payload, status, max_attempts, run_after, idempotency_key, created_at, updated_at) VALUES ('01J8X00000000000000000JOB1', 'lessons', 'refresh:seeds', 'seeds', ${JSON.stringify({ lane: "seeds", forced: true })}, 'queued', 3, NOW(3), 'lessons:refresh:seeds', NOW(3), NOW(3))`,
+  );
   // Raw SQL: the table as it stood then, without the columns later migrations add (0020 budget_usd, budget_hold).
   await db.execute(
     sql`INSERT INTO orders (id, lane, status, toggles, created_by, created_at, updated_at) VALUES ('01J8X000000000000000ORDER1', 'seeds', 'draft', '{"shorts":true,"longform":false,"rush":false}', 'rye', NOW(3), NOW(3))`,
