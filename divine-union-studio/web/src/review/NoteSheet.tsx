@@ -2,20 +2,21 @@
 // Type it, or hold to record (the drop page's recorder); a recording uploads
 // to a key the server picks and comes back as a ticket.
 import { useEffect, useRef, useState } from "react";
+import { KILL_PROMPT } from "../../../shared/kill-prompt.ts";
 import { startRecording, recordingType, type Recording } from "../drop/recorder.ts";
 import { Button, Sheet } from "../ui/index.tsx";
 import { uploadVoice } from "./room-api.ts";
 
 export type NoteMode = "redo" | "kill" | "frame";
 
-/** What a Kill asks, word for word the same in the room and in Telegram (shared/kill-prompt.ts). */
-export const KILL_PROMPT = "Why? One line teaches the Studio. Or skip it.";
+/** What a Kill asks, word for word the same in the room and in Telegram. */
+export { KILL_PROMPT };
 
 export type NoteResult = { text: string; voice: string | null };
 
 const TITLES: Record<NoteMode, string> = {
   redo: "Redo: what should change?",
-  kill: "Kill: why? One line teaches the system",
+  kill: "Kill this piece?",
   frame: "Note on this frame",
 };
 
@@ -97,6 +98,7 @@ export function NoteSheet({
 
   return (
     <Sheet open={open} title={TITLES[mode]} onClose={onClose}>
+      {mode === "kill" ? <p className="rr-faint">{KILL_PROMPT}</p> : null}
       {where ? <p className="rr-faint">{where}</p> : null}
       {mode === "redo" && pins > 0 ? <p className="rr-faint">{pins === 1 ? "Your frame note goes with it." : `Your ${pins} frame notes go with it.`}</p> : null}
       <textarea

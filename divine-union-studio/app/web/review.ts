@@ -18,6 +18,7 @@ import { gates, orders } from "../../shared/db/schema.ts";
 import { recordFeedback, targetRef } from "../../shared/feedback-events.ts";
 import { decideGate, decideGates, getGate, latestGate, openGate, type GateRow } from "../../shared/gates.ts";
 import { RETRY_NOT_WIRED, type PieceRetry } from "./retry.ts";
+import { plainNotice, plainQcFlag } from "../../shared/plain.ts";
 import { laneOf, isLaneId, type LaneId } from "../../shared/lanes.ts";
 import type { MultipartStore } from "../../shared/multipart.ts";
 import { fillsOf } from "../../shared/piece-fills.ts";
@@ -167,6 +168,9 @@ async function pieceView(deps: ReviewRoomDeps, p: PieceReview) {
       m.platforms.map(async (pl) => ({ platform: pl.platform, label: pl.label, packageId: pl.packageId, fields: pl.fields, lint: pl.lint, media: await mediaView(blobs, pl.media) })),
     ),
     qc: m.qc,
+    // QA copy: what Rye reads in place of QC's flags and the room's notices (the originals behind Details).
+    qcPlain: (m.qc?.flags ?? []).map(plainQcFlag),
+    problems: (m.notices ?? []).map(plainNotice),
     critic: m.critic,
     kayfabe: m.kayfabe,
     taste: m.taste,

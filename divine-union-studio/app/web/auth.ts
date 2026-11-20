@@ -188,12 +188,12 @@ const MUTATING = new Set(["POST", "PUT", "DELETE", "PATCH"]);
  */
 export async function requireSession(deps: AuthDeps, req: IncomingMessage): Promise<Session> {
   const session = await sessionOf(deps, req);
-  if (!session) throw new HttpError(401, "no_session", "Not signed in. Send /drop in Telegram for a link.");
+  if (!session) throw new HttpError(401, "no_session", "You're signed out. Send /review or /drop in Telegram for a new link.");
   if (MUTATING.has(req.method ?? "")) {
     const header = req.headers[CSRF_HEADER];
     const sent = Array.isArray(header) ? header[0] : header;
     const cookie = parseCookies(req)[cookieNames(isHttps(deps)).csrf];
-    if (!sent || !cookie || !same(sent, cookie) || !same(sent, session.csrf)) throw new HttpError(403, "bad_csrf", "The page's CSRF value is missing or wrong. Reload it.");
+    if (!sent || !cookie || !same(sent, cookie) || !same(sent, session.csrf)) throw new HttpError(403, "bad_csrf", "This page is out of date. Reload it, then try again.");
   }
   return session;
 }

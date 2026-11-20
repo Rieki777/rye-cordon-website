@@ -87,6 +87,10 @@ export type PieceView = {
   hooks: { id: string; label: string; media: MediaView }[];
   platforms: PlatformView[];
   qc: { passed: boolean; flags: string[] } | null;
+  /** QC's flags in plain words, one per flag (the originals are qc.flags). */
+  qcPlain?: string[];
+  /** The notices in plain words, each with its original as the detail. */
+  problems?: { text: string; detail: string }[];
   critic: { passed: boolean; score: number | null; notes: string[] } | null;
   kayfabe: string[];
   taste: string[];

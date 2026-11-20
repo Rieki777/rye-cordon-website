@@ -15,7 +15,7 @@ import { laneLabel, laneOf } from "../../shared/lanes.ts";
 import type { Messenger } from "../../shared/messenger.ts";
 import { orderJsonKey, pieceCount, type OrderV1 } from "../../shared/order-contract.ts";
 import { MAX_NOTE_CHARS } from "../../shared/review-notes.ts";
-import { PLATFORM_SHORT, lengthText, summaryLine } from "../../stations/10-plan/card.ts";
+import { PLATFORM_SHORT, lengthText, notYetLine, summaryLine } from "../../stations/10-plan/card.ts";
 import { loadPlan } from "../../stations/10-plan/plan.ts";
 import { HttpError, readJson, sendJson, type Route } from "../http.ts";
 import { OWNER, guarded, type AuthDeps } from "./auth.ts";
@@ -54,6 +54,7 @@ export function orderSheetRoutes(deps: OrderSheetDeps): Route[] {
         plan,
         gate: gate && gate.kind === "order_plan" ? { id: gate.id, version: gate.version, status: gate.status } : null,
         summary: plan ? { pieces: pieceCount(plan), line: summaryLine(plan, now(), tz) } : null,
+        notYet: plan ? notYetLine(plan) : null,
         videos: Object.fromEntries((sheet?.sources ?? []).map((s) => [s.source_id, s.n])),
         // What the page prints, so it needs no copy of the Studio's tables.
         labels: {

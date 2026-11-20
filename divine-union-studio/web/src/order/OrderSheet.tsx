@@ -32,6 +32,8 @@ export type SheetView = {
   plan: Plan | null;
   gate: { id: string; version: number; status: string } | null;
   summary: { pieces: number; line: string } | null;
+  /** Every held-back ask on one line, with when each lands. */
+  notYet?: string | null;
   videos: Record<string, number>;
   labels: { platforms: Record<string, string>; lengths: Record<string, string>; groups: Record<string, string> };
 };
@@ -82,12 +84,6 @@ function PieceCard({ p, view }: { p: Piece; view: SheetView }) {
               <>
                 <dt>Voice</dt>
                 <dd>No paid voice cleanup on this one: the lane's budget for the month is short.</dd>
-              </>
-            ) : null}
-            {p.deferred.length ? (
-              <>
-                <dt>Not yet</dt>
-                <dd>{p.deferred.join("; ")}</dd>
               </>
             ) : null}
           </dl>
@@ -158,7 +154,6 @@ export function OrderSheet({ seq }: { seq: string }) {
   const plan = view?.plan ?? null;
   const open = view?.gate?.status === "open" && view.order.status === "plan_review";
   const director = plan?.mode === "director";
-  const deferred = [...new Set([...(plan?.deferred ?? []), ...(plan?.pieces ?? []).filter((p) => p.status === "planned").flatMap((p) => p.deferred)])];
   return (
     <div className="rr">
       <main className="rr-page os-page">
@@ -214,7 +209,7 @@ export function OrderSheet({ seq }: { seq: string }) {
                 </section>
               ))
             )}
-            {deferred.length ? <p className="rr-faint">Not yet: {deferred.join("; ")}.</p> : null}
+            {view.notYet ? <p className="rr-faint">{view.notYet}</p> : null}
             {open ? (
               <div className="rr-actions os-actions">
                 <Button variant="kill" disabled={busy} onClick={() => setSheet("kill")}>

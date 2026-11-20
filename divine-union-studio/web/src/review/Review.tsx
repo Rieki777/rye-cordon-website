@@ -12,11 +12,23 @@ import { Feed } from "./Feed.tsx";
 import { PieceChips } from "./PiecePanel.tsx";
 import { Player } from "./Player.tsx";
 import { loadOrder, loadOrders, loadPiece } from "./room-api.ts";
-import type { Choice, OrderListView, OrderReviewView, PieceView } from "./types.ts";
+import type { Choice, Counts, OrderListView, OrderReviewView, PieceView } from "./types.ts";
 import "./review.css";
 
 const WIDE = "(min-width: 900px)";
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/** "3 pieces ready, 2 passed QC, 1 flagged, 1 needs a Redo, 1 failed, 2 still making" (a failed piece is never still making). */
+export function countsLine(c: Counts): string {
+  return [
+    `${plural(c.ready, "piece")} ready, ${c.passedQc} passed QC, ${c.flagged} flagged`,
+    c.needsRedo ? `${c.needsRedo} ${c.needsRedo === 1 ? "needs" : "need"} a Redo` : null,
+    c.failed ? `${c.failed} failed` : null,
+    c.making ? `${c.making} still making` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
 
 function useWide(): boolean {
   const query = () => (typeof matchMedia === "function" ? matchMedia(WIDE) : null);
@@ -77,10 +89,7 @@ function Orders() {
           <li key={o.id}>
             <a href={`/review/${o.id}`}>
               <strong>Order {o.seq}</strong> <span className="rr-faint">{o.status.replace("_", " ")}</span>
-              <span>
-                {plural(o.counts.ready, "piece")} ready, {o.counts.passedQc} passed QC, {o.counts.flagged} flagged
-                {o.counts.making ? `, ${o.counts.making} still making` : ""}
-              </span>
+              <span>{countsLine(o.counts)}</span>
             </a>
           </li>
         ))}
@@ -122,10 +131,7 @@ function OrderRoom({ orderId }: { orderId: string }) {
         </a>
         <h1>{room ? `Order ${room.order.seq}` : "Order"}</h1>
         {room ? (
-          <span className="rr-faint">
-            {plural(room.counts.ready, "piece")} ready, {room.counts.passedQc} passed QC, {room.counts.flagged} flagged
-            {room.counts.making ? `, ${room.counts.making} still making` : ""}
-          </span>
+          <span className="rr-faint">{countsLine(room.counts)}</span>
         ) : null}
         <div className="rr-row rr-push">
           <Button onClick={() => setView(board ? "feed" : "board")}>{board ? "Feed" : "Board"}</Button>

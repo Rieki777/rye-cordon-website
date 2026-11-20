@@ -33,9 +33,9 @@ test("a submitted order is planned, edited, approved, and its pieces are queued 
   // Understanding (the seed has the sources normalized, analyzed, synced and transcribed, so 1.3's steps are done), then the plan.
   await t.app.drain();
   expect(await getOrder(t.db, ORDER_ID)).toMatchObject({ status: "plan_review", planVersion: 1 });
-  const card = t.messenger.sent.find((m) => m.text.startsWith(`Order ${seq} plan (v1)`));
-  expect(card?.text).toContain("Not yet: narration in your voice (M2, voiceover). Piece 1 ships without it.");
-  expect(card?.text.split("\n")[0]).toMatch(/: 4 pieces, est\. \$\d+\.\d\d, ready in about \d+ (min|h)$/);
+  const card = t.messenger.sent.find((m) => m.text.startsWith(`Order ${seq} plan: `));
+  expect(card?.text).toContain("Not yet: narration in your voice (next build). Piece 1 ships without it.");
+  expect(card?.text.split("\n")[0]).toMatch(/: 4 pieces, about (\$\d+|\d+ cents), ready by \d{1,2}:\d\d (am|pm), about \d+ minutes of your review\.$/);
   // The plan step ran as the driver's child, and the driver finished after it.
   const kinds = (await t.db.select().from(jobs).orderBy(asc(jobs.id))).filter((j) => j.kind.startsWith("order_")).map((j) => [j.kind, j.status]);
   expect(kinds).toEqual([
@@ -53,10 +53,10 @@ test("a submitted order is planned, edited, approved, and its pieces are queued 
   expect(t.messenger.sent.at(-1)?.text).toBe(`Replanning order ${seq} with that.`);
   await t.app.drain();
   expect(await getOrder(t.db, ORDER_ID)).toMatchObject({ status: "plan_review", planVersion: 2 });
-  const card2 = t.messenger.sent.find((m) => m.text.startsWith(`Order ${seq} plan (v2)`));
-  expect(card2?.text).toContain(" 1  Long-form, 8-12 min: YouTube. The whole session (videos 1, 2)");
-  expect(card2?.text).toContain(" 2  dropped: ");
-  expect(card2?.text).toContain(" 3  2 shorts, 30-45 s: Shorts, TikTok, Reels. Two aura tax shorts (video 1)");
+  const card2 = t.messenger.sent.find((m) => m.text.startsWith(`Order ${seq} new plan: `));
+  expect(card2?.text).toContain(" 1  Long-form, 8-12 min, for YouTube: The whole session (videos 1, 2)");
+  expect(card2?.text).toContain(" 2  Dropped: ");
+  expect(card2?.text).toContain(" 3  2 shorts, 30-45 s, for Shorts, TikTok, Reels: Two aura tax shorts (video 1)");
   expect(t.agent.requests.at(-1)?.purpose).toBe("order_replan");
 
   // Approve: pieces queued, then the piece driver walks them through mining, the Director and every step not built yet.

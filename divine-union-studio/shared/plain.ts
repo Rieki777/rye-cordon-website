@@ -114,12 +114,14 @@ export function plainQcFlag(flag: string): string {
   return sentence(variant ? `one platform's version: ${what}` : what);
 }
 
+/** Errors joined by "; ": a list of Check errors splits only before each code, since one error can hold a "; " of its own. */
+const splitErrors = (s: string): string[] => s.split(/C\d\d\b/.test(s) ? /;\s+(?=C\d\d\b)/ : /;\s+/);
+
 /** Free text with any Check codes, LUFS, dBTP and "EDL vN" put in plain words. Parts split on "; ". */
 export function plainText(text: string): string {
   const head = /^([^:;]*?(?:failed|didn't pass)[^:;]*):\s*(.*)$/s.exec(text);
   const [lead, body] = head && /C\d\d\b/.test(head[2]!) ? [head[1]!, head[2]!] : ["", text];
-  const parts = body
-    .split(/;\s+/)
+  const parts = splitErrors(body)
     .map((p) => checkFragment(p) ?? p)
     .map((p) => p.replace(/\bEDL v(\d+)\b/g, "version $1 of the edit").replace(/\bEDL\b/g, "edit"))
     .map((p) => (/LUFS|dBTP/.test(p) ? qcFragment(p) : p));
@@ -132,8 +134,7 @@ export function plainNotice(notice: string): Plain {
   let m: RegExpExecArray | null;
   let text: string;
   if ((m = /^This edit failed Check, so it wasn't rendered:\s*(.*)$/s.exec(notice))) {
-    const why = m[1]!
-      .split(/;\s+/)
+    const why = splitErrors(m[1]!)
       .map((e) => checkFragment(e) ?? fragment(e))
       .filter(Boolean);
     text = `The edit didn't pass its checks${why.length ? `: ${[...new Set(why)].join("; ")}` : ""}.`;

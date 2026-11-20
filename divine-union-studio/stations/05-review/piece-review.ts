@@ -14,7 +14,7 @@ import { latestGate, openGate, type GateRow } from "../../shared/gates.ts";
 import { ensureJob } from "../../shared/jobs.ts";
 import { BATCHABLE_FORMATS, PIECE_MAX_REDOS, type ReviewContext } from "../../shared/piece-gate.ts";
 import { getPiece, piecesOf } from "../../shared/pieces.ts";
-import { isCheckFailure, plainNotice, plainQcFlag, plainText } from "../../shared/plain.ts";
+import { isCheckFailure, plainCheckError, plainNotice, plainQcFlag, plainText } from "../../shared/plain.ts";
 import type { Materials, PieceRow, ReviewSource } from "../../shared/review-source.ts";
 import { IllegalTransition, PIECE_STATUSES, movePiece, transitionPiece } from "../../shared/status.ts";
 import type { StepDef } from "../10-plan/flow.ts";
@@ -81,9 +81,17 @@ const firstError = (error: string): string => {
   return one.length > 240 ? `${one.slice(0, 239)}…` : one;
 };
 
+/** A re-edit's first error in plain words (QA copy): a Check code says what it means; an op that didn't apply says so. */
+function plainReviseError(error: string): string {
+  const one = firstError(error);
+  if (/^\s*C\d\d\b/.test(one)) return plainCheckError(one).replace(/\.$/, "").replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+  if (/^op \d+/.test(one)) return "your change couldn't be applied to the edit";
+  return plainText(one).replace(/\.$/, "").replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+}
+
 /** What the card and the room say about a reopened review, and what Rye can do from it. */
 export function reopenReason(miss: ReviseMiss, redoLeft: boolean): string {
-  const why = miss.kind === "failed" ? `The re-edit didn't pass its checks: ${firstError(miss.error)}.` : "Another edit landed first.";
+  const why = miss.kind === "failed" ? `The re-edit didn't pass its checks: ${plainReviseError(miss.error)}.` : "Another edit landed first.";
   const redo = miss.kind === "failed" ? "Redo again with a different note, " : "Redo again on the new version, ";
   return `${why} ${redoLeft ? redo : ""}Approve as is, or Kill.`;
 }
@@ -203,7 +211,7 @@ export function failureOf(piece: Pick<PieceRow, "status" | "failedStage" | "last
   if (piece.status !== "failed") return null;
   const step = piece.failedStage ? (STEP_WORD[piece.failedStage] ?? piece.failedStage.replace(/_/g, " ")) : null;
   const raw = piece.lastError?.trim() ?? "";
-  const why = raw ? (isCheckFailure(raw) ? plainNotice(raw).text : plainText(raw.length > 300 ? `${raw.slice(0, 299)}…` : raw)) : "";
+  const why = raw ? plainNotice(raw.length > 300 ? `${raw.slice(0, 299)}…` : raw).text : "";
   const head = `This piece stopped${step ? ` at the ${step} step` : ""}`;
   return { text: `${head}${why ? `: ${lower(why)}` : "."} Tap Retry, or Kill it.`, detail: raw || "No error was recorded." };
 }

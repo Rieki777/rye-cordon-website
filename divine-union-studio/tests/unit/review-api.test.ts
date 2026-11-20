@@ -282,7 +282,7 @@ test("a piece reopened after a failed re-edit carries the reason, and its fresh 
   const redo = await body(await api(`/api/gates/${g.id}/decide`, { body: { decision: "redo", version: g.version, note: "slower" } }));
   const { reopenAfterRevise } = await import("../../stations/05-review/piece-review.ts");
   const fresh = await reopenAfterRevise(t.db, p, { kind: "failed", error: "C07: a cut lands mid-word" });
-  const why = "The re-edit didn't pass its checks: C07: a cut lands mid-word. Redo again with a different note, Approve as is, or Kill.";
+  const why = "The re-edit didn't pass its checks: captions show up before the words are said. Redo again with a different note, Approve as is, or Kill.";
   const room = await body(await api(`/api/orders/${order.orderId}/review`));
   expect(room.pieces[0]).toMatchObject({ status: "in_review", reopened: why, waiting: true, batchable: false, gate: { id: fresh!.id, status: "open" } });
   expect(room.pieces[2]).toMatchObject({ reopened: null });

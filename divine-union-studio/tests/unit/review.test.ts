@@ -198,7 +198,7 @@ describe("gates", () => {
     const { sourceId, seq, gate, data } = await cardOut();
     await onButton(deps(), "cb", data("Kill"));
     const ask = messenger.sent.at(-1);
-    expect(ask?.text).toBe(`Killed #${seq}-1. Why? One line teaches the system. Or skip it.`);
+    expect(ask?.text).toBe(`Killed #${seq}-1. Why? One line teaches the Studio. Or skip it.`);
     expect(await answerWhy(db, ask?.id ?? 0, "too long")).toBe(true);
     expect(await answerWhy(db, ask?.id ?? 0, "and flat")).toBe(true);
     expect(await answerWhy(db, 999_999, "not a why")).toBe(false);

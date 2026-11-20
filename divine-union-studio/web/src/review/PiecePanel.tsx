@@ -24,14 +24,23 @@ export function PieceChips({ piece }: { piece: PieceView }) {
           <Details text={piece.blocked.detail} />
         </div>
       ) : (
-        (piece.notices ?? []).map((n) => (
-          <p key={n} className="rr-error" role="status">
-            {n}
-          </p>
+        (piece.problems ?? (piece.notices ?? []).map((n) => ({ text: n, detail: n }))).map((n) => (
+          <div key={n.detail} className="rr-problem" role="status">
+            <p className="rr-error">{n.text}</p>
+            {n.detail !== n.text ? <Details text={n.detail} /> : null}
+          </div>
         ))
       )}
       <div className="rr-chips">
-        {piece.qc === null ? <Chip>QC not run</Chip> : piece.qc.passed && piece.qc.flags.length === 0 ? <Chip tone="good">QC passed</Chip> : <Chip tone="bad" title={piece.qc.flags.join("; ")}>QC: {piece.qc.flags[0] ?? "failed"}</Chip>}
+        {piece.qc === null ? (
+          <Chip>Quality checks not run yet</Chip>
+        ) : piece.qc.passed && piece.qc.flags.length === 0 ? (
+          <Chip tone="good">Quality checks passed</Chip>
+        ) : (
+          <Chip tone="bad" title={piece.qc.flags.join("; ")}>
+            {piece.qcPlain?.[0] ?? piece.qc.flags[0] ?? "Quality checks failed"}
+          </Chip>
+        )}
         {piece.critic ? (
           <Chip tone={piece.critic.passed ? "good" : "warn"} title={piece.critic.notes.join("; ")}>
             Critic {piece.critic.score ?? ""}
@@ -49,8 +58,12 @@ export function PieceChips({ piece }: { piece: PieceView }) {
           </Chip>
         ))}
         {piece.fills.length ? <Chip tone="info">{piece.fills.length} planned fills</Chip> : null}
-        {isLongForm(piece) ? <Chip tone="info">{piece.format}: its own Approve</Chip> : null}
-        {piece.redoCount ? <Chip>v{piece.edlVersion}, redo {piece.redoCount} of {piece.maxRedos}</Chip> : null}
+        {isLongForm(piece) ? <Chip tone="info">{piece.format === "longform" ? "Long-form" : `${piece.format.charAt(0).toUpperCase()}${piece.format.slice(1)}`}: its own Approve</Chip> : null}
+        {piece.redoCount ? (
+          <Chip>
+            Version {piece.edlVersion}, Redo {piece.redoCount} of {piece.maxRedos}
+          </Chip>
+        ) : null}
       </div>
     </>
   );

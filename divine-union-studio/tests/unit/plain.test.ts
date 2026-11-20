@@ -29,6 +29,10 @@ test("a notice keeps its technical words as the detail", () => {
     text: "The edit didn't pass its checks: a caption isn't on screen long enough to read; the cuts come too fast.",
     detail: "This edit failed Check, so it wasn't rendered: C06 h1/full: on screen 0.94 s; C04 tiktok: 3.10 cuts a second, over 2",
   });
+  // One Check error can hold a "; " of its own: it stays one error.
+  expect(plainNotice('This edit failed Check, so it wasn\'t rendered: C06 h1/full: "Seeds in" is on screen 0.94 s; it needs 1.20 s').text).toBe(
+    "The edit didn't pass its checks: a caption isn't on screen long enough to read.",
+  );
   expect(plainNotice("EDL v2 can't be read").text).toBe("The edit for version 2 can't be read.");
   expect(plainNotice("Not rendered yet").text).toBe("There's no video yet.");
   expect(plainNotice("The master failed to render: ffmpeg exited 1").text).toBe("The video failed to render.");

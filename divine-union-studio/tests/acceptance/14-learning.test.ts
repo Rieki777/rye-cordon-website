@@ -30,7 +30,7 @@ test("a Kill's reason and four more reviews teach two lessons, and the next brie
   // 2. Kill #1-2, and say why.
   await t.app.handle(button(`k:${sourceId}-c02`));
   const why = t.messenger.sent.at(-1);
-  expect([why?.text, why?.opts.forceReply]).toEqual(["Killed #1-2. Why? One line teaches the system. Or skip it.", true]);
+  expect([why?.text, why?.opts.forceReply]).toEqual(["Killed #1-2. Why? One line teaches the Studio. Or skip it.", true]);
   await t.app.handle(text("ran on into the explanation", 70, why?.id ?? null));
   expect(t.messenger.texts().at(-1)).toBe("Got it. That goes into the lessons.");
   // 3. Redo #1-3 with a note. Three reviews wait, so no lessons run yet.

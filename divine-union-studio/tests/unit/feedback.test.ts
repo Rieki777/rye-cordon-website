@@ -93,7 +93,7 @@ describe("capture", () => {
   test("Kill saves the verdict and asks why; the answer is saved as the reason", async () => {
     await t.app.handle(button(`k:${sourceId}-c02`));
     const ask = t.messenger.sent.at(-1);
-    expect([ask?.text, ask?.opts.forceReply]).toEqual(["Killed #1-2. Why? One line teaches the system. Or skip it.", true]);
+    expect([ask?.text, ask?.opts.forceReply]).toEqual(["Killed #1-2. Why? One line teaches the Studio. Or skip it.", true]);
     expect(await saved()).toMatchObject([{ verdict: "kill", text: null, promptMessageId: ask?.id, approveOdds: 0.3, firstPass: true }]);
 
     await t.app.handle(text("ran on into the explanation", 60, ask?.id ?? null));
@@ -132,7 +132,7 @@ describe("capture", () => {
   test("the long-form's reviews are saved too", async () => {
     await t.app.handle(button(`k:${sourceId}-long`));
 
-    expect(t.messenger.texts().at(-1)).toBe("Killed #1-long. Why? One line teaches the system. Or skip it.");
+    expect(t.messenger.texts().at(-1)).toBe("Killed #1-long. Why? One line teaches the Studio. Or skip it.");
     const [row] = await saved();
     expect(row).toMatchObject({ clipId: `${sourceId}-long`, verdict: "kill", approveOdds: 0.6 });
     expect(row?.clip).toMatchObject({ code: "#1-long", n: 0, length_sec: 18 });
