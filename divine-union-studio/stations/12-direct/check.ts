@@ -32,7 +32,7 @@ import {
   type WordIndex,
 } from "../../shared/edl.ts";
 import { accountOf, editProfileFor } from "../../shared/edit-profiles.ts";
-import { DEFAULT_PRICE_FLOOR_USD, EXPLICIT_TELL } from "../../shared/absurdity.ts";
+import { DEFAULT_PRICE_FLOOR_USD, tellsIn } from "../../shared/absurdity.ts";
 import { TRIGGERS } from "../../shared/kayfabe.ts";
 import { laneOf } from "../../shared/lanes.ts";
 import type { Fill, Protect } from "../../shared/order-contract.ts";
@@ -319,8 +319,8 @@ function textRules(edl: Edl, ctx: CheckContext, o: Out): void {
   for (const [where, text] of texts) if (text.includes("—")) o.errors.push(`C15 ${where}: no em-dash ("${text}")`);
   if (!laneOf(edl.lane).kayfabe) return;
   for (const [where, text] of texts) {
-    const tell = EXPLICIT_TELL.exec(text);
-    if (tell) o.errors.push(`C14 ${where}: "${tell[0]}" names the joke; in Divine Union the absurdity is the tell`);
+    const tell = tellsIn(text)[0];
+    if (tell) o.errors.push(`C14 ${where}: "${tell}" names the joke; in Divine Union the absurdity is the tell`);
   }
   const opts = { priceFloorUsd: ctx.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD };
   for (const { flag, find, why } of TRIGGERS) {

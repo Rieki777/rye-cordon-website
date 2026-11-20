@@ -213,9 +213,60 @@ export function plausiblePrice(text: string, floorUsd: number): Hit | null {
  * (#darkcomedytok, #parodyvideo; WP 1.6b review). Decided: "comed" alone is
  * not a tell ("comedown" passes); only comed + y, ies, ic, ian(s), ically,
  * ienne(s) is. "jk" counts only as a word ("jerky" passes).
+ *
+ * Red-team M7 (2026-11-19): mockumentary, kayfabe, joke(s) ("joker"
+ * passes), standup (run together; "stand up" passes), and the Spanish,
+ * Italian and French forms (comedia, comédie, parodia, sátira). Read through
+ * tellsIn(), never on raw text: it undoes the disguises first.
  */
 export const EXPLICIT_TELL =
-  /comed(?:ically|ic|ies|y|iennes?|ians?)|satir(?:ically|ical|ic|ists?|i[sz](?:ed|es|ing|e)|es?)|parod(?:ying|ied|ies|ists?|ic|y)|spoof|just\s*kidding|\bjk\b/i;
+  /comed(?:ically|ic|ies|y|iennes?|ians?|ia|ie)|satir(?:ically|ical|ic|ists?|i[sz](?:ed|es|ing|e)|es?|a)|parod(?:ying|ied|ies|ists?|ic|y|ia)|spoof|just\s*kidding|\bjk\b|mockumentar(?:y|ies)|kayfabe|\bjokes?(?!r)|stand-?up(?![\p{L}])/iu;
+
+/**
+ * Words that may read as the joke but that Rye hasn't ruled on (red-team M7):
+ * not tells until he lists them in KAYFABE_EXTRA_TELLS (default empty).
+ */
+export const EXTRA_TELL_CANDIDATES = ["funny", "skit", "sketch", "humor"] as const;
+
+let extraTells: readonly string[] = [];
+let extraPattern: RegExp | null = null;
+
+/** The words KAYFABE_EXTRA_TELLS adds (config.ts sets them at boot): whole words, any case, "#" optional. */
+export function setExtraTells(words: readonly string[]): void {
+  extraTells = [...new Set(words.map((w) => w.trim().replace(/^#+/, "").toLowerCase()).filter((w) => w !== ""))];
+  const escaped = extraTells.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  extraPattern = escaped.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join("|")})(?![\\p{L}\\p{N}])`, "giu") : null;
+}
+
+/** The extra tells in force. */
+export const currentExtraTells = (): readonly string[] => extraTells;
+
+/** Leetspeak, read back as letters, inside a word that has letters ("sat1re", "c0m3dy"). */
+const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b", "@": "a", $: "s" };
+/** Single letters with up to three separators between them, three or more ("c o m e d y", "s.a.t.i.r.e"). */
+const SPACED = /(?<![\p{L}\p{N}])\p{L}(?:[\s.\-_*·|/]{1,3}\p{L}(?![\p{L}\p{N}])){2,}/gu;
+
+/**
+ * Text as the tell check reads it: plainText (NFKC, no invisible characters,
+ * look-alikes as Latin), lowercase, accents off, leetspeak digits as letters
+ * inside words, and spaced-out letters run together.
+ */
+export function tellView(text: string): string {
+  return plainText(text)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[\p{L}\p{N}@$]+/gu, (w) => (/\p{L}.*\p{L}/u.test(w) && /[0134578@$]/.test(w) ? w.replace(/[0134578@$]/g, (c) => LEET[c] ?? c) : w))
+    .replace(SPACED, (m) => m.replace(/[^\p{L}]/gu, ""));
+}
+
+/** Every word in a text that names the joke, as the check reads it (lowercase), each once. Empty: none. */
+export function tellsIn(text: string): string[] {
+  const view = tellView(text);
+  const found = [...view.matchAll(new RegExp(EXPLICIT_TELL.source, "giu"))].map((m) => m[0]);
+  if (extraPattern) found.push(...[...view.matchAll(extraPattern)].map((m) => m[0]));
+  return [...new Set(found.map((t) => t.replace(/\s+/g, " ")))];
+}
 /** "$11,111": how the floor reads on a card. */
 export const usd = (n: number): string => `$${n.toLocaleString("en-US")}`;
 

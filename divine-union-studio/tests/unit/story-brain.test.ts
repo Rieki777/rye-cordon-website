@@ -174,7 +174,7 @@ test("the price floor comes from config", async () => {
   const id = await seedTranscribed(db, blobs);
   const captions = { ...modelClip().caption_by_platform, tiktok: "Field Adjacency, $40." };
   agent.enqueue(success(modelOutput({ clips: [modelClip({ caption_by_platform: captions })] })));
-  const { brief } = await storyBrainStation({ ...deps(), config: testConfig({ kayfabe: { priceFloorUsd: 40, bioTell: "x" } }) }, id, { dryRun: true });
+  const { brief } = await storyBrainStation({ ...deps(), config: testConfig({ kayfabe: { priceFloorUsd: 40, bioTell: "x", extraTells: [] } }) }, id, { dryRun: true });
   expect(brief.clips[0]?.risk_flags).not.toContain("price_too_plausible");
 });
 

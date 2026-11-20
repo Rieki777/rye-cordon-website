@@ -3,7 +3,7 @@
 // removes one. Flags are notes for Rye; nothing blocks (docs/lanes/divine-union/kayfabe.md).
 // Divine Union runs every trigger. A sincere lane runs only the triggers its
 // bible opts into, so its narration about energy and fields is never flagged.
-import { DEFAULT_PRICE_FLOOR_USD, EXPLICIT_TELL, plainText, plausiblePrice, pricesIn, usd } from "./absurdity.ts";
+import { DEFAULT_PRICE_FLOOR_USD, plainText, plausiblePrice, pricesIn, tellsIn, usd } from "./absurdity.ts";
 import type { Brief, Clip, Longform } from "./contract.ts";
 import { FLAGS, type Flag } from "./flags.ts";
 import type { Lane } from "./lanes.ts";
@@ -166,8 +166,8 @@ export function emergencyNote(t: Transcript): string | null {
 export type PackageLint = { refused: string[]; flags: string[] };
 
 // CLAUDE.md rule 2 (Rye, 2026-11-17): the absurdity is the tell, so nothing viewers read says it.
-// EXPLICIT_TELL (shared/absurdity.ts) is the one list of words that name the joke.
-const EXPLICIT_TELLS = new RegExp(EXPLICIT_TELL.source, "gi");
+// EXPLICIT_TELL (shared/absurdity.ts) is the one list of words that name the joke; tellsIn() reads
+// it through the disguises (look-alike letters, spacing, leetspeak) and adds KAYFABE_EXTRA_TELLS.
 
 // M1 1.6b: package. Divine Union never links to Rye's real identity; his character is Brad Gardens
 // (kayfabe.md, the bio tell). Two checks (WP 1.6b review): the word "Rye" (or "RYE") as a name, not
@@ -208,7 +208,6 @@ const HEALTH = TRIGGERS.find((t) => t.flag === "health_claim")!;
 /** The lint entries a re-lint of a package replaces: its kayfabe flags (the review room's, M1 1.7; 1.6b's). */
 export const PACKAGE_LINT_PREFIXES = ["price_too_plausible:", "health_claim:"] as const;
 
-const quoteAll = (text: string, pattern: RegExp): string[] => [...new Set([...text.matchAll(pattern)].map((m) => m[0]))];
 
 /**
  * A Divine Union package's fields (what viewers read: title, description,
@@ -227,7 +226,7 @@ export function lintPackageFields(fields: Readonly<Record<string, string>>, opts
   const flags: string[] = [];
   for (const [field, text] of Object.entries(fields)) {
     const where = `the ${field.replace(/_/g, " ")}`;
-    const tells = [...new Set(quoteAll(text, EXPLICIT_TELLS).map((t) => t.toLowerCase().replace(/\s+/g, " ")))];
+    const tells = tellsIn(text);
     if (tells.length) refused.push(`${where} says ${tells.map((t) => `"${t}"`).join(", ")}`);
     const who = identityIn(text);
     if (who.length) refused.push(`${where} names Rye's real identity (${who.map((w) => `"${w}"`).join(", ")}); in Divine Union he is Brad Gardens`);
@@ -248,7 +247,7 @@ export function lintPackageFields(fields: Readonly<Record<string, string>>, opts
 }
 
 /** M1 1.6b: whether a text names the joke or Rye (what a Divine Union viewer may never read). */
-export const hasTell = (text: string): boolean => new RegExp(EXPLICIT_TELL.source, "i").test(text) || identityIn(text).length > 0;
+export const hasTell = (text: string): boolean => tellsIn(text).length > 0 || identityIn(text).length > 0;
 
 /**
  * M1 1.6b: what code does when a Divine Union field still says what it can't
