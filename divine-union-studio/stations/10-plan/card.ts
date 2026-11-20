@@ -3,6 +3,8 @@
 // effects): Approve, Edit (a force-reply whose answer replans) and Kill (with
 // its why). Plain text, no markup.
 import { desc, eq } from "drizzle-orm";
+import { createLoginLink } from "../../app/web/auth.ts";
+import type { Config } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { orderPlans, orders } from "../../shared/db/schema.ts";
 import { askedWhy } from "../../shared/feedback.ts";
@@ -51,6 +53,37 @@ export function lengthText(l: PlanPiece["length_sec"]): string {
 }
 
 const money = (n: number): string => `$${n.toFixed(2)}`;
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+/** "about $4", "about 40 cents": the estimate as Rye says it. */
+export function aboutUsd(n: number): string {
+  if (n < 0.995) return `about ${Math.max(1, Math.round(n * 100))} cents`;
+  return `about $${Math.round(n)}`;
+}
+
+/**
+ * Minutes of Rye's review a plan asks for: about 75 seconds a short (watch,
+ * decide), a long piece's own length plus 2 minutes. Rounded up to 5.
+ */
+export function reviewMinutes(plan: Pick<Plan, "pieces">): number {
+  const live = plan.pieces.filter((p) => p.status === "planned");
+  const min = live.reduce((n, p) => n + p.count * (p.format === "short" ? 1.25 : p.length_sec.max / 60 + 2), 0);
+  return min === 0 ? 0 : Math.max(5, Math.ceil(min / 5) * 5);
+}
+
+/** "3:40 pm", in the Studio's time zone. */
+export function clockTime(at: Date, timeZone: string): string {
+  return at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone }).replace(/\s?([AP])M$/i, (_m, x: string) => ` ${x.toLowerCase()}m`);
+}
+
+/** The G0 card's first line and the order sheet's summary: "12 pieces, about $4, ready by 3:40 pm, about 15 minutes of your review". */
+export function summaryLine(plan: Plan, now: Date, timeZone: string): string {
+  if (plan.mode === "director") return `${plural(plan.shoot_list.length, "part")} to film, ${aboutUsd(plan.est_usd_total)}`;
+  const n = pieceCount(plan);
+  const ready = new Date(now.getTime() + plan.est_ready_minutes * 60_000);
+  const review = reviewMinutes(plan);
+  return `${plural(n, "piece")}, ${aboutUsd(plan.est_usd_total)}, ready by ${clockTime(ready, timeZone)}${review ? `, about ${review} minutes of your review` : ""}`;
+}
 const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** "fills: 3 (cutaway: the roof going on; overlay: a map)", or null with none. */
@@ -90,7 +123,7 @@ export function shootLine(s: ShootItem): string {
 export type PlanCard = { text: string; buttons: Button[][] };
 
 /** The order sheet on Telegram. Pieces (or the shoot list) grouped by lane and series, in plan order. */
-export function renderPlanCard(order: Pick<OrderV1, "seq" | "sources">, plan: Plan, gateId: string): PlanCard {
+export function renderPlanCard(order: Pick<OrderV1, "seq" | "sources">, plan: Plan, gateId: string, opts: CardOptions = {}): PlanCard {
   const director = plan.mode === "director";
   const head = director
     ? `Order ${order.seq} shoot list (v${plan.version}): ${plan.shoot_list.length} live part${plan.shoot_list.length === 1 ? "" : "s"} to film, est. ${money(plan.est_usd_total)}`
@@ -132,16 +165,28 @@ export function renderPlanCard(order: Pick<OrderV1, "seq" | "sources">, plan: Pl
         { text: "Edit", data: `g:${gateId}:r` },
         { text: "Kill", data: `g:${gateId}:k` },
       ],
+      // QA M6: the whole plan, on the web order sheet (a one-time sign-in link).
+      ...(opts.sheetLink ? [[{ text: "Open order sheet", data: "", url: opts.sheetLink }]] : []),
     ],
   };
 }
 
-export type CardDeps = { db: Db; messenger: Messenger };
+export type CardOptions = { sheetLink?: string; now?: Date; timeZone?: string };
+
+export type CardDeps = { db: Db; messenger: Messenger; config?: Pick<Config, "studio"> & Partial<Pick<Config, "timezone">> };
+
+/** The order sheet's one-time sign-in link (10 minutes, like /review's), when the web pages are on. */
+async function sheetLinkOf(deps: CardDeps, seq: number): Promise<string | undefined> {
+  const studio = deps.config?.studio;
+  if (!studio?.sessionSecret) return undefined;
+  return createLoginLink({ db: deps.db, secret: studio.sessionSecret, publicUrl: studio.publicUrl }, `/order/${seq}`);
+}
 
 /** Sends the card for this plan on the order's open G0 gate (opening one if none is open). Returns the gate. */
 export async function sendPlanCard(deps: CardDeps, order: Pick<OrderV1, "order_id" | "seq" | "sources" | "lane">, plan: Plan): Promise<GateRow> {
   const gate = await openGate(deps.db, { laneId: order.lane, kind: "order_plan", subjectRef: order.order_id });
-  const card = renderPlanCard(order, plan, gate.id);
+  const sheetLink = await sheetLinkOf(deps, order.seq);
+  const card = renderPlanCard(order, plan, gate.id, { ...(sheetLink ? { sheetLink } : {}), ...(deps.config?.timezone ? { timeZone: deps.config.timezone } : {}) });
   const messageId = await deps.messenger.send(card.text, { buttons: card.buttons });
   await setGateMessage(deps.db, gate.id, messageId);
   return { ...gate, tgMessageId: messageId };

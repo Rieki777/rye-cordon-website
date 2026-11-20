@@ -8,6 +8,9 @@ import { uploadVoice } from "./room-api.ts";
 
 export type NoteMode = "redo" | "kill" | "frame";
 
+/** What a Kill asks, word for word the same in the room and in Telegram (shared/kill-prompt.ts). */
+export const KILL_PROMPT = "Why? One line teaches the Studio. Or skip it.";
+
 export type NoteResult = { text: string; voice: string | null };
 
 const TITLES: Record<NoteMode, string> = {

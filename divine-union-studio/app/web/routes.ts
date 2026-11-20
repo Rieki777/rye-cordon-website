@@ -10,6 +10,7 @@ import { dropRoutes } from "./drop.ts";
 import { reviewRoutes } from "./review.ts";
 // M1 1.6b: package
 import { packageRoutes } from "./packages.ts";
+import { orderSheetRoutes } from "./order-sheet.ts";
 
 /** Where `pnpm web:build` puts the page. */
 export const WEB_DIST = fileURLToPath(new URL("../../web/dist/", import.meta.url));
@@ -22,7 +23,7 @@ export function r2Origins(r2: Pick<Config["r2"], "endpoint" | "bucket">): string
   return [url.origin, `${url.protocol}//${r2.bucket}.${url.host}`];
 }
 
-export type WebDeps = Pick<Deps, "db" | "blobs" | "multipart" | "messenger" | "review"> & { config: Pick<Config, "studio" | "r2" | "defaultLane"> & Partial<Pick<Config, "kayfabe">> };
+export type WebDeps = Pick<Deps, "db" | "blobs" | "multipart" | "messenger" | "review"> & { config: Pick<Config, "studio" | "r2" | "defaultLane"> & Partial<Pick<Config, "kayfabe" | "timezone">> };
 
 /**
  * The routes and the static page for makeHttpServer, or null with the
@@ -53,6 +54,8 @@ export function webRoutes(
     ...reviewRoutes({ db: deps.db, blobs: deps.blobs, multipart: deps.multipart, auth, config: deps.config, ...(deps.review ? { review: deps.review } : {}) }),
     // M1 1.6b: a package's zip on demand
     ...packageRoutes({ db: deps.db, blobs: deps.blobs, auth }),
+    // QA M6: the order sheet, G0 on the web.
+    ...orderSheetRoutes({ db: deps.db, blobs: deps.blobs, messenger: deps.messenger, auth, config: deps.config }),
   ];
   return {
     routes,
