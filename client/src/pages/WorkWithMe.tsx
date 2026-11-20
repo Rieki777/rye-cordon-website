@@ -150,7 +150,7 @@ function Storyteller() {
           { k: "Quest length", v: "An hour to a few days" },
           { k: "Party", v: "Your whole room" },
           { k: "Formats", v: "Keynote, workshop, podcast, intensive" },
-          { k: "Seats", v: "The most open" },
+          { k: "Openings", v: "The most open" },
         ]}
       />
       <div className="flex flex-col sm:flex-row gap-3 mt-7">

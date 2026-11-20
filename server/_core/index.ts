@@ -5,7 +5,8 @@ import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "../routers";
 import { registerStorageRoutes } from "../storage";
-import { registerVoiceQuestRoutes } from "../voiceQuest";
+import { registerVoiceQuestRoutes, questGate } from "../voiceQuest";
+import compression from "compression";
 import { registerReelRoutes } from "../reel";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -36,10 +37,12 @@ async function startServer() {
   app.disable("x-powered-by");
   app.use(wwwRedirect);
   app.use(securityHeaders);
+  // gzip text responses (the JS bundle drops from about 840 KB to 270 KB)
+  app.use(compression());
   // Voice quest answers arrive as base64 JSON (up to 30 MB of audio, about
   // 40 MB encoded), so that one route keeps a large limit. Everything else
   // is small forms and tRPC calls.
-  app.use("/api/quest", express.json({ limit: "45mb" }));
+  app.use("/api/quest", questGate, express.json({ limit: "45mb" }));
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ limit: "1mb", extended: true }));
   // Railway healthcheck gates deploy promotion on this responding.

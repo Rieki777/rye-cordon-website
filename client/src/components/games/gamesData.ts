@@ -24,6 +24,7 @@ export interface Game {
   links: GameLink[];
   image?: string;
   imageAlt?: string;
+  imageSm?: string; // a ~640w version for phones
   imagePosition?: string;
 }
 
@@ -46,7 +47,6 @@ export const games: Game[] = [
       { label: "amora.cr", href: "https://amora.cr" },
       { label: "The Amora Game", href: "https://amora.regencivics.earth" },
       { label: "Open roles", href: "https://amora.regencivics.earth/roles" },
-      { label: "Work with us", href: "https://amora.cr/work-with-us/" },
     ],
   },
   {
@@ -79,6 +79,9 @@ export const games: Game[] = [
     statusLabel: "Season in play",
     where: "Online, everywhere",
     accent: "#4b6b3a",
+    image: "/images/games/regencivics-board.webp",
+    imageSm: "/images/games/regencivics-board-sm.webp",
+    imageAlt: "Watercolor of neighbors around a long table playing a game on a hand-painted map of their watershed, a solarpunk village on the hills behind",
     links: [
       { label: "regencivics.earth", href: "https://regencivics.earth" },
       { label: "Take a quest", href: "https://regencivics.earth/quest" },

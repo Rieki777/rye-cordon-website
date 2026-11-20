@@ -41,7 +41,7 @@ const SKY = 0.17;
 const isGround = (u: number, v: number, narrow = false) => v > 0.255 || (!narrow && v > SKY && (u < 0.2 || u > 0.8));
 const SKY_END = 0.235; // airships fly above this line
 const SKIP =
-  "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[role=dialog],[contenteditable],p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,img,video,figure,iframe,svg,canvas,table,.ex-card,.mpe-card,header,nav,footer,[data-no-sprout]";
+  "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[role=dialog],[contenteditable],p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,img,video,figure,iframe,svg,canvas,table,.ex-card,.mpe-card,header,nav,footer,[data-no-sprout],.zep";
 
 export type ForestApi = {
   plantSomewhere: () => boolean;
@@ -266,6 +266,8 @@ export default function LivingGround({
       if (x - half < 8) tag.style.marginLeft = `${(8 - (x - half)).toFixed(0)}px`;
       else if (x + half > W - 8) tag.style.marginLeft = `${(W - 8 - (x + half)).toFixed(0)}px`;
       el.append(art, tag);
+      // only the newest airship wears its name, so names never pile up
+      for (const f of fleet) f.el.classList.add("is-quiet");
       track.appendChild(el);
       fleet.push({ el, born: now });
       // the oldest airship sails off when the sky gets crowded
@@ -963,9 +965,23 @@ export function FieldGuide() {
     } catch {
       /* storage blocked */
     }
-    const t = window.setTimeout(() => setHint(true), 1800);
-    const t2 = window.setTimeout(() => setHint(false), 16000);
+    let t = 0;
+    let t2 = 0;
+    const show = () => {
+      setHint(true);
+      t2 = window.setTimeout(() => setHint(false), 14000);
+    };
+    // phones: the hint waits until you've read the hello card and scrolled past it
+    const phone = window.innerWidth < 768;
+    const onScroll = () => {
+      if (window.scrollY < window.innerHeight * 0.85) return;
+      window.removeEventListener("scroll", onScroll);
+      show();
+    };
+    if (phone) window.addEventListener("scroll", onScroll, { passive: true });
+    else t = window.setTimeout(show, 1800);
     return () => {
+      window.removeEventListener("scroll", onScroll);
       clearTimeout(t);
       clearTimeout(t2);
     };
@@ -1001,6 +1017,8 @@ export function FieldGuide() {
 
   const onFound = (ids: string[], latest: Plant | null, isNew: boolean) => {
     setFound(ids);
+    // once someone has planted, the tap-here nudges between the cards go away
+    if (ids.length) document.documentElement.classList.add("lg-planted");
     if (latest) {
       const name = latest.name.replace(/\u00AD/g, "");
       setHeard(`${isNew ? "Planted" : "Planted another"} ${name}, ${LAYERS[latest.layer - 1].toLowerCase()} layer. ${ids.length} of 27 found.`);

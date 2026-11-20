@@ -291,7 +291,7 @@ export default function Reel() {
                   <p className="mpe-hand text-2xl">that's the reel for now</p>
                   <h2 id="reel-end" className="reel-title !text-3xl">More is always on its way.</h2>
                   <p className="reel-caption !line-clamp-none">
-                    Every new video from the studio lands here first. In the meantime, there's more to explore.
+                    Every new video from the studio shows up here. In the meantime, there's more to explore.
                   </p>
                   <div className="flex flex-wrap gap-2.5 mt-4">
                     <Link href="/blog" className="mpe-btn mpe-btn-ghost !py-2.5">All writings</Link>

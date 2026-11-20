@@ -252,15 +252,22 @@ function rateLimited(ip: string) {
   return recent.length > 6;
 }
 
+/* Runs before the large JSON parser, so a flood is turned away before
+   45 MB bodies get read. */
+export function questGate(req: Request, res: Response, next: () => void) {
+  if (req.method !== "POST") return next();
+  const ip = (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() || req.ip || "?";
+  if (rateLimited(ip)) {
+    res.status(429).json({ error: "Too many messages from here in the last hour. Please email rieki@pm.me." });
+    return;
+  }
+  next();
+}
+
 /* ---------------- routes ---------------- */
 
 export function registerVoiceQuestRoutes(app: Express) {
   app.post("/api/quest", async (req: Request, res: Response) => {
-    const ip = (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() || req.ip || "?";
-    if (rateLimited(ip)) {
-      res.status(429).json({ error: "Too many messages from here in the last hour. Please email rieki@pm.me." });
-      return;
-    }
     const parsed = questSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Something in the form didn't come through. Please check and try again." });

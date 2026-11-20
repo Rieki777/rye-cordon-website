@@ -888,10 +888,56 @@ function bGroup(sim: Sim) {
 
 const SETUP_X = 150;
 
+/* While B sets up its Game, the village and Rye talk it through. */
+const SETUP_CHAT: Array<{ q: string; a: string }> = [
+  { q: "How do we decide things?", a: "By consent, in circles. Let's write it into the Game." },
+  { q: "Who holds the money?", a: "Nobody alone. The ledger lives in the Game, open to all." },
+  { q: "And when someone burns out?", a: "They rest. We'll build a rest car and keep walking." },
+  { q: "Where do newcomers start?", a: "A welcome quest. The Game teaches them, not one of us." },
+];
+
+/* a speech bubble in the lane. It stays inside the part of the lane on screen,
+   and its tail points down at whoever is talking (x is the speaker). */
+function Bubble({ x, y, text, who, fs, wrap }: { x: number; y: number; text: string; who: string; fs: number; wrap: number }) {
+  const WIN = useContext(WinCtx);
+  const size = 14.5 * Math.min(fs, 1.15);
+  const words = text.split(" ");
+  const lines: string[] = [];
+  let line = "";
+  for (const w of words) {
+    if ((line + " " + w).trim().length > wrap) {
+      lines.push(line.trim());
+      line = w;
+    } else line += " " + w;
+  }
+  if (line.trim()) lines.push(line.trim());
+  // Work Sans runs about 0.56em a character; a little slack so nothing pokes out
+  const w = Math.max(who.length * size * 0.62, ...lines.map((l) => l.length * size * 0.58)) + 24;
+  const h = lines.length * size * 1.25 + 26;
+  const bx = Math.max(WIN.from + 6, Math.min(x - 16, WIN.to - 6 - w));
+  const tx = Math.max(bx + 10, Math.min(x - 2, bx + w - 26));
+  // never above the top of the lane
+  y = Math.max(y, VB_TOP + h + 4);
+  return (
+    <g className="xp-rise xp-bubble">
+      <rect x={bx} y={y - h} width={w} height={h} rx={9} fill={PAPER} stroke={INK} strokeWidth={1.1} />
+      <path d={`M${tx + 4} ${y - 1} l-6 10 l16 -10z`} fill={PAPER} stroke={INK} strokeWidth={1.1} />
+      <text x={bx + 10} y={y - h + 15} fontFamily="IBM Plex Mono, monospace" fontSize={Math.max(size * 0.76, fs > 1 ? 15 : 11)} letterSpacing={1} fill={who === "Rye" ? SEA : SAP}>
+        {who.toUpperCase()}
+      </text>
+      {lines.map((l, i) => (
+        <text key={i} x={bx + 10} y={y - h + 15 + (i + 1) * size * 1.25} fontFamily="Work Sans, sans-serif" fontSize={size} fill={INK}>
+          {l}
+        </text>
+      ))}
+    </g>
+  );
+}
+
 /* the part of lane B a phone should keep on screen */
 function bKeep(sim: Sim, narrow: boolean): [number, number] {
   const { people } = bGroup(sim);
-  if (sim.setup) return [SETUP_X - 100, SETUP_X + 70 + people.length * 30 + 20];
+  if (sim.setup) return narrow ? [SETUP_X - 96, SETUP_X + 70 + people.length * 30 + 4] : [SETUP_X - 104, SETUP_X + 70 + people.length * 30 + 150];
   const c = convoy(sim.b.mile, people.length, narrow);
   return [c.carX - 40, c.lead + 30];
 }
@@ -925,15 +971,40 @@ function LaneB({ sim, fs, playing, onJoin }: { sim: Sim; fs: number; playing: bo
           );
         })}
         <Walker x={gx - 62} y={yAt(gx - 62) + 2} pack={0} color={SAP} walking={false} />
-        <text x={gx - 62} y={yAt(gx - 62) - 46} textAnchor="middle" fontFamily="Caveat, cursive" fontSize={label} fill={SAP}>
-          Rye, coaching
+        {(sim.day % (SETUP_DAYS / SETUP_CHAT.length)) / (SETUP_DAYS / SETUP_CHAT.length) <= (fs > 1 ? 0.45 : 0.4) && (
+          <text x={gx - 62} y={yAt(gx - 62) - 46} textAnchor="middle" fontFamily="Caveat, cursive" fontSize={label} fill={SAP}>
+            Rye, coaching
+          </text>
+        )}
+        <text x={WIN.to - 14} y={fs > 1 ? H - 10 : VB_TOP + 20} textAnchor="end" fontFamily="IBM Plex Mono, monospace" fontSize={fs > 1 ? 15 : 11} letterSpacing={1} fill={SAP}>
+          {`DESIGNING THE GAME · ${pct}%`}
         </text>
-        <Note
-          x={gx - 40}
-          y={yAt(gx) - 92}
-          size={24 * Math.min(fs, 1.15)}
-          lines={fs > 1 ? ["setting up the Game", `${pct}% ready`] : [`setting up the Game together. ${pct}% ready. nobody's moving yet.`]}
-        />
+        {(() => {
+          // one exchange at a time: the village asks, then Rye answers into the Game
+          const step = SETUP_DAYS / SETUP_CHAT.length;
+          const i = Math.min(SETUP_CHAT.length - 1, Math.floor(sim.day / step));
+          const into = (sim.day - i * step) / step;
+          const c = SETUP_CHAT[i];
+          if (fs > 1) {
+            const mid = gx + 70 + Math.min(2, people.length - 1) * 30;
+            return (
+              <g key={`${i}-${into > 0.45 ? "a" : "q"}`}>
+                {into > 0.45 ? (
+                  <Bubble x={gx - 62} y={yAt(gx - 62) - 54} text={c.a} who="Rye" fs={fs} wrap={26} />
+                ) : (
+                  <Bubble x={mid} y={yAt(mid) - 54} text={c.q} who="the village" fs={fs} wrap={26} />
+                )}
+              </g>
+            );
+          }
+          const vx = gx + 70 + people.length * 30 + 6;
+          return (
+            <g key={i}>
+              <Bubble x={vx + 16} y={yAt(vx) - 22} text={c.q} who="the village" fs={fs} wrap={24} />
+              {into > 0.4 && <Bubble x={gx - 76} y={yAt(gx - 62) - 58} text={c.a} who="Rye" fs={fs} wrap={24} />}
+            </g>
+          );
+        })()}
       </>
     );
   }
@@ -1120,7 +1191,7 @@ function toneFor(key: string) {
 /* How long the pass stamp stays across both lanes, in trail days (about 4 seconds of play). */
 const PASS_SHOW = 6;
 /* React commits about 14 times a second while walking; the rest is the browser coasting. */
-const COMMIT_MS = 1000 / 14;
+const COMMIT_MS = 1000 / 30;
 
 /* Styles this component owns: small text sizes, the pass stamp, the phone caption,
    and pausing the looping animations whenever the lanes are off screen. */
@@ -1128,7 +1199,7 @@ const XP_CSS = `
 .xp .xp-small, .xp .xp-lane-h .mpe-chip { font-size: 0.6875rem; letter-spacing: .06em; }
 .xp-off .xp-bob, .xp-off .xp-glow, .xp-off .xp-spin, .xp-off .xp-smoke, .xp-off .xp-fuel-low { animation-play-state: paused; }
 .xp-lanes { position: relative; }
-.xp-passmark { position: absolute; top: 50%; z-index: 4; pointer-events: none; transform: translate(-50%, -50%) rotate(-4deg);
+.xp-passmark { position: absolute; top: 38%; z-index: 4; pointer-events: none; transform: translate(-50%, -50%) rotate(-4deg);
   background: #2f5236; color: #f8f2e3; border: 2px solid #f8f2e3; outline: 1.5px solid #2f5236; border-radius: 6px;
   padding: 8px 14px; white-space: nowrap; box-shadow: 4px 5px 0 #c9b88f; animation: xp-passpop .55s cubic-bezier(.2,1.6,.4,1) both; }
 @keyframes xp-passpop { from { transform: translate(-50%, -50%) rotate(-4deg) scale(.4); opacity: 0; } to { transform: translate(-50%, -50%) rotate(-4deg) scale(1); opacity: 1; } }
@@ -1161,10 +1232,6 @@ export default function TwoExpeditions() {
   const sim = useMemo(() => simulate(day, events), [day, events]);
   const done = day >= DAYS;
 
-  useEffect(() => {
-    dayRef.current = day;
-  }, [day]);
-
   // walk: 90 days in about 60 seconds, paused while the experiment is off screen.
   // The day runs every frame in a ref, but React only hears about it ~14 times a second.
   useEffect(() => {
@@ -1172,9 +1239,14 @@ export default function TwoExpeditions() {
     let raf = 0;
     let last = performance.now();
     let committed = last;
+    let frame = 16; // a running average of how long each frame takes
     const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000);
+      const raw = now - last;
+      const dt = Math.min(0.25, raw / 1000);
       last = now;
+      frame = frame * 0.85 + raw * 0.15;
+      // a slow phone gets fewer, cheaper commits so the walk stays smooth and on time
+      const every = frame > 28 ? 1000 / 12 : frame > 20 ? 1000 / 20 : COMMIT_MS;
       if (visible.current) {
         dayRef.current = Math.min(DAYS, dayRef.current + dt * (DAYS / 60));
         if (dayRef.current >= DAYS) {
@@ -1182,7 +1254,7 @@ export default function TwoExpeditions() {
           setPlaying(false);
           return;
         }
-        if (now - committed >= COMMIT_MS) {
+        if (now - committed >= every) {
           committed = now;
           setDay(dayRef.current);
         }
@@ -1254,6 +1326,7 @@ export default function TwoExpeditions() {
   const play = () => {
     started.current = true;
     if (done) {
+      dayRef.current = 0;
       setDay(0);
       setEvents([]);
     }
@@ -1262,6 +1335,7 @@ export default function TwoExpeditions() {
   const reset = () => {
     started.current = true;
     setPlaying(false);
+    dayRef.current = 0;
     setDay(0);
     setEvents([]);
   };
@@ -1280,6 +1354,7 @@ export default function TwoExpeditions() {
   const scrub = (v: number) => {
     started.current = true;
     setPlaying(false);
+    dayRef.current = v;
     setDay(v);
     setEvents((es) => es.filter((e) => e.d <= v));
   };
@@ -1287,7 +1362,7 @@ export default function TwoExpeditions() {
   const log = sim.beats.slice(-3).reverse();
   const latest = log[0];
   const intro =
-    "Two expeditions stand at the trailhead, headed for the same village. A sets off alone right away. B sits down first to set up its Game, with me as their coach. Send the founder to rest whenever you like, or join B as a traveler.";
+    "Two groups head for the same village. A's founder sets off alone right away. B sits down first to design its Game with me as their coach.";
   const aNeverLeft = sim.a.mile < 1;
   const farther = aNeverLeft ? 0 : sim.b.mile / sim.a.mile;
   const aStatus = aNeverLeft && sim.day > 0 && sim.a.camp === null && !sim.resting ? "at the trailhead" : aStatusOf(sim);
@@ -1353,14 +1428,7 @@ export default function TwoExpeditions() {
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-2 items-center">
             <span className="mpe-chip mpe-mono uppercase px-2 py-1" style={{ color: RUST }}>
-              {Math.round(sim.a.pack)}<span className="hidden sm:inline"> things only the founder knows</span><span className="sm:hidden"> in one head</span>
-            </span>
-            <span
-              className="mpe-chip mpe-mono uppercase px-2 py-1"
-              style={{ color: RUST, borderStyle: "dashed", visibility: aWaiting > 0 ? "visible" : "hidden" }}
-              aria-hidden={aWaiting > 0 ? undefined : true}
-            >
-              {aWaiting} <span className="hidden sm:inline">{aWaiting === 1 ? "question" : "questions"} </span>waiting<span className="hidden sm:inline"> on them</span>
+              carrying it all alone
             </span>
             <Fuel level={sim.a.fuel} color="#c9a36a" who="Expedition A, the founder's" />
           </div>
@@ -1405,10 +1473,7 @@ export default function TwoExpeditions() {
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-2 items-center">
             <span className="mpe-chip mpe-mono uppercase px-2 py-1" style={{ color: SAP }}>
-              {Math.round(sim.b.held)}<span className="hidden sm:inline"> things the Game holds · anyone can play</span><span className="sm:hidden"> in the Game</span>
-            </span>
-            <span className="mpe-chip mpe-mono uppercase px-2 py-1" style={{ color: SEA }}>
-              {sim.b.travelers} travelers{bResting ? <span className="hidden sm:inline"> · {bResting} in the rest car</span> : null}
+              {sim.b.travelers} travelers · the Game carries it
             </span>
             <Fuel level={sim.b.fuel} color={SAP} who="Expedition B, the founder's" />
           </div>
@@ -1546,67 +1611,33 @@ export default function TwoExpeditions() {
           </div>
           )}
         </div>
-        <div className="xp-table">
-          <p className="mpe-mono text-[0.68rem] uppercase m-0 mb-2 px-2.5">Expedition log</p>
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th scope="col"><span className="sr-only">Measure</span></th>
-                <th scope="col" className="mpe-mono text-[0.62rem] uppercase">A · one pack</th>
-                <th scope="col" className="mpe-mono text-[0.62rem] uppercase" style={{ color: SAP }}>B · village game</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">Distance</th>
-                <td>{Math.floor(sim.a.mile)} miles</td>
-                <td><b>{Math.floor(sim.b.mile)} miles</b></td>
-              </tr>
-              <tr>
-                <th scope="row">Days setting up</th>
-                <td>none, straight out</td>
-                <td><b>{SETUP_DAYS}, with me coaching</b></td>
-              </tr>
-              <tr>
-                <th scope="row">Where the knowledge lives</th>
-                <td>one head</td>
-                <td><b>the Game</b></td>
-              </tr>
-              {[[0, 1], [2, 3], [4, 5]].map(([i, j]) => (
-                <tr key={i}>
-                  <th scope="row" className="!text-[0.82rem]">
-                    <span className="inline-flex gap-1 align-middle mr-1.5" aria-hidden="true">
-                      <svg width="12" height="12" viewBox="-6 -6 12 12"><circle r="5.5" fill={KINDS[i].color} /></svg>
-                      <svg width="12" height="12" viewBox="-6 -6 12 12"><circle r="5.5" fill={KINDS[j].color} /></svg>
-                    </span>
-                    {KINDS[i].label} and {KINDS[j].label.toLowerCase()}
-                  </th>
-                  <td>{aKinds[i].n + aKinds[j].n} in one head</td>
-                  <td><b>{bKinds[i].n + bKinds[j].n} in the Game</b></td>
-                </tr>
-              ))}
-              <tr>
-                <th scope="row">Questions waiting</th>
-                <td>{aWaiting} on the founder</td>
-                <td><b>none</b></td>
-              </tr>
-              <tr>
-                <th scope="row">Travelers on the trail</th>
-                <td>1</td>
-                <td><b>{sim.b.travelers}</b></td>
-              </tr>
-              <tr>
-                <th scope="row">When the founder rests</th>
-                <td>everyone waits</td>
-                <td><b>they ride in the rest car</b></td>
-              </tr>
-              <tr>
-                <th scope="row">Founder&apos;s fuel</th>
-                <td>{fuelWord(sim.a.fuel)}</td>
-                <td><b>{fuelWord(sim.b.fuel)}</b></td>
-              </tr>
-            </tbody>
-          </table>
+        <div className="xp-score">
+          <p className="xp-quote">
+            You can go fast and short alone, or far and <em>joyful</em> together.
+          </p>
+          <dl>
+            <div>
+              <dt>How far</dt>
+              <dd>
+                <span>A · {Math.floor(sim.a.mile)} mi</span>
+                <b>B · {Math.floor(sim.b.mile)} mi</b>
+              </dd>
+            </div>
+            <div>
+              <dt>Who carries it</dt>
+              <dd>
+                <span>one founder</span>
+                <b>the whole village</b>
+              </dd>
+            </div>
+            <div>
+              <dt>Still going?</dt>
+              <dd>
+                <span>{sim.a.camp !== null ? `camped, day ${Math.round(sim.a.camp)}` : sim.resting && sim.day > 0 ? "waiting" : "for now"}</span>
+                <b>{sim.setup ? "setting up" : sim.b.arrived !== null ? "arrived" : "yes"}</b>
+              </dd>
+            </div>
+          </dl>
         </div>
       </div>
     </div>
