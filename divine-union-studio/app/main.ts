@@ -54,7 +54,7 @@ import { WhisperTranscriber } from "../stations/02-transcribe/whisper.ts";
 import { FfmpegRenderer } from "../stations/04-cut/ffmpeg.ts";
 import { buildApp } from "./build.ts";
 import { closeHttpServer, listen, makeHttpServer } from "./http.ts";
-import { pollTelegram, shutdownSequence } from "./lifecycle.ts";
+import { pollTelegram, shutdownGraceMs, shutdownSequence } from "./lifecycle.ts";
 import { NO_TELEGRAM_FILES, RoutedMessenger, bigFileInDb } from "./roles.ts";
 import { webRoutes } from "./web/routes.ts";
 // M1 1.8: QC in the review room
@@ -64,9 +64,9 @@ import { rendersSource } from "../stations/15-qc/renders-source.ts";
 // M1 1.6b: packages in the review room
 import { packageSource } from "../stations/16-package/review.ts";
 
-// Railway waits RAILWAY_DEPLOYMENT_DRAINING_SECONDS (120) between SIGTERM and
-// SIGKILL. Running stages get 90 seconds of that to finish.
-const SHUTDOWN_GRACE_MS = 90_000;
+// M11: Railway waits drainingSeconds (railway.json: 600) between SIGTERM and
+// SIGKILL. Running work gets all of it but 30 s to finish (shutdownGraceMs).
+const SHUTDOWN_GRACE_MS = shutdownGraceMs(process.env);
 
 // Sentry first, so a bad config is reported too. A no-op without SENTRY_DSN.
 const role = parseRole(process.env.ROLE);

@@ -638,6 +638,10 @@ async function runClaimed(ctx: Ctx, spec: JobSpec, job: Job): Promise<boolean> {
   if (job.interruptedAt && ctx.restart && !ctx.restart.told) ctx.restart.picked++;
   const lost = new AbortController();
   ctx.running.set(job.id, { job, release: async () => (await release(db, job), await spec.cleanup?.(ctx, job)) });
+  // M11: every kind's run, renders and the order flow included, so shutdown stops it
+  // once the drain window is up (the run hands its job back; the attempt doesn't count).
+  const flight = `job:${job.id}`;
+  ctx.inflight.set(flight, lost);
   const timer = keepAlive(ctx, spec, job, lost);
   try {
     let outcome: Outcome;
@@ -665,6 +669,7 @@ async function runClaimed(ctx: Ctx, spec: JobSpec, job: Job): Promise<boolean> {
     return await settle(db, job, outcome);
   } finally {
     clearInterval(timer);
+    if (ctx.inflight.get(flight) === lost) ctx.inflight.delete(flight);
     ctx.running.delete(job.id);
     await spec.cleanup?.(ctx, job);
   }

@@ -23,6 +23,19 @@ export async function pollTelegram(start: () => Promise<void>, isStopping: () =>
   }
 }
 
+/** M11: the drain window railway.json sets (drainingSeconds); RAILWAY_DEPLOYMENT_DRAINING_SECONDS overrides it. */
+export const DEFAULT_DRAIN_SECONDS = 600;
+
+/**
+ * How long running work gets after SIGTERM: the drain window less 30 s for
+ * handing back leases, stopping the bot and closing the database. Never under 30 s.
+ */
+export function shutdownGraceMs(env: NodeJS.ProcessEnv): number {
+  const raw = Number(env.RAILWAY_DEPLOYMENT_DRAINING_SECONDS);
+  const drain = Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_DRAIN_SECONDS;
+  return Math.max(30, drain - 30) * 1000;
+}
+
 export type ShutdownParts = {
   stopJobs(): void;
   stopBot(): Promise<void>;
@@ -52,8 +65,9 @@ export type ShutdownOptions = {
  * it stops after the work does. bot.stop() confirms the update offset with
  * one more Telegram call, which retries for minutes when Telegram is
  * unreachable, so it never holds up the rest. The server is released only
- * after running work has sent its last message. Worst case: 90 + 10 s for
- * the work, 5 s for the bot, 8 s for the server, inside the 115 s watchdog.
+ * after running work has sent its last message. Worst case: the grace (the
+ * drain window less 30 s) + 10 s for the work, 5 s for the bot, 8 s for the
+ * server, inside the watchdog (grace + 25 s), inside the drain window.
  */
 export async function shutdownSequence(parts: ShutdownParts, graceMs: number, opts: ShutdownOptions = {}): Promise<void> {
   const { keepPollingWhileDraining = false, botWaitMs = 5000, telegramWaitMs = 8000 } = opts;

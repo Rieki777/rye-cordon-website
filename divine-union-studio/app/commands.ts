@@ -1,9 +1,11 @@
-import { eq } from "drizzle-orm";
+import { and, count, eq, gt } from "drizzle-orm";
 import { spentTodayUsd } from "../shared/ledger.ts";
+import { outboxWaiting } from "../shared/outbox.ts";
+import { DEFAULT_DRAIN_SECONDS } from "./lifecycle.ts";
 import type { Config } from "../shared/config.ts";
 import { canonWithStatus, decideCanon, addCanonItems, type CanonType } from "../shared/canon.ts";
 import { runChecks } from "../shared/checks.ts";
-import { CANON_TYPES, orders, uploads } from "../shared/db/schema.ts";
+import { CANON_TYPES, jobs, orders, uploads } from "../shared/db/schema.ts";
 import { reviewStats } from "../shared/feedback.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
 import { prioritize } from "../shared/jobs.ts";
@@ -92,6 +94,30 @@ async function target(ctx: Ctx, c: Command, allowLatest: boolean): Promise<Uploa
 
 const stageLabel = (stage: string | null): string => STAGE_LABEL[stage as Stage] ?? String(stage);
 
+/**
+ * M11: whether a deploy now would cut anything short, across every service
+ * (the jobs table, not this process): the jobs running on a live lease. A
+ * deploy waits up to the drain window for them, then hands them back.
+ */
+async function deployLines(ctx: Ctx): Promise<string[]> {
+  const { db } = ctx.deps;
+  const running = await db
+    .select({ kind: jobs.kind, n: count() })
+    .from(jobs)
+    .where(and(eq(jobs.status, "running"), gt(jobs.leaseUntil, new Date())))
+    .groupBy(jobs.kind);
+  const total = running.reduce((n, r) => n + r.n, 0);
+  const waiting = await outboxWaiting(db);
+  const out: string[] = [];
+  if (total === 0) out.push("Safe to deploy: nothing running.");
+  else {
+    const kinds = running.sort((a, b) => b.n - a.n).map((r) => (r.n > 1 ? `${r.kind} x${r.n}` : r.kind)).join(", ");
+    out.push(`Not safe to deploy yet: ${total} running (${kinds}). A deploy now waits up to ${Math.round(DEFAULT_DRAIN_SECONDS / 60)} minutes for them, then hands the rest back.`);
+  }
+  if (waiting) out.push(`${waiting} message${waiting === 1 ? "" : "s"} to you waiting to send again (Telegram refused them).`);
+  return out;
+}
+
 async function status(ctx: Ctx): Promise<void> {
   const { db, config, messenger } = ctx.deps;
   const rows = await recentUploads(db, 10);
@@ -112,6 +138,7 @@ async function status(ctx: Ctx): Promise<void> {
       rows.length ? "Last 10 uploads:" : "No uploads yet.",
       ...lines,
       `Claude today: $${spent.toFixed(2)} of $${config.dailyClaudeBudgetUsd.toFixed(2)}`,
+      ...(await deployLines(ctx)),
     ].join("\n"),
   );
 }

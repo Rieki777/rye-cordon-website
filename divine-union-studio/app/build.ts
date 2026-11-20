@@ -39,6 +39,22 @@ async function within(p: Promise<unknown>, ms: number): Promise<boolean> {
   return Promise.race([p.then(() => true), sleep(ms, false, { ref: false })]);
 }
 
+/**
+ * M11: shutdown. Stops claiming, gives running work graceMs (the drain
+ * window) to finish, then stops every run still going (each hands its job
+ * back, the attempt not counted), waits up to abortWaitMs for them, and
+ * releases whatever this process still holds.
+ */
+export async function drainAndRelease(ctx: Ctx, loops: readonly Promise<unknown>[], graceMs: number, abortWaitMs = 10_000): Promise<void> {
+  ctx.shuttingDown = true;
+  const settled = Promise.allSettled(loops);
+  if (await within(settled, graceMs)) return;
+  console.log(`Drain window up with ${ctx.running.size} job(s) still running: stopping them and handing them back.`);
+  for (const run of ctx.inflight.values()) run.abort();
+  await within(settled, abortWaitMs);
+  await releaseClaims(ctx);
+}
+
 export function buildApp(deps: Deps): App {
   const ctx: Ctx = {
     deps,
@@ -96,14 +112,7 @@ export function buildApp(deps: Deps): App {
       );
       loops.push(loop("jobs-housekeeping", idleMs, async () => (await housekeeping(ctx), false)));
     },
-    stop: async (graceMs) => {
-      ctx.shuttingDown = true;
-      const settled = Promise.allSettled(loops);
-      if (await within(settled, graceMs)) return;
-      for (const run of ctx.inflight.values()) run.abort();
-      await within(settled, 10_000);
-      await releaseClaims(ctx);
-    },
+    stop: (graceMs) => drainAndRelease(ctx, loops, graceMs),
     pollDrive: async () => {
       const { drive, config } = deps;
       if (!drive || !config.drive) return 0;
