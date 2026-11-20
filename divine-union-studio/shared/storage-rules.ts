@@ -9,8 +9,13 @@
 //   enhanced/  90 days   enhanced picture and voice windows (render treats one
 //                        older than ENHANCED_STALE_DAYS as gone and makes it again)
 //   raw/ inbox/ proxy/  180 days
+//   checkpoints/ 60 days  finished Claude runs kept for reuse (checkpoints/claude/<key>.json,
+//                        shared/agent.ts): losing one only means a rare second payment
+// Kept with no rule: transcripts/ (transcripts/calls/<key>.json, Deepgram's raw
+// answers, are kept as long as audio/), orders/, mezz/, audio/, backups/.
 export const EXPIRE_DAYS: Readonly<Record<string, number>> = {
   "review/": 60,
+  "checkpoints/": 60,
   "enhanced/": 90,
   "raw/": 180,
   "inbox/": 180,

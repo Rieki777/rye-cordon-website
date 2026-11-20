@@ -225,6 +225,8 @@ line such as `Picked hook B over A`):
 | `packages/{orderId}/` | covers, captions files, zips | IA at 90, keep |
 | `notes/` | voice notes from the review room | keep |
 | `backups/db/` | nightly MySQL dumps (docs/backups.md) | no rule: the backup job keeps 30 daily and 12 monthly |
+| `checkpoints/claude/{key}.json` | finished Claude runs, kept so a retry reuses one instead of paying again (`shared/agent.ts`) | delete at 60 (losing one only means a rare re-pay) |
+| `transcripts/calls/{key}.json` | Deepgram's raw answers (`stations/02-transcribe/station.ts`) | keep, as long as `audio/` |
 
 Nothing reads `raw/` or `inbox/` after the kept windows of an order are
 enhanced, so the 180-day delete never breaks a piece; re-cuts after that use

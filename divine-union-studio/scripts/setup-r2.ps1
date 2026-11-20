@@ -2,6 +2,9 @@
 # straight to R2) and its lifecycle rules (raw footage deleted after 180 days,
 # Rye's call on 2026-11-17). Rye runs this once himself.
 #
+# transcripts/ (transcripts/calls/: Deepgram's raw answers) has NO rule: it is
+# kept as long as audio/.
+#
 # backups/ (the nightly MySQL dumps, docs/backups.md) has NO lifecycle rule,
 # on purpose: the backup job itself keeps 30 daily and 12 monthly copies and
 # deletes the rest. Never add a rule for backups/, and never add a whole-bucket
@@ -64,6 +67,8 @@ $rules = @(
   @('mezz-ia',         'mezz/',     '--ia-transition-days 30'),
   @('enhanced-90',     'enhanced/', '--expire-days 90'),
   @('review-60',       'review/',   '--expire-days 60'),
+  # Finished Claude runs kept for reuse (checkpoints/claude/): losing one only means a rare re-pay.
+  @('checkpoints-60',  'checkpoints/', '--expire-days 60'),
   @('final-ia',        'final/',    '--ia-transition-days 90'),
   @('packages-ia',     'packages/', '--ia-transition-days 90')
 )

@@ -8,6 +8,8 @@ test("each deleting prefix has its days; kept prefixes have none", () => {
   expect(expiryDaysOf("review/O/p/x/proxy.mp4")).toBe(60);
   expect(expiryDaysOf("enhanced/O/S/1-2-h.flac")).toBe(90);
   expect(expiryDaysOf("raw/du/O/f.mov")).toBe(180);
+  expect(expiryDaysOf("checkpoints/claude/k.json")).toBe(60);
+  expect(expiryDaysOf("transcripts/calls/k.json")).toBeNull();
   for (const k of ["audio/S.flac", "mezz/S.mp4", "orders/O/renders/R/r1/cues.json", "backups/db/2026-11-19.sql.gz", "final/O/x.mp4"]) expect(expiryDaysOf(k)).toBeNull();
   expect(expiredText("review/x")).toBe("This media expired under the storage rules (60 days). Redo re-renders it.");
   expect(new MediaExpired("enhanced/x").message).toContain("(90 days)");
