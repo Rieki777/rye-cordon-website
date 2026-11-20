@@ -53,6 +53,9 @@ export async function uploadVoice(pieceId: string, blob: Blob): Promise<string> 
 export const editPackage = (pieceId: string, packageId: string, fields: Record<string, string>) =>
   api<{ before: Record<string, string>; after: Record<string, string> }>(`/api/packages/${encodeURIComponent(packageId)}/edit`, { method: "POST", body: { pieceId, fields } });
 
+/** A package's zip (app/web/packages.ts): a signed link once it is made, or queued (202) while it is. */
+export const zipPackage = (packageId: string) => api<{ url?: string; queued?: boolean }>(`/api/packages/${encodeURIComponent(packageId)}/zip`, { method: "POST", body: {} });
+
 export const chooseWindow = (pieceId: string, windowId: string, choice: "enhanced" | "original") =>
   api(`/api/windows/${encodeURIComponent(windowId)}/choice`, { method: "POST", body: { pieceId, choice } });
 

@@ -34,6 +34,14 @@ export function batchTag(gateIds: readonly string[]): string {
   return createHash("sha256").update([...gateIds].sort().join(",")).digest("hex").slice(0, 8);
 }
 
+/** Once a piece is approved, the card says how to get its files (QA B1). */
+export const DOWNLOAD_LINE = "Get the files: Open review room, then Package and download.";
+
+/** The order driver's done message (app/order-jobs.ts): what happened, and where the files are. */
+export function orderDoneLine(seq: number, why: string, approved: boolean): string {
+  return `Order ${seq} is done: ${why}.${approved ? ` Get the files: /review ${seq}, then Package and download.` : ""}`;
+}
+
 /** The card's text and buttons, from the order as it stands. */
 export function orderCard(r: OrderReview, publicUrl: string): { text: string; buttons: Button[][] } {
   const c = r.counts;
@@ -41,13 +49,13 @@ export function orderCard(r: OrderReview, publicUrl: string): { text: string; bu
   const decided = [c.approved ? `${c.approved} approved` : null, c.redo ? `${c.redo} in redo` : null, c.killed ? `${c.killed} killed` : null].filter(Boolean);
   let text: string;
   if (c.ready === 0 && c.making === 0 && c.needsRedo === 0 && c.failed === 0 && decided.length) {
-    text = `Order ${seq}: every piece decided. ${decided.join(", ")}.`;
+    text = `Order ${seq}: every piece decided. ${decided.join(", ")}.${c.approved ? ` ${DOWNLOAD_LINE}` : ""}`;
   } else {
     text = `Order ${seq}: ${plural(c.ready, "piece")} ready, ${c.passedQc} passed QC, ${c.flagged} flagged.`;
     // QA M3: a piece with no video isn't ready; it needs a Redo.
     if (c.needsRedo) text += c.needsRedo === 1 ? " 1 needs a Redo: its edit didn't pass its checks." : ` ${c.needsRedo} need a Redo: their edits didn't pass their checks.`;
     if (c.making) text += ` ${c.making} still making.`;
-    if (decided.length) text += `\nSo far: ${decided.join(", ")}.`;
+    if (decided.length) text += `\nSo far: ${decided.join(", ")}.${c.approved ? ` ${DOWNLOAD_LINE}` : ""}`;
   }
   // A Redo whose re-edit made no new version is back in review: the card says why.
   for (const p of r.pieces) if (p.reopened) text += `\nPiece ${p.piece.n}: ${p.reopened}`;

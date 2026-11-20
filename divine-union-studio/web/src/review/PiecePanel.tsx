@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { Button, Chip, Details } from "../ui/index.tsx";
 import { Compare } from "./Compare.tsx";
+import { Download } from "./Download.tsx";
 import { chooseWindow, editPackage } from "./room-api.ts";
 import { isLongForm, type Choice, type PieceView } from "./types.ts";
 
@@ -92,6 +93,8 @@ function PackageFields({ piece, platform, onSaved }: { piece: PieceView; platfor
 
 export function PiecePanel({ piece, choice, setChoice, onChanged }: { piece: PieceView; choice: Choice; setChoice: (c: Choice) => void; onChanged: () => void }) {
   const [compare, setCompare] = useState<"hooks" | string | null>(null);
+  // Bumped by "Get all the files": every platform's Download starts.
+  const [all, setAll] = useState(0);
   const hookPick = choice.hook ?? piece.hooks[0]?.id ?? null;
   return (
     <div className="rr-panel">
@@ -169,10 +172,16 @@ export function PiecePanel({ piece, choice, setChoice, onChanged }: { piece: Pie
       {piece.platforms.length ? (
         <section>
           <h3>Packages</h3>
+          {piece.platforms.some((pl) => pl.packageId && choice.platforms[pl.platform] !== false) ? (
+            <Button variant="primary" onClick={() => setAll((n) => n + 1)}>
+              Get all the files
+            </Button>
+          ) : null}
           {piece.platforms.map((pl) => {
             const kept = choice.platforms[pl.platform] !== false;
             return (
-              <details key={pl.platform} className="rr-platform" open={piece.platforms.length === 1}>
+              <div key={pl.platform}>
+              <details className="rr-platform" open={piece.platforms.length === 1}>
                 <summary>
                   <label className="rr-toggle" onClick={(e) => e.stopPropagation()}>
                     <input
@@ -188,6 +197,8 @@ export function PiecePanel({ piece, choice, setChoice, onChanged }: { piece: Pie
                 </summary>
                 <PackageFields piece={piece} platform={pl} onSaved={onChanged} />
               </details>
+              {pl.packageId && kept ? <Download packageId={pl.packageId} label={pl.label} start={all} /> : null}
+              </div>
             );
           })}
         </section>

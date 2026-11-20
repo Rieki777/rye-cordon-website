@@ -7,7 +7,7 @@ import { queueNoteTranscript, transcribeNote } from "../../app/review-jobs.ts";
 import { feedbackEvents, jobs, pieces, reviewNotes, spendLedger } from "../../shared/db/schema.ts";
 import { decideGate } from "../../shared/gates.ts";
 import { addFrameNote } from "../../shared/review-notes.ts";
-import { batchTag, orderCard, parseOrderButton } from "../../stations/05-review/order-card.ts";
+import { DOWNLOAD_LINE, batchTag, orderCard, parseOrderButton } from "../../stations/05-review/order-card.ts";
 import { orderReview, reopenAfterRevise } from "../../stations/05-review/piece-review.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { button, command } from "../helpers/events.ts";
@@ -53,7 +53,7 @@ test("Approve the N from Telegram approves the shorts that passed, never the lon
   expect(await Promise.all(pieceIds.map(status))).toEqual(["approved", "approved", "in_review", "in_review"]);
   await t.app.drain();
   expect(cards()).toHaveLength(1);
-  expect(cards()[0]!.text).toBe(`Order ${seq}: 2 pieces ready, 1 passed QC, 1 flagged.\nSo far: 2 approved.`);
+  expect(cards()[0]!.text).toBe(`Order ${seq}: 2 pieces ready, 1 passed QC, 1 flagged.\nSo far: 2 approved. ${DOWNLOAD_LINE}`);
   expect(cards()[0]!.opts.buttons?.[0]).toHaveLength(1);
 });
 

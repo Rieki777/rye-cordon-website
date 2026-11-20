@@ -154,6 +154,7 @@ export function FeedCard({ piece, choice, setChoice, onChanged, say }: CardProps
         ) : (
           <div className="rr-actions">
             <Button onClick={() => setPanel("player")}>Notes and frames</Button>
+            {piece.status === "approved" && piece.platforms.length ? <Button onClick={() => setPanel("package")}>Package and download</Button> : null}
           </div>
         )}
       </div>

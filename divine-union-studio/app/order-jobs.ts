@@ -15,6 +15,7 @@ import { buildOrderSheet, planOrder, replanOrder, trySendCard, type PlanDeps } f
 import { registerOrderSteps } from "../stations/10-plan/steps.ts";
 import { registerDirectSteps } from "../stations/12-direct/steps.ts";
 import { registerQcSteps } from "../stations/15-qc/loop.ts";
+import { orderDoneLine } from "../stations/05-review/order-card.ts";
 import type { Ctx } from "./context.ts";
 import type { JobSpec, Outcome } from "./worker.ts";
 
@@ -74,7 +75,7 @@ export const orderAdvanceSpec: JobSpec = {
       if (live.every((p) => p.status === "approved")) {
         await moveOrder(db, order.id, "done");
         const why = live.length ? "every piece approved" : "nothing left to make";
-        await messenger.send(`Order ${order.seq} is done: ${why}.`).catch(() => undefined);
+        await messenger.send(orderDoneLine(order.seq, why, live.length > 0)).catch(() => undefined);
         return { done: true };
       }
       return { defer: later(PRODUCING_CHECK_MS) };
