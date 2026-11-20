@@ -9,6 +9,7 @@
 // pieces' gates ride in the data, so a tap on a card that no longer matches
 // never approves more, or other pieces, than it said.
 import { createHash } from "node:crypto";
+import { createLoginLink } from "../../app/web/auth.ts";
 import { getState, setState } from "../../shared/app-state.ts";
 import type { Config } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
@@ -42,8 +43,8 @@ export function orderDoneLine(seq: number, why: string, approved: boolean): stri
   return `Order ${seq} is done: ${why}.${approved ? ` Get the files: /review ${seq}, then Package and download.` : ""}`;
 }
 
-/** The card's text and buttons, from the order as it stands. */
-export function orderCard(r: OrderReview, publicUrl: string): { text: string; buttons: Button[][] } {
+/** The card's text and buttons, from the order as it stands. link: the room button's one-time sign-in link (QA M5); the bare room URL without one. */
+export function orderCard(r: OrderReview, publicUrl: string, link?: string): { text: string; buttons: Button[][] } {
   const c = r.counts;
   const seq = r.order.seq;
   const decided = [c.approved ? `${c.approved} approved` : null, c.redo ? `${c.redo} in redo` : null, c.killed ? `${c.killed} killed` : null].filter(Boolean);
@@ -59,9 +60,22 @@ export function orderCard(r: OrderReview, publicUrl: string): { text: string; bu
   }
   // A Redo whose re-edit made no new version is back in review: the card says why.
   for (const p of r.pieces) if (p.reopened) text += `\nPiece ${p.piece.n}: ${p.reopened}`;
-  const row: Button[] = [{ text: "Open review room", data: "", url: roomUrl(publicUrl, r.order.id) }];
+  const row: Button[] = [{ text: "Open review room", data: "", url: link ?? roomUrl(publicUrl, r.order.id) }];
   if (r.batch.count > 0) row.push({ text: `Approve the ${r.batch.count}`, data: `ob:${r.order.id}:${r.batch.count}:${batchTag(r.batch.items.map((i) => i.gateId))}` });
   return { text, buttons: [row] };
+}
+
+/**
+ * The room button's link: a one-time sign-in link to the order's room (10
+ * minutes, single use, like /review's), so Telegram's in-app browser, which
+ * has no Safari session, lands signed in. A spent or late one still opens
+ * the room in a browser that is signed in (app/web/auth.ts enterRoute).
+ * Without the session secret, the bare room URL.
+ */
+async function roomLink(deps: CardDeps, orderId: string): Promise<string | undefined> {
+  const { sessionSecret, publicUrl } = deps.config.studio;
+  if (!sessionSecret) return undefined;
+  return createLoginLink({ db: deps.db, secret: sessionSecret, publicUrl }, `/review/${orderId}`);
 }
 
 type Saved = { messageId: number; text: string };
@@ -88,10 +102,14 @@ export async function sendOrderCard(deps: CardDeps, orderId: string): Promise<"s
     const r = await orderReview(deps.db, deps.review ?? noMaterials, orderId);
     if (!r) return "no_order";
     if (r.pieces.length === 0) return outcome;
-    const card = orderCard(r, publicUrl);
-    const body = `${card.text}\n${JSON.stringify(card.buttons)}`;
+    // Compared without the link: a card with nothing new is never edited just to mint one.
+    const body = (() => {
+      const plain = orderCard(r, publicUrl);
+      return `${plain.text}\n${JSON.stringify(plain.buttons)}`;
+    })();
     const had = await saved(deps.db, orderId);
     if (had && had.text === body) return outcome;
+    const card = orderCard(r, publicUrl, await roomLink(deps, orderId));
     if (had) {
       try {
         await deps.messenger.edit(had.messageId, card.text, { buttons: card.buttons });

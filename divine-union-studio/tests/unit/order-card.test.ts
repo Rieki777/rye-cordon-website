@@ -30,7 +30,8 @@ test("one card per order, sent once and edited as pieces are decided", async () 
   expect(card.text).toBe(`Order ${seq}: 4 pieces ready, 3 passed QC, 1 flagged.`);
   expect(card.opts.buttons).toEqual([
     [
-      { text: "Open review room", data: "", url: `https://studio.test/review/${orderId}` },
+      // A one-time sign-in link to the room (QA M5; tests/unit/room-links.test.ts).
+      { text: "Open review room", data: "", url: expect.stringMatching(/^https:\/\/studio\.test\/enter\?t=/) },
       { text: "Approve the 2", data: `ob:${orderId}:2:${batchTag([gates[0]!.id, gates[1]!.id])}` },
     ],
   ]);

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { Config } from "../../shared/config.ts";
 import type { Deps } from "../context.ts";
 import { securityHeaders, type Route, type WebOptions } from "../http.ts";
-import { RateLimiter, enterRoute } from "./auth.ts";
+import { RateLimiter, enterRoute, linkRoute } from "./auth.ts";
 import { dropRoutes } from "./drop.ts";
 import { reviewRoutes } from "./review.ts";
 // M1 1.6b: package
@@ -37,6 +37,8 @@ export function webRoutes(
   const auth = { db: deps.db, secret: studio.sessionSecret, publicUrl: studio.publicUrl, ...(opts.now ? { now: opts.now } : {}) };
   const routes = [
     enterRoute(auth, opts.limiter),
+    // QA M5: "Copy a link for Safari" from Telegram's in-app browser.
+    linkRoute(auth),
     ...dropRoutes({
       db: deps.db,
       blobs: deps.blobs,
