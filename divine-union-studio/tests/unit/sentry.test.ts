@@ -186,14 +186,14 @@ test("a dead job is reported once, with ids and the error only", async () => {
       await claim(t.db, { kinds: ["transcribe"], leaseMs: 60_000 });
       await reclaimExpired(t.db, new Date(Date.now() + 3_600_000));
     }
-    t.messenger.failNext(/^Dead job/);
+    t.messenger.failNext(/stopped working/);
     await t.app.tick();
     await t.app.tick();
     await t.app.tick();
     expect(reports).toEqual([
       { kind: "transcribe", subject: id, attempts: 1, lastError: "lease expired: the worker stopped heartbeating" },
     ]);
-    expect(t.messenger.texts().filter((m) => m.startsWith("Dead job"))).toHaveLength(1);
+    expect(t.messenger.texts().filter((m) => m.includes("stopped working"))).toHaveLength(1);
   } finally {
     setReporter(previous);
   }

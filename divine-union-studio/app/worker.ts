@@ -40,6 +40,7 @@ import { holdClip, holdUpload, releaseClip, releaseUpload, scheduleRedoJobs, sch
 import { clipsOf, getBrief, getClip, getUpload } from "../shared/repo.ts";
 import { report, scrubText, secretsIn } from "../shared/sentry.ts";
 import { HEAVY_KINDS, mediaSlots } from "../shared/media-slots.ts";
+import { deadAlertLine, placeOf, plainReason, type Place } from "./dead-alerts.ts";
 import { flushOutbox } from "../shared/outbox.ts";
 import { NO_SUCH_KEY_PLAIN, mentionsNoSuchKey } from "../shared/storage-rules.ts";
 import { IllegalTransition, failUpload, transitionClip, transitionUpload, type Stage, type UploadStatus } from "../shared/status.ts";
@@ -685,7 +686,7 @@ export function withoutLinks(text: string): string {
   return scrubText(noLinks, secretsIn(process.env));
 }
 
-/** One line per dead job, told once: what kind, on what, and the last error. */
+/** The technical line for one dead job (kind, subject, the last error), for the log. Rye gets deadAlertLine. */
 export function deadLine(job: Job): string {
   // H6: R2's NoSuchKey in plain words: a stored file it needed is gone.
   const raw = job.lastError ?? "no error recorded";
@@ -695,14 +696,18 @@ export function deadLine(job: Job): string {
 }
 
 /**
- * A dead job's two steps, each done once. First its consequences (onDead:
- * fail the upload, put the card back), whose words for the alert are saved
- * on the job. Then the alert, sent once; a send that fails is tried again on
- * the next pass with the saved words, without running onDead again.
- * Returns true if the alert went out now.
+ * QA M8: a dead job in an order waits this long before Rye hears, so the
+ * same failure on its siblings (one per variant) arrives as one line.
  */
-async function tellDead(ctx: Ctx, job: Job): Promise<boolean> {
-  const { db, messenger } = ctx.deps;
+export const DEAD_GROUP_WAIT_MS = 60_000;
+
+/**
+ * A dead job's first step, done once: its consequences (onDead: fail the
+ * upload, put the card back), whose words for the alert are saved on the job.
+ * Sentry and the log get the technical record here.
+ */
+async function deadConsequences(ctx: Ctx, job: Job): Promise<void> {
+  const { db } = ctx.deps;
   if (job.deadNote === null) {
     let note = "";
     try {
@@ -713,30 +718,58 @@ async function tellDead(ctx: Ctx, job: Job): Promise<boolean> {
       note = ` Cleaning up after it failed too: ${errorText(err).slice(0, 120)}`;
     }
     // Only the first save counts, so Sentry hears of each dead job once, whichever process saw it.
-    if (await setDeadNote(db, job.id, note)) report.deadJob(job);
-  }
-  const saved = (await getJob(db, job.id))?.deadNote ?? "";
-  if (!(await claimDeadAlert(db, job.id))) return false;
-  try {
-    await messenger.send(`${deadLine(job)}${saved}`);
-    return true;
-  } catch (err) {
-    await unclaimDeadAlert(db, job.id);
-    console.error(`Couldn't send the dead-job alert for ${job.id}:`, err);
-    return false;
+    if (await setDeadNote(db, job.id, note)) {
+      report.deadJob(job);
+      console.error(deadLine(job));
+    }
   }
 }
 
 async function tellDeadById(ctx: Ctx, id: string): Promise<void> {
   const job = await getJob(ctx.deps.db, id);
   // Housekeeping tries again if this throws.
-  if (job?.status === "dead") await tellDead(ctx, job).catch((err) => console.error(`Dead job ${id}:`, err));
+  if (job?.status === "dead") await alertDead(ctx).catch((err) => console.error(`Dead job ${id}:`, err));
 }
 
-/** Tells Rye about every dead job he hasn't heard about. */
-export async function alertDead(ctx: Ctx): Promise<number> {
+/**
+ * Tells Rye about every dead job he hasn't heard about, in his words
+ * (app/dead-alerts.ts): one line per order, kind and reason, so a failure
+ * on five variants is one message. A job in an order waits DEAD_GROUP_WAIT_MS
+ * for its siblings first. Each alert is claimed before it is sent, and handed
+ * back if the send fails, so the next pass sends it with the saved words.
+ * Returns the messages sent.
+ */
+export async function alertDead(ctx: Ctx, now = Date.now()): Promise<number> {
+  const { db, messenger } = ctx.deps;
+  const due = await deadToAlert(db, 50);
+  for (const job of due) await deadConsequences(ctx, job);
+  const groups = new Map<string, { kind: JobKind; reason: string; places: Place[]; notes: string[]; ids: string[] }>();
+  for (const stale of due) {
+    const job = (await getJob(db, stale.id)) ?? stale;
+    const place = await placeOf(db, job);
+    if (place.orderId && job.finishedAt && now - job.finishedAt.getTime() < DEAD_GROUP_WAIT_MS) continue;
+    const reason = plainReason(job.lastError, withoutLinks);
+    const key = `${place.orderId ?? `${job.subject}:${job.id}`}|${job.kind}|${reason}`;
+    const g = groups.get(key) ?? { kind: job.kind as JobKind, reason, places: [], notes: [], ids: [] };
+    g.places.push(place);
+    g.notes.push(job.deadNote ?? "");
+    g.ids.push(job.id);
+    groups.set(key, g);
+  }
   let sent = 0;
-  for (const job of await deadToAlert(ctx.deps.db)) if (await tellDead(ctx, job)) sent++;
+  for (const g of groups.values()) {
+    const claimed: string[] = [];
+    for (const id of g.ids) if (await claimDeadAlert(db, id)) claimed.push(id);
+    if (!claimed.length) continue;
+    const line = deadAlertLine({ kind: g.kind, reason: g.reason, places: g.places, note: g.notes.find((n) => n.trim()) ?? "", count: claimed.length });
+    try {
+      await messenger.send(line);
+      sent++;
+    } catch (err) {
+      for (const id of claimed) await unclaimDeadAlert(db, id);
+      console.error(`Couldn't send the dead-job alert for ${claimed.join(", ")}:`, err);
+    }
+  }
   return sent;
 }
 
