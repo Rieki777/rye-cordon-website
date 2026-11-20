@@ -247,6 +247,18 @@ const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "
 const SPACED = /(?<![\p{L}\p{N}])\p{L}(?:[\s.\-_*·|/]{1,3}\p{L}(?![\p{L}\p{N}])){2,}/gu;
 
 /**
+ * Text as the name check reads it (shared/kayfabe.ts identityIn): plainText,
+ * accents off, spaced-out letters run together ("R y e" is "Rye"). Case kept.
+ */
+export function letterView(text: string): string {
+  return plainText(text)
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .normalize("NFC")
+    .replace(SPACED, (m) => m.replace(/[^\p{L}]/gu, ""));
+}
+
+/**
  * Text as the tell check reads it: plainText (NFKC, no invisible characters,
  * look-alikes as Latin), lowercase, accents off, leetspeak digits as letters
  * inside words, and spaced-out letters run together.

@@ -3,7 +3,7 @@
 // removes one. Flags are notes for Rye; nothing blocks (docs/lanes/divine-union/kayfabe.md).
 // Divine Union runs every trigger. A sincere lane runs only the triggers its
 // bible opts into, so its narration about energy and fields is never flagged.
-import { DEFAULT_PRICE_FLOOR_USD, plainText, plausiblePrice, pricesIn, tellsIn, usd } from "./absurdity.ts";
+import { DEFAULT_PRICE_FLOOR_USD, letterView, plainText, plausiblePrice, pricesIn, tellsIn, usd } from "./absurdity.ts";
 import type { Brief, Clip, Longform } from "./contract.ts";
 import { FLAGS, type Flag } from "./flags.ts";
 import type { Lane } from "./lanes.ts";
@@ -174,11 +174,24 @@ export type PackageLint = { refused: string[]; flags: string[] };
 // before a bread or a field; and, on a copy with case, #, @, -, _, . and spaces taken out, every run-together
 // form of his name, sites and handles (#RyeCordon, ryecordon.com, r.y.e cordon, @regencivics).
 // Divine Union's own handle (@themostdivineunion) is its own, and passes.
-export const REAL_IDENTITY = /\b(?:Rye|RYE)\b(?!\s+(?:bread|whiske?y|toast|flour|grass|berries|field))|@rye\b/g;
+//
+// Red-team LOW (2026-11-19), both directions. "Rye" with a capital is his name unless a bread, a
+// whiskey or a field follows, in any case ("Rye Bread" passes). Lowercase "rye" is the grain ("a field
+// of rye") unless it is clearly a name: "rye's", "rye says", "@rye". "Cordon" with a capital is his
+// surname unless "bleu", "sanitaire" or "off" follows; lowercase "cordon" is a police line, and
+// "cordoned" is a verb. A site spelled out ("multiplayer dot earth") is the site. Every check reads
+// letterView(): look-alike letters, accents and spaced letters ("R y e") undone first.
+/** "Rye" or "RYE": a name unless one of NOT_A_NAME follows. */
+export const REAL_IDENTITY = /\b(?:Rye|RYE)\b/g;
+const NOT_A_NAME = /^\s+(?:breads?|whiske?y|whiskies|toast|flour|grass|berries|fields?|seeds?|crisps?|malt|loaf|sourdough|crackers?)\b/i;
+/** Lowercase "rye" read as a name: possessive, a verb of speech after it, or a handle. */
+const NAMED_RYE = /\brye(?=['’]s\b)|\brye(?=\s+(?:says|said|thinks|thought|asks|asked|told|tells|wrote|writes|here|cordon)\b)|@rye\b/gi;
+/** "Cordon" or "CORDON" as a surname, and #cordon or @cordon as a handle. */
+const SURNAME = /\b(?:Cordon|CORDON)\b|[#@]cordon\b/gi;
+const NOT_A_SURNAME = /^\s+(?:bleu|sanitaire|off)\b/i;
 /** Rye's name, sites and handles as they read run together, lowercase, no separators. */
 export const IDENTITY_KEYS = [
   "ryecordon",
-  "cordon",
   "rieki",
   "multiplayerearth",
   "regencivics",
@@ -186,14 +199,24 @@ export const IDENTITY_KEYS = [
   "seedsregenerative",
   "ryecordonwebsite",
 ] as const;
-const squash = (text: string): string => text.toLowerCase().replace(/[#@\-_.\s]+/g, "");
+const squash = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/\s+dot\s+/g, ".")
+    .replace(/[#@\-_.\s]+/g, "");
 
 /** Every way a text names Rye: the name as a word, and each run-together key it holds. */
 export function identityIn(text: string): string[] {
-  const words = [...text.matchAll(REAL_IDENTITY)].map((m) => m[0]);
-  const flat = squash(text);
+  const view = letterView(text);
+  const followed = (m: RegExpMatchArray, not: RegExp) => not.test(view.slice((m.index ?? 0) + m[0].length));
+  const words = [
+    ...[...view.matchAll(REAL_IDENTITY)].filter((m) => !followed(m, NOT_A_NAME)),
+    ...view.matchAll(NAMED_RYE),
+    ...[...view.matchAll(SURNAME)].filter((m) => (m[0][0] === "#" || m[0][0] === "@" || /^[A-Z]/.test(m[0])) && !followed(m, NOT_A_SURNAME)),
+  ].map((m) => m[0]);
+  const flat = squash(view);
   const keys = IDENTITY_KEYS.filter((k) => flat.includes(k));
-  // ryecordon holds cordon: name the longest.
+  // ryecordonwebsite holds ryecordon: name the longest.
   const named = keys.filter((k) => !keys.some((o) => o !== k && o.includes(k)));
   return [...new Set([...words, ...named])];
 }
