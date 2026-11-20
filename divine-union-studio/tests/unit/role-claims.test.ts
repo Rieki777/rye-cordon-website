@@ -55,7 +55,7 @@ test("worker transcribes and briefs, and leaves the download and every cut alone
   expect(await status(ids.transcribe)).toBe("briefed");
   expect(await status(ids.cut)).toBe("briefed");
   expect(await status(ids.capture)).toBe("receiving");
-  expect(await kindsInTable()).toEqual(["lessons", "sort", "story_brain", "transcribe"]);
+  expect(await kindsInTable()).toEqual(["db_backup", "lessons", "sort", "story_brain", "transcribe"]);
 });
 
 test("api downloads, and runs no station work after it", async () => {
@@ -85,7 +85,7 @@ test("ROLE=all runs every kind in one process, as today", async () => {
   await vi.waitFor(() => expect(status(ids.transcribe)).resolves.toBe("cut"), { timeout: 10_000 });
   await vi.waitFor(() => expect(status(ids.cut)).resolves.toBe("cut"));
   await vi.waitFor(() => expect(status(ids.capture)).resolves.not.toBe("receiving"));
-  expect(await kindsInTable()).toEqual(["capture", "cut", "lessons", "multipart_sweep", "sort", "story_brain", "transcribe"]);
+  expect(await kindsInTable()).toEqual(["capture", "cut", "db_backup", "lessons", "multipart_sweep", "sort", "story_brain", "transcribe"]);
 });
 
 test("tick and drain follow the role too, and default to every kind", async () => {

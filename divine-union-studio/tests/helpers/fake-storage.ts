@@ -48,4 +48,8 @@ export class MemoryBlobStore implements BlobStore {
   async delete(key: string): Promise<void> {
     this.objects.delete(key);
   }
+
+  async list(prefix: string): Promise<{ key: string; bytes: number }[]> {
+    return [...this.objects.entries()].filter(([k]) => k.startsWith(prefix)).map(([key, o]) => ({ key, bytes: o.body.length }));
+  }
 }

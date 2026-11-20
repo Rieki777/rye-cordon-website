@@ -1,6 +1,7 @@
 // Fallback engine: ffmpeg extracts 16 kHz mono audio, whisper.cpp
 // transcribes it with one word per segment. No diarization.
 import { execFile } from "node:child_process";
+import { withMediaSlot } from "../../shared/media-slots.ts";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -53,6 +54,11 @@ export class WhisperTranscriber implements Transcriber {
   }
 
   async transcribeUrl(url: string): Promise<Transcript> {
+    // H7: whisper decodes the whole recording; it takes a media slot like the media jobs.
+    return withMediaSlot("whisper", () => this.transcribe(url));
+  }
+
+  private async transcribe(url: string): Promise<Transcript> {
     const dir = await mkdtemp(path.join(tmpdir(), "whisper-"));
     try {
       const wav = path.join(dir, "audio.wav");

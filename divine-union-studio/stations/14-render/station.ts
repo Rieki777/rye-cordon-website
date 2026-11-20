@@ -54,6 +54,8 @@ export type RenderDeps = {
    * without range reads).
    */
   resolve?: (key: string, dir: string) => Promise<string>;
+  /** H7: x264 threads this process allows per encode (X264_THREADS); the recipe's value is the most it uses. */
+  maxThreads?: number;
 };
 
 /** The renderer behind render_variant: real ffmpeg in production, a fake in the unit and acceptance tests. */
@@ -79,12 +81,44 @@ export const finalKeyOf = (r: Pick<RenderRow, "orderId" | "pieceId" | "variantKe
   `final/${r.orderId}/${r.pieceId}/${r.variantKey}-e${r.edlVersion}-r${r.attempt}.mp4`;
 export const reviewDirOf = (r: Pick<RenderRow, "orderId" | "pieceId" | "variantKey" | "edlVersion" | "attempt">) =>
   `review/${r.orderId}/${r.pieceId}/${r.variantKey}-e${r.edlVersion}-r${r.attempt}`;
-export const planKeyOf = (r: Parameters<typeof reviewDirOf>[0]) => `${reviewDirOf(r)}/plan.json`;
+/**
+ * H6: what a render's later readers need (the plan, the cues packaging reads,
+ * the timeline the room reads, the layout QC reads) lives here, under orders/
+ * with no lifecycle rule, not under review/ (deleted at 60 days). Per attempt,
+ * so a retry never overwrites the plan of the one before.
+ */
+export const renderDirOf = (r: Pick<RenderRow, "orderId" | "id" | "attempt">) => `orders/${r.orderId}/renders/${r.id}/r${r.attempt}`;
+export const planKeyOf = (r: Pick<RenderRow, "orderId" | "id" | "attempt">) => `${renderDirOf(r)}/plan.json`;
+/** Where a render made before 2026-11-19 wrote its plan (review/, gone after 60 days). */
+export const legacyPlanKeyOf = (r: Parameters<typeof reviewDirOf>[0]) => `${reviewDirOf(r)}/plan.json`;
+
+/** A render's plan: its kept key, else the review/ key an older render wrote it under. */
+export async function readPlan(blobs: BlobStore, row: RenderRow): Promise<VariantPlan> {
+  if (await blobs.head(planKeyOf(row))) return (await getJson(blobs, planKeyOf(row))) as VariantPlan;
+  const legacy = legacyPlanKeyOf(row);
+  if (await blobs.head(legacy)) return (await getJson(blobs, legacy)) as VariantPlan;
+  throw new Error(`Render ${row.id}'s plan is missing (${planKeyOf(row)}): NoSuchKey`);
+}
 export const renderPieceKey = (pieceId: string, edlVersion: number, role: RenderRole) => `render_piece:${pieceId}:e${edlVersion}:${role}`;
 export const renderVariantKey = (renderId: string, attempt: number) => `render_variant:${renderId}:a${attempt}`;
 export const graphicsKey = (renderId: string, attempt = 1) => `graphics:${renderId}:a${attempt}`;
 
 // ---- Recipes -------------------------------------------------------------------------------
+
+/**
+ * The x264 settings for one encode. H7: threads is the recipe's, capped at
+ * this process's X264_THREADS. The cap changes no recipe hash (nothing
+ * re-renders); it only keeps a 6 GB single service from running 8 threads.
+ */
+export function encodeOf(recipe: Recipe, maxThreads?: number) {
+  const threads = num(recipe, "threads", DEFAULT_ENCODE.threads);
+  return {
+    preset: str(recipe, "preset", DEFAULT_ENCODE.preset),
+    crf: num(recipe, "crf", DEFAULT_ENCODE.crf),
+    threads: maxThreads ? Math.min(threads, maxThreads) : threads,
+    audioKbps: num(recipe, "audio_kbps", DEFAULT_ENCODE.audioKbps),
+  };
+}
 
 /** The recipe a render station runs now: adopted, or the default. */
 export async function renderRecipe(db: Db, station: "render" | "graphics"): Promise<Recipe> {
@@ -296,16 +330,18 @@ export async function renderVariant(deps: RenderDeps, renderer: VariantRenderer,
   const row = await getRender(deps.db, renderId);
   if (!row) throw new Error(`No render ${renderId}`);
   if (row.status === "done") return row;
-  const plan = (await getJson(deps.blobs, planKeyOf(row))) as VariantPlan;
+  const plan = await readPlan(deps.blobs, row);
   await updateRender(deps.db, row.id, { status: "running", error: null });
   const manifest = row.graphicsKey ? ((await getJson(deps.blobs, row.graphicsKey)) as GraphicsManifest) : null;
   const graphics = manifest ? "hyperframes" : plan.layout.items.length ? "libass_fallback" : "none";
   const out = await renderer.render(deps, { ...row, graphics }, plan, manifest, signal);
   const flags = [...new Set([...(row.flags ?? []), ...out.flags, ...(graphics === "libass_fallback" ? ["graphics_libass_fallback"] : [])])];
   const dir = reviewDirOf(row);
-  await putJson(deps.blobs, `${dir}/cues.json`, { schema: "cues/1", fps: plan.spec.fps, cues: plan.cues });
-  await putJson(deps.blobs, `${dir}/timeline.json`, plan.timeline);
-  await putJson(deps.blobs, `${dir}/layout.json`, { schema: "layout/1", graphics, ...plan.layout });
+  // H6: kept, outside review/'s 60 days; the row stores each key, so older rows still read their review/ keys.
+  const kept = renderDirOf(row);
+  await putJson(deps.blobs, `${kept}/cues.json`, { schema: "cues/1", fps: plan.spec.fps, cues: plan.cues });
+  await putJson(deps.blobs, `${kept}/timeline.json`, plan.timeline);
+  await putJson(deps.blobs, `${kept}/layout.json`, { schema: "layout/1", graphics, ...plan.layout });
   // M1 1.7 (the review room's renders source): captions the file doesn't burn in, as WebVTT for the player.
   if (!plan.spec.burnCaptions && plan.cues.length) await deps.blobs.put(captionsVttKeyOf(dir), cuesVtt(plan.cues), "text/vtt");
   await updateRender(deps.db, row.id, {
@@ -322,9 +358,9 @@ export async function renderVariant(deps: RenderDeps, renderer: VariantRenderer,
     vttKey: out.review.vttKey,
     contactKey: out.review.contactKey,
     hookSheetKey: out.review.hookSheetKey,
-    cuesKey: `${dir}/cues.json`,
-    timelineKey: `${dir}/timeline.json`,
-    layoutKey: `${dir}/layout.json`,
+    cuesKey: `${kept}/cues.json`,
+    timelineKey: `${kept}/timeline.json`,
+    layoutKey: `${kept}/layout.json`,
     flags,
   });
   return (await getRender(deps.db, row.id))!;
@@ -349,7 +385,7 @@ export async function renderGraphics(deps: RenderDeps, renderId: string, signal?
   const row = await getRender(deps.db, renderId);
   if (!row) throw new Error(`No render ${renderId}`);
   if (row.graphicsKey) return (await getJson(deps.blobs, row.graphicsKey)) as GraphicsManifest;
-  const plan = (await getJson(deps.blobs, planKeyOf(row))) as VariantPlan;
+  const plan = await readPlan(deps.blobs, row);
   const kit = await deps.kits.kitFor(plan.lane, plan.series);
   const mergeSec = num(plan.graphicsRecipe, "window_merge_sec", 2);
   const windows = overlayWindows(plan.layout, mergeSec);
@@ -508,7 +544,7 @@ export class FfmpegVariantRenderer implements VariantRenderer {
       const grade = gradeFilter(kit.grade, num(plan.recipe, "grain_seed", 1111));
       if (grade.unknown) flags.push(`grade_unknown:${kit.grade.name}`);
       const out = path.join(work, "final.mp4");
-      const encode = { preset: str(plan.recipe, "preset", DEFAULT_ENCODE.preset), crf: num(plan.recipe, "crf", DEFAULT_ENCODE.crf), threads: num(plan.recipe, "threads", DEFAULT_ENCODE.threads), audioKbps: num(plan.recipe, "audio_kbps", DEFAULT_ENCODE.audioKbps) };
+      const encode = encodeOf(plan.recipe, deps.maxThreads);
       await assemble(deps.tools, { size: { width: spec.width, height: spec.height }, fps, spans, grade: grade.chain, overlays, ass, audio: mix.path, out, encode }, work, signal);
       // QC's first line: every frame is there (S1's dropped frames would show here).
       const frames = await countFrames(deps.tools, out, signal);

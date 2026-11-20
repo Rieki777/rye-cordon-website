@@ -8,6 +8,7 @@
 //   small), constant 30 fps, a keyframe every second, AAC stereo;
 // - signals/{id}/still-01..12.jpg and contact.jpg, from the proxy;
 // - the source_media row with the probe.
+import { classifyProbeError } from "./upload-probe.ts";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -125,9 +126,25 @@ export async function normalizeMedia(
 }
 
 /**
+ * M12: the most a source may weigh and still be downloaded whole when its
+ * link can't be probed. A bigger one (a 5 GB take) is never downloaded per
+ * attempt: the job fails and retries over the link.
+ */
+export const DOWNLOAD_FALLBACK_MAX_BYTES = 512 * 1024 ** 2;
+
+/** ffprobe read the source and it isn't usable media: no retry helps. The message is Rye's words, never the link. */
+export class UnreadableSource extends Error {
+  constructor(reason: string) {
+    super(`The source can't be read: ${reason}.`);
+    this.name = "UnreadableSource";
+  }
+}
+
+/**
  * The input ffmpeg reads: a presigned link when ffprobe can read it there
  * (S2), else the file downloaded to `dir` first (a store without range
- * reads, or a link that won't resolve).
+ * reads, or a link that won't resolve). M12: a file ffprobe read and refused
+ * is never downloaded (UnreadableSource), nor one over DOWNLOAD_FALLBACK_MAX_BYTES.
  */
 export async function sourceInput(
   tools: MediaTools,
@@ -141,6 +158,12 @@ export async function sourceInput(
     return { input: url, probe: await tools.probe(url, signal), downloaded: false };
   } catch (err) {
     if (signal?.aborted) throw err;
+    const verdict = classifyProbeError(err instanceof Error ? err.message : String(err));
+    if (verdict.verdict === "unreadable") throw new UnreadableSource(verdict.reason);
+    const bytes = (await blobs.head(key))?.bytes ?? 0;
+    if (bytes > DOWNLOAD_FALLBACK_MAX_BYTES) {
+      throw new Error(`ffprobe couldn't read the source over its link (${verdict.reason}); at ${(bytes / 1024 ** 3).toFixed(1)} GB it isn't downloaded whole to try again`);
+    }
     const local = path.join(dir, `source${path.extname(key) || ".mp4"}`);
     await blobs.download(key, local);
     return { input: local, probe: await tools.probe(local, signal), downloaded: true };

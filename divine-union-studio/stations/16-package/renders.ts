@@ -8,6 +8,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { MediaExpired } from "../../shared/storage-rules.ts";
 import { getJson, type BlobStore } from "../../shared/blob.ts";
 import type { Db } from "../../shared/db/client.ts";
 import type { Cue } from "../../shared/edl.ts";
@@ -102,6 +103,8 @@ export class RendersTableSource implements PackageRenderSource {
 
   async cuesOf(render: PackageRender): Promise<Cue[]> {
     if (!render.cuesKey) return [];
+    // H6: looked for first; an older render's cues under review/ go at 60 days.
+    if (!(await this.deps.blobs.head(render.cuesKey))) throw new MediaExpired(render.cuesKey);
     return ((await getJson(this.deps.blobs, render.cuesKey)) as { cues?: Cue[] }).cues ?? [];
   }
 

@@ -18,6 +18,7 @@ import { coverJobKey, packageStep } from "../../stations/16-package/steps.ts";
 import { packageSpec } from "../../app/package-jobs.ts";
 import { runOne } from "../../app/worker.ts";
 import { enqueue } from "../../shared/jobs.ts";
+import { MediaExpired } from "../../shared/storage-rules.ts";
 import { coverPiece, laneSettings, packagePiece, paidPlacementFrom, zipPackage, type PackageDeps } from "../../stations/16-package/station.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { success } from "../helpers/fake-agent.ts";
@@ -61,6 +62,18 @@ test("a Divine Union short gets one lint-clean draft package per platform, cappe
   // A second call finds the set and makes nothing.
   expect((await packagePiece(deps, PIECE)).map((r) => r.id)).toEqual(rows.map((r) => r.id));
   expect(t.agent.requests).toHaveLength(1);
+});
+
+test("H6: a render whose cues R2 deleted gets its package with a note, and no captions file", async () => {
+  const { deps, renders } = await setup("divine-union", SHORTS);
+  renders.cuesOf = async (r) => {
+    throw new MediaExpired(r.cuesKey!);
+  };
+  t.agent.enqueue(success(cleanCopy(SHORTS)));
+  const rows = await packagePiece(deps, PIECE, { jobKey: "package:p:e1" });
+  const yt = rows.find((r) => r.platform === "youtube_short")!;
+  expect(yt.fields.captions_srt_key).toBeNull();
+  expect(yt.lint).toContain("captions: This media expired under the storage rules (60 days). Redo re-renders it.");
 });
 
 test("lane walls: Divine Union's prompt carries kayfabe and its own lessons only; a sincere lane's carries none of it", async () => {

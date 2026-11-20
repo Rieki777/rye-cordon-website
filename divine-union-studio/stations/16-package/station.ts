@@ -20,6 +20,7 @@ import { monotonicFactory } from "ulid";
 import type { AgentRunner } from "../../shared/agent.ts";
 import { getJson, type BlobStore } from "../../shared/blob.ts";
 import { FileBrandKits, type BrandKit } from "../../shared/brand.ts";
+import { MediaExpired } from "../../shared/storage-rules.ts";
 import type { Config } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { edls, packages } from "../../shared/db/schema.ts";
@@ -212,8 +213,13 @@ export async function packagePiece(deps: PackageDeps, pieceId: string, opts: Pac
     let srt: string | null = null;
     let vtt: string | null = null;
     const formats = captionsFormatsOf(p);
-    if (render && formats.length && render.cuesKey) {
-      const cues = await deps.renders.cuesOf(render);
+    // H6: cues R2 deleted under the storage rules leave a note, not a failed package.
+    const cues = render && formats.length && render.cuesKey ? await deps.renders.cuesOf(render).catch((err: unknown) => {
+      if (!(err instanceof MediaExpired)) throw err;
+      notes.push(`captions: ${err.message}`);
+      return null;
+    }) : null;
+    if (cues) {
       for (const f of formats) {
         const key = `${dir}/${p}.${f}`;
         await deps.blobs.put(key, captionsFile(f, cues), f === "srt" ? "application/x-subrip" : "text/vtt");

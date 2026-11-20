@@ -3,8 +3,9 @@
 import { eq } from "drizzle-orm";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, expect, test, vi } from "vitest";
-import { jobs, uploads } from "../../shared/db/schema.ts";
-import { claim, enqueue, reclaimExpired } from "../../shared/jobs.ts";
+import { jobs, orders, pieces, uploads } from "../../shared/db/schema.ts";
+import { flushOutbox } from "../../shared/outbox.ts";
+import { FREE_RECLAIMS, claim, enqueue, reclaimExpired } from "../../shared/jobs.ts";
 import { scheduleUploadJobs } from "../../shared/queue.ts";
 import { getUpload } from "../../shared/repo.ts";
 import type { Transcript } from "../../shared/transcript.ts";
@@ -13,7 +14,7 @@ import { command, video } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { seedTranscribed, seedUpload } from "../helpers/seed.ts";
-import { runOne, transcribeSpec, type JobSpec } from "../../app/worker.ts";
+import { DEAD_GROUP_WAIT_MS, alertDead, runOne, transcribeSpec, type JobSpec } from "../../app/worker.ts";
 
 let t: TestApp;
 afterEach(() => t.cleanup());
@@ -24,8 +25,11 @@ const jobsOf = (subject: string) => t.db.select().from(jobs).where(eq(jobs.subje
 /** A worker claims the upload's job, then its process dies before finishing. */
 async function crashMidRun(kind: "transcribe" | "story_brain", subject: string, maxAttempts: number): Promise<void> {
   await enqueue(t.db, { kind, subject, idempotencyKey: `${kind}:${subject}:0`, maxAttempts });
-  expect((await claim(t.db, { kinds: [kind], leaseMs: 60_000 }))?.subject).toBe(subject);
-  await reclaimExpired(t.db, new Date(Date.now() + HOUR));
+  // H7: the first FREE_RECLAIMS lost leases don't count; the crash after them does.
+  for (let i = 0; i <= FREE_RECLAIMS; i++) {
+    expect((await claim(t.db, { kinds: [kind], leaseMs: 60_000 }))?.subject).toBe(subject);
+    await reclaimExpired(t.db, new Date(Date.now() + HOUR));
+  }
 }
 
 /** A received recording with its file in R2, so it can go all the way to the cut. */
@@ -41,8 +45,9 @@ test("a dead stage job tells Rye once, in one line, and /retry still works", asy
   await crashMidRun("transcribe", id, 1);
 
   await t.app.tick();
+  // QA M8: in Rye's words, no kind or id: where, what stopped, why, the next step.
   expect(t.messenger.texts()).toEqual([
-    `Dead job: transcribe on ${id} after 1 try: lease expired: the worker stopped heartbeating. /retry 1`,
+    "#1: transcription stopped working: the service stopped under it each time (a restart, or it ran out of memory). /retry 1",
   ]);
   expect(await getUpload(t.db, id)).toMatchObject({ status: "failed", failedStage: "transcribe" });
   await t.app.drain();
@@ -60,14 +65,14 @@ test("a dead alert that can't be sent goes out on the next pass, still once", as
   t = await makeTestApp();
   const id = await seedUpload(t.db, { status: "received" });
   await crashMidRun("transcribe", id, 1);
-  t.messenger.failNext(/^Dead job/);
+  t.messenger.failNext(/stopped working/);
   await t.app.tick();
-  expect(t.messenger.find(/^Dead job/)).toBeUndefined();
+  expect(t.messenger.find(/stopped working/)).toBeUndefined();
   await t.app.tick();
   await t.app.tick();
-  expect(t.messenger.texts().filter((m) => m.startsWith("Dead job"))).toHaveLength(1);
+  expect(t.messenger.texts().filter((m) => m.includes("stopped working"))).toHaveLength(1);
   // The resend still tells Rye how to retry, though the upload was failed on the first pass.
-  expect(t.messenger.find(/^Dead job/)?.text).toMatch(/\/retry 1$/);
+  expect(t.messenger.find(/stopped working/)?.text).toMatch(/\/retry 1$/);
 });
 
 test("in the live loop's order, a dead stage job isn't replaced before Rye hears, and its cap holds", async () => {
@@ -81,7 +86,7 @@ test("in the live loop's order, a dead stage job isn't replaced before Rye hears
   expect(await runOne(t.app.ctx, broken)).toBe(false);
   expect((await jobsOf(id)).map((j) => [j.idempotencyKey, j.status])).toEqual([[`transcribe:${id}:0`, "dead"]]);
   expect(await getUpload(t.db, id)).toMatchObject({ status: "failed", failedStage: "transcribe" });
-  expect(t.messenger.texts()).toEqual([`Dead job: transcribe on ${id} after 1 try: Lost connection to MySQL server. /retry 1`]);
+  expect(t.messenger.texts()).toEqual(["#1: transcription stopped working: Lost connection to MySQL server. /retry 1"]);
   await t.app.tick();
   expect(t.messenger.texts()).toHaveLength(1);
 });
@@ -117,18 +122,50 @@ test("a lost lease stops a transcription, and the job is handed back quietly", a
   expect(t.messenger.texts()).toEqual([]);
 });
 
-test("an error that escapes a stage is the job's to retry, with backoff, not drain's to throw", async () => {
+test("M10: a failure notice Telegram refuses is kept and sent later; the job doesn't fail for it", async () => {
   t = await makeTestApp();
   const id = await seedUpload(t.db, { status: "received" });
-  // The failure notice itself can't be sent, so the error escapes the stage.
   t.transcriber.result = new Error("Deepgram 503");
   t.messenger.failNext(/^Failed: #1/);
   await t.app.drain();
   const [job] = await jobsOf(id);
-  expect(job).toMatchObject({ kind: "transcribe", status: "failed", attempts: 1, lastError: "Telegram: 502 Bad Gateway" });
-  expect(job!.runAfter.getTime()).toBeGreaterThan(Date.now() + 10_000);
+  expect(job).toMatchObject({ kind: "transcribe", status: "done" });
   // The upload was failed before the send broke, so /retry works as usual.
   expect((await getUpload(t.db, id)).status).toBe("failed");
+  expect(t.messenger.find(/^Failed: #1/)).toBeUndefined();
+  // The kept line goes out once it is due.
+  expect(await flushOutbox(t.db, t.messenger, new Date(Date.now() + 60_000))).toBe(1);
+  expect(t.messenger.find(/^Failed: #1/)?.text).toMatch(/\/retry 1$/);
+});
+
+test("QA M8: the same failure on several variants of one order is one line, with the order and piece numbers", async () => {
+  t = await makeTestApp();
+  const { db } = t;
+  await db.insert(orders).values({ id: "01ORDERDEADGROUP0000000000", lane: "divine-union", status: "submitted", toggles: { shorts: true, longform: false, rush: false }, createdBy: "rye" });
+  const orderRow = (await db.select().from(orders).where(eq(orders.id, "01ORDERDEADGROUP0000000000")))[0]!;
+  for (const [pid, n] of [["01ORDERDEADGROUP0000000000-p02", 2], ["01ORDERDEADGROUP0000000000-p03", 3]] as const) {
+    await db.insert(pieces).values({ id: pid, orderId: orderRow.id, n, lane: "divine-union", series: null, format: "short", status: "making", spec: {}, planVersion: 1, edlVersion: 1 });
+  }
+  const old = new Date(Date.now() - 2 * 60_000);
+  for (const [i, pid] of ["01ORDERDEADGROUP0000000000-p02", "01ORDERDEADGROUP0000000000-p03", "01ORDERDEADGROUP0000000000-p03"].entries()) {
+    const { id } = await enqueue(db, { kind: "graphics", subject: `R${i}`, idempotencyKey: `graphics:R${i}`, payload: { pieceId: pid, orderId: orderRow.id }, maxAttempts: 1 });
+    await db.update(jobs).set({ status: "dead", attempts: 2, finishedAt: old, deadNote: " The variant renders with libass captions instead.", lastError: "hyperframes exited with code 1\nChrome crashed at https://r2.test/x?X-Amz-Signature=abc" }).where(eq(jobs.id, id));
+  }
+  expect(await alertDead(t.app.ctx)).toBe(1);
+  expect(t.messenger.texts()).toEqual([
+    `Order ${orderRow.seq}, pieces 2 and 3: drawing the on-screen text stopped working (3 times): hyperframes exited with code 1. Those versions render with plain captions instead. Redo on the piece in the review room tries again.`,
+  ]);
+  expect(await alertDead(t.app.ctx)).toBe(0);
+});
+
+test("QA M8: a dead job in an order waits a minute for its siblings before Rye hears", async () => {
+  t = await makeTestApp();
+  await t.db.insert(orders).values({ id: "01ORDERDEADWAIT00000000000", lane: "divine-union", status: "submitted", toggles: { shorts: true, longform: false, rush: false }, createdBy: "rye" });
+  const { id } = await enqueue(t.db, { kind: "mezz", subject: "S1", idempotencyKey: "mezz:S1", payload: { orderId: "01ORDERDEADWAIT00000000000" } });
+  await t.db.update(jobs).set({ status: "dead", finishedAt: new Date(), lastError: "ffmpeg exited with code 1" }).where(eq(jobs.id, id));
+  expect(await alertDead(t.app.ctx)).toBe(0);
+  expect(await alertDead(t.app.ctx, Date.now() + DEAD_GROUP_WAIT_MS + 1000)).toBe(1);
+  expect(t.messenger.texts()[0]).toMatch(/^Order \d+: making the library copy stopped working: ffmpeg exited with code 1\. Nothing waits on it\. \/order \d+ shows where it stopped\.$/);
 });
 
 test("every paid call carries a key from its job", async () => {
@@ -151,7 +188,8 @@ test("a paid call's key is the same when its job runs again after a crash, and n
 
   t.agent.enqueue({ outcome: "error_max_turns", output: null, costUsd: 0.3, turns: 12 });
   await t.app.drain();
-  expect((await jobsOf(id)).map((j) => [j.idempotencyKey, j.attempts])).toEqual([[`story_brain:${id}:0`, 2]]);
+  // H7: the crash didn't count as an attempt.
+  expect((await jobsOf(id)).map((j) => [j.idempotencyKey, j.attempts])).toEqual([[`story_brain:${id}:0`, 1]]);
   expect(t.agent.requests.map((r) => r.idempotencyKey)).toEqual([`story_brain:${id}:0:claude-1`]);
 
   // /retry is Rye asking to pay again: a new job, a new key.

@@ -35,8 +35,10 @@ import { buildAdapters, providerChecks, secretsOf } from "../shared/providers/in
 import { deepFilterCheck, deepFilterFrom } from "../stations/13-enhance/voice.ts";
 import { graphicsCheck } from "../stations/14-render/graphics/check.ts";
 import { MediaTools } from "../stations/09-normalize/tools.ts";
+import { ffprobeUploadProber } from "../stations/09-normalize/upload-probe.ts";
 import { ProviderLayer } from "../shared/providers/layer.ts";
-import { flushSentry, initSentry, report } from "../shared/sentry.ts";
+import { flushSentry, initSentry, report, scrubText, secretsIn } from "../shared/sentry.ts";
+import { bareAlert, retryUntilUp } from "../shared/boot.ts";
 import {
   BIG_FILE_UPLOAD_BYTES,
   CLOUD_UPLOAD_BYTES,
@@ -53,7 +55,7 @@ import { WhisperTranscriber } from "../stations/02-transcribe/whisper.ts";
 import { FfmpegRenderer } from "../stations/04-cut/ffmpeg.ts";
 import { buildApp } from "./build.ts";
 import { closeHttpServer, listen, makeHttpServer } from "./http.ts";
-import { pollTelegram, shutdownSequence } from "./lifecycle.ts";
+import { pollTelegram, shutdownGraceMs, shutdownSequence } from "./lifecycle.ts";
 import { NO_TELEGRAM_FILES, RoutedMessenger, bigFileInDb } from "./roles.ts";
 import { webRoutes } from "./web/routes.ts";
 // M1 1.8: QC in the review room
@@ -63,9 +65,9 @@ import { rendersSource } from "../stations/15-qc/renders-source.ts";
 // M1 1.6b: packages in the review room
 import { packageSource } from "../stations/16-package/review.ts";
 
-// Railway waits RAILWAY_DEPLOYMENT_DRAINING_SECONDS (120) between SIGTERM and
-// SIGKILL. Running stages get 90 seconds of that to finish.
-const SHUTDOWN_GRACE_MS = 90_000;
+// M11: Railway waits drainingSeconds (railway.json: 600) between SIGTERM and
+// SIGKILL. Running work gets all of it but 30 s to finish (shutdownGraceMs).
+const SHUTDOWN_GRACE_MS = shutdownGraceMs(process.env);
 
 // Sentry first, so a bad config is reported too. A no-op without SENTRY_DSN.
 const role = parseRole(process.env.ROLE);
@@ -75,9 +77,25 @@ onLedgerError((err, context) => report.error(err, { where: context }));
 const version = versionOf();
 
 const config = loadConfig();
-const { db, pool } = makeDb(config.databaseUrl);
+const { db, pool } = makeDb(config.databaseUrl, config.ops.dbPoolSize);
 // Every role migrates at boot; a lock keeps services started by one deploy from racing.
-await migrateDbLocked(pool);
+// H8: a database that isn't there yet (a MySQL restart, a deploy racing it) is retried with
+// backoff, never a silent crash loop; after 3 minutes Rye hears once, through the local Bot
+// API server only (never Telegram's cloud server), and the retries go on.
+const bootAs = role === "all" ? "The Studio" : `The Studio's ${role} service`;
+await retryUntilUp("Database and migrations", () => migrateDbLocked(pool), {
+  onLongWait: async (err, waitedMs) => {
+    const why = scrubText(errorText(err), secretsIn(process.env)).slice(0, 300);
+    report.error(err, { where: "boot" });
+    const sent = await bareAlert({
+      apiRoot: config.telegram.apiRoot,
+      token: config.telegram.botToken,
+      chatId: config.telegram.ownerChatId,
+      text: `${bootAs} can't start: the database has failed for ${Math.round(waitedMs / 60_000)} minutes (${why}). It keeps trying; the running deployment keeps serving until this one is up.`,
+    });
+    if (!sent) console.error("No local Bot API server is configured (DU_TELEGRAM_API_ROOT), so no Telegram alert: only this log and Sentry have it.");
+  },
+});
 
 /** Only the api owns the bot: its long poll and its Bot API server. ROLE=all is the api too. */
 const ownsBot = role === "all" || role === "api";
@@ -209,6 +227,8 @@ const app = buildApp({
   providers,
   // M1 1.1: drop. The drop page's uploads, on the same R2 client.
   multipart: new R2Multipart(blobs),
+  // M12: each dropped file probed once, when its upload completes.
+  uploadProbe: ffprobeUploadProber(),
   // M1 1.8: QC reads 1.5's renders table.
   qcRenders: rendersSource(db),
   // M1 1.7: the review room shows the renders' media (stations/14-render/review-source.ts) with QC's
@@ -262,7 +282,11 @@ if (ownsBot) app.checkDrive().catch(logAlertFailure);
 // M1 1.1: drop. The api also serves the drop page and its API, once STUDIO_SESSION_SECRET is set.
 const web = ownsBot ? webRoutes(app.ctx.deps) : null;
 if (ownsBot && !web) console.log("The drop page is off: STUDIO_SESSION_SECRET isn't set.");
-const http = makeHttpServer({ role, sha: version.sha, pingDb: () => db.execute(sql`SELECT 1`) }, web?.routes ?? [], web?.web ?? {});
+const http = makeHttpServer({ role, sha: version.sha, pingDb: () => db.execute(sql`SELECT 1`) }, web?.routes ?? [], {
+  ...(web?.web ?? {}),
+  // H8: a 500 goes to Sentry with the route's pattern only (never the path's ids or the query), scrubbed like every event.
+  onError: (err, route) => report.error(err, { where: "http", route }),
+});
 await listen(http, config.port).then(
   () => console.log(`HTTP on port ${config.port}: /health${web ? `, the drop page at ${config.studio.publicUrl}/drop` : ""}`),
   (err) => {

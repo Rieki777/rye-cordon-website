@@ -31,6 +31,7 @@ import { emptyMaterials, type Materials, type Media, type PackageSource, type Pi
 import type { Segment } from "../../shared/review-notes.ts";
 import { loadEdl, wordsFor, type TimelineJson } from "./plan.ts";
 import { captionsVttKeyOf } from "./review-assets.ts";
+import { expiredText } from "../../shared/storage-rules.ts";
 import { reviewDirOf, type RenderRow } from "./station.ts";
 
 /** priceFloorUsd: DU_PRICE_FLOOR_USD, for the spoken scan's price flags (left out: the default floor). */
@@ -63,9 +64,18 @@ export function newestPerVariant(rows: readonly RenderRow[]): RenderRow[] {
 
 const framesOf = (r: RenderRow): number => r.frames ?? Math.max(1, Math.round(r.durationSec * r.fps));
 
-/** A done render as the room plays it. */
-async function mediaOf(blobs: BlobStore, r: RenderRow): Promise<Media | null> {
+/**
+ * A done render as the room plays it. H6: its proxy is looked for first; one
+ * R2 deleted under the storage rules (review/, 60 days) shows a line saying
+ * so, never a player that can't load.
+ */
+async function mediaOf(blobs: BlobStore, r: RenderRow, notices?: string[]): Promise<Media | null> {
   if (r.status !== "done" || !r.proxyKey) return null;
+  if (!(await blobs.head(r.proxyKey))) {
+    const why = expiredText(r.proxyKey);
+    if (notices && !notices.includes(why)) notices.push(why);
+    return null;
+  }
   const vtt = captionsVttKeyOf(reviewDirOf(r));
   return {
     renderId: r.id,
@@ -140,14 +150,14 @@ export class RendersReviewSource implements ReviewSource {
       const why = unfinished("The master", master);
       if (why) notices.push(why);
     }
-    const masterMedia = master ? await mediaOf(blobs, master) : null;
+    const masterMedia = master ? await mediaOf(blobs, master, notices) : null;
 
     // Hook variants: the master's aspect and length, one per hook, the master's own first.
     const hookRows = master ? rows.filter((r) => r.aspect === master.aspect && r.lengthId === master.lengthId) : [];
     hookRows.sort((a, b) => (a.id === master?.id ? -1 : b.id === master?.id ? 1 : a.hookId.localeCompare(b.hookId)));
     const hooks: Materials["hooks"] = [];
     for (const r of hookRows) {
-      const media = await mediaOf(blobs, r);
+      const media = await mediaOf(blobs, r, notices);
       const card = edl.variants.hooks.find((h) => h.id === r.hookId)?.hook_card;
       if (media) hooks.push({ id: r.hookId, label: card ? `${r.hookId}: ${card}` : `Hook ${r.hookId}`, media });
     }
@@ -167,12 +177,14 @@ export class RendersReviewSource implements ReviewSource {
         label: platformLabel(v.platform),
         packageId: pkg?.packageId ?? null,
         fields: pkg?.fields ?? {},
-        media: r && r.id !== master?.id ? await mediaOf(blobs, r) : null,
+        media: r && r.id !== master?.id ? await mediaOf(blobs, r, notices) : null,
         lint: pkg?.lint ?? [],
       });
     }
 
     const done = master?.status === "done" ? master : null;
+    // H6: a sheet R2 deleted is left out rather than shown broken.
+    const kept = async (key: string | null) => (key && (await blobs.head(key)) ? key : null);
     const timelineJson = done?.timelineKey ? ((await getJson(blobs, done.timelineKey).catch(() => null)) as TimelineJson | null) : null;
     return {
       ...base,
@@ -182,7 +194,7 @@ export class RendersReviewSource implements ReviewSource {
       kayfabe,
       segments: timelineJson ? segmentsOf(timelineJson) : null,
       fillFrames: done ? await fillFramesOf(blobs, piece, edl, done).catch(() => ({})) : {},
-      sheets: done ? { contactKey: done.contactKey, hookSheetKey: done.hookSheetKey } : null,
+      sheets: done ? { contactKey: await kept(done.contactKey), hookSheetKey: await kept(done.hookSheetKey) } : null,
       notices,
     };
   }

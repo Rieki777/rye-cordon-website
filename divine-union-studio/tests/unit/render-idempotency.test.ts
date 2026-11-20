@@ -10,7 +10,7 @@ import { getJson, putJson } from "../../shared/blob.ts";
 import { defaultKits } from "../../stations/14-render/graphics/kit.ts";
 import { MEDIA_DEFAULTS } from "../../shared/stations.ts";
 import { recipeKey } from "../../stations/13-enhance/recipes.ts";
-import { EdlNotChecked, failRender, planKeyOf, planPieceRenders, renderVariant, type RenderDeps } from "../../stations/14-render/station.ts";
+import { EdlNotChecked, failRender, legacyPlanKeyOf, planKeyOf, planPieceRenders, renderVariant, type RenderDeps } from "../../stations/14-render/station.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { EDL_ORDER, EDL_PIECE, EDL_SOURCE, edlFixture, seg, sixBySix, wordsOf } from "../helpers/edl.ts";
 import { FakeGraphics, FakeVariantRenderer, fakeMediaTools, putEdl } from "../helpers/fake-render.ts";
@@ -62,6 +62,12 @@ describe("the content address", () => {
     // The plan hashes the worker count that actually runs (FakeGraphics: 2), not only the stored recipe's.
     const plan = (await getJson(blobs, planKeyOf(row!))) as { graphicsRecipe: { params: { workers: number } } };
     expect(plan.graphicsRecipe.params.workers).toBe(2);
+    // H6: what packaging, QC and the room read later is kept under orders/, outside review/'s 60 days.
+    const kept = `orders/${EDL_ORDER}/renders/${row!.id}/r1`;
+    expect(planKeyOf(row!)).toBe(`${kept}/plan.json`);
+    expect(row).toMatchObject({ cuesKey: `${kept}/cues.json`, timelineKey: `${kept}/timeline.json`, layoutKey: `${kept}/layout.json` });
+    for (const k of ["cues", "timeline", "layout"]) expect(await blobs.head(`${kept}/${k}.json`)).not.toBeNull();
+    expect([...blobs.objects.keys()].filter((k) => k.startsWith("review/") && /(plan|cues|timeline|layout)\.json$/.test(k))).toEqual([]);
   });
 
   test("a new EDL version renders anew", async () => {
@@ -109,7 +115,7 @@ describe("the content address", () => {
     expect(fourth.children).toEqual([]);
     expect(fourth.rows[0]).toMatchObject({ status: "failed", tries: 3 });
     // A retried render writes under its own r{n}.
-    expect(planKeyOf(third.rows[0]!)).toContain("-e4-r3/plan.json");
+    expect(planKeyOf(third.rows[0]!)).toBe(`orders/${EDL_ORDER}/renders/${id}/r3/plan.json`);
   });
 
   test("two rows of one variant and EDL version never share an attempt number", async () => {
@@ -136,5 +142,26 @@ describe("the content address", () => {
     const bad = edlFixture(words, { version: 3, check: { ok: false, errors: ["C15: an em-dash in beat b1"], warnings: [], flags: [], rules: "check@1", checked_at: "2026-11-17T12:00:00.000Z" } });
     await putEdl(blobs, bad);
     await expect(planPieceRenders(deps, EDL_PIECE, 3, "master", null)).rejects.toBeInstanceOf(EdlNotChecked);
+  });
+});
+
+describe("H6: the plan outside review/", () => {
+  test("H6: a render planned before the move still finds its plan under review/", async () => {
+    const v16 = edlFixture(words, { version: 16, segments: [seg("g1", "s1:w1", "s1:w9")] });
+    await putEdl(blobs, v16);
+    const { rows } = await planPieceRenders(deps, EDL_PIECE, 16, "master", null);
+    const row = rows[0]!;
+    // Where an older render wrote it.
+    await blobs.put(legacyPlanKeyOf(row), await blobs.get(planKeyOf(row)), "application/json");
+    await blobs.delete(planKeyOf(row));
+    expect((await renderVariant(deps, renderer, row.id)).status).toBe("done");
+  });
+
+  test("H6: a plan gone from both places fails in plain words", async () => {
+    const v17 = edlFixture(words, { version: 17, segments: [seg("g1", "s1:w2", "s1:w9")] });
+    await putEdl(blobs, v17);
+    const { rows } = await planPieceRenders(deps, EDL_PIECE, 17, "master", null);
+    await blobs.delete(planKeyOf(rows[0]!));
+    await expect(renderVariant(deps, renderer, rows[0]!.id)).rejects.toThrow(/plan is missing.*NoSuchKey/);
   });
 });

@@ -8,6 +8,7 @@
 //   sweepOrders (hourly): stale multiparts aborted, week-old drafts dropped, brief notes owed.
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, max, ne, notInArray, sql } from "drizzle-orm";
 import { ulid } from "ulid";
+import { setState } from "./app-state.ts";
 import { getJson, type BlobStore } from "./blob.ts";
 import type { Conn, Db } from "./db/client.ts";
 import { ORDER_FILE_ROLES, ORDER_FILE_STATUSES, feedbackEvents, orderFiles, orders, transcripts, uploads, type OrderToggles } from "./db/schema.ts";
@@ -52,6 +53,13 @@ const BRIEF_NOTE_WINDOW_MS = 14 * 24 * 3600_000;
 const ACK_BRIEF_CHARS = 120;
 
 /** Everything the orders module touches. partSize and now are for tests. */
+/** M12: what probing a finished upload found (stations/09-normalize/upload-probe.ts). */
+export type UploadProbe =
+  | { verdict: "ok"; kind: "video" | "audio"; durationSec: number }
+  | { verdict: "unreadable"; reason: string }
+  | { verdict: "unknown"; reason: string };
+export type UploadProber = (url: string) => Promise<UploadProbe>;
+
 export type OrderDeps = {
   db: Db;
   blobs: BlobStore;
@@ -59,7 +67,12 @@ export type OrderDeps = {
   messenger: Messenger;
   partSize?: number;
   now?: () => Date;
+  /** M12: probes each source file once its upload completes. Unset: no probe (normalize finds out). */
+  probe?: UploadProber;
 };
+
+/** M12: how long a probe's link lives (it reads the header and index, never the whole file). */
+const PROBE_LINK_SECONDS = 600;
 
 /** Refused, with the HTTP status the web layer answers and a code the page acts on. */
 export class OrderError extends Error {
@@ -425,7 +438,7 @@ export async function registerFile(deps: OrderDeps, orderId: string, input: NewF
     await deps.db.update(orderFiles).set({ status: "aborted", updatedAt: now }).where(and(eq(orderFiles.orderId, orderId), eq(orderFiles.role, "brief"), eq(orderFiles.status, "uploading")));
   }
   const uploadId = role === "source" ? (await deps.multipart.create(r2Key, mime)).uploadId : null;
-  const row = { ...base, id, n: await nextN(deps.db, orderId, role), r2Key, uploadId, partSize: role === "source" ? partSizeOf(deps) : input.size, status: "uploading" as const, sourceId: null, createdAt: now, updatedAt: now };
+  const row = { ...base, id, n: await nextN(deps.db, orderId, role), r2Key, uploadId, partSize: role === "source" ? partSizeOf(deps) : input.size, status: "uploading" as const, sourceId: null, refusedReason: null, createdAt: now, updatedAt: now };
   const inserted = await insertFile(deps, row);
   if (!inserted) {
     // The page sent the same file twice at once; the other request made the row.
@@ -535,7 +548,7 @@ export type Completed = { file: OrderFile; order: Order; submitted: boolean };
  */
 export async function completeFile(deps: OrderDeps, fileId: string, browserParts: readonly { n: number; etag: string }[]): Promise<Completed> {
   const first = await mustGetFile(deps.db, fileId);
-  if (first.status === "complete") return { file: first, order: await mustGetOrder(deps.db, first.orderId), submitted: false };
+  if (first.status === "complete" || first.status === "refused") return { file: first, order: await mustGetOrder(deps.db, first.orderId), submitted: false };
   const { file, order } = await openFile(deps, fileId);
 
   if (file.role === "source") {
@@ -580,6 +593,24 @@ export async function completeFile(deps: OrderDeps, fileId: string, browserParts
     }
     console.error(`Drop: ${bad} is ${head.bytes} bytes, the file is ${file.bytes}: size mismatch, sent again`);
     throw new OrderError(409, "size_mismatch", `${file.filename} arrived as ${head.bytes} of ${file.bytes} bytes; it uploads again`, { restart: true });
+  }
+
+  // M12: one probe per file, here, over a presigned link (streamed by ffprobe, never downloaded).
+  // A file that isn't readable video or audio is refused alone; the rest of the order goes on.
+  if (file.role === "source" && deps.probe) {
+    const verdict = await deps.probe(await deps.blobs.presignGet(file.r2Key, PROBE_LINK_SECONDS)).catch(
+      (err: unknown): UploadProbe => ({ verdict: "unknown", reason: err instanceof Error ? err.name : "the probe failed" }),
+    );
+    if (verdict.verdict === "unreadable") {
+      await deps.db
+        .update(orderFiles)
+        .set({ status: "refused", refusedReason: verdict.reason, uploadId: null, updatedAt: nowOf(deps) })
+        .where(and(eq(orderFiles.id, fileId), eq(orderFiles.status, "uploading")));
+      console.warn(`Drop: ${file.id} (${file.filename}) refused: ${verdict.reason}`);
+      const submitted = await trySubmit(deps, order.id);
+      return { file: await mustGetFile(deps.db, fileId), order: await mustGetOrder(deps.db, order.id), submitted };
+    }
+    if (verdict.verdict === "unknown") console.warn(`Drop: ${file.id} wasn't probed (${verdict.reason}); normalize checks it.`);
   }
 
   const now = nowOf(deps);
@@ -637,7 +668,8 @@ export type SendResult = { order: Order; submitted: boolean; waitingFor: Waiting
 
 async function waitingFor(conn: Conn, order: Order): Promise<Waiting & { sources: number }> {
   const files = await filesOf(conn, order.id);
-  const live = files.filter((f) => f.status !== "aborted");
+  // M12: a refused file holds nothing up and isn't a source.
+  const live = files.filter((f) => f.status !== "aborted" && f.status !== "refused");
   const sources = live.filter((f) => f.role === "source");
   const uploading = live.filter((f) => f.status === "uploading");
   const brief = Boolean(order.briefText?.trim()) || order.briefSourceId !== null;
@@ -703,6 +735,9 @@ async function voiceBriefText(deps: OrderDeps, sourceId: string): Promise<string
 
 const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
 
+/** QA M12: app_state key for the ack's text, so the progress lines (app/order-progress.ts) can edit it in place. */
+export const ackTextKey = (orderId: string) => `order-ack:${orderId}`;
+
 /** "6 videos, 14.2 GB, brief: '...'": the order in one line. */
 async function ackSubmitted(deps: OrderDeps, orderId: string): Promise<void> {
   const order = await mustGetOrder(deps.db, orderId);
@@ -711,8 +746,13 @@ async function ackSubmitted(deps: OrderDeps, orderId: string): Promise<void> {
   const text = oneLine(order.briefText ?? "");
   const quoted = text ? `'${text.length > ACK_BRIEF_CHARS ? `${text.slice(0, ACK_BRIEF_CHARS)}...` : text}'` : "voice note";
   const videos = `${sources.length} video${sources.length === 1 ? "" : "s"}`;
-  const id = await deps.messenger.send(`Order ${order.seq}: ${videos}, ${gb} GB, brief: ${quoted}. Planning now.`);
+  // M12: a refused file is named, with why, so Rye knows what's left out.
+  const refused = (await filesOf(deps.db, orderId)).filter((f) => f.status === "refused");
+  const left = refused.map((f) => `\nLeft out: ${f.filename} (${f.refusedReason ?? "not readable video or audio"}).`).join("");
+  const ack = `Order ${order.seq}: ${videos}, ${gb} GB, brief: ${quoted}. Planning now.${left}`;
+  const id = await deps.messenger.send(ack);
   await deps.db.update(orders).set({ tgAckMessageId: id }).where(eq(orders.id, orderId));
+  await setState(deps.db, ackTextKey(orderId), ack);
 }
 
 /**
@@ -841,7 +881,7 @@ export type OrderView = {
   briefText: string | null;
   voiceBrief: boolean;
   sendRequested: boolean;
-  files: { id: string; n: number; role: OrderFileRole; name: string; bytes: number; status: OrderFileStatus; fingerprint: string }[];
+  files: { id: string; n: number; role: OrderFileRole; name: string; bytes: number; status: OrderFileStatus; fingerprint: string; refusedReason?: string }[];
 };
 
 export async function orderView(conn: Conn, orderId: string): Promise<OrderView> {
@@ -856,6 +896,15 @@ export async function orderView(conn: Conn, orderId: string): Promise<OrderView>
     briefText: order.briefText,
     voiceBrief: order.briefSourceId !== null || files.some((f) => f.role === "brief"),
     sendRequested: order.sendRequestedAt !== null,
-    files: files.map((f) => ({ id: f.id, n: f.n, role: f.role, name: f.filename, bytes: f.bytes, status: f.status, fingerprint: f.fingerprint })),
+    files: files.map((f) => ({
+      id: f.id,
+      n: f.n,
+      role: f.role,
+      name: f.filename,
+      bytes: f.bytes,
+      status: f.status,
+      fingerprint: f.fingerprint,
+      ...(f.status === "refused" ? { refusedReason: f.refusedReason ?? "it isn't readable video or audio" } : {}),
+    })),
   };
 }

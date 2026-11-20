@@ -2,7 +2,7 @@
 // and request data scrubbed, and each dead job reported once.
 import * as Sentry from "@sentry/node";
 import { afterAll, afterEach, expect, test } from "vitest";
-import { claim, enqueue, reclaimExpired, type Job } from "../../shared/jobs.ts";
+import { FREE_RECLAIMS, claim, enqueue, reclaimExpired, type Job } from "../../shared/jobs.ts";
 import { initSentry, report, scrubEvent, scrubText, secretsIn, setReporter, type Reporter } from "../../shared/sentry.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { seedUpload } from "../helpers/seed.ts";
@@ -181,16 +181,19 @@ test("a dead job is reported once, with ids and the error only", async () => {
     t = await makeTestApp();
     const id = await seedUpload(t.db, { status: "received" });
     await enqueue(t.db, { kind: "transcribe", subject: id, idempotencyKey: `transcribe:${id}:0`, maxAttempts: 1 });
-    await claim(t.db, { kinds: ["transcribe"], leaseMs: 60_000 });
-    await reclaimExpired(t.db, new Date(Date.now() + 3_600_000));
-    t.messenger.failNext(/^Dead job/);
+    // H7: the crash after the free reclaims is the one that counts.
+    for (let i = 0; i <= FREE_RECLAIMS; i++) {
+      await claim(t.db, { kinds: ["transcribe"], leaseMs: 60_000 });
+      await reclaimExpired(t.db, new Date(Date.now() + 3_600_000));
+    }
+    t.messenger.failNext(/stopped working/);
     await t.app.tick();
     await t.app.tick();
     await t.app.tick();
     expect(reports).toEqual([
       { kind: "transcribe", subject: id, attempts: 1, lastError: "lease expired: the worker stopped heartbeating" },
     ]);
-    expect(t.messenger.texts().filter((m) => m.startsWith("Dead job"))).toHaveLength(1);
+    expect(t.messenger.texts().filter((m) => m.includes("stopped working"))).toHaveLength(1);
   } finally {
     setReporter(previous);
   }

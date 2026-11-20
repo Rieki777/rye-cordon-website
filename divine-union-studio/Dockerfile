@@ -89,10 +89,14 @@ RUN if [ -z "${CHS_MD5}" ] && [ -z "${CHS_SHA256}" ]; then echo "chrome-headless
 # renderer stays valid on bookworm's 5.1 too). The two binaries above are built
 # on bookworm and run on trixie's newer glibc and OpenSSL 3 (libssl3t64); the
 # ldd step fails the build if either one needs a library this image lacks.
+# C1: mariadb-client is Debian's MySQL client (mariadb-dump), for the nightly
+# backup (shared/db-backup.ts). Debian ships no Oracle MySQL client; mariadb-dump
+# reads MySQL 8 and 9 servers (tests/unit/db-backup.test.ts dumps MySQL 9.7 with it).
 FROM node:22-trixie-slim AS runtime
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg fonts-inter ca-certificates libssl3t64 zlib1g tini \
- && rm -rf /var/lib/apt/lists/*
+ && apt-get install -y --no-install-recommends ffmpeg fonts-inter ca-certificates libssl3t64 zlib1g tini mariadb-client \
+ && rm -rf /var/lib/apt/lists/* \
+ && mariadb-dump --version
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NODE_ENV=production \
     WHISPER_BIN=/usr/local/bin/whisper-cli WHISPER_MODEL=/models/ggml-base.en.bin
 RUN corepack enable

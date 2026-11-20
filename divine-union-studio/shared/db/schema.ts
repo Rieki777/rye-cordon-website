@@ -226,6 +226,21 @@ export const JOB_STATUSES = ["queued", "running", "done", "failed", "dead"] as c
 // lessons run, and soon a render or a provider poll. uploads.status and
 // clips.state stay the record of where work is; a job is how a worker gets
 // to run the next step. shared/jobs.ts is the only writer.
+// M10: Rye's messages that Telegram refused, sent again with backoff
+// (shared/outbox.ts). A sent row is deleted.
+export const outbox = mysqlTable(
+  "outbox",
+  {
+    id: bigint("id", { mode: "number", unsigned: true }).autoincrement().primaryKey(),
+    text: text("text").notNull(),
+    attempts: int("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    nextAt: datetime("next_at", { fsp: 3 }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+  },
+  (t) => [index("outbox_next").on(t.nextAt)],
+);
+
 export const jobs = mysqlTable(
   "jobs",
   {
@@ -259,6 +274,12 @@ export const jobs = mysqlTable(
     recipe: json("recipe").$type<Recipe>(),
     // When Rye was told this job is dead, so he is told once.
     alertedAt: datetime("alerted_at", { fsp: 3 }),
+    // H7: leases this job lost to a process that stopped (a crash, a restart,
+    // an out-of-memory kill). The first FREE_RECLAIMS don't count as attempts.
+    leaseLosses: int("lease_losses").notNull().default(0),
+    // H7: set when a run was cut short by a restart (a lease reclaimed, or
+    // handed back at shutdown); the next claim sees it and clears it.
+    interruptedAt: datetime("interrupted_at", { fsp: 3 }),
     finishedAt: datetime("finished_at", { fsp: 3 }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -620,7 +641,9 @@ export const ORDER_STATUSES = [
 ] as const;
 export const ORDER_BUDGET_HOLDS = ["held", "stopped"] as const;
 export const ORDER_FILE_ROLES = ["source", "brief"] as const;
-export const ORDER_FILE_STATUSES = ["uploading", "complete", "aborted", "reused"] as const;
+// M12: refused is a file whose upload finished but isn't readable video or
+// audio; it is left out alone and the rest of the order goes on.
+export const ORDER_FILE_STATUSES = ["uploading", "complete", "aborted", "reused", "refused"] as const;
 
 /** The quick toggles on the drop page. */
 export type OrderToggles = { shorts: boolean; longform: boolean; rush: boolean };
@@ -683,6 +706,8 @@ export const orderFiles = mysqlTable(
     status: mysqlEnum("status", ORDER_FILE_STATUSES).notNull(),
     // The upload it became (complete) or links to (reused).
     sourceId: varchar("source_id", { length: 26 }),
+    // M12: why it was refused, in Rye's words (status refused).
+    refusedReason: text("refused_reason"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -864,6 +889,9 @@ export const enhanceWindows = mysqlTable(
     detail: json("detail").$type<Record<string, unknown>>(),
     providerCallId: varchar("provider_call_id", { length: 26 }),
     lastError: text("last_error"),
+    // H6: when its media was written. R2 deletes enhanced/ at 90 days, so a
+    // window older than ENHANCED_STALE_DAYS (shared/storage-rules.ts) is made again.
+    madeAt: datetime("made_at", { fsp: 3 }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

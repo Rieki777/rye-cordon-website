@@ -21,7 +21,7 @@ test("/status lists recent uploads and today's Claude spend", async () => {
   await t.app.drain();
   t.messenger.clear();
   await t.app.handle(command("status"));
-  expect(t.messenger.texts()).toEqual(["Last 10 uploads:\n#1 video: cut, clips 1 drafted\nClaude today: $0.40 of $10.00"]);
+  expect(t.messenger.texts()).toEqual(["Last 10 uploads:\n#1 video: cut, clips 1 drafted\nClaude today: $0.40 of $10.00\nSafe to deploy: nothing running.\nBuild 0.1.0."]);
 });
 
 test("/retry re-runs a failed upload from its stage", async () => {

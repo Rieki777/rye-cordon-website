@@ -124,6 +124,14 @@ const Env = z.object({
   // Red-team M7: extra words that name the joke, comma separated (Rye's call; candidates
   // in EXTRA_TELL_CANDIDATES: funny, skit, sketch, humor). Default none.
   KAYFABE_EXTRA_TELLS: z.string().default(""),
+  // C1: the dump tool the nightly backup runs (the image's MariaDB client).
+  MYSQLDUMP_BIN: z.string().min(1).default("mariadb-dump"),
+  // LOW: MySQL connections per process.
+  DB_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
+  // H7: heavy media jobs this process runs at once (shared/media-slots.ts). Unset: 2, or 4 on render.
+  MEDIA_SLOTS: z.coerce.number().int().min(1).max(16).optional(),
+  // H7: x264 threads per variant encode, a ceiling on the render recipe's. Unset: 4, or 8 on render.
+  X264_THREADS: z.coerce.number().int().min(1).max(32).optional(),
 });
 
 export type Config = {
@@ -189,6 +197,16 @@ export type Config = {
    * extraTells: KAYFABE_EXTRA_TELLS, words added to the tell list (loadConfig sets them).
    */
   kayfabe: { priceFloorUsd: number; bioTell: string; extraTells: readonly string[] };
+  /** Operations (the 2026-11-19 red-team fixes): the backup's dump tool. */
+  ops: {
+    mysqldumpBin: string;
+    /** LOW: MySQL connections per process (DB_POOL_SIZE, default 10). */
+    dbPoolSize: number;
+    /** H7: heavy media jobs at once in this process; null means the role's default (mediaSlotsOf). */
+    mediaSlots: number | null;
+    /** H7: x264 threads per encode; null means the role's default (x264ThreadsOf). */
+    x264Threads: number | null;
+  };
   docsDir: string;
   promptsDir: string;
 };
@@ -223,6 +241,16 @@ export function parseConcurrency(list: string): Partial<Record<JobKind, number>>
 
 export function concurrencyOf(config: Pick<Config, "jobConcurrency">, kind: JobKind): number {
   return config.jobConcurrency[kind] ?? 1;
+}
+
+/** H7: MEDIA_SLOTS, else 4 on an 8 GB render service and 2 everywhere else (ROLE=all at 6 GB). */
+export function mediaSlotsOf(config: Pick<Config, "role" | "ops">): number {
+  return config.ops.mediaSlots ?? (config.role === "render" ? 4 : 2);
+}
+
+/** H7: X264_THREADS, else 8 on a render service and 4 everywhere else. */
+export function x264ThreadsOf(config: Pick<Config, "role" | "ops">): number {
+  return config.ops.x264Threads ?? (config.role === "render" ? 8 : 4);
 }
 
 export function parseSenderIds(list: string): number[] {
@@ -360,6 +388,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       },
     },
     kayfabe: { priceFloorUsd: e.DU_PRICE_FLOOR_USD, bioTell: e.KAYFABE_BIO_TELL, extraTells: currentExtraTells() },
+    ops: { mysqldumpBin: e.MYSQLDUMP_BIN, dbPoolSize: e.DB_POOL_SIZE, mediaSlots: e.MEDIA_SLOTS ?? null, x264Threads: e.X264_THREADS ?? null },
     docsDir: REPO_DOCS_DIR,
     promptsDir: REPO_PROMPTS_DIR,
   };

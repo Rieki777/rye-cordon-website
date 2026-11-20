@@ -63,6 +63,8 @@ export type WebOptions = {
   spaRoutes?: readonly string[];
   /** Headers on every answer (securityHeaders()). */
   headers?: Readonly<Record<string, string>>;
+  /** H8: an answer that became a 500, with the route's pattern ("/api/orders/:id"), never the real path or query. */
+  onError?: (err: unknown, route: string) => void;
 };
 
 /** The database check, run at most once per cacheMs however often /health is asked. */
@@ -252,12 +254,18 @@ export function makeHttpServer(deps: HealthDeps, routes: readonly Route[] = [], 
     method: "GET",
     path: "/health",
     handle: async (req, res) => {
-      // Only the status, the role and the sha go out: never the error, never the setup.
+      // LOW: only up or down goes out publicly; the role and the sha are on /version and /status.
       const up = await dbUp();
-      sendJson(res, up ? 200 : 503, { ok: up, role: deps.role, sha: deps.sha }, req.method === "HEAD");
+      sendJson(res, up ? 200 : 503, { ok: up }, req.method === "HEAD");
     },
   };
-  const matchers = [healthRoute, ...routes].map(matcherOf);
+  // LOW: the build, for the deploy watcher: the sha alone, never the role or the setup. No database check.
+  const versionRoute: Route = {
+    method: "GET",
+    path: "/version",
+    handle: (req, res) => sendJson(res, 200, { sha: deps.sha }, req.method === "HEAD"),
+  };
+  const matchers = [healthRoute, versionRoute, ...routes].map(matcherOf);
   const root = web.staticDir ? path.resolve(web.staticDir) : null;
   const spa = web.spaRoutes ?? [];
   const isSpa = (p: string) => spa.some((r) => p === r || p.startsWith(`${r}/`));
@@ -301,6 +309,11 @@ export function makeHttpServer(deps: HealthDeps, routes: readonly Route[] = [], 
         return;
       }
       console.error(`HTTP ${req.method} ${urlPath} failed:`, err);
+      try {
+        web.onError?.(err, `${req.method} ${hit ? hit.route.path : "(static)"}`);
+      } catch {
+        // Reporting never breaks the answer.
+      }
       if (!res.headersSent) sendJson(res, 500, { ok: false, error: "internal error" }, head);
       else res.end();
     });

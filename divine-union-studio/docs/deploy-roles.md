@@ -6,13 +6,18 @@ One image runs as any part of the Studio. The `ROLE` variable picks which.
 |---|---|---|---|
 | unset or `all` | everything, in one service (how it runs today) | all | 1 |
 | `api` | the bot and its Bot API server, commands and taps, the Drive poller, the Saturday reel, capture | `capture` | **1 only** (one long poll, one Bot API server) |
-| `worker` | transcription, story brain, Redo, lessons, the feedback sorter; agent runs; polling paid provider jobs; shadow-trial candidates | `transcribe`, `story_brain`, `redo`, `lessons`, `sort`, `provider_poll`, `trial` | 1, later 2 |
+| `worker` | transcription, story brain, Redo, lessons, the feedback sorter; agent runs; polling paid provider jobs; shadow-trial candidates | `transcribe`, `story_brain`, `redo`, `lessons`, `sort`, `provider_poll`, `trial`, `db_backup` (the nightly MySQL backup, docs/backups.md) | 1, later 2 |
 | `render` | cuts and long-form renders (ffmpeg); M1: normalize, sync and enhance (1.3); the piece renders and their HyperFrames graphics layer (1.5) | `cut`, the 1.3 media kinds, `render_piece`, `render_variant`, `graphics` | 1 to 3 |
 
 Which kinds go where is set in one place: `ROLE_OF_KIND` in `shared/jobs.ts`.
 Every role serves `GET /health` on `PORT` and runs the jobs housekeeping
 (expired leases, dead-job alerts), so a dead job is told even if only one
-service is up. Capture stays on the api because, in big-file mode, the
+service is up. `/health` says only `{"ok":true}` (200) or `{"ok":false}`
+(503, the database is down); nothing about the setup goes out publicly.
+`GET /version` answers `{"sha":"<RAILWAY_GIT_COMMIT_SHA>"}` (or `null`)
+with no auth and no role, for the deploy watcher, which reads the sha there
+now instead of from `/health`. `/status` in Telegram shows Rye the build and
+the role. Capture stays on the api because, in big-file mode, the
 downloaded file sits on the api's disk.
 
 Nothing here has to happen now. With `ROLE` unset the current service
@@ -36,6 +41,10 @@ them). Per-role variables are a later change.
 | `JOB_CONCURRENCY` | `capture=2` if wanted | `transcribe=2,story_brain=2` if wanted | `render_variant=2,graphics=2` (M1 1.5, at 8 GB and 8 vCPU); `cut=2` if wanted |
 | `HYPERFRAMES_WORKERS` | no | no | unset: 2 by role (1 when `ROLE` is unset or `all`); 2 to 4 if set, never auto (spike S1) |
 | `SENTRY_DSN` | optional | optional | optional |
+| `MEDIA_SLOTS` (H7) | unset: 2 (ROLE=all at 6 GB stays under about 4.5 GB) | unset: 2 | unset: 4 (8 GB) |
+| `X264_THREADS` (H7) | unset: 4 | unset: 4 | unset: 8 |
+| `MYSQLDUMP_BIN` (C1) | unset (`mariadb-dump`) | unset | unset |
+| `DB_POOL_SIZE` (LOW) | unset: 10 MySQL connections per process | unset: 10 | unset: 10 |
 | Volume (Bot API login) | keep it here | none | none (a volume blocks replicas) |
 
 `RAILWAY_GIT_COMMIT_SHA` and `RAILWAY_ENVIRONMENT_NAME` come from Railway
@@ -53,6 +62,42 @@ needs no restart here: with no `DU_TELEGRAM_API_ROOT`, a send in big-file
 mode is refused and reported to Sentry, never sent to the cloud. Keeping the token on the
 api alone (sends through an authenticated api route) is a later hardening.
 
+## Heavy media: one limit per process (H7)
+
+`JOB_CONCURRENCY` sets loops per kind. On top of it, every heavy job in a
+process takes one of `MEDIA_SLOTS` slots (`shared/media-slots.ts`): `cut`,
+`mezz`, `normalize`, `analyze`, `enhance_picture`, `enhance_voice`,
+`render_variant`, `graphics`, `cover`, `qc`, `package_zip`, and the whisper
+fallback. A loop takes a slot before it claims, so a full process leaves the
+job queued for another replica rather than holding it. QA's peaks
+(2026-11-19): mezz 1.5 GB (4K HLG), normalize's proxy 1.0 GB, a variant encode
+about 630 MB, the review proxy 450 MB, each Chrome kind under 0.9 GB. Two
+slots on ROLE=all: the worst pair, two mezz, is 3.0 GB plus about 1 GB for the
+app, under 4.5 of the 6 GB.
+
+Code outside the job loops that does heavy media work takes a slot too:
+
+```ts
+import { withMediaSlot } from "../shared/media-slots.ts";
+const out = await withMediaSlot("my_step", () => heavyWork(), signal);
+```
+
+`withMediaSlot(label, fn, signal?)` waits for a slot in arrival order, gives
+it back when `fn` settles, and rejects if `signal` aborts the wait. For a
+step that should skip rather than wait, `mediaSlots.tryAcquire(label)`
+returns a release function or null. Never take a slot inside a job of a
+heavy kind (it already holds one; with one slot that would wait forever).
+
+`X264_THREADS` caps the render recipe's x264 threads (8) per encode. It
+changes no recipe hash, so nothing re-renders.
+
+A lease lost to a stopped process (a crash, an out-of-memory kill, a deploy
+that didn't drain) doesn't count as an attempt the first two times
+(`FREE_RECLAIMS` in `shared/jobs.ts`); the third does, so a job that keeps
+killing its own process still ends dead and told. After a restart, each
+process that picked runs up again says so once, about five minutes after
+boot: "Restarted; 2 jobs picked up again."
+
 ## Steps, in this order
 
 Railway stages every change; nothing applies until you press **Deploy**.
@@ -61,11 +106,17 @@ every kind until the last step.
 
 1. **Ship this code** to the current service with `ROLE` unset. Nothing
    changes. `/health` now answers on `PORT`.
-2. **Healthcheck (optional, any time after 1).** In `railway.json`, add
-   `"healthcheckPath": "/health"` and `"healthcheckTimeout": 300` under
-   `"deploy"`, or set the same in the service's Settings > Deploy >
-   Healthcheck Path. A deploy then switches over only once the new
-   process answers 200 (database reachable).
+2. **Healthcheck and drain (done in code, H8, 2026-11-19).** `railway.json`
+   has `"healthcheckPath": "/health"`, `"healthcheckTimeout": 300`,
+   `"overlapSeconds": 15` and `"drainingSeconds": 600` under `"deploy"`. A
+   deploy switches over only once the new process answers 200 (database
+   reachable and migrated); the old one then gets SIGTERM and up to 10
+   minutes to finish running work (it hands back the rest). A service-level
+   setting in Railway's dashboard overrides the file: check that none is set
+   there. A boot that can't reach the database retries with backoff; after 3
+   minutes Rye hears once through `DU_TELEGRAM_API_ROOT` (worker and render in
+   big-file mode), never through Telegram's cloud server; without it, only
+   the log and Sentry have it.
 3. **Big-file mode only:** set `DU_TELEGRAM_SERVER_LISTEN=::` on the
    current service and Deploy, so the private network can reach its Bot
    API server on port 8081. (Not yet tried on Railway: check that worker

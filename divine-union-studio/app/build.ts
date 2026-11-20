@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { concurrencyOf } from "../shared/config.ts";
+import { concurrencyOf, mediaSlotsOf } from "../shared/config.ts";
+import { mediaSlots } from "../shared/media-slots.ts";
 import { Alerter, errorText } from "../shared/notify.ts";
 import { report } from "../shared/sentry.ts";
 import { pollDrive } from "../stations/01-capture/drive.ts";
@@ -38,13 +39,30 @@ async function within(p: Promise<unknown>, ms: number): Promise<boolean> {
   return Promise.race([p.then(() => true), sleep(ms, false, { ref: false })]);
 }
 
+/**
+ * M11: shutdown. Stops claiming, gives running work graceMs (the drain
+ * window) to finish, then stops every run still going (each hands its job
+ * back, the attempt not counted), waits up to abortWaitMs for them, and
+ * releases whatever this process still holds.
+ */
+export async function drainAndRelease(ctx: Ctx, loops: readonly Promise<unknown>[], graceMs: number, abortWaitMs = 10_000): Promise<void> {
+  ctx.shuttingDown = true;
+  const settled = Promise.allSettled(loops);
+  if (await within(settled, graceMs)) return;
+  console.log(`Drain window up with ${ctx.running.size} job(s) still running: stopping them and handing them back.`);
+  for (const run of ctx.inflight.values()) run.abort();
+  await within(settled, abortWaitMs);
+  await releaseClaims(ctx);
+}
+
 export function buildApp(deps: Deps): App {
   const ctx: Ctx = {
     deps,
     inflight: new Map(),
     running: new Map(),
     shuttingDown: false,
-    alerter: new Alerter(deps.messenger),
+    // M10: an alert Telegram refuses is kept in the outbox and sent again.
+    alerter: new Alerter(deps.messenger, deps.db),
     strangers: { day: "", told: new Set(), capped: false },
     lessons: { everyMs: 0 },
   };
@@ -82,6 +100,9 @@ export function buildApp(deps: Deps): App {
     start: (idleMs = 2000) => {
       // Live, the lessons stage looks for new reviews once a minute (a /lessons refresh at once).
       ctx.lessons.everyMs = LESSONS_CHECK_MS;
+      // H7: this process's media slots, and the restart count (told once, after the window).
+      mediaSlots.resize(mediaSlotsOf(deps.config));
+      ctx.restart = { bootAt: Date.now(), picked: 0, told: false };
       // JOB_CONCURRENCY loops per kind (1 unless set), so a long story-brain run never holds up a new download.
       // Only this role's kinds (every kind for ROLE=all, the single service).
       loops = specsOf(deps.config.role).flatMap((spec) =>
@@ -91,14 +112,7 @@ export function buildApp(deps: Deps): App {
       );
       loops.push(loop("jobs-housekeeping", idleMs, async () => (await housekeeping(ctx), false)));
     },
-    stop: async (graceMs) => {
-      ctx.shuttingDown = true;
-      const settled = Promise.allSettled(loops);
-      if (await within(settled, graceMs)) return;
-      for (const run of ctx.inflight.values()) run.abort();
-      await within(settled, 10_000);
-      await releaseClaims(ctx);
-    },
+    stop: (graceMs) => drainAndRelease(ctx, loops, graceMs),
     pollDrive: async () => {
       const { drive, config } = deps;
       if (!drive || !config.drive) return 0;

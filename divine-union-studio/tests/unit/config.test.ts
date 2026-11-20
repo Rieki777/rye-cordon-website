@@ -121,3 +121,14 @@ test("M1 1.2: each order purpose has a model, STORY_BRAIN_MODEL unless set", () 
   expect(loadConfig(ENV).models).toEqual({ planner: "model-a", miner: "model-a", director: "model-a", critic: "model-a", packager: "model-a" });
   expect(loadConfig({ ...ENV, PLANNER_MODEL: "planner-x", CRITIC_MODEL: "" }).models).toMatchObject({ planner: "planner-x", critic: "model-a" });
 });
+
+test("the red-team's operations settings: defaults, and each one set", () => {
+  expect(loadConfig(ENV).ops).toEqual({ mysqldumpBin: "mariadb-dump", dbPoolSize: 10, mediaSlots: null, x264Threads: null });
+  expect(loadConfig({ ...ENV, MYSQLDUMP_BIN: "/usr/bin/mysqldump", DB_POOL_SIZE: "20", MEDIA_SLOTS: "3", X264_THREADS: "6" }).ops).toEqual({
+    mysqldumpBin: "/usr/bin/mysqldump",
+    dbPoolSize: 20,
+    mediaSlots: 3,
+    x264Threads: 6,
+  });
+  expect(() => loadConfig({ ...ENV, MEDIA_SLOTS: "0" })).toThrow(/MEDIA_SLOTS/);
+});

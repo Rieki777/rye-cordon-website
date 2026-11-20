@@ -68,6 +68,8 @@ export const JOB_KINDS = [
   "package",
   "cover",
   "package_zip",
+  // C1: the nightly MySQL backup, and /backup.
+  "db_backup",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
@@ -81,6 +83,8 @@ export const SERIAL_KINDS: ReadonlySet<JobKind> = new Set<JobKind>([
   "sort",
   // M1 1.1: drop. One sweep at a time, so a stale upload is aborted and Rye told once.
   "multipart_sweep",
+  // C1: one dump at a time; two at once would race on the same day's key and the prune.
+  "db_backup",
 ]);
 
 /**
@@ -148,6 +152,8 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   package: "worker",
   cover: "render",
   package_zip: "render",
+  // C1: a dump streamed to R2, no media work: the worker's.
+  db_backup: "worker",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind. */
@@ -349,9 +355,11 @@ async function claimOne(
       leaseUntil: new Date(now.getTime() + leaseMs),
       leaseToken: newId(),
       heartbeatAt: now,
+      interruptedAt: null,
     };
     await tx.update(jobs).set(set).where(eq(jobs.id, row.id));
-    return { ...row, ...set };
+    // interruptedAt as it was: set means this claim picks up a run a restart cut short.
+    return { ...row, ...set, interruptedAt: row.interruptedAt };
   }, SHORT);
 }
 
@@ -381,6 +389,7 @@ async function childEnded(tx: Tx, parentId: string | null): Promise<void> {
 }
 
 const NO_LEASE = { leaseUntil: null, leaseToken: null };
+const uncount = sql`GREATEST(${jobs.attempts} - 1, 0)`;
 
 export async function complete(db: Db, lease: Lease, now = new Date()): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -427,11 +436,10 @@ export async function fail(
   });
 }
 
-const uncount = sql`GREATEST(${jobs.attempts} - 1, 0)`;
 
 /** Hands the job back at once, for a process shutting down. The attempt doesn't count. */
-export async function release(db: Db, lease: Lease): Promise<boolean> {
-  const res = await db.update(jobs).set({ status: "queued", attempts: uncount, ...NO_LEASE }).where(held(lease));
+export async function release(db: Db, lease: Lease, now = new Date()): Promise<boolean> {
+  const res = await db.update(jobs).set({ status: "queued", attempts: uncount, interruptedAt: now, ...NO_LEASE }).where(held(lease));
   return affected(res) === 1;
 }
 
@@ -458,17 +466,36 @@ export async function waitForChildren(db: Db, lease: Lease): Promise<boolean> {
 
 export const LEASE_EXPIRED = "lease expired: the worker stopped heartbeating";
 
-/** Running jobs whose lease ran out (a crash) go back to the queue, or are dead when out of attempts. */
+/**
+ * H7: a lease lost to a process that stopped (a deploy that didn't drain, a
+ * crash, an out-of-memory kill) is not the job's error, so the first this many
+ * don't count as attempts. After that they do: a job that keeps killing its
+ * own process still ends dead and told, instead of looping forever.
+ */
+export const FREE_RECLAIMS = 2;
+
+/**
+ * Running jobs whose lease ran out (the process stopped) go back to the
+ * queue. The first FREE_RECLAIMS of a job's lost leases hand the attempt
+ * back; after those, it counts, and a job out of attempts is dead.
+ */
 export async function reclaimExpired(db: Db, now = new Date()): Promise<{ requeued: number; dead: number }> {
   return db.transaction(async (tx) => {
     const rows = await tx
-      .select({ id: jobs.id, attempts: jobs.attempts, maxAttempts: jobs.maxAttempts, parentId: jobs.parentId })
+      .select({ id: jobs.id, attempts: jobs.attempts, maxAttempts: jobs.maxAttempts, parentId: jobs.parentId, leaseLosses: jobs.leaseLosses })
       .from(jobs)
       .where(and(eq(jobs.status, "running"), lt(jobs.leaseUntil, now)))
       .for("update", { skipLocked: true });
     let dead = 0;
     for (const row of rows) {
-      if (row.attempts >= row.maxAttempts) {
+      const losses = sql`${jobs.leaseLosses} + 1`;
+      if (row.leaseLosses < FREE_RECLAIMS) {
+        // A restart, not the job's fault: the attempt doesn't count.
+        await tx
+          .update(jobs)
+          .set({ status: "queued", attempts: uncount, leaseLosses: losses, interruptedAt: now, ...NO_LEASE })
+          .where(eq(jobs.id, row.id));
+      } else if (row.attempts >= row.maxAttempts) {
         await tx
           .update(jobs)
           .set({ status: "dead", lastError: LEASE_EXPIRED, finishedAt: now, ...NO_LEASE })
@@ -477,7 +504,7 @@ export async function reclaimExpired(db: Db, now = new Date()): Promise<{ requeu
         dead++;
       } else {
         // Its run_after is already past (it was claimed), so it is claimable at once.
-        await tx.update(jobs).set({ status: "queued", ...NO_LEASE }).where(eq(jobs.id, row.id));
+        await tx.update(jobs).set({ status: "queued", leaseLosses: losses, interruptedAt: now, ...NO_LEASE }).where(eq(jobs.id, row.id));
       }
     }
     return { requeued: rows.length - dead, dead };

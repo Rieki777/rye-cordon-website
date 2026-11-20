@@ -38,7 +38,12 @@ import { LANE_IDS, laneOf, resolveLane, type LaneId } from "../shared/lanes.ts";
 import { errorText, failLoudly } from "../shared/notify.ts";
 import { holdClip, holdUpload, releaseClip, releaseUpload, scheduleRedoJobs, scheduleUploadJobs, type Hold } from "../shared/queue.ts";
 import { clipsOf, getBrief, getClip, getUpload } from "../shared/repo.ts";
-import { report } from "../shared/sentry.ts";
+import { report, scrubText, secretsIn } from "../shared/sentry.ts";
+import { HEAVY_KINDS, mediaSlots } from "../shared/media-slots.ts";
+import { deadAlertLine, placeOf, plainReason, type Place } from "./dead-alerts.ts";
+import { tellOrderProgress } from "./order-progress.ts";
+import { flushOutbox } from "../shared/outbox.ts";
+import { NO_SUCH_KEY_PLAIN, mentionsNoSuchKey } from "../shared/storage-rules.ts";
 import { IllegalTransition, failUpload, transitionClip, transitionUpload, type Stage, type UploadStatus } from "../shared/status.ts";
 import { reopenAfterFailedRedo } from "../shared/gates.ts";
 import { captureStation } from "../stations/01-capture/capture.ts";
@@ -67,6 +72,8 @@ import { RENDER_SPECS } from "./render-jobs.ts";
 import { QC_SPECS } from "./qc-jobs.ts";
 // M1 1.6b: package
 import { PACKAGE_SPECS } from "./package-jobs.ts";
+// C1: backups
+import { dbBackupSpec } from "./backup-jobs.ts";
 
 const MINUTE = 60_000;
 /** How often the live loop looks for reviews to learn from. */
@@ -542,6 +549,8 @@ export const SPECS: readonly JobSpec[] = [
   ...QC_SPECS,
   // M1 1.6b: package (the package step enqueues package and cover; the room's zip route package_zip).
   ...PACKAGE_SPECS,
+  // C1: the nightly MySQL backup and /backup.
+  dbBackupSpec,
 ];
 const SPEC_OF = new Map<string, JobSpec>(SPECS.map((s) => [s.kind, s]));
 
@@ -602,10 +611,39 @@ export async function runOne(ctx: Ctx, spec: JobSpec): Promise<boolean> {
   if (ctx.shuttingDown) return false;
   const { db } = ctx.deps;
   await spec.schedule(ctx);
-  const job = await claim(db, { kinds: [spec.kind], leaseMs: JOB_LEASE_MS });
-  if (!job) return false;
+  // H7: a heavy kind takes one of this process's media slots before it claims, so a full process leaves the job queued.
+  const heavy = HEAVY_KINDS.has(spec.kind);
+  const slot = heavy ? mediaSlots.tryAcquire(spec.kind) : null;
+  if (heavy && !slot) return false;
+  let job: Job | null;
+  try {
+    job = await claim(db, { kinds: [spec.kind], leaseMs: JOB_LEASE_MS });
+  } catch (err) {
+    slot?.();
+    throw err;
+  }
+  if (!job) {
+    slot?.();
+    return false;
+  }
+  try {
+    return await runClaimed(ctx, spec, job);
+  } finally {
+    slot?.();
+  }
+}
+
+/** Runs a claimed job to its outcome: heartbeats, settles, hands back on shutdown. */
+async function runClaimed(ctx: Ctx, spec: JobSpec, job: Job): Promise<boolean> {
+  const { db } = ctx.deps;
+  // H7: a run a restart cut short, picked up again; the restart line counts these.
+  if (job.interruptedAt && ctx.restart && !ctx.restart.told) ctx.restart.picked++;
   const lost = new AbortController();
   ctx.running.set(job.id, { job, release: async () => (await release(db, job), await spec.cleanup?.(ctx, job)) });
+  // M11: every kind's run, renders and the order flow included, so shutdown stops it
+  // once the drain window is up (the run hands its job back; the attempt doesn't count).
+  const flight = `job:${job.id}`;
+  ctx.inflight.set(flight, lost);
   const timer = keepAlive(ctx, spec, job, lost);
   try {
     let outcome: Outcome;
@@ -633,27 +671,44 @@ export async function runOne(ctx: Ctx, spec: JobSpec): Promise<boolean> {
     return await settle(db, job, outcome);
   } finally {
     clearInterval(timer);
+    if (ctx.inflight.get(flight) === lost) ctx.inflight.delete(flight);
     ctx.running.delete(job.id);
     await spec.cleanup?.(ctx, job);
   }
 }
 
-/** One line per dead job, told once: what kind, on what, and the last error. */
+/**
+ * LOW: an error as it may go to Telegram: every link (a presigned R2 URL, a
+ * provider's) becomes "[link]", a bare query string goes, and any secret in
+ * this environment is filtered, as Sentry's events are.
+ */
+export function withoutLinks(text: string): string {
+  const noLinks = text.replace(/\b(?:https?|wss?|s3|mysql):\/\/[^\s"'<>)]+/gi, "[link]").replace(/\?[^\s"'?]*(?:X-Amz-|Signature=|token=|key=)[^\s"']*/gi, "");
+  return scrubText(noLinks, secretsIn(process.env));
+}
+
+/** The technical line for one dead job (kind, subject, the last error), for the log. Rye gets deadAlertLine. */
 export function deadLine(job: Job): string {
-  const error = (job.lastError ?? "no error recorded").replace(/\s+/g, " ").slice(0, 200);
+  // H6: R2's NoSuchKey in plain words: a stored file it needed is gone.
+  const raw = job.lastError ?? "no error recorded";
+  const error = (mentionsNoSuchKey(raw) ? NO_SUCH_KEY_PLAIN : withoutLinks(raw)).replace(/\s+/g, " ").slice(0, 200);
   const tries = `${job.attempts} ${job.attempts === 1 ? "try" : "tries"}`;
   return `Dead job: ${job.kind} on ${job.subject} after ${tries}: ${error.replace(/\.$/, "")}.`;
 }
 
 /**
- * A dead job's two steps, each done once. First its consequences (onDead:
- * fail the upload, put the card back), whose words for the alert are saved
- * on the job. Then the alert, sent once; a send that fails is tried again on
- * the next pass with the saved words, without running onDead again.
- * Returns true if the alert went out now.
+ * QA M8: a dead job in an order waits this long before Rye hears, so the
+ * same failure on its siblings (one per variant) arrives as one line.
  */
-async function tellDead(ctx: Ctx, job: Job): Promise<boolean> {
-  const { db, messenger } = ctx.deps;
+export const DEAD_GROUP_WAIT_MS = 60_000;
+
+/**
+ * A dead job's first step, done once: its consequences (onDead: fail the
+ * upload, put the card back), whose words for the alert are saved on the job.
+ * Sentry and the log get the technical record here.
+ */
+async function deadConsequences(ctx: Ctx, job: Job): Promise<void> {
+  const { db } = ctx.deps;
   if (job.deadNote === null) {
     let note = "";
     try {
@@ -664,30 +719,58 @@ async function tellDead(ctx: Ctx, job: Job): Promise<boolean> {
       note = ` Cleaning up after it failed too: ${errorText(err).slice(0, 120)}`;
     }
     // Only the first save counts, so Sentry hears of each dead job once, whichever process saw it.
-    if (await setDeadNote(db, job.id, note)) report.deadJob(job);
-  }
-  const saved = (await getJob(db, job.id))?.deadNote ?? "";
-  if (!(await claimDeadAlert(db, job.id))) return false;
-  try {
-    await messenger.send(`${deadLine(job)}${saved}`);
-    return true;
-  } catch (err) {
-    await unclaimDeadAlert(db, job.id);
-    console.error(`Couldn't send the dead-job alert for ${job.id}:`, err);
-    return false;
+    if (await setDeadNote(db, job.id, note)) {
+      report.deadJob(job);
+      console.error(deadLine(job));
+    }
   }
 }
 
 async function tellDeadById(ctx: Ctx, id: string): Promise<void> {
   const job = await getJob(ctx.deps.db, id);
   // Housekeeping tries again if this throws.
-  if (job?.status === "dead") await tellDead(ctx, job).catch((err) => console.error(`Dead job ${id}:`, err));
+  if (job?.status === "dead") await alertDead(ctx).catch((err) => console.error(`Dead job ${id}:`, err));
 }
 
-/** Tells Rye about every dead job he hasn't heard about. */
-export async function alertDead(ctx: Ctx): Promise<number> {
+/**
+ * Tells Rye about every dead job he hasn't heard about, in his words
+ * (app/dead-alerts.ts): one line per order, kind and reason, so a failure
+ * on five variants is one message. A job in an order waits DEAD_GROUP_WAIT_MS
+ * for its siblings first. Each alert is claimed before it is sent, and handed
+ * back if the send fails, so the next pass sends it with the saved words.
+ * Returns the messages sent.
+ */
+export async function alertDead(ctx: Ctx, now = Date.now()): Promise<number> {
+  const { db, messenger } = ctx.deps;
+  const due = await deadToAlert(db, 50);
+  for (const job of due) await deadConsequences(ctx, job);
+  const groups = new Map<string, { kind: JobKind; reason: string; places: Place[]; notes: string[]; ids: string[] }>();
+  for (const stale of due) {
+    const job = (await getJob(db, stale.id)) ?? stale;
+    const place = await placeOf(db, job);
+    if (place.orderId && job.finishedAt && now - job.finishedAt.getTime() < DEAD_GROUP_WAIT_MS) continue;
+    const reason = plainReason(job.lastError, withoutLinks);
+    const key = `${place.orderId ?? `${job.subject}:${job.id}`}|${job.kind}|${reason}`;
+    const g = groups.get(key) ?? { kind: job.kind as JobKind, reason, places: [], notes: [], ids: [] };
+    g.places.push(place);
+    g.notes.push(job.deadNote ?? "");
+    g.ids.push(job.id);
+    groups.set(key, g);
+  }
   let sent = 0;
-  for (const job of await deadToAlert(ctx.deps.db)) if (await tellDead(ctx, job)) sent++;
+  for (const g of groups.values()) {
+    const claimed: string[] = [];
+    for (const id of g.ids) if (await claimDeadAlert(db, id)) claimed.push(id);
+    if (!claimed.length) continue;
+    const line = deadAlertLine({ kind: g.kind, reason: g.reason, places: g.places, note: g.notes.find((n) => n.trim()) ?? "", count: claimed.length });
+    try {
+      await messenger.send(line);
+      sent++;
+    } catch (err) {
+      for (const id of claimed) await unclaimDeadAlert(db, id);
+      console.error(`Couldn't send the dead-job alert for ${claimed.join(", ")}:`, err);
+    }
+  }
   return sent;
 }
 
@@ -697,8 +780,33 @@ export async function alertDead(ctx: Ctx): Promise<number> {
  */
 export async function housekeeping(ctx: Ctx): Promise<void> {
   await reclaimExpired(ctx.deps.db);
+  // M10: Rye's messages Telegram refused, sent again once due.
+  await flushOutbox(ctx.deps.db, ctx.deps.messenger).catch((err) => console.error("The outbox couldn't be sent:", err));
+  await tellRestart(ctx);
+  // QA M12: an order's milestones, edited into its ack, on the roles that drive orders.
+  if (ctx.deps.config.role === "all" || ctx.deps.config.role === "worker") {
+    await tellOrderProgress(ctx).catch((err) => console.error("Order progress failed:", err));
+  }
   await alertDead(ctx);
   await warnBudgets(ctx);
+}
+
+/**
+ * H7: how long after boot a process counts the runs it picks up again: a
+ * crashed process's leases run out within JOB_LEASE_MS, so this covers them.
+ */
+export const RESTART_WINDOW_MS = JOB_LEASE_MS + 2 * MINUTE;
+
+/** After a restart, one line once the window closes: how many cut-short runs this process picked up again. */
+export async function tellRestart(ctx: Ctx, now = Date.now()): Promise<void> {
+  const r = ctx.restart;
+  if (!r || r.told || now - r.bootAt < RESTART_WINDOW_MS) return;
+  r.told = true;
+  if (r.picked === 0) return;
+  const as = ctx.deps.config.role === "all" ? "" : ` (${ctx.deps.config.role})`;
+  await ctx.deps.messenger
+    .send(`Restarted${as}; ${plural(r.picked, "job")} picked up again.`)
+    .catch((err) => console.error("Couldn't send the restart line:", err));
 }
 
 /** One pass over every kind this process's role runs (every kind for `all`). True if any did work. */

@@ -10,9 +10,12 @@ export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** The db or a transaction on it: for writes that must land together, such as a gate's decision. */
 export type Conn = Db | Tx;
 
-export function makeDb(url: string): { db: Db; pool: mysql.Pool } {
+/** LOW: connections per process (DB_POOL_SIZE). Five ran short once every kind had its own loop. */
+export const DEFAULT_POOL_SIZE = 10;
+
+export function makeDb(url: string, connectionLimit = DEFAULT_POOL_SIZE): { db: Db; pool: mysql.Pool } {
   // timezone "Z": JS Dates go in and come out as UTC.
-  const pool = mysql.createPool({ uri: url, timezone: "Z", connectionLimit: 5 });
+  const pool = mysql.createPool({ uri: url, timezone: "Z", connectionLimit });
   const db = drizzle(pool, { schema, mode: "default" });
   return { db, pool };
 }

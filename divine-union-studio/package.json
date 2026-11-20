@@ -21,6 +21,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:restore": "node --env-file-if-exists=.env scripts/restore-db.ts",
     "brief:validate": "node scripts/brief-validate.ts",
     "brain:dry": "node --env-file-if-exists=.env scripts/brain-dry.ts",
     "canon:merge": "node --env-file-if-exists=.env scripts/canon-merge.ts",

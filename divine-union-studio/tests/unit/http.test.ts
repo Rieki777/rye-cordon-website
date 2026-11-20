@@ -37,14 +37,16 @@ async function serve(pingDb: () => Promise<unknown>, role = "api" as const): Pro
   return `http://127.0.0.1:${addr.port}`;
 }
 
-test("/health answers 200 with only the status, the role and the sha when the database is reachable", async () => {
+test("/health answers 200 with only the status when the database is reachable; /version has the sha alone", async () => {
   const { db, drop } = await createTestDb();
   try {
     const base = await serve(() => db.execute(sql`SELECT 1`));
     const res = await fetch(`${base}/health`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/application\/json/);
-    expect(await res.json()).toEqual({ ok: true, role: "api", sha: "abc123" });
+    expect(await res.json()).toEqual({ ok: true });
+    // LOW: the deploy watcher reads the sha here: no role, no database.
+    expect(await (await fetch(`${base}/version`)).json()).toEqual({ sha: "abc123" });
   } finally {
     await drop();
   }
@@ -57,7 +59,7 @@ test("/health answers 503 when the database can't be reached, and names no secre
   const res = await fetch(`${base}/health`);
   expect(res.status).toBe(503);
   const body = await res.text();
-  expect(JSON.parse(body)).toEqual({ ok: false, role: "api", sha: "abc123" });
+  expect(JSON.parse(body)).toEqual({ ok: false });
   expect(body).not.toMatch(/hunter2/);
 });
 
@@ -66,7 +68,7 @@ test("a slow database check times out as down", async () => {
   const addr = (await listen(server, 0)) as AddressInfo;
   const res = await fetch(`http://127.0.0.1:${addr.port}/health`);
   expect(res.status).toBe(503);
-  expect(await res.json()).toEqual({ ok: false, role: "worker", sha: null });
+  expect(await res.json()).toEqual({ ok: false });
 });
 
 test("the database check is cached about 5 seconds, up or down, so probes can't hammer it", async () => {
