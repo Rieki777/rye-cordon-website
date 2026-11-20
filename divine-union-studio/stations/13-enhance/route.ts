@@ -130,7 +130,15 @@ export async function runRemoteTiers(deps: RemoteDeps, input: RemoteInput): Prom
       if (res) flags.push(`tier_${tier.toLowerCase()}_no_output`);
       return null;
     }
-    const key = await deps.conform(raw, input.durationSec, tier);
+    // A provider's file that can't be read (not audio, cut short) is that tier's flag, never the window's failure.
+    let key: string | null;
+    try {
+      key = await deps.conform(raw, input.durationSec, tier);
+    } catch (err) {
+      if (input.signal.aborted) throw err;
+      flags.push(`tier_${tier.toLowerCase()}_unreadable`);
+      return null;
+    }
     if (!key) {
       flags.push(`tier_${tier.toLowerCase()}_bad_length`);
       return null;
