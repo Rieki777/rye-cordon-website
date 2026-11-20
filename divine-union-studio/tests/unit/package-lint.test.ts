@@ -74,7 +74,7 @@ test("Divine Union: a word that names the joke and Rye's real identity are error
   for (const word of ["comedy", "satirical", "parodies", "comedic"]) expect(codes(text({ description: `A ${word} assessment.` }), c)).toEqual(["kayfabe:description"]);
   expect(codes(text({ hashtags: ["#aura", "#satire"] }), c)).toEqual(["kayfabe:hashtags"]);
   expect(codes(text({ description: "Brad Gardens, also known as Rye Cordon." }), c)).toEqual(["kayfabe:description"]);
-  expect(codes(text({ description: "Find us at multiplayer.earth" }), c)).toEqual(["kayfabe:description"]);
+  expect(codes(text({ description: "Find us at multiplayer.earth" }), c)).toEqual(["kayfabe:description", "kayfabe:description"]); // Rye's site, and a link (red-team H1)
   // A rye field and rye bread are fine.
   expect(codes(text({ description: "We assessed the rye field. And the rye bread." }), c)).toEqual([]);
   const r = lintPackage(text({ description: "Field Adjacency, $40. It cures anxiety disorder." }), c);

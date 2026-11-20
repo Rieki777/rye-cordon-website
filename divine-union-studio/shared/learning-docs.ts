@@ -8,7 +8,7 @@ import { canonWithStatus } from "./canon.ts";
 import type { Db } from "./db/client.ts";
 import { examples, quoted, recentFeedback, reviewLine, type FeedbackRow } from "./feedback.ts";
 import type { Flag } from "./flags.ts";
-import { flagTriggersFor } from "./kayfabe.ts";
+import { flagTriggersFor, realOfferLinks } from "./kayfabe.ts";
 import { laneDir, laneOf, type Lane, type LaneId } from "./lanes.ts";
 import { STORY_BRAIN_STAGES, lessonText, lessonsFor } from "./lessons.ts";
 
@@ -79,6 +79,16 @@ export function realOffersHaveRows(md: string): boolean {
     const offer = row.split("|")[1]?.trim() ?? "";
     return offer !== "" && !offer.startsWith("(");
   });
+}
+
+/**
+ * Red-team H1: the hosts a lane's packages may link to, from its
+ * real-offers.md link column (realOfferLinks). No file, or no row: none, so
+ * no link is allowed at all.
+ */
+export async function allowedLinksFor(docsDir: string, laneId: LaneId): Promise<string[]> {
+  const md = await readIfThere(path.join(laneDir(docsDir, laneOf(laneId)), "real-offers.md"));
+  return md === null ? [] : realOfferLinks(md);
 }
 
 /** What {{lane_rules}} says for a lane with no story-brain.md of its own. */

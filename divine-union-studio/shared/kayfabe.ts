@@ -9,15 +9,15 @@ import { FLAGS, type Flag } from "./flags.ts";
 import type { Lane } from "./lanes.ts";
 import { hasWordTimings, type Transcript } from "./transcript.ts";
 
-/** The lane's settings for the scan. priceFloorUsd: DU_PRICE_FLOOR_USD (config.kayfabe). */
-export type KayfabeOptions = { priceFloorUsd?: number };
+/** The lane's settings for the scan. priceFloorUsd: DU_PRICE_FLOOR_USD (config.kayfabe). allowedLinks: the hosts real-offers.md lists (realOfferLinks); none, no link. */
+export type KayfabeOptions = { priceFloorUsd?: number; allowedLinks?: readonly string[] };
 
 type Found = { match: string; index: number };
 type Trigger = {
   flag: Flag;
-  find: (text: string, opts: Required<KayfabeOptions>) => Found | null;
+  find: (text: string, opts: { priceFloorUsd: number }) => Found | null;
   /** Said after the time or place in the note: why a match is a flag. */
-  why?: (opts: Required<KayfabeOptions>) => string;
+  why?: (opts: { priceFloorUsd: number }) => string;
 };
 type Hit = { flag: Flag; note: string };
 
@@ -58,7 +58,7 @@ export const TRIGGERS: readonly Trigger[] = [
 /** Every flag with a word trigger: what a kayfabe lane runs. */
 const ALL: readonly Flag[] = TRIGGERS.map((t) => t.flag);
 
-const settled = (opts: KayfabeOptions): Required<KayfabeOptions> => ({ priceFloorUsd: opts.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD });
+const settled = (opts: KayfabeOptions): Required<KayfabeOptions> => ({ priceFloorUsd: opts.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD, allowedLinks: opts.allowedLinks ?? [] });
 
 /**
  * The triggers one lane runs. A kayfabe lane runs all of them. Any other
@@ -223,13 +223,72 @@ export function identityIn(text: string): string[] {
 
 // A Divine Union first comment sells nothing: no price, no booking, payment or contact word, no link
 // (kayfabe.md; the fraud line). A link is anything domain-like ("bradgardens.tv", "bit.ly/x") or "dot com".
-const BOOKING =
-  /\b(?:book(?:ing|ed|s)?|reserve|reservations?|sign[\s-]?up|enroll(?:ment)?|apply|order now|buy|purchase|checkout|dm|dms|direct message|message (?:us|me)|inbox us|schedule|scheduling|appointments?|consultations?|venmo|paypal|cash ?app|zelle|send (?:you )?(?:the )?details|details sent|link in (?:bio|profile)|spots? (?:left|open)|available now)\b/i;
-const LINK = /https?:\/\/|\bwww\.|\b[\w-]+\.[a-z]{2,}\b|\bdot\s+(?:com|net|org|tv|io|co)\b/i;
+//
+// Red-team H1 (2026-11-19): every Divine Union field and hashtag, not only the first comment, is
+// held to the booking, contact, payment and link rules. A price outside the first comment stays a
+// flag (kayfabe.md: a cheap price is price_too_plausible); in the first comment it is refused.
+const BOOKING_WORDS = String.raw`book(?:ing|ed|s)?|reserve|reservations?|sign[\s-]?up|enroll(?:ment)?|order now|buy|purchase|checkout|dm|dms|direct message|message (?:us|me)|message \w+ for|inbox us|schedule|scheduling|appointments?|consultations?|send (?:you )?(?:the )?details|details sent|links? in (?:my |our |the )?(?:bio|profile)|check (?:my|our|the) bio|spots? (?:left|open|remain(?:ing)?)|available now|calendly|wait ?list|whats ?app|telegram (?:us|me)|text (?:us|me)|text \w+ to \d+|call (?:us|me|now|today|\+?\d)|email (?:us|me)|apply (?:now|today|here|at|via|online)`;
+/** A first comment also may not say "apply" at all (WP 1.6b's rule, kept). */
+const BOOKING = new RegExp(String.raw`\b(?:${BOOKING_WORDS}|apply)\b`, "i");
+const BOOKING_ANYWHERE = new RegExp(String.raw`\b(?:${BOOKING_WORDS})\b`, "i");
+/** A way to pay: a payment app, a cashtag ("$bradgardens"), a wire, crypto. */
+const PAYMENT = /\b(?:venmo|paypal(?:\.me)?|cash ?app|zelle|send (?:the |your |me |us )?money(?: to)?|wire (?:the |your )?(?:money|funds)|bank transfer|routing number|iban|bitcoin|btc|crypto(?:currency)?|usdt)\b|(?<![\w$])\$[A-Za-z][\w-]{2,}\b/i;
+/** A hashtag that sells, run together ("#bookNow", "#venmo"). */
+const SELLING_TAG = /#(?:book|reserve|venmo|zelle|paypal|cash ?app|dm(?:s|me)?(?![a-z])|buy|order|checkout|linkinbio|shopnow|waitlist)/i;
+/** Contact details: a phone number or an email address. */
+const CONTACT = /(?:\+\d{1,3}[\s.-]?)?\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]?\d{4}\b|\b\d{3}-\d{4}\b|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/;
+/** A link: a scheme, www, a domain ("bradgardens.tv", "bit.ly/x"), or one spelled out ("dot com", "gardens . tv"). */
+const LINK = /https?:\/\/[^\s)]+|\bwww\.[^\s)]+|\b(?:[\w-]+\.)+[a-z]{2,}(?:\/[^\s)]*)?|\b[\w-]+\s+dot\s+(?:com|net|org|tv|io|co|me|earth|app)\b|\bdot\s+(?:com|net|org|tv|io|co)\b|\b[\w-]+\s+\.\s+(?:com|net|org|tv|io|co|me|ly|ee|earth|app|link)\b/gi;
 const HEALTH = TRIGGERS.find((t) => t.flag === "health_claim")!;
+const FINANCIAL = TRIGGERS.find((t) => t.flag === "financial_instruction")!;
+
+/** A link's host, lowercase, without www ("https://www.Tickets.example.com/x" is "tickets.example.com"). */
+function hostOf(link: string): string {
+  return link
+    .toLowerCase()
+    .replace(/\s*(?:\.|\bdot\b)\s*/g, ".")
+    .replace(/^[a-z]+:\/\//, "")
+    .replace(/^www\./, "")
+    .split(/[/?#]/)[0]!
+    .replace(/[.,;:!?]+$/, "");
+}
+
+/**
+ * The hosts real-offers.md lets a Divine Union package link to: every link in
+ * its table's link column, past the header and divider. Rye's placeholder row
+ * ("(Rye fills in)") and an empty file list none: then no link is allowed at all.
+ */
+export function realOfferLinks(md: string): string[] {
+  const rows = md.split("\n").filter((l) => l.trim().startsWith("|"));
+  const header = (rows[0] ?? "").split("|").map((c) => c.trim().toLowerCase());
+  const col = header.indexOf("link");
+  if (col < 0) return [];
+  const hosts = rows.slice(2).flatMap((row) => {
+    const cells = row.split("|");
+    if ((cells[1]?.trim() ?? "").startsWith("(")) return [];
+    return [...(cells[col] ?? "").matchAll(LINK)].map((m) => hostOf(m[0]));
+  });
+  return [...new Set(hosts.filter(Boolean))];
+}
+
+const allowedHost = (host: string, allowed: readonly string[]): boolean => allowed.some((h) => host === h || host.endsWith(`.${h}`));
 
 /** The lint entries a re-lint of a package replaces: its kayfabe flags (the review room's, M1 1.7; 1.6b's). */
-export const PACKAGE_LINT_PREFIXES = ["price_too_plausible:", "health_claim:"] as const;
+export const PACKAGE_LINT_PREFIXES = ["price_too_plausible:", "health_claim:", "financial_instruction:"] as const;
+
+/** Why a text sells (a booking call, a way to pay, contact details, a link not on the allowlist), or null. */
+export function sellingIn(text: string, opts: Pick<KayfabeOptions, "allowedLinks"> = {}, firstComment = false): string | null {
+  const plain = plainText(text);
+  const booking = (firstComment ? BOOKING : BOOKING_ANYWHERE).exec(plain) ?? SELLING_TAG.exec(plain);
+  if (booking) return `asks people to book ("${booking[0]}")`;
+  const pay = PAYMENT.exec(plain);
+  if (pay) return `names a way to pay ("${pay[0]}")`;
+  const contact = CONTACT.exec(plain);
+  if (contact) return `gives contact details ("${contact[0]}")`;
+  const link = [...plain.matchAll(LINK)].find((m) => !allowedHost(hostOf(m[0]), opts.allowedLinks ?? []));
+  if (link) return `carries a link ("${link[0].trim()}")`;
+  return null;
+}
 
 
 /**
@@ -238,10 +297,12 @@ export const PACKAGE_LINT_PREFIXES = ["price_too_plausible:", "health_claim:"] a
  * the packaging station checks what it writes. Field names read as words
  * ("first_comment" is "the first comment").
  *
- * Refused (never published): a word that names the joke (EXPLICIT_TELL), a
- * link to Rye's real identity, and a first comment with a price, a booking
- * word or a link. Flags (notes for Rye that block nothing, rule 1): a price
- * under the floor, a health claim.
+ * Refused (never published): a word that names the joke (tellsIn), Rye's
+ * real identity, and, in every field and hashtag (red-team H1), a booking
+ * call, a way to pay, contact details, or a link real-offers.md doesn't list
+ * (opts.allowedLinks; none listed, no link at all). A first comment also may
+ * not name a price. Flags (notes for Rye that block nothing, rule 1): a price
+ * under the floor, a health claim, a financial instruction.
  */
 export function lintPackageFields(fields: Readonly<Record<string, string>>, opts: KayfabeOptions = {}): PackageLint {
   const o = settled(opts);
@@ -253,21 +314,25 @@ export function lintPackageFields(fields: Readonly<Record<string, string>>, opts
     if (tells.length) refused.push(`${where} says ${tells.map((t) => `"${t}"`).join(", ")}`);
     const who = identityIn(text);
     if (who.length) refused.push(`${where} names Rye's real identity (${who.map((w) => `"${w}"`).join(", ")}); in Divine Union he is Brad Gardens`);
-    if (field === "first_comment" && text.trim() !== "") {
+    const firstComment = field === "first_comment";
+    if (firstComment && text.trim() !== "") {
       const price = pricesIn(text)[0];
       if (price) refused.push(`${where} names a price ('${price.match}')`);
-      const booking = BOOKING.exec(text);
-      if (booking) refused.push(`${where} asks people to book ("${booking[0]}")`);
-      const link = LINK.exec(text);
-      if (link) refused.push(`${where} carries a link ("${link[0]}")`);
     }
+    const sells = sellingIn(text, opts, firstComment);
+    if (sells) refused.push(`${where} ${sells}`);
     const m = plausiblePrice(text, o.priceFloorUsd);
     if (m) flags.push(`price_too_plausible: '${m.match}' in ${where}, under the ${usd(o.priceFloorUsd)} floor`);
     const h = HEALTH.find(text, o);
     if (h) flags.push(`health_claim: '${h.match}' in ${where}`);
+    const f = FINANCIAL.find(text, o);
+    if (f) flags.push(`financial_instruction: '${f.match}' in ${where}`);
   }
   return { refused, flags };
 }
+
+/** Whether a text sells anything (sellingIn), for the trim. */
+export const sells = (text: string, opts: Pick<KayfabeOptions, "allowedLinks"> = {}): boolean => sellingIn(text, opts) !== null;
 
 /** M1 1.6b: whether a text names the joke or Rye (what a Divine Union viewer may never read). */
 export const hasTell = (text: string): boolean => tellsIn(text).length > 0 || identityIn(text).length > 0;
@@ -279,12 +344,17 @@ export const hasTell = (text: string): boolean => tellsIn(text).length > 0 || id
  * middle (WP 1.6b review). A first comment that sells is dropped whole by the caller.
  */
 export function dropTellSentences(text: string): string {
+  return dropSentences(text, hasTell);
+}
+
+/** Every sentence (or line) for which drop is true goes whole; the rest reads as written. */
+export function dropSentences(text: string, drop: (sentence: string) => boolean): string {
   return text
     .split("\n")
     .map((line) =>
       line
         .split(/(?<=[.!?])\s+/)
-        .filter((s) => !hasTell(s))
+        .filter((s) => !drop(s))
         .join(" "),
     )
     .filter((line, i, all) => line.trim() !== "" || all.length === 1)

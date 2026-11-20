@@ -24,6 +24,7 @@ import type { Db } from "../../shared/db/client.ts";
 import { edls, packages } from "../../shared/db/schema.ts";
 import { Edl, timeline, timelineDuration, type VersionPick, type WordIndex } from "../../shared/edl.ts";
 import { flagTriggersFor } from "../../shared/kayfabe.ts";
+import { allowedLinksFor } from "../../shared/learning-docs.ts";
 import { laneDir, laneOf, type LaneId } from "../../shared/lanes.ts";
 import { effectiveFields, packagesOf, type PackageFields, type PackageRow } from "../../shared/packages.ts";
 import { PROFILES, lanePlatformsFrom, madeForKidsFrom, type PlatformId } from "../../shared/platforms.ts";
@@ -77,7 +78,8 @@ export async function laneSettings(docsDir: string, laneId: LaneId) {
     throw new PackageSettingsMissing(`${where} can't be read (${err instanceof Error ? err.message : String(err)}), so ${lane.label} gets no packages`);
   }
   try {
-    return { lane, platforms: lanePlatformsFrom(bible, where), madeForKids: madeForKidsFrom(bible, where), paidPlacement: paidPlacementFrom(bible, where), flagTriggers: flagTriggersFor(lane, bible) };
+    const allowedLinks = lane.kayfabe ? await allowedLinksFor(docsDir, laneId) : [];
+    return { lane, platforms: lanePlatformsFrom(bible, where), madeForKids: madeForKidsFrom(bible, where), paidPlacement: paidPlacementFrom(bible, where), flagTriggers: flagTriggersFor(lane, bible), allowedLinks };
   } catch (err) {
     throw new PackageSettingsMissing(`${err instanceof Error ? err.message : String(err)}; ${lane.label} gets no packages until it says`);
   }
@@ -175,7 +177,7 @@ export async function packagePiece(deps: PackageDeps, pieceId: string, opts: Pac
       platforms,
       chapters,
     },
-    { ...opts, flagTriggers: settings.flagTriggers },
+    { ...opts, flagTriggers: settings.flagTriggers, allowedLinks: settings.allowedLinks },
   );
   const recipe = await currentRecipe(deps.db, deps.config, "package");
   const now = deps.now?.() ?? new Date();
@@ -447,6 +449,7 @@ export async function relintRow(deps: { config: Pick<Config, "docsDir" | "kayfab
     searchPhrase: f.search_phrase,
     chapters: f.chapters,
     priceFloorUsd: deps.config.kayfabe.priceFloorUsd,
+    allowedLinks: settings.allowedLinks,
     flagTriggers: settings.flagTriggers,
   });
 }

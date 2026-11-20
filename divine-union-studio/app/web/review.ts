@@ -12,6 +12,7 @@ import type { BlobStore } from "../../shared/blob.ts";
 import { DEFAULT_PRICE_FLOOR_USD } from "../../shared/absurdity.ts";
 import type { Config } from "../../shared/config.ts";
 import { PACKAGE_LINT_PREFIXES, lintPackageFields } from "../../shared/kayfabe.ts";
+import { allowedLinksFor } from "../../shared/learning-docs.ts";
 import type { PlatformName } from "../../shared/platforms.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { gates, orders } from "../../shared/db/schema.ts";
@@ -54,7 +55,8 @@ export type ReviewRoomDeps = {
   multipart: MultipartStore;
   review?: ReviewSource;
   auth: AuthDeps;
-  config: Pick<Config, "defaultLane"> & { kayfabe?: Pick<Config["kayfabe"], "priceFloorUsd"> };
+  /** docsDir: where real-offers.md is read for the links a Divine Union package may carry (none without it). */
+  config: Pick<Config, "defaultLane"> & { kayfabe?: Pick<Config["kayfabe"], "priceFloorUsd">; docsDir?: string };
 };
 
 type Handler = (req: IncomingMessage, res: ServerResponse, ctx: RouteCtx & { session: Session }) => Promise<void>;
@@ -318,14 +320,14 @@ const ROOM_LINT_PREFIXES = PACKAGE_LINT_PREFIXES;
  * refused; a price under the floor is a price_too_plausible flag on the
  * package, which blocks nothing (rule 1). Null: the lane isn't held to it.
  */
-function lintEdit(deps: ReviewRoomDeps, piece: PieceRow, pkg: PlatformPackage, fields: Record<string, string>): PackageLintUpdate | null {
+async function lintEdit(deps: ReviewRoomDeps, piece: PieceRow, pkg: PlatformPackage, fields: Record<string, string>): Promise<PackageLintUpdate | null> {
   if (!laneOf(piece.lane).kayfabe) return null;
-  const opts = { priceFloorUsd: deps.config.kayfabe?.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD };
+  const opts = { priceFloorUsd: deps.config.kayfabe?.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD, allowedLinks: deps.config.docsDir ? await allowedLinksFor(deps.config.docsDir, piece.lane as LaneId) : [] };
   const before = lintPackageFields(pkg.fields, opts);
   const after = lintPackageFields({ ...pkg.fields, ...fields }, opts);
   const added = after.refused.filter((r) => !before.refused.includes(r));
   if (added.length) {
-    throw new HttpError(422, "kayfabe_tell", `The ${pkg.label} package can't say that: ${added.join("; ")}. The absurdity is the tell; nothing viewers read names the joke.`);
+    throw new HttpError(422, "kayfabe_tell", `The ${pkg.label} package can't say that: ${added.join("; ")}. The absurdity is the tell, and Divine Union sells nothing: nothing viewers read names the joke, names Rye, books, takes payment or links.`);
   }
   return { prefixes: ROOM_LINT_PREFIXES, entries: after.flags };
 }
@@ -410,10 +412,11 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
       // Edits made with the Approve are linted first (a refusal changes nothing), then saved with
       // their before and after and the package's new lint, all before the decision.
       const edits = body.decision === "approve" ? ((body.choice as { edits?: Record<string, Record<string, string>> } | undefined)?.edits ?? {}) : {};
-      const linted = Object.entries(edits).map(([pkg, fields]) => {
+      const linted: { pkg: string; fields: Record<string, string>; lint: PackageLintUpdate | null }[] = [];
+      for (const [pkg, fields] of Object.entries(edits)) {
         const at = p.materials.platforms.find((x) => x.packageId === pkg)!;
-        return { pkg, fields, lint: lintEdit(deps, p.piece, at, fields) };
-      });
+        linted.push({ pkg, fields, lint: await lintEdit(deps, p.piece, at, fields) });
+      }
       const flags: string[] = [];
       if (gate.status === "open" && gate.version === body.version) {
         for (const { pkg, fields, lint } of linted) {
@@ -537,7 +540,7 @@ export function reviewRoutes(deps: ReviewRoomDeps): Route[] {
       if (!pkg) throw new HttpError(404, "no_package", "That package isn't on this piece");
       if (p.piece.status !== "in_review") throw new HttpError(409, "not_in_review", `This piece is ${p.piece.status}; its packages are settled.`);
       for (const f of Object.keys(body.fields)) if (!(f in pkg.fields)) throw new HttpError(400, "bad_field", `The ${pkg.label} package has no ${f}`);
-      const lint = lintEdit(deps, p.piece, pkg, body.fields);
+      const lint = await lintEdit(deps, p.piece, pkg, body.fields);
       const done = await sourceOf(deps).editPackage(db, id(ctx), body.fields, lint ? { lint } : {});
       if (!done) throw new HttpError(404, "no_package", "That package is gone");
       await recordEdit(deps, p.piece, id(ctx), done.platform, done.before, done.after);
