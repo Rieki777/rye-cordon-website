@@ -10,6 +10,7 @@ import { jobs, orders, pieces } from "../../shared/db/schema.ts";
 import { latestGate } from "../../shared/gates.ts";
 import { getOrder } from "../../shared/orders.ts";
 import { killFailedPiece, pieceProblems, plainReason, problemsMessage, retryOrder, retryPiece } from "../../stations/10-plan/recovery.ts";
+import { renderPieceKey } from "../../stations/14-render/station.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { button, command } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
@@ -113,6 +114,19 @@ describe("a failed piece", () => {
     await t.app.handle(command("retry", `order ${seq}`));
     expect(t.messenger.texts().at(-1)).toBe(`Retrying 2 failed pieces of order ${seq}.`);
     expect((await t.db.select().from(pieces).where(eq(pieces.orderId, ORDER_ID))).map((p) => p.status)).toEqual(["making", "making"]);
+  });
+});
+
+describe("a piece whose render failed", () => {
+  test("retryPiece runs its finished render job again, so the failed rows are planned again", async () => {
+    await seedOrder(t.db, t.blobs, { status: "in_review" });
+    const id = `${ORDER_ID}-p01`;
+    await t.db.insert(pieces).values({ id, orderId: ORDER_ID, n: 1, lane: "divine-union", series: null, format: "short", status: "failed", step: "render_master", spec: {}, planVersion: 1, edlVersion: 1, failedStage: "render_master", lastError: "render of 9x16-full-h1 failed: ffmpeg exited 1" });
+    const key = renderPieceKey(id, 1, "master");
+    await t.db.insert(jobs).values({ id: "01JRENDERJOB00000000000001", kind: "render_piece", subject: id, idempotencyKey: key, status: "done", payload: {}, priority: 0, maxAttempts: 5, attempts: 1, runAfter: new Date(), parentId: null });
+    expect(await retryPiece(t.db, id)).toMatchObject({ ok: true, status: "making", from: "render_master", revived: 1 });
+    expect((await t.db.select().from(jobs).where(eq(jobs.idempotencyKey, key)))[0]).toMatchObject({ status: "queued", attempts: 0 });
+    expect((await getOrder(t.db, ORDER_ID))?.status).toBe("producing");
   });
 });
 

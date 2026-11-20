@@ -31,6 +31,7 @@ import { laneOf } from "../../shared/lanes.ts";
 import { getOrder, sourcesOf } from "../../shared/orders.ts";
 import { getPiece, type PieceRow } from "../../shared/pieces.ts";
 import { moveOrder, movePiece, retryUpload, type OrderStatus, type PieceStatus } from "../../shared/status.ts";
+import { renderPieceKey } from "../14-render/station.ts";
 import { FLOW, ORDER_STEPS, type Step } from "./flow.ts";
 
 export type RecoveryResult =
@@ -134,7 +135,16 @@ export async function retryPiece(db: Db, pieceId: string): Promise<RecoveryResul
   // A step whose work runs in jobs of other kinds under it: the render family, QC, packaging's covers.
   if (from === "render_master" || from === "render_variants") kinds.push("render_variant", "graphics");
   if (from === "package") kinds.push("cover");
-  const revived = await revive(db, kinds, await pieceSubjects(db, piece), `${piece.id}:`);
+  let revived = await revive(db, kinds, await pieceSubjects(db, piece), `${piece.id}:`);
+  // A render whose job finished with failed rows: the job runs again, and plans those rows again under a new attempt.
+  if ((from === "render_master" || from === "render_variants") && piece.edlVersion > 0) {
+    const key = renderPieceKey(piece.id, piece.edlVersion, from === "render_master" ? "master" : "variants");
+    const [res] = await db
+      .update(jobs)
+      .set({ status: "queued", attempts: 0, runAfter: new Date(), lastError: null, finishedAt: null, parentId: null, leaseUntil: null, leaseToken: null })
+      .where(and(eq(jobs.idempotencyKey, key), eq(jobs.status, "done")));
+    revived += res.affectedRows;
+  }
   if (!(await movePiece(db, piece.id, "making", { step: from }))) return { ok: false, reason: "not_failed", status: (await getPiece(db, pieceId))?.status };
   await moveOrder(db, piece.orderId, "producing");
   return { ok: true, status: "making", from, revived };
