@@ -7,7 +7,8 @@
 // variant's profile target. The output is a WAV the encode maps beside the
 // picture. Filters, all in 5.1: aresample(async, first_pts), aformat, apad,
 // atrim(end_sample), asetpts, concat, volume, afade(ss, ns), anullsrc,
-// loudnorm(measured_*, linear, print_format).
+// loudnorm(measured_*, linear, print_format), alimiter(limit, level, attack,
+// release): the true-peak limiter after the master pass, at 192 kHz.
 import { parseLoudnorm, type LoudnormMeasure } from "../04-cut/ffmpeg.ts";
 import type { MediaTools } from "../09-normalize/tools.ts";
 
@@ -20,6 +21,10 @@ export const MIN_FADE_MS = 12;
 export const MAX_FADE_MS = 40;
 /** The most silence a voice span is padded with at its end (a file a few ms short). A longer shortfall fails the mix. */
 export const PAD_SAMPLES = 2400;
+/** The master's limiter runs at this rate, so it limits the true peak (between samples), not just the samples. */
+export const OVERSAMPLE = 192_000;
+/** The limiter sits this far under the profile's true-peak target: room for the AAC encode's overshoot. */
+export const TRUE_PEAK_MARGIN_DB = 0.5;
 
 /** One stretch of a file that plays in a segment: `seek` seconds into it, for `dur` seconds. An empty input is silence. */
 export type AudioSpan = { input: string; seek: number; dur: number };
@@ -95,7 +100,10 @@ export function mixGraph(segments: readonly MixSegment[], o: { gains: readonly n
     : m
       ? `loudnorm=${t}:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`
       : `loudnorm=${t}`;
-  parts.push(`[acat]${loud},aresample=${RATE},${AUDIO_OUT}[aout]`);
+  // QA M7: loudnorm's linear pass doesn't hold the ceiling, and the AAC encode adds a little: a limiter
+  // at 4x (so it sees the peaks between samples) holds the master TRUE_PEAK_MARGIN_DB under the target.
+  const limiter = o.measure ? "" : `,aresample=${OVERSAMPLE},alimiter=limit=${(o.target.truePeakDb - TRUE_PEAK_MARGIN_DB).toFixed(1)}dB:level=disabled:attack=1:release=50`;
+  parts.push(`[acat]${loud}${limiter},aresample=${RATE},${AUDIO_OUT}[aout]`);
   return { inputs, graph: parts.join(";") };
 }
 
