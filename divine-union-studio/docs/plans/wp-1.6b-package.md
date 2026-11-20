@@ -90,16 +90,15 @@ Per piece in the making, after its variants pass QC (step `package`, after
 `stations/16-package/`: `copy.ts`, `lint.ts`, `captions-files.ts`,
 `chapters.ts`, `cover.ts`, `schedule.ts`, `zip.ts`, `render-source.ts`,
 `renders.ts`, `sources.ts`, `station.ts`, `steps.ts`, `review.ts`
-(`withPackages` for 1.7's room);
+(`packageSource`, the room's `PackageSource`);
 `shared/packages.ts`; `shared/checkpoint.ts` (identical to 1.8's);
 `app/package-jobs.ts`; `prompts/package.md`; the cover templates;
-`drizzle/0018_packages.sql` (after 1.5's 0017_renders; regenerated as
-0019 once 1.8's 0018_qc merges first).
+`drizzle/0019_packages.sql` (after 1.8's 0018_qc).
 
 Hot-file blocks (`// M1 1.6b: package`): `shared/jobs.ts` (`package`,
 `cover`, `package_zip`), `shared/db/schema.ts`, `shared/agent.ts`
 (`package`), `app/worker.ts`, `stations/10-plan/flow.ts`, `app/context.ts`
-(`packageRenders`, `covers`), `app/main.ts` (`withPackages`),
+(`packageRenders`, `covers`), `app/main.ts` (`packageSource`),
 `shared/stations.ts` (`package` built).
 
 ## Tests
@@ -138,24 +137,22 @@ block in `stations/10-plan/flow.ts`; 1.5 registers its render steps there and
 1.8 its QC steps in `app/order-jobs.ts`. Registration order doesn't matter:
 the groups run by name, so `package` always waits for `qc_variants`.
 
-**Joining 1.7's package editing.** `withPackages(source, config)`
-(`stations/16-package/review.ts`) wraps any `ReviewSource`: `Materials.platforms`
-come from the packages table (the wrapped source's media kept per platform),
-and `editPackage` writes the edit into `edited`, lints the package again in
-full (`relintRow`: profile limits, the lane's rules, the search phrase) and
-clears its zip. 1.7's route is unchanged apart from its lint prefixes
-(`PACKAGE_LINT_PREFIXES` from `shared/kayfabe.ts`): it still refuses a
-Divine Union tell (422) with `lintPackageFields`, now extended here, and still
-records each field's before and after with `recordFeedback()` (stage
-`package`, the platform, target `package:<id>`). The Approve effect
-(`shared/piece-gate.ts`) calls `settlePackages()`. `app/main.ts` sets
-`review: withPackages(noMaterials, config)`; with 1.8 it becomes
-`withPackages(withQc(noMaterials, ...), config)`.
+**Joining 1.7's package editing.** `packageSource(config)`
+(`stations/16-package/review.ts`) is the room's `PackageSource`
+(`shared/review-source.ts`), passed in as `new RendersReviewSource({ blobs,
+packages })` inside `withQc` in `app/main.ts`; the seam carries everything
+packaging shows and edits, so there is no wrapper of its own. Its
+`editPackage` writes the edit into `edited`, lints the package again in full
+(`relintRow`: profile limits, the lane's rules, the search phrase, the
+chapters) and clears its zip; an edit to the title or caption also sends the
+package back to draft with "cover: refreshing" and queues a cover job, which
+redraws the cover and keeps an approved package approved. 1.7's route still
+refuses a Divine Union tell (422) with `lintPackageFields` and records each
+field's before and after with `recordFeedback()` (stage `package`, the
+platform, target `package:<id>`). The Approve effect (`shared/piece-gate.ts`)
+calls `settlePackages()`.
 
-**Migration.** `0018_packages`, generated after 1.5's `0017_renders`. 1.8
-merges first with `0018_qc`, so at this branch's merge delete
-`0018_packages.sql`, its snapshot and its journal entry, take 1.8's, and run
-`pnpm db:generate --name packages` to get `0019_packages`.
+**Migration.** `0019_packages`, generated after 1.8's `0018_qc`.
 `shared/checkpoint.ts` is byte-identical to 1.8's, so their adds merge clean.
 
 **Other hot files.** `shared/jobs.ts` (`package` worker, `cover` and
@@ -164,6 +161,33 @@ merges first with `0018_qc`, so at this branch's merge delete
 (`PACKAGE_SPECS`), `app/context.ts` (`packageRenders`, `covers`),
 `app/web/routes.ts` (`POST /api/packages/:id/zip`), `shared/pieces.ts`
 (`piece.json` gains `packages`; the driver passes `db`).
+
+## Review fixes (2026-11-19)
+
+1. Tells are stems with no word boundary (`EXPLICIT_TELL`, shared with Check
+   C14): `#darkcomedytok`, "comedian", "parodied" are caught; "comedown" is
+   not a tell (decided).
+2. Rye's identity is checked on a squashed copy too (`identityIn`):
+   `#RyeCordon`, `ryecordon.com`, `@regencivics`, "RYE".
+3. A first comment that sells: any domain-like token or "dot com", payment
+   and contact words; euros and pounds are prices held to the floor.
+4. Empty titles and captions are errors; the trim drops whole sentences; a
+   broken title falls back to the caption's first line; what can't be fixed
+   stays draft and the piece goes on to review.
+5. Edits to the words redraw the cover (above).
+6 to 9, 13. Zips keyed on the package's state, refused while draft or
+   redrawing, written back only if nothing changed meanwhile, re-pinned to
+   the newest render attempt, streamed to disk and R2, no lint in meta.json;
+   the route answers 409 for an older version or an unfinished package.
+10, 11. X by weight (twitter-text v3 rules), hashtags in the caption
+   count, YouTube's description refuses < and >, the chapters linted and
+   cleaned as their own field.
+12. A variant's cover time is a word gap on its own timeline.
+14. The estimate prices the retry (1.5 runs), the run's spend is logged
+   beside its cap, a budget stop fails the job with no retry.
+15. One ffmpeg call per still, the face model once per job.
+16. VTT text escapes & < >.
+18. Fails closed: an unreadable or platform-less bible means no packages.
 
 ## Deferred
 
