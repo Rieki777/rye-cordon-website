@@ -158,8 +158,10 @@ RUN NODE_ENV=development pnpm install --frozen-lockfile \
 # marker, so it is built only once verify has passed.
 FROM runtime
 COPY --from=verify /tmp/verified /tmp/verified
-# M1 1.5: tini is PID 1. It reaps every child (a browser a killed render left)
-# and passes Railway's stop signal on to node.
-ENTRYPOINT ["/usr/bin/tini", "--"]
+# M1 1.5: tini reaps every child (a browser a killed render left) and passes
+# Railway's stop signal on to node. Railway starts the container under its own
+# init, so tini isn't PID 1 there: -s registers it as a child subreaper, or it
+# warns and reaps nothing (seen in the 2026-11-20 boot log).
+ENTRYPOINT ["/usr/bin/tini", "-s", "--"]
 # Node 22 runs the TypeScript sources directly; there is no build step.
 CMD ["node", "app/main.ts"]
