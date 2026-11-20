@@ -6,7 +6,7 @@ import { laneOf } from "../shared/lanes.ts";
 import { budgetLaneLabel, providerLabel } from "../shared/ledger.ts";
 import { getOrder } from "../shared/orders.ts";
 import { EDIT_NOTE_WINDOW_MS, editNoteSince } from "../stations/10-plan/edit-note.ts";
-import { failedOrdersOfUpload, orderProblems, pieceCode, retryOrder, retryPiece, stepWords } from "../stations/10-plan/recovery.ts";
+import { failedOrdersOfUpload, orderProblems, pieceCode, resumeStoppedOrder, retryOrder, retryPiece, stepWords } from "../stations/10-plan/recovery.ts";
 import type { Ctx } from "./context.ts";
 import { createLoginLink } from "./web/auth.ts";
 
@@ -86,6 +86,13 @@ export async function retryOrderCommand(ctx: Ctx, args: string): Promise<void> {
   const [what = "", seqArg = "", pieceArg = ""] = args.trim().split(/\s+/);
   const o = await orderBySeq(ctx, seqArg);
   if (!o) return void (await messenger.send(what.toLowerCase() === "piece" ? "Usage: /retry piece 14 2" : "Usage: /retry order 14"));
+  // Stopped at its budget: no retry spends until Rye raises it; /retry order asks him on the budget card again.
+  if (o.budgetHold === "stopped") {
+    if (what.toLowerCase() !== "order") return void (await messenger.send(`Order ${o.seq} was stopped at its budget, so nothing in it is retried. /retry order ${o.seq} asks you for a new budget.`));
+    const res = await resumeStoppedOrder(ctx.deps, o.id);
+    if (!res.ok) return void (await messenger.send(`Order ${o.seq} is ${words(res.status ?? "gone")}; there is nothing to go on with.`));
+    return void (await messenger.send(`Order ${o.seq} was stopped at its budget. Nothing is retried until you raise it: the budget card is above.`));
+  }
   if (what.toLowerCase() === "order") {
     const res = await retryOrder(db, o.id);
     if (!res.ok) return void (await messenger.send(`Order ${o.seq} is ${words(res.status ?? "gone")}, with nothing failed to retry.`));

@@ -18,28 +18,43 @@
 //                                      is a note through recordFeedback()
 //   pieceProblems(pieces)              each failed piece, in plain words, for a card
 //   orderProblems(db, orderId)         the same for one order, from the database
+//   resumeStoppedOrder(deps, orderId)  an order Rye stopped at its budget (Stop here)
+//                                      asks for a new budget on the order_budget card
+//                                      again; the pieces Stop here killed wait on it
+//
+// An order stopped at its budget (orders.budget_hold "stopped") is never
+// retried: retryOrder and retryPiece answer budget_stopped, and only a Raise
+// on the card (resumeStoppedOrder sends it) lets it spend again. A plan
+// failure is retried with a fresh plan job under a new key (the plan step
+// makes it): its dead job is not revived, so its run never repeats as it was.
 //
 // Each answers { ok: true, ... } or { ok: false, reason, status? }, never
 // throws for a subject that is gone or not failed. Status moves go through
 // shared/status.ts only.
 import { and, eq, inArray, like, or } from "drizzle-orm";
 import type { Db } from "../../shared/db/client.ts";
-import { jobs, orderFiles, orders, pieces, renders, uploads } from "../../shared/db/schema.ts";
+import { jobs, orderFiles, orderPlans, orders, pieces, renders, uploads } from "../../shared/db/schema.ts";
+import { OrderBudgetReached, orderSpendUsd } from "../../shared/ledger.ts";
+import { MIN_BUDGET_OVER_USD } from "../../shared/order-budget.ts";
 import { recordFeedback, targetRef } from "../../shared/feedback-events.ts";
 import type { JobKind } from "../../shared/jobs.ts";
 import { laneOf } from "../../shared/lanes.ts";
 import { getOrder, sourcesOf } from "../../shared/orders.ts";
 import { getPiece, type PieceRow } from "../../shared/pieces.ts";
-import { moveOrder, movePiece, retryUpload, type OrderStatus, type PieceStatus } from "../../shared/status.ts";
+import { moveOrder, movePiece, reopenOrderBudget, retryUpload, reviveBudgetStoppedPieces, type OrderStatus, type PieceStatus } from "../../shared/status.ts";
+import { askOrderBudget, type BudgetCardDeps } from "./budget-card.ts";
 import { renderPieceKey } from "../14-render/station.ts";
 import { FLOW, ORDER_STEPS, type Step } from "./flow.ts";
 
 export type RecoveryResult =
   | { ok: true; status: OrderStatus | PieceStatus; from: string | null; revived: number; pieces?: number }
-  | { ok: false; reason: "not_found" | "not_failed"; status?: string };
+  | { ok: false; reason: "not_found" | "not_failed" | "budget_stopped"; status?: string };
 
-/** The order steps' job kinds, for reviving an order's dead jobs. */
-const ORDER_KINDS: readonly JobKind[] = ["normalize", "analyze", "sync", "mezz", "color_fit", "order_plan"];
+/** The order steps' job kinds, for reviving an order's dead jobs. Never order_plan: a plan retry gets a fresh job under a new key. */
+const ORDER_KINDS: readonly JobKind[] = ["normalize", "analyze", "sync", "mezz", "color_fit"];
+
+/** Rye chose Stop here on the order's budget: nothing is retried until he raises it. */
+const stopped = (o: { budgetHold: string | null } | null): boolean => o?.budgetHold === "stopped";
 
 /**
  * Dead jobs back to queued with fresh attempts and no parent (the driver that
@@ -86,6 +101,7 @@ export async function failedOrdersOfUpload(db: Db, sourceId: string): Promise<st
 export async function retryOrder(db: Db, orderId: string): Promise<RecoveryResult> {
   const order = await getOrder(db, orderId);
   if (!order) return { ok: false, reason: "not_found" };
+  if (stopped(order)) return { ok: false, reason: "budget_stopped", status: order.status };
   if (order.status !== "failed") {
     const failed = await db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.orderId, orderId), eq(pieces.status, "failed")));
     if (!failed.length) return { ok: false, reason: "not_failed", status: order.status };
@@ -129,6 +145,7 @@ export async function retryPiece(db: Db, pieceId: string): Promise<RecoveryResul
   const piece = await getPiece(db, pieceId);
   if (!piece) return { ok: false, reason: "not_found" };
   if (piece.status !== "failed") return { ok: false, reason: "not_failed", status: piece.status };
+  if (stopped(await getOrder(db, piece.orderId))) return { ok: false, reason: "budget_stopped", status: piece.status };
   const from = piece.failedStage;
   const def = from ? FLOW.get(from as Step) : undefined;
   const kinds: JobKind[] = def ? [def.kind] : [];
@@ -148,6 +165,31 @@ export async function retryPiece(db: Db, pieceId: string): Promise<RecoveryResul
   if (!(await movePiece(db, piece.id, "making", { step: from }))) return { ok: false, reason: "not_failed", status: (await getPiece(db, pieceId))?.status };
   await moveOrder(db, piece.orderId, "producing");
   return { ok: true, status: "making", from, revived };
+}
+
+/**
+ * An order Rye stopped at its budget, back on the order_budget card: the hold
+ * goes from stopped to held, the pieces Stop here killed go back to making
+ * (their paid work waits on the hold), and the card asks again, Raise or Stop
+ * here. Nothing spends until he raises it. budget_stopped's opposite:
+ * not_failed when the order isn't stopped, or is done or killed.
+ */
+export async function resumeStoppedOrder(deps: BudgetCardDeps, orderId: string): Promise<RecoveryResult> {
+  const { db } = deps;
+  const order = await getOrder(db, orderId);
+  if (!order) return { ok: false, reason: "not_found" };
+  if (!stopped(order) || order.status === "done" || order.status === "killed") return { ok: false, reason: "not_failed", status: order.status };
+  if (!(await reopenOrderBudget(db, orderId))) return { ok: false, reason: "not_failed", status: order.status };
+  const revived = await reviveBudgetStoppedPieces(db, orderId);
+  if (revived) await moveOrder(db, orderId, "producing");
+  const [plan] = await db.select({ estUsd: orderPlans.estUsd }).from(orderPlans).where(and(eq(orderPlans.orderId, orderId), eq(orderPlans.version, order.planVersion)));
+  const spentUsd = await orderSpendUsd(db, orderId);
+  const budgetUsd = order.budgetUsd ?? 0;
+  // What is left of the estimate, at least the budget's floor over it: what the card says the rest needs.
+  const needUsd = Math.max(MIN_BUDGET_OVER_USD, Math.round(((plan?.estUsd ?? 0) - spentUsd) * 100) / 100);
+  await askOrderBudget(deps, new OrderBudgetReached(`order ${order.seq} asks for a new budget`, { orderId, spentUsd, budgetUsd, needUsd, stopped: false }, new Date()));
+  const now = await getOrder(db, orderId);
+  return { ok: true, status: now?.status ?? order.status, from: null, revived };
 }
 
 /**

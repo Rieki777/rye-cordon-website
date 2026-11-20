@@ -271,6 +271,33 @@ export async function stopOrderBudget(conn: Conn, orderId: string): Promise<bool
   return res.affectedRows === 1;
 }
 
+/** What Stop here writes on the pieces it kills (shared/order-budget.ts), so a resume finds exactly those. */
+export const BUDGET_STOP_NOTE = "the order was stopped at its budget";
+
+/**
+ * fix-flow: /retry order N after Stop here asks Rye for a new budget on the
+ * order_budget card again: stopped goes back to held, which the card decides
+ * (Raise lifts it, Stop here stops it again). False unless it was stopped.
+ */
+export async function reopenOrderBudget(conn: Conn, orderId: string): Promise<boolean> {
+  const [res] = await conn.update(orders).set({ budgetHold: "held" }).where(and(eq(orders.id, orderId), eq(orders.budgetHold, "stopped")));
+  return res.affectedRows === 1;
+}
+
+/**
+ * With the budget reopened, the pieces Stop here killed (and only those:
+ * killed with BUDGET_STOP_NOTE) go back to making, on the step they were
+ * on; their paid work waits on the hold until Rye raises it. The one move
+ * out of killed, and only for these. Returns how many.
+ */
+export async function reviveBudgetStoppedPieces(conn: Conn, orderId: string): Promise<number> {
+  const [res] = await conn
+    .update(pieces)
+    .set({ status: "making", lastError: null, failedStage: null })
+    .where(and(eq(pieces.orderId, orderId), eq(pieces.status, "killed"), eq(pieces.lastError, BUDGET_STOP_NOTE)));
+  return res.affectedRows;
+}
+
 // M1 1.2: orders. Every piece status and transition M1 needs. A row is made
 // queued (or dropped) at G0's Approve; the flow driver makes it; G-final (1.7)
 // approves, redoes or kills it.

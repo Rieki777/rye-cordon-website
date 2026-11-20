@@ -11,6 +11,7 @@ import { latestGate } from "../../shared/gates.ts";
 import { getOrder } from "../../shared/orders.ts";
 import { killFailedPiece, pieceProblems, plainReason, problemsMessage, retryOrder, retryPiece } from "../../stations/10-plan/recovery.ts";
 import { renderPieceKey } from "../../stations/14-render/station.ts";
+import { BUDGET_STOP_NOTE } from "../../shared/status.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { button, command } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
@@ -130,6 +131,48 @@ describe("a piece whose render failed", () => {
   });
 });
 
+describe("an order Rye stopped at its budget (Stop here)", () => {
+  async function stoppedOrder(): Promise<number> {
+    const { seq } = await seedOrder(t.db, t.blobs, { status: "in_review" });
+    await t.db.update(orders).set({ budgetUsd: 4, budgetHold: "stopped", planVersion: 1 }).where(eq(orders.id, ORDER_ID));
+    const row = (n: number, status: "failed" | "killed" | "in_review", lastError: string | null) => ({ id: `${ORDER_ID}-p0${n}`, orderId: ORDER_ID, n, lane: "divine-union", series: null, format: "short" as const, status, step: "direct", spec: {}, planVersion: 1, lastError, failedStage: status === "failed" ? "direct" : null });
+    await t.db.insert(pieces).values([row(1, "killed", BUDGET_STOP_NOTE), row(2, "in_review", null), row(3, "killed", null)]);
+    return seq;
+  }
+
+  test("nothing is retried; /retry piece says why", async () => {
+    const seq = await stoppedOrder();
+    await t.db.update(pieces).set({ status: "failed", lastError: "the Director failed: x" }).where(eq(pieces.id, `${ORDER_ID}-p03`));
+    expect(await retryPiece(t.db, `${ORDER_ID}-p03`)).toMatchObject({ ok: false, reason: "budget_stopped" });
+    expect(await retryOrder(t.db, ORDER_ID)).toMatchObject({ ok: false, reason: "budget_stopped" });
+    await t.app.handle(command("retry", `piece ${seq} 3`));
+    expect(t.messenger.texts().at(-1)).toBe(`Order ${seq} was stopped at its budget, so nothing in it is retried. /retry order ${seq} asks you for a new budget.`);
+    expect((await t.db.select().from(pieces).where(eq(pieces.id, `${ORDER_ID}-p03`)))[0]?.status).toBe("failed");
+  });
+
+  test("/retry order N asks for a new budget on the same order_budget card; the pieces Stop here killed wait on it", async () => {
+    const seq = await stoppedOrder();
+    await t.app.handle(command("retry", `order ${seq}`));
+    const card = t.messenger.sent.find((c) => c.text.startsWith(`Order ${seq} paused at its budget`));
+    expect(card?.opts.buttons?.[0]?.map((b) => b.text)).toEqual([expect.stringMatching(/^Raise to \$\d+$/), "Stop here"]);
+    expect(t.messenger.texts().at(-1)).toBe(`Order ${seq} was stopped at its budget. Nothing is retried until you raise it: the budget card is above.`);
+    const [o] = await t.db.select().from(orders).where(eq(orders.id, ORDER_ID));
+    expect(o).toMatchObject({ budgetHold: "held", status: "producing" });
+    const ps = await t.db.select().from(pieces).where(eq(pieces.orderId, ORDER_ID));
+    // Only the piece Stop here killed comes back; one Rye killed himself stays killed.
+    expect(ps.map((p) => [p.n, p.status]).sort()).toEqual([
+      [1, "making"],
+      [2, "in_review"],
+      [3, "killed"],
+    ]);
+    const gate = await latestGate(t.db, `budget:${ORDER_ID}`);
+    expect(gate).toMatchObject({ kind: "order_budget", status: "open" });
+    // Raise on that card: the budget goes up and the order spends again.
+    await t.app.handle(button(`g:${gate!.id}:a`));
+    expect(await t.db.select({ hold: orders.budgetHold }).from(orders).where(eq(orders.id, ORDER_ID))).toEqual([{ hold: null }]);
+  });
+});
+
 describe("a failed order", () => {
   test("/retry order N after a planning failure goes back and plans", async () => {
     const { seq } = await seedOrder(t.db, t.blobs, { status: "submitted" });
@@ -141,6 +184,21 @@ describe("a failed order", () => {
     expect(t.messenger.texts().at(-1)).toBe(`Retrying order ${seq} from planning. What is done stays done.`);
     await spin(3);
     expect((await getOrder(t.db, ORDER_ID))?.status).toBe("plan_review");
+  });
+
+  test("a plan job that died: the retry plans with a fresh job under a new key, never the dead one again", async () => {
+    const { seq } = await seedOrder(t.db, t.blobs, { status: "understanding" });
+    await t.db.insert(jobs).values({ id: "01JPLANJOBDEAD000000000001", kind: "order_plan", subject: ORDER_ID, idempotencyKey: `order_plan:${ORDER_ID}:0`, status: "dead", payload: {}, priority: 0, maxAttempts: 5, attempts: 5, runAfter: new Date(), lastError: "Claude API overloaded", finishedAt: new Date(), parentId: null });
+    await t.db.update(orders).set({ status: "failed", failedStage: "plan", lastError: "the plan job died after 5 tries: Claude API overloaded" }).where(eq(orders.id, ORDER_ID));
+    t.agent.enqueue(success(routeOut([{ lane: "divine-union", series: null, ask: "shorts", videos: [1] }])), success({ pieces: [modelPiece()], shoot_list: [], questions: [], deferred: [] }));
+    await t.app.handle(command("retry", `order ${seq}`));
+    await spin(3);
+    expect((await getOrder(t.db, ORDER_ID))?.status).toBe("plan_review");
+    const plans = (await t.db.select().from(jobs).where(eq(jobs.kind, "order_plan"))).map((j) => [j.idempotencyKey, j.status]).sort();
+    expect(plans).toEqual([
+      [`order_plan:${ORDER_ID}:0`, "dead"],
+      [`order_plan:${ORDER_ID}:1`, "done"],
+    ]);
   });
 
   test("an order that isn't failed has nothing to retry", async () => {

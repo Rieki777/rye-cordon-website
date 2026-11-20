@@ -18,7 +18,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { orders, pieces } from "./db/schema.ts";
 import { GateNotAllowed } from "./gate-errors.ts";
 import type { DecideOptions, Effects, GateRow } from "./gates.ts";
-import { movePiece, raiseOrderBudget, stopOrderBudget } from "./status.ts";
+import { BUDGET_STOP_NOTE, movePiece, raiseOrderBudget, stopOrderBudget } from "./status.ts";
 
 /** ORDER_BUDGET_MARGIN's default. */
 export const DEFAULT_ORDER_BUDGET_MARGIN = 1.5;
@@ -66,7 +66,7 @@ export const orderBudgetEffects: Effects = {
     }
     await stopOrderBudget(tx, orderId);
     const live = await tx.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.orderId, orderId), inArray(pieces.status, [...UNFINISHED])));
-    for (const p of live) await movePiece(tx, p.id, "killed", { lastError: "the order was stopped at its budget" });
+    for (const p of live) await movePiece(tx, p.id, "killed", { lastError: BUDGET_STOP_NOTE });
     return null;
   },
   addNote: async () => null,
