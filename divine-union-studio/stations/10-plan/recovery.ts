@@ -43,6 +43,7 @@ import { getOrder, sourcesOf } from "../../shared/orders.ts";
 import { getPiece, type PieceRow } from "../../shared/pieces.ts";
 import { moveOrder, movePiece, reopenOrderBudget, retryUpload, reviveBudgetStoppedPieces, type OrderStatus, type PieceStatus } from "../../shared/status.ts";
 import { askOrderBudget, type BudgetCardDeps } from "./budget-card.ts";
+import type { PieceRetry } from "../../app/web/retry.ts";
 import { renderPieceKey } from "../14-render/station.ts";
 import { FLOW, ORDER_STEPS, type Step } from "./flow.ts";
 
@@ -267,3 +268,17 @@ export function problemsMessage(seq: number, problems: readonly PieceProblem[], 
 
 /** The order steps, for a caller that wants to know an order failed before its plan. */
 export const isOrderStep = (step: string | null): boolean => !!step && (ORDER_STEPS as readonly string[]).includes(step);
+
+/**
+ * The review room's Retry (app/web/retry.ts PieceRetry), wired in
+ * app/main.ts: retryPiece, with its refusals in words Rye reads.
+ */
+export const roomPieceRetry: PieceRetry = {
+  retryPiece: async (db, pieceId) => {
+    const res = await retryPiece(db, pieceId);
+    if (res.ok) return { ok: true };
+    if (res.reason === "budget_stopped") return { ok: false, why: "This order was stopped at its budget, so nothing in it is retried. /retry order in Telegram asks you for a new budget." };
+    if (res.reason === "not_found") return { ok: false, why: "That piece is gone." };
+    return { ok: false, why: `This piece is ${(res.status ?? "not failed").replace(/_/g, " ")} now, so there is nothing to retry.` };
+  },
+};

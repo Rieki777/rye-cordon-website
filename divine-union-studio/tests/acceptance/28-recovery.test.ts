@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { jobs, orders, pieces } from "../../shared/db/schema.ts";
 import { latestGate } from "../../shared/gates.ts";
 import { getOrder } from "../../shared/orders.ts";
-import { killFailedPiece, pieceProblems, plainReason, problemsMessage, retryOrder, retryPiece } from "../../stations/10-plan/recovery.ts";
+import { killFailedPiece, pieceProblems, plainReason, problemsMessage, retryOrder, retryPiece, roomPieceRetry } from "../../stations/10-plan/recovery.ts";
 import { renderPieceKey } from "../../stations/14-render/station.ts";
 import { BUDGET_STOP_NOTE } from "../../shared/status.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
@@ -107,6 +107,14 @@ describe("a failed piece", () => {
     await spin(3);
     expect((await getOrder(t.db, ORDER_ID))?.status).toBe("done");
     expect(t.messenger.texts()).toContain(`Order ${seq} is done: nothing left to make.`);
+  });
+
+  test("the review room's Retry (roomPieceRetry, wired in app/main.ts) retries it, and says why when it can't", async () => {
+    await twoFailedPieces();
+    t.agent.otherwise(() => null);
+    expect(await roomPieceRetry.retryPiece(t.db, `${ORDER_ID}-p01`)).toEqual({ ok: true });
+    expect(await roomPieceRetry.retryPiece(t.db, `${ORDER_ID}-p01`)).toEqual({ ok: false, why: "This piece is making now, so there is nothing to retry." });
+    expect(await roomPieceRetry.retryPiece(t.db, "nope")).toEqual({ ok: false, why: "That piece is gone." });
   });
 
   test("/retry order N with only failed pieces retries all of them", async () => {

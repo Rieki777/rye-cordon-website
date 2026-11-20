@@ -96,6 +96,6 @@ test("Kill on a failed piece goes through decideGate, with its why", async () =>
 test("the order card counts it as failed, never still making, and says what to do", async () => {
   const r = await orderReview(t.db, t.review, order.orderId);
   const text = orderCard(r!, "https://studio.test").text;
-  expect(text.split("\n")[0]).toBe(`Order ${order.seq}: 4 pieces ready, 2 passed QC, 2 flagged. 1 failed: tap Retry in the review room.`);
+  expect(text.split("\n")[0]).toBe(`Order ${order.seq}: 4 pieces ready, 2 passed QC, 2 flagged. 1 failed: tap Retry in the review room, or /retry order ${order.seq}.`);
   expect(text).not.toContain("still making");
 });

@@ -58,6 +58,7 @@ import { closeHttpServer, listen, makeHttpServer } from "./http.ts";
 import { pollTelegram, shutdownGraceMs, shutdownSequence } from "./lifecycle.ts";
 import { NO_TELEGRAM_FILES, RoutedMessenger, bigFileInDb } from "./roles.ts";
 import { webRoutes } from "./web/routes.ts";
+import { roomPieceRetry } from "../stations/10-plan/recovery.ts";
 // M1 1.8: QC in the review room
 import { RendersReviewSource } from "../stations/14-render/review-source.ts";
 import { withQc } from "../stations/15-qc/review.ts";
@@ -235,6 +236,8 @@ const app = buildApp({
   // and the critic's verdicts on top (batch approve reads them). M1 1.6b: each platform's package from
   // the packages table, and Rye's edits back to it (stations/16-package/review.ts).
   review: withQc(new RendersReviewSource({ blobs, packages: packageSource(config), priceFloorUsd: config.kayfabe.priceFloorUsd }), () => app.ctx.deps.qcRenders),
+  // QA B3: the room's Retry on a failed piece is fix-flow's retry (stations/10-plan/recovery.ts).
+  pieceRetry: roomPieceRetry,
   checks: () => [
     // /check arriving at all proves the bot works; this line says which mode it is in.
     { name: "telegram", run: async () => (telegramServer ? "big-file mode, files up to 2 GB" : "files up to 20 MB") },
