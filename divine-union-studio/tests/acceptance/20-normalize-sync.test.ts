@@ -120,9 +120,9 @@ describe.skipIf(!tools.ffmpeg)("acceptance 20: normalize and sync an order", () 
       expect(m.signalsKey && t.blobs.objects.has(m.signalsKey)).toBe(true);
       expect(m.voiceTier).not.toBeNull();
     }
-    // The mezzanine ran outside the flow, at the lowest priority.
+    // QA M9: the mezzanine is making's, so nothing queued it before G0.
     const mezz = await t.db.select().from(jobs).where(eq(jobs.kind, "mezz"));
-    expect(mezz.every((j) => j.parentId === null && j.priority === -10)).toBe(true);
+    expect(mezz).toEqual([]);
     // The steps' jobs hung under the driver.
     const driver = (await t.db.select().from(jobs).where(eq(jobs.kind, "order_advance")))[0]!;
     for (const kind of ["normalize", "analyze", "sync"] as const) {

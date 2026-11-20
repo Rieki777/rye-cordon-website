@@ -84,6 +84,8 @@ const failWindow: JobSpec["onDead"] = async (ctx, job) => {
 };
 
 export const normalizeSpec = spec("normalize", async (ctx, job, signal) => {
+  // HOOK(fix-ops, MEDIA_SLOTS): normalize runs two at a time (shared/config.ts DEFAULT_CONCURRENCY).
+  // Once fix-ops' media semaphore lands, acquire a slot here, around normalizeSource, through its API.
   await normalizeSource({ db: ctx.deps.db, blobs: ctx.deps.blobs, tools: mediaTools(ctx) }, job.subject, { orderId: orderOf(job) || null, signal });
   return DONE;
 });

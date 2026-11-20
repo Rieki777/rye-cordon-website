@@ -15,6 +15,7 @@ import { buildOrderSheet, planOrder, replanOrder, trySendCard, type PlanDeps } f
 import { pieceProblems, problemsMessage } from "../stations/10-plan/recovery.ts";
 import { settleVoiceEditNotes } from "../stations/10-plan/edit-note.ts";
 import { registerOrderSteps } from "../stations/10-plan/steps.ts";
+import { enqueueMakingMedia } from "../stations/09-normalize/steps.ts";
 import { pingOrder } from "../stations/05-review/piece-review.ts";
 import { registerDirectSteps } from "../stations/12-direct/steps.ts";
 import { registerQcSteps } from "../stations/15-qc/loop.ts";
@@ -79,6 +80,8 @@ export const orderAdvanceSpec: JobSpec = {
       return { done: true };
     }
     if (status === "producing" || status === "in_review") {
+      // QA M9: the mezzanines wait for G0's Approve; queued once (their keys).
+      await enqueueMakingMedia(db, order.id, order.lane);
       const live = await piecesOf(db, order.id, LIVE_PIECE);
       // Nothing left making: in review. A failed piece needs Rye (retry or kill), so it counts as settled:
       // the order is ready with problems and says which pieces and why, once per set of failed pieces.

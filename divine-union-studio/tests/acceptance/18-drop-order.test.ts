@@ -122,12 +122,12 @@ test("three files through the drop page's routes become an order, uploads with o
     expect(r.r2Key).toMatch(new RegExp(`^raw/regen-civics/${orderId}/[0-9A-Z]{26}\\.mov$`));
   }
 
-  // The pipeline: the order's flow normalizes each video (and queues its mezzanine); transcription
-  // waits for the FLAC normalize makes (M1 1.3; these fake bytes never make one); the story brain
-  // and cut never take them.
+  // The pipeline: the order's flow normalizes each video (its mezzanine waits for G0's Approve, QA M9);
+  // transcription waits for the FLAC normalize makes (M1 1.3; these fake bytes never make one); the
+  // story brain and cut never take them.
   await t.app.drain();
   const kinds = (await t.db.select({ kind: jobs.kind, subject: jobs.subject }).from(jobs)).filter((j) => rows.some((r) => r.sourceId === j.subject));
-  expect(kinds.map((k) => k.kind).sort()).toEqual(["mezz", "mezz", "mezz", "normalize", "normalize", "normalize"]);
+  expect(kinds.map((k) => k.kind).sort()).toEqual(["normalize", "normalize", "normalize"]);
   for (const r of rows) {
     const [after] = await t.db.select().from(uploads).where(and(eq(uploads.sourceId, r.sourceId)));
     expect(after?.status).toBe("received");

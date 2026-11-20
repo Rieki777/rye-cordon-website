@@ -244,8 +244,17 @@ export function parseConcurrency(list: string): Partial<Record<JobKind, number>>
   return out;
 }
 
+/**
+ * Kinds that run more than one at a time unless JOB_CONCURRENCY says
+ * otherwise. QA M9: two sources normalize at once (an iPhone 4K HDR proxy
+ * peaks near 1 GB of ffmpeg memory, and the mezzanine no longer runs
+ * beside it before G0). fix-ops' media semaphore (MEDIA_SLOTS) holds the
+ * machine-wide limit once it lands: see the hook in app/media-jobs.ts.
+ */
+export const DEFAULT_CONCURRENCY: Partial<Record<JobKind, number>> = { normalize: 2 };
+
 export function concurrencyOf(config: Pick<Config, "jobConcurrency">, kind: JobKind): number {
-  return config.jobConcurrency[kind] ?? 1;
+  return config.jobConcurrency[kind] ?? DEFAULT_CONCURRENCY[kind] ?? 1;
 }
 
 /** H7: MEDIA_SLOTS, else 4 on an 8 GB render service and 2 everywhere else (ROLE=all at 6 GB). */

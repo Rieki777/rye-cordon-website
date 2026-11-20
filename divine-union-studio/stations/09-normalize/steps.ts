@@ -49,14 +49,18 @@ async function deadOf(db: Db, kind: JobKind, keys: readonly string[], what: stri
   return `${what} failed for ${rows.length} video${rows.length === 1 ? "" : "s"}: ${(rows[0]!.lastError ?? "no error recorded").split("\n")[0]!.slice(0, 160)}`;
 }
 
-/** Per source, fast, so planning starts early. The mezzanine goes on the queue at the lowest priority, outside the flow: no order waits on it. */
+/**
+ * Per source, fast, so planning starts early. QA M9: the mezzanine is
+ * picture work only making needs, so it waits for G0's Approve
+ * (enqueueMakingMedia); until then nothing competes with the FLAC, the
+ * proxy and transcription.
+ */
 export const normalizeStep: StepDef<OrderStepCtx> = {
   kind: "normalize",
   enqueue: async (ctx) => {
     const out: NewJob[] = [];
     for (const sourceId of ctx.sourceIds) {
       out.push({ kind: "normalize", subject: sourceId, idempotencyKey: await normalizeKey(ctx.db, sourceId), laneId: ctx.lane, payload: { orderId: ctx.orderId }, priority: 5 });
-      await enqueue(ctx.db, { kind: "mezz", subject: sourceId, idempotencyKey: mezzKey(sourceId), laneId: ctx.lane, payload: { orderId: ctx.orderId }, priority: MEZZ_PRIORITY });
     }
     return out;
   },
@@ -90,6 +94,21 @@ export async function syncFinished(db: Db, orderId: string): Promise<boolean> {
 }
 
 export const ORDER_STEPS_1_3 = { normalize: normalizeStep, analyze: analyzeStep, sync: syncStep } as const;
+
+/**
+ * QA M9: after G0's Approve, the picture work only making needs: each
+ * source's mezzanine, at the lowest priority, outside the flow (render uses
+ * the raw file until it lands). Its key makes a second call a no-op. Returns
+ * how many it queued.
+ */
+export async function enqueueMakingMedia(db: Db, orderId: string, lane: string | null): Promise<number> {
+  let made = 0;
+  for (const sourceId of await sourcesOf(db, orderId)) {
+    const res = await enqueue(db, { kind: "mezz", subject: sourceId, idempotencyKey: mezzKey(sourceId), laneId: lane, payload: { orderId }, priority: MEZZ_PRIORITY });
+    if (res.created) made++;
+  }
+  return made;
+}
 
 /** The flow's view of an order: its lane and its source videos (never the voice brief). */
 async function orderCtx(s: StepCtx): Promise<OrderStepCtx> {
