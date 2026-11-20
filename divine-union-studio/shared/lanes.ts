@@ -188,12 +188,13 @@ export function parseLaneArg(arg: string): LaneId | null {
 }
 
 /**
- * M1 1.2: whether footage from one lane may be routed to another. A kayfabe
- * lane's footage (Divine Union: characters in character) never goes to a
- * sincere lane, whatever a brief or a model says; the reverse is allowed.
+ * M1 1.2: whether footage from one lane may be routed to another. The kayfabe
+ * wall runs both ways (red team, 2026-11-19): Divine Union footage never goes
+ * to a sincere lane, and a model never moves sincere footage into Divine
+ * Union, whatever a brief says. Rye starts a Divine Union order for that.
  */
 export function mayRoute(from: LaneId, to: LaneId): boolean {
-  return !laneOf(from).kayfabe || laneOf(to).kayfabe;
+  return laneOf(from).kayfabe === laneOf(to).kayfabe;
 }
 
 /** "Divine Union", or "Regen Civics: ReGen Ship" for a series. */

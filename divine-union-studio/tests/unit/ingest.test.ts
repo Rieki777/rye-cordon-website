@@ -33,7 +33,7 @@ test("a media upload is recorded as receiving and acked with its number and sour
   expect(res.created).toBe(true);
   const up = await getUpload(db, res.sourceId);
   expect([up.status, up.r2Key, up.note]).toEqual(["receiving", `inbox/${res.sourceId}/take_1.mp4`, "cut it hard"]);
-  expect(d.messenger.texts()).toEqual([`Got it. #${res.seq} (${res.sourceId}). Transcribing.`]);
+  expect(d.messenger.texts()).toEqual([`Got it. #${res.seq} (${res.sourceId}) for Divine Union (no lane tag, so the default; tag #civics, #rye or #du to choose). Transcribing.`]);
   expect(up.ackMessageId).toBe(d.messenger.sent[0]?.id);
 });
 
@@ -43,7 +43,7 @@ test("an idea is stored at once and skips the download", async () => {
   const up = await getUpload(db, res.sourceId);
   expect([up.kind, up.status, up.originRef]).toEqual(["idea", "received", "msg:77"]);
   expect((await d.blobs.get(up.r2Key)).toString()).toBe("Tax the chakras.");
-  expect(d.messenger.texts()).toEqual([`Got it. #${res.seq} (${res.sourceId}). Saved as an idea.`]);
+  expect(d.messenger.texts()).toEqual([`Got it. #${res.seq} (${res.sourceId}) for Divine Union (no lane tag, so the default; tag #civics, #rye or #du to choose). Saved as an idea.`]);
 });
 
 test("the same content twice makes one row and says so", async () => {

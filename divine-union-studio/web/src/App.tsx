@@ -20,5 +20,5 @@ export function App() {
   if (path === "/drop" || path.startsWith("/drop/")) return <Drop />;
   if (path === "/review" || path.startsWith("/review/")) return <Review path={path} />;
   if (path.startsWith("/order")) return <Later title="The order sheet" line="The order sheet opens here soon. For now the plan comes in Telegram." />;
-  return <Later title="Divine Union Studio" line="Nothing here." />;
+  return <Later title="Studio" line="Nothing here." />;
 }

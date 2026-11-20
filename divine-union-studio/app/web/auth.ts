@@ -284,7 +284,7 @@ function cookie(name: string, value: string, opts: { httpOnly: boolean; secure: 
 }
 
 function page(res: ServerResponse, status: number, text: string): void {
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Divine Union Studio</title></head><body><p>${text}</p></body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Studio</title></head><body><p>${text}</p></body></html>`;
   res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
   res.end(html);
 }

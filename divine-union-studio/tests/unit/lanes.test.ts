@@ -109,9 +109,10 @@ test("the draft bibles keep a safety net: Regen Civics flags money and health", 
   }
 });
 
-test("M1 1.2: Divine Union footage never routes to a sincere lane; sincere footage may go anywhere", () => {
+test("M1 1.2: the kayfabe wall runs both ways; sincere lanes may share footage", () => {
   for (const to of ["regen-civics", "rye"] as const) expect(mayRoute("divine-union", to)).toBe(false);
   expect(mayRoute("divine-union", "divine-union")).toBe(true);
   expect(mayRoute("rye", "regen-civics")).toBe(true);
-  expect(mayRoute("rye", "divine-union")).toBe(true);
+  // Red team 2026-11-19: a model must never move sincere footage into Divine Union. Rye starts a Divine Union order for that.
+  for (const from of ["regen-civics", "rye"] as const) expect(mayRoute(from, "divine-union")).toBe(false);
 });
