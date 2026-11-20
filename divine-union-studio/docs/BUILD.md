@@ -16,9 +16,9 @@ The coordinator session keeps this board. The plan behind it is
 - Every render test runs on the image's own ffmpeg inside the Docker build.
 - No package changes another package's files without the coordinator's say.
 
-## Status, 2026-11-19
+## Status, 2026-11-20
 
-M0 and M1 are complete and live (M1 finished 2026-11-19 with 89aa7a8). Next: the M1 acceptance test on Rye's first real order (`docs/plans/m1-drop-and-uplevel.md` section 10), then M2 and the music videos (`docs/plans/2026-11-19-music-videos.md`). What waits on Rye: `docs/setup/RYE-SHORTLIST.md`.
+M0 and M1 are complete and live (M1 finished 2026-11-19 with 89aa7a8). On 2026-11-20 a red team, a steelman and an end-to-end QA run went through it; five fix lanes (kayfabe, money, ops, order flow, review UX) shipped every blocker, critical and high finding (live at 2865dda, migrations to 0024). Ranked upgrades: `docs/plans/2026-11-20-upgrades.md`. Next: the M1 acceptance test on Rye's first real order (`docs/plans/m1-drop-and-uplevel.md` section 10), then M2 and the music videos (`docs/plans/2026-11-19-music-videos.md`). What waits on Rye: `docs/setup/RYE-SHORTLIST.md`.
 
 | ID | Package | Depends on | Status | Notes |
 |---|---|---|---|---|
