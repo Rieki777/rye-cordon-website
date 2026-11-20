@@ -71,15 +71,16 @@ test("cues come from the render's cues.json; stills are a JPEG in R2 with their 
   const r = finishedRenders([row({})])[0]!;
   await putJson(blobs, r.cuesKey!, { schema: "cues/1", fps: 30, cues: [{ words: [], text: "There is a tax", emphasis: [], start: 0, end: 1, segment: "g1" }] });
   const calls: string[][] = [];
-  // ffmpeg writes a JPEG for the still and a 360x640 bgr24 frame (the detector's size for 9:16).
+  // One ffmpeg call per time writes both: a JPEG for the still and a 360x640 bgr24 frame (the detector's size for 9:16).
   const tools = {
     ffmpeg: async (args: readonly string[]) => {
       calls.push([...args]);
-      const out = args.at(-1)!;
-      await writeFile(out, out.endsWith(".jpg") ? Buffer.from("jpeg") : Buffer.alloc(360 * 640 * 3, 90));
+      await writeFile(args.find((a) => a.endsWith(".bgr"))!, Buffer.alloc(360 * 640 * 3, 90));
+      await writeFile(args.at(-1)!, Buffer.from("jpeg"));
       return "";
     },
   } as unknown as MediaTools;
+  let loads = 0;
   const detector: FaceDetector = {
     name: "fake",
     frame: { width: 360, height: 640 },
@@ -88,7 +89,7 @@ test("cues come from the render's cues.json; stills are a JPEG in R2 with their 
       { t, x: 0.4, y: 0.3, w: 0.25, h: 0.2, score: 0.8, luma: 0.5, speaker: null },
     ],
   };
-  const src = new RendersTableSource({ db: null as never, blobs, tools, resolve: async () => "/in/master.mp4", faces: async () => detector });
+  const src = new RendersTableSource({ db: null as never, blobs, tools, resolve: async () => "/in/master.mp4", faces: async () => (loads++, detector) });
   expect((await src.cuesOf(r)).map((c) => c.text)).toEqual(["There is a tax"]);
   const frames = await src.framesAt(r, [1.25, 99]);
   expect(frames.map((f) => [f.timeSec, f.sharpness, f.face])).toEqual([
@@ -98,6 +99,11 @@ test("cues come from the render's cues.json; stills are a JPEG in R2 with their 
   ]);
   expect(frames[0]!.key).toBe("packages/O/O-p01/e1/stills/R1-1250.jpg");
   expect((await blobs.get(frames[0]!.key)).toString()).toBe("jpeg");
-  expect(calls[0]).toEqual(["-ss", "1.250", "-i", "/in/master.mp4", "-frames:v", "1", "-q:v", "3", expect.stringMatching(/1\.250\.jpg$/)]);
-  expect(calls[1]).toContain("scale=360:640");
+  // One call per time, both outputs; the face model loaded once for the job.
+  expect(calls).toHaveLength(2);
+  expect(calls[0]!.slice(0, 8)).toEqual(["-ss", "1.250", "-i", "/in/master.mp4", "-map", "0:v:0", "-frames:v", "1"]);
+  expect(calls[0]!.at(-1)).toMatch(/1\.250\.jpg$/);
+  expect(calls[0]).toContain("scale=360:640");
+  await src.framesAt(r, [2]);
+  expect(loads).toBe(1);
 });

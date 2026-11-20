@@ -89,6 +89,8 @@ export type RendersTableDeps = {
 
 export class RendersTableSource implements PackageRenderSource {
   private readonly deps: RendersTableDeps;
+  /** The face model, loaded once per frame size for this source's life (one job). */
+  private readonly detectors = new Map<string, Promise<FaceDetector>>();
 
   constructor(deps: RendersTableDeps) {
     this.deps = deps;
@@ -108,15 +110,21 @@ export class RendersTableSource implements PackageRenderSource {
     try {
       const input = this.deps.resolve ? await this.deps.resolve(render.finalKey, dir) : await this.deps.blobs.presignGet(render.finalKey, 3600);
       const small = detectorFrame(render.width, render.height);
-      const detector = await (this.deps.faces ?? (async (f) => (await loadFaceDetector(f)).detector))(small);
+      const size = `${small.width}x${small.height}`;
+      if (!this.detectors.has(size)) this.detectors.set(size, (this.deps.faces ?? (async (f) => (await loadFaceDetector(f)).detector))(small));
+      const detector = await this.detectors.get(size)!;
       const out: CoverFrame[] = [];
       for (const t of times) {
         const at = Math.max(0, Math.min(t, Math.max(0, render.durationSec - 1 / render.fps))).toFixed(3);
         const jpg = path.join(dir, `${at}.jpg`);
         const raw = path.join(dir, `${at}.bgr`);
-        await this.deps.tools.ffmpeg(["-ss", at, "-i", input, "-frames:v", "1", "-q:v", "3", jpg], { signal, limitMs: 120_000 });
-        await this.deps.tools.ffmpeg(["-ss", at, "-i", input, "-frames:v", "1", "-vf", `scale=${small.width}:${small.height}`, "-pix_fmt", "bgr24", "-f", "rawvideo", raw], { signal, limitMs: 120_000 });
-        const bgr = await readFile(raw);
+        // One seek and decode, two outputs: the small frame for scoring and the still at full size.
+        await this.deps.tools.ffmpeg(
+          ["-ss", at, "-i", input, "-map", "0:v:0", "-frames:v", "1", "-vf", `scale=${small.width}:${small.height}`, "-pix_fmt", "bgr24", "-f", "rawvideo", raw, "-map", "0:v:0", "-frames:v", "1", "-q:v", "3", jpg],
+          { signal, limitMs: 120_000 },
+        );
+        // A frame that can't be read scores nothing; the still is what counts.
+        const bgr = await readFile(raw).catch(() => Buffer.alloc(0));
         const key = `packages/${render.orderId}/${render.pieceId}/e${render.edlVersion}/stills/${render.id}-${Math.round(Number(at) * 1000)}.jpg`;
         await this.deps.blobs.put(key, await readFile(jpg), "image/jpeg");
         const whole = bgr.length === small.width * small.height * 3;
