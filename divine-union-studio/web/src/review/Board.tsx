@@ -136,7 +136,7 @@ export function Board({
                             {p.format} · {p.status.replace("_", " ")} · ${p.spendUsd.toFixed(2)}
                           </div>
                           <PieceChips piece={p} />
-                          {p.holdBack ? <p className="rr-faint rr-holdback">Not in the batch: {p.holdBack}</p> : null}
+                          {p.holdBack && !p.blocked ? <p className="rr-faint rr-holdback">Not in the batch: {p.holdBack}</p> : null}
                           {p.failure ? <p className="rr-error">{p.failure.text}</p> : null}
                         </div>
                       </div>
