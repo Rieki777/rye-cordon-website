@@ -1,91 +1,86 @@
 # Rye's shortlist
 
-*Updated 2026-11-17. Everything else is being built and deployed for you.*
+*Updated 2026-11-19. M1, the whole drop-to-review workflow, is built and live at studio.multiplayer.earth. Everything else is being built and deployed for you.*
 
-## Now (about 15 minutes total)
+## Your first real test (when you're ready)
 
-### 1. ~~Two DNS records at Namecheap~~ Done (2026-11-17)
+### 1. Say yes to the render service (one word)
 
-The CNAME `studio` and the TXT `_railway-verify.studio` records are saved, and the CNAME already resolves. Railway issues the certificate by itself.
+Rendering now shares the one Railway service with the bot and the web pages. A separate render service (8 GB, 8 vCPU) keeps the bot and review room quick during renders and renders 2 to 4 times faster. Railway bills for use, so its idle cost is likely a few dollars a month. Reply "render service yes" and I set it up and check it.
 
-### 2. ~~R2 storage rules~~ Done (2026-11-17)
-
-On the Studio bucket `divine-union` (Cloudflare account regenearthchurch@gmail.com, ID 6a9b2812...):
-- CORS for the drop page;
-- unfinished uploads cleared after 2 days;
-- raw and inbox moved to cheaper storage at 30 days and deleted at 180;
-- proxies and audio deleted at 180;
-- enhanced copies deleted at 90 and review copies at 60;
-- finals and packages moved to cheaper storage at 90.
-
-The ReGen Civics bucket (on the rieki.cordon@gmail.com account) was not touched.
-
-### 3. ~~Modal~~ Done (2026-11-17)
-
-Workspace rieki777. The API token and proxy token are set in Railway and .env, checked by prefix. Optional: add a payment method at modal.com to unlock the full $30 of monthly free credit (only $1 without one).
-
-### 3b. ~~Approve three downloads~~ Approved (2026-11-17)
-
-The studio cleanup step wants these built into the server image. Nothing
-downloads until you say yes. Until then it uses ffmpeg's built-in denoise,
-and the center of the frame instead of face detection.
-
-| File | From | Size | Used for |
-|---|---|---|---|
-| `deep-filter-0.5.6-x86_64-unknown-linux-musl` | github.com/Rikorose/DeepFilterNet releases (MIT or Apache-2.0) | about 36 MB | The best free voice denoise |
-| `onnxruntime-node` 1.31.1 | npm (Microsoft, MIT) | about 308 MB unpacked | Runs the face model |
-| `face_detection_yunet_2023mar.onnx` | github.com/opencv/opencv_zoo (Apache-2.0) | about 0.2 MB | Finds faces for exposure and framing |
-
-## Soon
-
-### 4. Pick the Divine Union look
-
-Open `C:\Users\taren\Desktop\rye-cordon-website\divine-union-studio\design\exploration-2026-10-15\comparison_sheet_A-vs-B.png`.
-A is "The Ministry" and B is "The Retreat". Reply "Ministry" or "Retreat", or a mix.
-
-### 5. Gather the test order: 5 or 6 videos
+### 2. Gather 5 or 6 videos
 
 Include:
 - at least one HDR iPhone clip;
 - one moment filmed on two phones at once;
 - one file over 2 GB;
-- footage for at least two lanes.
+- footage for at least two lanes (for example Regen Civics and you).
 
-When the drop page goes live, you'll get a `/drop` link in Telegram. Open it in
-Safari (not inside Telegram), pick the videos, and record a voice note saying
-what you want.
+### 3. Drop them
+
+1. In Telegram, send the bot `/drop` (or `/drop civics` to start in Regen Civics). It answers with a one-time link, good for 10 minutes.
+2. Open the link in Safari, not inside Telegram.
+3. Pick the videos, record a voice note saying what you want (pieces, platforms, lanes), and tap Send. You can lock the phone mid-upload; it picks up again.
+
+Within about 15 minutes an order card arrives in Telegram with the plan and its cost. Approve it, or tap Edit and say what to change.
+
+### 4. Review
+
+Send `/review` for a link to the review room. On your phone: Approve, Redo (type or say a note, pinned to a frame), or Kill (say why). On a computer the board lets you approve every clean short at once. Long-form always needs its own Approve. Nothing posts by itself yet.
+
+## Decisions waiting on you
+
+### 5. Music videos (plan: `docs/plans/2026-11-19-music-videos.md`, section 12)
+
+1. Who's on screen: (a) you, (b) an AI character for music videos only, with disclosure, or (c) no singer? Recommended: (b), piloted on one hymn.
+2. Which hymn is the pilot, and at which tier: lean (about $30), standard (about $120) or best (about $250)?
+3. Who sings the hymns: a new character, or the priestess?
+4. Your Suno plan (Pro or Premier), and does the Studio budget pay for it? Is the Suno account separate from the ReGen Civics platform?
+5. Apply to Suno's API partner program now?
+
+### 6. The Divine Union look, round 2
+
+Read the three new directions in `docs/plans/2026-11-17-divine-union-visual-brief.md`: C "The Registry", D "The Monument", E "The Documentary". Reply with the ones you want as style frames.
+
+### 7. YouTube: SEEDS becomes Regen Civics
+
+Rename the SEEDS channel to Regen Civics, and delete the empty @RegenCivics channel so SEEDS can take that handle. Deleting a channel can't be undone, so I wait for your yes.
 
 ## When convenient (from your phone is easiest)
 
-### 6. New social accounts (on hold until the social media plan is ready)
+### 8. New social accounts (on hold until the lane and platform map is settled)
 
-The apps are fastest, because each one sends a code to your phone or email.
-Use the lane email so codes land in your rieki@pm.me inbox.
+The apps are fastest, because each one sends a code. Use the lane email so codes land in your rieki@pm.me inbox.
 
-| Account | Email to use | Handle idea |
+| Account | Email to use | Handle |
 |---|---|---|
 | Instagram, Divine Union | du@multiplayer.earth | @themostdivineunion |
 | Instagram, Regen Civics | civics@multiplayer.earth | @regencivics |
-| TikTok, SEEDS | seeds@multiplayer.earth | @seedsregenerative |
 | TikTok, Regen Civics | civics@multiplayer.earth | @regencivics |
 
 - Switch each Instagram account to **Professional, then Creator** (Settings, Account type and tools).
-- The Divine Union TikTok and the SEEDS YouTube channel already exist; keep them.
-- You link the accounts to the posting service later. I'll ask when publishing (M3) is ready.
+- The Divine Union TikTok already exists; keep it. Regen Civics' YouTube is the old SEEDS channel (item 7).
 
-### 7. YouTube verification (unlocks chapters, pinned comments, thumbnail tests)
+### 9. YouTube verification (unlocks chapters, pinned comments, thumbnail tests)
 
-For each channel (SEEDS, The Most Divine Union, Regen Civics):
+For each channel (Regen Civics, The Most Divine Union):
 1. Open https://studio.youtube.com and switch to the channel (top-right avatar, Switch account).
 2. Settings, Channel, Feature eligibility.
 3. Verify the phone, then **Advanced features**: use ID or video verification.
 
+### 10. Optional
+
+- Auphonic account and API key, for rooms that stay noisy after free cleanup (without it they are flagged).
+- A payment method at modal.com unlocks the full $30 of free credit a month (only $1 without one).
+
 ## Already done for you
 
-- **Provider keys:** Replicate, fal, Gemini and ElevenLabs are set in Railway and checked.
-- **Railway:** memory is 6 GB, the custom domain is added, the daily Claude budget is $25, and the drop-page settings are set.
-- **Build:** M0 (the foundations, 8 packages) is complete and live.
-- **Email:** the forwards studio@, du@, seeds@, civics@ and ship@multiplayer.earth all go to rieki@pm.me.
+- **The Studio:** M0 (foundations) and M1 (drop, plan, enhance, Director, render, QC and critic, packaging, review room) are built, reviewed, tested and live.
+- **DNS and storage:** `studio.multiplayer.earth` serves over HTTPS; the R2 bucket has its CORS and lifecycle rules (raw deleted at 180 days).
+- **Keys:** Replicate, fal, Gemini, ElevenLabs and Modal are set in Railway and checked.
+- **Downloads:** deep-filter, onnxruntime-node, the YuNet face model and Chrome's headless shell, each pinned by checksum.
+- **Railway:** 6 GB memory, the custom domain, a $25 daily Claude budget.
+- **Email:** studio@, du@, seeds@, civics@ and ship@multiplayer.earth forward to rieki@pm.me.
 - **Meta:** the business portfolio "Multiplayer Earth Studio" exists.
-- **YouTube:** the channels @TheMostDivineUnion and @RegenCivics exist.
-- **Scheduled reviews:** the monthly evolution review (December 1) and the one-month cost audit (December 17) are on the calendar.
+- **YouTube:** @TheMostDivineUnion and @RegenCivics exist.
+- **Scheduled reviews:** the monthly evolution review (December 1) and the one-month cost audit (December 17).
