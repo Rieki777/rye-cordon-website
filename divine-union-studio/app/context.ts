@@ -4,6 +4,7 @@ import type { BlobStore } from "../shared/blob.ts";
 import type { Check } from "../shared/checks.ts";
 import type { Config } from "../shared/config.ts";
 import type { Db } from "../shared/db/client.ts";
+import type { DbDumper } from "../shared/db-backup.ts";
 import type { Job } from "../shared/jobs.ts";
 import type { LaneId } from "../shared/lanes.ts";
 import type { Messenger, TelegramFiles } from "../shared/messenger.ts";
@@ -81,6 +82,8 @@ export type Deps = {
   // (stations/16-package/sources.ts). Tests pass fakes.
   packageRenders?: PackageRenderSource;
   covers?: CoverRenderer;
+  /** C1: what the backup dumps with. Unset: mysqldump (MYSQLDUMP_BIN) over DATABASE_URL. Tests pass a fake. */
+  dumper?: DbDumper;
 };
 
 export type Ctx = {

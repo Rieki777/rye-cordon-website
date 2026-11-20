@@ -68,6 +68,8 @@ export const JOB_KINDS = [
   "package",
   "cover",
   "package_zip",
+  // C1: the nightly MySQL backup, and /backup.
+  "db_backup",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
@@ -81,6 +83,8 @@ export const SERIAL_KINDS: ReadonlySet<JobKind> = new Set<JobKind>([
   "sort",
   // M1 1.1: drop. One sweep at a time, so a stale upload is aborted and Rye told once.
   "multipart_sweep",
+  // C1: one dump at a time; two at once would race on the same day's key and the prune.
+  "db_backup",
 ]);
 
 /**
@@ -148,6 +152,8 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   package: "worker",
   cover: "render",
   package_zip: "render",
+  // C1: a dump streamed to R2, no media work: the worker's.
+  db_backup: "worker",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind. */

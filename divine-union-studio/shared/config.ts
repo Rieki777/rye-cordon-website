@@ -124,6 +124,8 @@ const Env = z.object({
   // Red-team M7: extra words that name the joke, comma separated (Rye's call; candidates
   // in EXTRA_TELL_CANDIDATES: funny, skit, sketch, humor). Default none.
   KAYFABE_EXTRA_TELLS: z.string().default(""),
+  // C1: the dump tool the nightly backup runs (the image's MariaDB client).
+  MYSQLDUMP_BIN: z.string().min(1).default("mariadb-dump"),
 });
 
 export type Config = {
@@ -189,6 +191,8 @@ export type Config = {
    * extraTells: KAYFABE_EXTRA_TELLS, words added to the tell list (loadConfig sets them).
    */
   kayfabe: { priceFloorUsd: number; bioTell: string; extraTells: readonly string[] };
+  /** Operations (the 2026-11-19 red-team fixes): the backup's dump tool. */
+  ops: { mysqldumpBin: string };
   docsDir: string;
   promptsDir: string;
 };
@@ -360,6 +364,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       },
     },
     kayfabe: { priceFloorUsd: e.DU_PRICE_FLOOR_USD, bioTell: e.KAYFABE_BIO_TELL, extraTells: currentExtraTells() },
+    ops: { mysqldumpBin: e.MYSQLDUMP_BIN },
     docsDir: REPO_DOCS_DIR,
     promptsDir: REPO_PROMPTS_DIR,
   };

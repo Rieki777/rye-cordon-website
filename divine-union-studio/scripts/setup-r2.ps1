@@ -2,6 +2,11 @@
 # straight to R2) and its lifecycle rules (raw footage deleted after 180 days,
 # Rye's call on 2026-11-17). Rye runs this once himself.
 #
+# backups/ (the nightly MySQL dumps, docs/backups.md) has NO lifecycle rule,
+# on purpose: the backup job itself keeps 30 daily and 12 monthly copies and
+# deletes the rest. Never add a rule for backups/, and never add a whole-bucket
+# expiry rule (abort-multipart below only cleans up unfinished uploads).
+#
 #   powershell -ExecutionPolicy Bypass -File scripts\setup-r2.ps1
 #
 # A browser window opens once for the Cloudflare sign-in. Re-running is safe:

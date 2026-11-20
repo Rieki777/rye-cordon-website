@@ -22,6 +22,7 @@ import { recipesCommand, trialCommand, trialsCommand } from "./trials.ts";
 import { requestLessonsRefresh } from "./worker.ts";
 import { bumpSessionEpoch, createLoginLink } from "./web/auth.ts";
 import { orderCommand, orderCostsCommand, ordersCommand } from "./order-commands.ts";
+import { requestBackup } from "./backup-jobs.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
@@ -50,6 +51,7 @@ export function helpText(config: Config): string {
     "/budget  this month's spend by lane. /budget civics 200 sets a lane's monthly budget",
     "/costs  this month's spend, top providers and the biggest items",
     "/check  test every outside service live, plus a test render (a few cents)",
+    "/backup  back up the database to R2 now (it also runs every night at 3:30)",
     "/feedback <text>  a note on anything: taste becomes a lesson, process and bugs go on /backlog",
     "/lesson 3  why the story brain follows lesson 3: its reviews, notes and history",
     "/forget 3  drop lesson 3",
@@ -367,6 +369,11 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return linkCommand(ctx, "drop", c.args);
     case "review":
       return linkCommand(ctx, "review", c.args);
+    // C1: a backup now; the job says its size when it's done.
+    case "backup":
+      await requestBackup(ctx.deps.db);
+      await ctx.deps.messenger.send("Backing up the database now. I'll say when it's in R2, with its size.");
+      return;
     default:
       await ctx.deps.messenger.send(helpText(ctx.deps.config));
   }

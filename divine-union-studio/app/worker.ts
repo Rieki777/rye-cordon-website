@@ -67,6 +67,8 @@ import { RENDER_SPECS } from "./render-jobs.ts";
 import { QC_SPECS } from "./qc-jobs.ts";
 // M1 1.6b: package
 import { PACKAGE_SPECS } from "./package-jobs.ts";
+// C1: backups
+import { dbBackupSpec } from "./backup-jobs.ts";
 
 const MINUTE = 60_000;
 /** How often the live loop looks for reviews to learn from. */
@@ -542,6 +544,8 @@ export const SPECS: readonly JobSpec[] = [
   ...QC_SPECS,
   // M1 1.6b: package (the package step enqueues package and cover; the room's zip route package_zip).
   ...PACKAGE_SPECS,
+  // C1: the nightly MySQL backup and /backup.
+  dbBackupSpec,
 ];
 const SPEC_OF = new Map<string, JobSpec>(SPECS.map((s) => [s.kind, s]));
 
