@@ -37,6 +37,9 @@ WORKDIR /build
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY web ./web
+# The pages share a few constants with the server (shared/kill-prompt.ts); Vite
+# bundles only what they import. tests/unit/web-imports.test.ts keeps this true.
+COPY shared ./shared
 RUN pnpm web:build
 
 # Stage 2b (M1 1.3): the Enhance station's pinned downloads, each checked
