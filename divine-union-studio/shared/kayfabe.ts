@@ -3,7 +3,7 @@
 // removes one. Flags are notes for Rye; nothing blocks (docs/lanes/divine-union/kayfabe.md).
 // Divine Union runs every trigger. A sincere lane runs only the triggers its
 // bible opts into, so its narration about energy and fields is never flagged.
-import { DEFAULT_PRICE_FLOOR_USD, EXPLICIT_TELL, plausiblePrice, pricesIn, usd } from "./absurdity.ts";
+import { DEFAULT_PRICE_FLOOR_USD, EXPLICIT_TELL, plainText, plausiblePrice, pricesIn, usd } from "./absurdity.ts";
 import type { Brief, Clip, Longform } from "./contract.ts";
 import { FLAGS, type Flag } from "./flags.ts";
 import type { Lane } from "./lanes.ts";
@@ -24,7 +24,7 @@ type Hit = { flag: Flag; note: string };
 const literal = (flag: Flag, pattern: RegExp): Trigger => ({
   flag,
   find: (text) => {
-    const m = pattern.exec(text);
+    const m = pattern.exec(plainText(text));
     return m ? { match: m[0], index: m.index } : null;
   },
 });
@@ -95,7 +95,8 @@ export function scanWindow(t: Transcript, start: number, end: number, flags: rea
   let joined = "";
   for (const u of units) {
     offsets.push(joined.length);
-    joined += `${u.text} `;
+    // Plain text, as every trigger reads it, so a match's index lands on its own word.
+    joined += `${plainText(u.text)} `;
   }
   const hits: Hit[] = [];
   for (const { flag, find, why } of TRIGGERS) {
