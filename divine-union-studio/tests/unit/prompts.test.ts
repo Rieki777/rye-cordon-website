@@ -45,6 +45,12 @@ const CASES: Record<string, Case> = {
   "order-plan.md": { sections: ["# Order planner", "## Inputs", "## What to return", "## Rules"], placeholders: ["lane_name", "lane_tone"] },
   // The router is the one cross-lane run: it never takes a lane's text.
   "order-route.md": { sections: ["# Order router", "## Inputs", "## What to return", "## Rules"], placeholders: [] },
+  // M1 1.6b: the packager names every field of its answer (stations/16-package/copy.ts CopyOutput) and takes the lint retry.
+  "package.md": {
+    sections: ["# Packager", "## Inputs", "## How to write", "## What to return"],
+    placeholders: ["lane_name", "lane_tone", "lane_rules"],
+    mentions: ["`search_phrase`", "`platforms`", "`platform`", "`title`", "`description`", "`hashtags`", "`first_comment`", "`alt_text`", "first 50 characters", "lint errors"],
+  },
   "shoot-sheet.md": { sections: ["# Shoot sheet"], placeholders: [], mentions: ["under 900 characters"] },
   "sort.md": { sections: ["# Sort", "## Inputs you will be given", "## What each note is", "## Stage and platform", "## Summary", "## Output"], placeholders: ["lane_name", "lane_tone"], mentions: ["taste", "process", "bug"] },
   "story-brain.md": {
