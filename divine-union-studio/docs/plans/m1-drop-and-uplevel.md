@@ -214,20 +214,29 @@ line such as `Picked hook B over A`):
 |---|---|---|
 | `raw/{lane}/{orderId}/{fileId}.{ext}` | drop originals | Infrequent Access at 30 days, delete at 180 |
 | `inbox/` | Telegram and Drive originals (today's capture) | same as `raw/` |
-| `audio/{sourceId}.flac` | 48 kHz stereo FLAC of each source | delete at 180 |
+| `audio/{sourceId}.flac` | 48 kHz stereo FLAC of each source | Infrequent Access at 30, never deleted (H6, 2026-11-19: kept as long as `mezz/`) |
 | `proxy/{sourceId}.mp4` | 540p SDR CFR analysis proxy | delete at 180 |
 | `signals/{sourceId}/` | stills, contact sheet, signals JSON | keep |
 | `mezz/{sourceId}.mp4` | 1080p SDR CFR library copy, made at low priority | IA at 30, keep |
-| `orders/{orderId}/` | `order.json`, plans, EDLs, `piece.json` | keep |
+| `orders/{orderId}/` | `order.json`, plans, EDLs, `piece.json`; each render's `plan.json`, `cues.json`, `timeline.json`, `layout.json` under `renders/{renderId}/r{n}/` (H6, 2026-11-19: moved out of `review/`) | keep |
 | `enhanced/{orderId}/` | enhanced picture and voice windows | delete at 90 |
 | `review/{orderId}/` | proxies, posters, sprites, contact sheets | delete at 60 |
 | `final/{orderId}/` | platform files | IA at 90, keep |
 | `packages/{orderId}/` | covers, captions files, zips | IA at 90, keep |
 | `notes/` | voice notes from the review room | keep |
+| `backups/db/` | nightly MySQL dumps (docs/backups.md) | no rule: the backup job keeps 30 daily and 12 monthly |
 
 Nothing reads `raw/` or `inbox/` after the kept windows of an order are
 enhanced, so the 180-day delete never breaks a piece; re-cuts after that use
 `mezz/`.
+
+H6 (2026-11-19): what the database points to past a prefix's delete is
+handled in code. An enhanced window older than 85 days counts as expired and
+is made again (`isStale`, `stations/13-enhance/windows.ts`); the review room
+and packaging look for a file before using it and say "This media expired
+under the storage rules (N days). Redo re-renders it." instead of showing a
+broken player (`shared/storage-rules.ts`); a dead job whose error is R2's
+NoSuchKey says so in plain words.
 
 ## 3. The packages
 
@@ -1429,7 +1438,7 @@ its lane of work merges on top.
 6. R2 lifecycle: abort incomplete multipart uploads after 2 days (whole bucket).
 7. R2 lifecycle: prefix `raw/`, move to Infrequent Access at 30 days, delete at 180 days.
 8. R2 lifecycle: prefix `inbox/`, the same: Infrequent Access at 30 days, delete at 180 days.
-9. R2 lifecycle: prefixes `audio/` and `proxy/`, delete at 180 days.
+9. R2 lifecycle: prefix `proxy/`, delete at 180 days. Prefix `audio/`: Infrequent Access at 30 days, no delete (H6, 2026-11-19).
 10. R2 lifecycle: prefix `mezz/`, Infrequent Access at 30 days (no delete).
 11. R2 lifecycle: prefix `enhanced/`, delete at 90 days; prefix `review/`, delete at 60 days.
 12. R2 lifecycle: prefixes `final/` and `packages/`, Infrequent Access at 90 days (no delete).

@@ -105,6 +105,19 @@ describe("the piece's renders", () => {
     expect(m.platforms.find((p) => p.platform === "linkedin")!.media).toBeNull();
   });
 
+  test("H6: media R2 deleted under the storage rules says so instead of a broken player", async () => {
+    const master = await seedRender(db, blobs, EDL_PIECE, EDL_ORDER, { platforms: ["tiktok"] });
+    const variant = await seedRender(db, blobs, EDL_PIECE, EDL_ORDER, { role: "variant", variantKey: "4x5-full-h1", aspect: "4:5", platforms: ["linkedin"] });
+    await blobs.delete(master.proxyKey!);
+    await blobs.delete(variant.proxyKey!);
+    await blobs.delete(master.contactKey!);
+    const m = await source().materials(db, await pieceRow());
+    expect(m.master).toBeNull();
+    expect(m.platforms.find((p) => p.platform === "linkedin")!.media).toBeNull();
+    expect(m.notices).toEqual(["This media expired under the storage rules (60 days). Redo re-renders it."]);
+    expect(m.sheets).toEqual({ contactKey: null, hookSheetKey: master.hookSheetKey });
+  });
+
   test("nothing rendered yet", async () => {
     const m = await source().materials(db, await pieceRow());
     expect([m.master, m.hooks, m.notices]).toEqual([null, [], ["Not rendered yet"]]);

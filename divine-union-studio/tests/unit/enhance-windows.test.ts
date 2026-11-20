@@ -142,3 +142,27 @@ describe("split windows", () => {
     expect(whole.voice!.map((v) => v.key)).toEqual([`v-${voice[0]!.inSec}.flac`, "v-mid.flac", `v-${voice[2]!.inSec}.flac`]);
   });
 });
+
+describe("H6: an enhanced window past the storage rules", () => {
+  test("a done window made 86 days ago is not used, and asking for it again re-queues it for a fresh enhance", async () => {
+    const now = new Date("2026-11-19T12:00:00Z");
+    const old = new Date(now.getTime() - 86 * 86_400_000);
+    const [row] = await ensureWindows(db, "O1", [{ sourceId: "S", inSec: 0, outSec: 30 }], "voice", "rk");
+    await updateWindow(db, row!.id, { status: "done", voiceKey: "enhanced/O1/S/v.flac", originalVoiceKey: "enhanced/O1/S/o.flac", madeAt: old });
+    expect((await enhancedWindowFor(db, "S", 5, 10, { now })).voice).toBeNull();
+    // 84 days old is still trusted.
+    await updateWindow(db, row!.id, { madeAt: new Date(now.getTime() - 84 * 86_400_000) });
+    expect((await enhancedWindowFor(db, "S", 5, 10, { now })).voice).not.toBeNull();
+    await updateWindow(db, row!.id, { madeAt: old });
+    const [again] = await ensureWindows(db, "O2", [{ sourceId: "S", inSec: 0, outSec: 30 }], "voice", "rk", now);
+    expect(again).toMatchObject({ id: row!.id, orderId: "O2", status: "queued", voiceKey: null, originalVoiceKey: null, madeAt: null });
+  });
+
+  test("a window marked done records when its media was made", async () => {
+    const [row] = await ensureWindows(db, "O1", [{ sourceId: "T", inSec: 0, outSec: 30 }], "picture", "rk");
+    expect(row!.madeAt).toBeNull();
+    await updateWindow(db, row!.id, { status: "done", pictureKey: "enhanced/p.mp4" });
+    const [done] = await db.select().from(enhanceWindows).where(eq(enhanceWindows.id, row!.id));
+    expect(done!.madeAt).toBeInstanceOf(Date);
+  });
+});

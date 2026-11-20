@@ -864,6 +864,9 @@ export const enhanceWindows = mysqlTable(
     detail: json("detail").$type<Record<string, unknown>>(),
     providerCallId: varchar("provider_call_id", { length: 26 }),
     lastError: text("last_error"),
+    // H6: when its media was written. R2 deletes enhanced/ at 90 days, so a
+    // window older than ENHANCED_STALE_DAYS (shared/storage-rules.ts) is made again.
+    madeAt: datetime("made_at", { fsp: 3 }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -39,6 +39,7 @@ import { errorText, failLoudly } from "../shared/notify.ts";
 import { holdClip, holdUpload, releaseClip, releaseUpload, scheduleRedoJobs, scheduleUploadJobs, type Hold } from "../shared/queue.ts";
 import { clipsOf, getBrief, getClip, getUpload } from "../shared/repo.ts";
 import { report } from "../shared/sentry.ts";
+import { NO_SUCH_KEY_PLAIN, mentionsNoSuchKey } from "../shared/storage-rules.ts";
 import { IllegalTransition, failUpload, transitionClip, transitionUpload, type Stage, type UploadStatus } from "../shared/status.ts";
 import { reopenAfterFailedRedo } from "../shared/gates.ts";
 import { captureStation } from "../stations/01-capture/capture.ts";
@@ -644,7 +645,9 @@ export async function runOne(ctx: Ctx, spec: JobSpec): Promise<boolean> {
 
 /** One line per dead job, told once: what kind, on what, and the last error. */
 export function deadLine(job: Job): string {
-  const error = (job.lastError ?? "no error recorded").replace(/\s+/g, " ").slice(0, 200);
+  // H6: R2's NoSuchKey in plain words: a stored file it needed is gone.
+  const raw = job.lastError ?? "no error recorded";
+  const error = (mentionsNoSuchKey(raw) ? NO_SUCH_KEY_PLAIN : raw).replace(/\s+/g, " ").slice(0, 200);
   const tries = `${job.attempts} ${job.attempts === 1 ? "try" : "tries"}`;
   return `Dead job: ${job.kind} on ${job.subject} after ${tries}: ${error.replace(/\.$/, "")}.`;
 }

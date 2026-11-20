@@ -10,6 +10,7 @@ import type { Db } from "../../shared/db/client.ts";
 import { ENHANCE_KINDS, enhanceWindows } from "../../shared/db/schema.ts";
 import { recordFeedback, targetRef } from "../../shared/feedback-events.ts";
 import type { LaneId } from "../../shared/lanes.ts";
+import { ENHANCED_STALE_DAYS } from "../../shared/storage-rules.ts";
 
 export type Moment = { sourceId: string; inSec: number; outSec: number };
 export type Window = { sourceId: string; inSec: number; outSec: number };
@@ -67,8 +68,18 @@ export const windowSpan = (w: Pick<Window, "inSec" | "outSec">) => `${w.inSec.to
 export const enhancedKeyOf = (orderId: string, w: Window, hash: string, ext: "mp4" | "flac", label = "") =>
   `enhanced/${orderId}/${w.sourceId}/${windowSpan(w)}${label ? `-${label}` : ""}-${hash}.${ext}`;
 
-/** Makes (or finds) the queued row for each window and kind. Returns them in order. */
-export async function ensureWindows(db: Db, orderId: string, windows: readonly Window[], kind: EnhanceKind, recipeKey: string): Promise<WindowRow[]> {
+/**
+ * H6: a done window whose media is older than ENHANCED_STALE_DAYS. R2 deletes
+ * enhanced/ at 90 days, so its files may be gone: it counts as not made.
+ */
+export function isStale(row: Pick<WindowRow, "status" | "madeAt" | "updatedAt">, now = new Date()): boolean {
+  if (row.status !== "done") return false;
+  const at = row.madeAt ?? row.updatedAt;
+  return now.getTime() - at.getTime() > ENHANCED_STALE_DAYS * 86_400_000;
+}
+
+/** Makes (or finds) the queued row for each window and kind. A stale done one goes back to queued. Returns them in order. */
+export async function ensureWindows(db: Db, orderId: string, windows: readonly Window[], kind: EnhanceKind, recipeKey: string, now = new Date()): Promise<WindowRow[]> {
   const rows: WindowRow[] = [];
   for (const w of windows) {
     const where = and(
@@ -88,6 +99,23 @@ export async function ensureWindows(db: Db, orderId: string, windows: readonly W
       }
       [row] = await db.select().from(enhanceWindows).where(where);
     }
+    if (row && isStale(row, now)) {
+      // Made again, under this order's enhanced/ prefix; Rye's pick (choice) stays.
+      await updateWindow(db, row.id, {
+        orderId,
+        status: "queued",
+        pictureKey: null,
+        voiceKey: null,
+        originalVoiceKey: null,
+        originalPictureKey: null,
+        scoreAfter: null,
+        providerCallId: null,
+        lastError: null,
+        madeAt: null,
+        flags: [...new Set([...(row.flags ?? []), "remade_after_expiry"])],
+      });
+      [row] = await db.select().from(enhanceWindows).where(where);
+    }
     rows.push(row as WindowRow);
   }
   return rows;
@@ -100,7 +128,9 @@ export async function getWindow(db: Db, id: string): Promise<WindowRow> {
 }
 
 export async function updateWindow(db: Db, id: string, set: Partial<Omit<WindowRow, "id" | "createdAt">>): Promise<void> {
-  await db.update(enhanceWindows).set(set).where(eq(enhanceWindows.id, id));
+  // H6: a window that goes done records when its media was made, for isStale.
+  const stamped = set.status === "done" && set.madeAt === undefined ? { ...set, madeAt: new Date() } : set;
+  await db.update(enhanceWindows).set(stamped).where(eq(enhanceWindows.id, id));
 }
 
 export async function windowsOfOrder(db: Db, orderId: string): Promise<WindowRow[]> {
@@ -149,13 +179,15 @@ export async function enhancedWindowFor(
   inSec: number,
   outSec: number,
   // M1 1.5: render asks only for windows made with the current recipes (a window of an older recipe is stale).
-  opts: { recipeKeys?: { picture?: string; voice?: string } } = {},
+  opts: { recipeKeys?: { picture?: string; voice?: string }; now?: Date } = {},
 ): Promise<EnhancedMedia> {
-  const rows = await db
+  const fresh = await db
     .select()
     .from(enhanceWindows)
     .where(and(eq(enhanceWindows.sourceId, sourceId), inArray(enhanceWindows.status, ["done"]), lte(enhanceWindows.inSec, outSec), gte(enhanceWindows.outSec, inSec)))
     .orderBy(desc(enhanceWindows.updatedAt));
+  // H6: past the storage rules its files may be gone; render uses the raw source and asks for it again.
+  const rows = fresh.filter((r) => !isStale(r, opts.now));
   const rk = opts.recipeKeys ?? {};
   const pics = cover(rows.filter((r) => r.kind === "picture" && r.pictureKey && r.choice !== "original" && (!rk.picture || r.recipeKey === rk.picture)), inSec, outSec);
   const vocs = cover(rows.filter((r) => r.kind === "voice" && (r.voiceKey || r.originalVoiceKey) && (!rk.voice || r.recipeKey === rk.voice)), inSec, outSec);

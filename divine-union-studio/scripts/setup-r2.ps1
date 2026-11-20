@@ -57,7 +57,9 @@ $rules = @(
   @('abort-multipart', '',          '--abort-multipart-days 2'),
   @('raw-180',         'raw/',      '--ia-transition-days 30 --expire-days 180'),
   @('inbox-180',       'inbox/',    '--ia-transition-days 30 --expire-days 180'),
-  @('audio-180',       'audio/',    '--expire-days 180'),
+  # H6 (2026-11-19): audio/ FLAC is kept as long as mezz/ (renders and re-cuts
+  # read it); it moves to Infrequent Access and is never deleted.
+  @('audio-ia',        'audio/',    '--ia-transition-days 30'),
   @('proxy-180',       'proxy/',    '--expire-days 180'),
   @('mezz-ia',         'mezz/',     '--ia-transition-days 30'),
   @('enhanced-90',     'enhanced/', '--expire-days 90'),
@@ -65,6 +67,11 @@ $rules = @(
   @('final-ia',        'final/',    '--ia-transition-days 90'),
   @('packages-ia',     'packages/', '--ia-transition-days 90')
 )
+# H6: the old audio/ rule deleted FLAC the database still points to. Remove it
+# if an earlier run added it (a rule that isn't there is reported and skipped).
+Write-Host 'Removing the old audio-180 rule, if it is there...'
+Invoke-Expression "$wr r2 bucket lifecycle remove $Bucket --name audio-180"
+
 foreach ($r in $rules) {
   $name, $prefix, $flags = $r
   Write-Host "Adding lifecycle rule $name ($prefix)..."
