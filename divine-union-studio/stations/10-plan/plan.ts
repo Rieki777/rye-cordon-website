@@ -59,7 +59,7 @@ import { Transcript } from "../../shared/transcript.ts";
 import { estimateTokens, renderLines, skimLines, transcriptLines, type TranscriptLine } from "../../shared/transcript-lines.ts";
 import { sendPlanCard } from "./card.ts";
 import { answerLines, askClarify, clarifyDone, clarifyOf } from "./clarify.ts";
-import { pricePlan, writeEstimate } from "./estimate.ts";
+import { pricePlan, sharesFromLedger, writeEstimate } from "./estimate.ts";
 import { DATA_RULE, PlanningFailed, briefText, fence, isThinBrief, routeOrder, routedLanes, sourceSummary, type RouteGroup, type RouteOutput } from "./route.ts";
 
 export const PLAN_CAPS = { maxTurns: 4, maxBudgetUsd: 0.4 } as const;
@@ -476,7 +476,7 @@ export async function trySendCard(deps: PlanDeps, order: OrderV1, plan: Plan): P
  * breaks the contract is never saved. An order killed meanwhile throws OrderGone.
  */
 export async function savePlanVersion(deps: PlanDeps, order: OrderV1, draft: Plan, note: string | null): Promise<Plan> {
-  const priced = pricePlan(draft, order.sources, await remainingBudgets(deps), order.brief.toggles.rush);
+  const priced = pricePlan(draft, order.sources, await remainingBudgets(deps), order.brief.toggles.rush, await sharesFromLedger(deps.db));
   const plan = Plan.parse(priced.plan);
   const lanes = [...plan.pieces.map((p) => p.lane), ...plan.shoot_list.map((s) => s.lane)];
   const v = validateOrder({ ...order, plan }, { lanePlatforms: await lanePlatformsOf(deps.config, lanes) });

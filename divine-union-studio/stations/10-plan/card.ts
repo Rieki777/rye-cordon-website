@@ -14,6 +14,8 @@ import { pieceCount, type Fill, type OrderV1, type Plan, type PlanPiece, type Sh
 import { getOrder } from "../../shared/orders.ts";
 import type { PlatformId } from "../../shared/platforms.ts";
 import { readyText } from "./estimate.ts";
+import type { Config } from "../../shared/config.ts";
+import { DEFAULT_ORDER_BUDGET_MARGIN, orderBudgetUsd } from "../../shared/order-budget.ts";
 
 /** Short platform names for the card. */
 export const PLATFORM_SHORT: Record<PlatformId, string> = {
@@ -90,11 +92,13 @@ export function shootLine(s: ShootItem): string {
 export type PlanCard = { text: string; buttons: Button[][] };
 
 /** The order sheet on Telegram. Pieces (or the shoot list) grouped by lane and series, in plan order. */
-export function renderPlanCard(order: Pick<OrderV1, "seq" | "sources">, plan: Plan, gateId: string): PlanCard {
+export function renderPlanCard(order: Pick<OrderV1, "seq" | "sources">, plan: Plan, gateId: string, budgetMargin = DEFAULT_ORDER_BUDGET_MARGIN): PlanCard {
   const director = plan.mode === "director";
-  const head = director
+  const first = director
     ? `Order ${order.seq} shoot list (v${plan.version}): ${plan.shoot_list.length} live part${plan.shoot_list.length === 1 ? "" : "s"} to film, est. ${money(plan.est_usd_total)}`
     : `Order ${order.seq} plan (v${plan.version}): ${pieceCount(plan)} pieces, est. ${money(plan.est_usd_total)}, ready in ${readyText(plan.est_ready_minutes)}`;
+  // Red team H5: the estimate as a range, up to where the order pauses for Rye's OK.
+  const head = `${first}\nCost: ${money(plan.est_usd_total)} to ${money(orderBudgetUsd(plan.est_usd_total, budgetMargin))}; past that it pauses and asks you.`;
   const body: string[] = [];
   let group = "";
   const items: { lane: PlanPiece["lane"]; series: string | null; text: string }[] = director
@@ -136,12 +140,13 @@ export function renderPlanCard(order: Pick<OrderV1, "seq" | "sources">, plan: Pl
   };
 }
 
-export type CardDeps = { db: Db; messenger: Messenger };
+/** config: ORDER_BUDGET_MARGIN, for the card's range and the budget Approve sets (red team H5). */
+export type CardDeps = { db: Db; messenger: Messenger; config?: Pick<Config, "orders"> };
 
 /** Sends the card for this plan on the order's open G0 gate (opening one if none is open). Returns the gate. */
 export async function sendPlanCard(deps: CardDeps, order: Pick<OrderV1, "order_id" | "seq" | "sources" | "lane">, plan: Plan): Promise<GateRow> {
   const gate = await openGate(deps.db, { laneId: order.lane, kind: "order_plan", subjectRef: order.order_id });
-  const card = renderPlanCard(order, plan, gate.id);
+  const card = renderPlanCard(order, plan, gate.id, deps.config?.orders.budgetMargin);
   const messageId = await deps.messenger.send(card.text, { buttons: card.buttons });
   await setGateMessage(deps.db, gate.id, messageId);
   return { ...gate, tgMessageId: messageId };
@@ -150,7 +155,7 @@ export async function sendPlanCard(deps: CardDeps, order: Pick<OrderV1, "order_i
 /** Who decides from Rye's chat. */
 const RYE = "rye";
 
-export type ButtonDeps = CardDeps & { loadPlan: (orderId: string, version: number) => Promise<Plan> };
+export type ButtonDeps = CardDeps & { loadPlan: (orderId: string, version: number) => Promise<Plan>; budgetMargin?: number | undefined };
 
 /** A tap on a G0 card's button. The gate is the one the button names. */
 export async function onPlanButton(deps: ButtonDeps, callbackId: string, gate: GateRow, action: "approve" | "redo" | "kill"): Promise<void> {
@@ -162,7 +167,8 @@ export async function onPlanButton(deps: ButtonDeps, callbackId: string, gate: G
   if (newest && newest.id !== gate.id) return void (await messenger.answerButton(callbackId, `That card is out of date. Use the newest card for order ${order.seq}.`));
   const plan = order.planVersion > 0 ? await deps.loadPlan(order.id, order.planVersion) : undefined;
   if (action === "approve") {
-    const res = await decideGate(db, gate.id, "approve", null, RYE, "telegram", gate.version, { plan });
+    const margin = deps.budgetMargin ?? deps.config?.orders.budgetMargin;
+    const res = await decideGate(db, gate.id, "approve", null, RYE, "telegram", gate.version, { plan, ...(margin ? { orderBudgetMargin: margin } : {}) });
     if (!res.ok) return void (await nothingChanged());
     await messenger.answerButton(callbackId, "Approved");
     const made = plan?.mode === "director" ? "film the parts, then drop the footage." : `${plan ? pieceCount(plan) : 0} pieces in the making.`;

@@ -5,8 +5,9 @@
 // on is not_allowed.
 //
 // - Approve: the order goes to producing; the plan's pieces become rows,
-//   queued (count expanded), dropped ones dropped. Allowed from an Edit that
-//   still waits for its note (Rye changed his mind).
+//   queued (count expanded), dropped ones dropped, and the order gets its
+//   budget (its estimate times ORDER_BUDGET_MARGIN, shared/order-budget.ts).
+//   Allowed from an Edit that still waits for its note (Rye changed his mind).
 // - Redo with a note (Edit): the order goes back to planning; the replan job
 //   makes the next version. A Telegram Edit tap has no note yet: the order
 //   waits in plan_review, and the reply adds the note (addNote).
@@ -29,7 +30,8 @@ import type { ClipDecision, DecideOptions, Decision, Effects, GateRow } from "./
 import { laneOf, type LaneId } from "./lanes.ts";
 import type { Plan } from "./order-contract.ts";
 import { createPieces } from "./pieces.ts";
-import { IllegalTransition, killOrder, killPiecesOf, transitionOrder, type OrderStatus } from "./status.ts";
+import { DEFAULT_ORDER_BUDGET_MARGIN, orderBudgetUsd } from "./order-budget.ts";
+import { IllegalTransition, killOrder, killPiecesOf, setOrderBudget, transitionOrder, type OrderStatus } from "./status.ts";
 
 /** One lane's share of the plan as Rye saw it. */
 export function planSnapshot(seq: number, orderId: string, plan: Plan, lane: LaneId): PlanSnapshot {
@@ -130,6 +132,8 @@ export const orderPlanEffects: Effects = {
     const plan = shownPlan(opts, order.planVersion, order.id);
     if (decision === "approve") {
       await move(tx, order.id, "producing");
+      // Red team H5: what the order may spend from here, in all (shared/order-budget.ts).
+      await setOrderBudget(tx, order.id, orderBudgetUsd(plan.est_usd_total, opts.orderBudgetMargin ?? DEFAULT_ORDER_BUDGET_MARGIN));
       await createPieces(tx, order.id, plan);
       return review(tx, gate, order, plan, "approve", note);
     }

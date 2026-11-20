@@ -51,7 +51,7 @@ let blobs: MemoryBlobStore;
 let agent: FakeAgent;
 let messenger: FakeMessenger;
 let maxPieces = 40;
-const deps = (): PlanDeps => ({ db, blobs, agent, messenger, config: testConfig({ orders: { maxPieces } }) });
+const deps = (): PlanDeps => ({ db, blobs, agent, messenger, config: testConfig({ orders: { maxPieces, budgetMargin: 1.5 } }) });
 const ctx = (): Ctx => ({ deps: { ...deps(), providers: undefined } }) as unknown as Ctx;
 const planDeps = () => ({ db, messenger, loadPlan: (id: string, v: number) => loadPlan(db, blobs, id, v) });
 

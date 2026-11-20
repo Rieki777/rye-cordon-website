@@ -67,7 +67,7 @@ export async function orderCostsCommand(ctx: Ctx, args: string): Promise<void> {
   const rows = await ctx.deps.db
     .select()
     .from(spendLedger)
-    .where(and(or(eq(spendLedger.subject, o.id), like(spendLedger.subject, `${o.id}-%`)), inArray(spendLedger.kind, ["actual", "estimate"])));
+    .where(and(or(eq(spendLedger.orderId, o.id), eq(spendLedger.subject, o.id), like(spendLedger.subject, `${o.id}-%`)), inArray(spendLedger.kind, ["actual", "estimate"])));
   const latest = `estimate:${o.id}:v${o.planVersion}:`;
   const estimate = rows.filter((r) => r.kind === "estimate" && r.idempotencyKey.startsWith(latest)).reduce((n, r) => n + r.amountUsd, 0);
   const spent = new Map<string, number>();
@@ -78,6 +78,8 @@ export async function orderCostsCommand(ctx: Ctx, args: string): Promise<void> {
   }
   const total = [...spent.values()].reduce((n, v) => n + v, 0);
   const lines = [`Order ${o.seq}: ${usd(total)} spent${o.planVersion > 0 ? ` of the ${usd(estimate)} estimate (plan v${o.planVersion})` : ""}.`];
+  // Red team H5: the order's budget, and whether it is paused at it.
+  if (o.budgetUsd !== null) lines.push(`Budget: ${usd(o.budgetUsd)}${o.budgetHold === "held" ? ", paused for your OK" : o.budgetHold === "stopped" ? ", stopped there" : ""}.`);
   for (const [key, v] of [...spent.entries()].sort((a, b) => b[1] - a[1])) {
     const [lane, provider] = key.split("\u0000") as [string, string];
     lines.push(`${usd(v)} ${providerLabel(provider)} (${budgetLaneLabel(lane as Parameters<typeof budgetLaneLabel>[0])})`);

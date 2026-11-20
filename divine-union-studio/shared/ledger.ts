@@ -43,7 +43,8 @@ import { and, desc, eq, gte, inArray, like, lt, or, type SQL } from "drizzle-orm
 import { BudgetExceeded, DailyBudgetExceeded, startOfLocalDay, startOfNextLocalDay } from "./budget.ts";
 import { BUDGET_LANES, type BudgetLane, type MonthlyBudgets } from "./config.ts";
 import type { Db } from "./db/client.ts";
-import { appState, spendLedger } from "./db/schema.ts";
+import { appState, orders, spendLedger } from "./db/schema.ts";
+import { holdOrderBudget } from "./status.ts";
 import { LANES, resolveLane } from "./lanes.ts";
 
 export type LedgerDeps = { db: Db; timeZone: string; budgets: MonthlyBudgets };
@@ -80,7 +81,42 @@ export type PaidCall = {
   trial?: TrialTag | null;
   /** The day's ceiling for this provider, checked under the lock (Claude's, from runAgent). */
   daily?: { limitUsd: number } | null;
+  /** The order the call works for: tagged on its rows, and held to the order's budget under the same lock (red team H5). */
+  orderId?: string | null;
 };
+
+/**
+ * The call would take an order past its budget, or the order is already
+ * paused at it (held) or stopped there by Rye. The first refusal holds the
+ * order, in the same transaction; the job layer sends Rye the Raise / Stop
+ * here card (shared/order-budget.ts) and the work waits.
+ */
+export class OrderBudgetReached extends BudgetExceeded {
+  readonly orderId: string;
+  readonly spentUsd: number;
+  readonly budgetUsd: number;
+  readonly needUsd: number;
+  /** Rye chose Stop here: the work ends instead of waiting. */
+  readonly stopped: boolean;
+
+  constructor(message: string, o: { orderId: string; spentUsd: number; budgetUsd: number; needUsd: number; stopped: boolean }, retryAt: Date) {
+    super(message, `order-budget:${o.orderId}`, retryAt);
+    this.orderId = o.orderId;
+    this.spentUsd = o.spentUsd;
+    this.budgetUsd = o.budgetUsd;
+    this.needUsd = o.needUsd;
+    this.stopped = o.stopped;
+  }
+}
+
+/** A call refused at its order's budget looks again this soon; Rye's Raise wakes it at once. */
+export const ORDER_RECHECK_MS = 15 * 60_000;
+
+/** What an order's calls add up to, over its whole life: settled at their actuals, open ones at their reservation. */
+export async function orderSpendUsd(c: Conn, orderId: string): Promise<number> {
+  const items = await itemsWhere(c, eq(spendLedger.orderId, orderId));
+  return fromMicros(items.reduce((n, i) => n + micros(i.amountUsd), 0));
+}
 
 /** Which trial a candidate's paid call belongs to, and that trial's spend cap. */
 export type TrialTag = { id: number; capUsd: number };
@@ -368,6 +404,45 @@ export async function spentTodayUsd(db: Db, timeZone: string, now = new Date()):
   return fromMicros(items.reduce((n, i) => n + micros(i.amountUsd), 0));
 }
 
+/** Settled runs a kind needs before runShares trusts its share. */
+export const SHARE_MIN_RUNS = 5;
+const SHARE_WINDOW_MS = 60 * 24 * 3_600_000;
+
+/**
+ * What share of its cap each kind of Claude run really spent, by its note
+ * ("director", "critic"), over the last 60 days: its real actuals over its
+ * reservations, for kinds with at least SHARE_MIN_RUNS settled runs. The G0
+ * estimate prices runs with it (stations/10-plan/estimate.ts). Trials and
+ * manual runs are left out.
+ */
+export async function runShares(c: Conn, now = new Date()): Promise<Map<string, number>> {
+  const reserved = await c
+    .select({ key: spendLedger.idempotencyKey, note: spendLedger.note, amountUsd: spendLedger.amountUsd, trialId: spendLedger.trialId })
+    .from(spendLedger)
+    .where(and(eq(spendLedger.kind, "reserve"), eq(spendLedger.provider, "anthropic"), gte(spendLedger.createdAt, new Date(now.getTime() - SHARE_WINDOW_MS))));
+  const runs = reserved.filter((r) => r.note && r.trialId === null && !r.note.endsWith("(manual)") && r.amountUsd > 0);
+  if (runs.length === 0) return new Map();
+  const actuals = await c
+    .select({ key: spendLedger.idempotencyKey, amountUsd: spendLedger.amountUsd })
+    .from(spendLedger)
+    .where(and(eq(spendLedger.kind, "actual"), eq(spendLedger.provisional, false), inArray(spendLedger.idempotencyKey, runs.map((r) => r.key))));
+  const spentOf = new Map<string, number>();
+  for (const a of actuals) spentOf.set(a.key, (spentOf.get(a.key) ?? 0) + micros(a.amountUsd));
+  const byNote = new Map<string, { n: number; capped: number; spent: number }>();
+  for (const r of runs) {
+    const spent = spentOf.get(r.key);
+    if (spent === undefined) continue;
+    const s = byNote.get(r.note!) ?? { n: 0, capped: 0, spent: 0 };
+    s.n++;
+    s.capped += micros(r.amountUsd);
+    s.spent += spent;
+    byNote.set(r.note!, s);
+  }
+  const out = new Map<string, number>();
+  for (const [note, s] of byNote) if (s.n >= SHARE_MIN_RUNS && s.capped > 0) out.set(note, s.spent / s.capped);
+  return out;
+}
+
 /** The month's n biggest single calls, biggest first. */
 export async function biggestItems(deps: Pick<LedgerDeps, "db" | "timeZone">, n = 5, now = new Date()): Promise<Item[]> {
   const items = await monthItems(deps.db, monthOf(now, deps.timeZone));
@@ -402,6 +477,7 @@ const row = (call: PaidCall, lane: BudgetLane) => ({
   // A trial's calls say so in /costs too.
   note: (call.trial ? `${call.note ?? "call"} (trial ${call.trial.id})` : call.note)?.slice(0, 255) ?? null,
   trialId: call.trial?.id ?? null,
+  orderId: call.orderId ?? null,
 });
 
 const STALE_NOTE = "settled at its estimate: a retry found it still open";
@@ -414,7 +490,8 @@ export async function reserve(deps: LedgerDeps, call: PaidCall, now = new Date()
   const lane = budgetLane(call.lane);
   const month = monthOf(now, deps.timeZone);
   const budgets = await budgetsNow(deps);
-  return deps.db.transaction(async (tx) => {
+  // Every refusal rolls the transaction back, except an order's: its hold commits with it, under the same lock.
+  const out = await deps.db.transaction(async (tx): Promise<{ reservation: Reservation } | { refused: OrderBudgetReached }> => {
     // This upsert must stay the transaction's first statement. It takes the
     // lock row's exclusive lock and holds it until commit, so every read
     // below sees every reservation committed before it, and no other
@@ -524,9 +601,30 @@ export async function reserve(deps: LedgerDeps, call: PaidCall, now = new Date()
         `budget:cap:${month.key}`,
       );
     }
+    if (call.orderId) {
+      // The order's budget (red team H5), over its whole life: settled spend and open reservations, plus this call.
+      const [o] = await tx.select({ seq: orders.seq, budgetUsd: orders.budgetUsd, hold: orders.budgetHold }).from(orders).where(eq(orders.id, call.orderId));
+      if (o && (o.hold !== null || o.budgetUsd !== null)) {
+        const spent = await orderSpendUsd(tx, call.orderId);
+        const budget = o.budgetUsd ?? 0;
+        const facts = { orderId: call.orderId, spentUsd: spent, budgetUsd: budget, needUsd: call.estimateUsd, stopped: o.hold === "stopped" };
+        const retryAt = new Date(now.getTime() + ORDER_RECHECK_MS);
+        if (o.hold === "stopped") {
+          throw new OrderBudgetReached(`Order ${o.seq} was stopped at its budget: ${usd(spent)} spent of ${usd(budget)}. It spends nothing more.`, facts, retryAt);
+        }
+        if (o.hold === "held" || micros(spent) + micros(call.estimateUsd) > micros(budget)) {
+          if (o.hold === null) await holdOrderBudget(tx, call.orderId);
+          return {
+            refused: new OrderBudgetReached(`Order ${o.seq} paused at its budget: ${usd(spent)} spent of ${usd(budget)}, and ${needs}.`, facts, retryAt),
+          };
+        }
+      }
+    }
     await tx.insert(spendLedger).values({ ...row(call, lane), kind: "reserve", amountUsd: call.estimateUsd, idempotencyKey: key, createdAt: now });
-    return { key, estimateUsd: call.estimateUsd };
+    return { reservation: { key, estimateUsd: call.estimateUsd } };
   });
+  if ("refused" in out) throw out.refused;
+  return out.reservation;
 }
 
 export type SettleRefs = { agentRunId?: number | null; note?: string | null };
@@ -557,6 +655,7 @@ async function end(
         agentRunId: refs.agentRunId ?? reserved.agentRunId,
         note: refs.note?.slice(0, 255) ?? reserved.note,
         trialId: reserved.trialId,
+        orderId: reserved.orderId,
         kind,
         amountUsd: amount(reserved.amountUsd),
         idempotencyKey: key,

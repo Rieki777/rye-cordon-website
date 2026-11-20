@@ -616,7 +616,7 @@ export async function runOne(ctx: Ctx, spec: JobSpec): Promise<boolean> {
         await release(db, job);
       } else if (isBudgetWait(err)) {
         // Refused for money (red team M3): the job waits for its window and the attempt doesn't count.
-        await defer(db, job, (await budgetWait(ctx, err)).defer);
+        await settle(db, job, await budgetWait(ctx, err));
       } else {
         // A Claude run that ran out of turns or budget (or anything marked no-retry) would only pay again for the same end.
         if (isNoRetry(err)) await lastAttempt(db, job.id);

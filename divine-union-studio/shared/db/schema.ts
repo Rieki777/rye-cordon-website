@@ -301,12 +301,15 @@ export const spendLedger = mysqlTable(
     note: varchar("note", { length: 255 }),
     // A shadow trial's candidate call (WP 0.8): its trials.id, so the trial's own cap counts it.
     trialId: int("trial_id"),
+    // The order the call worked for (red team H5): its spend counts toward the order's budget.
+    orderId: varchar("order_id", { length: 26 }),
     createdAt: createdAt(),
   },
   (t) => [
     index("spend_ledger_trial").on(t.trialId),
     index("spend_ledger_key").on(t.idempotencyKey, t.kind),
     index("spend_ledger_kind_created").on(t.kind, t.createdAt),
+    index("spend_ledger_order").on(t.orderId, t.kind),
   ],
 );
 
@@ -325,6 +328,8 @@ export const GATE_KINDS = [
   "compare",
   // M1 1.2: G-final, a piece's review (1.7 gives it effects).
   "piece_review",
+  // Red team H5: an order paused at its budget (Raise or Stop here; shared/order-budget.ts).
+  "order_budget",
 ] as const;
 /** decided: where a compare gate ends, whatever the pick (the pick is on its trial sample). */
 export const GATE_STATUSES = ["open", "approved", "redo", "killed", "expired", "decided"] as const;
@@ -613,6 +618,7 @@ export const ORDER_STATUSES = [
   "killed",
   "failed",
 ] as const;
+export const ORDER_BUDGET_HOLDS = ["held", "stopped"] as const;
 export const ORDER_FILE_ROLES = ["source", "brief"] as const;
 export const ORDER_FILE_STATUSES = ["uploading", "complete", "aborted", "reused"] as const;
 
@@ -641,6 +647,11 @@ export const orders = mysqlTable(
     lastError: text("last_error"),
     // The Telegram message that said the order is in.
     tgAckMessageId: int("tg_ack_message_id"),
+    // Red team H5: what the order may spend in all, set at G0's Approve (its estimate times
+    // ORDER_BUDGET_MARGIN) and raised by Rye. Null: no budget yet (before G0, or an older order).
+    budgetUsd: decimal("budget_usd", { precision: 12, scale: 6, mode: "number" }),
+    // held: paused at its budget, waiting on Rye's Raise or Stop here. stopped: Stop here; it spends nothing more.
+    budgetHold: mysqlEnum("budget_hold", ORDER_BUDGET_HOLDS),
     createdBy: varchar("created_by", { length: 64 }).notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

@@ -16,7 +16,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     storyBrain: { model: "test-model", modelLong: "test-model-long" },
     sorter: { model: "test-sorter-model" },
     models: { planner: "test-planner-model", miner: "test-model", director: "test-model", critic: "test-model", packager: "test-model" },
-    orders: { maxPieces: 40 },
+    orders: { maxPieces: 40, budgetMargin: 1.5 },
     mining: { jobCeilingUsd: 6 },
     qc: { protectedMaxSec: { kayfabe: 4, other: 2 } },
     dailyClaudeBudgetUsd: 10,

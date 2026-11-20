@@ -328,6 +328,7 @@ export async function runAgent(deps: AgentDeps, req: AgentRequest): Promise<Agen
     subject: req.sourceId,
     note: req.manual ? `${PURPOSE_NOTE[req.purpose]} (manual)` : PURPOSE_NOTE[req.purpose],
     trial: req.trial ?? null,
+    orderId: req.orderId ?? null,
   });
   // Log the run before it starts, at its full cap: runs that never report a
   // cost keep it. (The ceiling itself counts the ledger, not this log.)

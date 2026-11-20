@@ -27,10 +27,12 @@ import {
   type Card,
 } from "./card.ts";
 import { onPlanButton } from "../10-plan/card.ts";
+import { onOrderBudgetButton } from "../10-plan/budget-card.ts";
+import type { Config } from "../../shared/config.ts";
 import { isClarifyButton, onClarifyButton } from "../10-plan/clarify.ts";
 import { loadPlan } from "../10-plan/plan.ts";
 
-export type ReviewDeps = { db: Db; messenger: Messenger; blobs: BlobStore };
+export type ReviewDeps = { db: Db; messenger: Messenger; blobs: BlobStore; /** Red team H5: G0 Approve sets the order budget with its margin. */ config?: Pick<Config, "orders"> };
 
 /** The longest an R2 link can last. */
 const LINK_TTL_SEC = 7 * 24 * 60 * 60;
@@ -201,10 +203,12 @@ export async function onButton(deps: ReviewDeps, callbackId: string, data: strin
     if (!tapped) return void (await messenger.answerButton(callbackId, "Unknown button"));
     // M1 1.2: the dispatcher routes by gate kind. G0's card is the order sheet's.
     if (tapped.kind === "order_plan") {
-      const planDeps = { db, messenger, loadPlan: (orderId: string, version: number) => loadPlan(db, deps.blobs, orderId, version) };
+      const planDeps = { db, messenger, loadPlan: (orderId: string, version: number) => loadPlan(db, deps.blobs, orderId, version), budgetMargin: deps.config?.orders.budgetMargin };
       // parseButton reads only a, r and k, so the action is always one of the three.
       return onPlanButton(planDeps, callbackId, tapped, parsed.action as "approve" | "redo" | "kill");
     }
+    // Red team H5: an order paused at its budget (Raise or Stop here).
+    if (tapped.kind === "order_budget") return onOrderBudgetButton({ db, messenger }, callbackId, tapped, parsed.action);
     // Bring the gate in line with its clip first, in case an older process moved the clip mid-deploy.
     await gateForClip(db, tapped.subjectRef);
     gate = await getGate(db, tapped.id);

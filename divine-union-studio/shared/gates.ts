@@ -18,6 +18,7 @@ import type { Conn, Db, Tx } from "./db/client.ts";
 import { clips, feedback, gates, trialSamples, trials, COMPARE_PICKS, LESSON_STAGES, type COMPARE_VERDICTS, type GATE_KINDS, type SURFACES } from "./db/schema.ts";
 import { recordFeedback, targetRef } from "./feedback-events.ts";
 import { GateNotAllowed } from "./gate-errors.ts";
+import { orderBudgetEffects } from "./order-budget.ts";
 import { orderPlanEffects } from "./order-gate.ts";
 import { pieceReviewEffects, type PieceDecideOptions } from "./piece-gate.ts";
 import { appendVerdictText, recordVerdict, type Verdict } from "./feedback.ts";
@@ -363,10 +364,16 @@ const EFFECTS: Partial<Record<GateKind, Effects>> = {
   order_plan: orderPlanEffects,
   // M1 1.7: G-final, a piece's review (shared/piece-gate.ts).
   piece_review: pieceReviewEffects,
+  // Red team H5: an order paused at its budget (shared/order-budget.ts).
+  order_budget: orderBudgetEffects,
 };
 
 export type DecideOptions = {
   now?: Date;
+  /** Red team H5, G0's Approve: the order's budget is its estimate times this (ORDER_BUDGET_MARGIN; 1.5 when a surface doesn't say). */
+  orderBudgetMargin?: number;
+  /** Red team H5, an order_budget gate's Raise: the new budget. Without it, the amount the card offered. */
+  raiseToUsd?: number;
   /** Telegram only: the force-reply prompt a Redo tap sent, so Rye's reply finds the clip (or, at G0, the order). Saved with the Redo. */
   redoPromptMessageId?: number | null;
   /** M1 1.2, G0: the plan version the surface showed, read from R2. Required on an order_plan gate; a stale one is not_allowed. */
