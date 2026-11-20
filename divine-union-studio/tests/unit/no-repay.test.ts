@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import type { Ctx } from "../../app/context.ts";
 import { directSpec } from "../../app/direct-jobs.ts";
-import { runOne } from "../../app/worker.ts";
+import { DEAD_GROUP_WAIT_MS, alertDead, runOne } from "../../app/worker.ts";
 import { agentCheckpointKey, isNoRetry, runAgent, type AgentRequest } from "../../shared/agent.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { agentRuns, appState, edls, jobs, moments, orderFiles, orders, pieces, spendLedger, transcripts, uploads } from "../../shared/db/schema.ts";
@@ -110,7 +110,9 @@ test("a Director run that ends out of turns is never retried: its job dies on th
   const [job] = await db.select().from(jobs).where(eq(jobs.id, id));
   expect([job?.status, job?.attempts]).toEqual(["dead", 5]);
   expect(agent.requests.filter((r) => r.purpose === "direct")).toHaveLength(1);
-  expect(messenger.texts().some((t) => t.startsWith("Dead job: direct"))).toBe(true);
+  // QA M8 (fix-ops): the alert is in Rye's words, and a dead job in an order waits a minute for its siblings.
+  await alertDead(ctx, Date.now() + DEAD_GROUP_WAIT_MS + 1000);
+  expect(messenger.texts().some((t) => /editing the piece stopped working/.test(t))).toBe(true);
 });
 
 test("an error during execution is still retried as usual", async () => {
