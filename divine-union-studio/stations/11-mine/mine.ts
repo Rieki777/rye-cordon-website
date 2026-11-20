@@ -13,9 +13,9 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ulid } from "ulid";
 import { z } from "zod";
-import { describeStop, runAgent, type AgentDeps, type AgentRequest, type AgentRunner } from "../../shared/agent.ts";
+import { describeStop, runAgent, stopped, type AgentDeps, type AgentRequest, type AgentRunner } from "../../shared/agent.ts";
 import { getJson, putJson, type BlobStore } from "../../shared/blob.ts";
-import { callKeyFile, readCheckpoint, writeCheckpoint } from "../../shared/checkpoint.ts";
+import { callKeyFile } from "../../shared/checkpoint.ts";
 import type { Config } from "../../shared/config.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
@@ -142,20 +142,24 @@ function paidSteps(deps: MineDeps, orderId: string, lane: LaneId, seq: number, j
     async run(step: string, req: PaidRequest, caps: Caps): Promise<unknown> {
       const callKey = jobKey ? paidCallKey(jobKey, step) : null;
       const ck = callKey ? checkpointKey(orderId, lane, callKey) : null;
-      const saved = ck ? await readCheckpoint(deps.blobs, ck) : null;
-      if (saved) {
-        spent += saved.costUsd;
-        return saved.output;
-      }
-      if (spent + caps.maxBudgetUsd > ceiling + 1e-9) {
-        throw new MiningCeiling(
-          `Mining ${laneOf(lane).label} for order ${seq} stopped before ${step.replace("-", " ")}: it would pass the $${ceiling.toFixed(2)} ceiling for one mining job ($${spent.toFixed(2)} spent). MINE_JOB_CEILING_USD sets it.`,
-        );
-      }
-      const res = await runAgent(agentDepsOf(deps), { ...req, model: deps.config.models.miner, ...caps, ...(callKey ? { idempotencyKey: callKey } : {}) });
+      // The shared checkpoint path (runAgent): a saved step comes back before the ceiling is looked at, as it always has.
+      const res = await runAgent(agentDepsOf(deps), {
+        ...req,
+        orderId,
+        model: deps.config.models.miner,
+        ...caps,
+        ...(callKey ? { idempotencyKey: callKey } : {}),
+        checkpoint: ck ? { key: ck } : false,
+        beforeRun: () => {
+          if (spent + caps.maxBudgetUsd > ceiling + 1e-9) {
+            throw new MiningCeiling(
+              `Mining ${laneOf(lane).label} for order ${seq} stopped before ${step.replace("-", " ")}: it would pass the $${ceiling.toFixed(2)} ceiling for one mining job ($${spent.toFixed(2)} spent). MINE_JOB_CEILING_USD sets it.`,
+            );
+          }
+        },
+      });
       spent += res.outcome === "aborted" || res.outcome === "timed_out" ? caps.maxBudgetUsd : res.costUsd;
-      if (res.outcome !== "success") throw new MiningFailed(`the ${req.purpose} run stopped: ${describeStop(res)}`);
-      if (ck) await writeCheckpoint(deps.blobs, ck, { output: res.output, costUsd: res.costUsd });
+      if (res.outcome !== "success") throw stopped(new MiningFailed(`the ${req.purpose} run stopped: ${describeStop(res)}`), res);
       return res.output;
     },
   };

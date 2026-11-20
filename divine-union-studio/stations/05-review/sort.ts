@@ -7,7 +7,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { describeStop, runAgent, type AgentRunner } from "../../shared/agent.ts";
+import { describeStop, runAgent, stopped, type AgentRunner } from "../../shared/agent.ts";
 import { fileBacklog, type BacklogItem } from "../../shared/backlog.ts";
 import type { Config } from "../../shared/config.ts";
 import { PLATFORM_NAMES, resolvePlatform } from "../../shared/platforms.ts";
@@ -155,7 +155,7 @@ export async function sortFeedback(
       ...paidKey,
     },
   );
-  if (res.outcome !== "success") throw new SortFailed(describeStop(res));
+  if (res.outcome !== "success") throw stopped(new SortFailed(describeStop(res)), res);
   const out = SortOutput.safeParse(res.output);
   if (!out.success) {
     const issues = out.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);

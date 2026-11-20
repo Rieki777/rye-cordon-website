@@ -4,8 +4,11 @@
 // own errors and fails loudly to Telegram with /retry, exactly as before; the
 // job's own retries are for errors that escape it (the database down, say),
 // and a job that runs out of them is told to Rye once.
+import { eq, sql } from "drizzle-orm";
 import { directReviseSpec, directSpec, mineSpec } from "./direct-jobs.ts";
+import { isNoRetry } from "../shared/agent.ts";
 import { deleteState, getState, setState } from "../shared/app-state.ts";
+import { jobs } from "../shared/db/schema.ts";
 import { BudgetExceeded } from "../shared/budget.ts";
 import type { Db } from "../shared/db/client.ts";
 import {
@@ -589,6 +592,11 @@ function keepAlive(ctx: Ctx, spec: JobSpec, job: Job, lost: AbortController): No
   return timer;
 }
 
+/** This attempt is the job's last: its failure makes it dead, with no retry that could pay again. */
+export async function lastAttempt(db: Db, jobId: string): Promise<void> {
+  await db.update(jobs).set({ attempts: sql`${jobs.maxAttempts}` }).where(eq(jobs.id, jobId));
+}
+
 /** Schedules, claims and runs one job of this kind. True if it did work. */
 export async function runOne(ctx: Ctx, spec: JobSpec): Promise<boolean> {
   if (ctx.shuttingDown) return false;
@@ -607,6 +615,8 @@ export async function runOne(ctx: Ctx, spec: JobSpec): Promise<boolean> {
       if (ctx.shuttingDown) {
         await release(db, job);
       } else {
+        // A Claude run that ran out of turns or budget (or anything marked no-retry) would only pay again for the same end.
+        if (isNoRetry(err)) await lastAttempt(db, job.id);
         const result = await fail(db, job, errorText(err));
         // An error that escaped its stage is a bug or an outage, worth a record.
         report.error(err, { kind: job.kind, jobId: job.id, attempt: job.attempts });

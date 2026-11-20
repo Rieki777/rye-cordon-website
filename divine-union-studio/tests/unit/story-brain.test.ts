@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { getJson } from "../../shared/blob.ts";
 import { Brief } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { agentRuns, briefs, canonInbox, clips, feedback, lessons, uploads } from "../../shared/db/schema.ts";
+import { agentRuns, briefs, canonInbox, clips, feedback, lessons, spendLedger, uploads } from "../../shared/db/schema.ts";
 import { getUpload } from "../../shared/repo.ts";
 import { continuityDigest } from "../../stations/03-story-brain/digest.ts";
 import { StoryBrainFailed, storeBrief, storyBrainStation } from "../../stations/03-story-brain/station.ts";
@@ -21,7 +21,7 @@ afterAll(() => drop());
 let blobs: MemoryBlobStore;
 let agent: FakeAgent;
 beforeEach(async () => {
-  for (const table of [uploads, clips, briefs, canonInbox, agentRuns, feedback, lessons]) await db.delete(table);
+  for (const table of [uploads, clips, briefs, canonInbox, agentRuns, spendLedger, feedback, lessons]) await db.delete(table);
   blobs = new MemoryBlobStore();
   agent = new FakeAgent();
 });

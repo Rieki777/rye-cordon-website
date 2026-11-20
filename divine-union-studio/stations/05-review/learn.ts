@@ -13,7 +13,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { describeStop, runAgent, type AgentRunner } from "../../shared/agent.ts";
+import { describeStop, runAgent, stopped, type AgentRunner } from "../../shared/agent.ts";
 import type { Config } from "../../shared/config.ts";
 import { PLATFORM_NAMES, resolvePlatform } from "../../shared/platforms.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
@@ -375,7 +375,7 @@ export async function learn(
       ...paidKey,
     },
   );
-  if (res.outcome !== "success") throw new LessonsFailed(describeStop(res));
+  if (res.outcome !== "success") throw stopped(new LessonsFailed(describeStop(res)), res);
   const out = LessonsOutput.safeParse(res.output);
   if (!out.success) {
     const issues = out.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);

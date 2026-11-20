@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { describeStop, runAgent, type AgentRunner } from "../../shared/agent.ts";
+import { describeStop, runAgent, stopped, type AgentRunner } from "../../shared/agent.ts";
 import { getJson, putJson, type BlobStore } from "../../shared/blob.ts";
 import { addCanonItems, clearPendingFor } from "../../shared/canon.ts";
 import type { Config } from "../../shared/config.ts";
@@ -51,6 +51,8 @@ export const agentDeps = (deps: StoryBrainDeps) => ({
   dailyBudgetUsd: deps.config.dailyClaudeBudgetUsd,
   timeZone: deps.config.timezone,
   budgets: deps.config.budgets,
+  // A finished run is checkpointed by its paid-call key (runAgent), so a retry of the job reuses it.
+  blobs: deps.blobs,
 });
 
 /** prompts/story-brain.md, filled in for the lane whose docs these are. */
@@ -189,7 +191,7 @@ export async function storyBrainStation(
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `claude-${attempt + 1}`) } : {}),
       ...(opts.trial ? { trial: opts.trial } : {}),
     });
-    if (res.outcome !== "success") throw new StoryBrainFailed(`story brain stopped: ${describeStop(res)}`);
+    if (res.outcome !== "success") throw stopped(new StoryBrainFailed(`story brain stopped: ${describeStop(res)}`), res);
     const out = ModelOutput.safeParse(res.output);
     if (out.success) {
       const brief = assembleBrief(up, transcript, out.data, { model, turns: res.turns, costUsd: res.costUsd, retries: attempt });

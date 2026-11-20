@@ -16,7 +16,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { AgentImage, AgentRunner } from "../../shared/agent.ts";
-import { describeStop, runAgent, type AgentDeps } from "../../shared/agent.ts";
+import { describeStop, runAgent, stopped, type AgentDeps } from "../../shared/agent.ts";
 import { getJson, putJson, type BlobStore } from "../../shared/blob.ts";
 import type { Config } from "../../shared/config.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
@@ -402,6 +402,7 @@ export async function planLane(
     const res = await runAgent(agentDepsOf(deps), {
       purpose,
       sourceId: order.order_id,
+      orderId: order.order_id,
       lane: run.lane,
       model: deps.config.models.planner,
       systemPrompt,
@@ -412,7 +413,7 @@ export async function planLane(
       signal: opts.signal,
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `${purpose}-${run.lane}-${attempt}`) } : {}),
     });
-    if (res.outcome !== "success") throw new PlanningFailed(`the ${laneOf(run.lane).label} planner stopped: ${describeStop(res)}`);
+    if (res.outcome !== "success") throw stopped(new PlanningFailed(`the ${laneOf(run.lane).label} planner stopped: ${describeStop(res)}`), res);
     const parsed = ModelPlan.safeParse(res.output);
     if (parsed.success) {
       errors = run.replan ? keepErrors(parsed.data, run.replan.previous) : [];
