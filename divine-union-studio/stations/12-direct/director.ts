@@ -353,8 +353,14 @@ export async function directPiece(deps: DirectDeps, pieceId: string, opts: Direc
     prompt = `${first}\n\n# Your previous edit failed Check\n${errors.slice(0, 30).map((e) => `- ${e}`).join("\n")}\nReturn a corrected edit.`;
   }
   // Twice failed: the fallback, so a piece always arrives. Its own check result is saved and shown.
-  const fb = fallbackModel({ lane: s.piece.lane as LaneId, platforms: s.spec.platforms, moments: s.checkMoments, kit: s.kit, words: s.words });
-  const built = assemble(s, fb.model, version, "fallback", opts.now);
+  let fb = fallbackModel({ lane: s.piece.lane as LaneId, platforms: s.spec.platforms, moments: s.checkMoments, kit: s.kit, words: s.words });
+  let built = assemble(s, fb.model, version, "fallback", opts.now);
+  // QA M2: re-checked. An end card Check still refuses: the same fallback with no end card endings.
+  if (built.errors.some((e) => e.startsWith("C25"))) {
+    const plain = fallbackModel({ lane: s.piece.lane as LaneId, platforms: s.spec.platforms, moments: s.checkMoments, kit: s.kit, words: s.words, avoidEndCard: true });
+    const again = assemble(s, plain.model, version, "fallback", opts.now);
+    if (again.errors.length < built.errors.length) [fb, built] = [plain, again];
+  }
   const check = { ...built.edl.check, warnings: [...fb.warnings, `the Director's edit failed Check twice: ${errors.slice(0, 5).join("; ")}`, ...built.edl.check.warnings] };
   return saveEdl(deps, { ...built.edl, check }, null);
 }
