@@ -183,8 +183,9 @@ describe("the plan, the card and the ledger", () => {
 describe("the estimate", () => {
   const sheet = orderSheet();
   test("each piece is priced from the run caps; mining per chunk; a 25-piece, 6-video hour lands in $7 to $10", () => {
-    expect(pieceUsd({ format: "short" })).toBeCloseTo((0.4 + 2 * 0.1 + 0.2 + 0.15 / 7) * TYPICAL_SHARE, 4);
-    expect(pieceUsd({ format: "longform" })).toBeCloseTo((1.0 + 2 * 0.1 + 0.2 + 0.15 / 7) * TYPICAL_SHARE, 4);
+    // M1 1.6b: packaging is priced as its run and its lint retry half the time.
+    expect(pieceUsd({ format: "short" })).toBeCloseTo((0.4 + 2 * 0.1 + 1.5 * 0.2 + 0.15 / 7) * TYPICAL_SHARE, 4);
+    expect(pieceUsd({ format: "longform" })).toBeCloseTo((1.0 + 2 * 0.1 + 1.5 * 0.2 + 0.15 / 7) * TYPICAL_SHARE, 4);
     expect(miningUsd([{ duration_sec: 612 }])).toBeCloseTo((2 * 0.25 + 0.2) * TYPICAL_SHARE, 4);
     const priced = pricePlan(sheet.plan!, sheet.sources, {});
     const [short, long] = priced.plan.pieces;

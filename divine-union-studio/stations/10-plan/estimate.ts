@@ -36,10 +36,17 @@ export const AUPHONIC_USD_PER_MINUTE = DEFAULT_ROUTES.enhance.price.usd;
 
 const longFormat = (p: Pick<PlanPiece, "format">): boolean => p.format !== "short";
 
-/** One made piece's Claude spend: direct, the critic's rounds, packaging and its share of a judge batch. */
+/**
+ * The package runs a piece is priced for (M1 1.6b review): the copy, and its
+ * one lint retry about half the time (a guess /costs order <n> retunes; at
+ * two full runs the plan's 25-piece hour would pass its $10 quote).
+ */
+export const PACKAGE_RUNS = 1.5;
+
+/** One made piece's Claude spend: direct, the critic's rounds, packaging (with its retry) and its share of a judge batch. */
 export function pieceUsd(p: Pick<PlanPiece, "format">): number {
   const direct = longFormat(p) ? RUN_CAPS_USD.direct_long : RUN_CAPS_USD.direct;
-  const caps = direct + CRITIC_ROUNDS * RUN_CAPS_USD.critic + RUN_CAPS_USD.package + RUN_CAPS_USD.mine_judge / JUDGE_BATCH;
+  const caps = direct + CRITIC_ROUNDS * RUN_CAPS_USD.critic + PACKAGE_RUNS * RUN_CAPS_USD.package + RUN_CAPS_USD.mine_judge / JUDGE_BATCH;
   return round(caps * TYPICAL_SHARE);
 }
 

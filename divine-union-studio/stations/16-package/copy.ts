@@ -159,11 +159,14 @@ export class PackageRunFailed extends Error {}
 const agentDepsOf = (d: CopyDeps): AgentDeps => ({ db: d.db, agent: d.agent, dailyBudgetUsd: d.config.dailyClaudeBudgetUsd, timeZone: d.config.timezone, budgets: d.config.budgets, blobs: d.blobs });
 
 /** One paid step, checkpointed: a retry of the job reads the saved output and pays nothing. Only a valid output is kept. */
-async function paidStep(deps: CopyDeps, s: CopyScene, step: string, prompt: { systemPrompt: string; prompt: string }, jobKey: string | undefined, signal?: AbortSignal): Promise<CopyOutput> {
+async function paidStep(deps: CopyDeps, s: CopyScene, step: string, prompt: { systemPrompt: string; prompt: string }, jobKey: string | undefined, spend: { usd: number }, signal?: AbortSignal): Promise<CopyOutput> {
   const callKey = jobKey ? paidCallKey(jobKey, step) : null;
   const ck = callKey ? packageCheckpointKey(s.piece.orderId, s.piece.id, callKey) : null;
   const saved = ck ? await readCheckpoint(deps.blobs, ck) : null;
-  if (saved) return CopyOutput.parse(saved.output);
+  if (saved) {
+    spend.usd += saved.costUsd;
+    return CopyOutput.parse(saved.output);
+  }
   const res = await runAgent(agentDepsOf(deps), {
     purpose: "package",
     sourceId: s.piece.orderId,
@@ -176,6 +179,7 @@ async function paidStep(deps: CopyDeps, s: CopyScene, step: string, prompt: { sy
     ...(callKey ? { idempotencyKey: callKey } : {}),
     ...(signal ? { signal } : {}),
   });
+  spend.usd += res.outcome === "aborted" || res.outcome === "timed_out" ? PACKAGE_CAPS.maxBudgetUsd : res.costUsd;
   if (res.outcome !== "success") throw new PackageRunFailed(`the package run stopped: ${describeStop(res)}`);
   const parsed = CopyOutput.safeParse(res.output);
   if (!parsed.success) throw new PackageRunFailed(`the package run's answer isn't a package: ${parsed.error.issues.map((i) => i.path.join(".")).join(", ")}`);
@@ -197,6 +201,8 @@ export type CopyResult = {
   /** Each platform's final text, and its lint notes (flags plus what the trim changed). */
   byPlatform: Map<PlatformId, { text: PackageText; lint: string[] }>;
   retried: boolean;
+  /** What the runs cost, checkpointed ones included (logged beside the cap, to tune it). */
+  spentUsd: number;
 };
 
 export type CopyOptions = { jobKey?: string; signal?: AbortSignal; flagTriggers?: readonly Flag[] };
@@ -221,13 +227,14 @@ export async function writeCopy(deps: CopyDeps, s: CopyScene, opts: CopyOptions 
   const errorsOf = (out: CopyOutput) =>
     s.platforms.flatMap((p) => lintPackage(textFor(out, p), ctxOf(p, out.search_phrase)).errors.map((e) => issueLine(p, e)));
   const prompt = await buildPackagePrompt(deps, s);
-  let out = await paidStep(deps, s, "copy", prompt, opts.jobKey, opts.signal);
+  const spend = { usd: 0 };
+  let out = await paidStep(deps, s, "copy", prompt, opts.jobKey, spend, opts.signal);
   let errors = errorsOf(out);
   let retried = false;
   if (errors.length) {
     retried = true;
     const again = { ...prompt, prompt: `${prompt.prompt}\n\n# Lint errors from your first try (fix every one)\n${errors.join("\n")}\n\n# Your first try\n${fence("first_try", JSON.stringify(out))}` };
-    out = await paidStep(deps, s, "copy-retry", again, opts.jobKey, opts.signal);
+    out = await paidStep(deps, s, "copy-retry", again, opts.jobKey, spend, opts.signal);
     errors = errorsOf(out);
   }
   const byPlatform = new Map<PlatformId, { text: PackageText; lint: string[] }>();
@@ -236,5 +243,7 @@ export async function writeCopy(deps: CopyDeps, s: CopyScene, opts: CopyOptions 
     const { text, notes } = trimPackage(textFor(out, p), ctx);
     byPlatform.set(p, { text, lint: [...lintPackage(text, ctx).flags, ...notes] });
   }
-  return { searchPhrase: out.search_phrase?.trim() || null, byPlatform, retried };
+  const cap = PACKAGE_CAPS.maxBudgetUsd * (retried ? 2 : 1);
+  console.log(`package ${s.piece.id}: $${spend.usd.toFixed(4)} of a $${cap.toFixed(2)} cap (${retried ? "the run and its lint retry" : "one run"}), ${s.platforms.length} platforms`);
+  return { searchPhrase: out.search_phrase?.trim() || null, byPlatform, retried, spentUsd: spend.usd };
 }

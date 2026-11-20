@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { inflateRawSync } from "node:zlib";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { agentRuns, jobs, lessons, packages } from "../../shared/db/schema.ts";
 import { effectiveFields, packagesOf } from "../../shared/packages.ts";
 import type { PlatformId } from "../../shared/platforms.ts";
@@ -15,6 +15,7 @@ import { PACKAGE_CAPS } from "../../stations/16-package/copy.ts";
 import { wordGaps } from "../../stations/16-package/cover.ts";
 import { edlKey } from "../../shared/edl.ts";
 import { coverJobKey, packageStep } from "../../stations/16-package/steps.ts";
+import { packageSpec } from "../../app/package-jobs.ts";
 import { enqueue } from "../../shared/jobs.ts";
 import { coverPiece, laneSettings, packagePiece, paidPlacementFrom, zipPackage, type PackageDeps } from "../../stations/16-package/station.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
@@ -166,6 +167,29 @@ test("a platform the run left out retries; nothing clean left stays a lint error
   const { id } = await enqueue(t.db, { kind: "cover", subject: PIECE, idempotencyKey: coverJobKey(PIECE, 1), laneId: "divine-union" });
   await t.db.update(jobs).set({ status: "done" }).where(eq(jobs.id, id));
   expect(await packageStep.done(s)).toBe(true);
+});
+
+test("money: the run's actual spend is logged beside its cap; a budget stop fails the job with no retry", async () => {
+  const { deps } = await setup("divine-union", ["tiktok"]);
+  const lines: string[] = [];
+  const log = vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => void lines.push(a.join(" ")));
+  try {
+    t.agent.enqueue(success(cleanCopy(["tiktok"]), 0.07));
+    await packagePiece(deps, PIECE);
+  } finally {
+    log.mockRestore();
+  }
+  expect(lines).toContain(`package ${PIECE}: $0.0700 of a $0.20 cap (one run), 1 platforms`);
+  // The day's budget is gone: the job's one attempt is its last.
+  await t.db.delete(packages);
+  t.app.ctx.deps.config = { ...t.config, dailyClaudeBudgetUsd: 0 };
+  t.app.ctx.deps.packageRenders = deps.renders;
+  const { id } = await enqueue(t.db, { kind: "package", subject: PIECE, idempotencyKey: "package:budget:e1", laneId: "divine-union", maxAttempts: 5 });
+  const [job] = await t.db.select().from(jobs).where(eq(jobs.id, id));
+  await expect(packageSpec.run(t.app.ctx, job!, new AbortController().signal)).rejects.toThrow(/budget/i);
+  const [after] = await t.db.select().from(jobs).where(eq(jobs.id, id));
+  expect(after!.attempts).toBe(after!.maxAttempts);
+  expect(t.agent.requests).toHaveLength(1);
 });
 
 test("made for kids and paid placement come from the lane bible, never from the run", async () => {

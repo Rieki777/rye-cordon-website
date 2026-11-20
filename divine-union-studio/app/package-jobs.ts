@@ -3,6 +3,9 @@
 // the piece driver's children; `package_zip` (render) on demand, from the
 // review room's zip route. None has a scheduler of its own. All read 1.5's
 // renders through stations/16-package/sources.ts.
+import { eq, sql } from "drizzle-orm";
+import { BudgetExceeded } from "../shared/budget.ts";
+import { jobs } from "../shared/db/schema.ts";
 import { recordRecipe, type Job } from "../shared/jobs.ts";
 import { currentRecipe } from "../shared/stations.ts";
 import { coversOf, packageRendersOf } from "../stations/16-package/sources.ts";
@@ -28,7 +31,16 @@ export const packageSpec: JobSpec = {
       const recipe = await currentRecipe(ctx.deps.db, ctx.deps.config, "package");
       await recordRecipe(ctx.deps.db, job.id, recipe);
       const d = ctx.deps;
-      await packagePiece({ db: d.db, blobs: d.blobs, agent: d.agent, config: d.config, renders: packageRendersOf(ctx) }, job.subject, { jobKey: job.idempotencyKey, signal });
+      try {
+        await packagePiece({ db: d.db, blobs: d.blobs, agent: d.agent, config: d.config, renders: packageRendersOf(ctx) }, job.subject, { jobKey: job.idempotencyKey, signal });
+      } catch (err) {
+        // A budget stop is a decision, not a glitch: the job fails now, with no retry that could reserve again.
+        if (err instanceof BudgetExceeded) {
+          await d.db.update(jobs).set({ attempts: sql`${jobs.maxAttempts}` }).where(eq(jobs.id, job.id));
+          await ctx.alerter.alert(err.alertKey, err.message, 24 * 3_600_000);
+        }
+        throw err;
+      }
       return { done: true };
     }),
 };
