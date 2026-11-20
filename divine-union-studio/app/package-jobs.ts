@@ -4,7 +4,6 @@
 // review room's zip route. None has a scheduler of its own. All read 1.5's
 // renders through stations/16-package/sources.ts.
 import { eq, sql } from "drizzle-orm";
-import { BudgetExceeded } from "../shared/budget.ts";
 import { jobs } from "../shared/db/schema.ts";
 import { recordRecipe, type Job } from "../shared/jobs.ts";
 import { currentRecipe } from "../shared/stations.ts";
@@ -34,13 +33,10 @@ export const packageSpec: JobSpec = {
       try {
         await packagePiece({ db: d.db, blobs: d.blobs, agent: d.agent, config: d.config, renders: packageRendersOf(ctx) }, job.subject, { jobKey: job.idempotencyKey, signal });
       } catch (err) {
-        // A budget stop is a decision, not a glitch: the job fails now, with no retry that could reserve again.
-        // So is a lane bible that can't be read or lists no platforms: no retry until Rye fixes it.
+        // A lane bible that can't be read or lists no platforms is a decision, not a glitch: no retry until Rye fixes it.
+        // A budget stop waits for its window (app/budget-wait.ts), and a run that stopped out of turns or budget is
+        // never retried (app/worker.ts): both are the worker's.
         if (err instanceof PackageSettingsMissing) await d.db.update(jobs).set({ attempts: sql`${jobs.maxAttempts}` }).where(eq(jobs.id, job.id));
-        if (err instanceof BudgetExceeded) {
-          await d.db.update(jobs).set({ attempts: sql`${jobs.maxAttempts}` }).where(eq(jobs.id, job.id));
-          await ctx.alerter.alert(err.alertKey, err.message, 24 * 3_600_000);
-        }
         throw err;
       }
       return { done: true };

@@ -18,6 +18,7 @@ import { z } from "zod";
 import type { AgentImage, AgentRunner } from "../../shared/agent.ts";
 import { describeStop, runAgent, stopped, type AgentDeps } from "../../shared/agent.ts";
 import { getJson, putJson, type BlobStore } from "../../shared/blob.ts";
+import { BudgetExceeded } from "../../shared/budget.ts";
 import type { Config } from "../../shared/config.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
@@ -561,6 +562,8 @@ export async function planOrder(deps: PlanDeps, orderId: string, opts: PlanOptio
     return await savePlanVersion(deps, order, draft, null);
   } catch (err) {
     if (opts.signal?.aborted) throw err;
+    // Out of budget: the order waits in planning and its job defers to the budget's window (red team M3). Never a failure.
+    if (err instanceof BudgetExceeded) throw err;
     if (err instanceof OrderGone) {
       await tell(deps, `Order ${row.seq} was killed while it was being planned; its plan was not saved.`);
       return null;
@@ -624,6 +627,7 @@ export async function replanOrder(deps: PlanDeps, orderId: string, opts: PlanOpt
     return await savePlanVersion(deps, order, draft, note);
   } catch (err) {
     if (opts.signal?.aborted) throw err;
+    if (err instanceof BudgetExceeded) throw err;
     if (err instanceof OrderGone) {
       await tell(deps, `Order ${row.seq} was killed during the replan, so plan v${row.planVersion + 1} was not saved and has no estimate.`);
       return null;

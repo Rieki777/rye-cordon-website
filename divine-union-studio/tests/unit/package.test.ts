@@ -16,6 +16,7 @@ import { wordGaps } from "../../stations/16-package/cover.ts";
 import { edlKey } from "../../shared/edl.ts";
 import { coverJobKey, packageStep } from "../../stations/16-package/steps.ts";
 import { packageSpec } from "../../app/package-jobs.ts";
+import { runOne } from "../../app/worker.ts";
 import { enqueue } from "../../shared/jobs.ts";
 import { coverPiece, laneSettings, packagePiece, paidPlacementFrom, zipPackage, type PackageDeps } from "../../stations/16-package/station.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
@@ -180,15 +181,15 @@ test("money: the run's actual spend is logged beside its cap; a budget stop fail
     log.mockRestore();
   }
   expect(lines).toContain(`package ${PIECE}: $0.0700 of a $0.20 cap (one run), 1 platforms`);
-  // The day's budget is gone: the job's one attempt is its last.
+  // The day's budget is gone: the job waits for tomorrow, and the attempt doesn't count (red team M3).
   await t.db.delete(packages);
   t.app.ctx.deps.config = { ...t.config, dailyClaudeBudgetUsd: 0 };
   t.app.ctx.deps.packageRenders = deps.renders;
   const { id } = await enqueue(t.db, { kind: "package", subject: PIECE, idempotencyKey: "package:budget:e1", laneId: "divine-union", maxAttempts: 5 });
-  const [job] = await t.db.select().from(jobs).where(eq(jobs.id, id));
-  await expect(packageSpec.run(t.app.ctx, job!, new AbortController().signal)).rejects.toThrow(/budget/i);
+  await runOne(t.app.ctx, packageSpec);
   const [after] = await t.db.select().from(jobs).where(eq(jobs.id, id));
-  expect(after!.attempts).toBe(after!.maxAttempts);
+  expect([after!.status, after!.attempts]).toEqual(["queued", 0]);
+  expect(after!.runAfter.getTime()).toBeGreaterThan(Date.now());
   expect(t.agent.requests).toHaveLength(1);
 });
 

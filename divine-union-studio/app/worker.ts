@@ -7,6 +7,7 @@
 import { eq, sql } from "drizzle-orm";
 import { directReviseSpec, directSpec, mineSpec } from "./direct-jobs.ts";
 import { isNoRetry } from "../shared/agent.ts";
+import { budgetWait, isBudgetWait } from "./budget-wait.ts";
 import { deleteState, getState, setState } from "../shared/app-state.ts";
 import { jobs } from "../shared/db/schema.ts";
 import { BudgetExceeded } from "../shared/budget.ts";
@@ -179,10 +180,7 @@ function uploadStage(
       } catch (err) {
         // Stopped for a deploy. The next process picks it up at once.
         if (stopping(ctx, signal)) return RELEASE;
-        if (err instanceof BudgetExceeded) {
-          await budgetAlert(ctx, err);
-          return { defer: later(15 * MINUTE) };
-        }
+        if (isBudgetWait(err)) return budgetWait(ctx, err);
         if (!(await failLoudly(ctx.deps, sourceId, stage, err))) await laterStepFailed(ctx, sourceId, err);
       }
       return DONE;
@@ -309,6 +307,8 @@ export const redoSpec: JobSpec = {
     } catch (err) {
       if (stopping(ctx, signal)) return RELEASE;
       if ((await getClip(db, clipId)).state === "killed") return DONE;
+      // Out of budget: the Redo waits for its window instead of failing (red team M3).
+      if (isBudgetWait(err)) return budgetWait(ctx, err);
       if (err instanceof BudgetExceeded) await budgetAlert(ctx, err);
       await reopenAfterFailedRedo(db, clipId);
       await messenger.send(`Redo failed for #${up.seq}-${row.n}: ${errorText(err)}. The original card still works.`);
@@ -614,6 +614,9 @@ export async function runOne(ctx: Ctx, spec: JobSpec): Promise<boolean> {
     } catch (err) {
       if (ctx.shuttingDown) {
         await release(db, job);
+      } else if (isBudgetWait(err)) {
+        // Refused for money (red team M3): the job waits for its window and the attempt doesn't count.
+        await defer(db, job, (await budgetWait(ctx, err)).defer);
       } else {
         // A Claude run that ran out of turns or budget (or anything marked no-retry) would only pay again for the same end.
         if (isNoRetry(err)) await lastAttempt(db, job.id);

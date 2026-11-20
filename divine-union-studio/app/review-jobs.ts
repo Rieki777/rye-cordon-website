@@ -3,7 +3,7 @@
 //   note_transcribe  a voice note from the room through Deepgram, the ledger first; its
 //                    words become the note's text, its feedback row, and a Redo's note
 import { eq } from "drizzle-orm";
-import { BudgetExceeded } from "../shared/budget.ts";
+import { budgetWait, isBudgetWait } from "./budget-wait.ts";
 import type { Db, Tx } from "../shared/db/client.ts";
 import { gates } from "../shared/db/schema.ts";
 import { GateNotAllowed } from "../shared/gate-errors.ts";
@@ -146,10 +146,7 @@ export const noteTranscribeSpec: JobSpec = {
       return { done: true, worked: await transcribeNote(ctx.deps, job, signal) };
     } catch (err) {
       if (ctx.shuttingDown || signal.aborted) return { release: true };
-      if (err instanceof BudgetExceeded) {
-        await ctx.alerter.alert(err.alertKey, err.message, 24 * 60 * 60_000);
-        return { defer: new Date(Date.now() + 15 * 60_000) };
-      }
+      if (isBudgetWait(err)) return budgetWait(ctx, err);
       throw err;
     }
   },
