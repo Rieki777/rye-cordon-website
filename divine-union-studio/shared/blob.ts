@@ -13,7 +13,8 @@ export interface BlobStore {
   get(key: string): Promise<Buffer>;
   /** Streams an object to a local file without holding it in memory. Returns the bytes written. */
   download(key: string, destPath: string): Promise<number>;
-  presignGet(key: string, ttlSeconds: number): Promise<string>;
+  /** downloadAs: ask the browser to save the file under this name (Content-Disposition: attachment) instead of previewing it. */
+  presignGet(key: string, ttlSeconds: number, opts?: { downloadAs?: string }): Promise<string>;
   /** The object's size, or null when there is none (M1 1.1: a finished upload is checked by size). */
   head(key: string): Promise<{ bytes: number } | null>;
   /** Removes the object. Removing one that isn't there is fine. */
@@ -84,8 +85,11 @@ export class R2BlobStore implements BlobStore {
     return file.bytesWritten;
   }
 
-  async presignGet(key: string, ttlSeconds: number): Promise<string> {
-    return getSignedUrl(this.s3, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: ttlSeconds });
+  async presignGet(key: string, ttlSeconds: number, opts: { downloadAs?: string } = {}): Promise<string> {
+    // A file name safe in a header: letters, digits, dots, dashes and underscores only.
+    const name = opts.downloadAs?.replace(/[^A-Za-z0-9._-]+/g, "-");
+    const disposition = name ? { ResponseContentDisposition: `attachment; filename="${name}"` } : {};
+    return getSignedUrl(this.s3, new GetObjectCommand({ Bucket: this.bucket, Key: key, ...disposition }), { expiresIn: ttlSeconds });
   }
 
   async head(key: string): Promise<{ bytes: number } | null> {

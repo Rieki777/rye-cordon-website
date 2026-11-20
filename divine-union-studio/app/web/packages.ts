@@ -36,7 +36,9 @@ export function packageRoutes(deps: PackageRouteDeps): Route[] {
       if (!piece || piece.edlVersion !== row.version) throw new HttpError(409, "old_version", "These files are for an older version of the piece. Reload the room for the new one.");
       const refused = zipRefusal(row);
       if (refused) throw new HttpError(409, "not_ready", `The files aren't ready yet: ${notReady(row, refused)}. Try again in a minute.`);
-      if (row.zipKey) return sendJson(res, 200, { ok: true, url: await deps.blobs.presignGet(row.zipKey, MEDIA_TTL_SECONDS) });
+      // Saved, not previewed, on iOS; the name carries no lane, so nothing in it points anywhere.
+      const downloadAs = `studio-piece-${piece.n}-${row.platform}.zip`;
+      if (row.zipKey) return sendJson(res, 200, { ok: true, url: await deps.blobs.presignGet(row.zipKey, MEDIA_TTL_SECONDS, { downloadAs }) });
       await enqueue(deps.db, zipJob(row.id, row.lane, packageStamp(row)));
       sendJson(res, 202, { ok: true, queued: true });
     }),

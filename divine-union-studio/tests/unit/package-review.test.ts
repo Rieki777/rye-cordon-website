@@ -120,7 +120,7 @@ test("the zip route queues a zip, then hands back a link once it is made", async
   expect(await packageZipSpec.run(t.app.ctx, queued[0]!, new AbortController().signal)).toEqual({ done: true });
   expect((await row(ids.tiktok!)).zipKey).toMatch(/\.zip$/);
   const second = await body(await api(`/api/packages/${ids.tiktok}/zip`, { body: {} }));
-  expect(second).toMatchObject({ ok: true, url: expect.any(String) });
+  expect(second).toMatchObject({ ok: true, url: expect.stringMatching(/download=studio-piece-\d+-tiktok\.zip/) });
   expect(await api(`/api/packages/nope/zip`, { body: {} }).then((r) => r.status)).toBe(404);
 });
 

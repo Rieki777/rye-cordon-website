@@ -36,8 +36,8 @@ export class MemoryBlobStore implements BlobStore {
     return body.length;
   }
 
-  async presignGet(key: string, ttlSeconds: number): Promise<string> {
-    return `https://r2.test/${key}?ttl=${ttlSeconds}`;
+  async presignGet(key: string, ttlSeconds: number, opts: { downloadAs?: string } = {}): Promise<string> {
+    return `https://r2.test/${key}?ttl=${ttlSeconds}${opts.downloadAs ? `&download=${encodeURIComponent(opts.downloadAs)}` : ""}`;
   }
 
   async head(key: string): Promise<{ bytes: number } | null> {

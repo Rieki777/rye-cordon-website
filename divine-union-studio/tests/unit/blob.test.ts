@@ -42,3 +42,12 @@ test("R2 streams the object's body straight into the file", async () => {
   expect(await readFile(dest, "utf8")).toBe("fake mp4 bytes");
   expect((send.mock.calls[0]?.[0] as GetObjectCommand).input).toEqual({ Bucket: "divine-union", Key: "inbox/x/take.mp4" });
 });
+
+// Review UX follow-up: a zip link carries Content-Disposition, so iOS Safari offers to save it instead of previewing.
+test("a presigned GET can ask the browser to save the file under a name", async () => {
+  const store = new R2BlobStore({ accountId: "acct", accessKeyId: "key", secretAccessKey: "secret", bucket: "b" });
+  const plain = new URL(await store.presignGet("packages/o/p.zip", 60));
+  expect(plain.searchParams.get("response-content-disposition")).toBeNull();
+  const named = new URL(await store.presignGet("packages/o/p.zip", 60, { downloadAs: "studio piece 3 \"tiktok\".zip" }));
+  expect(named.searchParams.get("response-content-disposition")).toBe('attachment; filename="studio-piece-3-tiktok-.zip"');
+});
