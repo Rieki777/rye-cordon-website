@@ -3,7 +3,7 @@
 // swipe right to Approve, left to Redo with a note, a long press to pin a
 // note at the frame on screen; a sheet with each platform's package and the
 // hook variants. Buttons do everything the gestures do.
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Button, Sheet } from "../ui/index.tsx";
 import { decisionError, pinsOf, useDecisions } from "./decisions.ts";
 import { timecode } from "./frame.ts";
@@ -15,6 +15,9 @@ import { Player } from "./Player.tsx";
 import { addNote } from "./room-api.ts";
 import type { Choice, PieceView } from "./types.ts";
 import { useFrame } from "./useFrame.ts";
+
+/** A swipe's Approve waits this long, with an Undo, before it is sent. */
+export const UNDO_MS = 5000;
 
 type CardProps = {
   piece: PieceView;
@@ -49,6 +52,36 @@ export function FeedCard({ piece, choice, setChoice, onChanged, say }: CardProps
       onChanged();
     }
   };
+  // A swipe right waits UNDO_MS before its Approve is sent, with an Undo (QA 10): a swipe is easy to make by mistake.
+  const [pending, setPending] = useState(false);
+  const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const approveRef = useRef(approve);
+  approveRef.current = approve;
+  const swipeApprove = () => {
+    if (pendingTimer.current) return;
+    setPending(true);
+    pendingTimer.current = setTimeout(() => {
+      pendingTimer.current = null;
+      setPending(false);
+      void approveRef.current();
+    }, UNDO_MS);
+  };
+  const undo = () => {
+    if (pendingTimer.current) clearTimeout(pendingTimer.current);
+    pendingTimer.current = null;
+    setPending(false);
+  };
+  // Leaving the card with an Approve waiting sends it: the swipe was his call.
+  useEffect(
+    () => () => {
+      if (pendingTimer.current) {
+        clearTimeout(pendingTimer.current);
+        pendingTimer.current = null;
+        void approveRef.current();
+      }
+    },
+    [],
+  );
   const openNote = () => {
     setNoteFrame(frame);
     video.current?.pause();
@@ -84,7 +117,7 @@ export function FeedCard({ piece, choice, setChoice, onChanged, say }: CardProps
     if (!s) return;
     const g = gestureOf({ dx: e.clientX - s.x, dy: e.clientY - s.y, ms: Date.now() - s.at });
     if (g === "approve") {
-      if (piece.approvable) void approve();
+      if (piece.approvable) swipeApprove();
     }
     else if (g === "redo") setSheet("redo");
     else if (g === "note") openNote();
@@ -122,6 +155,14 @@ export function FeedCard({ piece, choice, setChoice, onChanged, say }: CardProps
         ) : (
           <div className="rr-empty">No video yet</div>
         )}
+        {pending ? (
+          <div className="rr-undo" role="status">
+            <span>Approving in 5 seconds</span>
+            <Button variant="primary" onClick={undo} onPointerDown={(e) => e.stopPropagation()}>
+              Undo
+            </Button>
+          </div>
+        ) : null}
         {dx > 40 && piece.approvable ? <div className="rr-hint rr-hint-approve">Approve</div> : dx < -40 ? <div className="rr-hint rr-hint-redo">Redo</div> : null}
       </div>
       <div className="rr-card-foot">
@@ -134,7 +175,7 @@ export function FeedCard({ piece, choice, setChoice, onChanged, say }: CardProps
           </span>
         </div>
         <PieceChips piece={piece} />
-        {piece.holdBack && can ? <p className="rr-faint">Not in the batch: {piece.holdBack}</p> : null}
+        {piece.holdBack && can && !piece.blocked ? <p className="rr-faint">Not in the batch: {piece.holdBack}</p> : null}
         {piece.failure ? (
           <FailedPanel piece={piece} onChanged={onChanged} say={say} />
         ) : can ? (
@@ -150,7 +191,14 @@ export function FeedCard({ piece, choice, setChoice, onChanged, say }: CardProps
             </Button>
             <Button onClick={() => setPanel("package")}>Package</Button>
             {piece.approvable ? (
-              <Button variant="approve" onClick={() => void approve()} aria-label="Approve">
+              <Button
+                variant="approve"
+                onClick={() => {
+                  undo();
+                  void approve();
+                }}
+                aria-label="Approve"
+              >
                 Approve
               </Button>
             ) : null}

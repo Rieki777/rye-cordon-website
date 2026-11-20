@@ -30,14 +30,56 @@ const drag = (el: HTMLElement, from: [number, number], to: [number, number]) => 
   fireEvent.pointerUp(el, { clientX: to[0], clientY: to[1], pointerId: 1 });
 };
 
-test("swipe right approves the piece with the hook Rye picked", async () => {
+test("swipe right approves the piece with the hook Rye picked, after 5 seconds he can undo in", async () => {
+  vi.useFakeTimers();
   const calls = recordFetch(() => ({ ok: true, gate: { id: "g", version: 1, status: "approved" } }));
   const { swipe, say } = show({ [piece().id]: { hook: "h2", platforms: { tiktok: false } } });
   await act(async () => drag(swipe, [100, 300], [260, 310]));
+  // Nothing is sent yet: an Undo shows for 5 seconds.
+  expect(calls).toEqual([]);
+  expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(4900);
+  });
+  expect(calls).toEqual([]);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200);
+  });
   expect(calls).toEqual([
     { url: "/api/gates/01J8X0000000000000000GATE1/decide", method: "POST", body: { decision: "approve", choice: { hook: "h2", platforms: { tiktok: false } }, version: 0 } },
   ]);
   expect(say).toHaveBeenCalledWith("Approved Planting day");
+});
+
+test("Undo within 5 seconds sends nothing", async () => {
+  vi.useFakeTimers();
+  const calls = recordFetch();
+  const { swipe } = show();
+  await act(async () => drag(swipe, [100, 300], [260, 310]));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Undo" })));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(6000);
+  });
+  expect(calls).toEqual([]);
+  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+});
+
+test("the Approve button sends at once: only the swipe waits", async () => {
+  const calls = recordFetch(() => ({ ok: true, gate: { id: "g", version: 1, status: "approved" } }));
+  show();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve" })));
+  expect(calls).toHaveLength(1);
+});
+
+test("the hold-to-record button can't open the iOS callout or select text", async () => {
+  vi.stubGlobal("MediaRecorder", Object.assign(function () {}, { isTypeSupported: () => true }));
+  const { swipe } = show();
+  await act(async () => drag(swipe, [300, 300], [120, 290]));
+  const hold = screen.getByRole("button", { name: "Hold to record" });
+  expect(hold.className).toContain("rr-hold");
+  const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+  hold.dispatchEvent(menu);
+  expect(menu.defaultPrevented).toBe(true);
 });
 
 test("swipe left opens the Redo sheet, and its note goes with the Redo", async () => {

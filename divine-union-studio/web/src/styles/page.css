@@ -91,7 +91,7 @@ button, input, textarea { font: inherit; color: inherit; }
   -webkit-touch-callout: none;
 }
 .btn-record.on { background: var(--rust); color: var(--paper); }
-.link { background: none; border: 0; padding: 4px 0; color: var(--blue-ink); text-decoration: underline; cursor: pointer; font-family: var(--font-mono); font-size: 0.78rem; align-self: flex-start; }
+.link { background: none; border: 0; padding: 4px 0; color: var(--blue-ink); text-decoration: underline; cursor: pointer; font-family: var(--font-mono); font-size: 0.78rem; align-self: flex-start; min-height: 44px; min-width: 44px; }
 
 .files { display: flex; flex-direction: column; gap: 10px; }
 .file {

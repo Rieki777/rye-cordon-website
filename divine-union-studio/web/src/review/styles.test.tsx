@@ -17,3 +17,25 @@ test("the bottom sheet has one rule, and nothing clamps its height to 220 px", (
   // The critic's frames keep their own clamp, on their own class.
   expect(rulesFor(css("./review.css"), ".rr-critic-sheet")[0]).toContain("max-height: 220px");
 });
+
+test("links on both pages are at least 44 px tall (QA 10)", () => {
+  for (const [file, selector] of [
+    ["./review.css", ".rr-link"],
+    ["../styles/page.css", ".link"],
+  ] as const) {
+    const rule = rulesFor(css(file), selector).join(";");
+    expect([selector, /min-height:\s*44px/.test(rule)]).toEqual([selector, true]);
+  }
+});
+
+test("the hold-to-record buttons carry the iOS guards (QA 10)", () => {
+  for (const [file, selector] of [
+    ["./review.css", ".rr-hold"],
+    ["../styles/page.css", ".btn-record"],
+  ] as const) {
+    const rule = rulesFor(css(file), selector).join(";");
+    for (const guard of ["-webkit-touch-callout: none", "-webkit-user-select: none", "user-select: none", "touch-action: none"]) {
+      expect([selector, guard, rule.includes(guard)]).toEqual([selector, guard, true]);
+    }
+  }
+});

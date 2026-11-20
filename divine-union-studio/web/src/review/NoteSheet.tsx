@@ -114,10 +114,16 @@ export function NoteSheet({
         {allowVoice && recordingType() !== null ? (
           <Button
             aria-label="Hold to record"
-            className={state === "recording" ? "rr-rec-on" : ""}
-            onPointerDown={() => void hold()}
+            // QA 10: no iOS callout, magnifier or text selection while the finger is down.
+            className={`rr-hold${state === "recording" ? " rr-rec-on" : ""}`}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              void hold();
+            }}
             onPointerUp={() => void release()}
+            onPointerCancel={() => void release()}
             onPointerLeave={() => state === "recording" && void release()}
+            onContextMenu={(e) => e.preventDefault()}
           >
             {state === "recording" ? "Recording, let go to stop" : state === "uploading" ? "Saving the recording" : voice ? "Recorded. Hold to redo it" : "Hold to record"}
           </Button>

@@ -50,7 +50,7 @@
 .rr-faint { color: var(--rr-faint); font-size: 0.86rem; }
 .rr-empty { color: var(--rr-faint); padding: 24px 8px; text-align: center; }
 .rr-error { color: var(--rr-bad); font-size: 0.9rem; }
-.rr-link { background: none; border: 0; padding: 0; color: var(--rr-accent); text-decoration: underline; cursor: pointer; font-size: 0.9rem; }
+.rr-link { background: none; border: 0; padding: 0; color: var(--rr-accent); text-decoration: underline; cursor: pointer; font-size: 0.9rem; min-height: 44px; display: inline-flex; align-items: center; }
 .rr-link:disabled { color: var(--rr-faint); text-decoration: none; cursor: default; }
 
 .rr-btn { min-height: 40px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--rr-line); background: var(--rr-panel); cursor: pointer; font-weight: 500; touch-action: manipulation; }
@@ -61,6 +61,11 @@
 .rr-btn-redo { border-color: var(--rr-warn); color: var(--rr-warn); }
 .rr-btn-kill { border-color: var(--rr-bad); color: var(--rr-bad); }
 .rr-rec-on { background: var(--rr-bad); color: #fff; }
+/* Hold to record (QA 10): no callout, magnifier or selection while held. */
+.rr-hold { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
+/* A swipe's Approve waits 5 seconds with an Undo (QA 10). */
+.rr-undo { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.8); color: #fff; z-index: 2; }
+.rr-undo .rr-btn { min-height: 44px; }
 
 .rr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .rr-chip { font-size: 0.75rem; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--rr-line); background: var(--rr-panel); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
