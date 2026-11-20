@@ -72,7 +72,7 @@ export type OrderView = {
   sendRequested: boolean;
   files: FileView[];
 };
-export type SessionView = { csrf: string; lanes: LaneInfo[]; lastLane: string; draft: OrderView | null };
+export type SessionView = { csrf: string; lanes: LaneInfo[]; lastLane: string; draft: OrderView | null; firstOrder?: boolean };
 export type Part = { n: number; etag: string; size: number };
 export type Ticket =
   | { fileId: string; role: "source"; status: "uploading"; key: string; uploadId: string; partSize: number; parts: Part[] }

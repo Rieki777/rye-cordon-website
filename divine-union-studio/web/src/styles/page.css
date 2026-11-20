@@ -41,6 +41,10 @@ button, input, textarea { font: inherit; color: inherit; }
   letter-spacing: 0.04em;
 }
 
+/* The lane, big and first (QA M10). */
+.lane-pick { gap: 8px; }
+.lane-now { font-family: var(--font-display); font-weight: 500; font-size: 1.9rem; line-height: 1.1; margin: 0; }
+
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip {
   border: 1.5px solid var(--ink);

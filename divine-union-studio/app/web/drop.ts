@@ -6,7 +6,9 @@
 // itself, so the page points its ListParts, Complete and Abort calls at
 // /api/files/:id/s3/*, which answer in S3's XML and run the same functions as
 // the JSON routes. Only UploadPart goes to R2, on a presigned URL.
+import { isNotNull } from "drizzle-orm";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { orders } from "../../shared/db/schema.ts";
 import type { Config } from "../../shared/config.ts";
 import { LANES, type Lane, type LaneId } from "../../shared/lanes.ts";
 import {
@@ -35,6 +37,12 @@ import { HttpError, readBody, readJson, sendJson, type Route, type RouteCtx } fr
 import { guarded, type AuthDeps, type Session } from "./auth.ts";
 
 export type DropDeps = OrderDeps & { auth: AuthDeps; config: Pick<Config, "defaultLane" | "r2"> };
+
+/** True once any order has been sent (a draft doesn't count). */
+async function anySent(db: OrderDeps["db"]): Promise<boolean> {
+  const [row] = await db.select({ id: orders.id }).from(orders).where(isNotNull(orders.submittedAt)).limit(1);
+  return !!row;
+}
 
 /** A lane's toggles before Rye touches them: its default formats. */
 export function laneDefaults(lane: Lane): OrderToggles {
@@ -118,6 +126,8 @@ export function dropRoutes(deps: DropDeps): Route[] {
         csrf: ctx.session.csrf,
         lanes: LANES.map((l) => ({ id: l.id, label: l.label, defaults: laneDefaults(l) })),
         lastLane: (await lastLane(deps.db)) ?? deps.config.defaultLane,
+        // QA M10: before his first sent order, the page waits for Rye to tap a lane.
+        firstOrder: !(await anySent(deps.db)),
         draft: draft ? await orderView(deps.db, draft.id) : null,
       });
     }),
