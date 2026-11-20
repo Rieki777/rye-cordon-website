@@ -141,6 +141,8 @@ export type StoryBrainOptions = {
   jobId?: string;
   recipe?: Recipe;
   trial?: TrialTag | null;
+  /** pnpm brain:dry: a run made by hand, shown as manual in /costs. */
+  manual?: boolean;
 };
 /** noteChanged: a note came in mid-run, so this brief never reached the cut and the story brain runs again. */
 export type StoryBrainResult = { brief: Brief; transcript: Transcript; noteChanged: boolean };
@@ -190,6 +192,7 @@ export async function storyBrainStation(
       signal: opts.signal,
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `claude-${attempt + 1}`) } : {}),
       ...(opts.trial ? { trial: opts.trial } : {}),
+      ...(opts.manual ? { manual: true } : {}),
     });
     if (res.outcome !== "success") throw stopped(new StoryBrainFailed(`story brain stopped: ${describeStop(res)}`), res);
     const out = ModelOutput.safeParse(res.output);

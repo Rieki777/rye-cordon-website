@@ -1,5 +1,6 @@
 // pnpm brain:dry <source_id | 42>: runs the story brain on a transcribed
-// upload and prints the brief. Writes nothing except the agent_runs cost log.
+// upload and prints the brief. Writes nothing except the cost log: its run
+// goes through the ledger like every paid call, tagged manual, so /costs shows it.
 import { SdkAgentRunner } from "../shared/agent.ts";
 import { R2BlobStore } from "../shared/blob.ts";
 import { loadConfig } from "../shared/config.ts";
@@ -22,7 +23,7 @@ try {
   const { brief } = await storyBrainStation(
     { db, blobs: new R2BlobStore(config.r2), agent: new SdkAgentRunner(), config },
     sourceId,
-    { dryRun: true },
+    { dryRun: true, manual: true },
   );
   console.log(JSON.stringify(brief, null, 2));
 } finally {
