@@ -8,7 +8,7 @@ test("three lanes (SEEDS merged into Regen Civics), and only Divine Union has ka
   expect(LANE_IDS).toEqual(["divine-union", "regen-civics", "rye"]);
   expect(LANES.filter((l) => l.kayfabe).map((l) => l.id)).toEqual(["divine-union"]);
   expect(LANES.filter((l) => l.satire).map((l) => l.id)).toEqual(["divine-union"]);
-  expect(laneOf("divine-union")).toMatchObject({ name: "The Most Divine Union", tone: "deadpan satire", docsDir: "docs/lanes/divine-union" });
+  expect(laneOf("divine-union")).toMatchObject({ name: "The Most Divine Union", tone: "deadpan and fully sincere in-world; the claims are absurd, the delivery never winks", docsDir: "docs/lanes/divine-union" });
   expect(laneOf("regen-civics").series).toEqual(["ReGen Ship", "Priestess", "Amora"]);
   expect(DEFAULT_LANE_ID).toBe("divine-union");
   expect(LANES.every((l) => l.defaultFormats.length > 0)).toBe(true);

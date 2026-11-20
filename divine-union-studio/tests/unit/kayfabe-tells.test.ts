@@ -4,6 +4,10 @@ import { afterEach, expect, test } from "vitest";
 import { EXTRA_TELL_CANDIDATES, setExtraTells, tellsIn } from "../../shared/absurdity.ts";
 import { hasTell, lintPackageFields } from "../../shared/kayfabe.ts";
 import { loadConfig } from "../../shared/config.ts";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { laneOf } from "../../shared/lanes.ts";
+import { LANE_FILES, LANE_RULES_FILE } from "../../shared/learning-docs.ts";
 
 afterEach(() => setExtraTells([]));
 
@@ -68,6 +72,20 @@ test("KAYFABE_EXTRA_TELLS is a config list, empty by default", () => {
   const c = loadConfig({ ...base, KAYFABE_EXTRA_TELLS: " Funny, #skit ,," });
   expect(c.kayfabe.extraTells).toEqual(["funny", "skit"]);
   expect(tellsIn("so #funny")).toEqual(["funny"]);
+});
+
+test("QA M11: the Divine Union tone, and the lane docs the models read, never prime the word", async () => {
+  const lane = laneOf("divine-union");
+  expect(tellsIn(lane.tone)).toEqual([]);
+  // Every lane doc a prompt reads, but kayfabe.md (Rye's file). A paragraph may name a tell only to ban it.
+  const files = [...LANE_FILES.filter((f) => f !== "kayfabe.md"), LANE_RULES_FILE, "mining.md", "critic.md"];
+  for (const f of files) {
+    const md = await readFile(path.resolve(lane.docsDir, f), "utf8").catch(() => "");
+    for (const para of md.split(/\r?\n\s*\r?\n/)) {
+      const tells = tellsIn(para).filter((t) => t !== "kayfabe");
+      if (tells.length) expect([f, para.trim().slice(0, 60), /\b(?:no|never|not)\b/i.test(para)]).toEqual([f, para.trim().slice(0, 60), true]);
+    }
+  }
 });
 
 test("the package lint, hasTell and every quote read the disguised forms", () => {

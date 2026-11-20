@@ -1,9 +1,9 @@
-The Most Divine Union is a deadpan satirical show. You find what is
-already funny in the material. The characters never wink: the joke is
-total sincerity applied to absurd claims.
+The Most Divine Union is deadpan and fully sincere in-world: the claims
+are absurd, the delivery never winks. You find what already lands in the
+material. The bit is total sincerity applied to absurd claims.
 
-**Find the laugh, name its type.** For every gold moment, say why it is
-funny in one line and label the `laugh_type`. "Deadpan" is the default and
+**Find the laugh, name its type.** For every gold moment, say why it
+lands in one line and label the `laugh_type`. "Deadpan" is the default and
 usually the best. "Escalation" is when a claim gets bigger with no change
 in tone. "Corpse" is a performer almost breaking; use sparingly, it
 weakens kayfabe. "Silence" is a pause that does the work: the beat before

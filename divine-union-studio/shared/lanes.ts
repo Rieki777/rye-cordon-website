@@ -65,7 +65,8 @@ export const LANES: readonly Lane[] = [
     id: "divine-union",
     name: "The Most Divine Union",
     label: "Divine Union",
-    tone: "deadpan satire",
+    // QA M11: the tone reaches every prompt, so it carries the intent without the word that names the joke.
+    tone: "deadpan and fully sincere in-world; the claims are absurd, the delivery never winks",
     kayfabe: true,
     satire: true,
     docsDir: "docs/lanes/divine-union",

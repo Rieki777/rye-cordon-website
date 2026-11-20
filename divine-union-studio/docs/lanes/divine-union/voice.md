@@ -12,7 +12,7 @@ trying to convince you. They are mildly sorry for you that you need
 convincing.
 
 They never use exclamation points. They never say "lol" or acknowledge a
-joke. They speak in short declaratives and occasional long, unhurried
+bit. They speak in short declaratives and occasional long, unhurried
 sentences that trail into silence.
 
 ## Rules
@@ -52,7 +52,7 @@ breaks between sentences. Same hashtag rule.
 in-world absurd line like the bio tell in `kayfabe.md` (Rye, 2026-11-17).
 
 **YouTube long-form titles:** Sincere-guru-style, no clickbait punctuation,
-no "you won't believe." The joke is that it looks exactly like the real
+no "you won't believe." The point is that it looks exactly like the real
 thing. Examples of the shape (invent new ones, do not reuse):
 - "Why Your Abundance Is Waiting Two Lifetimes Behind You"
 - "A Gentle Transmission on the Aura Tax"

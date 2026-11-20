@@ -206,7 +206,7 @@ test("the system prompt is filled in from the lane: its name, tone and rules, wi
   const [duReq, civicsReq] = agent.requests;
   // A Windows checkout gives the prompt file CRLF line ends; the words are what count.
   const unix = (text: string | undefined) => (text ?? "").replace(/\r\n/g, "\n");
-  expect(unix(duReq?.systemPrompt)).toContain("continuity editor for\nThe Most Divine Union. Its tone: deadpan satire.");
+  expect(unix(duReq?.systemPrompt)).toContain("continuity editor for\nThe Most Divine Union. Its tone: deadpan and fully sincere in-world; the claims are absurd, the delivery never winks.");
   expect(duReq?.systemPrompt).toContain("**Kayfabe (non-negotiable).**");
   expect(unix(civicsReq?.systemPrompt)).toContain("continuity editor for\nRegen Civics. Its tone: sincere.");
   expect(civicsReq?.systemPrompt).toContain("Follow this lane's bible.");
