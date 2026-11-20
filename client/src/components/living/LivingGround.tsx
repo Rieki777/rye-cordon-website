@@ -15,6 +15,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LAYERS, PLANTS, SHIPS, paint, onPaint, type Plant, type Ship } from "./forest";
+import { FILM_COUNT, filmsSeen } from "./VideoZeppelin";
+import { setForestLayers, setForestSound } from "./forestSound";
 
 type Live = {
   id: number;
@@ -927,6 +929,18 @@ export default function LivingGround({
 export function FieldGuide() {
   const api = useRef<ForestApi | null>(null);
   const [found, setFound] = useState<string[]>([]);
+  const [films, setFilms] = useState<string[]>([]);
+  const [sound, setSound] = useState(false);
+  useEffect(() => {
+    setFilms(filmsSeen());
+    const on = (e: Event) => setFilms((e as CustomEvent<string[]>).detail);
+    window.addEventListener("films:change", on);
+    return () => window.removeEventListener("films:change", on);
+  }, []);
+  // the forest's sound follows the layers you've planted
+  useEffect(() => {
+    setForestLayers(found.map((id) => PLANTS.find((p) => p.id === id)!.layer));
+  }, [found]);
   const [ships, setShips] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -1048,6 +1062,7 @@ export function FieldGuide() {
 
   const onShip = (ids: string[], latest: Ship | null, isNew: boolean, quiet = false) => {
     setShips(ids);
+    window.dispatchEvent(new CustomEvent("sky:change", { detail: { n: ids.length } }));
     if (quiet || !latest) return;
     setHint(false);
     setHeard(`${latest.name} launched. ${ids.length} of 7 airships seen.`);
@@ -1116,6 +1131,14 @@ export function FieldGuide() {
                 ))}
               </span>
             </div>
+            <div className="lg-sky-row">
+              <span className="lg-layer-name">
+                Films · {Math.min(films.length, FILM_COUNT)} of {FILM_COUNT} seen
+              </span>
+              <span className="text-[0.8rem] leading-snug" style={{ color: "rgba(36,38,29,.75)" }}>
+                {films.length >= FILM_COUNT ? "Every zeppelin's film. You've seen the whole fleet." : "Tap the screen on any zeppelin to watch its film."}
+              </span>
+            </div>
             <ol className="lg-layers">
               {LAYERS.map((name, i) => (
                 <li key={name}>
@@ -1151,6 +1174,17 @@ export function FieldGuide() {
                   {hover ? "Plant as I move: on" : "Plant as I move: off"}
                 </button>
               )}
+              <button
+                type="button"
+                className="lg-btn"
+                aria-pressed={sound}
+                onClick={() => {
+                  setForestSound(!sound);
+                  setSound(!sound);
+                }}
+              >
+                {sound ? "Forest sound: on" : "Forest sound: off"}
+              </button>
               <button
                 type="button"
                 className="lg-btn"

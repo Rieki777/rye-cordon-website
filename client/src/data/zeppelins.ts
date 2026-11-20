@@ -1,13 +1,18 @@
 /*
- * Video zeppelins: big airships that fly in as you reach a section, each
- * carrying a theater screen with a video about that section. Add one by
- * adding an entry. youtubeId null shows the poster with "landing soon".
+ * Video zeppelins: airships that fly in as you reach a section, each carrying
+ * a theater screen with a film about that section. Add one by adding an entry.
+ * youtubeId null shows the poster with "landing soon".
  */
 
+export type SpriteId = "zep1" | "zep2" | "zep3" | "zep4" | "zep5" | "zep6";
+
 export type Zeppelin = {
+  id: string;
   section: string; // the waypoint id it flies in beside
   from: "left" | "right"; // where it flies in from
-  sprite: "zep1" | "zep2";
+  dock?: "left" | "right"; // where it parks beside the card on wide screens (default right)
+  width?: number; // its width on wide screens, in px (default 510)
+  sprite: SpriteId;
   title: string;
   caption: string;
   youtubeId: string | null;
@@ -16,13 +21,33 @@ export type Zeppelin = {
 };
 
 // where the blank screen sits inside each sprite: [x, y, w, h] as fractions
-export const SPRITES = {
+export const SPRITES: Record<SpriteId, { src: string; w: number; h: number; screen: readonly [number, number, number, number]; faces: "left" | "right"; round?: boolean }> = {
   zep1: { src: "/images/plants/zep1.webp", w: 1000, h: 545, screen: [0.3406, 0.6927, 0.3018, 0.2266], faces: "right" },
   zep2: { src: "/images/plants/zep2.webp", w: 1000, h: 545, screen: [0.3345, 0.6478, 0.2795, 0.265], faces: "left" },
-} as const;
+  zep3: { src: "/images/plants/zep3.webp", w: 800, h: 1072, screen: [0.272, 0.7762, 0.4126, 0.1858], faces: "right" },
+  zep4: { src: "/images/plants/zep4.webp", w: 1000, h: 502, screen: [0.3068, 0.6662, 0.3113, 0.3], faces: "left", round: true },
+  zep5: { src: "/images/plants/zep5.webp", w: 1000, h: 636, screen: [0.2062, 0.7034, 0.4004, 0.214], faces: "right" },
+  zep6: { src: "/images/plants/zep6.webp", w: 1000, h: 686, screen: [0.3002, 0.7106, 0.3463, 0.215], faces: "left" },
+};
+
+const yt = (id: string) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 
 export const ZEPPELINS: Zeppelin[] = [
   {
+    id: "amora",
+    section: "amora",
+    from: "left",
+    dock: "left",
+    width: 400,
+    sprite: "zep4",
+    title: "ReGen Civics Episode 5: Launching your village",
+    caption: "how a village launches",
+    youtubeId: "IiGZBOB8QlM",
+    poster: yt("IiGZBOB8QlM"),
+    link: { label: "See Amora's open roles", href: "https://amora.regencivics.earth/roles" },
+  },
+  {
+    id: "ship",
     section: "ship",
     from: "left",
     sprite: "zep1",
@@ -32,14 +57,51 @@ export const ZEPPELINS: Zeppelin[] = [
     poster: "/images/games/ship-panorama.webp",
     link: { label: "Board the ship", href: "https://regencivics.earth/ship" },
   },
+  // the rest stop: two airships pass each other, one with each story
   {
+    id: "founder",
+    section: "play",
+    from: "left",
+    sprite: "zep5",
+    title: "Helping humans birth healthy organizations",
+    caption: "the founder's story",
+    youtubeId: "-y4dZd8nPAo",
+    poster: yt("-y4dZd8nPAo"),
+  },
+  {
+    id: "village",
+    section: "play",
+    from: "right",
+    sprite: "zep6",
+    title: "Many ways to play the infinite game",
+    caption: "the village's story",
+    youtubeId: "LSmqqudVI-Y",
+    poster: yt("LSmqqudVI-Y"),
+  },
+  {
+    id: "regencivics",
     section: "regencivics",
     from: "right",
     sprite: "zep2",
     title: "Intro: ReGen Civics quests and games",
     caption: "how the civic game works",
     youtubeId: "U5ZTTy0SCaA",
-    poster: "https://i.ytimg.com/vi/U5ZTTy0SCaA/hqdefault.jpg",
+    poster: yt("U5ZTTy0SCaA"),
     link: { label: "Take a quest", href: "https://regencivics.earth/quest" },
   },
+  {
+    id: "village-os",
+    section: "village-os",
+    from: "left",
+    dock: "left",
+    width: 310,
+    sprite: "zep3",
+    title: "Journey to regenerative civilization: the incubator",
+    caption: "open source games for land projects",
+    youtubeId: "JS8YoJE1PUI",
+    poster: yt("JS8YoJE1PUI"),
+    link: { label: "About Village OS", href: "https://regencivics.earth/village-os" },
+  },
 ];
+
+export const zeppelin = (id: string) => ZEPPELINS.find((z) => z.id === id)!;

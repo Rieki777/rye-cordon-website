@@ -6,6 +6,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "../routers";
 import { registerStorageRoutes } from "../storage";
 import { registerVoiceQuestRoutes, questGate } from "../voiceQuest";
+import { registerVoiceRoutes, voicesGate } from "../voices";
 import compression from "compression";
 import { registerReelRoutes } from "../reel";
 import { createContext } from "./context";
@@ -43,6 +44,8 @@ async function startServer() {
   // 40 MB encoded), so that one route keeps a large limit. Everything else
   // is small forms and tRPC calls.
   app.use("/api/quest", questGate, express.json({ limit: "45mb" }));
+  // Rye's character narrations: up to a minute of audio, his inbox cookie only
+  app.use("/api/voices", voicesGate, express.json({ limit: "7mb" }));
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ limit: "1mb", extended: true }));
   // Railway healthcheck gates deploy promotion on this responding.
@@ -53,6 +56,7 @@ async function startServer() {
   registerStorageRoutes(app);
   // Voice quest inquiries and Rye's private voice inbox.
   registerVoiceQuestRoutes(app);
+  registerVoiceRoutes(app);
   registerReelRoutes(app);
   // tRPC API
   app.use(

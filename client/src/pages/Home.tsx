@@ -6,15 +6,17 @@
  * Rye's voice. No em-dashes.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, ArrowDown, ArrowUpRight, BookOpen } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
 import { FieldGuide } from "@/components/living/LivingGround";
 import SacredSeed from "@/components/living/SacredSeed";
-import VideoZeppelin from "@/components/living/VideoZeppelin";
-import { ZEPPELINS } from "@/data/zeppelins";
+import VideoZeppelin, { FILM_COUNT, filmsSeen } from "@/components/living/VideoZeppelin";
+import { zeppelin } from "@/data/zeppelins";
+import VoiceButton from "@/components/voice/VoiceButton";
+import { useVoices } from "@/components/voice/useVoices";
 import ReelStrip from "@/components/reel/ReelStrip";
 import { useReel, isVideo, when, smallThumb } from "@/components/reel/useReel";
 import { TOP, compact, type Highlight } from "@/data/highlights";
@@ -313,7 +315,7 @@ function BoardStop() {
       <p className="mpe-serif-italic text-[1.4rem] leading-snug mt-3 mb-4" style={{ color: "var(--teal)" }}>
         {g.tagline}
       </p>
-      <img src="/images/book/ch3-game-board.webp" alt="Watercolor of villagers gathered around a game board map of their village" className="ex-shot block h-56" loading="lazy" />
+      <img src="/images/book/ch3-game-board.webp" srcSet="/images/book/ch3-game-board-sm.webp 1280w, /images/book/ch3-game-board.webp 2816w" sizes="(max-width: 860px) 92vw, 700px" alt="Watercolor of villagers gathered around a game board map of their village" className="ex-shot block h-56" loading="lazy" />
       <p className="mpe-soft leading-relaxed mt-4">{g.blurb}</p>
       <LiveSeasonLine />
       <div className="flex flex-wrap gap-3 mt-6">
@@ -357,10 +359,78 @@ function EngineStop() {
   );
 }
 
+/* At the lookout: the cards fade away and the view drifts back up the trail,
+   so you can see every plant you grew on the way down. */
+function LookoutFlyover() {
+  const reduce = useReducedMotion();
+  const [n, setN] = useState(0);
+  const [flying, setFlying] = useState(false);
+  const stopRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const on = (e: Event) => setN((e as CustomEvent<{ n: number }>).detail.n);
+    window.addEventListener("forest:change", on);
+    return () => {
+      window.removeEventListener("forest:change", on);
+      stopRef.current();
+    };
+  }, []);
+  const fly = () => {
+    const root = document.documentElement;
+    const top = document.getElementById("amora");
+    const here = document.getElementById("lookout-title");
+    if (!top || !here) return;
+    const back = window.scrollY;
+    const from = top.getBoundingClientRect().top + window.scrollY - 80;
+    let raf = 0;
+    let timer = 0;
+    const end = () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      root.classList.remove("lg-lookout");
+      ["wheel", "touchstart", "keydown", "pointerdown"].forEach((t) => window.removeEventListener(t, end));
+      window.scrollTo({ top: back, behavior: "instant" as ScrollBehavior });
+      setFlying(false);
+    };
+    stopRef.current = end;
+    root.classList.add("lg-lookout");
+    setFlying(true);
+    // any touch, key or wheel brings the trail back
+    window.setTimeout(() => ["wheel", "touchstart", "keydown", "pointerdown"].forEach((t) => window.addEventListener(t, end, { passive: true })), 300);
+    if (reduce) {
+      timer = window.setTimeout(end, 5000);
+      return;
+    }
+    const dur = 9000;
+    const t0 = performance.now();
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / dur);
+      // up to the top of the trail, then back down to the lookout
+      const e = k < 0.35 ? 1 - Math.pow(1 - k / 0.35, 2) : 1 - (k - 0.35) / 0.65;
+      const ease = k < 0.35 ? e : e * e * (3 - 2 * e);
+      window.scrollTo({ top: back + (from - back) * ease, behavior: "instant" as ScrollBehavior });
+      if (k < 1) raf = requestAnimationFrame(step);
+      else timer = window.setTimeout(end, 400);
+    };
+    timer = window.setTimeout(() => (raf = requestAnimationFrame(step)), 700);
+  };
+  if (!n) {
+    return <p className="mpe-hand text-2xl mb-6" style={{ color: "var(--teal)" }}>tap the ground on the way down. from here you can look out over everything you grew.</p>;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3 mb-8">
+      <button type="button" className="mpe-btn mpe-btn-gold" onClick={fly} disabled={flying}>
+        Look out over the {n} {n === 1 ? "plant" : "plants"} you grew
+      </button>
+      <span className="mpe-soft text-sm">The cards step aside for a moment. Tap anywhere to bring them back.</span>
+    </div>
+  );
+}
+
 function Lookout() {
   return (
     <section className="ex-card ex-off ex-stop ex-center" style={{ ["--ex-w" as string]: "980px" }} aria-labelledby="lookout-title">
       <p className="mpe-hand text-3xl -rotate-2 mb-2">a lookout over the whole trail</p>
+      <LookoutFlyover />
       <div className="grid lg:grid-cols-[1fr_1.1fr] gap-8 items-end mb-8">
         <div>
           <Eyebrow>Why games</Eyebrow>
@@ -414,6 +484,7 @@ function GrownOnTheWay() {
 }
 
 function YourPath() {
+  const voices = useVoices();
   return (
     <Waypoint id="your-path" n="VI" color="#24261d" side="center" width={980} label="Waypoint six: your path" className="text-center !mb-16">
       <p className="mpe-mono text-[0.72rem] mt-3 mb-3" style={{ color: "var(--gold)" }}>The last waypoint is yours</p>
@@ -427,13 +498,13 @@ function YourPath() {
       </p>
       <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-left">
         {characters.map((c) => (
-          <li key={c.id}>
+          <li key={c.id} className="relative">
             <Link
               href={`/contact?path=${c.id}`}
               className="group block rounded-lg overflow-hidden border-[1.5px] border-[color:var(--ink)] bg-[#fbf7ec] shadow-[4px_5px_0_var(--tan)] hover:-translate-y-1 transition-transform h-full"
             >
               <span className="block relative aspect-[4/3] overflow-hidden border-b-[1.5px] border-[color:var(--ink)]">
-                <img src={c.image} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                <img src={c.image.replace(/\.webp$/, "-sm.webp")} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
               </span>
               <span className="block p-3">
                 <span className="mpe-mono text-[0.58rem] block mb-1" style={{ color: c.accent }}>{c.tags[0]}</span>
@@ -442,6 +513,7 @@ function YourPath() {
                 <span className="mpe-soft text-xs block mt-0.5">{c.calling}</span>
               </span>
             </Link>
+            {voices[c.id] && <VoiceButton voice={voices[c.id]} name={c.name} className="voice-on-card" />}
           </li>
         ))}
       </ul>
@@ -459,11 +531,92 @@ function YourPath() {
   );
 }
 
+/* base camp: what you did on the way down, then where to take it next */
+function TrailScore() {
+  const [plants, setPlants] = useState({ n: 0, layers: 0 });
+  const [ships, setShips] = useState(0);
+  const [films, setFilms] = useState(0);
+  const [xp, setXp] = useState<{ a: number; b: number; role: string | null } | null>(null);
+  useEffect(() => {
+    setFilms(Math.min(FILM_COUNT, filmsSeen().length));
+    try {
+      const raw = localStorage.getItem("mpe-expedition");
+      if (raw) setXp(JSON.parse(raw));
+    } catch {
+      /* storage blocked */
+    }
+    const onP = (e: Event) => setPlants((e as CustomEvent<{ n: number; layers: number }>).detail);
+    const onS = (e: Event) => setShips((e as CustomEvent<{ n: number }>).detail.n);
+    const onF = (e: Event) => setFilms(Math.min(FILM_COUNT, (e as CustomEvent<string[]>).detail.length));
+    const onX = (e: Event) => setXp((e as CustomEvent<{ a: number; b: number; role: string | null }>).detail);
+    window.addEventListener("forest:change", onP);
+    window.addEventListener("sky:change", onS);
+    window.addEventListener("films:change", onF);
+    window.addEventListener("expedition:done", onX);
+    return () => {
+      window.removeEventListener("forest:change", onP);
+      window.removeEventListener("sky:change", onS);
+      window.removeEventListener("films:change", onF);
+      window.removeEventListener("expedition:done", onX);
+    };
+  }, []);
+  const tiles = [
+    { k: `${plants.n}/27`, v: "plants grown", sub: plants.n ? `${plants.layers} of 9 layers` : "tap the ground" },
+    { k: `${ships}/7`, v: "airships met", sub: ships ? "the sky is filling" : "tap the sky" },
+    { k: `${films}/${FILM_COUNT}`, v: "films watched", sub: films ? "from the zeppelins" : "tap a zeppelin" },
+    { k: xp ? `${xp.b} mi` : "not yet", v: "the expedition", sub: xp ? `alone went ${xp.a} mi` : "walk it at the rest stop" },
+  ];
+  const did = plants.n + ships + films + (xp ? 1 : 0);
+  const note = [
+    "I walked the trail on multiplayer.earth.",
+    plants.n ? `I grew ${plants.n} of the 27 plants.` : "",
+    ships ? `I met ${ships} of the 7 airships.` : "",
+    films ? `I watched ${films} of the zeppelin films.` : "",
+    xp ? `In the expedition the village went ${xp.b} miles${xp.role ? `, and I walked with them as ${xp.role}` : ""}.` : "",
+    "Here's what it stirred in me:",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <section className="mpe-section pb-0 md:pb-0" aria-labelledby="score-title">
+      <div className="container">
+        <div className="ex-card trail-score">
+          <p className="mpe-hand text-2xl -rotate-1 m-0" style={{ color: "var(--teal)" }}>
+            {did ? "your trail, so far" : "base camp. the trail is right above you."}
+          </p>
+          <h2 id="score-title" className="mpe-display text-4xl md:text-5xl mt-1 mb-5">
+            What you played on the way down
+          </h2>
+          <ul className="trail-score-tiles">
+            {tiles.map((t) => (
+              <li key={t.v}>
+                <span className="mpe-display text-3xl md:text-4xl">{t.k}</span>
+                <span className="mpe-mono text-[0.66rem] uppercase">{t.v}</span>
+                <span className="mpe-soft text-sm">{t.sub}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-3 mt-6">
+            <Link href={`/contact?path=wildcard&note=${encodeURIComponent(note)}`} className="mpe-btn mpe-btn-gold">
+              Write to me about it
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            <a href="https://regencivics.earth/quest" target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-ghost">
+              Go on more quests at ReGen Civics
+              <ArrowUpRight className="w-4 h-4" />
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function WhoIsPlaying() {
   const [imgOk, setImgOk] = useState(true);
   const stats = [
     { k: "10,000+", v: "SEEDS citizens around the world" },
-    { k: "$20M+", v: "moved toward regeneration" },
+    { k: "Millions", v: "moved toward regeneration" },
     { k: "4", v: "organizations co-founded or built" },
   ];
   return (
@@ -683,20 +836,31 @@ export default function Home() {
         <div className="ex-wrap">
           <TrailMap>
             <Trailhead />
+            <VideoZeppelin z={zeppelin("amora")} />
             <AmoraStop />
             <PlantHint />
-            <VideoZeppelin z={ZEPPELINS[0]} />
+            <VideoZeppelin z={zeppelin("ship")} />
             <ShipStop />
             <PlantHint />
+            {/* two airships pass each other on the way into the rest stop */}
+            <div className="zep-pair">
+              <VideoZeppelin z={zeppelin("village")} />
+              <VideoZeppelin z={zeppelin("founder")} />
+            </div>
             <RestStop />
-            <VideoZeppelin z={ZEPPELINS[1]} />
+            <PlantHint />
+            <VideoZeppelin z={zeppelin("regencivics")} />
             <BoardStop />
+            <PlantHint />
+            <VideoZeppelin z={zeppelin("village-os")} />
             <EngineStop />
+            <PlantHint />
             <Lookout />
             <YourPath />
           </TrailMap>
         </div>
         <div id="base-camp">
+          <TrailScore />
           <WhoIsPlaying />
           <ReelStrip />
           <Reading />

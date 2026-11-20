@@ -7,7 +7,28 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Play, X, ArrowUpRight } from "lucide-react";
-import { SPRITES, type Zeppelin } from "@/data/zeppelins";
+import { SPRITES, ZEPPELINS, type Zeppelin } from "@/data/zeppelins";
+
+/* films seen, remembered on this device, for the field guide's counter */
+export const FILM_COUNT = ZEPPELINS.filter((z) => z.youtubeId).length;
+export function filmsSeen(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem("mpe-films") ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+function markSeen(id: string) {
+  const seen = filmsSeen();
+  if (seen.includes(id)) return;
+  seen.push(id);
+  try {
+    localStorage.setItem("mpe-films", JSON.stringify(seen));
+  } catch {
+    /* storage blocked */
+  }
+  window.dispatchEvent(new CustomEvent("films:change", { detail: seen }));
+}
 
 export default function VideoZeppelin({ z }: { z: Zeppelin }) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -71,18 +92,23 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
   }, [open]);
 
   return (
-    <div ref={wrap} className={`zep zep-from-${z.from} zep-at-${z.section} ${inView ? "is-in" : ""}`}>
+    <div
+      ref={wrap}
+      className={`zep zep-from-${z.from} zep-dock-${z.dock ?? "right"} zep-at-${z.id} ${inView ? "is-in" : ""}`}
+      style={{ ["--zep-w" as string]: `${z.width ?? 510}px` }}
+    >
       <div className="zep-flight">
         <div className="zep-craft" style={{ aspectRatio: `${sp.w} / ${sp.h}` }}>
           <img src={sp.src} alt="" aria-hidden="true" className="zep-art" style={flip ? { transform: "scaleX(-1)" } : undefined} loading="lazy" decoding="async" />
           <button
             ref={opener}
             type="button"
-            className="zep-screen"
+            className={`zep-screen${sp.round ? " is-round" : ""}`}
             style={{ left: `${(flip ? 1 - sx - sw : sx) * 100}%`, top: `${sy * 100}%`, width: `${sw * 100}%`, height: `${sh * 100}%` }}
             onClick={() => {
               openedAt.current = Date.now();
               setOpen(true);
+              if (z.youtubeId) markSeen(z.id);
             }}
             aria-label={z.youtubeId ? `Play the film: ${z.title}` : `${z.title}: the film is landing soon`}
           >
@@ -139,7 +165,15 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
                 </div>
               </div>
             )}
-            <p className="zep-modal-title mpe-mono">{z.title}</p>
+            <div className="zep-modal-foot">
+              <p className="zep-modal-title mpe-mono">{z.title}</p>
+              {z.youtubeId && z.link && (
+                <a href={z.link.href} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-ghost !py-2">
+                  {z.link.label}
+                  <ArrowUpRight className="w-4 h-4" />
+                </a>
+              )}
+            </div>
             <span tabIndex={0} aria-hidden="true" onFocus={() => closeBtn.current?.focus()} />
           </div>
         </div>,
