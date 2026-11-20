@@ -342,7 +342,7 @@ describe("plan reviews in the memory", () => {
   });
 });
 
-test("a planning order whose plan job died is driven again, with a new plan job", async () => {
+test("a planning order whose plan job died fails with why, instead of a new plan job every pass (red team M2)", async () => {
   await seedOrder(db, blobs, { status: "planning", briefText: LONG_BRIEF });
   await enqueue(db, { kind: "order_plan", subject: ORDER_ID, idempotencyKey: `order_plan:${ORDER_ID}:0`, maxAttempts: 1 });
   const job = await claim(db, { kinds: ["order_plan"], leaseMs: 60_000 });
@@ -350,10 +350,13 @@ test("a planning order whose plan job died is driven again, with a new plan job"
   await orderAdvanceSpec.schedule(ctx());
   const driver = await claim(db, { kinds: ["order_advance"], leaseMs: 60_000 });
   expect(driver?.subject).toBe(ORDER_ID);
-  expect(await orderAdvanceSpec.run(ctx(), driver!, new AbortController().signal)).toEqual({ waitForChildren: true });
+  expect(await orderAdvanceSpec.run(ctx(), driver!, new AbortController().signal)).toEqual({ done: true });
   const plans = await db.select().from(jobs).where(eq(jobs.kind, "order_plan")).orderBy(asc(jobs.id));
-  expect(plans.map((j) => [j.idempotencyKey, j.status, j.parentId])).toEqual([
-    [`order_plan:${ORDER_ID}:0`, "dead", null],
-    [`order_plan:${ORDER_ID}:1`, "queued", driver!.id],
-  ]);
+  expect(plans.map((j) => [j.idempotencyKey, j.status])).toEqual([[`order_plan:${ORDER_ID}:0`, "dead"]]);
+  const order = await getOrder(db, ORDER_ID);
+  expect([order?.status, order?.failedStage, order?.lastError]).toEqual(["failed", "plan", "the plan job died after 1 try: the worker died"]);
+  expect(messenger.texts().at(-1)).toMatch(/^Order \d+ stopped at plan: the plan job died after 1 try: the worker died$/);
+  // Failed, it is no longer driven: no job is made for it again.
+  await orderAdvanceSpec.schedule(ctx());
+  expect(await claim(db, { kinds: ["order_advance"], leaseMs: 60_000 })).toBeNull();
 });

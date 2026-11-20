@@ -41,7 +41,7 @@ const LIVE_PIECE = ["queued", "making", "in_review", "redo", "approved", "failed
 export const orderAdvanceSpec: JobSpec = {
   kind: "order_advance",
   schedule: async (ctx) => {
-    // Planning with no plan yet is driven too, so a plan job that died gets a new one.
+    // Planning with no plan yet is driven too: a plan job that ended without a plan gets a new one, and one that died fails the order (stations/10-plan/steps.ts).
     const rows = await ctx.deps.db
       .select({ id: orders.id, lane: orders.lane })
       .from(orders)
