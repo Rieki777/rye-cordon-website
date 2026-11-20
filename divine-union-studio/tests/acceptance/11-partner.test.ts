@@ -23,7 +23,7 @@ test("the partner's video gets a receipt, Rye's ack names them, and it is briefe
   t.agent.enqueue(success(modelOutput()));
   await t.app.handle(video({ caption: "the late fee bit", from: JESS }));
   expect(t.messenger.sentTo).toEqual([{ chatId: 555, text: "Got it. #1. Rye gets the cards." }]);
-  expect(t.messenger.find(/^Got it\. #1 \([0-9A-Z]{26}\) from Jess\. Transcribing\.$/)).toBeDefined();
+  expect(t.messenger.find(/^Got it\. #1 \([0-9A-Z]{26}\) from Jess for Divine Union \(no lane tag, so the default; tag #civics, #rye or #du to choose\)\. Transcribing\.$/)).toBeDefined();
   await t.app.drain();
   const [up] = await t.db.select().from(uploads);
   expect(up?.status).toBe("cut");
@@ -40,7 +40,7 @@ test("the partner's text is always an idea, never a note on Rye's latest upload"
     ["idea", null],
   ]);
   expect(t.messenger.sentTo).toEqual([{ chatId: 555, text: "Saved as idea #2." }]);
-  expect(t.messenger.find(/^Got it\. #2 \([0-9A-Z]{26}\) from Jess\. Saved as an idea\.$/)).toBeDefined();
+  expect(t.messenger.find(/^Got it\. #2 \([0-9A-Z]{26}\) from Jess for Divine Union \(no lane tag, so the default; tag #civics, #rye or #du to choose\)\. Saved as an idea\.$/)).toBeDefined();
 });
 
 test("the same message id in two chats makes two ideas", async () => {
