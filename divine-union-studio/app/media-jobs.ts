@@ -16,6 +16,7 @@ import { syncOrder } from "../stations/09-normalize/sync-order.ts";
 import { MediaTools } from "../stations/09-normalize/tools.ts";
 import { colorFitOrder, enhancePictureWindow, enhanceVoiceRemoteWindow, enhanceVoiceWindow, finishOrder, settleFromSaved } from "../stations/13-enhance/station.ts";
 import { isMediaTimeout } from "../stations/09-normalize/sdr.ts";
+import { UnreadableSource } from "../stations/09-normalize/normalize.ts";
 import { deepFilterFrom } from "../stations/13-enhance/voice.ts";
 import { getWindow, updateWindow } from "../stations/13-enhance/windows.ts";
 import type { Ctx } from "./context.ts";
@@ -50,6 +51,12 @@ function spec(
         return await run(ctx, job, signal);
       } catch (err) {
         if (stopping(ctx, signal)) return { release: true };
+        // M12: a source ffprobe read and refused fails the same way every time: no retry, Rye hears once.
+        if (err instanceof UnreadableSource) {
+          await onTimeout?.(ctx, job, err);
+          await ctx.alerter.alert(`unreadable:${job.subject}`, `${err.message} The ${kind} step skips it, not retried; the rest of the order goes on.`);
+          return DONE;
+        }
         if (isMediaTimeout(err)) {
           await onTimeout?.(ctx, job, err as Error);
           await ctx.alerter.alert(`media-timeout:${kind}:${job.subject}`, `${kind} on ${job.subject} ran past its time limit and was stopped, not retried. ${errorText(err).slice(0, 200)}`);

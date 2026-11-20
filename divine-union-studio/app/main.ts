@@ -35,6 +35,7 @@ import { buildAdapters, providerChecks, secretsOf } from "../shared/providers/in
 import { deepFilterCheck, deepFilterFrom } from "../stations/13-enhance/voice.ts";
 import { graphicsCheck } from "../stations/14-render/graphics/check.ts";
 import { MediaTools } from "../stations/09-normalize/tools.ts";
+import { ffprobeUploadProber } from "../stations/09-normalize/upload-probe.ts";
 import { ProviderLayer } from "../shared/providers/layer.ts";
 import { flushSentry, initSentry, report, scrubText, secretsIn } from "../shared/sentry.ts";
 import { bareAlert, retryUntilUp } from "../shared/boot.ts";
@@ -226,6 +227,8 @@ const app = buildApp({
   providers,
   // M1 1.1: drop. The drop page's uploads, on the same R2 client.
   multipart: new R2Multipart(blobs),
+  // M12: each dropped file probed once, when its upload completes.
+  uploadProbe: ffprobeUploadProber(),
   // M1 1.8: QC reads 1.5's renders table.
   qcRenders: rendersSource(db),
   // M1 1.7: the review room shows the renders' media (stations/14-render/review-source.ts) with QC's

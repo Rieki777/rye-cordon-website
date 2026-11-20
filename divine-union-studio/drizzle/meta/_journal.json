@@ -169,6 +169,13 @@
       "when": 1795151714171,
       "tag": "0023_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1795151765668,
+      "tag": "0024_refused_files",
+      "breakpoints": true
     }
   ]
 }

@@ -60,7 +60,7 @@ export async function api<T>(path: string, opts: { method?: "GET" | "POST" | "PU
 // The shapes the drop API answers with (app/web/drop.ts, shared/orders.ts).
 export type Toggles = { shorts: boolean; longform: boolean; rush: boolean };
 export type LaneInfo = { id: string; label: string; defaults: Toggles };
-export type FileView = { id: string; n: number; role: "source" | "brief"; name: string; bytes: number; status: "uploading" | "complete" | "aborted" | "reused"; fingerprint: string };
+export type FileView = { id: string; n: number; role: "source" | "brief"; name: string; bytes: number; status: "uploading" | "complete" | "aborted" | "reused" | "refused"; fingerprint: string; refusedReason?: string };
 export type OrderView = {
   id: string;
   seq: number;

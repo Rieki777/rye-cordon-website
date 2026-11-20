@@ -641,7 +641,9 @@ export const ORDER_STATUSES = [
 ] as const;
 export const ORDER_BUDGET_HOLDS = ["held", "stopped"] as const;
 export const ORDER_FILE_ROLES = ["source", "brief"] as const;
-export const ORDER_FILE_STATUSES = ["uploading", "complete", "aborted", "reused"] as const;
+// M12: refused is a file whose upload finished but isn't readable video or
+// audio; it is left out alone and the rest of the order goes on.
+export const ORDER_FILE_STATUSES = ["uploading", "complete", "aborted", "reused", "refused"] as const;
 
 /** The quick toggles on the drop page. */
 export type OrderToggles = { shorts: boolean; longform: boolean; rush: boolean };
@@ -704,6 +706,8 @@ export const orderFiles = mysqlTable(
     status: mysqlEnum("status", ORDER_FILE_STATUSES).notNull(),
     // The upload it became (complete) or links to (reused).
     sourceId: varchar("source_id", { length: 26 }),
+    // M12: why it was refused, in Rye's words (status refused).
+    refusedReason: text("refused_reason"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

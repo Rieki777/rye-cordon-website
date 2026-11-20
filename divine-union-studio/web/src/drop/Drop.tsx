@@ -284,7 +284,10 @@ export function Drop() {
     );
   }
 
-  const live = items.filter((i) => i.status !== "failed");
+  // M12: a file the Studio refused (not readable video or audio), by its id, with why.
+  const refused = new Map((order?.files ?? []).filter((f) => f.status === "refused").map((f) => [f.id, f.refusedReason ?? "It isn't readable video or audio"]));
+  const refusedWhy = (item: Item): string | null => (item.fileId ? (refused.get(item.fileId) ?? null) : null);
+  const live = items.filter((i) => i.status !== "failed" && !refusedWhy(i));
   const mine = new Set(items.map((i) => i.fileId));
   const missing = (order?.files ?? []).filter((f) => f.role === "source" && f.status === "uploading" && !mine.has(f.id));
   const kept = (order?.files ?? []).filter((f) => f.role === "source" && (f.status === "complete" || f.status === "reused") && !mine.has(f.id));
@@ -354,12 +357,12 @@ export function Drop() {
             </li>
           ))}
           {items.map((item) => (
-            <li key={item.id} className={`file file-${item.status}`}>
+            <li key={item.id} className={`file file-${refusedWhy(item) ? "failed" : item.status}`}>
               {item.thumb ? <video className="thumb" src={`${item.thumb}#t=0.1`} muted playsInline preload="metadata" /> : <div className="thumb" />}
               <div className="file-text">
                 <span className="file-name">{item.name}</span>
                 <span className="mono faint">
-                  {size(item.size)} · {statusLine(item)}
+                  {size(item.size)} · {refusedWhy(item) ? `Left out: ${refusedWhy(item)}. The rest of the order goes on.` : statusLine(item)}
                 </span>
                 {item.status === "failed" && (
                   <button type="button" className="link" onClick={() => void uploads.retry(item.id)}>

@@ -82,6 +82,8 @@ export type Deps = {
   // (stations/16-package/sources.ts). Tests pass fakes.
   packageRenders?: PackageRenderSource;
   covers?: CoverRenderer;
+  /** M12: probes a dropped file once its upload completes (stations/09-normalize/upload-probe.ts). Unset: no probe. */
+  uploadProbe?: import("../shared/orders.ts").UploadProber;
   /** C1: what the backup dumps with. Unset: mysqldump (MYSQLDUMP_BIN) over DATABASE_URL. Tests pass a fake. */
   dumper?: DbDumper;
 };
