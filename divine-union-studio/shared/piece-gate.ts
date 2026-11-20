@@ -19,6 +19,8 @@ import { recordFeedback, targetRef } from "./feedback-events.ts";
 import { GateNotAllowed } from "./gate-errors.ts";
 import type { Effects, GateRow, Who } from "./gates.ts";
 import { laneOf } from "./lanes.ts";
+// M1 1.6b: package
+import { settlePackages } from "./packages.ts";
 import { platformLabel, type PlatformName } from "./platforms.ts";
 import { fillStates, pinLine, type ReviewNote } from "./review-notes.ts";
 import { IllegalTransition, movePiece, type PieceStatus } from "./status.ts";
@@ -210,6 +212,8 @@ async function approve(tx: Tx, gate: GateRow, piece: PieceRow, note: string | nu
   await move(tx, piece, "approved");
   const saved = { ...choice, ...(Object.keys(fills).length ? { fills } : {}) };
   await tx.update(gates).set({ choice: saved }).where(eq(gates.id, gate.id));
+  // M1 1.6b: package. The piece's packages on this version are approved, or excluded where turned off.
+  await settlePackages(tx, piece.id, piece.edlVersion, choice.platforms ?? {});
   await noteSignal(tx, piece, who, "Approve", note);
   const hooks = opts.review?.hooks ?? [];
   if (choice.hook && hooks.length > 1) {

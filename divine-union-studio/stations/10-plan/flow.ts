@@ -15,6 +15,8 @@ import type { Ctx } from "../../app/context.ts";
 import { enqueue, type JobKind, type NewJob } from "../../shared/jobs.ts";
 import { mediaOrderSteps } from "../09-normalize/steps.ts";
 import { renderSteps } from "../14-render/steps.ts";
+// M1 1.6b: package
+import { packageSteps } from "../16-package/steps.ts";
 
 export const ORDER_STEPS = ["normalize", "transcribe", "analyze", "sync", "plan"] as const;
 export const PIECE_STEPS = [
@@ -90,6 +92,9 @@ for (const [step, def] of mediaOrderSteps()) registerStep(step, def);
 
 // M1 1.5: render_master and render_variants (stations/14-render/steps.ts).
 for (const [step, def] of renderSteps()) registerStep(step, def);
+// M1 1.6b: package (stations/16-package/steps.ts). PIECE_GROUPS runs it after
+// 1.8's qc_variants and before 1.7's review, whatever order steps register in.
+for (const [step, def] of packageSteps()) registerStep(step, def);
 
 export type Advance =
   /** Every group is done or skipped. */

@@ -64,6 +64,10 @@ export const JOB_KINDS = [
   // M1 1.8: technical QC on every rendered variant, and the vision critic on each master.
   "qc",
   "critic",
+  // M1 1.6b: package. The copy run per piece, its covers, and a zip on demand.
+  "package",
+  "cover",
+  "package_zip",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
@@ -140,6 +144,10 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   // M1 1.8: QC decodes the finished files (render); the critic is a paid Claude run (worker).
   qc: "render",
   critic: "worker",
+  // M1 1.6b: package. The copy is a paid Claude run (worker); covers decode frames and run Chrome, and a zip reads finished files (render).
+  package: "worker",
+  cover: "render",
+  package_zip: "render",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind. */

@@ -130,7 +130,8 @@ export const pieceAdvanceSpec: JobSpec = {
     await setPieceStep(db, now.id, step);
     if (res.state === "failed") await movePiece(db, now.id, "failed", { failedStage: res.at, lastError: res.error });
     const after = await getPiece(db, now.id);
-    if (after) await writePieceJson(blobs, after).catch((err) => console.warn(`piece.json for ${now.id}: ${errorText(err)}`));
+    // M1 1.6b: with db, piece.json carries the version's packages.
+    if (after) await writePieceJson(blobs, after, db).catch((err) => console.warn(`piece.json for ${now.id}: ${errorText(err)}`));
     if (res.state === "children") return { waitForChildren: true };
     if (res.state === "waiting") return { defer: later(LOOK_AGAIN_MS) };
     return { done: true };

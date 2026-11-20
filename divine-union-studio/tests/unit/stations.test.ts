@@ -100,6 +100,9 @@ test("every station has a stable id; the built ones have a real recipe, the rest
   });
   expect(defaultRecipe(config, "direct")).toMatchObject({ impl: "claude", prompt: { file: "direct.md" }, params: { model: "test-model", long: "test-model-long", check: "check@1", revise: "direct-revise.md" } });
   expect(STATIONS.direct.built).toBe(true);
+  // M1 1.6b: packaging is built, a Claude run on package.md that learns at the package stage.
+  expect(defaultRecipe(config, "package")).toMatchObject({ impl: "claude", routes: ["anthropic"], prompt: { file: "package.md" }, params: { model: "test-model", covers: "hyperframes" } });
+  expect(STATIONS.package).toMatchObject({ built: true, stage: "package" });
   // Mining learns moment choice; the Director learns editing.
   expect(STATIONS.mine.stage).toBe("story");
   expect(STATIONS.direct.stage).toBe("edit");

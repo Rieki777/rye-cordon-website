@@ -20,6 +20,8 @@ import { sql } from "drizzle-orm";
 import type { Snapshot } from "../feedback.ts";
 import type { Recipe } from "../stations.ts";
 import { DEFAULT_LANE_ID, FORMATS } from "../lanes.ts";
+// M1 1.6b: package
+import type { PackageFields } from "../packages.ts";
 
 export const UPLOAD_STATUSES = ["receiving", "received", "transcribed", "briefed", "cut", "failed", "killed"] as const;
 export const CLIP_STATES = ["drafted", "in_review", "redo", "approved", "killed"] as const;
@@ -1060,4 +1062,40 @@ export const qcResults = mysqlTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("qc_results_one").on(t.renderId, t.layer), index("qc_results_render").on(t.renderId), index("qc_results_piece").on(t.pieceId, t.edlVersion)],
+);
+
+// M1 1.6b: package (docs/plans/wp-1.6b-package.md). One package per piece,
+// platform and EDL version: what the platform posts (title, caption,
+// hashtags, first comment, alt text, chapters), the truthful declarations
+// (AI label, made for kids, paid placement), the cover and captions files,
+// and a suggested posting time. stations/16-package is the only writer of
+// fields; the review room writes edited (Rye's text on top of fields) and
+// G-final's Approve the status (shared/packages.ts).
+export const PACKAGE_STATUSES = ["draft", "ready", "approved", "excluded"] as const;
+
+export const packages = mysqlTable(
+  "packages",
+  {
+    id: varchar("id", { length: 26 }).primaryKey(),
+    pieceId: varchar("piece_id", { length: 40 }).notNull(),
+    orderId: varchar("order_id", { length: 26 }).notNull(),
+    lane: lane(),
+    platform: varchar("platform", { length: 32 }).notNull(),
+    // The piece's EDL version this package is for.
+    version: int("version").notNull(),
+    // The render that serves this platform (1.5's renders.id), or null when none did.
+    renderId: varchar("render_id", { length: 26 }),
+    fields: json("fields").$type<PackageFields>().notNull(),
+    // Flags and what the trim changed, one line each, as the card shows them. Empty is lint-clean.
+    lint: json("lint").$type<string[]>().notNull(),
+    status: mysqlEnum("status", PACKAGE_STATUSES).notNull(),
+    // Rye's edits, field to text, on top of fields. Null until he edits.
+    edited: json("edited").$type<Record<string, string>>(),
+    recipe: varchar("recipe", { length: 64 }).notNull(),
+    // The on-demand zip (packages/{orderId}/), once made.
+    zipKey: varchar("zip_key", { length: 512 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("packages_piece_platform_version").on(t.pieceId, t.platform, t.version), index("packages_lane").on(t.lane, t.platform)],
 );

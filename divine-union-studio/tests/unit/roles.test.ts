@@ -26,7 +26,8 @@ test("api captures and sweeps the drop page's uploads, render cuts, the worker r
   expect(kindsOf("api")).toEqual(["capture", "multipart_sweep"]);
   // WP 1.3: everything that decodes or encodes media is render's; the paid voice tiers and the order parent are the worker's.
   // WP 1.5: the piece renders and the HyperFrames layer are render's too.
-  expect(kindsOf("render")).toEqual(["cut", "normalize", "analyze", "sync", "color_fit", "enhance_picture", "enhance_voice", "mezz", "render_piece", "render_variant", "graphics", "qc"]);
+  expect(kindsOf("render")).toEqual(["cut", "normalize", "analyze", "sync", "color_fit", "enhance_picture", "enhance_voice", "mezz", "render_piece", "render_variant", "graphics", "qc", "cover", "package_zip"]);
+  // WP 1.6b: covers and zips read finished files and run Chrome: render's.
   expect(kindsOf("worker")).toEqual([
     "transcribe",
     "story_brain",
@@ -52,6 +53,8 @@ test("api captures and sweeps the drop page's uploads, render cuts, the worker r
     "note_transcribe",
     // M1 1.8
     "critic",
+    // M1 1.6b
+    "package",
   ]);
   expect(kindsOf("all")).toEqual([...JOB_KINDS]);
 });

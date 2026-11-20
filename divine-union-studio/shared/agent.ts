@@ -47,7 +47,9 @@ export type AgentRequest = {
     | "mine_select"
     | "direct"
     | "direct_revise"
-    | "critic";
+    | "critic"
+    // M1 1.6b: package. "package" writes a piece's titles, captions, hashtags, first comments and alt text per platform.
+    | "package";
   /** M1 1.2: images sent with the prompt, fetched from R2 by runAgent. */
   images?: readonly AgentImage[];
   /** Filled by runAgent from images: what the runner sends. Callers never set it. */
@@ -201,6 +203,8 @@ const PURPOSE_NOTE: Record<AgentRequest["purpose"], string> = {
   direct_revise: "director revise",
   // M1 1.8: the vision critic
   critic: "critic",
+  // M1 1.6b: package
+  package: "packager",
 };
 
 /** M1 1.2: the request's images as the runner sends them. Throws before anything is reserved. */

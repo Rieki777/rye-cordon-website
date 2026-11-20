@@ -1,0 +1,5 @@
+/* Rye cover (WP 1.6b): the Field Journal tokens, first person and quiet. */
+:root { --paper: #F8F2E3; --ink: #24261D; }
+#title { font-family: "Schibsted Grotesk", sans-serif; font-weight: 600; font-size: 84px; line-height: 1.1; color: var(--paper);
+  text-shadow: 0 2px 4px rgba(10, 14, 8, 0.4), 0 6px 24px rgba(10, 14, 8, 0.4); text-align: left; }
+#root.wide #title { font-size: 68px; }

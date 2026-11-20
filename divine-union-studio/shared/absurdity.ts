@@ -27,8 +27,11 @@ const WORDS = String.raw`\b(?:${NUMBER_WORDS})(?:[\s-]+(?:and\s+)?(?:${NUMBER_WO
 
 // "$40", "$1.5 million", "40 dollars", "forty bucks", "40 USD". A bare
 // number ("four hundred. Per aura.") is not a price the code can see.
+// WP 1.6b review: euros and pounds too ("€40", "£1,200", "40 euros"), held to
+// the same floor as dollars, one for one (the floor is about plausibility,
+// not the exchange rate).
 const PRICE = new RegExp(
-  String.raw`\$\s?(${DIGITS})(${MULT})?|(?:\b(${DIGITS})(${MULT})?|(${WORDS}))\s+(?:dollars?|bucks|usd)\b`,
+  String.raw`[$€£]\s?(${DIGITS})(${MULT})?|(?:\b(${DIGITS})(${MULT})?|(${WORDS}))\s+(?:dollars?|bucks|usd|euros?|eur|pounds?|quid|gbp)\b`,
   "gi",
 );
 
@@ -100,10 +103,16 @@ export function plausiblePrice(text: string, floorUsd: number): Hit | null {
 
 /**
  * Words that name the joke (WP K: the absurdity is the tell). Nothing a
- * Divine Union viewer reads may carry them: Check (C14) and the brand kit's
- * own lines both refuse them.
+ * Divine Union viewer reads may carry them: Check (C14), the brand kit's own
+ * lines and the package lint (shared/kayfabe.ts) all refuse them.
+ *
+ * Stems, with no word boundary, so a compound hashtag is caught
+ * (#darkcomedytok, #parodyvideo; WP 1.6b review). Decided: "comed" alone is
+ * not a tell ("comedown" passes); only comed + y, ies, ic, ian(s), ically,
+ * ienne(s) is. "jk" counts only as a word ("jerky" passes).
  */
-export const EXPLICIT_TELL = /#satire|\b(?:comedy|comedic|comedies|satire|satires|satirical|parody|parodies|parodic|just kidding|jk)\b/i;
+export const EXPLICIT_TELL =
+  /comed(?:ically|ic|ies|y|iennes?|ians?)|satir(?:ically|ical|ic|ists?|i[sz](?:ed|es|ing|e)|es?)|parod(?:ying|ied|ies|ists?|ic|y)|spoof|just\s*kidding|\bjk\b/i;
 /** "$11,111": how the floor reads on a card. */
 export const usd = (n: number): string => `$${n.toLocaleString("en-US")}`;
 

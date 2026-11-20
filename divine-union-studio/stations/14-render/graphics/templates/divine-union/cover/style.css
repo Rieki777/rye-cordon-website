@@ -1,0 +1,9 @@
+/* Divine Union cover (WP 1.6b): the Ministry's ivory, ink and one muted gold, as its overlay look
+   (templates/divine-union/style.css, 1.5). Provisional with the look. Sincere and grand: an official notice. */
+:root { --ivory: #F4EDE1; --ink: #1E1A16; --gold: #B08D57; }
+#still { filter: saturate(0.85) contrast(0.95); }
+#title { font-family: "Newsreader", serif; font-weight: 300; font-size: 104px; line-height: 1.05; letter-spacing: -0.012em; color: var(--ivory);
+  text-shadow: 0 2px 4px rgba(20, 13, 8, 0.35), 0 6px 28px rgba(20, 13, 8, 0.4); text-align: center; }
+#title::after { content: ""; display: block; width: 18%; margin: 0.35em auto 0; border-top: 3px solid var(--gold); }
+#root.wide #title { font-size: 76px; text-align: left; }
+#root.wide #title::after { margin-left: 0; }

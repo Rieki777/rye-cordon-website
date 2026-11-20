@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- The cover skeleton (WP 1.6b; owned by stations/16-package). One still frame: the master's still behind,
+     the title on top. A tall cover keeps its title and the face inside the central 3/4 of its height (the
+     Instagram grid's 1080x1440 of a 1080x1920 cover). The lane's look is {{STYLE}}, from
+     templates/<lane>/cover/style.css. -->
+<html lang="en" data-composition-variables='[
+  {"id":"title","type":"string","label":"Title","description":"The words on the cover","default":""},
+  {"id":"face","type":"string","label":"Face","description":"JSON: the face box in 0..1 of the frame, or null","default":"null"}
+]'>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width={{WIDTH}}, height={{HEIGHT}}" />
+<title>Studio cover</title>
+<script src="vendor/gsap.min.js"></script>
+<style>
+{{FONTS}}
+  html, body { margin: 0; padding: 0; }
+  #root { position: relative; width: {{WIDTH}}px; height: {{HEIGHT}}px; overflow: hidden; }
+  #still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  /* The safe box: the central 3/4 of a tall cover's height, the whole of a wide one, with side margins. */
+  #safe { position: absolute; left: 6%; right: 6%; top: 12.5%; bottom: 12.5%; display: flex; flex-direction: column; }
+  #root.wide #safe { top: 8%; bottom: 8%; }
+  #title { margin: 0; text-wrap: balance; overflow: hidden; }
+{{STYLE}}
+</style>
+</head>
+<body>
+  <div id="root" class="{{LAYOUT}}" data-composition-id="main" data-start="0" data-duration="0.04" data-width="{{WIDTH}}" data-height="{{HEIGHT}}" data-fps="25">
+    <img id="still" src="still.jpg" alt="" />
+    <div id="safe"><h1 id="title"></h1></div>
+  </div>
+  <script>
+    (function () {
+      var vars = window.__hyperframes.getVariables();
+      document.getElementById("title").textContent = vars.title || "";
+      var face = null;
+      try { face = JSON.parse(vars.face || "null"); } catch (e) { face = null; }
+      // The title sits away from the face: below it when the face is high, above it when low.
+      var safe = document.getElementById("safe");
+      safe.style.justifyContent = face && face.y + face.h / 2 < 0.5 ? "flex-end" : "flex-start";
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = window.gsap ? window.gsap.timeline({ paused: true }) : null;
+    })();
+  </script>
+</body>
+</html>

@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { BlobStore } from "../../shared/blob.ts";
 import { DEFAULT_PRICE_FLOOR_USD } from "../../shared/absurdity.ts";
 import type { Config } from "../../shared/config.ts";
-import { lintPackageFields } from "../../shared/kayfabe.ts";
+import { PACKAGE_LINT_PREFIXES, lintPackageFields } from "../../shared/kayfabe.ts";
 import type { PlatformName } from "../../shared/platforms.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { gates, orders } from "../../shared/db/schema.ts";
@@ -310,7 +310,7 @@ function checkChoice(m: Materials, choice: unknown): void {
 }
 
 /** The flags the room's own package lint writes; a re-lint replaces them. */
-const ROOM_LINT_PREFIXES = ["price_too_plausible:"] as const;
+const ROOM_LINT_PREFIXES = PACKAGE_LINT_PREFIXES;
 
 /**
  * A package edit, checked before it is saved (CLAUDE.md rule 2, Divine Union

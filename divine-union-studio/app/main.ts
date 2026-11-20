@@ -60,6 +60,8 @@ import { webRoutes } from "./web/routes.ts";
 import { RendersReviewSource } from "../stations/14-render/review-source.ts";
 import { withQc } from "../stations/15-qc/review.ts";
 import { rendersSource } from "../stations/15-qc/renders-source.ts";
+// M1 1.6b: packages in the review room
+import { packageSource } from "../stations/16-package/review.ts";
 
 // Railway waits RAILWAY_DEPLOYMENT_DRAINING_SECONDS (120) between SIGTERM and
 // SIGKILL. Running stages get 90 seconds of that to finish.
@@ -210,9 +212,9 @@ const app = buildApp({
   // M1 1.8: QC reads 1.5's renders table.
   qcRenders: rendersSource(db),
   // M1 1.7: the review room shows the renders' media (stations/14-render/review-source.ts) with QC's
-  // and the critic's verdicts on top (batch approve reads them). Packages join when 1.6b passes its
-  // PackageSource: new RendersReviewSource({ blobs, packages }).
-  review: withQc(new RendersReviewSource({ blobs }), () => app.ctx.deps.qcRenders),
+  // and the critic's verdicts on top (batch approve reads them). M1 1.6b: each platform's package from
+  // the packages table, and Rye's edits back to it (stations/16-package/review.ts).
+  review: withQc(new RendersReviewSource({ blobs, packages: packageSource(config) }), () => app.ctx.deps.qcRenders),
   checks: () => [
     // /check arriving at all proves the bot works; this line says which mode it is in.
     { name: "telegram", run: async () => (telegramServer ? "big-file mode, files up to 2 GB" : "files up to 20 MB") },

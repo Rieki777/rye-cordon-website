@@ -4,6 +4,8 @@
 // piece. Install with agent.otherwise(studioResponder()).
 import type { AgentRequest, AgentResult } from "../../shared/agent.ts";
 import { success } from "./fake-agent.ts";
+// M1 1.6b: the packager answers clean copy for the platforms its prompt lists.
+import { packageResponder } from "./fake-package.ts";
 
 const all = (re: RegExp, text: string): RegExpExecArray[] => [...text.matchAll(re)];
 
@@ -83,7 +85,7 @@ function direct(req: AgentRequest): unknown {
   };
 }
 
-/** Answers mine_chunk, mine_judge, mine_select, direct and direct_revise runs; null for anything else. */
+/** Answers mine_chunk, mine_judge, mine_select, direct, direct_revise and package runs; null for anything else. */
 export function studioResponder(): (req: AgentRequest) => AgentResult | null {
   return (req) => {
     switch (req.purpose) {
@@ -97,6 +99,8 @@ export function studioResponder(): (req: AgentRequest) => AgentResult | null {
         return success(direct(req), 0.1, 2);
       case "direct_revise":
         return success({ ops: [], approve_odds: 0.5 }, 0.05, 1);
+      case "package":
+        return success(packageResponder(/search phrase and put it/.test(req.prompt) ? "aura tax" : null)(req.prompt), 0.05, 1);
       default:
         return null;
     }

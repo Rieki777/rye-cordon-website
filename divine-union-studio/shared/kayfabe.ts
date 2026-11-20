@@ -3,7 +3,7 @@
 // removes one. Flags are notes for Rye; nothing blocks (docs/lanes/divine-union/kayfabe.md).
 // Divine Union runs every trigger. A sincere lane runs only the triggers its
 // bible opts into, so its narration about energy and fields is never flagged.
-import { DEFAULT_PRICE_FLOOR_USD, plausiblePrice, usd } from "./absurdity.ts";
+import { DEFAULT_PRICE_FLOOR_USD, EXPLICIT_TELL, plausiblePrice, pricesIn, usd } from "./absurdity.ts";
 import type { Brief, Clip, Longform } from "./contract.ts";
 import { FLAGS, type Flag } from "./flags.ts";
 import type { Lane } from "./lanes.ts";
@@ -165,15 +165,60 @@ export function emergencyNote(t: Transcript): string | null {
 export type PackageLint = { refused: string[]; flags: string[] };
 
 // CLAUDE.md rule 2 (Rye, 2026-11-17): the absurdity is the tell, so nothing viewers read says it.
-const EXPLICIT_TELLS: readonly { pattern: RegExp; what: string }[] = [
-  { pattern: /comed(?:y|ies)/i, what: '"comedy"' },
-  { pattern: /#satire\b/i, what: "#satire" },
-];
+// EXPLICIT_TELL (shared/absurdity.ts) is the one list of words that name the joke.
+const EXPLICIT_TELLS = new RegExp(EXPLICIT_TELL.source, "gi");
+
+// M1 1.6b: package. Divine Union never links to Rye's real identity; his character is Brad Gardens
+// (kayfabe.md, the bio tell). Two checks (WP 1.6b review): the word "Rye" (or "RYE") as a name, not
+// before a bread or a field; and, on a copy with case, #, @, -, _, . and spaces taken out, every run-together
+// form of his name, sites and handles (#RyeCordon, ryecordon.com, r.y.e cordon, @regencivics).
+// Divine Union's own handle (@themostdivineunion) is its own, and passes.
+export const REAL_IDENTITY = /\b(?:Rye|RYE)\b(?!\s+(?:bread|whiske?y|toast|flour|grass|berries|field))|@rye\b/g;
+/** Rye's name, sites and handles as they read run together, lowercase, no separators. */
+export const IDENTITY_KEYS = [
+  "ryecordon",
+  "cordon",
+  "rieki",
+  "multiplayerearth",
+  "regencivics",
+  "regenearth",
+  "seedsregenerative",
+  "ryecordonwebsite",
+] as const;
+const squash = (text: string): string => text.toLowerCase().replace(/[#@\-_.\s]+/g, "");
+
+/** Every way a text names Rye: the name as a word, and each run-together key it holds. */
+export function identityIn(text: string): string[] {
+  const words = [...text.matchAll(REAL_IDENTITY)].map((m) => m[0]);
+  const flat = squash(text);
+  const keys = IDENTITY_KEYS.filter((k) => flat.includes(k));
+  // ryecordon holds cordon: name the longest.
+  const named = keys.filter((k) => !keys.some((o) => o !== k && o.includes(k)));
+  return [...new Set([...words, ...named])];
+}
+
+// A Divine Union first comment sells nothing: no price, no booking, payment or contact word, no link
+// (kayfabe.md; the fraud line). A link is anything domain-like ("bradgardens.tv", "bit.ly/x") or "dot com".
+const BOOKING =
+  /\b(?:book(?:ing|ed|s)?|reserve|reservations?|sign[\s-]?up|enroll(?:ment)?|apply|order now|buy|purchase|checkout|dm|dms|direct message|message (?:us|me)|inbox us|schedule|scheduling|appointments?|consultations?|venmo|paypal|cash ?app|zelle|send (?:you )?(?:the )?details|details sent|link in (?:bio|profile)|spots? (?:left|open)|available now)\b/i;
+const LINK = /https?:\/\/|\bwww\.|\b[\w-]+\.[a-z]{2,}\b|\bdot\s+(?:com|net|org|tv|io|co)\b/i;
+const HEALTH = TRIGGERS.find((t) => t.flag === "health_claim")!;
+
+/** The lint entries a re-lint of a package replaces: its kayfabe flags (the review room's, M1 1.7; 1.6b's). */
+export const PACKAGE_LINT_PREFIXES = ["price_too_plausible:", "health_claim:"] as const;
+
+const quoteAll = (text: string, pattern: RegExp): string[] => [...new Set([...text.matchAll(pattern)].map((m) => m[0]))];
 
 /**
  * A Divine Union package's fields (what viewers read: title, description,
- * hashtags, ...), as the review room checks an edit before it is saved. Field
- * names read as words ("first_comment" is "the first comment").
+ * hashtags, ...), as the review room checks an edit before it is saved and
+ * the packaging station checks what it writes. Field names read as words
+ * ("first_comment" is "the first comment").
+ *
+ * Refused (never published): a word that names the joke (EXPLICIT_TELL), a
+ * link to Rye's real identity, and a first comment with a price, a booking
+ * word or a link. Flags (notes for Rye that block nothing, rule 1): a price
+ * under the floor, a health claim.
  */
 export function lintPackageFields(fields: Readonly<Record<string, string>>, opts: KayfabeOptions = {}): PackageLint {
   const o = settled(opts);
@@ -181,12 +226,51 @@ export function lintPackageFields(fields: Readonly<Record<string, string>>, opts
   const flags: string[] = [];
   for (const [field, text] of Object.entries(fields)) {
     const where = `the ${field.replace(/_/g, " ")}`;
-    for (const t of EXPLICIT_TELLS) if (t.pattern.test(text)) refused.push(`${where} says ${t.what}`);
+    const tells = [...new Set(quoteAll(text, EXPLICIT_TELLS).map((t) => t.toLowerCase().replace(/\s+/g, " ")))];
+    if (tells.length) refused.push(`${where} says ${tells.map((t) => `"${t}"`).join(", ")}`);
+    const who = identityIn(text);
+    if (who.length) refused.push(`${where} names Rye's real identity (${who.map((w) => `"${w}"`).join(", ")}); in Divine Union he is Brad Gardens`);
+    if (field === "first_comment" && text.trim() !== "") {
+      const price = pricesIn(text)[0];
+      if (price) refused.push(`${where} names a price ('${price.match}')`);
+      const booking = BOOKING.exec(text);
+      if (booking) refused.push(`${where} asks people to book ("${booking[0]}")`);
+      const link = LINK.exec(text);
+      if (link) refused.push(`${where} carries a link ("${link[0]}")`);
+    }
     const m = plausiblePrice(text, o.priceFloorUsd);
     if (m) flags.push(`price_too_plausible: '${m.match}' in ${where}, under the ${usd(o.priceFloorUsd)} floor`);
+    const h = HEALTH.find(text, o);
+    if (h) flags.push(`health_claim: '${h.match}' in ${where}`);
   }
   return { refused, flags };
 }
+
+/** M1 1.6b: whether a text names the joke or Rye (what a Divine Union viewer may never read). */
+export const hasTell = (text: string): boolean => new RegExp(EXPLICIT_TELL.source, "i").test(text) || identityIn(text).length > 0;
+
+/**
+ * M1 1.6b: what code does when a Divine Union field still says what it can't
+ * after the retry: every sentence (or line) that names the joke or Rye goes
+ * whole, so what is left reads as written, never with a word cut from its
+ * middle (WP 1.6b review). A first comment that sells is dropped whole by the caller.
+ */
+export function dropTellSentences(text: string): string {
+  return text
+    .split("\n")
+    .map((line) =>
+      line
+        .split(/(?<=[.!?])\s+/)
+        .filter((s) => !hasTell(s))
+        .join(" "),
+    )
+    .filter((line, i, all) => line.trim() !== "" || all.length === 1)
+    .join("\n")
+    .trim();
+}
+
+/** M1 1.6b: a field with nothing a viewer could read left: empty, punctuation, a lone letter. */
+export const isBroken = (text: string): boolean => !/[\p{L}\p{N}]{2,}/u.test(text);
 
 const EM_DASH = /\s*—\s*/g;
 /** docs/lanes/divine-union/voice.md: no em-dashes anywhere Rye or an audience reads. */
