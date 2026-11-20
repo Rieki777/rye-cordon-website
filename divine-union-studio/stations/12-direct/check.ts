@@ -33,7 +33,7 @@ import {
 } from "../../shared/edl.ts";
 import { accountOf, editProfileFor } from "../../shared/edit-profiles.ts";
 import { DEFAULT_PRICE_FLOOR_USD, tellsIn } from "../../shared/absurdity.ts";
-import { TRIGGERS } from "../../shared/kayfabe.ts";
+import { TRIGGERS, identityIn } from "../../shared/kayfabe.ts";
 import { laneOf } from "../../shared/lanes.ts";
 import type { Fill, Protect } from "../../shared/order-contract.ts";
 import { PROFILES, SAFE_ZONES, type Aspect, type PlatformId } from "../../shared/platforms.ts";
@@ -321,6 +321,9 @@ function textRules(edl: Edl, ctx: CheckContext, o: Out): void {
   for (const [where, text] of texts) {
     const tell = tellsIn(text)[0];
     if (tell) o.errors.push(`C14 ${where}: "${tell}" names the joke; in Divine Union the absurdity is the tell`);
+    // Red-team M8: nor Rye himself, burned into a lower third or an end card.
+    const who = identityIn(text);
+    if (who.length) o.errors.push(`C14 ${where}: names Rye's real identity (${who.map((w) => `"${w}"`).join(", ")}); in Divine Union he is Brad Gardens`);
   }
   const opts = { priceFloorUsd: ctx.priceFloorUsd ?? DEFAULT_PRICE_FLOOR_USD };
   for (const { flag, find, why } of TRIGGERS) {

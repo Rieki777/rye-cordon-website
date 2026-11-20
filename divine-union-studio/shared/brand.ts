@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { tellsIn } from "./absurdity.ts";
+import { identityIn } from "./kayfabe.ts";
 import { BEAT_KINDS, ENDINGS, MOTION_PRESETS, PAUSE_POLICIES, type BeatKind, type CaptionBand, type MotionPreset } from "./edl.ts";
 import { laneDir, laneOf, type LaneId } from "./lanes.ts";
 import { ASPECTS, SAFE_ZONES, type Aspect, type SafeZone } from "./platforms.ts";
@@ -139,8 +140,12 @@ export function kitErrors(file: BrandKitFile): string[] {
     const fonts = b.fonts ?? file.fonts;
     if (b.captions && !fonts.some((f) => f.id === b.captions!.font)) errors.push(`${at}: caption font ${b.captions.font} is not one of the kit's fonts`);
     const texts = [b.disclosure_line, b.end_card?.text].filter((x): x is string => !!x);
-    const tell = laneOf(file.lane).kayfabe ? texts.map((t) => tellsIn(t)[0]).find(Boolean) : undefined;
+    const kayfabe = laneOf(file.lane).kayfabe;
+    const tell = kayfabe ? texts.map((t) => tellsIn(t)[0]).find(Boolean) : undefined;
     if (tell) errors.push(`${at}: "${tell}" names the joke; in Divine Union the absurdity is the tell (WP K)`);
+    // Red-team M8: the kit's own lines never name Rye either (his character is Brad Gardens).
+    const who = kayfabe ? texts.flatMap((t) => identityIn(t)) : [];
+    if (who.length) errors.push(`${at}: names Rye's real identity (${[...new Set(who)].map((w) => `"${w}"`).join(", ")}); in Divine Union he is Brad Gardens`);
     if (texts.some((t) => t.includes("—"))) errors.push(`${at}: no em-dash`);
   }
   return errors;
