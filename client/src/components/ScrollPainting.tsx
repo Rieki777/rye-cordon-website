@@ -103,6 +103,8 @@ export default function ScrollPainting({ painting }: { painting: PaintingId }) {
   return (
     <div className="fj-painting" aria-hidden="true">
       <picture>
+        {/* phones: same 720w pixels as the WebP, about 30% fewer bytes as AVIF */}
+        <source media="(max-width: 767px)" type="image/avif" srcSet={`/images/paintings/${painting}-mobile.avif`} />
         <source media="(max-width: 767px)" srcSet={`/images/paintings/${painting}-mobile.webp`} />
         <img
           ref={imgRef}

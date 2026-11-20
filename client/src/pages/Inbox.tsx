@@ -10,6 +10,7 @@ import { Link } from "wouter";
 import { Inbox as InboxIcon, Lock, Mail, Check, Headphones } from "lucide-react";
 import { characterById, type PathId } from "@/components/quest/questData";
 import ScrollPainting from "@/components/ScrollPainting";
+import NarrationStudio from "@/components/voice/NarrationStudio";
 
 interface Msg {
   id: string;
@@ -99,6 +100,9 @@ export default function Inbox() {
 
           {!locked && msgs && (
             <>
+              <div className="mt-8">
+                <NarrationStudio />
+              </div>
               <div className="flex flex-wrap items-center gap-3 mt-6 mb-10">
                 <p className="mpe-soft mr-2">
                   {msgs.length} message{msgs.length === 1 ? "" : "s"} · {msgs.filter((m) => !m.heard).length} new

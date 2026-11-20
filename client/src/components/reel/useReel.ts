@@ -61,8 +61,14 @@ export function useReel() {
   return { items, loading };
 }
 
+/** full-size local images that have a small copy beside them (1100w instead of 2816w) */
+const SMALL: Record<string, string> = {
+  "/images/book/ch6-assembly-decision.webp": "/images/book/ch6-assembly-decision-sm.webp",
+};
+
 /** a small thumbnail for strips and lists */
-export const smallThumb = (t?: string) => t?.replace("hqdefault", "mqdefault").replace(/-960\.webp$/, "-480.webp");
+export const smallThumb = (t?: string) =>
+  t && (SMALL[t] ?? t.replace("hqdefault", "mqdefault").replace(/-960\.webp$/, "-480.webp"));
 
 export const isVideo = (e: ReelEntry) => e.kind === "video" || e.kind === "short" || !!e.videoUrl || !!e.youtubeId;
 

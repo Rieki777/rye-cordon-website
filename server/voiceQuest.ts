@@ -44,7 +44,7 @@ export const QUEST_PATHS = {
 
 type PathId = keyof typeof QUEST_PATHS;
 
-const AUDIO_TYPES = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/x-m4a", "audio/aac"];
+export const AUDIO_TYPES = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/x-m4a", "audio/aac"];
 
 const answerSchema = z.object({
   prompt: z.string().min(1).max(400),
@@ -98,7 +98,7 @@ export interface StoredMessage {
 /* ---------------- storage ---------------- */
 
 let _s3: S3Client | null = null;
-function s3() {
+export function s3() {
   if (!_s3) {
     _s3 = new S3Client({
       region: process.env.AWS_REGION ?? "auto",
@@ -111,13 +111,13 @@ function s3() {
   }
   return _s3;
 }
-const bucket = () => process.env.AWS_BUCKET_NAME ?? "";
+export const bucket = () => process.env.AWS_BUCKET_NAME ?? "";
 
-async function put(key: string, body: Buffer | string, contentType: string) {
+export async function put(key: string, body: Buffer | string, contentType: string) {
   await s3().send(new PutObjectCommand({ Bucket: bucket(), Key: key, Body: body, ContentType: contentType }));
 }
 
-async function getText(key: string): Promise<string> {
+export async function getText(key: string): Promise<string> {
   const out = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
   return (await out.Body?.transformToString("utf-8")) ?? "";
 }
@@ -155,7 +155,7 @@ function readCookie(req: Request, name: string) {
   return undefined;
 }
 
-async function requireInbox(req: Request, res: Response) {
+export async function requireInbox(req: Request, res: Response) {
   if (await isInboxToken(readCookie(req, INBOX_COOKIE))) return true;
   res.status(401).json({ error: "locked" });
   return false;
@@ -166,7 +166,7 @@ async function requireInbox(req: Request, res: Response) {
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-const extFor = (mime: string) =>
+export const extFor = (mime: string) =>
   mime.includes("webm") ? "webm" : mime.includes("ogg") ? "ogg" : mime.includes("mpeg") ? "mp3" : mime.includes("wav") ? "wav" : "m4a";
 
 const fmtSecs = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;

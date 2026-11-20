@@ -10,6 +10,7 @@ import { Link } from "wouter";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Leaf, Mic, Send, Sun } from "lucide-react";
 import { characters, characterById, type PathId } from "@/components/quest/questData";
+import { GAMES, ROLES } from "@/data/roles";
 import VoiceAnswer, { type AnswerValue } from "@/components/quest/VoiceAnswer";
 import { Eyebrow } from "@/components/games/GameSections";
 import ScrollPainting from "@/components/ScrollPainting";
@@ -133,8 +134,16 @@ export default function Quest() {
 
   // arriving from a waypoint (/contact?path=crew) starts on that character
   useEffect(() => {
-    const want = new URLSearchParams(window.location.search).get("path");
-    if (want && characters.some((ch) => ch.id === want)) pick(want as PathId);
+    const q = new URLSearchParams(window.location.search);
+    const want = q.get("path");
+    if (want && characters.some((ch) => ch.id === want)) {
+      pick(want as PathId);
+      // arriving with a role from the expedition, or a note from the trail's score card
+      const role = ROLES.find((r) => r.id === q.get("role"));
+      const note = (q.get("note") ?? "").slice(0, 600);
+      const first = role ? `I'd like to take the ${role.title} role in ${GAMES[role.game].name}.` : note;
+      if (first) setAnswers(characterById(want as PathId).prompts.map((_, i) => (i === 0 ? { text: first } : {})));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

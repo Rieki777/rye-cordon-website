@@ -1221,7 +1221,7 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
  * Video zeppelins: they fly in beside a section carrying a theater screen
  * ===================================================================== */
 .zep { position: relative; z-index: 3; margin: 0 auto 3rem; }
-.zep-flight { position: relative; width: min(540px, 104%); margin: 0 auto; opacity: 0; will-change: transform; transition: transform 2.8s cubic-bezier(.16,.8,.25,1), opacity .9s ease; }
+.zep-flight { position: relative; width: min(calc(var(--zep-w, 510px) * 1.05), 104%); margin: 0 auto; opacity: 0; will-change: transform; transition: transform 2.8s cubic-bezier(.16,.8,.25,1), opacity .9s ease; }
 .zep-from-left .zep-flight { transform: translateX(-120vw) rotate(-2deg); }
 .zep-from-right .zep-flight { transform: translateX(120vw) rotate(2deg); }
 .zep.is-in .zep-flight { transform: none; opacity: 1; }
@@ -1238,7 +1238,10 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
 .zep-caption { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 2px) rotate(-1.5deg); white-space: nowrap; font: 600 1.35rem/1 'Caveat', cursive; color: #1f5f5c; text-shadow: 0 0 8px #f8f2e3, 0 0 3px #f8f2e3, 0 0 14px #f8f2e3; }
 @media (min-width: 1180px) {
   .zep { height: 0; margin: 0; }
-  .zep-flight { position: absolute; top: 120px; right: max(-44px, calc(min(0px, (1240px - 100vw) / 2) - 14px)); width: 510px; margin: 0; }
+  .zep-flight { position: absolute; top: 120px; right: max(-44px, calc(min(0px, (1240px - 100vw) / 2) - 14px)); width: var(--zep-w, 510px); margin: 0; }
+  .zep-dock-left .zep-flight { right: auto; left: max(-44px, calc(min(0px, (1240px - 100vw) / 2) - 14px)); }
+  .zep-pair .zep { height: auto; }
+  .zep-pair .zep-flight { position: relative; top: auto; left: auto; right: auto; width: min(var(--zep-w, 460px), 100%); }
 }
 @media (prefers-reduced-motion: reduce) {
   .zep-flight { transition: none; opacity: 1; transform: none !important; }
@@ -1294,3 +1297,49 @@ header nav a:focus-visible, header nav button:focus-visible { outline: 2.5px sol
 .lg-ship.is-quiet .lg-ship-tag { visibility: hidden; }
 /* the header's Open roles pill steps aside on the narrowest phones so the name stays whole */
 @media (max-width: 374.98px) { .nav-btn.hidden { display: none; } }
+
+/* zeppelins: an oval screen, the link under a film, and the pair that passes at the rest stop */
+.zep-screen.is-round { border-radius: 50%; }
+.zep-modal-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.zep-modal-foot .zep-modal-title { margin: 0; }
+.zep-pair { display: grid; gap: 0 2rem; margin: 0 auto 1rem; max-width: 1120px; }
+.zep-pair .zep { margin: 0 0 3.25rem; }
+.zep-pair .zep:nth-child(1) .zep-flight { margin: 0 auto 0 0; width: min(440px, 86%); }
+.zep-pair .zep:nth-child(2) .zep-flight { margin: 0 0 0 auto; width: min(440px, 86%); }
+@media (min-width: 900px) {
+  .zep-pair { grid-template-columns: 1fr 1fr; align-items: end; }
+  .zep-pair .zep:nth-child(1) .zep-flight, .zep-pair .zep:nth-child(2) .zep-flight { width: min(440px, 100%); }
+  .zep-pair .zep:nth-child(2) { margin-top: 2.5rem; }
+}
+/* the expedition: pick a real open role to carry when you join */
+.xp-pick { border: 1.5px dashed #2c6464; border-radius: 10px; padding: 12px; background: rgba(248,242,227,.7); }
+.xp-pick-role { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 8px; border: 1.5px solid #24261d; background: #fbf7ec; box-shadow: 3px 4px 0 rgba(201,184,143,.95); cursor: pointer; transition: transform .2s; }
+.xp-pick-role:hover { transform: translateY(-2px); }
+.xp-pick-role:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
+.xp-carry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #e7efd9; border: 1.5px solid #2f5236; }
+/* character voices: the "hear me" button on a card, and Rye's narration studio */
+.voice-btn { position: absolute; left: 8px; bottom: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; min-height: 36px; border-radius: 999px; border: 1.5px solid #24261d; background: rgba(248,242,227,.96); color: #2f5236; font: 600 1.05rem/1 'Caveat', cursive; cursor: pointer; box-shadow: 2px 3px 0 rgba(201,184,143,.95); }
+.voice-ring { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#4f7a3a var(--p, 0deg), #e7efd9 0); color: #24261d; }
+.voice-btn.is-playing .voice-ring { color: #f8f2e3; background: conic-gradient(#2f5236 var(--p, 0deg), #4f7a3a 0); }
+.voice-btn:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
+.narr { border: 1.5px solid var(--ink, #24261d); border-radius: 10px; padding: 14px; background: #fbf7ec; }
+.narr-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.narr-audio { height: 40px; max-width: 100%; }
+.narr-meter { flex: 1; min-width: 120px; height: 8px; border-radius: 6px; border: 1.5px solid #24261d; overflow: hidden; }
+.narr-meter span { display: block; height: 100%; background: #4f7a3a; }
+.voice-on-card { left: 8px; top: 8px; bottom: auto; }
+
+/* more open ground between the cards, to plant in */
+@media (min-width: 860px) { .ex-stop { margin-bottom: 10.5rem; } }
+@media (max-width: 859px) { .ex-stop { margin-bottom: 10rem; } }
+
+/* the lookout flyover: the trail steps aside so the forest shows */
+html.lg-lookout .ex-wrap > *, html.lg-lookout .ex-index, html.lg-lookout .lg-guide { opacity: .05 !important; transition: opacity .8s ease; pointer-events: none; }
+.ex-wrap > * { transition: opacity .8s ease; }
+
+/* base camp: the trail score */
+.trail-score { max-width: 980px; margin: 0 auto; }
+.trail-score-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 760px) { .trail-score-tiles { grid-template-columns: repeat(4, 1fr); } }
+.trail-score-tiles li { display: grid; gap: 2px; padding: 12px 14px; border: 1.5px solid #24261d; border-radius: 10px; background: #fbf7ec; box-shadow: 3px 4px 0 rgba(201,184,143,.95); }
+.trail-score-tiles li > span:nth-child(2) { color: #4b6b3a; letter-spacing: .1em; }

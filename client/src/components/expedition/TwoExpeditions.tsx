@@ -11,7 +11,8 @@
  */
 
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Pause, Play, RotateCcw, UserPlus, Moon, Sun, Volume2, VolumeX } from "lucide-react";
+import { Pause, Play, RotateCcw, UserPlus, Moon, Sun, Volume2, VolumeX, ArrowRight } from "lucide-react";
+import { Link } from "wouter";
 
 /* ---------- palette ---------- */
 const INK = "#24261d";
@@ -80,7 +81,15 @@ export type EvType = "rest" | "back" | "join";
 export interface Ev {
   d: number;
   t: EvType;
+  role?: string; // the role you carry when you join, by short name
 }
+
+/* three real open roles you can carry when you join B */
+export const JOIN_ROLES: Array<{ id: string; short: string; label: string; game: string }> = [
+  { id: "amora-community", short: "steward", label: "Community steward", game: "Amora" },
+  { id: "ship-voyage", short: "voyage crew", label: "Voyage crew", game: "the ReGen Ship" },
+  { id: "rc-crew", short: "quest crew", label: "Crew quests near you", game: "ReGen Civics" },
+];
 export interface Beat {
   d: number;
   key: string;
@@ -97,6 +106,7 @@ export interface Sim {
   passedMile: number | null; // where it happened
   restDays: number; // days the founder spent resting (in B, riding the rest car)
   joinedAt: number | null;
+  joinRole: string | null;
   joiners: string[];
   beats: Beat[];
 }
@@ -177,6 +187,7 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
   let qi = 0;
   let resting = false;
   let joinedAt: number | null = null;
+  let joinRole: string | null = null;
   let autoRested = false;
   let ei = 0;
   const joiners: string[] = [];
@@ -219,12 +230,14 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
         );
       } else if (e.t === "join" && joinedAt === null) {
         joinedAt = e.d;
+        joinRole = e.role ?? null;
+        const what = joinRole ? `the ${joinRole} role` : "a quest";
         beat(
           e.d,
           `join-${idx}`,
           b.mile < 1
-            ? "You sit down with B at the trailhead and help set up the Game. You take a quest before anyone has walked a step."
-            : `You join B at mile ${Math.floor(b.mile)}. You open the Game and take a quest. Nobody needed to ask the founder.`,
+            ? `You sit down with B at the trailhead and help set up the Game. You take ${what} before anyone has walked a step.`
+            : `You join B at mile ${Math.floor(b.mile)}. You open the Game and take ${what}. Nobody needed to ask the founder.`,
           "b",
         );
       }
@@ -351,7 +364,7 @@ export function simulate(dayTarget: number, events: Ev[]): Sim {
       "both",
     );
   }
-  return { day, a, b, resting, setup: day < SETUP_DAYS, passedAt, passedMile, restDays, joinedAt, joiners, beats };
+  return { day, a, b, resting, setup: day < SETUP_DAYS, passedAt, passedMile, restDays, joinedAt, joinRole, joiners, beats };
 }
 
 /* Pressing rest and then back on the same day cancels out, so spamming the
@@ -880,7 +893,7 @@ function bGroup(sim: Sim) {
     }
     people.push({ key: `t${i}`, color: B_COLORS[i] });
   }
-  if (joinedAt !== null) people.splice(Math.min(people.length, 3), 0, { key: "you", color: SEA, dashed: true, label: "you" });
+  if (joinedAt !== null) people.splice(Math.min(people.length, 3), 0, { key: "you", color: SEA, dashed: true, label: sim.joinRole ? `you, ${sim.joinRole}` : "you" });
   // past eight walkers the group just reads as a crowd, so draw the front of it
   people.splice(8);
   return { people, riders };
@@ -1232,6 +1245,18 @@ export default function TwoExpeditions() {
   const sim = useMemo(() => simulate(day, events), [day, events]);
   const done = day >= DAYS;
 
+  // tell the base camp score card the expedition was walked to the end
+  useEffect(() => {
+    if (!done) return;
+    const detail = { a: Math.floor(sim.a.mile), b: Math.floor(sim.b.mile), role: sim.joinRole };
+    try {
+      localStorage.setItem("mpe-expedition", JSON.stringify(detail));
+    } catch {
+      /* storage blocked */
+    }
+    window.dispatchEvent(new CustomEvent("expedition:done", { detail }));
+  }, [done, sim.a.mile, sim.b.mile, sim.joinRole]);
+
   // walk: 90 days in about 60 seconds, paused while the experiment is off screen.
   // The day runs every frame in a ref, but React only hears about it ~14 times a second.
   useEffect(() => {
@@ -1338,6 +1363,8 @@ export default function TwoExpeditions() {
     dayRef.current = 0;
     setDay(0);
     setEvents([]);
+    setRole(null);
+    setPicking(false);
   };
   const onRest = () => {
     if (done) return;
@@ -1345,12 +1372,19 @@ export default function TwoExpeditions() {
     setEvents((es) => toggleRest(es, day, sim.resting));
     if (!playing && day === 0) setPlaying(true);
   };
+  const [picking, setPicking] = useState(false);
+  const [role, setRole] = useState<(typeof JOIN_ROLES)[number] | null>(null);
   const join = useCallback(() => {
     if (sim.joinedAt !== null || done) return;
+    setPicking(true);
+  }, [sim.joinedAt, done]);
+  const take = (r: (typeof JOIN_ROLES)[number]) => {
     started.current = true;
-    setEvents((es) => [...es, { d: day, t: "join" }]);
+    setRole(r);
+    setPicking(false);
+    setEvents((es) => [...es, { d: day, t: "join", role: r.short }]);
     if (!playing) setPlaying(true);
-  }, [sim.joinedAt, done, day, playing]);
+  };
   const scrub = (v: number) => {
     started.current = true;
     setPlaying(false);
@@ -1568,6 +1602,30 @@ export default function TwoExpeditions() {
               {sound ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
             </button>
           </div>
+          {picking && sim.joinedAt === null && !done && (
+            <div className="xp-pick mt-4" role="group" aria-label="Pick a role to carry">
+              <p className="mpe-hand text-2xl m-0 mb-2" style={{ color: SEA }}>pick a role to carry. these are open right now.</p>
+              <div className="grid sm:grid-cols-3 gap-2.5">
+                {JOIN_ROLES.map((r) => (
+                  <button key={r.id} type="button" className="xp-pick-role" onClick={() => take(r)}>
+                    <span className="mpe-mono text-[0.66rem] uppercase" style={{ color: FAINT }}>{r.game}</span>
+                    <span className="mpe-display text-lg leading-tight">{r.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {role && sim.joinedAt !== null && (
+            <p className="xp-carry mt-4 mb-0">
+              <span>
+                You're carrying <b>{role.label}</b> in {role.game}. It's a real open role.
+              </span>
+              <Link href={`/contact?path=crew&role=${role.id}`} className="mpe-btn mpe-btn-gold !py-2">
+                Walk with us for real
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </p>
+          )}
           {done ? (
             <div className="xp-end mt-5">
               <p className="mpe-mono text-[0.68rem] uppercase m-0 mb-3" style={{ color: RUST }}>Day 90 · three moons on the trail</p>
@@ -1587,7 +1645,11 @@ export default function TwoExpeditions() {
               </div>
               <p className="m-0 text-[1.05rem] leading-relaxed">{endSummary}</p>
               <div className="flex flex-wrap gap-2.5 mt-4">
-                <a href="#your-path" className="mpe-btn mpe-btn-gold">Walk with us</a>
+                {role && sim.joinedAt !== null ? (
+                  <Link href={`/contact?path=crew&role=${role.id}`} className="mpe-btn mpe-btn-gold">Take the {role.label.toLowerCase()} role</Link>
+                ) : (
+                  <a href="#your-path" className="mpe-btn mpe-btn-gold">Walk with us</a>
+                )}
                 <button type="button" onClick={play} className="mpe-btn mpe-btn-ghost">
                   <RotateCcw className="w-4 h-4" />
                   Walk it again
