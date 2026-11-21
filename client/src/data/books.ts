@@ -50,7 +50,7 @@ export const editions: BookEdition[] = [
         "paragraphs": [
           "Peace had settled over the world seven years ago. Ever since _____ (our global network of federated and sovereign Bioregions) began supplying the majority of the world's food, any country wishing to wage war found itself cut off, denied the necessary resources by a federation dedicated to Earthly Peace.",
           "As I sat down to write, I became suddenly aware of a slight tension coiled in my neck and shoulders. I intentionally drew a deep, slow breath in through my nose, filling my lungs completely, and released it all with a soft, audible sigh. The simple act melted the stress out of my body, an invitation to you, dear reader, to relax, because in this future, we are, genuinely, relaxed most of the time.",
-          "This scene follows a day in the life of a 33-year-old male inhabitant of the Katuah Bioregion (covering the territory once known as North and South Carolina, Tennessee, and Virginia). • Father of a male toddler. • Husband to a 32-year-old female. • ‘Neighbor’ of Ember Glen NeighborGood, a community of 130 human families (capping at 144) living amongst countless microbial, plant, and animal families.",
+          "This scene follows a day in the life of a 33-year-old male inhabitant of the Katuah Bioregion (covering the territory once known as North and South Carolina, Tennessee, and Virginia). • Father of a male toddler. • Husband to a 32-year-old female. • ‘Neighbor’ of Ember Glen NeighborGood, a community of 130 human families (capping at 144) living among countless microbial, plant, and animal families.",
           "*This story is open-source and part of an ongoing ‘Quest’ series to bring about these scenes and many more into our realities. The Quest invites you to write your own POV of a ‘Day in the Life’ as we co-create our book of Regenerative Civilizations, dreaming up and actively co-creating the more beautiful worlds our hearts know are possible.",
           "*A NeighborGood is a group of families who co-steward land with the more-than-human world for the benefit of all life. It functions, simply put, like a democratic and transparent homeowners association focused on the regeneration of the neighborhood and all its inhabitants.",
           "*Our Bioregional economy is the coordination of these NeighborGoods, eco-villages, farms, co-ops, and purpose-driven companies within a geographical boundary to create a circular economic system designed to heal the Earth. We are the healthy cells within Earth’s organs, and our role is to restore the ecosystems we inhabit: making the water drinkable, the air vibrant with life, and bringing back keystone species like the beaver, the landscape's natural architect.",
@@ -61,7 +61,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-3",
-        "title": "0600 - Wake Up!",
+        "title": "0600: Wake Up!",
         "hour": "0600",
         "image": "/images/book/v1-02-wake-up.webp",
         "paragraphs": [
@@ -84,7 +84,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-4",
-        "title": "0615 - The Garden & Greenhouse",
+        "title": "0615: The Garden & Greenhouse",
         "hour": "0615",
         "image": "/images/book/v1-03-garden-greenhouse.webp",
         "paragraphs": [
@@ -108,7 +108,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-5",
-        "title": "0630 - Stepping into the Food Forest",
+        "title": "0630: Stepping into the Food Forest",
         "hour": "0630",
         "image": "/images/book/v1-04-food-forest.webp",
         "paragraphs": [
@@ -133,7 +133,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-6",
-        "title": "0717 - Sunrise",
+        "title": "0717: Sunrise",
         "hour": "0717",
         "image": "/images/book/v1-05-sunrise-tower.webp",
         "paragraphs": [
@@ -157,7 +157,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-7",
-        "title": "0900 - Morning Swim",
+        "title": "0900: Morning Swim",
         "hour": "0900",
         "image": "/images/book/v1-06-morning-swim.webp",
         "paragraphs": [
@@ -168,7 +168,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-8",
-        "title": "0930 - Play",
+        "title": "0930: Play",
         "hour": "0930",
         "image": "/images/book/v1-07-play-bear.webp",
         "paragraphs": [
@@ -189,7 +189,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-9",
-        "title": "1100 - Journey to the Center",
+        "title": "1100: Journey to the Center",
         "hour": "1100",
         "image": "/images/book/v1-09-journey-center.webp",
         "paragraphs": [
@@ -202,7 +202,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-10",
-        "title": "1200 - Massage",
+        "title": "1200: Massage",
         "hour": "1200",
         "image": "/images/book/v1-08-massage-pergola.webp",
         "paragraphs": [
@@ -218,7 +218,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-11",
-        "title": "1400 - Walk to Community Center",
+        "title": "1400: Walk to Community Center",
         "hour": "1400",
         "image": null,
         "paragraphs": [
@@ -230,7 +230,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-12",
-        "title": "1430 - Workout and Build",
+        "title": "1430: Workout and Build",
         "hour": "1430",
         "image": "/images/book/v1-10-community-center.webp",
         "paragraphs": [
@@ -269,7 +269,7 @@ export const editions: BookEdition[] = [
           "\"Perfect. I’ll meet you there in an hour, but for now, I’m off to the Herbalist Circle.\"",
           "\"See you there,\" I replied.",
           "I gave her another hug, and then turned toward the build site, ready to feel the rhythm of the work.",
-          "I head to the build site travelling through the ever present dense food forests on our land. The first 12 families to move onto the land were all really into land stewardship, like indigenous agriculturists and permaculturist who went immediately into healing the land and planting food forests everywhere, knowing we could make a bit of space when and if we ever needed later.",
+          "I head to the build site traveling through the ever present dense food forests on our land. The first 12 families to move onto the land were all really into land stewardship, like indigenous agriculturists and permaculturist who went immediately into healing the land and planting food forests everywhere, knowing we could make a bit of space when and if we ever needed later.",
           "In places we know we're going to build, sometimes we grow hemp for a few years to heal the land and to grow the materials to build with. The artistic buildings we make with molded hemp-crete and ceramic domes are breathtaking or rather breathe-giving, as the style and construction literally clean the air, maximize airflow, and prevent mold.",
           "After finishing the day's building, I head off to swim with some of the members of the construction crew. We make our way to the nearby swimming hole where we often run into the local otters, they absolutely love playing there.",
           "I spend some time rolling around on the lakeshore, eating sun-warmed peaches that burst with juice all over my face, before washing off the sticky sweetness in the cool water."
@@ -277,7 +277,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-13",
-        "title": "1630 - Food Circle Meal & Conflict at Lunch!!!",
+        "title": "1630: Food Circle Meal & Conflict at Lunch!!!",
         "hour": "1630",
         "image": "/images/book/v1-11-food-circle.webp",
         "paragraphs": [
@@ -291,7 +291,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-14",
-        "title": "1700 - Play with my son",
+        "title": "1700: Play with my son",
         "hour": "1700",
         "image": "/images/book/v1-12-play-with-son.webp",
         "paragraphs": [
@@ -305,7 +305,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-15",
-        "title": "1926 - Sunset Climb up to Our Food Forest Top",
+        "title": "1926: Sunset Climb up to Our Food Forest Top",
         "hour": "1926",
         "image": "/images/book/v1-13-sunset-climb.webp",
         "paragraphs": [
@@ -318,12 +318,12 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-16",
-        "title": "2000 - Fire - Dance, Drum, and Song: A Full Moon Ceremony",
+        "title": "2000: Fire, Dance, Drum and Song, a Full Moon Ceremony",
         "hour": "2000",
         "image": "/images/book/v1-14-fire-ceremony.webp",
         "paragraphs": [
           "Someone is going around the circle offering a plate of \"magic balls\" and \"potions,\" which are actually cacao/superfood balls and wild-fermented medicinal herbs (think wine, but magical and healthy). Apparently, they got the idea from the Greeks, who got it from the Etruscans, who got it from some other culture... who used to make magic cakes for their parties.",
-          "I quickly pull out my phone and send her some \"Gratitude\" for the gifts. Three clicks, and I'm off the device and back to reality. Gratitude is part of our NeighbourGood economic system and is similar to a mutual credit currency; it’s how we acknowledge gifts like this in a way that’s not win-lose, unlike the dynamics of conventional money.",
+          "I quickly pull out my phone and send her some \"Gratitude\" for the gifts. Three clicks, and I'm off the device and back to reality. Gratitude is part of our NeighborGood economic system and is similar to a mutual credit currency; it’s how we acknowledge gifts like this in a way that’s not win-lose, unlike the dynamics of conventional money.",
           "I look on as our \"Fire Keepers\" meditatively construct the fire. We build our fires in a way that maximizes \"biochar\" and minimizes smoke (lost CO2/Carbon). Similar to the Amazonian Stewards and their creation of \"terra preta\" (black earth), we're making biochar to feed our forests and grow deep, healthy soils. This has the added benefit of sequestering more carbon and helping our Earth enter a healthier carbon/water cycle.",
           "Last month, we checked the depth and soil content of our primary community food forest and tested the carbon content and microbial life (which are made from carbon). We also averaged in the animals, and it turns out our land is using/storing about \\~350-400 tons of carbon per hectare! We hope this information will be a great accelerator for villages like this as Nations struggle to reduce carbon in the air.",
           "I connect eyes with a dear friend, Elon, across the circle and head toward him.",
@@ -375,13 +375,13 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "spread-17",
-        "title": "2130 - Our Son Sleeps and My Wife and I Talk About Our Day",
+        "title": "2130: Our Son Sleeps and My Wife and I Talk About Our Day",
         "hour": "2130",
         "image": "/images/book/v1-15-wolf-howl-night.webp",
         "paragraphs": [
           "I lie in bed thinking about how wonderful it is that I’m able to focus on being a father. I reflect on the memories I made with my family today and smile as I recall the purity of his laughter by our meadow pond as Bear \\[presumably a dog or friendly animal\\] came barreling into the water.",
           "One of the best things about our culture is how it gives parents a basic salary for the first five years of their child’s life, encouraging us to deeply connect with the next generation so they mature (and probably more importantly, giving time for parents to mature) into healthier and more effective humans to co-create reality with. We’ve discovered that humans are magical beings, and when we’re not dealing with endless traumas, we’re far more effective at creating and achieving anything that we desire. Together we can co-create our wildest paradises!",
-          "Our “NeighbourGood” (cooperative village) pays parents to raise the next generation. We pay parents for the first five years after any birth a UBI (Universal Basic Income). This income is quite small in our village, as our food, shelter, energy, water, love, entertainment, purpose, and other needs are already covered by village life, which includes children of all ages. This system ensures parents can focus on parenting, commit to the profound changes that life asks of us as parents, and have time to maintain healthy relationships with our spouses, friends, and other loved ones. Our culture realized how much sense this made, so we just started doing it ourselves. Anyway…",
+          "Our “NeighborGood” (cooperative village) pays parents to raise the next generation. We pay parents for the first five years after any birth a UBI (Universal Basic Income). This income is quite small in our village, as our food, shelter, energy, water, love, entertainment, purpose, and other needs are already covered by village life, which includes children of all ages. This system ensures parents can focus on parenting, commit to the profound changes that life asks of us as parents, and have time to maintain healthy relationships with our spouses, friends, and other loved ones. Our culture realized how much sense this made, so we just started doing it ourselves. Anyway…",
           "Before drifting off to sleep, my mind wanders, and random ideas start popping up into my head.",
           "“You know, if there was a solar flare tomorrow, and it knocked out all of technology, would I even care?”",
           "I started to try and think of ways that would affect me being able to live a fulfilling life. I considered for a moment how many times I got on my cell phone throughout the day, there were about three or four different occasions, only just for a moment, to catch up with the community, send some tokens, or share my voice. Then I considered, yeah, technology went down, and nothing much would really change. We would meet at the community center the next day and start playing our 'game' in the physical reality. We don't need the tools anymore to do it. So, it might be slightly inconvenient as we would have to start gathering in real life at certain times of the day in order to have our discussions rather than do it asynchronously. It would disrupt our flow of life through the day just ever so slightly.",
@@ -409,7 +409,7 @@ export const editions: BookEdition[] = [
         "image": null,
         "paragraphs": [
           "Any country where a NeighborGood is established is very supportive as it helps solve a wide variety of issues:",
-          "1. Reduces pressure on already faulty infrastructure. Most NeighbourGoods are 100% off-grid. 2. Sequesters carbon and pollution, helping nations meet their climate commitments. 3. Reduces waste and consumption, as NeighborGoods process 100% of waste on-site. 4. Neighbors’ consumption drops on average by over 95% as many of our needs are met directly in community and relationship to life. For the gadgets we do want access to, we have a \"Materials Library\" where we can borrow things, anything from camping gear and cameras to kitchen appliances can be borrowed. 5. Reduces pressure on the housing market. Many members of a NeighborGood sell their old homes to move into a home they participated in building. NeighborGoods are a net positive on the housing stock of any country, while using marginal or degraded land not close to existing cities, this takes additional pressure off city infrastructure. 6. Produces high-quality and healthy food. Enough to feed the inhabitants and more to contribute to more stable and healthy food systems. 7. Even though a NeighborGood doesn't pay taxes, the economic benefits to the state outweigh the financial benefits that would have been gained through taxes."
+          "1. Reduces pressure on already faulty infrastructure. Most NeighborGoods are 100% off-grid. 2. Sequesters carbon and pollution, helping nations meet their climate commitments. 3. Reduces waste and consumption, as NeighborGoods process 100% of waste on-site. 4. Neighbors’ consumption drops on average by over 95% as many of our needs are met directly in community and relationship to life. For the gadgets we do want access to, we have a \"Materials Library\" where we can borrow things, anything from camping gear and cameras to kitchen appliances can be borrowed. 5. Reduces pressure on the housing market. Many members of a NeighborGood sell their old homes to move into a home they participated in building. NeighborGoods are a net positive on the housing stock of any country, while using marginal or degraded land not close to existing cities, this takes additional pressure off city infrastructure. 6. Produces high-quality and healthy food. Enough to feed the inhabitants and more to contribute to more stable and healthy food systems. 7. Even though a NeighborGood doesn't pay taxes, the economic benefits to the state outweigh the financial benefits that would have been gained through taxes."
         ]
       }
     ],
@@ -430,7 +430,7 @@ export const editions: BookEdition[] = [
         "hour": null,
         "image": "/images/book/v1-cover-neighborgood.webp",
         "paragraphs": [
-          "A Day in the Life of a Regenerative NeighbourGood Written by Rieki Cordon A story about a world where people, animals, and nature live together in harmony"
+          "A Day in the Life of a Regenerative NeighborGood Written by Rieki Cordon A story about a world where people, animals, and nature live together in harmony"
         ]
       },
       {
@@ -439,12 +439,12 @@ export const editions: BookEdition[] = [
         "hour": null,
         "image": null,
         "paragraphs": [
-          "Imagine waking up in a world where your home grows your breakfast, your neighbors are your best friends, the animals are part of your family, and every day feels like an adventure. This is the story of one day in a place called a NeighbourGood - a village designed for life to thrive."
+          "Imagine waking up in a world where your home grows your breakfast, your neighbors are your best friends, the animals are part of your family, and every day feels like an adventure. This is the story of one day in a place called a NeighborGood: a village designed for life to thrive."
         ]
       },
       {
         "id": "kids-3",
-        "title": "6:30 AM - Waking Up in the Greenhouse",
+        "title": "6:30 AM: Waking Up in the Greenhouse",
         "hour": null,
         "image": "/images/book/v1-03-garden-greenhouse.webp",
         "paragraphs": [
@@ -498,7 +498,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "kids-9",
-        "title": "7:17 AM - Sunrise",
+        "title": "7:17 AM: Sunrise",
         "hour": null,
         "image": "/images/book/v1-05-sunrise-tower.webp",
         "paragraphs": [
@@ -507,7 +507,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "kids-10",
-        "title": "9:00 AM - Morning Swim",
+        "title": "9:00 AM: Morning Swim",
         "hour": null,
         "image": "/images/book/v1-06-morning-swim.webp",
         "paragraphs": [
@@ -516,7 +516,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "kids-11",
-        "title": "9:30 AM - Playtime",
+        "title": "9:30 AM: Playtime",
         "hour": null,
         "image": "/images/book/v1-07-play-bear.webp",
         "paragraphs": [
@@ -525,7 +525,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "kids-12",
-        "title": "12:00 PM - Healing Time",
+        "title": "12:00 PM: Healing Time",
         "hour": null,
         "image": "/images/book/v1-08-massage-pergola.webp",
         "paragraphs": [
@@ -543,7 +543,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "kids-14",
-        "title": "2:00 PM - Llama Hugs",
+        "title": "2:00 PM: Llama Hugs",
         "hour": null,
         "image": "/images/book/v1-09-journey-center.webp",
         "paragraphs": [
@@ -552,7 +552,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "kids-15",
-        "title": "2:30 PM - Building Together",
+        "title": "2:30 PM: Building Together",
         "hour": null,
         "image": "/images/book/v1-10-community-center.webp",
         "paragraphs": [
@@ -561,7 +561,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "kids-16",
-        "title": "4:30 PM - Community Feast",
+        "title": "4:30 PM: Community Feast",
         "hour": null,
         "image": "/images/book/v1-11-food-circle.webp",
         "paragraphs": [
@@ -570,7 +570,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "kids-17",
-        "title": "5:00 PM - Family Time",
+        "title": "5:00 PM: Family Time",
         "hour": null,
         "image": "/images/book/v1-12-play-with-son.webp",
         "paragraphs": [
@@ -579,7 +579,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "kids-18",
-        "title": "7:26 PM - Sunset Walk",
+        "title": "7:26 PM: Sunset Walk",
         "hour": null,
         "image": "/images/book/v1-13-sunset-climb.webp",
         "paragraphs": [
@@ -588,7 +588,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "kids-19",
-        "title": "8:00 PM - Full Moon Fire",
+        "title": "8:00 PM: Full Moon Fire",
         "hour": null,
         "image": "/images/book/v1-14-fire-ceremony.webp",
         "paragraphs": [
@@ -606,7 +606,7 @@ export const editions: BookEdition[] = [
       },
       {
         "id": "kids-21",
-        "title": "9:30 PM - Walking Home Under the Stars",
+        "title": "9:30 PM: Walking Home Under the Stars",
         "hour": null,
         "image": null,
         "paragraphs": [
@@ -619,7 +619,7 @@ export const editions: BookEdition[] = [
         "hour": null,
         "image": null,
         "paragraphs": [
-          "Goodnight, NeighbourGood Lying in bed, I think about what a wonderful day it has been. I smile as I remember my son's laughter, Bear splashing in the pond, the taste of that amazing raspberry, and the wolves howling under the full moon. Before I fall asleep, a thought pops into my head: if all the technology in the world disappeared tomorrow... would I even notice? We have everything we need right here - food, friends, family, and love. I go to sleep knowing that I am living in the real world. Not just staring at one of Plato's shadows. This world is not a fantasy. It is being built right now. And you are invited to help create it. Written with love by Rieki Cordon regencivics.com"
+          "Goodnight, NeighborGood Lying in bed, I think about what a wonderful day it has been. I smile as I remember my son's laughter, Bear splashing in the pond, the taste of that amazing raspberry, and the wolves howling under the full moon. Before I fall asleep, a thought pops into my head: if all the technology in the world disappeared tomorrow... would I even notice? We have everything we need right here - food, friends, family, and love. I go to sleep knowing that I am living in the real world. Not just staring at one of Plato's shadows. This world is not a fantasy. It is being built right now. And you are invited to help create it. Written with love by Rieki Cordon regencivics.com"
         ]
       }
     ],

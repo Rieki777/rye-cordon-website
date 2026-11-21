@@ -21,7 +21,7 @@ const fadeUp = {
   }),
 };
 
-const BG = "/storage/multiplayer/legacy/lftscCfRnLBcZYjx.png";
+const BG = "/images/bg/paper-sky.webp";
 
 const VIDEO = { id: "XkWgO7bLJxA", title: "Co-Creating a Global Renaissance - Rye Cordon" };
 
@@ -169,13 +169,13 @@ export default function Speaking() {
     <ParallaxPage bgImage={BG} speed={0.2} overlay="rgba(255,255,255,0.15)">
       {/* Hero */}
       <section className="pt-28 pb-16 md:pt-36 md:pb-24">
-        <div className="container max-w-3xl text-center">
-          <motion.div initial="hidden" animate="visible">
-            <motion.figure variants={fadeUp} custom={0} className="mb-8">
+        <div className="container max-w-3xl lg:max-w-6xl text-center lg:text-left">
+          <motion.div initial="hidden" animate="visible" className="lg:grid lg:grid-cols-[1.1fr_1fr] lg:gap-10 lg:items-center">
+            <motion.figure variants={fadeUp} custom={0} className="mb-8 lg:mb-0">
               <img
                 src="/images/rye-speaking.webp"
                 srcSet="/images/rye-speaking-sm.webp 720w, /images/rye-speaking.webp 1440w"
-                sizes="(min-width: 768px) 768px, 100vw"
+                sizes="(min-width: 1024px) 620px, (min-width: 768px) 768px, 100vw"
                 width="1440"
                 height="966"
                 alt="Rye on stage with a microphone, beside a slide that asks the room whether our dominant systems are meeting all their needs"
@@ -199,7 +199,7 @@ export default function Speaking() {
             <motion.p
               variants={fadeUp}
               custom={2}
-              className="text-[#24261d] max-w-xl mx-auto leading-relaxed mb-8"
+              className="text-[#24261d] max-w-xl mx-auto lg:mx-0 leading-relaxed mb-8"
               style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: "1.35rem" }}
             >
               I speak about governance, coordination, and how to design infinite
@@ -213,7 +213,7 @@ export default function Speaking() {
                 size="lg"
                 className="bg-[#2f5236] hover:bg-[#2f5236]/90 text-[#f8f2e3] font-semibold px-8 h-12 text-base"
               >
-                <Link href="/contact">
+                <Link href="/contact?path=stage">
                   Book Me to Speak
                   <ArrowRight className="w-4 h-4 ml-2" aria-hidden="true" />
                 </Link>
@@ -427,7 +427,7 @@ export default function Speaking() {
                   size="lg"
                   className="bg-[#f8f2e3] hover:bg-[#f8f2e3]/90 text-[#2f5236] font-semibold px-10 h-12 text-base"
                 >
-                  <Link href="/contact">
+                  <Link href="/contact?path=stage">
                     Book Me to Speak
                     <ArrowRight className="w-4 h-4 ml-2" aria-hidden="true" />
                   </Link>

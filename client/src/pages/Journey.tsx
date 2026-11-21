@@ -4,6 +4,7 @@
  * YouTube embeds. Written in Rye's voice. No em-dashes.
  */
 
+import YouTubeFacade from "@/components/YouTubeFacade";
 import { useState, useRef, useEffect } from "react";
 import { motion, useScroll, useTransform } from "framer-motion";
 import { Heart, Sprout, Users, Globe, ExternalLink, ZoomIn } from "lucide-react";
@@ -33,7 +34,7 @@ const slideInLeft = {
 };
 
 /* Single cohesive background: village > food forest > soil hyphae */
-const BG_IMAGE = "/storage/multiplayer/legacy/dTMcristwoqWhtRL.jpg";
+const BG_IMAGE = "/images/bg/journey.webp";
 
 /* Official org icons */
 const HEART_LOGO = "/storage/multiplayer/legacy/QMRFftMcDTGauKFC.jpg";
@@ -61,7 +62,7 @@ const REGEN_CIVICS_URL = "https://regencivics.earth";
 
 const timeline = [
   {
-    period: "2012 - 2014",
+    period: "2012 to 2014",
     title: "The Awakening",
     icon: Globe,
     logo: null,
@@ -74,7 +75,7 @@ const timeline = [
     conceptArt: null,
   },
   {
-    period: "2014 - 2017",
+    period: "2014 to 2017",
     title: "The Heart Collaborative",
     icon: Heart,
     logo: HEART_LOGO,
@@ -87,7 +88,7 @@ const timeline = [
     conceptArt: null,
   },
   {
-    period: "2017 - 2021",
+    period: "2017 to 2021",
     title: "SEEDS: Sowing the Regenerative Renaissance",
     icon: Sprout,
     logo: SEEDS_ICON,
@@ -101,7 +102,7 @@ const timeline = [
     conceptArt: SEEDS_ART,
   },
   {
-    period: "2019 - 2021",
+    period: "2019 to 2021",
     title: "Hypha DAO: Going Long on Civilization",
     icon: Users,
     logo: HYPHA_ICON,
@@ -115,7 +116,7 @@ const timeline = [
     conceptArt: null,
   },
   {
-    period: "2022 - 2025",
+    period: "2022 to 2025",
     title: "The Fatherhood Sabbatical",
     icon: Heart,
     logo: null,
@@ -128,7 +129,7 @@ const timeline = [
     conceptArt: null,
   },
   {
-    period: "2026 - Present",
+    period: "2026 to Present",
     title: "ReGen Civics: The Return",
     icon: Sprout,
     logo: REGENCIVICS_ICON,
@@ -229,7 +230,7 @@ export default function Journey() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
-              className="text-gold-warm text-sm uppercase tracking-[0.2em] mb-3"
+              className="text-[#8a5a1c] text-sm uppercase tracking-[0.2em] mb-3"
             >
               The Full Story
             </motion.p>
@@ -303,7 +304,7 @@ export default function Journey() {
                         </div>
                       )}
                       <div>
-                        <p className="text-gold-warm text-sm font-semibold">{item.period}</p>
+                        <p className="text-[#8a5a1c] text-sm font-semibold">{item.period}</p>
                         <h2
                           className="text-xl md:text-2xl text-emerald-deep"
                           style={{ fontFamily: "'DM Serif Display', serif" }}
@@ -328,7 +329,7 @@ export default function Journey() {
                     {/* SEEDS Concept Art Gallery */}
                     {item.conceptArt && (
                       <div className="mt-6">
-                        <p className="text-gold-warm text-sm uppercase tracking-wider font-semibold mb-3">
+                        <p className="text-[#8a5a1c] text-sm uppercase tracking-wider font-semibold mb-3">
                           SEEDS Concept Art & Community Visuals
                         </p>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -363,11 +364,11 @@ export default function Journey() {
 
                     <div className="flex flex-wrap gap-3 mt-4">
                       {item.link && (
-                        <a href={item.link.url} target="_blank" rel="noopener noreferrer">
-                          <Button size="sm" variant="outline" className="border-emerald-deep text-emerald-deep hover:bg-emerald-deep hover:text-cream text-xs">
+                        <Button asChild size="sm" variant="outline" className="border-emerald-deep text-emerald-deep hover:bg-emerald-deep hover:text-cream text-xs">
+                          <a href={item.link.url} target="_blank" rel="noopener noreferrer">
                             {item.link.label}
-                          </Button>
-                        </a>
+                          </a>
+                        </Button>
                       )}
                       {item.website && (
                         <a href={item.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-emerald-deep hover:text-gold-warm transition-colors text-sm font-medium">
@@ -388,7 +389,7 @@ export default function Journey() {
         <div className="container">
           <GlassCard variant="heavy" className="p-6 md:p-10">
             <div className="text-center mb-10">
-              <p className="text-gold-warm text-sm uppercase tracking-[0.2em] mb-3">
+              <p className="text-[#8a5a1c] text-sm uppercase tracking-[0.2em] mb-3">
                 Video Stories
               </p>
               <h2
@@ -407,14 +408,7 @@ export default function Journey() {
               {/* Featured video */}
               <div className="md:col-span-2">
                 <div className="aspect-video rounded-xl overflow-hidden shadow-lg">
-                  <iframe
-                    src={`https://www.youtube.com/embed/${youtubeVideos[0].id}`}
-                    title={youtubeVideos[0].title}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                    className="w-full h-full"
-                    loading="lazy"
-                  />
+                  <YouTubeFacade id={youtubeVideos[0].id} title={youtubeVideos[0].title} />
                 </div>
                 <p className="text-center mt-3 text-emerald-deep font-medium">{youtubeVideos[0].title}</p>
               </div>
@@ -422,14 +416,7 @@ export default function Journey() {
               {/* Documentary teaser - second prominent video */}
               <div className="md:col-span-2">
                 <div className="aspect-video rounded-xl overflow-hidden shadow-lg">
-                  <iframe
-                    src={`https://www.youtube.com/embed/${youtubeVideos[1].id}`}
-                    title={youtubeVideos[1].title}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                    className="w-full h-full"
-                    loading="lazy"
-                  />
+                  <YouTubeFacade id={youtubeVideos[1].id} title={youtubeVideos[1].title} />
                 </div>
                 <p className="text-center mt-3 text-emerald-deep font-medium">{youtubeVideos[1].title}</p>
                 <p className="text-center mt-1 text-foreground/65">Documentary teaser from the dStudio DAO</p>
@@ -446,14 +433,7 @@ export default function Journey() {
                   className="card-lift"
                 >
                   <div className="aspect-video rounded-xl overflow-hidden shadow-md">
-                    <iframe
-                      src={`https://www.youtube.com/embed/${video.id}`}
-                      title={video.title}
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                      className="w-full h-full"
-                      loading="lazy"
-                    />
+                    <YouTubeFacade id={video.id} title={video.title} />
                   </div>
                   <p className="text-center mt-2 text-foreground/80">{video.title}</p>
                 </motion.div>
@@ -478,17 +458,17 @@ export default function Journey() {
               for your land, your community, or your own health, reach out.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link href="/contact">
-                <Button size="lg" className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream font-semibold px-8 h-12 text-base w-full sm:w-auto">
+              <Button asChild size="lg" className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream font-semibold px-8 h-12 text-base w-full sm:w-auto">
+                <Link href="/contact">
                   Start Your Quest
                   <ArrowRight className="w-4 h-4 ml-2" />
-                </Button>
-              </Link>
-              <Link href="/work-with-me">
-                <Button size="lg" variant="outline" className="border-emerald-deep text-emerald-deep hover:bg-emerald-deep hover:text-cream px-8 h-12 text-base w-full sm:w-auto">
+                </Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="border-emerald-deep text-emerald-deep hover:bg-emerald-deep hover:text-cream px-8 h-12 text-base w-full sm:w-auto">
+                <Link href="/work-with-me">
                   See the Offerings
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </GlassCard>
         </div>

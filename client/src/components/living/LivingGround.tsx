@@ -40,7 +40,7 @@ const FLOWERS = new Set(["hibiscus", "comfrey", "tulsi", "nasturtium", "passionf
 // the top of the coastal painting is sky, then the sunset sea between two
 // green hillsides: nothing grows on the sky or the water
 const SKY = 0.17;
-const isGround = (u: number, v: number, narrow = false) => v > 0.255 || (!narrow && v > SKY && (u < 0.2 || u > 0.8));
+const isGround = (u: number, v: number, narrow = false) => v > (narrow ? 0.235 : 0.255) || (!narrow && v > SKY && (u < 0.2 || u > 0.8));
 const SKY_END = 0.235; // airships fly above this line
 const SKIP =
   "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[role=dialog],[contenteditable],p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,img,video,figure,iframe,svg,canvas,table,.ex-card,.mpe-card,header,nav,footer,[data-no-sprout],.zep";
@@ -185,11 +185,14 @@ export default function LivingGround({
       kick();
     };
 
+    const deep = () => W < 760 && window.scrollY > window.innerHeight * 1.2;
     const isLand = (target: EventTarget | null, x: number, y: number) => {
       if (!(target instanceof Element)) return false;
       if (target.closest(SKIP)) return false;
+      if (y <= 70) return false; // not under the header
+      if (deep()) return true;
       const [u, v] = toWorld(x, y);
-      return isGround(u, v, W < 760) && y > 70; // not the sky or sea, not under the header
+      return isGround(u, v, W < 760); // not the sky or sea
     };
 
     // ---------- the sky fleet (DOM + CSS, so floating costs no JS) ----------
@@ -204,6 +207,7 @@ export default function LivingGround({
     const isSky = (target: Element | null, x: number, y: number) => {
       if (!target) return false;
       if (target.closest(SKIP)) return false;
+      if (deep()) return false;
       const [u, v] = toWorld(x, y);
       return !isGround(u, v, W < 760) && v < SKY_END && y > 70;
     };
@@ -235,12 +239,14 @@ export default function LivingGround({
       const w = (rw / rh) * h;
       // keep the hull below the header and off the sacred seed
       y = Math.max(y, 92 + h * 0.5);
-      const seedEl = document.querySelector(".seed");
+      for (const sel of [".seed", ".ex-seed-note"]) {
+      const seedEl = document.querySelector(sel);
       if (seedEl) {
         const r = seedEl.getBoundingClientRect();
         if (x > r.left - w * 0.3 && x < r.right + w * 0.3 && y > r.top - h * 0.3 && y < r.bottom + h * 0.3) {
           x = r.left > w + 24 ? r.left - w * 0.55 : r.right + w * 0.55;
         }
+      }
       }
       x = Math.max(w * 0.5 + 8, Math.min(W - w * 0.5 - 8, x));
       const [u, v] = toWorld(x, y);
@@ -860,9 +866,9 @@ export default function LivingGround({
         return false;
       },
       plantSomewhere: () => {
-        for (let i = 0; i < 40; i++) {
-          const x = W * (0.04 + Math.random() * 0.92);
-          const y = H * (0.2 + Math.random() * 0.7);
+        for (let i = 0; i < 120; i++) {
+          const x = i < 40 && W < 760 ? (Math.random() < 0.5 ? 2 + Math.random() * 12 : W - 2 - Math.random() * 12) : W * (0.01 + Math.random() * 0.98);
+          const y = H * (0.15 + Math.random() * 0.8);
           if (isLand(document.elementFromPoint(x, y), x, y)) {
             spawn(x, y);
             return true;
@@ -889,6 +895,11 @@ export default function LivingGround({
       },
       celebrate: () => {
         const now = performance.now();
+        const root = document.documentElement;
+        if (!root.classList.contains("lg-lookout")) {
+          root.classList.add("lg-lookout");
+          window.setTimeout(() => root.classList.remove("lg-lookout"), 3600);
+        }
         hyphae.forEach((h, i) => h.pulses.push(now + i * 60, now + 900 + i * 60));
         plants.forEach((q) => ripples.push({ u: q.u, v: q.v, born: now + Math.random() * 600, s: q.size }));
         kick();
@@ -952,6 +963,14 @@ export function FieldGuide() {
   const toastTimer = useRef(0);
   const [heard, setHeard] = useState("");
   const [tucked, setTucked] = useState(false);
+  // on phones the chip waits until you've scrolled past the hello card
+  const [atTop, setAtTop] = useState(true);
+  useEffect(() => {
+    const on = () => setAtTop(window.scrollY < 380);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
   const plantBtn = useRef<HTMLButtonElement>(null);
 
   // on phones the chip tucks away while you scroll down, and comes back when you stop
@@ -1074,10 +1093,14 @@ export function FieldGuide() {
   // is on screen, walk down to the first waypoint and plant there
   const plantForMe = () => {
     setOpen(false);
+    chipRef.current?.focus({ preventScroll: true });
     requestAnimationFrame(() => {
       if (api.current?.plantSomewhere()) return;
-      const target = document.getElementById("amora") ?? document.getElementById("base-camp");
-      if (!target) return say("Scroll to some open land and try again.");
+      // the next gap between cards below where you are (the plant nudges sit in them), else the first waypoint
+      const gaps = Array.from(document.querySelectorAll<HTMLElement>(".ex-plant-hint, .zep"));
+      const next = gaps.find((g) => g.getBoundingClientRect().top > 80);
+      const target = window.scrollY < window.innerHeight ? document.getElementById("amora") : next;
+      if (!target) return say("Scroll to a gap between the cards and tap the ground.");
       target.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
       window.setTimeout(() => api.current?.plantSomewhere() || say("Scroll to some open land and try again."), 900);
     });
@@ -1090,7 +1113,7 @@ export function FieldGuide() {
     <>
       <LivingGround onFound={onFound} onShip={onShip} apiRef={api} />
       {/* the chip comes first, so Tab moves from it straight into the open panel */}
-      <div ref={guideRef} className="lg-guide" data-no-sprout>
+      <div ref={guideRef} className={`lg-guide${atTop && !open ? " is-top" : ""}`} data-no-sprout>
         <button
           ref={chipRef}
           type="button"

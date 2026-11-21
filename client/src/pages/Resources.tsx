@@ -20,7 +20,7 @@ const fadeUp = {
   }),
 };
 
-const BG = "/storage/multiplayer/legacy/DSAsYpXLkiTEhXqR.png";
+const BG = "/images/bg/resources.webp";
 const VILLAGE_IMG = "/storage/multiplayer/legacy/pCByqDVmfpRgbzjE.png";
 const SEEDS_ICON = "/storage/multiplayer/legacy/pfLHdeoqhwFlZTQS.png";
 const HYPHA_ICON = "/storage/multiplayer/legacy/QaCSHGUgdkQrNwdk.jpg";
@@ -258,7 +258,7 @@ export default function Resources() {
                             />
                             <div className="absolute inset-0 bg-gradient-to-t from-emerald-deep/60 to-transparent" />
                             <div className="absolute bottom-4 left-6">
-                              <span className="bg-gold-warm text-cream text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-wider">
+                              <span className="bg-[#7a5230] text-cream text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-wider">
                                 Free Book
                               </span>
                             </div>
@@ -292,16 +292,16 @@ export default function Resources() {
                               Choose Your Edition
                             </Button>
                           ) : (
-                            <a
+                            <Button asChild className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream h-11 px-6">
+                              <a
                               href={item.url}
                               target="_blank"
                               rel="noopener noreferrer"
                             >
-                              <Button className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream h-11 px-6">
                                 <Download className="w-4 h-4 mr-2" />
                                 Download Free PDF
-                              </Button>
-                            </a>
+                              </a>
+                            </Button>
                           )}
                         </div>
                       </GlassCard>
@@ -343,39 +343,39 @@ export default function Resources() {
                               {item.description}
                             </p>
                             <div className="flex flex-wrap gap-3">
-                              <a
-                                href={item.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                <Button
+                              <Button asChild
                                   size="sm"
                                   variant="outline"
                                   className="border-emerald-deep text-emerald-deep hover:bg-emerald-deep hover:text-cream text-xs"
                                 >
+                                <a
+                                href={item.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
                                   {item.isExternal ? (
                                     <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
                                   ) : (
                                     <Download className="w-3.5 h-3.5 mr-1.5" />
                                   )}
                                   {item.urlLabel || "Download PDF"}
-                                </Button>
-                              </a>
+                                </a>
+                              </Button>
                               {item.websiteUrl && (
-                                <a
-                                  href={item.websiteUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                  <Button
+                                <Button asChild
                                     size="sm"
                                     variant="outline"
                                     className="border-gold-warm/60 text-gold-warm hover:bg-gold-warm hover:text-cream text-xs"
                                   >
+                                  <a
+                                  href={item.websiteUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
                                     <Globe className="w-3.5 h-3.5 mr-1.5" />
                                     {item.websiteLabel || "Visit Website"}
-                                  </Button>
-                                </a>
+                                  </a>
+                                </Button>
                               )}
                             </div>
                           </div>

@@ -226,7 +226,7 @@ The Core Question
 
 Where, as a society, are we headed? And what is it we aim to accomplish? These are the most important questions we could ever ask, yet our culture has been drifting along "developing" for development's sake without a shared answer.
 
-Our NeighbourGood seeks to remedy this absence by creating an image for a beautiful society. One where access to beautiful housing, nutrient-dense food, pure water, clean air, deep relationships, and passion-driven lifestyles are abundant and sacred.
+Our NeighbourGood seeks to remedy this absence by creating an image for a beautiful society. One where access to beautiful housing, nutrient-dense food, pure water, clean air, deep relationships, and passion-driven lifestyles is abundant and sacred.
 
 Beyond Financial Capital
 
@@ -254,9 +254,7 @@ This blueprint laid the groundwork for everything that followed: SEEDS (a regene
 
 The full document covers governance structures, land stewardship models, community organizing frameworks, economic design, and practical steps for getting started.
 
-Download the Full Blueprint PDF: /storage/multiplayer/legacy/RkIIOGRbRQxLbRuC.pdf
-
-Read the original on Steemit: https://steemit.com/permaculture/@rieki/our-neighbourgood-a-blueprint-for-co-creating-societies-designed-for-the-21st-century-and-beyond`
+[Download the full Blueprint PDF](/storage/multiplayer/legacy/RkIIOGRbRQxLbRuC.pdf)`
   },
   {
     slug: "greatest-gift",

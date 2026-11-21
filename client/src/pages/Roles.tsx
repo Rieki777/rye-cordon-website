@@ -8,7 +8,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
-import { GAMES, ROLES, type GameId } from "@/data/roles";
+import { GAMES, ROLES, type GameId, type Role } from "@/data/roles";
+
+const ACTION: Record<Role["kind"], string> = {
+  Role: "Apply on the board",
+  Voyage: "Book a voyage",
+  Crew: "Find a crew",
+  Contributor: "See the code",
+};
 
 export default function Roles() {
   const [game, setGame] = useState<GameId | "all">("all");
@@ -73,9 +80,12 @@ export default function Roles() {
                   <p className="mpe-soft mt-2 leading-relaxed flex-1">{r.body}</p>
                   <div className="flex flex-wrap items-center gap-3 mt-5">
                     <a href={r.href} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold !py-2.5">
-                      Take this role
+                      {ACTION[r.kind]}
                       <ArrowUpRight className="w-4 h-4" />
                     </a>
+                    <Link href={`/contact?path=crew&role=${r.id}`} className="mpe-link text-sm">
+                      Ask me about it
+                    </Link>
                     <span className="roles-status">{g.status}</span>
                   </div>
                 </li>
@@ -101,7 +111,7 @@ export default function Roles() {
                 </a>
               ))}
             </div>
-            <p className="mpe-hand text-2xl mt-6">more games, more roles, coming as they grow</p>
+            <p className="mpe-hand text-2xl mt-6">I answer within a few business days. more roles coming as the games grow.</p>
           </section>
         </div>
       </div>

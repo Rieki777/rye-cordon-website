@@ -24,7 +24,7 @@ const fadeUp = {
   }),
 };
 
-const BG = "/storage/multiplayer/legacy/lftscCfRnLBcZYjx.png";
+const BG = "/images/bg/paper-sky.webp";
 
 
 /* Split posts into LinkedIn (short) and long-form */
@@ -121,20 +121,20 @@ export default function Blog() {
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <a
-                    href="https://www.linkedin.com/in/rieki-cordon777/recent-activity/all/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <Button
+                  <Button asChild
                       size="sm"
                       variant="outline"
                       className="border-[#0A66C2]/40 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white text-xs"
                     >
+                    <a
+                    href="https://www.linkedin.com/in/rieki-cordon777/recent-activity/all/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                       <Rss className="w-3.5 h-3.5 mr-1.5" />
                       Follow on LinkedIn
-                    </Button>
-                  </a>
+                    </a>
+                  </Button>
                 </div>
               </div>
             </GlassCard>

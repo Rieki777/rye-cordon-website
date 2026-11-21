@@ -55,7 +55,7 @@ export const games: Game[] = [
     kind: "Regenerative pirate ship",
     tagline: "Sail Cascadia, plant as you go.",
     blurb:
-      "A 40 foot solar land yacht that regenerates land wherever it goes. It carries seeds, spring water and compost to heal landscapes across the Cascadia bioregion, where it does most of its voyaging. The flagship of a fleet that grows as more ships join.",
+      "A 40-foot solar land yacht that regenerates land wherever it goes. It carries seeds, spring water and compost to heal landscapes across the Cascadia bioregion, where it does most of its voyaging. The flagship of a fleet that grows as more ships join.",
     status: "sailing",
     statusLabel: "Booking voyages",
     where: "Cascadia, from Ashland, Oregon",
@@ -104,8 +104,8 @@ export const games: Game[] = [
     imageAlt: "The Living Map of Amora in Village OS: the village's districts drawn over satellite imagery of the land in Dominicalito, with Maia the village guide",
     imagePosition: "center center",
     links: [
-      { label: "See Amora's Living Map", href: "https://amora.regencivics.earth/map" },
       { label: "About Village OS", href: "https://regencivics.earth/village-os" },
+      { label: "See Amora's Living Map", href: "https://amora.regencivics.earth/map" },
       { label: "Code on GitHub", href: "https://github.com/ReGen-Civics/village-os" },
     ],
   },

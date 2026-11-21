@@ -295,13 +295,14 @@ export default function VoiceAnswer({
 
       <div className="mt-5">
         {!typing ? (
-          <button type="button" onClick={() => setTyping(true)} className="mpe-link text-sm">
+          <button type="button" onClick={() => setTyping(true)} className="mpe-link text-sm min-h-[44px]">
             <Keyboard className="w-4 h-4" /> {canRecord ? "Rather type? Write it instead" : "Write your answer"}
           </button>
         ) : (
           <label className="block">
             <span className="mpe-mono text-[0.7rem] mpe-soft">Written answer</span>
             <textarea
+              autoFocus={!value.text}
               value={value.text ?? ""}
               onChange={(e) => onChange({ ...value, text: e.target.value })}
               rows={4}
