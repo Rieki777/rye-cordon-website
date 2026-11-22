@@ -271,9 +271,9 @@ export default function Book() {
             })}
           </div>
 
-          <p className="text-center text-cream/90 mt-8 text-sm" style={{ textShadow: "0 1px 6px rgba(0,0,0,0.5)" }}>
+          <p className="text-center mt-8 text-sm"><span className="inline-block px-4 py-1.5 rounded-full bg-[#24261d]/75 text-cream">
             More days are being written. The Quest invites you to write your own.
-          </p>
+          </span></p>
         </div>
       </section>
 

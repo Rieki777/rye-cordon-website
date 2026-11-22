@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { ArrowUpRight, Play, Share2, ChevronUp, ChevronDown } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
-import { useReel, isVideo, when, type ReelEntry } from "@/components/reel/useReel";
+import { useReel, isVideo, when, PINNED, type ReelEntry } from "@/components/reel/useReel";
 
 type Filter = "all" | "video" | "writing";
 const FILTERS: Array<[Filter, string, string]> = [
@@ -91,7 +91,12 @@ export default function Reel() {
   const reduce = useMemo(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
 
   const list = useMemo(
-    () => (loading ? [] : items.filter((i) => (filter === "all" ? true : filter === "video" ? isVideo(i) : !isVideo(i)))),
+    () => {
+      if (loading) return [];
+      const rest = items.filter((i) => i.id !== PINNED.id && (filter === "all" ? true : filter === "video" ? isVideo(i) : !isVideo(i)));
+      // a stage talk leads the reel
+      return filter === "writing" ? rest : [PINNED, ...rest];
+    },
     [items, filter, loading],
   );
 

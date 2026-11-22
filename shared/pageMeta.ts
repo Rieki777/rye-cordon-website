@@ -9,7 +9,7 @@ export const SITE = "https://multiplayer.earth";
 
 /** Paths the app actually serves. Anything else is a 404 (served in the night style). */
 export const KNOWN_ROUTES =
-  /^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking|inbox|reel|roles)?\/?$/;
+  /^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking|inbox|reel|roles|sources)?\/?$/;
 
 /** Pages drawn in the night world: home, /games, and the 404. */
 export const isNightRoute = (pathname: string) =>
@@ -19,6 +19,7 @@ export const isNightRoute = (pathname: string) =>
   pathname === "/inbox" ||
   pathname === "/reel" ||
   pathname === "/roles" ||
+  pathname === "/sources" ||
   pathname === "/work-with-me" ||
   !KNOWN_ROUTES.test(pathname);
 export const OG_IMAGE = `${SITE}/images/og-cover.jpg`;
@@ -39,6 +40,10 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
   "/roles": {
     title: "Explore open roles across the games | multiplayer.earth",
     description: "Open roles across every game Rye is building: Amora, the ReGen Ship, ReGen Civics and Village OS. Characters fill roles. Find yours.",
+  },
+  "/sources": {
+    title: "Sources | multiplayer.earth",
+    description: "Where the numbers on Rye Cordon's site come from: SEEDS, Hypha, Amora, ReGen Civics and the NeighborGood Blueprint.",
   },
   "/reel": {
     title: "Videos and writings | multiplayer.earth",

@@ -25,7 +25,7 @@ export default function BrandMark({ tagline = true }: { tagline?: boolean }) {
         <defs>
           <radialGradient id="brand-earth" cx="38%" cy="32%" r="75%">
             <stop offset="0" stopColor="#8fb36a" />
-            <stop offset=".55" stopColor="#4f7a3a" />
+            <stop offset=".55" stopColor="#44702f" />
             <stop offset="1" stopColor="#2c5450" />
           </radialGradient>
           <clipPath id="brand-globe">

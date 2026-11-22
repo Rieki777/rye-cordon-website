@@ -70,7 +70,7 @@ const resources: ResourceGroup[] = [
         title: "Our NeighbourGood: A Blueprint",
         subtitle: "The Original Vision Document",
         description:
-          "This is where it all started. My original blueprint for co-creating societies designed for the 21st century and beyond, first published in 2015. A detailed vision for regenerative village organizing that became the foundation for everything I've built since.",
+          "This is where it all started. My original blueprint for co-creating societies designed for the 21st century and beyond, first published in 2017. A detailed vision for regenerative village organizing that became the foundation for everything I've built since.",
         icon: Star,
         url: "/storage/multiplayer/legacy/RkIIOGRbRQxLbRuC.pdf",
         featured: true,
@@ -102,7 +102,7 @@ const resources: ResourceGroup[] = [
     category: "Philosophy & Framework",
     items: [
       {
-        title: "Lead with Heart, Manage with Brain, Know with Gut",
+        title: "Lead with Heart, Manage with Mind, Know with Gut",
         subtitle: "Personal Framework",
         description:
           "The HEART framework that underlies all of my work. Holism, Ecocentrism, Altruism, Regenerative, Transformative. A guide for navigating complexity through the wisdom of heart, mind, and gut.",

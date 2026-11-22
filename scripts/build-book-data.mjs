@@ -1,8 +1,16 @@
 /*
  * Turn docs/BOOK-MANUSCRIPT.md into typed content for the on-site reader.
- * The markdown stays the single source of truth; re-run this after editing it.
- *   node scripts/build-book-data.mjs
+ *   node scripts/build-book-data.mjs --force
+ *
+ * Since 2026-11-22 client/src/data/books.ts is the source of truth: the text was
+ * line-edited there (Rye's tightening pass, "the event" in the prelude, no dashes).
+ * Re-running this would overwrite those edits, so it refuses without --force.
+ * Port any edits back into the manuscript before forcing it.
  */
+if (!process.argv.includes("--force")) {
+  console.error("books.ts was hand-edited on 2026-11-22 and is now the source of truth. Re-run with --force only after porting those edits into docs/BOOK-MANUSCRIPT.md.");
+  process.exit(1);
+}
 import { readFileSync, writeFileSync } from "node:fs";
 
 const IMG = "/images/book";

@@ -39,7 +39,7 @@ export const games: Game[] = [
     status: "hiring",
     statusLabel: "Hiring now",
     where: "Dominicalito, Costa Rica",
-    accent: "#4f7a3a",
+    accent: "#44702f",
     image: "/images/games/amora-sunset-1.webp",
     imageAlt: "Two people in an acro yoga pose silhouetted against the sun setting over the ocean at Amora",
     imagePosition: "center 32%",

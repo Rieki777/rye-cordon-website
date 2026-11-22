@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { LITE } from "@/lib/lite";
 import { PLANTS } from "./forest";
 
 const FRAG = `#version 300 es
@@ -99,7 +100,7 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
     };
     if (!reduce) window.addEventListener("scroll", onScroll, { passive: true });
 
-    const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
+    const gl = LITE ? null : canvas.getContext("webgl2", { antialias: false, alpha: false });
     if (!gl) {
       el.classList.add("seed-nogl");
       return () => window.removeEventListener("scroll", onScroll);

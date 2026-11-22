@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { LAYERS, PLANTS, SHIPS, paint, onPaint, type Plant, type Ship } from "./forest";
 import { FILM_COUNT, filmsSeen } from "./VideoZeppelin";
 import { setForestLayers, setForestSound } from "./forestSound";
+import { LITE } from "@/lib/lite";
 
 type Live = {
   id: number;
@@ -218,6 +219,7 @@ export default function LivingGround({
       img.src = "/images/plants/airships.webp";
     };
     const launch = (x0: number, y0: number, chosen?: Ship, quiet = false) => {
+      if (LITE) return; // light mode: the sky rests
       armSky();
       let x = x0;
       let y = y0;
@@ -1144,7 +1146,12 @@ export function FieldGuide() {
             <p className="text-[0.88rem] leading-snug mt-1.5 mb-3" style={{ color: "rgba(36,38,29,.8)" }}>
               A food forest grows in nine layers, from tall trees down to the fungi. Find all 27 plants.
             </p>
-            <div className="lg-sky-row">
+            {LITE && (
+              <p className="text-[0.8rem] leading-snug mb-2" style={{ color: "rgba(36,38,29,.75)" }}>
+                Light mode is on for this phone, so the sky and the sound are resting.
+              </p>
+            )}
+            <div className="lg-sky-row" hidden={LITE}>
               <span className="lg-layer-name">Sky · {ships.length} of 7 airships</span>
               <span className="lg-ships">
                 {SHIPS.map((sh) => (
@@ -1181,7 +1188,7 @@ export function FieldGuide() {
               <button ref={plantBtn} type="button" className="lg-btn lg-btn-ink" onClick={plantForMe}>
                 Plant one for me
               </button>
-              <button type="button" className="lg-btn" onClick={() => api.current?.launchSomewhere() || say("The airships fly in the sky at the top of the page.")}>
+              <button type="button" className="lg-btn" hidden={LITE} onClick={() => api.current?.launchSomewhere() || say("The airships fly in the sky at the top of the page.")}>
                 Launch an airship
               </button>
               {!touch && (
@@ -1200,6 +1207,7 @@ export function FieldGuide() {
               <button
                 type="button"
                 className="lg-btn"
+                hidden={LITE}
                 aria-pressed={sound}
                 onClick={() => {
                   setForestSound(!sound);

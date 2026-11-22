@@ -723,7 +723,7 @@ html.mpe-night, html.mpe-night body { background: #06110e; }
   --line: rgba(36, 38, 29, 0.2);
   --gold: #7a5230;           /* bark: the warm accent */
   --teal: #4b6b3a;           /* sap green */
-  --coral: #4f7a3a;
+  --coral: #44702f;
   --sea: #2c6464;            /* river teal */
   --tan: #c9b88f;
   background: transparent;
@@ -1146,7 +1146,7 @@ html.lg-plantable body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://ww
 
 /* =====================================================================
  * The forest palette (v6): nothing you wouldn't find in a tropical forest.
- * canopy #2f5236 (primary buttons) · leaf #4f7a3a · sap #4b6b3a · moss #8fa86a
+ * canopy #2f5236 (primary buttons) · leaf #44702f · sap #4b6b3a · moss #8fa86a
  * bark #7a5230 (warm accent, trail) · river #2c6464 · sun #e8b04a · mango #c8822e
  * soil #5a4426 · paper #f8f2e3 · ink #24261d
  * ===================================================================== */
@@ -1179,7 +1179,7 @@ html.lg-plantable body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://ww
 @media (min-width: 768px) { .amora-ba { grid-template-columns: 0.85fr auto 1.15fr; } }
 .amora-ba-before { border: 1.5px dashed rgba(36,38,29,.5); border-radius: 10px; padding: 18px; background: rgba(239,228,204,.6); filter: saturate(.6); }
 .amora-ba-after { border: 1.5px solid #2f5236; border-radius: 10px; padding: 18px; background: #f3f6e8; box-shadow: 6px 8px 0 rgba(143,168,106,.55); }
-.amora-ba-arrow { display: grid; place-items: center; color: #4f7a3a; }
+.amora-ba-arrow { display: grid; place-items: center; color: #44702f; }
 @media (max-width: 767px) { .amora-ba-arrow { transform: rotate(90deg); } }
 
 /* the brand: a living globe and the wordmark */
@@ -1190,7 +1190,7 @@ a:hover .brand-mark, a:focus-visible .brand-mark { transform: rotate(-8deg) scal
 @keyframes brand-sway { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
 .brand-words { display: flex; flex-direction: column; line-height: 1; min-width: 0; }
 .brand-name { font: 600 1.45rem/1 'Newsreader', serif; letter-spacing: -0.02em; color: #24261d; white-space: nowrap; }
-.brand-name em { font-style: italic; font-weight: 500; color: #4f7a3a; }
+.brand-name em { font-style: italic; font-weight: 500; color: #44702f; }
 .brand-tag { margin-top: 4px; font: 500 .56rem/1 'IBM Plex Mono', monospace; letter-spacing: .16em; text-transform: uppercase; color: #7a5230; white-space: nowrap; }
 @media (max-width: 420px) { .brand-name { font-size: 1.2rem; } .brand-tag { display: none; } .brand-mark { width: 36px; height: 36px; } }
 @media (prefers-reduced-motion: reduce) { .brand-sprout { animation: none; } .brand-mark { transition: none; } }
@@ -1264,7 +1264,7 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
 @media (max-width: 859px) {
   html:not(.lg-planted) .ex-plant-hint { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: -6.5rem auto 3.5rem; pointer-events: none; font: 600 1.35rem/1 'Caveat', cursive; color: #1f5f5c; text-shadow: 0 0 8px #f8f2e3, 0 0 3px #f8f2e3; }
   .ex-plant-hint i { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #2f5236; background: rgba(248,242,227,.8); position: relative; animation: ex-tap 1.8s ease-out infinite; }
-  .ex-plant-hint i::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid #4f7a3a; animation: ex-ring 1.8s ease-out infinite; }
+  .ex-plant-hint i::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid #44702f; animation: ex-ring 1.8s ease-out infinite; }
 }
 @keyframes ex-tap { 0%, 100% { transform: scale(1); } 15% { transform: scale(.82); } 30% { transform: scale(1); } }
 @keyframes ex-ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(2.4); opacity: 0; } }
@@ -1273,7 +1273,7 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
 /* the expedition scoreboard: the quote, then three plain rows */
 .xp-score { border: 1.5px solid var(--ink); border-radius: 10px; background: #fbf7ec; padding: 18px 18px 8px; box-shadow: 5px 7px 0 rgba(201,184,143,.95); }
 .xp-quote { margin: 0 0 14px; font: 500 1.55rem/1.15 'Newsreader', serif; letter-spacing: -0.01em; color: var(--ink); text-wrap: balance; }
-.xp-quote em { color: #4f7a3a; }
+.xp-quote em { color: #44702f; }
 .xp-score dl { margin: 0; }
 .xp-score dl > div { display: grid; grid-template-columns: 7.5rem 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 .xp-score dt { font: 500 .72rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; color: #5b5a48; padding-top: 3px; }
@@ -1319,14 +1319,14 @@ header nav a:focus-visible, header nav button:focus-visible { outline: 2.5px sol
 .xp-carry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #e7efd9; border: 1.5px solid #2f5236; }
 /* character voices: the "hear me" button on a card, and Rye's narration studio */
 .voice-btn { position: absolute; left: 8px; bottom: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; min-height: 36px; border-radius: 999px; border: 1.5px solid #24261d; background: rgba(248,242,227,.96); color: #2f5236; font: 600 1.05rem/1 'Caveat', cursive; cursor: pointer; box-shadow: 2px 3px 0 rgba(201,184,143,.95); }
-.voice-ring { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#4f7a3a var(--p, 0deg), #e7efd9 0); color: #24261d; }
-.voice-btn.is-playing .voice-ring { color: #f8f2e3; background: conic-gradient(#2f5236 var(--p, 0deg), #4f7a3a 0); }
+.voice-ring { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#44702f var(--p, 0deg), #e7efd9 0); color: #24261d; }
+.voice-btn.is-playing .voice-ring { color: #f8f2e3; background: conic-gradient(#2f5236 var(--p, 0deg), #44702f 0); }
 .voice-btn:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
 .narr { border: 1.5px solid var(--ink, #24261d); border-radius: 10px; padding: 14px; background: #fbf7ec; }
 .narr-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: flex-start; }
 .narr-audio { height: 40px; max-width: 100%; }
 .narr-meter { flex: 1; min-width: 120px; height: 8px; border-radius: 6px; border: 1.5px solid #24261d; overflow: hidden; }
-.narr-meter span { display: block; height: 100%; background: #4f7a3a; }
+.narr-meter span { display: block; height: 100%; background: #44702f; }
 .voice-on-card { left: 8px; top: 8px; bottom: auto; }
 
 /* more open ground between the cards, to plant in */
@@ -1348,3 +1348,14 @@ html.lg-lookout .ex-wrap > *, html.lg-lookout .ex-index, html.lg-lookout .lg-gui
 /* keyboard focus never hides under the fixed header or the chip at the bottom */
 html { scroll-padding-top: 5.5rem; scroll-padding-bottom: 4.5rem; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto !important; } }
+
+/* the roles board: where and how much time, from the game's own role page */
+.roles-facts { display: grid; gap: 4px; margin: 12px 0 0; font-size: .9rem; }
+.roles-facts > div { display: grid; grid-template-columns: 4.2rem 1fr; gap: 8px; }
+.roles-facts dt { font: 500 .64rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; color: #5b5a48; padding-top: 3px; }
+.roles-facts dd { margin: 0; }
+/* sources */
+.sources-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.sources-list li { padding: 16px 0; border-top: 1px solid var(--line, rgba(36,38,29,.18)); }
+/* the hello card's village box: price, time and how to start */
+.ex-village-box { max-width: 34rem; padding: 12px 14px; border: 1.5px dashed #4b6b3a; border-radius: 10px; background: rgba(231,239,217,.55); }

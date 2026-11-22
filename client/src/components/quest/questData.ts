@@ -48,7 +48,7 @@ export const characters: Character[] = [
     image: "/images/quest/village.webp",
     imageAlt: "Watercolor of a regenerative village at golden hour with living roofs, a stone tower and a river",
     accent: "#4b6b3a",
-    tags: ["Very limited", "$21K+ · 3 months"],
+    tags: ["Very limited", "US$21,000+ · 3 months"],
     limited: true,
     prompts: [
       "Tell me about your land and your people.",
@@ -64,8 +64,8 @@ export const characters: Character[] = [
       "I walk beside you through a full life reset: private 1-on-1 holistic coaching across body, mind and spirit, for one year. I take very few of these at a time.",
     image: "/images/quest/seeker.webp",
     imageAlt: "Watercolor of two people at sunrise on top of a mossy stone tower above a village",
-    accent: "#4f7a3a",
-    tags: ["Very limited", "$15K+ · 1 year"],
+    accent: "#44702f",
+    tags: ["Very limited", "US$15,000+ · 1 year"],
     limited: true,
     prompts: [
       "Where is your body or your life asking for a reset?",
