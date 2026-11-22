@@ -133,6 +133,7 @@ pnpm brain:dry <source_id>   run the story brain and print the brief, no writes
 pnpm canon:merge      fold approved canon-inbox items into each lane's canon.md
 pnpm evolve:digest [YYYY-MM]  write docs/evolve/inputs/YYYY-MM.json for the
                       monthly Evolve review (read-only against DATABASE_URL)
+pnpm decisions        print Rye's answered decisions as JSON (read-only against DATABASE_URL)
 pnpm smoke            one live call to each outside service (keys in .env)
 ```
 
@@ -162,6 +163,15 @@ Every human decision is a row in `gates` and goes through
 `shared/gates.ts` `decideGate()`, whatever surface it comes from. Telegram's
 buttons and force-reply notes are a thin layer over it; never decide a clip
 in a handler.
+
+Decision buttons (upgrades v2 item 3): open product decisions live in
+`docs/setup/decisions.json`, which the coordinator edits (schema in
+`shared/decisions.ts`). The api upserts it by key at boot; an answered one is
+never changed or reopened (ask again under a new key; `"withdrawn": true`
+closes an open one). `/decide` shows up to 5 as cards, `/decisions` lists open
+and recent answers, and each answer is a `decision` gate decided through
+`decideGate()` (`shared/decision-gate.ts`). Nothing answers itself: no
+default, no timeout. `pnpm decisions` prints the answers for the coordinator.
 
 Orders (M1 1.2, `docs/plans/wp-1.2-orders.md`): an order (the drop page) is
 understood, then planned: the router (`stations/10-plan/route.ts`, lane
