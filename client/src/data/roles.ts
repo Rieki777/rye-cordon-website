@@ -33,7 +33,7 @@ export const GAMES: Record<GameId, { name: string; place: string; color: string;
   },
   villageos: {
     name: "Village OS",
-    place: "Open source",
+    place: "Remote, on GitHub",
     color: "#7a5230",
     status: "Open source",
     door: "https://github.com/ReGen-Civics/village-os",

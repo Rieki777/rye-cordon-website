@@ -5,7 +5,7 @@
  * Rye's email and his private /inbox. Rye's voice. No em-dashes.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Leaf, Mic, Send, Sun } from "lucide-react";
@@ -123,7 +123,10 @@ export default function Quest() {
   const voiceSecs = answers.reduce((s, a) => s + (a.audio?.seconds ?? 0), 0);
 
   useEffect(() => {
-    if (step !== "choose") topRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    if (step === "choose") return;
+    topRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    // move focus to the new step's heading
+    window.setTimeout(() => document.querySelector<HTMLElement>("[data-step-title]")?.focus({ preventScroll: true }), 60);
   }, [step, reduce]);
 
   const pick = (id: PathId) => {
@@ -147,6 +150,13 @@ export default function Quest() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const takingRole = useMemo(() => {
+    if (typeof window === "undefined") return undefined;
+    return ROLES.find((r) => r.id === new URLSearchParams(window.location.search).get("role"));
+  }, []);
+
+  const [sheetTried, setSheetTried] = useState(false);
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const sheetValid = name.trim().length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
   async function send() {
@@ -251,6 +261,11 @@ export default function Quest() {
                       </p>
                       <p className="mpe-display text-3xl">{c.name}</p>
                       <p className="mpe-soft text-sm mt-1">{c.calling}</p>
+                      {takingRole && (
+                        <p className="mpe-chip mpe-mono text-[0.62rem] mt-2 inline-flex" style={{ color: "var(--teal)" }}>
+                          Taking: {takingRole.title}
+                        </p>
+                      )}
                     </div>
                   </div>
                   {step !== "sent" && (
@@ -269,17 +284,23 @@ export default function Quest() {
                     className="max-w-xl"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (sheetValid) setStep("quests");
+                      if (sheetValid) {
+                        setSheetTried(false);
+                        setStep("quests");
+                        return;
+                      }
+                      setSheetTried(true);
+                      document.getElementById(name.trim() ? "q-email" : "q-name")?.focus();
                     }}
                   >
-                    <h2 className="mpe-display text-4xl md:text-5xl mb-3">About you</h2>
+                    <h2 data-step-title tabIndex={-1} className="mpe-display text-4xl md:text-5xl mb-3 outline-none">About you</h2>
                     <p className="mpe-soft text-lg mb-8">So I know who's speaking and how to reach you.</p>
                     <div className="space-y-5">
                       {[
                         { id: "q-name", label: "Your name", value: name, set: setName, type: "text", req: true, auto: "name" },
                         { id: "q-email", label: "Your email", value: email, set: setEmail, type: "email", req: true, auto: "email" },
                         { id: "q-place", label: "Where in the world are you? (optional)", value: place, set: setPlace, type: "text", req: false, auto: "address-level2" },
-                        { id: "q-link", label: "A link about you or your project (optional)", value: link, set: setLink, type: "url", req: false, auto: "url" },
+                        { id: "q-link", label: "A link about you or your project (optional)", value: link, set: setLink, type: "text", req: false, auto: "url" },
                       ].map((f) => (
                         <label key={f.id} htmlFor={f.id} className="block">
                           <span className="mpe-mono text-[0.7rem] mpe-soft">{f.label}</span>
@@ -288,10 +309,23 @@ export default function Quest() {
                             type={f.type}
                             required={f.req}
                             autoComplete={f.auto}
+                            inputMode={f.auto === "url" ? "url" : undefined}
+                            aria-invalid={sheetTried && ((f.id === "q-name" && !name.trim()) || (f.id === "q-email" && !emailOk)) ? true : undefined}
+                            aria-describedby={f.id === "q-email" ? "q-email-msg" : f.id === "q-name" ? "q-name-msg" : undefined}
                             value={f.value}
                             onChange={(e) => f.set(e.target.value)}
                             className="mt-2 w-full h-12 rounded-md bg-[#fffdf6] border-[1.5px] border-[color:var(--ink)] px-4 text-[1rem] focus:outline-none focus:border-[color:var(--gold)]"
                           />
+                          {f.id === "q-email" && (email.includes("@") || sheetTried) && !emailOk && (
+                            <span id="q-email-msg" className="block text-sm mt-1.5" style={{ color: "#8a3b1e" }}>
+                              Add the full email, like name@gmail.com
+                            </span>
+                          )}
+                          {f.id === "q-name" && sheetTried && !name.trim() && (
+                            <span id="q-name-msg" className="block text-sm mt-1.5" style={{ color: "#8a3b1e" }}>
+                              Add your name, so I know who's speaking
+                            </span>
+                          )}
                         </label>
                       ))}
                       <label className="hidden" aria-hidden="true">
@@ -299,7 +333,7 @@ export default function Quest() {
                         <input tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} />
                       </label>
                     </div>
-                    <button type="submit" disabled={!sheetValid} className="mpe-btn mpe-btn-gold mt-8 disabled:opacity-40">
+                    <button type="submit" className="mpe-btn mpe-btn-gold mt-8">
                       <Mic className="w-4 h-4" /> On to the voice quests
                     </button>
                   </form>
@@ -307,7 +341,7 @@ export default function Quest() {
 
                 {step === "quests" && (
                   <div>
-                    <h2 className="mpe-display text-4xl md:text-5xl mb-3">Talk it out with me</h2>
+                    <h2 data-step-title tabIndex={-1} className="mpe-display text-4xl md:text-5xl mb-3 outline-none">Talk it out with me</h2>
                     <p className="mpe-soft text-lg mb-8 max-w-2xl">
                       Answer one, two or all of them. Speak the way you would to a friend on a walk. Nothing needs to be
                       polished.
@@ -345,7 +379,7 @@ export default function Quest() {
 
                 {step === "review" && (
                   <div className="max-w-2xl">
-                    <h2 className="mpe-display text-4xl md:text-5xl mb-3">Ready to send?</h2>
+                    <h2 data-step-title tabIndex={-1} className="mpe-display text-4xl md:text-5xl mb-3 outline-none">Ready to send?</h2>
                     <p className="mpe-soft text-lg mb-8">
                       {name} · {email}
                       {place ? ` · ${place}` : ""}
@@ -366,7 +400,7 @@ export default function Quest() {
                       })}
                     </div>
                     {error && (
-                      <p role="alert" className="mb-5" style={{ color: "#ffb4a8" }}>
+                      <p role="alert" className="mb-5 font-medium" style={{ color: "#8a3b1e" }}>
                         {error}
                       </p>
                     )}
@@ -385,12 +419,12 @@ export default function Quest() {
                 {step === "sent" && (
                   <div className="max-w-2xl" role="status">
                     <Leaf className="w-10 h-10 mpe-gold mb-6" />
-                    <h2 className="mpe-display text-5xl md:text-6xl mb-5">
+                    <h2 data-step-title tabIndex={-1} className="mpe-display text-5xl md:text-6xl mb-5 outline-none">
                       Your voice is on its way to <span className="mpe-gold-text">Rye</span>.
                     </h2>
                     <p className="text-lg md:text-xl mpe-soft leading-relaxed mb-8">
                       Thank you for taking the time to speak. I listen to every message myself, and I'll write back to{" "}
-                      {email} as soon as I can.
+                      {email} within a few business days.
                     </p>
                     <div className="flex flex-wrap gap-3">
                       <Link href="/" className="mpe-btn mpe-btn-gold">

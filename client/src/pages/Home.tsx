@@ -142,7 +142,7 @@ function AmoraStop() {
       <div className="grid md:grid-cols-[1.15fr_1fr] gap-8 mt-5">
         <div className="space-y-4 mpe-soft leading-relaxed">
           <p>
-            Amora is a multigenerational village in Dominicalito, a ten minute walk from the beach. Residents own their
+            Amora is a multigenerational village in Dominicalito, a ten-minute walk from the beach. Residents own their
             homes, and every resident is a co-steward of the land, which we hold as a whole.
           </p>
           <p>
@@ -252,7 +252,7 @@ function ShipStop() {
       </p>
       <img src="/images/games/ship-crater-lake.webp" alt="The ReGen Ship parked on the rim above Crater Lake at golden hour" className="ex-shot block h-64 md:h-72" loading="lazy" />
       <p className="mpe-soft leading-relaxed mt-5">
-        The ReGen Ship regenerates landscapes wherever it goes. It's a 40 foot solar land yacht that carries seeds, spring
+        The ReGen Ship regenerates landscapes wherever it goes. It's a 40-foot solar land yacht that carries seeds, spring
         water and compost to heal land across the Cascadia bioregion, where it does most of its voyaging. Rent a voyage,
         from a week to a full lunar cycle, and spend it planting. It's also the flagship of a fleet: regenerative pirates
         who roll onto land projects together and leave a stronger village behind.
@@ -281,9 +281,9 @@ function ShipStop() {
 
 function RestStop() {
   return (
-    <Waypoint id="play" n="III" color="#7a5230" side="center" width={1120} label="Waypoint three: a rest stop with a 60 second expedition">
+    <Waypoint id="play" n="III" color="#7a5230" side="center" width={1120} label="Waypoint three: a rest stop with a 60-second expedition">
       <div className="text-center max-w-3xl mx-auto mb-8 pt-2">
-        <p className="mpe-mono text-[0.72rem] mb-3" style={{ color: "var(--teal)" }}>Rest stop · a 60 second expedition</p>
+        <p className="mpe-mono text-[0.72rem] mb-3" style={{ color: "var(--teal)" }}>Rest stop · a 60-second expedition</p>
         <h2 className="mpe-display text-4xl sm:text-5xl md:text-6xl mb-4">
           How far can one person <span className="mpe-gold-text">carry it?</span>
         </h2>
@@ -366,6 +366,7 @@ function LookoutFlyover() {
   const [n, setN] = useState(0);
   const [flying, setFlying] = useState(false);
   const stopRef = useRef<() => void>(() => {});
+  const btnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const on = (e: Event) => setN((e as CustomEvent<{ n: number }>).detail.n);
     window.addEventListener("forest:change", on);
@@ -375,6 +376,7 @@ function LookoutFlyover() {
     };
   }, []);
   const fly = () => {
+    if (flying) return;
     const root = document.documentElement;
     const top = document.getElementById("amora");
     const here = document.getElementById("lookout-title");
@@ -390,6 +392,7 @@ function LookoutFlyover() {
       ["wheel", "touchstart", "keydown", "pointerdown"].forEach((t) => window.removeEventListener(t, end));
       window.scrollTo({ top: back, behavior: "instant" as ScrollBehavior });
       setFlying(false);
+      btnRef.current?.focus({ preventScroll: true });
     };
     stopRef.current = end;
     root.classList.add("lg-lookout");
@@ -418,7 +421,7 @@ function LookoutFlyover() {
   }
   return (
     <div className="flex flex-wrap items-center gap-3 mb-8">
-      <button type="button" className="mpe-btn mpe-btn-gold" onClick={fly} disabled={flying}>
+      <button ref={btnRef} type="button" className="mpe-btn mpe-btn-gold" onClick={fly} aria-disabled={flying}>
         Look out over the {n} {n === 1 ? "plant" : "plants"} you grew
       </button>
       <span className="mpe-soft text-sm">The cards step aside for a moment. Tap anywhere to bring them back.</span>
@@ -511,6 +514,9 @@ function YourPath() {
                 <span className="mpe-hand text-lg leading-none block" style={{ color: c.accent }}>me as</span>
                 <span className="mpe-display text-lg leading-tight block">{c.name}</span>
                 <span className="mpe-soft text-xs block mt-0.5">{c.calling}</span>
+                {c.tags[1] && /\$/.test(c.tags[1]) && (
+                  <span className="mpe-mono text-[0.6rem] block mt-1.5" style={{ color: c.accent }}>{c.tags[1]}</span>
+                )}
               </span>
             </Link>
             {voices[c.id] && <VoiceButton voice={voices[c.id]} name={c.name} className="voice-on-card" />}
@@ -561,9 +567,9 @@ function TrailScore() {
     };
   }, []);
   const tiles = [
-    { k: `${plants.n}/27`, v: "plants grown", sub: plants.n ? `${plants.layers} of 9 layers` : "tap the ground" },
-    { k: `${ships}/7`, v: "airships met", sub: ships ? "the sky is filling" : "tap the sky" },
-    { k: `${films}/${FILM_COUNT}`, v: "films watched", sub: films ? "from the zeppelins" : "tap a zeppelin" },
+    { k: `${plants.n}/27`, v: "plants grown", sub: plants.n === 27 ? "the whole food forest" : plants.n ? `${plants.layers} of 9 layers` : "tap the ground" },
+    { k: `${ships}/7`, v: "airships met", sub: ships >= 7 ? "the whole fleet" : ships ? "the sky is filling" : "tap the sky" },
+    { k: `${films}/${FILM_COUNT}`, v: "films watched", sub: films >= FILM_COUNT ? "every film in the fleet" : films ? "from the zeppelins" : "tap a zeppelin" },
     { k: xp ? `${xp.b} mi` : "not yet", v: "the expedition", sub: xp ? `alone went ${xp.a} mi` : "walk it at the rest stop" },
   ];
   const did = plants.n + ships + films + (xp ? 1 : 0);

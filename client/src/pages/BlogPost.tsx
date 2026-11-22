@@ -62,7 +62,7 @@ function BlogSubscribeForm() {
   );
 }
 
-const BG = "/storage/multiplayer/legacy/lftscCfRnLBcZYjx.png";
+const BG = "/images/bg/paper-sky.webp";
 
 
 function isLikelyHeading(text: string, nextBlock?: string): boolean {
@@ -326,7 +326,7 @@ export default function BlogPost() {
               </Link>
 
               <div className="flex items-center gap-3 mb-4">
-                <span className="flex items-center gap-1.5 text-gold-warm text-sm font-semibold uppercase tracking-wider">
+                <span className="flex items-center gap-1.5 text-[#8a5a1c] text-sm font-semibold uppercase tracking-wider">
                   <Tag className="w-3.5 h-3.5" />
                   {post.category.replace(/-/g, " ")}
                 </span>
@@ -398,6 +398,7 @@ export default function BlogPost() {
             </motion.article>
 
             {/* Source link */}
+            {post.sourceUrl && (
             <div className="mt-12 pt-8 border-t border-gold-warm/20">
               <a
                 href={post.sourceUrl}
@@ -414,6 +415,7 @@ export default function BlogPost() {
                     : "LinkedIn"}
               </a>
             </div>
+            )}
 
             {/* Author */}
             <div className="mt-8 p-5 bg-sage-light/50 rounded-xl flex items-center gap-4">
@@ -474,7 +476,7 @@ export default function BlogPost() {
                 {related.map((r) => (
                   <Link key={r.slug} href={`/blog/${r.slug}`}>
                     <div className="group p-4 rounded-lg bg-white/50 hover:bg-white/80 border border-white/40 transition-colors cursor-pointer">
-                      <p className="text-gold-warm text-sm font-semibold uppercase tracking-wider mb-1">
+                      <p className="text-[#8a5a1c] text-sm font-semibold uppercase tracking-wider mb-1">
                         {r.category.replace(/-/g, " ")}
                       </p>
                       <h4

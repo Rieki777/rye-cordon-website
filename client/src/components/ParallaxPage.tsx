@@ -31,10 +31,12 @@ export default function ParallaxPage({
 }: ParallaxPageProps) {
   const bgRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [isMobile, setIsMobile] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.innerWidth < 768);
 
   // Resolve to array of images
-  const images = bgImages && bgImages.length > 0 ? bgImages : bgImage ? [bgImage] : [];
+  // phones get the 900px copy of our own backgrounds
+  const pick = (u: string) => (isMobile && u.startsWith("/images/bg/") ? u.replace(/\.webp$/, "-sm.webp") : u);
+  const images = (bgImages && bgImages.length > 0 ? bgImages : bgImage ? [bgImage] : []).map(pick);
 
   useEffect(() => {
     const checkMobile = () => setIsMobile(window.innerWidth < 768);

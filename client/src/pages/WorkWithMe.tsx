@@ -126,7 +126,7 @@ function Storyteller() {
         <Plate src="/images/quest/stage.webp" alt="Watercolor of a village gathered at a long table under lanterns, listening and deciding together" />
         <figure className="ww-polaroid">
           <img src="/images/rye-speaking-sm.webp" alt="Rye speaking on stage with a microphone, a slide about meeting human needs behind him" loading="lazy" />
-          <figcaption className="mpe-hand">me, mid story</figcaption>
+          <figcaption className="mpe-hand">me, mid-story</figcaption>
         </figure>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-3 mt-6">
@@ -231,7 +231,7 @@ function Guide() {
           ))}
         </ol>
         <p className="mpe-faint text-sm leading-relaxed mt-3">
-          Your month by month protocol is personal to your body and your history. We map it together in the first weeks.
+          Your month-by-month protocol is personal to your body and your history. We map it together in the first weeks.
         </p>
       </div>
 
@@ -261,7 +261,7 @@ function Guide() {
             Refund guarantee
           </p>
           <p className="leading-relaxed mt-3">
-            Not satisfied after the first 3 months? I refund 75%, no questions asked. After that, you can stop at any 3
+            Not satisfied after the first 3-months? I refund 75%, no questions asked. After that, you can stop at any 3
             month mark with a prorated refund.
           </p>
         </div>
@@ -333,7 +333,7 @@ function Crewmate() {
           </p>
           <h3 className="mpe-display text-2xl mt-1">The ReGen Ship</h3>
           <p className="mpe-soft text-sm leading-relaxed mt-1.5">
-            A 40 foot solar land yacht that carries seeds, spring water and compost to heal land wherever it rolls.
+            A 40-foot solar land yacht that carries seeds, spring water and compost to heal land wherever it rolls.
           </p>
           <Ext href="https://regencivics.earth/ship" className="mpe-link text-sm mt-3">
             Board the ship
@@ -441,11 +441,11 @@ const FAQ = [
   },
   {
     q: "How does the coaching refund guarantee work?",
-    a: "If you're not satisfied after the first 3 months, I refund 75%, no questions asked. After that, you can stop at any 3 month mark with a prorated refund. I stand behind this work because I've seen what it does.",
+    a: "If you're not satisfied after the first 3-months, I refund 75%, no questions asked. After that, you can stop at any 3-month mark with a prorated refund. I stand behind this work because I've seen what it does.",
   },
   {
     q: "Can I start with something smaller?",
-    a: "The minimums are there because a village's game and a body's reset both need time to take root. A 2 week sprint would shortchange us both. If you want a smaller first step, bring me to your stage for a talk or a workshop.",
+    a: "The minimums are there because a village's game and a body's reset both need time to take root. A 2-week sprint would shortchange us both. If you want a smaller first step, bring me to your stage for a talk or a workshop.",
   },
   {
     q: "What makes your approach different?",
@@ -482,7 +482,7 @@ function Questions() {
 }
 
 const CHOOSE = [
-  { id: "village", name: "The Village Game Designer", tag: "$21K+ · 3 months", img: "/images/quest/village.webp", c: "#2f5236" },
+  { id: "village", name: "The Village Game Designer", tag: "$21K+ · 3-months", img: "/images/quest/village.webp", c: "#2f5236" },
   { id: "stage", name: "The Storyteller", tag: "Most common", img: "/images/quest/stage.webp", c: "#7a5230" },
   { id: "seeker", name: "The Guide", tag: "$15K+ · 1 year", img: "/images/quest/seeker.webp", c: "#4f7a3a" },
   { id: "crew", name: "The Crewmate", tag: "We're hiring", img: "/images/quest/crew.webp", c: "#2c6464" },

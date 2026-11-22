@@ -82,6 +82,17 @@ function NewsletterForm() {
   );
 }
 
+/* the reel's label is two emoji: give screen readers words */
+function NavLabel({ href, label }: { href: string; label: string }) {
+  if (href !== "/reel") return <>{label}</>;
+  return (
+    <>
+      <span aria-hidden="true">{label}</span>
+      <span className="sr-only">Reel: videos and writings</span>
+    </>
+  );
+}
+
 export default function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -105,7 +116,11 @@ export default function Layout({ children }: LayoutProps) {
 
   useEffect(() => {
     if (!mobileOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMobileOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMobileOpen(false);
+      document.querySelector<HTMLElement>("header button[aria-expanded]")?.focus();
+    };
     // tabbing out of the open menu closes it, so focus never hides behind it
     const onFocus = (e: FocusEvent) => {
       const t = e.target as Node;
@@ -259,7 +274,7 @@ export default function Layout({ children }: LayoutProps) {
                           : "text-foreground/70 hover:bg-sage-light/50 hover:text-emerald-deep"
                     }`}
                   >
-                    {link.label}
+                    <NavLabel href={link.href} label={link.label} />
                   </Link>
                 ))}
                 <div className="flex flex-wrap gap-2.5 pt-3 px-1">
@@ -328,7 +343,7 @@ export default function Layout({ children }: LayoutProps) {
             {/* Quick Links */}
             <div>
               <h2
-                className="text-gold-warm text-sm font-semibold uppercase tracking-wider mb-4"
+                className="text-[#dcaa5c] text-sm font-semibold uppercase tracking-wider mb-4"
                 style={{ fontFamily: "'DM Sans', sans-serif" }}
               >
                 Explore
@@ -338,9 +353,9 @@ export default function Layout({ children }: LayoutProps) {
                   <Link
                     key={link.href}
                     href={link.href}
-                    className="text-cream/70 hover:text-cream transition-colors text-sm"
+                    className="inline-block py-2 text-cream/70 hover:text-cream transition-colors text-sm"
                   >
-                    {link.label}
+                    <NavLabel href={link.href} label={link.label} />
                   </Link>
                 ))}
               </div>
@@ -349,7 +364,7 @@ export default function Layout({ children }: LayoutProps) {
             {/* Newsletter */}
             <div>
               <h2
-                className="text-gold-warm text-sm font-semibold uppercase tracking-wider mb-4"
+                className="text-[#dcaa5c] text-sm font-semibold uppercase tracking-wider mb-4"
                 style={{ fontFamily: "'DM Sans', sans-serif" }}
               >
                 Field Notes
@@ -360,7 +375,7 @@ export default function Layout({ children }: LayoutProps) {
               <NewsletterForm />
               <div className="flex flex-col gap-2 mt-6">
                 <h2
-                  className="text-gold-warm text-sm font-semibold uppercase tracking-wider mb-2"
+                  className="text-[#dcaa5c] text-sm font-semibold uppercase tracking-wider mb-2"
                   style={{ fontFamily: "'DM Sans', sans-serif" }}
                 >
                   Games in Play
@@ -371,7 +386,7 @@ export default function Layout({ children }: LayoutProps) {
                     href={g.links[0].href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-cream/70 hover:text-cream transition-colors text-sm"
+                    className="inline-block py-2 text-cream/70 hover:text-cream transition-colors text-sm"
                   >
                     {g.name}
                   </a>
@@ -381,7 +396,7 @@ export default function Layout({ children }: LayoutProps) {
                 </Link>
                 <Link
                   href="/contact"
-                  className="text-cream/70 hover:text-cream transition-colors text-sm"
+                  className="inline-block py-2 text-cream/70 hover:text-cream transition-colors text-sm"
                 >
                   Start a conversation
                 </Link>
@@ -394,7 +409,7 @@ export default function Layout({ children }: LayoutProps) {
           {/* About This Site */}
           <div className="mb-8 text-center max-w-2xl mx-auto">
             <h2
-              className="text-gold-warm text-sm font-semibold uppercase tracking-wider mb-3"
+              className="text-[#dcaa5c] text-sm font-semibold uppercase tracking-wider mb-3"
               style={{ fontFamily: "'DM Sans', sans-serif" }}
             >
               About This Site
@@ -405,15 +420,15 @@ export default function Layout({ children }: LayoutProps) {
               writings, and invitations from more than a decade of building games that serve life.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
-              <Link href="/contact" className="text-gold-warm hover:text-cream transition-colors text-sm font-medium">
+              <Link href="/contact" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
                 Get in Touch
               </Link>
               <span className="text-cream/30">|</span>
-              <Link href="/work-with-me" className="text-gold-warm hover:text-cream transition-colors text-sm font-medium">
+              <Link href="/work-with-me" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
                 Work With Me
               </Link>
               <span className="text-cream/30">|</span>
-              <Link href="/speaking" className="text-gold-warm hover:text-cream transition-colors text-sm font-medium">
+              <Link href="/speaking" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
                 Book a Talk
               </Link>
             </div>

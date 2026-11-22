@@ -1,3 +1,4 @@
+import type React from "react";
 /*
  * The reader. One spread at a time, the page light graded to that spread's
  * hour so reading the book walks you through a day. Keyboard: left/right
@@ -32,6 +33,39 @@ function tintForSpread(hour: string | null, index: number, total: number) {
   return TINTS[order[Math.min(order.length - 1, Math.floor(progress * order.length))]];
 }
 
+/* a paragraph of the book: [text](url) becomes a link, "1. … 2. …" and "• …" lists break onto their own lines */
+function BookText({ text }: { text: string }) {
+  const lines = text
+    .split(/\s(?=(?:\d{1,2}\. [A-Z])|(?:• ))/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return (
+    <>
+      {lines.map((line, li) => {
+        const parts: React.ReactNode[] = [];
+        let last = 0;
+        const re = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(line))) {
+          parts.push(line.slice(last, m.index));
+          parts.push(
+            <a key={m.index} href={m[2]} target="_blank" rel="noopener noreferrer" className="underline text-emerald-deep hover:text-gold-warm">
+              {m[1]}
+            </a>,
+          );
+          last = m.index + m[0].length;
+        }
+        parts.push(line.slice(last));
+        return (
+          <span key={li} className={li ? "block mt-2" : undefined}>
+            {parts}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
 export default function BookReader() {
   const params = useParams<{ slug: string }>();
   const edition = getEdition(params.slug ?? "");
@@ -45,7 +79,9 @@ export default function BookReader() {
     if (next < 0 || next >= total) return;
     setPage(next);
     setShowContents(false);
-    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    topRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    window.setTimeout(() => document.querySelector<HTMLElement>("[data-spread-title]")?.focus({ preventScroll: true }), 60);
   };
 
   useEffect(() => {
@@ -194,11 +230,13 @@ export default function BookReader() {
               />
             )}
 
-            <p className="text-gold-warm text-xs uppercase tracking-[0.2em] font-semibold mb-2">
+            <p className="text-[#8a5a1c] text-xs uppercase tracking-[0.2em] font-semibold mb-2">
               {edition.volume} · {page + 1} of {total}
             </p>
             <h1
-              className="text-3xl md:text-4xl text-emerald-deep mb-6 leading-tight"
+              data-spread-title
+              tabIndex={-1}
+              className="text-3xl md:text-4xl text-emerald-deep mb-6 leading-tight outline-none"
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
               {spread.title}
@@ -211,7 +249,7 @@ export default function BookReader() {
                   className="text-foreground/85 text-[1.18rem] md:text-[1.3rem] leading-[1.75] md:leading-relaxed"
                   style={{ fontFamily: "'Cormorant Garamond', serif" }}
                 >
-                  {p}
+                  <BookText text={p} />
                 </p>
               ))}
             </div>

@@ -71,7 +71,9 @@ export function pickCaption(desc: string) {
     .map((l) => l.trim())
     .filter(Boolean);
   const good = lines.find((l) => l.length >= 20 && !/:\s*$/.test(l) && !/^https?:\/\//i.test(l) && !/^\d{1,2}:\d{2}/.test(l) && !l.startsWith("#"));
-  return good?.slice(0, 220);
+  if (!good || good.length <= 220) return good;
+  const cut = good.slice(0, 220);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 160)).replace(/[\s,;:.]+$/, "")}...`;
 }
 
 /** Parse a YouTube channel Atom feed. Exported for tests. */

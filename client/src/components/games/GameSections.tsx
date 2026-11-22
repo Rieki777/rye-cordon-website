@@ -400,7 +400,7 @@ export function HiringCard() {
           See the open roles
           <ArrowUpRight className="w-4 h-4" />
         </a>
-        <Link href="/contact" className="mpe-btn mpe-btn-ghost whitespace-nowrap">
+        <Link href="/contact?path=crew" className="mpe-btn mpe-btn-ghost whitespace-nowrap">
           Write to me
         </Link>
       </div>
@@ -441,7 +441,7 @@ export function AmoraFeature() {
               </p>
               <div className="space-y-5 text-lg mpe-soft leading-relaxed">
                 <p>
-                  Amora is a multigenerational village in Dominicalito, a ten minute walk from the beach. Residents own
+                  Amora is a multigenerational village in Dominicalito, a ten-minute walk from the beach. Residents own
                   their homes, and every resident is a co-steward of the land, which we hold as a whole.
                 </p>
                 <p>

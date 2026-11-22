@@ -1162,7 +1162,7 @@ html.lg-plantable body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://ww
 
 /* the roles board */
 .roles-filter { display: flex; flex-wrap: wrap; gap: 8px; }
-.roles-filter button { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--ink); background: rgba(248,242,227,.96); font: 500 .7rem 'IBM Plex Mono', monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); cursor: pointer; }
+.roles-filter button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--ink); background: rgba(248,242,227,.96); font: 500 .7rem 'IBM Plex Mono', monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); cursor: pointer; }
 .roles-filter button i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
 .roles-filter button span { font: 600 .9rem 'Newsreader', serif; letter-spacing: 0; color: var(--gold); }
 .roles-filter button[aria-pressed="true"] { background: #2f5236; color: #f8f2e3; border-color: #2f5236; }
@@ -1248,7 +1248,7 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
   .zep.is-in .zep-craft, .zep-play { animation: none; }
 }
 .zep-modal { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 28px 16px 16px; overflow-y: auto; background: rgba(20,22,16,.8); }
-.zep-modal-box { position: relative; width: min(980px, 100%, calc((100dvh - 120px) * 16 / 9 + 28px)); background: #f8f2e3; border: 1.5px solid #24261d; border-radius: 12px; box-shadow: 10px 12px 0 rgba(201,184,143,.9); padding: 14px; }
+.zep-modal-box { position: relative; width: min(980px, 100%, calc((100dvh - 170px) * 16 / 9 + 28px)); background: #f8f2e3; border: 1.5px solid #24261d; border-radius: 12px; box-shadow: 10px 12px 0 rgba(201,184,143,.9); padding: 14px; }
 .zep-modal-box iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 6px; background: #000; }
 .zep-close { position: absolute; top: -16px; right: -12px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #2f5236; color: #f8f2e3; border: 1.5px solid #24261d; cursor: pointer; }
 .zep-modal-title { margin-top: 10px; font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; color: #5b5a48; }
@@ -1343,3 +1343,8 @@ html.lg-lookout .ex-wrap > *, html.lg-lookout .ex-index, html.lg-lookout .lg-gui
 @media (min-width: 760px) { .trail-score-tiles { grid-template-columns: repeat(4, 1fr); } }
 .trail-score-tiles li { display: grid; gap: 2px; padding: 12px 14px; border: 1.5px solid #24261d; border-radius: 10px; background: #fbf7ec; box-shadow: 3px 4px 0 rgba(201,184,143,.95); }
 .trail-score-tiles li > span:nth-child(2) { color: #4b6b3a; letter-spacing: .1em; }
+@media (max-width: 767px) { .lg-guide.is-top { opacity: 0; pointer-events: none; transform: translateY(12px); transition: opacity .3s, transform .3s; } .lg-guide { transition: opacity .3s, transform .3s; } }
+
+/* keyboard focus never hides under the fixed header or the chip at the bottom */
+html { scroll-padding-top: 5.5rem; scroll-padding-bottom: 4.5rem; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto !important; } }

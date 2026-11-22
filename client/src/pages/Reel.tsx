@@ -141,23 +141,29 @@ export default function Reel() {
     slideTo(next, true);
   };
 
-  // arrow keys work as soon as the page opens, unless you're typing somewhere
+  // arrow keys work as soon as the page opens, unless you're typing somewhere.
+  // Focus lands on the feed once; j and k only count while focus is in the feed.
+  const goRef = useRef(go);
+  goRef.current = go;
   useEffect(() => {
     feed.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.closest("input, textarea, select, [contenteditable], iframe")) return;
-      if (e.key === "ArrowDown" || e.key === "j" || e.key === "PageDown") {
+      const inFeed = !!feed.current && (t === document.body || feed.current.contains(t));
+      if (e.key === "ArrowDown" || e.key === "PageDown" || (e.key === "j" && inFeed)) {
         e.preventDefault();
-        go(1);
-      } else if (e.key === "ArrowUp" || e.key === "k" || e.key === "PageUp") {
+        goRef.current(1);
+      } else if (e.key === "ArrowUp" || e.key === "PageUp" || (e.key === "k" && inFeed)) {
         e.preventDefault();
-        go(-1);
+        goRef.current(-1);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
   const share = async (it: ReelEntry) => {
     const link = `${window.location.origin}/reel?item=${encodeURIComponent(it.id)}`;

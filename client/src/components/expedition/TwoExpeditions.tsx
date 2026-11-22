@@ -86,9 +86,11 @@ export interface Ev {
 
 /* three real open roles you can carry when you join B */
 export const JOIN_ROLES: Array<{ id: string; short: string; label: string; game: string }> = [
-  { id: "amora-community", short: "steward", label: "Community steward", game: "Amora" },
+  { id: "amora-legal-finance", short: "steward", label: "Legal, Finance & Structure Steward", game: "Amora" },
+  { id: "amora-land-building", short: "steward", label: "Regenerative Land & Building Steward", game: "Amora" },
+  { id: "amora-community", short: "steward", label: "Community Building Steward", game: "Amora" },
   { id: "ship-voyage", short: "voyage crew", label: "Voyage crew", game: "the ReGen Ship" },
-  { id: "rc-crew", short: "quest crew", label: "Crew quests near you", game: "ReGen Civics" },
+  { id: "rc-crew", short: "quest crew", label: "Crew quests in your bioregion", game: "ReGen Civics" },
 ];
 export interface Beat {
   d: number;
@@ -1373,6 +1375,12 @@ export default function TwoExpeditions() {
     if (!playing && day === 0) setPlaying(true);
   };
   const [picking, setPicking] = useState(false);
+  const pickRef = useRef<HTMLDivElement>(null);
+  const carryRef = useRef<HTMLAnchorElement>(null);
+  // focus follows the picker: into the roles when it opens, onto the next step once you choose
+  useEffect(() => {
+    if (picking) pickRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, [picking]);
   const [role, setRole] = useState<(typeof JOIN_ROLES)[number] | null>(null);
   const join = useCallback(() => {
     if (sim.joinedAt !== null || done) return;
@@ -1384,6 +1392,7 @@ export default function TwoExpeditions() {
     setPicking(false);
     setEvents((es) => [...es, { d: day, t: "join", role: r.short }]);
     if (!playing) setPlaying(true);
+    window.setTimeout(() => carryRef.current?.focus(), 80);
   };
   const scrub = (v: number) => {
     started.current = true;
@@ -1603,7 +1612,7 @@ export default function TwoExpeditions() {
             </button>
           </div>
           {picking && sim.joinedAt === null && !done && (
-            <div className="xp-pick mt-4" role="group" aria-label="Pick a role to carry">
+            <div ref={pickRef} className="xp-pick mt-4" role="group" aria-label="Pick a role to carry">
               <p className="mpe-hand text-2xl m-0 mb-2" style={{ color: SEA }}>pick a role to carry. these are open right now.</p>
               <div className="grid sm:grid-cols-3 gap-2.5">
                 {JOIN_ROLES.map((r) => (
@@ -1620,7 +1629,7 @@ export default function TwoExpeditions() {
               <span>
                 You're carrying <b>{role.label}</b> in {role.game}. It's a real open role.
               </span>
-              <Link href={`/contact?path=crew&role=${role.id}`} className="mpe-btn mpe-btn-gold !py-2">
+              <Link ref={carryRef} href={`/contact?path=crew&role=${role.id}`} className="mpe-btn mpe-btn-gold !py-2">
                 Walk with us for real
                 <ArrowRight className="w-4 h-4" />
               </Link>
@@ -1646,7 +1655,7 @@ export default function TwoExpeditions() {
               <p className="m-0 text-[1.05rem] leading-relaxed">{endSummary}</p>
               <div className="flex flex-wrap gap-2.5 mt-4">
                 {role && sim.joinedAt !== null ? (
-                  <Link href={`/contact?path=crew&role=${role.id}`} className="mpe-btn mpe-btn-gold">Take the {role.label.toLowerCase()} role</Link>
+                  <Link href={`/contact?path=crew&role=${role.id}`} className="mpe-btn mpe-btn-gold">Take this role: {role.label}</Link>
                 ) : (
                   <a href="#your-path" className="mpe-btn mpe-btn-gold">Walk with us</a>
                 )}

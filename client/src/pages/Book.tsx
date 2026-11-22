@@ -25,7 +25,7 @@ import { editions, readingMinutes } from "@/data/books";
 import { trpc } from "@/lib/trpc";
 
 const ASSETS = "/storage/multiplayer/legacy";
-const BG = `${ASSETS}/pOzOblpFJJtcclZl.jpg`;
+const BG = "/images/bg/book.webp";
 const VILLAGE = `${ASSETS}/pCByqDVmfpRgbzjE.png`;
 const BOOK_CHILDRENS = `${ASSETS}/QFfHxSeZHaGRfLsE.pdf`;
 const BOOK_FULL = `${ASSETS}/SYbsbMzlBalxPPVw.pdf`;
@@ -120,7 +120,7 @@ function DownloadGate() {
         <Button
           type="submit"
           disabled={subscribe.isPending}
-          className="bg-gold-warm hover:bg-gold-warm/90 text-cream font-semibold px-6 h-auto"
+          className="bg-[#7a5230] hover:bg-[#62421f] text-cream font-semibold px-6 h-auto"
         >
           {subscribe.isPending ? "Sending" : "Send the PDFs"}
         </Button>
@@ -201,7 +201,7 @@ export default function Book() {
                     </div>
                     {!readable && (
                       <div className="absolute top-3 right-3">
-                        <span className="bg-gold-warm text-cream text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-wider flex items-center gap-1">
+                        <span className="bg-[#7a5230] text-cream text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-wider flex items-center gap-1">
                           <Lock className="w-3 h-3" />
                           Held back
                         </span>

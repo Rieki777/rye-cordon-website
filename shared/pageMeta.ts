@@ -27,12 +27,14 @@ export interface PageMeta {
   title: string;
   description: string;
   canonical: string;
+  image?: string; // a page's own link-preview image (1200x630), else the site cover
+  imageAlt?: string;
 }
 
 const HOME_DESC =
-  "The home of Rye (Rieki) Cordon. Infinite games and serious games: economic, governance and financial games for regenerative villages like Amora and the ReGen Ship, woven on living knowledge bases.";
+  "Rye (Rieki) Cordon designs infinite games and serious games: economic, governance and financial games for regenerative villages like Amora and the ReGen Ship.";
 
-const ROUTES: Record<string, { title: string; description: string }> = {
+const ROUTES: Record<string, { title: string; description: string; image?: string; imageAlt?: string }> = {
   "/": { title: "multiplayer.earth | Earth is a multiplayer game", description: HOME_DESC },
   "/roles": {
     title: "Explore open roles across the games | multiplayer.earth",
@@ -66,8 +68,10 @@ const ROUTES: Record<string, { title: string; description: string }> = {
     description: "Tools, playbooks and resources from a decade of building regenerative economies and communities.",
   },
   "/speaking": {
-    title: "Speaking | multiplayer.earth",
+    title: "Book Rye Cordon to speak | multiplayer.earth",
     description: "Book Rye Cordon to speak on infinite games, regenerative economies and governance without hierarchy.",
+    image: `${SITE}/images/og-speaking.jpg`,
+    imageAlt: "Rye Cordon on stage with a microphone, a slide about meeting human needs behind him",
   },
   "/work-with-me": {
     title: "Play with me | multiplayer.earth",
@@ -76,7 +80,7 @@ const ROUTES: Record<string, { title: string; description: string }> = {
   "/contact": {
     title: "Choose the character you want Rye to be | multiplayer.earth",
     description:
-      "Pick the version of Rye you want to co-create with: a storyteller on your stage, your village's game designer, a guide for a full life reset, a crewmate at Amora or on the ReGen Ship, or something new.",
+      "Pick the version of Rye you want to co-create with: a storyteller for your stage, your village's game designer, a guide, a crewmate, or someone new.",
   },
   "/inbox": {
     title: "Voice inbox | multiplayer.earth",
@@ -86,7 +90,7 @@ const ROUTES: Record<string, { title: string; description: string }> = {
 
 export interface MetaLookups {
   blogPost?: (slug: string) => { title: string; excerpt?: string } | undefined;
-  bookEdition?: (slug: string) => { title: string; subtitle?: string } | undefined;
+  bookEdition?: (slug: string) => { title: string; subtitle?: string; description?: string } | undefined;
 }
 
 export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
@@ -114,8 +118,8 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
     const ed = lookups.bookEdition?.(book[1]);
     if (ed) {
       return {
-        title: `${ed.title} | multiplayer.earth`,
-        description: ed.subtitle ?? ROUTES["/book"].description,
+        title: `${ed.title}${ed.subtitle ? `, ${ed.subtitle.toLowerCase()}` : ""} | multiplayer.earth`,
+        description: ed.description ?? ed.subtitle ?? ROUTES["/book"].description,
         canonical,
       };
     }
@@ -132,7 +136,12 @@ const esc = (s: string) =>
 export function injectMeta(html: string, meta: PageMeta): string {
   const t = esc(meta.title);
   const d = esc(meta.description);
+  const img = meta.image ?? OG_IMAGE;
+  const alt = esc(meta.imageAlt ?? "multiplayer.earth: Earth is a multiplayer game, by Rye Cordon");
   return html
+    .replace(/(<meta property="og:image" content=")[^"]*(")/, `$1${img}$2`)
+    .replace(/(<meta name="twitter:image" content=")[^"]*(")/, `$1${img}$2`)
+    .replace(/(<meta property="og:image:alt" content=")[^"]*(")/, `$1${alt}$2`)
     .replace(/<title>[^<]*<\/title>/, `<title>${t}</title>\n    <link rel="canonical" href="${meta.canonical}" />`)
     .replace(/(<meta name="description" content=")[^"]*(")/, `$1${d}$2`)
     .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${meta.canonical}$2`)

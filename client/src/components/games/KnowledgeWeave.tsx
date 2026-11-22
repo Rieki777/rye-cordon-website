@@ -216,9 +216,9 @@ export default function KnowledgeWeave() {
   };
 
   const statusCopy = {
-    thriving: { label: "Thriving", color: "#8fe3b0" },
-    wobbling: { label: "Wobbling", color: "#e8c27a" },
-    stalled: { label: "Stalled", color: "#ff7a6b" },
+    thriving: { label: "Thriving", color: "#2f6b45" },
+    wobbling: { label: "Wobbling", color: "#8a5a1c" },
+    stalled: { label: "Stalled", color: "#7a3a22" },
   }[status];
 
   return (

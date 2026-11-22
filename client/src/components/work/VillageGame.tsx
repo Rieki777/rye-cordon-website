@@ -102,7 +102,7 @@ export default function VillageGame() {
           <p className="mpe-hand ww-seed-note" aria-hidden="true">
             every village starts as a seed
           </p>
-          <PriceTag price="$21K+" line="3 month engagement" className="ww-tag-village" />
+          <PriceTag price="$21K+" line="3-month engagement" className="ww-tag-village" />
           <Link href="/contact?path=village" className="mpe-btn mpe-btn-gold w-full mt-6">
             Design my village's game
             <ArrowRight className="w-4 h-4" />
