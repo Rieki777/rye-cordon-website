@@ -219,6 +219,11 @@ describe("the weekly schedule", () => {
     expect(after.id).toBe(before.id);
     expect(after.status).toBe("queued");
     expect(after.runAfter.getTime()).toBeGreaterThan(Date.now());
+    // Woken early again (a restart, say): no second digest that week.
+    await t.db.update(jobs).set({ runAfter: new Date(Date.now() - 1000) }).where(eq(jobs.id, before.id));
+    await t.app.tick();
+    expect(t.messenger.texts().filter((s) => s.startsWith("Numbers, week of"))).toHaveLength(1);
+    expect((await weekly()).runAfter.getTime()).toBeGreaterThan(Date.now());
   });
 });
 
