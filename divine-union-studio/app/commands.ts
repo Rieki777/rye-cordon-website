@@ -26,6 +26,7 @@ import { requestLessonsRefresh } from "./worker.ts";
 import { bumpSessionEpoch, createLoginLink } from "./web/auth.ts";
 import { orderCommand, orderCostsCommand, ordersCommand, retryOrderCommand, retryOrdersOfUpload } from "./order-commands.ts";
 import { requestBackup } from "./backup-jobs.ts";
+import { decideCommand, decisionsCommand } from "./decisions.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
@@ -104,6 +105,7 @@ export function helpText(config: Config): string {
     "/drop  a link to the drop page: send 5 or 6 videos and a brief at once. /drop civics picks the lane. /drop logout-all signs every device out",
     "/review  a link to the review room. /review 14 opens order 14",
     "/orders  your last 10 orders. /order 14 shows one; /costs order 14 its spend beside the estimate",
+    "/decide  open decisions as buttons, 5 at a time. /decisions lists open ones and recent answers",
   ].join("\n");
 }
 
@@ -454,6 +456,11 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       await ctx.deps.messenger.send(/^\s*all\b/i.test(c.args) ? helpText(ctx.deps.config) : SHORT_HELP.join("\n"));
       return;
     // C1: a backup now; the job says its size when it's done.
+    // Upgrades v2 item 3: decisions as buttons.
+    case "decide":
+      return decideCommand(ctx);
+    case "decisions":
+      return decisionsCommand(ctx);
     case "backup":
       await requestBackup(ctx.deps.db);
       await ctx.deps.messenger.send("Backing up the database now. I'll say when it's in R2, with its size.");

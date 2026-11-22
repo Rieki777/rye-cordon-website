@@ -18,6 +18,7 @@ import type { Conn, Db, Tx } from "./db/client.ts";
 import { clips, feedback, gates, trialSamples, trials, COMPARE_PICKS, LESSON_STAGES, type COMPARE_VERDICTS, type GATE_KINDS, type SURFACES } from "./db/schema.ts";
 import { recordFeedback, targetRef } from "./feedback-events.ts";
 import { GateNotAllowed } from "./gate-errors.ts";
+import { decisionEffects } from "./decision-gate.ts";
 import { orderBudgetEffects } from "./order-budget.ts";
 import { orderPlanEffects } from "./order-gate.ts";
 import { pieceReviewEffects, type PieceDecideOptions } from "./piece-gate.ts";
@@ -39,7 +40,9 @@ export type ClipDecision = "approve" | "redo" | "kill";
 /** A compare card's (WP 0.8): A better, B better, the same, neither. */
 export type ComparePick = (typeof COMPARE_PICKS)[number];
 export type CompareVerdict = (typeof COMPARE_VERDICTS)[number];
-export type Decision = ClipDecision | ComparePick;
+/** A product decision card's (upgrades v2 item 3): one of its options (DecideOptions.option), or Something else with a note. */
+export type DecisionAnswer = "choose" | "other";
+export type Decision = ClipDecision | ComparePick | DecisionAnswer;
 
 const STATUS_OF: Record<Decision, GateStatus> = {
   approve: "approved",
@@ -49,6 +52,8 @@ const STATUS_OF: Record<Decision, GateStatus> = {
   b: "decided",
   same: "decided",
   neither: "decided",
+  choose: "decided",
+  other: "decided",
 };
 
 const isClipDecision = (d: Decision): d is ClipDecision => d === "approve" || d === "redo" || d === "kill";
@@ -366,6 +371,8 @@ const EFFECTS: Partial<Record<GateKind, Effects>> = {
   piece_review: pieceReviewEffects,
   // Red team H5: an order paused at its budget (shared/order-budget.ts).
   order_budget: orderBudgetEffects,
+  // Upgrades v2 item 3: a product decision (shared/decision-gate.ts).
+  decision: decisionEffects,
 };
 
 export type DecideOptions = {
@@ -380,6 +387,8 @@ export type DecideOptions = {
   plan?: Plan;
   /** M1 1.2, G0: a web edit without a note: the next plan version, already in R2, that the Redo writes in place of a replan. */
   newPlan?: { plan: Plan; r2Key: string };
+  /** A decision card's Choose: the option's key. */
+  option?: string;
 } & PieceDecideOptions;
 
 /** A gate is decided from open. Kill may also follow a Redo that is still waiting, as a clip could always be killed mid-Redo. */

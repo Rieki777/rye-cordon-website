@@ -65,6 +65,8 @@ import { withQc } from "../stations/15-qc/review.ts";
 import { rendersSource } from "../stations/15-qc/renders-source.ts";
 // M1 1.6b: packages in the review room
 import { packageSource } from "../stations/16-package/review.ts";
+// Upgrades v2 item 3: decisions as buttons
+import { syncDecisionsFile } from "../shared/decisions.ts";
 
 // M11: Railway waits drainingSeconds (railway.json: 600) between SIGTERM and
 // SIGKILL. Running work gets all of it but 30 s to finish (shutdownGraceMs).
@@ -261,6 +263,19 @@ const app = buildApp({
 });
 
 const logAlertFailure = (err: unknown) => console.error("Could not send an alert to Telegram:", err);
+
+// Upgrades v2 item 3: the coordinator's decisions file (docs/setup/decisions.json), upserted by
+// key on the api. Answered ones are never touched. A file that doesn't parse is told, never fatal.
+if (ownsBot) {
+  await syncDecisionsFile(db, { docsDir: config.docsDir, defaultLane: config.defaultLane }).then(
+    (r) => {
+      if (r && (r.added.length || r.updated.length || r.withdrawn.length)) {
+        console.log(`Decisions: ${r.added.length} added, ${r.updated.length} updated, ${r.withdrawn.length} withdrawn.`);
+      }
+    },
+    (err) => app.ctx.alerter.alert("decisions", `The decisions file didn't load: ${errorText(err).slice(0, 300)}`).catch(logAlertFailure),
+  );
+}
 
 // The last line of defense: log it, tell Rye, keep running. Sentry's own handler records it too.
 process.on("unhandledRejection", (reason) => {

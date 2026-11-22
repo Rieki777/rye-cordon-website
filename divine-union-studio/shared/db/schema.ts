@@ -351,6 +351,8 @@ export const GATE_KINDS = [
   "piece_review",
   // Red team H5: an order paused at its budget (Raise or Stop here; shared/order-budget.ts).
   "order_budget",
+  // Upgrades v2 item 3: a product decision Rye answers on a button card (shared/decision-gate.ts).
+  "decision",
 ] as const;
 /** decided: where a compare gate ends, whatever the pick (the pick is on its trial sample). */
 export const GATE_STATUSES = ["open", "approved", "redo", "killed", "expired", "decided"] as const;
@@ -1137,4 +1139,43 @@ export const packages = mysqlTable(
     updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex("packages_piece_platform_version").on(t.pieceId, t.platform, t.version), index("packages_lane").on(t.lane, t.platform)],
+);
+
+/** How careful a decision card is. destructive and billing say so on the card. No kind ever answers itself. */
+export const DECISION_KINDS = ["normal", "destructive", "billing"] as const;
+
+/** One answer a decision offers: key rides in the button's data, label is the button. */
+export type DecisionOption = { key: string; label: string; detail?: string };
+
+// Upgrades v2 item 3: the open product decisions, from docs/setup/decisions.json
+// (the coordinator edits it; shared/decisions.ts upserts it by key at boot).
+// Each has a `decision` gate (subject decision:<key>) that Rye answers through
+// decideGate(). An answered row is never changed by the file again.
+export const decisions = mysqlTable(
+  "decisions",
+  {
+    key: varchar("key", { length: 48 }).primaryKey(),
+    lane: lane(),
+    question: text("question").notNull(),
+    context: text("context"),
+    kind: mysqlEnum("kind", DECISION_KINDS).notNull().default("normal"),
+    options: json("options").$type<DecisionOption[]>().notNull(),
+    // An option's key, or null when nothing is recommended.
+    recommended: varchar("recommended", { length: 20 }),
+    // Its place in the file: cards and lists go in this order.
+    position: int("position").notNull(),
+    gateId: varchar("gate_id", { length: 26 }).notNull(),
+    // The option Rye picked, or "other" for Something else (his words are in note).
+    answer: varchar("answer", { length: 20 }),
+    note: text("note"),
+    answeredAt: datetime("answered_at", { fsp: 3 }),
+    // The file marked it withdrawn while it was still open.
+    withdrawnAt: datetime("withdrawn_at", { fsp: 3 }),
+    // The newest card that shows it, and the Something else prompt waiting for his words. Display only.
+    cardMessageId: int("card_message_id"),
+    notePromptMessageId: int("note_prompt_message_id"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("decisions_gate").on(t.gateId), index("decisions_note_prompt").on(t.notePromptMessageId)],
 );

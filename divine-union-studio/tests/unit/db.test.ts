@@ -32,6 +32,8 @@ test("the migration creates every table", async () => {
     "clips",
     // WP 1.3 (0014_media).
     "color_fits",
+    // Upgrades v2 item 3 (0025_decisions).
+    "decisions",
     "drive_seen",
     // M1 1.4
     "edls",

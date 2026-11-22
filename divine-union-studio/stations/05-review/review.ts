@@ -26,6 +26,7 @@ import {
   renderLongformVideoCard,
   type Card,
 } from "./card.ts";
+import { decisionsNudge } from "../../shared/decisions.ts";
 import { onPlanButton } from "../10-plan/card.ts";
 import { onOrderBudgetButton } from "../10-plan/budget-card.ts";
 import type { Config } from "../../shared/config.ts";
@@ -142,11 +143,14 @@ export async function saturdayBatch(deps: ReviewDeps): Promise<number> {
     .from(clips)
     .innerJoin(uploads, eq(uploads.sourceId, clips.sourceId))
     .where(and(eq(clips.state, "drafted"), eq(uploads.status, "cut")));
+  // Upgrades v2 item 3: one gentle line when decisions are open, on the weekly message only.
+  const nudge = await decisionsNudge(deps.db);
+  const withNudge = (line: string) => (nudge ? `${line}\n${nudge}` : line);
   if (ready.length === 0) {
-    await deps.messenger.send("Review reel: no cards waiting.");
+    await deps.messenger.send(withNudge("Review reel: no cards waiting."));
     return 0;
   }
-  await deps.messenger.send("Review reel. One card per clip: Approve, Redo, or Kill.");
+  await deps.messenger.send(withNudge("Review reel. One card per clip: Approve, Redo, or Kill."));
   let sent = 0;
   for (const { sourceId } of ready) sent += await sendCards(deps, sourceId);
   return sent;

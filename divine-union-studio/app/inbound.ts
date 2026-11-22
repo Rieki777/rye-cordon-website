@@ -26,6 +26,8 @@ import type { Ctx } from "./context.ts";
 import { answerCompareNote, isCompareButton, onCompareButton } from "./trials.ts";
 // M1 1.7: review
 import { onOrderButton } from "../stations/05-review/order-card.ts";
+// Upgrades v2 item 3: decision cards.
+import { answerDecisionNote, onDecisionButton } from "./decisions.ts";
 
 const NOTE_WINDOW_MS = 60 * 60_000;
 
@@ -88,6 +90,8 @@ async function onText(ctx: Ctx, i: Extract<Inbound, { type: "text" }>): Promise<
       return;
     }
     if (await answerCompareNote(ctx, i.replyTo, i.text)) return;
+    // A decision's Something else: the reply is the answer.
+    if (await answerDecisionNote(ctx, i.replyTo, i.text)) return;
     const carded = await findClipByCard(db, i.replyTo);
     if (carded) {
       const reviewId = await recordVerdict(db, carded, "note", i.text);
@@ -210,6 +214,8 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
       if (isCompareButton(i.data)) return onCompareButton(ctx, i.callbackId, i.data);
       // M1 1.7: an order card's "Approve the 19".
       if (await onOrderButton(ctx.deps, i.callbackId, i.data)) return;
+      // A decision card's answer.
+      if (await onDecisionButton(ctx, i.callbackId, i.data)) return;
       return onButton(ctx.deps, i.callbackId, i.data);
     case "unsupported":
       await messenger.send(`I take video, voice notes, audio, and text. ${captureHint(ctx.deps.config)}`);
