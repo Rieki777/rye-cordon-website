@@ -17,6 +17,7 @@ import VideoZeppelin, { FILM_COUNT, filmsSeen } from "@/components/living/VideoZ
 import { forestSummary } from "@/components/living/forestStore";
 import { zeppelin } from "@/data/zeppelins";
 import { FACTS } from "@/data/facts";
+import { LITE } from "@/lib/lite";
 import VoiceButton from "@/components/voice/VoiceButton";
 import { useVoices } from "@/components/voice/useVoices";
 import ReelStrip from "@/components/reel/ReelStrip";
@@ -110,7 +111,7 @@ function Trailhead() {
         </div>
         {/* for villages: the price, the time and how to start, on the first screen */}
         <div className="ex-village-box mt-7">
-          <p className="mpe-mono text-[0.66rem] m-0" style={{ color: "#4b6b3a" }}>For villages</p>
+          <p className="mpe-mono text-[0.66rem] m-0" style={{ color: "#4b6b3a" }}>For land projects and village founders</p>
           <p className="m-0 mt-1 leading-snug">
             I design your village's whole game with you in 3 months, from <b>US$21,000</b>. Remote, worldwide.
           </p>
@@ -150,8 +151,8 @@ function AmoraStop() {
         A regenerative village on the South Pacific coast of Costa Rica, organized as one infinite game.
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-        <img src="/images/games/amora-sunset-1.webp" alt="Acro yoga silhouetted against the sun setting over the ocean at Amora" className="ex-shot block h-52 sm:h-48" style={{ objectPosition: "center 30%" }} loading="lazy" />
-        <img src="/images/games/amora-sunset-2.webp" alt="A child on a parent's shoulders under a pink sunset sky at Amora" className="ex-shot h-48 hidden sm:block" loading="lazy" />
+        <img src="/images/games/amora-sunset-1.webp" alt="Acro yoga silhouetted against the sun setting over the ocean at Amora" className="ex-shot h-48 hidden sm:block" style={{ objectPosition: "center 30%" }} loading="lazy" />
+        <img src="/images/games/amora-sunset-2.webp" alt="A child on a parent's shoulders under a pink sunset sky at Amora" className="ex-shot block h-52 sm:h-48" loading="lazy" />
         <img src="/images/games/amora-sunset-3.webp" alt="Two acro yoga poses silhouetted on the ridge at dusk at Amora" className="ex-shot h-48 hidden sm:block" style={{ objectPosition: "center 40%" }} loading="lazy" />
       </div>
       <p className="mpe-hand text-2xl mt-2 text-right">sunsets on the ridge at Amora</p>
@@ -159,8 +160,8 @@ function AmoraStop() {
       <div className="grid md:grid-cols-[1.15fr_1fr] gap-8 mt-5">
         <div className="space-y-4 mpe-soft leading-relaxed">
           <p>
-            Amora is a multigenerational village in Dominicalito, a ten-minute walk from the beach. Residents own their
-            homes, and every resident is a co-steward of the land, which we hold as a whole.
+            Amora is a multigenerational village in Dominicalito, a ten-minute walk from the beach. Households will own
+            their homes, and every resident is a co-steward of the land, which we hold as a whole.
           </p>
           <p>
             <strong className="text-[color:var(--ink)]">The Amora Game</strong> is how we organize ourselves. Each person
@@ -202,7 +203,7 @@ function AmoraStop() {
       {/* what I bring to a team: the door before I got involved, and after */}
       <div className="mt-9">
         <p className="mpe-mono text-[0.68rem] mb-1" style={{ color: "var(--teal)" }}>What I bring to a team</p>
-        <h3 className="mpe-display text-3xl md:text-4xl mb-5">How you joined Amora, before me and with me.</h3>
+        <h3 className="mpe-display text-3xl md:text-4xl mb-5">How Amora's founding team forms, before me and with me.</h3>
         <div className="amora-ba">
           <div className="amora-ba-before">
             <p className="mpe-mono text-[0.64rem] mb-2" style={{ color: "#5b5a48" }}>Before I got involved</p>
@@ -211,7 +212,7 @@ function AmoraStop() {
               You proposed a venture on amora.cr and waited to hear back. What the village needed, and where you'd fit, lived
               in a few people's heads.
             </p>
-            <Ext href="https://amora.cr/work-with-us/" className="mpe-btn mpe-btn-ghost !py-2.5">The old door</Ext>
+            <Ext href="https://amora.cr/work-with-us/" className="mpe-btn mpe-btn-ghost !py-2.5">The venture form</Ext>
           </div>
           <span className="amora-ba-arrow" aria-hidden="true">
             <ArrowRight className="w-6 h-6" />
@@ -238,13 +239,19 @@ function AmoraStop() {
             </div>
           </div>
         </div>
+        <p className="mpe-soft mt-5">
+          Thinking of living at Amora with your family?{" "}
+          <a href="https://amora.regencivics.earth/resident" target="_blank" rel="noopener noreferrer" className="mpe-link">
+            Visit and meet the village <ArrowUpRight className="w-4 h-4" />
+          </a>
+        </p>
         <p className="mpe-hand text-2xl mt-4">
           that's the work: turning what lives in a few heads into a game anyone can play.{" "}
           <Link href="/contact?path=crew" className="underline decoration-1 underline-offset-4">write to me</Link>
         </p>
       </div>
       <div className="flex flex-wrap gap-x-6 gap-y-2 mt-5 text-sm">
-        {g.links.filter((l) => !/roles|work-with-us/.test(l.href)).map((l) => (
+        {g.links.filter((l) => !/roles|work-with-us|resident/.test(l.href)).map((l) => (
           <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="mpe-link">
             {l.label} <ArrowUpRight className="w-4 h-4" />
           </a>
@@ -352,7 +359,7 @@ function EngineStop() {
   const g = gameById("village-os");
   return (
     <Waypoint id="village-os" n="V" color="#7a5312" side="right" width={700} label="Waypoint five: Village OS">
-      <Coord>Self-hosted, anywhere · AGPL</Coord>
+      <Coord>Free and open source · runs anywhere</Coord>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 className="mpe-display text-5xl">Village OS</h2>
         <span className="mpe-chip mpe-mono -rotate-1 mb-1" style={{ color: "#7a5312" }}>
@@ -592,7 +599,7 @@ function TrailScore() {
   }, []);
   const tiles = [
     { k: `${plants.n}/27`, v: "plants grown", sub: plants.n === 27 ? "the whole food forest" : plants.n ? `${plants.layers} of 9 layers` : "tap the ground" },
-    { k: `${ships}/7`, v: "airships met", sub: ships >= 7 ? "the whole fleet" : ships ? "the sky is filling" : "tap the sky" },
+    ...(LITE ? [] : [{ k: `${ships}/7`, v: "airships met", sub: ships >= 7 ? "the whole fleet" : ships ? "the sky is filling" : "tap the sky" }]),
     { k: `${films}/${FILM_COUNT}`, v: "films watched", sub: films >= FILM_COUNT ? "every film in the fleet" : films ? "from the zeppelins" : "tap a zeppelin" },
     { k: xp ? `${xp.b} mi` : "not yet", v: "the expedition", sub: xp ? `alone went ${xp.a} mi` : "walk it at the rest stop" },
     { k: `${village}`, v: "village buildings", sub: village ? "a village is taking root" : "build one from the field guide" },

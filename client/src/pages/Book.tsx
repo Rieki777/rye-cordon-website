@@ -231,7 +231,7 @@ export default function Book() {
 
                     {readable ? (
                       <div className="mt-5 flex items-center justify-between gap-3">
-                        <span className="text-foreground/55 text-sm">
+                        <span className="text-foreground/75 text-sm">
                           {edition.spreads.length} chapters · {readingMinutes(edition)} min
                         </span>
                         <span className="inline-flex items-center gap-1.5 text-emerald-deep font-semibold group-hover:text-gold-warm">

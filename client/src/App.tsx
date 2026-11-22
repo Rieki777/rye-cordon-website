@@ -5,9 +5,9 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
-import Games from "./pages/Games";
 
 // The night-world pages ship in the main bundle; everything else loads on visit.
+const Games = lazy(() => import("./pages/Games"));
 const Journey = lazy(() => import("./pages/Journey"));
 const Blog = lazy(() => import("./pages/Blog"));
 const BlogPost = lazy(() => import("./pages/BlogPost"));

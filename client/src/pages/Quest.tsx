@@ -57,7 +57,7 @@ function CharacterCard({ id, onPick }: { id: PathId; onPick: (id: PathId) => voi
           {c.calling}
         </p>
         <p className="mpe-hand text-2xl leading-none -mb-1">me as</p>
-        <h2 className={`mpe-display ${c.featured ? "text-4xl md:text-5xl" : "text-3xl"} mb-3`}>{c.name}</h2>
+        <h2 className={`mpe-display [overflow-wrap:anywhere] ${c.featured ? "text-4xl lg:text-5xl" : "text-3xl"} mb-3`}>{c.name}</h2>
         <p className="mpe-soft leading-relaxed flex-1">{c.blurb}</p>
         {c.links && (
           <div className="flex flex-wrap gap-x-4 gap-y-2 mt-4 text-sm">
@@ -299,6 +299,7 @@ export default function Quest() {
 
                 {step === "sheet" && (
                   <form
+                    noValidate
                     className="max-w-xl"
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -321,7 +322,7 @@ export default function Quest() {
                         { id: "q-link", label: "A link about you or your project (optional)", value: link, set: setLink, type: "text", req: false, auto: "url" },
                       ].map((f) => (
                         <label key={f.id} htmlFor={f.id} className="block">
-                          <span className="mpe-mono text-[0.7rem] mpe-soft">{f.label}</span>
+                          <span className="mpe-mono text-[0.8rem] mpe-soft">{f.label}</span>
                           <input
                             id={f.id}
                             type={f.type}

@@ -29,13 +29,20 @@ export const SOURCES: Source[] = [
   {
     claim: `${FACTS.moved} moved toward regeneration`,
     detail:
-      "Funding and rewards that flowed through SEEDS and the regenerative projects it supported. We also experimented with universal basic income and learned a lot.",
-    where: "SEEDS",
-    href: "https://joinseeds.earth",
+      "Funding and rewards that flowed through SEEDS and Hypha to regenerative projects and the people doing the work. Hypha alone distributed millions of dollars without ever setting up a bank account or a company. In SEEDS we also experimented with universal basic income and learned a lot.",
+    where: "SEEDS and Hypha",
+    href: "https://hypha.earth",
+  },
+  {
+    claim: `${FACTS.orgsBuilt} organizations co-founded or built`,
+    detail: "The Heart Collaborative, SEEDS, Hypha and ReGen Civics.",
+    where: "My story",
+    href: "/journey",
   },
   {
     claim: `Hypha, from ${FACTS.hyphaStart}`,
-    detail: "Coordination tools for organizations that run without bosses: proposals, roles and consent.",
+    detail:
+      "I named and helped form Hypha DAO: coordination tools for organizations that run without bosses, with proposals, roles and consent. It coordinated hundreds of contributors across dozens of countries.",
     where: "Hypha",
     href: "https://hypha.earth",
   },
@@ -44,6 +51,18 @@ export const SOURCES: Source[] = [
     detail: "Amora's land in Dominicalito, Costa Rica: protected land, trees planted since 2024, and forest left standing.",
     where: "Amora",
     href: "https://amora.cr",
+  },
+  {
+    claim: "30+ places and intentional communities",
+    detail: "After the Marines: Guatemala, Bali and more than thirty other places, studying permaculture and community organizing.",
+    where: "My story",
+    href: "/journey",
+  },
+  {
+    claim: "Building in crypto since 2011",
+    detail: "I started building in crypto in 2011, six years before SEEDS.",
+    where: "Speaking",
+    href: "/speaking",
   },
   {
     claim: "Land projects in the ReGen Civics season",

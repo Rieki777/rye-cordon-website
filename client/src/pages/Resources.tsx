@@ -184,7 +184,7 @@ export default function Resources() {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
-              className="text-gold-warm text-sm uppercase tracking-[0.25em] mb-3"
+              className="text-[#8a5a1c] text-sm uppercase tracking-[0.25em] mb-3"
             >
               The Toolkit
             </motion.p>
@@ -272,7 +272,7 @@ export default function Resources() {
                             {item.title}
                           </h3>
                           <p
-                            className="text-gold-warm text-sm mb-3"
+                            className="text-[#8a5a1c] text-sm mb-3"
                             style={{
                               fontFamily: "'Cormorant Garamond', serif",
                               fontStyle: "italic",
@@ -331,7 +331,7 @@ export default function Resources() {
                               {item.title}
                             </h3>
                             <p
-                              className="text-gold-warm text-sm mb-2"
+                              className="text-[#8a5a1c] text-sm mb-2"
                               style={{
                                 fontFamily: "'Cormorant Garamond', serif",
                                 fontStyle: "italic",
@@ -365,7 +365,7 @@ export default function Resources() {
                                 <Button asChild
                                     size="sm"
                                     variant="outline"
-                                    className="border-gold-warm/60 text-gold-warm hover:bg-gold-warm hover:text-cream text-xs"
+                                    className="border-gold-warm/60 text-[#8a5a1c] hover:bg-gold-warm hover:text-cream text-xs"
                                   >
                                   <a
                                   href={item.websiteUrl}
@@ -451,7 +451,7 @@ export default function Resources() {
                       <p className="text-foreground/60 text-sm mt-1">
                         A playful, image-rich version with watercolor illustrations on every page. Great for sharing the vision with all ages.
                       </p>
-                      <p className="text-gold-warm text-xs font-medium mt-2 flex items-center gap-1">
+                      <p className="text-[#8a5a1c] text-xs font-medium mt-2 flex items-center gap-1">
                         <Download className="w-3.5 h-3.5" />
                         44 pages, illustrated PDF
                       </p>

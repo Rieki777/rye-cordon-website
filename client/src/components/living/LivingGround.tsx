@@ -17,7 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { BUILDINGS, LAYERS, PLANTS, SHIPS, VILLAGE_SHEET, paint, onPaint, type Building, type Plant, type Ship } from "./forest";
 import { clearForest, forestSummary, loadForest, saveForest } from "./forestStore";
 import { FILM_COUNT, filmsSeen } from "./VideoZeppelin";
-import { setForestLayers, setForestSound } from "./forestSound";
+import { canForestSound, setForestLayers, setForestSound } from "./forestSound";
 import { LITE } from "@/lib/lite";
 
 type Live = {
@@ -61,6 +61,8 @@ export type ForestApi = {
   /** the building a tap will place, or null */
   pickBuilding: (id: string | null) => void;
   undoBuilding: () => boolean;
+  /** how many plants and buildings are on screen right now */
+  visible: () => number;
   removeBuilding: (key: number) => void;
   /** close the remove button without removing anything */
   closeHut: () => void;
@@ -178,6 +180,8 @@ export default function LivingGround({
 
     // ---------- memory: the land is kept between visits ----------
     let saveT = 0;
+    // saved plants this screen doesn't draw (a phone draws fewer): kept, and written back
+    let held: Array<{ id: string; u: number; v: number; s: number; f: boolean }> = [];
     const r5 = (n: number) => Math.round(n * 1e5) / 1e5;
     const writeSave = () => {
       saveT = 0;
@@ -188,7 +192,7 @@ export default function LivingGround({
       }
       saveForest({
         v: 1,
-        plants: plants.filter((q) => !q.dying).map((q) => ({ id: q.p.id, u: r5(q.u), v: r5(q.v), s: r5(q.size), f: q.flip })),
+        plants: [...held, ...plants.filter((q) => !q.dying).map((q) => ({ id: q.p.id, u: r5(q.u), v: r5(q.v), s: r5(q.size), f: q.flip }))].slice(-200),
         found: Array.from(found),
         ships: Array.from(shipsFound),
         village: village.filter((h) => !h.dying).map((h) => ({ id: h.b.id, u: r5(h.u), v: r5(h.v), s: r5(h.size) })),
@@ -497,9 +501,12 @@ export default function LivingGround({
       }
       return null;
     };
-    // the faded cards still count as cards: look under them for a moment
+    // the faded cards still count as cards: look under them for a moment.
+    // Phones are the exception: the cards cover almost the whole width there,
+    // so while you're building, the land under them is open to build on.
     const landAt = (x: number, y: number) => {
       const root = document.documentElement;
+      if (W < 760) return isLand(document.elementFromPoint(x, y), x, y);
       root.classList.add("lg-hittest");
       const el = document.elementFromPoint(x, y);
       root.classList.remove("lg-hittest");
@@ -510,11 +517,15 @@ export default function LivingGround({
       pickRef.current(h ? { key: h.key, b: h.b, x: sx(h.u), top: sy(h.v) - h.b.h * h.size * h.b.ground, base: sy(h.v) } : null);
       kick();
     };
+    // what Undo reverses: the last building placed or removed
+    const history: Array<{ did: "place" | "remove"; hut: Hut }> = [];
     const place = (x: number, y: number, b: Building) => {
       const now = performance.now();
       const [u, v] = toWorld(x, y);
       for (const h of village) h.label = false;
-      village.push({ key: ++seq, b, u, v, size: k * (0.95 + Math.random() * 0.1), born: now, dying: 0, label: true });
+      const hut: Hut = { key: ++seq, b, u, v, size: k * (0.95 + Math.random() * 0.1), born: now, dying: 0, label: true };
+      village.push(hut);
+      history.push({ did: "place", hut });
       ripples.push({ u, v, born: now, s: k * 1.3 });
       if (!reduce) {
         for (let i = 0; i < 10; i++) {
@@ -531,8 +542,9 @@ export default function LivingGround({
       villageRef.current({ n: aliveHuts(), b, did: "placed" });
       kick();
     };
-    const removeHut = (h: Hut) => {
+    const removeHut = (h: Hut, undoing = false) => {
       if (h.dying) return;
+      if (!undoing) history.push({ did: "remove", hut: { ...h } });
       h.dying = performance.now();
       if (hutSel === h.key) pickHut(null);
       persist();
@@ -1059,7 +1071,9 @@ export default function LivingGround({
     const restore = () => {
       const s = loadForest();
       const old = performance.now() - 60000; // long since grown: no bounce, no ripple
-      for (const sp of s.plants.slice(-(W < 760 ? 34 : 72))) {
+      const drawn = W < 760 ? 34 : 72;
+      held = s.plants.slice(0, Math.max(0, s.plants.length - drawn)) as typeof held;
+      for (const sp of s.plants.slice(-drawn)) {
         const p = PLANTS.find((x) => x.id === sp.id);
         if (p) plants.push({ id: ++seq, p, u: sp.u, v: sp.v, size: sp.s, flip: sp.f, born: old, dying: 0, sway: 0, swayV: 0, label: false });
       }
@@ -1205,11 +1219,26 @@ export default function LivingGround({
         loadVillage();
       },
       undoBuilding: () => {
-        const alive = village.filter((h) => !h.dying);
-        const last = alive.reduce<Hut | null>((m, h) => (!m || h.key > m.key ? h : m), null);
+        const last = history.pop();
         if (!last) return false;
-        removeHut(last);
+        if (last.did === "place") {
+          const h = village.find((x) => x.key === last.hut.key);
+          if (h) removeHut(h, true);
+          return true;
+        }
+        // bring back the building that was removed, where it stood
+        const back: Hut = { ...last.hut, key: ++seq, born: performance.now() - 60000, dying: 0, label: false };
+        village.push(back);
+        persist();
+        villageRef.current({ n: aliveHuts(), b: back.b, did: "placed" });
+        kick();
         return true;
+      },
+      visible: () => {
+        const on = (x: number, y: number) => x > -40 && x < W + 40 && y > 0 && y < H + 40;
+        return (
+          plants.filter((q) => !q.dying && on(sx(q.u), sy(q.v))).length + village.filter((h) => !h.dying && on(sx(h.u), sy(h.v))).length
+        );
       },
       removeBuilding: (key) => {
         const h = village.find((x) => x.key === key);
@@ -1298,6 +1327,7 @@ export function FieldGuide() {
   const [open, setOpen] = useState(false);
   // see = the cards step aside; build = the village builder is open
   const [view, setView] = useState<ForestMode>("normal");
+  const [seeHere, setSeeHere] = useState(0);
   const [village, setVillage] = useState(boot.village);
   const [pick, setPick] = useState<string | null>(null);
   const [hutPick, setHutPick] = useState<HutPick | null>(null);
@@ -1468,6 +1498,7 @@ export function FieldGuide() {
   const root = () => document.documentElement;
   const seeForest = () => {
     setOpen(false);
+    setSeeHere(api.current?.visible() ?? 0);
     setView("see");
     api.current?.setMode("see");
     root().classList.add("lg-seeing");
@@ -1601,7 +1632,7 @@ export function FieldGuide() {
             <path d="M12 14.5c0-3-2.4-5-5.5-5 0 3 2.4 5 5.5 5Z" />
             <path d="M7 21h10" />
           </svg>
-          <span className="lg-chip-t">{n === 0 && hint ? (touch ? "Tap the sky, then the land" : "Move over the sky and the land") : "Food forest"}</span>
+          <span className="lg-chip-t">{n === 0 && hint ? (LITE ? "Tap the land to plant" : touch ? "Tap the sky, then the land" : "Move over the sky and the land") : "Food forest"}</span>
           <span className="lg-chip-n">
             {n}
             <span aria-hidden="true">/</span>
@@ -1689,7 +1720,7 @@ export function FieldGuide() {
               <button
                 type="button"
                 className="lg-btn"
-                hidden={LITE}
+                hidden={LITE || !canForestSound()}
                 aria-pressed={sound}
                 onClick={() => {
                   setForestSound(!sound);
@@ -1723,7 +1754,7 @@ export function FieldGuide() {
       </div>
       {view === "see" && (
         <div ref={seeBar} className="lg-see" role="region" aria-label="Your forest" data-no-sprout>
-          <p className="lg-see-t">Here's what you grew, right where you are.</p>
+          <p className="lg-see-t">{seeHere ? "Here's what you grew, right where you are." : "Nothing grown right here yet. This land is open."}</p>
           <p className="lg-see-s">{touch ? "Tap" : "Click"} anywhere to bring the cards back.</p>
           <div className="lg-see-btns">
             <button ref={buildBtn} type="button" className="lg-btn lg-btn-ink" onClick={startBuild}>

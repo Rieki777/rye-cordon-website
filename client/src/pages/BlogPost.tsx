@@ -47,7 +47,7 @@ function BlogSubscribeForm() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Your email"
-          className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-white/80 border border-gold-warm/20 text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-gold-warm/30 text-sm"
+          className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-white/80 border border-gold-warm/20 text-base md:text-sm text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-gold-warm/30 text-sm"
           required
         />
       </div>
@@ -278,7 +278,7 @@ export default function BlogPost() {
       author: {
         "@type": "Person",
         name: "Rye (Rieki) Cordon",
-        jobTitle: "Regenerative Systems Designer",
+        jobTitle: "Game designer for real-life regenerative villages",
         url: window.location.origin,
       },
       publisher: {
@@ -420,7 +420,7 @@ export default function BlogPost() {
             {/* Author */}
             <div className="mt-8 p-5 bg-sage-light/50 rounded-xl flex items-center gap-4">
               <img
-                src="/storage/multiplayer/legacy/tvFSvySAwRPseRkd.png"
+                src="/images/rye-avatar.webp"
                 alt="Rye Cordon"
                 className="w-14 h-14 rounded-full object-cover"
               />
@@ -432,7 +432,7 @@ export default function BlogPost() {
                   Rye (Rieki) Cordon
                 </p>
                 <p className="text-foreground/75">
-                  Regenerative systems designer, health coach, and father.
+                  Game designer for real-life regenerative villages, and father.
                 </p>
               </div>
             </div>

@@ -127,7 +127,7 @@ export default function Roles() {
                 </a>
               ))}
             </div>
-            <p className="mpe-hand text-2xl mt-6">I answer within a few business days. more roles coming as the games grow.</p>
+            <p className="mpe-hand text-2xl mt-6">I answer within a few business days, and I add roles as the games grow.</p>
           </section>
         </div>
       </div>
