@@ -28,7 +28,7 @@ const sizes: Record<Aspect, { width: number; height: number }> = {
 };
 
 describe("the safe zone", () => {
-  test.each(["divine-union", "regen-civics", "rye"] as const)("no text box outside it, on any aspect (%s)", async (lane) => {
+  test.each(["divine-union", "regen-civics"] as const)("no text box outside it, on any aspect (%s)", async (lane) => {
     const kit = await kits.kitFor(lane, null);
     for (const aspect of ASPECTS) {
       const edl = edlFixture(words, { lane, beats, versions: [{ ...edlFixture(words).versions[0]!, ending: { kind: "end_card", text: "Now booking." } }] });

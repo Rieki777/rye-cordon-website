@@ -46,9 +46,9 @@ test.each(["Visit multiplayer.earth", "Rye Cordon, now booking.", "@ryecordon"])
   const raw = BrandKitFile.parse(JSON.parse(await readFile(path.join(DOCS, "lanes/divine-union/brand.json"), "utf8")));
   expect(kitErrors({ ...raw, disclosure_line: line }).join("\n")).toContain("Rye's real identity");
   expect(kitErrors({ ...raw, end_card: { ...raw.end_card, text: line } }).join("\n")).toContain("Rye's real identity");
-  // His own lane may name him.
-  const rye = BrandKitFile.parse(JSON.parse(await readFile(path.join(DOCS, "lanes/rye/brand.json"), "utf8")));
-  expect(kitErrors({ ...rye, disclosure_line: line })).toEqual([]);
+  // A sincere lane may name him (his own first-person pieces folded into Regen Civics, 2026-11-22).
+  const civics = BrandKitFile.parse(JSON.parse(await readFile(path.join(DOCS, "lanes/regen-civics/brand.json"), "utf8")));
+  expect(kitErrors({ ...civics, disclosure_line: line })).toEqual([]);
 });
 
 test("a critic's shorten_text fix can't put Rye's name on screen", async () => {

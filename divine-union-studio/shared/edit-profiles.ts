@@ -67,7 +67,6 @@ export const LANE_EDIT: Record<LaneId, LaneEdit> = {
   "divine-union": { maxCutsPerSec: 0.33, endings: ["loop", "end_card", "button", "point_to_related"], note: "an in-world end card on Reels, loop or end card on TikTok, point to the Transmission on Shorts; never a send line that winks" },
   // WP L: SEEDS is part of Regen Civics; its land rules came with it.
   "regen-civics": { maxCutsPerSec: null, endings: null, note: "one idea per piece; at most one call to action; the keyword in the first frame's text; every generated piece ends on the real land" },
-  rye: { maxCutsPerSec: null, endings: ["button", "end_card"], note: "his words only; one clear invitation" },
 };
 
 /** A platform's rules as one lane uses them: endings narrowed, the stricter pace. */

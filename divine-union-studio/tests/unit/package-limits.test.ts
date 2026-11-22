@@ -3,12 +3,13 @@
 // limit, YouTube's description refuses < and > like its title, and the
 // chapters block is linted as its own field.
 import { expect, test } from "vitest";
-import { laneOf } from "../../shared/lanes.ts";
+import { laneOf, type Lane, type LaneId } from "../../shared/lanes.ts";
 import { PROFILES, textLength, xWeightedLength } from "../../shared/platforms.ts";
 import { cleanChapters, hashtagsIn, lintPackage, trimPackage, type LintContext, type PackageText } from "../../stations/16-package/lint.ts";
 
 const DU = laneOf("divine-union");
-const RYE = laneOf("rye");
+// A sincere lane outside the search rule (the Rye lane was one until it folded into Regen Civics, 2026-11-22).
+const RYE: Lane = { ...laneOf("regen-civics"), id: "plain-sincere" as LaneId };
 const text = (over: Partial<PackageText> = {}): PackageText => ({ title: null, description: "Your aura has been assessed.", hashtags: [], first_comment: null, alt_text: null, ...over });
 const codes = (t: PackageText, c: LintContext) => lintPackage(t, c).errors.map((e) => `${e.code}:${e.field}`);
 const ctx = (platform: LintContext["platform"], over: Partial<LintContext> = {}): LintContext => ({ lane: RYE, platform, searchPhrase: null, ...over });

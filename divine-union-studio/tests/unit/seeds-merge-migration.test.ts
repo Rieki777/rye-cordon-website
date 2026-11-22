@@ -139,7 +139,7 @@ test("lessons from SEEDS are a Regen Civics run's lessons; Divine Union's never 
 
 test("the budgets fold: SEEDS' 200 plus Regen Civics' default 30; SEEDS spend counts toward Regen Civics", async () => {
   const budgets = await budgetsNow({ db, budgets: DEFAULT_MONTHLY_BUDGETS });
-  expect(budgets.lanes).toEqual({ "divine-union": 25, "regen-civics": 230, rye: 0, reserve: 30 });
+  expect(budgets.lanes).toEqual({ "divine-union": 25, "regen-civics": 230, reserve: 30 });
   const keys = (await db.select().from(appState)).map((r) => r.key).sort();
   expect(keys.filter((k) => k.includes("seeds"))).toEqual([]);
   expect((await monthSpend({ db, timeZone: TZ })).lanes["regen-civics"].budgetedUsd).toBe(12);

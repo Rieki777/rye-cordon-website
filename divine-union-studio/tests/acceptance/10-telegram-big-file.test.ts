@@ -33,7 +33,7 @@ test("a 400 MB video sent as a file is acked in under 5 seconds, streamed to R2,
 
   const started = Date.now();
   await t.app.handle(video({ fileId: "big-file", fileUniqueId: "big-uniq", fileSize: SIZE, mime: "video/quicktime", fileName: "long-take.mov" }));
-  const ack = t.messenger.find(/^Got it\. #1 \(([0-9A-Z]{26})\) for Divine Union \(no lane tag, so the default; tag #civics, #rye or #du to choose\)\. Transcribing\.$/);
+  const ack = t.messenger.find(/^Got it\. #1 \(([0-9A-Z]{26})\) for Divine Union \(no lane tag, so the default; tag #civics or #du to choose\)\. Transcribing\.$/);
   expect(ack).toBeDefined();
   expect(Date.now() - started).toBeLessThan(5000);
 

@@ -4,8 +4,8 @@ import { expect, test } from "vitest";
 import { REPO_DOCS_DIR, loadConfig } from "../../shared/config.ts";
 import { DEFAULT_LANE_ID, LANES, LANE_IDS, laneDir, laneFromText, laneLabel, laneOf, laneTagsIn, mayRoute, parseLaneArg } from "../../shared/lanes.ts";
 
-test("three lanes (SEEDS merged into Regen Civics), and only Divine Union has kayfabe and satire on", () => {
-  expect(LANE_IDS).toEqual(["divine-union", "regen-civics", "rye"]);
+test("two lanes (SEEDS and Rye merged into Regen Civics), and only Divine Union has kayfabe and satire on", () => {
+  expect(LANE_IDS).toEqual(["divine-union", "regen-civics"]);
   expect(LANES.filter((l) => l.kayfabe).map((l) => l.id)).toEqual(["divine-union"]);
   expect(LANES.filter((l) => l.satire).map((l) => l.id)).toEqual(["divine-union"]);
   expect(laneOf("divine-union")).toMatchObject({ name: "The Most Divine Union", tone: "deadpan and fully sincere in-world; the claims are absurd, the delivery never winks", docsDir: "docs/lanes/divine-union" });
@@ -25,7 +25,7 @@ test("a hashtag picks the lane, and #ship is the ReGen Ship series on Regen Civi
   expect(laneFromText("forest garden walk #seeds")).toEqual({ lane: "regen-civics", series: null });
   expect(laneFromText("deck day #SHIP")).toEqual({ lane: "regen-civics", series: "ReGen Ship" });
   expect(laneFromText("#civics town hall")).toEqual({ lane: "regen-civics", series: null });
-  expect(laneFromText("just me #rye")).toEqual({ lane: "rye", series: null });
+  expect(laneFromText("just me #rye")).toEqual({ lane: "regen-civics", series: null });
   expect(laneFromText("#seeds then #du")).toEqual({ lane: "regen-civics", series: null });
 });
 
@@ -42,7 +42,7 @@ test("a command's lane argument takes the id or the tag", () => {
   expect(parseLaneArg("divine-union")).toBe("divine-union");
   expect(parseLaneArg("civics")).toBe("regen-civics");
   expect(parseLaneArg("regen-civics")).toBe("regen-civics");
-  expect(parseLaneArg("rye")).toBe("rye");
+  expect(parseLaneArg("rye")).toBe("regen-civics");
   expect(parseLaneArg("drop")).toBeNull();
   expect(parseLaneArg("")).toBeNull();
 });
@@ -67,7 +67,7 @@ test("DEFAULT_LANE picks the lane for untagged uploads, and must be a lane", () 
   };
   expect(loadConfig(env).defaultLane).toBe("divine-union");
   expect(loadConfig({ ...env, DEFAULT_LANE: "seeds" }).defaultLane).toBe("regen-civics");
-  expect(loadConfig({ ...env, DEFAULT_LANE: "rye" }).defaultLane).toBe("rye");
+  expect(loadConfig({ ...env, DEFAULT_LANE: "rye" }).defaultLane).toBe("regen-civics");
   expect(() => loadConfig({ ...env, DEFAULT_LANE: "amora" })).toThrow("DEFAULT_LANE");
 });
 
@@ -76,7 +76,7 @@ test("the full lane ids and #regen work as tags too, in captions and commands al
   expect(laneFromText("#regen-civics town hall")).toEqual({ lane: "regen-civics", series: null });
   expect(laneFromText("#regen town hall")).toEqual({ lane: "regen-civics", series: null });
   expect(laneFromText("#seeds")).toEqual({ lane: "regen-civics", series: null });
-  expect(laneFromText("#rye")).toEqual({ lane: "rye", series: null });
+  expect(laneFromText("#rye")).toEqual({ lane: "regen-civics", series: null });
   for (const arg of ["regen", "#regen", "regen-civics", "#regen-civics"]) expect(parseLaneArg(arg)).toBe("regen-civics");
   expect(parseLaneArg("#divine-union")).toBe("divine-union");
   expect(laneFromText("#regenship")).toBeNull();
@@ -101,18 +101,16 @@ test("the draft bibles keep a safety net: Regen Civics flags money and health", 
   const { createTestDb } = await import("../helpers/db.ts");
   const { db, drop } = await createTestDb();
   try {
-    const triggers = async (lane: "regen-civics" | "rye") => (await loadLearningDocs(db, REPO_DOCS_DIR, lane)).flagTriggers;
-    expect(await triggers("regen-civics")).toEqual(["financial_instruction", "health_claim"]);
-    expect(await triggers("rye")).toEqual([]);
+    expect((await loadLearningDocs(db, REPO_DOCS_DIR, "regen-civics")).flagTriggers).toEqual(["financial_instruction", "health_claim"]);
   } finally {
     await drop();
   }
 });
 
-test("M1 1.2: the kayfabe wall runs both ways; sincere lanes may share footage", () => {
-  for (const to of ["regen-civics", "rye"] as const) expect(mayRoute("divine-union", to)).toBe(false);
+test("M1 1.2: the kayfabe wall runs both ways", () => {
+  expect(mayRoute("divine-union", "regen-civics")).toBe(false);
   expect(mayRoute("divine-union", "divine-union")).toBe(true);
-  expect(mayRoute("rye", "regen-civics")).toBe(true);
+  expect(mayRoute("regen-civics", "regen-civics")).toBe(true);
   // Red team 2026-11-19: a model must never move sincere footage into Divine Union. Rye starts a Divine Union order for that.
-  for (const from of ["regen-civics", "rye"] as const) expect(mayRoute(from, "divine-union")).toBe(false);
+  expect(mayRoute("regen-civics", "divine-union")).toBe(false);
 });

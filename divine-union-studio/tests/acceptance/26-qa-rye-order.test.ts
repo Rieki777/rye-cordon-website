@@ -310,17 +310,11 @@ describe.skipIf(!tools.ffmpeg || !tools.x265)("QA: Rye's first real order, end t
     const civShorts = modelPiece({ intent: "Seed bank shorts", count: 2, length_sec: { min: 3, max: 40 }, videos: [{ video: 4, hint_lines: [] }] });
     const ryeShort = modelPiece({ intent: "Pirate fun with the HDR clip", platforms: ["instagram_reel", "linkedin"], length_sec: { min: 3, max: 20 }, videos: [{ video: 1, hint_lines: [] }] });
     // A Divine Union order can't send footage to another lane (shared/lanes.ts mayRoute): everything stays in Divine Union.
+    // The Rye lane folded into Regen Civics (2026-11-22), so the pirate fun stays in the order's lane either way.
     const du = LANE2 === "divine-union";
-    const duPirate = { ...ryeShort, platforms: ["youtube_short", "tiktok"] };
-    const route = du
-      ? { groups: [{ lane: LANE2, series: null, ask: "a YouTube piece, shorts, and some pirate fun", videos: [1, 2, 3, 4] }], deferred: [], clarify: [] }
-      : { groups: [{ lane: LANE2, series: null, ask: "a YouTube piece with my voice on it, shorts", videos: [2, 3, 4] }, { lane: "rye", series: null, ask: "pirate fun shorts", videos: [1] }], deferred: [], clarify: [] };
-    const plan = du
-      ? planner(route, { [LANE2]: [longform, angles, civShorts, duPirate] }, { [LANE2]: [{ ...longform, keep: 1 }, { ...angles, keep: 2 }, { ...civShorts, keep: 3, count: 1, intent: "One seed bank short" }, { ...duPirate, keep: 4 }] })
-      : planner(route, { [LANE2]: [longform, angles, civShorts], rye: [ryeShort] }, {
-          [LANE2]: [{ ...longform, keep: 1 }, { ...angles, keep: 2 }, { ...civShorts, keep: 3, count: 1, intent: "One seed bank short" }],
-          rye: [{ ...ryeShort, keep: 4 }],
-        });
+    const pirate = du ? { ...ryeShort, platforms: ["youtube_short", "tiktok"] } : ryeShort;
+    const route = { groups: [{ lane: LANE2, series: null, ask: "a YouTube piece with my voice on it, shorts, and some pirate fun", videos: [1, 2, 3, 4] }], deferred: [], clarify: [] };
+    const plan = planner(route, { [LANE2]: [longform, angles, civShorts, pirate] }, { [LANE2]: [{ ...longform, keep: 1 }, { ...angles, keep: 2 }, { ...civShorts, keep: 3, count: 1, intent: "One seed bank short" }, { ...pirate, keep: 4 }] });
     const base = studioResponder();
     // The fake Director never writes an end card's text; a real one does (Check C25).
     const studio = (req: AgentRequest): AgentResult | null => {

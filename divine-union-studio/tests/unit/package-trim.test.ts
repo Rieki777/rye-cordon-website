@@ -4,12 +4,13 @@
 // back to the caption's first line, else it stays a lint error.
 import { expect, test } from "vitest";
 import { dropTellSentences, isBroken } from "../../shared/kayfabe.ts";
-import { laneOf } from "../../shared/lanes.ts";
+import { laneOf, type Lane, type LaneId } from "../../shared/lanes.ts";
 import type { PlatformId } from "../../shared/platforms.ts";
 import { hasLintErrors, lintEntries, lintPackage, trimPackage, type LintContext, type PackageText } from "../../stations/16-package/lint.ts";
 
 const DU = laneOf("divine-union");
-const RYE = laneOf("rye");
+// A sincere lane outside the search rule (the Rye lane was one until it folded into Regen Civics, 2026-11-22).
+const RYE: Lane = { ...laneOf("regen-civics"), id: "plain-sincere" as LaneId };
 const text = (over: Partial<PackageText> = {}): PackageText => ({ title: null, description: "Your aura has been assessed.", hashtags: [], first_comment: null, alt_text: null, ...over });
 const ctx = (platform: PlatformId, lane = DU): LintContext => ({ lane, platform, searchPhrase: null });
 const codes = (t: PackageText, c: LintContext) => lintPackage(t, c).errors.map((e) => `${e.code}:${e.field}`);

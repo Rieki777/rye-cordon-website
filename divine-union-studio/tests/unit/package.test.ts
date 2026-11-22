@@ -115,13 +115,14 @@ test("lane walls: Divine Union's prompt carries kayfabe and its own lessons only
 });
 
 test("the AI label is true exactly when an EDL asset is generated, on every platform", async () => {
-  const { deps } = await setup("rye", ["instagram_reel"], {
+  const { deps } = await setup("regen-civics", ["instagram_reel"], {
     assets: [
       { id: "font", kind: "font", license: "OFL", ai_generated: false, commercial_rights: false },
       { id: "sky", kind: "image", license: "generated", ai_generated: true, commercial_rights: true },
     ],
   });
-  t.agent.enqueue(success(cleanCopy(["instagram_reel"])));
+  // Regen Civics is a search lane: its copy names a search phrase.
+  t.agent.enqueue(success(cleanCopy(["instagram_reel"], {}, "living fence")));
   const [row] = await packagePiece(deps, PIECE);
   expect(row!.fields.ai_label).toBe(true);
 });
@@ -209,39 +210,39 @@ test("money: the run's actual spend is logged beside its cap; a budget stop fail
 test("made for kids and paid placement come from the lane bible, never from the run", async () => {
   const docs = await mkdtemp(path.join(tmpdir(), "docs-"));
   await cp(t.config.docsDir, docs, { recursive: true });
-  const bible = path.join(docs, "lanes", "rye", "bible.md");
+  const bible = path.join(docs, "lanes", "regen-civics", "bible.md");
   await writeFile(bible, (await readFile(bible, "utf8")).replace("Made for kids: no", "Made for kids: yes\n\nPaid placement: yes"));
-  const s = await laneSettings(docs, "rye");
+  const s = await laneSettings(docs, "regen-civics");
   expect([s.madeForKids, s.paidPlacement]).toEqual([true, true]);
-  expect((await laneSettings(t.config.docsDir, "rye")).paidPlacement).toBe(false);
+  expect((await laneSettings(t.config.docsDir, "regen-civics")).paidPlacement).toBe(false);
   expect(paidPlacementFrom("Paid placement: no")).toBe(false);
   expect(paidPlacementFrom("")).toBe(false);
-  const { deps } = await setup("rye", ["instagram_reel"]);
+  const { deps } = await setup("regen-civics", ["instagram_reel"]);
   // The run can't set them: its answer has no such fields, and extra keys are dropped.
-  t.agent.enqueue(success({ ...cleanCopy(["instagram_reel"]), made_for_kids: true }));
+  t.agent.enqueue(success({ ...cleanCopy(["instagram_reel"], {}, "living fence"), made_for_kids: true }));
   const [row] = await packagePiece({ ...deps, config: { ...t.config, docsDir: docs } }, PIECE);
   expect([row!.fields.made_for_kids, row!.fields.paid_placement]).toEqual([true, true]);
 });
 
 test("fails closed: an unreadable bible or one with no platforms means no packages, a clear note and no retry; an unclear paid placement throws", async () => {
-  expect(() => paidPlacementFrom("Paid placement: maybe", "docs/lanes/rye/bible.md")).toThrow('docs/lanes/rye/bible.md: Paid placement: say yes or no, not "maybe"');
+  expect(() => paidPlacementFrom("Paid placement: maybe", "docs/lanes/regen-civics/bible.md")).toThrow('docs/lanes/regen-civics/bible.md: Paid placement: say yes or no, not "maybe"');
   expect(paidPlacementFrom("Paid placement: yes, the sponsor")).toBe(true);
   const docs = await mkdtemp(path.join(tmpdir(), "docs-"));
   await cp(t.config.docsDir, docs, { recursive: true });
-  const { deps } = await setup("rye", ["instagram_reel"]);
+  const { deps } = await setup("regen-civics", ["instagram_reel"]);
   // No bible at all.
-  await rm(path.join(docs, "lanes", "rye", "bible.md"));
-  await expect(laneSettings(docs, "rye")).rejects.toThrow(/docs\/lanes\/rye\/bible\.md can't be read .*so Rye gets no packages/);
+  await rm(path.join(docs, "lanes", "regen-civics", "bible.md"));
+  await expect(laneSettings(docs, "regen-civics")).rejects.toThrow(/docs\/lanes\/regen-civics\/bible\.md can't be read .*so Regen Civics gets no packages/);
   // A bible that lists no platforms.
-  await writeFile(path.join(docs, "lanes", "rye", "bible.md"), "# Rye\n\nMade for kids: no\n");
+  await writeFile(path.join(docs, "lanes", "regen-civics", "bible.md"), "# Regen Civics\n\nMade for kids: no\n");
   const noPlatforms = { ...deps, config: { ...t.config, docsDir: docs } };
-  await expect(packagePiece(noPlatforms, PIECE)).rejects.toThrow("docs/lanes/rye/bible.md lists no platforms, so Rye gets no packages");
+  await expect(packagePiece(noPlatforms, PIECE)).rejects.toThrow("docs/lanes/regen-civics/bible.md lists no platforms, so Regen Civics gets no packages");
   expect(await packagesOf(t.db, PIECE, 1)).toEqual([]);
   expect(t.agent.requests).toHaveLength(0);
   // Through the job: its one attempt is its last.
   t.app.ctx.deps.config = noPlatforms.config;
   t.app.ctx.deps.packageRenders = deps.renders;
-  const { id } = await enqueue(t.db, { kind: "package", subject: PIECE, idempotencyKey: "package:closed:e1", laneId: "rye", maxAttempts: 5 });
+  const { id } = await enqueue(t.db, { kind: "package", subject: PIECE, idempotencyKey: "package:closed:e1", laneId: "regen-civics", maxAttempts: 5 });
   const [job] = await t.db.select().from(jobs).where(eq(jobs.id, id));
   await expect(packageSpec.run(t.app.ctx, job!, new AbortController().signal)).rejects.toThrow(/lists no platforms/);
   expect((await t.db.select().from(jobs).where(eq(jobs.id, id)))[0]!.attempts).toBe(5);
@@ -302,8 +303,8 @@ test("long-form gets three 1280x720 thumbnails and its chapters in the descripti
 });
 
 test("a cover that fails to render leaves a note, and the package is still ready", async () => {
-  const { deps, renders } = await setup("rye", ["instagram_reel"]);
-  t.agent.enqueue(success(cleanCopy(["instagram_reel"])));
+  const { deps, renders } = await setup("regen-civics", ["instagram_reel"]);
+  t.agent.enqueue(success(cleanCopy(["instagram_reel"], {}, "living fence")));
   await packagePiece(deps, PIECE);
   const covers = new FakeCovers();
   covers.fail = true;
@@ -313,8 +314,8 @@ test("a cover that fails to render leaves a note, and the package is still ready
 });
 
 test("stills that can't be read leave the cover to Rye, and the package still goes to review", async () => {
-  const { deps, renders } = await setup("rye", ["instagram_reel"]);
-  t.agent.enqueue(success(cleanCopy(["instagram_reel"])));
+  const { deps, renders } = await setup("regen-civics", ["instagram_reel"]);
+  t.agent.enqueue(success(cleanCopy(["instagram_reel"], {}, "living fence")));
   await packagePiece(deps, PIECE);
   renders.framesAt = async () => {
     throw new Error("ffmpeg could not seek");

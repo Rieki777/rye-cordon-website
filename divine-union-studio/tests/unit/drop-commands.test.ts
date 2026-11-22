@@ -28,7 +28,7 @@ test("/review sends a link to the review room; a lane /drop doesn't know is name
   await t.app.handle(command("drop", "pirates"));
   const [review, nope] = t.messenger.texts();
   expect(review).toMatch(/^Your review room link, good once for 10 minutes:\nhttps:\/\/studio\.test\/enter\?t=/);
-  expect(nope).toBe("No lane pirates. Lanes: du, civics, rye.");
+  expect(nope).toBe("No lane pirates. Lanes: du, civics.");
   expect((await t.db.select().from(webLogins)).map((r) => r.next)).toEqual(["/review"]);
 });
 

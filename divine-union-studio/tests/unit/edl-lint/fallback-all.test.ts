@@ -15,7 +15,7 @@ import { FIXTURE_MOMENTS, kitOf, lintContext } from "../../helpers/check.ts";
 import { edlFixture, sixBySix, wordsOf } from "../../helpers/edl.ts";
 
 const words = wordsOf(sixBySix());
-const LANES: LaneId[] = ["divine-union", "regen-civics", "rye"];
+const LANES: LaneId[] = ["divine-union", "regen-civics"];
 const PLATFORMS = Object.keys(PROFILES) as PlatformId[];
 const kits = new Map<string, BrandKit>();
 beforeAll(async () => {

@@ -6,6 +6,7 @@ Studio plan (`docs/plans/2026-11-17-the-studio.md`), the film-studio plan
 (`docs/research/2026-11-08/story-and-platforms.md`) and the social plan
 (`docs/plans/2026-11-17-social-media-plan.md`), and merged the same day with
 the SEEDS brief: ReGen Civics is the evolution of SEEDS (Rye, 2026-11-17).
+The Rye lane's brief folded in on 2026-11-22 (section 12).
 The bible wins where they disagree. This lane makes videos about regen civics
 and posts only to its own Studio-owned accounts; it never touches the ReGen
 Civics platform's systems (CLAUDE.md rule 4). Lines marked "(Rye fills in)"
@@ -213,6 +214,39 @@ owns. The ship gets a sea-shanty score. No trending sounds.
 | Q3 | Harvest; priestess season 1 (6 episodes); a season on one project (the Ship's crew or a village's first moon) | Episodes plus 4 or 5 shorts each; a short documentary series | Episode-to-episode retention; family comments; people joining a game or applying to Amora |
 | Q4 | Seed saving and the year of the movement in review; season 2 planning | A year film, a long explainer and an annual document; Pinterest if carousels number 20+ | YouTube Partner Program; partnerships; an audience that sends photos of what they planted |
 
+## 12. Rye's own voice and his site (from the Rye lane, 2026-11-22)
+
+Regen Civics covers "all things regeneration including the regen ship, my
+site, and more" (Rye). The first-person pieces that had their own lane come
+here.
+
+- **Who.** People who follow Rye himself: collaborators, possible crew and
+  hires, partners, peers in civic and regenerative work, and people who met
+  him through one thread (the land, the Ship, Amora) and want the whole
+  picture. The move: from "I know one thing Rye does" to "I know what he's
+  building and where I could fit."
+- **His words only.** The Studio picks and packages what he said; it never
+  writes lines as if he said them, and never uses an AI voice of him.
+- **Formats.** Building in Public (LinkedIn, 60 to 90 s at 4:5, plus 900 to
+  1,300 characters of his words); What I Learned (one lesson and its story);
+  Invitations (hiring, crew, collaborators; one clear ask per post); Studio
+  diary (how the Studio itself works).
+- **Look.** multiplayer.earth's Field Journal and Expedition Map, so the
+  person and the site feel like one thing. Natural light, phone or simple
+  camera, large clean captions, a small multiplayer.earth mark at the end
+  only. His voice and the room; no music under talks, or a very low bed.
+- **Divine Union stays separate.** Rye may say on his personal LinkedIn that
+  he makes a satire show, but this lane never carries its clips and never
+  links the two.
+
+| Do | Don't |
+|---|---|
+| A lesson from this week, in his own sentence, with the moment it came from | A polished essay he never said |
+| "We're hiring for Amora. Here's who we need." | "Exciting news!! Thrilled to announce" |
+| One clear invitation per post | Five links and a hashtag block |
+
 Open for Rye: the one-line promise; the sign-off; who the lane speaks as
 (Rye's voice, or the movement's); the accent color; the priestess's name and
-series title; who in the family appears.
+series title; who in the family appears; whether his personal Instagram,
+Threads and X join the Studio's flow (the Rye lane listed them) or stay his
+own.

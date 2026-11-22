@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 
 test("SEEDS is no longer a lane: it is a merged name for Regen Civics", () => {
-  expect(LANE_IDS).toEqual(["divine-union", "regen-civics", "rye"]);
+  expect(LANE_IDS).toEqual(["divine-union", "regen-civics"]);
   expect(MERGED_LANES.seeds).toEqual({ into: "regen-civics", name: "SEEDS", on: "2026-11-17" });
   expect(resolveLane("seeds")).toBe("regen-civics");
   expect(resolveLane("regen-civics")).toBe("regen-civics");
@@ -77,7 +77,7 @@ test("DEFAULT_LANE=seeds and a stored brief with lane seeds both mean Regen Civi
 });
 
 test("the budgets fold: Regen Civics gets SEEDS' 150 plus its own 30", async () => {
-  expect(DEFAULT_MONTHLY_BUDGETS.lanes).toEqual({ "divine-union": 20, "regen-civics": 180, rye: 0, reserve: 30 });
+  expect(DEFAULT_MONTHLY_BUDGETS.lanes).toEqual({ "divine-union": 20, "regen-civics": 180, reserve: 30 });
   t = await makeTestApp();
   expect((await budgetsNow({ db: t.db, budgets: DEFAULT_MONTHLY_BUDGETS })).lanes["regen-civics"]).toBe(180);
 });
@@ -129,7 +129,7 @@ test("/drop seeds preselects Regen Civics", async () => {
 test("the help text names no SEEDS lane: Regen Civics carries the ship and the priestess", () => {
   const help = helpText(testConfig());
   expect(help).not.toMatch(/seeds/i);
-  expect(help).toContain("Lanes: #du Divine Union, #civics Regen Civics, #rye Rye; #ship ReGen Ship, #priestess Priestess and #amora Amora on Regen Civics.");
+  expect(help).toContain("Lanes: #du Divine Union, #civics Regen Civics; #ship ReGen Ship, #priestess Priestess and #amora Amora on Regen Civics.");
   expect(help).toContain("/lessons civics, /stats civics, /lessons refresh civics  the same for one lane");
   expect(help).toContain("/budget  this month's spend by lane. /budget civics 200 sets a lane's monthly budget");
 });

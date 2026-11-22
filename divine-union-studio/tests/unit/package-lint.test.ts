@@ -1,13 +1,15 @@
 // WP 1.6b: the package lint against the platform profiles and the lanes' rules.
 import { expect, test } from "vitest";
 import { lintPackageFields } from "../../shared/kayfabe.ts";
-import { laneOf } from "../../shared/lanes.ts";
+import { laneOf, type Lane, type LaneId } from "../../shared/lanes.ts";
 import type { PlatformId } from "../../shared/platforms.ts";
 import { fitWords, lintEntries, lintPackage, postText, trimPackage, type LintContext, type PackageText } from "../../stations/16-package/lint.ts";
 
 const DU = laneOf("divine-union");
 const RC = laneOf("regen-civics");
-const RYE = laneOf("rye");
+// A sincere lane outside the search rule and with no flags opted in. The Rye lane was one until it
+// folded into Regen Civics (2026-11-22); the lint still serves such a lane.
+const RYE: Lane = { ...laneOf("regen-civics"), id: "plain-sincere" as LaneId };
 
 const text = (over: Partial<PackageText> = {}): PackageText => ({
   title: null,

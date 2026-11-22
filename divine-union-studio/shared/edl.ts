@@ -14,7 +14,7 @@
 // `fills` are the planned fill intents placed on words; in M1 every one is a
 // placeholder the renderer skips (M2's 2.5 renders them).
 import { z } from "zod";
-import { LANE_IDS } from "./lanes.ts";
+import { StoredLaneId } from "./lanes.ts";
 import { FILL_KINDS, FILL_SOURCES } from "./order-contract.ts";
 import { ASPECTS, PLATFORM_IDS, type Aspect } from "./platforms.ts";
 import type { Transcript } from "./transcript.ts";
@@ -250,7 +250,7 @@ export const Edl = z.object({
   schema_version: z.literal(EDL_SCHEMA_VERSION),
   piece_id: z.string().min(1),
   order_id: z.string().min(1),
-  lane: z.enum(LANE_IDS),
+  lane: StoredLaneId,
   series: z.string().nullable(),
   version: z.number().int().min(1),
   made_by: z.enum(EDL_MAKERS),

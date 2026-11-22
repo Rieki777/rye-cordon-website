@@ -16,7 +16,6 @@ import { LANE_IDS, type LaneId } from "./lanes.ts";
 export const DEFAULT_POSTING: Record<LaneId, boolean> = {
   "regen-civics": true,
   "divine-union": false,
-  rye: false,
 };
 
 const postingKey = (lane: LaneId): string => `posting:${lane}`;

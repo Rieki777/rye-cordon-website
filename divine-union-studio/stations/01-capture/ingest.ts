@@ -43,14 +43,14 @@ export function safeFilename(name: string): string {
  * untagged sincere clip must never slip into Divine Union unseen). byDefault: no hashtag picked it.
  */
 export function ackText(seq: number, sourceId: string, input: Pick<NewUpload, "origin" | "kind" | "from">, tagged: LaneTag | null = null, byDefault = false): string {
-  const lane = tagged ? ` for ${laneLabel(tagged)}${byDefault ? " (no lane tag, so the default; tag #civics, #rye or #du to choose)" : ""}` : "";
+  const lane = tagged ? ` for ${laneLabel(tagged)}${byDefault ? " (no lane tag, so the default; tag #civics or #du to choose)" : ""}` : "";
   const by = `${input.from ? ` from ${input.from}` : ""}${lane}`;
   if (input.kind === "idea") return `Got it. #${seq} (${sourceId})${by}. Saved as an idea.`;
   if (input.origin === "drive") return `Got it. #${seq} (${sourceId}), origin: drive. Transcribing.`;
   return `Got it. #${seq} (${sourceId})${by}. Transcribing.`;
 }
 
-/** "#du", "#du and #rye", "#du, #rye and #civics". */
+/** "#du", "#du and #civics", "#du, #civics and #ship". */
 const andList = (items: readonly string[]): string =>
   items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 

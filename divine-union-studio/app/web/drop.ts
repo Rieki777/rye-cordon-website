@@ -44,7 +44,7 @@ async function anySent(db: OrderDeps["db"]): Promise<boolean> {
   return !!row;
 }
 
-/** The drop page's lane chips in Rye's order (2026-11-21): Regen Civics first, then Divine Union, then the rest. */
+/** The drop page's lane chips in Rye's order (2026-11-21): Regen Civics first, then Divine Union. */
 const DROP_ORDER: readonly LaneId[] = ["regen-civics", "divine-union"];
 export function dropOrder<L extends Pick<Lane, "id">>(lanes: readonly L[]): L[] {
   const rank = (id: LaneId) => (DROP_ORDER.includes(id) ? DROP_ORDER.indexOf(id) : DROP_ORDER.length);

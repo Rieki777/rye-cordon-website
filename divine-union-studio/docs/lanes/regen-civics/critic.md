@@ -12,7 +12,7 @@ sources or the people in the piece.
 - readability: captions and cards read at phone size in one look, for a family watching together.
 - motion_restraint: calm moves only; nothing that pulls the eye off the land or the person.
 - brand_fit: the kit's colors and fonts; warm, specific, never glossy or salesy.
-- framing: the person and what they are showing are both in frame; hands and the work stay visible.
+- framing: the person and what they are showing are both in frame; hands and the work stay visible. When Rye talks to camera, his face is whole and steady, eyes near the upper third, no crop through his chin.
 - text_placement: text sits in the safe box, clear of faces and of the thing being shown.
 - hygiene: no stray frames, flashes, black or frozen frames at a join; the end card holds long enough to read.
 

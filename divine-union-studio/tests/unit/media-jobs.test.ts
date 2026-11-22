@@ -37,7 +37,7 @@ test("a picture window that runs past its limit fails to the raw source once, is
   await t.db.insert(uploads).values({ sourceId: "SRC1", origin: "telegram", originRef: "mj-1", kind: "media", r2Key: "raw/x.mp4", mime: "video/mp4", status: "transcribed" });
   await t.db.insert(sourceMedia).values({ sourceId: "SRC1", probe: JSON.parse(JSON.stringify({ durationSec: 60, width: 1920, height: 1080, hdr: null, range: null })), camera: "x" });
   const [w] = await ensureWindows(t.db, "ORD", [{ sourceId: "SRC1", inSec: 0, outSec: 30 }], "picture", "enhance_picture@1#x");
-  await enqueue(t.db, { kind: "enhance_picture", subject: w!.id, idempotencyKey: `enhance_picture:${w!.id}`, laneId: "rye", payload: { orderId: "ORD" } });
+  await enqueue(t.db, { kind: "enhance_picture", subject: w!.id, idempotencyKey: `enhance_picture:${w!.id}`, laneId: "regen-civics", payload: { orderId: "ORD" } });
   await t.app.drain();
   const after = await getWindow(t.db, w!.id);
   expect(after).toMatchObject({ status: "failed" });

@@ -56,7 +56,7 @@ describe.skipIf(!tools.ffmpeg)("enhance", () => {
     const w = { sourceId: "S", inSec: 1, outSec: 7 };
     // The chain with the afftdn denoiser: deep-filter treats a steady tone as noise (spike S4), so it has its own test below.
     const AFFTDN = { bin: null, attenFlag: "--atten-lim-db" };
-    const plan = planVoice({ preset: VOICE_PRESETS.rye, noisy: false, musicLikely: false, deepFilter: AFFTDN });
+    const plan = planVoice({ preset: VOICE_PRESETS["divine-union"], noisy: false, musicLikely: false, deepFilter: AFFTDN });
     const r = await tierA(media, src, w, plan, sub, { deepFilter: AFFTDN });
     const before = await media.pcmAll(r.original, { rate: 48000 });
     const after = await media.pcmAll(r.enhanced, { rate: 48000 });
@@ -78,7 +78,7 @@ describe.skipIf(!tools.ffmpeg)("enhance", () => {
     ffmpeg(["-f", "lavfi", "-i", "aevalsrc=exprs='0.23*sin(2*PI*220*t)+0.03*(random(0)-0.5)*3.46':s=48000:d=8", "-ac", "2", "-c:a", "flac", src]);
     const sub = path.join(dir, "df");
     mkdirSync(sub);
-    const plan = planVoice({ preset: VOICE_PRESETS.rye, noisy: false, musicLikely: false, deepFilter: df });
+    const plan = planVoice({ preset: VOICE_PRESETS["divine-union"], noisy: false, musicLikely: false, deepFilter: df });
     expect(plan).toMatchObject({ denoiser: "deep-filter", capDb: 12 });
     const r = await tierA(media, src, { sourceId: "S", inSec: 1, outSec: 7 }, plan, sub, { deepFilter: df });
     expect(r.denoiser).toBe("deep-filter");

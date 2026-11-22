@@ -68,16 +68,18 @@ test("a reservation over the lane's budget is refused, and nothing is written", 
 });
 
 test("a lane with no budget refuses every generation call", async () => {
-  await expect(reserve(deps, gen({ lane: "rye", estimateUsd: 0.01 }), NOV)).rejects.toThrow(
-    "Rye monthly budget reached: $0.00 of $0.00 spent, and this call needs about $0.01. /budget rye 20 raises it.",
+  await setBudget(deps, "divine-union", 0);
+  await expect(reserve(deps, gen({ lane: "divine-union", estimateUsd: 0.01 }), NOV)).rejects.toThrow(
+    "Divine Union monthly budget reached: $0.00 of $0.00 spent, and this call needs about $0.01. /budget du 20 raises it.",
   );
 });
 
 test("Claude and Deepgram are running costs: booked by lane, never drawn from its budget, but under the cap", async () => {
-  await reserve(deps, gen({ lane: "rye", provider: "anthropic", estimateUsd: 2, key: "claude" }), NOV);
+  await setBudget(deps, "regen-civics", 0);
+  await reserve(deps, gen({ lane: "regen-civics", provider: "anthropic", estimateUsd: 2, key: "claude" }), NOV);
   await reserve(deps, gen({ lane: "divine-union", provider: "deepgram", estimateUsd: 25, key: "dg" }), NOV);
   const spend = await monthSpend(deps, NOV);
-  expect(spend.lanes.rye).toEqual({ budgetedUsd: 0, runningUsd: 2 });
+  expect(spend.lanes["regen-civics"]).toEqual({ budgetedUsd: 0, runningUsd: 2 });
   expect(spend.lanes["divine-union"]).toEqual({ budgetedUsd: 0, runningUsd: 25 });
   // The cap counts everything.
   await reserve(deps, gen({ lane: "reserve", provider: "anthropic", estimateUsd: 420, key: "big" }), NOV);
@@ -197,13 +199,13 @@ test("an estimate is a quote: recorded, never counted", async () => {
 });
 
 test("/budget overrides live in the database and win over config", async () => {
-  await setBudget(deps, "rye", 25);
+  await setBudget(deps, "divine-union", 25);
   await setBudget(deps, "cap", 600);
   const budgets = await budgetsNow(deps);
-  expect(budgets.lanes.rye).toBe(25);
+  expect(budgets.lanes["divine-union"]).toBe(25);
   expect(budgets.lanes["regen-civics"]).toBe(150);
   expect(budgets.capUsd).toBe(600);
-  await reserve(deps, gen({ lane: "rye", estimateUsd: 25 }), NOV);
+  await reserve(deps, gen({ lane: "divine-union", estimateUsd: 25 }), NOV);
 });
 
 test("the biggest items, open reservations at their reserved amount", async () => {

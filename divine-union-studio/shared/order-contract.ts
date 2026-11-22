@@ -4,7 +4,7 @@
 // for the shape, then the rules zod can't say (platforms allowed for the
 // format, lengths inside the strictest profile, sources that exist, ids).
 import { z } from "zod";
-import { FORMATS, LANE_IDS, laneOf, type Format, type LaneId } from "./lanes.ts";
+import { FORMATS, StoredLaneId, laneOf, type Format, type LaneId } from "./lanes.ts";
 import { PLATFORM_IDS, PROFILES, allowsFormat, maxLengthSec, type PlatformId } from "./platforms.ts";
 
 export const ORDER_SCHEMA = "order/1";
@@ -93,7 +93,7 @@ export const BriefCheck = z.object({
 /** Director mode: a talking part Rye films live, and the fills the Studio makes around it. */
 export const ShootItem = z.object({
   n: z.number().int().min(1),
-  lane: z.enum(LANE_IDS),
+  lane: StoredLaneId,
   series: z.string().nullable(),
   /** The piece this part is for. */
   intent: z.string().min(1),
@@ -111,7 +111,7 @@ export type ShootItem = z.infer<typeof ShootItem>;
 export const PlanPiece = z.object({
   piece_id: z.string().regex(/^[0-9A-Za-z]+-p\d{2}$/, "piece_id is <orderId>-pNN"),
   n: z.number().int().min(1),
-  lane: z.enum(LANE_IDS),
+  lane: StoredLaneId,
   series: z.string().nullable(),
   format: z.enum(FORMATS),
   intent: z.string().min(1),
@@ -165,7 +165,7 @@ export const OrderV1 = z.object({
   order_id: z.string().min(1),
   seq: z.number().int().min(1),
   /** The drop page's lane chip: the default lane. */
-  lane: z.enum(LANE_IDS),
+  lane: StoredLaneId,
   brief: Brief,
   sources: z.array(OrderSource),
   plan: Plan.nullable(),

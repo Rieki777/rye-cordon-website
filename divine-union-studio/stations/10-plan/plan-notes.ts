@@ -66,7 +66,7 @@ export const isCardNote = (note: string): boolean => CARD_NOTE.test(note);
 /** The card's note lines, in plan order. */
 export const cardNotes = (plan: { notes: readonly string[] }): string[] => plan.notes.filter(isCardNote);
 
-/** "piece 1003: Rye does not post to YouTube Shorts (youtube_short)" as "Rye doesn't post to YouTube Shorts". */
+/** "piece 1003: Regen Civics does not post to Threads (threads)" as "Regen Civics doesn't post to Threads". */
 export function plainPieceError(error: string): string {
   return error
     .replace(/^(piece|shoot) \d+[a-z]?: /, "")

@@ -77,7 +77,7 @@ describe("the day and which packages are on it", () => {
   });
 
   test("the switch starts with Regen Civics on and Divine Union off (Rye, 2026-11-22)", () => {
-    expect(DEFAULT_POSTING).toEqual({ "regen-civics": true, "divine-union": false, rye: false });
+    expect(DEFAULT_POSTING).toEqual({ "regen-civics": true, "divine-union": false });
   });
 });
 

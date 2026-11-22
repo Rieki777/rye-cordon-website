@@ -10,6 +10,10 @@ A good moment is one idea in plain words, with its source or the person
 doing it: a land film's one thing to try, a family both follow, the ship's
 build, a village at work. It ends at a sentence end.
 
+When Rye talks to camera about what he's building (the Rye lane folded in
+on 2026-11-22), a good moment is one lesson or one invitation, in his own
+sentence, with the moment it came from.
+
 Rubric: score each item 0 to 4.
 
 - stranger_clarity: a stranger with no context follows it from the first line.
