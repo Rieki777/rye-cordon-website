@@ -1368,7 +1368,7 @@ html { scroll-padding-top: 5.5rem; scroll-padding-bottom: 4.5rem; }
 .sk-lede { font-family: 'Cormorant Garamond', serif; font-size: 1.3rem; line-height: 1.45; max-width: 40rem; }
 .sk-h3 { font-family: 'DM Serif Display', serif; font-size: 1.4rem; color: #2f5236; margin: 2.25rem 0 0.9rem; }
 .sk-soft { color: rgba(36, 38, 29, 0.8); line-height: 1.55; }
-.sk-faint { color: rgba(36, 38, 29, 0.62); font-weight: 400; }
+.sk-faint { color: rgba(36, 38, 29, 0.78); font-weight: 400; }
 .sk-bios { display: grid; gap: 14px; }
 @media (min-width: 820px) { .sk-bios { grid-template-columns: 1fr 1.45fr; align-items: start; } }
 .sk-bio { border: 1.5px solid #24261d; border-radius: 10px; background: #fffdf6; padding: 16px 18px 18px; }

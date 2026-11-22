@@ -70,9 +70,9 @@ export const SHORT_BIO =
   "Rye (Rieki) Cordon is a game designer for real-life regenerative villages. He co-founded SEEDS, a regenerative economy that drew 10,000+ citizens worldwide, and helped build Hypha DAO. Today he builds ReGen Civics, the Amora Game in Costa Rica and the ReGen Ship in Cascadia, and speaks on governance, coordination and designing infinite games.";
 
 export const LONG_BIO = [
-  "Rye (Rieki) Cordon is a game designer for real-life regenerative villages. He designs infinite games: the economic, governance and financial systems a community plays together so the play keeps going.",
-  "After serving in the United States Marine Corps, Rye lived in Guatemala, Bali and intentional communities, learning permaculture and natural building. He has been building in crypto since 2011. He co-founded SEEDS and designed its economic model, governance and community frameworks; it drew 10,000+ citizens worldwide and experimented with universal basic income. From 2019 he helped build Hypha DAO, which coordinated hundreds of contributors across dozens of countries.",
-  "He then took four years to raise his children and came back to build ReGen Civics, Village OS and the ReGen Ship, a solar land yacht that sails Cascadia. Most of his days now go to Amora, a multigenerational village in Dominicalito, Costa Rica, organized as one infinite game. He speaks on governance, coordination and designing infinite games.",
+  "Rye (Rieki) Cordon came home from the United States Marine Corps carrying PTSD, and it nearly cost him his life. The way back led through Guatemala, Bali and intentional communities, where he learned permaculture and natural building and found what he had been missing: people organized around love instead of fear.",
+  "Building civilizations on love, truth and freedom, and everything they need to exist, became his life's work. He co-founded SEEDS, a regenerative economy that drew 10,000+ citizens worldwide and experimented with universal basic income. From 2019 he helped build Hypha DAO, which coordinated hundreds of contributors across dozens of countries without bosses.",
+  "After four years raising his children, he came back to build the rest: ReGen Civics, Village OS, the ReGen Ship, and Amora, a village in Costa Rica organized as one infinite game. Today he designs the economic, governance and financial games real communities play, and speaks on the road from war to love-based villages and what it takes to build them.",
 ].join("\n\n");
 
 export const PRESS_PHOTOS = [

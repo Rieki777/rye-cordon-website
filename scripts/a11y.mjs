@@ -24,7 +24,7 @@ for (const width of [1280, 390]) {
   const page = await ctx.newPage();
   for (const route of ROUTES) {
     await page.goto(BASE + route, { waitUntil: "load", timeout: 60000 });
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(2200); // let entrance animations finish
     await page.addScriptTag({ content: AXE });
     const res = await page.evaluate(async () =>
       // @ts-ignore axe is injected above
