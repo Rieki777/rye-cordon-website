@@ -57,6 +57,8 @@ test("api captures and sweeps the drop page's uploads, render cuts, the worker r
     "package",
     // C1: the nightly MySQL backup
     "db_backup",
+    // Upgrades v2 item 9: the weekly numbers digest
+    "numbers_digest",
   ]);
   expect(kindsOf("all")).toEqual([...JOB_KINDS]);
 });

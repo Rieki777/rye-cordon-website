@@ -81,7 +81,7 @@ stations/
   05-review/     telegram video cards, state machine, feedback, the lessons stage
   06-publish/    posting client, slot scheduler, bio guard (v2.2, being re-planned)
   07-community/  comment sweep + classification (v3)
-  08-analytics/  weekly metrics, what-works, shoot sheet (v4)
+  08-analytics/  the weekly numbers digest (YouTube now); what-works, shoot sheet (v4)
   10-plan/       M1 orders: the flow and its drivers, the router and per-lane
                  planner, the estimate, the G0 card, plan edits, clarifying questions
   11-mine/       M1 multi-video mining per order and lane: chunks, the blind judge, select
@@ -134,6 +134,8 @@ pnpm canon:merge      fold approved canon-inbox items into each lane's canon.md
 pnpm evolve:digest [YYYY-MM]  write docs/evolve/inputs/YYYY-MM.json for the
                       monthly Evolve review (read-only against DATABASE_URL)
 pnpm decisions        print Rye's answered decisions as JSON (read-only against DATABASE_URL)
+pnpm youtube:auth <lane>  one-time OAuth consent for a lane's YouTube channel; shows the
+                      refresh token's last 4 (Rye pastes the full one into Railway)
 pnpm smoke            one live call to each outside service (keys in .env)
 ```
 
@@ -228,6 +230,21 @@ Regen Civics on since 2026-11-22, Divine Union off until its look is
 approved and its bios carry the tell). `/bio du tiktok <bio>` checks a bio
 against the tell; `/bio civics <bio>` checks a Regen Civics bio carries
 nothing of Divine Union.
+
+The weekly numbers digest (upgrades v2 item 9, `stations/08-analytics/`):
+Sundays at 9:00 of Rye's day (`POST_TODAY_TZ`) a worker job
+(`app/numbers-jobs.ts`) reads each lane's recent posts' YouTube numbers
+(read-only OAuth, `YOUTUBE_OAUTH_CLIENT_ID`/`_SECRET` and one
+`YOUTUBE_REFRESH_TOKEN_<LANE>` per channel, all optional), saves them in
+`post_metrics` (`shared/post-metrics.ts`), and sends one message: per lane
+the week's posts, two headline numbers (Shorts: percent viewed and views at
+7 days; long-form: average view and click-through), best and worst with
+links, and posts missing a link. `/numbers [lane]` sends it now. A missing
+number is never zero. Clear outliers become taste `feedback_events` (via
+`metrics`) for the lessons run; nothing writes lessons directly. TikTok,
+Instagram and Facebook numbers wait for Upload-Post (`MetricsSource` in
+`stations/08-analytics/sources.ts`); thumbnail click-through waits for the
+Reporting API (TODO in `youtube.ts`).
 
 Local renders need ffmpeg and ffprobe on PATH (the integration tests skip
 without them). Production is Debian trixie's ffmpeg 7.1, and the renderer

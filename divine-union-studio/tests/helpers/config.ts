@@ -25,6 +25,8 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     enabledPlatforms: ["youtube_shorts", "tiktok", "instagram"],
     timezone: "America/Los_Angeles",
     posting: { listHour: 8, timeZone: "Pacific/Honolulu" },
+    // Upgrades v2 item 9: YouTube off, as with none of its variables set; the digest's tests turn it on.
+    youtube: null,
     defaultLane: "divine-union",
     whisper: null,
     jobConcurrency: {},

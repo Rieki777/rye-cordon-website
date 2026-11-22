@@ -22,6 +22,8 @@ import type { Recipe } from "../stations.ts";
 import { DEFAULT_LANE_ID, FORMATS } from "../lanes.ts";
 // M1 1.6b: package
 import type { PackageFields } from "../packages.ts";
+// Upgrades v2 item 9: the weekly numbers digest
+import type { PostMetrics } from "../post-metrics.ts";
 
 export const UPLOAD_STATUSES = ["receiving", "received", "transcribed", "briefed", "cut", "failed", "killed"] as const;
 export const CLIP_STATES = ["drafted", "in_review", "redo", "approved", "killed"] as const;
@@ -358,6 +360,12 @@ export const GATE_KINDS = [
 export const GATE_STATUSES = ["open", "approved", "redo", "killed", "expired", "decided"] as const;
 /** Where a decision or a note came from. */
 export const SURFACES = ["telegram", "web", "mcp"] as const;
+/**
+ * Where a feedback_events row came from: a surface Rye wrote on, or (upgrades
+ * v2 item 9) metrics: a post's numbers set against its lane's median by the
+ * weekly digest (stations/08-analytics/outliers.ts). Its by is "metrics" too.
+ */
+export const FEEDBACK_VIAS = [...SURFACES, "metrics"] as const;
 
 // One decision Rye owes on one subject (WP 0.4). Every surface decides it
 // through shared/gates.ts decideGate(); shared/status.ts is the only writer
@@ -423,7 +431,7 @@ export const feedbackEvents = mysqlTable(
     // When a lessons run read it.
     foldedAt: datetime("folded_at", { fsp: 3 }),
     by: varchar("by", { length: 64 }).notNull(),
-    via: mysqlEnum("via", SURFACES).notNull(),
+    via: mysqlEnum("via", FEEDBACK_VIAS).notNull(),
     createdAt: createdAt(),
   },
   (t) => [index("feedback_events_lane").on(t.lane, t.createdAt), index("feedback_events_kind").on(t.kind, t.lane)],
@@ -1222,4 +1230,34 @@ export const posts = mysqlTable(
     index("posts_piece").on(t.pieceId),
     index("posts_posted").on(t.postedAt),
   ],
+);
+
+// The weekly numbers digest (upgrades v2 item 9, stations/08-analytics/): one
+// row per post and day its numbers were read, so trends are possible. Written
+// and read only through shared/post-metrics.ts.
+//
+//   post_id         the post (posts.id)
+//   lane, platform  copied from the post, for the lane's medians
+//   as_of           the day the numbers were read, in Rye's day (POST_TODAY_TZ): "2026-11-22"
+//   age_days        whole days from posted_at to the read
+//   metrics         the numbers as JSON (PostMetrics). A missing key is
+//                   unknown, never zero
+//   source          where they came from: youtube_analytics, youtube_data
+//
+// A second read on the same day replaces that day's row (post_metrics_day).
+export const postMetrics = mysqlTable(
+  "post_metrics",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    postId: int("post_id").notNull(),
+    lane: lane(),
+    platform: varchar("platform", { length: 32 }).notNull(),
+    asOf: varchar("as_of", { length: 10 }).notNull(),
+    ageDays: int("age_days").notNull(),
+    metrics: json("metrics").$type<PostMetrics>().notNull(),
+    source: varchar("source", { length: 32 }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("post_metrics_day").on(t.postId, t.asOf), index("post_metrics_lane").on(t.lane, t.platform, t.asOf)],
 );

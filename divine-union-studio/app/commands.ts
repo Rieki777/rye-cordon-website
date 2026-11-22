@@ -26,6 +26,7 @@ import { requestLessonsRefresh } from "./worker.ts";
 import { bumpSessionEpoch, createLoginLink } from "./web/auth.ts";
 import { orderCommand, orderCostsCommand, ordersCommand, retryOrderCommand, retryOrdersOfUpload } from "./order-commands.ts";
 import { requestBackup } from "./backup-jobs.ts";
+import { requestNumbers } from "./numbers-jobs.ts";
 import { decideCommand, decisionsCommand } from "./decisions.ts";
 // Upgrades v2 item 5: the hand-posting bridge
 import { bioCommand, postedCommand, postingCommand, sendToday } from "../stations/17-handpost/station.ts";
@@ -112,6 +113,7 @@ export function helpText(config: Config): string {
     "/posted 14-2 <link>  add the link to a post you marked without one",
     "/posting  which lanes post. /posting du on, /posting du off",
     "/bio du tiktok <bio>  check an account's bio against the tell. /bio civics <bio> for a Regen Civics bio",
+    "/numbers  each lane's posts and YouTube numbers (it also comes Sunday mornings). /numbers civics for one lane",
   ].join("\n");
 }
 
@@ -396,6 +398,15 @@ async function linkCommand(ctx: Ctx, page: "drop" | "review", args: string): Pro
   await messenger.send(`${what}, good once for 10 minutes:\n${link}\nLong-press it and pick Open in Safari, so the page stays signed in.`);
 }
 
+/** /numbers [lane]: the digest now, for every lane or one. It runs on the worker and comes in a minute. */
+async function numbersCommand(ctx: Ctx, args: string): Promise<void> {
+  const arg = args.trim();
+  const lane = arg ? parseLaneArg(arg) : null;
+  if (arg && !lane) return void (await ctx.deps.messenger.send(`Usage: /numbers, or /numbers ${LANES.map((l) => l.tags[0]).join("|")}`));
+  await requestNumbers(ctx.deps.db, lane);
+  await ctx.deps.messenger.send(`Getting the numbers${lane ? ` for ${laneOf(lane).label}` : ""}. They come in a minute.`);
+}
+
 export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
   switch (c.name) {
     case "status":
@@ -477,6 +488,9 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return decideCommand(ctx);
     case "decisions":
       return decisionsCommand(ctx);
+    // Upgrades v2 item 9: the weekly numbers digest, now.
+    case "numbers":
+      return numbersCommand(ctx, c.args);
     case "backup":
       await requestBackup(ctx.deps.db);
       await ctx.deps.messenger.send("Backing up the database now. I'll say when it's in R2, with its size.");

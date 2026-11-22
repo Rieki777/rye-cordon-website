@@ -94,6 +94,11 @@ const Env = z.object({
         return false;
       }
     }, "POST_TODAY_TZ must be a time zone name, such as Pacific/Honolulu"),
+  // Upgrades v2 item 9: the weekly numbers digest reads YouTube with this OAuth
+  // client and one refresh token per lane channel (YOUTUBE_REFRESH_TOKEN_<LANE>,
+  // made by pnpm youtube:auth <lane>). All optional: unset, the digest runs on the posts table.
+  YOUTUBE_OAUTH_CLIENT_ID: z.string().optional(),
+  YOUTUBE_OAUTH_CLIENT_SECRET: z.string().optional(),
   // The lane for uploads with no lane hashtag in the caption or note.
   // A merged lane's name (seeds) means the lane it joined.
   DEFAULT_LANE: z.preprocess((v) => (typeof v === "string" ? (resolveLane(v) ?? v) : v), z.enum(LANE_IDS).default(DEFAULT_LANE_ID)),
@@ -209,6 +214,12 @@ export type Config = {
    * (POST_TODAY_TZ, Pacific/Honolulu by default).
    */
   posting: { listHour: number; timeZone: string };
+  /**
+   * Upgrades v2 item 9: the weekly digest's read-only YouTube access. Null
+   * unless the OAuth client is set; refreshTokens has a lane only once its
+   * channel is connected (YOUTUBE_REFRESH_TOKEN_<LANE>).
+   */
+  youtube: { clientId: string; clientSecret: string; refreshTokens: Partial<Record<LaneId, string>> } | null;
   /** Where an upload goes when no hashtag picks a lane. */
   defaultLane: LaneId;
   whisper: { bin: string; model: string } | null;
@@ -295,6 +306,9 @@ export function parseSenderIds(list: string): number[] {
   return ids.map(Number);
 }
 
+/** Upgrades v2 item 9: YOUTUBE_REFRESH_TOKEN_REGEN_CIVICS, the variable with a lane channel's refresh token. */
+export const youtubeTokenVar = (lane: LaneId): string => `YOUTUBE_REFRESH_TOKEN_${lane.toUpperCase().replace(/-/g, "_")}`;
+
 /** Two variables that only work together: both set, or neither. */
 function pair<T>(a: [string, T | undefined], b: [string, unknown]): T | undefined {
   if ((a[1] === undefined) !== (b[1] === undefined)) throw new Error(`Set both ${a[0]} and ${b[0]}, or neither.`);
@@ -352,6 +366,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   setExtraTells(e.KAYFABE_EXTRA_TELLS.split(","));
   checkBioTell(e.KAYFABE_BIO_TELL, e.DU_PRICE_FLOOR_USD);
   const apiId = pair(["DU_TELEGRAM_API_ID", e.DU_TELEGRAM_API_ID], ["DU_TELEGRAM_API_HASH", e.DU_TELEGRAM_API_HASH]);
+  const youtubeClient = pair(["YOUTUBE_OAUTH_CLIENT_ID", e.YOUTUBE_OAUTH_CLIENT_ID], ["YOUTUBE_OAUTH_CLIENT_SECRET", e.YOUTUBE_OAUTH_CLIENT_SECRET]);
   const serviceAccountJson = pair(
     ["GOOGLE_SERVICE_ACCOUNT_JSON", e.GOOGLE_SERVICE_ACCOUNT_JSON],
     ["DIVINE_UNION_DRIVE_FOLDER_ID", e.DIVINE_UNION_DRIVE_FOLDER_ID],
@@ -410,6 +425,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     enabledPlatforms: parsePlatforms(e.ENABLED_PLATFORMS),
     timezone: e.TZ,
     posting: { listHour: e.POST_TODAY_HOUR, timeZone: e.POST_TODAY_TZ },
+    youtube: youtubeClient
+      ? {
+          clientId: youtubeClient,
+          clientSecret: e.YOUTUBE_OAUTH_CLIENT_SECRET!,
+          refreshTokens: Object.fromEntries(LANE_IDS.flatMap((lane) => (set[youtubeTokenVar(lane)] ? [[lane, set[youtubeTokenVar(lane)]!.trim()]] : []))),
+        }
+      : null,
     defaultLane: e.DEFAULT_LANE,
     whisper: e.WHISPER_BIN && e.WHISPER_MODEL ? { bin: e.WHISPER_BIN, model: e.WHISPER_MODEL } : null,
     jobConcurrency: parseConcurrency(e.JOB_CONCURRENCY),

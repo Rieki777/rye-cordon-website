@@ -88,6 +88,8 @@ export type Deps = {
   uploadProbe?: import("../shared/orders.ts").UploadProber;
   /** C1: what the backup dumps with. Unset: mysqldump (MYSQLDUMP_BIN) over DATABASE_URL. Tests pass a fake. */
   dumper?: DbDumper;
+  /** Upgrades v2 item 9: the fetch the weekly digest reads YouTube with. Unset: the global fetch. Tests pass a FakeGoogle's. */
+  googleFetch?: typeof fetch;
 };
 
 export type Ctx = {

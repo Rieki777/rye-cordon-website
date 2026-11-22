@@ -315,6 +315,36 @@ Readers:
   `posted_at`, and the `url` for each platform's numbers. Indexes:
   `(lane, account, posted_at)`, `piece_id`, `posted_at`.
 
+- **The weekly numbers digest** (item 9, `stations/08-analytics/`) reads
+  the YouTube video id from `url` (`/shorts/`, `/watch?v=`, `/live/`,
+  `youtu.be/`; `stations/08-analytics/video-id.ts`).
+
+# Table: post_metrics (the numbers, upgrades v2 item 9)
+
+One row per post and day its numbers were read, written and read only
+through `shared/post-metrics.ts`, by the weekly numbers digest
+(`stations/08-analytics/station.ts`, Sundays 9:00 in `POST_TODAY_TZ`, and
+`/numbers`). Each run reads posts up to 35 days old that have a link.
+
+| column | type | meaning |
+|---|---|---|
+| `id` | int, auto | row id |
+| `post_id` | int | the post (`posts.id`) |
+| `lane`, `platform` | varchar(32) | copied from the post |
+| `as_of` | varchar(10) | the day read, in Rye's day (`POST_TODAY_TZ`): `2026-11-22`. Unique with `post_id`: a second read that day replaces the row |
+| `age_days` | int | whole days from `posted_at` to the read |
+| `metrics` | json | `PostMetrics` (zod in `shared/post-metrics.ts`): `views`, `views_7d`, `avg_view_sec`, `avg_view_pct`, `likes`, `comments`, `shares`, `subscribers_gained`, `impressions`, `ctr_pct`. **A missing key is unknown, never zero** |
+| `source` | varchar(32) | `youtube_analytics` (the Analytics API, topped up by the Data API) or `youtube_data` (the Data API's counts only) |
+| `created_at`, `updated_at` | datetime(3) | row times |
+
+The digest also writes `feedback_events` rows (kind `taste`, `via` and `by`
+`metrics`, target `post:<id>`, the platform): one per post at most, once
+the post is 10 days old and one of its headline numbers is at least 1.5
+times (or at most two thirds of) the median of the lane's other posts of
+the same format past their first week, with at least 4 of them having the
+number. The lessons run reads these as numbers, never as Rye's words, so
+they can't become one of his rules. Nothing writes lessons directly.
+
 The per-lane posting switch (`/posting du on|off`, default Regen Civics on,
 Divine Union and Rye off) and the last passing `/bio` per Divine Union
 account live in `app_state` (`shared/posting.ts`), not here.

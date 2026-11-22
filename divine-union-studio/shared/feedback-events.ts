@@ -37,10 +37,21 @@ export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
 export type SortedKind = Exclude<FeedbackKind, "unsorted">;
 export type FeedbackEvent = typeof feedbackEvents.$inferSelect;
 
+/**
+ * Upgrades v2 item 9: a note the weekly digest wrote from a post's numbers
+ * (stations/08-analytics/outliers.ts), not from Rye. Its via and by are both
+ * "metrics", and the lessons run reads it as numbers, never as Rye's words.
+ */
+export const METRICS_SOURCE = "metrics" as const;
+
+/** Whether a note came from the numbers rather than from Rye. */
+export const fromMetrics = (e: Pick<FeedbackEvent, "via">): boolean => e.via === METRICS_SOURCE;
+
 export type NewFeedback = {
   lane: LaneId;
   text: string;
-  via: Surface;
+  /** The surface Rye wrote on, or metrics for a note made from a post's numbers. */
+  via: Surface | typeof METRICS_SOURCE;
   by?: string;
   stage?: string | null;
   platform?: PlatformName | null;

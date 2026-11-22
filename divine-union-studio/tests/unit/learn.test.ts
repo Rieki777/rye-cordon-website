@@ -319,6 +319,18 @@ describe("taste notes (WP 0.7)", () => {
     expect((await all()).map((l) => [l.source, l.text])).toEqual([["rye", "Never start on the setup."]]);
   });
 
+  test("upgrades v2 item 9: a note made from the numbers is read as numbers, and can't become one of Rye's rules", async () => {
+    const notes = [];
+    for (let i = 0; i < 4; i++) notes.push(await note(`note ${i}`));
+    const numbers = await note("Viewers watched 82% on average.", { via: "metrics", by: "metrics", platform: "youtube_short" });
+    const agent = new FakeAgent().enqueue(
+      success({ ops: [{ op: "add", text: "Viewers watched 82% on average.", scope: "clips", source: "rye", note_ids: [numbers.id] }], summary: "" }),
+    );
+    expect(await learn(deps(agent), { lane: "divine-union" })).toMatchObject({ notes: 5, changed: 1 });
+    expect(agent.requests[0]?.prompt).toContain(`- note ${numbers.id} (platform youtube_short): the numbers, not Rye's words: "Viewers watched 82% on average."`);
+    expect((await all()).map((l) => [l.source, l.evidenceEvents])).toEqual([["learned", [numbers.id]]]);
+  });
+
   test("WP 1.6a: an add with an old platform name is accepted and stored as the profile id", async () => {
     const notes = [];
     for (let i = 0; i < 5; i++) notes.push(await note(`instagram note ${i}`));

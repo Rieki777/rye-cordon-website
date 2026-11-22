@@ -8,3 +8,5 @@ node_modules/
 docs/evolve/inputs/
 # pnpm web:build output: the Dockerfile builds its own.
 web/dist/
+# pnpm youtube:auth leaves a lane's refresh token here for Rye to paste into Railway. Never committed.
+.youtube-token-*.txt

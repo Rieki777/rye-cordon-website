@@ -56,6 +56,8 @@ test("the migration creates every table", async () => {
     "packages",
     // M1 1.2
     "pieces",
+    // Upgrades v2 item 9 (0027_post_metrics): each post's numbers by day.
+    "post_metrics",
     "posts",
     "provider_calls",
     // M1 1.8

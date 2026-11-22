@@ -52,6 +52,7 @@ export const KIND_WORDS: Record<JobKind, Words> = {
   cover: { what: "making the cover" },
   package_zip: { what: "making the download zip", means: "Tap Download again to try once more." },
   db_backup: { what: "the database backup", means: "The older backups are untouched." },
+  numbers_digest: { what: "the weekly numbers", means: "/numbers tries again." },
 };
 
 /** The last error as a short plain reason, never a link or an id. */
