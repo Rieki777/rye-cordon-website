@@ -59,6 +59,8 @@ test("api captures and sweeps the drop page's uploads, render cuts, the worker r
     "db_backup",
     // Upgrades v2 item 6: the Eleven Music bed fallback
     "bed_compose",
+    // Upgrades v2 item 9: the weekly numbers digest
+    "numbers_digest",
   ]);
   expect(kindsOf("all")).toEqual([...JOB_KINDS]);
 });

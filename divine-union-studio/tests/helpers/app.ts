@@ -9,6 +9,7 @@ import { createTestDb } from "./db.ts";
 import { testConfig } from "./config.ts";
 import { FakeAgent } from "./fake-agent.ts";
 import { FakeDrive } from "./fake-drive.ts";
+import { FakeGoogle } from "./fake-google.ts";
 import { makeTestLayer } from "./fake-providers.ts";
 import { FakeRenderer } from "./fake-renderer.ts";
 import { FakeGraphics, FakeVariantRenderer, fakeMediaTools } from "./fake-render.ts";
@@ -41,6 +42,7 @@ export async function makeTestApp<R extends Renderer = FakeRenderer>(
   const checks: Check[] = [];
   /** M1 1.7: the review room's fixture materials. */
   const review = new FixtureReviewSource();
+  const google = new FakeGoogle();
   const app = buildApp({
     review,
     config,
@@ -60,9 +62,11 @@ export async function makeTestApp<R extends Renderer = FakeRenderer>(
     variantRenderer: new FakeVariantRenderer(),
     graphics: new FakeGraphics(),
     renderTools: fakeMediaTools(),
+    // Upgrades v2 item 9: the weekly digest reads YouTube from a fake Google; it is only asked when config.youtube is set.
+    googleFetch: google.fetch,
   });
   telegramFiles.files.set("file-1", Buffer.from("fake mp4 bytes"));
-  return { app, db, messenger, blobs, s3, telegramFiles, drive, transcriber, agent, renderer, providers, config, checks, review, cleanup: drop };
+  return { app, db, messenger, blobs, s3, telegramFiles, drive, transcriber, agent, renderer, providers, config, checks, review, google, cleanup: drop };
 }
 
 export type TestApp<R extends Renderer = FakeRenderer> = Awaited<ReturnType<typeof makeTestApp<R>>>;

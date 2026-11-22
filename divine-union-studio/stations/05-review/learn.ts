@@ -19,7 +19,7 @@ import { PLATFORM_NAMES, resolvePlatform } from "../../shared/platforms.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { LESSON_SCOPES, LESSON_SOURCES, LESSON_STAGES, feedback, feedbackEvents, lessons } from "../../shared/db/schema.ts";
-import { unfoldedTaste, type FeedbackEvent } from "../../shared/feedback-events.ts";
+import { fromMetrics, unfoldedTaste, type FeedbackEvent } from "../../shared/feedback-events.ts";
 import { earlierFeedback, reviewLine, unfoldedFeedback, type FeedbackRow } from "../../shared/feedback.ts";
 import { DATA_RULE, fence } from "../../shared/fence.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
@@ -87,7 +87,9 @@ function noteLine(e: FeedbackEvent): string {
   const known = [e.stage ? `stage ${e.stage}` : null, e.platform ? `platform ${e.platform}` : null, e.target ? `about ${e.target}` : null]
     .filter(Boolean)
     .join(", ");
-  return `- note ${e.id}${known ? ` (${known})` : ""}: Rye's words: ${JSON.stringify(e.text)}`;
+  // Upgrades v2 item 9: a note the weekly digest made from a post's numbers is evidence, not Rye's words.
+  const said = fromMetrics(e) ? "the numbers, not Rye's words" : "Rye's words";
+  return `- note ${e.id}${known ? ` (${known})` : ""}: ${said}: ${JSON.stringify(e.text)}`;
 }
 
 /** The run's input: the lessons as they stand, the new reviews and notes in full, and earlier reviews for context. */
@@ -279,7 +281,8 @@ export async function applyLessonOps(
         const citedNotes = [...new Set(op.note_ids ?? [])].filter((id) => noteIds.includes(id));
         const said = [
           ...reviews.filter((r) => citedReviews.includes(r.id)).flatMap((r) => (r.text ? [r.text] : [])),
-          ...notes.filter((n) => citedNotes.includes(n.id)).map((n) => n.text),
+          // A note made from the numbers is never Rye's words, so it can't make one of his rules.
+          ...notes.filter((n) => citedNotes.includes(n.id) && !fromMetrics(n)).map((n) => n.text),
         ];
         const lesson = op.id === undefined ? undefined : live.get(op.id);
         const step = stepFor(op, lesson, { reviews: citedReviews, notes: citedNotes, said }, lane, forgotten, planReviews);

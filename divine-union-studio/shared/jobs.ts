@@ -74,6 +74,8 @@ export const JOB_KINDS = [
   "bed_capture",
   "bed_analyze",
   "bed_compose",
+  // Upgrades v2 item 9: the weekly numbers digest, and /numbers.
+  "numbers_digest",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
@@ -89,6 +91,8 @@ export const SERIAL_KINDS: ReadonlySet<JobKind> = new Set<JobKind>([
   "multipart_sweep",
   // C1: one dump at a time; two at once would race on the same day's key and the prune.
   "db_backup",
+  // Upgrades v2 item 9: two digests at once would both judge the same post and write its note twice.
+  "numbers_digest",
 ]);
 
 /**
@@ -172,6 +176,8 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, RolePart>> = {
   bed_capture: "api",
   bed_analyze: "render",
   bed_compose: "worker",
+  // Upgrades v2 item 9: calls Google's APIs (free, but an outside service), like the worker's other calls out.
+  numbers_digest: "worker",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind; `core` every kind but render's. */
