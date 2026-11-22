@@ -82,7 +82,7 @@ export default function VillageGame() {
               held, and how a new person finds their place on day one.
             </p>
             <p>
-              Three moons later you hold the whole game. The economic, legal, organizational and governance design, plus a
+              Three moons (3 months) later you hold the whole game. The economic, legal, organizational and governance design, plus a
               working website where you and every incoming player can find a place and start contributing. Everything you
               need to coordinate as a team.
             </p>
@@ -102,7 +102,7 @@ export default function VillageGame() {
           <p className="mpe-hand ww-seed-note" aria-hidden="true">
             every village starts as a seed
           </p>
-          <PriceTag price="$21K+" line="3-month engagement" className="ww-tag-village" />
+          <PriceTag price="US$21,000+" line="3-month engagement" className="ww-tag-village" />
           <Link href="/contact?path=village" className="mpe-btn mpe-btn-gold w-full mt-6">
             Design my village's game
             <ArrowRight className="w-4 h-4" />
@@ -172,7 +172,7 @@ export default function VillageGame() {
           <a href="https://amora.regencivics.earth/roles" target="_blank" rel="noopener noreferrer" className="ww-proof group">
             <img src="/images/games/amora-onboarding-roles.webp" alt="The Join the founding team page in the Amora Game, showing open and filled roles" loading="lazy" />
             <span>
-              <span className="mpe-mono text-[0.6rem] block mb-1" style={{ color: "#4f7a3a" }}>
+              <span className="mpe-mono text-[0.6rem] block mb-1" style={{ color: "#44702f" }}>
                 See one being played
               </span>
               <span className="mpe-display text-xl block leading-tight">The Amora Game</span>

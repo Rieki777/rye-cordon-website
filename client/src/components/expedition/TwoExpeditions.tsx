@@ -155,7 +155,7 @@ const B_MILESTONE: Record<number, string> = {
 /* Six kinds of knowledge every village makes. In A they pile into one pack;
    in B they're set into the Game, where anyone can pick them up. */
 export const KINDS = [
-  { key: "agree", label: "Agreements", share: 0.24, color: "#4f7a3a" },
+  { key: "agree", label: "Agreements", share: 0.24, color: "#44702f" },
   { key: "decide", label: "Decisions", share: 0.2, color: "#2c6464" },
   { key: "quest", label: "Quests and roles", share: 0.2, color: "#7a5230" },
   { key: "ledger", label: "Ledger entries", share: 0.14, color: "#c8822e" },

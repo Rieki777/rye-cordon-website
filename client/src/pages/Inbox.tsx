@@ -134,7 +134,7 @@ export default function Inbox() {
                         <div className="flex-1 min-w-0">
                           <p className="mpe-mono text-[0.7rem]" style={{ color: ch.accent }}>
                             {ch.name} · {new Date(m.createdAt).toLocaleString()}
-                            {!m.heard && <span className="ml-2" style={{ color: "#4f7a3a" }}>● new</span>}
+                            {!m.heard && <span className="ml-2" style={{ color: "#44702f" }}>● new</span>}
                           </p>
                           <h2 className="mpe-display text-2xl md:text-3xl truncate">{m.name}</h2>
                           <p className="mpe-soft text-sm mt-1 break-words">

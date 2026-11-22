@@ -1,7 +1,7 @@
 /* =====================================================================
  * Play With Me (/work-with-me): choose the character you want me to be.
  * Field Journal on the golden painting, forest palette only:
- * canopy #2f5236 · leaf #4f7a3a · sap #4b6b3a · moss #8fa86a · bark #7a5230
+ * canopy #2f5236 · leaf #44702f · sap #4b6b3a · moss #8fa86a · bark #7a5230
  * river #2c6464 · sun #e8b04a · mango #c8822e · soil #5a4426
  * paper #f8f2e3 · ink #24261d · tan #c9b88f
  * Motion is transform and opacity only, and stills for reduced motion.
@@ -56,7 +56,7 @@
 /* rubber stamps on the premium plates */
 .ww-stamp { position: absolute; right: 16px; top: 16px; z-index: 2; padding: 9px 12px 8px; border: 2px solid #5a4426; outline: 1px solid #5a4426; outline-offset: 3px; border-radius: 4px;
   color: #5a4426; background: rgba(248, 242, 227, 0.82); font-size: 0.62rem; line-height: 1.35; text-align: center; transform: rotate(7deg); }
-.ww-stamp-guide { border-color: #4f7a3a; outline-color: #4f7a3a; color: #3d5f2c; transform: rotate(-6deg); }
+.ww-stamp-guide { border-color: #44702f; outline-color: #44702f; color: #3d5f2c; transform: rotate(-6deg); }
 @media (max-width: 479px) { .ww-stamp { right: 10px; top: 10px; font-size: 0.55rem; padding: 7px 9px 6px; } }
 
 /* ---------- shared: plates, me-as titles, sheets, tags ---------- */
@@ -92,7 +92,7 @@
 .ww-tag-price { font: 500 2.9rem/1 'Newsreader', serif; letter-spacing: -0.02em; color: #2f5236; }
 .ww-tag-line { margin-top: 6px; font: 500 0.64rem/1.2 'IBM Plex Mono', monospace; letter-spacing: 0.12em; text-transform: uppercase; color: #5a4426; }
 .ww-tag-guide { transform: rotate(2.5deg); }
-.ww-tag-guide .ww-tag-price { color: #4f7a3a; }
+.ww-tag-guide .ww-tag-price { color: #44702f; }
 
 .ww-note { border: 1.5px dashed rgba(36, 38, 29, 0.55); border-radius: 8px; padding: 16px 18px; background: #fbf3dc; }
 .ww-ticks { display: grid; gap: 10px; }
@@ -186,7 +186,7 @@
 .ww-seasons li:nth-child(2) { background: #eef0e0; }
 .ww-seasons li:nth-child(3) { background: #f5ecd6; }
 .ww-seasons li:nth-child(4) { background: #f8f2e3; }
-.ww-season-n { position: absolute; right: 10px; top: 10px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #4f7a3a; color: #f8f2e3; font: 600 0.75rem 'Newsreader', serif; }
+.ww-season-n { position: absolute; right: 10px; top: 10px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #44702f; color: #f8f2e3; font: 600 0.75rem 'Newsreader', serif; }
 @media (max-width: 479px) { .ww-seasons li { padding: 12px 10px; } .ww-seasons h4 { font-size: 1.05rem; } }
 .ww-guarantee { border: 1.5px solid #2f5236; border-radius: 10px; padding: 16px 18px; background: #eef0e0; box-shadow: 4px 5px 0 rgba(201, 184, 143, 0.95); }
 .ww-guarantee-badge { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 4px; background: #2f5236; color: #f8f2e3; font-size: 0.66rem; transform: rotate(-2deg); }

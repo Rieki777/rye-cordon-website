@@ -9,6 +9,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { ArrowUpRight, ArrowRight, Sun, Anchor, Sprout, Scale, Eye, Heart, Users, Compass, Layers, Network } from "lucide-react";
 import { games, gameById, type Game } from "./gamesData";
 import { trpc } from "@/lib/trpc";
+import { FACTS } from "@/data/facts";
 
 /* ---------- small building blocks ---------- */
 
@@ -357,9 +358,9 @@ export function PlaySection({ children }: { children: ReactNode }) {
 /* ---------- Amora ---------- */
 
 export const AMORA_FACTS = [
-  { k: "100+", v: "hectares of protected land" },
-  { k: "1,500+", v: "fruit trees and hardwoods planted since 2024" },
-  { k: "90%", v: "of the forest kept standing" },
+  { k: FACTS.amoraHectares, v: "hectares of protected land" },
+  { k: FACTS.amoraTrees, v: "fruit trees and hardwoods planted since 2024" },
+  { k: FACTS.amoraForestKept, v: "of the forest kept standing" },
   { k: "4", v: "shared centers planned: community, education, retreat, wellness" },
 ];
 
@@ -387,13 +388,14 @@ export function HiringCard() {
       />
       <span className="mpe-chip mpe-mono mb-5" style={{ color: "var(--coral)" }}>
         <span className="mpe-dot mpe-breathe" />
-        We're hiring
+        Amora is hiring
       </span>
       <h3 className="mpe-display text-3xl md:text-4xl mb-4">Come build with us.</h3>
       <p className="mpe-soft leading-relaxed mb-7 text-lg">
         We're growing the team for amora.cr and for the Amora Game. If you're a builder, a grower, a steward, a finance
         mind or a game designer, and you want your work to become a living village, I want to hear from you.
-        Pick a role in the Amora Game and tell us what you'd bring, or write to me directly.
+        Pick a role in the Amora Game and tell us what you'd bring, or write to me directly. I built Amora's roles board,
+        and the whole Amora Game it lives in, as part of my work there. It's a working example of what I bring to a village.
       </p>
       <div className="flex flex-wrap gap-3">
         <a href="https://amora.regencivics.earth/roles" target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold whitespace-nowrap">
@@ -484,7 +486,7 @@ export function AmoraFeature() {
           <div className="space-y-6">
             <Reveal delay={0.05}>
               <div className="mpe-card p-7 md:p-8">
-                <p className="mpe-mono text-[0.65rem] mpe-faint mb-5">My roles at Amora</p>
+                <p className="mpe-mono text-[0.65rem] mpe-faint mb-5">Roles I hold (filled)</p>
                 <ul className="space-y-5">
                   {ROLES.map(({ Icon, title, body }) => (
                     <li key={title} className="flex gap-4">
@@ -627,8 +629,8 @@ export function ShipFeature() {
 
 const QUESTS = [
   { year: "2014", title: "The Heart Collaborative", body: "The first campaign. A holistic cooperative where the rules of every later game got their first playtest." },
-  { year: "2017", title: "SEEDS", body: "A regenerative currency played by 10,000+ citizens around the world. Money redesigned to reward healing." },
-  { year: "2019", title: "Hypha", body: "Coordination tools for organizations that run without bosses: proposals, roles and consent." },
+  { year: "2017", title: "SEEDS", body: `A regenerative currency played by ${FACTS.seedsCitizens} citizens around the world. Money redesigned to reward healing.` },
+  { year: FACTS.hyphaStart, title: "Hypha", body: "Coordination tools for organizations that run without bosses: proposals, roles and consent." },
   { year: "2022", title: "The fatherhood quest", body: "Four years raising my children. I came back with more clarity than I left with." },
   { year: "2026", title: "ReGen Civics and Village OS", body: "Back in the game, building the civic board and the open engine villages run on." },
   { year: "Now", title: "Amora and the ReGen Ship", body: "A village in Costa Rica and a pirate fleet in Cascadia. The games I'm inside every day.", now: true },

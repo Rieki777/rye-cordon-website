@@ -94,7 +94,7 @@ export function Moon({ phase, size = 56, className = "" }: { phase: number; size
 }
 
 /* A small sprout tick for lists. */
-export function Sprout({ color = "#4f7a3a" }: { color?: string }) {
+export function Sprout({ color = "#44702f" }: { color?: string }) {
   return (
     <svg className="ww-sprout" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
       <path d="M9 16V9" stroke={color} strokeWidth="1.6" strokeLinecap="round" />

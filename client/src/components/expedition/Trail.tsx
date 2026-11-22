@@ -311,7 +311,7 @@ export function Coord({ children }: { children: ReactNode }) {
 }
 
 export const LEGEND = [
-  { c: "#4f7a3a", t: "Hiring now" },
+  { c: "#44702f", t: "Hiring now" },
   { c: "#2c6464", t: "Sailing, booking voyages" },
   { c: "#4b6b3a", t: "Season in play" },
   { c: "#7a5312", t: "Open source" },

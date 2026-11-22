@@ -10,7 +10,7 @@ export const GAMES: Record<GameId, { name: string; place: string; color: string;
   amora: {
     name: "Amora",
     place: "Dominicalito, Costa Rica",
-    color: "#4f7a3a",
+    color: "#44702f",
     status: "Hiring now",
     door: "https://amora.regencivics.earth/roles",
     doorLabel: "See every Amora role",
@@ -48,6 +48,8 @@ export type Role = {
   body: string;
   kind: "Role" | "Crew" | "Voyage" | "Contributor";
   href: string;
+  where?: string; // from the game's own role page
+  commitment?: string;
 };
 
 export const ROLES: Role[] = [
@@ -57,7 +59,9 @@ export const ROLES: Role[] = [
     title: "Legal, Finance & Structure Steward",
     body: "Lead finance at Amora, and the legal and structure work with licensed counsel. A founding-team role in the Anchor Circle.",
     kind: "Role",
-    href: "https://amora.regencivics.earth/roles",
+    href: "https://amora.regencivics.earth/roles/legal-finance-structure-steward",
+    where: "Near Dominicalito (preferred) or remote (possible)",
+    commitment: "Full or part time, from 30%",
   },
   {
     id: "amora-land-building",
@@ -65,7 +69,9 @@ export const ROLES: Role[] = [
     title: "Regenerative Land & Building Steward",
     body: "Hold the land and the building of the village, from the first homes to the food forest. A founding-team role in the Anchor Circle.",
     kind: "Role",
-    href: "https://amora.regencivics.earth/roles",
+    href: "https://amora.regencivics.earth/roles/regenerative-land-building-steward",
+    where: "On the land for site work, living near Amora",
+    commitment: "Full or part time, from 30%",
   },
   {
     id: "amora-community",
@@ -73,7 +79,9 @@ export const ROLES: Role[] = [
     title: "Community Building Steward (Marketing, Sales & Events)",
     body: "Bring the next families and players into the village: stories, gatherings and the welcome. A founding-team role in the Anchor Circle.",
     kind: "Role",
-    href: "https://amora.regencivics.earth/roles",
+    href: "https://amora.regencivics.earth/roles/community-building-steward-marketing-sales-events",
+    where: "Near Amora, on the ground at events",
+    commitment: "Full or part time, from 30%",
   },
   {
     id: "ship-voyage",

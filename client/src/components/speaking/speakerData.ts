@@ -1,0 +1,102 @@
+/*
+ * The talks, bios and press photos shared by /speaking and its printable
+ * one-sheet. The bios are third person because bookers paste them straight
+ * into programs. Every fact here already lives on the site (Journey, Home,
+ * Work With Me, Speaking). No em-dashes.
+ */
+
+import { Coins, Globe, Heart, Leaf, Lightbulb, Users, type LucideIcon } from "lucide-react";
+
+export interface Talk {
+  icon: LucideIcon;
+  title: string;
+  subtitle: string;
+  description: string;
+  /** one of the three talks printed on the one-sheet */
+  signature?: boolean;
+}
+
+export const TALKS: Talk[] = [
+  {
+    icon: Lightbulb,
+    title: "Designing Infinite Games",
+    subtitle: "Coordination design for whatever you're trying to coordinate humans to do",
+    description: "Finite games are played to win and end. Infinite games are played to keep playing: healthy communities, living economies, thriving ecosystems. This talk teaches the design lens I've used across SEEDS, Hypha, and ReGen Civics: how to turn any coordination challenge into a Game people love to play, with roles, quests, feedback loops, and governance that keeps the play alive. It applies to companies, movements, villages, and families.",
+    signature: true,
+  },
+  {
+    icon: Coins,
+    title: "Designing Cryptocurrency for Regeneration",
+    subtitle: "What 15 years in crypto taught me about building money that serves life",
+    description: "I've been building in the crypto space since 2011. Most of that time was spent asking one question: can we design money that rewards regeneration instead of extraction? This talk covers the practical mechanics of regenerative token design, community treasuries, and economic systems that align financial incentives with ecological outcomes. I'll show you the real architecture, and the failures too.",
+  },
+  {
+    icon: Users,
+    title: "Governance Without Hierarchy",
+    subtitle: "How to make collective decisions that actually work",
+    description: "Every community, company, and movement eventually hits the same wall: how do we make decisions together without it turning into a mess? I've spent years designing and testing decentralized governance systems. This talk covers what works, what doesn't, and how to build decision-making structures that honor every voice while still getting things done.",
+    signature: true,
+  },
+  {
+    icon: Globe,
+    title: "Building Village Economies from Scratch",
+    subtitle: "The complete playbook for community-scale economic design",
+    description: "Starting an intentional community, revitalizing a rural town, designing a new neighborhood: in every case the economics have to work. This talk walks the full framework: legal structures, member flows, local currency design, governance, and the coordination systems that hold it together. You can start building the next day.",
+    signature: true,
+  },
+  {
+    icon: Leaf,
+    title: "The Regenerative Renaissance",
+    subtitle: "Why this moment in history matters and what we can do about it",
+    description: "I think we're in the middle of a big turn. The extractive way of doing things is wearing out, and I can see something new growing in the cracks. In this talk I connect regenerative agriculture, decentralized finance, community governance, and ecological restoration into a picture of where we're headed, grounded in real projects.",
+  },
+  {
+    icon: Lightbulb,
+    title: "From Extraction to Regeneration",
+    subtitle: "A practical guide to redesigning systems that serve life",
+    description: "Every system we live inside was designed by someone, and most were designed to extract. This talk covers the mindset shift and practical tools for redesigning systems, economic, organizational, agricultural, and technological, so they regenerate what they touch. Useful whether you run a startup, a farm, a nonprofit, or a city council.",
+  },
+  {
+    icon: Heart,
+    title: "Radical Health Sovereignty",
+    subtitle: "Reclaiming your body through the terrain model and natural hygiene",
+    description: "Most people have outsourced their health to a system that profits from their sickness. This talk introduces a different paradigm: the terrain model of health, fasting as medicine, and whole-foods plant-based nutrition as the foundation for vitality. It's the framework I used to transform my own health and now coach others through.",
+  },
+];
+
+export const SIGNATURE_TALKS = TALKS.filter((t) => t.signature);
+
+export const SHORT_BIO =
+  "Rye (Rieki) Cordon is a game designer for real-life regenerative villages. He co-founded SEEDS, a regenerative economy that drew 10,000+ citizens worldwide, and helped build Hypha DAO. Today he builds ReGen Civics, the Amora Game in Costa Rica and the ReGen Ship in Cascadia, and speaks on governance, coordination and designing infinite games.";
+
+export const LONG_BIO = [
+  "In 2014 Rye (Rieki) Cordon came home as Corporal Cordon from the United States Marine Corps, carrying PTSD, and it nearly cost him his life.",
+  "The way back to his heart led through Guatemala, Bali, and 30+ other places and intentional communities, where he studied permaculture and community organizing and tasted what he had been missing: people organized around love instead of fear.",
+  "Building civilizations on love, truth and freedom, and everything they need to exist, became his life's work.",
+  "In 2017 he named SEEDS and wrote the white paper that co-founded it, a regenerative economy that drew 10,000+ citizens worldwide to create the foundations for regenerative economic systems.",
+  "From 2019 he named and helped form Hypha DAO, which coordinated hundreds of contributors across dozens of countries to provide the tools for creating our own governance and economic systems. It distributed millions of dollars without ever setting up a bank account or a company.",
+  "After dedicating four years to the transition into fatherhood, he came back to continue the mission: ReGen Civics, Village OS, the ReGen Ship, and Amora, a village in Costa Rica organized with love as one infinite game.",
+  "Today he designs the economic, governance and financial games real communities play, and speaks on the road from war to love-based villages and what it takes to build them.",
+].join("\n\n");
+
+export const PRESS_PHOTOS = [
+  {
+    src: "/images/rye-speaking.webp",
+    file: "rye-cordon-on-stage.webp",
+    label: "On stage",
+    width: 1440,
+    height: 966,
+    alt: "Rye on stage with a microphone, beside a slide that asks the room whether our dominant systems are meeting all their needs",
+  },
+  {
+    src: "/images/rye-portrait.webp",
+    file: "rye-cordon-portrait.webp",
+    label: "Portrait",
+    width: 480,
+    height: 893,
+    alt: "Portrait of Rye Cordon",
+  },
+] as const;
+
+export const BOOKING_PATH = "/contact?path=stage";
+export const BOOKING_EMAIL = "rieki@pm.me";

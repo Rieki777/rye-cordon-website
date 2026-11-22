@@ -174,7 +174,7 @@ const SEASONS = [
 ];
 
 function Guide() {
-  const C = "#4f7a3a";
+  const C = "#44702f";
   return (
     <Waypoint id="seeker" n="III" color={C} side="right" width={940} label="The Guide">
       <Plate src="/images/quest/seeker.webp" alt="Watercolor of two people at sunrise on top of a mossy stone tower above a village" position="50% 40%" className="ww-plate-wide">
@@ -194,7 +194,7 @@ function Guide() {
             A full life reset, side by side.
           </p>
         </div>
-        <PriceTag price="$15K+" line="1 year, 1-on-1" className="ww-tag-guide" />
+        <PriceTag price="US$15,000+" line="1 year, 1-on-1" className="ww-tag-guide" />
       </div>
       <div className="space-y-4 mpe-soft text-[1.05rem] leading-relaxed mt-4">
         <p>
@@ -316,7 +316,7 @@ function Crewmate() {
       </p>
       <div className="grid sm:grid-cols-2 gap-4 mt-6">
         <div className="ww-crew">
-          <p className="mpe-mono text-[0.62rem]" style={{ color: "#4f7a3a" }}>
+          <p className="mpe-mono text-[0.62rem]" style={{ color: "#44702f" }}>
             Dominicalito, Costa Rica
           </p>
           <h3 className="mpe-display text-2xl mt-1">Amora</h3>
@@ -362,13 +362,13 @@ function Wildcard() {
           <img src="/images/quest/wildcard.webp" alt="Watercolor of a round window looking out over terraced gardens and a village" loading="lazy" />
         </span>
         <div>
-          <span className="mpe-chip mpe-mono rotate-1" style={{ color: "#a0651f" }}>
+          <span className="mpe-chip mpe-mono rotate-1" style={{ color: "#94591a" }}>
             Open door
           </span>
           <div className="mt-4">
-            <MeAs name="The Wildcard" color="#a0651f" id="wildcard-title" />
+            <MeAs name="The Wildcard" color="#94591a" id="wildcard-title" />
           </div>
-          <p className="mpe-serif-italic text-[1.4rem] leading-snug mt-3" style={{ color: "#a0651f" }}>
+          <p className="mpe-serif-italic text-[1.4rem] leading-snug mt-3" style={{ color: "#94591a" }}>
             A version of me we haven't met yet.
           </p>
           <p className="mpe-soft leading-relaxed mt-3">
@@ -482,11 +482,11 @@ function Questions() {
 }
 
 const CHOOSE = [
-  { id: "village", name: "The Village Game Designer", tag: "$21K+ · 3-months", img: "/images/quest/village.webp", c: "#2f5236" },
+  { id: "village", name: "The Village Game Designer", tag: "US$21,000+ · 3-months", img: "/images/quest/village.webp", c: "#2f5236" },
   { id: "stage", name: "The Storyteller", tag: "Most common", img: "/images/quest/stage.webp", c: "#7a5230" },
-  { id: "seeker", name: "The Guide", tag: "$15K+ · 1 year", img: "/images/quest/seeker.webp", c: "#4f7a3a" },
+  { id: "seeker", name: "The Guide", tag: "US$15,000+ · 1 year", img: "/images/quest/seeker.webp", c: "#44702f" },
   { id: "crew", name: "The Crewmate", tag: "We're hiring", img: "/images/quest/crew.webp", c: "#2c6464" },
-  { id: "wildcard", name: "The Wildcard", tag: "Open door", img: "/images/quest/wildcard.webp", c: "#a0651f" },
+  { id: "wildcard", name: "The Wildcard", tag: "Open door", img: "/images/quest/wildcard.webp", c: "#94591a" },
 ];
 
 function Choose() {

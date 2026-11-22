@@ -36,6 +36,20 @@ const writings: ReelEntry[] = blogPosts.map((p) => ({
   minutes: getReadingTime(p.content),
 }));
 
+/* The reel opens on a stage talk. Swap this when there's a newer stage film. */
+export const PINNED: ReelEntry = {
+  id: "yt:XkWgO7bLJxA",
+  kind: "video",
+  title: "Co-Creating a Global Renaissance",
+  caption: "A talk from the stage.",
+  url: "https://www.youtube.com/watch?v=XkWgO7bLJxA",
+  youtubeId: "XkWgO7bLJxA",
+  thumbnail: "https://i.ytimg.com/vi/XkWgO7bLJxA/hqdefault.jpg",
+  lane: "On stage",
+  platform: "youtube",
+  publishedAt: "2020-01-26T12:40:48.000Z",
+};
+
 let cache: ReelEntry[] | null = null;
 
 export function useReel() {

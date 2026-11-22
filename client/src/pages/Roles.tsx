@@ -74,10 +74,26 @@ export default function Roles() {
                   <p className="roles-meta">
                     <span className="roles-game">{g.name}</span>
                     <span>{r.kind}</span>
-                    <span>{g.place}</span>
+                    {!r.where && <span>{g.place}</span>}
                   </p>
                   <h2 className="mpe-display text-[1.6rem] leading-tight mt-3">{r.title}</h2>
                   <p className="mpe-soft mt-2 leading-relaxed flex-1">{r.body}</p>
+                  {(r.where || r.commitment) && (
+                    <dl className="roles-facts">
+                      {r.where && (
+                        <div>
+                          <dt>Where</dt>
+                          <dd>{r.where}</dd>
+                        </div>
+                      )}
+                      {r.commitment && (
+                        <div>
+                          <dt>Time</dt>
+                          <dd>{r.commitment}</dd>
+                        </div>
+                      )}
+                    </dl>
+                  )}
                   <div className="flex flex-wrap items-center gap-3 mt-5">
                     <a href={r.href} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold !py-2.5">
                       {ACTION[r.kind]}
