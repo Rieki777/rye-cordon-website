@@ -75,6 +75,12 @@ export type CheckContext = {
   windows?: readonly { src: string; in: number; out: number }[] | null;
   /** The order's other EDLs in this lane, for the near-duplicate check. */
   others?: readonly Edl[];
+  /**
+   * What the lane posted in the last 90 days (the post history, upgrades v2
+   * item 5), one print per post, each from its own order's words. C21 holds
+   * every version to them on the same account. Left out: not checked.
+   */
+  posted?: readonly PostedPrint[];
   priceFloorUsd?: number;
   now?: Date;
 };
@@ -520,6 +526,8 @@ function versionRules(edl: Edl, ctx: CheckContext, o: Out): void {
 
 /** What a version keeps, as the near-duplicate check compares it. */
 export type VersionPrint = { piece: string; platform: PlatformId; account: string; hookText: string | null; opening: string; trigrams: Set<string>; recaptionOf: PlatformId | null };
+/** A version Rye posted, and when (ISO). Its opening's word ids are its own order's, so only the same account is compared. */
+export type PostedPrint = VersionPrint & { postedAt: string };
 
 export function versionPrint(edl: Edl, v: Version, words: WordIndex): VersionPrint {
   const tl = timeline(edl, { hook: v.hook, length: v.length });
@@ -575,6 +583,17 @@ function distinctRules(edl: Edl, ctx: CheckContext, o: Out): void {
         const why = nearDuplicate(a, b);
         if (why) o.errors.push(`C21 ${a.platform}: near-identical to piece ${other.piece_id}'s ${b.platform} version, ${why}`);
       }
+    }
+  }
+  // The social plan 3.1: never the same thing to one account inside 90 days. A sibling in
+  // this order was compared just above, with this order's words.
+  const siblings = new Set((ctx.others ?? []).map((e) => e.piece_id));
+  for (const p of ctx.posted ?? []) {
+    if (p.piece === edl.piece_id || siblings.has(p.piece)) continue;
+    for (const a of mine) {
+      if (a.account !== p.account) continue;
+      const why = nearDuplicate(a, p);
+      if (why) o.errors.push(`C21 ${a.platform}: near-identical to piece ${p.piece}, posted to ${p.platform} on ${p.postedAt.slice(0, 10)}, ${why}`);
     }
   }
 }

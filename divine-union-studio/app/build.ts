@@ -6,6 +6,7 @@ import { report } from "../shared/sentry.ts";
 import { pollDrive } from "../stations/01-capture/drive.ts";
 import type { Inbound } from "../stations/01-capture/telegram.ts";
 import { saturdayBatch } from "../stations/05-review/review.ts";
+import { sendScheduledToday, type ScheduledOutcome } from "../stations/17-handpost/station.ts";
 import type { Ctx, Deps } from "./context.ts";
 import { handleInbound } from "./inbound.ts";
 import { LESSONS_CHECK_MS, housekeeping, releaseClaims, runOne, specsOf, tick } from "./worker.ts";
@@ -30,6 +31,13 @@ export type App = {
   stop(graceMs: number): Promise<void>;
   pollDrive(): Promise<number>;
   saturdayBatch(): Promise<number>;
+  /**
+   * The daily "post today" list (upgrades v2 item 5): due at POST_TODAY_HOUR
+   * of Rye's day, sent once; the cron calls it every 15 minutes, so a send
+   * Telegram refuses goes again on the next pass. Rye hears (through the
+   * outbox) when a pass fails.
+   */
+  postToday(now?: Date): Promise<ScheduledOutcome | "failed">;
   /** Tells Rye at boot if the Drive folder can't be read. */
   checkDrive(): Promise<boolean>;
 };
@@ -119,6 +127,15 @@ export function buildApp(deps: Deps): App {
       return pollDrive({ ...deps, drive, alerter: ctx.alerter, folderId: config.drive.folderId });
     },
     saturdayBatch: () => saturdayBatch(deps),
+    postToday: async (now = new Date()) => {
+      try {
+        return await sendScheduledToday(deps, now);
+      } catch (err) {
+        report.error(err, { where: "post-today" });
+        await ctx.alerter.alert("post-today", `The post today list didn't all send (${errorText(err)}). It tries again in 15 minutes; /today sends it now.`);
+        return "failed";
+      }
+    },
     checkDrive: async () => {
       const { drive, config } = deps;
       if (!drive || !config.drive) return true;

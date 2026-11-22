@@ -2,7 +2,8 @@
 // suggestion inside the package. The next free slot inside the piece's
 // post_window and the profile's idealPostWindows, in the Studio's time zone
 // (TZ), never within the lane's spacing of another package on the same lane
-// and account.
+// and account, or of a post Rye marked there (the posts table; takenSlots in
+// station.ts gathers both).
 import type { PostWindow } from "../../shared/platforms.ts";
 
 /** Two pieces on one lane's account are at least this far apart (shorts; the M1 plan's default). */

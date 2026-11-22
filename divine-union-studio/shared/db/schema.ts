@@ -1138,3 +1138,47 @@ export const packages = mysqlTable(
   },
   (t) => [uniqueIndex("packages_piece_platform_version").on(t.pieceId, t.platform, t.version), index("packages_lane").on(t.lane, t.platform)],
 );
+
+// The hand-posting bridge (upgrades v2 item 5, stations/17-handpost/): one row
+// per package Rye posted by hand, written when he answers Mark posted on the
+// daily "post today" list (or sends /posted). The post history is the source
+// of truth for spacing (stations/16-package/station.ts takenSlots), the
+// 90-day distinctness check (Check C21's posted prints, stations/12-direct)
+// and the weekly digest. Read and write it through shared/posts.ts.
+//
+//   piece_id, package_id, order_id  what was posted: the package (one platform
+//                                   of one EDL version), its piece and order
+//   lane, platform, account         where: the lane, the platform profile id
+//                                   (shared/platforms.ts) and its account, which
+//                                   two surfaces of one account share
+//   url                             the live post, its host checked against the
+//                                   platform; null until Rye gives it ("skip",
+//                                   then /posted <piece> <url>)
+//   posted_at                       when Rye said it went up (UTC)
+//   marked_by, marked_via           who marked it ("rye") and from where
+//
+// A package is posted once (posts_package): a second Mark posted finds the row.
+export const posts = mysqlTable(
+  "posts",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    pieceId: varchar("piece_id", { length: 40 }).notNull(),
+    packageId: varchar("package_id", { length: 26 }).notNull(),
+    orderId: varchar("order_id", { length: 26 }).notNull(),
+    lane: lane(),
+    platform: varchar("platform", { length: 32 }).notNull(),
+    account: varchar("account", { length: 32 }).notNull(),
+    url: varchar("url", { length: 512 }),
+    postedAt: datetime("posted_at", { fsp: 3 }).notNull(),
+    markedBy: varchar("marked_by", { length: 64 }).notNull(),
+    markedVia: mysqlEnum("marked_via", SURFACES).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("posts_package").on(t.packageId),
+    index("posts_lane_account").on(t.lane, t.account, t.postedAt),
+    index("posts_piece").on(t.pieceId),
+    index("posts_posted").on(t.postedAt),
+  ],
+);

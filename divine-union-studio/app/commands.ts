@@ -26,6 +26,8 @@ import { requestLessonsRefresh } from "./worker.ts";
 import { bumpSessionEpoch, createLoginLink } from "./web/auth.ts";
 import { orderCommand, orderCostsCommand, ordersCommand, retryOrderCommand, retryOrdersOfUpload } from "./order-commands.ts";
 import { requestBackup } from "./backup-jobs.ts";
+// Upgrades v2 item 5: the hand-posting bridge
+import { bioCommand, postedCommand, postingCommand, sendToday } from "../stations/17-handpost/station.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
@@ -104,6 +106,10 @@ export function helpText(config: Config): string {
     "/drop  a link to the drop page: send 5 or 6 videos and a brief at once. /drop civics picks the lane. /drop logout-all signs every device out",
     "/review  a link to the review room. /review 14 opens order 14",
     "/orders  your last 10 orders. /order 14 shows one; /costs order 14 its spend beside the estimate",
+    "/today  what to post today: zips, captions and a Mark posted button (it also comes every morning)",
+    "/posted 14-2 <link>  add the link to a post you marked without one",
+    "/posting  which lanes post. /posting du on, /posting du off",
+    "/bio du tiktok <bio>  check an account's bio against the tell. /bio civics <bio> for a Regen Civics bio",
   ].join("\n");
 }
 
@@ -453,6 +459,16 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
     case "help":
       await ctx.deps.messenger.send(/^\s*all\b/i.test(c.args) ? helpText(ctx.deps.config) : SHORT_HELP.join("\n"));
       return;
+    // Upgrades v2 item 5: the hand-posting bridge (stations/17-handpost/).
+    case "today":
+      await sendToday(ctx.deps);
+      return;
+    case "posted":
+      return postedCommand(ctx.deps, c.args);
+    case "posting":
+      return postingCommand(ctx.deps, c.args);
+    case "bio":
+      return bioCommand(ctx.deps, c.args);
     // C1: a backup now; the job says its size when it's done.
     case "backup":
       await requestBackup(ctx.deps.db);

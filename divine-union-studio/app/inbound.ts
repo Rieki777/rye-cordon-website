@@ -26,6 +26,9 @@ import type { Ctx } from "./context.ts";
 import { answerCompareNote, isCompareButton, onCompareButton } from "./trials.ts";
 // M1 1.7: review
 import { onOrderButton } from "../stations/05-review/order-card.ts";
+// Upgrades v2 item 5: Mark posted and its link
+import { answerPostPrompt, onMarkPosted } from "../stations/17-handpost/station.ts";
+import { parseMarkPosted } from "../stations/17-handpost/today.ts";
 
 const NOTE_WINDOW_MS = 60 * 60_000;
 
@@ -68,6 +71,8 @@ async function onText(ctx: Ctx, i: Extract<Inbound, { type: "text" }>): Promise<
   const { db, messenger } = ctx.deps;
   // A reply answers, in this order: a Redo prompt, the "why?" after a Kill, a trial pick's note line, a card, an upload's ack.
   if (i.replyTo !== null) {
+    // The link (or "skip") for a Mark posted tap on the post today list.
+    if (await answerPostPrompt(ctx.deps, i.replyTo, i.text)) return;
     // M1 1.2: the answer to G0's "What should change?" replans the order.
     const edited = await findOrderByEditPrompt(db, i.replyTo);
     if (edited) {
@@ -208,6 +213,9 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
     case "button":
       // A trial's compare card (WP 0.8), or a clip's card.
       if (isCompareButton(i.data)) return onCompareButton(ctx, i.callbackId, i.data);
+      // The post today list's Mark posted.
+      const posted = parseMarkPosted(i.data);
+      if (posted) return onMarkPosted(ctx.deps, i.callbackId, posted);
       // M1 1.7: an order card's "Approve the 19".
       if (await onOrderButton(ctx.deps, i.callbackId, i.data)) return;
       return onButton(ctx.deps, i.callbackId, i.data);

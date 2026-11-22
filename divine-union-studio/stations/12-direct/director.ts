@@ -35,7 +35,8 @@ import { setPieceEdlVersion } from "../../shared/status.ts";
 import { DATA_RULE, fence } from "../10-plan/route.ts";
 import { buildOrderSheet } from "../10-plan/plan.ts";
 import { momentsOfPiece, wordsOfOrder, type MomentRow } from "../11-mine/mine.ts";
-import { CHECK_RULES, PAD_MARGIN_SEC, checkEdl, type CheckContext, type CheckMoment } from "./check.ts";
+import { CHECK_RULES, PAD_MARGIN_SEC, checkEdl, type CheckContext, type CheckMoment, type PostedPrint } from "./check.ts";
+import { postedPrints } from "./posted.ts";
 import { fallbackModel } from "./fallback.ts";
 import { applyEdlOps } from "./ops.ts";
 import { BadAnchors, buildEdl, toModel, type EdlMeta } from "./times.ts";
@@ -79,6 +80,8 @@ export type PieceScene = {
   kit: BrandKit;
   sources: Edl["sources"];
   others: Edl[];
+  /** What the lane posted in the last 90 days, for C21 (stations/12-direct/posted.ts). */
+  posted: PostedPrint[];
 };
 
 const srcKey = (order: OrderV1, sourceId: string): string => `s${order.sources.find((s) => s.source_id === sourceId)?.n ?? 0}`;
@@ -122,7 +125,8 @@ export async function sceneOf(deps: DirectDeps, pieceId: string): Promise<PieceS
     .from(pieces)
     .where(and(eq(pieces.orderId, piece.orderId), eq(pieces.lane, piece.lane), ne(pieces.id, pieceId), inArray(pieces.status, ["making", "in_review", "approved", "redo"])));
   const others = (await Promise.all(siblings.map((s) => latestEdl(deps.db, deps.blobs, s.id)))).filter((e): e is Edl => e !== null);
-  return { piece, spec, order, moments, checkMoments, words, kit, sources, others };
+  const posted = await postedPrints(deps, piece.lane, pieceId);
+  return { piece, spec, order, moments, checkMoments, words, kit, sources, others, posted };
 }
 
 const checkContext = (s: PieceScene, now?: Date): CheckContext => ({
@@ -132,6 +136,7 @@ const checkContext = (s: PieceScene, now?: Date): CheckContext => ({
   moments: s.checkMoments,
   windows: null,
   others: s.others,
+  posted: s.posted,
   ...(now ? { now } : {}),
 });
 

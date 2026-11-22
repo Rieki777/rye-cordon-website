@@ -31,6 +31,7 @@ import { laneDir, laneOf, type LaneId } from "../../shared/lanes.ts";
 import { effectiveFields, packagesOf, type PackageFields, type PackageRow } from "../../shared/packages.ts";
 import { PROFILES, lanePlatformsFrom, madeForKidsFrom, type PlatformId } from "../../shared/platforms.ts";
 import { getPiece, type PieceRow } from "../../shared/pieces.ts";
+import { postsSince } from "../../shared/posts.ts";
 import { currentRecipe, type Recipe } from "../../shared/stations.ts";
 import { buildOrderSheet } from "../10-plan/plan.ts";
 import { wordsOfOrder } from "../11-mine/mine.ts";
@@ -135,20 +136,30 @@ const pickOf = (edl: Edl, platform: PlatformId): VersionPick => {
   return v ? { hook: v.hook, length: v.length } : {};
 };
 
-/** When the lane's other packages on an account are suggested to post (not excluded). */
-async function takenSlots(db: Db, lane: string, account: string, pieceId: string): Promise<Date[]> {
+/**
+ * When the lane's account is taken: what Rye actually posted there (the post
+ * history, shared/posts.ts, the source of truth once a package is up), and
+ * when its other packages not yet posted are suggested to post (not excluded).
+ */
+export async function takenSlots(db: Db, lane: string, account: string, pieceId: string, now = new Date()): Promise<Date[]> {
   const rows = await db
     .select()
     .from(packages)
     .where(and(eq(packages.lane, lane), ne(packages.status, "excluded"), ne(packages.pieceId, pieceId)))
     .orderBy(desc(packages.createdAt))
     .limit(500);
-  return rows
-    .filter((r) => (r.platform as PlatformId) in PROFILES && PROFILES[r.platform as PlatformId].account === account)
-    .flatMap((r) => {
-      const at = effectiveFields(r).post_at;
-      return at ? [new Date(at)] : [];
-    });
+  // A posting time only matters within the spacing of a slot to come; a week back is plenty.
+  const posted = await postsSince(db, lane, new Date(now.getTime() - 7 * 24 * 3_600_000), account);
+  const done = new Set(posted.map((p) => p.packageId));
+  return [
+    ...posted.map((p) => p.postedAt),
+    ...rows
+      .filter((r) => !done.has(r.id) && (r.platform as PlatformId) in PROFILES && PROFILES[r.platform as PlatformId].account === account)
+      .flatMap((r) => {
+        const at = effectiveFields(r).post_at;
+        return at ? [new Date(at)] : [];
+      }),
+  ];
 }
 
 export type PackagePieceOptions = { jobKey?: string; signal?: AbortSignal };
@@ -228,7 +239,7 @@ export async function packagePiece(deps: PackageDeps, pieceId: string, opts: Pac
       }
     }
     const account = profile.account;
-    const taken = [...(await takenSlots(deps.db, piece.lane, account, piece.id)), ...(madeAt.get(account) ?? [])];
+    const taken = [...(await takenSlots(deps.db, piece.lane, account, piece.id, now)), ...(madeAt.get(account) ?? [])];
     const postAt = suggestPostAt({ now, timeZone: deps.config.timezone, windows: profile.idealPostWindows, postWindow: spec.post_window ?? null, taken, spacingHours: DEFAULT_SPACING_HOURS });
     if (postAt) madeAt.set(account, [...(madeAt.get(account) ?? []), postAt]);
     const fields: PackageFields = {

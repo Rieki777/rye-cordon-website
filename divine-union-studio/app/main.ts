@@ -310,6 +310,11 @@ const jobs = ownsBot
             }),
           ]
         : []),
+      // Upgrades v2 item 5: the post today list, due at POST_TODAY_HOUR of Rye's day; every
+      // 15 minutes it sends whatever of today's list hasn't gone (nothing, once it all has).
+      new Cron("*/15 * * * *", { protect: true, catch: onJobError }, async () => {
+        await app.postToday();
+      }),
       new Cron("0 9 * * 6", { timezone: config.timezone, protect: true, catch: onJobError }, async () => {
         await app
           .saturdayBatch()
