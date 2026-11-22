@@ -75,7 +75,7 @@ export const LONG_BIO = [
   "Building civilizations on love, truth and freedom, and everything they need to exist, became his life's work.",
   "In 2017 he named SEEDS and wrote the white paper that co-founded it, a regenerative economy that drew 10,000+ citizens worldwide to create the foundations for regenerative economic systems.",
   "From 2019 he named and helped form Hypha DAO, which coordinated hundreds of contributors across dozens of countries to provide the tools for creating our own governance and economic systems. It distributed millions of dollars without ever setting up a bank account or a company.",
-  "After dedicating three years to the transition into fatherhood, he came back to continue the mission: ReGen Civics, Village OS, the ReGen Ship, and Amora, a village in Costa Rica organized with love as one infinite game.",
+  "After dedicating four years to the transition into fatherhood, he came back to continue the mission: ReGen Civics, Village OS, the ReGen Ship, and Amora, a village in Costa Rica organized with love as one infinite game.",
   "Today he designs the economic, governance and financial games real communities play, and speaks on the road from war to love-based villages and what it takes to build them.",
 ].join("\n\n");
 

@@ -631,7 +631,7 @@ const QUESTS = [
   { year: "2014", title: "The Heart Collaborative", body: "The first campaign. A holistic cooperative where the rules of every later game got their first playtest." },
   { year: "2017", title: "SEEDS", body: `A regenerative currency played by ${FACTS.seedsCitizens} citizens around the world. Money redesigned to reward healing.` },
   { year: FACTS.hyphaStart, title: "Hypha", body: "Coordination tools for organizations that run without bosses: proposals, roles and consent." },
-  { year: "2022", title: "The fatherhood quest", body: "Three years raising my children. I came back with more clarity than I left with." },
+  { year: "2022", title: "The fatherhood quest", body: "Four years raising my children. I came back with more clarity than I left with." },
   { year: "2026", title: "ReGen Civics and Village OS", body: "Back in the game, building the civic board and the open engine villages run on." },
   { year: "Now", title: "Amora and the ReGen Ship", body: "A village in Costa Rica and a pirate fleet in Cascadia. The games I'm inside every day.", now: true },
 ];
