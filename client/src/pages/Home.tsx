@@ -682,7 +682,7 @@ function WhoIsPlaying() {
                 <em className="text-[color:var(--ink)]">what would our systems look like if playing them healed us and our Earth?</em>
               </p>
               <p>
-                I co-created SEEDS, helped build Hypha, took four years to raise my children, and came back to build
+                I co-created SEEDS, helped build Hypha, took three years to raise my children, and came back to build
                 ReGen Civics, Village OS, the Amora Game and the ReGen Ship. Right now most of my days go to Amora.
               </p>
             </div>
