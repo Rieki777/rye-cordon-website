@@ -217,6 +217,32 @@ describe("revise and the critic", () => {
     expect(res.edl.versions.map((v) => v.platform)).toEqual(["instagram_reel", "instagram_story"]);
   });
 
+  // QA test 26 seam (2026-11-22): a Redo whose note doesn't touch the platform the fallback left
+  // out was refused at C20, so Rye's note was lost and the piece could never be redone.
+  test("a Redo on a fallback that leaves the dropped platform out still passes, with a warning", async () => {
+    await mined("divine-union", { platforms: ["instagram_reel", "instagram_story"], length_sec: { min: 1, max: 30 } });
+    const bad = success({ ...(await studioModel(P01)), beats: [{ id: "b1", kind: "hook_card", at: "s1:w1", text: "Per aura — now.", who: null, cta: null, motion: "fade", duration: 0.7, hold_sec: 1 }] });
+    agent.enqueue(bad, bad);
+    const fb = await directPiece(deps(), P01);
+    expect(fb.versions.map((v) => v.platform)).toEqual(["instagram_reel"]);
+    agent.enqueue(success({ ops: [], approve_odds: 0.5 }));
+    const res = await reviseEdl(deps(), P01, { note: "Tighter captions" });
+    expect(res.ok ? [] : res.errors).toEqual([]);
+    if (!res.ok) return;
+    expect(res.edl).toMatchObject({ version: 2, made_by: "revise" });
+    expect(res.edl.check.ok).toBe(true);
+    expect(res.edl.check.warnings.some((w) => /C20: no version for .*instagram_story.*left out before this edit/.test(w))).toBe(true);
+  });
+
+  test("a Director's own edit that leaves a platform out is still refused", async () => {
+    await mined("divine-union", { platforms: ["instagram_reel", "instagram_story"], length_sec: { min: 1, max: 30 } });
+    const model = await studioModel(P01);
+    const reelOnly = { ...model, versions: model.versions.filter((v) => v.platform === "instagram_reel") };
+    agent.enqueue(success(reelOnly), success(reelOnly));
+    const edl = await directPiece(deps(), P01);
+    expect(edl.made_by).toBe("fallback");
+  });
+
   test("two revises from the same version: one v2 row, and the blob is that row's EDL", async () => {
     await mined();
     await directPiece(deps(), P02A);

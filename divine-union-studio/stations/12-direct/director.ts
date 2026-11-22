@@ -358,10 +358,10 @@ export async function saveEdl(deps: Pick<DirectDeps, "db" | "blobs">, edl: Edl, 
 const issues = (e: z.ZodError): string[] => e.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);
 
 /** The model part as a checked EDL, or the errors that keep it from being one. */
-function assemble(s: PieceScene, model: ModelEdl, version: number, madeBy: EdlMaker, now?: Date): { edl: Edl; errors: string[] } {
+function assemble(s: PieceScene, model: ModelEdl, version: number, madeBy: EdlMaker, now?: Date, extra: Pick<CheckContext, "inheritedMissing"> = {}): { edl: Edl; errors: string[] } {
   try {
     const edl = buildEdl(model, metaOf(s, version, madeBy, model.sound.bed), s.words, s.checkMoments);
-    const check = checkEdl(edl, checkContext(s, now));
+    const check = checkEdl(edl, { ...checkContext(s, now), ...extra });
     return { edl: { ...edl, check }, errors: check.errors };
   } catch (err) {
     if (err instanceof BadAnchors) return { edl: null as unknown as Edl, errors: err.errors };
@@ -446,7 +446,9 @@ export type ReviseResult = { ok: true; edl: Edl } | { ok: false; errors: string[
 async function applyAndSave(deps: DirectDeps, s: PieceScene, current: Edl, ops: readonly EdlOp[], madeBy: "revise" | "critic_fix", odds: number | null, note: string | null, now?: Date, dryRun = false): Promise<ReviseResult> {
   const applied = applyEdlOps(toModel(current), ops);
   if (!applied.ok) return { ok: false, errors: applied.errors };
-  const built = assemble(s, { ...applied.model, approve_odds: odds ?? current.approve_odds ?? 0 }, s.piece.edlVersion + 1, madeBy, now);
+  // A platform the current edit already lacks (a fallback left it out) stays a warning: the Redo keeps Rye's note.
+  const inheritedMissing = s.spec.platforms.filter((p) => !current.versions.some((v) => v.platform === p));
+  const built = assemble(s, { ...applied.model, approve_odds: odds ?? current.approve_odds ?? 0 }, s.piece.edlVersion + 1, madeBy, now, { inheritedMissing });
   if (built.errors.length) return { ok: false, errors: built.errors };
   // M1 1.8: the critic tries its fixes one by one before saving the set that passes.
   if (dryRun) return { ok: true, edl: { ...built.edl, approve_odds: odds ?? current.approve_odds } };

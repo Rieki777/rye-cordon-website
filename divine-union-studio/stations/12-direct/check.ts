@@ -89,6 +89,12 @@ export type CheckContext = {
   now?: Date;
   /** The lane's bed library ("bed-12"), for sound.bed. Left out: any listed bed asset passes. */
   beds?: readonly string[];
+  /**
+   * Platforms the edit this one revises had no version for (a fallback left
+   * them out). A revise that still leaves one out is warned, not refused, so
+   * Rye's Redo is never lost to a gap it didn't make. Left out: none.
+   */
+  inheritedMissing?: readonly PlatformId[];
 };
 
 type Out = { errors: string[]; warnings: string[]; flags: { flag: string; note: string }[] };
@@ -501,7 +507,8 @@ function versionRules(edl: Edl, ctx: CheckContext, o: Out): void {
   const platforms = new Set(ctx.piece.platforms);
   for (const p of ctx.piece.platforms) {
     const n = edl.versions.filter((v) => v.platform === p).length;
-    if (n === 0) say(`C20: no version for ${PROFILES[p].label} (${p})`);
+    if (n === 0 && !soft && ctx.inheritedMissing?.includes(p)) o.warnings.push(`C20: no version for ${PROFILES[p].label} (${p}), left out before this edit`);
+    else if (n === 0) say(`C20: no version for ${PROFILES[p].label} (${p})`);
     if (n > 1) o.errors.push(`C20: ${n} versions for ${p}; one each`);
   }
   for (const v of edl.versions) {
