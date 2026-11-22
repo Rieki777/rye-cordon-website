@@ -91,7 +91,7 @@ describe("the decisions file", () => {
   const base = { version: 1, decisions: [{ key: "du-facebook", kind: "normal", question: "Facebook?", options: [{ key: "no", label: "No" }, { key: "yes", label: "Yes" }], recommended: "no" }] };
   const withEntry = (over: Record<string, unknown>) => ({ ...base, decisions: [{ ...base.decisions[0], ...over }] });
 
-  test("the seeded file parses: seven decisions, each with 2 to 4 options, button labels that fit a phone, no em-dashes", async () => {
+  test("the seeded file parses: ten decisions, each with 2 to 4 options, button labels that fit a phone, no em-dashes", async () => {
     const file = await loadDecisionsFile(path.join(REPO_DOCS_DIR, DECISIONS_FILE));
     expect(file?.decisions.map((d) => [d.key, d.kind])).toEqual([
       ["seeds-handle-route", "destructive"],
@@ -101,6 +101,9 @@ describe("the decisions file", () => {
       ["test-fixture-clips", "normal"],
       ["month-1-platform-map", "normal"],
       ["suno-plan-tier", "billing"],
+      ["bed-ai-label", "normal"],
+      ["civics-threads-x", "normal"],
+      ["music-video-singer", "normal"],
     ]);
     for (const d of file!.decisions) {
       const words = [d.question, d.context ?? "", ...d.options.flatMap((o) => [o.label, o.detail ?? ""])].join(" ");

@@ -35,16 +35,16 @@ const small = (over: Partial<DecisionsFile["decisions"][number]> = {}): Decision
 describe("the boot upsert", () => {
   test("adds every decision in the file with an open decision gate; a second boot changes nothing", async () => {
     const first = await boot();
-    expect(first?.added).toHaveLength(7);
+    expect(first?.added).toHaveLength(10);
     const open = await openDecisions(t.db);
-    expect(open.map((d) => d.key)).toEqual(["seeds-handle-route", "du-look-round-2", "du-facebook", "kayfabe-money-line", "test-fixture-clips", "month-1-platform-map", "suno-plan-tier"]);
+    expect(open.map((d) => d.key)).toEqual(["seeds-handle-route", "du-look-round-2", "du-facebook", "kayfabe-money-line", "test-fixture-clips", "month-1-platform-map", "suno-plan-tier", "bed-ai-label", "civics-threads-x", "music-video-singer"]);
     const gs = await t.db.select().from(gates).where(eq(gates.kind, "decision"));
-    expect(gs).toHaveLength(7);
+    expect(gs).toHaveLength(10);
     expect(gs.every((g) => g.status === "open" && g.subjectRef.startsWith("decision:"))).toBe(true);
     expect((await row("du-facebook")).lane).toBe("divine-union");
     expect((await row("seeds-handle-route")).lane).toBe("regen-civics");
     expect(await boot()).toEqual({ added: [], updated: [], kept: [], withdrawn: [] });
-    expect(await t.db.select().from(gates).where(eq(gates.kind, "decision"))).toHaveLength(7);
+    expect(await t.db.select().from(gates).where(eq(gates.kind, "decision"))).toHaveLength(10);
   });
 
   test("an open decision takes the file's new wording; withdrawn closes it unanswered", async () => {
@@ -63,7 +63,7 @@ describe("/decide", () => {
   test("shows five cards at a time and says how many more wait", async () => {
     await boot();
     await t.app.handle(command("decide"));
-    expect(t.messenger.texts()[0]).toBe("7 decisions waiting. Here are 5; send /decide again for the other 2.");
+    expect(t.messenger.texts()[0]).toBe("10 decisions waiting. Here are 5; send /decide again for the other 5.");
     expect(t.messenger.cards()).toHaveLength(5);
     expect(t.messenger.find(new RegExp(SUNO))).toBeUndefined();
     const fb = cardFor(FACEBOOK);
@@ -71,12 +71,12 @@ describe("/decide", () => {
     expect((await row("du-facebook")).cardMessageId).toBe(fb.id);
     expect((await gateOf("du-facebook")).tgMessageId).toBe(fb.id);
 
-    // Answer the five shown, and the next /decide shows the other two.
+    // Answer the five shown, and the next /decide shows the other five.
     for (const card of t.messenger.cards()) await t.app.handle(button(card.opts.buttons![0]![0]!.data));
     t.messenger.clear();
     await t.app.handle(command("decide"));
-    expect(t.messenger.texts()[0]).toBe("2 decisions waiting. Tap one answer on each.");
-    expect(t.messenger.cards().map((c) => c.text.split("\n")[0])).toEqual(["Month-1 platform map: where does each lane post first?", SUNO]);
+    expect(t.messenger.texts()[0]).toBe("5 decisions waiting. Tap one answer on each.");
+    expect(t.messenger.cards().map((c) => c.text.split("\n")[0])).toEqual(["Month-1 platform map: where does each lane post first?", SUNO, "Should a Suno music bed alone put the AI label on a post?", "The old Rye lane listed Threads and X. Should Regen Civics post there too?", "Hymn music videos: who is on screen?"]);
   });
 
   test("with nothing open, one line", async () => {
@@ -161,13 +161,13 @@ describe("answered decisions never reopen", () => {
     await boot();
     await t.app.drain();
     await t.app.saturdayBatch();
-    expect(t.messenger.texts()[0]).toBe("Review reel: no cards waiting.\n7 decisions are waiting on you: /decide");
+    expect(t.messenger.texts()[0]).toBe("Review reel: no cards waiting.\n10 decisions are waiting on you: /decide");
     await syncDecisionsFile(t.db, { docsDir: t.config.docsDir, defaultLane: t.config.defaultLane, now: new Date(Date.now() + 86_400_000) });
     for (const key of ["seeds-handle-route", "suno-plan-tier"]) {
       expect(await row(key)).toMatchObject({ answer: null, answeredAt: null });
       expect((await gateOf(key)).status).toBe("open");
     }
-    expect(await openDecisions(t.db)).toHaveLength(7);
+    expect(await openDecisions(t.db)).toHaveLength(10);
   });
 });
 
@@ -179,7 +179,7 @@ describe("for the coordinator", () => {
     t.messenger.clear();
     await t.app.handle(command("decisions"));
     const list = t.messenger.texts()[0]!;
-    expect(list).toContain("Open (6):");
+    expect(list).toContain("Open (9):");
     expect(list).toContain(`Answered lately:\n- ${FACEBOOK} No, not now`);
 
     const out = await answeredDecisions(t.db);
