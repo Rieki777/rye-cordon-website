@@ -9,9 +9,18 @@
       "question": "Free up @RegenCivics by changing the empty channel's handle first, before any delete?",
       "context": "Then the SEEDS channel takes @RegenCivics. Deleting a channel can't be undone, so that still waits for its own yes.",
       "options": [
-        { "key": "rename-first", "label": "Yes, change the handle first" },
-        { "key": "keep-seeds", "label": "Keep the SEEDS handle" },
-        { "key": "later", "label": "Decide later" }
+        {
+          "key": "rename-first",
+          "label": "Yes, change the handle first"
+        },
+        {
+          "key": "keep-seeds",
+          "label": "Keep the SEEDS handle"
+        },
+        {
+          "key": "later",
+          "label": "Decide later"
+        }
       ],
       "recommended": "rename-first"
     },
@@ -22,10 +31,25 @@
       "question": "Divine Union look, round 2: which direction becomes style frames?",
       "context": "Want more than one? Tap Something else and name them.",
       "options": [
-        { "key": "c", "label": "C: The Registry", "detail": "Everything arrives as an official document: notices, certificates, Registered Union No. 11,111." },
-        { "key": "d", "label": "D: The Monument", "detail": "Huge carved words and numerals behind the couple. Almost nothing moves." },
-        { "key": "e", "label": "E: The Documentary", "detail": "A reverent award-season documentary: title cards, chapter cards, documentary subtitles." },
-        { "key": "again", "label": "Show me again" }
+        {
+          "key": "c",
+          "label": "C: The Registry",
+          "detail": "Everything arrives as an official document: notices, certificates, Registered Union No. 11,111."
+        },
+        {
+          "key": "d",
+          "label": "D: The Monument",
+          "detail": "Huge carved words and numerals behind the couple. Almost nothing moves."
+        },
+        {
+          "key": "e",
+          "label": "E: The Documentary",
+          "detail": "A reverent award-season documentary: title cards, chapter cards, documentary subtitles."
+        },
+        {
+          "key": "again",
+          "label": "Show me again"
+        }
       ]
     },
     {
@@ -35,8 +59,14 @@
       "question": "Should Divine Union go on Facebook?",
       "context": "The social plan says no: that audience is the likeliest to take a deadpan guru clip at face value.",
       "options": [
-        { "key": "no", "label": "No, not now" },
-        { "key": "yes", "label": "Yes" }
+        {
+          "key": "no",
+          "label": "No, not now"
+        },
+        {
+          "key": "yes",
+          "label": "Yes"
+        }
       ],
       "recommended": "no"
     },
@@ -46,8 +76,16 @@
       "kind": "normal",
       "question": "When someone asks how to pay, what should the out-of-character reply in kayfabe.md say?",
       "options": [
-        { "key": "nothing-for-sale", "label": "Nothing is for sale", "detail": "Change it to: \"Nothing in our videos is for sale.\"" },
-        { "key": "keep-offer", "label": "Keep the offer line", "detail": "Keep \"Here is what we actually offer\" in it." }
+        {
+          "key": "nothing-for-sale",
+          "label": "Nothing is for sale",
+          "detail": "Change it to: \"Nothing in our videos is for sale.\""
+        },
+        {
+          "key": "keep-offer",
+          "label": "Keep the offer line",
+          "detail": "Keep \"Here is what we actually offer\" in it."
+        }
       ],
       "recommended": "nothing-for-sale"
     },
@@ -57,8 +95,14 @@
       "question": "Keep 3 clips from your first order as test fixtures?",
       "context": "The Studio's tests would run on your real footage. They are never posted.",
       "options": [
-        { "key": "yes", "label": "Yes" },
-        { "key": "no", "label": "No" }
+        {
+          "key": "yes",
+          "label": "Yes"
+        },
+        {
+          "key": "no",
+          "label": "No"
+        }
       ],
       "recommended": "yes"
     },
@@ -68,9 +112,20 @@
       "question": "Month-1 platform map: where does each lane post first?",
       "context": "From the social plan, days 8 to 30. Facebook and LinkedIn come later.",
       "options": [
-        { "key": "plan-map", "label": "The social plan's map", "detail": "Regen Civics on YouTube, TikTok and Instagram. Divine Union on TikTok, Instagram Reels and YouTube Shorts." },
-        { "key": "du-no-instagram", "label": "Same, but DU skips Instagram", "detail": "Regen Civics on YouTube, TikTok and Instagram. Divine Union on YouTube and TikTok." },
-        { "key": "hold", "label": "Hold for now" }
+        {
+          "key": "plan-map",
+          "label": "The social plan's map",
+          "detail": "Regen Civics on YouTube, TikTok and Instagram. Divine Union on TikTok, Instagram Reels and YouTube Shorts."
+        },
+        {
+          "key": "du-no-instagram",
+          "label": "Same, but DU skips Instagram",
+          "detail": "Regen Civics on YouTube, TikTok and Instagram. Divine Union on YouTube and TikTok."
+        },
+        {
+          "key": "hold",
+          "label": "Hold for now"
+        }
       ],
       "recommended": "plan-map"
     },
@@ -80,11 +135,85 @@
       "question": "Which Suno plan are you on?",
       "context": "It decides whether music made there can go in posts.",
       "options": [
-        { "key": "pro", "label": "Pro" },
-        { "key": "premier", "label": "Premier" },
-        { "key": "free", "label": "Free", "detail": "Free can't be used commercially, so its music stays out of posts." },
-        { "key": "not-sure", "label": "Not sure" }
+        {
+          "key": "pro",
+          "label": "Pro"
+        },
+        {
+          "key": "premier",
+          "label": "Premier"
+        },
+        {
+          "key": "free",
+          "label": "Free",
+          "detail": "Free can't be used commercially, so its music stays out of posts."
+        },
+        {
+          "key": "not-sure",
+          "label": "Not sure"
+        }
       ]
+    },
+    {
+      "key": "bed-ai-label",
+      "kind": "normal",
+      "question": "Should a Suno music bed alone put the AI label on a post?",
+      "context": "Right now any AI-made part, a background bed included, turns the platform AI label on. TikTok and YouTube ask for labels on realistic AI scenes and people; a music bed under your own footage is a gray area.",
+      "options": [
+        {
+          "key": "label",
+          "label": "Yes, label it (safest)"
+        },
+        {
+          "key": "no-label",
+          "label": "No, beds alone need none"
+        }
+      ],
+      "recommended": "label"
+    },
+    {
+      "key": "civics-threads-x",
+      "lane": "regen-civics",
+      "kind": "normal",
+      "question": "The old Rye lane listed Threads and X. Should Regen Civics post there too?",
+      "context": "Both would be posted by hand for now; neither is in the month-1 map.",
+      "options": [
+        {
+          "key": "not-now",
+          "label": "Not now"
+        },
+        {
+          "key": "both",
+          "label": "Yes, both"
+        },
+        {
+          "key": "threads",
+          "label": "Just Threads"
+        }
+      ],
+      "recommended": "not-now"
+    },
+    {
+      "key": "music-video-singer",
+      "lane": "regen-civics",
+      "kind": "normal",
+      "question": "Hymn music videos: who is on screen?",
+      "context": "From the music video plan (docs/plans/2026-11-19-music-videos.md, section 12). An AI character carries the AI label and is piloted on one hymn first.",
+      "options": [
+        {
+          "key": "you",
+          "label": "You"
+        },
+        {
+          "key": "ai-character",
+          "label": "AI character, disclosed"
+        },
+        {
+          "key": "none",
+          "label": "No singer: lyrics over footage"
+        }
+      ],
+      "recommended": "ai-character"
     }
   ]
 }
