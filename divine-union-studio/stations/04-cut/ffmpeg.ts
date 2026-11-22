@@ -799,3 +799,12 @@ export class FfmpegRenderer implements Renderer {
 // fixtures (tests/integration/qc.test.ts) also use tpad(stop_mode=clone,
 // stop_duration), geq, noise(alls, allf), anoisesrc(seed), adelay and
 // volume with eval=frame, all in 5.1.
+// Upgrades v2 item 6 (music beds: stations/14-render/mix.ts) adds, all in 5.1:
+// the input option -stream_loop -1 (3.0) with -t, asplit, sidechaincompress
+// (threshold, ratio, attack, release, knee; 2.8; it works in doubles, so an
+// aformat naming stereo follows it), and amix(inputs, duration=first,
+// dropout_transition) to sum the voice and the ducked bed. Deliberately not
+// used: amerge for that sum (it ends when either input ends and drops what it
+// holds, so the mix came out short at random), amix's weights and normalize,
+// and sidechaincompress's mode, mix and level_sc. The integration test
+// (tests/integration/render-bed.test.ts) makes its bed with sine (5.1).

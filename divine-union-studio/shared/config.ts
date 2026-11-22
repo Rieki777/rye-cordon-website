@@ -75,6 +75,8 @@ const Env = z.object({
   MAX_PLATFORMS_PER_PIECE: z.coerce.number().int().min(1).max(13).default(3),
   // M1 1.4: the most one mining job (an order's lane) may spend on Claude, in USD.
   MINE_JOB_CEILING_USD: z.coerce.number().positive().default(6),
+  // Upgrades v2 item 6: music beds come from Suno (Rye, 2026-11-22). 1 turns on /beds make, the Eleven Music fallback.
+  BEDS_ELEVEN_MUSIC: z.enum(["0", "1", "true", "false"]).default("0"),
   // M1 1.8: the longest stretch QC excuses as a protected pause or reaction hold (silence, a held frame), in s.
   QC_PROTECTED_MAX_SEC_KAYFABE: z.coerce.number().positive().default(4),
   QC_PROTECTED_MAX_SEC: z.coerce.number().positive().default(2),
@@ -199,6 +201,8 @@ export type Config = {
   orders: { maxPieces: number; budgetMargin: number; firstOrderMaxPieces: number; maxPlatformsPerPiece: number };
   /** M1 1.4: one mining job stops before a run would take it past this, in USD. */
   mining: { jobCeilingUsd: number };
+  /** Upgrades v2 item 6: elevenMusic (BEDS_ELEVEN_MUSIC, off by default) turns on /beds make, beds from Eleven Music's music route. Suno is the source. */
+  beds: { elevenMusic: boolean };
   /** M1 1.8: the longest protected pause QC excuses: in a kayfabe lane (Divine Union's held reactions), and in the others. */
   qc: { protectedMaxSec: { kayfabe: number; other: number } };
   dailyClaudeBudgetUsd: number;
@@ -409,6 +413,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     orders: { maxPieces: e.MAX_PIECES_PER_ORDER, budgetMargin: e.ORDER_BUDGET_MARGIN, firstOrderMaxPieces: e.FIRST_ORDER_MAX_PIECES, maxPlatformsPerPiece: e.MAX_PLATFORMS_PER_PIECE },
     mining: { jobCeilingUsd: e.MINE_JOB_CEILING_USD },
+    beds: { elevenMusic: e.BEDS_ELEVEN_MUSIC === "1" || e.BEDS_ELEVEN_MUSIC === "true" },
     qc: { protectedMaxSec: { kayfabe: e.QC_PROTECTED_MAX_SEC_KAYFABE, other: e.QC_PROTECTED_MAX_SEC } },
     dailyClaudeBudgetUsd: e.DAILY_CLAUDE_BUDGET_USD,
     budgets: DEFAULT_MONTHLY_BUDGETS,

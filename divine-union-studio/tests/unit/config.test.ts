@@ -122,6 +122,14 @@ test("M1 1.2: each order purpose has a model, STORY_BRAIN_MODEL unless set", () 
   expect(loadConfig({ ...ENV, PLANNER_MODEL: "planner-x", CRITIC_MODEL: "" }).models).toMatchObject({ planner: "planner-x", critic: "model-a" });
 });
 
+test("music beds: the Eleven Music fallback is off unless BEDS_ELEVEN_MUSIC turns it on (Suno is the source)", () => {
+  expect(loadConfig(ENV).beds).toEqual({ elevenMusic: false });
+  expect(loadConfig({ ...ENV, BEDS_ELEVEN_MUSIC: "1" }).beds).toEqual({ elevenMusic: true });
+  expect(loadConfig({ ...ENV, BEDS_ELEVEN_MUSIC: "true" }).beds).toEqual({ elevenMusic: true });
+  expect(loadConfig({ ...ENV, BEDS_ELEVEN_MUSIC: "0" }).beds).toEqual({ elevenMusic: false });
+  expect(() => loadConfig({ ...ENV, BEDS_ELEVEN_MUSIC: "yes" })).toThrow(/BEDS_ELEVEN_MUSIC/);
+});
+
 test("the red-team's operations settings: defaults, and each one set", () => {
   expect(loadConfig(ENV).ops).toEqual({ mysqldumpBin: "mariadb-dump", dbPoolSize: 10, mediaSlots: null, x264Threads: null });
   expect(loadConfig({ ...ENV, MYSQLDUMP_BIN: "/usr/bin/mysqldump", DB_POOL_SIZE: "20", MEDIA_SLOTS: "3", X264_THREADS: "6" }).ops).toEqual({

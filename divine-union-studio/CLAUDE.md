@@ -210,6 +210,17 @@ shows. The renderer renders only an EDL whose `check.ok` is true. Brand
 kits are data (`docs/lanes/<lane>/brand.json`, read through `BrandKits` in
 `shared/brand.ts`); every kit is DRAFT until Rye approves it.
 
+Music beds (upgrades v2 item 6, Suno per Rye 2026-11-22): `/beds sheet du`
+gives ten Suno prompts from the lane's `brand.json` `sound.sheet` (also
+`docs/lanes/<lane>/bed-sheet.md`, written by `pnpm beds:sheet`). Rye sends each
+file back with `#bed`, a lane tag, moods and his plan (`pro`); it lands in the
+`beds` table (`shared/beds.ts`, `stations/01-capture/beds.ts`). The Director and
+the fallback pick in code (favorites, moods, least used); Divine Union and Rye
+stay silent (`bed_default: "silence"`) unless Rye asks for music. The mix
+ducks the bed under the voice. A bed with no paid-plan licence on record is
+flagged `bed_licence_unknown`, never blocked. Never use an unofficial Suno API;
+Eleven Music is a fallback behind `BEDS_ELEVEN_MUSIC` (off).
+
 Swappable stations (WP 0.8, `docs/plans/wp-0.8-stations.md`): every station
 has a stable id and a versioned recipe in `shared/stations.ts`
 (implementation, version, routes, prompt file and hash, key settings).

@@ -16,6 +16,8 @@ import {
 } from "../shared/repo.ts";
 import { transitionUpload } from "../shared/status.ts";
 import { ingest, ingestIdea, type NewUpload } from "../stations/01-capture/ingest.ts";
+import { isBedCaption } from "../shared/beds.ts";
+import { receiveBed } from "../stations/01-capture/beds.ts";
 import { captureHint, sizeRefusal, type Inbound, type MessageInbound, type Sender } from "../stations/01-capture/telegram.ts";
 import { answerWhy, onButton, setRedoNote } from "../stations/05-review/review.ts";
 import { findOrderByEditPrompt, setOrderEditNote } from "../stations/10-plan/card.ts";
@@ -204,6 +206,12 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
     case "media": {
       const refusal = sizeRefusal(ctx.deps.config, i.fileSize);
       if (refusal) return void (await messenger.send(refusal));
+      // Upgrades v2 item 6: an audio file with #bed is a music bed for the library, not an upload.
+      if (isBedCaption(i.caption)) {
+        const res = await receiveBed({ db: ctx.deps.db, defaultLane: ctx.deps.config.defaultLane }, i);
+        if (res.reply) await messenger.send(res.reply);
+        return;
+      }
       // QA B4: a voice note (no caption) right after an Edit tap is the Edit's note.
       const waiting = i.mime.startsWith("audio/") && !i.caption ? await orderAwaitingEditNote(ctx.deps.db) : null;
       const res = await ingest(ctx.deps, mediaUpload(i, i.caption));

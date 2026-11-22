@@ -75,6 +75,8 @@ import { QC_SPECS } from "./qc-jobs.ts";
 import { PACKAGE_SPECS } from "./package-jobs.ts";
 // C1: backups
 import { dbBackupSpec } from "./backup-jobs.ts";
+// Upgrades v2 item 6: music beds
+import { BED_SPECS } from "./bed-jobs.ts";
 
 const MINUTE = 60_000;
 /** How often the live loop looks for reviews to learn from. */
@@ -552,6 +554,8 @@ export const SPECS: readonly JobSpec[] = [
   ...PACKAGE_SPECS,
   // C1: the nightly MySQL backup and /backup.
   dbBackupSpec,
+  // Upgrades v2 item 6: music beds (a #bed file to R2, its measure, the Eleven Music fallback).
+  ...BED_SPECS,
 ];
 const SPEC_OF = new Map<string, JobSpec>(SPECS.map((s) => [s.kind, s]));
 

@@ -27,6 +27,8 @@ test("the migration creates every table", async () => {
     "agent_runs",
     "app_state",
     "backlog",
+    // Upgrades v2 item 6 (0028_music_beds).
+    "beds",
     "briefs",
     "canon_inbox",
     "clips",

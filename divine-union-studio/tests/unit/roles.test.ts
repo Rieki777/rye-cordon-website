@@ -23,10 +23,10 @@ test("every job kind belongs to exactly one role", () => {
 });
 
 test("api captures and sweeps the drop page's uploads, render cuts, the worker runs the rest, all runs everything", () => {
-  expect(kindsOf("api")).toEqual(["capture", "multipart_sweep"]);
+  expect(kindsOf("api")).toEqual(["capture", "multipart_sweep", "bed_capture"]);
   // WP 1.3: everything that decodes or encodes media is render's; the paid voice tiers and the order parent are the worker's.
   // WP 1.5: the piece renders and the HyperFrames layer are render's too.
-  expect(kindsOf("render")).toEqual(["cut", "normalize", "analyze", "sync", "color_fit", "enhance_picture", "enhance_voice", "mezz", "render_piece", "render_variant", "graphics", "qc", "cover", "package_zip"]);
+  expect(kindsOf("render")).toEqual(["cut", "normalize", "analyze", "sync", "color_fit", "enhance_picture", "enhance_voice", "mezz", "render_piece", "render_variant", "graphics", "qc", "cover", "package_zip", "bed_analyze"]);
   // WP 1.6b: covers and zips read finished files and run Chrome: render's.
   expect(kindsOf("worker")).toEqual([
     "transcribe",
@@ -57,6 +57,8 @@ test("api captures and sweeps the drop page's uploads, render cuts, the worker r
     "package",
     // C1: the nightly MySQL backup
     "db_backup",
+    // Upgrades v2 item 6: the Eleven Music bed fallback
+    "bed_compose",
   ]);
   expect(kindsOf("all")).toEqual([...JOB_KINDS]);
 });

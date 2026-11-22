@@ -30,6 +30,7 @@ import { decideCommand, decisionsCommand } from "./decisions.ts";
 // Upgrades v2 item 5: the hand-posting bridge
 import { bioCommand, postedCommand, postingCommand, sendToday } from "../stations/17-handpost/station.ts";
 import { replyCommand } from "./reply-command.ts";
+import { bedCommand, bedsCommand } from "./bed-commands.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
@@ -114,6 +115,8 @@ export function helpText(config: Config): string {
     "/posted 14-2 <link>  add the link to a post you marked without one",
     "/posting  which lanes post. /posting du on, /posting du off",
     "/bio du tiktok <bio>  check an account's bio against the tell. /bio civics <bio> for a Regen Civics bio",
+    "/beds sheet du  10 Suno prompts for music beds. Send each file back with #bed #du, its moods and your plan (pro)",
+    "/beds civics  a lane's music beds. /bed fav 12, /bed off 12, /bed tier 12 pro",
   ].join("\n");
 }
 
@@ -476,6 +479,11 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return postingCommand(ctx.deps, c.args);
     case "bio":
       return bioCommand(ctx.deps, c.args);
+    // Upgrades v2 item 6: music beds
+    case "beds":
+      return bedsCommand(ctx, c.args);
+    case "bed":
+      return bedCommand(ctx, c.args);
     // C1: a backup now; the job says its size when it's done.
     // Upgrades v2 item 3: decisions as buttons.
     case "decide":

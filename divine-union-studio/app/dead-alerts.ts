@@ -52,6 +52,9 @@ export const KIND_WORDS: Record<JobKind, Words> = {
   cover: { what: "making the cover" },
   package_zip: { what: "making the download zip", means: "Tap Download again to try once more." },
   db_backup: { what: "the database backup", means: "The older backups are untouched." },
+  bed_capture: { what: "downloading a music bed", means: "Send the file again with #bed." },
+  bed_analyze: { what: "measuring a music bed", means: "Send the file again with #bed." },
+  bed_compose: { what: "making Eleven Music beds", means: "The beds made before it stopped are kept." },
 };
 
 /** The last error as a short plain reason, never a link or an id. */

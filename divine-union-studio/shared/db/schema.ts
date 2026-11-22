@@ -1223,3 +1223,48 @@ export const posts = mysqlTable(
     index("posts_posted").on(t.postedAt),
   ],
 );
+
+// Upgrades v2 item 6: music beds (docs/plans/2026-11-21-upgrades-v2.md). A
+// lane's bed library: what the Director and the fallback pick a bed from
+// (sound.bed is "bed-{id}"), and what the mix lays under the voice. Rye makes
+// the beds in Suno from the lane's bed sheet (/beds sheet) and drops them with
+// #bed; Eleven Music is a fallback behind BEDS_ELEVEN_MUSIC. Suno output is
+// commercial only from a paid plan (Pro, Premier, Platinum): a bed whose tier
+// is free or unknown still renders, and its packages carry bed_licence_unknown.
+export const BED_SOURCES = ["suno", "eleven_music", "upload"] as const;
+/** The plan a bed was made on. paid: a paid plan with commercial use (Eleven Music's). */
+export const BED_TIERS = ["free", "pro", "premier", "platinum", "paid", "unknown"] as const;
+/** receiving: the file is on its way to R2. received: in R2, not yet measured. ready: in the library. */
+export const BED_STATUSES = ["receiving", "received", "ready", "failed"] as const;
+
+export const beds = mysqlTable(
+  "beds",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    lane: lane(),
+    r2Key: varchar("r2_key", { length: 512 }).notNull(),
+    title: varchar("title", { length: 120 }).notNull(),
+    source: mysqlEnum("source", BED_SOURCES).notNull(),
+    // Where the file comes from: a Telegram file id, or the provider call that made it.
+    originRef: varchar("origin_ref", { length: 255 }),
+    // "tg:<file_unique_id>": the same file sent twice is one bed.
+    contentHash: varchar("content_hash", { length: 128 }),
+    status: mysqlEnum("status", BED_STATUSES).notNull().default("receiving"),
+    durationSec: double("duration_sec"),
+    // Integrated loudness (LUFS), measured at intake; the mix sets the bed's level from it.
+    loudnessLufs: double("loudness_lufs"),
+    bpm: int("bpm"),
+    moods: json("moods").$type<string[]>().notNull(),
+    // The licence record: the plan tier it was made on, the date, and a note.
+    licenceTier: mysqlEnum("licence_tier", BED_TIERS).notNull().default("unknown"),
+    licenceDate: datetime("licence_date", { fsp: 3 }).notNull().$defaultFn(() => new Date()),
+    licenceNote: varchar("licence_note", { length: 255 }),
+    favorite: boolean("favorite").notNull().default(false),
+    active: boolean("active").notNull().default(true),
+    useCount: int("use_count").notNull().default(0),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("beds_content_hash").on(t.contentHash), index("beds_lane").on(t.lane, t.status, t.active)],
+);

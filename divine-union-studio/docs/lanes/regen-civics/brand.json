@@ -512,7 +512,27 @@
   "sound": {
     "beds": [],
     "hits": [],
-    "bed_db": -14
+    "bed_db": -14,
+    "bed_default": "library",
+    "sheet": {
+      "feel": "warm and hopeful, grounded, played by hand",
+      "genres": ["light acoustic folk", "warm piano ambient", "soft string chamber", "acoustic fingerstyle", "gentle organic ambient"],
+      "tempos": [84, 92, 76, 88, 80],
+      "instruments": [
+        "fingerpicked acoustic guitar and soft upright piano",
+        "warm felt piano and light strings",
+        "nylon guitar, soft hand percussion and cello",
+        "acoustic guitar, warm marimba and pads",
+        "solo piano with soft birdsong ambience",
+        "mandolin, acoustic guitar and a light shaker",
+        "soft string quartet and a gentle piano",
+        "warm pads, kalimba and acoustic guitar",
+        "fingerpicked guitar and a low cello line",
+        "piano, light brushes and warm bass"
+      ],
+      "moods": ["hopeful", "warm", "uplifting", "grounded", "gentle", "bright", "reflective"],
+      "exclude": ["vocals", "choir", "lyrics", "heavy drums", "edm", "trap", "risers", "epic trailer hits", "distorted guitar"]
+    }
   },
   "assets": [
     {

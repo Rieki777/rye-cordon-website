@@ -33,7 +33,8 @@ export function fallbackEnding(endings: readonly Ending[], kit: BrandKit, avoidE
   return endings.find((e) => e !== "end_card") ?? endings[0]!;
 }
 
-export function fallbackModel(o: { lane: LaneId; platforms: readonly PlatformId[]; moments: readonly CheckMoment[]; kit: BrandKit; words: WordIndex; avoidEndCard?: boolean }): Fallback {
+/** bed: the library bed the Director's pick chose (bedOfScene), or none; left out, none. */
+export function fallbackModel(o: { lane: LaneId; platforms: readonly PlatformId[]; moments: readonly CheckMoment[]; kit: BrandKit; words: WordIndex; avoidEndCard?: boolean; bed?: string | null }): Fallback {
   const { kit, words } = o;
   const warnings: string[] = [];
   const segments: ModelSegment[] = o.moments.map((m, i) => {
@@ -89,7 +90,7 @@ export function fallbackModel(o: { lane: LaneId; platforms: readonly PlatformId[
       framing: { default: "auto", per_segment: [], per_aspect: [], shots: [] },
       captions: { mode: kit.captions.style, emphasis: [], max_words: kit.captions.max_words, lead_frames: kit.captions.lead_frames, ...(mask.length ? { mask } : {}) },
       beats,
-      sound: { voice: kit.voice_preset, bed: null, bed_db: kit.sound.bed_db, hits: [] },
+      sound: { voice: kit.voice_preset, bed: o.bed ?? null, bed_db: kit.sound.bed_db, hits: [] },
       grade: kit.grade.name,
       pause_policy: kit.pause_policy,
       variants: { hooks: [{ id: "h1", hook_card: null, open_segment: null }], lengths: [{ id: "full", drop_segments: [] }], aspects: [...new Set(versions.map((v) => v.aspect))] },
