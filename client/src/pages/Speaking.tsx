@@ -5,11 +5,13 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Mic, Users, Globe, Lightbulb, Leaf, Coins, Heart, Play } from "lucide-react";
+import { ArrowRight, Mic, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import ParallaxPage from "@/components/ParallaxPage";
 import GlassCard from "@/components/GlassCard";
+import SpeakerKit from "@/components/speaking/SpeakerKit";
+import { TALKS } from "@/components/speaking/speakerData";
 import "@/styles/speaking.css";
 
 const fadeUp = {
@@ -62,50 +64,7 @@ function VideoFacade() {
   );
 }
 
-const topics = [
-  {
-    icon: Lightbulb,
-    title: "Designing Infinite Games",
-    subtitle: "Coordination design for whatever you're trying to coordinate humans to do",
-    description: "Finite games are played to win and end. Infinite games are played to keep playing: healthy communities, living economies, thriving ecosystems. This talk teaches the design lens I've used across SEEDS, Hypha, and ReGen Civics: how to turn any coordination challenge into a Game people love to play, with roles, quests, feedback loops, and governance that keeps the play alive. It applies to companies, movements, villages, and families.",
-  },
-  {
-    icon: Coins,
-    title: "Designing Cryptocurrency for Regeneration",
-    subtitle: "What 15 years in crypto taught me about building money that serves life",
-    description: "I've been building in the crypto space since 2011. Most of that time was spent asking one question: can we design money that rewards regeneration instead of extraction? This talk covers the practical mechanics of regenerative token design, community treasuries, and economic systems that align financial incentives with ecological outcomes. I'll show you the real architecture, and the failures too.",
-  },
-  {
-    icon: Users,
-    title: "Governance Without Hierarchy",
-    subtitle: "How to make collective decisions that actually work",
-    description: "Every community, company, and movement eventually hits the same wall: how do we make decisions together without it turning into a mess? I've spent years designing and testing decentralized governance systems. This talk covers what works, what doesn't, and how to build decision-making structures that honor every voice while still getting things done.",
-  },
-  {
-    icon: Globe,
-    title: "Building Village Economies from Scratch",
-    subtitle: "The complete playbook for community-scale economic design",
-    description: "Starting an intentional community, revitalizing a rural town, designing a new neighborhood: in every case the economics have to work. This talk walks the full framework: legal structures, member flows, local currency design, governance, and the coordination systems that hold it together. You can start building the next day.",
-  },
-  {
-    icon: Leaf,
-    title: "The Regenerative Renaissance",
-    subtitle: "Why this moment in history matters and what we can do about it",
-    description: "I think we're in the middle of a big turn. The extractive way of doing things is wearing out, and I can see something new growing in the cracks. In this talk I connect regenerative agriculture, decentralized finance, community governance, and ecological restoration into a picture of where we're headed, grounded in real projects.",
-  },
-  {
-    icon: Heart,
-    title: "Radical Health Sovereignty",
-    subtitle: "Reclaiming your body through the terrain model and natural hygiene",
-    description: "Most people have outsourced their health to a system that profits from their sickness. This talk introduces a different paradigm: the terrain model of health, fasting as medicine, and whole-foods plant-based nutrition as the foundation for vitality. It's the framework I used to transform my own health and now coach others through.",
-  },
-  {
-    icon: Lightbulb,
-    title: "From Extraction to Regeneration",
-    subtitle: "A practical guide to redesigning systems that serve life",
-    description: "Every system we live inside was designed by someone, and most were designed to extract. This talk covers the mindset shift and practical tools for redesigning systems, economic, organizational, agricultural, and technological, so they regenerate what they touch. Useful whether you run a startup, a farm, a nonprofit, or a city council.",
-  },
-];
+const topics = TALKS;
 
 const formats = [
   { title: "Keynote", duration: "30-60 min", description: "Conference main stage or opening/closing keynote" },
@@ -266,6 +225,9 @@ export default function Speaking() {
           </motion.div>
         </div>
       </section>
+
+      {/* Speaker kit: bios, photos, one-sheet, dates */}
+      <SpeakerKit />
 
       {/* Topics */}
       <section className="py-16 md:py-24">

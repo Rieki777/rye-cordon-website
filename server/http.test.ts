@@ -37,7 +37,7 @@ describe("static cache lifetimes", () => {
 
 describe("real pages and soft 404s", () => {
   it("known routes are real", () => {
-    for (const p of ["/", "/games", "/blog", "/book", "/roles", "/reel", "/work-with-me", "/speaking/"]) {
+    for (const p of ["/", "/games", "/blog", "/book", "/roles", "/reel", "/work-with-me", "/speaking/", "/speaking/one-sheet"]) {
       expect(isRealPage(p, lookups), p).toBe(true);
     }
   });

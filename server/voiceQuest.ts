@@ -27,6 +27,7 @@ import type { Readable } from "stream";
 import { z } from "zod";
 import { ENV } from "./_core/env";
 import { createContactSubmission } from "./db";
+import { isTooFast, questErrorBody, questSuccessBody, quietDropBody } from "./questReply";
 
 const SITE = "https://multiplayer.earth";
 const INBOX_COOKIE = "mpe_inbox";
@@ -270,17 +271,17 @@ export function registerVoiceQuestRoutes(app: Express) {
   app.post("/api/quest", async (req: Request, res: Response) => {
     const parsed = questSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: "Something in the form didn't come through. Please check and try again." });
+      res.status(400).json(questErrorBody("Something in the form didn't come through. Please check and try again."));
       return;
     }
     const input = parsed.data;
-    if (input.startedAt && Date.now() - input.startedAt < 4000) {
-      res.json({ ok: true, id: "x" }); // too fast to be a person; quietly drop
+    if (isTooFast(input.startedAt)) {
+      res.json(quietDropBody()); // too fast to be a person; quietly drop, no messaging links
       return;
     }
     const hasContent = input.answers.some((a) => a.audio || a.text?.trim() || a.transcript?.trim());
     if (!hasContent) {
-      res.status(400).json({ error: "Answer at least one quest, by voice or in writing." });
+      res.status(400).json(questErrorBody("Answer at least one quest, by voice or in writing."));
       return;
     }
 
@@ -299,13 +300,13 @@ export function registerVoiceQuestRoutes(app: Express) {
         if (a.audio) {
           const mime = a.audio.mime.split(";")[0].trim().toLowerCase();
           if (!AUDIO_TYPES.includes(mime)) {
-            res.status(400).json({ error: "That recording format isn't supported. Please try typing instead." });
+            res.status(400).json(questErrorBody("That recording format isn't supported. Please try typing instead."));
             return;
           }
           const buf = Buffer.from(a.audio.base64, "base64");
           total += buf.length;
           if (buf.length > MAX_CLIP_BYTES || total > MAX_TOTAL_BYTES) {
-            res.status(413).json({ error: "The recordings are too long. Keep each one under about ten minutes." });
+            res.status(413).json(questErrorBody("The recordings are too long. Keep each one under about ten minutes."));
             return;
           }
           const ext = extFor(mime);
@@ -356,10 +357,10 @@ export function registerVoiceQuestRoutes(app: Express) {
         msg.emailed = true;
         await put(metaKey(id), JSON.stringify(msg, null, 2), "application/json").catch(() => {});
       }
-      res.json({ ok: true, id });
+      res.json(questSuccessBody(id)); // a real, stored message: the only reply that carries WhatsApp and Signal
     } catch (e) {
       console.error("[Quest] store failed:", e);
-      res.status(500).json({ error: "Something went wrong saving your message. Please email rieki@pm.me directly." });
+      res.status(500).json(questErrorBody("Something went wrong saving your message. Please email rieki@pm.me directly."));
     }
   });
 
