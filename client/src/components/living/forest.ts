@@ -73,6 +73,34 @@ export const SHIPS: Ship[] = [
   { id: "skyvillage", name: "Sky village", rect: [2371, 0, 405, 220], h: 165, note: "a whole village, taking the long way home" },
 ];
 
+/* The village: ten solarpunk buildings you can place on the open land, in
+ * the same watercolor and sepia ink as the plants. One sheet
+ * (/images/plants/village.webp, 1024 x 727). rect = [x, y, w, h] in the
+ * sheet, h = display height in CSS px on a wide screen, ground = where the
+ * soil line sits (0..1), a = the article for "Placed a greenhouse". */
+export type Building = {
+  id: string;
+  name: string;
+  a: "a" | "an";
+  rect: [number, number, number, number];
+  h: number;
+  ground: number;
+  note: string;
+};
+export const VILLAGE_SHEET = { src: "/images/plants/village.webp", w: 1024, h: 727 };
+export const BUILDINGS: Building[] = [
+  { id: "cob", name: "Round cob home", a: "a", rect: [455, 542, 248, 178], h: 96, ground: 0.881, note: "earth walls that stay cool all summer" },
+  { id: "hall", name: "Longhouse", a: "a", rect: [487, 332, 325, 192], h: 104, ground: 0.873, note: "where the whole village eats together" },
+  { id: "greenhouse", name: "Greenhouse", a: "a", rect: [0, 332, 237, 207], h: 112, ground: 0.884, note: "tomatoes and basil all year" },
+  { id: "tower", name: "Water tower", a: "a", rect: [325, 0, 216, 311], h: 168, ground: 0.931, note: "rain caught, stored and shared" },
+  { id: "solar", name: "Solar array", a: "a", rect: [706, 542, 234, 178], h: 96, ground: 0.87, note: "sunlight for every home on the lane" },
+  { id: "workshop", name: "Workshop", a: "a", rect: [544, 0, 297, 211], h: 114, ground: 0.918, note: "where we fix things instead of tossing them" },
+  { id: "school", name: "Treehouse school", a: "a", rect: [0, 0, 322, 329], h: 178, ground: 0.932, note: "class up in the branches" },
+  { id: "market", name: "Market stall", a: "a", rect: [232, 542, 220, 181], h: 98, ground: 0.893, note: "trade what you grew for what you need" },
+  { id: "bath", name: "Bathhouse", a: "a", rect: [0, 542, 229, 185], h: 100, ground: 0.87, note: "warm water and slow evenings" },
+  { id: "seeds", name: "Seed library", a: "a", rect: [240, 332, 244, 200], h: 108, ground: 0.903, note: "borrow a seed, bring back a handful" },
+];
+
 /* The scroll painting publishes how far it has traveled, so plants can grow
  * in the painted land and travel with it. */
 type Listener = (offset: number, height: number) => void;

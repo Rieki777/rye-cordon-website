@@ -14,6 +14,7 @@ import ScrollPainting from "@/components/ScrollPainting";
 import { FieldGuide } from "@/components/living/LivingGround";
 import SacredSeed from "@/components/living/SacredSeed";
 import VideoZeppelin, { FILM_COUNT, filmsSeen } from "@/components/living/VideoZeppelin";
+import { forestSummary } from "@/components/living/forestStore";
 import { zeppelin } from "@/data/zeppelins";
 import VoiceButton from "@/components/voice/VoiceButton";
 import { useVoices } from "@/components/voice/useVoices";
@@ -539,8 +540,11 @@ function YourPath() {
 
 /* base camp: what you did on the way down, then where to take it next */
 function TrailScore() {
-  const [plants, setPlants] = useState({ n: 0, layers: 0 });
-  const [ships, setShips] = useState(0);
+  // the forest you left last time, so the score is right from the first paint
+  const [boot] = useState(() => forestSummary());
+  const [plants, setPlants] = useState({ n: boot.n, layers: boot.layers });
+  const [ships, setShips] = useState(boot.ships.length);
+  const [village, setVillage] = useState(boot.village);
   const [films, setFilms] = useState(0);
   const [xp, setXp] = useState<{ a: number; b: number; role: string | null } | null>(null);
   useEffect(() => {
@@ -555,6 +559,8 @@ function TrailScore() {
     const onS = (e: Event) => setShips((e as CustomEvent<{ n: number }>).detail.n);
     const onF = (e: Event) => setFilms(Math.min(FILM_COUNT, (e as CustomEvent<string[]>).detail.length));
     const onX = (e: Event) => setXp((e as CustomEvent<{ a: number; b: number; role: string | null }>).detail);
+    const onV = (e: Event) => setVillage((e as CustomEvent<{ n: number }>).detail.n);
+    window.addEventListener("village:change", onV);
     window.addEventListener("forest:change", onP);
     window.addEventListener("sky:change", onS);
     window.addEventListener("films:change", onF);
@@ -564,6 +570,7 @@ function TrailScore() {
       window.removeEventListener("sky:change", onS);
       window.removeEventListener("films:change", onF);
       window.removeEventListener("expedition:done", onX);
+      window.removeEventListener("village:change", onV);
     };
   }, []);
   const tiles = [
@@ -571,13 +578,15 @@ function TrailScore() {
     { k: `${ships}/7`, v: "airships met", sub: ships >= 7 ? "the whole fleet" : ships ? "the sky is filling" : "tap the sky" },
     { k: `${films}/${FILM_COUNT}`, v: "films watched", sub: films >= FILM_COUNT ? "every film in the fleet" : films ? "from the zeppelins" : "tap a zeppelin" },
     { k: xp ? `${xp.b} mi` : "not yet", v: "the expedition", sub: xp ? `alone went ${xp.a} mi` : "walk it at the rest stop" },
+    { k: `${village}`, v: "village buildings", sub: village ? "a village is taking root" : "build one from the field guide" },
   ];
-  const did = plants.n + ships + films + (xp ? 1 : 0);
+  const did = plants.n + ships + films + village + (xp ? 1 : 0);
   const note = [
     "I walked the trail on multiplayer.earth.",
     plants.n ? `I grew ${plants.n} of the 27 plants.` : "",
     ships ? `I met ${ships} of the 7 airships.` : "",
     films ? `I watched ${films} of the zeppelin films.` : "",
+    village ? `I built ${village} ${village === 1 ? "building" : "buildings"} in the village.` : "",
     xp ? `In the expedition the village went ${xp.b} miles${xp.role ? `, and I walked with them as ${xp.role}` : ""}.` : "",
     "Here's what it stirred in me:",
   ]
