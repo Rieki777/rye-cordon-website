@@ -8,10 +8,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Leaf, Mic, Send, Sun } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ClipboardList, Languages, Leaf, MessageCircle, Mic, Send, Sun } from "lucide-react";
 import { characters, characterById, type PathId } from "@/components/quest/questData";
 import { GAMES, ROLES } from "@/data/roles";
 import VoiceAnswer, { type AnswerValue } from "@/components/quest/VoiceAnswer";
+import QuickBookingForm from "@/components/quest/QuickBookingForm";
+import { EMPTY_QUICK, quickAnswers, type QuickBooking } from "@/components/quest/quickBooking";
 import { Eyebrow } from "@/components/games/GameSections";
 import ScrollPainting from "@/components/ScrollPainting";
 
@@ -80,9 +82,9 @@ function CharacterCard({ id, onPick }: { id: PathId; onPick: (id: PathId) => voi
   );
 }
 
-function Steps({ step }: { step: Step }) {
+function Steps({ step, questsLabel = "Voice quests" }: { step: Step; questsLabel?: string }) {
   const order: Step[] = ["sheet", "quests", "review"];
-  const labels = { sheet: "About you", quests: "Voice quests", review: "Send" } as const;
+  const labels = { sheet: "About you", quests: questsLabel, review: "Send" } as const;
   const at = order.indexOf(step);
   return (
     <ol className="flex flex-wrap items-center gap-2 mb-10" aria-label="Progress">
@@ -115,10 +117,18 @@ export default function Quest() {
   const [answers, setAnswers] = useState<AnswerValue[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // the Storyteller can book with a quick form instead of voice notes
+  const [mode, setMode] = useState<"quick" | "voice">("quick");
+  const [quick, setQuick] = useState<QuickBooking>(EMPTY_QUICK);
+  const [sentQuick, setSentQuick] = useState(false);
+  // only a stored, real message gets Rye's WhatsApp link back from the server
+  const [whatsapp, setWhatsapp] = useState<string | null>(null);
   const startedAt = useRef(Date.now());
   const topRef = useRef<HTMLDivElement>(null);
 
   const c = path ? characterById(path) : null;
+  const isStage = c?.id === "stage";
+  const quickMode = isStage && mode === "quick";
   const answered = answers.filter((a) => a.audio || a.text?.trim() || a.transcript?.trim()).length;
   const voiceSecs = answers.reduce((s, a) => s + (a.audio?.seconds ?? 0), 0);
 
@@ -146,6 +156,7 @@ export default function Quest() {
       const note = (q.get("note") ?? "").slice(0, 600);
       const first = role ? `I'd like to take the ${role.title} role in ${GAMES[role.game].name}.` : note;
       if (first) setAnswers(characterById(want as PathId).prompts.map((_, i) => (i === 0 ? { text: first } : {})));
+      if (first && want === "stage") setQuick((q) => ({ ...q, notes: first }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -159,7 +170,7 @@ export default function Quest() {
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const sheetValid = name.trim().length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
-  async function send() {
+  async function send(viaQuick = false) {
     if (!c) return;
     setSending(true);
     setError(null);
@@ -172,7 +183,9 @@ export default function Quest() {
         link: link.trim() || undefined,
         company,
         startedAt: startedAt.current,
-        answers: await Promise.all(
+        answers: viaQuick
+          ? quickAnswers(quick)
+          : await Promise.all(
           c.prompts.map(async (prompt, i) => {
             const a = answers[i] ?? {};
             return {
@@ -193,6 +206,8 @@ export default function Quest() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.ok) throw new Error(body.error || "Something went wrong. Please try again.");
+      setWhatsapp(typeof body.whatsapp === "string" && body.whatsapp.startsWith("https://") ? body.whatsapp : null);
+      setSentQuick(viaQuick);
       setStep("sent");
     } catch (e: any) {
       setError(e?.message || "Something went wrong. Please try again, or email rieki@pm.me.");
@@ -277,7 +292,7 @@ export default function Quest() {
               </aside>
 
               <div className="min-w-0 fj-page !w-full !mx-0">
-                {step !== "sent" && <Steps step={step} />}
+                {step !== "sent" && <Steps step={step} questsLabel={quickMode ? "Your event" : "Voice quests"} />}
 
                 {step === "sheet" && (
                   <form
@@ -334,17 +349,78 @@ export default function Quest() {
                       </label>
                     </div>
                     <button type="submit" className="mpe-btn mpe-btn-gold mt-8">
-                      <Mic className="w-4 h-4" /> On to the voice quests
+                      {isStage ? (
+                        <>
+                          <ArrowRight className="w-4 h-4" /> On to your event
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="w-4 h-4" /> On to the voice quests
+                        </>
+                      )}
                     </button>
                   </form>
                 )}
 
                 {step === "quests" && (
                   <div>
-                    <h2 data-step-title tabIndex={-1} className="mpe-display text-4xl md:text-5xl mb-3 outline-none">Talk it out with me</h2>
-                    <p className="mpe-soft text-lg mb-8 max-w-2xl">
+                    {isStage ? (
+                      <>
+                        <h2 data-step-title tabIndex={-1} className="mpe-display text-4xl md:text-5xl mb-3 outline-none">
+                          Tell me about your event
+                        </h2>
+                        <p className="mpe-soft text-lg mb-6 max-w-2xl">
+                          Pick whichever is easier for you. Most organizers use the quick form between meetings.
+                        </p>
+                        <fieldset className="qb-choice mb-8">
+                          <legend className="sr-only">How would you like to tell me about your event?</legend>
+                          {(
+                            [
+                              { v: "quick", icon: ClipboardList, t: "Quick form", d: "About two minutes. Event, date, city, audience." },
+                              { v: "voice", icon: Mic, t: "Talk it out by voice", d: "Three short prompts. Speak or type, your call." },
+                            ] as const
+                          ).map((o) => (
+                            <label key={o.v} className="qb-opt">
+                              <input
+                                type="radio"
+                                name="qb-mode"
+                                value={o.v}
+                                checked={mode === o.v}
+                                onChange={() => {
+                                  setMode(o.v);
+                                  setError(null);
+                                }}
+                              />
+                              <o.icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+                              <span>
+                                <span className="qb-opt-title">{o.t}</span>
+                                <span className="qb-opt-desc">{o.d}</span>
+                              </span>
+                            </label>
+                          ))}
+                        </fieldset>
+                      </>
+                    ) : (
+                      <h2 data-step-title tabIndex={-1} className="mpe-display text-4xl md:text-5xl mb-3 outline-none">Talk it out with me</h2>
+                    )}
+                    {quickMode ? (
+                      <QuickBookingForm
+                        value={quick}
+                        onChange={setQuick}
+                        onSend={() => send(true)}
+                        onBack={() => setStep("sheet")}
+                        sending={sending}
+                        error={error}
+                      />
+                    ) : (
+                    <>
+                    <p className="mpe-soft text-lg mb-4 max-w-2xl">
                       Answer one, two or all of them. Speak the way you would to a friend on a walk. Nothing needs to be
                       polished.
+                    </p>
+                    <p className="qb-lang mb-8 max-w-2xl">
+                      <Languages className="w-4 h-4 shrink-0 mt-1" aria-hidden="true" />
+                      <span>Speak in Spanish, or any language you like. The transcript follows your phone's language.</span>
                     </p>
                     <div className="space-y-6">
                       {c.prompts.map((p, i) => (
@@ -374,6 +450,8 @@ export default function Quest() {
                         {answered} of {c.prompts.length} answered{voiceSecs ? ` · ${fmt(voiceSecs)} of voice` : ""}
                       </span>
                     </div>
+                    </>
+                    )}
                   </div>
                 )}
 
@@ -408,7 +486,7 @@ export default function Quest() {
                       <button type="button" onClick={() => setStep("quests")} className="mpe-btn mpe-btn-ghost" disabled={sending}>
                         <ArrowLeft className="w-4 h-4" /> Back
                       </button>
-                      <button type="button" onClick={send} disabled={sending} className="mpe-btn mpe-btn-gold disabled:opacity-60">
+                      <button type="button" onClick={() => send(false)} disabled={sending} className="mpe-btn mpe-btn-gold disabled:opacity-60">
                         <Send className="w-4 h-4" />
                         {sending ? "Sending your voice to Rye..." : "Send it to Rye"}
                       </button>
@@ -420,12 +498,20 @@ export default function Quest() {
                   <div className="max-w-2xl" role="status">
                     <Leaf className="w-10 h-10 mpe-gold mb-6" />
                     <h2 data-step-title tabIndex={-1} className="mpe-display text-5xl md:text-6xl mb-5 outline-none">
-                      Your voice is on its way to <span className="mpe-gold-text">Rye</span>.
+                      {sentQuick ? "Your event is on its way to " : "Your voice is on its way to "}
+                      <span className="mpe-gold-text">Rye</span>.
                     </h2>
                     <p className="text-lg md:text-xl mpe-soft leading-relaxed mb-8">
-                      Thank you for taking the time to speak. I listen to every message myself, and I'll write back to{" "}
+                      {sentQuick
+                        ? "Thank you. I read every booking request myself, and I'll write back to "
+                        : "Thank you for taking the time to speak. I listen to every message myself, and I'll write back to "}
                       {email} within a few business days.
                     </p>
+                    {whatsapp && (
+                      <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-ghost mb-6">
+                        <MessageCircle className="w-4 h-4" aria-hidden="true" /> Prefer WhatsApp? Message me there
+                      </a>
+                    )}
                     <div className="flex flex-wrap gap-3">
                       <Link href="/" className="mpe-btn mpe-btn-gold">
                         Back to the village

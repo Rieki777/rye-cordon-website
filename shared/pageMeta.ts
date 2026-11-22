@@ -9,7 +9,7 @@ export const SITE = "https://multiplayer.earth";
 
 /** Paths the app actually serves. Anything else is a 404 (served in the night style). */
 export const KNOWN_ROUTES =
-  /^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking|inbox|reel|roles)?\/?$/;
+  /^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles)?\/?$/;
 
 /** Pages drawn in the night world: home, /games, and the 404. */
 export const isNightRoute = (pathname: string) =>
@@ -70,6 +70,13 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
   "/speaking": {
     title: "Book Rye Cordon to speak | multiplayer.earth",
     description: "Book Rye Cordon to speak on infinite games, regenerative economies and governance without hierarchy.",
+    image: `${SITE}/images/og-speaking.jpg`,
+    imageAlt: "Rye Cordon on stage with a microphone, a slide about meeting human needs behind him",
+  },
+  "/speaking/one-sheet": {
+    title: "Rye Cordon speaker one-sheet | multiplayer.earth",
+    description:
+      "A printable one-page sheet for organizers: Rye Cordon's photo, short bio, three signature talks and how to book him.",
     image: `${SITE}/images/og-speaking.jpg`,
     imageAlt: "Rye Cordon on stage with a microphone, a slide about meeting human needs behind him",
   },

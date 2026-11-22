@@ -27,6 +27,7 @@ import type { Readable } from "stream";
 import { z } from "zod";
 import { ENV } from "./_core/env";
 import { createContactSubmission } from "./db";
+import { isTooFast, questSuccessBody, quietDropBody } from "./questReply";
 
 const SITE = "https://multiplayer.earth";
 const INBOX_COOKIE = "mpe_inbox";
@@ -274,8 +275,8 @@ export function registerVoiceQuestRoutes(app: Express) {
       return;
     }
     const input = parsed.data;
-    if (input.startedAt && Date.now() - input.startedAt < 4000) {
-      res.json({ ok: true, id: "x" }); // too fast to be a person; quietly drop
+    if (isTooFast(input.startedAt)) {
+      res.json(quietDropBody()); // too fast to be a person; quietly drop, no WhatsApp
       return;
     }
     const hasContent = input.answers.some((a) => a.audio || a.text?.trim() || a.transcript?.trim());
@@ -356,7 +357,7 @@ export function registerVoiceQuestRoutes(app: Express) {
         msg.emailed = true;
         await put(metaKey(id), JSON.stringify(msg, null, 2), "application/json").catch(() => {});
       }
-      res.json({ ok: true, id });
+      res.json(questSuccessBody(id)); // a real, stored message: the only reply that carries WhatsApp
     } catch (e) {
       console.error("[Quest] store failed:", e);
       res.status(500).json({ error: "Something went wrong saving your message. Please email rieki@pm.me directly." });
