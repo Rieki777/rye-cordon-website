@@ -47,6 +47,7 @@ export const games: Game[] = [
       { label: "amora.cr", href: "https://amora.cr" },
       { label: "The Amora Game", href: "https://amora.regencivics.earth" },
       { label: "Open roles", href: "https://amora.regencivics.earth/roles" },
+      { label: "Live at Amora", href: "https://amora.regencivics.earth/resident" },
     ],
   },
   {

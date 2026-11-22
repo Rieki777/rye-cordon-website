@@ -443,8 +443,8 @@ export function AmoraFeature() {
               </p>
               <div className="space-y-5 text-lg mpe-soft leading-relaxed">
                 <p>
-                  Amora is a multigenerational village in Dominicalito, a ten-minute walk from the beach. Residents own
-                  their homes, and every resident is a co-steward of the land, which we hold as a whole.
+                  Amora is a multigenerational village in Dominicalito, a ten-minute walk from the beach. Households will
+                  own their homes, and every resident is a co-steward of the land, which we hold as a whole.
                 </p>
                 <p>
                   <strong className="text-[color:var(--ink)]">The Amora Game</strong> is how we organize ourselves. Each person finds

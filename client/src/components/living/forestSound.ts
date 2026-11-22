@@ -202,6 +202,10 @@ export function forestSoundOn() {
   return on;
 }
 
+/** whether this browser can make the forest's sound at all */
+export const canForestSound = () =>
+  typeof window !== "undefined" && !!(window.AudioContext || (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext);
+
 export function setForestSound(next: boolean) {
   try {
     const { ac, out } = audio();

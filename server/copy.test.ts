@@ -59,6 +59,12 @@ describe("copy rules", () => {
     expect(hits).toEqual([]);
   });
 
+  it("has no leftover merge conflict markers", () => {
+    // a stray "=======" once broke a CSS rule silently, so check every source file
+    const hits = ALL.filter((f) => /^(<{7}|={7}|>{7})( |$)/m.test(readFileSync(f, "utf8"))).map(rel);
+    expect(hits).toEqual([]);
+  });
+
   it("uses none of the banned words in current copy", () => {
     const hits: string[] = [];
     for (const f of ALL) {

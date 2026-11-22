@@ -114,7 +114,7 @@ export default function SpeakerKit() {
               <p className="sk-soft">My photo, short bio, signature talks and booking details on one printable page.</p>
             </div>
             <Link href="/speaking/one-sheet" className="sk-btn sk-btn-solid">
-              Download the one-sheet <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              Print the one-sheet <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
           </div>
 
@@ -125,6 +125,9 @@ export default function SpeakerKit() {
             <div className="sk-row-text">
               <h3 className="sk-h3 !mt-0 !mb-1">Dates and availability</h3>
               <p className="sk-soft">Tell me your date and city and I'll tell you if I can be there.</p>
+              <p className="sk-soft mt-1">
+                Press and interviews: <a href="mailto:rieki@pm.me" className="underline">rieki@pm.me</a>
+              </p>
             </div>
             <Link href={BOOKING_PATH} className="sk-btn sk-btn-solid">
               Book Me to Speak <ArrowRight className="w-4 h-4" aria-hidden="true" />

@@ -69,7 +69,7 @@ function NewsletterForm() {
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Your email"
           required
-          className="w-full pl-9 pr-3 py-2.5 bg-cream/10 border border-cream/20 rounded-lg text-cream text-sm placeholder:text-cream/40 focus:outline-none focus:border-gold-warm/50 focus:ring-1 focus:ring-gold-warm/30 transition-all"
+          className="w-full pl-9 pr-3 py-2.5 bg-cream/10 border border-cream/20 rounded-lg text-cream text-base md:text-sm placeholder:text-cream/40 focus:outline-none focus:border-gold-warm/50 focus:ring-1 focus:ring-gold-warm/30 transition-all"
         />
       </div>
       <button
@@ -88,8 +88,8 @@ function NavLabel({ href, label }: { href: string; label: string }) {
   if (href !== "/reel") return <>{label}</>;
   return (
     <>
-      <span aria-hidden="true">{label}</span>
-      <span className="sr-only">Reel: videos and writings</span>
+      <span aria-hidden="true">{label} </span>
+      Videos and writings
     </>
   );
 }
@@ -282,8 +282,8 @@ export default function Layout({ children }: LayoutProps) {
                   <Link href="/work-with-me" onClick={() => setMobileOpen(false)} className="nav-btn nav-btn-ghost">
                     Work with me
                   </Link>
-                  <Link href="/roles" onClick={() => setMobileOpen(false)} className="nav-btn nav-btn-solid">
-                    Explore open roles
+                  <Link href="/contact" onClick={() => setMobileOpen(false)} className="nav-btn nav-btn-solid">
+                    Write to me
                   </Link>
                 </div>
               </div>

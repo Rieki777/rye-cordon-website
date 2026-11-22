@@ -51,10 +51,11 @@ export const ZEPPELINS: Zeppelin[] = [
     section: "ship",
     from: "left",
     sprite: "zep1",
-    title: "The ReGen Ship",
-    caption: "the ship's film is on its way",
-    youtubeId: null, // Rye is sending this one
-    poster: "/images/games/ship-panorama.webp",
+    // the ship's own film replaces this when Rye sends it (set youtubeId and title)
+    title: "SEEDS Equinox Gathering: bioregional tools for a regenerative world",
+    caption: "bioregional tools for the voyage",
+    youtubeId: "0BglGyCaR0E",
+    poster: yt("0BglGyCaR0E"),
     link: { label: "Board the ship", href: "https://regencivics.earth/ship" },
   },
   // the rest stop: two airships pass each other, one with each story

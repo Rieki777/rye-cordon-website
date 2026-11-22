@@ -40,7 +40,7 @@ const BG_IMAGE = "/images/bg/journey.webp";
 const HEART_LOGO = "/storage/multiplayer/legacy/QMRFftMcDTGauKFC.jpg";
 const SEEDS_ICON = "/storage/multiplayer/legacy/pfLHdeoqhwFlZTQS.png";
 const HYPHA_ICON = "/storage/multiplayer/legacy/QaCSHGUgdkQrNwdk.jpg";
-const REGENCIVICS_ICON = "/storage/multiplayer/legacy/kUfzmyzTMplHLABt.png";
+const REGENCIVICS_ICON = "/images/logo-regencivics.webp";
 
 /* SEEDS concept art */
 const SEEDS_ART = [

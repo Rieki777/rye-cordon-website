@@ -854,9 +854,9 @@ html.mpe-night body { background: transparent; }
 .ex-shot { width: 100%; object-fit: cover; border-radius: 6px; border: 1.5px solid var(--ink); }
 .ex-off { border-style: dashed; box-shadow: 6px 8px 0 rgba(201, 184, 143, 0.7); }
 
-/* the fixed waypoint index on wide screens */
+/* the fixed waypoint index on wide screens (1400, so Safari shows it at 1440 with a scrollbar) */
 .ex-index { display: none; }
-@media (min-width: 1440px) {
+@media (min-width: 1400px) {
   .ex-index { display: block; position: fixed; right: 18px; top: 50%; transform: translateY(-50%); z-index: 40; }
   .ex-index ol { display: grid; gap: 8px; }
   .ex-index a { display: flex; align-items: center; gap: 8px; flex-direction: row-reverse; text-decoration: none; color: var(--ink); }
@@ -884,8 +884,8 @@ html.mpe-night body { background: transparent; }
 .xp-table td b { font-weight: 600; }
 .xp-range { flex: 1; min-width: 0; appearance: none; -webkit-appearance: none; height: 10px; margin: 15px 0; touch-action: pan-y; border-radius: 6px; border: 1.5px solid var(--ink);
   background: linear-gradient(90deg, var(--gold) var(--p, 0%), #e6dbc0 var(--p, 0%)); cursor: pointer; }
-.xp-range::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 2px 2px 0 var(--tan); }
-.xp-range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 2px 2px 0 var(--tan); }
+.xp-range::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 2px 2px 0 var(--tan); }
+.xp-range::-moz-range-thumb { width: 30px; height: 30px; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 2px 2px 0 var(--tan); }
 .xp-range:focus-visible { outline: 2px solid var(--sea); outline-offset: 4px; }
 .xp-you { cursor: pointer; }
 .xp-you:hover text { text-decoration: underline; }
@@ -1152,7 +1152,7 @@ html.lg-plantable body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://ww
  * ===================================================================== */
 
 /* clear buttons in the header: Work with me, Explore open roles */
-.nav-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 14px; border-radius: 999px; font: 500 0.7rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; border: 1.5px solid #2f5236; transition: background .2s, color .2s, box-shadow .2s, transform .2s; }
+.nav-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border-radius: 999px; font: 500 0.7rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; border: 1.5px solid #2f5236; transition: background .2s, color .2s, box-shadow .2s, transform .2s; }
 .nav-btn-ghost { color: #2f5236; background: rgba(248,242,227,.9); }
 .nav-btn-ghost:hover { background: #e7efd9; }
 .nav-btn-solid { color: #f8f2e3; background: #2f5236; box-shadow: 3px 4px 0 rgba(201,184,143,.95); }
@@ -1458,7 +1458,6 @@ html { scroll-padding-top: 5.5rem; scroll-padding-bottom: 4.5rem; }
 .qb-opt-desc { display: block; font-size: 0.92rem; line-height: 1.45; color: var(--ink-soft); margin-top: 2px; }
 .qb-lang { display: flex; gap: 8px; align-items: flex-start; padding: 10px 14px; border-radius: 8px; border: 1.5px dashed var(--line); color: var(--ink-soft); line-height: 1.5; }
 /* ======================= end speaker kit block ======================= */
-=======
 /* ==========================================================================
    THE FOREST REMEMBERS, SEE MY FOREST, AND THE VILLAGE BUILDER
    (claude/builder) New rules for this feature live in this block only.
@@ -1527,3 +1526,13 @@ html.lg-building body { cursor: crosshair; }
 @media (min-width: 1024px) { .trail-score-tiles { grid-template-columns: repeat(5, 1fr); } }
 @media (max-width: 759px) { .trail-score-tiles li:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 /* end of the builder block */
+/* the reel on a phone held sideways: the film and its words side by side */
+@media (orientation: landscape) and (max-height: 500px) {
+  .reel-slide { padding-top: 8px; padding-bottom: 8px; }
+  .reel-card { flex-direction: row; width: min(860px, 100%); }
+  .reel-media, .reel-card.is-writing .reel-media { flex: 1 1 60%; }
+  .reel-info { flex: 0 0 40%; overflow: auto; border-top: 0; border-left: 1.5px solid var(--ink); }
+}
+
+/* the food forest chip is a full tap target on every screen */
+.lg-chip { min-height: 44px; }
