@@ -1359,8 +1359,7 @@ html { scroll-padding-top: 5.5rem; scroll-padding-bottom: 4.5rem; }
 .sources-list li { padding: 16px 0; border-top: 1px solid var(--line, rgba(36,38,29,.18)); }
 /* the hello card's village box: price, time and how to start */
 .ex-village-box { max-width: 34rem; padding: 12px 14px; border: 1.5px dashed #4b6b3a; border-radius: 10px; background: rgba(231,239,217,.55); }
-/* ==========================================================================
-   SPEAKER KIT (/speaking), ONE-SHEET (/speaking/one-sheet) and the
+/* ===================================================================   SPEAKER KIT (/speaking), ONE-SHEET (/speaking/one-sheet) and the
    STORYTELLER'S QUICK BOOKING FORM (/contact?path=stage)
    ========================================================================== */
 .sk { color: #24261d; }
@@ -1459,3 +1458,72 @@ html { scroll-padding-top: 5.5rem; scroll-padding-bottom: 4.5rem; }
 .qb-opt-desc { display: block; font-size: 0.92rem; line-height: 1.45; color: var(--ink-soft); margin-top: 2px; }
 .qb-lang { display: flex; gap: 8px; align-items: flex-start; padding: 10px 14px; border-radius: 8px; border: 1.5px dashed var(--line); color: var(--ink-soft); line-height: 1.5; }
 /* ======================= end speaker kit block ======================= */
+=======
+/* ==========================================================================
+   THE FOREST REMEMBERS, SEE MY FOREST, AND THE VILLAGE BUILDER
+   (claude/builder) New rules for this feature live in this block only.
+   ========================================================================== */
+
+/* see my forest: the cards step aside right where you are, no scrolling */
+html.lg-seeing .ex-wrap > *, html.lg-seeing .ex-index, html.lg-seeing .lg-guide, html.lg-seeing #base-camp > *,
+html.lg-building .ex-wrap > *, html.lg-building .ex-index, html.lg-building #base-camp > * { opacity: .05 !important; transition: opacity .6s ease; pointer-events: none; }
+/* while building, the cards stay faintly visible so you can see where the land is open */
+html.lg-building .ex-wrap > *, html.lg-building #base-camp > * { opacity: .16 !important; }
+#base-camp > * { transition: opacity .6s ease; }
+/* for the moment a tap is checked, the faded cards still count as cards */
+html.lg-hittest .ex-wrap > *, html.lg-hittest .ex-index, html.lg-hittest #base-camp > * { pointer-events: auto !important; }
+html.lg-building body { cursor: crosshair; }
+
+.lg-see, .lg-build, .lg-hut-pop { background: rgba(248,242,227,.98); border: 1.5px solid #24261d; color: #24261d; }
+.lg-see { position: fixed; z-index: 46; left: 0; right: 0; bottom: 22px; margin: 0 auto; width: min(430px, calc(100vw - 32px)); border-radius: 10px; box-shadow: 6px 8px 0 rgba(201,184,143,.95); padding: 12px 14px; animation: lg-in .35s ease-out both; }
+.lg-see-t { margin: 0; font: 600 1.45rem/1.1 'Caveat', cursive; color: #2c6464; }
+.lg-see-s { margin: 2px 0 10px; font-size: .84rem; color: rgba(36,38,29,.78); }
+.lg-see-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* the village builder palette */
+.lg-build { position: fixed; z-index: 46; right: 22px; bottom: 22px; width: 400px; max-width: calc(100vw - 32px); border-radius: 12px; box-shadow: 8px 10px 0 rgba(201,184,143,.95); padding: 12px 12px 10px; animation: lg-in .35s ease-out both; }
+.lg-build-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
+.lg-build-title { font-size: 1.3rem; line-height: 1.1; margin: 2px 0 0; }
+.lg-build-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.lg-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.lg-tile { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-height: 80px; padding: 6px 3px; border: 1.5px solid rgba(36,38,29,.32); border-radius: 8px; background: #fbf7ec; color: #24261d; cursor: pointer; font: 500 .58rem/1.15 'IBM Plex Mono', monospace; letter-spacing: .03em; text-transform: uppercase; text-align: center; transition: transform .15s ease, border-color .15s ease, background-color .15s ease; }
+.lg-tile:hover { border-color: #24261d; transform: translateY(-1px); }
+.lg-tile[aria-pressed="true"] { border-color: #2c6464; background: rgba(44,100,100,.13); box-shadow: inset 0 0 0 1.5px #2c6464; }
+.lg-tile:focus-visible, .lg-hut-pop .lg-btn:focus-visible, .lg-see .lg-btn:focus-visible, .lg-build .lg-btn:focus-visible { outline: 2px solid #2c6464; outline-offset: 2px; }
+.lg-tile-art { display: block; flex-shrink: 0; background-repeat: no-repeat; }
+.lg-tile-name { display: block; }
+.lg-build-msg { margin: 8px 2px 0; min-height: 1.25em; font: 600 1.2rem/1.15 'Caveat', cursive; color: #2c6464; }
+
+/* tap a building: keep it or remove it */
+.lg-hut-pop { position: fixed; z-index: 47; transform: translate(-50%, -100%); width: max-content; max-width: 250px; border-radius: 10px; box-shadow: 5px 6px 0 rgba(201,184,143,.95); padding: 8px 12px 10px; text-align: center; animation: lg-fade .25s ease-out both; }
+.lg-hut-name { margin: 0; font: 600 1.4rem/1 'Caveat', cursive; color: #2c6464; }
+.lg-hut-note { margin: 3px 0 8px; font-size: .82rem; line-height: 1.3; color: rgba(36,38,29,.8); }
+.lg-hut-pop .lg-see-btns { justify-content: center; }
+.lg-hut-pop.is-below { transform: translate(-50%, 0); }
+@keyframes lg-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* phones: a bottom sheet beside the field guide chip, never over it, with 44px targets */
+@media (max-width: 767px) {
+  .lg-see, .lg-build { left: 72px; right: 8px; bottom: 8px; width: auto; max-width: none; margin: 0; }
+  .lg-build { padding: 10px 10px 8px; box-shadow: 4px 5px 0 rgba(201,184,143,.95); }
+  .lg-build-head { margin-bottom: 7px; }
+  .lg-build-title { font-size: 1.05rem; }
+  .lg-tiles { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 4px; scroll-snap-type: x proximity; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  .lg-tile { flex: 0 0 78px; min-height: 84px; scroll-snap-align: start; }
+  .lg-build-msg { font-size: 1.1rem; margin-top: 5px; }
+  .lg-see .lg-btn, .lg-build .lg-btn, .lg-hut-pop .lg-btn { min-height: 44px; min-width: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.lg-seeing .ex-wrap > *, html.lg-seeing .ex-index, html.lg-seeing .lg-guide, html.lg-seeing #base-camp > *,
+  html.lg-building .ex-wrap > *, html.lg-building .ex-index, html.lg-building #base-camp > *, .ex-wrap > *, #base-camp > * { transition: none !important; }
+  .lg-see, .lg-build, .lg-hut-pop { animation: none; }
+  .lg-tile { transition: none; }
+  .lg-tile:hover { transform: none; }
+}
+
+/* base camp has a fifth tile now: the village */
+@media (min-width: 760px) and (max-width: 1023px) { .trail-score-tiles { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 1024px) { .trail-score-tiles { grid-template-columns: repeat(5, 1fr); } }
+@media (max-width: 759px) { .trail-score-tiles li:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+/* end of the builder block */
