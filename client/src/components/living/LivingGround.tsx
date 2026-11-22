@@ -149,6 +149,44 @@ export default function LivingGround({
     }
 
     // ---------- the atlas, loaded only when someone might plant ----------
+    // other travelers' plants, from /api/trail: drawn small and faint, never touched
+    let others: Array<{ p: Plant; u: number; v: number; flip: boolean }> = [];
+    // your new plantings, sent in small batches
+    const outbox: Array<{ id: string; u: number; v: number }> = [];
+    let sendT = 0;
+    const sendTrail = () => {
+      sendT = 0;
+      const batch = outbox.splice(0, 10);
+      if (!batch.length) return;
+      let first = false;
+      try {
+        first = !localStorage.getItem("mpe-trail");
+        localStorage.setItem("mpe-trail", "1");
+      } catch {
+        /* storage blocked: counted as a returning traveler */
+      }
+      fetch("/api/trail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plants: batch, first }), keepalive: true })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && window.dispatchEvent(new CustomEvent("trail:stats", { detail: { plants: d.plants, travelers: d.travelers } })))
+        .catch(() => {});
+      if (outbox.length) sendT = window.setTimeout(sendTrail, 4000);
+    };
+    const loadOthers = () => {
+      fetch("/api/trail")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { plants: number; travelers: number; recent: Array<{ id: string; u: number; v: number }> } | null) => {
+          if (!d) return;
+          window.dispatchEvent(new CustomEvent("trail:stats", { detail: { plants: d.plants, travelers: d.travelers } }));
+          others = d.recent
+            .map((o) => ({ p: PLANTS.find((x) => x.id === o.id)!, u: o.u, v: o.v, flip: Math.random() < 0.5 }))
+            .filter((o) => o.p);
+          if (others.length) {
+            loadAtlas();
+            kick();
+          }
+        })
+        .catch(() => {});
+    };
     let atlas: HTMLImageElement | null = null;
     let atlasScale = 1;
     let atlasReady = false;
@@ -210,6 +248,11 @@ export default function LivingGround({
     };
     const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: object) => number }).requestIdleCallback;
     const idleId = idle ? idle(loadAtlas, { timeout: 4000 }) : window.setTimeout(loadAtlas, 2500);
+    const othersT = window.setTimeout(loadOthers, 3000);
+    const flushTrail = () => {
+      if (outbox.length) sendTrail();
+    };
+    window.addEventListener("pagehide", flushTrail);
 
     // cached glow sprites (radial gradients are costly to build per frame)
     const glow = (rgb: string, r: number) => {
@@ -484,6 +527,8 @@ export default function LivingGround({
       const isNew = !found.has(p.id);
       found.add(p.id);
       persist();
+      outbox.push({ id: p.id, u: Math.round(u * 1e4) / 1e4, v: Math.round(v * 1e4) / 1e4 });
+      if (!sendT) sendT = window.setTimeout(sendTrail, 2500);
       foundRef.current(Array.from(found), p, isNew);
       loadAtlas();
       kick();
@@ -744,6 +789,25 @@ export default function LivingGround({
         ctx.arc(0, 0, R * 2, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+      }
+
+      // other travelers' plants: small, faint, still, so yours always lead
+      if (atlasReady && atlas && others.length) {
+        ctx.globalAlpha = 0.55;
+        for (const o of others) {
+          const x = sx(o.u);
+          const y = sy(o.v);
+          const hh = o.p.h * k * 0.5;
+          if (y - hh > bottom || y + hh < top) continue;
+          const [rx, ry, rw, rh] = o.p.rect;
+          const w = (rw / rh) * hh;
+          ctx.save();
+          ctx.translate(x, y);
+          if (o.flip) ctx.scale(-1, 1);
+          ctx.drawImage(atlas, rx * atlasScale, ry * atlasScale, rw * atlasScale, rh * atlasScale, -w / 2, -hh * o.p.ground, w, hh);
+          ctx.restore();
+        }
+        ctx.globalAlpha = 1;
       }
 
       // plants and buildings, back to front, so nearer things overlap farther things
@@ -1270,6 +1334,10 @@ export default function LivingGround({
     };
 
     return () => {
+      clearTimeout(othersT);
+      clearTimeout(sendT);
+      flushTrail();
+      window.removeEventListener("pagehide", flushTrail);
       clearTimeout(firstShip);
       clearTimeout(restoreT);
       clearTimeout(restoreT2);
@@ -1329,6 +1397,13 @@ export function FieldGuide() {
   const [view, setView] = useState<ForestMode>("normal");
   const [seeHere, setSeeHere] = useState(0);
   const [village, setVillage] = useState(boot.village);
+  // the shared trail: how many travelers have planted here, all together
+  const [trail, setTrail] = useState<{ plants: number; travelers: number } | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setTrail((e as CustomEvent<{ plants: number; travelers: number }>).detail);
+    window.addEventListener("trail:stats", on);
+    return () => window.removeEventListener("trail:stats", on);
+  }, []);
   const [pick, setPick] = useState<string | null>(null);
   const [hutPick, setHutPick] = useState<HutPick | null>(null);
   const [buildMsg, setBuildMsg] = useState("");
@@ -1465,7 +1540,7 @@ export function FieldGuide() {
       api.current?.celebrate();
     } else if (!layersDone.current && layers.size === 9) {
       layersDone.current = true;
-      say("Every layer is alive. That's a food forest.", 5200);
+      say("Every layer is alive. That's a food forest, and the land is ready for a village.", 6000);
       api.current?.celebrate();
     } else if (latest && isNew && ids.length === 1) {
       say(`${latest.name}: ${latest.note}.`, 3600);
@@ -1612,12 +1687,31 @@ export function FieldGuide() {
 
   const n = found.length;
   const layerCount = new Set(found.map((id) => PLANTS.find((p) => p.id === id)!.layer)).size;
+  // the village opens once all nine layers are alive (or if you've already built one)
+  const villageOpen = layerCount >= 9 || village > 0;
 
   return (
     <>
       <LivingGround onFound={onFound} onShip={onShip} onVillage={onVillage} onPickHut={setHutPick} apiRef={api} />
       {/* the chip comes first, so Tab moves from it straight into the open panel */}
       <div ref={guideRef} className={`lg-guide${atTop && !open ? " is-top" : ""}`} data-no-sprout>
+        {villageOpen && view === "normal" && !open && (
+          <button
+            type="button"
+            className="lg-chip lg-build-chip"
+            onClick={() => {
+              seeForest();
+              window.setTimeout(startBuild, 60);
+            }}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 11 12 4l9 7" />
+              <path d="M5 10v10h14V10" />
+              <path d="M10 20v-5h4v5" />
+            </svg>
+            <span>Build</span>
+          </button>
+        )}
         <button
           ref={chipRef}
           type="button"
@@ -1648,6 +1742,12 @@ export function FieldGuide() {
             <p className="text-[0.88rem] leading-snug mt-1.5 mb-3" style={{ color: "rgba(36,38,29,.8)" }}>
               A food forest grows in nine layers, from tall trees down to the fungi. Find all 27 plants.
             </p>
+            {trail && trail.plants > 0 && (
+              <p className="lg-trail text-[0.84rem] leading-snug mb-3">
+                The faint plants are other travelers'. {trail.travelers > 1 ? `${trail.travelers.toLocaleString("en-US")} travelers have` : "Travelers have"} planted{" "}
+                {trail.plants.toLocaleString("en-US")} here so far.
+              </p>
+            )}
             {LITE && (
               <p className="text-[0.8rem] leading-snug mb-2" style={{ color: "rgba(36,38,29,.75)" }}>
                 Light mode is on for this phone, so the sky and the sound are resting.
@@ -1757,9 +1857,15 @@ export function FieldGuide() {
           <p className="lg-see-t">{seeHere ? "Here's what you grew, right where you are." : "Nothing grown right here yet. This land is open."}</p>
           <p className="lg-see-s">{touch ? "Tap" : "Click"} anywhere to bring the cards back.</p>
           <div className="lg-see-btns">
-            <button ref={buildBtn} type="button" className="lg-btn lg-btn-ink" onClick={startBuild}>
-              Build here
-            </button>
+            {villageOpen ? (
+              <button ref={buildBtn} type="button" className="lg-btn lg-btn-ink" onClick={startBuild}>
+                Build here
+              </button>
+            ) : (
+              <p className="lg-see-s m-0">
+                Grow all 9 layers to open the village builder. {layerCount} of 9 so far.
+              </p>
+            )}
             <button type="button" className="lg-btn" onClick={backToTrail}>
               Back to the trail
             </button>

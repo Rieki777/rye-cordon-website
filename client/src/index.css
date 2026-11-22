@@ -1536,3 +1536,10 @@ html.lg-building body { cursor: crosshair; }
 
 /* the food forest chip is a full tap target on every screen */
 .lg-chip { min-height: 44px; }
+/* the Build button beside the chip, once all nine layers are alive */
+.lg-build-chip { position: absolute; left: calc(100% + 10px); bottom: 0; gap: 6px; padding: 9px 14px 9px 11px; width: auto !important; border-radius: 999px !important; white-space: nowrap; }
+.lg-build-chip span { position: static !important; width: auto !important; height: auto !important; clip: auto !important; }
+.lg-trail { color: #2c6464; }
+/* the hello card's "New here?" box */
+.ex-new-box { max-width: 34rem; padding: 12px 14px; border: 1.5px solid rgba(44,100,100,.45); border-radius: 10px; background: rgba(248,242,227,.85); }
+.ex-new-box + .ex-village-box { margin-top: 12px; }
