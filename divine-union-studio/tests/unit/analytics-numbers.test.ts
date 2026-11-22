@@ -236,7 +236,7 @@ describe("/numbers", () => {
     await t.app.drain();
     expect(t.messenger.texts().at(-1)).toMatch(/\n\nDivine Union: no posts marked yet\.$/);
     await t.app.handle(command("numbers", "bogus"));
-    expect(t.messenger.texts().at(-1)).toBe("Usage: /numbers, or /numbers du|civics|rye");
+    expect(t.messenger.texts().at(-1)).toBe("Usage: /numbers, or /numbers du|civics");
   });
 
   test("/numbers civics shows only that lane", async () => {
