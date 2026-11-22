@@ -121,8 +121,9 @@ export default function Quest() {
   const [mode, setMode] = useState<"quick" | "voice">("quick");
   const [quick, setQuick] = useState<QuickBooking>(EMPTY_QUICK);
   const [sentQuick, setSentQuick] = useState(false);
-  // only a stored, real message gets Rye's WhatsApp link back from the server
+  // only a stored, real message gets Rye's WhatsApp and Signal links back from the server
   const [whatsapp, setWhatsapp] = useState<string | null>(null);
+  const [signal, setSignal] = useState<string | null>(null);
   const startedAt = useRef(Date.now());
   const topRef = useRef<HTMLDivElement>(null);
 
@@ -206,7 +207,9 @@ export default function Quest() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.ok) throw new Error(body.error || "Something went wrong. Please try again.");
-      setWhatsapp(typeof body.whatsapp === "string" && body.whatsapp.startsWith("https://") ? body.whatsapp : null);
+      const safe = (u: unknown) => (typeof u === "string" && u.startsWith("https://") ? u : null);
+      setWhatsapp(safe(body.whatsapp));
+      setSignal(safe(body.signal));
       setSentQuick(viaQuick);
       setStep("sent");
     } catch (e: any) {
@@ -507,10 +510,26 @@ export default function Quest() {
                         : "Thank you for taking the time to speak. I listen to every message myself, and I'll write back to "}
                       {email} within a few business days.
                     </p>
-                    {whatsapp && (
-                      <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-ghost mb-6">
-                        <MessageCircle className="w-4 h-4" aria-hidden="true" /> Prefer WhatsApp? Message me there
-                      </a>
+                    {(whatsapp || signal) && (
+                      <div className="mb-8">
+                        <p className="mpe-soft text-lg mb-3">
+                          {whatsapp && signal
+                            ? "Prefer to message? I'm on WhatsApp and Signal."
+                            : `Prefer to message? I'm on ${whatsapp ? "WhatsApp" : "Signal"}.`}
+                        </p>
+                        <div className="flex flex-wrap gap-3">
+                          {whatsapp && (
+                            <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-ghost">
+                              <MessageCircle className="w-4 h-4" aria-hidden="true" /> Message me on WhatsApp
+                            </a>
+                          )}
+                          {signal && (
+                            <a href={signal} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-ghost">
+                              <MessageCircle className="w-4 h-4" aria-hidden="true" /> Message me on Signal
+                            </a>
+                          )}
+                        </div>
+                      </div>
                     )}
                     <div className="flex flex-wrap gap-3">
                       <Link href="/" className="mpe-btn mpe-btn-gold">
