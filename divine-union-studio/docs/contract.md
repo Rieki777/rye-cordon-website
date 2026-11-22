@@ -277,3 +277,44 @@ result, `approve_odds`), and `pieces.edl_version` is the newest.
   saved with `check.ok` false and `check_ok` false on its row. **The
   renderer renders only an EDL whose `check.ok` is true, and refuses every
   other.**
+
+# Table: posts (the post history, upgrades v2 item 5)
+
+One row per package Rye posted by hand, written by Mark posted on the daily
+"post today" list or by `/posted` (`stations/17-handpost/`), read and
+written only through `shared/posts.ts`. Until a publisher exists this is
+the only record of what went up, and the source of truth for spacing, the
+90-day distinctness check and the weekly digest.
+
+| column | type | meaning |
+|---|---|---|
+| `id` | int, auto | row id |
+| `piece_id` | varchar(40) | the piece (`pieces.id`) |
+| `package_id` | varchar(26), unique | the package posted (`packages.id`): one platform of one EDL version. A package is posted once |
+| `order_id` | varchar(26) | the piece's order |
+| `lane` | varchar(32) | the lane (`shared/lanes.ts`) |
+| `platform` | varchar(32) | the platform profile id (`shared/platforms.ts`: `tiktok`, `youtube_short`, `instagram_reel`, ...) |
+| `account` | varchar(32) | the platform's account (`youtube`, `tiktok`, `instagram`, ...); two surfaces of one account share it |
+| `url` | varchar(512), null | the live post. Its host is checked against the platform's account (`checkPostUrl`). Null when Rye skipped it; `/posted <piece> <url>` fills it in |
+| `posted_at` | datetime(3), UTC | when Rye said it went up: the Mark posted tap, or the `/posted` that marked it |
+| `marked_by` | varchar(64) | who marked it (`rye`) |
+| `marked_via` | enum telegram, web, mcp | the surface |
+| `created_at`, `updated_at` | datetime(3) | row times; `updated_at` moves when a link is added |
+
+Readers:
+
+- **Spacing.** Packaging's suggested time (`stations/16-package/station.ts`
+  `takenSlots`) keeps clear of every post on the lane's account in the last
+  week at its real `posted_at`, and of the suggested times of packages not
+  yet posted.
+- **Distinctness.** Check C21 (`stations/12-direct/check.ts`, loaded by
+  `stations/12-direct/posted.ts`) compares every version with each post to
+  the same account in the last 90 days (`DISTINCT_DAYS`), from the posted
+  package's own EDL version and words.
+- **The weekly digest** (item 9) reads rows by `lane`, `platform` and
+  `posted_at`, and the `url` for each platform's numbers. Indexes:
+  `(lane, account, posted_at)`, `piece_id`, `posted_at`.
+
+The per-lane posting switch (`/posting du on|off`, default Regen Civics on,
+Divine Union and Rye off) and the last passing `/bio` per Divine Union
+account live in `app_state` (`shared/posting.ts`), not here.

@@ -24,6 +24,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: ["youtube_shorts", "tiktok", "instagram"],
     timezone: "America/Los_Angeles",
+    posting: { listHour: 8, timeZone: "Pacific/Honolulu" },
     defaultLane: "divine-union",
     whisper: null,
     jobConcurrency: {},

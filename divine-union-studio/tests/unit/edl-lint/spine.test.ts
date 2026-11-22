@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import type { BrandKit } from "../../../shared/brand.ts";
 import type { Edl, EdlFill, Version } from "../../../shared/edl.ts";
 import type { Fill } from "../../../shared/order-contract.ts";
-import { checkEdl, jaccard } from "../../../stations/12-direct/check.ts";
+import { checkEdl, jaccard, versionPrint } from "../../../stations/12-direct/check.ts";
 import { codes, kitOf, lintContext } from "../../helpers/check.ts";
 import { EDL_ORDER, SIX_BY_SIX, edlFixture, seg, sixBySix, timedTranscript, wordsOf } from "../../helpers/edl.ts";
 
@@ -183,6 +183,19 @@ describe("C21: no near-duplicates", () => {
     const other = { ...edlFixture(words), piece_id: `${EDL_ORDER}-p02` };
     const res = checkEdl(edlFixture(words), lintContext(words, du, { others: [other] }));
     expect(res.errors).toContain(`C21 tiktok: near-identical to piece ${EDL_ORDER}-p02's tiktok version, they keep the same words (trigram overlap 1.00, over 0.6) on one tiktok account`);
+  });
+
+  test("fail: the lane posted the same words to this account inside 90 days (the post history)", () => {
+    const posted = { ...edlFixture(words), piece_id: "01JOTHERORDER0000000000000-p01" };
+    const print = { ...versionPrint(posted, posted.versions[0]!, words), postedAt: "2026-11-01T20:00:00.000Z" };
+    const res = checkEdl(edlFixture(words), lintContext(words, du, { posted: [print] }));
+    expect(res.errors).toContain("C21 tiktok: near-identical to piece 01JOTHERORDER0000000000000-p01, posted to tiktok on 2026-11-01, they keep the same words (trigram overlap 1.00, over 0.6) on one tiktok account");
+    // Another account's post isn't compared: its word ids are another order's.
+    const elsewhere = { ...print, platform: "youtube_short" as const, account: "youtube" };
+    expect(codes(checkEdl(edlFixture(words), lintContext(words, du, { posted: [elsewhere] })).errors)).not.toContain("C21");
+    // The piece's own post is skipped.
+    const own = { ...print, piece: edlFixture(words).piece_id };
+    expect(codes(checkEdl(edlFixture(words), lintContext(words, du, { posted: [own] })).errors)).not.toContain("C21");
   });
 
   test("jaccard", () => {

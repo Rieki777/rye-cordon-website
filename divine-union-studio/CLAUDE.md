@@ -213,6 +213,22 @@ with `trial_id` and held to the trial's cap, and sends a blind compare card
 writes a station's real output. A new station joins with a `TrialPlugin` and
 one `offerTrial()` call after its real output is saved.
 
+Hand posting (upgrades v2 item 5, `stations/17-handpost/`): until a
+publisher exists, Rye posts from his phone. Every morning at
+`POST_TODAY_HOUR` (8) of his day (`POST_TODAY_TZ`, Pacific/Honolulu) the api
+sends a "post today" list: each approved package whose post time is today,
+in lanes whose posting switch is on, with its zip, the texts to copy, the AI
+label and kids reminders, a Mark posted button, and in Divine Union the
+pre-post checklist. `/today` sends it now. Mark posted asks for the link
+(its host checked against the platform) or "skip", and writes a `posts` row
+(`shared/posts.ts`, see `docs/contract.md`): the post history that spacing
+and Check C21's 90-day look back read. `/posted 14-2 <link>` adds a link
+later. `/posting du on|off` is the per-lane switch (`shared/posting.ts`:
+Regen Civics on since 2026-11-22, Divine Union off until its look is
+approved and its bios carry the tell). `/bio du tiktok <bio>` checks a bio
+against the tell; `/bio civics <bio>` checks a Regen Civics bio carries
+nothing of Divine Union.
+
 Local renders need ffmpeg and ffprobe on PATH (the integration tests skip
 without them). Production is Debian trixie's ffmpeg 7.1, and the renderer
 stays valid on bookworm's 5.1 too: use no filter or option newer than 5.1, and

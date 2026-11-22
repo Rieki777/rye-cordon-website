@@ -80,6 +80,20 @@ const Env = z.object({
   ENABLED_PLATFORMS: z.string().default("youtube_shorts,tiktok,instagram"),
   DRIVE_POLL_MINUTES: z.coerce.number().int().min(1).max(59).default(5),
   TZ: z.string().default("America/Los_Angeles"),
+  // The hand-posting bridge (upgrades v2 item 5): the "post today" list goes out at this
+  // hour (0 to 23) of Rye's day, in POST_TODAY_TZ (he is in Hawaii, UTC-10, no DST).
+  POST_TODAY_HOUR: z.coerce.number().int().min(0).max(23).default(8),
+  POST_TODAY_TZ: z
+    .string()
+    .default("Pacific/Honolulu")
+    .refine((tz) => {
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: tz });
+        return true;
+      } catch {
+        return false;
+      }
+    }, "POST_TODAY_TZ must be a time zone name, such as Pacific/Honolulu"),
   // The lane for uploads with no lane hashtag in the caption or note.
   // A merged lane's name (seeds) means the lane it joined.
   DEFAULT_LANE: z.preprocess((v) => (typeof v === "string" ? (resolveLane(v) ?? v) : v), z.enum(LANE_IDS).default(DEFAULT_LANE_ID)),
@@ -189,6 +203,12 @@ export type Config = {
   /** The brief's platforms the story brain may use (brief v2 names). */
   enabledPlatforms: BriefPlatform[];
   timezone: string;
+  /**
+   * The hand-posting bridge: the hour of Rye's day the "post today" list goes
+   * out (POST_TODAY_HOUR, 8 by default), and the time zone his day is in
+   * (POST_TODAY_TZ, Pacific/Honolulu by default).
+   */
+  posting: { listHour: number; timeZone: string };
   /** Where an upload goes when no hashtag picks a lane. */
   defaultLane: LaneId;
   whisper: { bin: string; model: string } | null;
@@ -389,6 +409,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: parsePlatforms(e.ENABLED_PLATFORMS),
     timezone: e.TZ,
+    posting: { listHour: e.POST_TODAY_HOUR, timeZone: e.POST_TODAY_TZ },
     defaultLane: e.DEFAULT_LANE,
     whisper: e.WHISPER_BIN && e.WHISPER_MODEL ? { bin: e.WHISPER_BIN, model: e.WHISPER_MODEL } : null,
     jobConcurrency: parseConcurrency(e.JOB_CONCURRENCY),
