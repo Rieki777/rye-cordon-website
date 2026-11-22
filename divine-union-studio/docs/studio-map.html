@@ -1,0 +1,270 @@
+<title>The Studio Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one vertical reel of five stages, top to bottom, the way a drop travels; side reels for the loops that feed it. */
+:root {
+  --bg: #f6f5f0;
+  --panel: #ffffff;
+  --ink: #1d2420;
+  --muted: #5d6862;
+  --line: #d9dcd4;
+  --you: #b4530a;        /* a tap or a job that's yours */
+  --you-soft: #fbeadb;
+  --gate: #6d3fb5;       /* the Studio waits for you here */
+  --gate-soft: #efe7fb;
+  --studio: #2f6b4f;     /* the Studio does it */
+  --studio-soft: #e3efe8;
+  --civics: #2f7d4f;
+  --du: #8a5a12;
+  --new: #0f6f8f;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141816; --panel: #1c211e; --ink: #e8ece7; --muted: #a2ada6; --line: #313934;
+    --you: #f29a52; --you-soft: #3a2616; --gate: #b896f0; --gate-soft: #2a2140;
+    --studio: #79c39b; --studio-soft: #1d3127; --civics: #79c39b; --du: #e0b35f; --new: #6cc6e4;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141816; --panel: #1c211e; --ink: #e8ece7; --muted: #a2ada6; --line: #313934;
+  --you: #f29a52; --you-soft: #3a2616; --gate: #b896f0; --gate-soft: #2a2140;
+  --studio: #79c39b; --studio-soft: #1d3127; --civics: #79c39b; --du: #e0b35f; --new: #6cc6e4;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font: 15px/1.55 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+}
+.wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.05; letter-spacing: -0.01em; }
+h2 { font-size: 1.3rem; }
+h3 { font-size: 1rem; font-weight: 700; }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 66ch; font-size: 1.02rem; }
+code, .cmd { font-family: var(--mono); font-size: 0.86em; }
+.cmd { background: var(--you-soft); color: var(--you); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 0.88rem; color: var(--muted); }
+.key { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 14px; height: 14px; border-radius: 3px; border: 2px solid; }
+.sw.you { background: var(--you-soft); border-color: var(--you); }
+.sw.gate { background: var(--gate-soft); border-color: var(--gate); border-radius: 50%; }
+.sw.studio { background: var(--studio-soft); border-color: var(--studio); }
+.sw.new { background: transparent; border-color: var(--new); border-style: dashed; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
+@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
+
+.reel { display: grid; gap: 0; }
+.stage { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; }
+.rail { display: flex; flex-direction: column; align-items: center; }
+.num {
+  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+  font: 700 0.95rem var(--display); background: var(--panel); border: 2px solid var(--line); color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.track { flex: 1; width: 2px; background: var(--line); min-height: 18px; }
+.body { padding-bottom: 26px; display: grid; gap: 10px; min-width: 0; }
+.where { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.step {
+  border: 1.5px solid var(--studio); background: var(--studio-soft); color: var(--ink);
+  border-radius: 8px; padding: 6px 10px; font-size: 0.88rem; line-height: 1.3; max-width: 100%;
+}
+.step small { display: block; color: var(--muted); font-size: 0.76rem; }
+.step.you { border-color: var(--you); background: var(--you-soft); }
+.step.gate { border-color: var(--gate); background: var(--gate-soft); border-radius: 999px; padding-inline: 14px; }
+.step.new { border-style: dashed; border-color: var(--new); }
+.arrow { color: var(--muted); font-size: 0.9rem; }
+.note { color: var(--muted); font-size: 0.88rem; max-width: 66ch; }
+.par { display: inline-flex; flex-direction: column; gap: 6px; }
+.lanes { display: flex; flex-wrap: wrap; gap: 8px; }
+.lane { font-size: 0.82rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1.5px solid; }
+.lane.civics { color: var(--civics); border-color: var(--civics); }
+.lane.du { color: var(--du); border-color: var(--du); }
+
+.side { display: grid; gap: 14px; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; }
+.box.new { border: 1.5px dashed var(--new); }
+.box ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.9rem; }
+.box p { font-size: 0.9rem; color: var(--muted); }
+.tag { font: 500 0.72rem var(--mono); color: var(--new); text-transform: uppercase; letter-spacing: 0.06em; }
+
+.infra { display: grid; gap: 12px; }
+.infra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.svc { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 4px; font-size: 0.9rem; }
+.svc b { font-family: var(--display); font-size: 1rem; }
+.svc span { color: var(--muted); }
+
+.loop { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 10px; }
+footer { color: var(--muted); font-size: 0.82rem; }
+@media (prefers-reduced-motion: no-preference) { .step { transition: transform .15s; } .step:hover { transform: translateY(-1px); } }
+</style>
+
+<div class="wrap">
+  <header style="display:grid;gap:12px">
+    <h1>The Studio Map</h1>
+    <p class="lede">How a drop from your phone becomes a posted video, and how what happens after posting feeds the next one. Two lanes run through the same engine: Regen Civics (the default) and Divine Union.</p>
+    <div class="lanes"><span class="lane civics">Regen Civics: posting on</span><span class="lane du">Divine Union: posting off until the look and bios are set</span></div>
+    <div class="legend">
+      <span class="key"><span class="sw you"></span>You do this</span>
+      <span class="key"><span class="sw gate"></span>The Studio waits for your tap</span>
+      <span class="key"><span class="sw studio"></span>The Studio does it</span>
+      <span class="key"><span class="sw new"></span>Added 2026-11-22</span>
+    </div>
+  </header>
+
+  <div class="main">
+    <section class="reel" aria-label="The five stages of a drop">
+      <div class="stage">
+        <div class="rail"><div class="num">1</div><div class="track"></div></div>
+        <div class="body">
+          <h2>You drop</h2>
+          <p class="where">Your phone: the drop page in Safari, or the Telegram bot</p>
+          <div class="steps">
+            <div class="step you">Footage, voice memos, photos<small>big files are fine</small></div>
+            <span class="arrow">+</span>
+            <div class="step you">A one-line note<small>a tag picks the lane: <code>#civics</code> <code>#du</code></small></div>
+          </div>
+          <p class="note">No tag means Regen Civics. <code>#rye</code> and <code>#seeds</code> also mean Regen Civics now. <code>#ship</code>, <code>#priestess</code> and <code>#amora</code> pick a series inside it.</p>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="rail"><div class="num">2</div><div class="track"></div></div>
+        <div class="body">
+          <h2>The Studio reads the order</h2>
+          <p class="where">Main service (core)</p>
+          <div class="steps">
+            <div class="step">Normalize<small>every clip to one format</small></div><span class="arrow">→</span>
+            <div class="step">Transcribe<small>Deepgram, word by word</small></div><span class="arrow">→</span>
+            <div class="step">Analyze<small>faces, picture, voice</small></div><span class="arrow">→</span>
+            <div class="step">Sync<small>lines up audio and camera</small></div><span class="arrow">→</span>
+            <div class="step">Plan<small>Claude splits it into pieces per lane, with a cost estimate</small></div>
+          </div>
+          <div class="steps">
+            <div class="step gate">G0: approve the plan card</div>
+            <span class="note">Approve, Edit or Kill. A thin brief gets up to 3 multiple-choice questions first. No footage means you get a shoot list.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="rail"><div class="num">3</div><div class="track"></div></div>
+        <div class="body">
+          <h2>Each piece gets made</h2>
+          <p class="where">Main service for the thinking, the render service for the heavy work</p>
+          <div class="steps">
+            <div class="step">Mine<small>a blind judge scores every moment</small></div><span class="arrow">→</span>
+            <span class="par">
+              <div class="step">Direct<small>the edit list, checked against 27 rules</small></div>
+              <div class="step">Enhance<small>voice cleanup, color match</small></div>
+            </span><span class="arrow">→</span>
+            <div class="step">Render master<small>with a music bed under the voice</small></div><span class="arrow">→</span>
+            <div class="step">QC + critic<small>technical checks, then a taste pass</small></div><span class="arrow">→</span>
+            <div class="step">Variants<small>one per platform, QC again</small></div><span class="arrow">→</span>
+            <div class="step">Package<small>caption, cover, first comment, AI label, zip</small></div>
+          </div>
+          <div class="steps">
+            <div class="step gate">Review: Approve or Redo</div>
+            <span class="note">A Redo note is redone and becomes a lesson, and it is never lost to a warning the first cut already had. Long-form never goes out without its own Approve.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="rail"><div class="num">4</div><div class="track"></div></div>
+        <div class="body">
+          <h2>You post by hand</h2>
+          <p class="where">Telegram, every morning at 8 (Hawaii time)</p>
+          <div class="steps">
+            <div class="step new">"Post today" list<small>zip, caption to copy, first comment, AI label reminder</small></div><span class="arrow">→</span>
+            <div class="step you">Post it on the app</div><span class="arrow">→</span>
+            <div class="step you new">Tap Mark posted<small>paste the link, or add it later with <code>/posted</code></small></div>
+          </div>
+          <p class="note">Your posts set the spacing between future posts and stop the Studio from repeating a moment within 90 days. Divine Union items carry a pre-post checklist. Automatic posting through Upload-Post comes later; a reminder is set for December 7.</p>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="rail"><div class="num">5</div></div>
+        <div class="body">
+          <h2>The numbers teach the next one</h2>
+          <p class="where">Sunday mornings, plus <span class="cmd">/numbers</span> any time</p>
+          <div class="steps">
+            <div class="step new">Weekly digest<small>two numbers per lane, best and worst post</small></div><span class="arrow">→</span>
+            <div class="step">Lessons<small>with your review notes, read by every planner and director run</small></div><span class="arrow">→</span>
+            <div class="step">Back to stage 2</div>
+          </div>
+          <p class="note">YouTube numbers start once you connect each channel to Google once. TikTok and Instagram numbers come with Upload-Post.</p>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side" aria-label="Side loops">
+      <div class="box new">
+        <span class="tag">New</span>
+        <h3>Decisions</h3>
+        <p>Open questions arrive as buttons, 5 at a time, with my pick marked. Nothing answers itself.</p>
+        <p><span class="cmd">/decide</span> <span class="cmd">/decisions</span></p>
+      </div>
+      <div class="box new">
+        <span class="tag">New</span>
+        <h3>Music beds, made with Suno</h3>
+        <ul>
+          <li><span class="cmd">/beds sheet civics</span> gives 10 Suno prompts</li>
+          <li>You make them in Suno, send each with <code>#bed</code></li>
+          <li>The edit picks one and lowers it under your voice</li>
+          <li>Divine Union stays silent by default</li>
+        </ul>
+      </div>
+      <div class="box new">
+        <span class="tag">New</span>
+        <h3>Divine Union replies</h3>
+        <p><span class="cmd">/reply</span> a pasted comment. Believers, people in distress, and anyone trying to buy come to you, with a plain reply ready. Everything else gets an in-character draft that passes the lint.</p>
+      </div>
+      <div class="box">
+        <h3>Safety nets, always on</h3>
+        <ul>
+          <li>Kayfabe lint: no word that names the joke, no sale, no link to you</li>
+          <li>Budget caps on every AI run, and a pause when an order runs over its estimate</li>
+          <li>Failed messages saved and resent</li>
+          <li>Nightly database backup to R2</li>
+          <li><span class="cmd">/retry</span> for a stuck order or piece</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3>Other commands</h3>
+        <p><span class="cmd">/today</span> <span class="cmd">/posting</span> <span class="cmd">/bio</span> <span class="cmd">/orders</span> <span class="cmd">/costs</span> <span class="cmd">/lessons</span> <span class="cmd">/check</span></p>
+      </div>
+    </aside>
+  </div>
+
+  <section class="infra" aria-label="Where it runs">
+    <h2>Where it runs</h2>
+    <div class="infra-grid">
+      <div class="svc"><b>Main service (core)</b><span>The bot, the drop and review pages, planning, mining, directing, packaging. studio.multiplayer.earth</span></div>
+      <div class="svc"><b>Render service</b><span>Renders and graphics only. 8 GB, 8 vCPU. Sends finished files back through the main service's Telegram server.</span></div>
+      <div class="svc"><b>Database (MySQL)</b><span>Orders, pieces, gates, lessons, posts, decisions, the cost ledger.</span></div>
+      <div class="svc"><b>Storage (R2)</b><span>Your footage, renders, packages, beds, nightly backups.</span></div>
+      <div class="svc"><b>Outside services</b><span>Claude, Deepgram, ElevenLabs, fal, Gemini, Modal, Replicate. Every paid call reserves against the budget first.</span></div>
+    </div>
+  </section>
+
+  <section class="loop">
+    <h2>Coming up</h2>
+    <p class="note">December 7: a reminder about automatic posting (Upload-Post). Around December 22: library, B-roll and voiceover by voice memo start, once your footage is in. Saved for later, when you ask: the rehearsal order, the Resolve export, and the rest of the plan.</p>
+  </section>
+
+  <footer>Built from the Studio's code on 2026-11-22.</footer>
+</div>

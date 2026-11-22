@@ -16,7 +16,11 @@ The coordinator session keeps this board. The plan behind it is
 - Every render test runs on the image's own ffmpeg inside the Docker build.
 - No package changes another package's files without the coordinator's say.
 
-## Status, 2026-11-20
+## Status, 2026-11-22
+
+Plan v2 items 3, 5, 6, 8 and 9 and the Rye lane fold are live (fcc18a7). Item 7 (Upload-Post) has a reminder for 2026-12-07; item 10 starts about 2026-12-22 once Rye's footage is in.
+
+### Earlier, 2026-11-20
 
 M0 and M1 are complete and live (M1 finished 2026-11-19 with 89aa7a8). On 2026-11-20 a red team, a steelman and an end-to-end QA run went through it; five fix lanes (kayfabe, money, ops, order flow, review UX) shipped every blocker, critical and high finding (live at 2865dda, migrations to 0024). Ranked upgrades: `docs/plans/2026-11-20-upgrades.md`. Next: the M1 acceptance test on Rye's first real order (`docs/plans/m1-drop-and-uplevel.md` section 10), then M2 and the music videos (`docs/plans/2026-11-19-music-videos.md`). What waits on Rye: `docs/setup/RYE-SHORTLIST.md`.
 
@@ -39,6 +43,13 @@ M0 and M1 are complete and live (M1 finished 2026-11-19 with 89aa7a8). On 2026-1
 | 1.6 | Platform profiles and the packaging station | 1.5 | 1.6a live; 1.6b live 2026-11-19 (89aa7a8; migration 0019_packages) | distribution.md, section 2 |
 | 1.7 | Review room v1: phone feed, desktop board, batch approve, frame notes, per-order Telegram pings | 0.4, 1.5 | live 2026-11-18 (3398a81; migration 0016_review). Follow-up live: a failed re-edit reopens review; a successful Redo re-renders | |
 | 1.8 | QC (technical) and the vision critic on contact sheets | 1.5 | live 2026-11-19 (ea42a84; migration 0018_qc; Check C24 to C26). Follow-up live: the review room shows the renders' media (78fc076) | |
+| v2.3 | Decision buttons: `docs/setup/decisions.json` upserted at boot, `/decide` (5 at a time), `/decisions`, `pnpm decisions`; nothing answers itself | 0.4 | live 2026-11-22 (fcc18a7; migration 0025_decisions) | Boot log: 10 decisions added |
+| v2.5 | Hand posting: daily post-today list (8:00 HST), Mark posted, the `posts` table (spacing, C21's 90-day look-back), per-lane switch (Regen Civics on, Divine Union off), the Divine Union checklist, `/bio`, `/today`, `/posted` | 1.6 | live 2026-11-22 (fcc18a7; 0026_posts) | Upload-Post replaces the posting later; reminder 2026-12-07 |
+| L2 | The Rye lane folds into Regen Civics (`#rye` still works) | 0.1 | live 2026-11-22 (fcc18a7; 0027_rye_fold, data only) | `docs/plans/wp-l-rye-fold.md` |
+| v2.6 | Music beds made with Suno: bed library, `#bed` intake, `/beds sheet`, the pick in the edit (Divine Union silent by default), ducking under the voice, Eleven Music fallback off | 1.5 | live 2026-11-22 (fcc18a7; 0028_music_beds) | Needs Rye's beds and his Suno plan tier |
+| v2.8 | Divine Union launch kit: bios, reply guide, first nine, look swap (`pnpm look:swap`), `/reply` | 0.1 | live 2026-11-22 (fcc18a7) | The look waits on Rye's C, D or E and the look's font files |
+| v2.9 | Weekly numbers: YouTube adapter, Sunday 9:00 digest, `/numbers`, outliers into feedback events, `pnpm youtube:auth` | v2.5 | live 2026-11-22 (fcc18a7; 0029_post_metrics) | YouTube waits on Rye's Google OAuth setup |
+| fix | A Redo on a fallback keeps the warnings the edit before carried (QA test 26 seam) | 1.4 | live 2026-11-22 (fcc18a7) | `keepInherited` in Check |
 | M2 | Library and `/find`, B-roll, voiceover and clone, music and sound, AI cutaways, hook variants | M1 | not started | |
 | M3 | Publishing adapters, calendar, analytics, comment intake, our MCP server | M1 | not started | |
 | M4 | Film engine (originals); P0 pilot first | M2 | not started | 2026-11-08 plan |
