@@ -57,6 +57,8 @@ const Env = z.object({
   STORY_BRAIN_MODEL_LONG: z.string().min(1),
   // The feedback sorter (WP 0.7): a small, cheap model is enough to say taste, process or bug.
   SORTER_MODEL: z.string().min(1).default("claude-haiku-5-5"),
+  // /reply (stations/07-community/reply.ts): sorts a Divine Union comment and drafts in character. SORTER_MODEL unless set.
+  REPLY_MODEL: z.string().min(1).optional(),
   // M1 1.2: a model per order purpose, each STORY_BRAIN_MODEL unless set.
   PLANNER_MODEL: z.string().min(1).optional(),
   MINER_MODEL: z.string().min(1).optional(),
@@ -188,6 +190,8 @@ export type Config = {
   storyBrain: { model: string; modelLong: string };
   /** The feedback sorter (stations/05-review/sort.ts): Haiku-class. */
   sorter: { model: string };
+  /** /reply (stations/07-community/reply.ts): SORTER_MODEL unless REPLY_MODEL is set. */
+  reply: { model: string };
   /** M1 1.2: the model for each order purpose (each defaults to STORY_BRAIN_MODEL). */
   models: { planner: string; miner: string; director: string; critic: string; packager: string };
   /** M1 1.2: order limits. */
@@ -395,6 +399,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     deepgram: { apiKey: e.DEEPGRAM_API_KEY, model: e.DEEPGRAM_MODEL },
     storyBrain: { model: e.STORY_BRAIN_MODEL, modelLong: e.STORY_BRAIN_MODEL_LONG },
     sorter: { model: e.SORTER_MODEL },
+    reply: { model: e.REPLY_MODEL ?? e.SORTER_MODEL },
     models: {
       planner: e.PLANNER_MODEL ?? e.STORY_BRAIN_MODEL,
       miner: e.MINER_MODEL ?? e.STORY_BRAIN_MODEL,
