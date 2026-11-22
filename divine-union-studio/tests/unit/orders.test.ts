@@ -114,7 +114,7 @@ test("the ack adds up the sizes, counts reused files, and reads a voice brief as
 });
 
 test("aborted sources don't hold the order up, but it needs at least one source", async () => {
-  const order = await createDraft(deps, { lane: "rye", toggles: TOGGLES });
+  const order = await createDraft(deps, { lane: "regen-civics", toggles: TOGGLES });
   await setBriefText(deps, order.id, "just this one");
   const a = await uploaded(order.id, "a.mov");
   const b = await uploaded(order.id, "b.mov");

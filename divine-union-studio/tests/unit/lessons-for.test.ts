@@ -31,7 +31,7 @@ const ids = (rows: { id: number }[]) => rows.map((r) => r.id);
 
 describe("the rank", () => {
   const base = (over: Partial<Lesson>): Lesson =>
-    ({ id: 1, lane: "rye", stage: "edit", platform: null, source: "learned", helpful: 3, harmful: 0, updatedAt: NOW, ...over }) as Lesson;
+    ({ id: 1, lane: "regen-civics", stage: "edit", platform: null, source: "learned", helpful: 3, harmful: 0, updatedAt: NOW, ...over }) as Lesson;
 
   test("reviews for over against first; recency fades with a 30-day half-life", () => {
     expect(lessonScore(base({ helpful: 3 }), { now: NOW })).toBeCloseTo(4, 5);
@@ -54,12 +54,11 @@ describe("the rank", () => {
 });
 
 describe("the walls", () => {
-  test("a Rye run never gets Divine Union lessons, and the reverse", async () => {
-    const rye = await lesson({ lane: "rye", text: "Open on the land." });
+  test("a Regen Civics run never gets Divine Union lessons, and the reverse", async () => {
+    const rc = await lesson({ lane: "regen-civics", text: "Open on the land." });
     const du = await lesson({ lane: "divine-union", text: "DU-LESSON hold the stare.", helpful: 9 });
-    expect(ids(await lessonsFor(db, { lane: "rye", stage: "edit" }))).toEqual([rye.id]);
+    expect(ids(await lessonsFor(db, { lane: "regen-civics", stage: "edit" }))).toEqual([rc.id]);
     expect(ids(await lessonsFor(db, { lane: "divine-union", stage: "edit" }))).toEqual([du.id]);
-    expect(await lessonsFor(db, { lane: "regen-civics", stage: "edit" })).toEqual([]);
   });
 
   test("only the stages asked for", async () => {

@@ -25,7 +25,7 @@ test("each hashtag in a caption picks its lane, and the ack says which", async (
     ["media", "regen-civics", null],
     ["media", "regen-civics", "ReGen Ship"],
     ["media", "regen-civics", null],
-    ["media", "rye", null],
+    ["media", "regen-civics", null],
     ["media", "divine-union", null],
     ["media", "divine-union", null],
   ]);
@@ -34,9 +34,9 @@ test("each hashtag in a caption picks its lane, and the ack says which", async (
     "Got it. #1 (id) for Regen Civics. Transcribing.",
     "Got it. #2 (id) for Regen Civics: ReGen Ship. Transcribing.",
     "Got it. #3 (id) for Regen Civics. Transcribing.",
-    "Got it. #4 (id) for Rye. Transcribing.",
+    "Got it. #4 (id) for Regen Civics. Transcribing.",
     "Got it. #5 (id) for Divine Union. Transcribing.",
-    "Got it. #6 (id) for Divine Union (no lane tag, so the default; tag #civics, #rye or #du to choose). Transcribing.",
+    "Got it. #6 (id) for Divine Union (no lane tag, so the default; tag #civics or #du to choose). Transcribing.",
   ]);
 });
 
@@ -104,7 +104,7 @@ test("when tags pick different lanes, the ack says which won and which was ignor
   expect(t.messenger.texts().map((m) => m.replace(/\([0-9A-Z]{26}\)/, "(id)"))).toEqual([
     "Got it. #1 (id) for Regen Civics. Transcribing. Two lanes tagged: went with #seeds, ignored #du.",
     "Got it. #2 (id) for Divine Union. Transcribing. Two lanes tagged: went with #du, ignored #civics and #rye.",
-    "Got it. #3 (id) for Divine Union (no lane tag, so the default; tag #civics, #rye or #du to choose). Transcribing.",
+    "Got it. #3 (id) for Divine Union (no lane tag, so the default; tag #civics or #du to choose). Transcribing.",
   ]);
 });
 

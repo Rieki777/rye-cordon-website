@@ -38,7 +38,6 @@ test("/budget shows the month by lane and by provider", async () => {
       `${month().label} so far, spent of budget:`,
       "Divine Union: $0.00 of $20.00, plus $0.45 running",
       "Regen Civics: $12.50 of $180.00",
-      "Rye: $0.00 of $0.00",
       "Reserve: $0.00 of $30.00",
       "Everything: $12.95 of the $450.00 cap",
       "By provider: fal $12.50, Claude $0.40, Deepgram $0.05",
@@ -52,17 +51,17 @@ test("/budget <lane> <usd> sets a lane's budget or the cap, and it sticks", asyn
   t = await makeTestApp();
   await spend({ key: "a", estimateUsd: 12 });
   await t.app.handle(command("budget", "civics 200"));
-  await t.app.handle(command("budget", "#rye $25.50"));
+  await t.app.handle(command("budget", "#du $25.50"));
   await t.app.handle(command("budget", "cap 600"));
   await t.app.handle(command("budget", "reserve 0"));
   expect(t.messenger.texts()).toEqual([
     `Regen Civics budget is now $200.00 a month. $12.00 spent so far in ${monthName()}.`,
-    `Rye budget is now $25.50 a month. $0.00 spent so far in ${monthName()}.`,
+    `Divine Union budget is now $25.50 a month. $0.00 spent so far in ${monthName()}.`,
     `The monthly cap is now $600.00. $12.00 spent so far in ${monthName()}.`,
     `Reserve budget is now $0.00 a month. $0.00 spent so far in ${monthName()}.`,
   ]);
   const budgets = await budgetsNow({ db: t.db, budgets: t.config.budgets });
-  expect([budgets.lanes["regen-civics"], budgets.lanes.rye, budgets.lanes.reserve, budgets.capUsd]).toEqual([200, 25.5, 0, 600]);
+  expect([budgets.lanes["regen-civics"], budgets.lanes["divine-union"], budgets.lanes.reserve, budgets.capUsd]).toEqual([200, 25.5, 0, 600]);
 });
 
 test("/budget says how when it can't tell the lane or the amount", async () => {
@@ -71,7 +70,7 @@ test("/budget says how when it can't tell the lane or the amount", async () => {
   await t.app.handle(command("budget", "civics lots"));
   await t.app.handle(command("budget", "civics -5"));
   expect(t.messenger.texts()).toEqual([
-    "No lane ship-it. Budgets: du, civics, rye, reserve, or cap.",
+    "No lane ship-it. Budgets: du, civics, reserve, or cap.",
     "Usage: /budget, /budget civics, or /budget civics 200 to set a lane's monthly budget.",
     "Usage: /budget, /budget civics, or /budget civics 200 to set a lane's monthly budget.",
   ]);

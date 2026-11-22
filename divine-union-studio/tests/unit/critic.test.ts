@@ -46,7 +46,7 @@ let blobs: MemoryBlobStore;
 let agent: FakeAgent;
 const kits: Partial<Record<LaneId, BrandKit>> = {};
 beforeAll(async () => {
-  for (const lane of ["divine-union", "regen-civics", "rye"] as const) kits[lane] = await kitOf(lane);
+  for (const lane of ["divine-union", "regen-civics"] as const) kits[lane] = await kitOf(lane);
 });
 beforeEach(async () => {
   for (const t of [agentRuns, spendLedger, lessons, feedbackEvents]) await db.delete(t);
@@ -165,7 +165,7 @@ describe("fix ops: the closed list", () => {
 
 describe("the lanes' rubrics", () => {
   test("each lane's critic.md names all seven dimensions and five checks", async () => {
-    for (const lane of ["divine-union", "regen-civics", "rye"] as const) {
+    for (const lane of ["divine-union", "regen-civics"] as const) {
       const r = await readCriticRubric(config.docsDir, lane);
       expect(Object.keys(r.dimensions)).toEqual([...CRITIC_DIMENSIONS]);
       expect(Object.keys(r.checks)).toEqual([...CRITIC_CHECKS]);

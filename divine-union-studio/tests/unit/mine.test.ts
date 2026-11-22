@@ -161,7 +161,7 @@ describe("ends", () => {
 
 test("every lane's mining.md has moment types and six rubric items", async () => {
   const { readFile } = await import("node:fs/promises");
-  for (const lane of ["divine-union", "regen-civics", "rye"]) {
+  for (const lane of ["divine-union", "regen-civics"]) {
     const r = parseRubric(await readFile(`docs/lanes/${lane}/mining.md`, "utf8"));
     expect(r.items).toHaveLength(6);
     expect(r.types.length).toBeGreaterThan(3);

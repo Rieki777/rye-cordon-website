@@ -314,24 +314,23 @@ describe("web edits", () => {
 });
 
 describe("plan reviews in the memory", () => {
-  test("one review per lane, each with only its lane's pieces; story-brain reviews never include a plan", async () => {
+  test("one review per lane, with all its lane's pieces; story-brain reviews never include a plan", async () => {
     await seedOrder(db, blobs, { status: "understanding", lane: "regen-civics", briefText: LONG_BRIEF });
+    // The Rye lane folded into Regen Civics (2026-11-22): the building talk is a second Regen Civics piece.
     agent.enqueue(
-      route([
-        { lane: "regen-civics", series: "Amora", ask: "hiring shorts", videos: [1] },
-        { lane: "rye", series: null, ask: "a building talk", videos: [2] },
+      route([{ lane: "regen-civics", series: "Amora", ask: "hiring shorts and a building talk", videos: [1, 2] }]),
+      lanePlan([
+        modelPiece({ series: "Amora", platforms: ["youtube_short", "tiktok"] }),
+        modelPiece({ series: null, videos: [{ video: 2, hint_lines: [] }], platforms: ["instagram_reel"] }),
       ]),
-      lanePlan([modelPiece({ series: "Amora", platforms: ["youtube_short", "tiktok"] })]),
-      lanePlan([modelPiece({ videos: [{ video: 2, hint_lines: [] }], platforms: ["instagram_reel"] })]),
     );
     await planOrder(deps(), ORDER_ID);
     await tap("a");
     const rows = await db.select().from(feedback).orderBy(asc(feedback.id));
     expect(rows.map((r) => [r.clipId, r.lane, (r.clip as { pieces: { lane: string }[] }).pieces.map((p) => p.lane)])).toEqual([
-      [`${ORDER_ID}-plan-civics`, "regen-civics", ["regen-civics"]],
-      [`${ORDER_ID}-plan-rye`, "rye", ["rye"]],
+      [`${ORDER_ID}-plan-civics`, "regen-civics", ["regen-civics", "regen-civics"]],
     ]);
-    expect(await recentFeedback(db, "rye", 10)).toEqual([]);
+    expect(await recentFeedback(db, "divine-union", 10)).toEqual([]);
   });
 
   test("a lesson drawn only from plan reviews is staged order", async () => {

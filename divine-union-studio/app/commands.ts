@@ -46,7 +46,7 @@ export const SHORT_HELP = [
   "/help all  every other command",
 ];
 
-/** "#du Divine Union, #civics Regen Civics, #rye Rye". */
+/** "#du Divine Union, #civics Regen Civics". */
 const LANE_TAGS = LANES.map((l) => `#${l.tags[0]} ${l.label}`).join(", ");
 
 /** /start: the five, then how to stay signed in, what costs money, and lanes. */
@@ -228,7 +228,7 @@ async function retry(ctx: Ctx, c: Command): Promise<void> {
   await messenger.send(`Retrying #${up.seq} from the ${stageLabel(up.failedStage)}.${back}`);
 }
 
-/** Lane names for a reply: "du, civics, rye". */
+/** Lane names for a reply: "du, civics". */
 const LANE_ARGS = LANES.map((l) => l.tags[0]).join(", ");
 
 /** A lane outside the default lane is named in replies; the default lane reads as it always has. */

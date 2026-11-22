@@ -127,7 +127,7 @@ describe("split windows", () => {
   test("a range across a split comes back as its pieces in order; a gap means none; the enhance step waits for every piece", async () => {
     await media("SL", 600);
     const moments = [{ sourceId: "SL", inSec: 10, outSec: 300 }];
-    const { windows } = await enhanceOrder(db, "ORDL", "rye", moments);
+    const { windows } = await enhanceOrder(db, "ORDL", "regen-civics", moments);
     const voice = windows.filter((w) => w.kind === "voice").sort((a, b) => a.inSec - b.inSec);
     expect(voice.length).toBe(3);
     for (const w of windows) if (!(w.kind === "voice" && w.inSec === voice[1]!.inSec)) await updateWindow(db, w.id, { status: "done", voiceKey: `v-${w.inSec}.flac`, originalVoiceKey: "o.flac", pictureKey: `p-${w.inSec}.mp4` });

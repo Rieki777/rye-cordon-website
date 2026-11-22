@@ -95,14 +95,14 @@ test("dropping the same video again in a new order (the natural workaround for a
   await t.app.drain();
   expect((await getOrder(t.db, ORDER_ID))?.status).toBe("plan_review");
   const [fileA] = await t.db.select().from(orderFiles).where(eq(orderFiles.sourceId, SOURCE_A));
-  // Order 2, in Rye's lane: he picks the same file again; the page sends the same fingerprint.
+  // Order 2, in Regen Civics: he picks the same file again; the page sends the same fingerprint.
   const deps = { db: t.db, blobs: t.blobs, multipart: t.s3, messenger: t.messenger, partSize: 1000 };
-  const draft = await createDraft(deps, { lane: "rye", toggles: { shorts: true, longform: false, rush: false } });
+  const draft = await createDraft(deps, { lane: "regen-civics", toggles: { shorts: true, longform: false, rush: false } });
   const ticket = await registerFile(deps, draft.id, { name: fileA!.filename, size: fileA!.bytes, type: "video/quicktime", lastModified: fileA!.lastModified, fingerprint: fileA!.fingerprint });
   expect(ticket.status).toBe("reused");
   await setBriefText(deps, draft.id, "Two shorts for me from this one.");
   await requestSend(deps, draft.id);
-  t.agent.enqueue(success(routeOut([{ lane: "rye", series: null, ask: "two shorts", videos: [1] }])), success({ pieces: [modelPiece({ intent: "Mine", platforms: ["instagram_reel"] })], shoot_list: [], questions: [], deferred: [] }));
+  t.agent.enqueue(success(routeOut([{ lane: "regen-civics", series: null, ask: "two shorts", videos: [1] }])), success({ pieces: [modelPiece({ intent: "Mine", platforms: ["instagram_reel"] })], shoot_list: [], questions: [], deferred: [] }));
   for (let i = 0; i < 6; i++) {
     try {
       await t.app.drain(200);

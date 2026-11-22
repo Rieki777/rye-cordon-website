@@ -36,7 +36,10 @@ one-line descriptions below, never a bible, a lesson or a lane's rules.
   Civics lane, series ReGen Ship. The priestess series is the Regen Civics
   lane, series Priestess. Land, homestead and forest-garden films are Regen
   Civics too: SEEDS is part of Regen Civics now, so a brief that says
-  "SEEDS" means the Regen Civics lane.
+  "SEEDS" means the Regen Civics lane. Rye on camera about himself, what
+  he's building, or his site multiplayer.earth is Regen Civics as well: the
+  Rye lane is part of Regen Civics now, so a brief that says "the Rye lane"
+  means the Regen Civics lane.
 - When the brief names no lane, use the default lane.
 - Never invent asks Rye didn't make; when the brief is only "make
   something", make one group in the default lane for shorts (and one for a

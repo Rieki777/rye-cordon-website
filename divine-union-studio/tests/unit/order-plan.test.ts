@@ -44,8 +44,6 @@ const textOf = (r: AgentRequest | undefined) => `${r?.systemPrompt}\n${r?.prompt
 
 /** What each lane's material says, so a leak shows up as text in another lane's run. */
 const DU_DOCS = ["# docs/lanes/divine-union/", "Kayfabe is the line between satire and fraud", "11,111 lifetimes"];
-// SEEDS merged into Regen Civics (2026-11-17): the second sincere lane here is Rye's.
-const RYE_DOCS = ["# docs/lanes/rye/bible.md", "Rye / multiplayer.earth: lane bible"];
 const CIVICS_DOCS = ["# docs/lanes/regen-civics/bible.md", "Regen Civics: lane bible"];
 
 describe("lane walls", () => {
@@ -53,53 +51,46 @@ describe("lane walls", () => {
     await seedOrder(db, blobs, { status: "understanding", lane: "regen-civics", briefText: "Amora hiring shorts and a talk about what I'm building." });
     await db.insert(lessons).values([
       { text: "CIVICS-ORDER-LESSON two hiring shorts is plenty.", lane: "regen-civics", scope: "general", stage: "order", source: "rye", evidence: [] },
-      { text: "RYE-ORDER-LESSON talks stay under 30 s.", lane: "rye", scope: "general", stage: "order", source: "rye", evidence: [] },
       { text: "DU-ORDER-LESSON one long-form a week.", lane: "divine-union", scope: "general", stage: "order", source: "rye", evidence: [] },
-      { text: "RYE-STORY-LESSON a story-stage lesson.", lane: "rye", scope: "clips", stage: "story", source: "rye", evidence: [] },
+      { text: "CIVICS-STORY-LESSON a story-stage lesson.", lane: "regen-civics", scope: "clips", stage: "story", source: "rye", evidence: [] },
     ]);
+    // The Rye lane folded into Regen Civics (2026-11-22): its building talk is a Regen Civics piece now.
     agent.enqueue(
-      route([
-        { lane: "regen-civics", series: "Amora", ask: "hiring shorts", videos: [1] },
-        { lane: "rye", series: null, ask: "a building talk", videos: [2] },
+      route([{ lane: "regen-civics", series: "Amora", ask: "hiring shorts and a building talk", videos: [1, 2] }]),
+      lanePlan([
+        modelPiece({ series: "Amora", platforms: ["youtube_short", "tiktok", "instagram_reel", "linkedin"], count: 2 }),
+        modelPiece({ series: null, platforms: ["instagram_reel"], videos: [{ video: 2, hint_lines: [] }], length_sec: { min: 20, max: 30 } }),
       ]),
-      lanePlan([modelPiece({ series: "Amora", platforms: ["youtube_short", "tiktok", "instagram_reel", "linkedin"], count: 2 })]),
-      lanePlan([modelPiece({ platforms: ["instagram_reel"], videos: [{ video: 2, hint_lines: [] }], length_sec: { min: 20, max: 30 } })]),
     );
     const plan = await planOrder(deps(), ORDER_ID);
     expect(plan?.pieces.map((p) => [p.n, p.lane, p.series, p.count])).toEqual([
       [1, "regen-civics", "Amora", 2],
-      [2, "rye", null, 1],
+      [2, "regen-civics", null, 1],
     ]);
-    const [router, civics, rye] = agent.requests;
+    const [router, civics] = agent.requests;
     expect(agent.requests.map((r) => [r.purpose, r.lane, r.model])).toEqual([
       ["order_route", "regen-civics", "test-planner-model"],
       ["order_plan", "regen-civics", "test-planner-model"],
-      ["order_plan", "rye", "test-planner-model"],
     ]);
     // The router: the registry's one-liners, the videos, and nothing from docs/lanes/ or the lessons.
     expect(textOf(router)).toContain(laneRegistryLines());
-    for (const leak of [...DU_DOCS, ...RYE_DOCS, ...CIVICS_DOCS, "docs/lanes/", "ORDER-LESSON", "kayfabe.md"]) expect(textOf(router)).not.toContain(leak);
-    // Each lane's run: its own bible and order lessons, nobody else's, and no story-stage lessons.
+    for (const leak of [...DU_DOCS, ...CIVICS_DOCS, "docs/lanes/", "ORDER-LESSON", "kayfabe.md"]) expect(textOf(router)).not.toContain(leak);
+    // The lane's run: its own bible and order lessons, nobody else's, and no story-stage lessons.
     for (const own of CIVICS_DOCS) expect(textOf(civics)).toContain(own);
     expect(textOf(civics)).toContain("CIVICS-ORDER-LESSON");
-    for (const leak of [...DU_DOCS, ...RYE_DOCS, "RYE-ORDER-LESSON", "DU-ORDER-LESSON"]) expect(textOf(civics)).not.toContain(leak);
-    for (const own of RYE_DOCS) expect(textOf(rye)).toContain(own);
-    expect(textOf(rye)).toContain("RYE-ORDER-LESSON");
-    for (const leak of [...DU_DOCS, ...CIVICS_DOCS, "CIVICS-ORDER-LESSON", "DU-ORDER-LESSON", "RYE-STORY-LESSON"]) expect(textOf(rye)).not.toContain(leak);
-    // Each lane sees only the videos routed to it.
+    for (const leak of [...DU_DOCS, "DU-ORDER-LESSON", "CIVICS-STORY-LESSON"]) expect(textOf(civics)).not.toContain(leak);
     expect(textOf(civics)).toContain("video 1:");
-    expect(textOf(civics)).not.toContain("video 2:");
-    expect(textOf(rye)).toContain("video 2:");
+    expect(textOf(civics)).toContain("video 2:");
   });
 
   test("the reverse: a Divine Union run carries its kayfabe rules and no sincere lane's bible", async () => {
     await seedOrder(db, blobs, { status: "understanding" });
-    await db.insert(lessons).values({ text: "RYE-ORDER-LESSON keep it calm.", lane: "rye", scope: "general", stage: "order", source: "rye", evidence: [] });
+    await db.insert(lessons).values({ text: "CIVICS-ORDER-LESSON keep it calm.", lane: "regen-civics", scope: "general", stage: "order", source: "rye", evidence: [] });
     agent.enqueue(route([{ lane: "divine-union", series: null, ask: "shorts", videos: [1, 2] }]), lanePlan([modelPiece()]));
     await planOrder(deps(), ORDER_ID);
     const du = agent.requests[1];
     for (const own of DU_DOCS) expect(textOf(du)).toContain(own);
-    for (const leak of [...RYE_DOCS, ...CIVICS_DOCS, "RYE-ORDER-LESSON"]) expect(textOf(du)).not.toContain(leak);
+    for (const leak of [...CIVICS_DOCS, "CIVICS-ORDER-LESSON"]) expect(textOf(du)).not.toContain(leak);
   });
 });
 

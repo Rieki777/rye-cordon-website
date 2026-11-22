@@ -51,7 +51,7 @@ describe("brand kits", () => {
     const civics = await kits.kitFor("regen-civics", null);
     expect(civics.pad_ms).toEqual({ min: 30, max: 120 });
     expect(civics.pause_policy).toBe("natural");
-    for (const lane of ["regen-civics", "rye"] as const) expect((await kits.kitFor(lane, null)).beats.allowed).not.toContain("signature");
+    expect(civics.beats.allowed).not.toContain("signature");
   });
 
   test("a series override: the ReGen Ship is playful with its own end card; the Priestess discloses AI as craft", async () => {

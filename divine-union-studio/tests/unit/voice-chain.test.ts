@@ -15,11 +15,11 @@ const HELP = `Usage: deep-filter [OPTIONS] <FILES>...
           [default: out]`;
 
 test("the limiter only limits: auto-level is off", () => {
-  expect(voiceChain(VOICE_PRESETS.rye)).toContain("alimiter=limit=-1.5dB:level=disabled");
+  expect(voiceChain(VOICE_PRESETS["divine-union"])).toContain("alimiter=limit=-1.5dB:level=disabled");
 });
 
 test("the afftdn fallback tracks the noise at the cap", () => {
-  const plan = planVoice({ preset: VOICE_PRESETS.rye, noisy: true, musicLikely: false, deepFilter: { bin: null, attenFlag: "--atten-lim-db" } });
+  const plan = planVoice({ preset: VOICE_PRESETS["divine-union"], noisy: true, musicLikely: false, deepFilter: { bin: null, attenFlag: "--atten-lim-db" } });
   expect(plan).toMatchObject({ denoiser: "afftdn", capDb: 18 });
   expect(finishGraph(plan, true)).toContain("afftdn=nr=18:nf=-40:tn=1");
 });

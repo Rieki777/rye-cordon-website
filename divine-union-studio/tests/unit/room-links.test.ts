@@ -62,7 +62,7 @@ test("a spent link still opens its page in a browser that is signed in", async (
 test("the expired-link page names the command that sends a new one", async () => {
   const { orderId, seq } = await seedReviewOrder(t.db, t.review, [{}]);
   for (const [next, command] of [
-    ["/drop?lane=rye", "/drop"],
+    ["/drop?lane=regen-civics", "/drop"],
     ["/review", "/review"],
     [`/review/${orderId}`, `/review ${seq}`],
     [`/order/${seq}`, `/order ${seq}`],

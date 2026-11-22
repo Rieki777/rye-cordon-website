@@ -41,7 +41,7 @@ test("/start welcomes him with the five, the Home Screen, the cost, and lanes", 
   expect(text).toMatch(/Nothing costs more than a few cents until you approve a plan\./);
   expect(text).toMatch(/#du/);
   expect(text).toMatch(/#civics/);
-  expect(text).toMatch(/#rye/);
+  expect(text).not.toMatch(/#rye/);
   expect(text).toContain("/guide");
   expect(text).not.toMatch(EM_DASH);
 });

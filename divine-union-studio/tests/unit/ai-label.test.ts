@@ -27,5 +27,5 @@ test("a series whose kit carries a disclosure line (the Priestess) is labeled", 
 });
 
 test("a music video is always labeled (docs/plans/2026-11-19-music-videos.md)", async () => {
-  expect(aiLabelFor({ assets: [font] }, await kitOf("rye"), "music_video")).toBe(true);
+  expect(aiLabelFor({ assets: [font] }, await kitOf("regen-civics"), "music_video")).toBe(true);
 });

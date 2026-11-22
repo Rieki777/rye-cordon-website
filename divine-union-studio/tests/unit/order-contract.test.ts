@@ -33,9 +33,11 @@ describe("valid sheets", () => {
       expect(errorsFor((o) => void Object.assign(piece(o, 0), { lane: "regen-civics", series }))).toEqual([]);
     }
     expect(laneFromText("build week #amora")).toEqual({ lane: "regen-civics", series: "Amora" });
-    expect(errorsFor((o) => void Object.assign(piece(o, 0), { lane: "rye", series: "Amora" }))).toEqual([
-      "piece 1: series Amora is not a series of Rye (none)",
+    expect(errorsFor((o) => void Object.assign(piece(o, 0), { lane: "divine-union", series: "Amora" }))).toEqual([
+      "piece 1: series Amora is not a series of Divine Union (none)",
     ]);
+    // A stored piece from the Rye lane reads as Regen Civics (folded in, 2026-11-22), so Amora is its series.
+    expect(errorsFor((o) => void Object.assign(piece(o, 0), { lane: "rye", series: "Amora" }))).toEqual([]);
   });
 });
 

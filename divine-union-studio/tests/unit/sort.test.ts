@@ -114,10 +114,10 @@ test("a run that stops early throws and leaves the notes unsorted", async () => 
 test("with nothing unsorted it never runs; lanes with unsorted notes are listed", async () => {
   const agent = new FakeAgent();
   expect(await sortFeedback(deps(agent), { lane: "regen-civics" })).toBeNull();
-  await note("rye", "a");
+  await note("divine-union", "a");
   await note("regen-civics", "b");
   await recordFeedback(db, { lane: "regen-civics", text: "c", via: "telegram", kind: "taste" });
-  expect((await unsortedLanes(db)).sort()).toEqual(["regen-civics", "rye"]);
+  expect((await unsortedLanes(db)).sort()).toEqual(["divine-union", "regen-civics"]);
   expect(agent.requests).toEqual([]);
 });
 

@@ -41,7 +41,7 @@ describe("picking and recipes", () => {
   test("each challenger stands for a recipe: 18 dB for the lane, tier B forced, or no cleaning", () => {
     const cur = MEDIA_DEFAULTS.enhance;
     expect(voicePreset(challengerRecipe(cur, "regen-civics", "a18"), "regen-civics")).toMatchObject({ denoiseDb: 18, noisyDenoiseDb: 18 });
-    expect(voicePreset(challengerRecipe(cur, "regen-civics", "a18"), "rye").denoiseDb).toBe(12);
+    expect(voicePreset(challengerRecipe(cur, "regen-civics", "a18"), "divine-union").denoiseDb).toBe(12);
     expect(challengerRecipe(cur, "regen-civics", "b").params["regen-civics.force_tier"]).toBe("B");
     expect(challengerRecipe(cur, "regen-civics", "original")).toMatchObject({ impl: "none", routes: [], params: {} });
   });
@@ -98,7 +98,7 @@ describe.skipIf(!tools.ffmpeg)("the trial set", () => {
     const blobs = new MemoryBlobStore();
     const { layer } = makeTestLayer(db, { without: ["auphonic"], blobs });
     // The first test left its trial adopted (stopped); start another lane's.
-    const t = await startTrial(db, { station: "enhance", current: MEDIA_DEFAULTS.enhance, candidate: MEDIA_DEFAULTS.enhance, lane: "rye", sampleEvery: 1, capUsd: 1 });
+    const t = await startTrial(db, { station: "enhance", current: MEDIA_DEFAULTS.enhance, candidate: MEDIA_DEFAULTS.enhance, lane: "divine-union", sampleEvery: 1, capUsd: 1 });
     expect(t.ok).toBe(true);
     await expect(runBakeoff({ db, blobs, tools: new MediaTools(), providers: layer, deepFilter: { bin: null, attenFlag: "--atten-lim-db" } }, { orderId: "OC", lane: "regen-civics" })).rejects.toThrow(/already running on enhance/);
   });

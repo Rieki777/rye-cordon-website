@@ -30,8 +30,8 @@ export type MonthlyBudgets = { lanes: Record<BudgetLane, number>; capUsd: number
 
 /** docs/plans/2026-11-17-the-studio.md section 9. */
 export const DEFAULT_MONTHLY_BUDGETS: MonthlyBudgets = {
-  // Regen Civics took SEEDS' 150 when the lanes merged (2026-11-17): 150 plus its own 30.
-  lanes: { "divine-union": 20, "regen-civics": 180, rye: 0, reserve: 30 },
+  // Regen Civics took SEEDS' 150 when the lanes merged (2026-11-17): 150 plus its own 30. Rye's 0 folded in on 2026-11-22.
+  lanes: { "divine-union": 20, "regen-civics": 180, reserve: 30 },
   capUsd: 450,
 };
 

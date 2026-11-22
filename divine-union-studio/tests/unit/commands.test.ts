@@ -182,42 +182,44 @@ test("the help text says /check also runs a test render", async () => {
 
 test("/lessons and /stats take a lane, and the default lane reads as before", async () => {
   await t.db.insert(lessons).values([
-    { text: "Open on the land itself.", lane: "rye", scope: "clips", source: "rye", helpful: 1, evidence: [] },
+    { text: "Open on the land itself.", lane: "regen-civics", scope: "clips", source: "rye", helpful: 1, evidence: [] },
     { text: "Keep the stare after a price.", lane: "divine-union", scope: "edit", source: "learned", helpful: 4, evidence: [] },
   ]);
-  const [ryeLesson] = await t.db.select().from(lessons).where(eq(lessons.lane, "rye"));
-  await seedFeedback(t.db, { lane: "rye", verdict: "approve", approveOdds: 0.8 });
+  const [civicsLesson] = await t.db.select().from(lessons).where(eq(lessons.lane, "regen-civics"));
+  await seedFeedback(t.db, { lane: "regen-civics", verdict: "approve", approveOdds: 0.8 });
 
-  await t.app.handle(command("lessons", "rye"));
-  await t.app.handle(command("lessons", "#civics"));
-  await t.app.handle(command("stats", "rye"));
+  await t.app.handle(command("lessons", "civics"));
+  await t.app.handle(command("lessons", "#rye"));
+  await t.app.handle(command("stats", "civics"));
   await t.app.handle(command("stats", "du"));
   await t.app.handle(command("stats", "atlantis"));
-  await t.app.handle(command("lessons", "refresh rye"));
+  await t.app.handle(command("lessons", "refresh civics"));
   await t.app.handle(command("lessons", "refresh atlantis"));
 
+  const civicsLessons = [
+    "Lessons from your Regen Civics reviews:",
+    `${civicsLesson?.id}. [clips] Open on the land itself. (yours, 1 for, 0 against)`,
+    "/lesson <number> shows why. /forget <number> drops one.",
+  ];
   expect(t.messenger.texts()).toEqual([
+    civicsLessons.join("\n"),
+    // The Rye lane folded into Regen Civics (2026-11-22).
+    ["Rye is part of Regen Civics now (since 2026-11-22).", ...civicsLessons].join("\n"),
     [
-      "Lessons from your Rye reviews:",
-      `${ryeLesson?.id}. [clips] Open on the land itself. (yours, 1 for, 0 against)`,
-      "/lesson <number> shows why. /forget <number> drops one.",
-    ].join("\n"),
-    "No Regen Civics lessons yet. The first ones come after 5 reviews.",
-    [
-      "Your first call on the last Rye clip:",
+      "Your first call on the last Regen Civics clip:",
       "Approved as is: 1 (100%)",
       "Killed: 0 (0%)",
       "Redos per clip: 0.0",
       "The story brain guessed Approve or not: right on 1 of 1 (100%).",
     ].join("\n"),
     "No reviews yet.",
-    "No lane atlantis. Lanes: du, civics, rye.",
-    "Reading your Rye reviews now.",
-    "No lane atlantis. Lanes: du, civics, rye.",
+    "No lane atlantis. Lanes: du, civics.",
+    "Reading your Regen Civics reviews now.",
+    "No lane atlantis. Lanes: du, civics.",
   ]);
-  // The refresh is a forced lessons job for the Rye lane alone.
+  // The refresh is a forced lessons job for the Regen Civics lane alone.
   const refresh = (await t.db.select().from(jobs)).filter((j) => j.kind === "lessons" && j.status === "queued" && j.payload.forced === true);
-  expect(refresh.map((j) => [j.subject, j.laneId, j.payload.lane])).toEqual([["refresh:rye", "rye", "rye"]]);
+  expect(refresh.map((j) => [j.subject, j.laneId, j.payload.lane])).toEqual([["refresh:regen-civics", "regen-civics", "regen-civics"]]);
 });
 
 test("/canon files an item under a tagged lane", async () => {

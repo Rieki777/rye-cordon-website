@@ -11,6 +11,11 @@ regeneration content comes here: the land films, the ReGen Ship and the
 priestess series. The SEEDS YouTube channel (2,220 subscribers) is this
 lane's YouTube home. The tag `#seeds` still works and means this lane.
 
+**The Rye lane folded in too** (Rye, 2026-11-22): Regen Civics covers "all
+things regeneration including the regen ship, my site, and more." Rye's own
+first-person pieces and his site, multiplayer.earth, live here now. The tag
+`#rye` still works and means this lane.
+
 ## Audience
 
 People who care about civic and regenerative movements and want to take
@@ -43,6 +48,10 @@ sees one real thing growing, and knows one next step.
    practice you can try (homestead, forest garden, living fence, seed
    saving).
 3. **Stories** (the series below).
+4. **Rye himself** (from the Rye lane): what he's building and why, a
+   lesson from this week, an invitation (hiring, crew, collaborators), and
+   the Studio diary. multiplayer.earth is the map; these pieces are his
+   voice walking it.
 
 ## Series
 
@@ -76,6 +85,8 @@ priestess series are made for family co-viewing.
 - "Anastasia" and "Ringing Cedars" appear in no name or title. The ideas
   themselves (family homesteads, forest gardens, living fences) are free
   to use.
+- Never put words in Rye's mouth: pick and package what he said, and never
+  write lines as if he said them. No AI voice of him.
 - No templates: rotate structures and endings across episodes.
 - No em-dashes. American spelling.
 
@@ -86,6 +97,11 @@ priestess series are made for family co-viewing.
 - Show the real land and Rye's real face where it fits; it builds trust.
 - Titles for search: the search phrase in the first 50 characters.
 - One call to action per piece. Calm captions over loud ones.
+- When Rye talks to camera in the first person, keep his own phrasing in
+  hooks and titles. Short and direct; a builder's notebook, never a
+  thought-leadership essay he never said.
+- multiplayer.earth may close a first-person piece, as a small mark at the
+  end only.
 
 (Rye fills in: words to use, words to avoid, the sign-off.)
 

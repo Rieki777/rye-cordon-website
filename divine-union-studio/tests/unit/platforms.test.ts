@@ -213,7 +213,8 @@ describe("lane settings in the bibles", () => {
     // Regen Civics took the SEEDS channel (2026-11-17): YouTube, Shorts, TikTok, Reels, Facebook, and LinkedIn through Rye.
     expect(await of("regen-civics")).toContain("linkedin");
     expect(await of("regen-civics")).toEqual(["youtube_long", "youtube_short", "tiktok", "instagram_reel", "facebook_reel", "facebook_video", "linkedin"]);
-    expect(await of("rye")).not.toContain("youtube_long");
+    // The Rye lane folded into Regen Civics (2026-11-22) and brought no new platforms.
+    expect(LANES.map((l) => l.id)).toEqual(["divine-union", "regen-civics"]);
   });
 
   test("the parsers: aliases resolve, a typo throws, no line is none, only yes is yes", () => {

@@ -3,19 +3,22 @@
 // loads exactly one lane's docs and lessons (docs/plans/2026-11-17-the-studio.md,
 // section 3). A lane's bible lives in docs/lanes/<id>/.
 import path from "node:path";
+import { z } from "zod";
 
-export const LANE_IDS = ["divine-union", "regen-civics", "rye"] as const;
+export const LANE_IDS = ["divine-union", "regen-civics"] as const;
 export type LaneId = (typeof LANE_IDS)[number];
 
 /**
  * Lanes that merged into another. Their name still works wherever a lane
  * comes in (a hashtag, a command, DEFAULT_LANE, a stored brief or job) and
- * means the lane they joined. Migration 0013_seeds_merge moved the stored
- * rows (docs/plans/wp-l-seeds-merge.md).
+ * means the lane they joined. Migrations 0013_seeds_merge and the Rye fold
+ * moved the stored rows (docs/plans/wp-l-seeds-merge.md, docs/plans/wp-l-rye-fold.md).
  */
 export const MERGED_LANES = {
   // "ReGen Civics is my evolution of SEEDS." (Rye, 2026-11-17)
   seeds: { into: "regen-civics", name: "SEEDS", on: "2026-11-17" },
+  // Regen Civics covers "all things regeneration including the regen ship, my site, and more." (Rye, 2026-11-22)
+  rye: { into: "regen-civics", name: "Rye", on: "2026-11-22" },
 } as const satisfies Record<string, { into: LaneId; name: string; on: string }>;
 export type MergedLane = keyof typeof MERGED_LANES;
 
@@ -86,18 +89,6 @@ export const LANES: readonly Lane[] = [
     tags: ["civics", "regen"],
     series: ["ReGen Ship", "Priestess", "Amora"],
   },
-  {
-    id: "rye",
-    name: "Rye / multiplayer.earth",
-    label: "Rye",
-    tone: "personal",
-    kayfabe: false,
-    satire: false,
-    docsDir: "docs/lanes/rye",
-    defaultFormats: ["short"],
-    tags: ["rye"],
-    series: [],
-  },
 ];
 
 /** Untagged uploads go here unless DEFAULT_LANE says otherwise. */
@@ -118,6 +109,12 @@ export function mergedNote(arg: string): string | null {
   const merged = (MERGED_LANES as Record<string, { into: LaneId; name: string; on: string }>)[key];
   return merged ? `${merged.name} is part of ${laneOf(merged.into).label} now (since ${merged.on}).` : null;
 }
+
+/**
+ * A stored lane field (a brief, order.json, an EDL in R2): a lane's id, or a
+ * merged lane's name read as the lane it joined. R2 holds JSON no migration reaches.
+ */
+export const StoredLaneId = z.preprocess((v) => (typeof v === "string" ? (resolveLane(v) ?? v) : v), z.enum(LANE_IDS));
 
 /** A lane by its id, or by a merged lane's name (which means the lane it joined). */
 export function laneOf(id: string): Lane {

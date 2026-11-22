@@ -56,12 +56,12 @@ const BASE_VOICE: VoicePreset = { highpassHz: 80, denoiseDb: 12, noisyDenoiseDb:
 
 /**
  * Presets "v1": Divine Union punchier; Regen Civics (with SEEDS merged into
- * it, 2026-11-17: the homestead and the ship) keeps air and ambience.
+ * it, 2026-11-17: the homestead and the ship, and the Rye lane, 2026-11-22)
+ * keeps air and ambience.
  */
 export const VOICE_PRESETS: Record<LaneId, VoicePreset> = {
   "divine-union": { ...BASE_VOICE, presenceDb: 3 },
   "regen-civics": { ...BASE_VOICE, highpassHz: 70, presenceDb: 1.5, ambience: 0.15 },
-  rye: { ...BASE_VOICE },
 };
 
 const PRESET_KEYS: Record<keyof VoicePreset, string> = {

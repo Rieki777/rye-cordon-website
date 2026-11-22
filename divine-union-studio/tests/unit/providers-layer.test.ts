@@ -73,12 +73,12 @@ test("a video call reserves its estimate before submitting, polls the job, copie
 test("a reported cost or usage settles the call at the real amount", async () => {
   const { layer, adapters } = makeTestLayer(db);
   adapters.elevenlabs.submitScript = [{ state: "done", providerJobId: "req-1", outputs: [{ data: Buffer.from("mp3"), contentType: "audio/mpeg" }], units: 0.5 }];
-  const c = call({ lane: "rye" });
-  await setBudget({ db, budgets: DEFAULT_MONTHLY_BUDGETS }, "rye", 5);
+  const c = call({ lane: "divine-union" });
+  await setBudget({ db, budgets: DEFAULT_MONTHLY_BUDGETS }, "divine-union", 5);
   const res = await layer.voice.tts({ text: "x".repeat(1000), voiceId: "v1" }, c);
   // 1,000 characters estimated at $0.08; 500 reported, so $0.04.
   expect(res.costUsd).toBeCloseTo(0.04);
-  expect(res.assets[0]).toMatchObject({ r2Key: `providers/rye/${res.callId}/0.mp3`, url: null, contentType: "audio/mpeg" });
+  expect(res.assets[0]).toMatchObject({ r2Key: `providers/divine-union/${res.callId}/0.mp3`, url: null, contentType: "audio/mpeg" });
   adapters.gemini.submitScript = [{ state: "done", providerJobId: null, outputs: [], data: [[0.1, 0.2]], costUsd: 0.000123 }];
   const e = await layer.embed.embed({ texts: ["hello"] }, call());
   expect(e.data).toEqual([[0.1, 0.2]]);
@@ -192,7 +192,8 @@ test("past the route's deadline the job is cancelled, settled at its estimate an
 
 test("over the lane's budget nothing is submitted and nothing is written", async () => {
   const { layer, adapters } = makeTestLayer(db);
-  const c = call({ lane: "rye" });
+  const c = call({ lane: "divine-union" });
+  await setBudget({ db, budgets: DEFAULT_MONTHLY_BUDGETS }, "divine-union", 0);
   await expect(layer.video.generate("performance", { prompt: "p", durationSec: 10 }, c)).rejects.toBeInstanceOf(BudgetExceeded);
   expect(adapters.replicate.submits).toHaveLength(0);
   expect(await db.select().from(providerCalls)).toHaveLength(0);

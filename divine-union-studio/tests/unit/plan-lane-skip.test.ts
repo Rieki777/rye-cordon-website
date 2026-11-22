@@ -32,33 +32,18 @@ beforeEach(async () => {
 });
 
 const lanePlan = (pieces: unknown[]) => success({ pieces, shoot_list: [], questions: [], deferred: [] }, 0.2, 2);
-const ryeShorts = modelPiece({ intent: "Pirate fun", platforms: ["youtube_short"], length_sec: { min: 3, max: 20 } });
+const threadsShorts = modelPiece({ intent: "Pirate fun", platforms: ["threads"], length_sec: { min: 3, max: 20 } });
 
 test("the note's words: no piece number, no platform id, plain", () => {
-  expect(plainPieceError("piece 1003: Rye does not post to YouTube Shorts (youtube_short)")).toBe("Rye doesn't post to YouTube Shorts");
-  expect(skipNote("Rye", ["piece 4: Rye does not post to YouTube Shorts (youtube_short)", "piece 5: Rye does not post to YouTube Shorts (youtube_short)"])).toBe("Rye pieces skipped: Rye doesn't post to YouTube Shorts");
+  expect(plainPieceError("piece 1003: Regen Civics does not post to Threads (threads)")).toBe("Regen Civics doesn't post to Threads");
+  expect(skipNote("Regen Civics", ["piece 4: Regen Civics does not post to Threads (threads)", "piece 5: Regen Civics does not post to Threads (threads)"])).toBe("Regen Civics pieces skipped: Regen Civics doesn't post to Threads");
   expect(renumberDry("piece 1000: no source; piece 1002: no source", 4)).toBe("piece 4: no source; piece 6: no source");
   expect(renumberDry("piece 1000: no source", undefined)).toBe("a piece: no source");
 });
 
+// The Rye lane folded into Regen Civics (2026-11-22). With one sincere lane, an order holds one lane
+// (shared/lanes.ts mayRoute), so a whole lane skipped beside another planned one can't happen any more.
 describe("a lane whose planner fails twice", () => {
-  test("is skipped with a note on the card; the other lane is planned", async () => {
-    await seedOrder(db, blobs, { status: "understanding", lane: "regen-civics" });
-    agent.enqueue(
-      success(routeOut([{ lane: "regen-civics", series: null, ask: "shorts", videos: [1] }, { lane: "rye", series: null, ask: "pirate fun", videos: [2] }]), 0.05, 1),
-      lanePlan([modelPiece({ intent: "Seed bank shorts" })]),
-      lanePlan([ryeShorts]),
-      lanePlan([ryeShorts]),
-    );
-    const plan = await planOrder(deps(), ORDER_ID);
-    expect(plan?.pieces.map((p) => [p.n, p.lane, p.intent])).toEqual([[1, "regen-civics", "Seed bank shorts"]]);
-    expect(plan?.notes).toEqual(["Rye pieces skipped: Rye doesn't post to YouTube Shorts"]);
-    expect((await getOrder(db, ORDER_ID))?.status).toBe("plan_review");
-    const card = messenger.sent.find((m) => /^Order [0-9]+ plan: /.test(m.text));
-    expect(card?.text).toContain("Rye pieces skipped: Rye doesn't post to YouTube Shorts");
-    expect(card?.text).not.toMatch(/—|piece 10\d\d/);
-  });
-
   test("keeps its good pieces and skips only the bad ones", async () => {
     await seedOrder(db, blobs, { status: "understanding" });
     const bad = modelPiece({ intent: "Too long for TikTok", format: "longform", platforms: ["youtube_long", "tiktok"], length_sec: { min: 300, max: 500 } });
@@ -70,12 +55,12 @@ describe("a lane whose planner fails twice", () => {
   });
 
   test("an order of one lane with nothing that passes still fails, its errors named by plan number", async () => {
-    const { seq } = await seedOrder(db, blobs, { status: "understanding", lane: "rye" });
-    agent.enqueue(success(routeOut([{ lane: "rye", series: null, ask: "pirate fun", videos: [1] }]), 0.05, 1), lanePlan([ryeShorts]), lanePlan([ryeShorts]));
+    const { seq } = await seedOrder(db, blobs, { status: "understanding", lane: "regen-civics" });
+    agent.enqueue(success(routeOut([{ lane: "regen-civics", series: null, ask: "pirate fun", videos: [1] }]), 0.05, 1), lanePlan([threadsShorts]), lanePlan([threadsShorts]));
     expect(await planOrder(deps(), ORDER_ID)).toBeNull();
     expect(await getOrder(db, ORDER_ID)).toMatchObject({ status: "failed", failedStage: "plan" });
     const said = messenger.sent.at(-1)?.text ?? "";
-    expect(said).toMatch(new RegExp(`^Order ${seq}: planning failed: the Rye planner's output failed its checks twice: piece 1: Rye does not post to YouTube Shorts`));
+    expect(said).toMatch(new RegExp(`^Order ${seq}: planning failed: the Regen Civics planner's output failed its checks twice: piece 1: Regen Civics does not post to Threads`));
     expect(said).not.toMatch(/piece 10\d\d/);
   });
 });
