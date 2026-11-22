@@ -89,12 +89,6 @@ export type CheckContext = {
   now?: Date;
   /** The lane's bed library ("bed-12"), for sound.bed. Left out: any listed bed asset passes. */
   beds?: readonly string[];
-  /**
-   * Platforms the edit this one revises had no version for (a fallback left
-   * them out). A revise that still leaves one out is warned, not refused, so
-   * Rye's Redo is never lost to a gap it didn't make. Left out: none.
-   */
-  inheritedMissing?: readonly PlatformId[];
 };
 
 type Out = { errors: string[]; warnings: string[]; flags: { flag: string; note: string }[] };
@@ -507,8 +501,7 @@ function versionRules(edl: Edl, ctx: CheckContext, o: Out): void {
   const platforms = new Set(ctx.piece.platforms);
   for (const p of ctx.piece.platforms) {
     const n = edl.versions.filter((v) => v.platform === p).length;
-    if (n === 0 && !soft && ctx.inheritedMissing?.includes(p)) o.warnings.push(`C20: no version for ${PROFILES[p].label} (${p}), left out before this edit`);
-    else if (n === 0) say(`C20: no version for ${PROFILES[p].label} (${p})`);
+    if (n === 0) say(`C20: no version for ${PROFILES[p].label} (${p})`);
     if (n > 1) o.errors.push(`C20: ${n} versions for ${p}; one each`);
   }
   for (const v of edl.versions) {
@@ -678,6 +671,24 @@ function cardRules(edl: Edl, ctx: CheckContext, o: Out): void {
 }
 
 /** Every rule over one EDL. ok: no errors. */
+/** A warning's rule text, without the note that says why it is soft. */
+const softText = (w: string): string => w.replace(/ \((?:fallback|kept from the edit before)\)$/, "");
+
+/**
+ * A revise or a critic's fix of an edit that passed with warnings (a
+ * fallback's soft rules): an error the edit before already carried as a
+ * warning stays a warning, marked "kept from the edit before", so a Redo is
+ * refused only for what it broke, never for a gap it inherited and Rye's
+ * note didn't touch (QA test 26, 2026-11-22). New errors still refuse it.
+ */
+export function keepInherited(check: EdlCheck, before: EdlCheck): EdlCheck {
+  const had = new Set(before.warnings.map(softText));
+  const kept = check.errors.filter((e) => had.has(e));
+  if (!kept.length) return check;
+  const errors = check.errors.filter((e) => !had.has(e));
+  return { ...check, ok: errors.length === 0, errors, warnings: [...check.warnings, ...kept.map((e) => `${e} (kept from the edit before)`)] };
+}
+
 export function checkEdl(edl: Edl, ctx: CheckContext): EdlCheck {
   const o: Out = { errors: [], warnings: [], flags: [] };
   anchorRules(edl, ctx, o);

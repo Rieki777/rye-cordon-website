@@ -231,7 +231,7 @@ describe("revise and the critic", () => {
     if (!res.ok) return;
     expect(res.edl).toMatchObject({ version: 2, made_by: "revise" });
     expect(res.edl.check.ok).toBe(true);
-    expect(res.edl.check.warnings.some((w) => /C20: no version for .*instagram_story.*left out before this edit/.test(w))).toBe(true);
+    expect(res.edl.check.warnings.some((w) => /C20: no version for .*instagram_story.*kept from the edit before/.test(w))).toBe(true);
   });
 
   test("a Director's own edit that leaves a platform out is still refused", async () => {
