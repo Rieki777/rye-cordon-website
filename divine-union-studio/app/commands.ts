@@ -26,6 +26,7 @@ import { requestLessonsRefresh } from "./worker.ts";
 import { bumpSessionEpoch, createLoginLink } from "./web/auth.ts";
 import { orderCommand, orderCostsCommand, ordersCommand, retryOrderCommand, retryOrdersOfUpload } from "./order-commands.ts";
 import { requestBackup } from "./backup-jobs.ts";
+import { bedCommand, bedsCommand } from "./bed-commands.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
@@ -104,6 +105,8 @@ export function helpText(config: Config): string {
     "/drop  a link to the drop page: send 5 or 6 videos and a brief at once. /drop civics picks the lane. /drop logout-all signs every device out",
     "/review  a link to the review room. /review 14 opens order 14",
     "/orders  your last 10 orders. /order 14 shows one; /costs order 14 its spend beside the estimate",
+    "/beds sheet du  10 Suno prompts for music beds. Send each file back with #bed #du, its moods and your plan (pro)",
+    "/beds civics  a lane's music beds. /bed fav 12, /bed off 12, /bed tier 12 pro",
   ].join("\n");
 }
 
@@ -453,6 +456,11 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
     case "help":
       await ctx.deps.messenger.send(/^\s*all\b/i.test(c.args) ? helpText(ctx.deps.config) : SHORT_HELP.join("\n"));
       return;
+    // Upgrades v2 item 6: music beds
+    case "beds":
+      return bedsCommand(ctx, c.args);
+    case "bed":
+      return bedCommand(ctx, c.args);
     // C1: a backup now; the job says its size when it's done.
     case "backup":
       await requestBackup(ctx.deps.db);

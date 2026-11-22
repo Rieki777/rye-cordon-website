@@ -491,7 +491,22 @@
   "sound": {
     "beds": [],
     "hits": [],
-    "bed_db": -24
+    "bed_db": -24,
+    "bed_default": "silence",
+    "sheet": {
+      "feel": "very low and personal, out of the way of a talking voice",
+      "genres": ["minimal ambient", "soft lo-fi piano", "warm electronic ambient", "gentle drone"],
+      "tempos": [70, 76, 66, 80],
+      "instruments": [
+        "soft electric piano and light tape hiss",
+        "warm pads and a quiet pulse",
+        "a felt piano and a low synth drone",
+        "muted guitar and soft pads",
+        "a slow synth arpeggio under warm pads"
+      ],
+      "moods": ["reflective", "calm", "warm", "curious", "gentle"],
+      "exclude": ["vocals", "choir", "lyrics", "drums", "edm", "trap", "risers"]
+    }
   },
   "assets": [
     {

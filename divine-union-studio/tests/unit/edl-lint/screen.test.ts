@@ -124,4 +124,26 @@ describe("C10: licensed assets only", () => {
       "C10: sound bowl_slow_01 is not a listed asset",
     ]);
   });
+
+  // Upgrades v2 item 6: music beds from the lane's library.
+  const sunoBed = (rights: boolean) => ({ id: "bed-12", kind: "music" as const, license: "generated" as const, ai_generated: true, commercial_rights: rights });
+  const withBed = (rights: boolean) => edlFixture(words, { sound: { voice: "lane", bed: "bed-12", bed_db: -13, hits: [] }, assets: [sunoBed(rights)] });
+
+  test("pass: a bed that is in the lane's library, made on a paid plan", () => {
+    const r = checkEdl(withBed(true), lintContext(words, du, { beds: ["bed-12", "bed-13"] }));
+    expect(codes(r.errors)).not.toContain("C10");
+    expect(r.warnings.filter((w) => w.startsWith("C10"))).toEqual([]);
+  });
+
+  test("warn, never block: a library bed with no paid-plan licence on record is bed_licence_unknown", () => {
+    const r = checkEdl(withBed(false), lintContext(words, du, { beds: ["bed-12"] }));
+    expect(codes(r.errors)).not.toContain("C10");
+    expect(r.warnings.filter((w) => w.startsWith("C10"))).toEqual([expect.stringMatching(/^C10 bed_licence_unknown: bed-12's music has no paid-plan licence on record/)]);
+  });
+
+  test("fail: a bed that is not in the lane's library", () => {
+    const r = checkEdl(withBed(true), lintContext(words, du, { beds: ["bed-13"] }));
+    expect(r.errors.filter((e) => e.startsWith("C10"))).toEqual(["C10: bed bed-12 is not in Divine Union's bed library (bed-13)"]);
+    expect(checkEdl(withBed(true), lintContext(words, du, { beds: [] })).errors).toContain("C10: bed bed-12 is not in Divine Union's bed library (it has none yet)");
+  });
 });

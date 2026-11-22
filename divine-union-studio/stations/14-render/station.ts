@@ -525,7 +525,9 @@ export class FfmpegVariantRenderer implements VariantRenderer {
         }
         segments.push({ id: seg.id, spans: spansA, samples: samplesOf(seg.frames, fps), fadeMs: seg.fadeMs });
       }
-      const mix = await mixAudio(deps.tools, segments, spec.loudness, path.join(work, "mix.wav"), { signal, levelLufs: num(plan.recipe, "level_lufs", -20) });
+      // The music bed (a small file): downloaded and checked like a window.
+      const bed = plan.bed ? { input: await inputOf(plan.bed.key, true), db: plan.bed.db, loudnessLufs: plan.bed.loudnessLufs } : null;
+      const mix = await mixAudio(deps.tools, segments, spec.loudness, path.join(work, "mix.wav"), { signal, levelLufs: num(plan.recipe, "level_lufs", -20), bed });
       // Graphics: the stored overlay windows, or libass captions when the overlay failed.
       const overlays = [];
       for (const w of manifest?.windows ?? []) {

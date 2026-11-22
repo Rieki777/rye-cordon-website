@@ -512,7 +512,27 @@
   "sound": {
     "beds": [],
     "hits": [],
-    "bed_db": -13
+    "bed_db": -13,
+    "bed_default": "silence",
+    "sheet": {
+      "feel": "a hushed luxury spa, overly earnest and completely sincere",
+      "genres": ["new age ambient", "spa ambient", "meditative drone", "minimal solo piano ambient", "soft new age"],
+      "tempos": [60, 66, 72, 56, 64],
+      "instruments": [
+        "warm analog pads and a soft singing bowl drone",
+        "felt piano and slow airy pads",
+        "sparse sustained strings and a low singing bowl",
+        "glassy pads, faint wind chimes and a soft sub drone",
+        "breathy synth pads and a distant harp",
+        "solo felt piano with long reverb",
+        "a crystal bowl drone and shimmering pads",
+        "slow string pads and a gentle music box",
+        "soft airy synth pads and a slow harp",
+        "warm pads, a low cello drone and a faint bell"
+      ],
+      "moods": ["serene", "earnest", "reverent", "calm", "luminous", "tender", "dreamy"],
+      "exclude": ["vocals", "choir", "lyrics", "drums", "percussion hits", "risers", "whooshes", "booms", "comedic", "quirky", "cartoonish", "edm", "trap"]
+    }
   },
   "assets": [
     {

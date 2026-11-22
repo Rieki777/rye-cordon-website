@@ -54,6 +54,22 @@ const KitAsset = z.object({
   commercial_rights: z.boolean(),
 });
 
+/**
+ * A lane's bed sheet, as data: the genres, tempos, instrument sets and moods
+ * the ten Suno prompts are made from, the feel every prompt carries, and the
+ * styles Suno is told to leave out. Lowercase words only: a prompt never names
+ * an artist or a song (Suno and ElevenLabs both forbid it).
+ */
+export const BedSheetSpec = z.object({
+  feel: z.string().min(1),
+  genres: z.array(z.string().min(1)).min(1),
+  tempos: z.array(z.number().int().min(40).max(180)).min(1),
+  instruments: z.array(z.string().min(1)).min(1),
+  moods: z.array(z.string().min(1)).min(2),
+  exclude: z.array(z.string().min(1)),
+});
+export type BedSheetSpec = z.infer<typeof BedSheetSpec>;
+
 const KitBody = z.object({
   /** "A-ministry (provisional)": where the look comes from. */
   direction: z.string().min(1),
@@ -91,7 +107,16 @@ const KitBody = z.object({
   /** A line shown on AI-assisted pieces, or null. Never "comedy" in Divine Union (WP K). */
   disclosure_line: z.string().nullable(),
   end_card: z.object({ required: z.boolean(), endings: z.array(z.enum(ENDINGS)).min(1), text: z.string().nullable() }),
-  sound: z.object({ beds: z.array(z.string()), hits: z.array(z.string()), bed_db: z.number() }),
+  sound: z.object({
+    beds: z.array(z.string()),
+    hits: z.array(z.string()),
+    /** The bed's level under the voice, in dB (the mix: the voice's leveled loudness plus this). */
+    bed_db: z.number(),
+    /** Music beds (upgrades v2 item 6): library, the Director picks one from the lane's library; silence, none unless Rye asks. Left out: library. */
+    bed_default: z.enum(["library", "silence"]).optional(),
+    /** What the lane's bed sheet (shared/bed-sheet.ts) is made of: never an artist or a song name. */
+    sheet: BedSheetSpec.optional(),
+  }),
   assets: z.array(KitAsset),
 });
 

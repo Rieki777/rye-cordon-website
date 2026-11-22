@@ -30,6 +30,7 @@ import type { LaneId } from "../../shared/lanes.ts";
 import type { Messenger } from "../../shared/messenger.ts";
 import type { Fill, OrderV1, Protect } from "../../shared/order-contract.ts";
 import { getPiece, type PieceRow } from "../../shared/pieces.ts";
+import { bedAsset, bedAssetId, bedFor, countBedUse, libraryOf, moodsIn, musicAsk, parseBedId, type BedRow, type MusicAsk } from "../../shared/beds.ts";
 import { PROFILES, type PlatformId } from "../../shared/platforms.ts";
 import { setPieceEdlVersion } from "../../shared/status.ts";
 import { DATA_RULE, fence } from "../10-plan/route.ts";
@@ -79,7 +80,41 @@ export type PieceScene = {
   kit: BrandKit;
   sources: Edl["sources"];
   others: Edl[];
+  /** The lane's bed library (in it, on or off), and the music the piece gets (upgrades v2 item 6). */
+  library: BedRow[];
+  music: { silenceByDefault: boolean; ask: MusicAsk; moods: string[] };
 };
+
+/**
+ * The bed the first edit gets, picked in code: none in a silence lane
+ * (Divine Union) unless Rye's brief or plan notes ask for music; otherwise
+ * favorites, then mood matches, then the least used. An empty library is none.
+ */
+export function bedOfScene(s: Pick<PieceScene, "library" | "music">): BedRow | null {
+  return bedFor(s.library.filter((b) => b.active), s.music);
+}
+
+/** The model with code's bed in its sound (the kit's level), whatever the model wrote there. */
+function withBed(model: ModelEdl, bed: BedRow | null, kit: BrandKit): ModelEdl {
+  return { ...model, sound: { ...model.sound, bed: bed ? bedAssetId(bed.id) : null, bed_db: kit.sound.bed_db } };
+}
+
+/**
+ * Rye's Redo note on the music, applied by code after the Director's ops
+ * (cheap and certain): "no music" is none, "different music" the next best
+ * bed, "add music" a bed when there is none. Null: the note says nothing of it.
+ */
+export function musicOps(s: Pick<PieceScene, "library" | "music" | "kit">, note: string, current: string | null): EdlOp[] {
+  const ask = musicAsk(note);
+  if (ask === null) return [];
+  if (ask === "off") return current ? [{ op: "set_sound", set: { bed: null } }] : [];
+  const currentId = current ? parseBedId(current) : null;
+  if (ask === "on" && current) return [];
+  const bed = bedFor(s.library.filter((b) => b.active), { silenceByDefault: false, ask, moods: s.music.moods, current: currentId });
+  // Nothing else to swap to: the bed stays.
+  if (!bed) return [];
+  return [{ op: "set_sound", set: { bed: bedAssetId(bed.id), bed_db: s.kit.sound.bed_db } }];
+}
 
 const srcKey = (order: OrderV1, sourceId: string): string => `s${order.sources.find((s) => s.source_id === sourceId)?.n ?? 0}`;
 
@@ -122,7 +157,15 @@ export async function sceneOf(deps: DirectDeps, pieceId: string): Promise<PieceS
     .from(pieces)
     .where(and(eq(pieces.orderId, piece.orderId), eq(pieces.lane, piece.lane), ne(pieces.id, pieceId), inArray(pieces.status, ["making", "in_review", "approved", "redo"])));
   const others = (await Promise.all(siblings.map((s) => latestEdl(deps.db, deps.blobs, s.id)))).filter((e): e is Edl => e !== null);
-  return { piece, spec, order, moments, checkMoments, words, kit, sources, others };
+  // Music beds: the lane's library, the kit's default, and whatever Rye's brief and plan notes say of music.
+  const library = await libraryOf(deps.db, piece.lane as LaneId);
+  const said = [order.brief.text, order.brief.transcript, ...(order.plan?.notes ?? [])].join("\n");
+  const music = {
+    silenceByDefault: kit.sound.bed_default === "silence",
+    ask: musicAsk(said),
+    moods: moodsIn([spec.intent, spec.check?.turn, spec.check?.payoff, spec.check?.moment, spec.check?.motif].filter(Boolean).join("\n")),
+  };
+  return { piece, spec, order, moments, checkMoments, words, kit, sources, others, library, music };
 }
 
 const checkContext = (s: PieceScene, now?: Date): CheckContext => ({
@@ -132,10 +175,13 @@ const checkContext = (s: PieceScene, now?: Date): CheckContext => ({
   moments: s.checkMoments,
   windows: null,
   others: s.others,
+  beds: s.library.map((b) => bedAssetId(b.id)),
   ...(now ? { now } : {}),
 });
 
-function metaOf(s: PieceScene, version: number, madeBy: EdlMaker): EdlMeta {
+function metaOf(s: PieceScene, version: number, madeBy: EdlMaker, bedId: string | null = null): EdlMeta {
+  // The bed the edit names, as an asset (Check C10); a name that isn't in the library lists nothing, and Check says so.
+  const bed = bedId ? s.library.find((b) => bedAssetId(b.id) === bedId) : undefined;
   return {
     piece_id: s.piece.id,
     order_id: s.piece.orderId,
@@ -146,7 +192,7 @@ function metaOf(s: PieceScene, version: number, madeBy: EdlMaker): EdlMeta {
     recipe: { direct: "direct@1", brand: s.kit.ref, check: CHECK_RULES, mine: "mine@1" },
     fps: 30,
     sources: s.sources,
-    assets: s.kit.assets.map((a) => ({ ...a })),
+    assets: [...s.kit.assets.map((a) => ({ ...a })), ...(bed ? [bedAsset(bed)] : [])],
   };
 }
 
@@ -255,6 +301,8 @@ export async function buildDirectPrompt(deps: DirectDeps, s: PieceScene, promptF
     platformLines(lane, s.spec.platforms),
     "# Faces",
     "Face positions arrive with the enhance station (1.3); frame auto until then.",
+    // Only with a bed library, so a lane without beds reads the prompt it always has.
+    ...(s.library.length ? ["# Music bed", "Code sets sound.bed and sound.bed_db from the lane's bed library and Rye's notes. Leave both as they are."] : []),
   ];
   const systemPrompt = lanePrompt(await readFile(path.join(deps.config.promptsDir, promptFile), "utf8"), docs);
   return { systemPrompt, prompt: sections.join("\n\n") };
@@ -307,7 +355,7 @@ const issues = (e: z.ZodError): string[] => e.issues.map((i) => `${i.path.join("
 /** The model part as a checked EDL, or the errors that keep it from being one. */
 function assemble(s: PieceScene, model: ModelEdl, version: number, madeBy: EdlMaker, now?: Date): { edl: Edl; errors: string[] } {
   try {
-    const edl = buildEdl(model, metaOf(s, version, madeBy), s.words, s.checkMoments);
+    const edl = buildEdl(model, metaOf(s, version, madeBy, model.sound.bed), s.words, s.checkMoments);
     const check = checkEdl(edl, checkContext(s, now));
     return { edl: { ...edl, check }, errors: check.errors };
   } catch (err) {
@@ -326,6 +374,14 @@ export async function directPiece(deps: DirectDeps, pieceId: string, opts: Direc
   const s = await sceneOf(deps, pieceId);
   const version = s.piece.edlVersion + 1;
   const long = LONG_FORMATS.has(s.piece.format);
+  // The bed is code's pick, the same for the Director's edit and the fallback.
+  const bed = bedOfScene(s);
+  const before = s.piece.edlVersion > 0 ? ((await latestEdl(deps.db, deps.blobs, pieceId))?.sound.bed ?? null) : null;
+  const save = async (edl: Edl, note: string | null = null) => {
+    const saved = await saveEdl(deps, edl, note);
+    await countNewBed(deps.db, saved, before);
+    return saved;
+  };
   const { systemPrompt, prompt: first } = await buildDirectPrompt(deps, s);
   let prompt = first;
   let errors: string[] = [];
@@ -346,23 +402,30 @@ export async function directPiece(deps: DirectDeps, pieceId: string, opts: Direc
     if (res.outcome !== "success") throw stopped(new DirectFailed(`the Director stopped: ${describeStop(res)}`), res);
     const parsed = ModelEdl.safeParse(res.output);
     if (parsed.success) {
-      const built = assemble(s, parsed.data, version, "director", opts.now);
-      if (built.errors.length === 0) return saveEdl(deps, built.edl);
+      const built = assemble(s, withBed(parsed.data, bed, s.kit), version, "director", opts.now);
+      if (built.errors.length === 0) return save(built.edl);
       errors = built.errors;
     } else errors = issues(parsed.error);
     prompt = `${first}\n\n# Your previous edit failed Check\n${errors.slice(0, 30).map((e) => `- ${e}`).join("\n")}\nReturn a corrected edit.`;
   }
   // Twice failed: the fallback, so a piece always arrives. Its own check result is saved and shown.
-  let fb = fallbackModel({ lane: s.piece.lane as LaneId, platforms: s.spec.platforms, moments: s.checkMoments, kit: s.kit, words: s.words });
+  const bedId = bed ? bedAssetId(bed.id) : null;
+  let fb = fallbackModel({ lane: s.piece.lane as LaneId, platforms: s.spec.platforms, moments: s.checkMoments, kit: s.kit, words: s.words, bed: bedId });
   let built = assemble(s, fb.model, version, "fallback", opts.now);
   // QA M2: re-checked. An end card Check still refuses: the same fallback with no end card endings.
   if (built.errors.some((e) => e.startsWith("C25"))) {
-    const plain = fallbackModel({ lane: s.piece.lane as LaneId, platforms: s.spec.platforms, moments: s.checkMoments, kit: s.kit, words: s.words, avoidEndCard: true });
+    const plain = fallbackModel({ lane: s.piece.lane as LaneId, platforms: s.spec.platforms, moments: s.checkMoments, kit: s.kit, words: s.words, avoidEndCard: true, bed: bedId });
     const again = assemble(s, plain.model, version, "fallback", opts.now);
     if (again.errors.length < built.errors.length) [fb, built] = [plain, again];
   }
   const check = { ...built.edl.check, warnings: [...fb.warnings, `the Director's edit failed Check twice: ${errors.slice(0, 5).join("; ")}`, ...built.edl.check.warnings] };
-  return saveEdl(deps, { ...built.edl, check }, null);
+  return save({ ...built.edl, check }, null);
+}
+
+/** One more use of the bed a new version names, when the version before it named another (the pick prefers the least used). */
+async function countNewBed(db: Db, edl: Edl, before: string | null): Promise<void> {
+  const id = edl.sound.bed && edl.sound.bed !== before ? parseBedId(edl.sound.bed) : null;
+  if (id !== null) await countBedUse(db, id);
 }
 
 // ---- Revise and the critic's fixes ---------------------------------------------------------
@@ -383,7 +446,9 @@ async function applyAndSave(deps: DirectDeps, s: PieceScene, current: Edl, ops: 
   // M1 1.8: the critic tries its fixes one by one before saving the set that passes.
   if (dryRun) return { ok: true, edl: { ...built.edl, approve_odds: odds ?? current.approve_odds } };
   try {
-    return { ok: true, edl: await saveEdl(deps, { ...built.edl, approve_odds: odds ?? current.approve_odds }, note) };
+    const saved = await saveEdl(deps, { ...built.edl, approve_odds: odds ?? current.approve_odds }, note);
+    await countNewBed(deps.db, saved, current.sound.bed);
+    return { ok: true, edl: saved };
   } catch (err) {
     // Two changes from the same version: the first one wins; this one was made against an EDL that is no longer the newest.
     if (err instanceof VersionTaken) return { ok: false, errors: [`${err.message}; this change was not applied`], taken: true };
@@ -416,6 +481,8 @@ export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note:
   ].join("\n\n");
   let prompt = first;
   let errors: string[] = [];
+  // Upgrades v2 item 6: "no music" or "different music" in Rye's note is applied by code, after the Director's ops.
+  const music = critic ? [] : musicOps(s, redo.note, current.sound.bed);
   for (let attempt = 1; attempt <= 2; attempt++) {
     const res = await runAgent(agentDepsOf(deps), {
       purpose: "direct_revise",
@@ -433,7 +500,7 @@ export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note:
     if (res.outcome !== "success") throw stopped(new DirectFailed(`the Director's revise stopped: ${describeStop(res)}`), res);
     const parsed = ReviseOutput.safeParse(res.output);
     if (parsed.success) {
-      const out = await applyAndSave(deps, s, current, parsed.data.ops, critic ? "critic_fix" : "revise", parsed.data.approve_odds, redo.note, opts.now);
+      const out = await applyAndSave(deps, s, current, [...parsed.data.ops, ...music], critic ? "critic_fix" : "revise", parsed.data.approve_odds, redo.note, opts.now);
       if (out.ok || out.taken) return out;
       errors = out.errors;
     } else errors = issues(parsed.error);

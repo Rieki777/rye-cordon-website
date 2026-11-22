@@ -70,6 +70,10 @@ export const JOB_KINDS = [
   "package_zip",
   // C1: the nightly MySQL backup, and /backup.
   "db_backup",
+  // Upgrades v2 item 6: music beds. A #bed file to R2, its measure, and the Eleven Music fallback (off by default).
+  "bed_capture",
+  "bed_analyze",
+  "bed_compose",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
@@ -163,6 +167,11 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, RolePart>> = {
   package_zip: "render",
   // C1: a dump streamed to R2, no media work: the worker's.
   db_backup: "worker",
+  // Upgrades v2 item 6: a bed's download is capture's (the api's Bot API server holds the file); its
+  // measure decodes audio (render); the Eleven Music fallback is a paid call (worker).
+  bed_capture: "api",
+  bed_analyze: "render",
+  bed_compose: "worker",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind; `core` every kind but render's. */

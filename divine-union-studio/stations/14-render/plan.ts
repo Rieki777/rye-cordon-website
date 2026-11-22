@@ -12,6 +12,7 @@ import { getJson, type BlobStore } from "../../shared/blob.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { captionCues, edlKey, parseEdl, timeline, type Cue, type Edl, WordIndex } from "../../shared/edl.ts";
 import { getUpload } from "../../shared/repo.ts";
+import { bedOfAsset } from "../../shared/beds.ts";
 import type { Recipe } from "../../shared/stations.ts";
 import type { Transcript } from "../../shared/transcript.ts";
 import { audioKeyOf } from "../09-normalize/normalize.ts";
@@ -91,6 +92,8 @@ export type VariantPlan = {
   graphicsRecipe: Recipe;
   /** The templates' own hash: a new look renders anew. */
   templates: string;
+  /** The music bed under the voice; absent when there is none. */
+  bed?: PlanBed;
 };
 
 /** The EDL a piece is on now, read and checked. */
@@ -133,7 +136,12 @@ export interface MediaLookup {
   voice(sourceId: string, from: number, to: number): Promise<MediaPiece[]>;
   /** The signals.json key with the source's faces, or null. */
   faces(sourceId: string): Promise<string | null>;
+  /** The music bed an EDL names ("bed-12"): its file and loudness, or null when the library has no such bed. Left out: no beds. */
+  bed?(assetId: string): Promise<{ key: string; loudnessLufs: number | null } | null>;
 }
+
+/** The music bed a plan lays under the voice (upgrades v2 item 6). db: the kit's level under the voice. */
+export type PlanBed = { id: string; key: string; db: number; loudnessLufs: number | null };
 
 /** The app's lookup: enhanced windows (1.3), then the mezzanine and the raw upload; the FLAC normalize made. */
 export function dbLookup(db: Db): MediaLookup {
@@ -155,6 +163,11 @@ export function dbLookup(db: Db): MediaLookup {
     picture: async (id, from, to) => picturePieces(db, id, from, to, await mediaOf(id), await (keys ??= currentRecipeKeys(db))),
     voice: async (id, from, to) => voicePieces(db, id, from, to, await mediaOf(id), await (keys ??= currentRecipeKeys(db))),
     faces: async (id) => (await mediaOf(id))?.signalsKey ?? null,
+    bed: async (assetId) => {
+      // A bed Rye turned off still plays in an EDL that already named it: off only keeps it out of new picks.
+      const b = await bedOfAsset(db, assetId);
+      return b && b.status === "ready" ? { key: b.r2Key, loudnessLufs: b.loudnessLufs } : null;
+    },
   };
 }
 
@@ -276,7 +289,14 @@ export async function planVariant(
   const frames = segments.reduce((n, s) => n + s.frames, 0);
   // Fills: in M1 every one is a placeholder the renderer skips; one that isn't (M2) is still skipped, and said.
   for (const f of edl.fills) if (!f.placeholder) flags.push(`fill_not_rendered:${f.id}`);
-  if (edl.sound.bed || edl.sound.hits.length) flags.push("sound_asset_missing");
+  // The bed comes from the lane's library; hits have no library yet.
+  let bed: PlanBed | null = null;
+  if (edl.sound.bed) {
+    const found = (await lookup.bed?.(edl.sound.bed)) ?? null;
+    if (found) bed = { id: edl.sound.bed, key: found.key, db: edl.sound.bed_db, loudnessLufs: found.loudnessLufs };
+    else flags.push("sound_asset_missing");
+  }
+  if (edl.sound.hits.length) flags.push("sound_asset_missing");
   const layout = graphicsLayout(edl, words, { ...spec, durationSec: frames / fps }, kit);
   const cues = captionCues(edl, words, pick);
   const timelineJson: TimelineJson = {
@@ -317,6 +337,8 @@ export async function planVariant(
     recipe: input.recipe,
     graphicsRecipe: input.graphicsRecipe,
     templates: templatesHash(edl.lane),
+    // Only when there is one, so a plan without a bed hashes as it always has (no cache miss on deploy).
+    ...(bed ? { bed } : {}),
   };
   return { plan, hash: stableHash(plan) };
 }

@@ -48,3 +48,30 @@ describe("the content address covers the look", () => {
     expect(await hashOf({ ...kit, ref: kit.ref, layouts: { ...kit.layouts, default: { ...kit.layouts.default, caption_px: 40 } } })).not.toBe(same);
   });
 });
+
+describe("the music bed (upgrades v2 item 6)", () => {
+  const planOf = async (edl: Edl, l: MediaLookup = lookup) =>
+    planVariant({ lookup: l }, { edl, words, spec: variantMatrix(edl).master, kit, recipe: RENDER_DEFAULTS.render, graphicsRecipe: RENDER_DEFAULTS.graphics, pieceId: "p", orderId: "o", edlVersion: 1 });
+  const withBed = () => edlFixture(words, { sound: { voice: "lane", bed: "bed-3", bed_db: -13, hits: [] } });
+  const beds: MediaLookup = { ...lookup, bed: async (id) => (id === "bed-3" ? { key: "beds/divine-union/3/a.mp3", loudnessLufs: -18 } : null) };
+
+  test("a library bed is in the plan, at the kit's level, and flags nothing", async () => {
+    const { plan } = await planOf(withBed(), beds);
+    expect(plan.bed).toEqual({ id: "bed-3", key: "beds/divine-union/3/a.mp3", db: -13, loudnessLufs: -18 });
+    expect(plan.flags).not.toContain("sound_asset_missing");
+  });
+
+  test("a bed the library doesn't have is flagged, and renders without one", async () => {
+    const { plan } = await planOf(withBed(), lookup);
+    expect(plan.bed).toBeUndefined();
+    expect(plan.flags).toContain("sound_asset_missing");
+  });
+
+  test("no bed: the plan hashes as it did before beds (no cache miss on deploy)", async () => {
+    const { plan } = await planOf(edlFixture(words), beds);
+    expect("bed" in plan).toBe(false);
+    expect((await planOf(edlFixture(words), beds)).hash).toBe((await planOf(edlFixture(words), lookup)).hash);
+    // A bed changes the content address.
+    expect((await planOf(withBed(), beds)).hash).not.toBe((await planOf(edlFixture(words), beds)).hash);
+  });
+});

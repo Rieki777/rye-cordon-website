@@ -26,6 +26,7 @@ import type { Db } from "../../shared/db/client.ts";
 import { edls, packages } from "../../shared/db/schema.ts";
 import { Edl, timeline, timelineDuration, type VersionPick, type WordIndex } from "../../shared/edl.ts";
 import { flagTriggersFor } from "../../shared/kayfabe.ts";
+import { licenceNote } from "../../shared/beds.ts";
 import { allowedLinksFor } from "../../shared/learning-docs.ts";
 import { laneDir, laneOf, type LaneId } from "../../shared/lanes.ts";
 import { effectiveFields, packagesOf, type PackageFields, type PackageRow } from "../../shared/packages.ts";
@@ -62,6 +63,16 @@ export const AI_LABEL_FORMATS: readonly string[] = ["music_video"];
  */
 export function aiLabelFor(edl: Pick<Edl, "assets">, kit: Pick<BrandKit, "disclosure_line">, format: string): boolean {
   return edl.assets.some((a) => a.ai_generated || a.license === "generated") || !!kit.disclosure_line?.trim() || AI_LABEL_FORMATS.includes(format);
+}
+
+/**
+ * Upgrades v2 item 6: bed_licence_unknown, for a music bed with no paid-plan
+ * licence on record (a Suno free or unknown tier). A flag for the card, never
+ * an error: the package is still ready, and Rye decides.
+ */
+export function bedLicenceNotes(edl: Pick<Edl, "sound" | "assets">): string[] {
+  const bed = edl.sound.bed ? edl.assets.find((a) => a.id === edl.sound.bed) : undefined;
+  return bed && bed.kind === "music" && !bed.commercial_rights ? [licenceNote(bed.id)] : [];
 }
 
 /** Everything under packages/{orderId}/ (lifecycle: Infrequent Access at 90 days, keep). */
@@ -208,7 +219,7 @@ export async function packagePiece(deps: PackageDeps, pieceId: string, opts: Pac
     const profile = PROFILES[p];
     const render = renderFor(renders, p);
     const { text, lint } = copy.byPlatform.get(p)!;
-    const notes = [...lint, ...(chapterNotes[p] ? [chapterNotes[p]] : [])];
+    const notes = [...lint, ...(chapterNotes[p] ? [chapterNotes[p]] : []), ...bedLicenceNotes(edl)];
     if (!render) notes.push(`render: no render serves ${profile.label} yet, so no captions file or cover`);
     let srt: string | null = null;
     let vtt: string | null = null;

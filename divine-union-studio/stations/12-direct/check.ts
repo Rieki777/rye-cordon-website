@@ -14,6 +14,8 @@
 // C24 and C25 (WP 1.8 review): the disclosure line and the end card are never lost.
 // C26 (WP 1.8 review): in Divine Union no anchored beat lands on a punchline or shows over a hold.
 // C27 (red-team H2): in Divine Union what is said, captioned, never names the joke or Rye.
+// C10 and music beds (upgrades v2 item 6): sound.bed is a bed in the lane's library
+// (ctx.beds); one with no paid-plan licence on record is a bed_licence_unknown warning, never an error.
 import { CEILING_MOTIONS, captionBox, layoutFor, safeZoneFor, type BrandKit, type Box } from "../../shared/brand.ts";
 import {
   beatWindows,
@@ -37,6 +39,7 @@ import { DEFAULT_PRICE_FLOOR_USD, tellsIn } from "../../shared/absurdity.ts";
 import { TRIGGERS, identityIn } from "../../shared/kayfabe.ts";
 import { spokenScan } from "../../shared/caption-scan.ts";
 import { laneOf } from "../../shared/lanes.ts";
+import { licenceNote } from "../../shared/beds.ts";
 import type { Fill, Protect } from "../../shared/order-contract.ts";
 import { PROFILES, SAFE_ZONES, type Aspect, type PlatformId } from "../../shared/platforms.ts";
 
@@ -58,7 +61,8 @@ export const LENGTH_SLACK_SEC = 1;
 /** Word trigram overlap above this is a near-duplicate on one account (the social plan 3.1). */
 export const MAX_TRIGRAM_JACCARD = 0.6;
 const ALLOWED_LICENSES = new Set(["own", "CC0", "OFL", "Apache-2.0", "generated"]);
-const PICTURE_FILLS = new Set(["cutaway", "broll", "illustrated_moment", "transition", "jumpcut_cover"]);
+const isBedId = (id: string): boolean => /^bed-\d+$/.test(id);
+const PICTURE_FILLS =new Set(["cutaway", "broll", "illustrated_moment", "transition", "jumpcut_cover"]);
 
 /** One mined moment of the piece: its words, and the hold after its punchline. */
 /** One mined moment of the piece: its words, the hold after its punchline, and the synced angles the miner allowed (src keys). */
@@ -77,6 +81,8 @@ export type CheckContext = {
   others?: readonly Edl[];
   priceFloorUsd?: number;
   now?: Date;
+  /** The lane's bed library ("bed-12"), for sound.bed. Left out: any listed bed asset passes. */
+  beds?: readonly string[];
 };
 
 type Out = { errors: string[]; warnings: string[]; flags: { flag: string; note: string }[] };
@@ -230,12 +236,20 @@ function screenRules(edl: Edl, ctx: CheckContext, o: Out): void {
   }
   // C10
   const ids = new Map(edl.assets.map((a) => [a.id, a]));
+  const library = ctx.beds ? new Set(ctx.beds) : null;
   for (const a of edl.assets) {
     if (!ALLOWED_LICENSES.has(a.license)) o.errors.push(`C10: asset ${a.id} has license ${a.license}; only own, CC0, OFL, Apache-2.0 or generated with commercial rights`);
-    if ((a.license === "generated" || a.ai_generated) && !a.commercial_rights) o.errors.push(`C10: asset ${a.id} is generated without commercial rights`);
+    // Upgrades v2 item 6: a library bed with no paid-plan licence on record renders for review and is flagged, never blocked.
+    const libraryBed = a.kind === "music" && isBedId(a.id) && (library?.has(a.id) ?? true);
+    if ((a.license === "generated" || a.ai_generated) && !a.commercial_rights) {
+      if (libraryBed) o.warnings.push(`C10 ${licenceNote(a.id)}`);
+      else o.errors.push(`C10: asset ${a.id} is generated without commercial rights`);
+    }
   }
   const sounds = [...(edl.sound.bed ? [edl.sound.bed] : []), ...edl.sound.hits.map((h) => h.id)];
   for (const id of sounds) if (!ids.has(id)) o.errors.push(`C10: sound ${id} is not a listed asset`);
+  // The bed comes from the lane's active library, and nowhere else.
+  if (edl.sound.bed && library && !library.has(edl.sound.bed)) o.errors.push(`C10: bed ${edl.sound.bed} is not in ${laneOf(edl.lane).label}'s bed library${library.size ? ` (${[...library].join(", ")})` : " (it has none yet)"}`);
 }
 
 // ---- C11 to C15: anchors, lengths, ceilings, text ---------------------------------
