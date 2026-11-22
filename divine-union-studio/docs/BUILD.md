@@ -108,3 +108,7 @@ Plan corrections from the scan:
 | 2026-11-21 | #funny, #skit, #sketch and #humor give the joke away (now refused by default); hashtags lean further into the sincerity (#purewisdom, #divineguidance) | Rye |
 | 2026-11-21 | Default lane is Regen Civics (all regeneration: the ReGen Ship, his site and more), then Divine Union | Rye |
 | 2026-11-21 | "apply", "schedule", "buy" and "DM" stay refused in every Divine Union field for now | Rye |
+| 2026-11-22 | Posting freeze lifted for Regen Civics (Divine Union stays frozen until its look is approved and its bios carry the tell) | Rye |
+| 2026-11-22 | The Rye lane folds into Regen Civics, as SEEDS did; two lanes remain | Rye |
+| 2026-11-22 | No Railway MySQL backups yet; the nightly R2 copy stays the only backup | Rye |
+| 2026-11-22 | Build now from plan v2: decision buttons (3), hand posting (5), music beds made with Suno (6), Divine Union launch kit (8), weekly digest (9). Upload-Post (7): remind him on 2026-12-07. Library, B-roll and voiceover (10): starts about 2026-12-22 once his content is in. The canary (2) and the rest wait until he asks. EDL export to Resolve stays on the list (deferred, not cut) | Rye |

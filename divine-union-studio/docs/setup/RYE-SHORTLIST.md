@@ -31,10 +31,9 @@ The message says what happened and what to do. Tap Retry on the piece in the roo
 
 ## Decisions waiting on you
 
-### 5. Two small ones
+### 5. ~~Two small ones~~ Answered (2026-11-22)
 
-1. **Railway database backups:** turn on Railway's own scheduled MySQL backups too? The Studio already copies the database to R2 every night (the first ran 2026-11-20); this would be a second copy, at a small cost.
-2. **The Rye lane:** you said the defaults are Regen Civics (all regeneration, the ReGen Ship, your site and more), then Divine Union. Should the separate Rye lane fold into Regen Civics the way SEEDS did, so there are just two lanes? Or keep it for posts that are only about you?
+Railway backups: not yet (the nightly R2 copy is enough for now). The Rye lane folds into Regen Civics, so there are two lanes; `#rye` still works and means Regen Civics. The posting freeze is lifted for Regen Civics; Divine Union stays frozen until its look is approved and its bios carry the tell.
 
 Answered 2026-11-21: Divine Union isn't booking (its end card now reads "The Field is at capacity. Remain adjacent."); #funny, #skit, #sketch and #humor give the joke away and are refused, and hashtags lean into the sincerity (#purewisdom, #divineguidance); the default lane is Regen Civics; "apply", "schedule", "buy" and "DM" stay refused in Divine Union. `real-offers.md` lists no links, so no Divine Union text carries one.
 
