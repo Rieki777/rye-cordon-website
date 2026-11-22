@@ -138,7 +138,7 @@ every kind until the last step.
    8 x264 threads) and two HyperFrames overlays (under 0.9 GB each at 4
    workers, S1) fit 8 GB. A second replica is the next step when an order's
    variants queue up. Replicas 1 to 3 by hand.
-   Until this service exists, renders run on the single service (`ROLE`
+   **Done 2026-11-22:** `studio-render` is live (8 GB, 8 vCPU, one replica, variables as references to the main service) and the main service runs as `ROLE=core`. Until this service exists, renders run on the single service (`ROLE`
    unset, 6 GB) with one job a kind and one HyperFrames worker: about 1 GB
    for an encode and under 0.9 GB for an overlay at once, with the rest of
    the app, inside 6 GB (docs/plans/wp-1.5-render.md section 10).
