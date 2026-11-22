@@ -26,6 +26,7 @@ import { requestLessonsRefresh } from "./worker.ts";
 import { bumpSessionEpoch, createLoginLink } from "./web/auth.ts";
 import { orderCommand, orderCostsCommand, ordersCommand, retryOrderCommand, retryOrdersOfUpload } from "./order-commands.ts";
 import { requestBackup } from "./backup-jobs.ts";
+import { replyCommand } from "./reply-command.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
@@ -95,6 +96,7 @@ export function helpText(config: Config): string {
     "/check  test every outside service live, plus a test render (a few cents)",
     "/backup  back up the database to R2 now (it also runs every night at 3:30)",
     "/feedback <text>  a note on anything: taste becomes a lesson, process and bugs go on /backlog",
+    "/reply <comment>  paste a Divine Union comment: who it goes to, and a reply to paste",
     "/lesson 3  why the story brain follows lesson 3: its reviews, notes and history",
     "/forget 3  drop lesson 3",
     "/backlog  your process and bug notes, open and planned. /backlog done 3",
@@ -419,6 +421,9 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
       return costsCommand(ctx);
     case "check":
       return check(ctx);
+    // Upgrades v2 item 8: a Divine Union comment, sorted and answered.
+    case "reply":
+      return replyCommand(ctx, c.args);
     case "feedback":
       return feedbackCommand(ctx, c.args);
     case "backlog":

@@ -15,6 +15,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     deepgram: { apiKey: "test", model: "nova-3" },
     storyBrain: { model: "test-model", modelLong: "test-model-long" },
     sorter: { model: "test-sorter-model" },
+    reply: { model: "test-reply-model" },
     models: { planner: "test-planner-model", miner: "test-model", director: "test-model", critic: "test-model", packager: "test-model" },
     // The first-order limits are off here (as high as the order cap); their own tests turn them on.
     orders: { maxPieces: 40, budgetMargin: 1.5, firstOrderMaxPieces: 40, maxPlatformsPerPiece: 13 },

@@ -134,7 +134,16 @@ pnpm canon:merge      fold approved canon-inbox items into each lane's canon.md
 pnpm evolve:digest [YYYY-MM]  write docs/evolve/inputs/YYYY-MM.json for the
                       monthly Evolve review (read-only against DATABASE_URL)
 pnpm smoke            one live call to each outside service (keys in .env)
+pnpm look:swap <C|D|E> [--dry-run]  put Rye's chosen Divine Union look into
+                      brand.json and style.css (stays DRAFT; see
+                      docs/lanes/divine-union/launch/look-swap.md)
 ```
+
+`/reply <comment>` sorts a comment Rye pasted from a Divine Union post
+(`stations/07-community/reply.ts`): sincere seekers, distressed people,
+money intent, press, minors, hostile and spam go to Rye with the plain reply
+from `docs/lanes/divine-union/launch/reply-guide.md`; only play-along and
+questions get an in-character draft, after the package and tell lints.
 
 In Telegram, `/check` runs the same live checks from inside the deployed app,
 plus a real 3-second render on the image's ffmpeg. `/lessons` and `/stats`
