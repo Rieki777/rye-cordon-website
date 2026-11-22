@@ -1,6 +1,15 @@
 # Rye's shortlist
 
-*Updated 2026-11-20. M1, the whole drop-to-review workflow, is live at studio.multiplayer.earth, and a red team, a steelman and an end-to-end QA run have been through it; every blocker they found is fixed and deployed.*
+*Updated 2026-11-22. M1, the whole drop-to-review workflow, is live at studio.multiplayer.earth. New on 2026-11-22: decision buttons, hand posting, music beds made with Suno, the Divine Union launch kit, and the weekly numbers. The Rye lane is part of Regen Civics now.*
+
+## New this round (2026-11-22)
+
+- **Decisions:** send `/decide`. Up to 5 questions come as buttons, with my pick marked. Nothing answers itself.
+- **Posting by hand (Regen Civics):** every morning at 8 you get a "post today" list with the zip, the caption, the first comment and a **Mark posted** button. Paste the post link when it asks (or `/posted 14-2 <link>` later). `/today` shows it any time. Divine Union stays off until you send `/posting du on`.
+- **Music beds with Suno:** send `/beds sheet civics` (and `/beds sheet du`) for 10 prompts each. Make each one in Suno (Custom, Instrumental on), download it, and send the file to the bot with a caption like `#bed #civics warm hopeful pro`. The last word is your Suno plan; beds made on Free can't be posted. `/beds` lists them, `/bed fav 12` marks a favorite. Divine Union stays silent unless you ask for music in a note.
+- **Divine Union launch kit:** bios, a reply guide, and the first 9 posts as a shoot list, in `docs/lanes/divine-union/launch/`. `/reply <comment>` drafts a reply in character, or tells you the comment is yours (believers, people in distress, anyone trying to buy). Switching to look C, D or E is one step once you choose; it needs that look's font files added first.
+- **Weekly numbers:** Sunday mornings, and `/numbers` any time. It counts your posts from Mark posted now. YouTube numbers start once you connect each channel to Google once: create a Google Cloud project, turn on the YouTube Data API v3 and the YouTube Analytics API, set the OAuth consent screen to In production with the two read-only scopes, and make a Desktop app client. Then we run `pnpm youtube:auth civics` together and you paste the token into Railway Variables.
+- **Coming up:** a reminder about automatic posting (Upload-Post) on December 7; library, B-roll and voiceover start around December 22 once your footage is in.
 
 ## Your first real order (when you're ready)
 
@@ -23,7 +32,7 @@ You get a line as the videos are understood, then the order card: how many piece
 
 ### 3. Review
 
-Tap Open review room on the order card (or send `/review`). On your phone: Approve, Redo (type or say a note, pinned to a frame), or Kill (say why). A swipe right approves after 5 seconds, with an Undo. On a computer the board approves every clean short at once and says why any piece is left out. Long-form always needs its own Approve. To get the files, open a piece's Package and tap Download. Nothing posts by itself yet.
+Tap Open review room on the order card (or send `/review`). On your phone: Approve, Redo (type or say a note, pinned to a frame), or Kill (say why). A swipe right approves after 5 seconds, with an Undo. On a computer the board approves every clean short at once and says why any piece is left out. Long-form always needs its own Approve. To get the files, open a piece's Package and tap Download. Nothing posts by itself yet; the morning "post today" list takes it from there.
 
 ### 4. If something fails
 
