@@ -1,7 +1,7 @@
 // WP 0.5: which job kinds each role claims, and how ROLE is read.
 import { expect, test } from "vitest";
 import { loadConfig } from "../../shared/config.ts";
-import { JOB_KINDS, ROLES, ROLE_OF_KIND, kindsOf, parseRole } from "../../shared/jobs.ts";
+import { JOB_KINDS, ROLES, ROLE_OF_KIND, hasRole, kindsOf, parseRole } from "../../shared/jobs.ts";
 
 const ENV = {
   DATABASE_URL: "mysql://root@localhost/du",
@@ -61,13 +61,26 @@ test("api captures and sweeps the drop page's uploads, render cuts, the worker r
   expect(kindsOf("all")).toEqual([...JOB_KINDS]);
 });
 
-test("ROLE takes the four roles and nothing else", () => {
-  expect(ROLES).toEqual(["all", "api", "worker", "render"]);
+test("ROLE takes the five roles and nothing else", () => {
+  expect(ROLES).toEqual(["all", "api", "worker", "render", "core"]);
   for (const r of ROLES) expect(parseRole(r)).toBe(r);
   expect(parseRole(undefined)).toBe("all");
   expect(parseRole("  ")).toBe("all");
   expect(parseRole(" Worker ")).toBe("worker");
-  expect(() => parseRole("web")).toThrow(/ROLE: "web" is not one of all, api, worker, render/);
+  expect(() => parseRole("web")).toThrow(/ROLE: "web" is not one of all, api, worker, render, core/);
+});
+
+// 2026-11-21, Rye's render service: the main service runs as core (api and worker), and a separate
+// render service takes every media kind, so heavy renders never land on the 6 GB box with the bot.
+test("core is the api and the worker together: everything but render's kinds", () => {
+  expect(kindsOf("core")).toEqual(JOB_KINDS.filter((k) => ROLE_OF_KIND[k] !== "render"));
+  expect([...kindsOf("core"), ...kindsOf("render")].sort()).toEqual([...JOB_KINDS].sort());
+  expect(hasRole("core", "api")).toBe(true);
+  expect(hasRole("core", "worker")).toBe(true);
+  expect(hasRole("core", "render")).toBe(false);
+  for (const part of ["api", "worker", "render"] as const) expect(hasRole("all", part)).toBe(true);
+  expect(hasRole("render", "api")).toBe(false);
+  expect(hasRole("worker", "worker")).toBe(true);
 });
 
 test("the config reads ROLE, PORT and the Telegram send root, with today's defaults", () => {

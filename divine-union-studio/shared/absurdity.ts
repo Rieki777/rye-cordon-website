@@ -223,8 +223,9 @@ export const EXPLICIT_TELL =
   /comed(?:ically|ic|ies|y|iennes?|ians?|ia|ie)|satir(?:ically|ical|ic|ists?|i[sz](?:ed|es|ing|e)|es?|a)|parod(?:ying|ied|ies|ists?|ic|y|ia)|spoof|just\s*kidding|\bjk\b|mockumentar(?:y|ies)|kayfabe|\bjokes?(?!r)|stand-?up(?![\p{L}])/iu;
 
 /**
- * Words that may read as the joke but that Rye hasn't ruled on (red-team M7):
- * not tells until he lists them in KAYFABE_EXTRA_TELLS (default empty).
+ * Words that read as the joke (red-team M7). Rye ruled on 2026-11-21 that all
+ * four give it away, so KAYFABE_EXTRA_TELLS defaults to them; setting it to
+ * another list replaces them.
  */
 export const EXTRA_TELL_CANDIDATES = ["funny", "skit", "sketch", "humor"] as const;
 

@@ -26,7 +26,7 @@ import {
 } from "../shared/checks.ts";
 import { loadConfig } from "../shared/config.ts";
 import { makeDb, migrateDbLocked } from "../shared/db/client.ts";
-import { parseRole } from "../shared/jobs.ts";
+import { hasRole, parseRole } from "../shared/jobs.ts";
 import { onLedgerError } from "../shared/ledger.ts";
 import type { Messenger } from "../shared/messenger.ts";
 import { R2Multipart } from "../shared/multipart.ts";
@@ -98,8 +98,8 @@ await retryUntilUp("Database and migrations", () => migrateDbLocked(pool), {
   },
 });
 
-/** Only the api owns the bot: its long poll and its Bot API server. ROLE=all is the api too. */
-const ownsBot = role === "all" || role === "api";
+/** Only the api owns the bot: its long poll and its Bot API server. ROLE=all and ROLE=core are the api too. */
+const ownsBot = hasRole(role, "api");
 
 // Big-file mode: Telegram's own Bot API server runs next to the app, so files
 // up to 2 GB come through. On a Railway volume its login and message queue

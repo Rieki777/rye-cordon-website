@@ -125,9 +125,9 @@ const Env = z.object({
   // floor in a normal unit is flagged price_too_plausible; the bio carries the tell.
   DU_PRICE_FLOOR_USD: z.coerce.number().positive().default(DEFAULT_PRICE_FLOOR_USD),
   KAYFABE_BIO_TELL: z.string().min(1).default(DEFAULT_BIO_TELL),
-  // Red-team M7: extra words that name the joke, comma separated (Rye's call; candidates
-  // in EXTRA_TELL_CANDIDATES: funny, skit, sketch, humor). Default none.
-  KAYFABE_EXTRA_TELLS: z.string().default(""),
+  // Red-team M7: extra words that name the joke, comma separated. Rye, 2026-11-21: #funny,
+  // #skit, #sketch and #humor give the joke away, so they are the default.
+  KAYFABE_EXTRA_TELLS: z.string().default("funny,skit,sketch,humor"),
   // C1: the dump tool the nightly backup runs (the image's MariaDB client).
   MYSQLDUMP_BIN: z.string().min(1).default("mariadb-dump"),
   // LOW: MySQL connections per process.

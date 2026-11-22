@@ -507,7 +507,7 @@
       "end_card",
       "button"
     ],
-    "text": "Now booking."
+    "text": "The Field is at capacity. Remain adjacent."
   },
   "sound": {
     "beds": [],

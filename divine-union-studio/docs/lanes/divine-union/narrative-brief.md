@@ -134,9 +134,10 @@ silence. Full rules in `voice.md`.
    non-reaction. The edit protects it always.
 2. **The counter settling on 11,111.** Rye liked this one (B3); it becomes
    the show's mark.
-3. **The end card: "Now booking."** Quiet, centered, institutional (Rye
-   liked B4), with an absurd price on it, such as "Field Adjacency from
-   $111,111." Never "comedy" (Rye, 2026-11-17).
+3. **The end card: "The Field is at capacity. Remain adjacent."** Quiet,
+   centered, institutional (Rye liked B4). Not booking (Rye, 2026-11-21):
+   for now the lane grows followers and makes the content; nothing invites a
+   booking. Never "comedy" (Rye, 2026-11-17).
 4. **The bowl.** One low singing-bowl strike, used at most once per piece, at
    the button. The closest the show comes to a wink, so it's tested.
 

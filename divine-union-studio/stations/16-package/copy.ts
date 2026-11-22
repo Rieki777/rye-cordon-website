@@ -84,6 +84,7 @@ export function platformBrief(platforms: readonly PlatformId[]): string {
 const KAYFABE_PACKAGE_RULES = [
   "# Kayfabe in the packages",
   "- The absurdity is the tell: no word that names the joke anywhere viewers read, in any field or hashtag.",
+  "- Hashtags lean further into the sincerity (Rye, 2026-11-21): earnest, self-serious tags like #purewisdom, #divineguidance and #fieldtransmission, never one that says it's a joke.",
   "- Every price clears the absurdity floor, or is in an absurd unit or duration, or isn't there.",
   "- Nothing sells, in any field or hashtag: no booking call, no payment app or handle, no phone or email, no link. It stays in character.",
   "- The first comment also names no price.",

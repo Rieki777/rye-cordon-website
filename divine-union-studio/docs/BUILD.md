@@ -103,3 +103,8 @@ Plan corrections from the scan:
 | 2026-11-17 | One-month services and cost audit scheduled for 2026-12-17; monthly Evolve review on the 1st | Rye |
 | 2026-11-19 | Approved the chrome-headless-shell download (152.0.7977.30, to pin its SHA-256) | Rye |
 | 2026-11-19 | Music videos and Suno join the Studio; quality bar "Working as Intended" (Telosapien); the hymns first, in Regen Civics. Plan: docs/plans/2026-11-19-music-videos.md, decisions in its section 12 | Rye |
+| 2026-11-21 | Render service yes: `studio-render` (ROLE=render, 8 GB, 8 vCPU, one replica); the main service runs as ROLE=core (api and worker) | Rye |
+| 2026-11-21 | Divine Union is not booking: the end card reads "The Field is at capacity. Remain adjacent."; for now the lane grows followers and makes the content | Rye |
+| 2026-11-21 | #funny, #skit, #sketch and #humor give the joke away (now refused by default); hashtags lean further into the sincerity (#purewisdom, #divineguidance) | Rye |
+| 2026-11-21 | Default lane is Regen Civics (all regeneration: the ReGen Ship, his site and more), then Divine Union | Rye |
+| 2026-11-21 | "apply", "schedule", "buy" and "DM" stay refused in every Divine Union field for now | Rye |

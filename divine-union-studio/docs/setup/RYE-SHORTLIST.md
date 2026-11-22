@@ -4,15 +4,15 @@
 
 ## Your first real order (when you're ready)
 
-### 1. Say yes to the render service (one word, recommended first)
+### 1. ~~Render service~~ Approved (2026-11-21)
 
-Rendering shares the one Railway service with the bot and the web pages. QA measured one 4K HDR clip at about 1.5 GB in a single step, so a full order on the shared 6 GB service runs two heavy jobs at a time and is slow. A separate render service (8 GB, 8 vCPU) keeps the bot and review room quick and renders 2 to 4 times faster. Railway bills for use, so its idle cost is likely a few dollars a month. Reply "render service yes" and I set it up and check it.
+Rendering moves to its own service (`studio-render`, 8 GB, 8 vCPU), so the bot and review room stay quick and renders go 2 to 4 times faster. Set up for you.
 
 ### 2. Drop whatever you shot this week, in one lane
 
 Keep the first order simple: the videos you have, one lane (Regen Civics is a good start), and a one-line voice note. No checklist; the stress cases were tested for you. Send `/guide` for the one-screen shoot guide for next time.
 
-1. In Telegram, send the bot `/drop civics`. It answers with a one-time link, good for 10 minutes.
+1. In Telegram, send the bot `/drop` (Regen Civics is now the default lane; `/drop du` for Divine Union). It answers with a one-time link, good for 10 minutes.
 2. Open it in Safari, not inside Telegram (a banner says so if you forget).
 3. Check the lane at the top, pick the videos (each under 5 GB), record your note, and tap Send. You can lock the phone mid-upload; it picks up again.
 
@@ -31,14 +31,12 @@ The message says what happened and what to do. Tap Retry on the piece in the roo
 
 ## Decisions waiting on you
 
-### 5. Quick ones from the red team (one word each)
+### 5. Two small ones
 
-1. **Railway database backups:** turn on Railway's own scheduled MySQL backups? The Studio already copies the database to R2 every night; this is a second copy, at a small cost.
-2. **The Divine Union end card says "Now booking."** That reads like selling, against "never sell the fake services". Keep it, or change it (suggestion: "Field Adjacency available. Inquire within." stays in-world without a booking call)?
-3. **#funny, #skit, #sketch, #humor:** should these count as giving the joke away in Divine Union? Today they're allowed.
-4. **Default lane:** untagged uploads go to Divine Union, and the ack now says so. Switch the default to Regen Civics?
-5. **Divine Union words refused everywhere:** "apply", "schedule", "buy" and "DM" are refused in every Divine Union field (titles too), not just first comments. Keep, or loosen?
-6. **`real-offers.md`** lists no links, so no Divine Union text may carry a link. Add any real offer links there if you want them allowed.
+1. **Railway database backups:** turn on Railway's own scheduled MySQL backups too? The Studio already copies the database to R2 every night (the first ran 2026-11-20); this would be a second copy, at a small cost.
+2. **The Rye lane:** you said the defaults are Regen Civics (all regeneration, the ReGen Ship, your site and more), then Divine Union. Should the separate Rye lane fold into Regen Civics the way SEEDS did, so there are just two lanes? Or keep it for posts that are only about you?
+
+Answered 2026-11-21: Divine Union isn't booking (its end card now reads "The Field is at capacity. Remain adjacent."); #funny, #skit, #sketch and #humor give the joke away and are refused, and hashtags lean into the sincerity (#purewisdom, #divineguidance); the default lane is Regen Civics; "apply", "schedule", "buy" and "DM" stay refused in Divine Union. `real-offers.md` lists no links, so no Divine Union text carries one.
 
 ### 6. Music videos (plan: `docs/plans/2026-11-19-music-videos.md`, section 12)
 

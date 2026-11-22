@@ -106,9 +106,9 @@ test("JOB_CONCURRENCY refuses more than one at a time for a kind that must run a
 
 // Rye, 2026-11-17: the absurdity is the tell.
 test("the price floor and the bio tell default to Rye's line, and either can be changed", () => {
-  expect(loadConfig(ENV).kayfabe).toEqual({ priceFloorUsd: 11111, bioTell: "11,111 lifetimes together. Field Adjacency from $111,111.", extraTells: [] });
+  expect(loadConfig(ENV).kayfabe).toEqual({ priceFloorUsd: 11111, bioTell: "11,111 lifetimes together. Field Adjacency from $111,111.", extraTells: ["funny", "skit", "sketch", "humor"] });
   const c = loadConfig({ ...ENV, DU_PRICE_FLOOR_USD: "22222", KAYFABE_BIO_TELL: "Union Adjacency from $222,222. Per aura." });
-  expect(c.kayfabe).toEqual({ priceFloorUsd: 22222, bioTell: "Union Adjacency from $222,222. Per aura.", extraTells: [] });
+  expect(c.kayfabe).toEqual({ priceFloorUsd: 22222, bioTell: "Union Adjacency from $222,222. Per aura.", extraTells: ["funny", "skit", "sketch", "humor"] });
 });
 
 test("a bio tell that says comedy, or carries a plausible price, stops the boot", () => {

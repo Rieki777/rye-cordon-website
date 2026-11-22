@@ -56,7 +56,7 @@ describe("every lane x platform fallback passes Check (M2)", () => {
   test("Divine Union's long-form gets the kit's end card; Regen Civics' ends on what it can say", () => {
     const du = fallbackFor("divine-union", kits.get("divine-union:")!, ["youtube_long"]);
     expect(du.edl.versions[0]!.ending.kind).toBe("end_card");
-    expect(du.edl.beats.filter((b) => b.kind === "end_card").map((b) => b.text)).toEqual(["Now booking."]);
+    expect(du.edl.beats.filter((b) => b.kind === "end_card").map((b) => b.text)).toEqual(["The Field is at capacity. Remain adjacent."]);
     const civ = fallbackFor("regen-civics", kits.get("regen-civics:")!, ["youtube_long", "facebook_video"]);
     expect(civ.edl.versions.map((v) => [v.platform, v.ending.kind])).toEqual([
       ["youtube_long", "point_to_related"],

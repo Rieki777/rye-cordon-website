@@ -89,10 +89,19 @@ export const SERIAL_KINDS: ReadonlySet<JobKind> = new Set<JobKind>([
 
 /**
  * The roles one image runs as (ROLE). `all` is every role in one process,
- * the single service as it has always run. See docs/deploy-roles.md.
+ * the single service as it has always run. `core` is the api and the worker
+ * in one process, with a separate render service taking the media kinds
+ * (Rye, 2026-11-21). See docs/deploy-roles.md.
  */
-export const ROLES = ["all", "api", "worker", "render"] as const;
+export const ROLES = ["all", "api", "worker", "render", "core"] as const;
 export type Role = (typeof ROLES)[number];
+/** The three parts a role is made of: `all` is all three, `core` is api and worker. */
+export type RolePart = "api" | "worker" | "render";
+
+/** Whether a process running as `role` plays `part`. */
+export function hasRole(role: Role, part: RolePart): boolean {
+  return role === "all" || role === part || (role === "core" && part !== "render");
+}
 
 /**
  * Which role claims each kind: the one place that decides it. A new kind
@@ -105,7 +114,7 @@ export type Role = (typeof ROLES)[number];
  * - trial is the worker's: it runs a shadow trial's candidate recipe (WP 0.8),
  *   a paid call (Claude, Deepgram) on the worker like the stations it shadows.
  */
-export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
+export const ROLE_OF_KIND: Readonly<Record<JobKind, RolePart>> = {
   capture: "api",
   transcribe: "worker",
   story_brain: "worker",
@@ -156,9 +165,9 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, Exclude<Role, "all">>> = {
   db_backup: "worker",
 };
 
-/** The kinds a role claims, in pipeline order. `all` claims every kind. */
+/** The kinds a role claims, in pipeline order. `all` claims every kind; `core` every kind but render's. */
 export function kindsOf(role: Role): JobKind[] {
-  return JOB_KINDS.filter((kind) => role === "all" || ROLE_OF_KIND[kind] === role);
+  return JOB_KINDS.filter((kind) => hasRole(role, ROLE_OF_KIND[kind]));
 }
 
 /** ROLE's value: blank or unset is `all`, today's single process. */

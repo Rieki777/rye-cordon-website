@@ -44,6 +44,13 @@ async function anySent(db: OrderDeps["db"]): Promise<boolean> {
   return !!row;
 }
 
+/** The drop page's lane chips in Rye's order (2026-11-21): Regen Civics first, then Divine Union, then the rest. */
+const DROP_ORDER: readonly LaneId[] = ["regen-civics", "divine-union"];
+export function dropOrder<L extends Pick<Lane, "id">>(lanes: readonly L[]): L[] {
+  const rank = (id: LaneId) => (DROP_ORDER.includes(id) ? DROP_ORDER.indexOf(id) : DROP_ORDER.length);
+  return [...lanes].sort((a, b) => rank(a.id) - rank(b.id));
+}
+
 /** A lane's toggles before Rye touches them: its default formats. */
 export function laneDefaults(lane: Lane): OrderToggles {
   const f = lane.defaultFormats;
@@ -124,7 +131,7 @@ export function dropRoutes(deps: DropDeps): Route[] {
       sendJson(res, 200, {
         ok: true,
         csrf: ctx.session.csrf,
-        lanes: LANES.map((l) => ({ id: l.id, label: l.label, defaults: laneDefaults(l) })),
+        lanes: dropOrder(LANES).map((l) => ({ id: l.id, label: l.label, defaults: laneDefaults(l) })),
         lastLane: (await lastLane(deps.db)) ?? deps.config.defaultLane,
         // QA M10: before his first sent order, the page waits for Rye to tap a lane.
         firstOrder: !(await anySent(deps.db)),

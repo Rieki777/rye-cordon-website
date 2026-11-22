@@ -48,6 +48,13 @@ absurdity is the tell). No links.
 **Instagram Reels:** 2 to 4 lines. Can carry a tiny bit of lore. Line
 breaks between sentences. Same hashtag rule.
 
+**Hashtags, every platform (Rye, 2026-11-21):** lean further into the
+sincerity, not toward the wink. The more earnest and self-serious, the
+better: `#purewisdom`, `#divineguidance`, `#fieldtransmission`,
+`#abundancebyproximity`, `#11111lifetimes`, `#auraeconomics`,
+`#supremelydivine`, `#sacredproximity`. Invent new ones in that register.
+A tag that tells people it's a joke gives it away and is refused.
+
 **YouTube Shorts:** Title is the hook. Description is one line plus an
 in-world absurd line like the bio tell in `kayfabe.md` (Rye, 2026-11-17).
 

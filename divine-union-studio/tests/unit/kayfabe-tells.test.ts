@@ -54,7 +54,8 @@ test("#funny, #skit, #sketch and #humor are not tells until Rye adds them to KAY
   expect(lintPackageFields({ hashtags: "#funny" }).refused).toHaveLength(1);
 });
 
-test("KAYFABE_EXTRA_TELLS is a config list, empty by default", () => {
+// Rye, 2026-11-21: #funny, #skit, #sketch and #humor give the joke away, so they are the default.
+test("KAYFABE_EXTRA_TELLS defaults to funny, skit, sketch and humor, and a set list replaces them", () => {
   const base: NodeJS.ProcessEnv = {
     DATABASE_URL: "mysql://root@localhost/du",
     R2_ACCOUNT_ID: "acct",
@@ -67,7 +68,8 @@ test("KAYFABE_EXTRA_TELLS is a config list, empty by default", () => {
     STORY_BRAIN_MODEL: "model-a",
     STORY_BRAIN_MODEL_LONG: "model-b",
   };
-  expect(loadConfig(base).kayfabe.extraTells).toEqual([]);
+  expect(loadConfig(base).kayfabe.extraTells).toEqual(["funny", "skit", "sketch", "humor"]);
+  expect(tellsIn("a #sketch about #humor")).toEqual(["sketch", "humor"]);
   setExtraTells([]);
   const c = loadConfig({ ...base, KAYFABE_EXTRA_TELLS: " Funny, #skit ,," });
   expect(c.kayfabe.extraTells).toEqual(["funny", "skit"]);

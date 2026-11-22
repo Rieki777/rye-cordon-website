@@ -8,7 +8,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Check } from "../../../shared/checks.ts";
-import type { Role } from "../../../shared/jobs.ts";
+import { hasRole, type Role } from "../../../shared/jobs.ts";
 import type { MediaTools } from "../../09-normalize/tools.ts";
 import { defaultKits } from "./kit.ts";
 import { HYPERFRAMES_VERSION, HyperframesCli, buildProject, hyperframesInstalled, packFrames, type GraphicsRenderer } from "./render.ts";
@@ -20,7 +20,7 @@ export function graphicsCheck(tools: MediaTools, opts: { role: Role; cli?: Graph
   return {
     name: "graphics",
     run: async () => {
-      if (opts.role !== "all" && opts.role !== "render") return "runs on the render role";
+      if (!hasRole(opts.role, "render")) return "runs on the render role";
       if (!(opts.installed ?? hyperframesInstalled)()) throw new Error(`hyperframes ${HYPERFRAMES_VERSION} is not installed; renders fall back to libass captions`);
       const cli = opts.cli ?? new HyperframesCli();
       const controller = new AbortController();

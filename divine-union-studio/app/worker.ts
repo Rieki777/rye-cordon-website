@@ -23,6 +23,7 @@ import {
   getJob,
   heartbeat,
   reclaimExpired,
+  hasRole,
   kindsOf,
   release,
   rerun,
@@ -784,7 +785,7 @@ export async function housekeeping(ctx: Ctx): Promise<void> {
   await flushOutbox(ctx.deps.db, ctx.deps.messenger).catch((err) => console.error("The outbox couldn't be sent:", err));
   await tellRestart(ctx);
   // QA M12: an order's milestones, edited into its ack, on the roles that drive orders.
-  if (ctx.deps.config.role === "all" || ctx.deps.config.role === "worker") {
+  if (hasRole(ctx.deps.config.role, "worker")) {
     await tellOrderProgress(ctx).catch((err) => console.error("Order progress failed:", err));
   }
   await alertDead(ctx);
