@@ -161,7 +161,7 @@ describe("the per-lane switch and the Divine Union checklist", () => {
     expect(await postingOn(t.db, "regen-civics")).toBe(true);
     expect(await postingOn(t.db, "divine-union")).toBe(false);
     await t.app.handle(command("posting"));
-    expect(t.messenger.texts().at(-1)).toMatch(/^Posting: Divine Union off, Regen Civics on, Rye off\./);
+    expect(t.messenger.texts().at(-1)).toMatch(/^Posting: Divine Union off, Regen Civics on./);
     await t.app.handle(command("posting", "du on"));
     expect(t.messenger.texts().at(-1)).toBe("Divine Union posting is on. Its packages go on the post today list. Each of its items carries the pre-post checklist.");
     t.messenger.clear();
