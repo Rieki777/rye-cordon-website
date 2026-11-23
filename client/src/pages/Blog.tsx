@@ -5,11 +5,11 @@
  * Parallax bg. Glassmorphic cards. Rye's voice. No em-dashes.
  */
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
-import { ArrowRight, Filter, Linkedin, FileText, Rss, Clock } from "lucide-react";
-import { blogPosts, categories, getReadingTime } from "@/data/blogPosts";
+import { ArrowRight, Filter, Linkedin, FileText, Rss, Clock, Lock } from "lucide-react";
+import { blogPosts, categories, getReadingTime, type BlogPost } from "@/data/blogPosts";
 import { Button } from "@/components/ui/button";
 import { coverSrcSet } from "@/data/covers";
 import ParallaxPage from "@/components/ParallaxPage";
@@ -42,6 +42,97 @@ const longFormCategories = [
     .filter(([key]) => key !== "linkedin")
     .map(([key, val]) => ({ key, label: val.label })),
 ];
+
+const shortDate = (d: string) =>
+  new Date(d).toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
+
+/** the LinkedIn post id in a post's source url, if it has one */
+const activityId = (url: string) => url.split("activity-")[1]?.split("-")[0] ?? "";
+
+/*
+ * A LinkedIn post that waits as plain text until the reader asks for it, so
+ * LinkedIn's trackers only load for people who choose to load the post.
+ */
+function LinkedInCard({ post }: { post: BlogPost }) {
+  const [loaded, setLoaded] = useState(false);
+  const loadBtn = useRef<HTMLButtonElement>(null);
+  const hideBtn = useRef<HTMLButtonElement>(null);
+  const id = activityId(post.sourceUrl);
+  const date = (
+    <div className="flex items-center justify-between gap-3">
+      <span className="inline-flex items-center gap-1.5 rounded border border-[#0A66C2]/40 px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-[#0A66C2]">
+        <Linkedin className="w-3.5 h-3.5" aria-hidden="true" />
+        LinkedIn
+      </span>
+      <span className="text-sm text-foreground/70">{shortDate(post.date)}</span>
+    </div>
+  );
+
+  if (loaded && id) {
+    return (
+      <GlassCard variant="medium" className="p-5 flex flex-col gap-4">
+        {date}
+        <iframe
+          src={`https://www.linkedin.com/embed/feed/update/urn:li:activity:${id}`}
+          height="400"
+          width="100%"
+          frameBorder="0"
+          allowFullScreen
+          title={post.title}
+          className="bg-white rounded-lg"
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-foreground/70 m-0">Loaded because you asked.</p>
+          <button
+            ref={hideBtn}
+            type="button"
+            className="min-h-11 rounded-md border border-foreground/40 px-4 text-sm font-medium text-foreground hover:bg-white/60"
+            onClick={() => {
+              setLoaded(false);
+              window.setTimeout(() => loadBtn.current?.focus(), 0);
+            }}
+          >
+            Hide it again
+          </button>
+        </div>
+      </GlassCard>
+    );
+  }
+
+  return (
+    <GlassCard variant="medium" className="p-5 md:p-6 flex flex-col gap-3 h-full">
+      {date}
+      <h3 className="text-xl md:text-2xl text-emerald-deep m-0" style={{ fontFamily: "'DM Serif Display', serif" }}>
+        {post.title}
+      </h3>
+      <p className="text-foreground/80 leading-relaxed m-0 line-clamp-4">{post.excerpt}</p>
+      <div className="mt-auto flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 border-t border-dashed border-foreground/25 pt-4">
+        {id && (
+          <button
+            ref={loadBtn}
+            type="button"
+            className="min-h-12 rounded-md bg-emerald-deep px-5 text-sm font-medium text-white hover:bg-emerald-deep/90"
+            onClick={() => {
+              setLoaded(true);
+              window.setTimeout(() => hideBtn.current?.focus(), 0);
+            }}
+          >
+            Load the post from LinkedIn
+          </button>
+        )}
+        <Link href={`/blog/${post.slug}`} className="text-center sm:text-left py-2 text-emerald-deep underline underline-offset-4 hover:text-gold-warm">
+          Or read it here on my site
+        </Link>
+      </div>
+      {id && (
+        <p className="m-0 flex items-center gap-2 text-sm text-foreground/70">
+          <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+          Loading it shares your visit with LinkedIn.
+        </p>
+      )}
+    </GlassCard>
+  );
+}
 
 export default function Blog() {
   const [activeCategory, setActiveCategory] = useState("all");
@@ -140,8 +231,8 @@ export default function Blog() {
             </GlassCard>
           </motion.div>
 
-          {/* Embedded LinkedIn posts (live from LinkedIn) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+          {/* The newest LinkedIn posts: text first, the embed only on request */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8 items-start">
             {linkedinPosts.slice(0, 4).map((post, i) => (
               <motion.div
                 key={post.slug}
@@ -151,18 +242,7 @@ export default function Blog() {
                 variants={fadeUp}
                 custom={i}
               >
-                <GlassCard variant="medium" className="overflow-hidden">
-                  <iframe
-                    src={`https://www.linkedin.com/embed/feed/update/${post.sourceUrl.split("activity-")[1]?.split("-")[0] ? `urn:li:activity:${post.sourceUrl.split("activity-")[1]?.split("-")[0]}` : ""}`}
-                    height="400"
-                    width="100%"
-                    frameBorder="0"
-                    allowFullScreen
-                    title={post.title}
-                    className="bg-white rounded-lg"
-                    loading="lazy"
-                  />
-                </GlassCard>
+                <LinkedInCard post={post} />
               </motion.div>
             ))}
           </div>
