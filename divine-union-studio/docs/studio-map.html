@@ -66,7 +66,7 @@ code, .cmd { font-family: var(--mono); font-size: 0.86em; }
 @media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
 
 .reel { display: grid; gap: 0; }
-.stage { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; }
+.stage { scroll-margin-top: 16px; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; }
 .rail { display: flex; flex-direction: column; align-items: center; }
 .num {
   width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
@@ -108,6 +108,19 @@ code, .cmd { font-family: var(--mono); font-size: 0.86em; }
 
 .loop { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 10px; }
 footer { color: var(--muted); font-size: 0.82rem; }
+
+/* Your part: what you do at this stage, and what the Studio is waiting on you for. */
+.mine { border-left: 3px solid var(--you); background: var(--panel); border-radius: 0 10px 10px 0; padding: 10px 14px; display: grid; gap: 8px; font-size: 0.88rem; box-shadow: inset 0 0 0 1px var(--line); }
+.mine .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 20px; }
+.mine h4 { margin: 0 0 4px; font: 600 0.72rem var(--body); text-transform: uppercase; letter-spacing: 0.07em; color: var(--you); }
+.mine .wait h4 { color: var(--gate); }
+.mine ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.mine .none { color: var(--muted); }
+.count { font: 600 0.72rem var(--body); color: var(--gate); background: var(--gate-soft); border-radius: 999px; padding: 2px 9px; vertical-align: middle; margin-left: 6px; white-space: nowrap; }
+.sw.mine { background: var(--panel); border-color: var(--you); border-width: 0 0 0 3px; border-radius: 0; }
+.glance { background: var(--panel); border: 1.5px solid var(--gate); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; }
+.glance ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 0.92rem; }
+.glance a { color: var(--gate); }
 @media (prefers-reduced-motion: no-preference) { .step { transition: transform .15s; } .step:hover { transform: translateY(-1px); } }
 </style>
 
@@ -121,12 +134,25 @@ footer { color: var(--muted); font-size: 0.82rem; }
       <span class="key"><span class="sw gate"></span>The Studio waits for your tap</span>
       <span class="key"><span class="sw studio"></span>The Studio does it</span>
       <span class="key"><span class="sw new"></span>Added 2026-11-22</span>
+      <span class="key"><span class="sw mine"></span>Your part: your steps, and what's waiting on you</span>
     </div>
   </header>
 
+  <section class="glance" aria-label="Waiting on you, in order">
+    <h2>Waiting on you, in the order I'd do them</h2>
+    <ol>
+      <li>Send <span class="cmd">/decide</span> and tap answers to the 10 open decisions (one of them is your Suno plan). <a href="#side-decisions">Decisions</a></li>
+      <li>Make your music beds in Suno from <span class="cmd">/beds sheet civics</span> and send them back with <code>#bed</code>. <a href="#side-beds">Music beds</a></li>
+      <li>Drop your first Regen Civics order. <a href="#stage-1">Stage 1</a></li>
+      <li>Set up Google sign-in for YouTube numbers. <a href="#stage-5">Stage 5</a></li>
+      <li>Once you pick the Divine Union look on its card, send that look's font files, then set the bios. <a href="#stage-4">Stage 4</a></li>
+      <li>Footage for the library and B-roll, by about December 22. <a href="#stage-1">Stage 1</a></li>
+    </ol>
+  </section>
+
   <div class="main">
     <section class="reel" aria-label="The five stages of a drop">
-      <div class="stage">
+      <div class="stage" id="stage-1">
         <div class="rail"><div class="num">1</div><div class="track"></div></div>
         <div class="body">
           <h2>You drop</h2>
@@ -137,10 +163,23 @@ footer { color: var(--muted); font-size: 0.82rem; }
             <div class="step you">A one-line note<small>a tag picks the lane: <code>#civics</code> <code>#du</code></small></div>
           </div>
           <p class="note">No tag means Regen Civics. <code>#rye</code> and <code>#seeds</code> also mean Regen Civics now. <code>#ship</code>, <code>#priestess</code> and <code>#amora</code> pick a series inside it.</p>
+          <div class="mine">
+            <div class="cols">
+              <div><h4>Your steps</h4><ul>
+                <li>Record on your phone: talking to camera, voice memos, photos</li>
+                <li>Send them on the drop page or to the bot, with one line about what it's for</li>
+                <li>Add <code>#du</code> for Divine Union; leave it off for Regen Civics</li>
+              </ul></div>
+              <div class="wait"><h4>Waiting on you <span class="count">2</span></h4><ul>
+                <li>Your first Regen Civics order. Everything below starts with it.</li>
+                <li>Footage for the library, B-roll and voiceover by voice memo. I check for it around December 22.</li>
+              </ul></div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="stage">
+      <div class="stage" id="stage-2">
         <div class="rail"><div class="num">2</div><div class="track"></div></div>
         <div class="body">
           <h2>The Studio reads the order</h2>
@@ -156,10 +195,22 @@ footer { color: var(--muted); font-size: 0.82rem; }
             <div class="step gate">G0: approve the plan card</div>
             <span class="note">Approve, Edit or Kill. A thin brief gets up to 3 multiple-choice questions first. No footage means you get a shoot list.</span>
           </div>
+          <div class="mine">
+            <div class="cols">
+              <div><h4>Your steps</h4><ul>
+                <li>Answer the multiple-choice questions, if any come</li>
+                <li>Read the plan card: the pieces, the lanes, the cost estimate</li>
+                <li>Tap Approve, Edit (say what to change) or Kill</li>
+              </ul></div>
+              <div class="wait"><h4>Waiting on you</h4><ul>
+                <li class="none">Nothing yet. A plan card comes once you drop an order.</li>
+              </ul></div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="stage">
+      <div class="stage" id="stage-3">
         <div class="rail"><div class="num">3</div><div class="track"></div></div>
         <div class="body">
           <h2>Each piece gets made</h2>
@@ -179,10 +230,24 @@ footer { color: var(--muted); font-size: 0.82rem; }
             <div class="step gate">Review: Approve or Redo</div>
             <span class="note">A Redo note is redone and becomes a lesson, and it is never lost to a warning the first cut already had. Long-form never goes out without its own Approve.</span>
           </div>
+          <div class="mine">
+            <div class="cols">
+              <div><h4>Your steps</h4><ul>
+                <li>Watch each video card</li>
+                <li>Tap Approve, or Redo with a short note on what to change</li>
+                <li>Approve each long-form cut on its own</li>
+              </ul></div>
+              <div class="wait"><h4>Waiting on you <span class="count">3</span></h4><ul>
+                <li>Music beds from Suno. Until they're in, Regen Civics videos go out with no music under the voice.</li>
+                <li>The Divine Union look (C, D or E, on a decision card), then that look's font files. Its brand kit stays a draft until then.</li>
+                <li>Decision cards: whether a Suno bed alone needs the AI label, and who is on screen in the hymn videos.</li>
+              </ul></div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="stage">
+      <div class="stage" id="stage-4">
         <div class="rail"><div class="num">4</div><div class="track"></div></div>
         <div class="body">
           <h2>You post by hand</h2>
@@ -193,10 +258,25 @@ footer { color: var(--muted); font-size: 0.82rem; }
             <div class="step you new">Tap Mark posted<small>paste the link, or add it later with <code>/posted</code></small></div>
           </div>
           <p class="note">Your posts set the spacing between future posts and stop the Studio from repeating a moment within 90 days. Divine Union items carry a pre-post checklist. Automatic posting through Upload-Post comes later; a reminder is set for December 7.</p>
+          <div class="mine">
+            <div class="cols">
+              <div><h4>Your steps</h4><ul>
+                <li>Open the 8 a.m. list (or send <span class="cmd">/today</span>)</li>
+                <li>Save the zip, post on the app, paste the caption and first comment</li>
+                <li>Turn on the app's AI label when the list says so</li>
+                <li>Tap Mark posted and paste the link, or send "skip"</li>
+              </ul></div>
+              <div class="wait"><h4>Waiting on you <span class="count">3</span></h4><ul>
+                <li>Divine Union bios: paste each into <span class="cmd">/bio du tiktok</span> (and the others) to check the tell, then send <span class="cmd">/posting du on</span>. This comes after the look.</li>
+                <li>Decision cards: where each lane posts first, freeing the @RegenCivics handle, Divine Union on Facebook, Threads and X for Regen Civics.</li>
+                <li>December 7: whether to start Upload-Post.</li>
+              </ul></div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="stage">
+      <div class="stage" id="stage-5">
         <div class="rail"><div class="num">5</div></div>
         <div class="body">
           <h2>The numbers teach the next one</h2>
@@ -207,6 +287,18 @@ footer { color: var(--muted); font-size: 0.82rem; }
             <div class="step">Back to stage 2</div>
           </div>
           <p class="note">YouTube numbers start once you connect each channel to Google once. TikTok and Instagram numbers come with Upload-Post.</p>
+          <div class="mine">
+            <div class="cols">
+              <div><h4>Your steps</h4><ul>
+                <li>Read the Sunday digest</li>
+                <li>Add a link it says is missing with <span class="cmd">/posted</span></li>
+                <li>Disagree with a lesson? <span class="cmd">/lessons</span>, then <span class="cmd">/forget</span> it</li>
+              </ul></div>
+              <div class="wait"><h4>Waiting on you <span class="count">1</span></h4><ul>
+                <li>Google sign-in for YouTube: make an OAuth client in Google Cloud, put its ID and secret into Railway, then run <code>pnpm youtube:auth civics</code> (and <code>du</code>) and paste each refresh token into Railway. Steps are in your shortlist.</li>
+              </ul></div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -217,6 +309,21 @@ footer { color: var(--muted); font-size: 0.82rem; }
         <h3>Decisions</h3>
         <p>Open questions arrive as buttons, 5 at a time, with my pick marked. Nothing answers itself.</p>
         <p><span class="cmd">/decide</span> <span class="cmd">/decisions</span></p>
+        <div class="mine" id="side-decisions">
+          <div><h4>Your steps</h4><ul><li>Send <span class="cmd">/decide</span>, tap an answer on each card, send it again for the next 5</li></ul></div>
+          <div class="wait"><h4>Waiting on you <span class="count">10</span></h4><ul>
+            <li>Your Suno plan</li>
+            <li>Whether a Suno bed alone needs the AI label</li>
+            <li>The Divine Union look, round 2</li>
+            <li>Where each lane posts first in month 1</li>
+            <li>Divine Union on Facebook</li>
+            <li>Threads and X for Regen Civics</li>
+            <li>Who is on screen in the hymn videos</li>
+            <li>The pay reply in kayfabe.md</li>
+            <li>Freeing the @RegenCivics handle</li>
+            <li>Keeping 3 clips from your first order as tests</li>
+          </ul></div>
+        </div>
       </div>
       <div class="box new">
         <span class="tag">New</span>
@@ -227,11 +334,26 @@ footer { color: var(--muted); font-size: 0.82rem; }
           <li>The edit picks one and lowers it under your voice</li>
           <li>Divine Union stays silent by default</li>
         </ul>
+        <div class="mine" id="side-beds">
+          <div><h4>Your steps</h4><ul>
+            <li>Send <span class="cmd">/beds sheet civics</span></li>
+            <li>Paste each prompt into Suno, keep the take you like</li>
+            <li>Send the file with a caption like <code>#bed #civics warm hopeful pro</code></li>
+          </ul></div>
+          <div class="wait"><h4>Waiting on you <span class="count">2</span></h4><ul>
+            <li>Your Suno plan (on a decision card). Beds made on Free get flagged.</li>
+            <li>The beds themselves: up to 10 for Regen Civics</li>
+          </ul></div>
+        </div>
       </div>
       <div class="box new">
         <span class="tag">New</span>
         <h3>Divine Union replies</h3>
         <p><span class="cmd">/reply</span> a pasted comment. Believers, people in distress, and anyone trying to buy come to you, with a plain reply ready. Everything else gets an in-character draft that passes the lint.</p>
+        <div class="mine">
+          <div><h4>Your steps</h4><ul><li>Paste a comment after <span class="cmd">/reply</span>, then post the draft yourself or answer it as you</li></ul></div>
+          <div class="wait"><h4>Waiting on you</h4><ul><li class="none">Nothing until Divine Union starts posting</li></ul></div>
+        </div>
       </div>
       <div class="box">
         <h3>Safety nets, always on</h3>
