@@ -109,6 +109,21 @@ function Trailhead() {
             Skip to your path
           </a>
         </div>
+        {/* new here: who I am, what I do, how to reach me, in plain words */}
+        <div className="ex-new-box mt-7">
+          <p className="mpe-mono text-[0.66rem] m-0" style={{ color: "#2c6464" }}>New here?</p>
+          <ul className="m-0 mt-1.5 p-0 list-none space-y-1 leading-snug">
+            <li>I'm Rye, a former US Marine who now designs the games villages use to share their money, decisions and work.</li>
+            <li>Right now I'm building Amora in Costa Rica, the ReGen Ship in Cascadia and ReGen Civics online.</li>
+            <li>
+              Want to talk?{" "}
+              <Link href="/contact" className="mpe-link">
+                Write to me
+              </Link>
+              , or follow the trail down and play.
+            </li>
+          </ul>
+        </div>
         {/* for villages: the price, the time and how to start, on the first screen */}
         <div className="ex-village-box mt-7">
           <p className="mpe-mono text-[0.66rem] m-0" style={{ color: "#4b6b3a" }}>For land projects and village founders</p>
@@ -571,6 +586,12 @@ function TrailScore() {
   const [village, setVillage] = useState(boot.village);
   const [films, setFilms] = useState(0);
   const [xp, setXp] = useState<{ a: number; b: number; role: string | null } | null>(null);
+  const [shared, setShared] = useState<{ plants: number; travelers: number } | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setShared((e as CustomEvent<{ plants: number; travelers: number }>).detail);
+    window.addEventListener("trail:stats", on);
+    return () => window.removeEventListener("trail:stats", on);
+  }, []);
   useEffect(() => {
     setFilms(Math.min(FILM_COUNT, filmsSeen().length));
     try {
@@ -626,6 +647,12 @@ function TrailScore() {
           <h2 id="score-title" className="mpe-display text-4xl md:text-5xl mt-1 mb-5">
             What you played on the way down
           </h2>
+          {shared && shared.plants > 0 && (
+            <p className="mpe-soft -mt-3 mb-5">
+              The forest is shared: {shared.travelers > 1 ? `${shared.travelers.toLocaleString("en-US")} travelers have` : "travelers have"} planted{" "}
+              {shared.plants.toLocaleString("en-US")} plants along this trail.
+            </p>
+          )}
           <ul className="trail-score-tiles">
             {tiles.map((t) => (
               <li key={t.v}>

@@ -7,6 +7,7 @@ import { appRouter } from "../routers";
 import { registerStorageRoutes } from "../storage";
 import { registerVoiceQuestRoutes, questGate } from "../voiceQuest";
 import { registerVoiceRoutes, voicesGate } from "../voices";
+import { registerTrailRoutes } from "../trail";
 import compression from "compression";
 import { registerReelRoutes } from "../reel";
 import { createContext } from "./context";
@@ -57,6 +58,7 @@ async function startServer() {
   // Voice quest inquiries and Rye's private voice inbox.
   registerVoiceQuestRoutes(app);
   registerVoiceRoutes(app);
+  registerTrailRoutes(app);
   registerReelRoutes(app);
   // tRPC API
   app.use(
