@@ -56,6 +56,9 @@ export const KIND_WORDS: Record<JobKind, Words> = {
   bed_analyze: { what: "measuring a music bed", means: "Send the file again with #bed." },
   bed_compose: { what: "making Eleven Music beds", means: "The beds made before it stopped are kept." },
   numbers_digest: { what: "the weekly numbers", means: "/numbers tries again." },
+  resolve_export: { what: "making a Resolve bundle", means: "/resolve tries again." },
+  final_capture: { what: "downloading a #final video", means: "Send the file again with #final." },
+  final_check: { what: "checking a #final video", means: "Send the file again with #final." },
 };
 
 /** The last error as a short plain reason, never a link or an id. */

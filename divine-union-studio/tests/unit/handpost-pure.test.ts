@@ -104,13 +104,13 @@ describe("the messages", () => {
         "Zip: tap Download zip.",
       ].join("\n"),
     );
-    expect(msgs[1]!.buttons).toEqual([[{ text: "Download zip", data: "", url: "https://r2.test/zip" }], [{ text: "Mark posted", data: "mp:p1" }]]);
+    expect(msgs[1]!.buttons).toEqual([[{ text: "Download zip", data: "", url: "https://r2.test/zip" }], [{ text: "Mark posted", data: "mp:p1" }, { text: "Open in Resolve", data: "rx:piece-p1" }]]);
     expect(msgs[2]!.text).toBe("Rent is due, and the soil does not care.\n\n#regen #civics");
     expect(msgs[3]!.text).toBe("Which part of your street could hold water?");
     // No zip yet: no download button, and the card says how to get it.
     expect(msgs[4]!.text).toContain("AI label: ON (Altered or synthetic content: Yes)");
     expect(msgs[4]!.text).toContain("Zip: being made. Send /today in a few minutes for the link.");
-    expect(msgs[4]!.buttons).toEqual([[{ text: "Mark posted", data: "mp:p2" }]]);
+    expect(msgs[4]!.buttons).toEqual([[{ text: "Mark posted", data: "mp:p2" }, { text: "Open in Resolve", data: "rx:piece-p2" }]]);
     expect(msgs[5]!.text).toBe("Who owns the rain?");
   });
 

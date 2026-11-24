@@ -278,6 +278,29 @@ result, `approve_odds`), and `pieces.edl_version` is the newest.
   renderer renders only an EDL whose `check.ok` is true, and refuses every
   other.**
 
+# The Resolve room: bundles and hand-finished finals
+
+No new table or column (`docs/plans/wp-resolve-export.md`).
+
+- **The bundle**, `review/resolve/{orderId}/{pieceId}/e{v}-{ms}.zip` (R2's
+  60-day `review/` rule clears it), made by `resolve_export`
+  (`stations/18-resolve/bundle.ts`) from a passing EDL only. Its
+  `studio.json` is `resolve-bundle/1`: `made_by` (`resolve-export@1`),
+  `made_at`, `piece` ("14-2"), `piece_id`, `order_id`, `lane`,
+  `edl_version`, `platforms` (each `platform`, `width`, `height`, `fps`,
+  `frames`, `fcpxml`, `otio`), `media` (relative paths) and `return` (the
+  caption that sends a final back, `#final 14-2`). The last bundle per piece
+  is remembered in `app_state` `resolve_bundle:<pieceId>`.
+- **A hand-finished final** is a `renders` row: role `variant`,
+  `variant_key` `final-<platform>`, `platforms` the packages it serves,
+  `recipe_hash` the sha256 of `hand_finished:<pieceId>:tg:<file_unique_id>`
+  (the same file twice is refused), `final_key` under `final/` (kept), and
+  `flags` `hand_finished` and `final_from:<who>`. Its packages point at it
+  through `packages.render_id`, so the post today zip and `posts` reach it;
+  `isHandFinished()` in `shared/final-gate.ts` is how a reader tells. Its
+  card is a `fine_cut` gate on the row's id. Kept Studio cut: the row is
+  `failed` with `error` saying so.
+
 # Table: posts (the post history, upgrades v2 item 5)
 
 One row per package Rye posted by hand, written by Mark posted on the daily

@@ -86,6 +86,14 @@ describe("laneDigest", () => {
     for (const line of lines) expect(line).not.toMatch(/—/);
   });
 
+  test("a post Rye's partner finished by hand in Resolve says so, so the numbers can tell", () => {
+    const hand = post({ code: "14-2", handFinished: true, url: "https://youtube.com/shorts/aaaaaaaaaaa", metrics: { avg_view_pct: 82, views_7d: 2100 } });
+    const studio = post({ code: "14-3", url: "https://youtube.com/shorts/bbbbbbbbbbb", metrics: { avg_view_pct: 41, views_7d: 300 } });
+    const lines = laneDigest(input({ judged: [hand, studio], total: 2 }));
+    expect(lines).toContain("Best: 14-2 (hand-finished), 2,100 views at 7 days. https://youtube.com/shorts/aaaaaaaaaaa");
+    expect(lines).toContain("Worst: 14-3, 300 views at 7 days. https://youtube.com/shorts/bbbbbbbbbbb");
+  });
+
   test("YouTube not connected: the post history only, and nothing judged", () => {
     const lines = laneDigest(input({ youtube: { state: "not_connected" }, thisWeek: [post({ postedAt: daysAgo(2) })], judged: [post({ metrics: null })], total: 2 }));
     expect(lines).toEqual(["Regen Civics: 1 post this week, 2 in all.", "YouTube isn't connected for this lane yet."]);

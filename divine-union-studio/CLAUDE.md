@@ -87,6 +87,8 @@ stations/
                  planner, the estimate, the G0 card, plan edits, clarifying questions
   11-mine/       M1 multi-video mining per order and lane: chunks, the blind judge, select
   12-direct/     M1 the Director, Check (C01 to C23), EDL ops, the fallback EDL
+  18-resolve/    the Resolve room: Open in Resolve bundles (FCPXML, OTIO, SRT,
+                 media) and #final, hand-finished cuts coming back
 shared/          db schema, contract, status, queue, agent wrapper, kayfabe
 app/             wiring: inbound routing, commands, worker loops, main.ts
 scripts/         brief-validate, brain-dry, canon-merge, smoke
@@ -141,6 +143,8 @@ pnpm smoke            one live call to each outside service (keys in .env)
 pnpm look:swap <C|D|E> [--dry-run]  put Rye's chosen Divine Union look into
                       brand.json and style.css (stays DRAFT; see
                       docs/lanes/divine-union/launch/look-swap.md)
+pnpm otio:validate <folder|file.otio>  read an unzipped Resolve bundle's .otio
+                      files with the real opentimelineio (needs uvx; dev only)
 ```
 
 `/reply <comment>` sorts a comment Rye pasted from a Divine Union post
@@ -266,6 +270,24 @@ number is never zero. Clear outliers become taste `feedback_events` (via
 Instagram and Facebook numbers wait for Upload-Post (`MetricsSource` in
 `stations/08-analytics/sources.ts`); thumbnail click-through waits for the
 Reporting API (TODO in `youtube.ts`).
+
+The Resolve room (`stations/18-resolve/`, `docs/plans/wp-resolve-export.md`,
+setup in `docs/setup/resolve-room.md`): `/resolve 14-2`, or Open in Resolve on
+a post today card, queues a `resolve_export` job (render role) that lays out
+each platform version from the renderer's own `planVariant` (picture, fill
+placeholders, voice, the bed at its mix level, markers for the hook, drawn
+text, fills and Check warnings), writes `timeline-<platform>.fcpxml` (1.9) and
+`.otio`, `captions-<platform>.srt`, `brand.json`, `README.txt` and `media/`,
+and zips it to R2 under `review/resolve/` (Zip64 past 4 GB). Rye gets a 7-day
+presigned link that needs no login. A video captioned `#final 14-2 [platform]`
+(from Rye or a listed sender) is that piece's hand-finished master: a renders
+row flagged `hand_finished` (`final_capture` on the api, `final_check` on
+render), probed, run through the technical QC, and put on its approved
+packages as `ready` with the package lints run again; its card is a `fine_cut`
+gate (`shared/final-gate.ts`): Approve final, or Keep Studio cut. A piece must
+be approved before a final; no final approves itself, so long-form keeps
+Rye's Approve. A Claude session on the finishing laptop reads
+`resolve-room/CLAUDE.md`.
 
 Local renders need ffmpeg and ffprobe on PATH (the integration tests skip
 without them). Production is Debian trixie's ffmpeg 7.1, and the renderer

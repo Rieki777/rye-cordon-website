@@ -23,10 +23,12 @@ test("every job kind belongs to exactly one role", () => {
 });
 
 test("api captures and sweeps the drop page's uploads, render cuts, the worker runs the rest, all runs everything", () => {
-  expect(kindsOf("api")).toEqual(["capture", "multipart_sweep", "bed_capture"]);
+  // The Resolve room: a #final file comes off Telegram on the api, as capture does.
+  expect(kindsOf("api")).toEqual(["capture", "multipart_sweep", "bed_capture", "final_capture"]);
   // WP 1.3: everything that decodes or encodes media is render's; the paid voice tiers and the order parent are the worker's.
   // WP 1.5: the piece renders and the HyperFrames layer are render's too.
-  expect(kindsOf("render")).toEqual(["cut", "normalize", "analyze", "sync", "color_fit", "enhance_picture", "enhance_voice", "mezz", "render_piece", "render_variant", "graphics", "qc", "cover", "package_zip", "bed_analyze"]);
+  // The Resolve room: the bundle moves media, and a final is probed and QC'd: render's.
+  expect(kindsOf("render")).toEqual(["cut", "normalize", "analyze", "sync", "color_fit", "enhance_picture", "enhance_voice", "mezz", "render_piece", "render_variant", "graphics", "qc", "cover", "package_zip", "bed_analyze", "resolve_export", "final_check"]);
   // WP 1.6b: covers and zips read finished files and run Chrome: render's.
   expect(kindsOf("worker")).toEqual([
     "transcribe",

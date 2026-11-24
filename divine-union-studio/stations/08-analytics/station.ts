@@ -14,7 +14,8 @@
 import { asc, eq } from "drizzle-orm";
 import type { Config } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
-import { orders, packages, pieces, posts } from "../../shared/db/schema.ts";
+import { orders, packages, pieces, posts, renders } from "../../shared/db/schema.ts";
+import { isHandFinished } from "../../shared/final-gate.ts";
 import { LANE_IDS, laneOf, type LaneId } from "../../shared/lanes.ts";
 import type { Messenger } from "../../shared/messenger.ts";
 import { effectiveFields } from "../../shared/packages.ts";
@@ -42,18 +43,20 @@ export type AnalyticsDeps = {
   googleFetch?: typeof fetch;
 };
 
-type LanePost = PostRow & { code: string; title: string | null };
+type LanePost = PostRow & { code: string; title: string | null; handFinished: boolean };
 
 const ageDays = (p: { postedAt: Date }, now: Date): number => Math.floor((now.getTime() - p.postedAt.getTime()) / DAY_MS);
 
 /** The lane's posts, oldest first, with the piece's code and the package's title (Rye's edits on top). */
 async function lanePosts(db: Db, lane: LaneId): Promise<LanePost[]> {
   const rows = await db
-    .select({ post: posts, seq: orders.seq, n: pieces.n, pkg: packages })
+    .select({ post: posts, seq: orders.seq, n: pieces.n, pkg: packages, renderFlags: renders.flags })
     .from(posts)
     .leftJoin(pieces, eq(pieces.id, posts.pieceId))
     .leftJoin(orders, eq(orders.id, posts.orderId))
     .leftJoin(packages, eq(packages.id, posts.packageId))
+    // The Resolve room: the render the package plays says whether it was finished by hand.
+    .leftJoin(renders, eq(renders.id, packages.renderId))
     .where(eq(posts.lane, lane))
     .orderBy(asc(posts.postedAt), asc(posts.id));
   return rows.map((r) => {
@@ -63,6 +66,7 @@ async function lanePosts(db: Db, lane: LaneId): Promise<LanePost[]> {
       ...r.post,
       code: r.seq !== null && r.n !== null ? postCode(r.seq, { id: r.post.pieceId, n: r.n }) : pieceCode({ id: r.post.pieceId, n: 0 }),
       title: fields?.title ?? firstLine,
+      handFinished: isHandFinished({ flags: r.renderFlags ?? [] }),
     };
   });
 }
@@ -116,7 +120,17 @@ export async function runLane(deps: AnalyticsDeps, lane: LaneId, now: Date, sign
   // 3. The digest, from the newest numbers.
   if (all.length === 0) return { lane, lines: null, youtube, notes };
   const { thisWeek, judged } = weeksOf(now, timeZone);
-  const asDigest = (p: LanePost): DigestPost => ({ id: p.id, code: p.code, platform: p.platform, account: p.account, title: p.title, url: p.url, postedAt: p.postedAt, metrics: latest.get(p.id)?.metrics ?? null });
+  const asDigest = (p: LanePost): DigestPost => ({
+    id: p.id,
+    code: p.code,
+    platform: p.platform,
+    account: p.account,
+    title: p.title,
+    url: p.url,
+    postedAt: p.postedAt,
+    metrics: latest.get(p.id)?.metrics ?? null,
+    ...(p.handFinished ? { handFinished: true } : {}),
+  });
   const within = (r: { from: Date; to: Date }) => all.filter((p) => p.postedAt >= r.from && p.postedAt < r.to).map(asDigest);
   const lines = laneDigest({
     lane,
