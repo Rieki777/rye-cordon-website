@@ -16,6 +16,7 @@ import { PROFILES, type PlatformId, type PlatformProfile } from "../../shared/pl
 import { fromLocal, localParts } from "../16-package/schedule.ts";
 import { postText } from "../16-package/lint.ts";
 import { checklistText, type CheckLine } from "./checklist.ts";
+import { resolveButtonData } from "../18-resolve/command.ts";
 
 /** A Mark posted button's data: mp:<packageId>. */
 export const MARK_POSTED = "mp:";
@@ -152,7 +153,8 @@ export function todayMessages(view: TodayView): OutMessage[] {
     if (item.posted) continue;
     const buttons: Button[][] = [];
     if (item.zipUrl) buttons.push([{ text: "Download zip", data: "", url: item.zipUrl }]);
-    buttons.push([{ text: "Mark posted", data: markPostedData(item.id) }]);
+    // The Resolve room: the piece as a DaVinci Resolve bundle, to finish by hand before it goes up.
+    buttons.push([{ text: "Mark posted", data: markPostedData(item.id) }, { text: "Open in Resolve", data: resolveButtonData(item.pieceId) }]);
     out.push({ key: `${item.id}:card`, text: cardText(item, view.timeZone), buttons }, ...copyMessages(item));
   }
   return out;

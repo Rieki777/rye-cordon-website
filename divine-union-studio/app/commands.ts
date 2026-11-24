@@ -32,6 +32,7 @@ import { decideCommand, decisionsCommand } from "./decisions.ts";
 import { bioCommand, postedCommand, postingCommand, sendToday } from "../stations/17-handpost/station.ts";
 import { replyCommand } from "./reply-command.ts";
 import { bedCommand, bedsCommand } from "./bed-commands.ts";
+import { resolve } from "./resolve-jobs.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
@@ -114,6 +115,7 @@ export function helpText(config: Config): string {
     "/decide  open decisions as buttons, 5 at a time. /decisions lists open ones and recent answers",
     "/today  what to post today: zips, captions and a Mark posted button (it also comes every morning)",
     "/posted 14-2 <link>  add the link to a post you marked without one",
+    "/resolve 14-2  a link to piece 14-2 as a DaVinci Resolve bundle, to finish by hand. Send the finished video back with #final 14-2",
     "/posting  which lanes post. /posting du on, /posting du off",
     "/bio du tiktok <bio>  check an account's bio against the tell. /bio civics <bio> for a Regen Civics bio",
     "/beds sheet du  10 Suno prompts for music beds. Send each file back with #bed #du, its moods and your plan (pro)",
@@ -504,6 +506,9 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
     // Upgrades v2 item 9: the weekly numbers digest, now.
     case "numbers":
       return numbersCommand(ctx, c.args);
+    // The Resolve room: a piece's Open in Resolve bundle.
+    case "resolve":
+      return resolve(ctx, c.args);
     case "backup":
       await requestBackup(ctx.deps.db);
       await ctx.deps.messenger.send("Backing up the database now. I'll say when it's in R2, with its size.");

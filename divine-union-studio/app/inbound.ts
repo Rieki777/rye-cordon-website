@@ -33,6 +33,9 @@ import { answerDecisionNote, onDecisionButton } from "./decisions.ts";
 // Upgrades v2 item 5: Mark posted and its link
 import { answerPostPrompt, onMarkPosted } from "../stations/17-handpost/station.ts";
 import { parseMarkPosted } from "../stations/17-handpost/today.ts";
+// The Resolve room: Open in Resolve, and finished cuts coming back with #final
+import { parseResolveButton } from "../stations/18-resolve/command.ts";
+import { onResolveButton } from "./resolve-jobs.ts";
 
 const NOTE_WINDOW_MS = 60 * 60_000;
 
@@ -228,6 +231,9 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
       // The post today list's Mark posted.
       const posted = parseMarkPosted(i.data);
       if (posted) return onMarkPosted(ctx.deps, i.callbackId, posted);
+      // The Resolve room: a post today card's Open in Resolve.
+      const resolvePiece = parseResolveButton(i.data);
+      if (resolvePiece) return onResolveButton(ctx, i.callbackId, resolvePiece);
       // M1 1.7: an order card's "Approve the 19".
       if (await onOrderButton(ctx.deps, i.callbackId, i.data)) return;
       // A decision card's answer.

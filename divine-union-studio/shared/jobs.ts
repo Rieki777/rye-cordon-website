@@ -76,6 +76,10 @@ export const JOB_KINDS = [
   "bed_compose",
   // Upgrades v2 item 9: the weekly numbers digest, and /numbers.
   "numbers_digest",
+  // The Resolve room (stations/18-resolve): a piece's Open in Resolve bundle, and a #final file's capture and check.
+  "resolve_export",
+  "final_capture",
+  "final_check",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
@@ -178,6 +182,11 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, RolePart>> = {
   bed_compose: "worker",
   // Upgrades v2 item 9: calls Google's APIs (free, but an outside service), like the worker's other calls out.
   numbers_digest: "worker",
+  // The Resolve room: the bundle streams gigabytes of media (render, like package_zip); a #final file
+  // comes off the api's Bot API server (api, like capture); its probe and QC decode it (render, like qc).
+  resolve_export: "render",
+  final_capture: "api",
+  final_check: "render",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind; `core` every kind but render's. */
