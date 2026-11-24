@@ -10,3 +10,5 @@ docs/evolve/inputs/
 web/dist/
 # pnpm youtube:auth leaves a lane's refresh token here for Rye to paste into Railway. Never committed.
 .youtube-token-*.txt
+# Test renders (big video files). Never committed.
+renders/
