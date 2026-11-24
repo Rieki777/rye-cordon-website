@@ -4,6 +4,7 @@
 //
 //   README.txt                  how to open it, three steps each
 //   studio.json                 which piece, cut and platforms (the finish's return reads it)
+//   brand.json                  the lane's look as the Studio renders it (colors, fonts, captions)
 //   timeline-<platform>.fcpxml  per platform version, for Resolve's File > Import > Timeline
 //   timeline-<platform>.otio    the same, for Kdenlive and Resolve 18.5+
 //   captions-<platform>.srt     the words on screen
@@ -85,7 +86,7 @@ function chaptersOnTimeline(edl: Pick<Edl, "chapters" | "segments" | "variants">
 }
 
 /** The README: what's in it, how to open it in Resolve and in Kdenlive, what the timeline leaves to the finish, and how to send it back. */
-export function readmeText(o: { code: string; lane: string; edlVersion: number; madeAt: Date; timelines: readonly ExportTimeline[] }): string {
+export function readmeText(o: { code: string; lane: string; kayfabe: boolean; edlVersion: number; madeAt: Date; timelines: readonly ExportTimeline[] }): string {
   const first = o.timelines[0]!;
   const fx = `timeline-${slug(first.platform)}.fcpxml`;
   const ot = `timeline-${slug(first.platform)}.otio`;
@@ -111,13 +112,23 @@ export function readmeText(o: { code: string; lane: string; edlVersion: number; 
     "- Voice on the first audio track, from its own clean file. The music bed, if any, on the second, at the level the Studio mixed it.",
     "- Markers: the hook, the text the Studio draws on screen, each FILL (a placeholder: what goes there), chapters, the ending, and any warnings.",
     "- captions-<platform>.srt: the words on screen. Import it as subtitles if you want the Studio's captions.",
+    "- brand.json: the lane's colors, fonts and caption style, as the Studio uses them.",
     "",
     "What the finish adds by hand",
     "- Framing: the picture is not reframed. Fit or reframe it to the timeline's size.",
     "- Color, titles and graphics, burned-in captions, voice leveling, and ducking the bed under the voice.",
+    ...(o.kayfabe
+      ? [
+          "",
+          "Divine Union rules for anything you add",
+          "- The characters never wink. Add no text that hints it's a joke.",
+          "- Nothing that sells: no prices, links, or booking lines beyond what the characters say on camera.",
+          "- Nothing that points to Rye or his real name, accounts or links.",
+        ]
+      : []),
     "",
     "Send it back",
-    `Export H.264 or H.265 at the timeline's size. Send the file to the Studio bot with the caption #final ${o.code}, adding the platform for one version only (#final ${o.code} ${first.platform}). Or send it to Rye and he sends it in.`,
+    `Export H.264 or H.265 at the timeline's size. Send it to the Studio bot as a file (paperclip, then File, so Telegram doesn't shrink it) with the caption #final ${o.code}. Add the platform for one version only: #final ${o.code} ${first.platform}. Or send it to Rye with that caption and he forwards it.`,
     "",
   ].join("\n");
 }
@@ -178,8 +189,10 @@ export async function buildResolveBundle(deps: BundleDeps, pieceId: string, opts
     return: `#final ${code}`,
   };
   const entries: ZipSource[] = [
-    { name: "README.txt", data: Buffer.from(readmeText({ code, lane: laneOf(piece.lane).label, edlVersion, madeAt: now, timelines })) },
+    { name: "README.txt", data: Buffer.from(readmeText({ code, lane: laneOf(piece.lane).label, kayfabe: laneOf(piece.lane).kayfabe, edlVersion, madeAt: now, timelines })) },
     { name: "studio.json", data: Buffer.from(`${JSON.stringify(meta, null, 2)}\n`) },
+    // The lane's look (colors, fonts, captions, safe zones), as the Studio renders with it: what a finish keeps to.
+    { name: "brand.json", data: Buffer.from(`${JSON.stringify(kit, null, 2)}\n`) },
   ];
   for (const t of timelines) {
     entries.push({ name: `timeline-${slug(t.platform)}.fcpxml`, data: Buffer.from(toFcpxml(t)) });

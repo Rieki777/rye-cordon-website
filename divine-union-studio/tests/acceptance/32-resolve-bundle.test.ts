@@ -50,7 +50,8 @@ test("/resolve 14-1a: a zip Resolve and Kdenlive open, its link sent back short,
   const names = files.map((f) => f.name);
   const platforms = ["youtube-short", "tiktok", "instagram-reel"];
   for (const p of platforms) for (const f of [`timeline-${p}.fcpxml`, `timeline-${p}.otio`, `captions-${p}.srt`]) expect(names).toContain(f);
-  expect(names.slice(0, 2)).toEqual(["README.txt", "studio.json"]);
+  expect(names.slice(0, 3)).toEqual(["README.txt", "studio.json", "brand.json"]);
+  expect(JSON.parse(files.find((f) => f.name === "brand.json")!.data.toString())).toMatchObject({ lane: "divine-union" });
   const media = names.filter((n) => n.startsWith("media/"));
   expect(media.length).toBeGreaterThan(0);
   // Every file a timeline names is in the zip, at the same relative path.
@@ -68,6 +69,8 @@ test("/resolve 14-1a: a zip Resolve and Kdenlive open, its link sent back short,
   const readme = files.find((f) => f.name === "README.txt")!.data.toString();
   expect(readme).toContain("File > Import > Timeline");
   expect(readme).toContain(`#final ${code}`);
+  // Divine Union's rules for anything the finish adds.
+  expect(readme).toContain("The characters never wink. Add no text that hints it's a joke.");
   expect(readme).not.toMatch(/—|colour|favour/);
   const meta = JSON.parse(files.find((f) => f.name === "studio.json")!.data.toString());
   expect(meta).toMatchObject({ schema: "resolve-bundle/1", piece: code, piece_id: ids[0], lane: "divine-union", return: `#final ${code}` });
