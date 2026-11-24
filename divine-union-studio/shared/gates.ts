@@ -19,6 +19,7 @@ import { clips, feedback, gates, trialSamples, trials, COMPARE_PICKS, LESSON_STA
 import { recordFeedback, targetRef } from "./feedback-events.ts";
 import { GateNotAllowed } from "./gate-errors.ts";
 import { decisionEffects } from "./decision-gate.ts";
+import { finalEffects } from "./final-gate.ts";
 import { orderBudgetEffects } from "./order-budget.ts";
 import { orderPlanEffects } from "./order-gate.ts";
 import { pieceReviewEffects, type PieceDecideOptions } from "./piece-gate.ts";
@@ -373,6 +374,8 @@ const EFFECTS: Partial<Record<GateKind, Effects>> = {
   order_budget: orderBudgetEffects,
   // Upgrades v2 item 3: a product decision (shared/decision-gate.ts).
   decision: decisionEffects,
+  // The Resolve room: a hand-finished final, Approve final or Keep Studio cut (shared/final-gate.ts).
+  fine_cut: finalEffects,
 };
 
 export type DecideOptions = {

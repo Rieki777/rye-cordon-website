@@ -35,7 +35,8 @@ import { answerPostPrompt, onMarkPosted } from "../stations/17-handpost/station.
 import { parseMarkPosted } from "../stations/17-handpost/today.ts";
 // The Resolve room: Open in Resolve, and finished cuts coming back with #final
 import { parseResolveButton } from "../stations/18-resolve/command.ts";
-import { onResolveButton } from "./resolve-jobs.ts";
+import { isFinalCaption } from "../stations/18-resolve/final.ts";
+import { onFinalButton, onFinalVideo, onResolveButton } from "./resolve-jobs.ts";
 
 const NOTE_WINDOW_MS = 60 * 60_000;
 
@@ -158,6 +159,8 @@ async function fromPartner(ctx: Ctx, i: MessageInbound, from: Sender): Promise<v
     case "media": {
       const refusal = sizeRefusal(ctx.deps.config, i.fileSize);
       if (refusal) return reply(refusal);
+      // The Resolve room: a cut she finished by hand comes back with #final 14-2; Rye still approves it on its card.
+      if (isFinalCaption(i.caption)) return onFinalVideo(ctx, i, from);
       const note = i.caption ? `From ${from.name}: ${i.caption}` : `From ${from.name}.`;
       const res = await ingest(ctx.deps, mediaUpload(i, note, from.name));
       return reply(res.created ? `Got it. #${res.seq}. Rye gets the cards.` : `Already have that one: #${res.seq}.`);
@@ -209,6 +212,8 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
     case "media": {
       const refusal = sizeRefusal(ctx.deps.config, i.fileSize);
       if (refusal) return void (await messenger.send(refusal));
+      // The Resolve room: a video with #final 14-2 is that piece's hand-finished master, not an upload.
+      if (isFinalCaption(i.caption)) return onFinalVideo(ctx, i, null);
       // Upgrades v2 item 6: an audio file with #bed is a music bed for the library, not an upload.
       if (isBedCaption(i.caption)) {
         const res = await receiveBed({ db: ctx.deps.db, defaultLane: ctx.deps.config.defaultLane }, i);
@@ -234,6 +239,8 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
       // The Resolve room: a post today card's Open in Resolve.
       const resolvePiece = parseResolveButton(i.data);
       if (resolvePiece) return onResolveButton(ctx, i.callbackId, resolvePiece);
+      // A hand-finished final's card: Approve final or Keep Studio cut.
+      if (await onFinalButton(ctx, i.callbackId, i.data)) return;
       // M1 1.7: an order card's "Approve the 19".
       if (await onOrderButton(ctx.deps, i.callbackId, i.data)) return;
       // A decision card's answer.

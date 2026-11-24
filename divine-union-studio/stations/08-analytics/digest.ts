@@ -42,6 +42,8 @@ export type DigestPost = {
   postedAt: Date;
   /** The newest numbers, or null when none were ever read. */
   metrics: PostMetrics | null;
+  /** The Resolve room: the posted file was finished by hand (its package plays a hand_finished render). */
+  handFinished?: boolean;
 };
 
 /** How YouTube stands for the lane: reading, not connected, or connected with a problem (one line for Rye). */
@@ -147,7 +149,7 @@ function postLine(label: string, p: DigestPost): string {
   const views = known(p.metrics, "views_7d");
   const what = views !== undefined ? metricPhrase("views_7d", views) : metricPhrase("views", known(p.metrics, "views")!);
   const title = p.title ? ` ${p.title.length > 40 ? `${p.title.slice(0, 39)}…` : p.title}` : "";
-  return `${label}: ${p.code}${title}, ${what}.${p.url ? ` ${p.url}` : ""}`;
+  return `${label}: ${p.code}${p.handFinished ? " (hand-finished)" : ""}${title}, ${what}.${p.url ? ` ${p.url}` : ""}`;
 }
 
 const label = (platform: string): string => PROFILES[platform as PlatformId]?.label ?? platform;

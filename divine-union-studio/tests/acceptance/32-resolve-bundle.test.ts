@@ -5,20 +5,14 @@
 // stops working, how to open it. The zip opens: one FCPXML and one OTIO per
 // platform version, the captions, the README, and the media the timelines
 // name, at relative paths. A second /resolve links the same bundle at once.
-import { asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { jobs, pieces } from "../../shared/db/schema.ts";
-import { latestGate } from "../../shared/gates.ts";
-import { pieceCode } from "../../stations/10-plan/recovery.ts";
-import { bundleStateKey } from "../../stations/18-resolve/command.ts";
 import { getState } from "../../shared/app-state.ts";
-import { button, command } from "../helpers/events.ts";
+import { jobs } from "../../shared/db/schema.ts";
+import { bundleStateKey } from "../../stations/18-resolve/command.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
-import { timedTranscript } from "../helpers/edl.ts";
-import { success } from "../helpers/fake-agent.ts";
-import { studioResponder } from "../helpers/fake-studio.ts";
-import { SPOKEN_A, SPOKEN_B } from "../helpers/mining.ts";
-import { ORDER_ID, SOURCE_A, SOURCE_B, modelPiece, routeOut, seedOrder } from "../helpers/order-plans.ts";
+import { button, command } from "../helpers/events.ts";
+import { ORDER_ID } from "../helpers/order-plans.ts";
+import { madePieces, sourceMediaInStorage } from "../helpers/resolve.ts";
 import { readZip } from "../helpers/unzip.ts";
 
 let t: TestApp;
@@ -27,43 +21,10 @@ beforeEach(async () => {
 });
 afterEach(() => t.cleanup());
 
-/** An order planned, approved and made to review on the fakes: two Divine Union shorts. */
-async function madePieces(): Promise<{ seq: number; ids: string[] }> {
-  const { seq } = await seedOrder(t.db, t.blobs, {
-    status: "submitted",
-    briefText: "Two shorts from the first video.",
-    sources: [
-      { sourceId: SOURCE_A, transcript: timedTranscript(SPOKEN_A) },
-      { sourceId: SOURCE_B, transcript: timedTranscript(SPOKEN_B) },
-    ],
-  });
-  t.agent.enqueue(
-    success(routeOut([{ lane: "divine-union", series: null, ask: "two shorts from the first video", videos: [1] }])),
-    success({ pieces: [modelPiece({ length_sec: { min: 3, max: 30 }, count: 2, intent: "Two notices from the Ministry" })], shoot_list: [], questions: [], deferred: [] }),
-  );
-  await t.app.drain();
-  const gate = await latestGate(t.db, ORDER_ID);
-  t.agent.otherwise(studioResponder());
-  await t.app.handle(button(`g:${gate!.id}:a`));
-  await t.app.drain();
-  const rows = await t.db.select().from(pieces).orderBy(asc(pieces.id));
-  return { seq, ids: rows.map((r) => r.id) };
-}
-
-/** Every stored key a bundle could need, written as bytes, so the job finds the media whatever the fakes left. */
-async function mediaInStorage(keys: readonly string[]) {
-  for (const k of keys) if (!(await t.blobs.head(k))) await t.blobs.put(k, Buffer.from(`media ${k}`), "application/octet-stream");
-}
-
 test("/resolve 14-1a: a zip Resolve and Kdenlive open, its link sent back short, and linked again at once", async () => {
-  const { seq, ids } = await madePieces();
-  const [piece] = await t.db.select().from(pieces).where(eq(pieces.id, ids[0]!));
-  const code = `${seq}-${pieceCode(piece!)}`;
-  const { mezzKeyOf } = await import("../../stations/09-normalize/mezz.ts");
-  const { audioKeyOf } = await import("../../stations/09-normalize/normalize.ts");
-  const { uploads } = await import("../../shared/db/schema.ts");
-  const ups = await t.db.select({ key: uploads.r2Key, id: uploads.sourceId }).from(uploads);
-  await mediaInStorage(ups.flatMap((u) => [u.key, mezzKeyOf(u.id), audioKeyOf(u.id)]));
+  const { ids, codes } = await madePieces(t);
+  const code = codes[0]!;
+  await sourceMediaInStorage(t);
 
   const before = t.messenger.sent.length;
   await t.app.handle(command("resolve", code));
