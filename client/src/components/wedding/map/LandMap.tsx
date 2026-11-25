@@ -12,7 +12,7 @@ import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
 import { layerOf } from "@shared/wedding/land";
 import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import { pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
-import { footOf, itemAria, larger, midOfLine, offsetLine, placeDiscs, placeLabels, smoothPath, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
+import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeDiscs, placeLabels, smoothPath, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { Boundary } from "./boundary";
 import { LineMarks } from "./lines";
@@ -280,7 +280,8 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       if (!f || seen.has(it.id)) return;
       seen.add(it.id);
       const say = it.label.trim();
-      const raw = say && say.length <= 24 ? say : itemName(it, plan.kind);
+      // what the person called it always wins; a long name is cut short, never swapped for a generic one
+      const raw = say ? clip(say, 26) : itemName(it, plan.kind);
       const text = raw.charAt(0).toUpperCase() + raw.slice(1);
       if (isLine(it.role) && it.path && it.path.length >= 2) {
         const m = midOfLine(it.path);
