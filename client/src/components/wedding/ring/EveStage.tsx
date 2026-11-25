@@ -1,0 +1,101 @@
+/** @jsxRuntime automatic @jsxImportSource react */
+/*
+ * The eve: the checklist for the evening before, saved as each row is
+ * ticked. It also says how the planting window suits the wedding date, how
+ * many plants the morning holds, and whether the stake numbers are fixed.
+ * For the couple only.
+ */
+
+import { Button, ButtonRow, Card, Check, Notice, Page, Progress } from "@/components/wedding/kit";
+import { useStage } from "@/components/wedding/nav";
+import { useWedding } from "@/components/wedding/store";
+import { STAGE_COPY } from "@shared/wedding/copy";
+import { eveList, plantCounts, plantingWindow } from "@shared/wedding/land";
+import { countSentence, dayWords } from "./helpers";
+
+export default function EveStage() {
+  const { view } = useWedding();
+  if (view.role !== "partner") return <Page title="This page is for the couple" lead="The eve is planned by the two partners." />;
+  return <Eve />;
+}
+
+const WINDOW_TITLE = { fine: "A good time to plant", soft: "Plant with extra care", strong: "A hard time for young trees" } as const;
+const WINDOW_TONE = { fine: "good", soft: "ask", strong: "care" } as const;
+
+function Eve() {
+  const { view, act, busy } = useWedding();
+  const { href } = useStage();
+  const c = STAGE_COPY.eve;
+  const list = eveList(view.plan);
+  const done = list.filter((r) => view.day.eve[r.key]).length;
+  const counts = plantCounts(view.plan);
+  const fixed = !!view.day.spots && Object.keys(view.day.spots).length > 0;
+  const win = view.day.date ? plantingWindow(view.plan.land, view.day.date) : null;
+
+  return (
+    <Page title={c.title} lead={c.lead} hand={c.hand}>
+      <div className="flex flex-col gap-8">
+        <section aria-labelledby="eve-list">
+          <h2 id="eve-list" className="m-0 mb-3 text-2xl font-medium">
+            The evening's work
+          </h2>
+          <Progress label="Ready for the morning" value={done} max={list.length} valueText={`${done} of ${list.length}`} />
+          <ul className="m-0 mt-3 list-none p-0">
+            {list.map((row) => (
+              <li key={row.key} className="border-b" style={{ borderColor: "var(--wr-line)" }}>
+                <Check label={row.text} checked={!!view.day.eve[row.key]} disabled={busy} onChange={(e) => void act({ step: "eve.check", key: row.key, done: e.target.checked })} />
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section aria-labelledby="eve-morning" className="flex flex-col gap-3">
+          <h2 id="eve-morning" className="m-0 text-2xl font-medium">
+            The morning
+          </h2>
+          {win && view.day.date ? (
+            <Notice tone={WINDOW_TONE[win.level]} title={`${WINDOW_TITLE[win.level]}: ${dayWords(view.day.date)}`}>
+              <p>{win.reason}</p>
+            </Notice>
+          ) : (
+            <Notice tone="ask" title="No date yet">
+              <p>Once the wedding has a date, this page can say how the season suits planting.</p>
+              <ButtonRow>
+                <Button variant="outline" href={href("day")}>
+                  Set the date
+                </Button>
+              </ButtonRow>
+            </Notice>
+          )}
+          <Card>
+            <p className="m-0">{countSentence(counts)}</p>
+          </Card>
+          <Card tone={fixed ? "selected" : "plain"}>
+            <p className="m-0">
+              {fixed
+                ? "The stake numbers are fixed, so the cards, the stakes and the map agree."
+                : "The stake numbers are not fixed yet. Fix them once the plan is settled, so the cards, the stakes and the map agree."}
+            </p>
+            {fixed ? null : (
+              <ButtonRow>
+                <Button variant="outline" href={href("day")}>
+                  Fix the numbers
+                </Button>
+              </ButtonRow>
+            )}
+          </Card>
+        </section>
+
+        <section aria-labelledby="eve-print">
+          <h2 id="eve-print" className="m-0 mb-2 text-2xl font-medium">
+            On paper
+          </h2>
+          <p className="m-0">The stake labels and the pack are printed from the print page.</p>
+          <ButtonRow>
+            <Button href={href("print")}>Open the print page</Button>
+          </ButtonRow>
+        </section>
+      </div>
+    </Page>
+  );
+}

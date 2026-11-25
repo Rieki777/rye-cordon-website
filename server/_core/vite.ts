@@ -6,7 +6,7 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 import { injectMeta, metaFor } from "../../shared/pageMeta";
-import { isRealPage, notFoundHead, staticCacheControl } from "./http";
+import { isRealPage, isWeddingPage, notFoundHead, staticCacheControl, WEDDING_PAGE_HEADERS, weddingHead } from "./http";
 import { getBlogPostBySlug } from "../../client/src/data/blogPosts";
 import { getEdition } from "../../client/src/data/books";
 
@@ -83,13 +83,15 @@ export function serveStatic(app: Express) {
   app.use("*", (req, res) => {
     const pathname = req.originalUrl.split("?")[0];
     const real = isRealPage(pathname, lookups);
+    const wedding = real && isWeddingPage(pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname);
     if (!real) res.status(404);
     res.set("Cache-Control", "no-cache");
+    if (wedding) res.set(WEDDING_PAGE_HEADERS);
     try {
       template ??= fs.readFileSync(indexPath, "utf-8");
       res.set("Content-Type", "text/html; charset=utf-8");
       const html = injectMeta(template, metaFor(real ? pathname : "/__not-found__", lookups));
-      res.send(real ? html : notFoundHead(html));
+      res.send(!real ? notFoundHead(html) : wedding ? weddingHead(html) : html);
     } catch {
       res.sendFile(indexPath);
     }

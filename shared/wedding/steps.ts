@@ -1,0 +1,192 @@
+/*
+ * Every change anyone can make to a wedding is one small step, sent as
+ * POST /api/w/do { step: "...", ...details }. This file is the full list:
+ * the shape of each step (checked with zod on the server and in the sample
+ * wedding) and which roles may take it. The rules for each step live in
+ * shared/wedding/apply.ts.
+ */
+
+import { z } from "zod";
+import { COMPASS, LIMITS, type Role } from "./types";
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+const softText = (max: number) => z.string().trim().max(max);
+const id = z.string().regex(/^[A-Za-z0-9_-]{4,24}$/);
+const seat = z.enum(["a", "b"]);
+const compass = z.enum(COMPASS as [string, ...string[]]);
+const point = z.object({ x: z.number().finite().min(-20).max(LIMITS.landMaxM + 20), y: z.number().finite().min(-20).max(LIMITS.landMaxM + 20) });
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const hm = z.string().regex(/^\d{2}:\d{2}$/);
+
+export const ITEM_ROLES = [
+  "family-tree", "great-tree", "fence-tree", "fence-shrub", "orchard", "berry", "groundcover", "child-tree", "companion",
+  "pond", "house", "garden", "mound", "gazebo", "sleep-shelter", "bath", "hives", "hens", "goats",
+  "work", "material", "tool", "animal", "feast", "music", "craft",
+] as const;
+
+const gift = z.object({
+  open: z.boolean(),
+  talkFirst: z.boolean().optional(),
+  findIt: softText(LIMITS.findIt).optional(),
+  date: ymd.optional(),
+  note: softText(LIMITS.note).optional(),
+});
+
+/** An item as a partner sends it. The server adds id, touchedBy and touchedAt. */
+export const itemIn = z.object({
+  role: z.enum(ITEM_ROLES),
+  plantId: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/).optional(),
+  custom: z.object({ name: text(LIMITS.name), crownM: z.number().min(0.2).max(40), heightM: z.number().min(0.1).max(80) }).optional(),
+  label: text(LIMITS.label),
+  at: point.optional(),
+  row: point.optional(),
+  area: z.object({ w: z.number().min(0.5).max(LIMITS.landMaxM), h: z.number().min(0.5).max(LIMITS.landMaxM) }).optional(),
+  qty: z.number().int().min(1).max(2000),
+  when: z.enum(["day", "later"]),
+  round: softText(LIMITS.name).optional(),
+  variety: softText(LIMITS.name).optional(),
+  size: z.enum(["bare-root", "potted", "seed", "cutting"]).optional(),
+  partnerOf: id.optional(),
+  companionOf: id.optional(),
+  childName: softText(LIMITS.name).optional(),
+  gift,
+});
+export type ItemIn = z.infer<typeof itemIn>;
+
+const s = <N extends string, S extends z.ZodRawShape>(name: N, shape: S) => z.object({ step: z.literal(name), ...shape });
+
+export const stepSchema = z.discriminatedUnion("step", [
+  // the couple
+  s("couple.set", { seat, word: z.enum(["God", "Goddess"]).optional(), name: softText(LIMITS.name).nullable().optional(), ownWords: softText(LIMITS.words).nullable().optional() }),
+  s("couple.story", { howWeMet: softText(LIMITS.story).nullable().optional(), children: z.boolean().optional() }),
+  // the land
+  s("land.set", {
+    mode: z.enum(["have", "borrowed", "looking", "dream"]).optional(),
+    widthM: z.number().min(LIMITS.landMinM).max(LIMITS.landMaxM).optional(),
+    depthM: z.number().min(LIMITS.landMinM).max(LIMITS.landMaxM).optional(),
+    hemisphere: z.enum(["N", "S"]).optional(),
+    climate: z.enum(["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"]).optional(),
+    zone: z.number().int().min(1).max(13).nullable().optional(),
+    upIs: compass.optional(),
+    slopeFaces: compass.nullable().optional(),
+    waterRunsTo: compass.nullable().optional(),
+    windFrom: compass.nullable().optional(),
+    gate: point.optional(),
+  }),
+  s("place.add", { name: text(LIMITS.name), note: softText(LIMITS.note).optional(), felt: softText(LIMITS.note).optional() }),
+  s("place.update", { id, name: text(LIMITS.name).optional(), note: softText(LIMITS.note).optional(), felt: softText(LIMITS.note).optional() }),
+  s("place.remove", { id }),
+  s("place.choose", { id: id.nullable() }),
+  // the design
+  s("item.add", { item: itemIn }),
+  s("item.addMany", { items: z.array(itemIn).min(1).max(LIMITS.itemsPerCall) }),
+  /** In a patch, a gift may be partial, and a date of null clears one that was set. */
+  s("item.update", { id, patch: itemIn.partial().extend({ gift: gift.partial().extend({ date: ymd.nullable().optional() }).optional() }) }),
+  s("item.remove", { id }),
+  /** start over with a new set of items. Refused once any gift has been claimed. */
+  s("items.replace", { items: z.array(itemIn).max(LIMITS.itemsPerCall) }),
+  s("note.add", { at: point, text: text(LIMITS.note), itemId: id.optional() }),
+  s("note.reply", { id, text: text(LIMITS.note) }),
+  s("note.agree", { id, agreed: z.boolean() }),
+  s("note.remove", { id }),
+  // the elders
+  s("suggestion.add", { at: point, text: text(LIMITS.note), name: text(LIMITS.name), itemId: id.optional() }),
+  s("suggestion.decide", { id, accept: z.boolean() }),
+  s("elders.bless", { blessed: z.boolean() }),
+  // settings
+  s("settings.set", {
+    showNames: z.boolean().optional(),
+    speakers: z.array(seat).min(1).max(2).optional(),
+    crowning: z.enum(["a", "b", "each"]).optional(),
+    familyDay: z.string().regex(/^\d{2}-\d{2}$/).optional(),
+    holidays: z.boolean().optional(),
+  }),
+  // the visiting and the circle
+  s("household.add", { name: text(LIMITS.name), praise: text(LIMITS.praise), wishItemId: id.optional() }),
+  s("household.update", { id, name: text(LIMITS.name).optional(), praise: text(LIMITS.praise).optional(), wishItemId: id.nullable().optional() }),
+  s("household.remove", { id }),
+  s("claim.add", { itemId: id, qty: z.number().int().min(1).max(2000), name: text(LIMITS.name), note: softText(LIMITS.note).optional(), email: z.string().trim().email().max(320).optional(), forHouseholdId: id.optional() }),
+  s("claim.release", { id }),
+  /** the couple answers a "talk with us first" claim */
+  s("claim.confirm", { id, yes: z.boolean() }),
+  /** on a new phone: "this one is mine", matched by the name used when claiming */
+  s("claim.mine", { id, name: text(LIMITS.name) }),
+  s("offer.add", { name: text(LIMITS.name), text: text(LIMITS.note) }),
+  s("offer.place", { id, itemId: id }),
+  s("offer.decline", { id }),
+  // the festivities
+  s("rhyme.add", { name: text(LIMITS.name), text: text(LIMITS.rhyme) }),
+  s("rhyme.hide", { id, hidden: z.boolean() }),
+  s("song.add", { title: text(LIMITS.name), url: z.string().trim().url().max(LIMITS.url).optional() }),
+  s("song.remove", { id }),
+  s("gathering.add", { date: ymd, time: hm.optional(), title: text(LIMITS.name), where: softText(LIMITS.name).optional(), note: softText(LIMITS.note).optional() }),
+  s("gathering.update", { id, date: ymd.optional(), time: hm.nullable().optional(), title: text(LIMITS.name).optional(), where: softText(LIMITS.name).optional(), note: softText(LIMITS.note).optional() }),
+  s("gathering.remove", { id }),
+  // the eve and the day
+  s("day.set", { date: ymd.nullable().optional(), time: hm.nullable().optional(), placeName: softText(LIMITS.name).nullable().optional(), order: z.array(id).max(LIMITS.items).optional() }),
+  /** fix the stake numbers so cards, stakes and the map agree (or let them float again) */
+  s("day.freeze", { frozen: z.boolean() }),
+  s("eve.check", { key: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/), done: z.boolean() }),
+  s("day.phase", { phase: z.enum(["before", "speech", "words", "planting", "done"]) }),
+  s("day.at", { at: z.number().int().min(0).max(LIMITS.items) }),
+  s("day.arrive", { claimId: id, here: z.boolean() }),
+  s("item.planted", { itemId: id, planted: z.boolean() }),
+  s("day.plantAll", {}),
+  // after
+  s("journal.add", { itemId: id.optional(), text: text(LIMITS.note), name: text(LIMITS.name).optional() }),
+  s("journal.remove", { id }),
+  // private to the couple
+  s("addon.set", { id: z.enum(["slow-beginning", "conception", "forty-days", "no-divorce", "two-nights", "child-tree", "kin"]), on: z.boolean() }),
+  s("reflect.share", { answers: z.record(z.string().regex(/^[1-7]$/), softText(LIMITS.answer)) }),
+  s("reflect.unshare", {}),
+  s("email.set", { email: z.string().trim().email().max(320).nullable() }),
+  /** replace a link. The old one stops working at once. */
+  s("link.rotate", { kind: z.enum(["me", "invite", "elder", "guest", "household"]), id: id.optional() }),
+  s("guestLink.set", { on: z.boolean() }),
+  s("delete.ask", {}),
+  s("delete.cancel", {}),
+]);
+
+export type Step = z.infer<typeof stepSchema>;
+export type StepName = Step["step"];
+
+const P: Role[] = ["partner"];
+const GUESTS: Role[] = ["household", "guest"];
+const CIRCLE: Role[] = ["partner", "household", "guest"];
+
+/** Who may take each step. apply.ts adds the finer rules (a guest releases only their own claim, and so on). */
+export const STEP_ROLES: Record<StepName, Role[]> = {
+  "couple.set": P, "couple.story": P, "land.set": P,
+  "place.add": P, "place.update": P, "place.remove": P, "place.choose": P,
+  "item.add": P, "item.addMany": P, "item.update": P, "item.remove": P, "items.replace": P,
+  "note.add": P, "note.reply": P, "note.agree": P, "note.remove": P,
+  "suggestion.add": ["elder"], "suggestion.decide": P, "elders.bless": P,
+  "settings.set": P,
+  "household.add": P, "household.update": P, "household.remove": P,
+  "claim.add": CIRCLE, "claim.release": CIRCLE, "claim.confirm": P, "claim.mine": GUESTS,
+  "offer.add": GUESTS, "offer.place": P, "offer.decline": P,
+  "rhyme.add": CIRCLE, "rhyme.hide": P, "song.add": P, "song.remove": P,
+  "gathering.add": P, "gathering.update": P, "gathering.remove": P,
+  "day.set": P, "day.freeze": P, "eve.check": P, "day.phase": P, "day.at": P,
+  "day.arrive": CIRCLE, "item.planted": CIRCLE, "day.plantAll": P,
+  "journal.add": CIRCLE, "journal.remove": P,
+  "addon.set": P, "reflect.share": P, "reflect.unshare": P, "email.set": P,
+  "link.rotate": P, "guestLink.set": P, "delete.ask": P, "delete.cancel": P,
+};
+
+/** Why a step was refused. The client turns these into kind words. */
+export type StepErrorCode =
+  | "not-allowed"     // this role may not take this step
+  | "not-found"       // the thing it names is gone
+  | "not-yours"       // a guest touching someone else's claim
+  | "taken"           // nothing left of this gift to claim
+  | "full"            // a limit in LIMITS was reached
+  | "has-claims"      // items.replace, or removing an item people are bringing
+  | "bad"             // failed the shape check, or a point off the land
+  | "resting";        // the wedding is switched off
+
+export class StepError extends Error {
+  constructor(public code: StepErrorCode, detail?: string) {
+    super(detail ? `${code}: ${detail}` : code);
+  }
+}

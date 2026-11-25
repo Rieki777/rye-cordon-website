@@ -1,0 +1,92 @@
+/*
+ * The "See the direct canon" panels: how the books themselves frame each
+ * teaching. Close paraphrase and a citation. The books are Vladimir Megré's
+ * and under copyright, so a panel never carries a long passage: at most two
+ * quotes, each one sentence and 25 words or fewer. Right now the only quote
+ * is the single opening line of the kin rite.
+ * "The Vedruss" is the books' name for the ancient people. It may appear in
+ * these panels and nowhere else on the site.
+ * Left out on purpose: the animal breeding stories, any talk of resemblance
+ * or skin color, the chapter's advice about hospitals and what to refuse, the
+ * placenta, and every claim about how children develop. A test checks this.
+ * No em-dashes.
+ */
+
+import type { AddonId } from "./types";
+
+export interface CanonPanel {
+  /** a close paraphrase in the books' own framing, as short paragraphs */
+  paraphrase: string[];
+  /** optional short quotes, each one sentence */
+  quotes?: string[];
+  /** book and chapter: "Book 8 part 2, Rites of Love: Why does love come and go?" */
+  source: string[];
+}
+
+/** Shown at the foot of every panel. */
+export const CANON_FOOT = "This is the teaching of the books, shared as they tell it. Read it in full in the books.";
+
+export const BOOKS_CREDIT = "The Ringing Cedars of Russia, by Vladimir Megré";
+
+const WHY = "Book 8 part 2, Rites of Love: Why does love come and go?";
+const DEEP = "Book 8 part 2, Rites of Love: Wedding rites, the deep teaching";
+const UNION = "Book 6, The Book of Kin: A union of two, a wedding";
+
+export const PANELS: Record<AddonId, CanonPanel> = {
+  "slow-beginning": {
+    paraphrase: [
+      "In the books, Anastasia describes a couple who spend their courtship looking for a place and designing it. During that time there is no physical closeness. She says the Vedruss, the books' name for the ancient people, knew that bodies coming together too early closes the gates of the soul.",
+      "The couple have a greater work to do first. They design, together, the Kin's Domain they will create. They work at it for a year or more, and when the design is complete in their thoughts, the wedding begins.",
+      "When Anastasia lists the seven conditions for love to stay, the second is a conscious beginning. The couple agree, before their bodies come together, on what they are beginning.",
+    ],
+    source: [UNION, WHY],
+  },
+  conception: {
+    paraphrase: [
+      "In the books, the wedding rite ends on the land. After the two nights apart, the couple meet at dawn and go into the house prepared for them. Anastasia says a child is sought from that first night, and is born on the same land nine months later.",
+      "She describes conception as a moment of shared awareness. Both partners are awake and present, and both hold the image of the child they have already talked about and pictured together. The child's soul, she says, sees the welcome being prepared and arrives. Afterward one of them marks the moment on the windowsill with a ribbon or a small stone.",
+      "Anastasia says the Vedruss conceived only when they were ready, only on their own land, and only with full thought given to the future child. This is the sixth of her seven conditions for love to stay.",
+    ],
+    source: [DEEP, WHY],
+  },
+  "forty-days": {
+    paraphrase: [
+      "In the books, Anastasia teaches that past unions leave an imprint on a person, and that a person carries it into later ones. She says the old peoples had a rite for clearing it, held by a wise elder, and that the full rite is asleep now.",
+      "For today's reader she gives a practice anyone can do. She tells it first for a woman with earlier partners, and says a man can do the same. For forty days, spend time in silence and reflection. Each morning and each evening, picture each past love leaving and walking away. Ask their forgiveness for any harm done in those unions, and forgive yourself for any harm you did. On the fortieth day, wash in spring water, or river water if there is no spring, and put on clothes you have not worn before.",
+      "Anastasia says that from that day a person may consider the imprint cleared. She calls this less complete than the full rite, and says it is what a person can do today. These are the books' teachings, shared as the books tell them. They are not offered here as science.",
+    ],
+    source: ["Book 8 part 2, Rites of Love: Conception involves more than flesh"],
+  },
+  "no-divorce": {
+    paraphrase: [
+      "In the books, the wedding of the Vedruss has no priest and no rings. The wedding is complete when the planting is done. Anastasia says the trees are the vow.",
+      "The trees stand witness to the whole of the marriage. If the marriage falters, she says, the trees will not lie about it, and some of them will wither. If it flourishes, the trees show it in their abundance. The land they planted together is the bond.",
+      "She says there was no divorce among the Vedruss. The marriage held because the conditions for love had been prepared so carefully, and the Energy of Love made her home in such a place.",
+    ],
+    source: [UNION],
+  },
+  "two-nights": {
+    paraphrase: [
+      "In the books, after the wedding day, the couple do not go straight to their new home. Each returns to a family home for two nights. They wash, they sleep deeply, and they think of each other from a small distance while the excitement settles.",
+      "On the morning of the third day, each wakes before dawn. One washes in a spring-fed stream and puts on a clean embroidered shirt. The other washes and puts on the wedding clothes not worn since the wedding day. They walk to the land through the forest from opposite sides.",
+      "They arrive in the first ray of dawn, and they see each other. One takes the other's hand, and they go into the house the villagers have built for them. Anastasia says almost no modern wedding includes the two nights apart.",
+    ],
+    source: [DEEP],
+  },
+  "child-tree": {
+    paraphrase: [
+      "In the books, each child has a tree of their own. Anastasia says it is usually a young cedar planted early, even before the child arrives, and that the child and the tree grow up side by side.",
+      "She also pictures the birth on the family's land. The mother goes to a place she has chosen, often under a tree, or to the warm bath house in winter. Her own mother and grandmother come to her, and the other parent waits nearby until called. She moves as her body asks, walking, kneeling or leaning on the tree. The child is placed in the mother's arms, and is held for a moment against the other parent's chest.",
+      "After forty days the village comes. Each family brings a small gift, usually a sapling for the child's future orchard, and a blessing. The child is given a name, often a word from nature.",
+    ],
+    source: ["Book 8 part 2, Rites of Love: The Vedruss birth"],
+  },
+  kin: {
+    paraphrase: [
+      "Anastasia describes a rite for a partner who comes to a marriage with children. The new parent takes each child by both hands, looks into the child's eyes, and says aloud the words that take the child into the Kin. A child old enough answers in the same way. She says the same rite applies to children of either partner.",
+      "She says that after the rite the children are full members of the new family, with its land and its ancestors. The books have no word for step-children, only children. The child keeps the one who gave life and gains the one who gave the heart, and she says the two do not contradict.",
+    ],
+    quotes: ["I take you into my Kin."],
+    source: ["Book 8 part 2, Rites of Love: A nuptial rite for women with children"],
+  },
+};

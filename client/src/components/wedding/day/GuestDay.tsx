@@ -1,0 +1,294 @@
+/** @jsxRuntime automatic @jsxImportSource react */
+/*
+ * The wedding day in a guest's or a household's hand. Before the speech it is
+ * the plan for their gift. While the speech runs it is calm until the couple
+ * name their plant, then the whole screen turns gold and says where to walk.
+ * Then planting, then a quiet thank you.
+ */
+
+import { useMemo } from "react";
+import { Button, Card, Empty, Hand, Page } from "@/components/wedding/kit";
+import LandMap from "@/components/wedding/map/LandMap";
+import { useStage } from "@/components/wedding/nav";
+import { useWedding } from "@/components/wedding/store";
+import { DAY } from "@shared/wedding/copy";
+import { itemName } from "@shared/wedding/geometry";
+import { speechLines, spotNumbers, walkTo } from "@shared/wedding/land";
+import { coupleTitle, firstName } from "@shared/wedding/terms";
+import type { Item } from "@shared/wedding/types";
+import { Big, Label, OfflineLine, Quiet } from "./bits";
+import { useBuzzOnTurn, useOnline, useWakeLock } from "./hooks";
+import { careLine, claimsToArrive, scrub, seasonOf, speakerFor, speakerName, stretchText, whenText } from "./logic";
+
+function useGuestFacts() {
+  const { view, error } = useWedding();
+  const online = useOnline();
+  const { plan, day } = view;
+  const claims = view.circle.claims;
+  const mine = useMemo(() => claims.filter((c) => c.mine && !c.pending), [claims]);
+  const byItem = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
+  const spots = useMemo(() => spotNumbers(plan, day), [plan, day]);
+  const lines = useMemo(() => speechLines(plan, day, claims), [plan, day, claims]);
+  // one entry for each of my gifts that goes in on the day
+  const gifts = useMemo(
+    () =>
+      mine.flatMap((c) => {
+        const item = byItem.get(c.itemId);
+        return item && item.when === "day" ? [{ claim: c, item, spot: spots[item.id] }] : [];
+      }),
+    [mine, byItem, spots],
+  );
+  return { view, plan, day, claims, mine, byItem, spots, lines, gifts, offline: error === "offline" || !online };
+}
+type Facts = ReturnType<typeof useGuestFacts>;
+
+function Gift({ f, g, children }: { f: Facts; g: Facts["gifts"][number]; children?: React.ReactNode }) {
+  const care = careLine(g.item);
+  const stretch = stretchText(g.item, f.claims, g.claim.id);
+  return (
+    <Card className="mt-3" as="article">
+      <div className="flex items-start gap-3">
+        <span className="flex h-14 min-w-14 flex-none items-center justify-center rounded-full border-2 border-[#2B2419] px-1 text-[1.5rem] font-semibold" aria-label={g.spot !== undefined ? `Spot ${g.spot}` : "No spot"}>
+          {g.spot ?? "Gate"}
+        </span>
+        <div className="min-w-0">
+          <h3 className="m-0 text-[1.4rem] font-semibold leading-tight">{scrub(g.item.label) || itemName(g.item)}</h3>
+          {g.claim.qty > 1 ? <p className="m-0 text-[#4A3F30]">You are bringing {g.claim.qty}.</p> : null}
+        </div>
+      </div>
+      <p className="mt-3 text-[1.1rem]">{walkTo(g.item, f.plan)}</p>
+      {stretch ? <p className="mt-1 text-[1.1rem] font-medium">{stretch}</p> : null}
+      {care ? <p className="mt-1 text-[1.05rem] text-[#4A3F30]">{care}</p> : null}
+      {children}
+    </Card>
+  );
+}
+
+/* ---------------- before ---------------- */
+
+function Before({ f }: { f: Facts }) {
+  const { href } = useStage();
+  const { day } = f;
+  return (
+    <Page title="The wedding day" lead={whenText(day) ? `${whenText(day)}${day.placeName ? `, ${scrub(day.placeName)}` : ""}.` : "The couple have not set the day yet."} hand="Come as you are, and bring what your hands can carry.">
+      {f.offline ? <OfflineLine /> : null}
+      <section aria-labelledby="yg">
+        <h2 id="yg" className="m-0 mt-4 text-[1.5rem] font-medium">
+          {f.gifts.length > 1 ? "Your gifts" : "Your gift"}
+        </h2>
+        {f.gifts.length ? (
+          f.gifts.map((g) => <Gift key={g.claim.id} f={f} g={g} />)
+        ) : (
+          <Empty action={<Button href={href("circle")}>See what is still open</Button>}>You are not bringing anything yet. If something calls to you, you can still choose it.</Empty>
+        )}
+      </section>
+      <p className="mt-6 rounded-lg border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] px-3 py-2 text-[1.05rem]">{DAY.paperFirst}</p>
+      <p className="mt-3 text-[#4A3F30]">On the morning, this page will tell you when it is your turn.</p>
+    </Page>
+  );
+}
+
+/* ---------------- the speech ---------------- */
+
+function YourTurn({ f }: { f: Facts }) {
+  const { act } = useWedding();
+  const { day, plan, lines } = f;
+  const at = Math.min(Math.max(0, day.at), Math.max(0, lines.length - 1));
+  const line = lines[at];
+  const item = f.byItem.get(line.itemId) as Item;
+  const ids = claimsToArrive(
+    line,
+    f.mine.map((c) => c.id),
+    day.arrived,
+  );
+  const myName = firstName(f.mine.find((c) => c.id === ids[0])?.name ?? "");
+  const said = at >= 0 ? lines[at] : undefined;
+  const speaker = speakerName(plan, speakerFor(plan.settings.speakers, at));
+  const arrive = async () => {
+    for (const id of ids) await act({ step: "day.arrive", claimId: id, here: true });
+  };
+  return (
+    <div className="fixed inset-0 z-[3000] overflow-y-auto bg-[#FFF4C9] text-[#2B2419]" role="region" aria-label="Your turn">
+      <div className="wr mx-auto flex min-h-full w-full max-w-5xl flex-col gap-3 !bg-transparent px-5 pb-8 pt-5 md:flex-row md:items-start md:gap-8 md:pt-10">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <Label>
+            {scrub(coupleTitle(plan))}
+            {day.date ? ` · ${whenText({ date: day.date })}` : ""}
+          </Label>
+          <h1 className="m-0 text-[clamp(3rem,9vw,5.5rem)] font-semibold leading-none tracking-[-0.015em]">
+            {DAY.yourTurn}
+            {myName ? `, ${myName}` : ""}.
+          </h1>
+          <p className="m-0 text-[1.6rem] font-medium leading-[1.15]">
+            Walk to <b>spot {line.spot}</b>
+            {item ? `, with ${scrub(item.label)}` : ""}.
+          </p>
+          <p className="m-0 text-[1.15rem] text-[#4A3F30]">{item ? walkTo(item, plan) : ""}</p>
+          {said ? (
+            <Hand className="!text-[1.6rem] !text-[#1F4A4A]">
+              {speaker} just said: “{said.text}”
+            </Hand>
+          ) : null}
+          <div className="mt-auto pt-3">
+            <Big onClick={() => void arrive()}>I am on my spot</Big>
+            <p className="mt-3 text-center text-[1.05rem] text-[#4A3F30]">When everyone is standing, you all plant together.</p>
+          </div>
+        </div>
+        <div className="w-full max-w-[460px] flex-none self-center overflow-hidden rounded-[18px] border-2 border-[#B8741A] bg-[#FFFDF6] md:self-start">
+          <LandMap
+            plan={plan}
+            season={seasonOf(day.date, plan.land.hemisphere)}
+            years={0}
+            spots={f.spots}
+            highlight={[line.itemId]}
+            claimed={{ [line.itemId]: { label: myName || undefined, full: true, mine: true } }}
+            label={`The land from above. Spot ${line.spot} is ringed in gold. The gate is where the walk begins.`}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Calm({ f }: { f: Facts }) {
+  const { act } = useWedding();
+  const { day, lines, gifts } = f;
+  const n = lines.length;
+  const at = Math.min(Math.max(0, day.at), Math.max(0, n - 1));
+  const line = lines[at];
+  return (
+    <Page title="The speech has begun" lead={line ? line.text : "The couple are about to begin."}>
+      {f.offline ? <OfflineLine /> : null}
+      {n ? (
+        <p className="mt-4 text-[1.3rem] font-medium" role="status">
+          {at + 1} of {n} plants named.
+        </p>
+      ) : null}
+      <section aria-labelledby="mg">
+        <h2 id="mg" className="m-0 mt-6 text-[1.5rem] font-medium">
+          {gifts.length > 1 ? "Your gifts" : "Your gift"}
+        </h2>
+        {gifts.length ? (
+          gifts.map((g) => {
+            const arrivedHere = f.day.arrived.includes(g.claim.id);
+            const idx = lines.findIndex((l) => l.itemId === g.item.id);
+            const passed = idx >= 0 && idx < at;
+            return (
+              <Gift key={g.claim.id} f={f} g={g}>
+                {arrivedHere ? (
+                  <p className="mt-3 flex items-center gap-2 text-[1.2rem] font-semibold text-[#234029]" role="status">
+                    <span aria-hidden className="inline-block h-4 w-4 rounded-full bg-[#2F5236]" />
+                    You are on your spot.
+                  </p>
+                ) : passed ? (
+                  <div className="mt-3">
+                    <Big size="large" onClick={() => void act({ step: "day.arrive", claimId: g.claim.id, here: true })}>
+                      I am on my spot
+                    </Big>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-[1.05rem] text-[#4A3F30]">Stay close. This screen will turn gold when it is your turn.</p>
+                )}
+                {arrivedHere ? (
+                  <Quiet onClick={() => void act({ step: "day.arrive", claimId: g.claim.id, here: false })}>I am not there yet</Quiet>
+                ) : null}
+              </Gift>
+            );
+          })
+        ) : (
+          <p className="mt-2 text-[1.1rem] text-[#4A3F30]">You are not bringing a plant today. Stand close and listen. You are part of this.</p>
+        )}
+      </section>
+    </Page>
+  );
+}
+
+function Speech({ f }: { f: Facts }) {
+  useWakeLock(true);
+  const at = Math.min(Math.max(0, f.day.at), Math.max(0, f.lines.length - 1));
+  const line = f.lines[at];
+  const ids = claimsToArrive(
+    line,
+    f.mine.map((c) => c.id),
+    f.day.arrived,
+  );
+  const turn = ids.length > 0;
+  useBuzzOnTurn(turn, `${at}:${line?.itemId ?? ""}`);
+  return turn ? <YourTurn f={f} /> : <Calm f={f} />;
+}
+
+/* ---------------- planting and after ---------------- */
+
+function Planting({ f }: { f: Facts }) {
+  const { act } = useWedding();
+  const items = f.gifts.filter((g, i) => f.gifts.findIndex((o) => o.item.id === g.item.id) === i);
+  return (
+    <div className="wr mx-auto w-full max-w-3xl px-4 pb-10 pt-4">
+      <h1 className="m-0 text-[clamp(2.75rem,10vw,4.5rem)] font-semibold leading-[1.04] tracking-[-0.015em]">{DAY.plantNow}</h1>
+      {f.offline ? <OfflineLine /> : null}
+      {items.length ? (
+        items.map((g) => {
+          const on = f.day.planted.includes(g.item.id);
+          return (
+            <Card key={g.item.id} className="mt-4" tone={on ? "selected" : "plain"} as="article">
+              <p className="m-0 text-[1.3rem] font-semibold">
+                {g.spot !== undefined ? `Spot ${g.spot}: ` : ""}
+                {scrub(g.item.label) || itemName(g.item)}
+              </p>
+              <div className="mt-3">
+                {on ? (
+                  <>
+                    <p className="m-0 mb-2 text-[1.3rem] font-semibold text-[#234029]" role="status">
+                      It is in the ground. Thank you.
+                    </p>
+                    <Quiet onClick={() => void act({ step: "item.planted", itemId: g.item.id, planted: false })}>Not yet</Quiet>
+                  </>
+                ) : (
+                  <Big onClick={() => void act({ step: "item.planted", itemId: g.item.id, planted: true })}>It is in the ground</Big>
+                )}
+              </div>
+            </Card>
+          );
+        })
+      ) : (
+        <p className="mt-4 text-[1.3rem]">Plant together with everyone, wherever you are standing.</p>
+      )}
+    </div>
+  );
+}
+
+function Done({ f }: { f: Facts }) {
+  const { href } = useStage();
+  return (
+    <Page title="The land is planted" lead={DAY.afterPlanting}>
+      {f.offline ? <OfflineLine /> : null}
+      <Button size="large" href={href("living")}>
+        Open the living map
+      </Button>
+    </Page>
+  );
+}
+
+function Words({ f }: { f: Facts }) {
+  return (
+    <Page title="The couple are saying their words" lead="Stay on your spot and listen. When they have finished, everyone plants together.">
+      {f.offline ? <OfflineLine /> : null}
+    </Page>
+  );
+}
+
+export default function GuestDay() {
+  const f = useGuestFacts();
+  switch (f.day.phase) {
+    case "speech":
+      return <Speech f={f} />;
+    case "words":
+      return <Words f={f} />;
+    case "planting":
+      return <Planting f={f} />;
+    case "done":
+      return <Done f={f} />;
+    default:
+      return <Before f={f} />;
+  }
+}

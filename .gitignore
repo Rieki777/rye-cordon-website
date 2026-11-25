@@ -114,3 +114,9 @@ temp/
 scratch-shots/
 scratch-shots/
 .cache/
+
+# Local wedding rite storage (WEDDING_STORE=file)
+.data/
+
+# End to end test screenshots
+e2e-failures/

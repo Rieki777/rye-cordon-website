@@ -1,0 +1,125 @@
+/*
+ * The kit: every piece renders, and the pieces that must be linked or
+ * marked for a screen reader are.
+ */
+
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Router } from "wouter";
+import { describe, expect, it } from "vitest";
+import {
+  Button, ButtonRow, Card, CanonPanel, Check, Chip, Empty, Eyebrow, Field, Hand, Notice, Page, Progress, Segmented, Select, Sheet, Stat, StageNav, TextArea,
+} from "../../client/src/components/wedding/kit";
+import { STAGES } from "../../shared/wedding/stages";
+
+const r = (el: React.ReactElement) => renderToStaticMarkup(el);
+const attr = (html: string, re: RegExp) => html.match(re)?.[1];
+
+describe("kit", () => {
+  it("renders every piece", () => {
+    const pieces = [
+      h(Page, { eyebrow: "E", title: "T", lead: "L", hand: "H" }, "body"),
+      h(Eyebrow, null, "x"),
+      h(Hand, null, "x"),
+      h(ButtonRow, null, h(Button, null, "a")),
+      h(Card, { tone: "gold" }, "x"),
+      h(Chip, { tone: "river" }, "x"),
+      h(Stat, { label: "Plants", value: 12, hint: "so far" }),
+      h(TextArea, { label: "Words" }),
+      h(Select, { label: "Pick", options: [{ value: "a", label: "A" }] }),
+      h(Check, { label: "Yes" }),
+      h(Progress, { label: "Done", value: 3, max: 10 }),
+      h(Sheet, { open: true, onClose: () => {}, title: "Sheet" }, "in"),
+      h(Empty, { action: h(Button, null, "Go") }, "Nothing"),
+      h(Notice, { tone: "care" }, "careful"),
+    ];
+    for (const p of pieces) expect(r(p).length).toBeGreaterThan(10);
+  });
+
+  it("Page puts the title in an h1 and caps its width with a class", () => {
+    const html = r(h(Page, { title: "Hello", lead: "Lead" }));
+    expect(html).toContain("<h1");
+    expect(html).toContain("wr-page");
+  });
+
+  it("Button is a real button, or a real link with an href", () => {
+    expect(r(h(Button, null, "Go"))).toMatch(/^<button type="button"/);
+    expect(r(h(Button, { variant: "gold", size: "large" }, "Go"))).toContain("wr-btn-gold wr-btn-large");
+    expect(r(h(Button, { href: "https://example.org" }, "Go"))).toMatch(/^<a href="https:\/\/example.org"/);
+    expect(r(h(Router, { ssrPath: "/" } as never, h(Button, { href: "/w/x/print" }, "Go")))).toMatch(/<a [^>]*href="\/w\/x\/print"/);
+  });
+
+  it("Field links its label, hint and error to the input", () => {
+    const html = r(h(Field, { label: "Name", hint: "How guests know you", error: "Needed" }));
+    const id = attr(html, /<input[^>]* id="([^"]+)"/)!;
+    expect(attr(html, /<label[^>]* for="([^"]+)"/)).toBe(id);
+    const described = attr(html, /aria-describedby="([^"]+)"/)!.split(" ");
+    expect(described).toHaveLength(2);
+    for (const d of described) expect(html).toContain(`id="${d}"`);
+    expect(html).toContain('aria-invalid="true"');
+    expect(html).toContain('role="alert"');
+  });
+
+  it("Field without a hint or error has no empty links", () => {
+    const html = r(h(Field, { label: "Name" }));
+    expect(html).not.toContain("aria-describedby");
+    expect(html).not.toContain("aria-invalid");
+  });
+
+  it("TextArea and Select link their labels too", () => {
+    const t = r(h(TextArea, { label: "Words", hint: "Short" }));
+    expect(attr(t, /<label[^>]* for="([^"]+)"/)).toBe(attr(t, /<textarea[^>]* id="([^"]+)"/));
+    const s = r(h(Select, { label: "Pick", options: [{ value: "a", label: "A" }] }));
+    expect(attr(s, /<label[^>]* for="([^"]+)"/)).toBe(attr(s, /<select[^>]* id="([^"]+)"/));
+  });
+
+  it("Segmented sets aria-pressed on the chosen option only", () => {
+    const html = r(h(Segmented, { label: "Season", value: "b", onChange: () => {}, options: [{ value: "a", label: "A" }, { value: "b", label: "B" }] }));
+    expect(html).toContain('role="group"');
+    expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
+    expect((html.match(/aria-pressed="false"/g) ?? []).length).toBe(1);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>B</);
+  });
+
+  it("Progress says its value in words", () => {
+    const html = r(h(Progress, { label: "Claimed", value: 12, max: 40 }));
+    expect(html).toContain('role="progressbar"');
+    expect(html).toContain('aria-valuetext="12 of 40"');
+    expect(html).toContain("width:30%");
+  });
+
+  it("StageNav marks the current stage and links under the base", () => {
+    const stages = STAGES.filter((s) => s.roles.includes("partner"));
+    const html = r(h(Router, { ssrPath: "/" } as never, h(StageNav, { stages, current: "design", base: "/w/abc123" })));
+    expect((html.match(/aria-current="page"/g) ?? []).length).toBe(1);
+    expect(html).toMatch(/href="\/w\/abc123\/design"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/w\/abc123\/design"/);
+    expect(html).toContain('href="/w/abc123/place"');
+  });
+
+  it("CanonPanel is a closed details with sources, the foot line and at most two quotes", () => {
+    const html = r(h(CanonPanel, { panel: { paraphrase: ["One.", "Two."], quotes: ["a", "b", "c"], source: ["Book 1", "Book 2"] } }));
+    expect(html).toMatch(/^<details/);
+    expect(html).not.toContain(" open");
+    expect(html).toContain("See the direct canon");
+    expect(html).toContain("Book 1");
+    expect(html).toContain("Book 2");
+    expect((html.match(/<blockquote/g) ?? []).length).toBe(2);
+    expect(html).toContain("Read it in full in the books");
+    expect(r(h(CanonPanel, { panel: { paraphrase: ["x"], source: ["s"] } }))).not.toContain("<blockquote");
+  });
+
+  it("Sheet shows nothing inside while closed and a titled dialog while open", () => {
+    expect(r(h(Sheet, { open: false, onClose: () => {}, title: "Hidden" }, "secret"))).not.toContain("secret");
+    const open = r(h(Sheet, { open: true, onClose: () => {}, title: "Shown" }, "inside"));
+    expect(open).toContain("<dialog");
+    expect(open).toContain("inside");
+    expect(attr(open, /aria-labelledby="([^"]+)"/)).toBe(attr(open, /<h2[^>]* id="([^"]+)"/));
+  });
+
+  it("Check links its hint", () => {
+    const html = r(h(Check, { label: "Names", hint: "Changeable" }));
+    const id = attr(html, /<input[^>]* id="([^"]+)"/)!;
+    expect(attr(html, /<label[^>]* for="([^"]+)"/)).toBe(id);
+    expect(html).toContain("aria-describedby");
+  });
+});

@@ -8,6 +8,7 @@ import { registerStorageRoutes } from "../storage";
 import { registerVoiceQuestRoutes, questGate } from "../voiceQuest";
 import { registerVoiceRoutes, voicesGate } from "../voices";
 import { registerTrailRoutes } from "../trail";
+import { registerWeddingRoutes } from "../wedding";
 import compression from "compression";
 import { registerReelRoutes } from "../reel";
 import { createContext } from "./context";
@@ -59,6 +60,8 @@ async function startServer() {
   registerVoiceQuestRoutes(app);
   registerVoiceRoutes(app);
   registerTrailRoutes(app);
+  // The wedding rite: private weddings under /api/w.
+  registerWeddingRoutes(app);
   registerReelRoutes(app);
   // tRPC API
   app.use(

@@ -1,0 +1,260 @@
+/** @jsxRuntime automatic @jsxImportSource react */
+/*
+ * The selected item: everything a couple can say about one tree, row, area or
+ * place. It is the same panel beside the map on a wide screen, inside a sheet
+ * on a phone, and beside the list. Each field saves when you leave it, as one
+ * small `item.update`, so the other partner's changes are never overwritten.
+ */
+
+import { useState } from "react";
+import { Button, Card, Check, Notice, Segmented, Select } from "@/components/wedding/kit";
+import { TROUBLE, useWedding } from "@/components/wedding/store";
+import { itemName } from "@shared/wedding/geometry";
+import { companionsFor, type LandNote } from "@shared/wedding/land";
+import type { ItemIn } from "@shared/wedding/steps";
+import { ROLE_KIND, type Item, type Plan, type Seat, type Years } from "@shared/wedding/types";
+import { DraftArea, DraftField, NumberField, RequiredField } from "./fields";
+import { areaQty, autoLabel, crownSentence, lengthOf, plantInfo, r1, rowQty, swapChoices, touchedLine } from "./helpers";
+import { useNow } from "./hooks";
+
+const SIZES = [
+  { value: "bare-root", label: "Bare root" },
+  { value: "potted", label: "Potted" },
+  { value: "seed", label: "Seed" },
+  { value: "cutting", label: "Cutting" },
+];
+const TREE_GIFTS = new Set(["orchard", "family-tree", "child-tree"]);
+
+export interface ItemPanelProps {
+  item: Item;
+  plan: Plan;
+  seat: Seat;
+  years: Years;
+  notes: LandNote[];
+  /** how many of this item guests have taken, to say so kindly */
+  taken: number;
+  onGone: () => void;
+  onSelect: (id: string) => void;
+}
+
+export default function ItemPanel({ item, plan, seat, years, notes, taken, onGone, onSelect }: ItemPanelProps) {
+  const { act, error } = useWedding();
+  const now = useNow(15000);
+  const [confirm, setConfirm] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const kind = ROLE_KIND[item.role];
+  const info = plantInfo(item);
+  const land = plan.land;
+
+  const patch = (p: Partial<ItemIn>) => act({ step: "item.update", id: item.id, patch: p });
+  const crown = crownSentence(item, years);
+  const small = plan.items.filter((i) => i.companionOf === item.id);
+  const mine = notes.filter((n) => n.itemId === item.id);
+  const plants = kind === "plant" && item.plantId ? swapChoices(item, land) : [];
+  const hasPlant = plants.some((p) => p.id === item.plantId);
+
+  const changePlant = (plantId: string) => {
+    if (plantId === item.plantId) return;
+    const was = autoLabel(item, plan);
+    const next: Item = { ...item, plantId };
+    const label = was !== null && was === item.label ? autoLabel(next, plan) : null;
+    void patch({ plantId, ...(label ? { label } : {}) });
+  };
+
+  // a changed size refits the plant count, but only when the count was the fitted one
+  const resize = (w: number, h: number) => {
+    const p: Partial<ItemIn> = { area: { w, h } };
+    if (item.area && info) {
+      const fitted = areaQty(item.area.w, item.area.h, info.spacingM);
+      if (item.qty === fitted) p.qty = areaQty(w, h, info.spacingM);
+    }
+    void patch(p);
+  };
+  const moveEnd = (x: number, y: number) => {
+    if (!item.at || !item.row) return;
+    const to = { x, y };
+    const p: Partial<ItemIn> = { row: to };
+    if (info) {
+      const fitted = rowQty(lengthOf(item.at, item.row), info.spacingM);
+      if (item.qty === fitted) p.qty = rowQty(lengthOf(item.at, to), info.spacingM);
+    }
+    void patch(p);
+  };
+  const moveStart = (x: number, y: number) => {
+    if (!item.at) return;
+    const to = { x, y };
+    const p: Partial<ItemIn> = { at: to };
+    if (item.row && info) {
+      const fitted = rowQty(lengthOf(item.at, item.row), info.spacingM);
+      if (item.qty === fitted) p.qty = rowQty(lengthOf(to, item.row), info.spacingM);
+    }
+    void patch(p);
+  };
+
+  const addSmall = async () => {
+    const list = companionsFor(item, land).map((c) => ({ ...c, companionOf: item.id }));
+    if (list.length) await act({ step: "item.addMany", items: list });
+  };
+
+  const remove = async () => {
+    const r = await act({ step: "item.remove", id: item.id });
+    if (r) onGone();
+    else setRefused(true);
+    setConfirm(false);
+  };
+
+  return (
+    <Card tone="gold" as="section" aria-label="The selected item" className="flex flex-col gap-1">
+      <h2 className="wr-eyebrow m-0">Selected</h2>
+      <RequiredField label="What we call it" hint="The words the speech will use." value={item.label} maxLength={120} onSave={(label) => void patch({ label })} />
+      <p className="m-0 mt-2 text-[15px] text-[var(--wr-soft)]">
+        {itemName(item)}
+        {item.variety ? `, ${item.variety}` : ""}
+        {item.size ? `, ${SIZES.find((s) => s.value === item.size)?.label.toLowerCase()}` : ""}.
+        {crown ? ` ${crown}` : ""}
+      </p>
+      {mine.map((n) => (
+        <Notice key={n.id} tone={n.tone} title={false} className="mt-2">
+          {n.text}
+        </Notice>
+      ))}
+
+      {kind === "plant" && item.plantId ? (
+        <Select label="Which plant" value={item.plantId} onChange={(e) => changePlant(e.target.value)}>
+          {plants.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+          {!hasPlant ? <option value={item.plantId}>{itemName(item)}</option> : null}
+        </Select>
+      ) : null}
+      {kind === "plant" ? (
+        <>
+          <DraftField label="Variety" hint="If you know one. Leave it open if you do not." value={item.variety ?? ""} maxLength={80} onSave={(variety) => void patch({ variety })} />
+          <Select label="How it comes" value={item.size ?? ""} onChange={(e) => e.target.value && void patch({ size: e.target.value as ItemIn["size"] })}>
+            {!item.size ? <option value="">Not chosen yet</option> : null}
+            {SIZES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+        </>
+      ) : null}
+      <NumberField
+        label={kind === "gift" ? "How many" : kind === "place" ? "How many of these" : item.row ? "Plants in the row" : "How many plants"}
+        value={item.qty}
+        min={1}
+        max={2000}
+        onSave={(qty) => void patch({ qty: Math.round(qty) })}
+        hint={item.row ? `The row is ${r1(item.at && item.row ? lengthOf(item.at, item.row) : 0)} m long.` : undefined}
+      />
+
+      {item.at ? (
+        <>
+          <h3 className="wr-eyebrow mb-0 mt-4">Where it stands</h3>
+          <div className="grid grid-cols-2 gap-x-3">
+            <NumberField label={item.row ? "Start, from the left (m)" : "From the left (m)"} value={r1(item.at.x)} max={land.widthM} step={0.1} onSave={(x) => (item.row ? moveStart(x, item.at!.y) : void patch({ at: { x, y: item.at!.y } }))} />
+            <NumberField label={item.row ? "Start, from the top (m)" : "From the top (m)"} value={r1(item.at.y)} max={land.depthM} step={0.1} onSave={(y) => (item.row ? moveStart(item.at!.x, y) : void patch({ at: { x: item.at!.x, y } }))} />
+            {item.row ? (
+              <>
+                <NumberField label="End, from the left (m)" value={r1(item.row.x)} max={land.widthM} step={0.1} onSave={(x) => moveEnd(x, item.row!.y)} />
+                <NumberField label="End, from the top (m)" value={r1(item.row.y)} max={land.depthM} step={0.1} onSave={(y) => moveEnd(item.row!.x, y)} />
+              </>
+            ) : null}
+            {item.area || item.role === "pond" || item.role === "garden" ? (
+              <>
+                <NumberField label="Width (m)" value={r1(item.area?.w ?? 10)} min={0.5} max={land.widthM} step={0.5} onSave={(w) => resize(w, item.area?.h ?? 8)} />
+                <NumberField label="Depth (m)" value={r1(item.area?.h ?? 8)} min={0.5} max={land.depthM} step={0.5} onSave={(h) => resize(item.area?.w ?? 10, h)} />
+              </>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+
+      <h3 className="wr-eyebrow mb-0 mt-4">When</h3>
+      <Segmented
+        label="Planted"
+        hideLabel
+        value={item.when}
+        onChange={(when) => void patch({ when })}
+        options={[
+          { value: "day", label: "Planted on the wedding day" },
+          { value: "later", label: "A later season" },
+        ]}
+      />
+      {item.when === "later" ? <DraftField label="A name for that planting" hint="Such as First anniversary." value={item.round ?? ""} maxLength={80} onSave={(round) => void patch({ round })} /> : null}
+
+      <h3 className="wr-eyebrow mb-0 mt-4">As a gift</h3>
+      <Check label="Guests can bring this" checked={item.gift.open} onChange={(e) => void patch({ gift: { ...item.gift, open: e.target.checked } })} className="mt-2" />
+      <Check
+        label="Talk with us first"
+        hint="For animals, and anything that lasts a lifetime. A claim waits for your yes."
+        checked={!!item.gift.talkFirst}
+        onChange={(e) => void patch({ gift: { ...item.gift, talkFirst: e.target.checked } })}
+        className="mt-2"
+      />
+      <DraftField label="Where to find it" hint="Your own plain note, such as a nursery you trust. A web address is fine here." value={item.gift.findIt ?? ""} maxLength={300} onSave={(findIt) => void patch({ gift: { ...item.gift, findIt } })} />
+      {kind === "gift" ? (
+        <DraftField label="The day, if it has one" hint="Year, month, day, like 2027-05-14." value={item.gift.date ?? ""} maxLength={10} placeholder="2027-05-14" onSave={(date) => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? void patch({ gift: { ...item.gift, date } }) : undefined)} />
+      ) : null}
+      <DraftArea label="A line for whoever brings it" value={item.gift.note ?? ""} maxLength={600} rows={2} onSave={(note) => void patch({ gift: { ...item.gift, note } })} />
+      {taken > 0 ? <p className="m-0 mt-2 text-[15px] text-[var(--wr-river-deep)]">{taken === 1 ? "One is" : `${taken} are`} already being brought.</p> : null}
+
+      {TREE_GIFTS.has(item.role) ? (
+        <div className="mt-4">
+          {small.length ? (
+            <>
+              <h3 className="wr-eyebrow mb-1 mt-0">Its small gifts</h3>
+              <ul className="m-0 list-none p-0 text-[15px]">
+                {small.map((s) => (
+                  <li key={s.id}>
+                    <button type="button" className="min-h-9 text-left underline decoration-[var(--wr-line-strong)] underline-offset-4 [@media(pointer:coarse)]:min-h-11" onClick={() => onSelect(s.id)}>
+                      {s.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <Button variant="outline" onClick={() => void addSmall()}>
+              Add its small gifts
+            </Button>
+          )}
+        </div>
+      ) : null}
+
+      <p className="m-0 mt-4 text-sm text-[var(--wr-soft)]">{touchedLine(plan, item, seat, now)}</p>
+
+      <div className="mt-3 border-t border-[var(--wr-line)] pt-3">
+        {refused && error === "has-claims" ? (
+          <Notice tone="care" title={false} className="mb-3">
+            {TROUBLE["has-claims"]}
+          </Notice>
+        ) : null}
+        {confirm ? (
+          <div className="flex flex-col gap-2">
+            <p className="m-0">Remove {item.label}?</p>
+            <div className="wr-btnrow">
+              <Button onClick={() => void remove()}>Yes, remove it</Button>
+              <Button variant="quiet" onClick={() => setConfirm(false)}>
+                Keep it
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button
+            variant="quiet"
+            onClick={() => {
+              setRefused(false);
+              setConfirm(true);
+            }}
+          >
+            Remove this
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+}

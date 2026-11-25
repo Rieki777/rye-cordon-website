@@ -1,0 +1,274 @@
+/*
+ * Small pure helpers for the visiting, the invitation and the circle: how
+ * gifts are grouped, how "what is left" is worded, the pollination sentence,
+ * a "where to find it" note turned into text and safe links, and dates in
+ * plain American English. Nothing here touches the page, so tests can call
+ * every function directly.
+ */
+
+import { itemName } from "@shared/wedding/geometry";
+import { leftToClaim, type ClaimLike } from "@shared/wedding/land";
+import { plantById } from "@shared/wedding/plants";
+import { ROLE_KIND, type ClaimView, type Household, type Item, type PlantSize } from "@shared/wedding/types";
+
+/** Set by the invitation's "Something else" so the circle opens at the place to offer. */
+export const OFFER_FLAG = "wr-circle-offer";
+
+/* ---------------- grouping ---------------- */
+
+export type GroupId = "day" | "small" | "hands" | "made" | "land" | "later";
+
+export interface GiftGroup {
+  id: GroupId;
+  title: string;
+  items: Item[];
+}
+
+export const GROUP_TITLES: Record<GroupId, string> = {
+  day: "Trees and plants for the wedding day",
+  small: "Small gifts at the foot of a tree",
+  hands: "Helping hands",
+  made: "The feast, music and things made by hand",
+  land: "Tools, materials, animals and places",
+  later: "Plantings for later seasons",
+};
+
+const ORDER: GroupId[] = ["day", "small", "hands", "made", "land", "later"];
+
+/** Which group a gift belongs to. */
+export function groupOf(item: Item): GroupId {
+  if (item.companionOf) return "small";
+  if (item.role === "work") return "hands";
+  if (item.role === "feast" || item.role === "music" || item.role === "craft") return "made";
+  if (ROLE_KIND[item.role] === "plant") return item.when === "later" ? "later" : "day";
+  return "land";
+}
+
+/** Items sorted into their groups, whatever their state. Groups with nothing in them are left out. */
+export function groupItems(items: Item[]): GiftGroup[] {
+  return ORDER.map((id) => ({ id, title: GROUP_TITLES[id], items: items.filter((i) => groupOf(i) === id) })).filter((g) => g.items.length > 0);
+}
+
+/** Only items the couple opened are gifts. */
+export function giftGroups(items: Item[]): GiftGroup[] {
+  return groupItems(items.filter((i) => i.gift.open));
+}
+
+/* ---------------- what is left ---------------- */
+
+/** "41 of 60 still to come", "Still open", "Spoken for". */
+export function leftWords(item: Item, claims: ClaimLike[]): string {
+  const left = leftToClaim(item, claims);
+  const hands = item.role === "work";
+  if (item.qty <= 1) return left > 0 ? "Still open" : "Spoken for";
+  if (left === 0) return hands ? `All ${item.qty} pairs of hands are spoken for` : `All ${item.qty} are spoken for`;
+  return hands ? `${left} of ${item.qty} pairs of hands still to come` : `${left} of ${item.qty} still to come`;
+}
+
+/** The same, from the couple's side: "19 of 60 coming". */
+export function comingWords(item: Item, claims: ClaimLike[]): string {
+  const left = leftToClaim(item, claims);
+  const got = item.qty - left;
+  if (item.qty <= 1) return got > 0 ? "Coming" : "Nobody yet";
+  return got > 0 ? `${got} of ${item.qty} ${item.role === "work" ? "pairs of hands " : ""}coming` : "Nobody yet";
+}
+
+/** The size of a plant in the words a person carries it in. */
+export const SIZE_WORDS: Record<PlantSize, string> = {
+  "bare-root": "bare root",
+  potted: "in a pot",
+  seed: "as seed",
+  cutting: "as a cutting",
+};
+
+/** "Pear, Conference, bare root". For things that are not plants, the label. */
+export function bringWords(item: Item): string {
+  if (ROLE_KIND[item.role] !== "plant") return item.label;
+  const parts = [itemName(item)];
+  if (item.variety) parts.push(item.variety);
+  if (item.size) parts.push(SIZE_WORDS[item.size]);
+  return parts.join(", ");
+}
+
+/** The pollination partner of an item, from either side of the pair. */
+export function partnerItem(item: Item, items: Item[]): Item | undefined {
+  if (item.partnerOf) return items.find((i) => i.id === item.partnerOf);
+  return items.find((i) => i.partnerOf === item.id);
+}
+
+/** "Bring a different variety than the pear by the garden, so both can fruit." Null when the item has no partner. */
+export function partnerSentence(item: Item, items: Item[]): string | null {
+  const other = partnerItem(item, items);
+  if (!other) return null;
+  const note = other.variety ? ` That one is ${other.variety}.` : "";
+  return `Bring a different variety than ${other.label}, so both can fruit.${note}`;
+}
+
+/** The plain care line for a plant, from the library. */
+export function careLine(item: Item): string | null {
+  const care = plantById(item.plantId)?.care ?? null;
+  // the pairing line is already said under "Which"
+  return care && /^Bring a different variety/.test(care) ? null : care;
+}
+
+/* ---------------- "where to find it" ---------------- */
+
+export type FindPart = { text: string } | { text: string; href: string };
+
+const ADDRESS = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
+const TRAILING = /[.,;:!?)\]}]+$/;
+
+/** Turns "https://x.org/y." into a safe address, or null when it is not a plain web address. */
+export function safeHref(raw: string): string | null {
+  const text = raw.replace(TRAILING, "");
+  const withScheme = /^www\./i.test(text) ? `https://${text}` : text;
+  try {
+    const u = new URL(withScheme);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    if (!u.hostname.includes(".")) return null;
+    return u.href;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The couple's note as pieces: plain text, and plain web addresses as links.
+ * Only http and https addresses become links, and the text is never HTML.
+ */
+export function findItParts(note: string): FindPart[] {
+  const out: FindPart[] = [];
+  let last = 0;
+  const re = new RegExp(ADDRESS.source, "gi");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(note))) {
+    const start = m.index;
+    const shown = m[0].replace(TRAILING, "");
+    const href = safeHref(m[0]);
+    if (!href) continue;
+    if (start > last) out.push({ text: note.slice(last, start) });
+    out.push({ text: shown, href });
+    last = start + shown.length;
+  }
+  if (last < note.length) out.push({ text: note.slice(last) });
+  return out.length ? out : [{ text: note }];
+}
+
+/** The note with its addresses left as they were typed, for tests and plain text. */
+export const findItText = (note: string) => findItParts(note).map((p) => p.text).join("");
+
+/* ---------------- dates ---------------- */
+
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "2027-03-13" as "Saturday, March 13, 2027". Without the year: "Saturday, March 13". Empty text for anything that is not a date. */
+export function dateWords(ymd: string | undefined, opts: { year?: boolean } = {}): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd ?? "");
+  if (!m) return "";
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return "";
+  const wd = DAYS[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()];
+  const base = `${wd}, ${MONTHS[mo - 1]} ${d}`;
+  return opts.year === false ? base : `${base}, ${y}`;
+}
+
+/** "06:10" as "6:10 AM". */
+export function timeWords(hm: string | undefined): string {
+  const m = /^(\d{2}):(\d{2})$/.exec(hm ?? "");
+  if (!m) return "";
+  const h = Number(m[1]);
+  const mm = m[2];
+  if (h > 23 || Number(mm) > 59) return "";
+  return `${h % 12 === 0 ? 12 : h % 12}:${mm} ${h < 12 ? "AM" : "PM"}`;
+}
+
+/* ---------------- the couple's side ---------------- */
+
+type Held = Pick<ClaimView, "id" | "itemId" | "qty" | "pending" | "householdId" | "name">;
+
+/** "Bringing the pear by the pond and 12 of the hazels", or "Not yet opened", or "Opened". */
+export function householdStatus(h: Household, claims: Held[], items: Item[]): { words: string; tone: "quiet" | "open" | "bringing" } {
+  const mine = claims.filter((c) => c.householdId === h.id);
+  const done = mine.filter((c) => !c.pending);
+  const waiting = mine.filter((c) => c.pending);
+  const describe = (c: Held) => {
+    const it = items.find((i) => i.id === c.itemId);
+    const label = it?.label ?? "a gift";
+    return c.qty > 1 ? `${c.qty} of ${label}` : label;
+  };
+  if (done.length) {
+    const list = done.map(describe);
+    const text = list.length > 2 ? `${list.slice(0, 2).join(", ")} and ${list.length - 2} more` : list.join(" and ");
+    return { words: `Bringing ${text}`, tone: "bringing" };
+  }
+  if (waiting.length) return { words: `Asked to bring ${waiting.map(describe).join(" and ")}, waiting for your answer`, tone: "bringing" };
+  if (h.openedAt) return { words: "Opened their invitation", tone: "open" };
+  return { words: "Not yet opened", tone: "quiet" };
+}
+
+/** The three numbers at the top of the visiting. */
+export function visitingCounts(households: Household[], claims: Held[]) {
+  const bringing = new Set(claims.filter((c) => c.householdId && !c.pending).map((c) => c.householdId));
+  return {
+    households: households.length,
+    opened: households.filter((h) => !!h.openedAt).length,
+    bringing: households.filter((h) => bringing.has(h.id)).length,
+  };
+}
+
+/** "Ana brings 12, Theo brings 7". Waiting claims are left out. */
+export function bringersLine(item: Item, claims: Held[]): string {
+  const mine = claims.filter((c) => c.itemId === item.id && !c.pending);
+  return mine.map((c) => `${c.name ?? "Someone"} brings ${item.qty === 1 ? "it" : c.qty}`).join(", ");
+}
+
+/** Which of the gifts have someone bringing them (not counting claims still waiting for an answer). */
+export function isComing(item: Item, claims: Held[]): boolean {
+  return claims.some((c) => c.itemId === item.id && !c.pending);
+}
+
+/* ---------------- the guest's map ---------------- */
+
+export interface MapClaim {
+  label?: string;
+  full: boolean;
+  mine?: boolean;
+}
+
+/**
+ * What the map shows for each claimed gift: the bringer's name as the view
+ * gives it, or "taken" when there is no name. A gift nobody holds is left out.
+ */
+export function claimedForMap(items: Item[], claims: ClaimView[]): Record<string, MapClaim> {
+  const out: Record<string, MapClaim> = {};
+  for (const it of items) {
+    if (!it.gift.open) continue;
+    const here = claims.filter((c) => c.itemId === it.id);
+    if (!here.length) continue;
+    const full = leftToClaim(it, claims) === 0;
+    const mine = here.find((c) => c.mine);
+    const named = mine ?? here.find((c) => c.name);
+    const rest = here.length - 1;
+    let label: string;
+    if (mine) label = rest > 0 ? `${mine.name ?? "You"} +${rest}` : (mine.name ?? "You");
+    else if (named?.name) label = rest > 0 ? `${named.name} +${rest}` : named.name;
+    else label = full ? "taken" : "some taken";
+    out[it.id] = { label, full, ...(mine ? { mine: true } : {}) };
+  }
+  return out;
+}
+
+/** Wording for one claim's stretch: "plants 13 to 24 of the birches along the north fence". */
+export function stretchWords(item: Item, share: { from: number; to: number } | undefined, qty: number): string {
+  if (item.row && share) return `plants ${share.from} to ${share.to} of ${item.label}`;
+  if (item.qty > 1) return `${qty} of ${item.label}`;
+  return item.label;
+}
+
+/* ---------------- offers ---------------- */
+
+/** Where a guest's offer stands, in words from the couple's side. */
+export function offerState(o: { placedItemId?: string; declinedAt?: string }): "waiting" | "placed" | "declined" {
+  return o.placedItemId ? "placed" : o.declinedAt ? "declined" : "waiting";
+}

@@ -94,6 +94,17 @@ function NavLabel({ href, label }: { href: string; label: string }) {
   );
 }
 
+/**
+ * Each page gets a fresh <main> so its entrance plays. A wedding is one page
+ * with many stages: moving between its stages must not start it over.
+ */
+function pageKey(location: string): string {
+  const wedding = location.match(/^\/w\/[^/]+/);
+  if (wedding && wedding[0] !== "/w/new") return wedding[0];
+  if (location.startsWith("/games/wedding/sample")) return "/games/wedding/sample";
+  return location;
+}
+
 export default function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -293,7 +304,7 @@ export default function Layout({ children }: LayoutProps) {
       </header>
 
       {/* Main content */}
-      <main id="main-content" className="flex-1 page-enter" key={location}>{children}</main>
+      <main id="main-content" className="flex-1 page-enter" key={pageKey(location)}>{children}</main>
 
       {/* Footer */}
       <footer className={`text-cream/90 relative z-10 ${night ? "bg-[#24261d] border-t-[1.5px] border-[#24261d]" : "bg-emerald-deep"}`}>

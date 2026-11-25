@@ -1,0 +1,79 @@
+/** @jsxRuntime automatic @jsxImportSource react */
+/*
+ * Shown at /w when there is no key in the address, or the key did not open
+ * anything: what a wedding link is, and the ways back in. The sign-in form
+ * lives here too, because the "closed" screen needs the same one. It always
+ * answers the same words, so nobody can use it to find out whose email is
+ * on a wedding.
+ */
+
+import { useState, type FormEvent } from "react";
+import { Button, ButtonRow, Field, Notice, Page } from "@/components/wedding/kit";
+import { TROUBLE, weddingApi, type Trouble } from "@/components/wedding/store";
+
+/** Ask for a sign-in email. The answer never says whether the address is on a wedding. */
+export function SignInForm() {
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
+
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    if (busy || !email.trim()) return;
+    setBusy(true);
+    setTrouble(null);
+    const r = await weddingApi.magic(email.trim());
+    setBusy(false);
+    if (r.ok) setDone(true);
+    else setTrouble(r.error === "slow-down" ? "slow-down" : r.error === "offline" ? "offline" : "bad");
+  }
+
+  return (
+    <form onSubmit={send} className="mt-2" noValidate>
+      <Field
+        label="Your email"
+        hint="Use the one you gave when you began. We will send a link that works once, for half an hour."
+        type="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        autoComplete="email"
+        inputMode="email"
+      />
+      <ButtonRow className="mt-3">
+        <Button type="submit" variant="outline" disabled={busy || !email.trim()}>
+          {busy ? "Sending" : "Send me a sign-in link"}
+        </Button>
+      </ButtonRow>
+      <div role="status" aria-live="polite">
+        {done ? <p className="wr-hint mt-3">If that address belongs to a wedding, a link is on its way.</p> : null}
+        {trouble ? <p className="wr-error mt-3">{TROUBLE[trouble]}</p> : null}
+      </div>
+    </form>
+  );
+}
+
+export default function EnterHelp({ trouble }: { trouble: Trouble | null }) {
+  return (
+    <div className="pt-16">
+      <Page
+        title="Open your wedding link"
+        lead="A wedding opens from a link, like a house key. It looks like multiplayer.earth/w followed by a # and a few letters. Open that link on this phone and you are in."
+      >
+        {trouble ? <Notice tone="care">{TROUBLE[trouble]}</Notice> : null}
+        <h2 className="mt-8 text-[1.3rem] font-medium">Lost your link?</h2>
+        <p className="mt-2 text-[var(--wr-soft)]">If you gave an email when you began, we can send you a new way in. Only the two people in the wedding can use this.</p>
+        <SignInForm />
+        <h2 className="mt-10 text-[1.3rem] font-medium">New here?</h2>
+        <ButtonRow className="mt-3">
+          <Button href="/games/wedding" variant="outline">
+            Go to the door
+          </Button>
+          <Button href="/w/new" variant="quiet">
+            Begin a wedding
+          </Button>
+        </ButtonRow>
+      </Page>
+    </div>
+  );
+}

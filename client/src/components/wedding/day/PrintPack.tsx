@@ -1,0 +1,239 @@
+/** @jsxRuntime automatic @jsxImportSource react */
+/*
+ * The printed pack, drawn from the wedding as it stands: the wedding day map
+ * with who stands where, the guest cards, the speech in large type, the stake
+ * labels and the eve checklist. On screen each part is a paper sheet. The
+ * rules that make it print well live in styles/wedding-print.css. Nothing
+ * here reads an email address, and every name goes through scrub() so a
+ * phone number or an address typed where a name goes never reaches paper.
+ */
+
+import { useMemo } from "react";
+import LandMap from "@/components/wedding/map/LandMap";
+import { eveList, leftToClaim, speechLines, spotNumbers } from "@shared/wedding/land";
+import { crownLine, coupleFull, firstName, togetherWords } from "@shared/wedding/terms";
+import type { Compass, Seat, View } from "@shared/wedding/types";
+import { clockTime, guestCards, longDate, printName, scrub, seasonOf, speakerName, stakeName } from "./logic";
+
+export type PartId = "map" | "cards" | "speech" | "stakes" | "eve";
+
+export const PARTS: { id: PartId; title: string; hint: string }[] = [
+  { id: "map", title: "The wedding day map", hint: "The land in ink, every spot numbered, and who stands where." },
+  { id: "cards", title: "Guest cards", hint: "Eight to a page, with dashed lines to cut along." },
+  { id: "speech", title: "The speech", hint: "In large type, with your words and the crowning." },
+  { id: "stakes", title: "Stake labels", hint: "Twenty-four to a page, to tie to each stake." },
+  { id: "eve", title: "The eve checklist", hint: "With boxes to tick by hand." },
+];
+
+const WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
+
+function chunk<T>(list: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+export default function PrintPack({ view, parts }: { view: View; parts: Record<PartId, boolean> }) {
+  const { plan, day } = view;
+  // claims the couple sees; pending or released ones never reach a card or a name
+  const claims = useMemo(() => view.circle.claims.filter((c) => !c.pending), [view.circle.claims]);
+  const lines = useMemo(() => speechLines(plan, day, claims), [plan, day, claims]);
+  const spots = useMemo(() => spotNumbers(plan, day), [plan, day]);
+  const cards = useMemo(() => guestCards(plan, day, claims), [plan, day, claims]);
+  const items = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
+  const eve = useMemo(() => eveList(plan), [plan]);
+
+  const title = scrub(coupleFull(plan));
+  const when = [longDate(day.date), clockTime(day.time)].filter(Boolean).join(", ");
+  const place = scrub(day.placeName);
+  const { land } = plan;
+
+  const claimed = useMemo(() => {
+    const out: Record<string, { label?: string; full: boolean }> = {};
+    for (const l of lines) {
+      const item = items.get(l.itemId);
+      if (!item || !l.claimIds.length) continue;
+      const first = firstName(printName(l.bringers[0]));
+      out[l.itemId] = { label: l.bringers.length > 1 ? `${first} +${l.bringers.length - 1}` : first, full: leftToClaim(item, claims) === 0 };
+    }
+    return out;
+  }, [lines, items, claims]);
+
+  const seats: Seat[] = plan.settings.speakers[0] === "b" ? ["b", "a"] : ["a", "b"];
+
+  return (
+    <div className="wp-pack">
+      {parts.map ? (
+        <section className="wp-part wp-sheet" aria-labelledby="wp-map-h">
+          <header className="wp-head">
+            <div>
+              <p className="wp-eyebrow">The wedding day map</p>
+              <h2 id="wp-map-h" className="wp-h1">
+                {title}
+              </h2>
+            </div>
+            <p className="wp-when">
+              {when || "Date to be decided"}
+              {place ? (
+                <>
+                  <br />
+                  {place}
+                </>
+              ) : null}
+            </p>
+          </header>
+          <div className="wp-mapbox">
+            <LandMap
+              plan={plan}
+              season={seasonOf(day.date, land.hemisphere)}
+              years={0}
+              spots={spots}
+              claimed={claimed}
+              ink
+              label="The land in ink line from above, every gift spot marked with its number"
+            />
+          </div>
+          <p className="wp-mapcap">
+            <b>{land.upIs === "N" ? "N ↑" : `Up is ${WORD[land.upIs]}`}</b> · {land.widthM} m across{land.depthM !== land.widthM ? `, ${land.depthM} m deep` : ""} · The gate is where the walk begins
+          </p>
+          <h3 className="wp-h2">Who stands where</h3>
+          {lines.length ? (
+            <ol className="wp-who">
+              {lines.map((l) => {
+                const item = items.get(l.itemId);
+                return (
+                  <li key={l.itemId}>
+                    <b>{l.spot}</b>
+                    <span>
+                      {scrub(item?.label) || scrub(l.text)}
+                      <em>{l.bringers.length ? l.bringers.map(printName).join(", ") : "No one yet"}</em>
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <p>Nothing has a place on the land yet.</p>
+          )}
+          <p className="wp-foot">No email address or phone number is ever printed.</p>
+        </section>
+      ) : null}
+
+      {parts.cards ? (
+        <section className="wp-part" aria-labelledby="wp-cards-h">
+          <div className="wp-sheet wp-sheet-cards">
+            <p className="wp-eyebrow" id="wp-cards-h">
+              Guest cards · cut along the dashes · 8 to a page · {cards.length} {cards.length === 1 ? "card" : "cards"}
+            </p>
+            {cards.length ? (
+              chunk(cards, 8).map((page, k) => (
+                <div className="wp-cardpage" key={k}>
+                  {page.map((c) => (
+                    <article className="wp-card" key={c.claimId} data-card={c.claimId}>
+                      <span className={c.spot === undefined ? "wp-num wp-num-gate" : "wp-num"} aria-label={c.spot !== undefined ? `Spot ${c.spot}` : "No spot"}>
+                        {c.spot ?? "Gate"}
+                      </span>
+                      <div className="wp-card-top">
+                        <p className="wp-card-name">{c.name}</p>
+                        <p className="wp-card-gift">{c.label}</p>
+                      </div>
+                      <div className="wp-card-body">
+                        <p>{c.walk}</p>
+                        {c.stretch ? <p className="wp-card-strong">{c.stretch}</p> : null}
+                        {c.care ? <p>{c.care}</p> : null}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ))
+            ) : (
+              <p>No one has chosen a gift for the day yet, so there are no cards to print.</p>
+            )}
+          </div>
+        </section>
+      ) : null}
+
+      {parts.speech ? (
+        <section className="wp-part wp-sheet" aria-labelledby="wp-speech-h">
+          <p className="wp-eyebrow">{title}</p>
+          <h2 id="wp-speech-h" className="wp-h1">
+            The speech
+          </h2>
+          {lines.length ? (
+            <ol className="wp-speech">
+              {lines.map((l) => (
+                <li key={l.itemId}>
+                  <span className="wp-speech-n">{l.spot}</span>
+                  <span className="wp-speech-t">
+                    {scrub(l.text)}
+                    <small>{l.bringers.length ? l.bringers.map(printName).join(", ") : "No one yet"}</small>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p>Nothing has a place on the land yet.</p>
+          )}
+          <div className="wp-words">
+            <h3 className="wp-h2">Our words</h3>
+            {seats.map((s) => (
+              <p key={s} className="wp-words-line">
+                <small>{speakerName(plan, s)} says</small>
+                {scrub(togetherWords(plan, s))}
+              </p>
+            ))}
+            <p className="wp-words-line wp-crown">
+              <small>The crowning</small>
+              {scrub(crownLine(plan))}
+            </p>
+          </div>
+        </section>
+      ) : null}
+
+      {parts.stakes ? (
+        <section className="wp-part" aria-labelledby="wp-stakes-h">
+          <div className="wp-sheet wp-sheet-stakes">
+            <p className="wp-eyebrow" id="wp-stakes-h">
+              Stake labels · tie one to each stake on the eve · 24 to a page
+            </p>
+            {lines.length ? (
+              chunk(lines, 24).map((page, k) => (
+                <div className="wp-stakepage" key={k}>
+                  {page.map((l) => {
+                    const item = items.get(l.itemId);
+                    return (
+                      <div className="wp-stake" key={l.itemId}>
+                        <b>{l.spot}</b>
+                        {item ? stakeName(item) : ""}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))
+            ) : (
+              <p>Nothing has a place on the land yet.</p>
+            )}
+          </div>
+        </section>
+      ) : null}
+
+      {parts.eve ? (
+        <section className="wp-part wp-sheet" aria-labelledby="wp-eve-h">
+          <p className="wp-eyebrow">{title}</p>
+          <h2 id="wp-eve-h" className="wp-h1">
+            The eve checklist
+          </h2>
+          <p>The night before, with the light going. Tick each box by hand.</p>
+          <ul className="wp-eve">
+            {eve.map((e) => (
+              <li key={e.key}>
+                <span className="wp-box" aria-hidden="true" />
+                <span>{e.text}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}

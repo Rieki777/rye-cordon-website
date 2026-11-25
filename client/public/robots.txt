@@ -2,5 +2,6 @@ User-agent: *
 Allow: /
 Disallow: /inbox
 Disallow: /api/
+Disallow: /w
 
 Sitemap: https://multiplayer.earth/sitemap.xml

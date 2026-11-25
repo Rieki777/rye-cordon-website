@@ -1,0 +1,144 @@
+/*
+ * Guardrails for the rite's words. Walks every string exported from
+ * shared/wedding/copy.ts and canon.ts and checks the rules that keep the
+ * deeper teachings gentle: no dashes, no banned words, no health claims, no
+ * gendered words for the partners, and the lines left out of the canon panels.
+ */
+
+import { describe, expect, it } from "vitest";
+import * as copy from "../../shared/wedding/copy";
+import * as canon from "../../shared/wedding/canon";
+
+interface Str {
+  path: string;
+  text: string;
+}
+
+function walk(value: unknown, path: string, out: Str[]) {
+  if (typeof value === "string") out.push({ path, text: value });
+  else if (Array.isArray(value)) value.forEach((v, i) => walk(v, `${path}[${i}]`, out));
+  else if (value && typeof value === "object") for (const [k, v] of Object.entries(value)) walk(v, `${path}.${k}`, out);
+}
+
+const ALL: Str[] = [];
+walk(copy, "copy", ALL);
+walk(canon, "canon", ALL);
+
+const word = (w: string) => new RegExp(`\\b${w}`, "i");
+const hits = (list: Str[], words: string[]) =>
+  list.flatMap((s) => words.filter((w) => word(w).test(s.text)).map((w) => `${s.path}: ${w}`));
+
+const isSource = (p: string) => /\.source(\[|$)/.test(p);
+const inPanel = (p: string) => p.startsWith("canon.") || p.includes(".canon.");
+const under = (list: Str[], re: RegExp) => list.filter((s) => re.test(s.path));
+
+const BANNED = [
+  "delve", "tapestry", "foster", "leverage", "vibrant", "crucial", "groundbreaking", "transformative",
+  "testament to", "beacon", "unleash", "seamless", "robust", "comprehensive", "cutting-edge", "empower",
+  "utilize", "embark", "journey", "join us on", "be part of something", "together we can", "what if",
+  "more than just", "placeholder",
+];
+
+describe("the rite's words", () => {
+  it("has strings to check", () => {
+    expect(ALL.length).toBeGreaterThan(100);
+  });
+
+  it("has no em or en dashes, no exclamation marks, no banned words", () => {
+    expect(ALL.filter((s) => /[–—]/.test(s.text)).map((s) => s.path)).toEqual([]);
+    expect(ALL.filter((s) => s.text.includes("!")).map((s) => s.path)).toEqual([]);
+    expect(hits(ALL, BANNED)).toEqual([]);
+    expect(ALL.filter((s) => /not just .* but/i.test(s.text)).map((s) => s.path)).toEqual([]);
+  });
+
+  it("never calls the partners bride, groom, husband, wife or virgin (source lines aside)", () => {
+    expect(hits(ALL.filter((s) => !isSource(s.path)), ["bride", "groom", "husband", "wife", "virgin"])).toEqual([]);
+    expect(ALL.filter((s) => /\bhe or she\b|\bhe\/she\b/i.test(s.text)).map((s) => s.path)).toEqual([]);
+  });
+
+  it("keeps Slavic, Russian and Russia to the credit and the source", () => {
+    const allowed = (p: string) => p === "canon.BOOKS_CREDIT" || p === "copy.DOOR.credit" || p.startsWith("copy.DOOR.source");
+    expect(hits(ALL.filter((s) => !allowed(s.path)), ["slavic", "russia"])).toEqual([]);
+  });
+
+  it("keeps the Vedruss inside the canon panels", () => {
+    expect(hits(ALL.filter((s) => !inPanel(s.path)), ["vedruss"])).toEqual([]);
+  });
+
+  it("makes no health claims in any add-on's own words", () => {
+    const own = under(ALL, /^copy\.ADDONS\.[a-z-]+\.(ours|practice)$/);
+    expect(own.length).toBe(14);
+    expect(hits(own, ["heal", "cure", "prevent", "treat", "proven", "guarantee", "scientific", "medical", "disease", "illness", "healthy", "health", "telegony"])).toEqual([]);
+  });
+
+  it("gives every panel a source, few quotes, and short single-sentence quotes", () => {
+    const panels = Object.values(canon.PANELS);
+    expect(panels.length).toBe(7);
+    for (const p of panels) {
+      expect(p.paraphrase.length).toBeGreaterThan(0);
+      expect(p.source.length).toBeGreaterThanOrEqual(1);
+      expect((p.quotes ?? []).length).toBeLessThanOrEqual(2);
+      for (const q of p.quotes ?? []) {
+        expect(q.trim().split(/\s+/).length).toBeLessThanOrEqual(25);
+        expect(q.trim().replace(/[.!?]+$/, "")).not.toMatch(/[.!?]/);
+      }
+    }
+  });
+
+  it("quotes nothing but the one line of the kin rite", () => {
+    const quoted = Object.entries(canon.PANELS).flatMap(([id, p]) => (p.quotes ?? []).map((q) => `${id}: ${q}`));
+    expect(quoted).toEqual(["kin: I take you into my Kin."]);
+  });
+
+  it("keeps the animal stories and the rest out of the forty days", () => {
+    const forty = [...under(ALL, /^copy\.ADDONS\.forty-days\./), ...under(ALL, /^canon\.PANELS\.forty-days/)];
+    expect(forty.length).toBeGreaterThan(5);
+    expect(hits(forty, ["zebra", "mare", "breed", "pigeon", "skin", "dark", "white", "resembl", "virgin", "telegony"])).toEqual([]);
+  });
+
+  it("keeps hospital advice, medical claims and the placenta out of the birth and conception", () => {
+    const birth = [
+      ...under(ALL, /^copy\.ADDONS\.(child-tree|conception)\./),
+      ...under(ALL, /^canon\.PANELS\.(child-tree|conception)/),
+    ];
+    expect(birth.length).toBeGreaterThan(8);
+    expect(hits(birth, ["hospital", "drug", "intervention", "placenta", "refuse"])).toEqual([]);
+    expect(copy.ADDONS["child-tree"]?.ours).toContain("Your midwife or doctor is the one to talk with about the birth itself.");
+  });
+
+  it("has all seven conditions, in order, with the two considerations attached", () => {
+    expect(copy.CONDITIONS.map((c) => c.id)).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+    for (const c of copy.CONDITIONS) {
+      expect(c.title.length).toBeGreaterThan(0);
+      expect(c.line.length).toBeGreaterThan(0);
+      expect(c.question.endsWith("?")).toBe(true);
+    }
+    expect(copy.CONDITIONS[1].consider).toBe("slow-beginning");
+    expect(copy.CONDITIONS[5].consider).toBe("conception");
+  });
+
+  it("has all seven add-ons and every stage's lead", () => {
+    expect(Object.keys(copy.ADDONS).sort()).toEqual(
+      ["child-tree", "conception", "forty-days", "kin", "no-divorce", "slow-beginning", "two-nights"],
+    );
+    for (const [id, a] of Object.entries(copy.ADDONS)) expect(a?.id).toBe(id);
+    for (const [id, s] of Object.entries(copy.STAGE_COPY)) {
+      expect(s.title.trim(), id).not.toBe("");
+      expect(s.lead.trim(), id).not.toBe("");
+    }
+    expect(Object.keys(copy.STAGE_COPY).length).toBe(14);
+  });
+
+  it("fills the door, the notes, the day, the living map and the kin words", () => {
+    expect(copy.DOOR.steps.length).toBe(7);
+    expect(copy.DOOR.source.length).toBeGreaterThanOrEqual(3);
+    expect(copy.DOOR.source.length).toBeLessThanOrEqual(4);
+    expect(copy.ELDER_PROMPTS.length).toBe(4);
+    expect(copy.ELDER_PROMPTS[0]).toBe("Is there anything here we will never see from the house?");
+    expect(copy.PRIVACY_NOTE.length).toBe(4);
+    expect(copy.PRIVACY_NOTE.join(" ")).toContain("not end to end encrypted");
+    expect(copy.LIVING.holidays.length).toBe(8);
+    expect(copy.KIN_WORDS.toChild.startsWith("I take you into my Kin.")).toBe(true);
+    expect(copy.KIN_WORDS.fromChild.startsWith("I take you into my Kin.")).toBe(true);
+  });
+});
