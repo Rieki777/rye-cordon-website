@@ -658,8 +658,7 @@ function WhereIsYourLand({ isLand }: { isLand: boolean }) {
     setLooking(true);
     // The rounded spot is what is kept. Only when the box is ticked, and the spot came from this browser's
     // location or exact numbers, the exact spot goes along once, for one slope reading, and is not kept.
-    // The store's findPlace takes `(pin, { exact })`: cast until it does (see the report to the lead).
-    const find = findPlace as unknown as (p: { lat: number; lon: number } | null, o?: { exact?: { lat: number; lon: number } }) => Promise<boolean>;
+    const find = findPlace;
     const ok = await find(pin ? { lat: roundPin(pin.lat), lon: roundPin(pin.lon) } : null, pin && exactOk && readSlope ? { exact: { lat: pin.lat, lon: pin.lon } } : undefined);
     setLooking(false);
     if (ok) {

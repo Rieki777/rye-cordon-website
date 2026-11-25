@@ -86,7 +86,7 @@ export interface WeddingCtx {
    * kilometers before it is kept. Resolves false when it could not be done.
    * To forget the place: findPlace(null).
    */
-  findPlace: (pin: { lat: number; lon: number } | null) => Promise<boolean>;
+  findPlace: (pin: { lat: number; lon: number } | null, opts?: { exact?: { lat: number; lon: number } }) => Promise<boolean>;
   /**
    * Look a plant up by name in the open plant library (Permapeople.org,
    * CC BY-SA 4.0). `offline` in the answer means the library could not be
@@ -311,10 +311,11 @@ export function WeddingProvider({
   }, [sid]);
 
   const findPlace = useCallback<WeddingCtx["findPlace"]>(
-    async (pin) => {
+    async (pin, opts) => {
       setError(null);
       setBusy((n) => n + 1);
-      const r = await call<{ view: View }>("POST", "/place", sid, pin ? { lat: pin.lat, lon: pin.lon } : { forget: true });
+      // the exact spot goes along only when the person ticked the box: it is used once for the slope and never kept
+      const r = await call<{ view: View }>("POST", "/place", sid, pin ? { lat: pin.lat, lon: pin.lon, ...(opts?.exact ? { exact: opts.exact } : {}) } : { forget: true });
       setBusy((n) => n - 1);
       if (!r.ok) {
         setError(r.error);
