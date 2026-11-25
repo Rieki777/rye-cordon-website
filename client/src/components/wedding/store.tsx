@@ -10,10 +10,10 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { applyStep } from "@shared/wedding/apply";
+import { applyStep, withLandImage } from "@shared/wedding/apply";
 import { demoDocs } from "@shared/wedding/demo";
 import { StepError, stepSchema, type Step, type StepErrorCode } from "@shared/wedding/steps";
-import type { Actor, Docs, Links, View, Word } from "@shared/wedding/types";
+import type { Actor, Docs, Links, PlanKind, View, Word } from "@shared/wedding/types";
 import { viewFor } from "@shared/wedding/view";
 
 export type Trouble = StepErrorCode | "closed" | "offline" | "slow-down";
@@ -48,6 +48,17 @@ export interface WeddingCtx {
   refresh: () => Promise<void>;
   /** Ask for faster or slower refreshing while a screen is open. Returns a function that undoes it. */
   pace: (ms: number) => () => void;
+  /**
+   * The ground picture under the map, as an address an <image> can show, or
+   * null when there is none (or it is still on its way). Pass it to LandMap.
+   */
+  ground: string | null;
+  /**
+   * Lay a new ground picture under the map (partners only). Give it a picture
+   * already made small by `shrinkPicture`. Resolves false when it was refused.
+   * To remove the picture: act({ step: "land.set", image: null }).
+   */
+  setGround: (picture: { blob: Blob; w: number; h: number }) => Promise<boolean>;
   /** true in the sample wedding: everything works, nothing is saved */
   sample: boolean;
   /** the start of every address in this wedding: "/w/abc123" or "/games/wedding/sample" */
@@ -96,6 +107,10 @@ async function call<T>(method: "GET" | "POST", path: string, sid: string | null,
 }
 
 export interface NewWeddingInput {
+  /** "land" begins a land design with no wedding around it. Absent means a wedding. */
+  kind?: PlanKind;
+  /** a land design's name */
+  name?: string;
   a: { word: Word; name?: string };
   b: { word: Word; name?: string };
   ownWords?: string;
@@ -252,12 +267,68 @@ export function WeddingProvider({
     return r.ok ? r.data : null;
   }, [sid]);
 
+  // the ground picture: fetched with the wedding's own header, then shown from memory
+  const imageId = view?.plan.land.image?.id ?? null;
+  const [ground, setGroundUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!imageId) {
+      setGroundUrl(null);
+      return;
+    }
+    let live = true;
+    let made: string | null = null;
+    void (async () => {
+      try {
+        const res = await fetch(`/api/w/image/${imageId}`, { credentials: "same-origin", headers: { "X-Wedding": sid } });
+        if (!res.ok || !live) return;
+        made = URL.createObjectURL(await res.blob());
+        if (live) setGroundUrl(made);
+        else URL.revokeObjectURL(made);
+      } catch {
+        /* out of signal: the map simply shows no picture */
+      }
+    })();
+    return () => {
+      live = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [imageId, sid]);
+
+  const setGround = useCallback<WeddingCtx["setGround"]>(
+    async ({ blob, w, h }) => {
+      setError(null);
+      setBusy((n) => n + 1);
+      try {
+        const res = await fetch(`/api/w/image?w=${Math.round(w)}&h=${Math.round(h)}`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": blob.type || "image/jpeg", "X-Wedding": sid },
+          body: blob,
+        });
+        const data = (await res.json().catch(() => ({}))) as { view?: View; error?: string };
+        if (!res.ok || !data.view) {
+          const code = (data.error ?? (res.status === 401 ? "closed" : res.status === 429 ? "slow-down" : "bad")) as Trouble;
+          setError(code in TROUBLE ? code : "bad");
+          return false;
+        }
+        take(data.view);
+        return true;
+      } catch {
+        setError("offline");
+        return false;
+      } finally {
+        setBusy((n) => n - 1);
+      }
+    },
+    [sid, take],
+  );
+
   const value = useMemo<WeddingCtx | null>(
     () =>
       view
-        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh, pace, sample: false, base: `/w/${sid}` }
+        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh, pace, ground, setGround, sample: false, base: `/w/${sid}` }
         : null,
-    [view, act, busy, error, links, refresh, pace, sid],
+    [view, act, busy, error, links, refresh, pace, ground, setGround, sid],
   );
 
   if (status === "closed" || status === "resting" || status === "gone") return <>{fallback(status)}</>;
@@ -272,6 +343,7 @@ export type SampleAs = "partner" | "household" | "elder";
 
 /** The sample wedding as this tab has changed it. Gone on reload. */
 let sampleDocs: Docs | null = null;
+let sampleGround: string | null = null;
 let sampleIds = 0;
 
 function sampleActor(docs: Docs, as: SampleAs): Actor {
@@ -318,10 +390,30 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
     [actor],
   );
 
+  // the sample's ground picture never leaves this tab
+  const [ground, setGroundUrl] = useState<string | null>(() => (docs.current.plan.land.image ? sampleGround : null));
+  useEffect(() => {
+    if (!view.plan.land.image && ground) setGroundUrl(null);
+  }, [view.plan.land.image, ground]);
+  const setGround = useCallback<WeddingCtx["setGround"]>(
+    async ({ blob, w, h }) => {
+      if (actor.role !== "partner") return false;
+      if (sampleGround) URL.revokeObjectURL(sampleGround);
+      sampleGround = URL.createObjectURL(blob);
+      docs.current = sampleDocs = withLandImage(docs.current, { id: `s${(++sampleIds).toString(36).padStart(5, "0")}`, pxW: Math.round(w), pxH: Math.round(h) }, { now: new Date().toISOString(), id: () => "" });
+      setView(viewFor(docs.current, actor));
+      setGroundUrl(sampleGround);
+      return true;
+    },
+    [actor],
+  );
+
   const value = useMemo<WeddingCtx>(
     () => ({
       view,
       act,
+      ground,
+      setGround,
       busy: false,
       error,
       clearError: () => setError(null),
@@ -331,7 +423,7 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
       sample: true,
       base,
     }),
-    [view, act, error, base],
+    [view, act, error, base, ground, setGround],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

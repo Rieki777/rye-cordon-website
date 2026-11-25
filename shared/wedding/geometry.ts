@@ -5,7 +5,7 @@
  */
 
 import { plantById } from "./plants";
-import { ROLE_KIND, type Item, type ItemRole, type Point, type Years } from "./types";
+import { ROLE_KIND, layerInfo, type Item, type ItemRole, type Land, type Point, type Years } from "./types";
 
 /** Share of the mature crown reached at day one, 5, 20, 50 and 150 years. */
 const GROWTH: Record<"slow" | "medium" | "fast", [number, number, number, number, number]> = {
@@ -38,6 +38,18 @@ export const ROLE_NAME: Record<ItemRole, string> = {
   groundcover: "Groundcover",
   "child-tree": "A tree for a child",
   companion: "Companion plant",
+  "layer-plant": "Food forest plant",
+  well: "Spring or well",
+  tank: "Water tank",
+  greywater: "Greywater bed",
+  blackwater: "Compost toilet or septic",
+  compost: "Compost",
+  habitat: "A home for wildlife",
+  building: "Building",
+  zone: "Area",
+  creek: "Creek",
+  swale: "Swale",
+  path: "Path",
   pond: "Pond",
   house: "House",
   garden: "Garden",
@@ -57,19 +69,21 @@ export const ROLE_NAME: Record<ItemRole, string> = {
   craft: "Made by hand",
 };
 
-/** The plain name of what an item is: "Pear", "Pond", "Helping hands". */
-export function itemName(item: Pick<Item, "role" | "plantId" | "custom">): string {
-  return plantById(item.plantId)?.name ?? item.custom?.name ?? ROLE_NAME[item.role];
+type Sized = Pick<Item, "role" | "plantId" | "custom"> & Pick<Partial<Item>, "layer">;
+
+/** The plain name of what an item is: "Pear", "Pond", "Helping hands". A food forest plant with no library match is named by its layer. */
+export function itemName(item: Sized): string {
+  return plantById(item.plantId)?.name ?? item.custom?.name ?? (item.role === "layer-plant" ? layerInfo(item.layer)?.name : undefined) ?? ROLE_NAME[item.role];
 }
 
 /** Crown width of one plant at maturity, in meters. Zero for things that are not plants. */
-export function matureCrown(item: Pick<Item, "role" | "plantId" | "custom">): number {
+export function matureCrown(item: Sized): number {
   if (ROLE_KIND[item.role] !== "plant") return 0;
-  return plantById(item.plantId)?.crownM ?? item.custom?.crownM ?? ROLE_CROWN[item.role] ?? 2;
+  return plantById(item.plantId)?.crownM ?? item.custom?.crownM ?? (item.role === "layer-plant" ? layerInfo(item.layer)?.crownM : undefined) ?? ROLE_CROWN[item.role] ?? 2;
 }
 
 /** Crown width of one plant after `years`, in meters. A sapling is never drawn smaller than 0.6 m. */
-export function crownAt(item: Pick<Item, "role" | "plantId" | "custom">, years: Years): number {
+export function crownAt(item: Sized, years: Years): number {
   const full = matureCrown(item);
   if (!full) return 0;
   const growth = plantById(item.plantId)?.growth ?? "medium";
@@ -126,3 +140,55 @@ export function plantPoints(item: Pick<Item, "id" | "at" | "row" | "area" | "qty
 
 /** Straight line distance in meters. */
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/* ---------------- the property line and drawn lines ---------------- */
+
+/** Area inside a closed line of corners, in square meters. */
+export function polyArea(corners: Point[]): number {
+  let twice = 0;
+  for (let i = 0; i < corners.length; i++) {
+    const a = corners[i];
+    const b = corners[(i + 1) % corners.length];
+    twice += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(twice) / 2;
+}
+
+/** Whether a point lies inside a closed line of corners. */
+export function inPoly(p: Point, corners: Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
+    const a = corners[i];
+    const b = corners[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** Length of a line drawn point by point, in meters. */
+export function pathLength(points: Point[]): number {
+  let m = 0;
+  for (let i = 1; i < points.length; i++) m += dist(points[i - 1], points[i]);
+  return m;
+}
+
+/** The land's corners: its drawn property line, or the whole rectangle. */
+export function landCorners(land: Pick<Land, "widthM" | "depthM" | "boundary">): Point[] {
+  if (land.boundary && land.boundary.length >= 3) return land.boundary;
+  return [{ x: 0, y: 0 }, { x: land.widthM, y: 0 }, { x: land.widthM, y: land.depthM }, { x: 0, y: land.depthM }];
+}
+
+/** The land's area in square meters, inside its property line when one is drawn. */
+export const landArea = (land: Pick<Land, "widthM" | "depthM" | "boundary">) => polyArea(landCorners(land));
+
+/** Whether a point is on the land, inside its property line when one is drawn. */
+export const onTheLand = (land: Pick<Land, "widthM" | "depthM" | "boundary">, p: Point) => inPoly(p, landCorners(land));
+
+/** An area in plain words: "640 m²", "1.2 hectares (3 acres)". */
+export function areaWords(m2: number): string {
+  if (m2 < 2000) return `${Math.round(m2)} m²`;
+  const ha = m2 / 10000;
+  const ac = m2 / 4046.86;
+  const r = (n: number) => (n < 10 ? Math.round(n * 10) / 10 : Math.round(n));
+  return `${r(ha)} ${r(ha) === 1 ? "hectare" : "hectares"} (${r(ac)} ${r(ac) === 1 ? "acre" : "acres"})`;
+}

@@ -19,7 +19,8 @@ const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const hm = z.string().regex(/^\d{2}:\d{2}$/);
 
 export const ITEM_ROLES = [
-  "family-tree", "great-tree", "fence-tree", "fence-shrub", "orchard", "berry", "groundcover", "child-tree", "companion",
+  "family-tree", "great-tree", "fence-tree", "fence-shrub", "orchard", "berry", "groundcover", "child-tree", "companion", "layer-plant",
+  "well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone", "creek", "swale", "path",
   "pond", "house", "garden", "mound", "gazebo", "sleep-shelter", "bath", "hives", "hens", "goats",
   "work", "material", "tool", "animal", "feast", "music", "craft",
 ] as const;
@@ -41,6 +42,10 @@ export const itemIn = z.object({
   at: point.optional(),
   row: point.optional(),
   area: z.object({ w: z.number().min(0.5).max(LIMITS.landMaxM), h: z.number().min(0.5).max(LIMITS.landMaxM) }).optional(),
+  /** creek, swale and path: the line, point by point */
+  path: z.array(point).min(2).max(LIMITS.pathPoints).optional(),
+  /** a "layer-plant" says which of the nine layers it is */
+  layer: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6), z.literal(7), z.literal(8), z.literal(9)]).optional(),
   qty: z.number().int().min(1).max(2000),
   when: z.enum(["day", "later"]),
   round: softText(LIMITS.name).optional(),
@@ -72,7 +77,25 @@ export const stepSchema = z.discriminatedUnion("step", [
     waterRunsTo: compass.nullable().optional(),
     windFrom: compass.nullable().optional(),
     gate: point.optional(),
+    /** the property line. null goes back to the whole rectangle. */
+    boundary: z.array(point).min(3).max(LIMITS.boundaryCorners).nullable().optional(),
+    ecoregion: softText(LIMITS.name).nullable().optional(),
+    /**
+     * Move, scale or fade the ground picture, or send null to remove it.
+     * The picture itself arrives by POST /api/w/image, which also sets its first place.
+     */
+    image: z
+      .object({
+        at: z.object({ x: z.number().finite().min(-LIMITS.landMaxM).max(LIMITS.landMaxM), y: z.number().finite().min(-LIMITS.landMaxM).max(LIMITS.landMaxM) }).optional(),
+        mPerPx: z.number().min(0.002).max(50).optional(),
+        fade: z.number().min(0.1).max(1).optional(),
+        scaled: z.boolean().optional(),
+      })
+      .nullable()
+      .optional(),
   }),
+  /** a land design's name */
+  s("plan.name", { name: softText(LIMITS.name).nullable() }),
   s("place.add", { name: text(LIMITS.name), note: softText(LIMITS.note).optional(), felt: softText(LIMITS.note).optional() }),
   s("place.update", { id, name: text(LIMITS.name).optional(), note: softText(LIMITS.note).optional(), felt: softText(LIMITS.note).optional() }),
   s("place.remove", { id }),
@@ -156,7 +179,7 @@ const CIRCLE: Role[] = ["partner", "household", "guest"];
 
 /** Who may take each step. apply.ts adds the finer rules (a guest releases only their own claim, and so on). */
 export const STEP_ROLES: Record<StepName, Role[]> = {
-  "couple.set": P, "couple.story": P, "land.set": P,
+  "couple.set": P, "couple.story": P, "land.set": P, "plan.name": P,
   "place.add": P, "place.update": P, "place.remove": P, "place.choose": P,
   "item.add": P, "item.addMany": P, "item.update": P, "item.remove": P, "items.replace": P,
   "note.add": P, "note.reply": P, "note.agree": P, "note.remove": P,

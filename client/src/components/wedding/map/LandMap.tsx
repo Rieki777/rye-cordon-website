@@ -40,6 +40,10 @@ export interface LandMapProps {
   /** the accessible description of this map */
   label?: string;
   className?: string;
+  /** the ground picture under the map (from useWedding().ground). Shown only when plan.land.image is set. */
+  ground?: string | null;
+  /** write each plant's short label beside it */
+  showLabels?: boolean;
   /** drawn last, in meters (an editor's drag handles) */
   children?: ReactNode;
 }

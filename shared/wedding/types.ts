@@ -40,6 +40,8 @@ export type ItemRole =
   | "groundcover"
   | "child-tree"
   | "companion"
+  /** a food forest plant placed by its layer: `item.layer` says which, the label says what */
+  | "layer-plant"
   // places on the land
   | "pond"
   | "house"
@@ -51,6 +53,20 @@ export type ItemRole =
   | "hives"
   | "hens"
   | "goats"
+  // water, waste, soil and shelter: what a land design needs beyond plants
+  | "well"
+  | "tank"
+  | "greywater"
+  | "blackwater"
+  | "compost"
+  | "habitat"
+  | "building"
+  /** a named area: kitchen garden, pasture, wild corner. Uses `area`. */
+  | "zone"
+  // lines drawn point by point. They use `path`.
+  | "creek"
+  | "swale"
+  | "path"
   // gifts that are not a spot on the land (they may still have a place)
   | "work"
   | "material"
@@ -72,6 +88,18 @@ export const ROLE_KIND: Record<ItemRole, ItemKind> = {
   groundcover: "plant",
   "child-tree": "plant",
   companion: "plant",
+  "layer-plant": "plant",
+  well: "place",
+  tank: "place",
+  greywater: "place",
+  blackwater: "place",
+  compost: "place",
+  habitat: "place",
+  building: "place",
+  zone: "place",
+  creek: "place",
+  swale: "place",
+  path: "place",
   pond: "place",
   house: "place",
   garden: "place",
@@ -90,6 +118,37 @@ export const ROLE_KIND: Record<ItemRole, ItemKind> = {
   music: "gift",
   craft: "gift",
 };
+
+/** Roles drawn as a line through `item.path`. */
+export const LINE_ROLES: ItemRole[] = ["creek", "swale", "path"];
+export const isLine = (role: ItemRole) => LINE_ROLES.includes(role);
+
+/** The nine layers of a food forest, from the tallest crown down to the water's edge. */
+export type Layer = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+
+export interface LayerInfo {
+  id: Layer;
+  key: string;
+  name: string;
+  /** a few plants of this layer, to show what belongs here */
+  hint: string;
+  /** crown and height of a typical plant of this layer, used when nothing more exact is known */
+  crownM: number;
+  heightM: number;
+}
+
+export const LAYERS: LayerInfo[] = [
+  { id: 1, key: "canopy", name: "Tall tree", hint: "Walnut, chestnut, oak, mango", crownM: 10, heightM: 18 },
+  { id: 2, key: "low-tree", name: "Low tree", hint: "Apple, pear, cherry, plum, papaya", crownM: 5, heightM: 5 },
+  { id: 3, key: "shrub", name: "Shrub", hint: "Currant, blueberry, hazel, coffee", crownM: 1.6, heightM: 1.8 },
+  { id: 4, key: "herb", name: "Herb", hint: "Comfrey, rhubarb, mint, lemongrass", crownM: 0.8, heightM: 0.8 },
+  { id: 5, key: "ground", name: "Ground cover", hint: "Strawberry, clover, thyme", crownM: 0.6, heightM: 0.15 },
+  { id: 6, key: "root", name: "Root", hint: "Garlic, carrot, sweet potato, ginger", crownM: 0.4, heightM: 0.4 },
+  { id: 7, key: "vine", name: "Vine", hint: "Grape, kiwi, pole beans, passionfruit", crownM: 1.2, heightM: 4 },
+  { id: 8, key: "fungi", name: "Mushroom", hint: "Shiitake logs, wine cap beds, oyster", crownM: 0.6, heightM: 0.1 },
+  { id: 9, key: "water", name: "Water plant", hint: "Lotus, cattail, taro, watercress", crownM: 1, heightM: 0.8 },
+];
+export const layerInfo = (layer: Layer | undefined) => LAYERS.find((l) => l.id === layer);
 
 export interface Gift {
   /** guests may claim it */
@@ -118,6 +177,10 @@ export interface Item {
   row?: Point;
   /** a filled area centered on `at` (forest, garden, pond) */
   area?: { w: number; h: number };
+  /** a line drawn point by point (creek, swale, path). `at` is its first point. */
+  path?: Point[];
+  /** which of the nine food forest layers a "layer-plant" belongs to */
+  layer?: Layer;
   /** how many plants, or how many pairs of hands for a work party */
   qty: number;
   /** planted on the wedding day, or in a later season */
@@ -167,6 +230,23 @@ export interface Suggestion {
   decided?: "accepted" | "declined";
 }
 
+/** A picture of the real place (an aerial photo, a survey, a sketch) laid under the map. */
+export interface LandImage {
+  /** the stored picture: GET /api/w/image/<id> */
+  id: string;
+  /** its size in pixels */
+  pxW: number;
+  pxH: number;
+  /** where its top left corner sits on the land, in meters. May be negative. */
+  at: Point;
+  /** meters of land per pixel of picture */
+  mPerPx: number;
+  /** how strongly it shows, 0.1 to 1 */
+  fade: number;
+  /** the scale was set by measuring two points on the picture */
+  scaled: boolean;
+}
+
 export interface Land {
   mode: LandMode;
   /** 100 x 100 is the hectare */
@@ -186,6 +266,11 @@ export interface Land {
   /** where the walk begins */
   gate: Point;
   places: Place[];
+  /** the property line, corner by corner. Absent: the whole rectangle is the land. */
+  boundary?: Point[];
+  image?: LandImage;
+  /** what they call their bioregion or ecoregion, in their own words */
+  ecoregion?: string;
 }
 
 export interface Settings {
@@ -201,9 +286,16 @@ export interface Settings {
   holidays: boolean;
 }
 
+/** A wedding walks every stage. A land design is the map on its own: no circle, no day. */
+export type PlanKind = "wedding" | "land";
+
 export interface Plan {
   v: number;
   id: string;
+  /** absent means "wedding" */
+  kind?: PlanKind;
+  /** a land design's own name: "Hillside homestead" */
+  name?: string;
   createdAt: string;
   updatedAt: string;
   couple: {
@@ -469,5 +561,10 @@ export const LIMITS = {
   findIt: 300,
   url: 300,
   landMinM: 5,
-  landMaxM: 400,
+  landMaxM: 2000,
+  boundaryCorners: 80,
+  pathPoints: 60,
+  /** a ground picture, after the browser has made it smaller */
+  imageBytes: 5_000_000,
+  imagePx: 4000,
 } as const;

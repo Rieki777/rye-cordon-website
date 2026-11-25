@@ -22,6 +22,9 @@ import {
   type Point,
   type Seat,
   type Word,
+  isLine,
+  type Layer,
+  type PlanKind,
 } from "./types";
 
 export interface ApplyCtx {
@@ -42,6 +45,10 @@ export interface Applied {
 }
 
 export interface NewWedding {
+  /** absent means a wedding */
+  kind?: PlanKind;
+  /** a land design's name */
+  name?: string;
   a: { word: Word; name?: string };
   b: { word: Word; name?: string };
   /** opening words seat a wrote, if any */
@@ -136,7 +143,26 @@ export function newDocs(wid: string, input: NewWedding, ctx: ApplyCtx): Docs {
   d.plan.couple.seats.b = { word: input.b.word, joined: false };
   if (input.b.name?.trim()) d.plan.couple.seats.b.name = input.b.name.trim();
   if (input.email?.trim()) d.priv.emails.a = input.email.trim();
+  if (input.kind === "land") d.plan.kind = "land";
+  if (input.name?.trim()) d.plan.name = input.name.trim().slice(0, LIMITS.name);
   return d;
+}
+
+/**
+ * Lay a new ground picture under the map, or take it away (null). The upload
+ * route calls this after it has stored the picture. It starts stretched across
+ * the land's width; the couple then set its true scale by measuring two points.
+ */
+export function withLandImage(docs: Docs, img: { id: string; pxW: number; pxH: number } | null, ctx: ApplyCtx): Docs {
+  const plan = structuredClone(docs.plan);
+  if (img) {
+    plan.land.image = { id: img.id, pxW: img.pxW, pxH: img.pxH, at: { x: 0, y: 0 }, mPerPx: plan.land.widthM / img.pxW, fade: 0.9, scaled: false };
+  } else {
+    delete plan.land.image;
+  }
+  plan.v += 1;
+  plan.updatedAt = ctx.now;
+  return { ...docs, plan };
 }
 
 /** The second partner opens their invite: seat b joins. */
@@ -223,6 +249,17 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     if (src.at) it.at = point(src.at, land);
     if (src.row) it.row = point(src.row, land);
     if (src.area) it.area = { ...src.area };
+    if (isLine(src.role)) {
+      if (!src.path) throw new StepError("bad", "a line needs its points");
+      it.path = src.path.map((p) => point(p, land));
+      it.at = it.path[0];
+      delete it.row;
+      delete it.area;
+    }
+    if (src.role === "layer-plant") {
+      if (!src.layer) throw new StepError("bad", "which layer");
+      it.layer = src.layer as Layer;
+    }
     if (src.round) it.round = src.round;
     if (src.variety) it.variety = src.variety;
     if (src.size) it.size = src.size;
@@ -286,6 +323,13 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       break;
     }
 
+    case "plan.name": {
+      const plan = mut("plan");
+      if (step.name?.trim()) plan.name = step.name.trim();
+      else delete plan.name;
+      break;
+    }
+
     /* ---- the land ---- */
     case "land.set": {
       const plan = mut("plan");
@@ -311,9 +355,30 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         if (it.at) it.at = clampTo(land, it.at);
         if (it.row) it.row = clampTo(land, it.row);
       }
+      for (const it of plan.items) if (it.path) it.path = it.path.map((p) => clampTo(land, p));
       for (const n of plan.notes) n.at = clampTo(land, n.at);
       for (const s of plan.elders.suggestions) s.at = clampTo(land, s.at);
       land.gate = clampTo(land, land.gate);
+      if (step.boundary !== undefined) {
+        if (step.boundary === null) delete land.boundary;
+        else land.boundary = step.boundary.map((p) => clampTo(land, p));
+      } else if (land.boundary) {
+        land.boundary = land.boundary.map((p) => clampTo(land, p));
+      }
+      if (step.ecoregion !== undefined) {
+        if (step.ecoregion?.trim()) land.ecoregion = step.ecoregion.trim();
+        else delete land.ecoregion;
+      }
+      if (step.image !== undefined) {
+        if (step.image === null) delete land.image;
+        else if (land.image) {
+          const im = step.image;
+          if (im.at) land.image.at = { x: im.at.x, y: im.at.y };
+          if (im.mPerPx !== undefined) land.image.mPerPx = im.mPerPx;
+          if (im.fade !== undefined) land.image.fade = im.fade;
+          if (im.scaled !== undefined) land.image.scaled = im.scaled;
+        }
+      }
       if (step.gate) land.gate = point(step.gate, land);
       break;
     }
@@ -376,10 +441,26 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       const row = p.row ? point(p.row) : undefined;
       const known = new Set(docs.plan.items.filter((i) => i.id !== old.id).map((i) => i.id));
       const it = mut("plan").items.find((i) => i.id === step.id)!;
-      const { gift, partnerOf, companionOf, at: _at, row: _row, ...rest } = p;
+      const { gift, partnerOf, companionOf, at: _at, row: _row, path, layer, role, ...rest } = p;
+      // what an item is stays what it is, except among the plants and among the places that share a shape
+      if (role && role !== it.role) {
+        if (isLine(role) !== isLine(it.role) || (role === "layer-plant") !== (it.role === "layer-plant")) throw new StepError("bad", "role");
+        it.role = role;
+      }
       Object.assign(it, rest);
       if (at) it.at = at;
       if (row) it.row = row;
+      if (isLine(it.role)) {
+        if (path) it.path = path.map((q) => point(q));
+        else if (at && it.path) {
+          // moving a line moves every point of it
+          const dx = at.x - it.path[0].x;
+          const dy = at.y - it.path[0].y;
+          it.path = it.path.map((q) => clampTo(docs.plan.land, { x: q.x + dx, y: q.y + dy }));
+        }
+        if (it.path) it.at = it.path[0];
+      }
+      if (layer !== undefined && it.role === "layer-plant") it.layer = layer as Layer;
       if (gift) it.gift = cleanGift({ ...it.gift, ...gift });
       if (partnerOf !== undefined) {
         if (known.has(partnerOf)) it.partnerOf = partnerOf;

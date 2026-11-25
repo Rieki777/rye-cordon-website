@@ -5,7 +5,7 @@
  * registry the couple sees and the gift list a guest sees are both "circle").
  */
 
-import type { Role } from "./types";
+import type { PlanKind, Role } from "./types";
 
 export type StageId =
   | "story" | "conditions" | "place" | "design" | "elders" | "visiting" | "invitation" | "circle"
@@ -40,6 +40,13 @@ export const STAGES: Stage[] = [
   { id: "settings", title: "Settings", roles: P, ring: "spine" },
 ];
 
-export const stagesFor = (role: Role) => STAGES.filter((s) => s.roles.includes(role));
+/** A land design is the map on its own: the land, the design, other eyes on it, print and settings. */
+const LAND_STAGES: StageId[] = ["place", "design", "elders", "print", "settings"];
+const LAND_TITLES: Partial<Record<StageId, string>> = { place: "The land", elders: "Other eyes" };
+
+export const stagesFor = (role: Role, kind: PlanKind = "wedding") =>
+  STAGES.filter((s) => s.roles.includes(role) && (kind === "wedding" || LAND_STAGES.includes(s.id))).map((s) =>
+    kind === "land" && LAND_TITLES[s.id] ? { ...s, title: LAND_TITLES[s.id]! } : s,
+  );
 export const homeStage = (role: Role): StageId => (role === "partner" ? "design" : role === "elder" ? "elders" : "invitation");
 export const isStage = (id: string): id is StageId => STAGES.some((s) => s.id === id);
