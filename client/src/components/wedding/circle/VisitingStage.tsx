@@ -11,17 +11,18 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, ButtonRow, Card, Chip, Check, Empty, Field, Hand, Notice, Page, Select, Stat, TextArea } from "@/components/wedding/kit";
 import { useStage } from "@/components/wedding/nav";
 import { linkFor, useWedding } from "@/components/wedding/store";
-import { STAGE_COPY } from "@shared/wedding/copy";
+import { dayWords, visitingNotice } from "@shared/wedding/dayWords";
 import { leftToClaim, spotNumbers } from "@shared/wedding/land";
-import { coupleTitle } from "@shared/wedding/terms";
+
 import { LIMITS, type Household } from "@shared/wedding/types";
-import { giftGroups, householdStatus, visitingCounts } from "./helpers";
+import { giftLists, householdStatus, visitingCounts } from "./helpers";
 import { AskFirst, LinkActions, Plain, useTry } from "./ui";
 
 export default function VisitingStage() {
   const { view } = useWedding();
   const { id, href, go } = useStage();
-  const c = STAGE_COPY.visiting;
+  const w = dayWords(view.plan);
+  const c = w.visiting;
   const { households, claims } = view.circle;
   const counts = visitingCounts(households, claims);
   const [saved, setSaved] = useState<string | null>(null);
@@ -29,14 +30,14 @@ export default function VisitingStage() {
 
   if (view.role !== "partner") {
     return (
-      <Page title={c.title} lead="This page is for the couple. Your own page is your invitation.">
+      <Page title={c.title} lead={c.notForYou}>
         <Button href={href("invitation")}>Your invitation</Button>
       </Page>
     );
   }
 
   return (
-    <Page title={c.title} lead={c.lead} hand={c.hand} eyebrow={coupleTitle(view.plan)}>
+    <Page title={c.title} lead={c.lead} hand={c.hand} eyebrow={w.host}>
       <section aria-label="How the visiting is going" className="grid grid-cols-3 gap-2">
         <Card className="!p-3">
           <Stat label="Households" value={counts.households} />
@@ -88,6 +89,9 @@ function HouseholdList({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: stri
   const { view } = useWedding();
   const { households, claims } = view.circle;
   const items = view.plan.items;
+  // how long is left until the day, and the books' note about telling every house six weeks before
+  const now = new Date();
+  const notice = (h: Household) => visitingNotice(view.plan, view.day.date, !!h.openedAt, now);
   return (
     <section className="mt-8" aria-labelledby="hh-list">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -118,6 +122,12 @@ function HouseholdList({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: stri
                   <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
                     {st.words}
                   </p>
+                  {notice(h) ? (
+                    <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }} data-weeks>
+                      <b style={{ color: "var(--wr-ink)", fontWeight: 600 }}>{notice(h)?.weeks}</b>
+                      {notice(h)?.note ? <span className="block text-[0.95rem]">{notice(h)?.note}</span> : null}
+                    </p>
+                  ) : null}
                   {wish ? (
                     <p className="m-0 mt-1 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
                       Quietly hoping for {wish.label}.
@@ -162,7 +172,7 @@ function HouseholdEditor({
   const [empty, setEmpty] = useState(false);
   const spots = spotNumbers(view.plan, view.day);
   const claims = view.circle.claims;
-  const groups = giftGroups(view.plan.items)
+  const groups = giftLists(view.plan.items.filter((i) => i.gift.open), dayWords(view.plan))
     .map((g) => ({ ...g, items: g.items.filter((i) => leftToClaim(i, claims) > 0 || i.id === household?.wishItemId) }))
     .filter((g) => g.items.length > 0);
 
@@ -244,7 +254,7 @@ function HouseholdEditor({
         >
           <option value="">No wish</option>
           {groups.map((g) => (
-            <optgroup key={g.id} label={g.title}>
+            <optgroup key={g.key} label={g.label}>
               {g.items.map((i) => (
                 <option key={i.id} value={i.id}>
                   {i.label}
@@ -312,7 +322,8 @@ function HouseholdLink({ household }: { household: Household }) {
     void load();
   }, [load]);
 
-  const couple = coupleTitle(view.plan);
+  const w = dayWords(view.plan);
+  const couple = w.host;
   return (
     <Card as="section" className="mt-6" aria-labelledby={`link-${household.id}`}>
       <p id={`link-${household.id}`} className="wr-eyebrow" style={{ margin: 0 }}>
@@ -330,7 +341,7 @@ function HouseholdLink({ household }: { household: Household }) {
           This is the sample wedding, so this link goes nowhere. In a real wedding every household gets a link that works.
         </p>
       ) : null}
-      {url ? <LinkActions url={url} label="link" shareTitle={`An invitation from ${couple}`} shareText={`${household.name}, we wrote this invitation for you.`} /> : null}
+      {url ? <LinkActions url={url} label="link" shareTitle={w.visiting.shareTitle(couple)} shareText={`${household.name}, we wrote this invitation for you.`} /> : null}
       <p className="m-0 mt-2" style={{ color: "var(--wr-soft)" }}>
         Best of all, knock on their door and show them.
       </p>
@@ -380,7 +391,8 @@ function GuestLinkBox() {
     };
   }, [on, links, sample]);
 
-  const couple = coupleTitle(view.plan);
+  const w = dayWords(view.plan);
+  const couple = w.host;
   return (
     <Card as="section" className="mt-10" aria-labelledby="guest-link">
       <h2 id="guest-link" className="m-0 text-xl font-semibold">
@@ -407,7 +419,7 @@ function GuestLinkBox() {
               This is the sample wedding, so this link goes nowhere.
             </p>
           ) : null}
-          <LinkActions url={url} label="guest link" shareTitle={`${couple} invite you`} shareText={`Come and choose a gift for ${couple}'s wedding land.`} />
+          <LinkActions url={url} label="guest link" shareTitle={w.visiting.guestShareTitle} shareText={w.visiting.guestShareText} />
         </>
       ) : null}
       {!on ? <Plain className="mt-2 block" style={{ color: "var(--wr-soft)" }}>{"With the link off, nobody can open it. Turning it off stops the old link at once."}</Plain> : null}

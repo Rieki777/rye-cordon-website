@@ -201,6 +201,16 @@
 .wp-card-strong {
   font-weight: 600;
 }
+/* the books' seed line on a card for a seed or a bare root plant: smaller, so eight cards still fit a page */
+.wp-card-seed {
+  font-size: 9.5pt;
+  line-height: 1.15;
+  margin: 0;
+}
+.wp-card-seed span {
+  display: block;
+  font-size: 8.5pt;
+}
 
 /* the speech */
 .wp-speech {

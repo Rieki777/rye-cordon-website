@@ -3,7 +3,9 @@
  * The printed page of a land design: its name, the map in ink with its key,
  * how big the land is, and every plant grouped by the nine layers with
  * counts. Nothing here speaks of a wedding, and nothing else is on the paper:
- * no speech, no stakes, no cards, no eve list.
+ * no speech, no stakes, no cards, no eve list. A design that has called a
+ * planting day prints the same layers sheet as one part of its pack
+ * (LayersSheet), beside the planting day's own map, plant list and cards.
  */
 
 import { useMemo } from "react";
@@ -18,15 +20,57 @@ import { plantsByLayer, scrub } from "./logic";
 
 const WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
 
-export default function LandPrint({ view }: { view: View }) {
-  const { ground } = useWedding();
+/** The plants of the design in the nine layers, with counts. One sheet. */
+export function LayersSheet({ view }: { view: View }) {
   const { plan } = view;
-  const { land } = plan;
   const layers = useMemo(() => plantsByLayer(plan), [plan]);
   const total = layers.reduce((n, g) => n + g.count, 0);
   const title = scrub(designTitle(plan));
   // plants from the open library ask for credit wherever they are listed
   const credit = plan.items.some((i) => i.plantId?.startsWith("pp-"));
+  return (
+    <section className="wp-part wp-sheet" aria-labelledby="wp-layers-h">
+      <p className="wp-eyebrow">{title}</p>
+      <h2 id="wp-layers-h" className="wp-h1">
+        {LAND_PRINT.layers}
+      </h2>
+      {layers.length ? (
+        <>
+          <p className="wp-plants-sum">
+            {total} {total === 1 ? "plant" : "plants"} in all
+          </p>
+          {layers.map((g) => (
+            <div key={g.layer} className="wp-plantgroup" data-layer={g.layer}>
+              <h3 className="wp-h2">
+                {g.layer}. {g.name} · {g.count} {g.count === 1 ? "plant" : "plants"}
+              </h3>
+              <ul className="wp-plants wp-plants-plain">
+                {g.rows.map((r) => (
+                  <li key={r.itemId}>
+                    <span className="wp-plants-what">{r.name}</span>
+                    <span className="wp-plants-qty">
+                      {r.qty}
+                      <span className="sr-only"> {r.qty === 1 ? "plant" : "plants"}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {credit ? <p className="wp-mapcap">Some plant data from Permapeople.org, CC BY-SA 4.0</p> : null}
+        </>
+      ) : (
+        <p>{LAND_PRINT.none}</p>
+      )}
+    </section>
+  );
+}
+
+export default function LandPrint({ view }: { view: View }) {
+  const { ground } = useWedding();
+  const { plan } = view;
+  const { land } = plan;
+  const title = scrub(designTitle(plan));
 
   return (
     <div className="wp-pack">
@@ -46,40 +90,7 @@ export default function LandPrint({ view }: { view: View }) {
         <MapKey ink plan={plan} ground={ground} show={{ spots: false }} className="wp-key" />
       </section>
 
-      <section className="wp-part wp-sheet" aria-labelledby="wp-layers-h">
-        <p className="wp-eyebrow">{title}</p>
-        <h2 id="wp-layers-h" className="wp-h1">
-          {LAND_PRINT.layers}
-        </h2>
-        {layers.length ? (
-          <>
-            <p className="wp-plants-sum">
-              {total} {total === 1 ? "plant" : "plants"} in all
-            </p>
-            {layers.map((g) => (
-              <div key={g.layer} className="wp-plantgroup" data-layer={g.layer}>
-                <h3 className="wp-h2">
-                  {g.layer}. {g.name} · {g.count} {g.count === 1 ? "plant" : "plants"}
-                </h3>
-                <ul className="wp-plants wp-plants-plain">
-                  {g.rows.map((r) => (
-                    <li key={r.itemId}>
-                      <span className="wp-plants-what">{r.name}</span>
-                      <span className="wp-plants-qty">
-                        {r.qty}
-                        <span className="sr-only"> {r.qty === 1 ? "plant" : "plants"}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-            {credit ? <p className="wp-mapcap">Some plant data from Permapeople.org, CC BY-SA 4.0</p> : null}
-          </>
-        ) : (
-          <p>{LAND_PRINT.none}</p>
-        )}
-      </section>
+      <LayersSheet view={view} />
     </div>
   );
 }

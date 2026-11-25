@@ -3,21 +3,33 @@
  * The wedding day as the couple sees it: setting up the speech before the
  * day, reading it from the mound, the words and the crowning, the planting
  * and the quiet end. One phase at a time, following day.phase.
+ * A planting day (a land design) goes from the gathering, to the naming from
+ * the mound or the gate, to everyone planting at once, to thanks: it has no
+ * words step and no crowning. A later round can be read on its own from
+ * <base>/day/r1; that reading is local to the phone, because the model has
+ * no field for which round the day is on.
  */
 
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Check as CheckIcon } from "lucide-react";
 import { Button, Card, Field, Notice, Page, Progress } from "@/components/wedding/kit";
+import { RoundsCard } from "@/components/wedding/circle/BooksGifts";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { DAY } from "@shared/wedding/copy";
-import { plantingWindow, speechLines, speechMinutes } from "@shared/wedding/land";
+import { ROUNDS, dayWords, laterRounds, type DayWords } from "@shared/wedding/dayWords";
+import { plantingWindow, speechLines, speechMinutes, type SpeechLine } from "@shared/wedding/land";
 import { crownLine, other, togetherWords } from "@shared/wedding/terms";
 import { VOW_PARTS, type DayPhase, type Seat } from "@shared/wedding/types";
 import { PART_COPY } from "@shared/wedding/wordsCopy";
 import { Big, Label, OfflineLine, Quiet } from "./bits";
 import { useOnline, useWakeLock } from "./hooks";
-import { bringersText, clockTime, joinNames, longDate, minutesLeft, moveLine, plantingItems, scrub, speakerFor, speakerName, whenText } from "./logic";
+import { bringersText, clockTime, joinNames, longDate, minutesLeft, moveLine, plantingItems, roundFromId, roundLines, scrub, speakerFor, speakerName, whenText } from "./logic";
+
+function useWords(): DayWords {
+  const { view } = useWedding();
+  return dayWords(view.plan);
+}
 
 /** The quiet "go back a step" at the foot of a phase. */
 function StepBack({ to, children }: { to: DayPhase; children: string }) {
@@ -41,6 +53,7 @@ function Before() {
   const { view, act, busy } = useWedding();
   const { href } = useStage();
   const { plan, day } = view;
+  const w = useWords();
   const [place, setPlace] = useState(day.placeName ?? "");
   const lines = useMemo(() => speechLines(plan, day, view.circle.claims), [plan, day, view.circle.claims]);
   const minutes = speechMinutes(lines);
@@ -54,7 +67,7 @@ function Before() {
   const move = (i: number, by: -1 | 1) => void act({ step: "day.set", order: moveLine(order, i, by) });
 
   return (
-    <Page title="The wedding day" lead="Set the day, then read through the speech. When the light comes, begin it from the mound." hand="Phones are a help. The paper is the plan.">
+    <Page title={w.dayName} lead={w.reader.lead} hand="Phones are a help. The paper is the plan.">
       {useOfflineLine()}
       <section className="mt-6" aria-labelledby="wd-when">
         <h2 id="wd-when" className="m-0 text-[1.5rem] font-medium">
@@ -88,8 +101,9 @@ function Before() {
 
       <section className="mt-8" aria-labelledby="wd-speech">
         <h2 id="wd-speech" className="m-0 text-[1.5rem] font-medium">
-          The speech
+          {w.reader.name}
         </h2>
+        {w.reader.intro ? <p className="mt-1 text-[#4A3F30]">{w.reader.intro}</p> : null}
         <p className="mt-1 text-[#4A3F30]">
           {lines.length} {lines.length === 1 ? "plant" : "plants"} to name, about {minutes} {minutes === 1 ? "minute" : "minutes"}. Each one is read in this order, and its bringer walks to the numbered spot.
         </p>
@@ -143,24 +157,24 @@ function Before() {
       </Card>
 
       <Card className="mt-4">
-        <h2 className="m-0 text-[1.25rem] font-medium">Who speaks and who crowns</h2>
+        <h2 className="m-0 text-[1.25rem] font-medium">{w.reader.whoTitle}</h2>
         <p className="mt-1">
-          {speakers.length === 2 ? `${speakerName(plan, speakers[0])} and ${speakerName(plan, speakers[1])} take turns reading the speech.` : `${speakerName(plan, speakers[0] ?? "a")} reads the speech.`} {crownLine(plan)}
+          {w.reader.whoLine(speakers)}
         </p>
         <Button variant="quiet" href={href("settings")}>
-          Change this in settings
+          {w.reader.whoHint}
         </Button>
       </Card>
 
       <Notice tone="ask" title="Paper first" className="mt-4">
-        <p>{DAY.paperFirst}</p>
+        <p>{w.day.paperFirst}</p>
         <Button variant="outline" href={href("print")}>
           Open the print pack
         </Button>
       </Notice>
 
       <div className="mt-8">
-        <Big onClick={() => void act({ step: "day.phase", phase: "speech" })}>Begin the speech</Big>
+        <Big onClick={() => void act({ step: "day.phase", phase: "speech" })}>{w.reader.begin}</Big>
       </div>
     </Page>
   );
@@ -168,37 +182,77 @@ function Before() {
 
 /* ---------------- the speech ---------------- */
 
+/** The reader for the day itself: where it is, and what comes after the last plant, is saved so every phone follows. */
 function Reader() {
   const { view, act } = useWedding();
   const { plan, day } = view;
+  const w = useWords();
+  const lines = useMemo(() => speechLines(plan, day, view.circle.claims), [plan, day, view.circle.claims]);
+  return (
+    <ReaderScreen
+      lines={lines}
+      at={day.at}
+      onAt={(n) => void act({ step: "day.at", at: n })}
+      onFinish={() => void act({ step: "day.phase", phase: w.land ? "planting" : "words" })}
+      onExit={() => void act({ step: "day.phase", phase: "before" })}
+      exitLabel="Go back to the setup"
+    />
+  );
+}
+
+/** The reader for a later round. It runs on this phone only: the model has no field for which round the day is on. */
+function RoundReader({ round }: { round: string }) {
+  const { view } = useWedding();
+  const { go } = useStage();
+  const [at, setAt] = useState(0);
+  const { lines } = useMemo(() => roundLines(view.plan, view.day, view.circle.claims, round), [view.plan, view.day, view.circle.claims, round]);
+  return <ReaderScreen lines={lines} at={at} onAt={setAt} onFinish={() => go("day")} onExit={() => go("day")} exitLabel={ROUNDS.back} round={round} />;
+}
+
+interface ReaderProps {
+  lines: SpeechLine[];
+  at: number;
+  onAt: (n: number) => void;
+  /** pressed on the last plant */
+  onFinish: () => void;
+  onExit: () => void;
+  exitLabel: string;
+  /** the name of the round being read, when it is not the day itself */
+  round?: string;
+}
+
+function ReaderScreen({ lines, at: rawAt, onAt, onFinish, onExit, exitLabel, round }: ReaderProps) {
+  const { view } = useWedding();
+  const { plan, day } = view;
   const claims = view.circle.claims;
+  const w = useWords();
   const [shift, setShift] = useState(0);
   const offline = useOfflineLine();
   useWakeLock(true);
 
-  const lines = useMemo(() => speechLines(plan, day, claims), [plan, day, claims]);
   const n = lines.length;
-  const at = Math.min(Math.max(0, day.at), Math.max(0, n - 1));
+  const at = Math.min(Math.max(0, rawAt), Math.max(0, n - 1));
   const line = lines[at];
   const last = at >= n - 1;
   const speakers = plan.settings.speakers;
   const speaker = speakerFor(speakers, at, shift);
   const mins = minutesLeft(lines, at);
   const nameOf = new Map(claims.map((c) => [c.id, c.name ?? "Someone"]));
+  const name = round ? `${w.reader.name}: ${round}` : w.reader.name;
 
   const next = () => {
-    if (last) void act({ step: "day.phase", phase: "words" });
-    else void act({ step: "day.at", at: at + 1 });
+    if (last) onFinish();
+    else onAt(at + 1);
   };
 
   return (
-    <div className="wr fixed inset-0 z-[3000] overflow-y-auto" role="region" aria-label="The speech">
+    <div className="wr fixed inset-0 z-[3000] overflow-y-auto" role="region" aria-label={name}>
     <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-4 pb-6 pt-4 sm:px-8">
-      <h1 className="sr-only">The speech</h1>
+      <h1 className="sr-only">{name}</h1>
       <div className="flex items-start justify-between gap-3">
         <div>
           <Label>
-            {speakerName(plan, speaker)} speaks{n ? ` · ${at + 1} of ${n}` : ""}
+            {w.reader.speaks(w.reader.speaker(speaker))}{n ? ` · ${at + 1} of ${n}` : ""}
           </Label>
           <p className="m-0 mt-1 text-[0.95rem] text-[#4A3F30]">{n ? `About ${mins} ${mins === 1 ? "minute" : "minutes"} to go` : "No plants to name"}</p>
         </div>
@@ -208,7 +262,7 @@ function Reader() {
             className="min-h-[48px] flex-none cursor-pointer rounded-xl border-[1.5px] border-[#2F5236] bg-[#FFFDF6] px-4 text-[1rem] font-semibold text-[#234029] hover:bg-[#E4EDD6] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#1F4A4A]"
             onClick={() => setShift((s) => s + 1)}
           >
-            Pass to {speakerName(plan, other(speaker))}
+            Pass to {w.reader.speaker(other(speaker))}
           </button>
         ) : null}
       </div>
@@ -237,21 +291,21 @@ function Reader() {
               );
             })}
           </div>
-          <p className="m-0 text-[1.4rem] leading-tight text-[#5F513C]">{last ? "That is the last plant. Your words come next." : `Next: ${lines[at + 1].text}`}</p>
+          <p className="m-0 text-[1.4rem] leading-tight text-[#5F513C]">{last ? (round ? "That is the last plant of this round." : w.reader.last) : `Next: ${lines[at + 1].text}`}</p>
         </>
       ) : (
-        <p className="text-[1.4rem]">Nothing has a place on the land yet, so there is no speech to read. Go on to your words when you are ready.</p>
+        <p className="text-[1.4rem]">{round ? "Nothing in this round has a place on the land yet, so there is nothing to read." : w.reader.empty}</p>
       )}
 
       <div className="mt-auto grid grid-cols-[6.5rem_1fr] gap-3 pt-4">
-        <Big tone="cream" size="huge" className="!text-[1.25rem]" disabled={at === 0} onClick={() => void act({ step: "day.at", at: Math.max(0, at - 1) })}>
+        <Big tone="cream" size="huge" className="!text-[1.25rem]" disabled={at === 0} onClick={() => onAt(Math.max(0, at - 1))}>
           Back
         </Big>
-        <Big onClick={next}>{last ? "Now our words" : "Next plant"}</Big>
+        <Big onClick={next}>{last ? (round ? ROUNDS.finish : w.reader.lastButton) : "Next plant"}</Big>
       </div>
       <p className="m-0 text-center text-[0.95rem] text-[#4A3F30]">The screen stays awake. The printed pack is in your pocket.</p>
       <div className="-mt-4 text-center">
-        <Quiet onClick={() => void act({ step: "day.phase", phase: "before" })}>Go back to the setup</Quiet>
+        <Quiet onClick={onExit}>{exitLabel}</Quiet>
       </div>
     </div>
     </div>
@@ -308,6 +362,7 @@ function Words() {
 function Planting() {
   const { view, act, error } = useWedding();
   const { plan, day } = view;
+  const w = useWords();
   const rows = useMemo(() => plantingItems(plan, day), [plan, day]);
   const lines = useMemo(() => speechLines(plan, day, view.circle.claims), [plan, day, view.circle.claims]);
   const byItem = new Map(lines.map((l) => [l.itemId, l]));
@@ -357,7 +412,7 @@ function Planting() {
           The land is planted
         </Big>
       </div>
-      <StepBack to="words">Go back to the words</StepBack>
+      <StepBack to={w.reader.backTo}>{w.reader.back}</StepBack>
     </div>
   );
 }
@@ -367,10 +422,11 @@ function Planting() {
 function Done() {
   const { view } = useWedding();
   const { href } = useStage();
+  const w = useWords();
   const rows = plantingItems(view.plan, view.day);
   const done = rows.filter((r) => view.day.planted.includes(r.item.id)).length;
   return (
-    <Page title="The land is planted" lead={DAY.afterPlanting}>
+    <Page title="The land is planted" lead={w.day.afterPlanting}>
       {useOfflineLine()}
       <p className="mt-4 text-[1.5rem] font-medium">
         {done} of {rows.length} are in the ground.
@@ -382,6 +438,7 @@ function Done() {
       <Button size="large" href={href("living")}>
         Open the living map
       </Button>
+      {laterRounds(view.plan.items).length ? <RoundsCard /> : null}
       <StepBack to="planting">Go back to the planting</StepBack>
     </Page>
   );
@@ -389,11 +446,16 @@ function Done() {
 
 export default function PartnerDay() {
   const { view } = useWedding();
+  const { id } = useStage();
+  // a later round, read on its own from <base>/day/r1
+  const round = roundFromId(view.plan.items, id);
+  if (round) return <RoundReader round={round} />;
   switch (view.day.phase) {
     case "speech":
       return <Reader />;
     case "words":
-      return <Words />;
+      // a planting day has no words step: it goes straight to planting
+      return view.plan.kind === "land" ? <Planting /> : <Words />;
     case "planting":
       return <Planting />;
     case "done":

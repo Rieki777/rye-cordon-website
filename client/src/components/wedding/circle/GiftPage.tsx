@@ -11,11 +11,14 @@ import { Link } from "wouter";
 import { Button, Card, Empty, Eyebrow, Field, Notice, TextArea } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
+import { isFirstNight, seedKind } from "@shared/wedding/dayWords";
 import { leftToClaim, rowShares, walkTo } from "@shared/wedding/land";
 import { LIMITS, ROLE_KIND, type ClaimView, type Item } from "@shared/wedding/types";
 import { useCircleData } from "./data";
 import { SpotDisc } from "./GuestCircle";
-import { bringWords, careLine, dateWords, leftWords, partnerSentence, stretchWords } from "./helpers";
+import { FirstNightLine } from "./BooksGifts";
+import { bringWords, cap, careLine, dateWords, leftWords, partnerSentence, stretchWords } from "./helpers";
+import { SeedNote } from "./ui";
 import { AskFirst, FindIt, Plain, Stepper, useRememberedName, useTry } from "./ui";
 
 export default function GiftPage({ id }: { id: string }) {
@@ -44,6 +47,7 @@ export default function GiftPage({ id }: { id: string }) {
   const pair = partnerSentence(item, items);
   const care = careLine(item);
   const plant = ROLE_KIND[item.role] === "plant";
+  const seed = seedKind(item);
   const date = dateWords(item.gift.date);
 
   return (
@@ -68,7 +72,7 @@ export default function GiftPage({ id }: { id: string }) {
 
       <dl className="m-0 mt-4">
         <Fact term="Bring">
-          {bringWords(item)}
+          {bringWords(item, view.plan.kind)}
           {item.qty > 1 ? `. ${leftWords(item, claims)}.` : left === 0 ? ". Someone is bringing this one." : "."}
         </Fact>
         {pair ? <Fact term="Which">{pair}</Fact> : null}
@@ -84,6 +88,16 @@ export default function GiftPage({ id }: { id: string }) {
           </Fact>
         ) : null}
         {care ? <Fact term="Carry it">{care}</Fact> : null}
+        {seed ? (
+          <Fact term="The books">
+            <SeedNote kind={seed} />
+          </Fact>
+        ) : null}
+        {isFirstNight(item) ? (
+          <Fact term="The books">
+            <FirstNightLine />
+          </Fact>
+        ) : null}
         {date ? <Fact term="The date">{date}</Fact> : null}
         {item.gift.note ? (
           <Fact term="From us">
@@ -173,7 +187,7 @@ export default function GiftPage({ id }: { id: string }) {
 
 function Fact({ term, children }: { term: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-x-3 border-b border-dashed py-2" style={{ borderColor: "#d9cba9" }}>
+    <div className="grid grid-cols-[92px_minmax(0,1fr)] gap-x-3 border-b border-dashed py-2" style={{ borderColor: "#d9cba9" }}>
       <dt className="wr-eyebrow" style={{ margin: 0, paddingTop: 4 }}>
         {term}
       </dt>
@@ -205,7 +219,7 @@ function SmallRow({ item }: { item: Item }) {
 /* ---------------- a claim that is mine ---------------- */
 
 function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
-  const { view, claims, spots, couple } = useCircleData();
+  const { view, claims, spots, couple, w } = useCircleData();
   const { run, busy, why } = useTry();
   const spot = spots[item.id];
   const share = rowShares(item, claims).find((s) => s.claimId === claim.id);
@@ -215,11 +229,11 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
       {claim.pending ? (
         <p className="m-0 mt-1">
           We have told {couple}. They will answer you.
-          {spot !== undefined ? ` If they say yes, at dawn you will stand on spot ${spot}, holding it.` : ""}
+          {spot !== undefined ? ` If they say yes, ${w.dawn} you will stand on spot ${spot}, holding it.` : ""}
         </p>
       ) : (
         <p className="m-0 mt-1">
-          {spot !== undefined ? `At dawn you will stand on spot ${spot}, holding it.` : "At dawn, bring it to the gate."}
+          {spot !== undefined ? `${cap(w.dawn)} you will stand on spot ${spot}, holding it.` : `${cap(w.dawn)}, bring it to the gate.`}
         </p>
       )}
       {item.at ? <p className="m-0 mt-2">{walkTo(item, view.plan)}</p> : null}

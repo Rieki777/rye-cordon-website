@@ -14,8 +14,10 @@ import { STAGE_COPY } from "@shared/wedding/copy";
 import { ROLE_NAME } from "@shared/wedding/geometry";
 import { leftToClaim, spotNumbers } from "@shared/wedding/land";
 import { LIMITS, type ClaimView, type Household, type Item, type ItemRole, type Offer } from "@shared/wedding/types";
+import BooksGifts, { FirstNightLine, RoundDate } from "./BooksGifts";
 import { useCircleData } from "./data";
-import { bringersLine, comingWords, dateWords, giftGroups, groupItems, GROUP_TITLES, isComing, offerState, type GroupId } from "./helpers";
+import { bringersLine, comingWords, dateWords, giftLists, isComing, offerState, type GiftList } from "./helpers";
+import { isFirstNight } from "@shared/wedding/dayWords";
 import { AskFirst, MiniBar, Plain, Stepper, useTry } from "./ui";
 
 type Filter = "all" | "open" | "coming" | "waiting" | "offers";
@@ -23,7 +25,7 @@ type Filter = "all" | "open" | "coming" | "waiting" | "offers";
 const NEW_KINDS: ItemRole[] = ["work", "material", "tool", "animal", "feast", "music", "craft"];
 
 export default function Registry({ id }: { id?: string }) {
-  const { view, items, claims, spots, couple } = useCircleData();
+  const { view, items, claims, spots, couple, w } = useCircleData();
   const { href } = useStage();
   const c = STAGE_COPY.circle;
   const [filter, setFilter] = useState<Filter>("all");
@@ -62,11 +64,11 @@ export default function Registry({ id }: { id?: string }) {
     );
   }
 
-  const groups: { id: GroupId; items: Item[] }[] = [];
+  const groups: GiftList[] = [];
   const pick = filter === "open" ? (i: Item) => openList.includes(i) : filter === "coming" ? (i: Item) => comingList.includes(i) : () => true;
-  for (const g of groupItems(shown)) {
+  for (const g of giftLists(shown, w)) {
     const kept = g.items.filter(pick);
-    if (kept.length) groups.push({ id: g.id, items: kept });
+    if (kept.length) groups.push({ ...g, items: kept });
   }
 
   const showGifts = filter === "all" || filter === "open" || filter === "coming";
@@ -94,6 +96,8 @@ export default function Registry({ id }: { id?: string }) {
           Offers · {undecided.length}
         </Chip>
       </div>
+
+      {filter === "all" ? <BooksGifts /> : null}
 
       {showWaiting && (waiting.length > 0 || filter === "waiting") ? (
         <section aria-labelledby="waiting-h" className="mt-8">
@@ -149,8 +153,16 @@ export default function Registry({ id }: { id?: string }) {
             </div>
           ) : (
             groups.map((g) => (
-              <div key={g.id} className="mt-5">
-                <h3 className="m-0 mb-2 text-lg font-semibold">{GROUP_TITLES[g.id]}</h3>
+              <div key={g.key} className="mt-5">
+                {g.round ? (
+                  <>
+                    {g.heading ? <h3 className="m-0 mb-1 text-lg font-semibold">{g.heading}</h3> : null}
+                    {g.title ? <p className="m-0 mb-1 font-medium">{g.title}</p> : null}
+                  </>
+                ) : (
+                  <h3 className="m-0 mb-2 text-lg font-semibold">{g.title}</h3>
+                )}
+                {g.round ? <RoundDate round={g.round} /> : null}
                 <ul className="m-0 flex list-none flex-col gap-3 p-0">
                   {g.items.map((it) => (
                     <li key={it.id}>
@@ -166,7 +178,7 @@ export default function Registry({ id }: { id?: string }) {
               Change the design
             </Button>
             <Button variant="outline" href={href("visiting")}>
-              The visiting
+              {w.visitingName}
             </Button>
           </div>
         </section>
@@ -242,6 +254,8 @@ function GiftBlock({ item, households, spots, startOpen }: { item: Item; househo
           </p>
         );
       })}
+
+      {isFirstNight(item) ? <FirstNightLine className="mt-3" /> : null}
 
       <div className="wr-btnrow" style={{ marginTop: 12 }}>
         <Button variant="outline" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
@@ -401,14 +415,14 @@ function OfferCard({ offer }: { offer: Offer }) {
 }
 
 function PlaceOffer({ offer, onDone }: { offer: Offer; onDone: () => void }) {
-  const { items, claims, spots } = useCircleData();
+  const { items, claims, spots, w } = useCircleData();
   const { run, busy, why } = useTry();
   const [how, setHow] = useState<"existing" | "new">("existing");
   const [itemId, setItemId] = useState("");
   const [label, setLabel] = useState("");
   const [role, setRole] = useState<ItemRole>("craft");
   const [empty, setEmpty] = useState(false);
-  const groups = giftGroups(items)
+  const groups = giftLists(items.filter((i) => i.gift.open), w)
     .map((g) => ({ ...g, items: g.items.filter((i) => leftToClaim(i, claims) > 0) }))
     .filter((g) => g.items.length > 0);
 
@@ -454,7 +468,7 @@ function PlaceOffer({ offer, onDone }: { offer: Offer; onDone: () => void }) {
         <Select label="Which gift" value={itemId} onChange={(e) => setItemId(e.target.value)} error={empty && !itemId ? "Choose a gift." : undefined}>
           <option value="">Choose a gift</option>
           {groups.map((g) => (
-            <optgroup key={g.id} label={g.title}>
+            <optgroup key={g.key} label={g.label}>
               {g.items.map((i) => (
                 <option key={i.id} value={i.id}>
                   {i.label}

@@ -11,7 +11,8 @@ import { useState } from "react";
 import { Printer } from "lucide-react";
 import { Button, Check } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
-import { DAY, STAGE_COPY } from "@shared/wedding/copy";
+import { STAGE_COPY } from "@shared/wedding/copy";
+import { PLANTING_PRINT, dayWords } from "@shared/wedding/dayWords";
 import { LAND_PRINT } from "@shared/wedding/wordsCopy";
 import LandPrint from "./LandPrint";
 import PrintPack, { partsFor, type PartId } from "./PrintPack";
@@ -19,8 +20,8 @@ import "@/styles/wedding-print.css";
 
 export default function PrintStage() {
   const { view } = useWedding();
-  if (view.plan.kind === "land") return <LandPrintStage />;
-  return <WeddingPrintStage />;
+  if (view.plan.kind === "land") return view.plan.plantingDay ? <PackPrintStage /> : <LandPrintStage />;
+  return <PackPrintStage />;
 }
 
 function LandPrintStage() {
@@ -47,9 +48,10 @@ function LandPrintStage() {
   );
 }
 
-function WeddingPrintStage() {
+function PackPrintStage() {
   const { view } = useWedding();
   const c = STAGE_COPY["print"];
+  const w = dayWords(view.plan);
   const parts = partsFor(view);
   // a part the couple switched off stays off; "Our words" starts on whenever it exists
   const [off, setOff] = useState<Partial<Record<PartId, boolean>>>({});
@@ -60,10 +62,10 @@ function WeddingPrintStage() {
       <div className="wr-noprint">
         <header className="wr-page-head">
           <h1 className="wr-title">{c.title}</h1>
-          <p className="wr-lead">{c.lead}</p>
+          <p className="wr-lead">{w.land ? PLANTING_PRINT.lead : c.lead}</p>
           <p className="wr-hand">{c.hand}</p>
         </header>
-        <p className="mb-4 text-[1.05rem] text-[#4A3F30]">{DAY.paperFirst}</p>
+        <p className="mb-4 text-[1.05rem] text-[#4A3F30]">{w.day.paperFirst}</p>
         <fieldset className="m-0 min-w-0 border-0 p-0">
           <legend className="wr-label mb-1 p-0">What to print</legend>
           {parts.map((p) => (

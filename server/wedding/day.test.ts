@@ -533,3 +533,389 @@ describe("the print stage for a land design", () => {
     expect(designTitle({ ...docs.plan, name: "  " })).toBe("A land design");
   });
 });
+
+/* ======================================================================
+ * Round 5, lane C2: a planting day. A land design that has called one goes
+ * from the gathering, to the naming from the mound or the gate, to everyone
+ * planting at once, to thanks. It has no words step, no crowning and no
+ * wedding pages, and its print pack is the planting day pack.
+ * ====================================================================== */
+
+import { PLANTING_PARTS } from "../../client/src/components/wedding/day/PrintPack";
+import { roundFromId, roundLines, seedLineFor } from "../../client/src/components/wedding/day/logic";
+import { SEED, ROUNDS, careItems, dayWords } from "../../shared/wedding/dayWords";
+import { applyStep } from "../../shared/wedding/apply";
+
+const NOT_A_PLANTING_DAY = /wedding|beloved|\bgod\b|goddess|crown|\bvows?\b|our words/i;
+/** what a person reads and hears: the text, and the names a screen reader speaks */
+/** the first stretch of words that does not belong to a planting day, so a failure shows where it is */
+const found = (html: string) => said(html).match(/.{0,40}(wedding|beloved|\bgod\b|goddess|crown|\bvows?\b|our words).{0,40}/i)?.[0];
+const said = (html: string) => {
+  const attrs = Array.from(html.matchAll(/ (?:aria-label|alt|title|placeholder)="([^"]*)"/g)).map((m) => m[1]).join(" ");
+  return `${html.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, " ")} ${attrs}`.replace(/\s+/g, " ");
+};
+
+/** the sample, made a land design with a planting day. `tweak` changes it further. */
+function landDay(opts: { named?: boolean; tweak?: (d: Docs) => void } = {}): Docs {
+  const d = demoDocs();
+  d.plan.kind = "land";
+  d.plan.plantingDay = true;
+  d.plan.name = "Hill Farm";
+  if (opts.named === false) for (const s of ["a", "b"] as const) delete d.plan.couple.seats[s].name;
+  // the sample names some of its plants with a word of the wedding: this test is about our own words
+  for (const i of d.plan.items) i.label = i.label.replace(/wedding\s+/gi, "").replace(/crown/gi, "top");
+  d.circle.gatherings = [];
+  opts.tweak?.(d);
+  return d;
+}
+
+function drawLand(el: React.ReactElement, actor: Actor, docs: Docs, path = "/w/test/day"): string {
+  swap.ctx = ctxFor(viewFor(docs, actor));
+  try {
+    return renderToStaticMarkup(h(Router, { ssrPath: path } as never, el));
+  } finally {
+    swap.ctx = null;
+  }
+}
+
+const HOUSEHOLD: Actor = { role: "household", householdId: "h001", guestId: "t-h1" };
+const OPEN_GUEST: Actor = { role: "guest", guestId: "t-open" };
+
+describe("a planting day, for the designer: each phase", () => {
+  for (const named of [true, false]) {
+    it(`never says wedding, beloved, God, Goddess, crown, vow or our words (${named ? "names given" : "no names"})`, () => {
+      const outs: string[] = [];
+      for (const phase of ["before", "speech", "words", "planting", "done"] as const) {
+        outs.push(drawLand(h(DayStage), PARTNER_A, landDay({ named, tweak: (d) => void (d.day.phase = phase) })));
+      }
+      outs.push(drawLand(h(DayStage), PARTNER_A, landDay({ named, tweak: (d) => void ((d.day.phase = "speech"), (d.day.at = 3)) })));
+      expect(outs.length).toBe(6);
+      for (const html of outs) expect(found(html)).toBeUndefined();
+    });
+  }
+
+  it("sets up the gathering, then the naming from the mound", () => {
+    const html = drawLand(h(DayStage), PARTNER_A, landDay());
+    const text = textOf(html);
+    expect(text).toContain("The planting day");
+    expect(text).toContain("begin it from the mound");
+    expect(text).toContain("Stand at the mound and say where each plant will go. Then everyone plants at once.");
+    expect(text).toContain("The naming");
+    expect(text).toContain("Begin the naming");
+    expect(text).toContain("Who reads");
+    expect(text).toContain("take turns naming the plants");
+    expect(text).toContain("Phones are a help on the day, and paper is the plan.");
+    expect(text).not.toContain("Begin the speech");
+    expect(text).not.toContain("Who speaks and who crowns");
+  });
+
+  it("begins the naming from the gate when the design has no mound", () => {
+    const html = drawLand(h(DayStage), PARTNER_A, landDay({ tweak: (d) => void (d.plan.items = d.plan.items.filter((i) => i.role !== "mound")) }));
+    expect(textOf(html)).toContain("begin it from the gate");
+    expect(textOf(html)).toContain("Stand at the gate and say where each plant will go.");
+  });
+
+  it("reads the naming, and after the last plant goes to the planting, with no words and no crowning", () => {
+    const docs = landDay({ tweak: (d) => void (d.day.phase = "speech") });
+    const n = speechLines(docs.plan, docs.day, docs.circle.claims).length;
+    const mid = textOf(drawLand(h(DayStage), PARTNER_A, docs));
+    expect(mid).toContain("The naming");
+    expect(mid).toContain("Next plant");
+    expect(mid).toContain("reads");
+    const last = landDay({ tweak: (d) => void ((d.day.phase = "speech"), (d.day.at = n - 1)) });
+    const text = textOf(drawLand(h(DayStage), PARTNER_A, last));
+    expect(text).toContain("That is the last plant. Then everyone plants.");
+    expect(text).toContain("Now we plant");
+    expect(text).not.toContain("Now our words");
+  });
+
+  it("goes from the naming straight to the planting, and the planting steps back to the naming", () => {
+    // a design that is somehow in the words phase shows the planting, never a words screen
+    const html = drawLand(h(DayStage), PARTNER_A, landDay({ tweak: (d) => void (d.day.phase = "words") }));
+    expect(textOf(html)).toContain("Everyone plants now.");
+    expect(textOf(html)).toContain("Go back to the naming");
+    expect(textOf(html)).not.toContain("Go back to the words");
+    expect(textOf(drawLand(h(DayStage), PARTNER_A, landDay({ tweak: (d) => void (d.day.phase = "planting") })))).toContain("Go back to the naming");
+  });
+
+  it("ends with thanks that stand witness to the years ahead", () => {
+    const text = textOf(drawLand(h(DayStage), PARTNER_A, landDay({ tweak: (d) => void (d.day.phase = "done") })));
+    expect(text).toContain("The land is planted");
+    expect(text).toContain("The trees will stand witness to the years ahead.");
+    expect(text).not.toContain("are the vow");
+  });
+
+  it("leaves the wedding's reader exactly as it was", () => {
+    const wedding = (phase: Docs["day"]["phase"], at = 0) => drawFor(h(DayStage), PARTNER_A, (d) => void ((d.day.phase = phase), (d.day.at = at)));
+    expect(textOf(wedding("before"))).toContain("Begin the speech");
+    expect(textOf(wedding("before"))).toContain("Who speaks and who crowns");
+    expect(textOf(wedding("before"))).toContain("Sarah and John take turns reading the speech. Sarah and John crown each other.");
+    const n = speechLines(sample().plan, sample().day, sample().circle.claims).length;
+    expect(textOf(wedding("speech", n - 1))).toContain("Now our words");
+    expect(textOf(wedding("words"))).toContain("The crowning");
+    expect(textOf(wedding("planting"))).toContain("Go back to the words");
+    expect(textOf(wedding("done"))).toContain("The trees are the vow.");
+  });
+});
+
+describe("a planting day, in a guest's hand", () => {
+  /** the phase, and which line is being read: line `k` of the walk */
+  const guestAt = (phase: Docs["day"]["phase"], at = 0, actor: Actor = HOUSEHOLD, named = true) => drawLand(h(DayStage), actor, landDay({ named, tweak: (d) => void ((d.day.phase = phase), (d.day.at = at)) }));
+
+  for (const named of [true, false]) {
+    it(`never says wedding, beloved, God, Goddess, crown, vow or our words, for a household and an open guest (${named ? "names given" : "no names"})`, () => {
+      const docs = landDay({ named });
+      const lines = speechLines(docs.plan, docs.day, docs.circle.claims);
+      const mine = docs.circle.claims.find((c) => c.householdId === "h001" && !c.pending && docs.plan.items.find((i) => i.id === c.itemId)?.when === "day")!;
+      const turn = lines.findIndex((l) => l.claimIds.includes(mine.id));
+      expect(turn).toBeGreaterThanOrEqual(0);
+      const outs: string[] = [];
+      for (const actor of [HOUSEHOLD, OPEN_GUEST]) {
+        for (const phase of ["before", "words", "planting", "done"] as const) outs.push(guestAt(phase, 0, actor, named));
+        outs.push(guestAt("speech", turn, actor, named), guestAt("speech", turn === 0 ? 1 : 0, actor, named));
+      }
+      expect(outs.length).toBe(12);
+      for (const html of outs) expect(found(html)).toBeUndefined();
+    });
+  }
+
+  it("tells a household its gifts and when its turn will come", () => {
+    const text = textOf(guestAt("before"));
+    expect(text).toContain("The planting day");
+    expect(text).toContain("Your gift");
+    expect(text).toContain("On the day, this page will tell you when it is your turn.");
+    expect(text).toContain("Phones are a help on the day, and paper is the plan.");
+    expect(text).not.toContain("On the morning");
+    expect(textOf(guestAt("before", 0, OPEN_GUEST))).toContain("You are not bringing anything yet.");
+    const unset = landDay({ tweak: (d) => void (delete d.day.date, delete d.day.time) });
+    expect(textOf(drawLand(h(DayStage), HOUSEHOLD, unset))).toContain("The day has not been set yet.");
+  });
+
+  it("turns gold on a household's turn, with where to walk, and calm otherwise", () => {
+    const docs = landDay();
+    const lines = speechLines(docs.plan, docs.day, docs.circle.claims);
+    const mine = docs.circle.claims.find((c) => c.householdId === "h001" && !c.pending && docs.plan.items.find((i) => i.id === c.itemId)?.when === "day")!;
+    const turn = lines.findIndex((l) => l.claimIds.includes(mine.id));
+    const gold = guestAt("speech", turn);
+    expect(gold).toContain('aria-label="Your turn"');
+    expect(textOf(gold)).toContain("Your turn, Anders");
+    expect(textOf(gold)).toContain(`Walk to spot ${lines[turn].spot}`);
+    expect(textOf(gold)).toContain("I am on my spot");
+    expect(textOf(gold)).toContain("Hill Farm");
+    // the line said before it is shown without a speaker
+    if (turn > 0) expect(textOf(guestAt("speech", turn))).toContain("Just now:");
+    const calm = guestAt("speech", turn === 0 ? 1 : 0);
+    expect(textOf(calm)).toContain("The naming has begun");
+    expect(calm).not.toContain('aria-label="Your turn"');
+    expect(textOf(guestAt("speech", 0, OPEN_GUEST))).toContain("The naming has begun");
+  });
+
+  it("goes to the planting after the naming, and ends with thanks", () => {
+    expect(textOf(guestAt("words"))).toContain("Everyone plants now.");
+    expect(textOf(guestAt("planting"))).toContain("It is in the ground");
+    expect(textOf(guestAt("done"))).toContain("The land is planted");
+    expect(textOf(guestAt("done"))).toContain("The trees will stand witness to the years ahead.");
+  });
+});
+
+describe("the seed held between the lips, on the day", () => {
+  /** the household's claimed plants get a seed, a bare root and a pot */
+  function seededDay(phase: Docs["day"]["phase"]) {
+    return landDay({
+      tweak: (d) => {
+        d.day.phase = phase;
+        const mine = d.circle.claims.filter((c) => c.householdId === "h001" && !c.pending).map((c) => d.plan.items.find((i) => i.id === c.itemId)!).filter((i) => ROLE_KIND[i.role] === "plant" && i.when === "day");
+        mine.forEach((i, k) => void (i.size = (["seed", "bare-root", "potted"] as const)[k % 3]));
+      },
+    });
+  }
+  it("is in the planting step of the day for a seed and a bare root plant, and not for a plant in a pot", () => {
+    const docs = seededDay("planting");
+    const mine = docs.circle.claims.filter((c) => c.householdId === "h001" && !c.pending).map((c) => docs.plan.items.find((i) => i.id === c.itemId)!).filter((i) => ROLE_KIND[i.role] === "plant" && i.when === "day");
+    const kinds = mine.map((i) => i.size);
+    const html = drawLand(h(DayStage), HOUSEHOLD, docs);
+    const seeds = kinds.filter((s) => s === "seed" || s === "bare-root").length;
+    expect(seeds).toBeGreaterThan(0);
+    expect((html.match(/data-seed-line=/g) ?? []).length).toBe(seeds);
+    expect(textOf(html)).toContain("between your lips");
+    expect(textOf(html)).toContain("Book 1, What she said about the dachniks");
+    // the same line sits on the card before the day
+    const before = drawLand(h(DayStage), HOUSEHOLD, seededDay("before"));
+    expect((before.match(/data-seed-line=/g) ?? []).length).toBe(seeds);
+    expect(said(html)).not.toMatch(/\b(heal|heals|healing|cure|cures|medicine|prevent|prevents)\b/i);
+  });
+});
+
+describe("the planting day pack", () => {
+  it("has the map, the plant list, guest cards, stake labels and the layers, and nothing of the wedding", () => {
+    expect(PLANTING_PARTS.map((p) => p.id)).toEqual(["map", "plants", "cards", "stakes", "layers"]);
+    const docs = landDay();
+    expect(partsFor(viewFor(docs, PARTNER_A)).map((p) => p.id)).toEqual(["map", "plants", "cards", "stakes", "layers"]);
+    const html = drawLand(h(PrintStage), PARTNER_A, docs, "/w/test/print");
+    const text = textOf(html);
+    expect(text).toContain("The planting day map");
+    expect(text).toContain(PLANT_LIST.title);
+    expect(text).toContain("Guest cards");
+    expect(text).toContain("Stake labels");
+    expect(text).toContain("The plants, by layer");
+    expect(text).toContain("Hill Farm");
+    expect(text).toContain("the map, the plant list, a card for each person bringing a plant and a label for each stake");
+    for (const gone of ["The speech", "The crowning", "After the last plant", "Our words", "The eve checklist", "The wedding day map", "did not create this Space of Love alone"]) expect(text).not.toContain(gone);
+    expect(html).not.toContain("wp-eve");
+    expect(html).not.toContain("wp-words");
+    expect(found(html)).toBeUndefined();
+    expect(html).not.toContain("@");
+    expect(html).toContain('class="wp-card"');
+    expect(html).toContain('class="wp-stake"');
+  });
+
+  it("is not the design's own print when no planting day has been called", () => {
+    const docs = landDay({ tweak: (d) => void delete d.plan.plantingDay });
+    const text = textOf(drawLand(h(PrintStage), PARTNER_A, docs, "/w/test/print"));
+    expect(text).not.toContain("Guest cards");
+    expect(text).toContain("The plants, by layer");
+    expect(partsFor(viewFor(docs, PARTNER_A)).length).toBe(5);
+  });
+
+  it("leaves the wedding's pack as it was", () => {
+    const html = drawFor(h(PrintStage), PARTNER_A);
+    expect(textOf(html)).toContain("The wedding day map");
+    expect(textOf(html)).toContain("The speech");
+    expect(textOf(html)).toContain("The eve checklist");
+    expect(textOf(html)).not.toContain("The planting day map");
+  });
+
+  it("puts the books' seed line on the card of a seed or a bare root plant only", () => {
+    const docs = landDay({
+      tweak: (d) => {
+        const mine = d.circle.claims.filter((c) => !c.pending && d.plan.items.find((i) => i.id === c.itemId)?.when === "day" && ROLE_KIND[d.plan.items.find((i) => i.id === c.itemId)!.role] === "plant");
+        const items = Array.from(new Set(mine.map((c) => c.itemId))).map((id) => d.plan.items.find((i) => i.id === id)!);
+        items.forEach((i, k) => void (i.size = (["seed", "bare-root", "potted", "cutting"] as const)[k % 4]));
+      },
+    });
+    const cards = guestCards(docs.plan, docs.day, docs.circle.claims);
+    const sized = new Map(docs.plan.items.map((i) => [i.id, i.size]));
+    const seeded = cards.filter((c) => sized.get(c.itemId) === "seed" || sized.get(c.itemId) === "bare-root");
+    expect(seeded.length).toBeGreaterThan(1);
+    for (const c of cards) {
+      if (sized.get(c.itemId) === "seed") expect(c.seed).toBe(SEED.cardSeed);
+      else if (sized.get(c.itemId) === "bare-root") expect(c.seed).toBe(SEED.cardRoot);
+      else if (sized.get(c.itemId) === "potted" || sized.get(c.itemId) === "cutting") expect(c.seed).toBe("");
+    }
+    const html = drawLand(h(PrintStage), PARTNER_A, docs, "/w/test/print");
+    expect(count(html, "data-card-seed")).toBe(seeded.length);
+    expect(textOf(html)).toContain("Books 1, 2 and 4");
+    expect(textOf(html)).toContain("between your lips");
+    // the same line sits on a wedding's card
+    const wedding = drawFor(h(PrintStage), PARTNER_A, (d) => {
+      const first = d.circle.claims.find((c) => d.plan.items.find((i) => i.id === c.itemId && i.when === "day" && ROLE_KIND[i.role] === "plant"));
+      d.plan.items.find((i) => i.id === first!.itemId)!.size = "seed";
+    });
+    expect(count(wedding, "data-card-seed")).toBeGreaterThan(0);
+    expect(seedLineFor({ role: "orchard", size: "potted" })).toBe("");
+    expect(seedLineFor({ role: "pond", size: "seed" })).toBe("");
+  });
+
+  it("keeps gifts of care out of the cards and the stakes, since they are for another time", () => {
+    const docs = landDay();
+    let n = 0;
+    const done = applyStep(docs, { step: "item.addMany", items: careItems("2027-05-01", ["meals", "chores", "company"]) }, { role: "partner", seat: "a", guestId: "p" }, { now: "2026-11-25T10:00:00.000Z", id: () => `cr${String(++n).padStart(4, "0")}` });
+    const meal = done.docs.plan.items.find((i) => i.label === "A meal for the house")!;
+    done.docs.circle.claims.push({ id: "cc9901", itemId: meal.id, guestId: "g9", name: "Ines", qty: 1, createdAt: "2026-11-26T10:00:00.000Z" });
+    expect(guestCards(done.docs.plan, done.docs.day, done.docs.circle.claims).some((c) => c.itemId === meal.id)).toBe(false);
+    const html = drawLand(h(PrintStage), PARTNER_A, done.docs, "/w/test/print");
+    expect(html).not.toContain("A meal for the house");
+  });
+});
+
+describe("the day for a later round", () => {
+  const withRound = (d: Docs) => {
+    const own = d.plan.items.filter((i) => ROLE_KIND[i.role] === "plant" && i.at && i.qty === 1).slice(0, 3);
+    own.forEach((i) => {
+      i.when = "later";
+      i.round = "The second spring";
+      i.gift.open = true;
+    });
+    // the household brings the first of them, for that round
+    d.circle.claims.push({ id: "cc9902", itemId: own[0].id, householdId: "h001", guestId: "g1", name: "Anders Lindqvist", qty: 1, createdAt: "2026-12-01T10:00:00.000Z" });
+    return own;
+  };
+
+  it("numbers a round's plants on its own, from 1, in the walk order", () => {
+    const docs = landDay();
+    const own = withRound(docs);
+    const { lines, items } = roundLines(docs.plan, docs.day, docs.circle.claims, "The second spring");
+    expect(items.map((i) => i.id).sort()).toEqual(own.map((i) => i.id).sort());
+    expect(lines.map((l) => l.spot)).toEqual(lines.map((_, k) => k + 1));
+    expect(lines.length).toBe(own.length);
+    expect(lines[0].text).toMatch(/^Here will grow /);
+    expect(lines.flatMap((l) => l.bringers)).toContain("Anders Lindqvist");
+    expect(roundLines(docs.plan, docs.day, docs.circle.claims, "A round nobody named").lines).toEqual([]);
+    // the day's own lines are untouched by it
+    expect(speechLines(docs.plan, docs.day, docs.circle.claims).some((l) => own.some((i) => i.id === l.itemId))).toBe(false);
+  });
+
+  it("finds a round by the last part of the address", () => {
+    const docs = landDay();
+    withRound(docs);
+    const names = [...new Set(docs.plan.items.filter((i) => i.when === "later" && ROLE_KIND[i.role] === "plant").map((i) => i.round?.trim() || "A later season"))];
+    expect(roundFromId(docs.plan.items, "r1")).toBe(names[0]);
+    expect(roundFromId(docs.plan.items, `r${names.length}`)).toBe(names[names.length - 1]);
+    expect(roundFromId(docs.plan.items, `r${names.length + 1}`)).toBeUndefined();
+    expect(roundFromId(docs.plan.items, "r0")).toBeUndefined();
+    expect(roundFromId(docs.plan.items, "new")).toBeUndefined();
+    expect(roundFromId(docs.plan.items, undefined)).toBeUndefined();
+  });
+
+  it("reads a round on the designer's phone, with its own numbers and a way back to the day", () => {
+    const docs = landDay();
+    withRound(docs);
+    const names = [...new Set(docs.plan.items.filter((i) => i.when === "later" && ROLE_KIND[i.role] === "plant").map((i) => i.round?.trim() || "A later season"))];
+    const k = names.indexOf("The second spring") + 1;
+    const html = drawLand(h(DayStage), PARTNER_A, docs, `/w/test/day/r${k}`);
+    const { lines } = roundLines(docs.plan, docs.day, docs.circle.claims, "The second spring");
+    expect(html).toContain('aria-label="The naming: The second spring"');
+    expect(textOf(html)).toContain(lines[0].text);
+    expect(textOf(html)).toContain("Spot 1");
+    expect(textOf(html)).toContain(`1 of ${lines.length}`);
+    expect(textOf(html)).toContain(ROUNDS.back);
+    expect(found(html)).toBeUndefined();
+    // an address for a round that is not there shows the day itself
+    expect(textOf(drawLand(h(DayStage), PARTNER_A, docs, "/w/test/day/r99"))).toContain("Begin the naming");
+  });
+
+  it("offers each later round after the day is done, and tells a household its own plants for it", () => {
+    const docs = landDay({ tweak: (d) => void (d.day.phase = "done") });
+    withRound(docs);
+    const partner = textOf(drawLand(h(DayStage), PARTNER_A, docs));
+    expect(partner).toContain("The next planting days");
+    expect(partner).toContain("The second spring");
+    expect(partner).toContain("Read this round");
+    const hh = drawLand(h(DayStage), HOUSEHOLD, docs);
+    expect(hh).toContain("data-later-rounds");
+    expect(textOf(hh)).toContain(ROUNDS.guestHeading);
+    expect(textOf(hh)).toContain("The second spring");
+    expect(textOf(hh)).toContain("It is in the ground");
+    expect(textOf(hh)).toContain("Spot 1");
+    expect(found(hh)).toBeUndefined();
+    // a guest who brings nothing for a later round sees nothing about one
+    expect(drawLand(h(DayStage), OPEN_GUEST, docs)).not.toContain("data-later-rounds");
+    // a wedding shows the later plants only once its day is done
+    const wedding = (phase: Docs["day"]["phase"]) =>
+      drawFor(h(DayStage), householdActor(), (d) => {
+        d.day.phase = phase;
+        const mine = d.circle.claims.find((c) => c.householdId === d.circle.households[0].id)!;
+        const it = d.plan.items.find((i) => i.id === mine.itemId)!;
+        it.when = "later";
+        it.round = "First anniversary";
+      });
+    expect(wedding("before")).not.toContain("data-later-rounds");
+    expect(wedding("done")).toContain("data-later-rounds");
+  });
+
+  it("words every round string for a planting day and a wedding the same way", () => {
+    expect(ROUNDS.title).toBe("The next planting days");
+    expect(dayWords(demoDocs().plan).reader.backTo).toBe("words");
+    expect(dayWords(landDay().plan).reader.backTo).toBe("speech");
+  });
+});

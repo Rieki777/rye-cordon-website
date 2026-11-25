@@ -11,6 +11,7 @@ import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import type { Step } from "@shared/wedding/steps";
+import { SEED, seedLine, type SeedKind } from "@shared/wedding/dayWords";
 import { findItParts } from "./helpers";
 
 /** Take a step and remember whether it was refused, so the form that asked can say why. */
@@ -191,6 +192,21 @@ export function Plain({ children, className, style }: { children: string; classN
   return (
     <span className={className} style={{ whiteSpace: "pre-line", overflowWrap: "anywhere", ...style }}>
       {children}
+    </span>
+  );
+}
+
+/**
+ * The seed held between the lips, told as the books' teaching with its book
+ * and chapter. It makes no claim about what the plant does for anyone.
+ */
+export function SeedNote({ kind, className }: { kind: SeedKind; className?: string }) {
+  return (
+    <span className={className} data-seed-line={kind} style={{ display: "block" }}>
+      {seedLine(kind)}
+      <span className="wr-hint" style={{ display: "block", marginTop: 4 }}>
+        {SEED.title}: {SEED.source}
+      </span>
     </span>
   );
 }

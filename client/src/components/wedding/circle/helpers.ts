@@ -9,14 +9,18 @@
 import { itemName } from "@shared/wedding/geometry";
 import { leftToClaim, type ClaimLike } from "@shared/wedding/land";
 import { plantById } from "@shared/wedding/plants";
-import { ROLE_KIND, type ClaimView, type Household, type Item, type PlantSize } from "@shared/wedding/types";
+import { LATER_NAME, isCare, laterRounds, roundGatheringTitle, type DayWords } from "@shared/wedding/dayWords";
+import { ROLE_KIND, type ClaimView, type Gathering, type Household, type Item, type PlantSize, type Plan } from "@shared/wedding/types";
+
+/** A first letter capital, for the start of a sentence. */
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Set by the invitation's "Something else" so the circle opens at the place to offer. */
 export const OFFER_FLAG = "wr-circle-offer";
 
 /* ---------------- grouping ---------------- */
 
-export type GroupId = "day" | "small" | "hands" | "made" | "land" | "later";
+export type GroupId = "day" | "small" | "hands" | "made" | "land" | "care" | "later";
 
 export interface GiftGroup {
   id: GroupId;
@@ -30,13 +34,15 @@ export const GROUP_TITLES: Record<GroupId, string> = {
   hands: "Helping hands",
   made: "The feast, music and things made by hand",
   land: "Tools, materials, animals and places",
+  care: "Gifts of care for after a birth",
   later: "Plantings for later seasons",
 };
 
-const ORDER: GroupId[] = ["day", "small", "hands", "made", "land", "later"];
+const ORDER: GroupId[] = ["day", "small", "hands", "made", "land", "care", "later"];
 
 /** Which group a gift belongs to. */
 export function groupOf(item: Item): GroupId {
+  if (isCare(item)) return "care";
   if (item.companionOf) return "small";
   if (item.role === "work") return "hands";
   if (item.role === "feast" || item.role === "music" || item.role === "craft") return "made";
@@ -52,6 +58,49 @@ export function groupItems(items: Item[]): GiftGroup[] {
 /** Only items the couple opened are gifts. */
 export function giftGroups(items: Item[]): GiftGroup[] {
   return groupItems(items.filter((i) => i.gift.open));
+}
+
+/** A list of gifts on screen: one gift group, or one later planting round of its own. */
+export interface GiftList {
+  key: string;
+  /** the heading over the list. A later round's own name sits under the group's heading. Empty for a lone unnamed round. */
+  title: string;
+  /** the group's heading, set on the first later round only: "Plantings for later seasons" */
+  heading?: string;
+  /** the whole name of the list in one piece, for a drop-down or a screen reader */
+  label: string;
+  items: Item[];
+  /** set on a later planting round: its name */
+  round?: string;
+}
+
+/**
+ * The gift lists a screen draws, worded for this design. The same groups as
+ * groupItems, except that the plants for later seasons are split by round,
+ * each round its own list that can be claimed. A lone unnamed round keeps the
+ * group's old title. Pass the items to list (the open gifts, for a guest).
+ */
+export function giftLists(items: Item[], w: Pick<DayWords, "groups">): GiftList[] {
+  const out: GiftList[] = [];
+  for (const g of groupItems(items)) {
+    if (g.id !== "later") {
+      out.push({ key: g.id, title: w.groups[g.id], label: w.groups[g.id], items: g.items });
+      continue;
+    }
+    const rounds = laterRounds(g.items);
+    rounds.forEach((r, k) => {
+      const lone = rounds.length === 1 && r.name === LATER_NAME;
+      out.push({
+        key: `later-${r.name}`,
+        title: lone ? "" : r.name,
+        ...(k === 0 ? { heading: w.groups.later } : {}),
+        label: lone ? w.groups.later : `${w.groups.later}: ${r.name}`,
+        items: r.items,
+        round: r.name,
+      });
+    });
+  }
+  return out;
 }
 
 /* ---------------- what is left ---------------- */
@@ -82,9 +131,9 @@ export const SIZE_WORDS: Record<PlantSize, string> = {
 };
 
 /** "Pear, Conference, bare root". For things that are not plants, the label. */
-export function bringWords(item: Item): string {
+export function bringWords(item: Item, kind?: Plan["kind"]): string {
   if (ROLE_KIND[item.role] !== "plant") return item.label;
-  const parts = [itemName(item)];
+  const parts = [itemName(item, kind)];
   if (item.variety) parts.push(item.variety);
   if (item.size) parts.push(SIZE_WORDS[item.size]);
   return parts.join(", ");
@@ -271,4 +320,18 @@ export function stretchWords(item: Item, share: { from: number; to: number } | u
 /** Where a guest's offer stands, in words from the couple's side. */
 export function offerState(o: { placedItemId?: string; declinedAt?: string }): "waiting" | "placed" | "declined" {
   return o.placedItemId ? "placed" : o.declinedAt ? "declined" : "waiting";
+}
+
+/* ---------------- later rounds: the day each is called for ---------------- */
+
+/** The calendar entry that calls this round's planting day, if the people of this design made one. */
+export function roundGathering(gatherings: Gathering[], round: string): Gathering | undefined {
+  const title = roundGatheringTitle(round);
+  return gatherings.find((g) => g.title === title);
+}
+
+/** "Saturday, April 10, 2027, 6:00 AM" for a round's gathering, or "" when it has no date. */
+export function roundWhen(g: Gathering | undefined): string {
+  if (!g) return "";
+  return [dateWords(g.date), timeWords(g.time)].filter(Boolean).join(", ");
 }

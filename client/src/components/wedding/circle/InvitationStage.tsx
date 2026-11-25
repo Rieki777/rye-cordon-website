@@ -12,7 +12,7 @@ import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
 import { INVITE } from "@shared/wedding/copy";
 import { leftToClaim, spotNumbers } from "@shared/wedding/land";
-import { coupleTitle } from "@shared/wedding/terms";
+import { dayWords } from "@shared/wedding/dayWords";
 import { claimedForMap, dateWords, OFFER_FLAG, timeWords } from "./helpers";
 import { Plain } from "./ui";
 
@@ -20,7 +20,8 @@ import { Plain } from "./ui";
 export default function InvitationStage() {
   const { view } = useWedding();
   const { href, go } = useStage();
-  const couple = coupleTitle(view.plan);
+  const w = dayWords(view.plan);
+  const couple = w.host;
   const hh = view.circle.households.find((h) => h.id === view.householdId) ?? (view.role === "household" ? view.circle.households[0] : undefined);
   const items = view.plan.items;
   const claims = view.circle.claims;
@@ -76,7 +77,7 @@ export default function InvitationStage() {
         )}
 
         <h1 className="wr-title m-0 mt-1" style={{ fontSize: "clamp(1.7rem, 7vw, 2.2rem)" }}>
-          {INVITE.married}
+          {w.invitation.heading}
         </h1>
         {date ? (
           <p className="m-0">
@@ -119,7 +120,7 @@ export default function InvitationStage() {
         ) : mineOfWish && wish ? (
           <Notice tone="good" title="Your gift is chosen">
             You are bringing {wish.label}
-            {spots[wish.id] !== undefined ? `, and at dawn you will stand on spot ${spots[wish.id]}` : ""}. Thank you.{" "}
+            {spots[wish.id] !== undefined ? `, and ${w.dawn} you will stand on spot ${spots[wish.id]}` : ""}. Thank you.{" "}
             <a href={href("circle", wish.id)} style={{ color: "var(--wr-forest)", textDecoration: "underline" }}>
               See it
             </a>
@@ -134,7 +135,7 @@ export default function InvitationStage() {
               years={5}
               spots={spots}
               claimed={claimed}
-              label="The couple's land from above. Glowing spots carry the names of guests who have already chosen a gift."
+              label={w.invitation.mapLabel}
             />
           </MapFrame>
           <div className="wr-btnrow">

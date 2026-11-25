@@ -7,6 +7,7 @@
 import { itemName } from "@shared/wedding/geometry";
 import { plantById, plantShort } from "@shared/wedding/plants";
 import { layerOf, rowShares, speechLines, speechMinutes, spotNumbers, walkTo, type ClaimLike, type SpeechLine } from "@shared/wedding/land";
+import { laterRounds, roundName, seedCardLine, seedKind } from "@shared/wedding/dayWords";
 import { who } from "@shared/wedding/terms";
 import type { Day, Item, ItemRole, Layer, Plan, Season, Seat } from "@shared/wedding/types";
 import { ROLE_KIND, layerInfo } from "@shared/wedding/types";
@@ -104,10 +105,10 @@ export const printName = (name: string | undefined) => scrub(name) || "A guest";
 export const careLine = (item: Item) => plantById(item.plantId)?.care ?? "";
 
 /** The short word for a stake label: "cedar", "pear", "pond". */
-export function stakeName(item: Item): string {
+export function stakeName(item: Item, kind?: Plan["kind"]): string {
   const plant = plantById(item.plantId);
   if (plant) return plantShort(plant);
-  return scrub(itemName(item)).toLowerCase();
+  return scrub(itemName(item, kind)).toLowerCase();
 }
 
 /** The stretch of a row a bringer plants, in words, or "" when the item is not a row. */
@@ -119,6 +120,32 @@ export function stretchText(item: Item, claims: ClaimLike[], claimId: string): s
   return s.from === s.to ? `Your plant is number ${s.from} of ${item.qty} in the row.` : `Your stretch is plants ${s.from} to ${s.to} of ${item.qty} in the row.`;
 }
 
+/** The short seed line for a printed card, or "" when the item is not a seed or a bare root plant. */
+export function seedLineFor(item: Pick<Item, "role" | "size" | "plantId">): string {
+  const kind = seedKind(item);
+  return kind ? seedCardLine(kind) : "";
+}
+
+/**
+ * The speech lines of one later round, numbered from 1 on their own. The
+ * round's plants are set down as if they were planted on a day of their own,
+ * so the same walk order and the same words serve a second planting day. The
+ * model has no field for which round a reader is on, so this reading is local
+ * to a phone and nothing about it is saved.
+ */
+export function roundLines(plan: Plan, day: Day, claims: ClaimLike[], round: string): { lines: SpeechLine[]; items: Item[] } {
+  const items = plan.items.filter((i) => ROLE_KIND[i.role] === "plant" && i.when === "later" && roundName(i) === round);
+  const asDay: Plan = { ...plan, items: items.map((i) => ({ ...i, when: "day" as const })) };
+  const own: Day = { ...day, order: [], spots: undefined };
+  return { lines: speechLines(asDay, own, claims), items };
+}
+
+/** The round named by the last part of a day address ("r2" is the second round), or undefined. */
+export function roundFromId(items: Item[], id: string | undefined): string | undefined {
+  const m = /^r(\d{1,3})$/.exec(id ?? "");
+  return m ? laterRounds(items)[Number(m[1]) - 1]?.name : undefined;
+}
+
 export interface GuestCard {
   claimId: string;
   itemId: string;
@@ -128,6 +155,8 @@ export interface GuestCard {
   label: string;
   walk: string;
   care: string;
+  /** the books' seed line for a seed or a bare root plant, or "" for anything else */
+  seed: string;
   stretch: string;
 }
 
@@ -149,9 +178,10 @@ export function guestCards(plan: Plan, day: Day, claims: (ClaimLike & { pending?
       itemId: item.id,
       spot: spots[item.id],
       name: printName(c.name),
-      label: scrub(item.label) || itemName(item),
+      label: scrub(item.label) || itemName(item, plan.kind),
       walk: walkTo(item, plan),
       care: careLine(item),
+      seed: seedLineFor(item),
       stretch: stretchText(item, claims, c.id),
     });
   }
@@ -221,7 +251,7 @@ export function plantList(plan: Plan, day: Day, claims: (ClaimLike & { pending?:
   const rowOf = (item: Item): PlantRow => {
     const mine = liveClaims.filter((c) => c.itemId === item.id).sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
     const taken = mine.reduce((n, c) => n + c.qty, 0);
-    const name = scrub(item.label) || itemName(item);
+    const name = scrub(item.label) || itemName(item, plan.kind);
     return {
       itemId: item.id,
       spot: spots[item.id],
@@ -272,7 +302,7 @@ export function plantsByLayer(plan: Plan): LayerGroup[] {
     if (!layer || !info) continue;
     const g = out.get(layer) ?? { layer, name: info.name, count: 0, rows: [] };
     g.count += item.qty;
-    g.rows.push({ itemId: item.id, name: scrub(item.label) || itemName(item), qty: item.qty });
+    g.rows.push({ itemId: item.id, name: scrub(item.label) || itemName(item, plan.kind), qty: item.qty });
     out.set(layer, g);
   }
   return Array.from(out.values()).sort((a, b) => a.layer - b.layer);

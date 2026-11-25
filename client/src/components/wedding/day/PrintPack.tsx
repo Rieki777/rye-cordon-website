@@ -10,13 +10,16 @@
 
 import { useMemo } from "react";
 import LandMap from "@/components/wedding/map/LandMap";
+import { useWedding } from "@/components/wedding/store";
 import { eveList, leftToClaim, speechLines, spotNumbers } from "@shared/wedding/land";
-import { crownLine, coupleFull, firstName, togetherWords } from "@shared/wedding/terms";
+import { crownLine, firstName, togetherWords } from "@shared/wedding/terms";
 import { VOW_PARTS, type Compass, type Seat, type View } from "@shared/wedding/types";
 import { PART_COPY, PLANT_LIST, WORDS_PRINT } from "@shared/wedding/wordsCopy";
+import { SEED, dayWords } from "@shared/wedding/dayWords";
+import { LayersSheet } from "./LandPrint";
 import { clockTime, guestCards, longDate, plantList, printName, scrub, seasonOf, speakerName, stakeName } from "./logic";
 
-export type PartId = "map" | "plants" | "cards" | "speech" | "words" | "stakes" | "eve";
+export type PartId = "map" | "plants" | "cards" | "speech" | "words" | "stakes" | "eve" | "layers";
 
 export const PARTS: { id: PartId; title: string; hint: string }[] = [
   { id: "map", title: "The wedding day map", hint: "The land in ink, every spot numbered, and who stands where." },
@@ -34,8 +37,22 @@ export function hasWords(view: View): boolean {
   return Object.values(view.plan.couple.seats).some((s) => VOW_PARTS.some((p) => s.vows?.[p]?.trim()));
 }
 
-/** The parts of the pack this view can print: "Our words" only when something is written. */
-export const partsFor = (view: View) => PARTS.filter((p) => p.id !== "words" || hasWords(view));
+/**
+ * The planting day pack: the map, the plant list, a card for each person
+ * bringing a plant, the stake labels, and the design's plants by layer. It
+ * has no speech with words after it, no "Our words" and no eve list, since
+ * those belong to a wedding.
+ */
+export const PLANTING_PARTS: { id: PartId; title: string; hint: string }[] = [
+  { id: "map", title: "The planting day map", hint: "The land in ink, every spot numbered, and who stands where." },
+  { id: "plants", title: PLANT_LIST.title, hint: PLANT_LIST.hint },
+  { id: "cards", title: "Guest cards", hint: "Eight to a page, with dashed lines to cut along." },
+  { id: "stakes", title: "Stake labels", hint: "Twenty-four to a page, to tie to each stake." },
+  { id: "layers", title: "The plants, by layer", hint: "The design's plants in the nine layers of a food forest." },
+];
+
+/** The parts of the pack this view can print: "Our words" only when something is written, and a planting day's own list for a land design. */
+export const partsFor = (view: View) => (view.plan.kind === "land" ? PLANTING_PARTS : PARTS.filter((p) => p.id !== "words" || hasWords(view)));
 
 const WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
 
@@ -45,7 +62,27 @@ function chunk<T>(list: T[], size: number): T[][] {
   return out;
 }
 
-export default function PrintPack({ view, parts }: { view: View; parts: Record<PartId, boolean> }) {
+/**
+ * Cards to a page: eight, but a card with the books' seed line is taller, so
+ * it counts as a card and a third. Pages without a seed card keep eight, so a
+ * wedding's pack is cut exactly as before.
+ */
+function cardPages<T extends { seed: string }>(cards: T[]): T[][] {
+  const pages: T[][] = [];
+  let used = 0;
+  for (const c of cards) {
+    const w = c.seed ? 1.4 : 1;
+    if (!pages.length || used + w > 8) {
+      pages.push([]);
+      used = 0;
+    }
+    pages[pages.length - 1].push(c);
+    used += w;
+  }
+  return pages;
+}
+
+export default function PrintPack({ view, parts }: { view: View; parts: Partial<Record<PartId, boolean>> }) {
   const { plan, day } = view;
   // claims the couple sees; pending or released ones never reach a card or a name
   const claims = useMemo(() => view.circle.claims.filter((c) => !c.pending), [view.circle.claims]);
@@ -56,7 +93,10 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
   const eve = useMemo(() => eveList(plan), [plan]);
   const plants = useMemo(() => plantList(plan, day, claims), [plan, day, claims]);
 
-  const title = scrub(coupleFull(plan));
+  const { ground } = useWedding();
+  const w = dayWords(plan);
+  const isLand = w.land;
+  const title = scrub(w.heading);
   const when = [longDate(day.date), clockTime(day.time)].filter(Boolean).join(", ");
   const place = scrub(day.placeName);
   const { land } = plan;
@@ -80,7 +120,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
         <section className="wp-part wp-sheet" aria-labelledby="wp-map-h">
           <header className="wp-head">
             <div>
-              <p className="wp-eyebrow">The wedding day map</p>
+              <p className="wp-eyebrow">{w.print.mapTitle}</p>
               <h2 id="wp-map-h" className="wp-h1">
                 {title}
               </h2>
@@ -103,6 +143,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
               spots={spots}
               claimed={claimed}
               ink
+              ground={isLand ? ground : undefined}
               label="The land in ink line from above, every gift spot marked with its number"
             />
           </div>
@@ -192,7 +233,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
               Guest cards · cut along the dashes · 8 to a page · {cards.length} {cards.length === 1 ? "card" : "cards"}
             </p>
             {cards.length ? (
-              chunk(cards, 8).map((page, k) => (
+              cardPages(cards).map((page, k) => (
                 <div className="wp-cardpage" key={k}>
                   {page.map((c) => (
                     <article className="wp-card" key={c.claimId} data-card={c.claimId}>
@@ -207,6 +248,11 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
                         <p>{c.walk}</p>
                         {c.stretch ? <p className="wp-card-strong">{c.stretch}</p> : null}
                         {c.care ? <p>{c.care}</p> : null}
+                        {c.seed ? (
+                          <p className="wp-card-seed" data-card-seed>
+                            {c.seed} <span>{SEED.cardSource}</span>
+                          </p>
+                        ) : null}
                       </div>
                     </article>
                   ))}
@@ -219,7 +265,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
         </section>
       ) : null}
 
-      {parts.speech ? (
+      {parts.speech && !isLand ? (
         <section className="wp-part wp-sheet" aria-labelledby="wp-speech-h">
           <p className="wp-eyebrow">{title}</p>
           <h2 id="wp-speech-h" className="wp-h1">
@@ -256,7 +302,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
         </section>
       ) : null}
 
-      {parts.words && hasWords(view) ? (
+      {parts.words && !isLand && hasWords(view) ? (
         <section className="wp-part wp-sheet" aria-labelledby="wp-ourwords-h" data-our-words>
           <p className="wp-eyebrow">{title}</p>
           <h2 id="wp-ourwords-h" className="wp-h1">
@@ -295,7 +341,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
                     return (
                       <div className="wp-stake" key={l.itemId}>
                         <b>{l.spot}</b>
-                        {item ? stakeName(item) : ""}
+                        {item ? stakeName(item, plan.kind) : ""}
                       </div>
                     );
                   })}
@@ -308,7 +354,9 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
         </section>
       ) : null}
 
-      {parts.eve ? (
+      {parts.layers && isLand ? <LayersSheet view={view} /> : null}
+
+      {parts.eve && !isLand ? (
         <section className="wp-part wp-sheet" aria-labelledby="wp-eve-h">
           <p className="wp-eyebrow">{title}</p>
           <h2 id="wp-eve-h" className="wp-h1">
