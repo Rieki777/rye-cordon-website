@@ -5,13 +5,19 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { matureCrown, plantPoints } from "../../shared/wedding/geometry";
+import { createHash } from "node:crypto";
+import { inPoly, landArea, matureCrown, onTheLand, organicBoundary, plantPoints } from "../../shared/wedding/geometry";
 import {
   LAYOUT_KEY,
   booksLayout,
   companionsFor,
   defaultGate,
+  defaultLand,
+  landCenter,
+  organicLand,
+  reshape,
   eveList,
+  forLandDesign,
   itemsFromLayout,
   harvestBySeason,
   landNotes,
@@ -1420,5 +1426,415 @@ describe("the shape a new design begins with", () => {
     const d0 = Math.hypot(a[0].x - 75, a[0].y - 55);
     expect(a.some((p) => Math.abs(Math.hypot(p.x - 75, p.y - 55) - d0) > 4)).toBe(true);
     expect(softPath(a)).toMatch(/^M[\d. ]+C.*Z$/);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* round 8: curvy thinking                                             */
+/* ------------------------------------------------------------------ */
+
+const ROLE_KIND_PLANT = new Set<ItemRole>(["family-tree", "great-tree", "fence-tree", "fence-shrub", "orchard", "berry", "groundcover", "child-tree", "companion", "layer-plant"]);
+const forLandDesignFn = (layout: ItemIn[]) => forLandDesign(layout);
+
+const SEEDS = Array.from({ length: 20 }, (_, k) => `seed-${k}`);
+
+/** how far a point is from the nearest part of a closed line */
+function offLine(p: Point, line: Point[]): number {
+  let best = Infinity;
+  for (let k = 0; k < line.length; k++) {
+    const a = line[k];
+    const b = line[(k + 1) % line.length];
+    const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l2));
+    best = Math.min(best, Math.hypot(p.x - (a.x + (b.x - a.x) * t), p.y - (a.y + (b.y - a.y) * t)));
+  }
+  return best;
+}
+
+/** the land a new design begins on, as a land to lay out, with the usual sun, wind and water */
+const softLand = (seed: string, over: Partial<Land> = {}): Land =>
+  landOf({ ...defaultLand(seed), waterRunsTo: "SE", windFrom: "W", slopeFaces: "S", ...over });
+
+/** what a layout must get right on a land with a line: everything inside it, fence rows hugging it, the gate open */
+function problemsOnLine(land: Land, layout: ItemIn[]): string[] {
+  const out: string[] = [];
+  const line = land.boundary as Point[];
+  layout.forEach((it, k) => {
+    const tag = `${k} ${it.role} "${it.label}"`;
+    const parsed = itemIn.safeParse(it);
+    if (!parsed.success) out.push(`${tag}: ${parsed.error.issues[0]?.message}`);
+    const pts: Point[] = [it.at, it.row].filter((q): q is Point => !!q);
+    if (it.at && it.area) {
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) pts.push({ x: it.at.x + (dx * it.area.w) / 2, y: it.at.y + (dy * it.area.h) / 2 });
+    }
+    pts.push(...plantPoints({ id: "x", at: it.at, row: it.row, area: it.area, qty: it.qty }));
+    for (const q of pts) if (!inPoly(q, line)) out.push(`${tag}: ${JSON.stringify(q)} is outside the line`);
+    if ((it.role === "fence-tree" || it.role === "fence-shrub") && it.at) {
+      for (const e of [it.at, it.row ?? it.at]) if (offLine(e, line) > 3) out.push(`${tag}: a row end is ${offLine(e, line).toFixed(1)} m from the line`);
+    }
+  });
+  // the gate is open
+  const gate = land.gate;
+  for (const it of layout.filter((x) => x.role === "fence-tree" || x.role === "fence-shrub")) {
+    for (const q of plantPoints({ id: "x", at: it.at, row: it.row, area: it.area, qty: it.qty })) if (Math.hypot(q.x - gate.x, q.y - gate.y) < 1.9) out.push(`${it.label} stands in the gate`);
+  }
+  // nothing on the house, nothing on another place
+  const p = plan(land, layout);
+  const house = p.items.find((i) => i.role === "house");
+  if (!house) out.push("no house");
+  for (const role of ["garden", "pond", "mound", "family-tree"] as ItemRole[]) if (!p.items.some((i) => i.role === role)) out.push(`no ${role}`);
+  const places = p.items.filter((i) => ["house", "garden", "pond", "mound", "bath", "gazebo", "sleep-shelter", "hives", "hens", "goats"].includes(i.role) && i.at && i.area);
+  for (let a = 0; a < places.length; a++) {
+    for (let b = a + 1; b < places.length; b++) if (overlap(rectOf(places[a]), rectOf(places[b]))) out.push(`${places[a].role} overlaps ${places[b].role}`);
+  }
+  return out;
+}
+
+describe("defaultLand: the land a new design begins on", () => {
+  it("is a soft, oblong, irregular piece of about a hectare, with a gate on its line, for twenty seeds", () => {
+    for (const seed of SEEDS) {
+      const d = defaultLand(seed);
+      const ha = landArea(d) / 10000;
+      expect(ha, seed).toBeGreaterThanOrEqual(0.9);
+      expect(ha, seed).toBeLessThanOrEqual(1.1);
+      expect(d.boundarySoft, seed).toBe(true);
+      expect(d.boundary!.length, seed).toBeGreaterThanOrEqual(12);
+      // wider than deep, and never a square
+      expect(d.widthM, seed).toBeGreaterThan(d.depthM * 1.15);
+      for (const q of d.boundary!) {
+        expect(q.x).toBeGreaterThanOrEqual(0);
+        expect(q.x).toBeLessThanOrEqual(d.widthM);
+        expect(q.y).toBeGreaterThanOrEqual(0);
+        expect(q.y).toBeLessThanOrEqual(d.depthM);
+      }
+      // the gate is on the line, on its southern side, near the middle of the bottom
+      expect(offLine(d.gate, d.boundary!), seed).toBeLessThan(0.15);
+      expect(d.gate.y, seed).toBeGreaterThan(d.depthM * 0.75);
+      expect(Math.abs(d.gate.x - d.widthM / 2), seed).toBeLessThan(d.widthM * 0.25);
+      expect(onTheLand(landOf({ ...d }), d.gate) || offLine(d.gate, d.boundary!) < 0.15).toBe(true);
+    }
+  });
+
+  it("is the same for the same seed, differs between seeds, and the frame is about 150 by 110", () => {
+    expect(JSON.stringify(defaultLand("x"))).toBe(JSON.stringify(defaultLand("x")));
+    expect(JSON.stringify(defaultLand("x").boundary)).not.toBe(JSON.stringify(defaultLand("y").boundary));
+    const w = SEEDS.map((x) => defaultLand(x).widthM);
+    const h = SEEDS.map((x) => defaultLand(x).depthM);
+    expect(Math.min(...w)).toBeGreaterThan(130);
+    expect(Math.max(...w)).toBeLessThan(190);
+    expect(Math.min(...h)).toBeGreaterThan(95);
+    expect(Math.max(...h)).toBeLessThan(140);
+  });
+
+  it("reshapes the same soft line for any frame, with its gate on the line", () => {
+    for (const [widthM, depthM] of [[40, 30], [120, 80], [300, 150]]) {
+      const r = reshape({ widthM, depthM }, "seed-0");
+      expect(r.widthM).toBe(widthM);
+      expect(r.depthM).toBe(depthM);
+      expect(r.boundarySoft).toBe(true);
+      expect(r.boundary).toEqual(organicBoundary(widthM, depthM, "seed-0"));
+      expect(offLine(r.gate, r.boundary!)).toBeLessThan(0.15);
+    }
+    // the same shape: its area scales with the frame
+    const a = landArea(reshape({ widthM: 60, depthM: 40 }, "s"));
+    const b = landArea(reshape({ widthM: 120, depthM: 80 }, "s"));
+    expect(b / a).toBeGreaterThan(3.9);
+    expect(b / a).toBeLessThan(4.1);
+  });
+
+  it("makes an organic land of any size, to its area", () => {
+    for (const area of [150, 1000, 5000]) {
+      const l = organicLand("seed-1", area, 1.3);
+      expect(landArea(l) / area).toBeGreaterThan(0.97);
+      expect(landArea(l) / area).toBeLessThan(1.03);
+    }
+  });
+});
+
+describe("booksLayout on a land with a line", () => {
+  it("lays everything inside the line, for six climates, both hemispheres, several seeds", () => {
+    for (const climate of CLIMATES) {
+      for (const hemisphere of ["N", "S"] as const) {
+        for (const seed of SEEDS.slice(0, 4)) {
+          const land = softLand(seed, { climate, hemisphere, zone: undefined, slopeFaces: hemisphere === "N" ? "S" : "N" });
+          expect(problemsOnLine(land, booksLayout(land)), `${climate} ${hemisphere} ${seed}`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it("is sound on twenty seeds, with every compass turn, wind and water", () => {
+    const ups: Compass[] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    SEEDS.forEach((seed, k) => {
+      const land = softLand(seed, { upIs: ups[k % 8], windFrom: [undefined, "W", "NE", "S"][k % 4] as Compass | undefined, waterRunsTo: [undefined, "N", "SW", "SE"][k % 4] as Compass | undefined });
+      expect(problemsOnLine(land, booksLayout(land)), `${seed} up ${land.upIs}`).toEqual([]);
+    });
+  });
+
+  it("lays a traced line with true corners inside it too, and a land of any size", () => {
+    const traced: Point[][] = [
+      [{ x: 5, y: 8 }, { x: 95, y: 3 }, { x: 110, y: 70 }, { x: 40, y: 90 }, { x: 8, y: 60 }],
+      [{ x: 2, y: 2 }, { x: 78, y: 2 }, { x: 78, y: 58 }, { x: 2, y: 58 }],
+      [{ x: 10, y: 10 }, { x: 45, y: 5 }, { x: 60, y: 40 }, { x: 30, y: 55 }],
+    ];
+    for (const line of traced) {
+      const land = landOf({ widthM: 120, depthM: 100, boundary: line, gate: line[0], waterRunsTo: "SE", windFrom: "W" });
+      expect(problemsOnLine(land, booksLayout(land)), JSON.stringify(line[0])).toEqual([]);
+    }
+    for (const area of [200, 1000, 3000, 10000, 40000]) {
+      const o = organicLand("size", area, 1.4);
+      const land = landOf({ ...o });
+      expect(problemsOnLine(land, booksLayout(land)), `${area}`).toEqual([]);
+    }
+  });
+
+  it("runs one row for each side of the line, with a gap at the gate and about a meter and a half of inset", () => {
+    const land = softLand("seed-3");
+    const line = land.boundary!;
+    const layout = booksLayout(land);
+    const rows = layout.filter((i) => i.role === "fence-tree" && i.row);
+    expect(rows.length).toBeGreaterThanOrEqual(line.length - 2);
+    for (const r of rows) {
+      for (const e of [r.at!, r.row!]) {
+        expect(offLine(e, line), r.label).toBeGreaterThan(0.8);
+        expect(offLine(e, line), r.label).toBeLessThan(2.6);
+      }
+    }
+    const gate = land.gate;
+    for (const i of layout.filter((x) => x.role === "fence-tree" || x.role === "fence-shrub")) {
+      for (const q of plantPoints({ id: "x", at: i.at, row: i.row, area: i.area, qty: i.qty })) expect(Math.hypot(q.x - gate.x, q.y - gate.y), i.label).toBeGreaterThan(1.9);
+    }
+    // a gap at the gate: nothing stands in the stretch around it
+    const near = layout.filter((x) => x.role === "fence-tree").flatMap((x) => plantPoints({ id: "x", at: x.at, row: x.row, area: x.area, qty: x.qty })).filter((q) => Math.hypot(q.x - gate.x, q.y - gate.y) < 2.4);
+    expect(near).toEqual([]);
+  });
+
+  it("alternates trees and shrubs the same way, names each stretch by where it lies, and never calls two the same", () => {
+    const land = softLand("seed-3");
+    const layout = booksLayout(land);
+    const rows = layout.filter((i) => i.role === "fence-tree");
+    for (const r of rows) {
+      const k = layout.indexOf(r);
+      const shrub = layout[k + 1];
+      if (r.qty > 1) {
+        expect(shrub.role, r.label).toBe("fence-shrub");
+        expect(shrub.when).toBe("later");
+        expect(shrub.qty).toBe(r.qty - 1);
+      }
+      expect(r.label, r.label).toMatch(/^the .+ along the (north|northeast|east|southeast|south|southwest|west|northwest) fence/);
+      expect(r.when).toBe("day");
+    }
+    const labels = layout.map((i) => i.label);
+    expect(new Set(labels).size).toBe(labels.length);
+    // the first stretch is the first one after due north, so it begins the walk
+    expect(rows[0].label).toMatch(/along the north fence/);
+  });
+
+  it("uses the line's own center and the books' relations: the open home quarter toward the sun, the pond toward the water, the family tree on the pole side, the forest across the land", () => {
+    for (const seed of SEEDS.slice(0, 8)) {
+      const land = softLand(seed);
+      const p = plan(land, booksLayout(land));
+      const c = landCenter(land);
+      const one = (role: ItemRole) => by(p, role)[0];
+      expect(one("mound").at!.x, seed).toBeCloseTo(c.x, 0);
+      expect(one("mound").at!.y, seed).toBeCloseTo(c.y, 0);
+      // the sun is south: house, garden and pond are on the southern half; the family tree is north of the mound
+      for (const role of ["house", "garden", "pond"] as ItemRole[]) expect(one(role).at!.y, `${seed} ${role}`).toBeGreaterThan(c.y);
+      expect(one("family-tree").at!.y, seed).toBeLessThan(one("mound").at!.y);
+      // the water runs southeast: the pond is on that side, the garden is in view of the house
+      expect(one("pond").at!.x + one("pond").at!.y, seed).toBeGreaterThan(c.x + c.y);
+      expect(Math.hypot(one("house").at!.x - one("garden").at!.x, one("house").at!.y - one("garden").at!.y), seed).toBeLessThan(25);
+      // the forest covers most of the land: a good share of the area is under groves
+      const woods = by(p, "great-tree").reduce((n, i) => n + (i.area ? i.area.w * i.area.h : 0), 0);
+      expect(woods / landArea(land), seed).toBeGreaterThan(0.2);
+    }
+  });
+
+  it("makes its areas longer one way than the other, so they read as grown and not ruled", () => {
+    for (const seed of SEEDS.slice(0, 6)) {
+      const p = plan(softLand(seed), booksLayout(softLand(seed)));
+      for (const role of ["garden", "pond"] as ItemRole[]) {
+        const a = by(p, role)[0].area!;
+        expect(Math.abs(a.w - a.h) / Math.max(a.w, a.h), `${seed} ${role}`).toBeGreaterThan(0.04);
+      }
+      // the groves are different sizes, never a row of equal boxes
+      const sizes = by(p, "great-tree").map((i) => `${Math.round(i.area!.w)}x${Math.round(i.area!.h)}`);
+      expect(new Set(sizes).size, seed).toBeGreaterThan(Math.floor(sizes.length / 2));
+    }
+  });
+
+  it("keeps the counts in the old ranges", () => {
+    for (const climate of CLIMATES) {
+      for (const seed of SEEDS.slice(0, 5)) {
+        const land = softLand(seed, { climate, zone: undefined });
+        const p = plan(land, booksLayout(land));
+        const c = plantCounts(p);
+        expect(c.day, `${climate} ${seed}`).toBeLessThanOrEqual(350);
+        expect(c.day, `${climate} ${seed}`).toBeGreaterThan(40);
+        expect(by(p, "great-tree").reduce((n, i) => n + i.qty, 0), `${climate} ${seed}`).toBeGreaterThanOrEqual(25);
+        expect(by(p, "great-tree").reduce((n, i) => n + i.qty, 0), `${climate} ${seed}`).toBeLessThanOrEqual(80);
+        expect(by(p, "orchard").length, climate).toBeGreaterThanOrEqual(5);
+        expect(by(p, "orchard").length, climate).toBeLessThanOrEqual(9);
+        expect(by(p, "hives")[0].qty).toBe(2);
+        expect(by(p, "work").map((i) => i.label)).toEqual(expect.arrayContaining(["cut the fence trench", "dig the pond"]));
+      }
+    }
+  });
+
+  it("lets no two tree crowns crowd, as the old layout did not, and the quiet notes stay quiet", () => {
+    for (const climate of CLIMATES) {
+      for (const seed of SEEDS.slice(0, 5)) {
+        const land = softLand(seed, { climate, zone: undefined });
+        const p = plan(land, booksLayout(land));
+        const bad = landNotes(p).filter((n) => n.id.startsWith("overlap:") || n.id.startsWith("outside:"));
+        expect(bad, `${climate} ${seed}`).toEqual([]);
+        // crowns over the land stay under half of it, and none is wider than a third of the shorter side
+        const crown = p.items.filter((i) => i.plantId && i.qty === 1 && !i.row && !i.area).reduce((n, i) => n + Math.PI * (matureCrown(i) / 2) ** 2, 0);
+        expect(crown, `${climate} ${seed}`).toBeLessThanOrEqual(landArea(land) / 2);
+        for (const i of p.items) if (ROLE_KIND_PLANT.has(i.role)) expect(matureCrown(i), i.label).toBeLessThanOrEqual(Math.min(land.widthM, land.depthM) / 3);
+      }
+    }
+  });
+
+  it("is the same every time, and gives another layout for another shape", () => {
+    const land = softLand("seed-5");
+    expect(JSON.stringify(booksLayout(land))).toBe(JSON.stringify(booksLayout(softLand("seed-5"))));
+    expect(JSON.stringify(booksLayout(land))).not.toBe(JSON.stringify(booksLayout(softLand("seed-6"))));
+  });
+
+  it("writes only plain words: no dashes, no banned words, no exclamation marks, no wedding word in a land design", () => {
+    const land = softLand("seed-7");
+    const text = JSON.stringify(booksLayout(land).map((i) => [i.label, i.gift.note]));
+    expect(text).not.toMatch(/[–—]/);
+    expect(text).not.toContain("!");
+    for (const w of BANNED) expect(text.toLowerCase(), w).not.toContain(w);
+    const forLand = JSON.stringify(forLandDesignOf(booksLayout(land)).map((i) => i.label));
+    expect(forLand).not.toMatch(/wedding|crown\b/);
+  });
+
+  it("honors a gate on the line, and finds the sunny side's nearest point when the gate is somewhere else", () => {
+    const land = softLand("seed-8");
+    const g = defaultGate(land);
+    expect(offLine(g, land.boundary!)).toBeLessThan(0.15);
+    expect(g.y).toBeGreaterThan(land.depthM * 0.7);
+    // a gate somewhere on the western side stays there
+    const west = land.boundary!.reduce((a, b) => (b.x < a.x ? b : a));
+    const westGate = { x: west.x, y: west.y };
+    const turned = { ...land, gate: westGate };
+    const layout = booksLayout(turned);
+    for (const i of layout.filter((x) => x.role === "fence-tree" || x.role === "fence-shrub")) {
+      for (const q of plantPoints({ id: "x", at: i.at, row: i.row, area: i.area, qty: i.qty })) expect(Math.hypot(q.x - westGate.x, q.y - westGate.y), i.label).toBeGreaterThan(1.9);
+    }
+    // a gate far from the line is not a gate: the default is used
+    const lost = booksLayout({ ...land, gate: landCenter(land) });
+    expect(problemsOnLine({ ...land, gate: landCenter(land) }, lost)).toEqual([]);
+  });
+});
+
+describe("the rest of the rules, on a land with a line", () => {
+  const demo = demoDocs();
+
+  it("walks every wedding day item once, along the line from the gate, then in to the mound", () => {
+    for (const seed of SEEDS.slice(0, 6)) {
+      const land = softLand(seed);
+      const p = plan(land, booksLayout(land));
+      const order = walkOrder(p);
+      const day = p.items.filter((i) => i.when === "day" && i.at && !["well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone", "creek", "swale", "path"].includes(i.role));
+      expect(order.length, seed).toBe(day.length);
+      expect(new Set(order).size, seed).toBe(order.length);
+      expect(new Set(order)).toEqual(new Set(day.map((i) => i.id)));
+      // the rows come first, ending with the family tree and the mound
+      const rowIds = new Set(p.items.filter((i) => i.row && i.when === "day").map((i) => i.id));
+      const firstNonRow = order.findIndex((id) => !rowIds.has(id));
+      expect(order.slice(0, firstNonRow).every((id) => rowIds.has(id)), seed).toBe(true);
+      expect(order.slice(-2)).toEqual([by(p, "family-tree")[0].id, by(p, "mound")[0].id]);
+    }
+  });
+
+  it("runs the rows clockwise round the line from the gate", () => {
+    const land = softLand("seed-9");
+    const p = plan(land, booksLayout(land));
+    const rows = walkOrder(p).filter((id) => p.items.find((i) => i.id === id)?.row);
+    const c = landCenter(land);
+    const angle = (q: Point) => Math.atan2(q.y - c.y, q.x - c.x);
+    const gateA = angle(land.gate);
+    const sweep = rows.map((id) => {
+      const a = angle(p.items.find((i) => i.id === id)!.at!);
+      return (((a - gateA) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    });
+    // a clockwise run on the page has a growing angle, so the sweep rises, with at most one wrap
+    let drops = 0;
+    for (let k = 1; k < sweep.length; k++) if (sweep[k] < sweep[k - 1] - 0.35) drops++;
+    expect(drops).toBeLessThanOrEqual(1);
+  });
+
+  it("answers the notes, the speech and the directions on an irregular land, with the center of area", () => {
+    const land = softLand("seed-10");
+    const p = plan(land, booksLayout(land));
+    expect(landNotes(p).length).toBeLessThanOrEqual(8);
+    const lines = speechLines(p, emptyDay(), []);
+    expect(lines.length).toBe(walkOrder(p).length);
+    for (const i of p.items) expect(walkTo(i, p).length).toBeGreaterThan(5);
+    // the pond note reads the water against the center of area, not the middle of the frame
+    const pond = by(p, "pond")[0];
+    expect(landNotes(p).some((n) => n.id === "pond-high")).toBe(false);
+    const away = { ...p, items: p.items.map((i) => (i.id === pond.id ? { ...i, at: { x: 2 * landCenter(land).x - pond.at!.x, y: 2 * landCenter(land).y - pond.at!.y } } : i)) };
+    expect(landNotes(away).some((n) => n.id === "pond-high")).toBe(true);
+  });
+
+  it("reads the wind against the edge of the line, not the rectangle", () => {
+    const land = softLand("seed-11", { windFrom: "W" });
+    const p = plan(land, booksLayout(land));
+    // the living fence on the windward side shields it, so no wind question is asked
+    expect(landNotes(p).some((n) => n.id === "wind")).toBe(false);
+    const bare = { ...p, items: p.items.filter((i) => i.role !== "fence-tree" && i.role !== "great-tree" && i.role !== "family-tree") };
+    expect(landNotes(bare).some((n) => n.id === "wind")).toBe(true);
+  });
+
+  it("keeps the sample on the soft land with its labels, roles, quantities and gifts", () => {
+    const items = demo.plan.items;
+    const must: [string, ItemRole][] = [
+      ["the apple by the garden", "orchard"],
+      ["the apple by the sleeping place", "orchard"],
+      ["the pear by the pond", "orchard"],
+      ["the family cedar", "family-tree"],
+      ["the birches along the north fence, west end", "fence-tree"],
+    ];
+    for (const [label, role] of must) {
+      const it = items.find((i) => i.label === label);
+      expect(it, label).toBeDefined();
+      expect(it!.role).toBe(role);
+      expect(it!.gift.open, label).toBe(true);
+    }
+    expect(items.find((i) => i.label === "the birches along the north fence, west end")!.qty).toBeGreaterThanOrEqual(21);
+    expect(items.find((i) => i.role === "child-tree")!.id).toBe("i063");
+    expect(items.find((i) => i.id === "i010")!.label).toBe("the apple by the garden");
+    expect(items.find((i) => i.id === "i012")!.label).toBe("the pear by the pond");
+  });
+});
+
+/** a pure fence of the books' own words; used to check the land design's wording */
+const forLandDesignOf = (layout: ItemIn[]) => forLandDesignFn(layout);
+
+describe("no line: the old layout is unchanged, to the byte", () => {
+  it("gives the same layouts and gates as before for four sizes, six climates, both hemispheres and three turns", () => {
+    const DIGESTS: Record<string, string> = {
+      "10x15": "c126abb54d9d7af1",
+      "30x40": "7fb411ea02339fb5",
+      "70x70": "88a2e57eb7f94484",
+      "100x100": "bd92681c793b5521",
+    };
+    for (const [w, d] of SIZES) {
+      const all: string[] = [];
+      for (const climate of CLIMATES) {
+        for (const hemisphere of ["N", "S"] as const) {
+          for (const upIs of ["N", "E", "SW"] as Compass[]) {
+            const land = landOf({ widthM: w, depthM: d, climate, hemisphere, upIs, waterRunsTo: "SE", windFrom: "W", slopeFaces: hemisphere === "N" ? "S" : "N" });
+            all.push(JSON.stringify([booksLayout(land), defaultGate(land)]));
+          }
+        }
+      }
+      expect(createHash("sha1").update(all.join("|")).digest("hex").slice(0, 16), `${w}x${d}`).toBe(DIGESTS[`${w}x${d}`]);
+    }
   });
 });

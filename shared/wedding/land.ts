@@ -9,7 +9,7 @@
 
 import type { ItemIn } from "./steps";
 import { CLIMATE_FIRST, NITROGEN_FIXERS, ORCHARD_FIRST, PLANTS, plantById, plantPlural, plantShort, plantWord, type Plant } from "./plants";
-import { dist, matureCrown, onTheLand, plantPoints } from "./geometry";
+import { dist, inPoly, matureCrown, onTheLand, organicBoundary, plantPoints, polyArea } from "./geometry";
 import { polycultureFor, sunWindow } from "./polyculture";
 import {
   COMPASS,
@@ -104,6 +104,193 @@ const northVec = (land: Land) => compassVector("N", land.upIs);
 const eastVec = (land: Land) => compassVector("E", land.upIs);
 /** The unit vector pointing toward the sun at noon: south in the north, north in the south. */
 const sunVec = (land: Land) => compassVector(land.hemisphere === "N" ? "S" : "N", land.upIs);
+
+/* ------------------------------------------------------------------ */
+/* the land's own line                                                 */
+/* ------------------------------------------------------------------ */
+
+/** The corners of the land's line when it has one (a drawn or a dreamed line), else null: then the land is its rectangle. */
+const lineOf = (land: Pick<Land, "boundary">): Point[] | null => (land.boundary && land.boundary.length >= 3 ? land.boundary : null);
+
+/** The line's corners in clockwise order on the map (y runs down the page). */
+function clockwise(line: Point[]): Point[] {
+  let twice = 0;
+  for (let i = 0; i < line.length; i++) {
+    const a = line[i];
+    const b = line[(i + 1) % line.length];
+    twice += a.x * b.y - b.x * a.y;
+  }
+  return twice >= 0 ? line : [...line].reverse();
+}
+
+/** The smallest box around the line, or around the whole rectangle when there is no line. */
+function boxOf(land: Pick<Land, "widthM" | "depthM" | "boundary">): { x0: number; y0: number; x1: number; y1: number; w: number; h: number } {
+  const line = lineOf(land);
+  if (!line) return { x0: 0, y0: 0, x1: land.widthM, y1: land.depthM, w: land.widthM, h: land.depthM };
+  const xs = line.map((p) => p.x);
+  const ys = line.map((p) => p.y);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  const x1 = Math.max(...xs);
+  const y1 = Math.max(...ys);
+  return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 };
+}
+
+/** The center of the land's area: where the weight of the land is. Its line's center of area, or the middle of the rectangle. */
+export function landCenter(land: Pick<Land, "widthM" | "depthM" | "boundary">): Point {
+  const line = lineOf(land);
+  if (!line) return { x: land.widthM / 2, y: land.depthM / 2 };
+  let a2 = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < line.length; i++) {
+    const p = line[i];
+    const q = line[(i + 1) % line.length];
+    const cr = p.x * q.y - q.x * p.y;
+    a2 += cr;
+    cx += (p.x + q.x) * cr;
+    cy += (p.y + q.y) * cr;
+  }
+  if (Math.abs(a2) < 1e-9) {
+    const b = boxOf(land);
+    return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
+  }
+  return { x: cx / (3 * a2), y: cy / (3 * a2) };
+}
+
+/** The shorter side of the box around the land: what "small land" and "how far from the middle" are measured against. */
+const landSpan = (land: Pick<Land, "widthM" | "depthM" | "boundary">) => {
+  const b = boxOf(land);
+  return Math.min(b.w, b.h);
+};
+
+/** The land's area in square meters: inside its line when it has one. */
+const areaOfLand = (land: Pick<Land, "widthM" | "depthM" | "boundary">) => {
+  const line = lineOf(land);
+  return line ? polyArea(line) : land.widthM * land.depthM;
+};
+
+function nearestOnSegment(p: Point, a: Point, b: Point): { at: Point; t: number } {
+  const ab = sub(b, a);
+  const l2 = dot(ab, ab);
+  const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, dot(sub(p, a), ab) / l2));
+  return { at: add(a, mul(ab, t)), t };
+}
+
+/** The point of a closed line nearest to `p`, how far round the line it lies (from the first corner, in the order given), and how far off `p` is. */
+function nearestOnLoop(p: Point, loop: Point[]): { at: Point; along: number; d: number } {
+  let best = { at: loop[0], along: 0, d: Infinity };
+  let run = 0;
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i];
+    const b = loop[(i + 1) % loop.length];
+    const n = nearestOnSegment(p, a, b);
+    const d = dist(p, n.at);
+    const seg = dist(a, b);
+    if (d < best.d) best = { at: n.at, along: run + n.t * seg, d };
+    run += seg;
+  }
+  return best;
+}
+
+const loopLength = (loop: Point[]) => loop.reduce((n, p, i) => n + dist(p, loop[(i + 1) % loop.length]), 0);
+
+/** A small repeatable random stream, seeded by a string, so a layout looks the same every time. */
+function seededRandom(seed: string): () => number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  return () => {
+    h += 0x6d2b79f5;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** How far inside a closed line each point of a grid lies (negative outside), so a footprint can be tested against the line quickly. */
+interface EdgeField {
+  /** meters inside the line at a point (negative outside), to within the grid's cell */
+  at: (p: Point) => number;
+  /** the slack the grid's cell size adds to a reading */
+  slack: number;
+}
+
+function edgeField(loop: Point[]): EdgeField {
+  const xs = loop.map((p) => p.x);
+  const ys = loop.map((p) => p.y);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  const w = Math.max(...xs) - x0;
+  const h = Math.max(...ys) - y0;
+  const step = Math.max(0.25, Math.min(1, Math.min(w, h) / 40), Math.sqrt((w * h) / 40000));
+  const nx = Math.ceil(w / step) + 1;
+  const ny = Math.ceil(h / step) + 1;
+  const vals = new Float32Array(nx * ny);
+  for (let iy = 0; iy < ny; iy++) {
+    for (let ix = 0; ix < nx; ix++) {
+      const p = { x: x0 + ix * step, y: y0 + iy * step };
+      const d = nearestOnLoop(p, loop).d;
+      vals[iy * nx + ix] = inPoly(p, loop) ? d : -d;
+    }
+  }
+  return {
+    slack: step * 0.75,
+    at: (p) => {
+      const ix = Math.round((p.x - x0) / step);
+      const iy = Math.round((p.y - y0) / step);
+      if (ix < 0 || iy < 0 || ix >= nx || iy >= ny) return -1;
+      return vals[iy * nx + ix];
+    },
+  };
+}
+
+/** What a new design sets for its land: the frame, the soft line inside it and the gate on the line. */
+export type OrganicLand = Pick<Land, "widthM" | "depthM" | "boundary" | "boundarySoft" | "gate">;
+
+/** Where the gate goes on a line: the point of the line nearest the bottom middle of the frame. */
+function gateOnLine(widthM: number, depthM: number, boundary: Point[]): Point {
+  const g = nearestOnLoop({ x: widthM / 2, y: depthM }, boundary).at;
+  return { x: Math.round(g.x * 10) / 10, y: Math.round(g.y * 10) / 10 };
+}
+
+/**
+ * The land a new design begins with: an irregular, oblong, softly curved piece
+ * of about a hectare (never a square), with its gate on the line at the south.
+ * The frame is adjusted so the land inside the line comes to between 0.9 and
+ * 1.1 hectares for any seed. The seed is anything stable about the design, so
+ * the same design always has the same shape.
+ */
+export function defaultLand(seed: string): OrganicLand {
+  return organicLand(seed, 10000, 150 / 110);
+}
+
+/** An organic land of about `areaM2` square meters, wider than deep by `aspect`. */
+export function organicLand(seed: string, areaM2: number, aspect: number): OrganicLand {
+  let W = Math.sqrt((areaM2 * aspect) / 0.74);
+  let D = W / aspect;
+  for (let i = 0; i < 6; i++) {
+    W = Math.round(W * 10) / 10;
+    D = Math.round(D * 10) / 10;
+    const k = Math.sqrt(areaM2 / polyArea(organicBoundary(W, D, seed)));
+    if (Math.abs(k - 1) < 0.002) break;
+    W *= k;
+    D *= k;
+  }
+  W = Math.round(W * 10) / 10;
+  D = Math.round(D * 10) / 10;
+  const boundary = organicBoundary(W, D, seed);
+  return { widthM: W, depthM: D, boundary, boundarySoft: true, gate: gateOnLine(W, D, boundary) };
+}
+
+/**
+ * The same organic shape for any frame, for someone who changes the size
+ * before they have a line of their own: the line and the gate for this
+ * width and depth.
+ */
+export function reshape(land: Pick<Land, "widthM" | "depthM">, seed: string): OrganicLand {
+  const boundary = organicBoundary(land.widthM, land.depthM, seed);
+  return { widthM: land.widthM, depthM: land.depthM, boundary, boundarySoft: true, gate: gateOnLine(land.widthM, land.depthM, boundary) };
+}
 
 const isPlantRole = (r: ItemRole) => ROLE_KIND[r] === "plant";
 const lcFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -241,7 +428,7 @@ export const LAYOUT_KEY = /^bk\d{3}$/;
 
 type Tier = "tiny" | "small" | "medium" | "large";
 const tierOf = (land: Land): Tier => {
-  const a = land.widthM * land.depthM;
+  const a = areaOfLand(land);
   return a < 600 ? "tiny" : a < 2000 ? "small" : a < 6000 ? "medium" : "large";
 };
 
@@ -259,7 +446,7 @@ const centerOf = (r: Rect): Point => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) /
 const clampTo = (p: Point, r: Rect): Point => ({ x: Math.min(r.x1, Math.max(r.x0, p.x)), y: Math.min(r.y1, Math.max(r.y0, p.y)) });
 
 /** The spot nearest `pref` where a w by h footprint fits inside `region` and clears every obstacle by `margin`. */
-function findSpot(w: number, h: number, pref: Point, region: Rect, obstacles: Rect[], margin: number): Point | null {
+function findSpot(w: number, h: number, pref: Point, region: Rect, obstacles: Rect[], margin: number, ok?: (c: Point, w: number, h: number) => boolean): Point | null {
   const minx = region.x0 + w / 2;
   const maxx = region.x1 - w / 2;
   const miny = region.y0 + h / 2;
@@ -273,6 +460,7 @@ function findSpot(w: number, h: number, pref: Point, region: Rect, obstacles: Re
     if (d >= bd) return;
     const r = grow(rectAt({ x, y }, w, h), margin);
     for (const o of obstacles) if (hits(r, o)) return;
+    if (ok && !ok({ x, y }, w, h)) return;
     best = { x, y };
     bd = d;
   };
@@ -346,11 +534,24 @@ function plantItem(role: ItemRole, p: Plant, label: string, qty: number, when: "
 
 /** The gate: the land's own if it sits on an edge away from the corners, else the middle of the sunny side. */
 export function defaultGate(land: Land): Point {
-  return layoutFrame(land).toMap({ x: layoutFrame(land).cw / 2, y: layoutFrame(land).cd });
+  const fr = layoutFrame(land);
+  const p = fr.toMap({ x: fr.cw / 2, y: fr.cd });
+  const line = lineOf(land);
+  if (!line) return p;
+  const g = nearestOnLoop(p, line).at;
+  return { x: r1(g.x), y: r1(g.y) };
 }
 
 function gateOf(land: Land): Point {
   const { widthM: W, depthM: D, gate: g } = land;
+  const line = lineOf(land);
+  if (line) {
+    // a gate on the line, and away from a true corner of a traced line, is kept
+    const near = nearestOnLoop(g, line);
+    const corner = Math.min(...line.map((c) => dist(c, g)));
+    if (near.d <= 1.5 && (land.boundarySoft || corner > 3)) return g;
+    return defaultGate(land);
+  }
   const edge = Math.min(g.x, W - g.x, g.y, D - g.y);
   const corner = Math.min(
     ...[
@@ -379,6 +580,9 @@ interface Frame {
   S: Point;
   /** the direction the open quarter faces */
   face: Point;
+  /** the frame's own origin on the map, and where a map point lies in the frame */
+  origin: Point;
+  toFrame: (p: Point) => Point;
 }
 
 /**
@@ -388,7 +592,9 @@ interface Frame {
  * the slope turn it.
  */
 function layoutFrame(land: Land): Frame {
-  const { widthM: W, depthM: D, upIs } = land;
+  const box = boxOf(land);
+  const { w: W, h: D } = box;
+  const { upIs } = land;
   const sun = sunVec(land);
   let face = sun;
   if (land.slopeFaces) {
@@ -410,7 +616,7 @@ function layoutFrame(land: Land): Frame {
   const ey: Point = { x: 0, y: best.cy };
   const F = dot(ex, face) > dot(ey, face) ? ex : ey;
   const S = F === ex ? ey : ex;
-  const origin: Point = { x: best.cx > 0 ? 0 : W, y: best.cy > 0 ? 0 : D };
+  const origin: Point = { x: box.x0 + (best.cx > 0 ? 0 : W), y: box.y0 + (best.cy > 0 ? 0 : D) };
   const sideIsX = S.x !== 0;
   const cw = sideIsX ? W : D;
   const cd = sideIsX ? D : W;
@@ -422,7 +628,9 @@ function layoutFrame(land: Land): Frame {
     F,
     S,
     face,
-    corner: { x: best.cx > 0 ? W : 0, y: best.cy > 0 ? D : 0 },
+    corner: { x: box.x0 + (best.cx > 0 ? W : 0), y: box.y0 + (best.cy > 0 ? D : 0) },
+    origin,
+    toFrame: (p) => ({ x: (p.x - origin.x) * S.x + (p.y - origin.y) * S.y, y: (p.x - origin.x) * F.x + (p.y - origin.y) * F.y }),
     toMap: (p) => ({ x: origin.x + S.x * p.x + F.x * p.y, y: origin.y + S.y * p.x + F.y * p.y }),
     toArea: (a) => (sideIsX ? { w: a.w, h: a.h } : { w: a.h, h: a.w }),
   };
@@ -437,7 +645,7 @@ const groveCount = (w: number, h: number, s: number) => Math.max(1, Math.round(w
 const shrubSpacing = (p: Plant) => Math.max(p.spacingM, p.crownM * 0.9, 0.5);
 
 /** No plant on small land has a mature crown wider than a third of the shorter side. */
-const maxCrownOf = (land: Land) => Math.min(land.widthM, land.depthM) / 3;
+const maxCrownOf = (land: Land) => landSpan(land) / 3;
 
 /** Small trees for a small yard: fruit first, then tall shrubs and light trees, none that need a partner. */
 function smallTrees(land: Land): { plant: Plant; role: ItemRole }[] {
@@ -486,7 +694,7 @@ const LANDMARK_WORD: Record<string, string> = {
 
 function regionName(c: Point, land: Land, center: Point): string {
   const v = sub(c, center);
-  if (len(v) < 0.12 * Math.min(land.widthM, land.depthM)) return "";
+  if (len(v) < 0.12 * landSpan(land)) return "";
   return WORD[compassOf(v, land.upIs)];
 }
 
@@ -509,35 +717,107 @@ export function forLandDesign(items: ItemIn[]): ItemIn[] {
 /** The starter design from the books, scaled to the land. */
 export function booksLayout(land: Land): ItemIn[] {
   const { widthM: W, depthM: D } = land;
+  /** the land's own line, when it has one: then everything is laid out inside it */
+  const line = lineOf(land);
+  const landC = landCenter(land);
+  const span = landSpan(land);
   const tier = tierOf(land);
   const sz = SIZES[tier];
   const hedge = tier === "tiny" || tier === "small";
-  const inset = Math.min(W, D) < 30 ? 1 : 2;
+  const inset = line ? (span < 30 ? 1 : 1.5) : Math.min(W, D) < 30 ? 1 : 2;
   const pad = hedge ? inset + (tier === "tiny" ? 0.8 : 1.2) : inset + 2;
   const fr = layoutFrame(land);
   const { cw, cd } = fr;
+  /** the land's center of area in the frame; the middle of the rectangle when there is no line */
+  const ctr: Point = line ? fr.toFrame(landC) : { x: cw / 2, y: cd / 2 };
+  const field = line ? edgeField(line) : null;
+  const rnd = line ? seededRandom(`layout:${line.map((p) => `${p.x},${p.y}`).join(";")}`) : () => 0.5;
+  /** whether a footprint in the frame stands inside the line, with `margin` to spare */
+  const fits = (r: Rect, margin: number): boolean => {
+    if (!field) return true;
+    const need = margin + field.slack;
+    const nx = Math.max(1, Math.ceil((r.x1 - r.x0) / 2.5));
+    const ny = Math.max(1, Math.ceil((r.y1 - r.y0) / 2.5));
+    for (let i = 0; i <= nx; i++) {
+      for (let j = 0; j <= ny; j++) {
+        if (i > 0 && i < nx && j > 0 && j < ny && !(i === Math.round(nx / 2) && j === Math.round(ny / 2))) continue;
+        const p = fr.toMap({ x: r.x0 + ((r.x1 - r.x0) * i) / nx, y: r.y0 + ((r.y1 - r.y0) * j) / ny });
+        if (field.at(p) < need) return false;
+      }
+    }
+    return true;
+  };
+  /** the biggest rectangle inside `r` that stands inside the line, or null when none is at least `minDim` each way */
+  const largestIn = (r: Rect, margin: number, minDim: number): Rect | null => {
+    if (!field) return r;
+    const w = r.x1 - r.x0;
+    const h = r.y1 - r.y0;
+    if (w < minDim || h < minDim) return null;
+    const step = Math.max(0.5, Math.min(1.5, Math.min(w, h) / 12));
+    const cols = Math.floor(w / step);
+    const rows = Math.floor(h / step);
+    if (cols < 1 || rows < 1) return null;
+    const need = margin + field.slack + step * 0.5;
+    const ok: boolean[][] = [];
+    for (let j = 0; j < rows; j++) {
+      ok.push([]);
+      for (let i = 0; i < cols; i++) ok[j].push(field.at(fr.toMap({ x: r.x0 + (i + 0.5) * step, y: r.y0 + (j + 0.5) * step })) >= need);
+    }
+    // the largest block of cells, by the heights of the columns row by row
+    const heights = new Array<number>(cols).fill(0);
+    let best = { a: 0, i0: 0, i1: 0, j0: 0, j1: 0 };
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) heights[i] = ok[j][i] ? heights[i] + 1 : 0;
+      for (let i = 0; i < cols; i++) {
+        let m = heights[i];
+        for (let k = i; k < cols && heights[k] > 0; k++) {
+          m = Math.min(m, heights[k]);
+          const a = m * (k - i + 1);
+          if (a > best.a) best = { a, i0: i, i1: k, j0: j - m + 1, j1: j };
+        }
+      }
+    }
+    if (!best.a) return null;
+    const out: Rect = { x0: r.x0 + best.i0 * step, y0: r.y0 + best.j0 * step, x1: r.x0 + (best.i1 + 1) * step, y1: r.y0 + (best.j1 + 1) * step };
+    return out.x1 - out.x0 >= minDim && out.y1 - out.y0 >= minDim ? out : null;
+  };
+  /** a footprint of about the same size, made longer one way than the other so it reads as grown, not ruled. Only on a land with a line. */
+  const organic = (w: number, h: number, key: string, most = 1.35): [number, number] => {
+    if (!line) return [w, h];
+    const r = seededRandom(`${key}:${w}:${h}:${line.length}:${line[0].x}`)();
+    const f = 1 + (most - 1) * (0.45 + 0.55 * r);
+    const flip = seededRandom(`flip:${key}:${line[0].y}`)() < 0.5;
+    const a = Math.sqrt(f);
+    return flip ? [w * a, h / a] : [w / a, h * a];
+  };
   const drafts: Draft[] = [];
   const obstacles: Rect[] = [];
   const marks: { rect: Rect; word: string }[] = [];
   const inner: Rect = { x0: pad, y0: pad, x1: cw - pad, y1: cd - pad };
-  const center: Point = tier === "tiny" ? { x: cw / 2 + cw * 0.22, y: cd / 2 + cd * 0.12 } : { x: cw / 2, y: cd / 2 };
+  let center: Point = line ? ctr : tier === "tiny" ? { x: cw / 2 + cw * 0.22, y: cd / 2 + cd * 0.12 } : { x: cw / 2, y: cd / 2 };
+  if (line && tier === "tiny") {
+    const shifted = { x: ctr.x + cw * 0.12, y: ctr.y + cd * 0.06 };
+    if (fits(rectAt(shifted, sz.mound, sz.mound), 0.2)) center = shifted;
+  }
+  const cx = line ? ctr.x : cw / 2;
+  const cy = line ? ctr.y : cd / 2;
   const push = (it: ItemIn, d: Partial<Draft> = {}) => {
     drafts.push({ it, canon: true, ...d });
   };
   const hasBig = tier === "large" || tier === "medium";
   // the open region: a quarter of the land on a hectare, the sunny front on small land
-  const open: Rect = hasBig ? { x0: cw / 2, y0: cd / 2, x1: cw - pad, y1: cd - pad } : { x0: pad, y0: cd * 0.34, x1: cw - pad, y1: cd - pad };
+  const open: Rect = hasBig ? { x0: cx, y0: cy, x1: cw - pad, y1: cd - pad } : { x0: pad, y0: cd * 0.34, x1: cw - pad, y1: cd - pad };
   const ow = open.x1 - open.x0;
   const oh = open.y1 - open.y0;
   const at = (u: number, v: number): Point => ({ x: open.x0 + u * ow, y: open.y0 + v * oh });
 
   // place a footprint, easing the margin and then the size if the land is tight
-  const place = (w: number, h: number, pref: Point, region: Rect, margin: number, must = false, extra: Rect[] = []): { c: Point; w: number; h: number } | null => {
+  const place = (w: number, h: number, pref: Point, region: Rect, margin: number, must = false, extra: Rect[] = [], edge = Math.max(0.5, pad - 0.5), also?: (p: Point, fw: number, fh: number) => boolean): { c: Point; w: number; h: number } | null => {
     const tries: [number, number][] = must
       ? [[1, margin], [1, margin / 2], [1, 0], [0.85, 0], [0.7, 0], [0.55, 0]]
       : [[1, margin], [1, margin / 2], [1, 0]];
     for (const [k, m] of tries) {
-      const c = findSpot(w * k, h * k, pref, region, extra.length ? [...obstacles, ...extra] : obstacles, m);
+      const c = findSpot(w * k, h * k, pref, region, extra.length ? [...obstacles, ...extra] : obstacles, m, line ? (p, fw, fh) => fits(rectAt(p, fw, fh), edge) && (!also || also(p, fw, fh)) : undefined);
       if (c) {
         obstacles.push(rectAt(c, w * k, h * k));
         return { c, w: w * k, h: h * k };
@@ -552,10 +832,30 @@ export function booksLayout(land: Land): ItemIn[] {
   const poleMap = mul(sunVec(land), -1);
   const poleCanon = { x: dot(poleMap, fr.S), y: dot(poleMap, fr.F) };
   const axis: Point = Math.abs(poleCanon.x) > Math.abs(poleCanon.y) ? { x: Math.sign(poleCanon.x), y: 0 } : { x: 0, y: Math.sign(poleCanon.y) || -1 };
-  const [clW, clH] = sz.clearing;
-  const clHalf = axis.x ? clW / 2 : clH / 2;
-  const tDist = sz.mound / 2 + sz.treeGap + clHalf;
-  const treeAt = clampTo(add(center, mul(axis, tDist)), { x0: inner.x0 + clW / 2, y0: inner.y0 + clH / 2, x1: inner.x1 - clW / 2, y1: inner.y1 - clH / 2 });
+  let [clW, clH] = sz.clearing;
+  const treeSpot = (k: number, ax: Point): Point => {
+    const w = clW * k;
+    const h = clH * k;
+    const half = ax.x ? w / 2 : h / 2;
+    const dd = sz.mound / 2 + sz.treeGap + half;
+    return clampTo(add(center, mul(ax, dd)), { x0: inner.x0 + w / 2, y0: inner.y0 + h / 2, x1: inner.x1 - w / 2, y1: inner.y1 - h / 2 });
+  };
+  let treeAt = treeSpot(1, axis);
+  if (line) {
+    // the clearing stands inside the line: smaller if it must be, and on the other side of the mound as a last resort
+    const tries: [number, Point][] = [];
+    for (const k of [1, 0.85, 0.7, 0.55]) tries.push([k, axis]);
+    for (const k of [1, 0.7, 0.55]) tries.push([k, mul(axis, -1)], [k, { x: axis.y, y: axis.x }], [k, { x: -axis.y, y: -axis.x }]);
+    for (const [k, ax] of tries) {
+      const c = treeSpot(k, ax);
+      if (fits(rectAt(c, clW * k, clH * k), Math.max(0.5, pad - 0.5))) {
+        treeAt = c;
+        clW *= k;
+        clH *= k;
+        break;
+      }
+    }
+  }
   const fam = familyPlant(land, tier);
   const clear = rectAt(treeAt, clW, clH);
   obstacles.push(clear);
@@ -583,9 +883,18 @@ export function booksLayout(land: Land): ItemIn[] {
     push({ role: "house", label: "the house", at: house.c, area: { w: house.w, h: house.h }, qty: 1, when: "day", gift: { open: false } });
     marks.push({ rect: rectAt(house.c, house.w, house.h), word: "house" });
   }
-  const [gw, gh] = sz.garden;
+  const [gw, gh] = organic(sz.garden[0], sz.garden[1], "garden", 1.4);
   const gardenPref = { x: houseC.x, y: houseRect.y1 + gh / 2 + 2.5 };
-  const garden = place(gw, gh, gardenPref, open, 1, true);
+  // on a land with a line the sunny side of the garden stays open for as far as a tall fence tree would throw its shade
+  const sunClear = (c: Point, fw: number, fh: number): boolean => {
+    if (!field) return true;
+    for (let x = c.x - fw / 2; x <= c.x + fw / 2 + 1e-9; x += Math.max(2, fw / 6)) {
+      const p = fr.toMap({ x, y: c.y + fh / 2 + 15 });
+      if (field.at(p) < 1.5 + field.slack) return false;
+    }
+    return true;
+  };
+  const garden = (line && place(gw, gh, gardenPref, open, 1, false, [], undefined, sunClear)) || place(gw, gh, gardenPref, open, 1, true);
   if (garden) {
     // the books ask for a garden with no cut beds, planted like a meadow: a mixed polyculture of annuals and perennials
     const mix = polycultureFor(land, { areaM2: garden.w * garden.h, seed: "garden" }).ids;
@@ -600,7 +909,8 @@ export function booksLayout(land: Land): ItemIn[] {
     if (len(c) > 0.01) waterCanon = mul(c, 1 / len(c));
   }
   const pondPref = { x: open.x0 + ow * (0.5 + 0.34 * waterCanon.x), y: open.y0 + oh * (0.5 + 0.34 * waterCanon.y) };
-  const pond = place(sz.pond, sz.pond, pondPref, open, 1.5, true);
+  const [pondW, pondH] = organic(sz.pond, sz.pond, "pond", 1.5);
+  const pond = place(pondW, pondH, pondPref, open, 1.5, true);
   if (pond) {
     push({ role: "pond", label: tier === "tiny" || tier === "small" ? "the wildlife pond" : "the pond", at: pond.c, area: { w: pond.w, h: pond.h }, qty: 1, when: "day", gift: { open: true } });
     marks.push({ rect: rectAt(pond.c, pond.w, pond.h), word: "pond" });
@@ -626,21 +936,22 @@ export function booksLayout(land: Land): ItemIn[] {
   }
 
   /* --- the gazebo and the summer sleeping place where forest meets open land --- */
-  const meet = hasBig ? { x: cw / 2, y: cd * 0.7 } : { x: cw * 0.5, y: cd * 0.36 };
-  const roomy = W * D >= 300;
+  const meet = hasBig ? { x: cx, y: cd * 0.7 } : { x: cw * 0.5, y: cd * 0.36 };
+  const roomy = areaOfLand(land) >= 300;
   const gz = roomy ? place(sz.gazebo, sz.gazebo, meet, inner, 1) : null;
   if (gz) {
     push({ role: "gazebo", label: "the gazebo of living wood", at: gz.c, area: { w: gz.w, h: gz.h }, qty: 1, when: "day", gift: { open: true } });
     marks.push({ rect: rectAt(gz.c, gz.w, gz.h), word: "gazebo" });
   }
-  const sl = !roomy ? null : place(sz.sleep, sz.sleep, hasBig ? { x: cw / 2, y: cd * 0.56 } : { x: cw * 0.78, y: cd * 0.36 }, inner, 1);
+  const sl = !roomy ? null : place(sz.sleep, sz.sleep, hasBig ? { x: cx, y: cd * 0.56 } : { x: cw * 0.78, y: cd * 0.36 }, inner, 1);
   if (sl) {
     push({ role: "sleep-shelter", label: "the summer sleeping place", at: sl.c, area: { w: sl.w, h: sl.h }, qty: 1, when: "day", gift: { open: true } });
     marks.push({ rect: rectAt(sl.c, sl.w, sl.h), word: "sleep" });
   }
 
   /* --- the orchard --- */
-  const orchardLand = hasBig ? open : inner;
+  // on a land with a line the open quarter is cut by the curve, so the orchard may reach a little way toward the middle
+  const orchardLand = hasBig ? (line ? { ...open, x0: Math.max(inner.x0, open.x0 - 20), y0: open.y0 - 6 } : open) : inner;
   // tall fruit trees stay out of the sun strip in front of the garden, so they never shade its beds
   const shade: Rect[] = garden ? [{ x0: garden.c.x - garden.w / 2 - 4, x1: garden.c.x + garden.w / 2 + 4, y0: garden.c.y + garden.h / 2, y1: garden.c.y + garden.h / 2 + 10 }] : [];
   const orchardPref = hasBig ? at(0.3, 0.62) : { x: cw * 0.3, y: cd * 0.72 };
@@ -650,13 +961,16 @@ export function booksLayout(land: Land): ItemIn[] {
     const copies = p.needsPartner ? 2 : 1;
     // each kind has its own corner: the second kind (the pears) stands by the pond when there is one
     const prefs: Point[] = hasBig
-      ? [at(0.18, 0.3), pond ? { x: pond.c.x - pond.w / 2 - 6, y: pond.c.y + 2 } : at(0.3, 0.8), at(0.25, 0.78), at(0.12, 0.55)]
+      ? [line && garden ? { x: garden.c.x - garden.w / 2 - 4, y: garden.c.y - garden.h / 2 + 1 } : at(0.18, 0.3), pond ? { x: pond.c.x - pond.w / 2 - 6, y: pond.c.y + 2 } : at(0.3, 0.8), at(0.25, 0.78), at(0.12, 0.55)]
       : [orchardPref, orchardPref, orchardPref, orchardPref];
     const pref = prefs[si % prefs.length];
     const keys: string[] = [];
+    let lastSpot: Point | null = null;
     for (let n = 0; n < copies; n++) {
       const s = p.spacingM;
-      const spot = place(s, s, pref, orchardLand, 0.2, false, shade);
+      // a pair stands together: the second tree takes the place nearest the first
+      const spot = place(s, s, line && lastSpot ? lastSpot : pref, orchardLand, 0.2, false, shade);
+      if (spot) lastSpot = spot.c;
       if (!spot) continue;
       const key = `${p.id}-${n}`;
       keys.push(key);
@@ -686,13 +1000,13 @@ export function booksLayout(land: Land): ItemIn[] {
   /* --- the animals and the bees, at the forest edge --- */
   if (tier !== "tiny") {
     const [bw, bh] = sz.hives;
-    const hv = place(bw, bh, hasBig ? { x: cw * 0.3, y: cd / 2 - 6 } : { x: cw * 0.25, y: cd * 0.3 }, inner, hasBig ? 3 : 0.8);
+    const hv = place(bw, bh, hasBig ? { x: cw * 0.3, y: cy - 6 } : { x: cw * 0.25, y: cd * 0.3 }, inner, hasBig ? 3 : 0.8);
     if (hv) push({ role: "hives", label: "the log hives in a clearing", at: hv.c, area: { w: hv.w, h: hv.h }, qty: 2, when: "day", gift: { open: true, talkFirst: true } });
-    const [hnw, hnh] = sz.hens;
-    const hen = place(hnw, hnh, hasBig ? { x: cw / 2 - 7, y: cd * 0.72 } : { x: cw * 0.15, y: cd * 0.62 }, inner, 1);
+    const [hnw, hnh] = organic(sz.hens[0], sz.hens[1], "hens", 1.3);
+    const hen = place(hnw, hnh, hasBig ? { x: cx - 7, y: cd * 0.72 } : { x: cw * 0.15, y: cd * 0.62 }, inner, 1);
     if (hen) push({ role: "hens", label: "the hen shelter", at: hen.c, area: { w: hen.w, h: hen.h }, qty: 1, when: "day", gift: { open: true, talkFirst: true } });
-    const [gtw, gth] = sz.goats;
-    const goat = place(gtw, gth, hasBig ? { x: cw / 2 - 8, y: cd * 0.88 } : { x: cw * 0.15, y: cd * 0.85 }, inner, 1);
+    const [gtw, gth] = organic(sz.goats[0], sz.goats[1], "goats", 1.3);
+    const goat = place(gtw, gth, hasBig ? { x: cx - 8, y: cd * 0.88 } : { x: cw * 0.15, y: cd * 0.85 }, inner, 1);
     if (goat) push({ role: "goats", label: "the goat pen", at: goat.c, area: { w: goat.w, h: goat.h }, qty: 1, when: "day", gift: { open: true, talkFirst: true } });
   } else {
     const [bw, bh] = sz.hives;
@@ -704,15 +1018,17 @@ export function booksLayout(land: Land): ItemIn[] {
   const berries = plantsFor("berry", land, { maxCrownM: maxCrownOf(land) }).filter((p) => p.heightM <= 4);
   if (hasBig) {
     const band = tier === "large" ? 4 : 3;
-    const x0 = cw / 2 + sz.mound / 2 + 2;
+    const x0 = cx + sz.mound / 2 + 2;
     const x1 = inner.x1;
-    const y1 = cd / 2 - 1.5;
+    const y1 = cy - 1.5;
     const n = Math.min(berries.length, tier === "large" ? 3 : 2);
     const w = (x1 - x0) / Math.max(1, n);
     for (let i = 0; i < n; i++) {
       const p = berries[i];
       const rect: Rect = { x0: x0 + i * w, y0: y1 - band, x1: x0 + (i + 1) * w - 0.8, y1 };
-      const pieces = carve(rect, obstacles, 2.5);
+      const pieces = carve(rect, obstacles, 2.5)
+        .map((q) => largestIn(q, Math.max(0.5, pad - 0.5), 2.5))
+        .filter((q): q is Rect => !!q);
       const piece = pieces.sort((a, b) => area(b) - area(a))[0];
       if (!piece) continue;
       const s = shrubSpacing(p);
@@ -738,16 +1054,35 @@ export function booksLayout(land: Land): ItemIn[] {
     // the family tree's own kind leads: a grove of cedars where the books' tree grows
     const gl = plantsFor("great-tree", land, { maxCrownM: maxCrownOf(land) }).filter((p) => p.id !== fam.id && !p.needsPartner).slice(0, 3);
     const list = [fam, ...gl];
-    const A: Rect = { x0: inner.x0, y0: inner.y0, x1: inner.x1, y1: cd / 2 - 1.5 };
-    const B: Rect = { x0: inner.x0, y0: cd / 2 + 1.5, x1: cw / 2 - 1.5, y1: inner.y1 };
+    const A: Rect = { x0: inner.x0, y0: inner.y0, x1: inner.x1, y1: cy - 1.5 };
+    const B: Rect = { x0: inner.x0, y0: cy + 1.5, x1: cx - 1.5, y1: inner.y1 };
     const minDim = tier === "large" ? 5 : 4;
     const aSlabs = tier === "large" ? 3 : 2;
     const slabs: Rect[] = [];
-    for (let i = 0; i < aSlabs; i++) slabs.push({ x0: A.x0 + ((A.x1 - A.x0) * i) / aSlabs + (i ? 0.75 : 0), y0: A.y0, x1: A.x0 + ((A.x1 - A.x0) * (i + 1)) / aSlabs - (i < aSlabs - 1 ? 0.75 : 0), y1: A.y1 });
+    // on a land with a line the cuts fall unevenly, so the woods are not a row of equal boxes
+    const cut = (i: number, n: number) => (line && i > 0 && i < n ? (i + (rnd() - 0.5) * 0.7) / n : i / n);
+    const aCuts = Array.from({ length: aSlabs + 1 }, (_, i) => cut(i, aSlabs));
+    for (let i = 0; i < aSlabs; i++) slabs.push({ x0: A.x0 + (A.x1 - A.x0) * aCuts[i] + (i ? 0.75 : 0), y0: A.y0, x1: A.x0 + (A.x1 - A.x0) * aCuts[i + 1] - (i < aSlabs - 1 ? 0.75 : 0), y1: A.y1 });
     const bSlabs = tier === "large" ? 2 : 1;
-    for (let i = 0; i < bSlabs; i++) slabs.push({ x0: B.x0, y0: B.y0 + ((B.y1 - B.y0) * i) / bSlabs + (i ? 0.75 : 0), x1: B.x1, y1: B.y0 + ((B.y1 - B.y0) * (i + 1)) / bSlabs - (i < bSlabs - 1 ? 0.75 : 0) });
+    const bCuts = Array.from({ length: bSlabs + 1 }, (_, i) => cut(i, bSlabs));
+    for (let i = 0; i < bSlabs; i++) slabs.push({ x0: B.x0, y0: B.y0 + (B.y1 - B.y0) * bCuts[i] + (i ? 0.75 : 0), x1: B.x1, y1: B.y0 + (B.y1 - B.y0) * bCuts[i + 1] - (i < bSlabs - 1 ? 0.75 : 0) });
     const pieces: Rect[] = [];
-    for (const s of slabs) pieces.push(...carve(s, obstacles.map((o) => grow(o, 0.5)), minDim));
+    for (const sl of slabs) {
+      for (const q of carve(sl, obstacles.map((o) => grow(o, 0.5)), minDim)) {
+        if (!line) {
+          pieces.push(q);
+          continue;
+        }
+        // keep the biggest block of the piece that stands inside the line, then what is left beside it
+        const first = largestIn(q, Math.max(0.5, pad - 0.5), minDim);
+        if (!first) continue;
+        pieces.push(first);
+        for (const rest of carve(q, [grow(first, 0.75)], minDim)) {
+          const more = largestIn(rest, Math.max(0.5, pad - 0.5), minDim);
+          if (more) pieces.push(more);
+        }
+      }
+    }
     pieces.sort((a, b) => area(b) - area(a));
     const used = pieces.slice(0, 12).filter((p) => area(p) >= minDim * minDim);
     used.forEach((piece, i) => {
@@ -756,7 +1091,7 @@ export function booksLayout(land: Land): ItemIn[] {
       const h = piece.y1 - piece.y0;
       const c = centerOf(piece);
       const mapC = fr.toMap(c);
-      const where = regionName(mapC, land, { x: W / 2, y: D / 2 });
+      const where = regionName(mapC, land, landC);
       const qty = groveCount(w, h, woodSpacing(p));
       const label = `the ${qty > 1 ? plantPlural(p) : plantWord(p)} in the ${where ? `${where} ` : ""}woods`;
       push(plantItem("great-tree", p, label, qty, "day", { at: c, area: { w: r1(w), h: r1(h) } }));
@@ -775,11 +1110,12 @@ export function booksLayout(land: Land): ItemIn[] {
   });
 
   /* --- the living fence, or a hedge of shrubs on small land --- */
+  if (line) pullIn(out, land, landC);
   const gate = gateOf(land);
   out.push(...fenceDrafts(land, tier, inset, gate));
 
   /* --- gifts with no spot on the land --- */
-  const perimeter = 2 * (W + D - 4 * inset);
+  const perimeter = line ? Math.max(0, loopLength(line) - 8 * inset) : 2 * (W + D - 4 * inset);
   if (tier === "large" || tier === "medium") {
     out.push(plain({ role: "work", label: "cut the fence trench", qty: Math.max(4, Math.min(16, Math.ceil(perimeter / 40))), when: "day", gift: { open: true, note: "A work party before the wedding. Bring a spade and a friend." } }));
   }
@@ -828,7 +1164,7 @@ function capDay(drafts: Draft[], land: Land): void {
     drafts.push({ ...d, it: { ...d.it, qty: later, when: "later", round: "First autumn", label: `${d.it.label}, the autumn planting` } });
   }
   const pole = mul(sunVec(land), -1);
-  const centre: Point = { x: land.widthM / 2, y: land.depthM / 2 };
+  const centre = landCenter(land);
   const rows = drafts
     .filter((d) => d.it.role === "fence-tree" && d.it.when === "day" && d.it.at)
     .sort((a, b) => dot(sub(b.it.at as Point, centre), pole) - dot(sub(a.it.at as Point, centre), pole));
@@ -843,19 +1179,67 @@ interface FenceSide {
   start: Point;
   dir: Point;
   len: number;
+  /** points away from the land */
   normal: Point;
+}
+
+const unit = (v: Point): Point => {
+  const l = len(v);
+  return l < 1e-9 ? { x: 0, y: 0 } : { x: v.x / l, y: v.y / l };
+};
+
+/**
+ * The sides of the living fence. On a land with a line, one side for each side
+ * of the line, each set `inset` meters toward the inside (corners mitered, so
+ * the rows meet), in clockwise order. Without a line, the four sides of the
+ * rectangle, top first.
+ */
+function fenceSides(land: Land, inset: number): FenceSide[] {
+  const { widthM: W, depthM: D } = land;
+  const i = inset;
+  const line = lineOf(land);
+  if (!line) {
+    return [
+      { start: { x: i, y: i }, dir: { x: 1, y: 0 }, len: W - 2 * i, normal: { x: 0, y: -1 } },
+      { start: { x: W - i, y: i }, dir: { x: 0, y: 1 }, len: D - 2 * i, normal: { x: 1, y: 0 } },
+      { start: { x: W - i, y: D - i }, dir: { x: -1, y: 0 }, len: W - 2 * i, normal: { x: 0, y: 1 } },
+      { start: { x: i, y: D - i }, dir: { x: 0, y: -1 }, len: D - 2 * i, normal: { x: -1, y: 0 } },
+    ];
+  }
+  const loop = clockwise(line).filter((p, k, all) => dist(p, all[(k + 1) % all.length]) > 0.05);
+  const n = loop.length;
+  const c = landCenter(land);
+  // for a line run clockwise on the map, the inside lies to the right of the way it runs
+  const right = (a: Point, b: Point): Point => {
+    const d = unit(sub(b, a));
+    return { x: -d.y, y: d.x };
+  };
+  const verts = loop.map((p, k) => {
+    const n1 = right(loop[(k - 1 + n) % n], p);
+    const n2 = right(p, loop[(k + 1) % n]);
+    const miter = mul(add(n1, n2), inset / Math.max(0.3, 1 + dot(n1, n2)));
+    const cand = add(p, miter);
+    return inPoly(cand, line) ? cand : add(p, mul(unit(sub(c, p)), inset));
+  });
+  return verts.map((v, k) => {
+    const w = verts[(k + 1) % n];
+    return { start: v, dir: unit(sub(w, v)), len: dist(v, w), normal: mul(right(v, w), -1) };
+  });
+}
+
+/** One stretch of the fence: part of one side, between two distances along it. */
+interface Stretch {
+  k: number;
+  a: number;
+  b: number;
+  word: string;
+  note: string;
 }
 
 /** The rows of the living fence, around the edge with a gap at the gate. */
 function fenceDrafts(land: Land, tier: Tier, inset: number, gate: Point): Draft[] {
-  const { widthM: W, depthM: D } = land;
-  const i = inset;
-  const sides: FenceSide[] = [
-    { start: { x: i, y: i }, dir: { x: 1, y: 0 }, len: W - 2 * i, normal: { x: 0, y: -1 } },
-    { start: { x: W - i, y: i }, dir: { x: 0, y: 1 }, len: D - 2 * i, normal: { x: 1, y: 0 } },
-    { start: { x: W - i, y: D - i }, dir: { x: -1, y: 0 }, len: W - 2 * i, normal: { x: 0, y: 1 } },
-    { start: { x: i, y: D - i }, dir: { x: 0, y: -1 }, len: D - 2 * i, normal: { x: -1, y: 0 } },
-  ];
+  const line = lineOf(land);
+  const sides = fenceSides(land, inset);
   const hedge = tier === "tiny" || tier === "small";
   const sun = layoutFrame(land).face;
   const wind = land.windFrom ? compassVector(land.windFrom, land.upIs) : null;
@@ -864,6 +1248,7 @@ function fenceDrafts(land: Land, tier: Tier, inset: number, gate: Point): Draft[
   // a shrub in a fence stands at least a meter tall
   const shrubs = plantsFor("fence-shrub", land, { maxCrownM: maxCrown }).filter((p) => p.heightM >= 1);
   const along = (s: FenceSide, t: number) => add(s.start, mul(s.dir, t));
+  const center = landCenter(land);
   // the side the gate is on, and how far along it
   let gateSide = 0;
   let gateAt = 0;
@@ -877,6 +1262,92 @@ function fenceDrafts(land: Land, tier: Tier, inset: number, gate: Point): Draft[
       gateAt = t;
     }
   });
+  const g0 = hedge ? 1 : 1.5;
+  // each side's stretches, from its start
+  const spansOf = (s: FenceSide, k: number): [number, number][] => {
+    const usable = s.len - g0;
+    if (usable <= 0) return [];
+    if (line) {
+      const n = usable >= 60 ? 3 : usable >= 24 ? 2 : 1;
+      let spans: [number, number][] = [];
+      for (let j = 0; j < n; j++) spans.push([(usable * j) / n, j < n - 1 ? (usable * (j + 1)) / n - g0 : usable]);
+      // the gate is left open on whichever sides it is near: no plant stands within 2.5 m of it
+      const t0 = dot(sub(gate, s.start), s.dir);
+      const d = Math.abs(dot(sub(gate, s.start), { x: -s.dir.y, y: s.dir.x }));
+      if (d < 2.5) {
+        const w = Math.sqrt(2.5 * 2.5 - d * d);
+        const cut: [number, number][] = [];
+        for (const [a, b] of spans) {
+          if (b <= t0 - w || a >= t0 + w) cut.push([a, b]);
+          else {
+            if (a < t0 - w) cut.push([a, t0 - w]);
+            if (b > t0 + w) cut.push([t0 + w, b]);
+          }
+        }
+        spans = cut;
+      }
+      // along a drawn line, a sliver of a stretch is not worth a row
+      return spans.filter(([a, b]) => b - a >= 1);
+    }
+    const spans: [number, number][] = [];
+    if (k === gateSide) {
+      if (gateAt - 2 >= 0) spans.push([0, gateAt - 2]);
+      if (gateAt + 2 <= usable) spans.push([gateAt + 2, usable]);
+    } else {
+      const n = usable >= 60 ? 3 : usable >= 24 ? 2 : 1;
+      for (let j = 0; j < n; j++) {
+        const a = (usable * j) / n;
+        const b = j < n - 1 ? (usable * (j + 1)) / n - g0 : usable;
+        spans.push([a, b]);
+      }
+    }
+    return spans;
+  };
+  // every stretch in the order the fence is walked: the sides in turn
+  let stretches: Stretch[] = [];
+  sides.forEach((s, k) => {
+    const spans = spansOf(s, k);
+    spans.forEach(([a, b], j) => {
+      const word = line ? WORD[compassOf(sub(along(s, (a + b) / 2), center), land.upIs)] : WORD[compassOf(s.normal, land.upIs)];
+      // when a side has more than one stretch, say which end this one is at
+      const note = line || spans.length < 2 ? "" : j === 0 ? `, ${WORD[compassOf(mul(s.dir, -1), land.upIs)]} end` : j === spans.length - 1 ? `, ${WORD[compassOf(s.dir, land.upIs)]} end` : ", middle";
+      stretches.push({ k, a, b, word, note });
+    });
+  });
+  if (line && stretches.length) {
+    // begin at the first stretch clockwise from a little west of due north, so the north is told of first
+    const north = northVec(land);
+    const east = eastVec(land);
+    const key = (st: Stretch) => {
+      const d = sub(along(sides[st.k], (st.a + st.b) / 2), center);
+      const ang = Math.atan2(dot(d, east), dot(d, north));
+      return (((ang + Math.PI / 8) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    };
+    let first = 0;
+    stretches.forEach((st, idx) => {
+      if (key(st) < key(stretches[first])) first = idx;
+    });
+    stretches = [...stretches.slice(first), ...stretches.slice(0, first)];
+    // stretches that lie on the same side of the land are told apart by their ends, from the first to the last
+    const groups = new Map<string, Stretch[]>();
+    for (const st of stretches) groups.set(st.word, [...(groups.get(st.word) ?? []), st]);
+    for (const list of Array.from(groups.values())) {
+      if (list.length < 2) continue;
+      const a = list[0];
+      const z = list[list.length - 1];
+      const run = sub(along(sides[z.k], z.b), along(sides[a.k], a.a));
+      list.forEach((st, idx) => {
+        st.note =
+          idx === 0
+            ? `, ${WORD[compassOf(mul(run, -1), land.upIs)]} end`
+            : idx === list.length - 1
+              ? `, ${WORD[compassOf(run, land.upIs)]} end`
+              : list.length === 3
+                ? ", middle"
+                : `, the ${ORDINAL[idx] ?? "next"} stretch`;
+      });
+    }
+  }
   const out: Draft[] = [];
   let counter = 0;
   const pickFrom = (cands: Plant[], avoid?: string): Plant | undefined => {
@@ -892,79 +1363,96 @@ function fenceDrafts(land: Land, tier: Tier, inset: number, gate: Point): Draft[
     return cands[counter % cands.length];
   };
   let lastTree: string | undefined;
-  sides.forEach((s, k) => {
-    const dirWord = WORD[compassOf(s.normal, land.upIs)];
+  const fixers = (list: Plant[]) => {
+    const f = list.filter((p) => NITROGEN_FIXERS.has(p.id) || p.evergreen);
+    return f.length ? f : list;
+  };
+  for (const { k, a, b, word: dirWord, note: endNote } of stretches) {
+    const s = sides[k];
     const windward = !!wind && dot(s.normal, wind) > 0.3;
     const sunny = dot(s.normal, sun) > 0.5;
-    const fixers = (list: Plant[]) => {
-      const f = list.filter((p) => NITROGEN_FIXERS.has(p.id) || p.evergreen);
-      return f.length ? f : list;
-    };
-    const treeCands = windward ? fixers(trees) : sunny ? [...trees].sort((a, b) => a.heightM - b.heightM).slice(0, 3) : trees;
+    const treeCands = windward ? fixers(trees) : sunny ? [...trees].sort((x, y) => x.heightM - y.heightM).slice(0, 3) : trees;
     const shrubCands = windward ? fixers(shrubs) : shrubs;
-    const g0 = hedge ? 1 : 1.5;
-    const usable = s.len - g0;
-    if (usable <= 0) return;
-    const spans: [number, number][] = [];
-    if (k === gateSide) {
-      if (gateAt - 2 >= 0) spans.push([0, gateAt - 2]);
-      if (gateAt + 2 <= usable) spans.push([gateAt + 2, usable]);
-    } else {
-      const n = usable >= 60 ? 3 : usable >= 24 ? 2 : 1;
-      for (let j = 0; j < n; j++) {
-        const a = (usable * j) / n;
-        const b = j < n - 1 ? (usable * (j + 1)) / n - g0 : usable;
-        spans.push([a, b]);
-      }
-    }
-    spans.forEach(([a, b], j) => {
-      // when a side has more than one stretch, say which end this one is at
-      const endNote = spans.length < 2 ? "" : j === 0 ? `, ${WORD[compassOf(mul(s.dir, -1), land.upIs)]} end` : j === spans.length - 1 ? `, ${WORD[compassOf(s.dir, land.upIs)]} end` : ", middle";
-      if (hedge) {
-        const p = pickFrom(shrubCands) ?? pickFrom(treeCands);
-        if (!p) return;
-        const q = Math.max(1, Math.floor((b - a) / 1) + 1);
-        const end = a + (q - 1) * 1;
-        out.push({
-          canon: false,
-          it: plantItem("fence-shrub", p, `the ${plantPlural(p)} of the ${dirWord} hedge${endNote}`, q, "day", {
-            at: along(s, a),
-            ...(q > 1 ? { row: along(s, end) } : {}),
-            gift: { open: true, note: "Any number is welcome. Each person gets their own stretch of the hedge." },
-          }),
-        });
-        return;
-      }
-      const tp = pickFrom(treeCands, lastTree);
-      if (!tp) return;
-      lastTree = tp.id;
-      const g = Math.min(4, Math.max(1.5, tp.spacingM / 2));
-      const q = Math.max(1, Math.floor((b - a) / g) + 1);
-      const end = a + (q - 1) * g;
+    if (hedge) {
+      const p = pickFrom(shrubCands) ?? pickFrom(treeCands);
+      if (!p) continue;
+      const q = Math.max(1, Math.floor((b - a) / 1) + 1);
+      const end = a + (q - 1) * 1;
       out.push({
         canon: false,
-        it: plantItem("fence-tree", tp, `the ${plantPlural(tp)} along the ${dirWord} fence${endNote}`, q, "day", {
+        it: plantItem("fence-shrub", p, `the ${plantPlural(p)} of the ${dirWord} hedge${endNote}`, q, "day", {
           at: along(s, a),
           ...(q > 1 ? { row: along(s, end) } : {}),
+          gift: { open: true, note: "Any number is welcome. Each person gets their own stretch of the hedge." },
+        }),
+      });
+      continue;
+    }
+    const tp = pickFrom(treeCands, lastTree);
+    if (!tp) continue;
+    lastTree = tp.id;
+    const g = Math.min(4, Math.max(1.5, tp.spacingM / 2));
+    const q = Math.max(1, Math.floor((b - a) / g) + 1);
+    const end = a + (q - 1) * g;
+    out.push({
+      canon: false,
+      it: plantItem("fence-tree", tp, `the ${plantPlural(tp)} along the ${dirWord} fence${endNote}`, q, "day", {
+        at: along(s, a),
+        ...(q > 1 ? { row: along(s, end) } : {}),
+        gift: { open: true, note: "Any number is welcome. Each person gets their own stretch of the row." },
+      }),
+    });
+    const sp = pickFrom(shrubCands.filter((p) => p.id !== tp.id));
+    if (sp && q > 1) {
+      const sq = q - 1;
+      out.push({
+        canon: false,
+        it: plantItem("fence-shrub", sp, `the ${plantPlural(sp)} between them along the ${dirWord} fence${endNote}`, sq, "later", {
+          at: along(s, a + g / 2),
+          ...(sq > 1 ? { row: along(s, end - g / 2) } : {}),
+          round: "First anniversary",
           gift: { open: true, note: "Any number is welcome. Each person gets their own stretch of the row." },
         }),
       });
-      const sp = pickFrom(shrubCands.filter((p) => p.id !== tp.id));
-      if (sp && q > 1) {
-        const sq = q - 1;
-        out.push({
-          canon: false,
-          it: plantItem("fence-shrub", sp, `the ${plantPlural(sp)} between them along the ${dirWord} fence${endNote}`, sq, "later", {
-            at: along(s, a + g / 2),
-            ...(sq > 1 ? { row: along(s, end - g / 2) } : {}),
-            round: "First anniversary",
-            gift: { open: true, note: "Any number is welcome. Each person gets their own stretch of the row." },
-          }),
-        });
-      }
-    });
-  });
+    }
+  }
   return out;
+}
+
+/**
+ * Where something has ended up outside the line (or too close to it), bring it
+ * back: move it toward the center of area, a little at a time, until it and
+ * every corner of its area and the end of its row stand inside. A safety net:
+ * the layout already places everything inside.
+ */
+function pullIn(drafts: Draft[], land: Land, center: Point): void {
+  const line = lineOf(land);
+  if (!line) return;
+  const inside = (p: Point) => inPoly(p, line) && nearestOnLoop(p, line).d >= 0.3;
+  const points = (it: ItemIn): Point[] => {
+    const at = it.at as Point;
+    const pts = [at];
+    if (it.row) pts.push(it.row);
+    if (it.area) {
+      const { w, h } = it.area;
+      pts.push({ x: at.x - w / 2, y: at.y - h / 2 }, { x: at.x + w / 2, y: at.y - h / 2 }, { x: at.x - w / 2, y: at.y + h / 2 }, { x: at.x + w / 2, y: at.y + h / 2 });
+    }
+    return pts;
+  };
+  for (const d of drafts) {
+    const it = d.it;
+    if (!it.at) continue;
+    let guard = 0;
+    while (!points(it).every(inside) && guard++ < 300) {
+      const toward = unit(sub(center, it.at));
+      const step = Math.min(0.5, Math.max(0.05, dist(center, it.at)));
+      const delta = mul(toward, step);
+      it.at = add(it.at, delta);
+      if (it.row) it.row = add(it.row, delta);
+      // a long way on and still outside: let the area shrink to fit
+      if (guard > 150 && it.area) it.area = { w: it.area.w * 0.95, h: it.area.h * 0.95 };
+    }
+  }
 }
 
 /** Give every item of a layout a real id and turn its `bk000` partner keys into those ids. */
@@ -1010,12 +1498,14 @@ export function companionsFor(item: Item, land: Land): ItemIn[] {
     const qty = p.crownM <= 1.2 ? 3 : 1;
     const label = qty === 1 ? `${article(plantWord(p))} ${plantWord(p)} for ${item.label}` : `${numWord(qty)} ${plantPlural(p)} for ${item.label}`;
     const angle = (k / Math.max(1, picks.length)) * Math.PI * 2 + Math.PI / 4;
-    const base = item.at
+    let base = item.at
       ? {
           x: Math.min(land.widthM - 0.3, Math.max(0.3, item.at.x + Math.cos(angle) * 1.4)),
           y: Math.min(land.depthM - 0.3, Math.max(0.3, item.at.y + Math.sin(angle) * 1.4)),
         }
       : undefined;
+    // on a land with a line, a gift never lands outside it: it stands at the tree's own foot instead
+    if (base && item.at && lineOf(land) && !onTheLand(land, base)) base = { x: item.at.x, y: item.at.y };
     return {
       role: "companion",
       plantId: p.id,
@@ -1128,9 +1618,9 @@ export function landNotes(plan: Plan): LandNote[] {
   if (!pond?.at) {
     add2(7, { id: "pond-none", tone: "ask", text: "Where will the water be? A pond, even a small one, is part of the books' design." });
   } else if (land.waterRunsTo) {
-    const v = sub(pond.at, { x: land.widthM / 2, y: land.depthM / 2 });
+    const v = sub(pond.at, landCenter(land));
     const w = compassVector(land.waterRunsTo, land.upIs);
-    if (len(v) > 0.06 * Math.min(land.widthM, land.depthM) && dot(mul(v, 1 / len(v)), w) < 0.3) {
+    if (len(v) > 0.06 * landSpan(land) && dot(mul(v, 1 / len(v)), w) < 0.3) {
       add2(3, {
         id: "pond-high",
         tone: "care",
@@ -1221,13 +1711,16 @@ export function landNotes(plan: Plan): LandNote[] {
   if (!byRole("mound").length) add2(9, { id: "mound", tone: "ask", text: "Where will you stand to speak? The wedding mound belongs at the heart, near the family tree." });
   if (land.windFrom) {
     const wv = compassVector(land.windFrom, land.upIs);
+    // how far the land reaches from its center toward the wind
+    const wLine = lineOf(land);
+    const windEdge = wLine ? Math.max(...wLine.map((c) => dot(sub(c, landCenter(land)), wv))) : Math.abs(wv.x) * land.widthM / 2 + Math.abs(wv.y) * land.depthM / 2;
     const shielded = items.some((i) => {
       if (!i.at || ROLE_KIND[i.role] !== "plant" || !(["fence-tree", "great-tree", "family-tree"].includes(i.role) || (i.role === "layer-plant" && (layerOf(i) ?? 9) <= 2)) || heightOf(i) < 6) return false;
       const pts = samplePoints(i, 6);
       return pts.some((pt) => {
-        const v = sub(pt, { x: land.widthM / 2, y: land.depthM / 2 });
+        const v = sub(pt, landCenter(land));
         // on the windward half, and within 15 m of the edge it blows from
-        const edge = Math.abs(wv.x) * land.widthM / 2 + Math.abs(wv.y) * land.depthM / 2;
+        const edge = windEdge;
         return dot(v, wv) > edge - 15 && dot(v, wv) > 0;
       });
     });
@@ -1341,8 +1834,9 @@ export function landNotes(plan: Plan): LandNote[] {
 /* the walk and the speech                                             */
 /* ------------------------------------------------------------------ */
 
-/** How far round the edge a point is, going clockwise from the top left corner. */
-function perimeterAt(p: Point, W: number, D: number): number {
+/** How far round the edge a point is, going clockwise from the top left corner (or, on a land with a line, from the line's first corner after clockwise ordering). */
+function perimeterAt(p: Point, W: number, D: number, line?: Point[] | null): number {
+  if (line) return nearestOnLoop(p, line).along;
   const d = [p.y, W - p.x, D - p.y, p.x];
   const k = d.indexOf(Math.min(...d));
   if (k === 0) return p.x;
@@ -1359,21 +1853,24 @@ export function walkOrder(plan: Plan): string[] {
   const { land } = plan;
   const { widthM: W, depthM: D } = land;
   const gate = land.gate;
+  const raw = lineOf(land);
+  // along a line of the land's own, the walk runs clockwise round that line
+  const line = raw ? clockwise(raw) : null;
   const day = plan.items.filter((i) => i.when === "day" && i.at && !OFF_THE_WALK.has(i.role));
-  const total = 2 * (W + D);
-  const gateP = perimeterAt(gate, W, D);
+  const total = line ? loopLength(line) : 2 * (W + D);
+  const gateP = perimeterAt(gate, W, D, line);
   const rows = day
     .filter((i) => i.row)
-    .map((i) => ({ i, k: (((perimeterAt(i.at as Point, W, D) - gateP) % total) + total) % total }))
+    .map((i) => ({ i, k: (((perimeterAt(i.at as Point, W, D, line) - gateP) % total) + total) % total }))
     .sort((a, b) => a.k - b.k);
   const rest = day.filter((i) => !i.row && i.role !== "family-tree" && i.role !== "mound");
-  const center = { x: W / 2, y: D / 2 };
-  const bandW = Math.max(5, Math.min(W, D) / 8);
+  const center = landCenter(land);
+  const bandW = Math.max(5, landSpan(land) / 8);
   const gateAngle = Math.atan2(gate.y - center.y, gate.x - center.x);
   const spiral = rest
     .map((i) => {
       const p = i.at as Point;
-      const depth = Math.min(p.x, W - p.x, p.y, D - p.y);
+      const depth = line ? nearestOnLoop(p, line).d : Math.min(p.x, W - p.x, p.y, D - p.y);
       const a = Math.atan2(p.y - center.y, p.x - center.x);
       const rel = (((a - gateAngle) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
       return { i, band: Math.floor(depth / bandW), rel };

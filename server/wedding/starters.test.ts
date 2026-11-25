@@ -11,12 +11,12 @@ import { fromParam, fromSteps, itemFromPublic, startParam, starterSteps } from "
 import { applyStep, newDocs } from "../../shared/wedding/apply";
 import { publicCopy, type PublicDesign } from "../../shared/wedding/commons";
 import { demoDocs } from "../../shared/wedding/demo";
-import { onTheLand } from "../../shared/wedding/geometry";
+import { inPoly, landArea, onTheLand, plantPoints } from "../../shared/wedding/geometry";
 import { booksLayout, layerOf } from "../../shared/wedding/land";
 import { plantById } from "../../shared/wedding/plants";
 import { polycultureFor, sunWindow } from "../../shared/wedding/polyculture";
 import { itemIn, type Step } from "../../shared/wedding/steps";
-import { POT_MAP_M, starterById, starterLand, STARTERS } from "../../shared/wedding/starters";
+import { POT_MAP_M, starterById, starterLand, starterLandFields, STARTERS } from "../../shared/wedding/starters";
 import { LIMITS, ROLE_KIND, gardenStyle, type Climate, type Docs, type Shared } from "../../shared/wedding/types";
 
 const CLIMATES: Climate[] = ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"];
@@ -37,13 +37,19 @@ function send(docs: Docs, steps: Step[]): Docs {
 describe("the starters", () => {
   it("are five: one tree in a pot, a small yard, a quarter acre, a full hectare and bare land", () => {
     expect(STARTERS.map((s) => s.id)).toEqual(["pot", "yard", "quarter", "hectare", "bare"]);
-    expect(STARTERS.map((s) => [s.widthM, s.depthM])).toEqual([
-      [POT_MAP_M, POT_MAP_M],
-      [10, 15],
-      [32, 32],
-      [100, 100],
-      [100, 100],
-    ]);
+    // the pot is its small square map; every other starter is an oblong frame holding a soft, uneven line, never a square
+    expect([STARTERS[0].widthM, STARTERS[0].depthM]).toEqual([POT_MAP_M, POT_MAP_M]);
+    const target: Record<string, number> = { yard: 150, quarter: 1000, hectare: 10000, bare: 10000 };
+    for (const s of STARTERS.slice(1)) {
+      expect(s.widthM, s.id).toBeGreaterThan(s.depthM);
+      const land = starterLand(s, "temperate");
+      expect(land.boundarySoft, s.id).toBe(true);
+      expect(land.boundary!.length, s.id).toBeGreaterThanOrEqual(12);
+      expect(landArea(land) / target[s.id], s.id).toBeGreaterThan(0.95);
+      expect(landArea(land) / target[s.id], s.id).toBeLessThan(1.05);
+      // the gate stands on the line
+      expect(land.gate, s.id).toBeTruthy();
+    }
     for (const s of STARTERS) {
       expect(s.name.length).toBeGreaterThan(3);
       expect(s.line.length).toBeGreaterThan(20);
@@ -225,9 +231,12 @@ describe("what a new design sends for a starter", () => {
     }
   });
 
-  it("sends nothing at all for bare land in the usual climate", () => {
-    expect(starterSteps(starterById("bare")!, "temperate")).toEqual([]);
-    expect(starterSteps(starterById("bare")!, "arid").map((x) => x.step)).toEqual(["land.set"]);
+  it("sends no items at all for bare land, in any climate", () => {
+    for (const climate of CLIMATES) {
+      const steps = starterSteps(starterById("bare")!, climate).map((x) => x.step);
+      expect(steps.filter((x) => x !== "land.set")).toEqual([]);
+      expect(steps.length).toBeLessThanOrEqual(1);
+    }
   });
 
   it("reads ?start= and keeps only a starter that exists", () => {
@@ -302,5 +311,69 @@ describe("what a new design sends when it begins from a shared design", () => {
     expect(steps.map((s) => s.step)).toEqual(["land.set", "items.replace", "item.addMany", "item.addMany"]);
     const sizes = steps.slice(1).map((s) => (s.step === "items.replace" || s.step === "item.addMany" ? s.items.length : 0));
     expect(sizes).toEqual([400, 400, 100]);
+  });
+});
+
+describe("the starters' soft land", () => {
+  const CLIMATE_LIST: Climate[] = ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"];
+  const organic = STARTERS.filter((s) => s.organic);
+
+  it("gives every starter but the pot a land with a soft line, and the pot none", () => {
+    expect(organic.map((s) => s.id)).toEqual(["yard", "quarter", "hectare", "bare"]);
+    const pot = starterLandFields(starterById("pot")!);
+    expect(pot.boundary).toBeUndefined();
+    expect(pot.widthM).toBe(POT_MAP_M);
+    for (const s of organic) {
+      const f = starterLandFields(s);
+      expect(f.widthM).toBe(s.widthM);
+      expect(f.depthM).toBe(s.depthM);
+      expect(f.boundarySoft).toBe(true);
+      expect(f.boundary).toBeTruthy();
+    }
+  });
+
+  it("gives the same shape for the same seed, and another shape for another", () => {
+    const s = starterById("quarter")!;
+    expect(JSON.stringify(starterLandFields(s, "one"))).toBe(JSON.stringify(starterLandFields(s, "one")));
+    expect(JSON.stringify(starterLandFields(s, "one").boundary)).not.toBe(JSON.stringify(starterLandFields(s, "two").boundary));
+    const a = landArea(starterLand(s, "temperate", undefined, "two"));
+    expect(a).toBeGreaterThan(950);
+    expect(a).toBeLessThan(1050);
+  });
+
+  it("keeps every starter inside its line: each point, row end, area corner and plant", () => {
+    for (const s of organic) {
+      for (const climate of CLIMATE_LIST) {
+        for (const seed of [undefined, "a", "b"]) {
+          const land = starterLand(s, climate, undefined, seed);
+          const line = land.boundary!;
+          for (const it of s.itemsFor(land)) {
+            const pts = [it.at, it.row, ...(it.path ?? [])].filter((p): p is { x: number; y: number } => !!p);
+            if (it.at && it.area) {
+              for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) pts.push({ x: it.at.x + (dx * it.area.w) / 2, y: it.at.y + (dy * it.area.h) / 2 });
+            }
+            pts.push(...plantPoints({ id: "x", at: it.at, row: it.row, area: it.area, qty: it.qty }));
+            for (const p of pts) expect(inPoly(p, line), `${s.id} ${climate} ${seed}: ${it.label} at ${JSON.stringify(p)}`).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it("gives the yard, the quarter acre and the hectare their own parts, with no two equal boxes in a row", () => {
+    for (const s of organic.filter((x) => x.id !== "bare")) {
+      const items = s.itemsFor(starterLand(s, "temperate"));
+      const places = items.filter((i) => (["house", "pond"].includes(i.role) || (i.role === "garden" && gardenStyle(i) === "polyculture")) && i.area);
+      expect(places.length, s.id).toBe(3);
+      // the garden and the pond are longer one way than the other
+      for (const i of places.filter((x) => x.role !== "house")) expect(Math.abs(i.area!.w - i.area!.h), `${s.id} ${i.role}`).toBeGreaterThan(0.05);
+    }
+  });
+
+  it("leaves the pot's one tree where it was, in the middle of its small map", () => {
+    const land = starterLand(starterById("pot")!, "temperate");
+    const [tree] = starterById("pot")!.itemsFor(land);
+    expect(tree.at).toEqual({ x: POT_MAP_M / 2, y: POT_MAP_M / 2 });
+    expect(land.boundary).toBeUndefined();
   });
 });

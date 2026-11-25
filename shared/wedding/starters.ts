@@ -4,11 +4,14 @@
  * size and a way to make its items for a climate, built only from our own
  * plant library so every plant suits the land it is for. Pure and
  * deterministic: no clock, no randomness, no network. Nothing a starter
- * makes is offered as a gift.
+ * makes is offered as a gift. From the small yard up, a starter's land is an
+ * irregular, softly curved piece of land, never a square, and what is laid
+ * out on it follows its line.
  */
 
 import type { ItemIn } from "./steps";
-import { booksLayout, forLandDesign, plantsForLayer } from "./land";
+import { booksLayout, forLandDesign, organicLand, plantsForLayer, type OrganicLand } from "./land";
+import { onTheLand } from "./geometry";
 import { plantById, plantPlural, type Plant } from "./plants";
 import { youngForestMix } from "./polyculture";
 import type { Climate, Land, Layer, Point } from "./types";
@@ -24,6 +27,12 @@ export interface Starter {
   depthM: number;
   /** the size in words, for the card */
   size: string;
+  /**
+   * What an organic starter's land is about: its area in square meters and how
+   * much wider than deep it is. Absent for the pot, which is only its small map.
+   * `widthM` and `depthM` are the frame that gives this area for the starter's own seed.
+   */
+  organic?: { areaM2: number; aspect: number };
   /** what goes on the map for this land. Empty for bare land. */
   itemsFor: (land: Land) => ItemIn[];
 }
@@ -31,18 +40,29 @@ export interface Starter {
 /** The smallest land the map holds is 5 by 5 meters. A balcony is smaller, so the pot stands in the middle of the smallest map. */
 export const POT_MAP_M = 5;
 
-/** A land at its starter size, for a climate. What `itemsFor` is asked with. */
-export function starterLand(starter: Pick<Starter, "widthM" | "depthM">, climate: Climate, zone?: number): Land {
+/**
+ * The land fields a design sets for a starter: its frame, its soft line and
+ * the gate on the line. `seed` is anything stable about the design (its id), so
+ * the same design always has the same shape; leave it out for the starter's own
+ * shape. The pot has no line: it is its small square map.
+ */
+export function starterLandFields(starter: Pick<Starter, "id" | "widthM" | "depthM" | "organic">, seed?: string): Pick<Land, "widthM" | "depthM" | "gate"> & Partial<OrganicLand> {
+  if (!starter.organic) return { widthM: starter.widthM, depthM: starter.depthM, gate: { x: starter.widthM / 2, y: starter.depthM } };
+  // with no seed, the starter's own shape, whose frame is the starter's widthM by depthM
+  return organicLand(seed ?? starter.id, starter.organic.areaM2, starter.organic.aspect);
+}
+
+/** A land at its starter size, for a climate. What `itemsFor` is asked with. With a `seed`, the shape that design would have. */
+export function starterLand(starter: Pick<Starter, "id" | "widthM" | "depthM" | "organic">, climate: Climate, zone?: number, seed?: string): Land {
+  const fields = starterLandFields(starter, seed);
   return {
     mode: "have",
-    widthM: starter.widthM,
-    depthM: starter.depthM,
     hemisphere: "N",
     climate,
     ...(zone != null ? { zone } : {}),
     upIs: "N",
-    gate: { x: starter.widthM / 2, y: starter.depthM },
     places: [],
+    ...fields,
   };
 }
 
@@ -114,11 +134,18 @@ function withYoungGarden(land: Land, items: ItemIn[]): ItemIn[] {
     const c = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
     const w0 = Math.max(Math.max(...xs) - Math.min(...xs) + plant.spacingM, 6);
     const h0 = Math.max(Math.max(...ys) - Math.min(...ys) + plant.spacingM, 6);
-    for (const k of [1, 0.8, 0.6]) {
+    for (const k of [1, 0.8, 0.6, 0.45, 0.35]) {
       const w = round1(w0 * k);
       const h = round1(h0 * k);
       const box = boxAt(c, w, h);
-      const inside = box.x0 >= 1 && box.y0 >= 1 && box.x1 <= land.widthM - 1 && box.y1 <= land.depthM - 1;
+      const corners = [
+        { x: box.x0, y: box.y0 },
+        { x: box.x1, y: box.y0 },
+        { x: box.x0, y: box.y1 },
+        { x: box.x1, y: box.y1 },
+        { x: c.x, y: c.y },
+      ];
+      const inside = box.x0 >= 1 && box.y0 >= 1 && box.x1 <= land.widthM - 1 && box.y1 <= land.depthM - 1 && corners.every((q) => onTheLand(land, q));
       if (!inside || blockers.some((b) => overlaps(box, b))) continue;
       const mix = youngForestMix(land, mine, 0, { areaM2: w * h, seed: "young" }).ids;
       return [
@@ -143,6 +170,12 @@ function withYoungGarden(land: Land, items: ItemIn[]): ItemIn[] {
 /** The books' layout as a land design holds it, with a young forest garden between the young fruit trees where there is room. */
 const books = (land: Land): ItemIn[] => withYoungGarden(land, forLandDesign(booksLayout(land)));
 
+/** The frame of an organic starter's own shape. */
+const frameOf = (id: string, areaM2: number, aspect: number) => {
+  const l = organicLand(id, areaM2, aspect);
+  return { widthM: l.widthM, depthM: l.depthM, organic: { areaM2, aspect } };
+};
+
 export const STARTERS: Starter[] = [
   {
     id: "pot",
@@ -157,36 +190,32 @@ export const STARTERS: Starter[] = [
     id: "yard",
     name: "A small yard",
     line: "About the size of a backyard, with a living fence, a few trees and a corner for the bees.",
-    widthM: 10,
-    depthM: 15,
-    size: "10 by 15 meters",
+    ...frameOf("yard", 150, 1.4),
+    size: "About 150 square meters, a soft oblong",
     itemsFor: books,
   },
   {
     id: "quarter",
     name: "A quarter acre",
     line: "Room for an orchard, a pond and a place to sit with the people you love.",
-    widthM: 32,
-    depthM: 32,
-    size: "32 by 32 meters",
+    ...frameOf("quarter", 1000, 1.3),
+    size: "About 1,000 square meters, a quarter acre, a soft oblong",
     itemsFor: books,
   },
   {
     id: "hectare",
     name: "A full hectare",
     line: "The books' own layout: a family tree, a living fence, a forest, a pond, bees, a gazebo and a bath house.",
-    widthM: 100,
-    depthM: 100,
-    size: "100 by 100 meters",
+    ...frameOf("hectare", 10000, 150 / 110),
+    size: "About a hectare (2.5 acres), a soft oblong",
     itemsFor: books,
   },
   {
     id: "bare",
     name: "Bare land",
     line: "A hectare with nothing on it yet. I will draw it myself.",
-    widthM: 100,
-    depthM: 100,
-    size: "100 by 100 meters, empty",
+    ...frameOf("bare", 10000, 150 / 110),
+    size: "About a hectare (2.5 acres), a soft oblong, empty",
     itemsFor: () => [],
   },
 ];
