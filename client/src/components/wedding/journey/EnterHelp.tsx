@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * Shown at /w when there is no key in the address, or the key did not open
- * anything: what a wedding link is, and the ways back in. The sign-in form
+ * anything: what a private link is, and the ways back in. The sign-in form
  * lives here too, because the "closed" screen needs the same one. It always
  * answers the same words, so nobody can use it to find out whose email is
  * on a wedding.
@@ -46,7 +46,7 @@ export function SignInForm() {
         </Button>
       </ButtonRow>
       <div role="status" aria-live="polite">
-        {done ? <p className="wr-hint mt-3">If that address belongs to a wedding, a link is on its way.</p> : null}
+        {done ? <p className="wr-hint mt-3">If that address belongs to a Space of Love, a link is on its way.</p> : null}
         {trouble ? <p className="wr-error mt-3">{TROUBLE[trouble]}</p> : null}
       </div>
     </form>
@@ -57,20 +57,20 @@ export default function EnterHelp({ trouble }: { trouble: Trouble | null }) {
   return (
     <div className="pt-16">
       <Page
-        title="Open your wedding link"
-        lead="A wedding opens from a link, like a house key. It looks like multiplayer.earth/w followed by a # and a few letters. Open that link on this phone and you are in."
+        title="Open your private link"
+        lead="Your Space of Love opens from a link, like a house key. It looks like multiplayer.earth/w followed by a # and a few letters. Open that link on this phone and you are in."
       >
         {trouble ? <Notice tone="care">{TROUBLE[trouble]}</Notice> : null}
         <h2 className="mt-8 text-[1.3rem] font-medium">Lost your link?</h2>
-        <p className="mt-2 text-[var(--wr-soft)]">If you gave an email when you began, we can send you a new way in. Only the two people in the wedding can use this.</p>
+        <p className="mt-2 text-[var(--wr-soft)]">If you gave an email when you began, we can send you a new way in. Only the people who designed it can use this.</p>
         <SignInForm />
         <h2 className="mt-10 text-[1.3rem] font-medium">New here?</h2>
         <ButtonRow className="mt-3">
-          <Button href="/games/wedding" variant="outline">
-            Go to the door
+          <Button href="/space" variant="outline">
+            Go to Space of Love
           </Button>
-          <Button href="/w/new" variant="quiet">
-            Begin a wedding
+          <Button href="/space#ways" variant="quiet">
+            Begin something new
           </Button>
         </ButtonRow>
       </Page>

@@ -3,9 +3,11 @@
  * /games/wedding: the public door of the wedding rite. Rye speaks in the
  * first person, the page is open to everyone and to search engines, and
  * nothing here needs a wedding to exist. Two ways in: begin a wedding, or
- * walk through the sample. Every word comes from DOOR in copy.ts.
+ * walk through the sample. Every word comes from DOOR in copy.ts. The door
+ * is one part of Space of Love now, and links back to /space.
  */
 
+import { Link } from "wouter";
 import { Button, ButtonRow, Eyebrow } from "@/components/wedding/kit";
 import { DOOR } from "@shared/wedding/copy";
 import "@/styles/wedding.css";
@@ -26,6 +28,9 @@ export default function Door() {
         </picture>
 
         <header className="mt-6">
+          <Link href="/space" className="wr-btn wr-btn-quiet mb-2 -ml-3">
+            Part of Space of Love
+          </Link>
           <Eyebrow>{DOOR.eyebrow}</Eyebrow>
           <h1 className="wr-title">{DOOR.title}</h1>
           <p className="wr-lead">{DOOR.lead}</p>
@@ -81,6 +86,9 @@ export default function Door() {
           <Button href="/w/new">{DOOR.begin}</Button>
           <Button href="/games/wedding/sample" variant="outline">
             {DOOR.sample}
+          </Button>
+          <Button href="/space" variant="quiet">
+            Back to Space of Love
           </Button>
         </ButtonRow>
       </div>

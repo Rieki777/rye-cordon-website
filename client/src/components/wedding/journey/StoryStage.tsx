@@ -5,6 +5,8 @@
  * and whether there are children. Either partner may change either seat, and
  * the other phone follows within a few seconds. When the beloved has not
  * joined yet, their invitation link is shown here with Copy and Share.
+ * A couple who chose each other long ago (plan.couple.together) is spoken to
+ * as they are: they are not meeting, they are marrying a land.
  */
 
 import { useEffect, useState } from "react";
@@ -13,10 +15,11 @@ import { Button, ButtonRow, Card, Check, Field, Notice, Page, Segmented, TextAre
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
 import { useStage } from "@/components/wedding/nav";
 import { linkFor, useWedding } from "@/components/wedding/store";
-import { STAGE_COPY } from "@shared/wedding/copy";
+import { NEW_WAY, STAGE_COPY, TOGETHER_STORY } from "@shared/wedding/copy";
 import { openingWords, other, who } from "@shared/wedding/terms";
 import type { Seat, Word } from "@shared/wedding/types";
 
+const NEW_WAY_TOGETHER = NEW_WAY.together;
 const WORDS = [
   { value: "Goddess" as Word, label: "Goddess" },
   { value: "God" as Word, label: "God" },
@@ -30,8 +33,9 @@ function welcomeKey(planId: string) {
 export default function StoryStage() {
   const { view, act, sample, links } = useWedding();
   const { href } = useStage();
-  const copy = STAGE_COPY.story;
   const plan = view.plan;
+  const together = !!plan.couple.together;
+  const copy = together ? TOGETHER_STORY : STAGE_COPY.story;
   const me: Seat = view.seat ?? "a";
   const mine = plan.couple.seats[me];
   const there = other(me);
@@ -98,8 +102,8 @@ export default function StoryStage() {
       {welcome ? (
         <Notice tone="good" title="Welcome">
           {me === "b"
-            ? `${cap(who(plan, "b").call)}, you are inside your wedding now.`
-            : `${cap(who(plan, "b").call)} has joined. Your wedding has two people in it now.`}
+            ? `${cap(who(plan, "b").call)}, you are inside your ${together ? "Space of Love" : "wedding"} now.`
+            : `${cap(who(plan, "b").call)} has joined. Your ${together ? "Space of Love" : "wedding"} has two people in it now.`}
         </Notice>
       ) : null}
 
@@ -115,9 +119,9 @@ export default function StoryStage() {
           ) : invite ? (
             <LinkBox
               title="Invitation for your beloved"
-              note="It works once. The first person to open it becomes your beloved in this wedding."
+              note={together ? NEW_WAY_TOGETHER.inviteNote : "It works once. The first person to open it becomes your beloved in this wedding."}
               url={linkFor(invite)}
-              shareText="Come and plan our wedding with me."
+              shareText={together ? NEW_WAY_TOGETHER.inviteShare : "Come and plan our wedding with me."}
             />
           ) : (
             <p className="mt-2">One moment, while the invitation is found.</p>
@@ -127,7 +131,7 @@ export default function StoryStage() {
 
       <Card className="mt-6">
         <h2 className="m-0 text-[1.3rem] font-medium">Your opening words</h2>
-        <p className="wr-hint">Each of you says one line to the other at the start of the day.</p>
+        <p className="wr-hint">{together ? TOGETHER_STORY.wordsHint : "Each of you says one line to the other at the start of the day."}</p>
         <Segmented
           label="Your words"
           options={[
@@ -173,11 +177,11 @@ export default function StoryStage() {
       </Card>
 
       <Card className="mt-6">
-        <h2 className="m-0 text-[1.3rem] font-medium">How we met</h2>
+        <h2 className="m-0 text-[1.3rem] font-medium">{together ? TOGETHER_STORY.metTitle : "How we met"}</h2>
         <TextArea
           key={`met-${plan.couple.howWeMet ?? ""}`}
-          label="In a few lines, if you like"
-          hint="Your guests will read this on their invitation."
+          label={together ? TOGETHER_STORY.metLabel : "In a few lines, if you like"}
+          hint={together ? TOGETHER_STORY.metHint : "Your guests will read this on their invitation."}
           defaultValue={plan.couple.howWeMet ?? ""}
           maxLength={1200}
           rows={5}

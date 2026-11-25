@@ -6,6 +6,8 @@
  * share the elder link, every suggestion pinned on the map with who said
  * it, buttons to take each one up or thank the elder and set it down, and
  * the blessing, which locks nothing and can be undone.
+ * In a land design this is "Other eyes": an elder is anyone whose eye you
+ * trust, the words are the first person's, and there is no blessing.
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -14,9 +16,9 @@ import MapFrame from "@/components/wedding/map/MapFrame";
 import { Button, ButtonRow, Card, Chip, Empty, Field, Notice, Page, Select, Sheet, TextArea } from "@/components/wedding/kit";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
 import { linkFor, useWedding } from "@/components/wedding/store";
-import { ELDER_PROMPTS, STAGE_COPY } from "@shared/wedding/copy";
+import { ELDER_PROMPTS, LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
 import { itemName } from "@shared/wedding/geometry";
-import { coupleTitle } from "@shared/wedding/terms";
+import { designTitle } from "@shared/wedding/terms";
 import { LIMITS, ROLE_KIND, type Item, type Plan, type Point, type Suggestion } from "@shared/wedding/types";
 
 const NAME_KEY = "wr-elder-name";
@@ -54,6 +56,8 @@ export default function EldersStage() {
 function ElderFace() {
   const { view, act } = useWedding();
   const plan = view.plan;
+  const isLand = plan.kind === "land";
+  const prompts = isLand ? LAND_COPY.prompts : ELDER_PROMPTS;
   const suggestions = plan.elders.suggestions;
   const [spot, setSpot] = useState<Point | null>(null);
   const [about, setAbout] = useState<string>("");
@@ -98,7 +102,12 @@ function ElderFace() {
   const chosen = plan.items.find((i) => i.id === about);
 
   return (
-    <Page wide eyebrow="For our elders. You can look and suggest" title={`${coupleTitle(plan)} ask for your eyes`} lead="This is the land we have designed. Tap anywhere on it to leave a thought. What are we not seeing yet?">
+    <Page
+      wide
+      eyebrow={isLand ? LAND_COPY.elderEyebrow : "For our elders. You can look and suggest"}
+      title={isLand ? `${designTitle(plan)} ${LAND_COPY.elderAsks}` : `${designTitle(plan)} ask for your eyes`}
+      lead={isLand ? LAND_COPY.elderLead : "This is the land we have designed. Tap anywhere on it to leave a thought. What are we not seeing yet?"}
+    >
       <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div>
           <MapFrame plan={plan}>
@@ -114,14 +123,14 @@ function ElderFace() {
               label="The design as a map, in summer, twenty years on. Tap bare land to leave a thought there."
             />
           </MapFrame>
-          <p className="wr-hint mt-2">Summer, twenty years from now. Each gold pin is a thought an elder has left.</p>
+          <p className="wr-hint mt-2">{isLand ? LAND_COPY.pinNote : "Summer, twenty years from now. Each gold pin is a thought an elder has left."}</p>
         </div>
 
         <div>
           <Card tone="gold">
             <h2 className="m-0 text-[1.2rem] font-medium">Some things we would love your answer to</h2>
             <ul className="mb-0 mt-2 list-disc space-y-2 pl-5">
-              {ELDER_PROMPTS.map((p) => (
+              {prompts.map((p) => (
                 <li key={p}>{p}</li>
               ))}
             </ul>
@@ -209,7 +218,8 @@ function ElderFace() {
 function CoupleFace() {
   const { view, act, links, sample } = useWedding();
   const plan = view.plan;
-  const copy = STAGE_COPY.elders;
+  const isLand = plan.kind === "land";
+  const copy = isLand ? LAND_COPY.elders : STAGE_COPY.elders;
   const suggestions = plan.elders.suggestions;
   const blessed = plan.elders.blessedAt;
   const [elder, setElder] = useState<string | null>(null);
@@ -235,23 +245,29 @@ function CoupleFace() {
       <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div>
           <MapFrame plan={plan}>
-            <LandMap plan={plan} season="summer" years={20} pins={pins} label="The design as a map, with the thoughts your elders have left pinned on it." />
+            <LandMap
+              plan={plan}
+              season="summer"
+              years={20}
+              pins={pins}
+              label={isLand ? "The design as a map, with the thoughts left by other eyes pinned on it." : "The design as a map, with the thoughts your elders have left pinned on it."}
+            />
           </MapFrame>
-          <p className="wr-hint mt-2">Summer, twenty years from now. Each pin is a thought from an elder.</p>
+          <p className="wr-hint mt-2">{isLand ? LAND_COPY.pinNote : "Summer, twenty years from now. Each pin is a thought from an elder."}</p>
         </div>
 
         <div>
           <Card>
             <h2 className="m-0 text-[1.2rem] font-medium">How to share it</h2>
-            <p className="wr-hint">Send this link to the elders of both families. They see the map and can leave thoughts. They cannot change anything.</p>
+            <p className="wr-hint">{isLand ? LAND_COPY.elderShare : "Send this link to the elders of both families. They see the map and can leave thoughts. They cannot change anything."}</p>
             {sample ? (
               <p className="mt-2">{SAMPLE_LINKS_NOTE}</p>
             ) : elder ? (
               <>
                 <LinkBox
-                  title="Link for your elders"
+                  title={isLand ? LAND_COPY.elderLinkTitle : "Link for your elders"}
                   url={linkFor(elder)}
-                  shareText="We have designed our land. Would you look at it and tell us what we cannot see yet?"
+                  shareText={isLand ? LAND_COPY.elderShareText : "We have designed our land. Would you look at it and tell us what we cannot see yet?"}
                   extra={
                     <Button variant="quiet" onClick={() => setConfirm(true)}>
                       Replace this link
@@ -285,6 +301,7 @@ function CoupleFace() {
             )}
           </Card>
 
+          {isLand ? null : (
           <Card tone={blessed ? "gold" : "plain"} className="mt-4">
             <h2 className="m-0 text-[1.2rem] font-medium">Blessed by our elders</h2>
             {blessed ? (
@@ -306,15 +323,16 @@ function CoupleFace() {
               </>
             )}
           </Card>
+          )}
         </div>
       </div>
 
       <section aria-labelledby="thoughts" className="mt-10">
         <h2 id="thoughts" className="m-0 text-[1.4rem] font-medium">
-          What your elders have said
+          {isLand ? LAND_COPY.said : "What your elders have said"}
         </h2>
         {suggestions.length === 0 ? (
-          <Empty>Nothing yet. When an elder leaves a thought, it appears here and as a pin on the map.</Empty>
+          <Empty>{isLand ? LAND_COPY.saidEmpty : "Nothing yet. When an elder leaves a thought, it appears here and as a pin on the map."}</Empty>
         ) : (
           <>
             <p className="wr-hint">{open.length ? `${open.length} waiting for your answer.` : "Every thought has an answer."}</p>

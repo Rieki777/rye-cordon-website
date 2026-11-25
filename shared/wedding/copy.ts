@@ -364,3 +364,172 @@ export const LIVING = {
     },
   ] as { name: string; when: string; text: string }[],
 };
+
+/* ---------------- Space of Love, the app ---------------- */
+
+/** /space: the app's home. Rye's first person. */
+export const SPACE = {
+  eyebrow: "An app for the land you will love for life",
+  title: "Space of Love",
+  lead: "This is where you design the land you will love for life, and marry it. Do it with the person you love, or begin on your own. Everything here is private until you choose to share it.",
+  marriageTitle: "What a marriage holds",
+  marriageLead: "In the books I love, a marriage is bigger than two people. This place is made to hold all of it.",
+  marriage: [
+    { title: "Two people", text: "The two of you, as you are. Or only you, for now." },
+    { title: "The land", text: "A real piece of earth, drawn to scale, that you will tend for life." },
+    { title: "The life there", text: "Every tree and garden, the water, the soil and all the creatures that live beside you." },
+    { title: "God", text: "However you see God. Your own words, in your own way." },
+  ] as { title: string; text: string }[],
+  waysTitle: "Three ways in",
+  waysLead: "Pick the one that is closest to where you are.",
+  ways: [
+    {
+      id: "wedding",
+      title: "We are planning our wedding",
+      text: "The whole rite, over a year: the land, the design, your elders, the circle of people who will plant with you, and the dawn.",
+      href: "/w/new?way=wedding",
+    },
+    {
+      id: "together",
+      title: "We are already together, and ready to marry a land",
+      text: "You chose each other long ago. Now choose a place, design it side by side, and say your words to it.",
+      href: "/w/new?way=together",
+    },
+    {
+      id: "land",
+      title: "I am designing a homestead",
+      text: "Just the map: your land, your plants and your water. One person can begin alone, and ask someone to design with you whenever you like.",
+      href: "/w/new?way=land",
+    },
+  ] as { id: "wedding" | "together" | "land"; title: string; text: string; href: string }[],
+  open: "Open my design",
+  openNote: "Use the private link you were given when you began.",
+  sample: "Walk through a sample",
+  sampleNote: "A whole wedding, already begun. Nothing you do there is saved.",
+  todayTitle: "What is here today",
+  today: [
+    "The wedding rite, from the first words to the dawn planting.",
+    "The design map, where you place trees, water and buildings on your land.",
+  ] as string[],
+  comingTitle: "What is coming",
+  coming: [
+    "Plant guilds, groups of plants that help each other.",
+    "The wild neighbors of your region, and the homes they need.",
+    "A shared library of plants and designs that everyone can learn from.",
+  ] as string[],
+  comingNote: "I will not promise dates. I build these as I can, and I will say here when each one is ready.",
+  privacy: "Everything here is private. Only people you send a link to can see it, and no money moves through any page.",
+  began: "Where this began",
+  beganText: "Space of Love grew out of the wedding rite I built from the books I love most. The rite is still here, whole.",
+  beganLink: "Read about the wedding rite",
+};
+
+/** The first page of a new design, for each way in. */
+export const NEW_WAY = {
+  wedding: {
+    eyebrow: "Our wedding, the first page",
+    hint: "This is for adults planning their own wedding.",
+  },
+  together: {
+    eyebrow: "Already together, marrying a land",
+    title: "Two people who chose each other",
+    lead: "You chose each other a long time ago. Now you are choosing a place to love for life. Each of you picks the word you are called by here, and every page after this will use it.",
+    hand: "You do not need a wedding to marry a land.",
+    madeTitle: "You have begun.",
+    madeLead: "Your Space of Love now exists, and it is private. Two links belong to it. Keep the first one safe, and send the second to your beloved.",
+    begin: "Begin, and invite my beloved",
+    hint: "This is for adults marrying a land together.",
+    inviteShare: "Come and design our land with me.",
+    inviteNote: "It works once. The first person to open it becomes your beloved in this design.",
+  },
+  land: {
+    eyebrow: "A homestead design, the first page",
+    title: "Name this land",
+    lead: "Give it a name you will want to say for years. A field, a hillside, a place you only dream of. You can change it any time.",
+    hand: "One person is enough to begin.",
+    landLabel: "What do you call this land?",
+    landHint: "A few words is plenty.",
+    nameLabel: "Your name, if you like",
+    begin: "Begin my design",
+    hint: "You get a private link, like a house key. You can always find it again in Settings. When you are ready, you can ask someone to design with you.",
+  },
+};
+
+/** The story stage, for a couple who chose each other long ago. */
+export const TOGETHER_STORY = {
+  title: "Two people who chose each other",
+  lead: "You are already together, and you are marrying a land. Each of you picks the word you are called by here. Every page after this will use it.",
+  hand: "Years of choosing each other are the best seed a land can have.",
+  wordsHint: "Each of you says one line to the other at the start of the day, the way you speak after all these years.",
+  metTitle: "How we found each other",
+  metLabel: "In a few lines, if you like",
+  metHint: "Where you began, what you have built, and what you now want to plant. Your guests will read this on their invitation.",
+};
+
+/** The stages a land design words its own way. */
+export const LAND_COPY = {
+  place: {
+    title: "The land",
+    lead: "Walk the places that call to you, and let one of them be yours. If you have no land yet, that is fine. Design the place you are dreaming of, and carry the design there when you find it.",
+    hand: "Give the land a chance to call you.",
+  },
+  elders: {
+    title: "Other eyes",
+    lead: "Show the design to anyone whose eye you trust: a neighbor, a grandparent, someone who has worked land for years. They see what you cannot yet.",
+    hand: "Ask them what they would change.",
+  },
+  modes: { have: "I have land", borrowed: "Borrowed land", looking: "Still looking", dream: "My dream place" },
+  walked: "The places I have walked",
+  walkedHand: "give the land a chance to call you",
+  felt: "What I felt there",
+  dreamHint: "The design works on a place you are still dreaming of. Design it now as if you were standing on it, and carry it to the land when you find it.",
+  noPlaces: "No places yet. Add the first one you walk, and write what you felt there.",
+  elderEyebrow: "For other eyes. You can look and suggest",
+  elderAsks: "asks for your eyes",
+  elderLead: "This is a piece of land being designed. Tap anywhere on it to leave a thought. What is not being seen yet?",
+  elderShare: "Send this link to anyone whose eye you trust. They see the map and can leave thoughts. They cannot change anything.",
+  elderShareText: "I am designing a piece of land. Would you look at it and tell me what I cannot see yet?",
+  elderLinkTitle: "Link for other eyes",
+  said: "What others have said",
+  saidEmpty: "Nothing yet. When someone leaves a thought, it appears here and as a pin on the map.",
+  pinNote: "Summer, twenty years from now. Each pin is a thought someone has left.",
+  prompts: [
+    "Is there anything here that cannot be seen from the house?",
+    "Is there a place where the water, the wind or the frost might surprise us?",
+    "Which plant would you place somewhere else, and why?",
+    "What does this land need in its first three years that has not been thought of?",
+  ] as string[],
+  settingsLead: "Your links, your email for signing back in, a copy of everything, and a way to delete it all.",
+  inviteTitle: "Invitation to design with you",
+  inviteNote: "Not used yet. The first person to open it joins you in this design.",
+  inviteShare: "Come and design this land with me.",
+  elderSettingsNote: "They see the design and can leave thoughts.",
+  meNote: "Keep it like a house key. It opens your design as you.",
+  mine: "My private link",
+  deleteHint: "This removes the design and every link, for good.",
+  deleteWaits: "Because someone has joined you, it waits three days first, so they can save a copy.",
+  deleteNow: "No one has joined you, so it happens at once.",
+  downloadHint: "One file with the whole design in it: the map and your notes. Keep it somewhere safe.",
+  elderYouAre: "You are here as another pair of eyes",
+  designerYouAre: "You are here as the designer",
+  reportOff: "If something here is not right, tell Rye in a few words. It goes to Rye, who made this.",
+  privateFooter: "This design is private. What you see here was shared with you, so please keep it among friends.",
+  privacy: [
+    "Every design here is private. Only you, and the people you send a link to, can see it. Nobody but you sees an email address.",
+    "Your design is kept on multiplayer.earth's private storage. It is private, but it is not end to end encrypted. Search engines are told not to list it.",
+    "You can download everything as one file, or delete everything, at any time from Settings. If someone has joined you, a delete waits three days, so they can save a copy first.",
+  ] as string[],
+};
+
+/** What the pages say when there is no plan to read: closed, resting, gone. They fit a wedding and a land design alike. */
+export const GONE = {
+  opening: "Opening your Space of Love",
+  restingTitle: "This Space of Love is resting",
+  restingLead: "It is resting for now.",
+  restingBody: "Nothing has been lost. Come back to the same link in a little while, or write to Rye if you wonder why.",
+  goneTitle: "This Space of Love is gone",
+  goneLead: "It has been deleted, and nothing of it is kept. Goodbye, and thank you for walking it. Anything deleted cannot be brought back.",
+  closedBody: "Open the link you were sent again, on this phone. If you cannot find it, and you gave an email when you began, ask for a new way in.",
+  back: "Go to Space of Love",
+  again: "Begin something new",
+};

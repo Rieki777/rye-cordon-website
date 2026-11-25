@@ -6,13 +6,16 @@
  * in, every link with Copy and Replace, a download of everything, the
  * privacy note, and the way to delete the wedding. Deleting waits three days
  * once your beloved has joined, so they can save a copy first.
+ * A land design shows only what applies to it: its links (mine, the one to
+ * invite a co-designer, the one for other eyes), the email, the download and
+ * the delete.
  */
 
 import { useEffect, useState } from "react";
 import { Button, ButtonRow, Card, Check, Field, Notice, Page, Segmented, Select } from "@/components/wedding/kit";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
 import { linkFor, useWedding } from "@/components/wedding/store";
-import { PRIVACY_NOTE, STAGE_COPY } from "@shared/wedding/copy";
+import { LAND_COPY, PRIVACY_NOTE, STAGE_COPY } from "@shared/wedding/copy";
 import { crownLine, who } from "@shared/wedding/terms";
 import type { Links, Seat } from "@shared/wedding/types";
 
@@ -26,8 +29,9 @@ type Kind = "me" | "invite" | "elder" | "guest";
 
 export default function SettingsStage() {
   const { view, act, links, sample, base } = useWedding();
-  const copy = STAGE_COPY.settings;
   const plan = view.plan;
+  const isLand = plan.kind === "land";
+  const copy = isLand ? { title: STAGE_COPY.settings.title, lead: LAND_COPY.settingsLead } : STAGE_COPY.settings;
   const settings = plan.settings;
   const me: Seat = view.seat ?? "a";
   const bJoined = plan.couple.seats.b.joined;
@@ -58,6 +62,7 @@ export default function SettingsStage() {
 
   const speakersValue = settings.speakers.join("");
   const nameOf = (s: Seat) => cap(who(plan, s).call);
+  const otherOne = (s: Seat) => (isLand ? who(plan, s).name ?? "Your co-designer" : cap(who(plan, s).call));
 
   async function rotate(kind: Kind) {
     const r = await act({ step: "link.rotate", kind });
@@ -93,7 +98,7 @@ export default function SettingsStage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `our-wedding-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `${isLand ? "my-design" : "our-wedding"}-${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -114,7 +119,7 @@ export default function SettingsStage() {
     return (
       <Page title="Goodbye" lead="Everything has been deleted. Thank you for walking this with us.">
         <ButtonRow className="mt-4">
-          <Button href="/games/wedding">Go to the door</Button>
+          <Button href="/space">Go to Space of Love</Button>
         </ButtonRow>
       </Page>
     );
@@ -133,6 +138,8 @@ export default function SettingsStage() {
 
   return (
     <Page title={copy.title} lead={copy.lead}>
+      {isLand ? null : (
+      <>
       <Card className="mt-2">
         <h2 className="m-0 text-[1.3rem] font-medium">The wedding day</h2>
         <Segmented
@@ -185,8 +192,10 @@ export default function SettingsStage() {
           />
         </div>
       </Card>
+      </>
+      )}
 
-      <Card className="mt-4">
+      <Card className={isLand ? "mt-2" : "mt-4"}>
         <h2 className="m-0 text-[1.3rem] font-medium">My email</h2>
         <form
           onSubmit={(e) => {
@@ -220,9 +229,21 @@ export default function SettingsStage() {
           <p className="mt-2">{SAMPLE_LINKS_NOTE}</p>
         ) : all ? (
           <>
-            {linkCard("me", "My private link", "Keep it like a house key. It opens your wedding as you.", all.me)}
-            {linkCard("invite", "Invitation for your beloved", "Not used yet. The first person to open it becomes your beloved.", all.invite, "Come and plan our wedding with me.")}
-            {linkCard("elder", "Link for your elders", "They see the design and can leave thoughts.", all.elder)}
+            {linkCard("me", isLand ? LAND_COPY.mine : "My private link", isLand ? LAND_COPY.meNote : "Keep it like a house key. It opens your wedding as you.", all.me)}
+            {linkCard(
+              "invite",
+              isLand ? LAND_COPY.inviteTitle : "Invitation for your beloved",
+              isLand ? LAND_COPY.inviteNote : "Not used yet. The first person to open it becomes your beloved.",
+              all.invite,
+              isLand ? LAND_COPY.inviteShare : "Come and plan our wedding with me.",
+            )}
+            {linkCard(
+              "elder",
+              isLand ? LAND_COPY.elderLinkTitle : "Link for your elders",
+              isLand ? LAND_COPY.elderSettingsNote : "They see the design and can leave thoughts.",
+              all.elder,
+            )}
+            {isLand ? null : (
             <div className="mt-6">
               <Check
                 label="An open link for guests"
@@ -232,6 +253,7 @@ export default function SettingsStage() {
               />
               {hasGuest ? linkCard("guest", "Open guest link", "Send it to your whole circle.", all.guest, "Come and choose a tree for our wedding.") : null}
             </div>
+            )}
           </>
         ) : (
           <p className="mt-2">One moment, while the links are found.</p>
@@ -241,7 +263,7 @@ export default function SettingsStage() {
       {!sample ? (
         <Card className="mt-4">
           <h2 className="m-0 text-[1.3rem] font-medium">Download everything</h2>
-          <p className="wr-hint">One file with the whole wedding in it: the plan, the circle and your notes. Keep it somewhere safe.</p>
+          <p className="wr-hint">{isLand ? LAND_COPY.downloadHint : "One file with the whole wedding in it: the plan, the circle and your notes. Keep it somewhere safe."}</p>
           <ButtonRow className="mt-2">
             <Button variant="outline" onClick={() => void download()} disabled={exporting === "working"}>
               {exporting === "working" ? "Preparing" : "Download everything"}
@@ -255,7 +277,7 @@ export default function SettingsStage() {
         <h2 id="priv" className="m-0 text-[1.3rem] font-medium">
           How this is kept private
         </h2>
-        {PRIVACY_NOTE.map((p) => (
+        {(isLand ? LAND_COPY.privacy : PRIVACY_NOTE).map((p) => (
           <p key={p.slice(0, 20)} className="mt-3 text-[1rem] text-[var(--wr-soft)]">
             {p}
           </p>
@@ -268,7 +290,7 @@ export default function SettingsStage() {
           <>
             <Notice tone="care" title="A delete is waiting">
               <p className="m-0">
-                {ask.by === me ? "You" : cap(who(plan, ask.by).call)} asked to delete this wedding on {fmt(new Date(ask.at))}. It will be deleted on {fmt(deadline)}. Until then, you can both download a copy.
+                {ask.by === me ? "You" : otherOne(ask.by)} asked to delete this {isLand ? "design" : "wedding"} on {fmt(new Date(ask.at))}. It will be deleted on {fmt(deadline)}. Until then, you can both download a copy.
               </p>
             </Notice>
             {ask.by === me ? (
@@ -282,8 +304,14 @@ export default function SettingsStage() {
         ) : (
           <>
             <p className="wr-hint">
-              This removes the plan, the circle and every link, for good.{" "}
-              {bJoined ? "Because your beloved has joined, it waits three days first, so they can save a copy." : "Your beloved has not joined, so it happens at once."}
+              {isLand ? LAND_COPY.deleteHint : "This removes the plan, the circle and every link, for good."}{" "}
+              {isLand
+                ? bJoined
+                  ? LAND_COPY.deleteWaits
+                  : LAND_COPY.deleteNow
+                : bJoined
+                  ? "Because your beloved has joined, it waits three days first, so they can save a copy."
+                  : "Your beloved has not joined, so it happens at once."}
             </p>
             <form
               onSubmit={(e) => {

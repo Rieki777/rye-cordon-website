@@ -19,6 +19,7 @@ interface LayoutProps {
 const navLinks = [
   { href: "/", label: "Home" },
   { href: "/games", label: "Games" },
+  { href: "/space", label: "Space of Love" },
   { href: "/journey", label: "Story" },
   { href: "/reel", label: "📽️ & 📜" },
   { href: "/book", label: "The Book" },
@@ -26,10 +27,10 @@ const navLinks = [
 ];
 
 const footerLinks = [
-  ...navLinks.slice(0, 5),
+  ...navLinks.slice(0, 6),
   { href: "/blog", label: "Writings" },
   { href: "/resources", label: "Toolkit" },
-  ...navLinks.slice(5),
+  ...navLinks.slice(6),
   { href: "/work-with-me", label: "Work with me" },
   { href: "/roles", label: "Explore open roles" },
   { href: "/sources", label: "Sources" },

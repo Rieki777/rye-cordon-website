@@ -9,10 +9,13 @@ export const SITE = "https://multiplayer.earth";
 
 /** Paths the app actually serves. Anything else is a 404 (served in the night style). */
 export const KNOWN_ROUTES =
-  /^\/(?:games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles|sources)?\/?$/;
+  /^\/(?:space|games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles|sources)?\/?$/;
 
 /** A private wedding page: /w and everything under it. Never indexed. */
 export const isWeddingPage = (pathname: string) => pathname === "/w" || pathname.startsWith("/w/");
+
+/** Space of Love, the app's public home. */
+export const isSpaceHome = (pathname: string) => pathname === "/space";
 
 /** The wedding rite's public door and its sample wedding. */
 export const isWeddingDoor = (pathname: string) => pathname === "/games/wedding" || pathname.startsWith("/games/wedding/");
@@ -21,6 +24,7 @@ export const isWeddingDoor = (pathname: string) => pathname === "/games/wedding"
 export const isNightRoute = (pathname: string) =>
   pathname === "/" ||
   pathname === "/games" ||
+  isSpaceHome(pathname) ||
   isWeddingDoor(pathname) ||
   isWeddingPage(pathname) ||
   pathname === "/contact" ||
@@ -61,6 +65,11 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
     title: "The games in play | multiplayer.earth",
     description:
       "Amora, the ReGen Ship, ReGen Civics and Village OS: the regenerative village games Rye Cordon is playing right now, how he builds them, and a demo you can play.",
+  },
+  "/space": {
+    title: "Space of Love | multiplayer.earth",
+    description:
+      "Design the land you will love for life, and marry it. Plan a wedding, marry a land with the person you already love, or design a homestead on your own. Private by default.",
   },
   "/games/wedding": {
     title: "The Vedic Civilization Wedding Rite | multiplayer.earth",
@@ -129,9 +138,9 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
   if (isWeddingDoor(path)) return { ...ROUTES["/games/wedding"], canonical: `${SITE}/games/wedding` };
   if (isWeddingPage(path)) {
     return {
-      title: "A private wedding | multiplayer.earth",
-      description: "A private wedding on multiplayer.earth. Only people who were sent the link can see it.",
-      canonical: `${SITE}/games/wedding`,
+      title: "A private Space of Love | multiplayer.earth",
+      description: "A private Space of Love on multiplayer.earth. Only people who were sent the link can see it.",
+      canonical: `${SITE}/space`,
     };
   }
 

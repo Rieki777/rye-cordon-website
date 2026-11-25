@@ -6,17 +6,22 @@
  * two private links, shown here once in full: the first partner's own link,
  * and the invitation for the beloved. The view that comes back is parked in
  * firstViews so the next screen draws without another fetch.
+ * The address says which way in this is: ?way=wedding (the default),
+ * ?way=together for a couple who chose each other long ago, or ?way=land for
+ * one person designing a homestead, who is asked only what to call the land.
  * A hidden text box named "company" is a trap for form-filling robots: people
  * never see it, so it stays empty.
  */
 
 import { useRef, useState, type FormEvent } from "react";
+import { useLocation, useSearch } from "wouter";
 import { Button, ButtonRow, Card, Field, Notice, Page, Segmented, TextArea } from "@/components/wedding/kit";
 import { LinkBox } from "@/components/wedding/journey/parts";
+import { buildCreateBody, wayFrom } from "@/components/wedding/journey/newBody";
 import { firstViews, linkFor, TROUBLE, weddingApi, type Trouble } from "@/components/wedding/store";
-import { PRIVACY_NOTE, STAGE_COPY } from "@shared/wedding/copy";
+import { LAND_COPY, NEW_WAY, PRIVACY_NOTE, STAGE_COPY } from "@shared/wedding/copy";
 import { booksWords } from "@shared/wedding/terms";
-import type { Links, Word } from "@shared/wedding/types";
+import { LIMITS, type Links, type Word } from "@shared/wedding/types";
 import "@/styles/wedding.css";
 
 const WORDS = [
@@ -30,7 +35,11 @@ interface Made {
 }
 
 export default function New() {
+  const way = wayFrom(useSearch());
+  const [, navigate] = useLocation();
   const c = STAGE_COPY.story;
+  const together = way === "together";
+  const [landName, setLandName] = useState("");
   const startedAt = useRef(Date.now());
   const [wordA, setWordA] = useState<Word>("Goddess");
   const [wordB, setWordB] = useState<Word>("God");
@@ -58,32 +67,36 @@ export default function New() {
     if (busy) return;
     setBusy(true);
     setTrouble(null);
-    const r = await weddingApi.create({
-      a: { word: wordA, ...(nameA.trim() ? { name: nameA.trim() } : {}) },
-      b: { word: wordB, ...(nameB.trim() ? { name: nameB.trim() } : {}) },
-      ...(own && ownWords.trim() ? { ownWords: ownWords.trim() } : {}),
-      ...(email.trim() ? { email: email.trim() } : {}),
-      company,
-      startedAt: startedAt.current,
-    });
+    const r = await weddingApi.create(
+      buildCreateBody({ way, wordA, wordB, nameA, nameB, own, ownWords, email, landName, company, startedAt: startedAt.current }),
+    );
     setBusy(false);
     if (!r.ok) {
       setTrouble(r.error);
       return;
     }
     firstViews.set(r.data.sid, r.data.view);
+    if (way === "land") {
+      // a design on its own has no beloved to invite: go straight to the land
+      navigate(`/w/${r.data.sid}/place`);
+      return;
+    }
     setMade({ sid: r.data.sid, links: r.data.links });
   }
 
   if (made) {
     return (
-      <div className="pt-16">
-      <Page eyebrow="Our wedding" title="You have begun." lead="Your wedding now exists, and it is private. Two links belong to it. Keep the first one safe, and send the second to your beloved.">
+      <div className="pt-16 md:pt-24">
+      <Page
+        eyebrow={together ? NEW_WAY.together.eyebrow : "Our wedding"}
+        title={together ? NEW_WAY.together.madeTitle : "You have begun."}
+        lead={together ? NEW_WAY.together.madeLead : "Your wedding now exists, and it is private. Two links belong to it. Keep the first one safe, and send the second to your beloved."}
+      >
         <Card className="mt-2">
           <h2 className="m-0 text-[1.3rem] font-medium">Your private link</h2>
           <LinkBox
             title="Your private link"
-            note="Keep it like a house key. Anyone who has it can open your wedding as you."
+            note={`Keep it like a house key. Anyone who has it can open your ${together ? "Space of Love" : "wedding"} as you.`}
             url={linkFor(made.links.me)}
           />
         </Card>
@@ -92,9 +105,9 @@ export default function New() {
             <h2 className="m-0 text-[1.3rem] font-medium">Invite your beloved</h2>
             <LinkBox
               title="Invitation for your beloved"
-              note="It works once. The first person to open it becomes your beloved in this wedding."
+              note={together ? NEW_WAY.together.inviteNote : "It works once. The first person to open it becomes your beloved in this wedding."}
               url={linkFor(made.links.invite)}
-              shareText="Come and plan our wedding with me."
+              shareText={together ? NEW_WAY.together.inviteShare : "Come and plan our wedding with me."}
             />
           </Card>
         ) : null}
@@ -109,11 +122,32 @@ export default function New() {
   }
 
   return (
-    <div className="pt-16">
-    <Page eyebrow="Our wedding, the first page" title={c.title} lead={c.lead} hand={c.hand}>
+    <div className="pt-16 md:pt-24">
+    <Page
+      eyebrow={way === "land" ? NEW_WAY.land.eyebrow : together ? NEW_WAY.together.eyebrow : NEW_WAY.wedding.eyebrow}
+      title={way === "land" ? NEW_WAY.land.title : together ? NEW_WAY.together.title : c.title}
+      lead={way === "land" ? NEW_WAY.land.lead : together ? NEW_WAY.together.lead : c.lead}
+      hand={way === "land" ? NEW_WAY.land.hand : together ? NEW_WAY.together.hand : c.hand}
+    >
       <form onSubmit={submit} noValidate>
         {trouble ? <Notice tone="care">{TROUBLE[trouble]}</Notice> : null}
 
+        {way === "land" ? (
+          <Card className="mt-4">
+            <Field
+              label={NEW_WAY.land.landLabel}
+              hint={NEW_WAY.land.landHint}
+              value={landName}
+              onChange={(e) => setLandName(e.target.value)}
+              maxLength={LIMITS.name}
+              autoComplete="off"
+            />
+            <Field label={NEW_WAY.land.nameLabel} value={nameA} onChange={(e) => setNameA(e.target.value)} maxLength={80} autoComplete="given-name" />
+          </Card>
+        ) : null}
+
+        {way !== "land" ? (
+          <>
         <Card className="mt-4">
           <Segmented label="You are" options={WORDS} value={wordA} onChange={setWordA} />
           <Field label="Your name, if you like" value={nameA} onChange={(e) => setNameA(e.target.value)} maxLength={80} autoComplete="given-name" />
@@ -151,6 +185,8 @@ export default function New() {
           )}
           <p className="wr-hint mt-2">Your beloved chooses their own words once they join.</p>
         </Card>
+          </>
+        ) : null}
 
         <div className="mt-6">
           <Field
@@ -171,22 +207,22 @@ export default function New() {
         </div>
 
         <details className="mt-6 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
-          <summary className="cursor-pointer text-[1rem] font-medium">How this is kept private</summary>
-          {PRIVACY_NOTE.map((p) => (
+          <summary className="flex min-h-[44px] cursor-pointer items-center text-[1rem] font-medium">How this is kept private</summary>
+          {(way === "land" ? LAND_COPY.privacy : PRIVACY_NOTE).map((p) => (
             <p key={p.slice(0, 20)} className="mt-3 text-[0.98rem] text-[var(--wr-soft)]">
               {p}
             </p>
           ))}
         </details>
 
-        <p className="wr-hint mt-4">This is for adults planning their own wedding.</p>
+        {way === "land" ? null : <p className="wr-hint mt-4">{together ? NEW_WAY.together.hint : NEW_WAY.wedding.hint}</p>}
 
         <ButtonRow className="mt-4">
           <Button type="submit" size="large" disabled={busy}>
-            {busy ? "Beginning" : "Begin, and invite my beloved"}
+            {busy ? "Beginning" : way === "land" ? NEW_WAY.land.begin : "Begin, and invite my beloved"}
           </Button>
         </ButtonRow>
-        <p className="wr-hint mt-2">You get a private link. Keep it like a house key.</p>
+        <p className="wr-hint mt-2">{way === "land" ? NEW_WAY.land.hint : "You get a private link. Keep it like a house key."}</p>
       </form>
     </Page>
     </div>

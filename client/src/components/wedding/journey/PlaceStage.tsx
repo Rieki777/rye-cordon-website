@@ -6,7 +6,8 @@
  * us": its size, climate and which way things lie. Those facts steer the
  * plant list, the pond and the windbreak on the next screen. When the size
  * or the top of the map changes, the gate is set again so the walk still
- * begins at a sensible edge.
+ * begins at a sensible edge. In a land design the same page is called "The
+ * land" and speaks in the first person.
  */
 
 import { useState } from "react";
@@ -14,7 +15,7 @@ import { Button, ButtonRow, Card, Chip, Empty, Field, Notice, Page, Segmented, S
 import { COMPASS_OPTIONS } from "@/components/wedding/journey/parts";
 import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
-import { STAGE_COPY } from "@shared/wedding/copy";
+import { LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
 import { defaultGate } from "@shared/wedding/land";
 import { LIMITS, type Climate, type Compass, type LandMode } from "@shared/wedding/types";
 
@@ -47,7 +48,8 @@ const ZONES = [NOT_SURE, ...Array.from({ length: 13 }, (_, i) => ({ value: Strin
 export default function PlaceStage() {
   const { view, act } = useWedding();
   const { href } = useStage();
-  const copy = STAGE_COPY.place;
+  const isLand = view.plan.kind === "land";
+  const copy = isLand ? LAND_COPY.place : STAGE_COPY.place;
   const land = view.plan.land;
   const hasDesign = view.plan.items.length > 0;
 
@@ -90,21 +92,27 @@ export default function PlaceStage() {
   return (
     <Page title={copy.title} lead={copy.lead} hand={copy.hand}>
       <Card className="mt-2">
-        <Segmented label="Where are you with the land?" options={MODES} value={land.mode} onChange={(mode) => void act({ step: "land.set", mode })} />
+        <Segmented
+          label="Where are you with the land?"
+          options={isLand ? MODES.map((m) => ({ ...m, label: LAND_COPY.modes[m.value] })) : MODES} value={land.mode}
+          onChange={(mode) => void act({ step: "land.set", mode })}
+        />
         {land.mode === "looking" || land.mode === "dream" ? (
           <p className="wr-hint mt-2">
-            The whole rite works on a place you are still dreaming of. Design it now as if you were standing on it, and carry the design to the land when you find it.
+            {isLand
+              ? LAND_COPY.dreamHint
+              : "The whole rite works on a place you are still dreaming of. Design it now as if you were standing on it, and carry the design to the land when you find it."}
           </p>
         ) : null}
       </Card>
 
       <section aria-labelledby="place-log" className="mt-8">
         <h2 id="place-log" className="m-0 text-[1.4rem] font-medium">
-          The places we have walked
+          {isLand ? LAND_COPY.walked : "The places we have walked"}
         </h2>
-        <p className="wr-hand">give the land a chance to call you both</p>
+        <p className="wr-hand">{isLand ? LAND_COPY.walkedHand : "give the land a chance to call you both"}</p>
         {land.places.length === 0 ? (
-          <Empty>No places yet. Add the first one you walk, and write what you felt there.</Empty>
+          <Empty>{isLand ? LAND_COPY.noPlaces : "No places yet. Add the first one you walk, and write what you felt there."}</Empty>
         ) : (
           <ul className="m-0 list-none space-y-4 p-0">
             {land.places.map((p) => (
@@ -125,7 +133,7 @@ export default function PlaceStage() {
                   />
                   <TextArea
                     key={`t-${p.id}-${p.note ?? ""}`}
-                    label="What we know about it"
+                    label={isLand ? "What I know about it" : "What we know about it"}
                     defaultValue={p.note ?? ""}
                     maxLength={LIMITS.note}
                     rows={2}
@@ -136,7 +144,7 @@ export default function PlaceStage() {
                   />
                   <TextArea
                     key={`f-${p.id}-${p.felt ?? ""}`}
-                    label="What we felt there"
+                    label={isLand ? LAND_COPY.felt : "What we felt there"}
                     className="[&_textarea]:!text-[1.45rem] [&_textarea]:!leading-tight [&_textarea]:![font-family:var(--wr-hand)] [&_textarea]:!text-[var(--wr-river-deep)]"
                     defaultValue={p.felt ?? ""}
                     maxLength={LIMITS.note}
@@ -188,7 +196,7 @@ export default function PlaceStage() {
 
       <section aria-labelledby="land-tells" className="mt-10">
         <h2 id="land-tells" className="m-0 text-[1.4rem] font-medium">
-          What the land tells us
+          {isLand ? "What the land tells me" : "What the land tells us"}
         </h2>
         <p className="wr-hint mt-1">These facts steer the plant list, the pond and the windbreak. You can change them any time.</p>
 

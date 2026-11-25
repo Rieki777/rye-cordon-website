@@ -129,6 +129,36 @@ describe("the rite's words", () => {
     expect(Object.keys(copy.STAGE_COPY).length).toBe(15);
   });
 
+  it("fills Space of Love's home, the three ways in and the land's own words", () => {
+    expect(copy.SPACE.ways.map((w) => w.href)).toEqual(["/w/new?way=wedding", "/w/new?way=together", "/w/new?way=land"]);
+    expect(copy.SPACE.marriage.length).toBe(4);
+    expect(copy.SPACE.today.length).toBe(2);
+    expect(copy.SPACE.coming.length).toBe(3);
+    expect(copy.LAND_COPY.prompts.length).toBe(4);
+    expect(copy.LAND_COPY.place.title).toBe("The land");
+    expect(copy.LAND_COPY.elders.title).toBe("Other eyes");
+    expect(copy.TOGETHER_STORY.title).not.toBe(copy.STAGE_COPY.story.title);
+  });
+
+  it("keeps a land design's own words free of wedding, God, Goddess and the beloved", () => {
+    const land = under(ALL, /^copy\.LAND_COPY\./).filter((s) => !/^copy\.LAND_COPY\.(place|elders)\.hand/.test(s.path));
+    expect(land.length).toBeGreaterThan(30);
+    expect(hits(land, ["wedding", "beloved", "goddess", "elders", "marry", "bride"])).toEqual([]);
+    expect(land.filter((s) => /\bGod\b/.test(s.text)).map((s) => s.path)).toEqual([]);
+  });
+
+  it("words the closed, resting and gone pages so they fit a wedding and a land design", () => {
+    const gone = under(ALL, /^copy\.GONE\./);
+    expect(gone.length).toBe(9);
+    expect(hits(gone, ["wedding", "beloved", "bride", "elder"])).toEqual([]);
+  });
+
+  it("makes no money promises and no promise with a date in Space of Love's home", () => {
+    const space = under(ALL, /^copy\.SPACE\./);
+    expect(hits(space, ["price", "pay", "buy", "subscribe", "free", "soon", "meat"])).toEqual([]);
+    expect(space.filter((s) => /\b20\d\d\b/.test(s.text)).map((s) => s.path)).toEqual([]);
+  });
+
   it("fills the door, the notes, the day, the living map and the kin words", () => {
     expect(copy.DOOR.steps.length).toBe(7);
     expect(copy.DOOR.source.length).toBeGreaterThanOrEqual(3);
