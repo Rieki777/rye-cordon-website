@@ -66,7 +66,7 @@ export function ScaleControls({ image, pins, hasItems, onApply, onStartOver, onC
           ) : null}
           <div className="wr-btnrow">
             <Button type="submit" disabled={!result}>
-              Set the scale
+              Use this distance
             </Button>
             <Button variant="quiet" onClick={onStartOver}>
               Start over
