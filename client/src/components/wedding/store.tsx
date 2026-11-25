@@ -205,9 +205,15 @@ export function WeddingProvider({
     [sid],
   );
 
+  // once a design is deleted it stays deleted on this screen: no later poll may call it "closed"
+  const goneRef = useRef(false);
+
   const refresh = useCallback(async () => {
+    if (goneRef.current) return;
     const have = viewRef.current;
     const r = await call<View>("GET", have ? `/me?v=${versions(have.v)}` : "/me", sid);
+    // an answer that was already on its way when the design was deleted changes nothing
+    if (goneRef.current) return;
     if (r.ok) {
       if (r.status !== 204) take(r.data);
       else setStatus("ready");
@@ -265,6 +271,7 @@ export function WeddingProvider({
         return null;
       }
       if (r.data.deleted) {
+        goneRef.current = true;
         setStatus("gone");
         return { deleted: true };
       }
