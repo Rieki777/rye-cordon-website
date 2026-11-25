@@ -74,7 +74,7 @@ describe("a public copy", () => {
     const allowed = new Set(["role", "plantId", "custom", "label", "at", "row", "area", "path", "layer", "style", "mix", "growing", "qty"]);
     for (const it of pub.items) for (const k of Object.keys(it)) expect(allowed.has(k), k).toBe(true);
     expect(Object.keys(pub.land).sort()).toEqual(expect.arrayContaining(["widthM", "depthM", "hemisphere", "climate", "upIs"]));
-    expect(Object.keys(pub.land).every((k) => ["widthM", "depthM", "hemisphere", "climate", "zone", "upIs", "slopeFaces", "waterRunsTo", "windFrom", "boundary", "ecoregion", "image"].includes(k))).toBe(true);
+    expect(Object.keys(pub.land).every((k) => ["widthM", "depthM", "hemisphere", "climate", "zone", "upIs", "slopeFaces", "waterRunsTo", "windFrom", "boundary", "boundarySoft", "ecoregion", "image"].includes(k))).toBe(true);
   });
 
   it("cleans links and emails out of labels and words, and caps them", () => {

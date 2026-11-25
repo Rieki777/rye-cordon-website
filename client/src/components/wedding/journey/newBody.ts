@@ -9,7 +9,7 @@
 import type { NewWeddingInput } from "@/components/wedding/store";
 import { COMMONS_ID, type PublicDesign, type PublicItem } from "@shared/wedding/commons";
 import { defaultGate } from "@shared/wedding/land";
-import { starterById, starterLand, type Starter, type StarterId } from "@shared/wedding/starters";
+import { starterById, starterLand, type Starter, type StarterId, starterLandFields } from "@shared/wedding/starters";
 import type { ItemIn, Step } from "@shared/wedding/steps";
 import { LIMITS, type Climate, type Land, type Word } from "@shared/wedding/types";
 
@@ -110,15 +110,23 @@ function itemSteps(items: ItemIn[]): Step[] {
 /**
  * What to send once a starter's land design exists: its size and climate,
  * then its items. The size comes first, because a plant cannot be placed
- * off the land. Bare land in the default climate needs nothing at all.
+ * off the land. The shape always goes too, so a pot's small map loses the soft line a new design begins with.
  */
 export function starterSteps(starter: Starter, climate: Climate): Step[] {
+  // with no seed, every design begun from this starter has the starter's own soft shape, and its items fit it
   const land = starterLand(starter, climate);
+  const fields = starterLandFields(starter);
   const items = starter.itemsFor(land);
-  const asIs = starter.widthM === 100 && starter.depthM === 100 && climate === "temperate";
-  const out: Step[] = [];
-  if (!asIs) out.push({ step: "land.set", widthM: starter.widthM, depthM: starter.depthM, climate, gate: defaultGate(land) });
-  return [...out, ...itemSteps(items)];
+  const shape: Step = {
+    step: "land.set",
+    widthM: fields.widthM,
+    depthM: fields.depthM,
+    climate,
+    // a starter with a line of its own sends it; one without (the pot) clears the line a new design begins with
+    ...(fields.boundary ? { boundary: fields.boundary, boundarySoft: true } : { boundary: null }),
+    gate: fields.gate ?? defaultGate(land),
+  };
+  return [shape, ...itemSteps(items)];
 }
 
 /** What to send once a design begun from a shared design exists: one land.set with its shape, then its items. */

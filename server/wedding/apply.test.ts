@@ -7,6 +7,8 @@ import { describe, expect, it, vi } from "vitest";
 
 // lane B writes the real one; here only its shape matters
 vi.mock("../../shared/wedding/land", () => ({
+  // these tests reason about a plain square hectare
+  defaultLand: () => ({ widthM: 100, depthM: 100, gate: { x: 50, y: 100 } }),
   spotNumbers: (plan: { items: { id: string; when: string }[] }) =>
     Object.fromEntries(plan.items.filter((i) => i.when === "day").map((i, n) => [i.id, n + 1])),
 }));

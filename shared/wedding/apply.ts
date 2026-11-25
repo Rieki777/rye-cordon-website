@@ -7,7 +7,7 @@
  * copied first.
  */
 
-import { spotNumbers } from "./land";
+import { defaultLand, spotNumbers } from "./land";
 import { STEP_ROLES, StepError, type ItemIn, type Step } from "./steps";
 import { who } from "./terms";
 import {
@@ -110,15 +110,14 @@ function freshDocs(wid: string, now: string): Docs {
       couple: {
         seats: { a: { word: "God", joined: false }, b: { word: "Goddess", joined: false } },
       },
+      // a new design begins on a soft, irregular, oblong piece of land of about a hectare: never a square
       land: {
         mode: "have",
-        widthM: 100,
-        depthM: 100,
         hemisphere: "N",
         climate: "temperate",
         upIs: "N",
-        gate: { x: 50, y: 100 },
         places: [],
+        ...defaultLand(wid),
       },
       items: [],
       notes: [],

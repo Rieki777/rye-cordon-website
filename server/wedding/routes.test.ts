@@ -13,6 +13,8 @@ import path from "path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../shared/wedding/land", () => ({
+  // these tests reason about a plain square hectare
+  defaultLand: () => ({ widthM: 100, depthM: 100, gate: { x: 50, y: 100 } }),
   spotNumbers: (plan: { items: { id: string }[] }) => Object.fromEntries(plan.items.map((i, n) => [i.id, n + 1])),
 }));
 
