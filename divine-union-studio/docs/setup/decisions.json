@@ -214,6 +214,200 @@
         }
       ],
       "recommended": "ai-character"
+    },
+    {
+      "key": "du-world-merge",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "Your partner's bible: the couple is enlightened but broke and building a media business. Merge that with the Studio's world (the Ministry, Field Adjacency from $111,111, \"The Field is at capacity\")?",
+      "context": "Merged, the joke stacks: Field Adjacency costs $111,111, the Field is at capacity, and the bank account is empty. Any Venmo joke never shows a real handle.",
+      "options": [
+        {
+          "key": "merge",
+          "label": "Merge both worlds",
+          "detail": "Broke, and the Field is at capacity. Both stay."
+        },
+        {
+          "key": "bible-wins",
+          "label": "Bible world replaces it",
+          "detail": "Drop the Ministry and Field Adjacency. Broke couple, media business."
+        },
+        {
+          "key": "ministry-only",
+          "label": "Keep the Ministry only",
+          "detail": "Leave out enlightened but broke."
+        }
+      ],
+      "recommended": "merge"
+    },
+    {
+      "key": "du-cast",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "Your partner's bible names her character Stacy Gardens. Is that the name? It also adds a Social Media Manager (the first recruit, on a special rate). Who plays her?",
+      "context": "Nothing uses Stacy's name until this is answered. Anyone else on camera needs to agree in writing first (kayfabe.md, partner_consent).",
+      "options": [
+        {
+          "key": "stacy-smm-later",
+          "label": "Stacy. SMM later",
+          "detail": "Your partner is Stacy Gardens. The Social Media Manager waits until someone is cast."
+        },
+        {
+          "key": "stacy-smm-cast",
+          "label": "Stacy. SMM is cast",
+          "detail": "Tap this, then tell me in chat who plays her. I don't need her real name."
+        },
+        {
+          "key": "other-name",
+          "label": "A different name",
+          "detail": "Tap Something else and name her."
+        }
+      ],
+      "recommended": "stacy-smm-later"
+    },
+    {
+      "key": "du-names-on-camera",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "On camera, do Brad and Stacy use names? The bible's dialogue runs on them (\"Right. Sorry.\" \"Convenient.\"). The Studio's voice rule 7 says they use titles, never names, when they speak to the audience.",
+      "options": [
+        {
+          "key": "names",
+          "label": "Names, everywhere",
+          "detail": "Brad and Stacy, to each other and to the audience. Rule 7 goes."
+        },
+        {
+          "key": "names-to-each",
+          "label": "Names to each other",
+          "detail": "Names when they talk to each other, titles when they address the audience."
+        },
+        {
+          "key": "titles",
+          "label": "Titles only",
+          "detail": "Keep rule 7 as it is."
+        }
+      ],
+      "recommended": "names-to-each"
+    },
+    {
+      "key": "du-course-prices",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "The bible's course is $7,777 and the Social Media Manager rate is $3,333. Both are under your $11,111 floor, so every card would flag price_too_plausible. Which?",
+      "options": [
+        {
+          "key": "raise",
+          "label": "$77,777 and $33,333",
+          "detail": "Still angel numbers, and over the floor."
+        },
+        {
+          "key": "per-lifetime",
+          "label": "Per lifetime",
+          "detail": "$7,777 per lifetime and $3,333 per lifetime. An absurd unit clears the floor."
+        },
+        {
+          "key": "keep-flag",
+          "label": "Keep, accept the flag",
+          "detail": "Every card shows the flag, and you approve each one."
+        }
+      ],
+      "recommended": "raise"
+    },
+    {
+      "key": "du-products-line",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "\"REAL PRODUCTS AT 11,111 SUBSCRIBERS\": a follower goal suits the lane, but \"real products\" promises a sale, and right now nothing is for sale. Change it?",
+      "options": [
+        {
+          "key": "manifest",
+          "label": "In-world goal, no sale",
+          "detail": "For example: \"The Yogurt will be manifested at 11,111 souls.\" The goal stays, with no promise to sell."
+        },
+        {
+          "key": "keep",
+          "label": "Keep it word for word",
+          "detail": "The line promises real products later. Selling them would still need real-offers.md and your yes."
+        },
+        {
+          "key": "drop",
+          "label": "Drop the milestone",
+          "detail": "Leave the line out."
+        }
+      ],
+      "recommended": "manifest"
+    },
+    {
+      "key": "du-sacred-figures",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "The bible has Brad channel Jesus, Stacy channel Mary Magdalene, and frames the yogurt as communion. Your rules say no real religion's practice is the subject. A sacrament plus the yogurt's implied origin is the mix most likely to get reported. Which way?",
+      "options": [
+        {
+          "key": "angels-only",
+          "label": "Angels and Source only",
+          "detail": "Keep guides, angels, Source and archangels. Drop Jesus, Magdalene and the communion framing."
+        },
+        {
+          "key": "figures-no-communion",
+          "label": "Figures, no communion",
+          "detail": "Keep the Jesus and Magdalene channeling. The yogurt is never communion."
+        },
+        {
+          "key": "as-written",
+          "label": "Keep it all",
+          "detail": "As the bible has it. The religious_target flag shows on every card."
+        }
+      ],
+      "recommended": "angels-only"
+    },
+    {
+      "key": "du-look-mystery-school",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "The bible's look is a mystery school: gold, lavender, cream, lotus, mountains, sacred geometry, halos and handwritten accents. Add it to look round 2?",
+      "context": "Today's kit is ivory, ink, gold and greige: institutional. The new Blender station can render the sacred geometry, halos and product shots for this look.",
+      "options": [
+        {
+          "key": "add-f",
+          "label": "Add as direction F",
+          "detail": "Make F style frames next to C, D and E."
+        },
+        {
+          "key": "f-only",
+          "label": "F replaces C, D, E",
+          "detail": "Only the mystery school."
+        },
+        {
+          "key": "blend",
+          "label": "Blend F into the kit",
+          "detail": "Keep the institutional base. Add lavender, lotus and sacred geometry as accents."
+        }
+      ],
+      "recommended": "add-f"
+    },
+    {
+      "key": "du-bio-tagline",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "The bible's bios say \"comedy\" and \"may or may not be completely made up\". Both break your never-comedy rule. Use its tagline in the Studio bios instead: \"11,111 lifetimes. Two weeks together. We've figured everything out.\"?",
+      "options": [
+        {
+          "key": "tagline-plus-tell",
+          "label": "Tagline above the tell",
+          "detail": "Add the tagline. The tell line stays word for word."
+        },
+        {
+          "key": "tagline-is-tell",
+          "label": "Tagline becomes the tell",
+          "detail": "Replace KAYFABE_BIO_TELL with the tagline. That's your Railway step."
+        },
+        {
+          "key": "keep",
+          "label": "Keep the bios as they are"
+        }
+      ],
+      "recommended": "tagline-plus-tell"
     }
   ]
 }

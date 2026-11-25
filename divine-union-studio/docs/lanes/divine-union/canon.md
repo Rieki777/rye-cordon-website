@@ -65,6 +65,46 @@ Next: the first mention, thrown away
 
 - (empty)
 
+## Idea pool (proposed, not canon)
+
+These ideas came from the partner's ChatGPT session (the Creative Bible v2,
+kept in `source/`), shared by Rye on 2026-11-24.
+- Use them in shoot sheets and `canon_updates` proposals.
+- Never state them as established lore, and never copy their wording into
+  captions. The voice comes from `voice.md`.
+- An idea becomes canon when Rye approves it through `/canon`.
+- Open `/decide du-*` cards cover the ones that touch his rules.
+
+- **Two weeks together.** 11,111 lifetimes married, and in this
+  incarnation they reunited a few weeks ago. Every "first" (first
+  argument, first grocery run, first dishes) is ancient and brand new at
+  once.
+- **The number slips.** One of them says 10,000. The other corrects it to
+  11,111. The excuse: "Time is an illusion." This would sit next to the
+  rule that the count is never questioned, so Rye decides who slips, if
+  anyone.
+- **The interruption.** Mid-sentence, a guide, an angel or Source comes
+  through. Eyes close, posture goes solemn, and the message is confident
+  and oddly practical.
+- **Crossed transmissions.** Each receives a different message. Both are
+  certain. They work out which timeline sent which.
+- **Angel numbers.** 111, 333, 777, 3,333, 7,777 and 11,111 read as signs
+  in prices, clocks, receipts and subscriber counts.
+- **Ordinary problems, cosmic answers.** Lost keys, bad Wi-Fi, the dishes,
+  a text left on read, the rent.
+- **Coaching.** People bring real relationship questions ("red flag or
+  soul contract?") and get a framework from 11,111 lifetimes.
+- **The product line.** Fictional luxury goods, filmed like the most
+  expensive wellness ads: THE MOST DIVINE YOGURT™ first, then water,
+  candle, blanket, coffee and the relationship itself. The yogurt's origin
+  in the union stays implied, never stated or shown. No product makes a
+  health or food claim, and none exists or is for sale.
+- **The first recruit.** A Social Media Manager who joins on a special
+  angel-number rate and asks what the audience is thinking. Needs a cast
+  member (`/decide du-cast`).
+- **Enlightened, and the bank account.** Waits on `/decide du-world-merge`.
+- **The 11,111-follower milestone.** Waits on `/decide du-products-line`.
+
 ## Callbacks log
 
 Date | Bit | Where it was called back
