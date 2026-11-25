@@ -145,3 +145,26 @@ describe("MapFrame and MapKey", () => {
     expect(renderToStaticMarkup(h(MapKey, {}))).not.toContain("red pin");
   });
 });
+
+describe("places scale with the land", () => {
+  const mound = fixtureItems().find((i) => i.id === "mound")!;
+  const radius = (w: number, d: number) => {
+    const html = render({}, { ...plan, land: { ...plan.land, widthM: w, depthM: d, gate: { x: w / 2, y: d - 1 } }, items: [{ ...mound, at: { x: w / 2, y: d / 2 } }] });
+    return Number(html.match(/<circle cx="[\d.]+" cy="[\d.]+" r="([\d.]+)" fill="#c9b68a"/)![1]);
+  };
+  it("a mound is about 1.2 m across in a backyard and about 5 m on a hectare", () => {
+    expect(radius(10, 15) * 2).toBeLessThan(1.6);
+    expect(radius(100, 100) * 2).toBeGreaterThan(4.5);
+    expect(radius(100, 100) * 2).toBeLessThan(5.6);
+  });
+  it("hive boxes are small boxes, not a clearing", () => {
+    const hives = fixtureItems().find((i) => i.id === "hives")!;
+    const html = render({}, { ...plan, items: [hives] });
+    const w = Number(html.match(/<rect x="[\d.]+" y="[\d.]+" width="([\d.]+)" height="[\d.]+" rx="[\d.]+" fill="#e9b54e"/)![1]);
+    expect(w).toBeLessThan(2);
+  });
+  it("a claimed grove is a soft outline, not a solid block", () => {
+    const html = render({ claimed: { oaks: { label: "x", full: true } } });
+    expect(html).toContain('fill-opacity="0.09"');
+  });
+});

@@ -751,3 +751,61 @@ textarea.wr-input {
     display: none;
   }
 }
+
+/* ---------------- the shell around every stage ---------------- */
+
+/* the site's fixed header is 64 px tall on phones and 80 px from md up */
+.wr-shell {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 64px 0 56px;
+  background: #fbf6ea;
+  color: var(--wr-ink);
+}
+@media (min-width: 768px) {
+  .wr-shell {
+    padding-top: 80px;
+  }
+}
+.wr-shell-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 12px 16px 8px;
+}
+
+/* a slim strip above the shell in the sample wedding */
+.wr-sample-bar {
+  box-sizing: border-box;
+  padding: 64px 16px 8px;
+  background: var(--wr-gold-pale);
+  border-bottom: 1.5px solid var(--wr-line);
+}
+@media (min-width: 768px) {
+  .wr-sample-bar {
+    padding-top: 80px;
+  }
+}
+/* the bar already cleared the header, so the shell must not do it twice */
+.wr-sample-bar + .wr-shell {
+  padding-top: 0;
+  min-height: 0;
+}
+
+@media print {
+  html.wr-on header.fixed,
+  html.wr-on footer,
+  html.wr-on .skip-to-content {
+    display: none !important;
+  }
+  .wr-shell,
+  .wr-sample-bar + .wr-shell {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .wr-sample-bar {
+    display: none;
+  }
+}

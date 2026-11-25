@@ -66,19 +66,46 @@ export interface Foot {
   kind: "plant" | "place" | "gift";
 }
 
-/** Default size of each place, in meters: width, depth. */
-const PLACE_SIZE: Partial<Record<ItemRole, [number, number]>> = {
-  pond: [16, 13],
-  house: [6, 4.8],
-  garden: [12, 9],
-  mound: [5.2, 5.2],
-  gazebo: [4, 4],
-  "sleep-shelter": [5, 3],
-  bath: [3.6, 3.6],
-  hives: [10, 10],
-  hens: [6.8, 6.8],
-  goats: [8.4, 8.4],
-};
+/**
+ * How big each place is, in meters, from the land's shorter side `S`: a share
+ * of it, held between what the thing could really be in a backyard and on a
+ * hectare. The couple's own `area` always wins.
+ */
+const clampN = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+function placeSize(role: ItemRole, S: number): [number, number] {
+  const sq = (share: number, lo: number, hi: number): [number, number] => {
+    const v = clampN(S * share, lo, hi);
+    return [v, v];
+  };
+  const rect = (share: number, lo: number, hi: number, ratio: number): [number, number] => {
+    const v = clampN(S * share, lo, hi);
+    return [v, v * ratio];
+  };
+  switch (role) {
+    case "pond":
+      return rect(0.16, 2, 16, 0.8);
+    case "house":
+      return rect(0.07, 2.4, 6, 0.8);
+    case "garden":
+      return rect(0.12, 2, 12, 0.75);
+    case "mound":
+      return sq(0.055, 1.2, 5.2);
+    case "gazebo":
+      return sq(0.05, 1.2, 4);
+    case "sleep-shelter":
+      return rect(0.05, 1.8, 5, 0.6);
+    case "bath":
+      return sq(0.036, 1.2, 3.6);
+    case "hives":
+      return sq(0.1, 2, 10);
+    case "hens":
+      return sq(0.07, 1.8, 6.8);
+    case "goats":
+      return sq(0.085, 2.2, 8.4);
+    default:
+      return sq(0.024, 0.6, 2.4);
+  }
+}
 const ELLIPSE_ROLES = new Set<ItemRole>(["pond"]);
 const BOX_ROLES = new Set<ItemRole>(["house", "garden", "sleep-shelter"]);
 
@@ -125,22 +152,19 @@ export function footOf(item: Item, years: Years, w: number, d: number): Foot | n
     }
     return { id: item.id, shape: "circle", cx: at.x, cy: at.y, rx: crown / 2, ry: crown / 2, angle: 0, first: at, crown, kind };
   }
-  let [pw, ph] = placeSize(item.role);
-  if (item.area && (ELLIPSE_ROLES.has(item.role) || BOX_ROLES.has(item.role))) {
+  let [pw, ph] = placeSize(item.role, Math.min(w, d));
+  if (item.area) {
     pw = item.area.w;
     ph = item.area.h;
   }
-  const grow = Math.max(1, (L * 0.035) / Math.max(pw, ph));
+  // on a very large land a place still has to be seen
+  const grow = Math.max(1, (L * 0.02) / Math.max(pw, ph));
   pw *= grow;
   ph *= grow;
   const shape: FootShape = ELLIPSE_ROLES.has(item.role) ? "ellipse" : BOX_ROLES.has(item.role) ? "box" : "circle";
   const rx = shape === "circle" ? Math.min(pw, ph) / 2 : pw / 2;
   const ry = shape === "circle" ? rx : ph / 2;
   return { id: item.id, shape, cx: at.x, cy: at.y, rx, ry, angle: 0, first: at, crown: 0, kind };
-}
-
-function placeSize(role: ItemRole): [number, number] {
-  return PLACE_SIZE[role] ?? [2.4, 2.4];
 }
 
 /** A plain bounding radius, for rings and glows around a foot. */
@@ -194,7 +218,7 @@ export interface LabelSpot {
   anchor: "middle" | "start" | "end";
 }
 
-interface Box {
+export interface Box {
   x0: number;
   y0: number;
   x1: number;
@@ -209,11 +233,11 @@ const hit = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y
 export function placeLabels(
   reqs: LabelRequest[],
   size: number,
-  obstacles: { x: number; y: number; r: number }[],
+  obstacles: Box[],
   bounds: { w: number; d: number },
 ): Map<string, LabelSpot> {
   const out = new Map<string, LabelSpot>();
-  const taken: Box[] = obstacles.map((o) => ({ x0: o.x - o.r, y0: o.y - o.r, x1: o.x + o.r, y1: o.y + o.r }));
+  const taken: Box[] = [...obstacles];
   const h = size * 1.05;
   const gap = size * 0.25;
   for (const r of reqs) {

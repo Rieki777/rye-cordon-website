@@ -18,6 +18,12 @@ export interface Pin {
   label?: string;
 }
 
+/** Which side of its pin a label goes on: the side with room for it. */
+export function pinOnLeft(p: Pin, s: number, size: number, w: number): boolean {
+  const wide = Math.min(p.label?.length ?? 0, 30) * size * 0.4;
+  return p.at.x + 2.2 * s + wide > w - 0.3 && p.at.x - 2.2 * s - wide > 0.3 ? true : p.at.x > w * 0.8;
+}
+
 /** A foot's outline as an SVG shape, grown by `pad` meters. */
 export function FootShape({ foot, pad = 0, corner, ...rest }: { foot: Foot; pad?: number; corner?: number } & SVGAttributes<SVGElement>) {
   if (foot.shape === "circle" || foot.shape === "ellipse") {
@@ -46,8 +52,18 @@ export const GlowLayer = memo(function GlowLayer({ feet, claimed, u }: { feet: F
   for (const f of feet) {
     const c = claimed[f.id];
     if (!c) continue;
-    const base = Math.max(1.3 * u, f.crown * 0.35);
     const k = c.mine ? 1.35 : 1;
+    if (f.shape === "box" || f.shape === "capsule") {
+      // a grove or a row: a soft gold outline and a faint wash, so the plants stay clear
+      const pad = Math.max(1 * u, f.crown * 0.5);
+      out.push(
+        <g key={f.id} fill={GOLD_LIGHT} stroke={GOLD_LIGHT}>
+          <FootShape foot={f} pad={pad} fillOpacity={0.09 * k} strokeOpacity={0.75} strokeWidth={n2(0.6 * u * k)} strokeLinejoin="round" />
+        </g>,
+      );
+      continue;
+    }
+    const base = Math.max(1.3 * u, f.crown * 0.35);
     out.push(
       <g key={f.id} fill={GOLD_LIGHT}>
         <FootShape foot={f} pad={base * 1.7} opacity={0.12 * k} />
@@ -178,7 +194,7 @@ export const PinsLayer = memo(function PinsLayer({ pins, s, size, w }: { pins: P
     <g pointerEvents="none">
       {pins.map((p) => {
         const color = p.kind === "note" ? RIVER : SUGGEST;
-        const left = p.at.x > w * 0.62;
+        const left = pinOnLeft(p, s, size, w);
         return (
           <g key={p.id} className={`wr-pin wr-pin-${p.kind}`}>
             <g transform={`translate(${n2(p.at.x)} ${n2(p.at.y)}) scale(${n2(s)})`}>

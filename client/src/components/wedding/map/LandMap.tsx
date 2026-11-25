@@ -10,7 +10,7 @@
 import { forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { plantPoints } from "@shared/wedding/geometry";
 import { ROLE_KIND, type Item, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
-import { GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
+import { pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
 import { footOf, itemAria, larger, placeDiscs, placeLabels, type ClaimInfo, type Foot } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond } from "./places";
 import { Ground, PlantMarks } from "./plants";
@@ -195,10 +195,20 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
         const around = single ? Math.max(f.rx, f.ry) : f.crown / 2;
         return { id, text: c.label as string, x: single ? f.cx : x, y: single ? f.cy : y, clear: Math.max(around, disc ? R : 0) };
       });
+    // pin labels and stake discs are in the way of names, so names move aside
+    const pinBoxes = (pins ?? []).flatMap((p) => {
+      const s = u / zf;
+      const wide = Math.min(p.label?.length ?? 0, 30) * nameSize * 0.4;
+      const left = pinOnLeft(p, s, nameSize, w);
+      const tip = { x0: p.at.x - 2 * s, y0: p.at.y - 6 * s, x1: p.at.x + 2 * s, y1: p.at.y };
+      if (!p.label) return [tip];
+      const x0 = left ? p.at.x - 2.2 * s - wide : p.at.x + 2.2 * s;
+      return [tip, { x0, y0: p.at.y - 3.6 * s - nameSize * 0.8, x1: x0 + wide, y1: p.at.y - 3.6 * s + nameSize * 0.25 }];
+    });
     const spotsAt = placeLabels(
       reqs,
       nameSize,
-      discs.map((s) => ({ x: s.x, y: s.y, r: R })),
+      [...discs.map((s) => ({ x0: s.x - R, y0: s.y - R, x1: s.x + R, y1: s.y + R })), ...pinBoxes],
       { w, d },
     );
     const names: Name[] = reqs.map((r) => ({ id: r.id, text: r.text, spot: spotsAt.get(r.id)!, mine: !!claimed?.[r.id]?.mine }));
@@ -214,7 +224,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       else dots.push(...pts);
     }
     return { discs, names, dots };
-  }, [model, spots, claimed, planted, R, nameSize, w, d, u]);
+  }, [model, spots, claimed, planted, pins, zf, R, nameSize, w, d, u]);
 
   const interactive = !!onItem;
   const grouped = interactive || !!onLand;

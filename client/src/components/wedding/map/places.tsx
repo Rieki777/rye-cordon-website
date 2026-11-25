@@ -190,7 +190,7 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
     case "sleep-shelter":
       body = (
         <>
-          <rect x={n2(x0)} y={n2(y0)} width={n2(rx * 2)} height={n2(ry * 2)} rx={n2(Math.min(ry, 1.4 * u))} fill={ink ? "#ffffff" : "#e3cf9a"} stroke={ink ? ln : "#2f5236"} strokeWidth={n2(sw * 1.4)} strokeDasharray={dash} />
+          <rect x={n2(x0)} y={n2(y0)} width={n2(rx * 2)} height={n2(ry * 2)} rx={n2(Math.min(ry * 0.5, 1.4 * u))} fill={ink ? "#ffffff" : "#e3cf9a"} stroke={ink ? ln : "#2f5236"} strokeWidth={n2(sw * 1.4)} strokeDasharray={dash} />
           {[-0.5, 0, 0.5].map((k) => (
             <line key={k} x1={n2(cx + k * rx * 1.2 - ry * 0.4)} y1={n2(cy + ry * 0.55)} x2={n2(cx + k * rx * 1.2 + ry * 0.4)} y2={n2(cy - ry * 0.55)} stroke={ln} strokeWidth={n2(sw * 0.6)} opacity={0.6} />
           ))}
@@ -210,12 +210,12 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
       const hives = Math.max(2, Math.min(6, item.qty));
       body = (
         <>
-          <circle cx={n2(cx)} cy={n2(cy)} r={n2(rx)} fill={ink ? "none" : "#dfeab8"} fillOpacity={0.55} stroke={ln} strokeWidth={n2(sw * 0.7)} strokeDasharray={`${n2(0.8 * u)} ${n2(0.7 * u)}`} opacity={0.85} />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(rx)} fill={ink ? "none" : "#dfeab8"} fillOpacity={0.55} stroke={ln} strokeWidth={n2(sw * 0.7)} strokeDasharray={`${n2(Math.min(0.8 * u, rx * 0.16))} ${n2(Math.min(0.7 * u, rx * 0.14))}`} opacity={0.85} />
           {Array.from({ length: hives }, (_, i) => {
             const a = (i / hives) * Math.PI * 2 + 0.5;
             const hx = cx + Math.cos(a) * rx * 0.5;
             const hy = cy + Math.sin(a) * rx * 0.5;
-            return <rect key={i} x={n2(hx - 0.85 * u)} y={n2(hy - 0.65 * u)} width={n2(1.7 * u)} height={n2(1.3 * u)} rx={n2(0.4 * u)} fill={ink ? "#ffffff" : "#e9b54e"} stroke={ln} strokeWidth={n2(sw * 0.8)} />;
+            return <rect key={i} x={n2(hx - rx * 0.17)} y={n2(hy - rx * 0.13)} width={n2(rx * 0.34)} height={n2(rx * 0.26)} rx={n2(rx * 0.08)} fill={ink ? "#ffffff" : "#e9b54e"} stroke={ln} strokeWidth={n2(sw * 0.8)} />;
           })}
         </>
       );
@@ -228,18 +228,18 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
       const n = goats ? 2 : 3;
       body = (
         <>
-          <circle cx={n2(cx)} cy={n2(cy)} r={n2(rx)} fill={ink ? "none" : "#e4efc6"} fillOpacity={0.55} stroke={ring} strokeWidth={n2(sw * 3.4)} strokeDasharray={`${n2(0.5 * u)} ${n2(0.5 * u)}`} />
-          <rect x={n2(cx - rx * 0.32)} y={n2(cy - rx * 0.18)} width={n2(rx * 0.64)} height={n2(rx * 0.4)} rx={n2(0.3 * u)} fill={ink ? "#ffffff" : "#e3cf9a"} stroke={ln} strokeWidth={n2(sw * 0.7)} />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(rx)} fill={ink ? "none" : "#e4efc6"} fillOpacity={0.55} stroke={ring} strokeWidth={n2(sw * 3.4)} strokeDasharray={`${n2(Math.min(0.5 * u, rx * 0.1))} ${n2(Math.min(0.5 * u, rx * 0.1))}`} />
+          <rect x={n2(cx - rx * 0.32)} y={n2(cy - rx * 0.18)} width={n2(rx * 0.64)} height={n2(rx * 0.4)} rx={n2(rx * 0.05)} fill={ink ? "#ffffff" : "#e3cf9a"} stroke={ln} strokeWidth={n2(sw * 0.7)} />
           {Array.from({ length: n }, (_, i) => {
             const a = 2.2 + i * 1.5 + rnd();
             const hx = cx + Math.cos(a) * rx * 0.55;
             const hy = cy + Math.sin(a) * rx * 0.55 + rx * 0.05;
             return goats ? (
-              <ellipse key={i} cx={n2(hx)} cy={n2(hy)} rx={n2(0.7 * u)} ry={n2(0.4 * u)} fill={ink ? "#ffffff" : "#f1ece0"} stroke={ln} strokeWidth={n2(sw * 0.6)} />
+              <ellipse key={i} cx={n2(hx)} cy={n2(hy)} rx={n2(rx * 0.1)} ry={n2(rx * 0.06)} fill={ink ? "#ffffff" : "#f1ece0"} stroke={ln} strokeWidth={n2(sw * 0.6)} />
             ) : (
               <g key={i}>
-                <ellipse cx={n2(hx)} cy={n2(hy)} rx={n2(0.45 * u)} ry={n2(0.33 * u)} fill={ink ? "#ffffff" : "#c4572f"} stroke={ln} strokeWidth={n2(sw * 0.5)} />
-                <circle cx={n2(hx + 0.4 * u)} cy={n2(hy - 0.2 * u)} r={n2(0.2 * u)} fill={ink ? "#ffffff" : "#c4572f"} stroke={ln} strokeWidth={n2(sw * 0.5)} />
+                <ellipse cx={n2(hx)} cy={n2(hy)} rx={n2(rx * 0.07)} ry={n2(rx * 0.05)} fill={ink ? "#ffffff" : "#c4572f"} stroke={ln} strokeWidth={n2(sw * 0.5)} />
+                <circle cx={n2(hx + rx * 0.06)} cy={n2(hy - rx * 0.03)} r={n2(rx * 0.03)} fill={ink ? "#ffffff" : "#c4572f"} stroke={ln} strokeWidth={n2(sw * 0.5)} />
               </g>
             );
           })}
