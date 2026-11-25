@@ -9,6 +9,13 @@ import type { Point } from "@shared/wedding/types";
 
 export const MapViewContext = createContext<{ zoom: number }>({ zoom: 1 });
 
+/**
+ * The ground picture of the wedding or design being shown, for every map on
+ * the page. The store provides it, so a map shows the real land without each
+ * screen having to pass it along. A map's own `ground` prop wins when given.
+ */
+export const GroundContext = createContext<string | null>(null);
+
 /** The zoom steps the map reacts to, so a pinch does not redraw it on every frame. */
 const STEPS = [1, 1.5, 2, 3, 4, 6, 8, 12];
 export function zoomStep(zoom: number): number {

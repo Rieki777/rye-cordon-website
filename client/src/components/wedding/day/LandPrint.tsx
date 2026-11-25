@@ -41,7 +41,7 @@ export default function LandPrint({ view }: { view: View }) {
         <p className="wp-mapcap">
           <b>{land.upIs === "N" ? "N ↑" : `Up is ${WORD[land.upIs]}`}</b> · The land is {areaWords(landArea(land))}
         </p>
-        <MapKey ink show={{ spots: false }} className="wp-key" />
+        <MapKey ink plan={plan} ground={ground} show={{ spots: false }} className="wp-key" />
       </section>
 
       <section className="wp-part wp-sheet" aria-labelledby="wp-layers-h">

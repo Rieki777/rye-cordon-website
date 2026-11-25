@@ -16,6 +16,7 @@ import { StepError, stepSchema, type Step, type StepErrorCode } from "@shared/we
 import type { LibraryAnswer } from "@shared/wedding/library";
 import type { Actor, Docs, Links, PlanKind, View, Word } from "@shared/wedding/types";
 import { viewFor } from "@shared/wedding/view";
+import { GroundContext } from "./map/view";
 
 export type Trouble = StepErrorCode | "closed" | "offline" | "slow-down";
 export type Status = "loading" | "ready" | "closed" | "resting" | "gone" | "offline";
@@ -351,7 +352,11 @@ export function WeddingProvider({
   if (status === "closed" || status === "resting" || status === "gone") return <>{fallback(status)}</>;
   // out of signal with a wedding already loaded: keep showing it
   if (!value) return <>{fallback(status === "offline" ? "offline" : "loading")}</>;
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      <GroundContext.Provider value={ground}>{children}</GroundContext.Provider>
+    </Ctx.Provider>
+  );
 }
 
 /* ---------------- the sample wedding ---------------- */
@@ -445,5 +450,9 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
     [view, act, error, base, ground, setGround],
   );
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      <GroundContext.Provider value={ground}>{children}</GroundContext.Provider>
+    </Ctx.Provider>
+  );
 }

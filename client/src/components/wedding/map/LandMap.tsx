@@ -16,7 +16,7 @@ import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { Boundary } from "./boundary";
 import { LineMarks } from "./lines";
 import { Ground, PlantMarks, type GroundPic } from "./plants";
-import { MapViewContext, clientToLand, zoomStep } from "./view";
+import { GroundContext, MapViewContext, clientToLand, zoomStep } from "./view";
 
 export { itemAria, clientToLand };
 export type { ClaimInfo, Pin };
@@ -148,7 +148,9 @@ function signature(items: Item[], years: Years, w: number, d: number): string {
 /* ---------------- the map ---------------- */
 
 const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, ref) {
-  const { plan, season, years, ink = false, onItem, onLand, label = "Map of the land, seen from above", className, children, ground, showLabels = false } = props;
+  const { plan, season, years, ink = false, onItem, onLand, label = "Map of the land, seen from above", className, children, showLabels = false } = props;
+  const shared = useContext(GroundContext);
+  const ground = props.ground !== undefined ? props.ground : shared;
   const spots = useStable(props.spots, sameSpots);
   const claimed = useStable(props.claimed, sameClaims);
   const planted = useStable(props.planted, sameList);
