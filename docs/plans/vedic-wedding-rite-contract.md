@@ -162,3 +162,15 @@ import LandMap from "@/components/wedding/map/LandMap";
   {/* optional SVG children drawn on top, in meters (the editor's drag handles) */}
 </LandMap>
 ```
+
+## Changes since the first version of this contract
+
+- **Versions.** `view.v` carries a fifth number, `couple`, for partners only (the private document).
+  The client echoes all it has: `?v=plan.circle.day.after[.couple]`.
+- **Replacing your own link.** When a partner takes `link.rotate` with `kind: "me"`, the answer to
+  `/do` also carries a new `sid` and sets its cookie. The store calls `onMoved(sid)` and the page
+  moves to `/w/<new sid>/...`.
+- **The switch in the report email.** `GET /api/w/switch` only shows a page with a button, because
+  mail scanners follow links. `POST /api/w/switch` (a plain form post, the one non-JSON POST) does it.
+- **Opening links** is limited to 240 an hour per address.
+- **No live stream.** The wedding day refreshes by asking `/me` every 2.5 seconds (`usePace(2500)`).

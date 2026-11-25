@@ -104,6 +104,12 @@ function sessionOk(docs: Docs, s: Session): boolean {
   }
 }
 
+/** The versions a view carries, as the client echoes them: plan.circle.day.after, plus the private one for partners. */
+export function versionsOf(view: { v: { plan: number; circle: number; day: number; after: number; couple?: number } }): string {
+  const v = view.v;
+  return [v.plan, v.circle, v.day, v.after, ...(v.couple !== undefined ? [v.couple] : [])].join(".");
+}
+
 function actorOf(s: Session): Actor {
   return { role: s.role, ...(s.seat ? { seat: s.seat } : {}), ...(s.hid ? { householdId: s.hid } : {}), guestId: s.gid };
 }
@@ -165,9 +171,10 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     next();
   });
   router.use(express.json({ limit: "1mb" }));
-  // changing calls must be JSON, which a cross-site form cannot send
+  // changing calls must be JSON, which a cross-site form cannot send.
+  // The one exception is the switch form in the report email, which carries its own signed token.
   router.use((req, res, next) => {
-    if (req.method === "POST" && !req.is("application/json")) {
+    if (req.method === "POST" && req.path !== "/switch" && !req.is("application/json")) {
       res.status(400).json({ error: "bad" });
       return;
     }
@@ -278,6 +285,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
 
       const key = p.data.key;
       if (!isKeyShape(key)) return fail(res, "not-found");
+      if (limiter.over("open", addressOf(req))) return fail(res, "slow-down");
       const rec = await repo.keyRecord(key);
       if (!rec) return fail(res, "not-found");
       let docs = await repo.load(rec.wid);
@@ -364,11 +372,13 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     route(async (req, res) => {
       const { docs, actor } = await auth(req);
       const v = typeof req.query.v === "string" ? req.query.v : "";
-      if (/^\d+\.\d+\.\d+\.\d+$/.test(v) && v === [docs.plan.v, docs.circle.v, docs.day.v, docs.after.v].join(".")) {
+      const view = viewFor(docs, actor);
+      // the client sends back the versions it holds; nothing new means nothing to send
+      if (/^\d+(\.\d+){3,4}$/.test(v) && v === versionsOf(view)) {
         res.status(204).end();
         return;
       }
-      res.json(viewFor(docs, actor));
+      res.json(view);
     }),
   );
 
@@ -452,19 +462,40 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     }),
   );
 
-  /* ---- Rye's switch: the one thing a resting wedding still answers ---- */
+  /* ---- the switch in the report email: the one thing a resting wedding still answers ---- */
+  // Opening the link only shows a page with a button. Mail scanners follow
+  // links, so nothing may change until a person presses it.
+  const switchPage = (res: Response, status: number, body: string) =>
+    res
+      .status(status)
+      .type("html")
+      .send(
+        `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Wedding switch</title><main style="font:18px Georgia,serif;margin:3rem auto;max-width:28rem;padding:0 1rem">${body}</main></html>`,
+      );
+  const switchOf = async (req: Request) => {
+    const t = typeof req.query.t === "string" ? req.query.t : "";
+    return { t, to: req.query.to === "on" ? ("on" as const) : ("off" as const), s: await readSwitch(t) };
+  };
+
   router.get(
     "/switch",
     route(async (req, res) => {
-      const t = typeof req.query.t === "string" ? req.query.t : "";
-      const s = await readSwitch(t);
-      const to = req.query.to === "on" ? "on" : "off";
-      const page = (status: number, text: string) =>
-        res
-          .status(status)
-          .type("html")
-          .send(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Wedding switch</title><p style="font:18px Georgia,serif;margin:3rem auto;max-width:28rem">${text}</p>`);
-      if (!s) return void page(404, "This switch link is not good any more.");
+      const { t, to, s } = await switchOf(req);
+      if (!s) return void switchPage(res, 404, "<p>This switch link is not good any more.</p>");
+      const label = to === "off" ? "Let this wedding rest" : "Wake this wedding";
+      switchPage(
+        res,
+        200,
+        `<h1 style="font-size:1.4rem">${label}?</h1><p>Wedding ${s.wid}</p><form method="post" action="/api/w/switch?t=${encodeURIComponent(t)}&amp;to=${to}"><button style="font:inherit;padding:.7rem 1.2rem;border-radius:999px;border:0;background:#2F5236;color:#FBF6EA">${label}</button></form>`,
+      );
+    }),
+  );
+
+  router.post(
+    "/switch",
+    route(async (req, res) => {
+      const { to, s } = await switchOf(req);
+      if (!s) return void switchPage(res, 404, "<p>This switch link is not good any more.</p>");
       const out = await repo.mutate(s.wid, (d) => {
         const priv = structuredClone(d.priv);
         if (to === "off") priv.disabled = true;
@@ -472,8 +503,8 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
         priv.v += 1;
         return { docs: { ...d, priv }, touched: ["priv"], result: null };
       });
-      if (!out) return void page(404, "That wedding is gone.");
-      page(200, to === "off" ? "This wedding is now resting." : "This wedding is awake again.");
+      if (!out) return void switchPage(res, 404, "<p>That wedding is gone.</p>");
+      switchPage(res, 200, to === "off" ? "<p>This wedding is now resting.</p>" : "<p>This wedding is awake again.</p>");
     }),
   );
 

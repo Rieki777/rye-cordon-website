@@ -424,7 +424,8 @@ export interface View {
   /** set for a household link */
   householdId?: string;
   guestId: string;
-  v: { plan: number; circle: number; day: number; after: number };
+  /** document versions. `couple` is the private document, sent to partners only. */
+  v: { plan: number; circle: number; day: number; after: number; couple?: number };
   /** notes are couple only; suggestions are for the couple and elders */
   plan: Plan;
   circle: CircleView;

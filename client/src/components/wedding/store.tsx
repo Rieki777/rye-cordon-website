@@ -126,7 +126,7 @@ export function keyFromHash(hash: string): { key: string } | { magic: string } |
   return /^[A-Za-z0-9_-]{16,64}$/.test(h) ? { key: h } : null;
 }
 
-const versions = (v: View["v"]) => `${v.plan}.${v.circle}.${v.day}.${v.after}`;
+const versions = (v: View["v"]) => [v.plan, v.circle, v.day, v.after, ...(v.couple !== undefined ? [v.couple] : [])].join(".");
 
 /**
  * A view handed from the page that created or opened a wedding to the page
@@ -141,8 +141,11 @@ export function WeddingProvider({
   first,
   children,
   fallback,
+  onMoved,
 }: {
   sid: string;
+  /** called with the new sid when a partner replaces their own link */
+  onMoved?: (sid: string) => void;
   /** the view that came back from create or open, to skip the first fetch */
   first?: View;
   children: ReactNode;
@@ -214,7 +217,7 @@ export function WeddingProvider({
     async (step) => {
       setBusy((n) => n + 1);
       setError(null);
-      const r = await call<{ view?: View; id?: string; deleted?: boolean }>("POST", "/do", sid, step);
+      const r = await call<{ view?: View; id?: string; deleted?: boolean; sid?: string }>("POST", "/do", sid, step);
       setBusy((n) => n - 1);
       if (!r.ok) {
         setError(r.error);
@@ -227,9 +230,14 @@ export function WeddingProvider({
         return { deleted: true };
       }
       if (r.data.view) take(r.data.view);
+      // a partner who replaced their own link now lives at a new address
+      if (r.data.sid && r.data.sid !== sid) {
+        if (r.data.view) firstViews.set(r.data.sid, r.data.view);
+        onMoved?.(r.data.sid);
+      }
       return { id: r.data.id };
     },
-    [sid, take],
+    [sid, take, onMoved],
   );
 
   const links = useCallback(async () => {

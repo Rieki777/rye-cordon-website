@@ -7,12 +7,13 @@
 
 import type { Request } from "express";
 
-export type Bucket = "create" | "give" | "mail" | "report" | "steps";
+export type Bucket = "create" | "give" | "mail" | "open" | "report" | "steps";
 
 export const DEFAULT_LIMITS: Record<Bucket, number> = {
   create: 5,
   give: 60,
   mail: 5,
+  open: 240,
   report: 5,
   steps: 600,
 };

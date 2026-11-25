@@ -114,3 +114,6 @@ temp/
 scratch-shots/
 scratch-shots/
 .cache/
+
+# Local wedding rite storage (WEDDING_STORE=file)
+.data/

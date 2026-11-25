@@ -182,14 +182,22 @@ function suite(kind: string, makeStore: () => WeddingStore) {
       const me = await w.a.me(w.sid);
       expect(me.status).toBe(200);
       const v: View["v"] = me.body.v;
-      const tag = `${v.plan}.${v.circle}.${v.day}.${v.after}`;
+      // a partner's versions include the private document
+      expect(v.couple).toBeTypeOf("number");
+      const tag = `${v.plan}.${v.circle}.${v.day}.${v.after}.${v.couple}`;
       const same = await w.a.me(w.sid, tag);
       expect(same.status).toBe(204);
       expect(same.body).toBeNull();
-      const stale = await w.a.me(w.sid, `0.${v.circle}.${v.day}.${v.after}`);
+      const stale = await w.a.me(w.sid, `0.${v.circle}.${v.day}.${v.after}.${v.couple}`);
       expect(stale.status).toBe(200);
       await w.a.do(w.sid, { step: "day.at", at: 2 });
       expect((await w.a.me(w.sid, tag)).status).toBe(200);
+      // a change only the couple can see (an add-on) is noticed too
+      const now: View["v"] = (await w.a.me(w.sid)).body.v;
+      const tag2 = `${now.plan}.${now.circle}.${now.day}.${now.after}.${now.couple}`;
+      expect((await w.a.me(w.sid, tag2)).status).toBe(204);
+      await w.a.do(w.sid, { step: "addon.set", id: "two-nights", on: true });
+      expect((await w.a.me(w.sid, tag2)).status).toBe(200);
     });
 
     it("refuses calls with no X-Wedding header, a wrong sid or no cookie", async () => {
@@ -418,10 +426,14 @@ function suite(kind: string, makeStore: () => WeddingStore) {
       expect((await g.req("POST", "/api/w/report", { sid: gs, body: {} })).status).toBe(400);
 
       const rye = b();
-      const sw = await rye.req("GET", url(off));
+      // opening the link only shows a button: a mail scanner that follows it changes nothing
+      const look = await rye.req("GET", url(off));
+      expect(look.status).toBe(200);
+      expect(look.headers.get("content-type")).toContain("text/html");
+      expect((await g.me(gs)).status).toBe(200);
+      const sw = await rye.req("POST", url(off));
       expect(sw.status).toBe(200);
       expect(String(sw.body)).toContain("resting");
-      expect(sw.headers.get("content-type")).toContain("text/html");
       // everything answers 423 resting, for everyone
       expect((await g.me(gs)).body).toEqual({ error: "resting" });
       expect((await g.me(gs)).status).toBe(423);
@@ -431,7 +443,7 @@ function suite(kind: string, makeStore: () => WeddingStore) {
       expect((await b().open(w.links.me)).status).toBe(423);
       // the switch link itself still answers, and bad ones do not
       expect((await rye.req("GET", "/api/w/switch?t=garbage")).status).toBe(404);
-      expect((await rye.req("GET", url(on))).status).toBe(200);
+      expect((await rye.req("POST", url(on))).status).toBe(200);
       expect((await g.me(gs)).status).toBe(200);
       expect((await w.a.me(w.sid)).status).toBe(200);
     });
@@ -652,7 +664,7 @@ function suite(kind: string, makeStore: () => WeddingStore) {
       await X.a.req("POST", "/api/w/report", { sid: X.sid, body: { reason: "test" } });
       await handle.settled();
       const off = mails[0].text.match(/it off: (\S+)/)![1].replace(/^https?:\/\/[^/]+/, "");
-      expect((await b().req("GET", off)).status).toBe(200);
+      expect((await b().req("POST", off)).status).toBe(200);
       expect((await X.a.me(X.sid)).status).toBe(423);
       expect((await Y.a.me(Y.sid)).status).toBe(200);
       expect((await Yg.me(YgSid)).status).toBe(200);

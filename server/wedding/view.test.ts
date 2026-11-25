@@ -27,7 +27,7 @@ describe("the couple's view", () => {
     expect(a).toMatchObject({ name: "Rosa Lindqvist", householdId: ids.hhA, note: "I will bring it in a pot", email: "rosa@guest.example", mine: false });
     expect(v.circle.claims.find((c) => c.id === ids.pending)).toMatchObject({ pending: true, email: "pat@guest.example" });
     expect(v.circle.claims.some((c) => c.id === ids.released)).toBe(false);
-    expect(v.v).toEqual({ plan: docs.plan.v, circle: docs.circle.v, day: docs.day.v, after: docs.after.v });
+    expect(v.v).toEqual({ plan: docs.plan.v, circle: docs.circle.v, day: docs.day.v, after: docs.after.v, couple: docs.priv.v });
   });
 
   it("marks a couple-entered claim as theirs", () => {

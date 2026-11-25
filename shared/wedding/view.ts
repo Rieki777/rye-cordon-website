@@ -11,8 +11,11 @@ import type { Actor, After, Circle, CircleView, ClaimView, Day, Docs, Offer, Pla
 
 const live = <T extends { releasedAt?: string }>(list: T[]) => list.filter((c) => !c.releasedAt);
 
-function versions(docs: Docs): View["v"] {
-  return { plan: docs.plan.v, circle: docs.circle.v, day: docs.day.v, after: docs.after.v };
+function versions(docs: Docs, actor: Actor): View["v"] {
+  const v: View["v"] = { plan: docs.plan.v, circle: docs.circle.v, day: docs.day.v, after: docs.after.v };
+  // partners also follow the private document, so a share or a delete request shows up on the next refresh
+  if (actor.role === "partner") v.couple = docs.priv.v;
+  return v;
 }
 
 const emptyCircle = (): CircleView => ({
@@ -30,7 +33,7 @@ export function viewFor(docs: Docs, actor: Actor): View {
     ...(actor.seat ? { seat: actor.seat } : {}),
     ...(actor.householdId ? { householdId: actor.householdId } : {}),
     guestId: actor.guestId,
-    v: versions(docs),
+    v: versions(docs, actor),
   };
   const plan = structuredClone(docs.plan);
 
