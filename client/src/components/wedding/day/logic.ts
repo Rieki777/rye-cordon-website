@@ -6,7 +6,7 @@
 
 import { itemName } from "@shared/wedding/geometry";
 import { plantById, plantShort } from "@shared/wedding/plants";
-import { rowShares, speechLines, speechMinutes, spotNumbers, walkTo, type ClaimLike, type SpeechLine } from "@shared/wedding/land";
+import { layerOf, rowShares, speechLines, speechMinutes, spotNumbers, walkTo, type ClaimLike, type SpeechLine } from "@shared/wedding/land";
 import { who } from "@shared/wedding/terms";
 import type { Day, Item, ItemRole, Layer, Plan, Season, Seat } from "@shared/wedding/types";
 import { ROLE_KIND, layerInfo } from "@shared/wedding/types";
@@ -254,19 +254,6 @@ export function plantList(plan: Plan, day: Day, claims: (ClaimLike & { pending?:
 }
 
 /** The layer an older plant role belongs to. */
-// TODO(lead): swap for layerOf from land.ts
-const ROLE_LAYER: Partial<Record<ItemRole, Layer>> = {
-  "family-tree": 1,
-  "great-tree": 1,
-  "fence-tree": 2,
-  orchard: 2,
-  "child-tree": 2,
-  "fence-shrub": 3,
-  berry: 3,
-  companion: 4,
-  groundcover: 5,
-};
-
 export interface LayerGroup {
   layer: Layer;
   name: string;
@@ -280,7 +267,7 @@ export function plantsByLayer(plan: Plan): LayerGroup[] {
   const out = new Map<Layer, LayerGroup>();
   for (const item of plan.items) {
     if (ROLE_KIND[item.role] !== "plant") continue;
-    const layer = item.layer ?? ROLE_LAYER[item.role];
+    const layer = layerOf(item);
     const info = layerInfo(layer);
     if (!layer || !info) continue;
     const g = out.get(layer) ?? { layer, name: info.name, count: 0, rows: [] };
