@@ -63,6 +63,14 @@ P = {
         "a wooden bench (three parallel planks); a woven straw skep beehive (concentric coiled rings); a compost heap (a round mound of brown and green); "
         "and a tree stump (rings of wood)."
     ),
+    "round": (
+        "A sprite sheet of 8 small round buildings in a 4 by 2 grid. Every one is drawn in strict plan view, looking STRAIGHT DOWN from the sky as on an "
+        "architect's site plan, so only the round roof is visible: no walls, no doors, no perspective. They are: a roundhouse with a conical thatched reed roof "
+        "(rings of thatch around a small smoke hole at the center); a roundhouse with a conical wood-shingle roof; a round cob house with a living green sod roof "
+        "and a small round skylight; a yurt with a pale canvas roof and a round crown ring at its center; a round tool shed with a conical plank roof; "
+        "a round stone store with a slate roof; a small round greenhouse dome of glass panes with plants showing inside; and a round hen house with a small "
+        "conical shingle roof."
+    ),
 }
 for k, v in P.items():
     open(os.path.join(HERE, "prompts", k + ".txt"), "w", encoding="utf-8").write(v + "\n")

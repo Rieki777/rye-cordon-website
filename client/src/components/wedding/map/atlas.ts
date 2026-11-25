@@ -17,7 +17,7 @@ export interface Sprite {
   c: string;
 }
 
-export const ATLASES: Record<AtlasKey, { w: number; h: number }> = {"leaf": {w: 2048, h: 812}, "evergreen": {w: 2048, h: 516}, "blossom": {w: 2048, h: 468}, "autumn": {w: 2048, h: 664}, "winter": {w: 2048, h: 572}, "things": {w: 2048, h: 862}, "plants": {w: 2048, h: 406}, "garden-spring": {w: 2048, h: 342}, "garden-summer": {w: 2048, h: 410}, "garden-autumn": {w: 2048, h: 410}, "garden-winter": {w: 2048, h: 412}};
+export const ATLASES: Record<AtlasKey, { w: number; h: number }> = {"leaf": {w: 2048, h: 812}, "evergreen": {w: 2048, h: 712}, "blossom": {w: 2048, h: 468}, "autumn": {w: 2048, h: 664}, "winter": {w: 2048, h: 572}, "things": {w: 2048, h: 862}, "plants": {w: 2048, h: 406}, "garden-spring": {w: 2048, h: 342}, "garden-summer": {w: 2048, h: 410}, "garden-autumn": {w: 2048, h: 410}, "garden-winter": {w: 2048, h: 412}};
 
 export const SPRITES: Record<string, Sprite> = {
   "broad.fresh.0": { a: "leaf", r: [0, 0, 252, 256], k: "broad", c: "#89b459" },
@@ -64,12 +64,20 @@ export const SPRITES: Record<string, Sprite> = {
   "broad.olive.1": { a: "evergreen", r: [260, 260, 254, 256], k: "broad", c: "#7c9661" },
   "broad.olive.2": { a: "evergreen", r: [518, 260, 252, 256], k: "broad", c: "#7c9661" },
   "conifer.4": { a: "evergreen", r: [774, 260, 256, 250], k: "conifer", c: "#60795e" },
-  "shrub.forest.0": { a: "evergreen", r: [1034, 260, 142, 144], k: "shrub", c: "#3e6a40" },
-  "shrub.forest.1": { a: "evergreen", r: [1180, 260, 140, 144], k: "shrub", c: "#3f6a40" },
-  "shrub.forest.2": { a: "evergreen", r: [1324, 260, 140, 144], k: "shrub", c: "#3f6a40" },
-  "shrub.olive.0": { a: "evergreen", r: [1468, 260, 140, 144], k: "shrub", c: "#7c9662" },
-  "shrub.olive.1": { a: "evergreen", r: [1612, 260, 134, 144], k: "shrub", c: "#7b9662" },
-  "shrub.olive.2": { a: "evergreen", r: [1750, 260, 144, 144], k: "shrub", c: "#7c9662" },
+  "roundhouse.0": { a: "evergreen", r: [1034, 260, 188, 192], k: "roundhouse", c: "#c39966" },
+  "roundhouse.1": { a: "evergreen", r: [1226, 260, 190, 192], k: "roundhouse", c: "#a67459" },
+  "yurt.0": { a: "evergreen", r: [1420, 260, 184, 192], k: "yurt", c: "#e7d7c2" },
+  "roundshed.0": { a: "evergreen", r: [1608, 260, 190, 192], k: "roundshed", c: "#a2795c" },
+  "roundstore.0": { a: "evergreen", r: [1802, 260, 190, 192], k: "roundstore", c: "#787674" },
+  "rounddome.0": { a: "evergreen", r: [0, 520, 188, 192], k: "rounddome", c: "#abac97" },
+  "roundhen.0": { a: "evergreen", r: [192, 520, 190, 192], k: "roundhen", c: "#97735a" },
+  "roundhouse.2": { a: "evergreen", r: [386, 520, 192, 190], k: "roundhouse", c: "#adae79" },
+  "shrub.forest.0": { a: "evergreen", r: [582, 520, 142, 144], k: "shrub", c: "#3e6a40" },
+  "shrub.forest.1": { a: "evergreen", r: [728, 520, 140, 144], k: "shrub", c: "#3f6a40" },
+  "shrub.forest.2": { a: "evergreen", r: [872, 520, 140, 144], k: "shrub", c: "#3f6a40" },
+  "shrub.olive.0": { a: "evergreen", r: [1016, 520, 140, 144], k: "shrub", c: "#7c9662" },
+  "shrub.olive.1": { a: "evergreen", r: [1160, 520, 134, 144], k: "shrub", c: "#7b9662" },
+  "shrub.olive.2": { a: "evergreen", r: [1298, 520, 144, 144], k: "shrub", c: "#7c9662" },
   "blossom.white.0": { a: "blossom", r: [0, 0, 248, 256], k: "blossom", c: "#f5f2ea" },
   "blossom.white.1": { a: "blossom", r: [252, 0, 250, 256], k: "blossom", c: "#f5f2ea" },
   "blossom.white.2": { a: "blossom", r: [506, 0, 254, 256], k: "blossom", c: "#f5f2ea" },

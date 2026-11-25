@@ -468,3 +468,40 @@ export function keyFacts(plan: Pick<Plan, "items" | "land">, ground?: string | n
     gardens: GARDEN_STYLES.filter((g) => gardens.has(g)),
   };
 }
+
+/* ---------------- the soft edge of the land ---------------- */
+
+/** Points along a soft boundary (the same curve `softPath` draws), close enough together to measure a distance to it. */
+export function softPoints(corners: Point[], per = 5): Point[] {
+  const n = corners.length;
+  const out: Point[] = [];
+  if (n < 3) return out;
+  for (let i = 0; i < n; i++) {
+    const p0 = corners[(i - 1 + n) % n];
+    const p1 = corners[i];
+    const p2 = corners[(i + 1) % n];
+    const p3 = corners[(i + 2) % n];
+    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+    for (let k = 0; k < per; k++) {
+      const t = k / per;
+      const m = 1 - t;
+      out.push({ x: m * m * m * p1.x + 3 * m * m * t * c1.x + 3 * m * t * t * c2.x + t * t * t * p2.x, y: m * m * m * p1.y + 3 * m * m * t * c1.y + 3 * m * t * t * c2.y + t * t * t * p2.y });
+    }
+  }
+  return out;
+}
+
+/** The nearest of a set of points to `p`, and how far away it is. */
+export function nearestOn(points: Point[], p: Point): { at: Point; far: number } {
+  let at = points[0];
+  let far = Infinity;
+  for (const q of points) {
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d < far) {
+      far = d;
+      at = q;
+    }
+  }
+  return { at, far };
+}

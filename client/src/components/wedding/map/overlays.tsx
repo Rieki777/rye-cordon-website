@@ -25,13 +25,14 @@ export function pinOnLeft(p: Pin, s: number, size: number, w: number): boolean {
 }
 
 /** A foot's outline as an SVG shape, grown by `pad` meters. */
-export function FootShape({ foot, pad = 0, corner, ...rest }: { foot: Foot; pad?: number; corner?: number } & SVGAttributes<SVGElement>) {
+export function FootShape({ foot, pad = 0, corner, grown, ...rest }: { foot: Foot; pad?: number; corner?: number; grown?: boolean } & SVGAttributes<SVGElement>) {
   if (foot.shape === "circle" || foot.shape === "ellipse") {
     return <ellipse cx={n2(foot.cx)} cy={n2(foot.cy)} rx={n2(foot.rx + pad)} ry={n2(foot.ry + pad)} {...(rest as SVGAttributes<SVGEllipseElement>)} />;
   }
   const rx = foot.rx + pad;
   const ry = foot.ry + pad;
-  const r = foot.shape === "capsule" ? ry : (corner ?? Math.min(ry, 1.2 + pad));
+  // a glow or a ring round an area is rounded like the area itself; a tap target keeps its full corners
+  const r = foot.shape === "capsule" ? ry : (corner ?? (grown ? Math.min(rx, ry) * 0.62 : Math.min(ry, 1.2 + pad)));
   return (
     <rect
       x={n2(foot.cx - rx)}
@@ -60,13 +61,13 @@ export const GlowLayer = memo(function GlowLayer({ feet, claimed, u }: { feet: F
       const pad = Math.max(1 * u, f.crown * 0.5);
       out.push(
         <g key={f.id} fill={GOLD_LIGHT} stroke={GOLD_LIGHT}>
-          <FootShape foot={f} pad={pad} fillOpacity={0.09 * k} strokeOpacity={0.75} strokeWidth={n2(0.6 * u * k)} strokeLinejoin="round" />
+          <FootShape grown foot={f} pad={pad} fillOpacity={0.09 * k} strokeOpacity={0.75} strokeWidth={n2(0.6 * u * k)} strokeLinejoin="round" />
         </g>,
       );
       continue;
     }
     const base = Math.max(1.6 * u, f.crown * 0.42);
-    out.push(<FootShape key={f.id} foot={f} pad={base * (c.mine ? 2.3 : 1.9)} fill={`url(#${glow})`} fillOpacity={c.mine ? 1 : 0.9} />);
+    out.push(<FootShape grown key={f.id} foot={f} pad={base * (c.mine ? 2.3 : 1.9)} fill={`url(#${glow})`} fillOpacity={c.mine ? 1 : 0.9} />);
   }
   return (
     <g pointerEvents="none">
@@ -92,7 +93,7 @@ export const RingLayer = memo(function RingLayer({ feet, claimed, u, ink }: { fe
     const stroke = ink ? INK : GOLD;
     out.push(
       <g key={f.id} fill="none">
-        {!ink && <FootShape foot={f} pad={pad} stroke={CREAM} strokeWidth={n2((c.mine ? 1.1 : 0.8) * u)} opacity={0.8} />}
+        {!ink && <FootShape grown foot={f} pad={pad} stroke={CREAM} strokeWidth={n2((c.mine ? 1.1 : 0.8) * u)} opacity={0.8} />}
         <FootShape
           foot={f}
           pad={pad}
@@ -190,9 +191,9 @@ export const HighlightLayer = memo(function HighlightLayer({ feet, ids, u, ink }
           const pad = Math.max(1.5 * u, f.crown * 0.2);
           return (
             <g key={f.id} className="wr-highlight">
-              {!ink && <FootShape foot={f} pad={pad + 0.5 * u} fill="none" stroke={GOLD_LIGHT} strokeWidth={n2(2.6 * u)} strokeOpacity={0.3} />}
-              <FootShape foot={f} pad={pad} fill={ink ? "none" : GOLD_LIGHT} fillOpacity={0.12} stroke="#ffffff" strokeWidth={n2(1.5 * u)} strokeOpacity={0.9} />
-              <FootShape foot={f} pad={pad} stroke={ink ? INK : GOLD} strokeWidth={n2((ink ? 0.7 : 0.75) * u)} />
+              {!ink && <FootShape grown foot={f} pad={pad + 0.5 * u} fill="none" stroke={GOLD_LIGHT} strokeWidth={n2(2.6 * u)} strokeOpacity={0.3} />}
+              <FootShape grown foot={f} pad={pad} fill={ink ? "none" : GOLD_LIGHT} fillOpacity={0.12} stroke="#ffffff" strokeWidth={n2(1.5 * u)} strokeOpacity={0.9} />
+              <FootShape grown foot={f} pad={pad} stroke={ink ? INK : GOLD} strokeWidth={n2((ink ? 0.7 : 0.75) * u)} />
             </g>
           );
         })}

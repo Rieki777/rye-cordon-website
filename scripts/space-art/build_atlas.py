@@ -266,6 +266,12 @@ for tone, col in {"forest": "#3f6a40", "olive": "#7c9662"}.items():
         ever.add(f"broad.{tone}.{j}", fit(recolor(crowns[(16 + j * 5 + (3 if tone == "olive" else 0)) % len(crowns)], col), BIG), "broad")
     for j in range(3):
         ever.add(f"shrub.{tone}.{j}", fit(recolor(shrubs[(j * 5 + (2 if tone == "olive" else 0)) % len(shrubs)], col), MID), "shrub")
+# round roofs, for a house or a building that was not asked to be long (they ride in this atlas because every season loads it)
+rb = cut("round", 4, 2, crop=(0.03, 0.04, 0.97, 0.96))
+RB = ["roundhouse.0", "roundhouse.1", "roundhouse.2", "yurt.0", "roundshed.0", "roundstore.0", "rounddome.0", "roundhen.0"]
+assert len(rb) == 8, len(rb)
+for nm, spr in zip(RB, rb):
+    ever.add(nm, fit(spr, 192), nm.split(".")[0])
 ever.build(catalog)
 
 # blossom: crowns in flower, for spring

@@ -11,12 +11,12 @@
  * first paint and a sketch for ink.
  */
 
-import { memo, type ReactNode } from "react";
+import { memo, useId, type ReactNode } from "react";
 import { gardenStyle, type Item, type Season, type Years } from "@shared/wedding/types";
 import { larger, type Foot } from "./model";
 import { sameItem, type Env } from "./plants";
 import { INK, SEPIA, mix, n2, rng, shade } from "./palette";
-import { dab, dotsPath, shakyLine, wobblyBox } from "./paint";
+import { dab, dotsPath, grownEdge as livingEdge, shakyLine } from "./paint";
 import { crown } from "./crowns";
 import { anyOf, aspectOf, has, painted, type Art } from "./sprites";
 
@@ -41,25 +41,6 @@ const FLOWERS: Record<Season, string[]> = {
 /** The ground a garden grows from, by season: fresh green, deep green, straw gold, mulch under frost. */
 const BED: Record<Season, string> = { spring: "#b3cf80", summer: "#a2c16a", autumn: "#c4b56c", winter: "#ddd4b6" };
 const EARTH: Record<Season, string> = { spring: "#bfa276", summer: "#c2a673", autumn: "#b99a68", winter: "#d8d0bf" };
-
-/** An edge that is alive: a rounded patch whose outline wanders in and out, never a ruled box. */
-function livingEdge(cx: number, cy: number, rx: number, ry: number, rnd: Rnd, n: number, wobble: number): string {
-  const pts: [number, number][] = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    const k = 1 + (rnd() - 0.5) * 2 * wobble;
-    // a squarish round: fuller in the corners than an oval, so the patch fills its plot
-    pts.push([cx + Math.sign(c) * Math.pow(Math.abs(c), 0.6) * rx * k, cy + Math.sign(s) * Math.pow(Math.abs(s), 0.6) * ry * k]);
-  }
-  let d = `M${n2((pts[n - 1][0] + pts[0][0]) / 2)} ${n2((pts[n - 1][1] + pts[0][1]) / 2)}`;
-  for (let i = 0; i < n; i++) {
-    const q = pts[(i + 1) % n];
-    d += `Q${n2(pts[i][0])} ${n2(pts[i][1])} ${n2((pts[i][0] + q[0]) / 2)} ${n2((pts[i][1] + q[1]) / 2)}`;
-  }
-  return d + "Z";
-}
 
 /** Places for the pieces of a garden: a loose grid, each place nudged off its mark. */
 function spots(x0: number, y0: number, gw: number, gh: number, step: number, most: number, rnd: Rnd, jitter = 0.24): { pts: Pt[]; cell: number } {
@@ -142,6 +123,7 @@ export const Garden = memo(function Garden({ item, foot, season, ink, w, d, art,
   const winter = season === "winter";
   const dash = later ? `${n2(1.2 * u)} ${n2(0.8 * u)}` : undefined;
   const small = Math.min(gw, gh);
+  const clip = `wrc${useId().replace(/\W/g, "")}`;
   let body: ReactNode;
 
   if (style === "rows") body = rows();
@@ -281,7 +263,8 @@ export const Garden = memo(function Garden({ item, foot, season, ink, w, d, art,
   /* ---------------- straight beds ---------------- */
 
   function rows(): ReactNode {
-    const edge = wobblyBox(x0, y0, gw, gh, rnd, 0.22 * u, Math.min(1.3 * u, gh / 4));
+    // even straight beds sit in a plot with a soft, grown edge, never a ruled box
+    const edge = livingEdge(cx, cy, foot.rx * 1.01, foot.ry * 1.02, rnd, 16, 0.03, 0.3);
     const name = has(art, `rows.${season}.0`) ? `rows.${season}.0` : has(art, "garden.1") ? "garden.1" : null;
     if (!ink && art && name) {
       // the painting keeps its own proportions: a long garden is several of it, end to end
@@ -293,7 +276,10 @@ export const Garden = memo(function Garden({ item, foot, season, ink, w, d, art,
       const fromSeason = name.startsWith("rows.");
       return (
         <>
-          {tiles}
+          <clipPath id={clip}>
+            <path d={edge} />
+          </clipPath>
+          <g clipPath={`url(#${clip})`}>{tiles}</g>
           {winter && !fromSeason && <path d={edge} fill="#efe9d6" fillOpacity={0.66} />}
           {season === "autumn" && !fromSeason && <path d={edge} fill="#c9a04a" fillOpacity={0.2} />}
           {later && <path d={edge} fill="none" stroke={SEPIA} strokeWidth={n2(0.25 * u)} strokeDasharray={dash} />}

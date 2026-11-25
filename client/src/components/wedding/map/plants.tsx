@@ -11,10 +11,10 @@
 import { memo, useId, type ReactNode } from "react";
 import { crownAt, matureCrown, plantPoints } from "@shared/wedding/geometry";
 import { plantById } from "@shared/wedding/plants";
-import type { Item, Season, Years } from "@shared/wedding/types";
-import { larger, minCrown } from "./model";
+import type { Item, Point, Season, Years } from "@shared/wedding/types";
+import { larger, minCrown, nearestOn } from "./model";
 import { AUTUMN_DEFAULTS, GROUND, GROUND_DRY, INK, LAYER_LEAF, ROLE_LEAF, SEPIA, UNDERSTORY, mix, n2, rng, shade } from "./palette";
-import { dab, dotsPath, tuft } from "./paint";
+import { dab, dotsPath, grownEdge, tuft } from "./paint";
 import { crown } from "./crowns";
 import { layerGlyph } from "./glyphs";
 import { anyOf, painted, type Art } from "./sprites";
@@ -28,6 +28,8 @@ export interface Env {
   art?: Art | null;
   /** dry country (arid or Mediterranean): golden grass in place of green meadow */
   dry?: boolean;
+  /** points along the land's soft boundary, when it has one: a row planted beside it follows its curve */
+  edge?: Point[] | null;
 }
 
 /** Two items are the same drawing when everything that changes the picture matches. */
@@ -67,7 +69,7 @@ export interface GroundPic {
 
 /* ---------------- the ground ---------------- */
 
-export const Ground = memo(function Ground({ season, ink, w, d, pic, art, dry }: Env & { pic?: GroundPic }) {
+export const Ground = memo(function Ground({ season, ink, w, d, pic, art, dry, fade }: Env & { pic?: GroundPic; fade?: boolean }) {
   const L = larger(w, d);
   const u = L / 100;
   const grain = `wrg${useId().replace(/\W/g, "")}`;
@@ -132,7 +134,13 @@ export const Ground = memo(function Ground({ season, ink, w, d, pic, art, dry }:
       {/* with a picture underneath, the painted wash is turned down so the photo reads clearly */}
       {pic ? <g opacity={0.3}>{paint}</g> : paint}
       {/* paint pools a little darker where the paper ends */}
-      {!ink && !pic && <rect width={w} height={d} fill="none" stroke={g.wash} strokeWidth={n2(7 * u)} opacity={0.28} />}
+      {!ink && !pic && !fade && <rect width={w} height={d} fill="none" stroke={g.wash} strokeWidth={n2(7 * u)} opacity={0.28} />}
+      {/* land with no line round it is not a square: the meadow thins out into bare paper toward the edges */}
+      {!ink && !pic && fade &&
+        [1, 0.972, 0.944].map((k, i) => (
+          <path key={k} d={`M0 0H${w}V${d}H0Z${grownEdge(w / 2, d / 2, (w / 2) * k * 1.01, (d / 2) * k * 1.01, rng(`fade:${w}x${d}:${i}`), 18, 0.022, 0.4)}`} fillRule="evenodd" fill="#fbf6ea" fillOpacity={[0.5, 0.42, 0.34][i]} />
+        ))}
+      {(ink || pic || !fade) && (
       <rect
         x={n2(0.25 * u)}
         y={n2(0.25 * u)}
@@ -143,6 +151,7 @@ export const Ground = memo(function Ground({ season, ink, w, d, pic, art, dry }:
         strokeWidth={n2((ink ? 0.35 : 0.3) * u)}
         opacity={ink ? 1 : 0.55}
       />
+      )}
     </g>
   );
 });
@@ -175,7 +184,7 @@ const CONIFER = /cedar|pine(?!apple)|spruce|(^|[\s-])fir($|[\s-])|larch|juniper|
 const SHRUB_ROLES = new Set(["fence-shrub", "berry", "groundcover", "companion"]);
 
 export const PlantMarks = memo(
-  function PlantMarks({ item, season, years, ink, w, d, art }: PlantProps) {
+  function PlantMarks({ item, season, years, ink, w, d, art, edge }: PlantProps) {
     const L = larger(w, d);
     const u = L / 100;
     const plant = plantById(item.plantId);
@@ -203,6 +212,21 @@ export const PlantMarks = memo(
 
     // a row is planted by hand: no two plants stand quite on the string
     const along = item.row && item.at ? Math.atan2(item.row.y - item.at.y, item.row.x - item.at.x) + Math.PI / 2 : 0;
+    // and a row never runs ruler-straight: it wanders a little, and beside a soft boundary it bows to follow the curve
+    const wr = rng(`${item.id}:wander`);
+    const wave = { phase: wr() * 6.28, turns: 1.2 + wr() * 1.6, reach: Math.min(nominal * 0.3, 0.9 * u) };
+    let bow: Point = { x: 0, y: 0 };
+    if (edge && edge.length && item.row && item.at && many) {
+      const a = nearestOn(edge, item.at);
+      const b = nearestOn(edge, item.row);
+      const mid = { x: (item.at.x + item.row.x) / 2, y: (item.at.y + item.row.y) / 2 };
+      const m = nearestOn(edge, mid);
+      if (a.far < 9 * u && b.far < 9 * u && m.far > 0.01) {
+        // keep the middle of the row as far from the line as its two ends are
+        const push = Math.max(-5 * u, Math.min(5 * u, m.far - (a.far + b.far) / 2));
+        bow = { x: ((m.at.x - mid.x) / m.far) * push, y: ((m.at.y - mid.y) / m.far) * push };
+      }
+    }
 
     pts.forEach((pt, i) => {
       const seed = `${item.id}:${i}`;
@@ -211,8 +235,10 @@ export const PlantMarks = memo(
       const base = leafFor(leaf, evergreen, plant?.colors.autumn, small, season, rnd);
       let p = pt;
       if (item.row && many) {
-        const off = (rnd() - 0.5) * nominal * 0.16;
-        p = { x: pt.x + Math.cos(along) * off, y: pt.y + Math.sin(along) * off };
+        const t = pts.length > 1 ? i / (pts.length - 1) : 0;
+        const off = (rnd() - 0.5) * nominal * 0.16 + Math.sin(wave.phase + t * wave.turns * 6.28) * wave.reach;
+        const arch = 4 * t * (1 - t);
+        p = { x: pt.x + Math.cos(along) * off + bow.x * arch, y: pt.y + Math.sin(along) * off + bow.y * arch };
       }
 
       if (young) drawn.push(p);
@@ -313,5 +339,5 @@ export const PlantMarks = memo(
       </g>
     );
   },
-  (a, b) => sameItem(a.item, b.item) && a.season === b.season && a.years === b.years && a.ink === b.ink && a.w === b.w && a.d === b.d && a.art === b.art,
+  (a, b) => sameItem(a.item, b.item) && a.season === b.season && a.years === b.years && a.ink === b.ink && a.w === b.w && a.d === b.d && a.art === b.art && a.edge === b.edge,
 );

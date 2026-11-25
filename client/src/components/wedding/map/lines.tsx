@@ -8,7 +8,7 @@
  */
 
 import { memo } from "react";
-import { INK, LINE, SEPIA, WATER, n2 } from "./palette";
+import { INK, LINE, SEPIA, WATER, n2, rng } from "./palette";
 import { larger, offsetLine, smoothPath } from "./model";
 import { sameItem, type Env } from "./plants";
 import type { Item } from "@shared/wedding/types";
@@ -19,8 +19,14 @@ interface LineProps extends Env {
 
 export const LineMarks = memo(
   function LineMarks({ item, season, ink, w, d }: LineProps) {
-    const pts = item.path;
+    let pts = item.path;
     if (!pts || pts.length < 2) return null;
+    if (pts.length === 2) {
+      // two points make a ruled line, and nothing in the wild is ruled: let it bend a little on its way
+      const [a, b] = pts;
+      const side = (rng(`bend:${item.id}`)() - 0.5) * 0.2;
+      pts = [a, { x: (a.x + b.x) / 2 - (b.y - a.y) * side, y: (a.y + b.y) / 2 + (b.x - a.x) * side }, b];
+    }
     const u = larger(w, d) / 100;
     const later = item.when === "later";
     const fade = later ? 0.6 : undefined;

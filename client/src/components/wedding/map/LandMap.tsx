@@ -12,7 +12,7 @@ import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
 import { layerOf } from "@shared/wedding/land";
 import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import { pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
-import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeDiscs, placeLabels, smoothPath, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
+import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeDiscs, placeLabels, smoothPath, softPoints, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { Boundary } from "./boundary";
 import { LineMarks } from "./lines";
@@ -321,7 +321,10 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // dry country grows golden grass and scattered crowns: a savanna more than a meadow
   const dry = plan.land.climate === "arid" || plan.land.climate === "mediterranean";
   const art = useArt(season, ink, px * zq * (typeof window === "undefined" ? 1 : window.devicePixelRatio || 1), dry);
-  const env = { season, ink, w, d, art, dry };
+  // a row planted along a soft boundary follows its curve
+  const softEdge = plan.land.boundarySoft ? plan.land.boundary : undefined;
+  const edge = useMemo(() => (softEdge && softEdge.length >= 3 ? softPoints(softEdge) : null), [softEdge]);
+  const env = { season, ink, w, d, art, dry, edge };
   const feetOf = (it: Item) => model.byId.get(it.id)!;
 
   return (
@@ -337,8 +340,8 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       data-season={season}
       onClick={onLand ? (e) => onLand(clientToLand(e.currentTarget, e.clientX, e.clientY)) : undefined}
     >
-      <Ground {...env} pic={pic} />
-      {corners && <Boundary corners={corners} w={w} d={d} ink={ink} />}
+      <Ground {...env} pic={pic} fade={!corners} />
+      {corners && <Boundary corners={corners} w={w} d={d} ink={ink} soft={!!plan.land.boundarySoft} />}
       {model.zones.length > 0 && (
         <g className="wr-layer-zones">
           {model.zones.map((it) => (

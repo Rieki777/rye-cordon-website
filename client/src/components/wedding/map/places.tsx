@@ -13,7 +13,7 @@ import type { Item, Point, Season } from "@shared/wedding/types";
 import { larger, type Foot } from "./model";
 import { sameItem, type Env } from "./plants";
 import { GOLD, INK, SEPIA, WATER, blobPath, mix, n2, rng, shade } from "./palette";
-import { dab, dotsPath, leafyPath, scatter, shakyLine, tuft, waterHatch, wobblyBox } from "./paint";
+import { dab, dotsPath, grownEdge, leafyPath, scatter, shakyLine, tuft, waterHatch, wobblyBox } from "./paint";
 import { aspectOf, has, painted } from "./sprites";
 
 interface PlaceProps extends Env {
@@ -100,14 +100,20 @@ export { Garden } from "./gardens";
 const ROOF_A = "#b9744a";
 const ROOF_B = "#a8643d";
 
+/** A house or a building is round unless someone made it long: no area at all, or one about as wide as it is deep. */
+export const roundish = (item: Pick<Item, "role" | "area">) =>
+  (item.role === "house" || item.role === "building") && (!item.area || Math.abs(item.area.w - item.area.h) / Math.max(item.area.w, item.area.h) < 0.15);
+
 /** Which painting a place uses, and how large it is against the place's footprint. */
 function paintingFor(item: Item, rnd: () => number): { name: string; grow: number; fit?: "box" } | null {
   const label = item.label.toLowerCase();
   switch (item.role) {
     case "house":
+      if (roundish(item)) return { name: /yurt|tent|ger\b/.test(label) ? "yurt.0" : item.id.startsWith("key-") ? "roundhouse.0" : `roundhouse.${Math.floor(rnd() * 3)}`, grow: 1.2 };
       // the key always shows the tiled roof; on the land a house is one of three, the same one every time
       return { name: item.id.startsWith("key-") ? "house.0" : `house.${Math.floor(rnd() * 3)}`, grow: 1.22 };
     case "building":
+      if (roundish(item)) return { name: /green ?house|glass|nursery/.test(label) ? "rounddome.0" : /stone|store|cellar|root/.test(label) ? "roundstore.0" : "roundshed.0", grow: 1.16 };
       return { name: /green ?house|glass|nursery/.test(label) ? "greenhouse.0" : /barn|stable|hay/.test(label) ? "barn.0" : "shed.0", grow: 1.16 };
     case "sleep-shelter":
       return { name: "sleep.0", grow: 1.12 };
@@ -196,6 +202,28 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
 
   /* ---- pen and wash in plain shapes, and ink ---- */
   const shadow = (dd: string) => (ink ? null : <path d={dd} fill="#3a3a22" fillOpacity={0.14} transform={`translate(${n2(0.35 * u)} ${n2(0.45 * u)})`} />);
+  if (roundish(item)) {
+    // a round roof seen from above: rings of thatch or shingle falling away from a small cap
+    const R = Math.min(rx, ry) * 1.08;
+    const roof = item.role === "house" ? ROOF_A : "#9a8a72";
+    const disc = dab(cx, cy, R, R * 0.98, rnd, 12, 0.025);
+    let spokes = "";
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + rnd() * 0.2;
+      spokes += `M${n2(cx + Math.cos(a) * R * 0.16)} ${n2(cy + Math.sin(a) * R * 0.16)}L${n2(cx + Math.cos(a) * R * 0.94)} ${n2(cy + Math.sin(a) * R * 0.94)}`;
+    }
+    body = (
+      <>
+        {shadow(disc)}
+        <path d={disc} fill={ink ? "#ffffff" : roof} stroke={ln} strokeWidth={sw} strokeDasharray={dash} />
+        {!ink && <path d={dab(cx - R * 0.16, cy - R * 0.18, R * 0.6, R * 0.56, rnd, 9, 0.1)} fill={shade(roof, 0.22)} fillOpacity={0.5} />}
+        <circle cx={n2(cx)} cy={n2(cy)} r={n2(R * 0.64)} fill="none" stroke={ln} strokeWidth={n2(sw * 0.5)} strokeOpacity={0.55} />
+        <circle cx={n2(cx)} cy={n2(cy)} r={n2(R * 0.36)} fill="none" stroke={ln} strokeWidth={n2(sw * 0.5)} strokeOpacity={0.55} />
+        <path d={spokes} fill="none" stroke={ln} strokeWidth={n2(sw * 0.4)} strokeOpacity={0.4} />
+        <circle cx={n2(cx)} cy={n2(cy)} r={n2(R * 0.13)} fill={ink ? INK : "#5e4329"} />
+      </>
+    );
+  } else
   switch (item.role) {
     case "house": {
       const box = wobblyBox(x0, y0, rx * 2, ry * 2, rnd, 0.08 * u, 0.3 * u);
@@ -453,7 +481,8 @@ export const ZonePatch = memo(function ZonePatch({ item, foot, ink, w, d }: Plac
   const rnd = rng(`zone:${item.id}`);
   const tint = ZONE_TINTS[Math.floor(rnd() * ZONE_TINTS.length)];
   const later = item.when === "later";
-  const box = wobblyBox(foot.cx - foot.rx, foot.cy - foot.ry, foot.rx * 2, foot.ry * 2, rnd, 0.3 * u, Math.min(foot.ry * 0.3, 2 * u));
+  // a named area is a grown shape that still fills its width and height, never a ruled box
+  const box = grownEdge(foot.cx, foot.cy, foot.rx * 1.01, foot.ry * 1.02, rnd, 14, 0.05, 0.42);
   return (
     <g pointerEvents="none" data-item={item.id} data-zone="true">
       <path

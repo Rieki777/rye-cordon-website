@@ -231,3 +231,25 @@ export function tuft(x: number, y: number, h: number, rnd: Rnd, blades = 3, fan 
   }
   return d;
 }
+
+/**
+ * An edge that is alive: a rounded patch whose outline wanders in and out,
+ * never a ruled box. `square` says how far it fills its corners: 1 is an
+ * oval, smaller is fuller, so the patch still honors its width and height.
+ */
+export function grownEdge(cx: number, cy: number, rx: number, ry: number, rnd: Rnd, n: number, wobble: number, square = 0.6): string {
+  const pts: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const k = 1 + (rnd() - 0.5) * 2 * wobble;
+    pts.push([cx + Math.sign(c) * Math.pow(Math.abs(c), square) * rx * k, cy + Math.sign(s) * Math.pow(Math.abs(s), square) * ry * k]);
+  }
+  let d = `M${n2((pts[n - 1][0] + pts[0][0]) / 2)} ${n2((pts[n - 1][1] + pts[0][1]) / 2)}`;
+  for (let i = 0; i < n; i++) {
+    const q = pts[(i + 1) % n];
+    d += `Q${n2(pts[i][0])} ${n2(pts[i][1])} ${n2((pts[i][0] + q[0]) / 2)} ${n2((pts[i][1] + q[1]) / 2)}`;
+  }
+  return d + "Z";
+}

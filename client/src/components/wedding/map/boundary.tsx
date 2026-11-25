@@ -7,6 +7,7 @@
  */
 
 import { memo, useId } from "react";
+import { softPath } from "@shared/wedding/geometry";
 import type { Point } from "@shared/wedding/types";
 import { CREAM, GOLD, INK, n2 } from "./palette";
 import { larger } from "./model";
@@ -16,15 +17,17 @@ interface Props {
   w: number;
   d: number;
   ink: boolean;
+  /** a dreamed line, drawn as one flowing curve. A traced line keeps its true corners. */
+  soft?: boolean;
 }
 
 const same = (a: Props, b: Props) =>
-  a.w === b.w && a.d === b.d && a.ink === b.ink && a.corners.length === b.corners.length && a.corners.every((p, i) => p.x === b.corners[i].x && p.y === b.corners[i].y);
+  a.w === b.w && a.d === b.d && a.ink === b.ink && !!a.soft === !!b.soft && a.corners.length === b.corners.length && a.corners.every((p, i) => p.x === b.corners[i].x && p.y === b.corners[i].y);
 
-export const Boundary = memo(function Boundary({ corners, w, d, ink }: Props) {
+export const Boundary = memo(function Boundary({ corners, w, d, ink, soft }: Props) {
   const u = larger(w, d) / 100;
   const hatch = `wrb${useId().replace(/\W/g, "")}`;
-  const line = corners.map((p, i) => `${i ? "L" : "M"}${n2(p.x)} ${n2(p.y)}`).join("") + "Z";
+  const line = soft ? softPath(corners) : corners.map((p, i) => `${i ? "L" : "M"}${n2(p.x)} ${n2(p.y)}`).join("") + "Z";
   const outside = `M0 0H${w}V${d}H0Z${line}`;
   return (
     <g pointerEvents="none" className="wr-boundary" data-boundary="true">

@@ -9,7 +9,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import LandMap, { MapFrame, MapKey, itemAria } from "../../client/src/components/wedding/map";
-import { plantPoints } from "../../shared/wedding/geometry";
+import { organicBoundary, plantPoints } from "../../shared/wedding/geometry";
 import { layerOf } from "../../shared/wedding/land";
 import { ROLE_KIND, SEASONS, YEARS, type Item } from "../../shared/wedding/types";
 import { footOf, minCrown } from "../../client/src/components/wedding/map/model";
@@ -663,5 +663,74 @@ describe("a land that reads as a food forest", () => {
     for (const season of SEASONS) for (const k of [`poly-${season}`, `annual-${season}`]) expect(kinds, k).toContain(k);
     for (const k of ["rows", "floor-green", "floor-autumn", "floor-winter", "henhouse", "goatshed", "skep", "bench"]) expect(kinds, k).toContain(k);
     for (const season of SEASONS) expect(SPRITES[`rows.${season}.0`], season).toBeDefined();
+  });
+});
+
+/* ---------------- curvy thinking ---------------- */
+
+describe("curvy thinking", () => {
+  const soft = { ...plan, land: { ...plan.land, boundary: organicBoundary(100, 100, "test"), boundarySoft: true } };
+  const traced = { ...plan, land: { ...plan.land, boundary: organicBoundary(100, 100, "test") } };
+  const line = (html: string) => html.match(/class="wr-property-line" d="([^"]+)"/)![1];
+  const group = (html: string, id: string) => html.match(new RegExp(`<g[^>]*data-item="${id}"[\\s\\S]*?</g>`))![0];
+
+  it("draws a soft boundary as one flowing curve, and a traced one with its true straight sides", () => {
+    for (const ink of [false, true]) {
+      expect(line(render({ ink }, soft))).toContain("C");
+      expect(line(render({ ink }, soft))).not.toContain("L");
+      expect(line(render({ ink }, traced))).toContain("L");
+      expect(line(render({ ink }, traced))).not.toContain("C");
+    }
+    // the wash outside follows the same line
+    expect(render({}, soft).match(/class="wr-outside" d="([^"]+)"/)![1]).toContain(line(render({}, soft)));
+    expect(line(render({}, designer))).not.toContain("C");
+  });
+
+  it("never draws an area as a plain rectangle in color: gardens, named areas and groves are grown shapes", () => {
+    const fx = fixtureItems();
+    const garden = (style: string) => ({ ...fx.find((i) => i.id === "garden")!, style }) as Item;
+    for (const style of ["polyculture", "young-forest", "rows"]) expect(group(render({}, { ...plan, items: [garden(style)] }), "garden"), style).not.toContain("<rect");
+    const zone = designerItems().find((i) => i.id === "zone-veg")!;
+    expect(group(render({}, { ...designer, items: [zone] }), "zone-veg")).not.toContain("<rect");
+    expect(group(render({}, { ...designer, items: [zone] }), "zone-veg")).toContain("Q");
+    for (const id of ["oaks", "berries", "comfrey", "pond"]) expect(group(render({}, { ...plan, items: fx.filter((i) => i.id === id) }), id), id).not.toContain("<rect");
+    // each grown shape is its own: two named areas of one size do not share an outline
+    const twin = { ...zone, id: "zone-twin" };
+    const outline = (html: string, id: string) => group(html, id).match(/ d="([^"]+)"/)![1];
+    const both = render({}, { ...designer, items: [zone, twin] });
+    expect(outline(both, "zone-veg")).not.toBe(outline(both, "zone-twin"));
+  });
+
+  it("lets land with no line round it fade into the paper, and keeps the fade off a drawn boundary, a picture and ink", () => {
+    expect(render()).toContain('fill="#fbf6ea"');
+    expect(render({}, soft)).not.toContain('fill="#fbf6ea"');
+    expect(render({ ink: true })).not.toContain("#fbf6ea");
+    expect(render({ ground: GROUND }, { ...designer, land: { ...designer.land, boundary: undefined } })).not.toContain('fill="#fbf6ea"');
+  });
+
+  it("bends a two point creek, path or swale, so nothing runs ruler-straight", () => {
+    const creek = { ...designerItems().find((i) => i.id === "creek1")!, path: [{ x: 5, y: 20 }, { x: 70, y: 24 }] };
+    const html = render({}, { ...designer, items: [creek] });
+    expect(html.match(/data-line="creek"[^>]*><path d="([^"]+)"/)![1]).toContain("Q");
+  });
+
+  it("gives a house or a building a round roof unless it was made long", () => {
+    const house = fixtureItems().find((i) => i.id === "house")!;
+    const round = render({}, { ...plan, items: [house] });
+    const long = render({}, { ...plan, items: [{ ...house, area: { w: 9, h: 5 } }] });
+    const square = render({}, { ...plan, items: [{ ...house, area: { w: 6, h: 6 } }] });
+    expect(count(group(round, "house"), "<circle")).toBeGreaterThan(1);
+    expect(count(group(square, "house"), "<circle")).toBeGreaterThan(1);
+    expect(count(group(long, "house"), "<circle")).toBe(0);
+    expect(group(long, "house")).toContain("<rect");
+    const kinds = new Set(Object.values(SPRITES).map((s) => s.k));
+    for (const k of ["roundhouse", "roundshed", "yurt"]) expect(kinds, k).toContain(k);
+  });
+
+  it("bows a row toward a soft boundary it runs beside, and keeps every plant", () => {
+    const row = fixtureItems().find((i) => i.id === "fence-n")!;
+    // beside a soft line the same row is drawn differently: it follows the curve
+    expect(render({ ink: true }, { ...soft, items: [row] })).not.toBe(render({ ink: true }, { ...traced, items: [row] }));
+    expect(count(render({}, { ...soft, items: [row] }), 'class="wr-mark"')).toBe(60);
   });
 });
