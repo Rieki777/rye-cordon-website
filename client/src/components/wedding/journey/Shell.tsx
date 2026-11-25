@@ -29,7 +29,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const { stage, href } = useStage();
   const quiet = QUIET.has(stage);
   const land = view.plan.kind === "land";
-  const stages = stagesFor(view.role, view.plan.kind);
+  const stages = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay);
   const youAre =
     view.role === "partner"
       ? land
