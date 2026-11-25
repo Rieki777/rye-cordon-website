@@ -46,3 +46,25 @@ Each lane works only in its own files, adds tests, and leaves `pnpm check` clean
 - **P, plants and rules.** `shared/wedding/{plants,land,demo}.ts` and `server/wedding/{plants,land,demo}.test.ts`.
 - **M, the map.** `client/src/components/wedding/map/*`, `server/wedding/map.test.ts`, `server/wedding/map.fixture.ts`, the `wr-map` rules in `client/src/styles/wedding.css`.
 - **E, the editor.** `client/src/components/wedding/plan/*` and `server/wedding/plan.test.ts`.
+
+# Round 2: Space of Love, the app
+
+Rye named it: **Space of Love**. It gets its own tab and its own home at `/space`, apart from /games. Three ways in:
+
+1. **Planning a wedding.** The whole rite, as it is today.
+2. **Already together, marrying a land.** The same rite for a couple who chose each other long ago. `plan.couple.together` is true.
+3. **Designing a homestead, even alone.** The map on its own. `plan.kind` is "land".
+
+The marriage this app holds is two people, the land, all the life they tend there, and God, however they see God.
+
+What the lead changed for round 2 (same rule: do not edit these files):
+
+- `coupleFull(plan)` now reads "Sarah and John, Space of Love design". `who(plan, seat).full` is the name, or the word when no name was given. God and Goddess stand only where we would otherwise say he or she (the spoken lines, "the Goddess" when there is no name). `designTitle(plan)` gives a land design its own name, or the couple's heading.
+- `Vows`, `VOW_PARTS` ("you", "land", "life", "god") and `seats[seat].vows`. The step `couple.set` takes `vows` for the partner's own seat only. Guests, households and elders never receive them.
+- A new stage `"words"`, titled "Our words", for partners, between the festivities and the eve. `STAGE_COPY.words` has its title and lead.
+- Create takes `together`. `stagesFor(role, kind)` gives a land design only: The land, The design, Other eyes, Print, Settings.
+
+Round 2 lanes:
+
+- **L, the app shell.** `client/src/pages/wedding/{Space,Door,New,Enter}.tsx`, `client/src/components/wedding/journey/*`, `client/src/components/wedding/GamesCard.tsx`, the nav list in `client/src/components/Layout.tsx`, the routes in `client/src/App.tsx`, `shared/pageMeta.ts`, `client/public/sitemap.xml`, `shared/wedding/copy.ts`, and `server/wedding/journey.test.ts`, `server/wedding/copy.test.ts`, `server/http.test.ts`.
+- **W, Our words and print.** `client/src/components/wedding/words/*`, `client/src/components/wedding/day/*`, `client/src/styles/wedding-print.css`, `shared/wedding/canon.ts` (add only), a new `shared/wedding/wordsCopy.ts`, and `server/wedding/words.test.ts`, `server/wedding/day.test.ts`.
