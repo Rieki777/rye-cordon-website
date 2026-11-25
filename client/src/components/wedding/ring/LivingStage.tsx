@@ -4,8 +4,11 @@
  * there are and how many are in the ground, shows the map as it grows, and
  * keeps a journal for each tree. A partner can write on any tree. A
  * household or guest writes only on a gift they brought. Below the map come
- * the watering rhythm, the yearly round, the plantings still to come, and
- * (for the couple, if they kept it) the two nights apart.
+ * the watering rhythm, the days after (partners), the yearly round with its
+ * real dates, kin and who the land is for, the plantings still to come, and
+ * (for the couple, if they kept them) the first night and the two nights
+ * apart, and remembrance. A land design reads the same, worded for its
+ * planting day.
  */
 
 import { useMemo, useState, type FormEvent } from "react";
@@ -13,9 +16,15 @@ import { Button, ButtonRow, Card, CanonPanel, Empty, Field, Notice, Page, Segmen
 import { LandMap, MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
-import { ADDONS, LIVING, STAGE_COPY } from "@shared/wedding/copy";
+import { SOURCES } from "@shared/wedding/canon";
+import { ADDONS, KINFOLK, LAND_COPY, LIVING, STAGE_COPY } from "@shared/wedding/copy";
 import { LIMITS, type Item, type Journal, type Season, type Years } from "@shared/wedding/types";
-import { cap, dayPlantings, groupLater, monthDay, readName, stampWords, writeName } from "./helpers";
+import { DaysAfter } from "./DaysAfter";
+import { Tellings } from "./FirstNight";
+import { From } from "./Fold";
+import { ForWhom, KinCard, KinNames, Remembrance } from "./KinSection";
+import { YearSection } from "./YearSection";
+import { dayPlantings, groupLater, monthDay, readName, stampWords, writeName } from "./helpers";
 
 const SEASONS: { value: Season; label: string }[] = [
   { value: "spring", label: "Spring" },
@@ -37,9 +46,11 @@ const sectionHead = "m-0 mb-3 text-2xl font-medium";
 export default function LivingStage() {
   const { view } = useWedding();
   const { href } = useStage();
-  const c = STAGE_COPY.living;
-  const partner = view.role === "partner";
   const plan = view.plan;
+  const land = plan.kind === "land";
+  const c = land ? LAND_COPY.living : STAGE_COPY.living;
+  const partner = view.role === "partner";
+  const dayWord = land ? "planting day" : "wedding day";
 
   const [season, setSeason] = useState<Season>("spring");
   const [years, setYears] = useState<Years>(0);
@@ -66,9 +77,12 @@ export default function LivingStage() {
   const generalNotes = notesFor("land");
 
   const before = view.day.phase === "before";
-  const headline = before && inGround === 0 ? `${plantings(total.length)} are planned for the wedding day.` : `${plantings(total.length)} on the wedding day. ${inGround} ${inGround === 1 ? "is" : "are"} in the ground.`;
+  const headline = before && inGround === 0 ? `${plantings(total.length)} are planned for the ${dayWord}.` : `${plantings(total.length)} on the ${dayWord}. ${inGround} ${inGround === 1 ? "is" : "are"} in the ground.`;
 
-  const twoNights = partner && view.couple?.addons["two-nights"] ? ADDONS["two-nights"] : undefined;
+  // the first night and the two nights apart are the books' wedding rite, so a land design never shows them
+  const twoNights = partner && !land && view.couple?.addons["two-nights"] ? ADDONS["two-nights"] : undefined;
+  const firstNight = partner && !land && view.couple?.addons["first-night"] ? ADDONS["first-night"] : undefined;
+  const keepLabel = land ? "Keep this with our design" : "Keep this with our wedding";
 
   return (
     <Page wide title={c.title} lead={c.lead} hand={c.hand}>
@@ -136,6 +150,8 @@ export default function LivingStage() {
           </Notice>
         </section>
 
+        {partner ? <DaysAfter /> : null}
+
         <section aria-labelledby="live-round">
           <h2 id="live-round" className={sectionHead}>
             Coming around again
@@ -143,22 +159,12 @@ export default function LivingStage() {
           <div className="flex flex-col gap-3">
             <Card tone="gold">
               <h3 className="m-0 text-lg font-medium">My Family Day: {monthDay(plan.settings.familyDay)}</h3>
-              <p className="m-0 mt-1">{LIVING.familyDay}</p>
+              <KinNames />
+              <p className="m-0 mt-2">{land ? LIVING.familyDayLand : LIVING.familyDay}</p>
             </Card>
-            {plan.settings.holidays ? (
-              <Card>
-                <h3 className="m-0 mb-2 text-lg font-medium">The eight holidays of the year</h3>
-                <ul className="m-0 flex list-none flex-col gap-3 p-0">
-                  {LIVING.holidays.map((h) => (
-                    <li key={h.name}>
-                      <p className="m-0 font-medium">{h.name}</p>
-                      <p className="wr-label m-0">{cap(h.when)}</p>
-                      <p className="m-0 mt-1">{h.text}</p>
-                    </li>
-                  ))}
-                </ul>
-              </Card>
-            ) : null}
+            <YearSection />
+            {partner ? <KinCard /> : null}
+            <ForWhom />
             <Card>
               <h3 className="m-0 mb-2 text-lg font-medium">Plantings still to come</h3>
               {later.length === 0 ? (
@@ -211,6 +217,19 @@ export default function LivingStage() {
             </div>
           </details>
         ) : null}
+
+        {firstNight ? (
+          <details className="wr-card">
+            <summary className="min-h-[44px] cursor-pointer py-2 text-lg font-medium">{firstNight.title}</summary>
+            <div className="flex flex-col gap-3 pt-2">
+              <p className="m-0">{firstNight.ours}</p>
+              <Tellings />
+              <CanonPanel panel={firstNight.canon} />
+            </div>
+          </details>
+        ) : null}
+
+        {partner ? <Remembrance keepLabel={keepLabel} /> : null}
       </div>
 
       <JournalSheet sel={sel} onClose={() => setSel(null)} item={sel && sel !== "land" ? itemById.get(sel) : undefined} notes={notesFor(sel)} />
@@ -255,6 +274,7 @@ function JournalSheet({ sel, onClose, item, notes }: { sel: string | null; onClo
       {sel !== null ? (
         <div className="flex flex-col gap-4">
           {!whole && names.length > 0 ? <p className="wr-label m-0">Brought by {names.join(", ")}</p> : null}
+          {partner && item?.role === "family-tree" ? <NamesHere itemId={item.id} notes={notes} /> : null}
           {notes.length === 0 ? (
             <p className="m-0">No notes yet.</p>
           ) : (
@@ -279,6 +299,27 @@ function JournalSheet({ sel, onClose, item, notes }: { sel: string | null; onClo
         </div>
       ) : null}
     </Sheet>
+  );
+}
+
+/** At the family tree, the books ask you to speak your name to the soil. This notes that you did, as a journal entry on the tree. */
+function NamesHere({ itemId, notes }: { itemId: string; notes: Journal[] }) {
+  const { view, act, busy } = useWedding();
+  const alone = view.plan.kind === "land" && !view.plan.couple.seats.b.joined;
+  const said = alone ? KINFOLK.names.doneAlone : KINFOLK.names.done;
+  const done = notes.some((n) => n.text === said);
+  return (
+    <Card tone="gold" as="section" aria-label="Speaking our names here">
+      <p className="m-0">{KINFOLK.names.text}</p>
+      <div className="mt-2">
+        <From lines={[SOURCES.names]} />
+      </div>
+      <ButtonRow className="!mt-2">
+        <Button variant="outline" disabled={busy || done} onClick={() => void act({ step: "journal.add", itemId, text: said })}>
+          {done ? "Noted in the journal" : alone ? KINFOLK.names.buttonAlone : KINFOLK.names.button}
+        </Button>
+      </ButtonRow>
+    </Card>
   );
 }
 

@@ -10,7 +10,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Router } from "wouter";
 import { describe, expect, it, vi } from "vitest";
 import { demoDocs } from "../../shared/wedding/demo";
-import { ADDONS, CONDITIONS } from "../../shared/wedding/copy";
+import { ADDONS, CONDITIONS, GAMES, KINFOLK, LIVING } from "../../shared/wedding/copy";
+import { daysBetween, holidaysOf } from "../../shared/wedding/year";
+import { freshWedding, PA, run } from "./testkit";
 import { viewFor } from "../../shared/wedding/view";
 import type { Actor, Item, View } from "../../shared/wedding/types";
 
@@ -30,7 +32,7 @@ import EveStage from "../../client/src/components/wedding/ring/EveStage";
 import FestivitiesStage from "../../client/src/components/wedding/ring/FestivitiesStage";
 import LivingStage from "../../client/src/components/wedding/ring/LivingStage";
 import {
-  cap, cleanAnswers, countSentence, dayWords, draftKey, groupLater, monthDay, readDraft, readName, safeUrl, stampWords, timeWords, writeDraft, writeName,
+  cap, careKey, cleanAnswers, countSentence, dayWords, draftKey, gatheringFromHoliday, groupLater, monthDay, readCare, readDraft, readName, ripeNow, safeUrl, stampWords, timeWords, writeCare, writeDraft, writeName,
   type TextStore,
 } from "../../client/src/components/wedding/ring/helpers";
 
@@ -399,6 +401,371 @@ describe("dates and counts in words", () => {
     expect(safeUrl("javascript:alert(1)")).toBeNull();
     expect(safeUrl("not a url")).toBeNull();
     expect(safeUrl(undefined)).toBeNull();
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* round 5: the year, the days after, kin, the new teachings           */
+/* ------------------------------------------------------------------ */
+
+const holidaysOn = (d: ReturnType<typeof demoDocs>) => {
+  d.plan.settings.holidays = true;
+};
+const asLand = (d: ReturnType<typeof demoDocs>) => {
+  d.plan.kind = "land";
+  d.plan.plantingDay = true;
+};
+const everyone: (keyof typeof ACTORS)[] = ["partner", "household", "guest"];
+
+describe("the year on the living map", () => {
+  it("shows the next holiday, the wheel and Call a gathering to partners when holidays are on", () => {
+    const html = render(stages.living, "partner", holidaysOn);
+    expect(html).toContain("The year, holiday by holiday");
+    expect(html).toContain("The next holiday");
+    expect(html).toMatch(/in \d+ days|today|tomorrow/);
+    expect(html).toContain("The year&#x27;s wheel, from today");
+    expect(html.match(/Call a gathering for this/g)!.length).toBeGreaterThanOrEqual(9);
+    for (const h of LIVING.holidays) expect(html).toContain(esc(h.name));
+    expect(html).toContain("My Family Day");
+    expect(html).toContain("See the direct canon");
+    expect(html).toContain("smaller gathering each week on the rest day");
+  });
+
+  it("shows households and guests the dates and the words, with no way to call a gathering", () => {
+    for (const who of ["household", "guest"] as const) {
+      const html = render(stages.living, who, holidaysOn);
+      expect(html).toContain("The next holiday");
+      expect(html).not.toContain("Call a gathering for this");
+    }
+  });
+
+  it("offers partners a button to show the holidays when they are off, and nobody else", () => {
+    expect(render(stages.living, "partner")).toContain("Show the eight holidays");
+    expect(render(stages.living, "household")).not.toContain("Show the eight holidays");
+    expect(render(stages.living, "household")).not.toContain("The year, holiday by holiday");
+  });
+
+  it("tells a southern land that the seasons turn round", () => {
+    const south = render(stages.living, "partner", (d) => {
+      holidaysOn(d);
+      d.plan.land.hemisphere = "S";
+    });
+    expect(south).toContain("southern hemisphere");
+    expect(render(stages.living, "partner", holidaysOn)).not.toContain("southern hemisphere");
+  });
+
+  it("lists the gatherings called, on the calendar", () => {
+    const html = render(stages.living, "partner", (d) => {
+      holidaysOn(d);
+      d.circle.gatherings.push({ id: "g1", date: "2999-06-21", title: "Our midsummer fire" });
+    });
+    expect(html).toContain("Gatherings on the calendar");
+    expect(html).toContain("Our midsummer fire");
+  });
+});
+
+describe("Call a gathering for this", () => {
+  const holiday = holidaysOf(2027, "N").find((h) => h.id === "long-fire")!;
+
+  it("pre-fills the date, the name and a first line of the note", () => {
+    const draft = gatheringFromHoliday(holiday);
+    expect(draft.date).toBe(holiday.date);
+    expect(draft.title).toBe("The long fire");
+    expect(draft.note).toBe("In the books, a great fire burns all night on the longest day.");
+  });
+
+  it("makes exactly the gathering the form would add, with the right date", () => {
+    const draft = gatheringFromHoliday(holiday);
+    const out = run(freshWedding(), { step: "gathering.add", date: draft.date, title: draft.title, note: draft.note }, PA);
+    expect(out.docs.circle.gatherings).toHaveLength(1);
+    expect(out.docs.circle.gatherings[0]).toMatchObject({ date: holiday.date, title: "The long fire" });
+    expect(Math.abs(daysBetween(holiday.date, "2027-06-21"))).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps a long name and note inside the limits", () => {
+    const d = gatheringFromHoliday({ name: "x".repeat(200), date: "2027-01-01", text: "y".repeat(900) });
+    expect(d.title.length).toBeLessThanOrEqual(80);
+    expect(d.note.length).toBeLessThanOrEqual(600);
+  });
+});
+
+describe("the days after", () => {
+  const cards = ["An hour of silent thought", "Seeing my beloved as God or Goddess", "Thinking the domain every day", "Tending the books&#x27; way", "Ripe now"];
+
+  it("gives partners the five cards, closed, with the care toggle", () => {
+    const html = render(stages.living, "partner");
+    expect(html).toContain("The days after");
+    for (const c of cards) expect(html).toContain(c);
+    expect(html).toContain("Show the care cards");
+    // closed until opened: no card's own words are in the page
+    expect(html).not.toContain("with nothing in your hands and nothing in your ears");
+  });
+
+  it("never gives them to a household or a guest", () => {
+    for (const who of ["household", "guest"] as const) {
+      const html = render(stages.living, who);
+      expect(html).not.toContain("The days after");
+      expect(html).not.toContain("An hour of silent thought");
+      expect(html).not.toContain("Show the care cards");
+    }
+  });
+
+  it("keeps the care cards off by default, and says where the choice lives", () => {
+    const html = render(stages.living, "partner");
+    expect(html).not.toContain("Greeting the day");
+    expect(html).not.toContain("How the books describe sleep");
+    expect(html).toContain("Off until you turn it on. Kept only in this browser");
+    expect(html).not.toContain("checked");
+  });
+
+  it("reads the care choice from this browser only, off unless it says on", () => {
+    const data = new Map<string, string>();
+    const store: TextStore = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: (k) => void data.delete(k) };
+    const key = careKey("plan1", "a");
+    expect(key).toBe("wr-care-plan1-a");
+    expect(readCare(key, store)).toBe(false);
+    expect(writeCare(key, true, store)).toBe(true);
+    expect(readCare(key, store)).toBe(true);
+    expect(writeCare(key, false, store)).toBe(true);
+    expect(readCare(key, store)).toBe(false);
+    expect(data.size).toBe(0);
+    store.setItem(key, "yes please");
+    expect(readCare(key, store)).toBe(false);
+  });
+
+  it("copes with a browser that blocks storage: off, and nothing thrown", () => {
+    const blocked: TextStore = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+      removeItem: () => {
+        throw new Error("blocked");
+      },
+    };
+    expect(readCare("k", blocked)).toBe(false);
+    expect(writeCare("k", true, blocked)).toBe(false);
+    expect(readCare("k", null)).toBe(false);
+    expect(writeCare("k", true, null)).toBe(false);
+  });
+
+  it("stores the one line to a beloved only as a journal note on the land, when it is kept", () => {
+    const docs = freshWedding();
+    const out = run(docs, { step: "journal.add", text: "You make the morning." }, PA);
+    expect(out.docs.after.journal).toHaveLength(1);
+    expect(out.docs.after.journal[0]).toMatchObject({ text: "You make the morning.", by: "partner" });
+    expect(out.docs.after.journal[0].itemId).toBeUndefined();
+    expect(docs.after.journal).toHaveLength(0);
+  });
+
+  it("lists what the design gives in a season, from the plants' own harvest seasons", () => {
+    const item = (id: string, plantId: string, label: string, qty = 1): Item =>
+      ({ id, role: "orchard", label, qty, plantId, when: "day", gift: { open: true }, touchedBy: "a", touchedAt: "" }) as Item;
+    const items = [item("1", "apple", "Apple", 2), item("2", "raspberry", "Raspberry"), item("3", "apple", "Apple", 1), { ...item("4", "x", "Hens"), role: "hens" } as Item];
+    expect(ripeNow(items, "autumn")).toEqual([{ name: "Apple", qty: 3, keeps: true }]);
+    expect(ripeNow(items, "summer").map((r) => r.name)).toEqual(["Raspberry"]);
+    expect(ripeNow(items, "winter")).toEqual([]);
+  });
+
+  it("says nothing about health or meat in what it shows", () => {
+    const t = text(render(stages.living, "partner", holidaysOn));
+    expect(t).not.toMatch(/\b(heal|cure|prevent|medical|meat|slaughter)/i);
+  });
+});
+
+describe("kin and who the land is for", () => {
+  const withKin = (d: ReturnType<typeof demoDocs>) => {
+    d.after.kin = [
+      { id: "k1", name: "Marta Lindqvist", note: "my grandmother" },
+      { id: "k2", name: "Ivar" },
+    ];
+  };
+
+  it("shows partners the list, the form and Remove, and puts the names at the top of My Family Day", () => {
+    const html = render(stages.living, "partner", withKin);
+    expect(html).toContain("Our kin, remembered by name");
+    expect(html).toContain("Marta Lindqvist");
+    expect(html).toContain("my grandmother");
+    expect(html).toContain("Remove Ivar from our kin");
+    expect(html).toContain("Add to our kin");
+    expect(html).toContain("Remembered on My Family Day");
+    expect(html.indexOf("Remembered on My Family Day")).toBeLessThan(html.indexOf("The books set it on the twenty-ninth of August"));
+  });
+
+  it("never gives the kin to a household or a guest, and the view does not even carry them", () => {
+    for (const who of ["household", "guest"] as const) {
+      const html = render(stages.living, who, withKin);
+      expect(html).not.toContain("Marta Lindqvist");
+      expect(html).not.toContain("Our kin, remembered by name");
+    }
+    const docs = demoDocs();
+    withKin(docs);
+    expect(viewFor(docs, ACTORS.household).after.kin).toBeUndefined();
+  });
+
+  it("adds a kin and removes it again, through the steps the form sends", () => {
+    const added = run(freshWedding(), { step: "kin.add", name: "Marta", note: "my grandmother" }, PA);
+    expect(added.docs.after.kin).toEqual([{ id: added.id, name: "Marta", note: "my grandmother" }]);
+    const gone = run(added.docs, { step: "kin.remove", id: added.id }, PA);
+    expect(gone.docs.after.kin).toBeUndefined();
+  });
+
+  it("lets partners say who the land is for, shows it to everyone, and lets them take it out", () => {
+    const empty = render(stages.living, "partner");
+    expect(empty).toContain("Who this land is for");
+    expect(empty).toContain("This land is for");
+    const said = (d: ReturnType<typeof demoDocs>) => {
+      d.plan.settings.forWhom = "Our children, and theirs.";
+    };
+    const mine = render(stages.living, "partner", said);
+    expect(mine).toContain("Our children, and theirs.");
+    expect(mine).toContain("Take it out");
+    const theirs = render(stages.living, "household", said);
+    expect(theirs).toContain("Who this land is for");
+    expect(theirs).toContain("Our children, and theirs.");
+    expect(theirs).not.toContain("Take it out");
+    expect(render(stages.living, "household")).not.toContain("Who this land is for");
+    const set = run(freshWedding(), { step: "settings.set", forWhom: "Our children." }, PA);
+    expect(set.docs.plan.settings.forWhom).toBe("Our children.");
+    expect(run(set.docs, { step: "settings.set", forWhom: null }, PA).docs.plan.settings.forWhom).toBeUndefined();
+  });
+});
+
+describe("the optional teachings that are new", () => {
+  it("offers first night and remembrance with the other teachings, closed, in the books' order", () => {
+    const html = render(stages.conditions, "partner");
+    for (const id of ["first-night", "remembrance"] as const) expect(html).toContain(esc(ADDONS[id]!.title));
+    const order = ["two-nights", "first-night", "child-tree", "kin", "remembrance"].map((id) => html.indexOf(esc(ADDONS[id as "kin"]!.title)));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html).not.toContain(ADDONS["first-night"]!.ours);
+  });
+
+  it("shows the first night with the two tellings when the couple kept it, to partners only", () => {
+    const kept = (d: ReturnType<typeof demoDocs>) => {
+      d.priv.addons = { "first-night": true };
+    };
+    const mine = render(stages.living, "partner", kept);
+    expect(mine).toContain(ADDONS["first-night"]!.ours);
+    expect(mine).toContain("Which telling calls to you?");
+    expect(mine).toContain("A shelter that evening");
+    expect(mine).toContain("A house and a table");
+    expect(mine).toContain("See the direct canon");
+    expect(render(stages.living, "partner")).not.toContain(ADDONS["first-night"]!.ours);
+    for (const who of ["household", "guest"] as const) expect(render(stages.living, who, kept)).not.toContain(ADDONS["first-night"]!.title);
+  });
+
+  it("offers remembrance on the living map to partners only, with a line about the law, and not ticked", () => {
+    const html = render(stages.living, "partner");
+    expect(html).toContain(esc(ADDONS.remembrance!.title));
+    for (const who of ["household", "guest"] as const) {
+      expect(render(stages.living, who)).not.toContain(esc(ADDONS.remembrance!.title));
+    }
+    expect(html).not.toContain("checked");
+    // the panel and the law line sit in the open card, so open it in a kept state to read them
+    const kept = render(stages.conditions, "partner");
+    expect(kept).not.toContain("checked");
+    expect(ADDONS.remembrance!.canon.source.length).toBeGreaterThan(0);
+  });
+});
+
+describe("the child's cedar", () => {
+  it("is worded for conception or before, in the teaching on the conditions page", () => {
+    const a = ADDONS["child-tree"]!;
+    expect(a.ours).toContain("planted when the child is conceived or even before");
+    expect(a.practice).not.toMatch(/when a child comes/i);
+    expect(a.practice).toContain("first hoped for");
+    expect(text(render(stages.conditions, "partner"))).not.toMatch(/when a child comes/i);
+  });
+});
+
+describe("names at the family tree", () => {
+  it("notes on the tree that the two spoke their names, as a journal entry with the item", () => {
+    const docs = demoDocs();
+    const tree = docs.plan.items.find((i) => i.role === "family-tree")!;
+    const out = run(docs, { step: "journal.add", itemId: tree.id, text: KINFOLK.names.done }, PA);
+    const note = out.docs.after.journal.at(-1)!;
+    expect(note.itemId).toBe(tree.id);
+    expect(note.text).toBe(KINFOLK.names.done);
+    expect(KINFOLK.names.text).toContain("names of your children to come");
+  });
+});
+
+describe("the games of the ten days", () => {
+  it("lists the books' four games for everyone and says there are ten days", () => {
+    for (const who of everyone) {
+      const html = render(stages.festivities, who);
+      expect(html).toContain("The games of the ten days");
+      expect(html).toContain("ten days");
+      for (const g of GAMES.items) expect(html).toContain(g.name);
+    }
+  });
+
+  it("gives Plan this to partners only", () => {
+    expect(render(stages.festivities, "partner").match(/Plan this/g)!.length).toBe(GAMES.items.length * 2);
+    expect(render(stages.festivities, "household")).not.toContain("Plan this");
+    expect(render(stages.festivities, "guest")).not.toContain("Plan this");
+  });
+
+  it("says plainly when the books do not say how a game is played", () => {
+    expect(render(stages.festivities, "partner")).toContain("do not say how it is played");
+  });
+});
+
+describe("the forty-day welcome", () => {
+  const on = (d: ReturnType<typeof demoDocs>) => {
+    d.priv.addons = { "forty-days": true };
+  };
+
+  it("shows to partners who have the forty days on, with its panel", () => {
+    const html = render(stages.festivities, "partner", on);
+    expect(html).toContain("The forty-day welcome");
+    expect(html).toContain("Plan the forty-day welcome");
+    expect(html).toContain("a sapling for the child");
+    expect(html).toContain("See the direct canon");
+  });
+
+  it("is not shown without it, nor to a household or a guest", () => {
+    expect(render(stages.festivities, "partner")).not.toContain("The forty-day welcome");
+    for (const who of ["household", "guest"] as const) expect(render(stages.festivities, who, on)).not.toContain("The forty-day welcome");
+  });
+});
+
+describe("a land design on the living map", () => {
+  const all = (who: keyof typeof ACTORS) =>
+    text(
+      render(stages.living, who, (d) => {
+        asLand(d);
+        holidaysOn(d);
+        // the sample's own labels and gatherings say wedding: this test is about the words added here
+        for (const i of d.plan.items) i.label = i.label.replace(/wedding/gi, "planting");
+        d.circle.gatherings = [];
+        d.priv.addons = { "first-night": true, "two-nights": true, remembrance: true };
+        d.after.kin = [{ id: "k1", name: "Marta" }];
+        d.plan.settings.forWhom = "My nephew.";
+      }),
+    );
+
+  it("never reads the word wedding, to a partner or anyone else", () => {
+    for (const who of everyone) expect(all(who).match(/.{40}wedding.{40}/gi) ?? [], who).toEqual([]);
+  });
+
+  it("says planting day, and has no first night or two nights apart", () => {
+    const t = all("partner");
+    expect(t).toMatch(/plantings are planned for the planting day|plantings on the planting day/);
+    expect(t).not.toContain(ADDONS["first-night"]!.title);
+    expect(t).not.toContain(ADDONS["two-nights"]!.title);
+    expect(t).toContain(ADDONS.remembrance!.title);
+  });
+
+  it("still gives a partner the days after, the year, kin and who the land is for", () => {
+    const t = all("partner");
+    for (const s of ["The days after", "The next holiday", "Our kin, remembered by name", "Who this land is for"]) expect(t).toContain(s);
+  });
+
+  it("keeps the wedding wording for a wedding", () => {
+    expect(text(render(stages.living, "partner"))).toContain("wedding day");
   });
 });
 

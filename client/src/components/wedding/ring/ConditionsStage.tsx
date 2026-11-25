@@ -13,14 +13,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, ButtonRow, Card, Chip, Hand, Page, TextArea } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
-import { ADDONS, CONDITIONS, KIN_WORDS, PRIVACY_NOTE, STAGE_COPY } from "@shared/wedding/copy";
+import { ADDONS, CONDITIONS, KIN_WORDS, PRIVACY_NOTE, REMEMBRANCE, STAGE_COPY } from "@shared/wedding/copy";
 import { other, who } from "@shared/wedding/terms";
 import { LIMITS, type AddonId, type Seat } from "@shared/wedding/types";
 import { AddonBlock } from "./AddonBlock";
+import { Tellings } from "./FirstNight";
 import { cap, cleanAnswers, draftKey, readDraft, writeDraft } from "./helpers";
 
 /** The teachings that wait under "More from the books", in this order. */
-const MORE: AddonId[] = ["forty-days", "no-divorce", "two-nights", "child-tree", "kin"];
+const MORE: AddonId[] = ["forty-days", "no-divorce", "two-nights", "first-night", "child-tree", "kin", "remembrance"];
 
 export default function ConditionsStage() {
   const { view } = useWedding();
@@ -237,6 +238,10 @@ function Conditions({ seat }: { seat: Seat }) {
                               <Hand>{KIN_WORDS.toChild}</Hand>
                               <Hand>{KIN_WORDS.fromChild}</Hand>
                             </div>
+                          ) : id === "first-night" ? (
+                            <Tellings />
+                          ) : id === "remembrance" ? (
+                            <p className="m-0 font-medium">{REMEMBRANCE.law}</p>
                           ) : null
                         }
                       />

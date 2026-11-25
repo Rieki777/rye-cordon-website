@@ -16,11 +16,13 @@ export interface AddonBlockProps {
   checked?: boolean;
   onToggle?: (on: boolean) => void;
   disabled?: boolean;
+  /** the words beside the checkbox. A land design says "design" where a wedding says "wedding". */
+  keepLabel?: string;
   /** shown between the practice and the canon panel (the kin words) */
   extra?: ReactNode;
 }
 
-export function AddonBlock({ addon, checked, onToggle, disabled, extra }: AddonBlockProps) {
+export function AddonBlock({ addon, checked, onToggle, disabled, extra, keepLabel = "Keep this with our wedding" }: AddonBlockProps) {
   return (
     <div className="flex flex-col gap-3">
       <p className="m-0">{addon.ours}</p>
@@ -31,7 +33,7 @@ export function AddonBlock({ addon, checked, onToggle, disabled, extra }: AddonB
       {extra}
       <CanonPanel panel={addon.canon} />
       {onToggle ? (
-        <Check label="Keep this with our wedding" checked={!!checked} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
+        <Check label={keepLabel} checked={!!checked} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
       ) : null}
     </div>
   );

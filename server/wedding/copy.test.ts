@@ -67,7 +67,7 @@ describe("the rite's words", () => {
 
   it("makes no health claims in any add-on's own words", () => {
     const own = under(ALL, /^copy\.ADDONS\.[a-z-]+\.(ours|practice)$/);
-    expect(own.length).toBe(14);
+    expect(own.length).toBe(18);
     expect(hits(own, ["heal", "cure", "prevent", "treat", "proven", "guarantee", "scientific", "medical", "disease", "illness", "healthy", "health", "telegony"])).toEqual([]);
   });
 
@@ -117,9 +117,9 @@ describe("the rite's words", () => {
     expect(copy.CONDITIONS[5].consider).toBe("conception");
   });
 
-  it("has all seven add-ons and every stage's lead", () => {
+  it("has all nine add-ons and every stage's lead", () => {
     expect(Object.keys(copy.ADDONS).sort()).toEqual(
-      ["child-tree", "conception", "forty-days", "kin", "no-divorce", "slow-beginning", "two-nights"],
+      ["child-tree", "conception", "first-night", "forty-days", "kin", "no-divorce", "remembrance", "slow-beginning", "two-nights"],
     );
     for (const [id, a] of Object.entries(copy.ADDONS)) expect(a?.id).toBe(id);
     for (const [id, s] of Object.entries(copy.STAGE_COPY)) {
@@ -157,6 +157,62 @@ describe("the rite's words", () => {
     const space = under(ALL, /^copy\.SPACE\./);
     expect(hits(space, ["price", "pay", "buy", "subscribe", "free", "soon", "meat"])).toEqual([]);
     expect(space.filter((s) => /\b20\d\d\b/.test(s.text)).map((s) => s.path)).toEqual([]);
+  });
+
+  it("words the two new teachings as invitations, with panels, and the child's cedar at conception", () => {
+    for (const id of ["first-night", "remembrance"] as const) {
+      const a = copy.ADDONS[id]!;
+      expect(a.canon).toBe(canon.PANELS[id]);
+      expect(a.title.length).toBeGreaterThan(0);
+      expect(a.ours).toMatch(/invited|only something to think about/);
+      expect(a.practice.length).toBeGreaterThan(40);
+    }
+    expect(copy.ADDONS.remembrance!.practice).toContain("check what the law allows where you live");
+    expect(copy.REMEMBRANCE.law).toContain("what the law allows where you live");
+    const cedar = copy.ADDONS["child-tree"]!;
+    expect(cedar.ours).toContain("conceived or even before");
+    expect(cedar.practice).toContain("first hoped for");
+    expect(`${cedar.ours} ${cedar.practice}`).not.toMatch(/when a child comes/i);
+  });
+
+  it("tells the eight holidays as the books' own, one for each of the sun's four days and the four between", () => {
+    const h = copy.LIVING.holidays;
+    expect(h.map((x) => x.id)).toEqual(["planting", "bees", "long-fire", "races", "harvest", "ancestors", "long-night", "wreaths"]);
+    expect(h.filter((x) => /equinox|solstice/.test(x.when)).length).toBe(4);
+    expect(h.filter((x) => /midway/.test(x.when)).length).toBe(4);
+    for (const x of h) expect(x.text.startsWith("In the books")).toBe(true);
+    expect(h[0].text).toContain("given their names");
+    expect(h[2].text).toContain("leap over it in pairs");
+    expect(h[4].text).toContain("three days");
+    expect(h[6].text).toContain("elders speak");
+    expect(canon.HOLIDAYS_PANEL.source[0]).toContain("Book 7");
+  });
+
+  it("keeps the days after, the games and the welcome to the books' own words, with no health claim", () => {
+    const own = [
+      ...under(ALL, /^copy\.(DAYS|YEAR_COPY|KINFOLK|GAMES|WELCOME|FIRST_NIGHT|REMEMBRANCE)\./),
+      ...under(ALL, /^copy\.LIVING\.(holidays|familyDay)/),
+    ];
+    expect(own.length).toBeGreaterThan(60);
+    // sleep and the ripe list say outright that they are the books' telling and not advice
+    expect(hits(own, ["heal", "cure", "prevent", "proven", "guarantee", "scientific", "medical", "disease", "illness", "healthy", "health ", "meat", "slaughter", "diet"])).toEqual([]);
+    expect(copy.DAYS.sleep.text).toContain("This is the books' telling.");
+    expect(copy.DAYS.ripe.text).toContain("It is not advice about food.");
+    expect(copy.DAYS.care.toggleHint).toContain("Off until you turn it on");
+    expect(copy.DAYS.care.toggleHint).toContain("this browser");
+  });
+
+  it("names the books' four games and the ten days", () => {
+    expect(copy.GAMES.items.map((g) => g.id)).toEqual(["brook", "rhymes", "singing", "wrestling"]);
+    expect(copy.GAMES.lead).toContain("ten days");
+    expect(copy.GAMES.items[0].how).toContain("do not say how it is played");
+    expect(copy.WELCOME.lead).toContain("sapling");
+  });
+
+  it("keeps a land design's living map free of the word wedding in what is added for it", () => {
+    const land = [...under(ALL, /^copy\.(LAND_COPY\.living|LIVING\.familyDayLand|YEAR_COPY|DAYS|KINFOLK)/), ...under(ALL, /^copy\.LIVING\.holidays/)];
+    expect(land.length).toBeGreaterThan(30);
+    expect(hits(land, ["wedding"])).toEqual([]);
   });
 
   it("fills the door, the notes, the day, the living map and the kin words", () => {

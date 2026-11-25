@@ -123,3 +123,49 @@ export const WORDS_PANEL: CanonPanel = {
   ],
   source: [UNION, "Book 8 part 2, Rites of Love: Wedding rites"],
 };
+
+/* ---------------- the year, the days and the kin ---------------- */
+
+/**
+ * Book and chapter lines for the practices on the living map. Each is shown
+ * under its card, so a reader can go to the books. The chapters whose own
+ * title names the ancient people are cited only inside a panel (below).
+ */
+export const SOURCES = {
+  silence: "Book 6, The Book of Kin: A need to think",
+  silenceAlso: "Book 5, Who Are We?: Do we have freedom of thought?",
+  beloved: "Book 8 part 2, Rites of Love: Why does love come and go?",
+  belovedAlso: "Book 8 part 2, Rites of Love: Millennial encounter, the final teaching",
+  domain: "Book 8 part 1, The New Civilization: People power",
+  tending: "Book 4, Co-Creation: On what fertilises",
+  tendingAlso: "Book 4, Co-Creation: What Man was made for",
+  ripe: "Book 7, The Energy of Life: Divine nutrition",
+  dawn: "Book 2: Why nobody can see God",
+  dawnAlso: "Book 8 part 1, The New Civilization: Rejuvenation",
+  sleep: "Book 10, Anasta: The dug-out",
+  kin: "Book 1, Anastasia: My Family Day",
+  forWhom: "Book 7, The Energy of Life: Give children their motherland",
+  names: "Book 4, Co-Creation: What Man was made for",
+  childCedar: "Book 4, Co-Creation: On the raising of children",
+  games: DEEP,
+};
+
+/** The eight holidays of the year, and the weekly gathering on the rest day. */
+export const HOLIDAYS_PANEL: CanonPanel = {
+  paraphrase: [
+    "In the books, Anastasia says the Vedruss kept eight great holidays a year. Four follow the sun: the spring equinox, the summer solstice, the autumn equinox and the winter solstice. Four fall halfway between. Each one matched a stage of the year's work on the family's land.",
+    "At the spring equinox the planting began. Each family said what it would plant that year, the couples who would marry were named, and the babies born over the winter were carried by their fathers around the great fire and named before everyone. At the summer solstice a great fire burned all night. Young people leaped over it in pairs, holding hands, and couples considering each other made their choice known on either side of the flame, while the elders told stories.",
+    "At the autumn equinox every family brought what it had grown, and the settlement ate together for three days, the old and the children served first. At the winter solstice the people sat in silence by the fire, each one thinking over the year closing and the year opening, and the elders spoke briefly at midnight.",
+    "Of the four between, the early spring day was for weaving wreaths, the late spring day for the bees and for planting trees, the late summer day for the children's races, and the late autumn day for the ancestors, when families gathered at the trees of their dead and ate with them. She adds smaller gatherings each week on the rest day, and the household's own birthdays and name days.",
+  ],
+  source: ["Book 7, The Energy of Life: The marvellous Vedruss holidays"],
+};
+
+/** The welcome at forty days, told in the birth chapter. */
+export const WELCOME_PANEL: CanonPanel = {
+  paraphrase: [
+    "In the books, the mother and child are kept together for the first forty days, and the household carries everything else so she can rest and look at her child.",
+    "After the forty days the village comes. Each family brings a small gift, usually a sapling for the child's future orchard, and says a small blessing over the child. The child is given the family name and a personal name, often a word from nature, and the name stays for life.",
+  ],
+  source: ["Book 8 part 2, Rites of Love: The Vedruss birth"],
+};

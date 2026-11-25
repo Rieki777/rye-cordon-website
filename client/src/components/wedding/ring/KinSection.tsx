@@ -1,0 +1,171 @@
+/** @jsxRuntime automatic @jsxImportSource react */
+/*
+ * Kin, and who the land is for. The two partners keep a list of their kin by
+ * name, as the books ask (the household, guests and elders never receive it),
+ * and say in their own words who this land is for. Remembrance, the
+ * optional teaching on those who have gone, sits here too, with one plain
+ * line to check what the law allows where they live.
+ */
+
+import { useState, type FormEvent } from "react";
+import { Button, ButtonRow, Card, Field, TextArea } from "@/components/wedding/kit";
+import { TROUBLE, useWedding } from "@/components/wedding/store";
+import { SOURCES } from "@shared/wedding/canon";
+import { ADDONS, KINFOLK, REMEMBRANCE } from "@shared/wedding/copy";
+import { LIMITS } from "@shared/wedding/types";
+import { AddonBlock } from "./AddonBlock";
+import { Fold, From } from "./Fold";
+
+/** The kin's names, for the top of My Family Day. Partners only: others have no list. */
+export function KinNames() {
+  const { view } = useWedding();
+  const kin = view.role === "partner" ? (view.after.kin ?? []) : [];
+  if (kin.length === 0) return null;
+  return (
+    <div className="mt-2">
+      <p className="wr-label m-0">{KINFOLK.onDay}</p>
+      <ul className="m-0 mt-1 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
+        {kin.map((k) => (
+          <li key={k.id} className="font-medium">
+            {k.name}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function KinCard() {
+  const { view, act, busy, error } = useWedding();
+  const kin = view.after.kin ?? [];
+  const [name, setName] = useState("");
+  const [note, setNote] = useState("");
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const done = await act({ step: "kin.add", name: name.trim(), ...(note.trim() ? { note: note.trim() } : {}) });
+    if (done) {
+      setName("");
+      setNote("");
+    }
+  }
+
+  return (
+    <Card as="section" aria-labelledby="kin-title">
+      <h3 id="kin-title" className="m-0 text-lg font-medium">
+        {KINFOLK.title}
+      </h3>
+      <p className="m-0 mt-1">{KINFOLK.lead}</p>
+      {kin.length === 0 ? (
+        <p className="m-0 mt-2" style={{ color: "var(--wr-soft)" }}>
+          {KINFOLK.empty}
+        </p>
+      ) : (
+        <ul aria-label={KINFOLK.title} className="m-0 mt-3 flex list-none flex-col gap-1 p-0">
+          {kin.map((k) => (
+            <li key={k.id} className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0">
+                <span className="font-medium">{k.name}</span>
+                {k.note ? <span className="wr-hint">{`, ${k.note}`}</span> : null}
+              </span>
+              <Button variant="quiet" disabled={busy} aria-label={`Remove ${k.name} from our kin`} onClick={() => void act({ step: "kin.remove", id: k.id })}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form onSubmit={add} className="mt-3">
+        <Field label={KINFOLK.nameLabel} value={name} maxLength={LIMITS.name} onChange={(e) => setName(e.target.value)} required />
+        <Field label={KINFOLK.noteLabel} value={note} maxLength={LIMITS.name} onChange={(e) => setNote(e.target.value)} />
+        <ButtonRow>
+          <Button type="submit" variant="outline" disabled={busy || !name.trim()}>
+            {KINFOLK.add}
+          </Button>
+        </ButtonRow>
+        {error ? <p className="wr-error m-0">{TROUBLE[error]}</p> : null}
+      </form>
+      <div className="mt-3">
+        <From lines={[SOURCES.kin]} />
+      </div>
+    </Card>
+  );
+}
+
+/** Who this land is for. Partners write it. Anyone with the link can read it once it is written. */
+export function ForWhom() {
+  const { view, act, busy } = useWedding();
+  const partner = view.role === "partner";
+  const saved = view.plan.settings.forWhom?.trim() ?? "";
+  const [text, setText] = useState(saved);
+  const f = KINFOLK.forWhom;
+
+  if (!partner) {
+    if (!saved) return null;
+    return (
+      <Card as="section" aria-label={f.title}>
+        <h3 className="m-0 text-lg font-medium">{f.title}</h3>
+        <p className="m-0 mt-1 whitespace-pre-wrap">{saved}</p>
+      </Card>
+    );
+  }
+
+  return (
+    <Card as="section" aria-labelledby="forwhom-title">
+      <h3 id="forwhom-title" className="m-0 text-lg font-medium">
+        {f.title}
+      </h3>
+      <p className="m-0 mt-1">{f.lead}</p>
+      <form
+        className="mt-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act({ step: "settings.set", forWhom: text.trim() ? text.trim() : null });
+        }}
+      >
+        <TextArea label={f.label} rows={3} maxLength={LIMITS.note} value={text} onChange={(e) => setText(e.target.value)} />
+        <ButtonRow>
+          <Button type="submit" variant="outline" disabled={busy || text.trim() === saved}>
+            {f.save}
+          </Button>
+          {saved ? (
+            <Button
+              variant="quiet"
+              disabled={busy}
+              onClick={() => {
+                setText("");
+                void act({ step: "settings.set", forWhom: null });
+              }}
+            >
+              {f.clear}
+            </Button>
+          ) : null}
+        </ButtonRow>
+      </form>
+      <div className="mt-3">
+        <From lines={[SOURCES.forWhom]} />
+      </div>
+    </Card>
+  );
+}
+
+/** The optional teaching on remembering those who have gone, with its canon panel and a line about the law. */
+export function Remembrance({ keepLabel }: { keepLabel: string }) {
+  const { view, act, busy } = useWedding();
+  if (view.role !== "partner") return null;
+  const addon = ADDONS.remembrance;
+  if (!addon) return null;
+  return (
+    <Fold title={addon.title} chip="A thing to consider">
+      <AddonBlock
+        addon={addon}
+        checked={!!view.couple?.addons.remembrance}
+        onToggle={(on) => void act({ step: "addon.set", id: "remembrance", on })}
+        disabled={busy}
+        keepLabel={keepLabel}
+        extra={<p className="m-0 font-medium">{REMEMBRANCE.law}</p>}
+      />
+    </Fold>
+  );
+}

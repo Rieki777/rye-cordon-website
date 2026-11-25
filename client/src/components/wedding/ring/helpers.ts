@@ -4,7 +4,8 @@
  * eve and the living map put into sentences. None of it touches the network.
  */
 
-import { ROLE_KIND, LIMITS, type Item, type Seat } from "@shared/wedding/types";
+import { plantById } from "@shared/wedding/plants";
+import { ROLE_KIND, LIMITS, type Item, type Season, type Seat } from "@shared/wedding/types";
 
 /* ---------------- what stays on this phone ---------------- */
 
@@ -176,4 +177,73 @@ export function safeUrl(url: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+/* ---------------- the year and the days after ---------------- */
+
+/** Today as YYYY-MM-DD on this phone's own calendar. */
+export function todayYmd(now: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+}
+
+/** "Saturday, March 20, 2027": a day with its year, for the dates of the holidays. */
+export function dayYear(ymd: string): string {
+  const words = dayWords(ymd);
+  return words === ymd ? ymd : `${words}, ${ymd.slice(0, 4)}`;
+}
+
+export interface GatheringDraft {
+  date: string;
+  title: string;
+  note: string;
+}
+
+/** What "Call a gathering for this" puts in the form: the day, the holiday's name and one line to start the note. */
+export function gatheringFromHoliday(h: { name: string; date: string; text: string }): GatheringDraft {
+  const first = h.text.split(/(?<=\.)\s/)[0] ?? h.text;
+  return { date: h.date, title: h.name.slice(0, LIMITS.name), note: first.slice(0, LIMITS.note) };
+}
+
+/** Whether the care cards are shown, kept in this browser only. Off unless it says so. */
+export const careKey = (planId: string, seat: Seat) => `wr-care-${planId}-${seat}`;
+
+export function readCare(key: string, store: TextStore | null = defaultStore()): boolean {
+  try {
+    return store?.getItem(key) === "on";
+  } catch {
+    return false;
+  }
+}
+
+export function writeCare(key: string, on: boolean, store: TextStore | null = defaultStore()): boolean {
+  try {
+    if (!store) return false;
+    if (on) store.setItem(key, "on");
+    else store.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface RipeItem {
+  name: string;
+  qty: number;
+  keeps: boolean;
+}
+
+/** The plants in a design that give food in a season, by their names on the plan, with how many of each. */
+export function ripeNow(items: Item[], season: Season): RipeItem[] {
+  const out = new Map<string, RipeItem>();
+  for (const it of items) {
+    if (ROLE_KIND[it.role] !== "plant") continue;
+    const p = plantById(it.plantId);
+    if (!p || !p.harvest.includes(season)) continue;
+    const name = it.label?.trim() || p.name;
+    const got = out.get(name);
+    if (got) got.qty += it.qty;
+    else out.set(name, { name, qty: it.qty, keeps: p.keeps });
+  }
+  return Array.from(out.values()).sort((a, b) => a.name.localeCompare(b.name));
 }
