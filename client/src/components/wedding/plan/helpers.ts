@@ -6,7 +6,8 @@
  */
 
 import { crownAt, dist, pathLength } from "@shared/wedding/geometry";
-import { plantsFor } from "@shared/wedding/land";
+import { plantsFor, plantsForLayer } from "@shared/wedding/land";
+import type { LibraryPlant } from "@shared/wedding/library";
 import { PLANTS, plantById, plantPlural, plantWord, type Plant } from "@shared/wedding/plants";
 import type { ItemIn } from "@shared/wedding/steps";
 import { who } from "@shared/wedding/terms";
@@ -638,14 +639,27 @@ export function layerGuess(p: Pick<Plant, "name" | "heightM" | "roles">): Layer 
   return 5;
 }
 
-// TODO(lead): swap for plantsForLayer from land.ts
-/** Plants that suit this land's climate and a layer, best guess. Behind one function so the real one drops in. */
-export function plantsForLayerHere(layer: Layer, land: Pick<Land, "climate" | "zone">): Plant[] {
-  const list = PLANTS.filter((p) => p.climates.includes(land.climate) && layerGuess(p) === layer);
-  const zone = land.zone;
-  const fit = zone != null ? list.filter((p) => p.zones[0] <= zone && zone <= p.zones[1]) : list;
-  return (fit.length ? fit : list).slice(0, 12);
+/** Plants of our own library that suit this land's climate and a layer, best fits first. */
+export function plantsForLayerHere(layer: Layer, land: Land): Plant[] {
+  return plantsForLayer(layer, land).slice(0, 12);
 }
+
+/**
+ * What choosing a plant from the open library sets on an item: its id (so the
+ * credit can be shown), its name, and its size, with the layer's usual size
+ * where the library gave none.
+ */
+export function libraryPatch(p: LibraryPlant, layer: Layer | undefined): { plantId: string; label: string; custom: { name: string; crownM: number; heightM: number } } {
+  const usual = layerInfo(layer);
+  return {
+    plantId: p.id,
+    label: clipLabel(p.name),
+    custom: { name: p.name.slice(0, LIMITS.name), crownM: p.crownM ?? usual?.crownM ?? 2, heightM: p.heightM ?? usual?.heightM ?? 2 },
+  };
+}
+
+/** Whether an item's plant came from the open library (Permapeople.org), which asks for credit wherever it shows. */
+export const fromLibrary = (item: Pick<Item, "plantId">) => !!item.plantId?.startsWith("pp-");
 
 /* ---------------- lines: creek, swale, path ---------------- */
 

@@ -14,7 +14,7 @@ import { companionsFor, type LandNote } from "@shared/wedding/land";
 import type { ItemIn } from "@shared/wedding/steps";
 import { LAYERS, ROLE_KIND, isLine, type Item, type Layer, type Plan, type Seat, type Years } from "@shared/wedding/types";
 import { DraftArea, DraftField, NumberField, RequiredField } from "./fields";
-import { areaQty, autoLabel, crownSentence, duplicateOf, layerDefaultLabel, lengthOf, plantInfo, plantsForLayerHere, r1, rowQty, swapChoices, touchedLine } from "./helpers";
+import { areaQty, autoLabel, crownSentence, duplicateOf, fromLibrary, layerDefaultLabel, lengthOf, plantInfo, plantsForLayerHere, r1, rowQty, swapChoices, touchedLine } from "./helpers";
 import { useNow } from "./hooks";
 
 const SIZES = [
@@ -140,6 +140,15 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
         {item.size ? `, ${SIZES.find((s) => s.value === item.size)?.label.toLowerCase()}` : ""}.
         {crown ? ` ${crown}` : ""}
       </p>
+      {fromLibrary(item) ? (
+        <p className="m-0 mt-1 text-[13px] text-[var(--wr-soft)]">
+          Plant data from{" "}
+          <a href="https://permapeople.org" target="_blank" rel="noopener noreferrer" className="underline">
+            Permapeople.org
+          </a>
+          , CC BY-SA 4.0.
+        </p>
+      ) : null}
       {copyable ? (
         <div className="wr-btnrow mt-3">
           <Button variant="outline" onClick={() => void duplicate()}>

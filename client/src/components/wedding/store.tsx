@@ -13,6 +13,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { applyStep, withLandImage } from "@shared/wedding/apply";
 import { demoDocs } from "@shared/wedding/demo";
 import { StepError, stepSchema, type Step, type StepErrorCode } from "@shared/wedding/steps";
+import type { LibraryAnswer } from "@shared/wedding/library";
 import type { Actor, Docs, Links, PlanKind, View, Word } from "@shared/wedding/types";
 import { viewFor } from "@shared/wedding/view";
 
@@ -59,6 +60,12 @@ export interface WeddingCtx {
    * To remove the picture: act({ step: "land.set", image: null }).
    */
   setGround: (picture: { blob: Blob; w: number; h: number }) => Promise<boolean>;
+  /**
+   * Look a plant up by name in the open plant library (Permapeople.org,
+   * CC BY-SA 4.0). `offline` in the answer means the library could not be
+   * reached: fall back to our own plants. The sample is always offline.
+   */
+  library: (q: string, layer?: number) => Promise<LibraryAnswer>;
   /** true in the sample wedding: everything works, nothing is saved */
   sample: boolean;
   /** the start of every address in this wedding: "/w/abc123" or "/games/wedding/sample" */
@@ -269,6 +276,14 @@ export function WeddingProvider({
     return r.ok ? r.data : null;
   }, [sid]);
 
+  const library = useCallback<WeddingCtx["library"]>(
+    async (q, layer) => {
+      const r = await call<LibraryAnswer>("GET", `/library/plants?q=${encodeURIComponent(q)}${layer ? `&layer=${layer}` : ""}`, sid);
+      return r.ok && r.data ? r.data : OFFLINE;
+    },
+    [sid],
+  );
+
   // the ground picture: fetched with the wedding's own header, then shown from memory
   const imageId = view?.plan.land.image?.id ?? null;
   const [ground, setGroundUrl] = useState<string | null>(null);
@@ -328,9 +343,9 @@ export function WeddingProvider({
   const value = useMemo<WeddingCtx | null>(
     () =>
       view
-        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh, pace, ground, setGround, sample: false, base: `/w/${sid}` }
+        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh, pace, ground, setGround, library, sample: false, base: `/w/${sid}` }
         : null,
-    [view, act, busy, error, links, refresh, pace, ground, setGround, sid],
+    [view, act, busy, error, links, refresh, pace, ground, setGround, library, sid],
   );
 
   if (status === "closed" || status === "resting" || status === "gone") return <>{fallback(status)}</>;
@@ -346,6 +361,7 @@ export type SampleAs = "partner" | "household" | "elder";
 /** The sample wedding as this tab has changed it. Gone on reload. */
 let sampleDocs: Docs | null = null;
 let sampleGround: string | null = null;
+const OFFLINE: LibraryAnswer = { plants: [], offline: true, credit: "" };
 let sampleIds = 0;
 
 function sampleActor(docs: Docs, as: SampleAs): Actor {
@@ -416,6 +432,7 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
       act,
       ground,
       setGround,
+      library: async () => OFFLINE,
       busy: false,
       error,
       clearError: () => setError(null),
