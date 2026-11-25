@@ -13,7 +13,7 @@ import { useWedding } from "@/components/wedding/store";
 import type { LandNote } from "@shared/wedding/land";
 import { who } from "@shared/wedding/terms";
 import type { Item, Note, Plan, Point, Seat, Suggestion } from "@shared/wedding/types";
-import { ago, cap, countsLine } from "./helpers";
+import { ago, cap, countsLine, type DesignKind } from "./helpers";
 import { useNow } from "./hooks";
 
 const MARK = {
@@ -24,7 +24,7 @@ const MARK = {
 
 /* ---------------- quiet notes from the land ---------------- */
 
-export function LandNotes({ notes, counts, onSelect }: { notes: LandNote[]; counts: { day: number; later: number }; onSelect: (id: string) => void }) {
+export function LandNotes({ notes, counts, kind, onSelect }: { notes: LandNote[]; counts: { day: number; later: number }; kind?: DesignKind; onSelect: (id: string) => void }) {
   return (
     <Card as="section" aria-labelledby="quiet-notes" className="flex flex-col gap-2">
       <h2 id="quiet-notes" className="wr-eyebrow m-0">
@@ -55,7 +55,7 @@ export function LandNotes({ notes, counts, onSelect }: { notes: LandNote[]; coun
       ) : (
         <p className="m-0 text-[15px] text-[var(--wr-soft)]">Nothing to mention just now.</p>
       )}
-      <p className="m-0 border-t border-[var(--wr-line)] pt-2 text-[15px] text-[var(--wr-soft)]">{countsLine(counts)}</p>
+      <p className="m-0 border-t border-[var(--wr-line)] pt-2 text-[15px] text-[var(--wr-soft)]">{countsLine(counts, kind)}</p>
     </Card>
   );
 }

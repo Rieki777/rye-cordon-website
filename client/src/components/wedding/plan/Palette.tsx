@@ -9,7 +9,7 @@
 import { useState } from "react";
 import { Button, Chip, Field, Select } from "@/components/wedding/kit";
 import type { ItemRole } from "@shared/wedding/types";
-import { type Choice, type PaletteEntry, type PaletteGroup } from "./helpers";
+import { type Choice, type DesignKind, type PaletteEntry, type PaletteGroup } from "./helpers";
 
 const same = (a: Choice | null, b: Choice) => {
   if (!a || a.kind !== b.kind || a.role !== b.role) return false;
@@ -29,10 +29,12 @@ export interface PaletteProps {
   onGift: (role: ItemRole) => void;
   /** "strip" for a phone, "column" for a wide screen */
   layout: "strip" | "column";
+  /** a land design starts on its first group, the food forest */
+  kind?: DesignKind;
 }
 
-export default function Palette({ groups, choice, onChoose, onGift, layout }: PaletteProps) {
-  const [tab, setTab] = useState(groups[1]?.id ?? groups[0]?.id ?? "");
+export default function Palette({ groups, choice, onChoose, onGift, layout, kind }: PaletteProps) {
+  const [tab, setTab] = useState((kind === "land" ? groups[0]?.id : groups[1]?.id) ?? groups[0]?.id ?? "");
   const [own, setOwn] = useState(false);
   const pick = (e: PaletteEntry) => (e.choice.kind === "gift" ? onGift(e.choice.role) : onChoose(e.choice));
 
@@ -50,7 +52,7 @@ export default function Palette({ groups, choice, onChoose, onGift, layout }: Pa
     return (
       <section aria-labelledby="pal-head" className="flex flex-col gap-2">
         <h2 id="pal-head" className="sr-only">What to place</h2>
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Kinds of things to place">
+        <div className="-mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1 [scrollbar-width:thin]" role="group" aria-label="Kinds of things to place">
           {groups.map((g) => (
             <Chip key={g.id} onClick={() => setTab(g.id)} pressed={tab === g.id} className="flex-none min-h-11!">
               {shortTitle(g)}

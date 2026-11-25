@@ -25,6 +25,8 @@ export default function LandPrint({ view }: { view: View }) {
   const layers = useMemo(() => plantsByLayer(plan), [plan]);
   const total = layers.reduce((n, g) => n + g.count, 0);
   const title = scrub(designTitle(plan));
+  // plants from the open library ask for credit wherever they are listed
+  const credit = plan.items.some((i) => i.plantId?.startsWith("pp-"));
 
   return (
     <div className="wp-pack">
@@ -72,6 +74,7 @@ export default function LandPrint({ view }: { view: View }) {
                 </ul>
               </div>
             ))}
+            {credit ? <p className="wp-mapcap">Some plant data from Permapeople.org, CC BY-SA 4.0</p> : null}
           </>
         ) : (
           <p>{LAND_PRINT.none}</p>

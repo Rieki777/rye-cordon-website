@@ -9,7 +9,8 @@
 
 import { forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
-import { ROLE_KIND, isLine, type Item, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
+import { layerOf } from "@shared/wedding/land";
+import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import { pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
 import { footOf, itemAria, larger, midOfLine, offsetLine, placeDiscs, placeLabels, smoothPath, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
@@ -46,6 +47,8 @@ export interface LandMapProps {
   ground?: string | null;
   /** write each plant's short label beside it */
   showLabels?: boolean;
+  /** plants of these layers are not drawn, cannot be tapped and get no label. A way of looking only: the plan is not changed. */
+  hideLayers?: Layer[];
   /** drawn last, in meters (an editor's drag handles) */
   children?: ReactNode;
 }
@@ -148,7 +151,7 @@ function signature(items: Item[], years: Years, w: number, d: number): string {
 /* ---------------- the map ---------------- */
 
 const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, ref) {
-  const { plan, season, years, ink = false, onItem, onLand, label = "Map of the land, seen from above", className, children, showLabels = false } = props;
+  const { plan, season, years, ink = false, onItem, onLand, label = "Map of the land, seen from above", className, children, showLabels = false, hideLayers } = props;
   const shared = useContext(GroundContext);
   const ground = props.ground !== undefined ? props.ground : shared;
   const spots = useStable(props.spots, sameSpots);
@@ -188,9 +191,19 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     return () => ro.disconnect();
   }, []);
 
-  const sig = signature(plan.items, years, w, d);
+  const hideKey = hideLayers && hideLayers.length ? [...hideLayers].sort().join(",") : "";
+  const shownItems = useMemo(() => {
+    if (!hideKey) return plan.items;
+    const hidden = new Set(hideKey.split(",").map(Number));
+    return plan.items.filter((i) => {
+      if (ROLE_KIND[i.role] !== "plant") return true;
+      const l = layerOf(i);
+      return !(l && hidden.has(l));
+    });
+  }, [plan.items, hideKey]);
+  const sig = signature(shownItems, years, w, d);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const model = useMemo(() => buildModel(plan.items, years, w, d), [sig]);
+  const model = useMemo(() => buildModel(shownItems, years, w, d), [sig]);
 
   /* overlays: stake numbers, names, planted dots */
   const R = (L * 0.021) / zf;
@@ -266,7 +279,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       if (!f || seen.has(it.id)) return;
       seen.add(it.id);
       const say = it.label.trim();
-      const raw = say && say.length <= 24 ? say : itemName(it);
+      const raw = say && say.length <= 24 ? say : itemName(it, plan.kind);
       const text = raw.charAt(0).toUpperCase() + raw.slice(1);
       if (isLine(it.role) && it.path && it.path.length >= 2) {
         const m = midOfLine(it.path);
@@ -279,7 +292,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     [...model.symbols, ...model.ground, ...model.lines, ...model.singles, ...model.rows, ...model.plantAreas, ...model.zones].forEach(add);
     const at = placeLabels(reqs, labelSize, overlay.blocks, { w, d }, { drop: true });
     return reqs.filter((r) => at.has(r.id)).map((r): Name => ({ id: r.id, text: r.text, spot: at.get(r.id)!, mine: false }));
-  }, [showLabels, model, overlay.blocks, labelSize, w, d, u]);
+  }, [showLabels, model, overlay.blocks, labelSize, w, d, u, plan.kind]);
 
   // the picture under the map, only when there is both an address and a picture on the plan
   const img = plan.land.image;
@@ -383,6 +396,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
                   claim: claimed?.[it.id],
                   planted: planted?.includes(it.id),
                   unclaimed: claimed !== undefined && !claimed[it.id],
+                  kind: plan.kind,
                 })}
                 onClick={(e) => {
                   e.stopPropagation();

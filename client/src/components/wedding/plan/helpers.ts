@@ -6,7 +6,7 @@
  */
 
 import { crownAt, dist, pathLength } from "@shared/wedding/geometry";
-import { plantsFor, plantsForLayer } from "@shared/wedding/land";
+import { booksLayout, landNotes, plantCounts, plantsFor, plantsForLayer, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import { PLANTS, plantById, plantPlural, plantWord, type Plant } from "@shared/wedding/plants";
 import type { ItemIn } from "@shared/wedding/steps";
@@ -18,6 +18,90 @@ import { COMPASS, LAYERS, LIMITS, ROLE_KIND, isLine, layerInfo, type Compass, ty
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
 export const r1 = (n: number) => Math.round(n * 10) / 10;
+
+/* ---------------- one wedding, or a homestead on its own ---------------- */
+
+export type DesignKind = "wedding" | "land";
+
+/** Which kind of design a plan is: a plan with no kind is a wedding. */
+export const kindOf = (plan: Pick<Plan, "kind">): DesignKind => (plan.kind === "land" ? "land" : "wedding");
+
+export interface DesignWords {
+  /** a homestead on its own: no guests, no gifts, no wedding day, no speech */
+  land: boolean;
+  years: string;
+  nameHint: string;
+  first: string;
+  later: string;
+  laterIn: string;
+  roundHint: string;
+  smallTitle: string;
+  smallAdd: string;
+  smallGroup: string;
+  mound: string;
+  booksHint: string;
+  counts: (c: { day: number; later: number }) => string;
+}
+
+const WEDDING_WORDS: DesignWords = {
+  land: false,
+  years: "Years from the wedding",
+  nameHint: "The words the speech will use.",
+  first: "Planted on the wedding day",
+  later: "A later season",
+  laterIn: "A later season",
+  roundHint: "Such as First anniversary.",
+  smallTitle: "Its small gifts",
+  smallAdd: "Add its small gifts",
+  smallGroup: "Small gifts for the trees",
+  mound: "Wedding mound",
+  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and garden, the family tree at the heart and the wedding mound. Scaled to your land. Move anything.",
+  counts: (c) => countsFor(c, "on the wedding day", "in later seasons"),
+};
+const LAND_WORDS: DesignWords = {
+  land: true,
+  years: "Years from planting",
+  nameHint: "The name you will know it by, here and on paper.",
+  first: "In the first planting",
+  later: "In a later season",
+  laterIn: "In a later season",
+  roundHint: "Such as The second spring.",
+  smallTitle: "Plants at its feet",
+  smallAdd: "Add plants at its feet",
+  smallGroup: "Plants at the trees' feet",
+  mound: "Mound",
+  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and garden, the family tree at the heart and a mound beside it. Scaled to your land. Move anything.",
+  counts: (c) => countsFor(c, "in the first planting", "in later seasons"),
+};
+
+/** The words a design uses for itself. Every wedding screen keeps its own; a land design gets a homestead's. */
+export function wordsFor(kind: DesignKind | undefined): DesignWords {
+  return kind === "land" ? LAND_WORDS : WEDDING_WORDS;
+}
+
+/** The quiet notes from the land. A land design keeps its own: no speaking spot, and no wedding morning. */
+export function notesFor(plan: Plan): LandNote[] {
+  const notes = landNotes(plan);
+  if (plan.kind !== "land") return notes;
+  const day = plantCounts(plan).day;
+  return notes
+    .filter((n) => n.id !== "mound")
+    .map((n) => (n.id === "count" ? { ...n, text: `${day.toLocaleString("en-US")} plants is a lot for one planting. Keep the trees and groves for the first planting and let some wait for a later season.` } : n));
+}
+
+/** The books' hectare as a starting point. In a land design its mound is just a mound. */
+export function startLayout(land: Land, kind?: DesignKind): ItemIn[] {
+  const items = booksLayout(land);
+  return kind === "land" ? items.map((i) => (i.role === "mound" ? { ...i, label: "the mound" } : i)) : items;
+}
+
+function countsFor(c: { day: number; later: number }, first: string, later: string): string {
+  const n = (v: number) => v.toLocaleString("en-US");
+  if (!c.day && !c.later) return "No plants yet.";
+  if (!c.later) return `${n(c.day)} ${c.day === 1 ? "plant" : "plants"} ${first}.`;
+  if (!c.day) return `${n(c.later)} ${c.later === 1 ? "plant" : "plants"} ${later}.`;
+  return `${n(c.day)} ${c.day === 1 ? "plant" : "plants"} ${first}, ${n(c.later)} ${later}.`;
+}
 
 /** The places a couple points at when they say where something is. */
 export const LANDMARKS: ItemRole[] = ["pond", "house", "garden", "mound", "gazebo"];
@@ -257,12 +341,8 @@ export function touchedLine(plan: Plan, item: Pick<Item, "touchedBy" | "touchedA
 
 /* ---------------- the count ---------------- */
 
-export function countsLine(c: { day: number; later: number }): string {
-  const n = (v: number) => v.toLocaleString("en-US");
-  if (!c.day && !c.later) return "No plants yet.";
-  if (!c.later) return `${n(c.day)} ${c.day === 1 ? "plant" : "plants"} on the wedding day.`;
-  if (!c.day) return `${n(c.later)} ${c.later === 1 ? "plant" : "plants"} in later seasons.`;
-  return `${n(c.day)} ${c.day === 1 ? "plant" : "plants"} on the wedding day, ${n(c.later)} in later seasons.`;
+export function countsLine(c: { day: number; later: number }, kind?: DesignKind): string {
+  return wordsFor(kind).counts(c);
 }
 
 /* ---------------- the palette ---------------- */
@@ -341,12 +421,12 @@ export const ROLE_TITLE: Record<string, string> = {
 };
 
 /** The plain name of a place or gift in the palette. */
-export function roleLabel(role: ItemRole): string {
+export function roleLabel(role: ItemRole, kind?: DesignKind): string {
   const names: Partial<Record<ItemRole, string>> = {
     pond: "Pond",
     house: "House",
     garden: "Garden",
-    mound: "Wedding mound",
+    mound: wordsFor(kind).mound,
     gazebo: "Gazebo of living wood",
     "sleep-shelter": "Summer sleeping place",
     bath: "Clay bath house",
@@ -387,7 +467,8 @@ function plantEntries(role: ItemRole, land: Land, seen: Set<string>): PaletteEnt
 }
 
 /** The palette for this land: plants by role (best for the climate first), then places, then gifts. */
-export function paletteFor(land: Land): PaletteGroup[] {
+export function paletteFor(land: Land, kind?: DesignKind): PaletteGroup[] {
+  const homestead = kind === "land";
   const groups: PaletteGroup[] = [];
   const add = (id: string, entries: PaletteEntry[]) => entries.length && groups.push({ id, title: ROLE_TITLE[id], entries });
   add("great", plantEntries("great-tree", land, new Set()));
@@ -396,7 +477,7 @@ export function paletteFor(land: Land): PaletteGroup[] {
   add("fence", [...plantEntries("fence-tree", land, fence), ...plantEntries("fence-shrub", land, fence)]);
   const berries = new Set<string>();
   add("berries", [...plantEntries("berry", land, berries), ...plantEntries("groundcover", land, berries)]);
-  const place = (role: ItemRole): PaletteEntry => ({ key: `place:${role}`, name: roleLabel(role), color: PLACE_COLOR[role] ?? "#B9A77F", choice: { kind: "place", role } });
+  const place = (role: ItemRole): PaletteEntry => ({ key: `place:${role}`, name: roleLabel(role, kind), color: PLACE_COLOR[role] ?? "#B9A77F", choice: { kind: "place", role } });
   const line = (role: ItemRole): PaletteEntry => ({ key: `line:${role}`, name: roleLabel(role), color: PLACE_COLOR[role] ?? "#B9A77F", hint: LINE_HINT[role], choice: { kind: "line", role } });
   add(
     "forest",
@@ -404,8 +485,11 @@ export function paletteFor(land: Land): PaletteGroup[] {
   );
   add("water", [...WATER_PLACES.map(place), line("creek"), line("swale")]);
   add("soil", SOIL_PLACES.map(place));
-  add("shelter", [...SHELTER_PLACES.slice(0, 2).map(place), line("path"), ...SHELTER_PLACES.slice(2).map(place)]);
+  const shelter = SHELTER_PLACES.filter((r) => !(homestead && r === "mound"));
+  add("shelter", [...shelter.slice(0, 2).map(place), line("path"), ...shelter.slice(2).map(place)]);
   add("wild", [{ ...place("habitat"), hint: "Say whose home it is: an owl box, a brush pile for hedgehogs." }]);
+  // a homestead on its own has no guests to bring gifts, and begins with the food forest
+  if (homestead) return [...groups.filter((g) => g.id === "forest"), ...groups.filter((g) => g.id !== "forest")];
   add(
     "gifts",
     GIFT_ROLES.map((role) => ({ key: `gift:${role}`, name: roleLabel(role), color: "#D9A23A", choice: { kind: "gift", role } as Choice })),
@@ -419,11 +503,11 @@ const LINE_HINT: Partial<Record<ItemRole, string>> = {
   path: "Tap point after point along the way people walk.",
 };
 
-export function choiceName(c: Choice): string {
+export function choiceName(c: Choice, kind?: DesignKind): string {
   if (c.kind === "layer") return layerInfo(c.layer)?.name ?? "food forest plant";
   if (c.kind === "plant") return plantById(c.plantId)?.name ?? "plant";
   if (c.kind === "custom") return c.custom.name;
-  return roleLabel(c.role);
+  return roleLabel(c.role, kind);
 }
 
 export const isPlantChoice = (c: Choice | null): c is Extract<Choice, { kind: "plant" | "custom" }> => !!c && (c.kind === "plant" || c.kind === "custom");
@@ -560,11 +644,11 @@ export function areaItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, 
 }
 
 /** A place (pond, house, garden...) at a point. */
-export function placeItem(role: ItemRole, at: Point, plan: Pick<Plan, "items" | "land">): ItemIn {
-  const word = roleLabel(role).toLowerCase();
+export function placeItem(role: ItemRole, at: Point, plan: Pick<Plan, "items" | "land"> & Partial<Pick<Plan, "kind">>): ItemIn {
+  const word = roleLabel(role, kindOf(plan)).toLowerCase();
   const exists = plan.items.some((i) => i.role === role);
   const named = PLACE_BASE[role];
-  const base = named ? (exists ? `another ${named.replace(/^an? /, "")}` : named) : role === "mound" ? "the wedding mound" : role === "sleep-shelter" ? "the summer sleeping place" : role === "gazebo" ? "the gazebo of living wood" : `${exists ? "another" : "the"} ${word}`;
+  const base = named ? (exists ? `another ${named.replace(/^an? /, "")}` : named) : role === "mound" ? (plan.kind === "land" ? "the mound" : "the wedding mound") : role === "sleep-shelter" ? "the summer sleeping place" : role === "gazebo" ? "the gazebo of living wood" : `${exists ? "another" : "the"} ${word}`;
   return {
     role,
     label: clipLabel(base),

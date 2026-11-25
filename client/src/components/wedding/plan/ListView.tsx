@@ -19,6 +19,7 @@ import {
   childItem,
   giftItem,
   isPlantChoice,
+  kindOf,
   layerPlantItem,
   lineItem,
   lineWords,
@@ -28,7 +29,9 @@ import {
   placeItem,
   rowItem,
   singleItem,
+  wordsFor,
   type Choice,
+  type DesignKind,
 } from "./helpers";
 
 const GROUPS: { id: string; title: string; roles: ItemRole[] }[] = [
@@ -49,14 +52,14 @@ const GROUPS: { id: string; title: string; roles: ItemRole[] }[] = [
 ];
 
 /** What an item is, in a few plain words: "Pear, low tree layer", "Creek, 34 m long, 5 points". */
-function kindWords(it: Item): string {
+function kindWords(it: Item, kind: DesignKind): string {
   if (it.role === "layer-plant") {
     const layer = layerInfo(it.layer)?.name ?? "Plant";
-    const name = itemName(it);
+    const name = itemName(it, kind);
     return name === layer ? `${layer} layer` : `${name}, ${layer.toLowerCase()} layer`;
   }
-  if (isLine(it.role) && it.path) return `${itemName(it)}, ${lineWords(it.path)}`;
-  return itemName(it);
+  if (isLine(it.role) && it.path) return `${itemName(it, kind)}, ${lineWords(it.path)}`;
+  return itemName(it, kind);
 }
 
 /** "Open to guests", "3 of 12 taken", "Not offered". */
@@ -77,10 +80,14 @@ export interface ListViewProps {
 }
 
 export default function ListView({ plan, claims, selectedId, onEdit }: ListViewProps) {
+  const kind = kindOf(plan);
+  const words = wordsFor(kind);
+  // a homestead has no gifts: its list has no gift group and no gift status
+  const groups = GROUPS.filter((g) => !(words.land && g.id === "gifts")).map((g) => (g.id === "small" ? { ...g, title: words.smallGroup } : g));
   return (
     <div className="flex flex-col gap-4">
       <AddItem plan={plan} onAdded={onEdit} />
-      {GROUPS.map((g) => {
+      {groups.map((g) => {
         const items = plan.items.filter((i) => g.roles.includes(i.role));
         if (!items.length) return null;
         return (
@@ -95,11 +102,12 @@ export default function ListView({ plan, claims, selectedId, onEdit }: ListViewP
                     <div className="min-w-0 flex-1">
                       <p className="m-0 font-semibold">{it.label}</p>
                       <p className="m-0 text-[15px] text-[var(--wr-soft)]">
-                        {kindWords(it)}
+                        {kindWords(it, kind)}
                         {isLine(it.role) ? "" : `, ${ROLE_KIND[it.role] === "plant" ? `${it.qty} ${it.qty === 1 ? "plant" : "plants"}` : it.qty > 1 ? `${it.qty} of them` : "one"}`}
                         {it.row ? ", in a row" : it.area && ROLE_KIND[it.role] === "plant" ? ", in an area" : ""}
                         {". "}
-                        {it.when === "day" ? "Planted on the wedding day." : it.round ? `A later season: ${it.round}.` : "A later season."} {giftStatus(it, claims)}.
+                        {it.when === "day" ? `${words.first}.` : it.round ? `${words.laterIn}: ${it.round}.` : `${words.laterIn}.`}
+                        {words.land ? "" : ` ${giftStatus(it, claims)}.`}
                       </p>
                     </div>
                     <Button variant="outline" onClick={() => onEdit(it.id)} aria-label={`Edit ${it.label}`}>
@@ -124,7 +132,8 @@ type Where = "meters" | "near";
 function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void }) {
   const { act } = useWedding();
   const { land } = plan;
-  const groups = useMemo(() => paletteFor(land), [land]);
+  const design = kindOf(plan);
+  const groups = useMemo(() => paletteFor(land, design), [land, design]);
   const entries = useMemo(() => groups.flatMap((g) => g.entries.map((e) => ({ ...e, group: g.id }))), [groups]);
   const [open, setOpen] = useState(false);
   const [what, setWhat] = useState("");

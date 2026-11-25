@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import LandMap, { MapFrame, MapKey, itemAria } from "../../client/src/components/wedding/map";
 import { plantPoints } from "../../shared/wedding/geometry";
+import { layerOf } from "../../shared/wedding/land";
 import { ROLE_KIND, SEASONS, YEARS, type Item } from "../../shared/wedding/types";
 import { footOf } from "../../client/src/components/wedding/map/model";
 import { designerItems, designerPlan, fixtureItems, fixturePlan } from "./map.fixture";
@@ -398,5 +399,51 @@ describe("a plan with none of the new things", () => {
       for (const t of ["<image", "data-layer", "wr-property-line", "wr-outside", "wr-layer-zones", "wr-layer-lines", "wr-hit-line", "data-line", "data-zone"]) expect(html, t).not.toContain(t);
     }
     expect(renderToStaticMarkup(h(MapKey, { plan }))).toBe(renderToStaticMarkup(h(MapKey, {})));
+  });
+});
+
+describe("hiding layers", () => {
+  const dp = designerPlan();
+  const layerOfItem = (i: Item) => (ROLE_KIND[i.role] === "plant" ? layerOf(i) : undefined);
+  const view = (props: Record<string, unknown>) => render({ onItem: () => {}, showLabels: true, ...props }, dp);
+
+  it("leaves everything alone when the list is empty or missing", () => {
+    expect(view({ hideLayers: [] })).toBe(view({}));
+    expect(view({ hideLayers: undefined })).toBe(view({}));
+  });
+
+  it("does not draw, cannot tap and does not name the plants of a hidden layer", () => {
+    const hidden = dp.items.filter((i) => layerOfItem(i) === 3);
+    expect(hidden.map((i) => i.id)).toEqual(expect.arrayContaining(["l3", "lrow"]));
+    const html = view({ hideLayers: [3] });
+    const all = view({});
+    // taps: one button for each item that is still shown
+    expect(count(all, 'role="button"')).toBe(dp.items.length);
+    expect(count(html, 'role="button"')).toBe(dp.items.length - hidden.length);
+    for (const i of hidden) expect(html).not.toContain(i.label);
+    // marks: exactly the plants of the other layers
+    const shown = dp.items.filter((i) => ROLE_KIND[i.role] === "plant" && layerOfItem(i) !== 3);
+    expect(count(html, 'class="wr-mark"')).toBe(shown.reduce((n, i) => n + plantPoints(i).length, 0));
+    // everything else is still there
+    for (const i of dp.items.filter((x) => layerOfItem(x) !== 3)) expect(html).toContain(i.label);
+    expect(html).toContain("wr-hit-line");
+  });
+
+  it("hides every layer at once, and never a place or a line", () => {
+    const html = view({ hideLayers: [1, 2, 3, 4, 5, 6, 7, 8, 9] });
+    expect(count(html, 'class="wr-mark"')).toBe(0);
+    const left = dp.items.filter((i) => ROLE_KIND[i.role] !== "plant");
+    expect(count(html, 'role="button"')).toBe(left.length);
+    for (const i of left) expect(html).toContain(i.label);
+  });
+
+  it("follows the older roles to their layer too", () => {
+    const base = designerItems()[0];
+    const pear = { ...base, id: "o1", role: "orchard", at: { x: 10, y: 10 }, label: "the old pear", plantId: "pear", layer: undefined, area: undefined, row: undefined, qty: 1 } as Item;
+    const clover = { ...base, id: "g1", role: "groundcover", at: { x: 20, y: 20 }, label: "the clover patch", plantId: undefined, layer: undefined, area: undefined, row: undefined, qty: 1 } as Item;
+    const old = { ...dp, items: [pear, clover] };
+    const html = render({ onItem: () => {}, hideLayers: [layerOf(pear)!] }, old);
+    expect(html).not.toContain("the old pear");
+    expect(html).toContain("the clover patch");
   });
 });

@@ -16,8 +16,8 @@ import { Button, Card, Check, Notice, Page, Segmented, Sheet } from "@/component
 import { TROUBLE, usePace, useWedding } from "@/components/wedding/store";
 import { STAGE_COPY } from "@shared/wedding/copy";
 import { areaWords, landArea } from "@shared/wedding/geometry";
-import { booksLayout, landNotes, plantCounts, plantsFor } from "@shared/wedding/land";
-import { type Item, type ItemRole, type Land, type Note, type Point, type Season, type Years } from "@shared/wedding/types";
+import { layerCounts, layerOf, plantCounts, plantsFor } from "@shared/wedding/land";
+import { type Item, type ItemRole, type Land, type Layer, type Note, type Point, type Season, type Years } from "@shared/wedding/types";
 import EditorMap, { type Tool } from "./EditorMap";
 import ItemPanel from "./ItemPanel";
 import ListView from "./ListView";
@@ -27,6 +27,7 @@ import LandPanel from "./LandPanel";
 import { BoundaryControls, LineControls, ScaleControls, StampControls } from "./LandTools";
 import { BoundaryEditor, DraftLine, MeasurePins } from "./LandOverlays";
 import WhatIsIt from "./WhatIsIt";
+import LayerToggles, { presentLayers, useHiddenLayers } from "./LayerToggles";
 import {
   addPoint,
   copyItem,
@@ -45,6 +46,10 @@ import {
   choiceName,
   giftItem,
   isPlantChoice,
+  kindOf,
+  notesFor,
+  startLayout,
+  wordsFor,
   onLand as clampPoint,
   paletteFor,
   placeItem,
@@ -120,6 +125,8 @@ function Here() {
 function Starting({ onBare }: { onBare: () => void }) {
   const { view, act } = useWedding();
   const c = STAGE_COPY.design;
+  const kind = kindOf(view.plan);
+  const words = wordsFor(kind);
   return (
     <Page title={c.title} lead={c.lead} hand={c.hand}>
       <div className="grid gap-4 md:grid-cols-2">
@@ -127,9 +134,9 @@ function Starting({ onBare }: { onBare: () => void }) {
           <h2 id="start-books" className="m-0 text-xl font-medium">
             Start from the layout in the books
           </h2>
-          <p className="m-0 text-[var(--wr-soft)]">A living fence around the edge, forest across most of it, a pond, the house and garden, the family tree at the heart and the wedding mound. Scaled to your land. Move anything.</p>
+          <p className="m-0 text-[var(--wr-soft)]">{words.booksHint}</p>
           <div>
-            <Button size="large" onClick={() => void act({ step: "item.addMany", items: booksLayout(view.plan.land) })}>
+            <Button size="large" onClick={() => void act({ step: "item.addMany", items: startLayout(view.plan.land, kind) })}>
               Start from the layout in the books
             </Button>
           </div>
@@ -184,6 +191,7 @@ export default function DesignStage() {
   const [naming, setNaming] = useState<string | null>(null);
   const [fade, setFade] = useState<number | null>(null);
   const [labels, setLabels] = useState(false);
+  const [hiddenSaved, setHiddenSaved] = useHiddenLayers(plan.id);
   const mapTop = useRef<HTMLDivElement>(null);
 
   const began = plan.items.length > 0 || bare;
@@ -195,8 +203,13 @@ export default function DesignStage() {
     [plan, fade],
   );
 
-  const groups = useMemo(() => paletteFor(plan.land), [plan.land]);
-  const notes = useMemo(() => landNotes(plan), [plan]);
+  const design = kindOf(plan);
+  const words = wordsFor(design);
+  const groups = useMemo(() => paletteFor(plan.land, design), [plan.land, design]);
+  const notes = useMemo(() => notesFor(plan), [plan]);
+  // layers turned off for looking: only those the plan still has plants in
+  const layers = useMemo(() => presentLayers(layerCounts(plan)), [plan]);
+  const hideLayers = useMemo(() => hiddenSaved.filter((l) => layers.some((x) => x.id === l)), [hiddenSaved, layers]);
   const counts = useMemo(() => plantCounts(plan), [plan]);
   const pins = useMemo(
     () => [
@@ -214,6 +227,30 @@ export default function DesignStage() {
   // the freshest values, so the map's handlers can stay the same function between renders
   const live = useRef({ tool, choice, plan, rowStart, childName, act, scalePins, draw, stamp });
   live.current = { tool, choice, plan, rowStart, childName, act, scalePins, draw, stamp };
+
+  // plants that arrive in a layer that is turned off bring that layer back, so nothing you just made is out of sight
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = new Set(plan.items.map((i) => i.id));
+    const before = seen.current;
+    seen.current = ids;
+    if (!before || !hideLayers.length) return;
+    const back = new Set<Layer>();
+    for (const it of plan.items) {
+      const l = before.has(it.id) ? undefined : layerOf(it);
+      if (l && hideLayers.includes(l)) back.add(l);
+    }
+    if (back.size) setHiddenSaved(hiddenSaved.filter((l) => !back.has(l)));
+  }, [plan.items, hideLayers, hiddenSaved, setHiddenSaved]);
+  const toggleLayer = (layer: Layer, show: boolean) => {
+    if (show) return setHiddenSaved(hiddenSaved.filter((l) => l !== layer));
+    setHiddenSaved([...hiddenSaved.filter((l) => l !== layer), layer]);
+    // a selected plant that is now out of sight is let go
+    if (selected && layerOf(selected) === layer) {
+      setSelectedId(null);
+      setDetails(false);
+    }
+  };
 
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
@@ -435,7 +472,7 @@ export default function DesignStage() {
 
   /* ---------- hints ---------- */
 
-  const what = choice ? choiceName(choice).toLowerCase() : null;
+  const what = choice ? choiceName(choice, design).toLowerCase() : null;
   const landTool = tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp";
   const hint =
     landTool
@@ -524,9 +561,10 @@ export default function DesignStage() {
     <div className="flex flex-col gap-1">
       <div className="grid gap-3 md:grid-cols-[1fr_1.25fr]">
         <Segmented label="Season" value={season} onChange={setSeason} options={SEASONS} className="[&_.wr-seg-row]:w-full [&_.wr-seg-row]:flex-nowrap [&_.wr-seg-btn]:flex-1 [&_.wr-seg-btn]:px-1" />
-        <Segmented label="Years from the wedding" value={String(years)} onChange={(v) => setYears(Number(v) as Years)} options={YEARS} className="[&_.wr-seg-row]:w-full [&_.wr-seg-row]:flex-nowrap [&_.wr-seg-btn]:flex-1 [&_.wr-seg-btn]:px-1" />
+        <Segmented label={words.years} value={String(years)} onChange={(v) => setYears(Number(v) as Years)} options={YEARS} className="[&_.wr-seg-row]:w-full [&_.wr-seg-row]:flex-nowrap [&_.wr-seg-btn]:flex-1 [&_.wr-seg-btn]:px-1" />
       </div>
       <Check label="Names" checked={labels} onChange={(e) => setLabels(e.target.checked)} />
+      <LayerToggles layers={layers} hidden={hideLayers} onToggle={toggleLayer} onShowAll={() => setHiddenSaved([])} />
     </div>
   );
 
@@ -559,6 +597,7 @@ export default function DesignStage() {
         plan={shownPlan}
         ground={ground}
         showLabels={labels}
+        hideLayers={hideLayers}
         overlay={overlay}
         season={season}
         years={years}
@@ -608,7 +647,7 @@ export default function DesignStage() {
     <>
       {wide ? landPanel : null}
       {wide ? panel : null}
-      <LandNotes notes={notes} counts={counts} onSelect={(id) => openDetails(id)} />
+      <LandNotes notes={notes} counts={counts} kind={design} onSelect={(id) => openDetails(id)} />
       <Talking plan={plan} seat={seat} onStart={() => setDraft({ at: { x: plan.land.widthM / 2, y: plan.land.depthM / 2 } })} onShow={showNote} />
     </>
   );
@@ -683,7 +722,7 @@ export default function DesignStage() {
   /* ---------- wide layout ---------- */
 
   if (wide) {
-    const palette = <Palette groups={groups} choice={choice} onChoose={choose} onGift={(r) => void gift(r)} layout="column" />;
+    const palette = <Palette groups={groups} choice={choice} onChoose={choose} onGift={(r) => void gift(r)} layout="column" kind={design} />;
     return (
       <div className="wr mx-auto w-full max-w-[1280px] px-4 pb-14 pt-4">
         {header}
@@ -741,7 +780,7 @@ export default function DesignStage() {
           {controls}
           {landPanel}
           {tools("grid-cols-3")}
-          <Palette groups={groups} choice={choice} onChoose={choose} onGift={(r) => void gift(r)} layout="strip" />
+          <Palette groups={groups} choice={choice} onChoose={choose} onGift={(r) => void gift(r)} layout="strip" kind={design} />
           {right}
         </div>
       ) : (

@@ -14,7 +14,7 @@ import { companionsFor, type LandNote } from "@shared/wedding/land";
 import type { ItemIn } from "@shared/wedding/steps";
 import { LAYERS, ROLE_KIND, isLine, type Item, type Layer, type Plan, type Seat, type Years } from "@shared/wedding/types";
 import { DraftArea, DraftField, NumberField, RequiredField } from "./fields";
-import { areaQty, autoLabel, crownSentence, duplicateOf, fromLibrary, layerDefaultLabel, lengthOf, plantInfo, plantsForLayerHere, r1, rowQty, swapChoices, touchedLine } from "./helpers";
+import { areaQty, autoLabel, crownSentence, duplicateOf, fromLibrary, kindOf, layerDefaultLabel, lengthOf, plantInfo, plantsForLayerHere, r1, rowQty, swapChoices, touchedLine, wordsFor } from "./helpers";
 import { useNow } from "./hooks";
 
 const SIZES = [
@@ -47,6 +47,8 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
   const kind = ROLE_KIND[item.role];
   const info = plantInfo(item);
   const land = plan.land;
+  const kindName = kindOf(plan);
+  const words = wordsFor(kindName);
 
   const patch = (p: Partial<ItemIn>) => act({ step: "item.update", id: item.id, patch: p });
   const crown = crownSentence(item, years);
@@ -133,9 +135,9 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
   return (
     <Card tone="gold" as="section" aria-label="The selected item" className="flex flex-col gap-1">
       <h2 className="wr-eyebrow m-0">Selected</h2>
-      <RequiredField label="What we call it" hint="The words the speech will use." value={item.label} maxLength={120} onSave={(label) => void patch({ label })} />
+      <RequiredField label="What we call it" hint={words.nameHint} value={item.label} maxLength={120} onSave={(label) => void patch({ label })} />
       <p className="m-0 mt-2 text-[15px] text-[var(--wr-soft)]">
-        {itemName(item)}
+        {itemName(item, kindName)}
         {item.variety ? `, ${item.variety}` : ""}
         {item.size ? `, ${SIZES.find((s) => s.value === item.size)?.label.toLowerCase()}` : ""}.
         {crown ? ` ${crown}` : ""}
@@ -250,12 +252,14 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
         value={item.when}
         onChange={(when) => void patch({ when })}
         options={[
-          { value: "day", label: "Planted on the wedding day" },
-          { value: "later", label: "A later season" },
+          { value: "day", label: words.first },
+          { value: "later", label: words.later },
         ]}
       />
-      {item.when === "later" ? <DraftField label="A name for that planting" hint="Such as First anniversary." value={item.round ?? ""} maxLength={80} onSave={(round) => void patch({ round })} /> : null}
+      {item.when === "later" ? <DraftField label="A name for that planting" hint={words.roundHint} value={item.round ?? ""} maxLength={80} onSave={(round) => void patch({ round })} /> : null}
 
+      {words.land ? null : (
+        <>
       <h3 className="wr-eyebrow mb-0 mt-4">As a gift</h3>
       <Check label="Guests can bring this" checked={item.gift.open} onChange={(e) => void patch({ gift: { ...item.gift, open: e.target.checked } })} className="mt-2" />
       <Check
@@ -272,11 +276,14 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
       <DraftArea label="A line for whoever brings it" value={item.gift.note ?? ""} maxLength={600} rows={2} onSave={(note) => void patch({ gift: { ...item.gift, note } })} />
       {taken > 0 ? <p className="m-0 mt-2 text-[15px] text-[var(--wr-river-deep)]">{taken === 1 ? "One is" : `${taken} are`} already being brought.</p> : null}
 
+        </>
+      )}
+
       {TREE_GIFTS.has(item.role) ? (
         <div className="mt-4">
           {small.length ? (
             <>
-              <h3 className="wr-eyebrow mb-1 mt-0">Its small gifts</h3>
+              <h3 className="wr-eyebrow mb-1 mt-0">{words.smallTitle}</h3>
               <ul className="m-0 list-none p-0 text-[15px]">
                 {small.map((s) => (
                   <li key={s.id}>
@@ -289,7 +296,7 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
             </>
           ) : (
             <Button variant="outline" onClick={() => void addSmall()}>
-              Add its small gifts
+              {words.smallAdd}
             </Button>
           )}
         </div>

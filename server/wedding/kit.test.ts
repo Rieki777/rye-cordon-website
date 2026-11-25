@@ -96,6 +96,14 @@ describe("kit", () => {
     expect(html).toContain('href="/w/abc123/place"');
   });
 
+  it("StageNav names itself for a screen reader, by default for the rite and by label for a land design", () => {
+    const stages = STAGES.filter((s) => s.roles.includes("partner"));
+    const nav = (label?: string) => r(h(Router, { ssrPath: "/" } as never, h(StageNav, { stages, current: "design", base: "/w/abc123", ...(label ? { label } : {}) })));
+    expect(nav()).toContain('<nav aria-label="Stages of the rite"');
+    expect(nav("Parts of this design")).toContain('<nav aria-label="Parts of this design"');
+    expect(nav("Parts of this design")).not.toContain("Stages of the rite");
+  });
+
   it("CanonPanel is a closed details with sources, the foot line and at most two quotes", () => {
     const html = r(h(CanonPanel, { panel: { paraphrase: ["One.", "Two."], quotes: ["a", "b", "c"], source: ["Book 1", "Book 2"] } }));
     expect(html).toMatch(/^<details/);

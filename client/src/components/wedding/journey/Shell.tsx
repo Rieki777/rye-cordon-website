@@ -60,7 +60,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           <>
             <p className="wr-eyebrow m-0">{sample ? "A sample wedding. Nothing here is saved." : designTitle(view.plan)}</p>
             <p className="m-0 mb-2 text-[0.95rem] text-[var(--wr-soft)]">{youAre}</p>
-            <StageNav stages={stages} current={stage} base={base} />
+            <StageNav stages={stages} current={stage} base={base} label={land ? "Parts of this design" : "Stages of the rite"} />
           </>
         )}
       </header>

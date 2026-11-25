@@ -15,9 +15,11 @@ export interface StageNavProps {
   /** the wedding's own address, such as /w/abc123 */
   base: string;
   className?: string;
+  /** what a screen reader calls the row; "Stages of the rite" when none is given */
+  label?: string;
 }
 
-export function StageNav({ stages, current, base, className }: StageNavProps) {
+export function StageNav({ stages, current, base, className, label = "Stages of the rite" }: StageNavProps) {
   const list = useRef<HTMLOListElement>(null);
   const root = base.replace(/\/+$/, "");
 
@@ -30,7 +32,7 @@ export function StageNav({ stages, current, base, className }: StageNavProps) {
   }, [current]);
 
   return (
-    <nav aria-label="Stages of the rite" className={cx("wr-stagenav-wrap", className)}>
+    <nav aria-label={label} className={cx("wr-stagenav-wrap", className)}>
       <ol ref={list} className={cx("wr-stagenav")}>
         {stages.map((s) => (
           <li key={s.id}>

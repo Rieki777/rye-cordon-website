@@ -71,9 +71,14 @@ export const ROLE_NAME: Record<ItemRole, string> = {
 
 type Sized = Pick<Item, "role" | "plantId" | "custom"> & Pick<Partial<Item>, "layer">;
 
+/** The plain name of a role. A land design has no wedding, so its mound is just "The mound". */
+export function roleName(role: ItemRole, kind?: "wedding" | "land"): string {
+  return role === "mound" && kind === "land" ? "The mound" : ROLE_NAME[role];
+}
+
 /** The plain name of what an item is: "Pear", "Pond", "Helping hands". A food forest plant with no library match is named by its layer. */
-export function itemName(item: Sized): string {
-  return plantById(item.plantId)?.name ?? item.custom?.name ?? (item.role === "layer-plant" ? layerInfo(item.layer)?.name : undefined) ?? ROLE_NAME[item.role];
+export function itemName(item: Sized, kind?: "wedding" | "land"): string {
+  return plantById(item.plantId)?.name ?? item.custom?.name ?? (item.role === "layer-plant" ? layerInfo(item.layer)?.name : undefined) ?? roleName(item.role, kind);
 }
 
 /** Crown width of one plant at maturity, in meters. Zero for things that are not plants. */

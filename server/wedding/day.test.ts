@@ -455,6 +455,35 @@ function landDocs(): Docs {
   return d;
 }
 
+describe("the credit line on a land design's print", () => {
+  const CREDIT = "Some plant data from Permapeople.org, CC BY-SA 4.0";
+  const withPlants = (plantId?: string) => (d: Docs) => {
+    const l = landDocs();
+    Object.assign(d.plan, l.plan, { items: l.plan.items.map((i, n) => (n === 0 && plantId ? { ...i, plantId, custom: { name: "Pawpaw", crownM: 4, heightM: 6 } } : i)) });
+  };
+
+  it("appears under the plant list when a plant came from the open library", () => {
+    const html = drawFor(h(PrintStage), PARTNER_A, withPlants("pp-1234"));
+    const t = textOf(html);
+    expect(t).toContain(CREDIT);
+    expect(t.indexOf(CREDIT)).toBeGreaterThan(t.indexOf("26 plants in all"));
+  });
+
+  it("is left out when no plant did", () => {
+    expect(textOf(drawFor(h(PrintStage), PARTNER_A, withPlants()))).not.toContain("Permapeople");
+    expect(textOf(drawFor(h(PrintStage), PARTNER_A, withPlants("pear")))).not.toContain("Permapeople");
+  });
+
+  it("is not on a wedding's print pack, which another file owns", () => {
+    expect(textOf(drawFor(h(PrintStage), PARTNER_A))).not.toContain(CREDIT);
+  });
+
+  it("says nothing of a wedding anywhere on the page", () => {
+    const t = textOf(drawFor(h(PrintStage), PARTNER_A, withPlants("pp-1234")));
+    expect(t).not.toMatch(/wedding|speech|guest|gift|beloved|bride|groom/i);
+  });
+});
+
 describe("the print stage for a land design", () => {
   const docs = landDocs();
   const html = drawFor(h(PrintStage), PARTNER_A, (d) => Object.assign(d.plan, docs.plan, { items: docs.plan.items }));

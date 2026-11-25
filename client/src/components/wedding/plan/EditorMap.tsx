@@ -12,7 +12,7 @@ import { LandMap, MapFrame } from "@/components/wedding/map";
 import { FootShape } from "@/components/wedding/map/overlays";
 import { footOf } from "@/components/wedding/map/model";
 import { MapViewContext, clientToLand, zoomStep } from "@/components/wedding/map/view";
-import type { Item, Plan, Point, Season, Years } from "@shared/wedding/types";
+import type { Item, Layer, Plan, Point, Season, Years } from "@shared/wedding/types";
 import type { ReactNode } from "react";
 import type { Pin } from "@/components/wedding/map";
 import { keyStep, movedBy, pathMiddle, r1, withMoved } from "./helpers";
@@ -38,6 +38,8 @@ export interface EditorMapProps {
   ground?: string | null;
   /** write each plant's short label beside it */
   showLabels?: boolean;
+  /** layers turned off for looking: those plants are not drawn and cannot be tapped */
+  hideLayers?: Layer[];
   /** what a land tool draws on top, in meters: pins, a line being drawn, the property line's handles */
   overlay?: ReactNode;
 }
@@ -51,7 +53,7 @@ interface Shift {
 const REST_MS = 600;
 
 function EditorMapBase(props: EditorMapProps) {
-  const { plan, season, years, selectedId, tool, pins, rowStart, draftAt, onItem, onLand, onMove, label, ground, showLabels, overlay } = props;
+  const { plan, season, years, selectedId, tool, pins, rowStart, draftAt, onItem, onLand, onMove, label, ground, showLabels, hideLayers, overlay } = props;
   const [shift, setShift] = useState<Shift | null>(null);
   const [said, setSaid] = useState("");
   const shiftRef = useRef<Shift | null>(null);
@@ -135,6 +137,7 @@ function EditorMapBase(props: EditorMapProps) {
           label={label}
           ground={ground}
           showLabels={showLabels}
+          hideLayers={hideLayers}
         >
           {canMove && shownSelected ? <MoveHandle item={shownSelected} plan={shown} years={years} onShift={put} onEnd={commit} shiftRef={shiftRef} /> : null}
           {rowStart ? <Marker at={rowStart} /> : null}

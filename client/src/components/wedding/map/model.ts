@@ -21,11 +21,13 @@ export interface ItemAriaExtras {
   planted?: boolean;
   /** the map shows claims and nobody has claimed this one */
   unclaimed?: boolean;
+  /** a land design has no wedding, so its mound is only "The mound" */
+  kind?: "wedding" | "land";
 }
 
 /** What a screen reader says for an item: its name, its place in the speech, and its state. */
 export function itemAria(item: Pick<Item, "role" | "plantId" | "custom" | "label" | "qty" | "when" | "round"> & Pick<Partial<Item>, "layer" | "path">, extras: ItemAriaExtras = {}): string {
-  const name = itemName(item);
+  const name = itemName(item, extras.kind);
   const parts: string[] = [name];
   const layer = item.role === "layer-plant" ? layerInfo(item.layer) : undefined;
   if (layer && layer.name.toLowerCase() !== name.toLowerCase()) parts.push(LAYER_PHRASE[layer.id]);

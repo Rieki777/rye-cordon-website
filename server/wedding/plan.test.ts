@@ -7,9 +7,18 @@ import * as React from "react";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Router } from "wouter";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// a stand-in for the store, so a test can hand a screen any view it likes (the sample provider still works as before)
+const swap = vi.hoisted(() => ({ ctx: null as unknown }));
+vi.mock("../../client/src/components/wedding/store", async (original) => {
+  const real = await original<typeof import("../../client/src/components/wedding/store")>();
+  return { ...real, useWedding: () => (swap.ctx ?? real.useWedding()), usePace: (ms: number) => (swap.ctx ? undefined : real.usePace(ms)) };
+});
+
 import DesignStage from "../../client/src/components/wedding/plan/DesignStage";
 import ItemPanel from "../../client/src/components/wedding/plan/ItemPanel";
+import LayerToggles, { presentLayers, toggleName } from "../../client/src/components/wedding/plan/LayerToggles";
 import ListView from "../../client/src/components/wedding/plan/ListView";
 import {
   addPoint,
@@ -30,10 +39,12 @@ import {
   lineItem,
   movedBy,
   nearestLandmark,
+  notesFor,
   paletteFor,
   pathMiddle,
   placeItem,
   plantsForLayerHere,
+  roleLabel,
   rowItem,
   rowLabel,
   rowQty,
@@ -41,16 +52,20 @@ import {
   singleItem,
   singleLabel,
   plantInfo,
+  startLayout,
   startRectangle,
   undoPoint,
   whoIsHere,
   withMoved,
+  wordsFor,
 } from "../../client/src/components/wedding/plan/helpers";
 import { SampleProvider, useWedding } from "../../client/src/components/wedding/store";
 import { demoDocs } from "../../shared/wedding/demo";
-import { landNotes } from "../../shared/wedding/land";
+import { itemName, roleName } from "../../shared/wedding/geometry";
+import { landNotes, layerCounts } from "../../shared/wedding/land";
 import { itemIn as itemSchema, stepSchema } from "../../shared/wedding/steps";
-import { LAYERS, LIMITS, type Item, type Plan } from "../../shared/wedding/types";
+import { LAYERS, LIMITS, type Actor, type Docs, type Item, type Plan, type View } from "../../shared/wedding/types";
+import { viewFor } from "../../shared/wedding/view";
 import { PA, freshWedding, run } from "./testkit";
 
 // store.tsx has no automatic-runtime pragma, so give its classic JSX the React it asks for
@@ -487,5 +502,232 @@ describe("the design stage", () => {
     const p = plan();
     for (const it of p.items) expect(t).toContain(it.label);
     expect(t).toContain("Add something without the map");
+  });
+});
+
+/* ---------------- a land design is not a wedding ---------------- */
+
+const tx = (html: string) => text(html.replace(/<!--[\s\S]*?-->/g, ""));
+const sampleRender = (child: React.ReactElement) => renderToStaticMarkup(h(Router, { ssrPath: "/games/wedding/sample/design" } as never, h(SampleProvider, null, child)));
+const NO_WEDDING = /wedding|speech|guest|gift|beloved|bride|groom|husband|wife/i;
+const A: Actor = { role: "partner", seat: "a", guestId: "t-a" };
+
+/** the sample, made into a homestead on its own: a mound from the books, a pear with its small plants, plants in three layers */
+function landDocs(items?: "none"): Docs {
+  const d = demoDocs();
+  const base = d.plan.items.find((i) => i.role === "orchard") ?? d.plan.items[0];
+  const mk = (id: string, over: Partial<Item>): Item => ({ ...base, id, row: undefined, area: undefined, plantId: undefined, custom: undefined, layer: undefined, companionOf: undefined, qty: 1, when: "later", gift: { open: true, talkFirst: true, findIt: "a nursery" }, ...over }) as Item;
+  d.plan.kind = "land";
+  d.plan.name = "Hillside homestead";
+  d.plan.notes = [];
+  d.plan.elders = { ...d.plan.elders, suggestions: [] };
+  d.circle.claims = [];
+  d.plan.items =
+    items === "none"
+      ? []
+      : [
+          mk("mound1", { role: "mound", label: "the mound", at: { x: 50, y: 50 }, area: { w: 5, h: 5 }, when: "day" }),
+          mk("pear1", { role: "orchard", plantId: "pear", label: "the pear by the pond", at: { x: 30, y: 30 }, when: "day" }),
+          mk("small1", { role: "companion", label: "comfrey for the pear", at: { x: 31, y: 31 }, companionOf: "pear1" }),
+          mk("lp1", { role: "layer-plant", layer: 1, label: "the walnut", at: { x: 10, y: 10 } }),
+          mk("lp3", { role: "layer-plant", layer: 3, label: "the currant", at: { x: 20, y: 10 }, qty: 14 }),
+          mk("lp4", { role: "layer-plant", layer: 4, label: "the comfrey patch", at: { x: 40, y: 10 }, qty: 3 }),
+        ];
+  return d;
+}
+
+function ctxFor(view: View) {
+  return { view, act: async () => null, busy: false, error: null, clearError() {}, links: async () => null, refresh: async () => {}, pace: () => () => {}, sample: false, base: "/w/test", ground: null, setGround: async () => false };
+}
+function drawFor(el: React.ReactElement, docs: Docs): string {
+  swap.ctx = ctxFor(viewFor(docs, A));
+  try {
+    return renderToStaticMarkup(h(Router, { ssrPath: "/w/test/design" } as never, el));
+  } finally {
+    swap.ctx = null;
+  }
+}
+const panelFor = (docs: Docs, id: string) => {
+  const item = docs.plan.items.find((i) => i.id === id)!;
+  return h(ItemPanel, { item, plan: docs.plan, seat: "a", years: 20, notes: [], taken: 0, onGone: () => {}, onSelect: () => {}, onStamp: () => {} });
+};
+
+describe("a land design's words", () => {
+  it("wordsFor gives a homestead its own words and a wedding its old ones", () => {
+    expect(wordsFor("wedding").years).toBe("Years from the wedding");
+    expect(wordsFor(undefined)).toBe(wordsFor("wedding"));
+    const w = wordsFor("land");
+    expect([w.years, w.first, w.later]).toEqual(["Years from planting", "In the first planting", "In a later season"]);
+    expect(w.counts({ day: 12, later: 30 })).toBe("12 plants in the first planting, 30 in later seasons.");
+    expect(w.counts({ day: 1, later: 0 })).toBe("1 plant in the first planting.");
+    expect(w.counts({ day: 0, later: 0 })).toBe("No plants yet.");
+    expect(countsLine({ day: 12, later: 30 })).toBe("12 plants on the wedding day, 30 in later seasons.");
+    expect(countsLine({ day: 12, later: 30 }, "land")).toBe("12 plants in the first planting, 30 in later seasons.");
+  });
+
+  it("names the mound for the kind of design", () => {
+    expect(roleName("mound")).toBe("The wedding mound");
+    expect(roleName("mound", "wedding")).toBe("The wedding mound");
+    expect(roleName("mound", "land")).toBe("The mound");
+    expect(itemName({ role: "mound" })).toBe("The wedding mound");
+    expect(itemName({ role: "mound" }, "land")).toBe("The mound");
+    expect(roleLabel("mound")).toBe("Wedding mound");
+    expect(roleLabel("mound", "land")).toBe("Mound");
+    const p = landDocs().plan;
+    expect(placeItem("mound", { x: 10, y: 10 }, p).label).toBe("the mound");
+    expect(placeItem("mound", { x: 10, y: 10 }, { ...p, kind: undefined }).label).toBe("the wedding mound");
+  });
+
+  it("starts from the books' layout with a plain mound, and a wedding keeps the wedding mound", () => {
+    const land = demoDocs().plan.land;
+    expect(startLayout(land, "land").find((i) => i.role === "mound")?.label).toBe("the mound");
+    expect(startLayout(land, "wedding").find((i) => i.role === "mound")?.label).toBe("the wedding mound");
+    expect(startLayout(land).map((i) => i.label)).toEqual(startLayout(land, "wedding").map((i) => i.label));
+  });
+
+  it("offers a land design the food forest first, no gifts and no mound", () => {
+    const land = demoDocs().plan.land;
+    const groups = paletteFor(land, "land");
+    expect(groups[0].id).toBe("forest");
+    expect(groups[0].title).toBe("Food forest");
+    expect(groups.map((g) => g.title)).not.toContain("Gifts with no spot");
+    const names = groups.flatMap((g) => g.entries.map((e) => e.name));
+    expect(names.join(" | ")).not.toMatch(/mound|gift/i);
+    expect(groups.some((g) => g.entries.some((e) => e.choice.kind === "gift"))).toBe(false);
+    expect(names).toContain("Pond");
+    // a wedding's palette is as it was
+    const wedding = paletteFor(land);
+    expect(wedding.map((g) => g.title)).toContain("Gifts with no spot");
+    expect(wedding.flatMap((g) => g.entries.map((e) => e.name))).toContain("Wedding mound");
+    expect(paletteFor(land, "wedding")).toEqual(wedding);
+  });
+
+  it("keeps the wedding-only notes out of a land design", () => {
+    const d = landDocs();
+    d.plan.items = d.plan.items.filter((i) => i.role !== "mound");
+    expect(landNotes(d.plan).some((n) => n.id === "mound")).toBe(true);
+    expect(notesFor(d.plan).some((n) => n.id === "mound")).toBe(false);
+    const w = { ...d.plan, kind: undefined };
+    expect(notesFor(w).map((n) => n.id)).toEqual(landNotes(w).map((n) => n.id));
+    const crowded = { ...d.plan, items: [{ ...d.plan.items[0], id: "big", qty: 400, when: "day" as const }] };
+    const note = notesFor(crowded).find((n) => n.id === "count");
+    expect(note?.text).toContain("first planting");
+    expect(note?.text).not.toMatch(NO_WEDDING);
+  });
+});
+
+describe("a land design's screens", () => {
+  it("shows the design stage with none of a wedding's words, and the food forest group first", () => {
+    const docs = landDocs();
+    const html = drawFor(h(DesignStage), docs);
+    const t = tx(html);
+    expect(t).not.toMatch(NO_WEDDING);
+    expect(t).toContain("Years from planting");
+    expect(t).toMatch(/\d+ plants? in the first planting, \d+ in later seasons/);
+    expect(t).not.toContain("Gifts with no spot");
+    expect(t).not.toContain("Wedding mound");
+    expect(t).toContain("A child's tree");
+    expect(html).toContain("Food forest");
+    // the strip's first tab, which is open, is the food forest
+    expect(html.indexOf("Food forest")).toBeLessThan(html.indexOf("Fruit"));
+  });
+
+  it("starts a land design from the books' hectare without a wedding day", () => {
+    const t = tx(drawFor(h(DesignStage), landDocs("none")));
+    expect(t).toContain("Start from the layout in the books");
+    expect(t).toContain("Start with bare land");
+    expect(t).not.toMatch(NO_WEDDING);
+    expect(t).toContain("a mound beside it");
+  });
+
+  it("opens the item panel on a tree, a plant and the mound with no gifts at all", () => {
+    const docs = landDocs();
+    for (const id of ["pear1", "lp3", "mound1", "small1"]) {
+      const t = tx(drawFor(panelFor(docs, id), docs));
+      expect(t, id).not.toMatch(NO_WEDDING);
+      expect(t, id).not.toContain("As a gift");
+      expect(t, id).not.toContain("Guests can bring this");
+      expect(t, id).toContain("What we call it");
+      expect(t, id).toContain("In the first planting");
+      expect(t, id).toContain("In a later season");
+    }
+    const tree = tx(drawFor(panelFor(docs, "pear1"), docs));
+    expect(tree).toContain("Plants at its feet");
+    expect(tree).not.toContain("small gifts");
+    const mound = tx(drawFor(panelFor(docs, "mound1"), docs));
+    expect(mound).toContain("The mound");
+    expect(mound).not.toMatch(/wedding mound/i);
+  });
+
+  it("lists a land design with no gift group, status or wedding day", () => {
+    const docs = landDocs();
+    docs.plan.items.push({ ...docs.plan.items[3], id: "gift1", role: "work", at: undefined, label: "helping hands" } as Item);
+    const t = tx(drawFor(h(ListView, { plan: docs.plan, claims: [], selectedId: null, onEdit: () => {} }), docs));
+    expect(t.replace("helping hands", "")).not.toMatch(NO_WEDDING);
+    expect(t).toContain("In the first planting.");
+    expect(t).toContain("In a later season.");
+    expect(t).toContain("Plants at the trees' feet");
+    expect(t).not.toContain("Gifts with no spot");
+    expect(t).not.toContain("Open to guests");
+    expect(t).not.toContain("Not offered");
+    // the add menu offers no gifts and no wedding mound
+    expect(t).not.toContain("Wedding mound");
+  });
+
+  it("leaves every wedding screen as it was", () => {
+    const html = sampleRender(h(DesignStage));
+    const t = tx(html);
+    expect(t).toContain("Years from the wedding");
+    expect(t).toContain("Gifts with no spot");
+    expect(t).toContain("Wedding mound");
+    expect(t).toMatch(/\d+ plants on the wedding day/);
+    const lp = tx(sampleRender(h(ListView, { plan: plan(), claims: [], selectedId: null, onEdit: () => {} })));
+    expect(lp).toContain("Planted on the wedding day.");
+    expect(lp).toMatch(/Open to guests|Not offered to guests/);
+    const orchard = plan().items.find((i) => i.role === "orchard")!;
+    const panel = tx(sampleRender(h(ItemPanel, { item: orchard, plan: plan(), seat: "a", years: 20, notes: [], taken: 0, onGone: () => {}, onSelect: () => {}, onStamp: () => {} })));
+    expect(panel).toContain("The words the speech will use.");
+    expect(panel).toContain("Planted on the wedding day");
+    expect(panel).toContain("A later season");
+    expect(panel).toContain("As a gift");
+    expect(panel).toContain("Its small gifts");
+  });
+});
+
+describe("the layers control", () => {
+  it("lists only the layers the plan has plants in, with their counts", () => {
+    const docs = landDocs();
+    const counts = layerCounts(docs.plan);
+    const found = presentLayers(counts);
+    expect(found.map((l) => l.id)).toEqual([1, 2, 3, 4]);
+    expect(found.find((l) => l.id === 3)).toEqual({ id: 3, name: "Shrub", count: 14 });
+    expect(toggleName(found.find((l) => l.id === 3)!)).toBe("Show shrub, 14 plants");
+    expect(toggleName({ id: 1, name: "Tall tree", count: 1 })).toBe("Show tall tree, 1 plant");
+    expect(presentLayers(layerCounts({ ...docs.plan, items: [] }))).toEqual([]);
+  });
+
+  it("shows one 44 px toggle for each, all on, in the design stage", () => {
+    const docs = landDocs();
+    const html = drawFor(h(DesignStage), docs);
+    expect(html).toContain('aria-label="Layers"');
+    for (const name of ["Show tall tree, 1 plant", "Show low tree, 1 plant", "Show shrub, 14 plants", "Show herb, 4 plants"]) {
+      const m = html.match(new RegExp(`<button[^>]*aria-label="${name}"[^>]*>`));
+      expect(m, name).not.toBeNull();
+      expect(m![0]).toContain('aria-pressed="true"');
+      expect(m![0]).toContain("wr-seg-btn");
+    }
+    // the layers with no plants are not offered, and nothing is hidden, so there is no "Show all"
+    expect(html).not.toContain("Show ground cover");
+    expect(html).not.toContain("Show vine");
+    expect(html).not.toContain(">Show all<");
+  });
+
+  it("offers Show all, and the Layers control is the same in a wedding", () => {
+    const hidden = tx(renderToStaticMarkup(h(LayerToggles, { layers: presentLayers(layerCounts(landDocs().plan)), hidden: [3], onToggle: () => {}, onShowAll: () => {} })));
+    expect(hidden).toContain("Show all");
+    const html = renderToStaticMarkup(h(LayerToggles, { layers: presentLayers(layerCounts(landDocs().plan)), hidden: [3], onToggle: () => {}, onShowAll: () => {} }));
+    expect(html).toMatch(/aria-label="Show shrub, 14 plants"[^>]*aria-pressed="false"|aria-pressed="false"[^>]*aria-label="Show shrub, 14 plants"/);
+    expect(renderToStaticMarkup(h(LayerToggles, { layers: [], hidden: [], onToggle: () => {}, onShowAll: () => {} }))).toBe("");
+    expect(sampleRender(h(DesignStage))).toContain('aria-label="Layers"');
   });
 });
