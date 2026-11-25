@@ -45,7 +45,7 @@ export const itemIn = z.object({
   /** creek, swale and path: the line, point by point */
   path: z.array(point).min(2).max(LIMITS.pathPoints).optional(),
   /** the sides of a house or building with windows that open */
-  windows: z.array(compass).max(8).optional(),
+  windows: z.array(z.enum(["N", "NE", "E", "SE", "S", "SW", "W", "NW"])).max(8).optional(),
   /** where a plant is on its way to the land */
   growing: z.enum(["seed", "pot", "ready", "ground"]).optional(),
   /** a garden's way of growing: a mixed polyculture (the default), a young forest garden, or rows */
