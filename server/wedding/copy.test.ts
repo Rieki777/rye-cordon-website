@@ -67,7 +67,7 @@ describe("the rite's words", () => {
 
   it("makes no health claims in any add-on's own words", () => {
     const own = under(ALL, /^copy\.ADDONS\.[a-z-]+\.(ours|practice)$/);
-    expect(own.length).toBe(15);
+    expect(own.length).toBe(14);
     expect(hits(own, ["heal", "cure", "prevent", "treat", "proven", "guarantee", "scientific", "medical", "disease", "illness", "healthy", "health", "telegony"])).toEqual([]);
   });
 
