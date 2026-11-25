@@ -25,6 +25,43 @@ import NeighborsPanel, { neighborsLine } from "../../client/src/components/weddi
 import { NEIGHBORS, homesIn, neighborsFor } from "../../shared/wedding/neighbors";
 import LayerToggles, { presentLayers, toggleName } from "../../client/src/components/wedding/plan/LayerToggles";
 import ListView from "../../client/src/components/wedding/plan/ListView";
+import ChildCorner, { HoldToLeave } from "../../client/src/components/wedding/plan/ChildCorner";
+import CornerPanel from "../../client/src/components/wedding/plan/CornerPanel";
+import { WalkControls, locWords, type WalkApi } from "../../client/src/components/wedding/plan/WalkTool";
+import {
+  HOLD_MS,
+  KID_THINGS,
+  OUTSIDE_LINE,
+  cleanChildName,
+  cornerItem,
+  cornerLabel,
+  cornerTreeItem,
+  cornerView,
+  cornersOf,
+  fromView,
+  holdTimer,
+  insideCorner,
+  isCorner,
+  kidPlace,
+  possessive,
+  standingIn,
+  treeOf,
+  undoLast,
+  type KidKind,
+} from "../../client/src/components/wedding/plan/corner";
+import {
+  GROWING_STEPS,
+  atHome,
+  countAtHome,
+  growingAtHome,
+  growingKey,
+  parseGrowing,
+  readGrowing,
+  sizeForGrowing,
+  withGrowing,
+  writeGrowing,
+  type Growing,
+} from "../../client/src/components/wedding/plan/growing";
 import {
   addPoint,
   ago,
@@ -1067,5 +1104,582 @@ describe("Wild neighbors", () => {
     expect(hedge.go).toEqual({ label: "Show me the living fence", group: "fence" });
     const ids = paletteFor(plan().land, "wedding").map((g) => g.id);
     for (const id of ["water", "fence", "wild"]) expect(ids).toContain(id);
+  });
+});
+
+
+/* ---------------- a corner for a child ---------------- */
+
+describe("a corner for a child", () => {
+  const land = () => landDocs();
+  const withCorner = (name = "Wren", at = { x: 70, y: 70 }) => {
+    const d = land();
+    const item = cornerItem(name, at, d.plan.land)!;
+    d.plan.items.push({ ...(d.plan.items[0] as Item), id: "corner1", row: undefined, path: undefined, plantId: undefined, custom: undefined, layer: undefined, companionOf: undefined, size: undefined, round: undefined, ...item } as Item);
+    return d;
+  };
+
+  it("is a named area (a zone) that carries the child's name", () => {
+    const d = land();
+    const item = cornerItem("Wren", { x: 70, y: 70 }, d.plan.land)!;
+    expect(item).toMatchObject({ role: "zone", childName: "Wren", label: "Wren's corner", qty: 1, when: "later", gift: { open: false } });
+    expect(item.area!.w).toBeGreaterThan(0);
+    expect(isCorner({ ...item, role: item.role })).toBe(true);
+    expect(isCorner({ role: "zone", at: { x: 1, y: 1 }, area: { w: 2, h: 2 } })).toBe(false);
+    expect(isCorner({ role: "pond", childName: "Wren", at: { x: 1, y: 1 }, area: { w: 2, h: 2 } })).toBe(false);
+    // the plan keeps it as it is
+    const done = run(freshWedding(), stepSchema.parse({ step: "item.add", item }), PA);
+    const made = done.docs.plan.items.find((i) => i.id === done.id)!;
+    expect(made).toMatchObject({ role: "zone", childName: "Wren", label: "Wren's corner" });
+    expect(cornersOf(done.docs.plan).map((c) => c.id)).toEqual([done.id]);
+  });
+
+  it("asks for a name and keeps nothing else about the child", () => {
+    const d = land();
+    expect(cornerItem("", { x: 5, y: 5 }, d.plan.land)).toBeNull();
+    expect(cornerItem("   ", { x: 5, y: 5 }, d.plan.land)).toBeNull();
+    const item = cornerItem("Wren", { x: 70, y: 70 }, d.plan.land)!;
+    expect(Object.keys(item).sort()).toEqual(["area", "at", "childName", "gift", "label", "qty", "role", "when"]);
+    expect(cleanChildName("  Little   Wren  ")).toBe("Little Wren");
+    expect(cleanChildName("x".repeat(100)).length).toBe(40);
+    expect(possessive("Wren")).toBe("Wren's");
+    expect(cornerLabel("Chris")).toBe("Chris's corner");
+  });
+
+  it("keeps the whole corner on the land, even when tapped at an edge", () => {
+    const d = land();
+    const item = cornerItem("Wren", { x: 0, y: 0 }, d.plan.land)!;
+    const r = { x0: item.at!.x - item.area!.w / 2, y0: item.at!.y - item.area!.h / 2 };
+    expect(r.x0).toBeGreaterThanOrEqual(0);
+    expect(r.y0).toBeGreaterThanOrEqual(0);
+    const far = cornerItem("Wren", { x: 999, y: 999 }, d.plan.land)!;
+    expect(far.at!.x + far.area!.w / 2).toBeLessThanOrEqual(d.plan.land.widthM);
+    expect(far.at!.y + far.area!.h / 2).toBeLessThanOrEqual(d.plan.land.depthM);
+    // a small plot gets a small corner
+    const tiny = cornerItem("Wren", { x: 5, y: 5 }, { widthM: 10, depthM: 10 })!;
+    expect(tiny.area!.w).toBeLessThanOrEqual(4);
+  });
+
+  it("plants the child's own tree in it, linked by the same name", () => {
+    const d = withCorner();
+    const corner = d.plan.items.find((i) => i.id === "corner1")!;
+    const tree = cornerTreeItem(corner, d.plan)!;
+    expect(tree).toMatchObject({ role: "child-tree", childName: "Wren", label: "Wren's tree", when: "later", gift: { open: false } });
+    expect(insideCorner(corner, tree.at!)).toBe(true);
+    expect(treeOf(d.plan, corner)).toBeUndefined();
+    d.plan.items.push({ ...(corner as Item), ...tree, id: "tree1" } as Item);
+    expect(treeOf(d.plan, corner)?.id).toBe("tree1");
+  });
+
+  it("lists what stands in the corner, and not the corner itself or another child's", () => {
+    const d = withCorner("Wren", { x: 70, y: 70 });
+    const corner = d.plan.items.find((i) => i.id === "corner1")!;
+    const base = d.plan.items.find((i) => i.id === "pear1")!;
+    d.plan.items.push({ ...base, id: "in1", label: "the plum in the corner", at: { x: 70, y: 70 } } as Item);
+    d.plan.items.push({ ...base, id: "out1", label: "the plum outside", at: { x: 10, y: 90 } } as Item);
+    d.plan.items.push({ ...corner, id: "corner2", childName: "Ash", label: "Ash's corner", at: { x: 72, y: 72 } } as Item);
+    expect(standingIn(d.plan, corner).map((i) => i.id)).toEqual(["in1"]);
+    expect(insideCorner(corner, { x: 70, y: 70 })).toBe(true);
+    expect(insideCorner(corner, { x: 5, y: 5 })).toBe(false);
+  });
+
+  it("shows in the list under its own heading with what stands in it, once", () => {
+    const d = withCorner("Wren", { x: 70, y: 70 });
+    const base = d.plan.items.find((i) => i.id === "pear1")!;
+    d.plan.items.push({ ...base, id: "in1", label: "the plum in the corner", at: { x: 70, y: 70 } } as Item);
+    const t = tx(drawFor(h(ListView, { plan: d.plan, claims: [], selectedId: null, onEdit: () => {} }), d));
+    expect(t).toContain("A corner for Wren");
+    expect(t).toContain("Wren's corner");
+    expect(t).toContain("the plum in the corner");
+    expect(t.match(/the plum in the corner/g)!.length).toBe(1);
+    expect(t.match(/Wren's corner/g)!.length).toBe(1);
+    expect(t).not.toMatch(NO_WEDDING);
+    // a corner with nothing in it says so
+    const empty = tx(drawFor(h(ListView, { plan: withCorner("Ash", { x: 20, y: 80 }).plan, claims: [], selectedId: null, onEdit: () => {} }), withCorner("Ash", { x: 20, y: 80 })));
+    expect(empty).toContain("Nothing stands in Ash's corner yet.");
+  });
+
+  it("is offered in the design stage as 'A corner for a child', with the name seen by everyone said plainly", () => {
+    const d = land();
+    const t = tx(drawFor(h(CornerPanel, { plan: d.plan, onPickSpot: () => {}, onHand: () => {}, onSelect: () => {}, defaultOpen: true }), d));
+    expect(t).toContain("A corner for a child");
+    expect(t).toContain("Everyone who can open this design will see it");
+    expect(t).toContain("Draw the corner on the map");
+    expect(t).toContain("Add it without the map");
+    expect(t).toContain("Book 4, Co-Creation");
+    expect(t).toContain("Book 8 part 2, Rites of Love: The Vedruss birth");
+    expect(t).not.toMatch(NO_WEDDING);
+    // no age, no birthday, no photo
+    expect(t).not.toMatch(/\bage\b|birthday|photo|how old/i);
+    const full = tx(drawFor(h(DesignStage), d));
+    expect(full).toContain("A corner for a child");
+  });
+
+  it("offers 'Hand the map to Wren' on a corner, and the child's tree when there is none", () => {
+    const d = withCorner();
+    const t = tx(drawFor(h(CornerPanel, { plan: d.plan, onPickSpot: () => {}, onHand: () => {}, onSelect: () => {}, defaultOpen: true }), d));
+    expect(t).toContain("Hand the map to Wren");
+    expect(t).toContain("Plant Wren's tree in it");
+    expect(t).toContain("Nothing stands in it yet.");
+    expect(t).toContain("1 corner: Wren");
+  });
+});
+
+describe("what a child's palette places", () => {
+  const base = () => {
+    const d = landDocs();
+    const item = cornerItem("Wren", { x: 70, y: 70 }, d.plan.land)!;
+    const corner = { ...(d.plan.items[0] as Item), id: "corner1", ...item } as Item;
+    d.plan.items.push(corner);
+    return { d, corner };
+  };
+  const KINDS: KidKind[] = ["tree", "berry", "flowers", "hideout", "pond"];
+
+  it("has six big things, each a real item of a role the design already has", () => {
+    expect(KID_THINGS.map((t) => t.name)).toEqual(["A tree", "A berry bush", "Flowers", "A hiding place", "A little pond", "A path"]);
+  });
+
+  it("places inside the corner, tagged with the child's name, for a later planting, with the gift closed", () => {
+    const { d, corner } = base();
+    for (const kind of KINDS) {
+      const r = kidPlace(kind, { x: 70, y: 70 }, corner, d.plan);
+      expect(r.ok, kind).toBe(true);
+      if (!r.ok) continue;
+      expect(r.item).toMatchObject({ childName: "Wren", when: "later", gift: { open: false }, qty: 1 });
+      expect(r.item.label.startsWith("Wren's ")).toBe(true);
+      expect(insideCorner(corner, r.item.at!), kind).toBe(true);
+      // the plan accepts it as it is
+      const done = run(freshWedding(), stepSchema.parse({ step: "item.add", item: r.item }), PA);
+      expect(done.docs.plan.items.find((i) => i.id === done.id)?.childName).toBe("Wren");
+    }
+  });
+
+  it("says each thing in the child's voice", () => {
+    const { d, corner } = base();
+    const label = (k: KidKind) => (kidPlace(k, { x: 70, y: 70 }, corner, d.plan) as { ok: true; item: { label: string } }).item.label;
+    expect(label("tree")).toBe("Wren's tree");
+    expect(label("berry")).toBe("Wren's berry bush");
+    expect(label("flowers")).toBe("Wren's flowers");
+    expect(label("hideout")).toBe("Wren's hiding place");
+    expect(label("pond")).toBe("Wren's little pond");
+  });
+
+  it("uses roles that already exist", () => {
+    const { d, corner } = base();
+    const role = (k: KidKind) => (kidPlace(k, { x: 70, y: 70 }, corner, d.plan) as { ok: true; item: { role: string } }).item.role;
+    expect(role("tree")).toBe("child-tree");
+    expect(role("berry")).toBe("berry");
+    expect(role("flowers")).toBe("layer-plant");
+    expect(role("hideout")).toBe("gazebo");
+    expect(role("pond")).toBe("pond");
+  });
+
+  it("places nothing outside the corner and answers gently", () => {
+    const { d, corner } = base();
+    for (const kind of [...KINDS, "path" as KidKind]) {
+      const r = kidPlace(kind, { x: 5, y: 5 }, corner, d.plan);
+      expect(r.ok, kind).toBe(false);
+      if (!r.ok) {
+        expect(r.reason).toBe("outside");
+        expect(r.message).toBe(OUTSIDE_LINE);
+      }
+    }
+    expect(OUTSIDE_LINE).toContain("outside your corner");
+    // a hair outside is outside
+    const r = corner.at!.x + corner.area!.w / 2;
+    expect(kidPlace("tree", { x: r + 0.1, y: 70 }, corner, d.plan).ok).toBe(false);
+    expect(kidPlace("tree", { x: r, y: 70 }, corner, d.plan).ok).toBe(true);
+  });
+
+  it("keeps a pond or a hiding place wholly inside, even when tapped at the edge", () => {
+    const { d, corner } = base();
+    const edge = { x: corner.at!.x + corner.area!.w / 2, y: corner.at!.y + corner.area!.h / 2 };
+    for (const kind of ["pond", "hideout"] as KidKind[]) {
+      const r = kidPlace(kind, edge, corner, d.plan);
+      if (!r.ok) throw new Error("outside");
+      const it = r.item;
+      expect(it.at!.x + it.area!.w / 2).toBeLessThanOrEqual(corner.at!.x + corner.area!.w / 2 + 0.001);
+      expect(it.at!.y + it.area!.h / 2).toBeLessThanOrEqual(corner.at!.y + corner.area!.h / 2 + 0.001);
+    }
+  });
+
+  it("makes a path of two taps, both inside the corner", () => {
+    const { d, corner } = base();
+    const a = { x: 66, y: 68 };
+    const b = { x: 74, y: 72 };
+    const r = kidPlace("path", b, corner, d.plan, a);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.item).toMatchObject({ role: "path", label: "Wren's path", childName: "Wren", when: "later", gift: { open: false } });
+      expect(r.item.path).toHaveLength(2);
+      const done = run(freshWedding(), stepSchema.parse({ step: "item.add", item: r.item }), PA);
+      expect(done.docs.plan.items.find((i) => i.id === done.id)?.role).toBe("path");
+    }
+    expect(kidPlace("path", { x: 5, y: 5 }, corner, d.plan, a).ok).toBe(false);
+    expect(kidPlace("path", b, corner, d.plan, null).ok).toBe(false);
+    expect(kidPlace("path", { x: 66.1, y: 68 }, corner, d.plan, a).ok).toBe(false);
+  });
+
+  it("falls back to a food forest plant when the land has no tree or bush to offer", () => {
+    const { d, corner } = base();
+    const bare = { ...d.plan, land: { ...d.plan.land, climate: "arid" as const, zone: 1 } };
+    for (const k of ["tree", "berry"] as KidKind[]) {
+      const r = kidPlace(k, { x: 70, y: 70 }, corner, bare);
+      expect(r.ok).toBe(true);
+    }
+  });
+
+  it("takes back the last thing placed, one at a time", () => {
+    expect(undoLast([])).toBeNull();
+    expect(undoLast(["a", "b", "c"])).toEqual({ last: "c", rest: ["a", "b"] });
+    const one = undoLast(["a"])!;
+    expect(one).toEqual({ last: "a", rest: [] });
+    expect(undoLast(one.rest)).toBeNull();
+    const original = ["a", "b"];
+    undoLast(original);
+    expect(original).toEqual(["a", "b"]);
+  });
+
+  it("removing what a child placed is one item.remove, and the plan lets it go", () => {
+    const { d, corner } = base();
+    const r = kidPlace("tree", { x: 70, y: 70 }, corner, d.plan);
+    if (!r.ok) throw new Error("outside");
+    const added = run(d, stepSchema.parse({ step: "item.add", item: r.item }), PA);
+    const gone = run(added.docs, stepSchema.parse({ step: "item.remove", id: added.id }), PA);
+    expect(gone.docs.plan.items.some((i) => i.id === added.id)).toBe(false);
+  });
+});
+
+describe("the child's map", () => {
+  const corner = () => {
+    const d = landDocs();
+    const item = cornerItem("Wren", { x: 70, y: 70 }, d.plan.land)!;
+    const c = { ...(d.plan.items[0] as Item), id: "corner1", ...item } as Item;
+    d.plan.items.push(c, { ...(d.plan.items[1] as Item), id: "near1", label: "the plum", at: { x: 70, y: 72 } } as Item);
+    return { d, c };
+  };
+
+  it("zooms to the corner and a little around it, and moves what is there", () => {
+    const { d, c } = corner();
+    const v = cornerView(d.plan, c);
+    expect(v.plan.land.widthM).toBeLessThan(d.plan.land.widthM / 2);
+    expect(v.plan.land.boundary).toBeUndefined();
+    // the corner is drawn by the view's edge, not as an item
+    expect(v.plan.items.some((i) => i.id === "corner1")).toBe(false);
+    const near = v.plan.items.find((i) => i.id === "near1")!;
+    expect(near.at!.x + v.origin.x).toBeCloseTo(70, 0);
+    expect(near.at!.y + v.origin.y).toBeCloseTo(72, 0);
+    // the corner's rectangle sits inside the view with a margin on every side
+    expect(v.rect.x).toBeGreaterThan(0);
+    expect(v.rect.y).toBeGreaterThan(0);
+    expect(v.rect.x + v.rect.w).toBeLessThan(v.plan.land.widthM);
+    // things far away are not in it
+    expect(v.plan.items.some((i) => i.id === "lp1")).toBe(false);
+  });
+
+  it("turns a tap in the view back into a place on the land", () => {
+    const { d, c } = corner();
+    const v = cornerView(d.plan, c);
+    const back = fromView(v, { x: v.rect.x + v.rect.w / 2, y: v.rect.y + v.rect.h / 2 });
+    expect(back.x).toBeCloseTo(70, 0);
+    expect(back.y).toBeCloseTo(70, 0);
+    expect(insideCorner(c, back)).toBe(true);
+    expect(insideCorner(c, fromView(v, { x: 0.1, y: 0.1 }))).toBe(false);
+  });
+
+  it("moves the ground picture with the view", () => {
+    const { d, c } = corner();
+    d.plan.land.image = { id: "img", pxW: 100, pxH: 100, at: { x: 0, y: 0 }, mPerPx: 1, fade: 0.7, scaled: true };
+    const v = cornerView(d.plan, c);
+    expect(v.plan.land.image!.at.x).toBeCloseTo(-v.origin.x, 1);
+    expect(v.plan.land.image!.mPerPx).toBe(1);
+  });
+
+  it("opens with six big buttons, the corner's name and a way out that has to be held", () => {
+    const { d, c } = corner();
+    const html = drawFor(h(ChildCorner, { plan: d.plan, corner: c, onDone: () => {} }), d);
+    const t = tx(html);
+    expect(t).toContain("Wren's corner");
+    for (const k of KID_THINGS) expect(t).toContain(k.name);
+    expect(t).toContain("Undo the last one");
+    expect(t).toContain("I am done");
+    expect(t).toContain("Press and hold for two seconds.");
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('aria-labelledby="kid-title"');
+    expect(t).not.toMatch(NO_WEDDING);
+    expect(t).not.toMatch(/\bage\b|birthday|photo|how old|surname/i);
+  });
+});
+
+describe("the hold that hands the map back", () => {
+  const fake = () => {
+    let now = 0;
+    const pending = new Map<number, { at: number; fn: () => void }>();
+    let next = 1;
+    return {
+      timers: {
+        set: (fn: () => void, ms: number) => {
+          pending.set(next, { at: now + ms, fn });
+          return next++;
+        },
+        clear: (h: number) => void pending.delete(h),
+      },
+      advance(ms: number) {
+        now += ms;
+        for (const [id, t] of [...pending]) {
+          if (t.at <= now) {
+            pending.delete(id);
+            t.fn();
+          }
+        }
+      },
+      count: () => pending.size,
+    };
+  };
+
+  it("holds for two seconds, not less", () => {
+    expect(HOLD_MS).toBe(2000);
+    const f = fake();
+    let done = 0;
+    const t = holdTimer(() => done++, HOLD_MS, f.timers);
+    t.start();
+    expect(t.holding).toBe(true);
+    f.advance(1999);
+    expect(done).toBe(0);
+    f.advance(1);
+    expect(done).toBe(1);
+    expect(t.holding).toBe(false);
+  });
+
+  it("does nothing when a finger lifts early, and can try again", () => {
+    const f = fake();
+    let done = 0;
+    const t = holdTimer(() => done++, 2000, f.timers);
+    t.start();
+    f.advance(1500);
+    t.cancel();
+    f.advance(5000);
+    expect(done).toBe(0);
+    expect(t.holding).toBe(false);
+    t.start();
+    f.advance(2000);
+    expect(done).toBe(1);
+  });
+
+  it("fires once, however many times it is started", () => {
+    const f = fake();
+    let done = 0;
+    const t = holdTimer(() => done++, 2000, f.timers);
+    t.start();
+    t.start();
+    t.start();
+    expect(f.count()).toBe(1);
+    f.advance(10000);
+    expect(done).toBe(1);
+  });
+
+  it("ignores a cancel when nothing is held", () => {
+    const f = fake();
+    const t = holdTimer(() => {}, 2000, f.timers);
+    t.cancel();
+    expect(f.count()).toBe(0);
+  });
+
+  it("works with the browser's own timers when none are given", () => {
+    const t = holdTimer(() => {}, 5);
+    t.start();
+    expect(t.holding).toBe(true);
+    t.cancel();
+    expect(t.holding).toBe(false);
+  });
+
+  it("is a button that says to hold it, and a plain click does not leave", () => {
+    const html = renderToStaticMarkup(h(HoldToLeave, { label: "I am done", onDone: () => {} }));
+    const t = tx(html);
+    expect(t).toContain("I am done");
+    expect(t).toContain("Press and hold for two seconds.");
+    expect(html).toContain("min-h-[56px]");
+  });
+});
+
+/* ---------------- where it is now ---------------- */
+
+describe("growing for our land", () => {
+  const items = () => landDocs().plan.items;
+
+  it("has the four words, in order", () => {
+    expect(GROWING_STEPS.map((s) => s.label)).toEqual(["Still a seed", "Growing in a pot at home", "Ready to go into the ground", "In the ground"]);
+  });
+
+  it("sets how a plant comes only where the plan has a word for it", () => {
+    expect(sizeForGrowing("seed")).toBe("seed");
+    expect(sizeForGrowing("pot")).toBe("potted");
+    expect(sizeForGrowing("ready")).toBe("potted");
+    expect(sizeForGrowing("ground")).toBeUndefined();
+  });
+
+  it("is at home until it is in the ground", () => {
+    expect(atHome("seed") && atHome("pot") && atHome("ready")).toBe(true);
+    expect(atHome("ground")).toBe(false);
+    expect(atHome(undefined)).toBe(false);
+  });
+
+  it("filters to plants still at home, and only plants", () => {
+    const list = items();
+    const map: Record<string, Growing> = { pear1: "pot", lp1: "seed", lp3: "ground", mound1: "pot" };
+    const home = growingAtHome(list, map).map((i) => i.id);
+    expect(home.sort()).toEqual(["lp1", "pear1"]);
+    expect(countAtHome(list, map)).toBe(2);
+    expect(countAtHome(list, {})).toBe(0);
+  });
+
+  it("changes one choice without touching the rest, and takes one away", () => {
+    const a = withGrowing({}, "x", "seed");
+    const b = withGrowing(a, "y", "pot");
+    expect(b).toEqual({ x: "seed", y: "pot" });
+    expect(a).toEqual({ x: "seed" });
+    expect(withGrowing(b, "x", null)).toEqual({ y: "pot" });
+  });
+
+  it("keeps only known choices when reading back", () => {
+    expect(parseGrowing('{"a":"seed","b":"nope","c":"ground"}')).toEqual({ a: "seed", c: "ground" });
+    for (const bad of [null, "", "[", 4, [], "[1]"]) expect(parseGrowing(bad as never)).toEqual({});
+  });
+
+  it("is kept per design in this browser, and still follows the screen where the browser keeps nothing", () => {
+    expect(growingKey("abc")).toBe("wr-growing-abc");
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) } });
+    try {
+      expect(writeGrowing("d1", { pear1: "pot" })).toBe(true);
+      expect(readGrowing("d1")).toEqual({ pear1: "pot" });
+      expect(readGrowing("d2")).toEqual({});
+      writeGrowing("d1", {});
+      expect(store.has("wr-growing-d1")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    // no window at all: the same page still remembers
+    expect(writeGrowing("d3", { x: "seed" })).toBe(false);
+    expect(readGrowing("d3")).toEqual({ x: "seed" });
+  });
+
+  it("puts 'Where it is now' in a plant's panel, with the books' source and where it is kept, and not in a place's", () => {
+    const d = landDocs();
+    const t = tx(drawFor(panelFor(d, "pear1"), d));
+    expect(t).toContain("Where it is now");
+    for (const s of GROWING_STEPS) expect(t).toContain(s.label);
+    expect(t).toContain("Not said yet");
+    expect(t).toContain("Book 5, Who Are We?: Anastasia's Russia");
+    expect(t).not.toMatch(NO_WEDDING);
+    const mound = tx(drawFor(panelFor(d, "mound1"), d));
+    expect(mound).not.toContain("Where it is now");
+  });
+
+  it("adds the filter 'Growing at home' to the list, only when there are plants", () => {
+    const d = landDocs();
+    const t = tx(drawFor(h(ListView, { plan: d.plan, claims: [], selectedId: null, onEdit: () => {} }), d));
+    expect(t).toContain("Growing at home");
+    expect(t).toContain("Only plants that are still a seed, in a pot, or ready to go into the ground.");
+    const none = landDocs();
+    none.plan.items = none.plan.items.filter((i) => i.role === "mound");
+    expect(tx(drawFor(h(ListView, { plan: none.plan, claims: [], selectedId: null, onEdit: () => {} }), none))).not.toContain("Growing at home");
+    // the wedding list has it too
+    expect(tx(sampleRender(h(ListView, { plan: plan(), claims: [], selectedId: null, onEdit: () => {} })))).toContain("Growing at home");
+  });
+});
+
+/* ---------------- walking, in the design stage ---------------- */
+
+describe("walking the land in the design stage", () => {
+  const api = (over: Partial<WalkApi> = {}): WalkApi => ({
+    fit: null,
+    status: "off",
+    reading: null,
+    tie: null,
+    message: "",
+    start: () => {},
+    stop: () => {},
+    startTie: () => {},
+    cancelTie: () => {},
+    standHere: () => {},
+    onTap: () => false,
+    forget: () => {},
+    readOnce: async () => null,
+    overlay: null,
+    ...over,
+  });
+  const land = { widthM: 100, depthM: 100 };
+  const fit = { v: 1 as const, lat0: 47.6, lon0: -122.3, mx: 0, my: 0, k: 1, theta: 0 };
+
+  it("explains in one line why it asks, before it asks, and asks only on the tap", () => {
+    const t = tx(renderToStaticMarkup(h(WalkControls, { walk: api(), land, chosen: null, onPut: () => {}, onDone: () => {} })));
+    expect(t).toContain("I ask where you are only to show you as a dot on this map.");
+    expect(t).toContain("I never save it or send it anywhere.");
+    expect(t).toContain("Use my location");
+    expect(t).not.toContain("Put it here");
+  });
+
+  it("asks first to tie the map, then says what to do at each spot", () => {
+    const live = { status: "on" as const, reading: { lat: 47.6, lon: -122.3, accuracyM: 6 } };
+    const first = tx(renderToStaticMarkup(h(WalkControls, { walk: api(live), land, chosen: null, onPut: () => {}, onDone: () => {} })));
+    expect(first).toContain("Good to about 6 meters.");
+    expect(first).toContain("Tie the map to the land");
+    expect(first).toContain("A phone is fine for trees across a field and too coarse for a small yard, where tapping the picture is better.");
+    const tying = tx(renderToStaticMarkup(h(WalkControls, { walk: api({ ...live, tie: { pairs: [], waiting: null } }), land, chosen: null, onPut: () => {}, onDone: () => {} })));
+    expect(tying).toContain("Spot 1 of 2.");
+    expect(tying).toContain("I am standing here");
+    expect(tying).toContain("on this phone only, for this design. It is not saved into the design.");
+    const second = tx(renderToStaticMarkup(h(WalkControls, { walk: api({ ...live, tie: { pairs: [{ reading: live.reading, map: { x: 1, y: 1 } }], waiting: null } }), land, chosen: null, onPut: () => {}, onDone: () => {} })));
+    expect(second).toContain("Spot 2 of 2.");
+    expect(second).toContain("at least 20 meters from the first");
+  });
+
+  it("offers 'Put it here' once tied, and needs something chosen first", () => {
+    const live = { status: "on" as const, fit, reading: { lat: 47.6, lon: -122.3, accuracyM: 6 } };
+    const none = renderToStaticMarkup(h(WalkControls, { walk: api(live), land, chosen: null, onPut: () => {}, onDone: () => {} }));
+    expect(tx(none)).toContain("Choose a plant or a place from the palette");
+    expect(none).toMatch(/<button[^>]*disabled[^>]*>Put it here<\/button>/);
+    const some = renderToStaticMarkup(h(WalkControls, { walk: api(live), land, chosen: "pear", onPut: () => {}, onDone: () => {} }));
+    expect(some).not.toMatch(/<button[^>]*disabled[^>]*>Put it here<\/button>/);
+    expect(tx(some)).toContain("Tie the map again");
+  });
+
+  it("warns when the phone is too coarse for the land", () => {
+    const small = { widthM: 30, depthM: 30 };
+    const t = tx(renderToStaticMarkup(h(WalkControls, { walk: api({ status: "on", fit, reading: { lat: 47.6, lon: -122.3, accuracyM: 18 } }), land: small, chosen: null, onPut: () => {}, onDone: () => {} })));
+    expect(t).toContain("Fair, to about 18 meters");
+    expect(t).toContain("Tapping the picture will be more exact here.");
+  });
+
+  it("has kind words when the phone says no or cannot tell", () => {
+    expect(locWords("denied")).toContain("said no to location");
+    expect(locWords("unavailable")).toContain("Tapping the picture works everywhere");
+    expect(locWords("error")).toContain("Try again in the open");
+    expect(locWords("on")).toBe("");
+    for (const s of ["denied", "unavailable", "error"] as const) {
+      const t = tx(renderToStaticMarkup(h(WalkControls, { walk: api({ status: s }), land, chosen: null, onPut: () => {}, onDone: () => {} })));
+      expect(t).toContain(locWords(s));
+    }
+  });
+
+  it("is started from 'Your land' and never reads 'wedding' in a land design", () => {
+    const d = landDocs();
+    const t = tx(drawFor(h(DesignStage), d));
+    expect(t).toContain("Walk the land");
+    expect(t).toContain("I ask for your location only when you tap for it.");
+    expect(t).not.toMatch(NO_WEDDING);
+  });
+
+  it("never reaches for the network or stores a place anyone stood", async () => {
+    const { readFileSync } = await import("fs");
+    const src = readFileSync(new URL("../../client/src/components/wedding/plan/WalkTool.tsx", import.meta.url), "utf8");
+    expect(src).not.toMatch(/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/);
+    // the only thing written to the browser is the fit
+    const writes = src.split(/\r?\n/).filter((l) => l.includes("localStorage.setItem"));
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toContain("fitKey(planId)");
+    expect(writes[0]).toContain("JSON.stringify(fit)");
+    expect(src).toContain("clearWatch");
   });
 });

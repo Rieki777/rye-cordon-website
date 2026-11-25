@@ -23,9 +23,9 @@ const FADE_REST_MS = 500;
 export interface LandPanelProps {
   plan: Plan;
   /** the land tool that is running, so its button can say so */
-  running: "scale" | "boundary" | null;
+  running: "scale" | "boundary" | "walk" | null;
   wide: boolean;
-  onStart: (tool: "scale" | "boundary") => void;
+  onStart: (tool: "scale" | "boundary" | "walk") => void;
   /** the fade while the slider is moving, so the map can show it; null when it rests */
   onFadePreview: (fade: number | null) => void;
   /** clearing the line while it is being edited */
@@ -176,6 +176,19 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
                   Clear the line
                 </Button>
               ) : null}
+            </div>
+          </div>
+
+          {/* walking it */}
+          <div className="flex flex-col gap-2">
+            <h3 className="wr-eyebrow m-0">Walk the land</h3>
+            <p className="m-0 text-[15px] text-[var(--wr-soft)]">
+              Standing on your land with your phone? Tie the map to the land at two spots, then walk and tap "here" to place a tree where you stand. I ask for your location only when you tap for it.
+            </p>
+            <div>
+              <Button variant="outline" aria-pressed={running === "walk"} onClick={() => onStart("walk")}>
+                Walk the land
+              </Button>
             </div>
           </div>
 

@@ -109,6 +109,8 @@ export interface BoundaryControlsProps {
   onAddAfter: () => void;
   onClear: () => void;
   onDone: () => void;
+  /** when the map is tied to the land, standing at a corner can add it: asks the phone for one reading on the tap */
+  walk?: { onAdd: () => void; busy: boolean; said: string };
 }
 
 export function BoundaryControls(p: BoundaryControlsProps) {
@@ -159,10 +161,20 @@ export function BoundaryControls(p: BoundaryControlsProps) {
             Start from a rectangle
           </Button>
         ) : null}
+        {p.walk ? (
+          <Button variant="outline" disabled={p.walk.busy} onClick={p.walk.onAdd}>
+            {p.walk.busy ? "Finding you" : "Add this spot to the property line"}
+          </Button>
+        ) : null}
         <Button variant="quiet" onClick={p.onDone}>
           Cancel
         </Button>
       </div>
+      {p.walk ? (
+        <p className="m-0 text-[13px] text-[var(--wr-soft)]" aria-live="polite">
+          {p.walk.said || "Standing at a corner of your land? This asks your phone where you are, once, and adds that spot. A phone is only good to a few meters, so check it on the map."}
+        </p>
+      ) : null}
     </div>
   );
 }

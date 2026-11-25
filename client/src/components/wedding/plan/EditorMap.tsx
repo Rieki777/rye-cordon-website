@@ -15,10 +15,11 @@ import { MapViewContext, clientToLand, zoomStep } from "@/components/wedding/map
 import type { Item, Layer, Plan, Point, Season, Years } from "@shared/wedding/types";
 import type { ReactNode } from "react";
 import type { Pin } from "@/components/wedding/map";
+import { cornerRect, cornersOf } from "./corner";
 import { keyStep, movedBy, pathMiddle, r1, withMoved } from "./helpers";
 
-/** The land tools (scale, boundary, line) and stamping are started from the land panel, the palette and the item panel, not from the toolbar. */
-export type Tool = "select" | "place" | "row" | "area" | "child" | "talk" | "scale" | "boundary" | "line" | "stamp";
+/** The land tools (scale, boundary, line, walk) and stamping, and the tap that places a child's corner, are started from the land panel, the palette and the item panel, not from the toolbar. */
+export type Tool = "select" | "place" | "row" | "area" | "child" | "talk" | "scale" | "boundary" | "line" | "stamp" | "walk" | "corner";
 
 export interface EditorMapProps {
   plan: Plan;
@@ -140,6 +141,7 @@ function EditorMapBase(props: EditorMapProps) {
           hideLayers={hideLayers}
         >
           {canMove && shownSelected ? <MoveHandle item={shownSelected} plan={shown} years={years} onShift={put} onEnd={commit} shiftRef={shiftRef} /> : null}
+          <CornerOutlines plan={shown} />
           {rowStart ? <Marker at={rowStart} /> : null}
           {draftAt ? <Marker at={draftAt} /> : null}
           {overlay}
@@ -153,6 +155,30 @@ function EditorMapBase(props: EditorMapProps) {
 }
 
 export default memo(EditorMapBase);
+
+/* ---------------- a child's corner, drawn so it can be seen ---------------- */
+
+function CornerOutlines({ plan }: { plan: Plan }) {
+  const { zoom } = useContext(MapViewContext);
+  const corners = cornersOf(plan);
+  if (!corners.length) return null;
+  const unit = (plan.land.widthM * 0.012) / zoomStep(zoom);
+  return (
+    <g pointerEvents="none">
+      {corners.map((c) => {
+        const r = cornerRect(c);
+        return (
+          <g key={c.id}>
+            <rect x={r.x0} y={r.y0} width={r.w} height={r.h} fill="#FFF4C9" fillOpacity={0.18} stroke="#B8741A" strokeWidth={unit * 0.5} strokeDasharray={`${unit * 2} ${unit * 1.2}`} />
+            <text x={r.x0 + unit} y={r.y0 + unit * 3} fontSize={unit * 3} fontFamily="Caveat, cursive" fontWeight={700} fill="#7A4A0C" stroke="#FFFDF6" strokeWidth={unit * 0.6} paintOrder="stroke">
+              {c.label}
+            </text>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
 
 /* ---------------- a marker for a pending tap ---------------- */
 

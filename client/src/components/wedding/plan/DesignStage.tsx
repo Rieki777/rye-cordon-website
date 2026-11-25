@@ -16,11 +16,12 @@ import { Button, Card, Check, Notice, Page, Segmented, Sheet } from "@/component
 import { TROUBLE, usePace, useWedding } from "@/components/wedding/store";
 import { STAGE_COPY } from "@shared/wedding/copy";
 import { areaWords, landArea } from "@shared/wedding/geometry";
+import { accuracyWords } from "@shared/wedding/walk";
 import { layerCounts, layerOf, plantCounts, plantsFor, type LandNote } from "@shared/wedding/land";
 import { guildFor, guildGaps, isGuildCenter, isOpenLibrary } from "@shared/wedding/guilds";
 import { plantById, plantWord } from "@shared/wedding/plants";
 import type { GaugeGo } from "@shared/wedding/wholeness";
-import { type Item, type ItemRole, type Land, type Layer, type Note, type Point, type Season, type Years } from "@shared/wedding/types";
+import { type Item, type ItemRole, type Land, type Layer, type Note, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import EditorMap, { type Tool } from "./EditorMap";
 import ItemPanel from "./ItemPanel";
 import ListView from "./ListView";
@@ -36,6 +37,10 @@ import NeighborsPanel from "./NeighborsPanel";
 import PlantingDayCall from "@/components/wedding/circle/PlantingDayCall";
 import type { Neighbor } from "@shared/wedding/neighbors";
 import LayerToggles, { presentLayers, useHiddenLayers } from "./LayerToggles";
+import ChildCorner from "./ChildCorner";
+import CornerPanel from "./CornerPanel";
+import { cornerItem, cornersOf } from "./corner";
+import { WalkControls, useWalk, whereToPut } from "./WalkTool";
 import {
   addPoint,
   copyItem,
@@ -186,6 +191,9 @@ export default function DesignStage() {
   const [years, setYears] = useState<Years>(20);
   const [rowStart, setRowStart] = useState<Point | null>(null);
   const [childName, setChildName] = useState("");
+  // a child's corner: the name typed for the tap that places it, and the corner whose map is in a child's hands
+  const [cornerName, setCornerName] = useState("");
+  const [handTo, setHandTo] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ at: Point; itemId?: string } | null>(null);
   const [details, setDetails] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -242,8 +250,15 @@ export default function DesignStage() {
   }, [view.circle.claims]);
 
   // the freshest values, so the map's handlers can stay the same function between renders
-  const live = useRef({ tool, choice, plan, rowStart, childName, act, scalePins, draw, stamp });
-  live.current = { tool, choice, plan, rowStart, childName, act, scalePins, draw, stamp };
+  const walk = useWalk(plan.id, plan.land);
+  const live = useRef({ tool, choice, plan, rowStart, childName, act, scalePins, draw, stamp, cornerName, walk });
+  live.current = { tool, choice, plan, rowStart, childName, act, scalePins, draw, stamp, cornerName, walk };
+
+  // where you are is watched only while the walk tool is open on the map
+  const stopWalk = walk.stop;
+  useEffect(() => {
+    if (tool !== "walk" || mode !== "map") stopWalk();
+  }, [tool, mode, stopWalk]);
 
   // plants that arrive in a layer that is turned off bring that layer back, so nothing you just made is out of sight
   const seen = useRef<Set<string> | null>(null);
@@ -309,6 +324,27 @@ export default function DesignStage() {
     return r;
   }, []);
 
+  /** place what the palette holds at a point: a plant, a place or a food forest layer */
+  const putChoice = useCallback(
+    async (c: Choice, at: Point, p: Plan): Promise<boolean> => {
+      if (c.kind === "gift" || c.kind === "line") return false;
+      if (c.kind === "layer") {
+        const item = layerPlantItem(c.layer, at);
+        const r = await addItem(item);
+        if (r?.id) {
+          setNaming(r.id);
+          setSaid("Placed. Say what it is, or name it later.");
+        }
+        return !!r;
+      }
+      const item = c.kind === "place" ? placeItem(c.role, at, p, c.label) : singleItem(c, at, p);
+      const r = await addItem(item);
+      if (r) setSaid(`Placed ${(item?.label ?? "it").replace(/^A(n?) /, "a$1 ")}. Its details are beside the map.`);
+      return !!r;
+    },
+    [addItem],
+  );
+
   const onMapLand = useCallback(
     async (raw: Point) => {
       const { tool: t, choice: c, plan: p, rowStart: rs, childName: cn, scalePins: pins2, draw: pts, stamp: st } = live.current;
@@ -334,6 +370,21 @@ export default function DesignStage() {
         setDraw(next);
         return setSaid(next.length === pts.length ? "That is as many points as one line can have. Finish the line." : `Point ${next.length} added.`);
       }
+      if (t === "walk") {
+        live.current.walk.onTap(at);
+        return;
+      }
+      if (t === "corner") {
+        const item = cornerItem(live.current.cornerName, at, p.land);
+        if (!item) return setSaid("Type their name first, then tap the map.");
+        const r = await addItem(item);
+        if (r) {
+          setTool("select");
+          setCornerName("");
+          setSaid(`${item.label} is on the map. Drag it to move it, or change its size in its details.`);
+        }
+        return;
+      }
       if (t === "stamp") {
         const item = st ? copyItem(st, at, p.land) : null;
         if (!item) return;
@@ -343,19 +394,7 @@ export default function DesignStage() {
       }
       if (!c) return setSaid("Choose something from the palette first.");
       if (t === "place") {
-        if (c.kind === "gift" || c.kind === "line") return;
-        if (c.kind === "layer") {
-          const item = layerPlantItem(c.layer, at);
-          const r = await addItem(item);
-          if (r?.id) {
-            setNaming(r.id);
-            setSaid("Placed. Say what it is, or name it later.");
-          }
-          return;
-        }
-        const item = c.kind === "place" ? placeItem(c.role, at, p, c.label) : singleItem(c, at, p);
-        const r = await addItem(item);
-        if (r) setSaid(`Placed ${(item?.label ?? "it").replace(/^A(n?) /, "a$1 ")}. Its details are beside the map.`);
+        await putChoice(c, at, p);
         return;
       }
       if (t === "area" && c.kind === "place" && c.role === "zone") {
@@ -384,7 +423,7 @@ export default function DesignStage() {
         if (r) setChildName("");
       }
     },
-    [addItem],
+    [addItem, putChoice],
   );
 
   const onMapItem = useCallback((id: string) => {
@@ -423,11 +462,11 @@ export default function DesignStage() {
     clearDrawing();
     if (c.kind === "line") setTool("line");
     else if (c.kind === "place" && c.role === "zone") setTool("area");
-    else if (tool === "select" || tool === "talk" || tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp") setTool("place");
+    else if (tool === "select" || tool === "talk" || tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp" || tool === "corner") setTool("place");
     else if ((tool === "row" || tool === "area" || tool === "child") && !isPlantChoice(c)) setTool("place");
     setSaid("");
   };
-  const startLandTool = (t: "scale" | "boundary") => {
+  const startLandTool = (t: "scale" | "boundary" | "walk") => {
     setTool(t);
     clearDrawing();
     setSaid("");
@@ -463,6 +502,46 @@ export default function DesignStage() {
     choose(a.choice);
     setSaid(`Tap the map where ${n.homeLabel.toLowerCase()} should go.`);
     if (!wide) window.setTimeout(() => mapTop.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+  };
+
+  /** the corner's place is picked by a tap on the map */
+  const pickCornerSpot = (name: string) => {
+    setCornerName(name);
+    setTool("corner");
+    clearDrawing();
+    setMode("map");
+    setSaid("");
+    mapTop.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+
+  /** "Put it here": what the palette holds, at the dot */
+  const putHere = async () => {
+    const { choice: c, plan: p, walk: w } = live.current;
+    if (!c) return setSaid("Choose something from the palette first.");
+    if (c.kind === "gift" || c.kind === "line") return setSaid("Choose a plant or a place. A line is drawn on the picture.");
+    const where = whereToPut(w, p.land);
+    if (!where.ok) return setSaid(where.message);
+    await putChoice(c, where.at, p);
+  };
+
+  /** "Add this spot to the property line": one reading, on the tap, becomes the next corner */
+  const [cornerBusy, setCornerBusy] = useState(false);
+  const [cornerSaid, setCornerSaid] = useState("");
+  const addStandingCorner = async () => {
+    const { walk: w, plan: p, draw: pts } = live.current;
+    if (!w.fit) return setCornerSaid("Tie the map to the land first: open Your land and choose Walk the land.");
+    setCornerBusy(true);
+    try {
+      const r = await w.readOnce();
+      if (!r) return setCornerSaid("I could not get a reading. Try again in the open, or tap the corner on the picture.");
+      const where = whereToPut({ fit: w.fit, reading: r }, p.land);
+      if (!where.ok) return setCornerSaid(where.message);
+      const next = cornerAdd(pts, where.at);
+      setDraw(next);
+      setCornerSaid(`Corner ${next.length} added where you stand. ${accuracyWords(r.accuracyM)}.`);
+    } finally {
+      setCornerBusy(false);
+    }
   };
 
   const applyScale = async (r: ScaleResult) => {
@@ -542,7 +621,7 @@ export default function DesignStage() {
   /* ---------- hints ---------- */
 
   const what = choice ? choiceName(choice, design).toLowerCase() : null;
-  const landTool = tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp";
+  const landTool = tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp" || tool === "walk";
   const hint =
     landTool
       ? ""
@@ -550,6 +629,8 @@ export default function DesignStage() {
       ? "Tap something on the land. Drag it to move it, or use the arrow keys, and Shift for bigger steps."
       : tool === "talk"
         ? "Tap the land or a tree to pin a note."
+        : tool === "corner"
+        ? `Tap the middle of ${cornerName ? `${cornerName}'s` : "their"} corner on the map.`
         : !choice
           ? "Choose a plant or a place from the palette."
           : tool === "place"
@@ -591,6 +672,23 @@ export default function DesignStage() {
           <input id="child-name" className="wr-input" value={childName} maxLength={80} autoComplete="off" onChange={(e) => setChildName(e.target.value)} />
         </div>
       ) : null}
+      {tool === "corner" ? (
+        <div>
+          <Button variant="quiet" onClick={endTool}>
+            Cancel the corner
+          </Button>
+        </div>
+      ) : null}
+      {tool === "walk" ? (
+        <>
+          <WalkControls walk={walk} land={plan.land} chosen={choice ? choiceName(choice, design).toLowerCase() : null} onPut={() => void putHere()} onDone={endTool} />
+          {said ? (
+            <p aria-hidden className="m-0 text-[15px] text-[var(--wr-river-deep)]">
+              {said}
+            </p>
+          ) : null}
+        </>
+      ) : null}
       {rowStart ? (
         <div>
           <Button variant="quiet" onClick={() => setRowStart(null)}>
@@ -617,6 +715,7 @@ export default function DesignStage() {
             if (r) clearDrawing();
           }}
           onDone={endTool}
+          walk={walk.fit ? { onAdd: () => void addStandingCorner(), busy: cornerBusy, said: cornerSaid } : undefined}
         />
       ) : null}
       {tool === "line" && choice?.kind === "line" ? (
@@ -665,6 +764,8 @@ export default function DesignStage() {
       )
     ) : tool === "line" ? (
       <DraftLine points={draw} landW={w} />
+    ) : tool === "walk" ? (
+      walk.overlay
     ) : undefined;
 
   const map = (
@@ -720,11 +821,12 @@ export default function DesignStage() {
     <>
       <Wholeness plan={plan} onGo={goTo} />
       <NeighborsPanel plan={plan} onPlace={placeHome} />
+      <CornerPanel plan={plan} onPickSpot={pickCornerSpot} onHand={(id) => setHandTo(id)} onSelect={(id) => setSelectedId(id)} onEdit={(id) => openDetails(id)} />
       <PlantingDayCall className="mt-3" />
     </>
   );
   const landPanel = (
-    <LandPanel plan={plan} wide={wide} running={tool === "scale" || tool === "boundary" ? tool : null} onStart={startLandTool} onFadePreview={setFade} onCleared={clearDrawing} />
+    <LandPanel plan={plan} wide={wide} running={tool === "scale" || tool === "boundary" || tool === "walk" ? tool : null} onStart={startLandTool} onFadePreview={setFade} onCleared={clearDrawing} />
   );
 
   const right = (
@@ -736,6 +838,9 @@ export default function DesignStage() {
       <Talking plan={plan} seat={seat} onStart={() => setDraft({ at: { x: plan.land.widthM / 2, y: plan.land.depthM / 2 } })} onShow={showNote} />
     </>
   );
+
+  const handCorner = handTo ? cornersOf(plan).find((c) => c.id === handTo) : undefined;
+  const handOver = handCorner ? <ChildCorner plan={plan} corner={handCorner} onDone={() => setHandTo(null)} /> : null;
 
   const claimsLike = view.circle.claims.map((c) => ({ id: c.id, itemId: c.itemId, qty: c.qty, name: c.name, createdAt: c.createdAt, pending: c.pending }));
 
@@ -853,6 +958,7 @@ export default function DesignStage() {
         {composer}
         {naming_sheet}
         {guildSheet}
+        {handOver}
       </div>
     );
   }
@@ -917,6 +1023,7 @@ export default function DesignStage() {
       {composer}
       {naming_sheet}
       {guildSheet}
+      {handOver}
     </div>
   );
 }

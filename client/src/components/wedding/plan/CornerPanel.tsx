@@ -1,0 +1,142 @@
+/** @jsxRuntime automatic @jsxImportSource react */
+/*
+ * "A corner for a child": the grown-ups name the child, draw the corner as a
+ * named area on the map (or add it without tapping the map), may plant the
+ * child's own tree in it, and can hand the phone to the child. Each corner
+ * is a plain `zone` item with the child's name on it, so it moves, resizes
+ * and goes away like any other area. Nothing about a child is asked beyond
+ * the name.
+ */
+
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { Button, Card, Field, Notice } from "@/components/wedding/kit";
+import { useWedding } from "@/components/wedding/store";
+import type { Plan } from "@shared/wedding/types";
+import { cleanChildName, cornerItem, cornerTreeItem, cornersOf, possessive, standingIn, treeOf } from "./corner";
+
+/** Where the idea comes from, with book and chapter. Close paraphrase, not our own claim. */
+export const CORNER_SOURCE =
+  "In the books, each child has a tree of their own and grows up learning on the land by tending it, and the berry bushes among the great trees are for the children (Book 4, Co-Creation: The dialogue about the fence, and On the raising of children; Book 8 part 2, Rites of Love: The Vedruss birth). The books say a grown child later designs a domain of their own. A corner of their own is my way of holding that here.";
+
+export const CORNER_NAME_HINT = "A first name or a pet name is enough. Everyone who can open this design will see it. I ask nothing else about a child.";
+
+export interface CornerPanelProps {
+  plan: Plan;
+  /** the grown-up wants to tap the corner's place on the map */
+  onPickSpot: (name: string) => void;
+  /** hand the map to the child of this corner */
+  onHand: (cornerId: string) => void;
+  /** show a corner on the map, as selected */
+  onSelect: (id: string) => void;
+  /** open a corner's details, to move or resize it */
+  onEdit?: (id: string) => void;
+  defaultOpen?: boolean;
+}
+
+export default function CornerPanel({ plan, onPickSpot, onHand, onSelect, onEdit, defaultOpen = false }: CornerPanelProps) {
+  const { act } = useWedding();
+  const corners = cornersOf(plan);
+  const [open, setOpen] = useState(defaultOpen);
+  const [name, setName] = useState("");
+  const [said, setSaid] = useState("");
+  const clean = cleanChildName(name);
+  const summary = corners.length ? `${corners.length} ${corners.length === 1 ? "corner" : "corners"}: ${corners.map((c) => c.childName).join(", ")}` : "A place of their own on the land";
+
+  const addHere = async () => {
+    const item = cornerItem(clean, { x: plan.land.widthM / 2, y: plan.land.depthM / 2 }, plan.land);
+    if (!item) return;
+    const r = await act({ step: "item.add", item });
+    if (r?.id) {
+      setName("");
+      setSaid(`${possessive(clean)} corner is in the middle of the land. Move it where you like, from its details.`);
+      onSelect(r.id);
+    }
+  };
+  const plantTree = async (id: string) => {
+    const corner = plan.items.find((i) => i.id === id);
+    const item = corner ? cornerTreeItem(corner, plan) : null;
+    if (!item) return setSaid("I have no tree to offer for this land yet.");
+    const r = await act({ step: "item.add", item });
+    if (r?.id) setSaid(`${possessive(item.childName ?? "their")} tree is in the middle of the corner.`);
+  };
+
+  return (
+    <Card as="section" aria-labelledby="corner-head" className="flex flex-col gap-2 !p-3">
+      <h2 id="corner-head" className="wr-eyebrow m-0">
+        A corner for a child
+      </h2>
+      <button
+        type="button"
+        className="flex min-h-11 w-full items-center justify-between gap-2 text-left"
+        aria-expanded={open}
+        aria-controls="corner-body"
+        aria-labelledby="corner-head corner-sum"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span id="corner-sum" className="min-w-0 text-[15px] text-[var(--wr-soft)]">
+          {summary}
+        </span>
+        <ChevronDown aria-hidden className={`h-5 w-5 flex-none transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {open ? (
+        <div id="corner-body" className="mt-1 flex flex-col gap-3">
+          <p className="m-0 text-[15px] text-[var(--wr-soft)]">{CORNER_SOURCE}</p>
+          <form
+            className="flex flex-col gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (clean) onPickSpot(clean);
+            }}
+          >
+            <Field label="Their name, or a pet name" hint={CORNER_NAME_HINT} value={name} maxLength={40} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+            <div className="wr-btnrow">
+              <Button type="submit" disabled={!clean}>
+                Draw the corner on the map
+              </Button>
+              <Button variant="outline" disabled={!clean} onClick={() => void addHere()}>
+                Add it without the map
+              </Button>
+            </div>
+          </form>
+          {said ? (
+            <p className="m-0 text-[15px] text-[var(--wr-river-deep)]" role="status">
+              {said}
+            </p>
+          ) : null}
+
+          {corners.map((c) => {
+            const inside = standingIn(plan, c);
+            const tree = treeOf(plan, c);
+            const who = c.childName ?? "them";
+            return (
+              <div key={c.id} className="flex flex-col gap-2 rounded-xl border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-gold-pale)] p-3">
+                <p className="m-0 font-semibold">{c.label}</p>
+                <p className="m-0 text-[15px] text-[var(--wr-soft)]">
+                  {inside.length ? `Standing in it: ${inside.map((i) => i.label).join(", ")}.` : "Nothing stands in it yet."}
+                </p>
+                <div className="wr-btnrow">
+                  <Button onClick={() => onHand(c.id)}>Hand the map to {who}</Button>
+                  {tree ? null : (
+                    <Button variant="outline" onClick={() => void plantTree(c.id)}>
+                      Plant {possessive(who)} tree in it
+                    </Button>
+                  )}
+                  <Button variant="quiet" onClick={() => (onEdit ?? onSelect)(c.id)}>
+                    Move or resize it
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+          {corners.length ? (
+            <Notice tone="good" title={false}>
+              When the map is in a child's hands, anything they place stays in their corner, tagged with their name. You can move or remove it here afterward.
+            </Notice>
+          ) : null}
+        </div>
+      ) : null}
+    </Card>
+  );
+}

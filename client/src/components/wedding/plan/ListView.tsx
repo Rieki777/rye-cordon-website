@@ -7,7 +7,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Button, Card, Field, Segmented, Select } from "@/components/wedding/kit";
+import { Button, Card, Check, Field, Segmented, Select } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
 import { itemName } from "@shared/wedding/geometry";
 import { plantsFor, leftToClaim, type ClaimLike } from "@shared/wedding/land";
@@ -33,6 +33,8 @@ import {
   type Choice,
   type DesignKind,
 } from "./helpers";
+import { cornersOf, isCorner, possessive, standingIn } from "./corner";
+import { growingAtHome, growingLabel, useGrowing } from "./growing";
 
 const GROUPS: { id: string; title: string; roles: ItemRole[] }[] = [
   { id: "family", title: "The family tree", roles: ["family-tree"] },
@@ -82,46 +84,86 @@ export interface ListViewProps {
 export default function ListView({ plan, claims, selectedId, onEdit }: ListViewProps) {
   const kind = kindOf(plan);
   const words = wordsFor(kind);
+  const [growing] = useGrowing(plan.id);
+  const [homeOnly, setHomeOnly] = useState(false);
   // a homestead has no gifts: its list has no gift group and no gift status
-  const groups = GROUPS.filter((g) => !(words.land && g.id === "gifts")).map((g) => (g.id === "small" ? { ...g, title: words.smallGroup } : g));
+  const groups = listGroups(words.land, words.smallGroup);
+  const corners = cornersOf(plan);
+  // what stands in a corner is listed under it, once
+  const inCorner = new Map<string, string>();
+  for (const c of corners) for (const it of standingIn(plan, c)) if (!inCorner.has(it.id)) inCorner.set(it.id, c.id);
+  const homeIds = new Set(growingAtHome(plan.items, growing).map((i) => i.id));
+  const shown = (it: Item) => !homeOnly || homeIds.has(it.id);
+  const anyPlant = plan.items.some((i) => ROLE_KIND[i.role] === "plant");
+  const nothingHome = homeOnly && homeIds.size === 0;
+
+  const row = (it: Item) => (
+    <li key={it.id}>
+      <Card tone={it.id === selectedId ? "selected" : "plain"} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 !p-3">
+        <div className="min-w-0 flex-1">
+          <p className="m-0 font-semibold">{it.label}</p>
+          <p className="m-0 text-[15px] text-[var(--wr-soft)]">
+            {kindWords(it, kind)}
+            {isLine(it.role) ? "" : `, ${ROLE_KIND[it.role] === "plant" ? `${it.qty} ${it.qty === 1 ? "plant" : "plants"}` : it.qty > 1 ? `${it.qty} of them` : "one"}`}
+            {it.row ? ", in a row" : it.area && ROLE_KIND[it.role] === "plant" ? ", in an area" : ""}
+            {". "}
+            {it.when === "day" ? `${words.first}.` : it.round ? `${words.laterIn}: ${it.round}.` : `${words.laterIn}.`}
+            {words.land ? "" : ` ${giftStatus(it, claims)}.`}
+            {growing[it.id] ? ` ${growingLabel(growing[it.id])}.` : ""}
+          </p>
+        </div>
+        <Button variant="outline" onClick={() => onEdit(it.id)} aria-label={`Edit ${it.label}`}>
+          Edit
+        </Button>
+      </Card>
+    </li>
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <AddItem plan={plan} onAdded={onEdit} />
+      {anyPlant ? (
+        <div className="flex flex-col gap-1">
+          <Check label="Growing at home" hint="Only plants that are still a seed, in a pot, or ready to go into the ground." checked={homeOnly} onChange={(e) => setHomeOnly(e.target.checked)} />
+          {nothingHome ? <p className="m-0 text-[15px] text-[var(--wr-soft)]">Nothing is marked yet. Open a plant, and under "Where it is now" say where it is.</p> : null}
+        </div>
+      ) : null}
+      {corners.map((c) => {
+        const inside = standingIn(plan, c).filter(shown);
+        if (homeOnly && !inside.length) return null;
+        const who = c.childName ?? "a child";
+        return (
+          <section key={c.id} aria-labelledby={`list-corner-${c.id}`}>
+            <h2 id={`list-corner-${c.id}`} className="wr-eyebrow mb-2 mt-0">
+              A corner for {who}
+            </h2>
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {homeOnly ? null : row(c)}
+              {inside.length ? inside.map(row) : homeOnly ? null : (
+                <li className="text-[15px] text-[var(--wr-soft)]">Nothing stands in {possessive(who)} corner yet.</li>
+              )}
+            </ul>
+          </section>
+        );
+      })}
       {groups.map((g) => {
-        const items = plan.items.filter((i) => g.roles.includes(i.role));
+        const items = plan.items.filter((i) => g.roles.includes(i.role) && !isCorner(i) && !inCorner.has(i.id) && shown(i));
         if (!items.length) return null;
         return (
           <section key={g.id} aria-labelledby={`list-${g.id}`}>
             <h2 id={`list-${g.id}`} className="wr-eyebrow mb-2 mt-0">
               {g.title}
             </h2>
-            <ul className="m-0 flex list-none flex-col gap-2 p-0">
-              {items.map((it) => (
-                <li key={it.id}>
-                  <Card tone={it.id === selectedId ? "selected" : "plain"} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 !p-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="m-0 font-semibold">{it.label}</p>
-                      <p className="m-0 text-[15px] text-[var(--wr-soft)]">
-                        {kindWords(it, kind)}
-                        {isLine(it.role) ? "" : `, ${ROLE_KIND[it.role] === "plant" ? `${it.qty} ${it.qty === 1 ? "plant" : "plants"}` : it.qty > 1 ? `${it.qty} of them` : "one"}`}
-                        {it.row ? ", in a row" : it.area && ROLE_KIND[it.role] === "plant" ? ", in an area" : ""}
-                        {". "}
-                        {it.when === "day" ? `${words.first}.` : it.round ? `${words.laterIn}: ${it.round}.` : `${words.laterIn}.`}
-                        {words.land ? "" : ` ${giftStatus(it, claims)}.`}
-                      </p>
-                    </div>
-                    <Button variant="outline" onClick={() => onEdit(it.id)} aria-label={`Edit ${it.label}`}>
-                      Edit
-                    </Button>
-                  </Card>
-                </li>
-              ))}
-            </ul>
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">{items.map(row)}</ul>
           </section>
         );
       })}
     </div>
   );
+}
+
+function listGroups(land: boolean, smallGroup: string) {
+  return GROUPS.filter((g) => !(land && g.id === "gifts")).map((g) => (g.id === "small" ? { ...g, title: smallGroup } : g));
 }
 
 /* ---------------- adding without the map ---------------- */
