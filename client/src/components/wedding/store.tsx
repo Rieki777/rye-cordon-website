@@ -62,6 +62,17 @@ export interface WeddingCtx {
    */
   setGround: (picture: { blob: Blob; w: number; h: number }) => Promise<boolean>;
   /**
+   * Share this design with everyone (partners only), renew its public copy, or
+   * make it private again with null. What becomes public is listed in the
+   * commons contract: the map and a few words, never the people.
+   */
+  share: (input: { title: string; about?: string; by?: string; picture?: boolean } | null) => Promise<boolean>;
+  /**
+   * Which wild neighbors have been recorded near this land (from GBIF, by the
+   * rounded place). `offline` means it could not be asked. The sample is always offline.
+   */
+  neighbors: () => Promise<{ seen: Record<string, number>; credit: string; offline?: true }>;
+  /**
    * Ask the open data about a place (partners only): its ecoregion, climate,
    * rain, frost, wind and hardiness zone. The pin is rounded to about ten
    * kilometers before it is kept. Resolves false when it could not be done.
@@ -307,6 +318,27 @@ export function WeddingProvider({
     [sid, take],
   );
 
+  const share = useCallback<WeddingCtx["share"]>(
+    async (input) => {
+      setError(null);
+      setBusy((n) => n + 1);
+      const r = await call<{ view: View }>("POST", "/share", sid, input ?? { off: true });
+      setBusy((n) => n - 1);
+      if (!r.ok) {
+        setError(r.error);
+        return false;
+      }
+      take(r.data.view);
+      return true;
+    },
+    [sid, take],
+  );
+
+  const neighbors = useCallback<WeddingCtx["neighbors"]>(async () => {
+    const r = await call<{ seen: Record<string, number>; credit: string; offline?: true }>("GET", "/neighbors", sid);
+    return r.ok && r.data ? r.data : { seen: {}, credit: "", offline: true as const };
+  }, [sid]);
+
   const library = useCallback<WeddingCtx["library"]>(
     async (q, layer) => {
       const r = await call<LibraryAnswer>("GET", `/library/plants?q=${encodeURIComponent(q)}${layer ? `&layer=${layer}` : ""}`, sid);
@@ -374,9 +406,9 @@ export function WeddingProvider({
   const value = useMemo<WeddingCtx | null>(
     () =>
       view
-        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh, pace, ground, setGround, library, findPlace, sample: false, base: `/w/${sid}` }
+        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh, pace, ground, setGround, library, findPlace, share, neighbors, sample: false, base: `/w/${sid}` }
         : null,
-    [view, act, busy, error, links, refresh, pace, ground, setGround, library, findPlace, sid],
+    [view, act, busy, error, links, refresh, pace, ground, setGround, library, findPlace, share, neighbors, sid],
   );
 
   if (status === "closed" || status === "resting" || status === "gone") return <>{fallback(status)}</>;
@@ -470,6 +502,8 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
       library: async () => OFFLINE,
       // the sample has no server to ask, so it cannot look a place up
       findPlace: async () => false,
+      share: async () => false,
+      neighbors: async () => ({ seen: {}, credit: "", offline: true as const }),
       busy: false,
       error,
       clearError: () => setError(null),
