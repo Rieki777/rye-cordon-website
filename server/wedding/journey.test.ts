@@ -23,7 +23,7 @@ import Space from "../../client/src/pages/wedding/Space";
 import { newDocs } from "../../shared/wedding/apply";
 import { stagesFor } from "../../shared/wedding/stages";
 import { viewFor } from "../../shared/wedding/view";
-import type { Actor, View } from "../../shared/wedding/types";
+import type { Actor, PlaceFacts, View } from "../../shared/wedding/types";
 import Door from "../../client/src/pages/wedding/Door";
 import New from "../../client/src/pages/wedding/New";
 import { DOOR, ELDER_PROMPTS, LAND_COPY, SPACE, TOGETHER_STORY } from "../../shared/wedding/copy";
@@ -387,5 +387,132 @@ describe("the story stage for a couple who are already together", () => {
     const html = stage(h(StoryStage), "story");
     expect(html).toContain("How we met");
     expect(html).toContain("Who is this union for?");
+  });
+});
+
+/* ---------------- "Where is your land?" ---------------- */
+
+const FACTS: PlaceFacts = {
+  lat: 48.9,
+  lon: 2.4,
+  ecoregion: "European Atlantic mixed forests",
+  biome: "Temperate Broadleaf & Mixed Forests",
+  koppen: "Cfb",
+  zone: 9,
+  rainMm: [79, 56, 73, 50, 75, 73, 60, 61, 66, 74, 69, 80],
+  tempC: [4.5, 6, 8.1, 10.9, 14.7, 19, 20.6, 20.4, 17.1, 13.1, 8.1, 5.9],
+  lastFrost: "04-08",
+  firstFrost: "11-20",
+  windFrom: "SW",
+  winterWindFrom: "N",
+  elevationM: 56,
+  credit: "Climate and elevation from Open-Meteo (weather data from ERA5, Copernicus), CC BY 4.0. Ecoregion from RESOLVE Ecoregions 2017, CC BY 4.0.",
+  at: NOW,
+};
+
+/** a land design that has looked a place up; `land` says what else is true of the land */
+function withFacts(facts: PlaceFacts | undefined, land: Partial<View["plan"]["land"]> = {}): View {
+  const v = landView();
+  const l = { ...v.plan.land, ...land, ...(facts ? { facts } : {}) };
+  return { ...v, plan: { ...v.plan, land: l } } as View;
+}
+
+describe("the place stage asks where the land is", () => {
+  const html = stage(h(PlaceStage), "place");
+  it("offers the three ways in, above the fields, and says only a rounded spot is kept", () => {
+    expect(html).toContain("Where is your land?");
+    expect(html).toContain("Use where I am now");
+    expect(html).toContain("Paste a map link or coordinates");
+    expect(html).toContain("I would rather choose by hand");
+    expect(html).toContain("Only a rounded spot, about ten kilometers wide, is kept");
+    expect(html.indexOf("Where is your land?")).toBeLessThan(html.indexOf("Which half of the world"));
+    expect(html.indexOf("Where is your land?")).toBeLessThan(html.indexOf("We have land"));
+  });
+  it("is a named section with its own heading, and the buttons are real buttons", () => {
+    expect(html).toMatch(/<section[^>]*aria-labelledby="where-land"/);
+    expect(html).toMatch(/<h2[^>]*id="where-land"/);
+    expect(html).toMatch(/<button[^>]*>Use where I am now<\/button>/);
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>Paste a map link or coordinates<\/button>/);
+  });
+  it("explains in the sample that the sample cannot look a place up", () => {
+    expect(html).toContain("The sample cannot look a place up");
+    expect(html).not.toContain("What the open data says about your area");
+  });
+  it("shows no facts card and no filled-in notes for a design that has not looked", () => {
+    const real = held_(landView(), "place", h(PlaceStage));
+    expect(real).toContain("Where is your land?");
+    expect(real).not.toContain("The sample cannot look a place up");
+    expect(real).not.toContain("What the open data says");
+    expect(real).not.toContain("Filled from the open data");
+    expect(real).not.toMatch(/wedding|beloved|God\b|Goddess/i);
+  });
+});
+
+describe("the facts card", () => {
+  const filled = withFacts(FACTS, { climate: "temperate", zone: 9, windFrom: "SW", hemisphere: "N", ecoregion: FACTS.ecoregion });
+  const html = held_(filled, "place", h(PlaceStage));
+
+  it("says in plain words what the open data holds", () => {
+    expect(html).toContain("What the open data says about your area");
+    expect(html).toContain("Around 48.9, 2.4");
+    expect(html).toContain("European Atlantic mixed forests");
+    expect(html).toContain("Temperate Broadleaf &amp; Mixed Forests biome");
+    expect(html).toContain("Cfb");
+    expect(html).toMatch(/a temperate climate/);
+    expect(html).toContain("zone 9");
+    expect(html).toContain("56 meters above the sea");
+    expect(html).toContain("around April 8");
+    expect(html).toContain("around November 20");
+    expect(html).toMatch(/about 226 frost-free days/);
+    expect(html).toContain("The wind comes most often from the southwest, and in the cooler months from the north");
+  });
+
+  it("draws the rain and warmth, the frost-free window and the wind, each with a text description", () => {
+    const imgs = html.match(/<svg[^>]*role="img"[^>]*>/g) ?? [];
+    expect(imgs).toHaveLength(3);
+    for (const svg of imgs) expect(svg).toMatch(/aria-label="[^"]{30,}"/);
+    expect(html).toContain("Rain and temperature by month. The wettest month is");
+    expect(html).toContain("frost-free stretch from April 8 to November 20");
+    expect(html).toContain("the wind most often comes from the southwest");
+    // twelve rain bars, and a table for anyone who cannot see them
+    expect((html.match(/<rect[^>]*fill="var\(--wr-river\)"/g) ?? []).length).toBe(12);
+    expect(html).toMatch(/<div class="sr-only"><table/);
+    expect(html).toContain("Rain in millimeters");
+  });
+
+  it("carries the credit, the honest note, and the two buttons", () => {
+    expect(html).toContain(FACTS.credit);
+    expect(html).toContain("long-run averages for the area");
+    expect(html).toContain("not a measurement of this land");
+    expect(html).toMatch(/<button[^>]*>Look again<\/button>/);
+    expect(html).toMatch(/<button[^>]*>Forget this place<\/button>/);
+  });
+
+  it("says which fields were filled from the open data, and the fields stay editable", () => {
+    expect(count(html, /Filled from the open data/g)).toBe(4);
+    expect(html).toContain("Hardiness zone, if you know it");
+    expect(html).toContain("The wind comes from");
+    expect(html).toMatch(/<select[^>]*>/);
+  });
+
+  it("does not claim a field the person has since changed", () => {
+    const edited = held_(withFacts(FACTS, { climate: "cold", zone: 5, windFrom: "N", hemisphere: "N" }), "place", h(PlaceStage));
+    expect(count(edited, /Filled from the open data/g)).toBe(1); // only the half of the world
+    expect(edited).toContain("What the open data says about your area");
+  });
+
+  it("says it does not freeze where it does not, and leaves the wind out when there is none", () => {
+    const warm: PlaceFacts = { ...FACTS, lastFrost: undefined, firstFrost: undefined, windFrom: undefined, winterWindFrom: undefined, koppen: "Am", zone: 13 };
+    const out = held_(withFacts(warm, {}), "place", h(PlaceStage));
+    expect(out).toContain("It does not usually freeze here.");
+    expect(out).toContain("The year as a line, all of it frost free.");
+    expect(out).not.toContain("The wind comes most often");
+    expect((out.match(/<svg[^>]*role="img"/g) ?? []).length).toBe(2);
+    expect(out).toMatch(/a tropical climate/);
+  });
+
+  it("leaves the buttons to the kit, with no sizes of their own", () => {
+    for (const b of html.match(/<button[^>]*>/g) ?? []) expect(b).not.toMatch(/style=/);
+    expect(html).not.toMatch(/overflow-x|min-width:\s*\d{3}/);
   });
 });

@@ -18,6 +18,7 @@ import { isTooFast } from "../questReply";
 import { deriveKey, isKeyShape, isSid, liveKeys, sidOf, type KeyKind } from "./keys";
 import { addressOf, createLimiter, type Bucket } from "./limits";
 import { addLibraryRoutes, createLibrary, type LibraryClient } from "./library";
+import { addPlaceRoutes, createPlace, type PlaceClient } from "./place";
 import { magicMail, originOf, reportMail, resendMailer, type Mailer } from "./mail";
 import { WeddingRepo, type MutateResult } from "./repo";
 import {
@@ -45,6 +46,8 @@ export interface WeddingOptions {
   now?: () => number;
   /** the open plant library (tests give a fake) */
   library?: LibraryClient;
+  /** the open place lookup (tests give a fake) */
+  place?: PlaceClient;
 }
 
 export interface WeddingHandle {
@@ -597,6 +600,30 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     route,
     fail,
     over: (wid) => limiter.over("library", wid),
+  });
+
+  /* ---- what the open data says about a place (Open-Meteo, RESOLVE), partners only ---- */
+  addPlaceRoutes(router, {
+    place: opts.place ?? createPlace({ now }),
+    partner: async (req) => {
+      const { sess, actor } = await auth(req);
+      if (actor.role !== "partner") throw new HttpError("not-allowed");
+      return {
+        wid: sess.wid,
+        change: async (fn) => {
+          const ctx = ctxNow();
+          const out = await repo.mutate(sess.wid, (d): MutateResult<null> => {
+            check(d, sess);
+            return { docs: fn(d, ctx), touched: ["plan"], result: null };
+          });
+          if (!out) throw new HttpError("closed");
+          return viewFor(out.docs, actor);
+        },
+      };
+    },
+    route,
+    fail,
+    over: (wid) => limiter.over("place", wid),
   });
 
   router.use((_req, res) => fail(res, "not-found"));

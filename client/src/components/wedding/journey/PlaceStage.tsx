@@ -1,6 +1,10 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * The "place" stage: finding the place. Four ways in (land you have, land
+ * The "place" stage: finding the place. It opens with "Where is your land?":
+ * a card that, if you want, asks the open data (Open-Meteo, RESOLVE) what the
+ * area's ecoregion, climate, hardiness zone, rain, frost and wind are, from a
+ * rounded spot only, and shows them in words and small drawings. Every part
+ * is optional and the fields stay yours to change. Then four ways in (land you have, land
  * you borrow, land you are still looking for, a dream place), a small log of
  * the places you walk with what you felt in each, and "what the land tells
  * us": its size, climate and which way things lie. Those facts steer the
@@ -10,14 +14,15 @@
  * land" and speaks in the first person.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, ButtonRow, Card, Chip, Empty, Field, Notice, Page, Segmented, Select, TextArea } from "@/components/wedding/kit";
 import { COMPASS_OPTIONS } from "@/components/wedding/journey/parts";
 import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
 import { LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
 import { defaultGate } from "@shared/wedding/land";
-import { LIMITS, type Climate, type Compass, type LandMode } from "@shared/wedding/types";
+import { COMPASS_WORDS, dayOfYear, frostFreeDays, frostWords, MONTH_NAMES, ourClimate, parsePin, roundPin } from "@shared/wedding/place";
+import { COMPASS, LIMITS, type Climate, type Compass, type Land, type LandMode, type PlaceFacts } from "@shared/wedding/types";
 
 const MODES: { value: LandMode; label: string }[] = [
   { value: "have", label: "We have land" },
@@ -44,6 +49,399 @@ const CLIMATES: { value: Climate; label: string; line: string }[] = [
 
 const NOT_SURE = { value: "", label: "Not sure" };
 const ZONES = [NOT_SURE, ...Array.from({ length: 13 }, (_, i) => ({ value: String(i + 1), label: `Zone ${i + 1}` }))];
+
+/* ---------------- "Where is your land?": the open data, in words and small drawings ---------------- */
+
+const MONTH_LETTERS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+const SAMPLE_NOTE = "The sample cannot look a place up, because nothing in it is sent anywhere or saved. In your own design this card does it for you. Here you can still choose by hand below.";
+const TRIED_NOTE = "I could not look that place up just now. The open data may be out of reach, or a lot of places have been looked up this hour. You can try again later, or choose by hand below.";
+
+const PIN_WHY: Record<"empty" | "short" | "bad" | "range", string> = {
+  empty: "Paste a map link or two numbers first.",
+  short: "That is a short link, and short links hide the spot. Open it, then copy the long address from your browser, or copy the two numbers.",
+  bad: "I could not find a spot in that. Try two numbers like 12.34, -56.78, or a link from Google Maps or OpenStreetMap.",
+  range: "Latitude runs from -90 to 90 and longitude from -180 to 180. Check the two numbers.",
+};
+
+/** twelve bars of rain by month, and the temperature as a line over them */
+function RainTemp({ rainMm, tempC }: { rainMm: number[]; tempC: number[] }) {
+  const W = 360;
+  const left = 8;
+  const right = 352;
+  const top = 22;
+  const base = 128;
+  const step = (right - left) / 12;
+  const topRain = Math.max(...rainMm, 1);
+  const nice = Math.max(25, Math.ceil(topRain / 25) * 25);
+  const lo = Math.min(...tempC, 0) - 2;
+  const hi = Math.max(...tempC, 0) + 2;
+  const y = (t: number) => base - ((t - lo) / (hi - lo)) * (base - top);
+  const pts = tempC.map((t, i) => `${(left + step * (i + 0.5)).toFixed(1)},${y(t).toFixed(1)}`).join(" ");
+  const wet = rainMm.indexOf(Math.max(...rainMm));
+  const dry = rainMm.indexOf(Math.min(...rainMm));
+  const hot = tempC.indexOf(Math.max(...tempC));
+  const cool = tempC.indexOf(Math.min(...tempC));
+  const label = `Rain and temperature by month. The wettest month is ${MONTH_NAMES[wet]} with about ${rainMm[wet]} millimeters, the driest is ${MONTH_NAMES[dry]} with about ${rainMm[dry]}. The warmest month averages ${Math.round(tempC[hot])} degrees Celsius and the coolest ${Math.round(tempC[cool])}.`;
+  return (
+    <figure className="m-0">
+      <svg viewBox={`0 0 ${W} 156`} role="img" aria-label={label} className="block h-auto w-full" style={{ maxWidth: 520 }}>
+        <line x1={left} x2={right} y1={base} y2={base} stroke="var(--wr-line-strong)" strokeWidth="1" />
+        {rainMm.map((r, i) => {
+          const h = (r / nice) * (base - top);
+          return <rect key={i} x={left + step * i + step * 0.15} y={base - h} width={step * 0.7} height={Math.max(h, 1)} rx="2" fill="var(--wr-river)" opacity="0.85" />;
+        })}
+        <polyline points={pts} fill="none" stroke="var(--wr-warm-red)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+        {tempC.map((t, i) => (
+          <circle key={i} cx={left + step * (i + 0.5)} cy={y(t)} r="2.6" fill="var(--wr-card)" stroke="var(--wr-warm-red)" strokeWidth="1.6" />
+        ))}
+        {MONTH_LETTERS.map((m, i) => (
+          <text key={i} x={left + step * (i + 0.5)} y={base + 16} textAnchor="middle" fontSize="12" fill="var(--wr-soft)" aria-hidden="true">
+            {m}
+          </text>
+        ))}
+        <text x={left} y={12} fontSize="11.5" fill="var(--wr-soft)" aria-hidden="true">
+          {`Wettest month: ${rainMm[wet]} mm`}
+        </text>
+        <text x={right} y={12} fontSize="11.5" fill="var(--wr-soft)" textAnchor="end" aria-hidden="true">
+          {`${Math.round(tempC[cool])} to ${Math.round(tempC[hot])} degrees C`}
+        </text>
+      </svg>
+      <figcaption className="wr-hint mt-1 flex flex-wrap gap-x-4 gap-y-1">
+        <span>
+          <span aria-hidden="true" style={{ display: "inline-block", width: 12, height: 12, borderRadius: 3, background: "var(--wr-river)", verticalAlign: "-1px" }} /> Rain in a month
+        </span>
+        <span>
+          <span aria-hidden="true" style={{ display: "inline-block", width: 14, height: 3, borderRadius: 2, background: "var(--wr-warm-red)", verticalAlign: "3px" }} /> Temperature
+        </span>
+      </figcaption>
+      <div className="sr-only">
+      <table>
+        <caption>Rain and temperature by month</caption>
+        <thead>
+          <tr>
+            <th scope="col">Month</th>
+            <th scope="col">Rain in millimeters</th>
+            <th scope="col">Temperature in degrees Celsius</th>
+          </tr>
+        </thead>
+        <tbody>
+          {MONTH_NAMES.map((m, i) => (
+            <tr key={m}>
+              <th scope="row">{m}</th>
+              <td>{rainMm[i]}</td>
+              <td>{tempC[i]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      </div>
+    </figure>
+  );
+}
+
+/** a year laid out in a line, with the frost-free stretch in green */
+function FrostBar({ lastFrost, firstFrost }: { lastFrost?: string; firstFrost?: string }) {
+  const W = 360;
+  const left = 8;
+  const span = 344;
+  const x = (doy: number) => left + (doy / 365) * span;
+  const a = lastFrost ? dayOfYear(lastFrost) : null;
+  const b = firstFrost ? dayOfYear(firstFrost) : null;
+  const free = a !== null && b !== null;
+  const segs: [number, number][] = !free ? [[0, 365]] : a <= b ? [[a, b]] : [[0, b], [a, 365]];
+  const label = free
+    ? `The year as a line, with the frost-free stretch from ${frostWords(lastFrost)} to ${frostWords(firstFrost)} marked.`
+    : "The year as a line, all of it frost free.";
+  return (
+    <svg viewBox={`0 0 ${W} 50`} role="img" aria-label={label} className="block h-auto w-full" style={{ maxWidth: 520 }}>
+      <rect x={left} y={6} width={span} height={20} rx="4" fill="var(--wr-line)" stroke="var(--wr-line-strong)" strokeWidth="1" />
+      {segs.map(([s, e], i) => (
+        <rect key={i} x={x(s)} y={6} width={Math.max(x(e) - x(s), 1)} height={20} rx="4" fill="var(--wr-leaf)" />
+      ))}
+      {MONTH_LETTERS.map((m, i) => (
+        <text key={i} x={x((i + 0.5) * (365 / 12))} y={44} textAnchor="middle" fontSize="12" fill="var(--wr-soft)" aria-hidden="true">
+          {m}
+        </text>
+      ))}
+    </svg>
+  );
+}
+
+/** a small compass: where the wind comes from, over the year and in the cooler months */
+function WindRose({ windFrom, winterWindFrom }: { windFrom?: Compass; winterWindFrom?: Compass }) {
+  const c = 60;
+  const arrow = (dir: Compass, color: string, dash?: string) => {
+    const ang = (COMPASS.indexOf(dir) * 45 * Math.PI) / 180;
+    const sx = c + 46 * Math.sin(ang);
+    const sy = c - 46 * Math.cos(ang);
+    const ex = c + 12 * Math.sin(ang);
+    const ey = c - 12 * Math.cos(ang);
+    // the head points inward: the wind blows from the edge toward the middle
+    const hx = (r: number, off: number) => ex + r * Math.sin(ang + off);
+    const hy = (r: number, off: number) => ey - r * Math.cos(ang + off);
+    return (
+      <g key={color} stroke={color} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" fill="none" strokeDasharray={dash}>
+        <line x1={sx} y1={sy} x2={ex} y2={ey} />
+        <polyline points={`${hx(10, 0.5)},${hy(10, 0.5)} ${ex},${ey} ${hx(10, -0.5)},${hy(10, -0.5)}`} strokeDasharray="none" />
+      </g>
+    );
+  };
+  const label = `A compass showing the wind most often comes from ${windFrom ? COMPASS_WORDS[windFrom] : "no one direction"}${winterWindFrom ? `, and in the cooler months from ${COMPASS_WORDS[winterWindFrom]}` : ""}.`;
+  return (
+    <svg viewBox="0 0 120 120" role="img" aria-label={label} className="block h-auto shrink-0" style={{ width: 132 }}>
+      <circle cx={c} cy={c} r="50" fill="var(--wr-card)" stroke="var(--wr-line-strong)" strokeWidth="1.2" />
+      {COMPASS.map((d, i) => {
+        const ang = (i * 45 * Math.PI) / 180;
+        return <line key={d} x1={c + 50 * Math.sin(ang)} y1={c - 50 * Math.cos(ang)} x2={c + 45 * Math.sin(ang)} y2={c - 45 * Math.cos(ang)} stroke="var(--wr-line-strong)" strokeWidth="1.2" />;
+      })}
+      {(["N", "E", "S", "W"] as const).map((d) => {
+        const ang = (COMPASS.indexOf(d) * 45 * Math.PI) / 180;
+        return (
+          <text key={d} x={c + 57 * Math.sin(ang)} y={c - 57 * Math.cos(ang) + 4} textAnchor="middle" fontSize="11" fill="var(--wr-soft)" aria-hidden="true">
+            {d}
+          </text>
+        );
+      })}
+      {winterWindFrom ? arrow(winterWindFrom, "var(--wr-river)", "6 5") : null}
+      {windFrom ? arrow(windFrom, "var(--wr-forest)") : null}
+    </svg>
+  );
+}
+
+/** the hardiness zone, the Koppen class and our climate, as little chips */
+function Facts({ facts, land }: { facts: PlaceFacts; land: Land }) {
+  const climate = facts.koppen ? ourClimate(facts.koppen, facts.zone) : undefined;
+  const label = CLIMATES.find((x) => x.value === climate)?.label;
+  const word = label ? (climate === "mediterranean" ? label : label.toLowerCase()) : undefined;
+  const days = frostFreeDays(facts.lastFrost, facts.firstFrost);
+  const freezes = !!(facts.lastFrost && facts.firstFrost);
+  return (
+    <>
+      <ul className="m-0 mt-3 list-none space-y-2 p-0 text-[1.02rem] leading-snug">
+        {facts.ecoregion ? (
+          <li>
+            Your area sits in the <strong className="font-semibold">{facts.ecoregion}</strong>
+            {facts.biome ? `, part of the ${facts.biome} biome` : ""}.
+          </li>
+        ) : null}
+        {facts.koppen && word ? (
+          <li>
+            Its climate is <strong className="font-semibold">{facts.koppen}</strong> in the Koppen system. Here that is a {word} climate.
+          </li>
+        ) : null}
+        {facts.zone ? (
+          <li>
+            Hardiness <strong className="font-semibold">zone {facts.zone}</strong>, worked out from the coldest night of each of the last ten years.
+          </li>
+        ) : null}
+        {facts.elevationM !== undefined ? (
+          <li>{facts.elevationM <= 5 ? "Close to sea level" : `About ${facts.elevationM} meters above the sea`}, from a coarse map of the area.</li>
+        ) : null}
+      </ul>
+
+      {facts.rainMm && facts.tempC ? (
+        <section aria-labelledby="pf-rain" className="mt-4">
+          <h4 id="pf-rain" className="wr-label m-0">
+            Rain and warmth through the year
+          </h4>
+          <RainTemp rainMm={facts.rainMm} tempC={facts.tempC} />
+        </section>
+      ) : null}
+
+      <section aria-labelledby="pf-frost" className="mt-4">
+        <h4 id="pf-frost" className="wr-label m-0">
+          Frost
+        </h4>
+        <FrostBar lastFrost={facts.lastFrost} firstFrost={facts.firstFrost} />
+        <p className="m-0 mt-1 text-[1.02rem] leading-snug">
+          {freezes
+            ? `The last frost is usually around ${frostWords(facts.lastFrost)} and the first around ${frostWords(facts.firstFrost)}${days ? `, which leaves about ${days} frost-free days` : ""}.`
+            : "It does not usually freeze here."}
+        </p>
+      </section>
+
+      {facts.windFrom ? (
+        <section aria-labelledby="pf-wind" className="mt-4">
+          <h4 id="pf-wind" className="wr-label m-0">
+            Wind
+          </h4>
+          <div className="flex items-center gap-4">
+            <WindRose windFrom={facts.windFrom} winterWindFrom={facts.winterWindFrom} />
+            <p className="m-0 text-[1.02rem] leading-snug">
+              The wind comes most often from {COMPASS_WORDS[facts.windFrom]}
+              {facts.winterWindFrom ? `, and in the cooler months from ${COMPASS_WORDS[facts.winterWindFrom]}` : ""}.
+              {facts.winterWindFrom ? " The solid arrow is the year, the dashed one the cooler months." : ""}
+            </p>
+          </div>
+        </section>
+      ) : null}
+      <span className="sr-only">{land.hemisphere === "S" ? "Southern hemisphere." : "Northern hemisphere."}</span>
+    </>
+  );
+}
+
+/** the card that asks where the land is, and shows what the open data says about it */
+function WhereIsYourLand({ isLand }: { isLand: boolean }) {
+  const { view, findPlace, clearError, sample, busy } = useWedding();
+  const land = view.plan.land;
+  const facts = land.facts;
+  const [way, setWay] = useState<"" | "paste">("");
+  const [text, setText] = useState("");
+  const [problem, setProblem] = useState("");
+  const [note, setNote] = useState("");
+  const [looking, setLooking] = useState(false);
+  const result = useRef<HTMLHeadingElement>(null);
+  const [fresh, setFresh] = useState(0);
+
+  // after a lookup lands, bring the reader to what it found
+  useEffect(() => {
+    if (fresh) result.current?.focus();
+  }, [fresh]);
+
+  const run = async (pin: { lat: number; lon: number } | null) => {
+    setProblem("");
+    setNote("");
+    setLooking(true);
+    // round before anything leaves this page: only a rounded spot is ever sent
+    const ok = await findPlace(pin ? { lat: roundPin(pin.lat), lon: roundPin(pin.lon) } : null);
+    setLooking(false);
+    if (ok) {
+      if (pin) {
+        setFresh((n) => n + 1);
+        setWay("");
+      } else setNote("I forgot the place. The fields below keep what they say now.");
+    } else {
+      clearError();
+      setNote(sample ? SAMPLE_NOTE : TRIED_NOTE);
+    }
+    return ok;
+  };
+
+  const here = () => {
+    setProblem("");
+    setNote("");
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setProblem("This browser cannot share where it is. You can paste a link or choose by hand instead.");
+      return;
+    }
+    setLooking(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        setLooking(false);
+        void run({ lat: p.coords.latitude, lon: p.coords.longitude });
+      },
+      (e) => {
+        setLooking(false);
+        setProblem(
+          e.code === 1
+            ? "Your browser did not share where you are. You can paste a link or choose by hand instead."
+            : "I could not get your location just now. You can paste a link or choose by hand instead.",
+        );
+      },
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 },
+    );
+  };
+
+  const paste = (e: FormEvent) => {
+    e.preventDefault();
+    const r = parsePin(text);
+    if (!r.ok) {
+      setProblem(PIN_WHY[r.why]);
+      return;
+    }
+    // the exact numbers are dropped from the page as soon as they are read
+    setText("");
+    void run({ lat: r.lat, lon: r.lon });
+  };
+
+  const wait = looking || busy;
+
+  return (
+    <Card as="section" tone="river" className="mt-2" aria-labelledby="where-land">
+      <h2 id="where-land" className="m-0 text-[1.4rem] font-medium">
+        Where is your land?
+      </h2>
+      <p className="mt-1 mb-0 text-[1.02rem] leading-snug">
+        If you tell {isLand ? "me" : "us"} roughly where it is, the open data can say what grows and blows there: the ecoregion, climate, rain, frost and wind. Then the plants and advice fit the place. You do not have to.
+      </p>
+      <p className="wr-hint mt-2" id="where-privacy">
+        Only a rounded spot, about ten kilometers wide, is kept. The exact spot is never saved.
+      </p>
+      {sample ? <p className="wr-hint mt-1">{SAMPLE_NOTE}</p> : null}
+
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <Button variant="outline" onClick={here} disabled={wait} aria-describedby="where-privacy">
+          Use where I am now
+        </Button>
+        <Button variant="outline" onClick={() => setWay(way === "paste" ? "" : "paste")} aria-expanded={way === "paste"} aria-controls="where-paste">
+          Paste a map link or coordinates
+        </Button>
+        <Button
+          variant="quiet"
+          onClick={() => {
+            const to = document.getElementById("land-tells-title");
+            to?.scrollIntoView({ block: "start" });
+            to?.focus();
+            setNote("Then the fields below are yours to fill in. You can ask the open data any time.");
+          }}
+        >
+          I would rather choose by hand
+        </Button>
+      </div>
+
+      {way === "paste" ? (
+        <form id="where-paste" className="mt-3" onSubmit={paste} noValidate>
+          <Field
+            label="A map link or two numbers"
+            hint="Like 12.34, -56.78, or a link from Google Maps or OpenStreetMap. Only the spot in it is read."
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            inputMode="text"
+            error={problem || undefined}
+          />
+          <ButtonRow className="mt-2">
+            <Button type="submit" disabled={wait}>
+              Look this place up
+            </Button>
+          </ButtonRow>
+        </form>
+      ) : problem ? (
+        <p className="wr-error mt-3" role="alert">
+          {problem}
+        </p>
+      ) : null}
+
+      <p className="wr-hint mt-3" role="status" aria-live="polite">
+        {wait ? "Looking at the open data. This can take a few seconds." : note}
+      </p>
+
+      {facts ? (
+        <div className="mt-4 border-t border-[var(--wr-line)] pt-4" id="place-facts">
+          <h3 ref={result} tabIndex={-1} className="m-0 text-[1.2rem] font-medium outline-none focus-visible:underline">
+            What the open data says about your area
+          </h3>
+          <p className="wr-hint mt-1">
+            Around {facts.lat}, {facts.lon}, a spot about ten kilometers wide.
+          </p>
+          <Facts facts={facts} land={land} />
+          <p className="mt-4 mb-0 text-[1.02rem] leading-snug">These are long-run averages for the area. They are not a measurement of this land, so walk it and trust what you see.</p>
+          <p className="wr-hint mt-2">{facts.credit}</p>
+          <ButtonRow className="mt-3">
+            <Button variant="outline" disabled={wait} onClick={() => void run({ lat: facts.lat, lon: facts.lon })}>
+              Look again
+            </Button>
+            <Button variant="quiet" disabled={wait} onClick={() => void run(null)}>
+              Forget this place
+            </Button>
+          </ButtonRow>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
 
 export default function PlaceStage() {
   const { view, act } = useWedding();
@@ -87,11 +485,21 @@ export default function PlaceStage() {
   };
 
   const climate = CLIMATES.find((c) => c.value === land.climate);
+  const facts = land.facts;
+  const fromData = {
+    hemisphere: !!facts && land.hemisphere === (facts.lat < 0 ? "S" : "N"),
+    climate: !!facts?.koppen && land.climate === ourClimate(facts.koppen, facts.zone),
+    zone: !!facts?.zone && land.zone === facts.zone,
+    wind: !!facts?.windFrom && land.windFrom === facts.windFrom,
+  };
+  const said = (yes: boolean) => (yes ? <span className="font-semibold"> Filled from the open data.</span> : undefined);
   const dir = (v: string): Compass | null => (v ? (v as Compass) : null);
 
   return (
     <Page title={copy.title} lead={copy.lead} hand={copy.hand}>
-      <Card className="mt-2">
+      <WhereIsYourLand isLand={isLand} />
+
+      <Card className="mt-4">
         <Segmented
           label="Where are you with the land?"
           options={isLand ? MODES.map((m) => ({ ...m, label: LAND_COPY.modes[m.value] })) : MODES} value={land.mode}
@@ -194,8 +602,8 @@ export default function PlaceStage() {
         </form>
       </section>
 
-      <section aria-labelledby="land-tells" className="mt-10">
-        <h2 id="land-tells" className="m-0 text-[1.4rem] font-medium">
+      <section aria-labelledby="land-tells-title" className="mt-10">
+        <h2 id="land-tells-title" tabIndex={-1} className="m-0 text-[1.4rem] font-medium outline-none">
           {isLand ? "What the land tells me" : "What the land tells us"}
         </h2>
         <p className="wr-hint mt-1">These facts steer the plant list, the pond and the windbreak. You can change them any time.</p>
@@ -264,15 +672,17 @@ export default function PlaceStage() {
             value={land.hemisphere}
             onChange={(hemisphere) => void act({ step: "land.set", hemisphere })}
           />
+          {fromData.hemisphere ? <p className="wr-hint mt-1">Filled from the open data.</p> : null}
           <Select
             label="Climate"
-            hint={climate?.line}
+            hint={<>{climate?.line}{said(fromData.climate)}</>}
             value={land.climate}
             onChange={(e) => void act({ step: "land.set", climate: e.target.value as Climate })}
             options={CLIMATES.map((c) => ({ value: c.value, label: c.label }))}
           />
           <Select
             label="Hardiness zone, if you know it"
+            hint={said(fromData.zone)}
             value={land.zone ? String(land.zone) : ""}
             onChange={(e) => void act({ step: "land.set", zone: e.target.value ? Number(e.target.value) : null })}
             options={ZONES}
@@ -304,6 +714,7 @@ export default function PlaceStage() {
           />
           <Select
             label="The wind comes from"
+            hint={said(fromData.wind)}
             value={land.windFrom ?? ""}
             onChange={(e) => void act({ step: "land.set", windFrom: dir(e.target.value) })}
             options={[NOT_SURE, ...COMPASS_OPTIONS]}
