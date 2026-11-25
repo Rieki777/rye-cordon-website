@@ -70,7 +70,7 @@ describe("a public copy", () => {
   it("is built field by field: an item carries only the fields it is meant to", () => {
     const docs = richDocs();
     const pub = publicCopy(docs, shared());
-    const allowed = new Set(["role", "plantId", "custom", "label", "at", "row", "area", "path", "layer", "qty"]);
+    const allowed = new Set(["role", "plantId", "custom", "label", "at", "row", "area", "path", "layer", "style", "mix", "growing", "qty"]);
     for (const it of pub.items) for (const k of Object.keys(it)) expect(allowed.has(k), k).toBe(true);
     expect(Object.keys(pub.land).sort()).toEqual(expect.arrayContaining(["widthM", "depthM", "hemisphere", "climate", "upIs"]));
     expect(Object.keys(pub.land).every((k) => ["widthM", "depthM", "hemisphere", "climate", "zone", "upIs", "slopeFaces", "waterRunsTo", "windFrom", "boundary", "ecoregion", "image"].includes(k))).toBe(true);
@@ -96,6 +96,35 @@ describe("a public copy", () => {
     // ticked, but the design has no picture: nothing to share
     delete docs.plan.land.image;
     expect(publicCopy(docs, shared({ picture: true })).picture).toBe(false);
+  });
+
+  it("carries a garden's style and mix and a plant's growing, and they hold nothing private", () => {
+    const docs = richDocs();
+    const garden = { ...docs.plan.items[0], id: "g0000001", role: "garden" as const, label: "the meadow garden", at: { x: 30, y: 40 }, row: undefined, area: { w: 12, h: 9 }, plantId: undefined, style: "young-forest" as const, mix: ["kale", "pea", "kale", "comfrey", "NOT AN ID", "x@y.example"], qty: 1 };
+    const pear = docs.plan.items.find((i) => i.role === "orchard")!;
+    pear.growing = "pot";
+    const hens = docs.plan.items.find((i) => i.role === "hens")!;
+    hens.growing = "ready";
+    docs.plan.items.push(garden);
+    const pub = publicCopy(docs, shared());
+    const g = pub.items.find((i) => i.label === "the meadow garden")!;
+    expect(g.style).toBe("young-forest");
+    // ids only, no repeats, nothing that is not a library id
+    expect(g.mix).toEqual(["kale", "pea", "comfrey"]);
+    expect(pub.items.find((i) => i.role === "orchard")?.growing).toBe("pot");
+    // a place says nothing of growing, and a plant's own style is never carried
+    expect(pub.items.find((i) => i.role === "hens")?.growing).toBeUndefined();
+    expect(pub.items.find((i) => i.role === "orchard")?.style).toBeUndefined();
+    expect(leaks(pub, docs)).toEqual([]);
+    // it draws again from the public copy
+    const back = planOfPublic(pub).items.find((i) => i.label === "the meadow garden")!;
+    expect(back.style).toBe("young-forest");
+    expect(back.mix).toEqual(["kale", "pea", "comfrey"]);
+  });
+
+  it("carries nothing of style, mix or growing for an item that has none", () => {
+    const pub = publicCopy(richDocs(), shared());
+    for (const it of pub.items) expect(it.style === undefined && it.mix === undefined && it.growing === undefined, it.label).toBe(true);
   });
 
   it("can be drawn: a plan for the map, a card's thumbnail and an index line", () => {

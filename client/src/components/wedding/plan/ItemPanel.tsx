@@ -18,7 +18,8 @@ import { LAYERS, ROLE_KIND, isLine, type Item, type Layer, type Plan, type Seat,
 import { DraftArea, DraftField, NumberField, RequiredField } from "./fields";
 import { areaQty, autoLabel, crownSentence, duplicateOf, fromLibrary, kindOf, layerDefaultLabel, lengthOf, plantInfo, plantsForLayerHere, r1, rowQty, swapChoices, touchedLine, wordsFor } from "./helpers";
 import { useNow } from "./hooks";
-import { GROWING_KEPT, GROWING_SOURCE, GROWING_STEPS, growingLabel, sizeForGrowing, useGrowing, type Growing } from "./growing";
+import { GROWING_SOURCE, GROWING_STEPS, sizeForGrowing, type Growing } from "./growing";
+import GardenPanel from "./GardenPanel";
 
 const SIZES = [
   { value: "bare-root", label: "Bare root" },
@@ -56,13 +57,12 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
   const words = wordsFor(kindName);
 
   const patch = (p: Partial<ItemIn>) => act({ step: "item.update", id: item.id, patch: p });
-  const [growing, setGrowing] = useGrowing(plan.id);
-  const growNow = growing[item.id];
-  /** "Where it is now": kept on this phone, and a seed or a pot also sets how the plant comes, which the plan keeps */
+  const growNow = item.growing;
+  /** "Where it is now": kept on the plant itself, so both of you see it. A seed or a pot also sets how the plant comes. */
   const whereNow = (g: Growing | "") => {
-    setGrowing(item.id, g || null);
-    const size = g ? sizeForGrowing(g) : undefined;
-    if (size && size !== item.size) void patch({ size });
+    if (!g) return;
+    const size = sizeForGrowing(g);
+    void patch({ growing: g, ...(size && size !== item.size ? { size } : {}) });
   };
   const crown = crownSentence(item, years);
   const tied = plan.items.filter((i) => i.companionOf === item.id);
@@ -246,18 +246,18 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
             ))}
           </Select>
           <Select label="Where it is now" hint="For plants you are raising before the land is ready." value={growNow ?? ""} onChange={(e) => whereNow(e.target.value as Growing | "")}>
-            <option value="">Not said yet</option>
+            {!growNow ? <option value="">Not said yet</option> : null}
             {GROWING_STEPS.map((g) => (
               <option key={g.value} value={g.value}>
                 {g.label}
               </option>
             ))}
           </Select>
-          {growNow ? <p className="m-0 mt-1 text-[13px] text-[var(--wr-soft)]">{growingLabel(growNow)}. {GROWING_KEPT}</p> : null}
           <p className="m-0 mt-1 text-[13px] text-[var(--wr-soft)]">{GROWING_SOURCE}</p>
         </>
       ) : null}
-      {line ? null : <NumberField
+      {item.role === "garden" ? <GardenPanel item={item} plan={plan} years={years} /> : null}
+      {line || item.role === "garden" ? null : <NumberField
         label={kind === "gift" ? "How many" : kind === "place" ? "How many of these" : item.row ? "Plants in the row" : "How many plants"}
         value={item.qty}
         min={1}

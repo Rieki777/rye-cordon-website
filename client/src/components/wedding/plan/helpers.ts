@@ -12,7 +12,7 @@ import type { Neighbor } from "@shared/wedding/neighbors";
 import { PLANTS, plantById, plantPlural, plantWord, type Plant } from "@shared/wedding/plants";
 import type { ItemIn } from "@shared/wedding/steps";
 import { who } from "@shared/wedding/terms";
-import { COMPASS, LAYERS, LIMITS, ROLE_KIND, isLine, layerInfo, type Compass, type Item, type ItemRole, type Land, type LandImage, type Layer, type Plan, type Point, type Seat, type Years } from "@shared/wedding/types";
+import { COMPASS, DEFAULT_GARDEN_STYLE, LAYERS, LIMITS, ROLE_KIND, isLine, layerInfo, type Compass, type Item, type ItemRole, type Land, type LandImage, type Layer, type Plan, type Point, type Seat, type Years } from "@shared/wedding/types";
 
 /* ---------------- words ---------------- */
 
@@ -56,7 +56,7 @@ const WEDDING_WORDS: DesignWords = {
   smallAdd: "Add its small gifts",
   smallGroup: "Small gifts for the trees",
   mound: "Wedding mound",
-  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and garden, the family tree at the heart and the wedding mound. Scaled to your land. Move anything.",
+  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a mixed garden that grows like a meadow, the family tree at the heart and the wedding mound. Scaled to your land. Move anything.",
   counts: (c) => countsFor(c, "on the wedding day", "in later seasons"),
 };
 const LAND_WORDS: DesignWords = {
@@ -71,7 +71,7 @@ const LAND_WORDS: DesignWords = {
   smallAdd: "Add plants at its feet",
   smallGroup: "Plants at the trees' feet",
   mound: "Mound",
-  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and garden, the family tree at the heart and a mound beside it. Scaled to your land. Move anything.",
+  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a mixed garden that grows like a meadow, the family tree at the heart and a mound beside it. Scaled to your land. Move anything.",
   counts: (c) => countsFor(c, "in the first planting", "in later seasons"),
 };
 
@@ -479,7 +479,7 @@ export function paletteFor(land: Land, kind?: DesignKind): PaletteGroup[] {
   add("fence", [...plantEntries("fence-tree", land, fence), ...plantEntries("fence-shrub", land, fence)]);
   const berries = new Set<string>();
   add("berries", [...plantEntries("berry", land, berries), ...plantEntries("groundcover", land, berries)]);
-  const place = (role: ItemRole): PaletteEntry => ({ key: `place:${role}`, name: roleLabel(role, kind), color: PLACE_COLOR[role] ?? "#B9A77F", choice: { kind: "place", role } });
+  const place = (role: ItemRole): PaletteEntry => ({ key: `place:${role}`, name: roleLabel(role, kind), color: PLACE_COLOR[role] ?? "#B9A77F", ...(role === "garden" ? { hint: GARDEN_HINT } : {}), choice: { kind: "place", role } });
   const line = (role: ItemRole): PaletteEntry => ({ key: `line:${role}`, name: roleLabel(role), color: PLACE_COLOR[role] ?? "#B9A77F", hint: LINE_HINT[role], choice: { kind: "line", role } });
   add(
     "forest",
@@ -498,6 +498,9 @@ export function paletteFor(land: Land, kind?: DesignKind): PaletteGroup[] {
   );
   return groups;
 }
+
+/** The one line the garden's palette entry says: it places a mixed polyculture, not beds. */
+export const GARDEN_HINT = "Places a mixed polyculture, a meadow of food. Change how it grows any time.";
 
 const LINE_HINT: Partial<Record<ItemRole, string>> = {
   creek: "Tap point after point along the water.",
@@ -660,6 +663,8 @@ export function placeItem(role: ItemRole, at: Point, plan: Pick<Plan, "items" | 
     qty: 1,
     when: "day",
     gift: PLACE_GIFT[role] ?? { open: true },
+    // a new garden is a mixed polyculture, the way food grows like a forest
+    ...(role === "garden" ? { style: DEFAULT_GARDEN_STYLE } : {}),
   };
 }
 

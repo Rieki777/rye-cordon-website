@@ -18,8 +18,10 @@ import MapKey from "@/components/wedding/map/MapKey";
 import { COMMONS_ID, planOfPublic, type PublicDesign } from "@shared/wedding/commons";
 import { areaWords, itemName } from "@shared/wedding/geometry";
 import { layerOf } from "@shared/wedding/land";
+import { plantById } from "@shared/wedding/plants";
+import { gardenWords } from "@shared/wedding/polyculture";
 import { LIBRARY_CREDIT } from "@shared/wedding/library";
-import { LAYERS, ROLE_KIND, type Layer, type Years } from "@shared/wedding/types";
+import { DEFAULT_GARDEN_STYLE, LAYERS, ROLE_KIND, type Layer, type Years } from "@shared/wedding/types";
 import { getDesign, pictureUrl, reportDesign } from "./commonsApi";
 import "@/styles/wedding.css";
 
@@ -91,6 +93,24 @@ export default function SharedDesign() {
       out.set(layer, m);
     }
     return out;
+  }, [design]);
+
+  // each garden with what is blended in it, by layer
+  const gardens = useMemo(() => {
+    if (!design) return [];
+    return design.items
+      .filter((i) => i.role === "garden" && i.mix?.length)
+      .map((g, k) => {
+        const by = new Map<Layer, string[]>();
+        for (const id of g.mix ?? []) {
+          const p = plantById(id);
+          if (p) by.set(p.layer, [...(by.get(p.layer) ?? []), p.name]);
+        }
+        const layers = LAYERS.filter((l) => by.has(l.id)).map((l) => ({ id: l.id, name: l.name, plants: (by.get(l.id) ?? []).sort((a, b) => a.localeCompare(b)) }));
+        const total = layers.reduce((n, l) => n + l.plants.length, 0);
+        return { key: `${k}-${g.label}`, label: g.label.trim() || "A garden", style: gardenWords(g.style ?? DEFAULT_GARDEN_STYLE).name, layers, total };
+      })
+      .filter((g) => g.total > 0);
   }, [design]);
 
   useHead(
@@ -226,6 +246,32 @@ export default function SharedDesign() {
         )}
         {hasOpenPlants ? <p className="wr-hint mt-3">{LIBRARY_CREDIT}.</p> : null}
       </section>
+
+      {gardens.length ? (
+        <section aria-labelledby="sd-gardens" className="mt-10">
+          <h2 id="sd-gardens" className="m-0 text-[1.4rem] font-medium">
+            What grows in the gardens
+          </h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {gardens.map((g) => (
+              <Card key={g.key} as="section" aria-label={`${g.label}, ${g.total} plants`}>
+                <h3 className="m-0 text-[1.1rem] font-semibold">
+                  {g.label} <span className="wr-hint">({g.total})</span>
+                </h3>
+                <p className="wr-hint m-0">{g.style}</p>
+                <ul className="mb-0 mt-2 list-none space-y-1 p-0 text-[1rem]">
+                  {g.layers.map((l) => (
+                    <li key={l.id}>
+                      <span className="font-semibold">{l.name}: </span>
+                      {l.plants.join(", ")}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section aria-labelledby="sd-next" className="mt-10">
         <h2 id="sd-next" className="m-0 text-[1.4rem] font-medium">

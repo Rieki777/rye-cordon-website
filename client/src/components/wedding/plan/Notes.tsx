@@ -13,6 +13,7 @@ import { useWedding } from "@/components/wedding/store";
 import type { LandNote } from "@shared/wedding/land";
 import { who } from "@shared/wedding/terms";
 import type { Item, Note, Plan, Point, Seat, Suggestion } from "@shared/wedding/types";
+import { GROW_ANNUALS } from "./garden";
 import { ago, cap, countsLine, type DesignKind } from "./helpers";
 import { useNow } from "./hooks";
 
@@ -24,7 +25,7 @@ const MARK = {
 
 /* ---------------- quiet notes from the land ---------------- */
 
-export function LandNotes({ notes, counts, kind, onSelect }: { notes: LandNote[]; counts: { day: number; later: number }; kind?: DesignKind; onSelect: (id: string) => void }) {
+export function LandNotes({ notes, counts, kind, onSelect, onGrowAnnuals }: { notes: LandNote[]; counts: { day: number; later: number }; kind?: DesignKind; onSelect: (id: string) => void; onGrowAnnuals?: () => void }) {
   return (
     <Card as="section" aria-labelledby="quiet-notes" className="flex flex-col gap-2">
       <h2 id="quiet-notes" className="wr-eyebrow m-0">
@@ -47,6 +48,13 @@ export function LandNotes({ notes, counts, kind, onSelect }: { notes: LandNote[]
                   ) : (
                     n.text
                   )}
+                  {n.id === "sun-window" && onGrowAnnuals ? (
+                    <span className="mt-1 block">
+                      <Button variant="outline" onClick={onGrowAnnuals}>
+                        {GROW_ANNUALS}
+                      </Button>
+                    </span>
+                  ) : null}
                 </span>
               </li>
             );

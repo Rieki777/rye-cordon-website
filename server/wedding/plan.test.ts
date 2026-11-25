@@ -53,13 +53,13 @@ import {
   GROWING_STEPS,
   atHome,
   countAtHome,
+  choicesToMove,
+  clearOldChoices,
   growingAtHome,
   growingKey,
+  oldChoices,
   parseGrowing,
-  readGrowing,
   sizeForGrowing,
-  withGrowing,
-  writeGrowing,
   type Growing,
 } from "../../client/src/components/wedding/plan/growing";
 import {
@@ -75,6 +75,7 @@ import {
   countsLine,
   duplicateOf,
   edgeWord,
+  GARDEN_HINT,
   keyStep,
   layerDefaultLabel,
   layerPlantItem,
@@ -104,13 +105,36 @@ import {
   wordsFor,
 } from "../../client/src/components/wedding/plan/helpers";
 import { SampleProvider, useWedding } from "../../client/src/components/wedding/store";
+import GrowsHere from "../../client/src/components/wedding/plan/GrowsHere";
+import { LandNotes } from "../../client/src/components/wedding/plan/Notes";
+import {
+  GROW_ANNUALS,
+  YOUNG_LEAD,
+  addable,
+  groupByLayer,
+  growAnnualsStep,
+  mixRows,
+  mixSummary,
+  plantMixStep,
+  stageNearest,
+  styleStep,
+  suggestedMix,
+  treesNear,
+  treesOf,
+  windowFor,
+  withPlant,
+  withoutPlant,
+  youngStages,
+  youngTreesOf,
+} from "../../client/src/components/wedding/plan/garden";
+import { gardenWords, mixSizeFor, polycultureFor, youngForestMix } from "../../shared/wedding/polyculture";
 import { demoDocs } from "../../shared/wedding/demo";
 import { itemName, roleName } from "../../shared/wedding/geometry";
 import { defaultPicks, guildFor, guildItems } from "../../shared/wedding/guilds";
 import { landNotes, layerCounts } from "../../shared/wedding/land";
 import { ORDER_SOURCE, wholeness, wholenessLine } from "../../shared/wedding/wholeness";
 import { itemIn as itemSchema, stepSchema } from "../../shared/wedding/steps";
-import { LAYERS, LIMITS, type Actor, type Docs, type Item, type Plan, type View } from "../../shared/wedding/types";
+import { GARDEN_STYLES, LAYERS, LIMITS, gardenStyle, layerInfo, type Actor, type Docs, type Item, type Plan, type View } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
 import { PA, freshWedding, makeCtx, run } from "./testkit";
 
@@ -1524,21 +1548,12 @@ describe("growing for our land", () => {
     expect(atHome(undefined)).toBe(false);
   });
 
-  it("filters to plants still at home, and only plants", () => {
-    const list = items();
-    const map: Record<string, Growing> = { pear1: "pot", lp1: "seed", lp3: "ground", mound1: "pot" };
-    const home = growingAtHome(list, map).map((i) => i.id);
+  it("filters to plants still at home, from what each plant says, and only plants", () => {
+    const list = items().map((i) => ({ ...i, ...(i.id === "pear1" ? { growing: "pot" as const } : i.id === "lp1" ? { growing: "seed" as const } : i.id === "lp3" ? { growing: "ground" as const } : i.id === "mound1" ? { growing: "pot" as const } : {}) }));
+    const home = growingAtHome(list).map((i) => i.id);
     expect(home.sort()).toEqual(["lp1", "pear1"]);
-    expect(countAtHome(list, map)).toBe(2);
-    expect(countAtHome(list, {})).toBe(0);
-  });
-
-  it("changes one choice without touching the rest, and takes one away", () => {
-    const a = withGrowing({}, "x", "seed");
-    const b = withGrowing(a, "y", "pot");
-    expect(b).toEqual({ x: "seed", y: "pot" });
-    expect(a).toEqual({ x: "seed" });
-    expect(withGrowing(b, "x", null)).toEqual({ y: "pot" });
+    expect(countAtHome(list)).toBe(2);
+    expect(countAtHome(items())).toBe(0);
   });
 
   it("keeps only known choices when reading back", () => {
@@ -1546,22 +1561,41 @@ describe("growing for our land", () => {
     for (const bad of [null, "", "[", 4, [], "[1]"]) expect(parseGrowing(bad as never)).toEqual({});
   });
 
-  it("is kept per design in this browser, and still follows the screen where the browser keeps nothing", () => {
+  it("moves a choice this browser kept onto its plant once, then clears it", () => {
     expect(growingKey("abc")).toBe("wr-growing-abc");
     const store = new Map<string, string>();
     vi.stubGlobal("window", { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) } });
     try {
-      expect(writeGrowing("d1", { pear1: "pot" })).toBe(true);
-      expect(readGrowing("d1")).toEqual({ pear1: "pot" });
-      expect(readGrowing("d2")).toEqual({});
-      writeGrowing("d1", {});
+      store.set("wr-growing-d1", JSON.stringify({ pear1: "pot", lp1: "seed", mound1: "pot", gone: "ready", lp3: "ground" }));
+      const old = oldChoices("d1");
+      expect(oldChoices("d2")).toEqual({});
+      // only plants that are here and have said nothing yet: the mound is no plant, "gone" is not on the plan, lp3 already says
+      const list = items().map((i) => (i.id === "lp3" ? { ...i, growing: "ready" as const } : i));
+      const moves = choicesToMove(list, old);
+      expect(moves.map((m) => m.id).sort()).toEqual(["lp1", "pear1"]);
+      expect(moves.find((m) => m.id === "pear1")?.growing).toBe("pot");
+      clearOldChoices("d1");
       expect(store.has("wr-growing-d1")).toBe(false);
+      expect(choicesToMove(list, oldChoices("d1"))).toEqual([]);
     } finally {
       vi.unstubAllGlobals();
     }
-    // no window at all: the same page still remembers
-    expect(writeGrowing("d3", { x: "seed" })).toBe(false);
-    expect(readGrowing("d3")).toEqual({ x: "seed" });
+    // no window at all: nothing to move, and nothing throws
+    expect(oldChoices("d3")).toEqual({});
+    expect(() => clearOldChoices("d3")).not.toThrow();
+  });
+
+  it("saves the choice on the plant with one item.update, and a seed or a pot sets how it comes", () => {
+    const d = landDocs();
+    const pear = d.plan.items.find((i) => i.id === "pear1")!;
+    const step = stepSchema.parse({ step: "item.update", id: "pear1", patch: { growing: "pot", ...(sizeForGrowing("pot") ? { size: sizeForGrowing("pot") } : {}) } });
+    const done = run(d, step, PA);
+    expect(done.docs.plan.items.find((i) => i.id === "pear1")?.growing).toBe("pot");
+    expect(done.docs.plan.items.find((i) => i.id === "pear1")?.size).toBe("potted");
+    expect(pear.growing).toBeUndefined();
+    // the list's filter reads it from the item
+    const t = tx(drawFor(h(ListView, { plan: done.docs.plan, claims: [], selectedId: null, onEdit: () => {} }), done.docs));
+    expect(t).toContain("Growing in a pot at home.");
   });
 
   it("puts 'Where it is now' in a plant's panel, with the books' source and where it is kept, and not in a place's", () => {
@@ -1570,6 +1604,8 @@ describe("growing for our land", () => {
     expect(t).toContain("Where it is now");
     for (const s of GROWING_STEPS) expect(t).toContain(s.label);
     expect(t).toContain("Not said yet");
+    expect(t).not.toContain("only on this phone");
+    expect(t).not.toContain("stays on this phone");
     expect(t).toContain("Book 5, Who Are We?: Anastasia's Russia");
     expect(t).not.toMatch(NO_WEDDING);
     const mound = tx(drawFor(panelFor(d, "mound1"), d));
@@ -1681,5 +1717,331 @@ describe("walking the land in the design stage", () => {
     expect(writes[0]).toContain("fitKey(planId)");
     expect(writes[0]).toContain("JSON.stringify(fit)");
     expect(src).toContain("clearWatch");
+  });
+});
+
+/* ---------------- gardens that grow like a forest ---------------- */
+
+describe("gardens that grow like a forest", () => {
+  /** a homestead with a grid of young pears 3.5 m apart and nothing under them, and a garden among them */
+  function orchardDocs(style?: "polyculture" | "young-forest" | "rows", mix?: string[]): { docs: Docs; garden: Item } {
+    const docs = landDocs("none");
+    const base = demoDocs().plan.items.find((i) => i.role === "orchard")!;
+    const trees: Item[] = [];
+    let k = 0;
+    for (const x of [30, 33.5, 37]) {
+      for (const y of [30, 33.5, 37]) {
+        trees.push({ ...base, id: `t${++k}`, role: "orchard", plantId: "pear", label: `the pear ${k}`, at: { x, y }, row: undefined, area: undefined, qty: 1, when: "day", companionOf: undefined } as Item);
+      }
+    }
+    const garden = { ...base, id: "garden01", role: "garden", plantId: undefined, label: "the garden", at: { x: 33.5, y: 33.5 }, area: { w: 16, h: 16 }, row: undefined, qty: 1, when: "day", ...(style ? { style } : {}), ...(mix ? { mix } : {}) } as Item;
+    docs.plan.items = [...trees, garden];
+    return { docs, garden };
+  }
+  const gardenPanel = (docs: Docs, id = "garden01", years: 0 | 5 | 20 | 50 | 150 = 20) => {
+    const item = docs.plan.items.find((i) => i.id === id)!;
+    return h(ItemPanel, { item, plan: docs.plan, seat: "a", years, notes: [], taken: 0, onGone: () => {}, onSelect: () => {}, onStamp: () => {} });
+  };
+
+  it("makes a new garden a mixed polyculture, and says so in one line in the palette", () => {
+    const d = landDocs();
+    const item = placeItem("garden", { x: 30, y: 40 }, d.plan);
+    expect(item.style).toBe("polyculture");
+    expect(gardenStyle({ role: "garden", style: item.style })).toBe("polyculture");
+    const added = run(d, stepSchema.parse({ step: "item.add", item }), PA);
+    const stored = added.docs.plan.items.find((i) => i.id === added.id)!;
+    expect(gardenStyle(stored)).toBe("polyculture");
+    const entry = paletteFor(d.plan.land, "land").flatMap((g) => g.entries).find((e) => e.key === "place:garden")!;
+    expect(entry.hint).toBe(GARDEN_HINT);
+    expect(GARDEN_HINT).toMatch(/mixed polyculture/);
+    expect(GARDEN_HINT).not.toMatch(/\bbeds?\b|\brows\b/);
+    // the wedding's palette says it too, and a place that is not a garden says nothing new
+    expect(paletteFor(d.plan.land).flatMap((g) => g.entries).find((e) => e.key === "place:garden")?.hint).toBe(GARDEN_HINT);
+    expect(placeItem("pond", { x: 10, y: 10 }, d.plan).style).toBeUndefined();
+    const colHtml = renderToStaticMarkup(h(Palette, { groups: paletteFor(d.plan.land, "land"), choice: null, onChoose: () => {}, onGift: () => {}, layout: "column", kind: "land" }));
+    expect(tx(colHtml)).toContain(GARDEN_HINT);
+  });
+
+  it("opens every palette on the food forest, a wedding's too", () => {
+    const land = demoDocs().plan.land;
+    for (const kind of ["wedding", "land"] as const) {
+      const html = renderToStaticMarkup(h(Palette, { groups: paletteFor(land, kind), choice: null, onChoose: () => {}, onGift: () => {}, layout: "strip", kind }));
+      const t = tx(html);
+      expect(t, kind).toContain("Tall tree");
+      expect(t, kind).toContain("Ground cover");
+      expect(t, kind).not.toContain("Siberian cedar");
+    }
+  });
+
+  it("offers 'What grows here?' with the suggested mix, a plant button and a later button", () => {
+    const { docs, garden } = orchardDocs();
+    const mix = suggestedMix(docs.plan.land, garden);
+    expect(mix.summary).toMatch(/^\d+ plants, \d+ layers, food in (one|two|three|four) seasons?$/);
+    const t = tx(drawFor(h(GrowsHere, { item: garden, plan: docs.plan, onDone: () => {} }), docs));
+    expect(t).toContain("What grows here?");
+    expect(t).toContain(mix.summary);
+    expect(t).toContain("Plant this mix");
+    expect(t).toContain("I will choose later");
+    expect(t).not.toMatch(NO_WEDDING);
+  });
+
+  it("plants the mix with one item.update that sets a mix sized by the garden's area", () => {
+    const { docs, garden } = orchardDocs();
+    const step = plantMixStep(garden, docs.plan.land);
+    expect(step.step).toBe("item.update");
+    if (step.step !== "item.update") return;
+    expect(step.id).toBe("garden01");
+    expect(Object.keys(step.patch)).toEqual(["mix"]);
+    expect(step.patch.mix).toHaveLength(mixSizeFor(16 * 16));
+    expect(stepSchema.safeParse(step).success).toBe(true);
+    const small = plantMixStep({ id: "garden01", area: { w: 3, h: 3 } }, docs.plan.land);
+    const big = plantMixStep({ id: "garden01", area: { w: 40, h: 30 } }, docs.plan.land);
+    const len = (s: typeof step) => (s.step === "item.update" ? (s.patch.mix?.length ?? 0) : 0);
+    expect(len(small)).toBeLessThan(len(step));
+    expect(len(big)).toBeGreaterThanOrEqual(30);
+    expect(len(big)).toBeLessThanOrEqual(LIMITS.mix);
+    const done = run(docs, step, PA);
+    expect(done.docs.plan.items.find((i) => i.id === "garden01")?.mix).toEqual(step.patch.mix);
+    // the offer goes away once a mix is there
+    expect(garden.mix).toBeUndefined();
+  });
+
+  it("keeps the mix when the style changes, in every direction", () => {
+    const { docs } = orchardDocs("polyculture", ["kale", "pea", "comfrey"]);
+    let d = docs;
+    for (const style of ["young-forest", "rows", "polyculture"] as const) {
+      const step = styleStep("garden01", style);
+      expect(stepSchema.safeParse(step).success).toBe(true);
+      expect(Object.keys((step as { patch: object }).patch)).toEqual(["style"]);
+      d = run(d, step, PA).docs;
+      const g = d.plan.items.find((i) => i.id === "garden01")!;
+      expect(g.style).toBe(style);
+      expect(g.mix).toEqual(["kale", "pea", "comfrey"]);
+    }
+  });
+
+  it("shows a garden's panel with the three styles, the polyculture first and chosen, rows offered plainly", () => {
+    const { docs } = orchardDocs();
+    const html = drawFor(gardenPanel(docs), docs);
+    const t = tx(html);
+    expect(t).toContain("How it grows");
+    const names = GARDEN_STYLES.map((s) => gardenWords(s).name);
+    expect(names).toEqual(["Mixed polyculture", "Young forest garden", "Rows"]);
+    expect(names.map((n) => t.indexOf(n)).every((i, k, a) => i >= 0 && (k === 0 || i > a[k - 1]))).toBe(true);
+    for (const s of GARDEN_STYLES) {
+      expect(t).toContain(gardenWords(s).line);
+      expect(t).toContain(`What to expect: ${gardenWords(s).tradeOff}`);
+    }
+    // the default is already chosen, and nothing else is
+    expect(html.match(/type="radio"[^>]*checked/g)).toHaveLength(1);
+    expect(html).toMatch(/id="gs-garden01-polyculture"[^>]*checked|checked[^>]*id="gs-garden01-polyculture"/);
+    expect(t).not.toMatch(/should|mistake|wrong|avoid|never use rows/i);
+    // no mix yet: it says so and offers one
+    expect(t).toContain("No plants are chosen for this garden yet.");
+    expect(t).toContain("Suggest a mix");
+  });
+
+  it("lists the mix by layer, each plant with why it is there, its strength word and how it lives here", () => {
+    const land = orchardDocs().docs.plan.land;
+    const ids = polycultureFor(land, { areaM2: 256 }).ids.slice(0, 30);
+    const { docs } = orchardDocs("polyculture", ids);
+    const html = drawFor(gardenPanel(docs), docs);
+    const t = tx(html);
+    const rows = mixRows(ids, land);
+    expect(rows).toHaveLength(ids.length);
+    expect(t).toContain(mixSummary(rows));
+    for (const l of groupByLayer(rows)) expect(t).toContain(layerInfo(l.layer)!.name);
+    for (const r of rows.slice(0, 6)) {
+      expect(t).toContain(r.plant.name);
+      expect(t).toContain(r.reason.why);
+      expect(t).toContain(r.life === "perennial" ? "Perennial" : r.life === "annual" ? "Annual" : "Biennial");
+      expect(html).toContain(`Remove ${r.plant.name} from the mix`);
+    }
+    expect(t).toMatch(/well shown|widely practiced|tradition says/);
+    expect(rows.some((r) => r.life !== "perennial") && rows.some((r) => r.life === "perennial")).toBe(true);
+    expect(t).toContain("Suggest a mix again");
+    expect(t).toContain("no two gardens need be the same");
+    expect(t).toContain("Add a plant");
+    expect(t).toContain("What it gives by season");
+    for (const season of ["spring", "summer", "autumn", "winter"]) expect(t).toContain(`${season}:`);
+  });
+
+  it("gives a different mix for a new seed, and offers only plants that suit the land for adding", () => {
+    const land = orchardDocs().docs.plan.land;
+    const b = polycultureFor(land, { areaM2: 256, seed: "again-abc123" }).ids;
+    expect(polycultureFor(land, { areaM2: 256 }).ids).not.toEqual(b);
+    const a = b.slice(0, 30);
+    const options = addable(land, a);
+    expect(options.length).toBeGreaterThan(10);
+    for (const p of options) {
+      expect(a).not.toContain(p.id);
+      expect(p.climates).toContain(land.climate);
+    }
+    expect(withPlant(a, options[0].id)).toHaveLength(a.length + 1);
+    expect(withPlant(a, a[0])).toEqual(a);
+    expect(withPlant(Array.from({ length: LIMITS.mix }, (_, i) => `p${i}`), "kale")).toHaveLength(LIMITS.mix);
+    expect(withoutPlant(a, a[0])).toHaveLength(a.length - 1);
+  });
+
+  it("chooses the trees near a young forest garden for you, and not the ones far off", () => {
+    const { docs, garden } = orchardDocs("young-forest");
+    expect(treesNear(garden, docs.plan.items).map((t) => t.id).sort()).toEqual(["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9"]);
+    const far = { ...garden, at: { x: 90, y: 90 }, area: { w: 6, h: 6 } };
+    expect(treesNear(far, docs.plan.items)).toEqual([]);
+    expect(treesOf(docs.plan.items)).toHaveLength(9);
+  });
+
+  it("shows a young forest garden's sun window in plain words with how it was worked out, and three different mixes", () => {
+    const { docs, garden } = orchardDocs("young-forest");
+    const land = docs.plan.land;
+    const trees = treesNear(garden, docs.plan.items);
+    const sun = windowFor(trees, land)!;
+    expect(sun).toBeTruthy();
+    const t = tx(drawFor(gardenPanel(docs), docs));
+    expect(t).toContain("The young trees it grows between");
+    expect(t).toContain("the pear 1");
+    expect(t).toContain("The sun between them");
+    expect(t).toContain(sun.none ? "no sunny window" : `stays mostly sunny for ${sun.text}.`);
+    expect(t).toContain("How I worked it out");
+    expect(t).toContain(sun.how.slice(0, 60));
+    // day one, five years and twenty: three mixes, none the same
+    const stages = youngStages(land, trees, 256);
+    expect(stages.map((s) => s.years)).toEqual([0, 5, 20]);
+    const keys = stages.map((s) => s.mix.ids.join(","));
+    expect(new Set(keys).size).toBe(3);
+    for (const s of stages) {
+      expect(t).toContain(s.title);
+      expect(t).toContain(s.mix.summary);
+    }
+    expect(stages[0].mix.sunLovers).toBeGreaterThan(stages[2].mix.sunLovers);
+    expect(t).toContain("sun lovers like squash");
+    expect(t).not.toMatch(NO_WEDDING);
+  });
+
+  it("follows the years control: the mix nearest the years shown is the one marked", () => {
+    const { docs, garden } = orchardDocs("young-forest");
+    const stages = youngStages(docs.plan.land, treesNear(garden, docs.plan.items), 256);
+    expect(stageNearest(stages, 0).years).toBe(0);
+    expect(stageNearest(stages, 5).years).toBe(5);
+    expect(stageNearest(stages, 20).years).toBe(20);
+    expect(stageNearest(stages, 50).years).toBe(20);
+    expect(stageNearest(stages, 150).years).toBe(20);
+    const at = (y: 0 | 5 | 20) => tx(drawFor(gardenPanel(docs, "garden01", y), docs));
+    // the marker follows the control
+    const mark = (t: string) => ["Day one", "At 5 years", "At 20 years"].find((w) => t.includes(`${w} closest to your years setting`));
+    expect(mark(at(0))).toBe("Day one");
+    expect(mark(at(5))).toBe("At 5 years");
+    expect(mark(at(20))).toBe("At 20 years");
+  });
+
+  it("says plainly when there are no trees to read, and shows no sun window for rows or a polyculture", () => {
+    const { docs } = orchardDocs("young-forest");
+    docs.plan.items = docs.plan.items.filter((i) => i.role === "garden");
+    const t = tx(drawFor(gardenPanel(docs), docs));
+    expect(t).toContain("There are no trees on the map yet.");
+    expect(t).not.toContain("The sun between them");
+    for (const style of ["polyculture", "rows"] as const) {
+      const d = orchardDocs(style);
+      const x = tx(drawFor(gardenPanel(d.docs), d.docs));
+      expect(x).not.toContain("The sun between them");
+      expect(x).not.toContain("The young trees it grows between");
+    }
+  });
+
+  it("raises the sun window note over young trees, with a button that builds the right item.add", () => {
+    const { docs } = orchardDocs();
+    docs.plan.items = docs.plan.items.filter((i) => i.role !== "garden");
+    const note = notesFor(docs.plan).find((n) => n.id === "sun-window");
+    expect(note).toBeTruthy();
+    const withButton = tx(renderToStaticMarkup(h(LandNotes, { notes: [note!], counts: { day: 9, later: 0 }, kind: "land", onSelect: () => {}, onGrowAnnuals: () => {} })));
+    expect(withButton).toContain(GROW_ANNUALS);
+    expect(GROW_ANNUALS).toBe("Grow annuals here while the trees are young");
+    expect(tx(renderToStaticMarkup(h(LandNotes, { notes: [note!], counts: { day: 9, later: 0 }, kind: "land", onSelect: () => {} })))).not.toContain(GROW_ANNUALS);
+    const other = notesFor(docs.plan).find((n) => n.id !== "sun-window");
+    if (other) expect(tx(renderToStaticMarkup(h(LandNotes, { notes: [other], counts: { day: 9, later: 0 }, kind: "land", onSelect: () => {}, onGrowAnnuals: () => {} }))).includes(GROW_ANNUALS)).toBe(false);
+
+    const step = growAnnualsStep(docs.plan.items, docs.plan.land)!;
+    expect(step.step).toBe("item.add");
+    if (step.step !== "item.add") return;
+    expect(stepSchema.safeParse(step).success).toBe(true);
+    const it = step.item;
+    expect(it.role).toBe("garden");
+    expect(it.style).toBe("young-forest");
+    expect(it.mix!.length).toBeGreaterThanOrEqual(12);
+    expect(it.qty).toBe(it.mix!.length);
+    // it lies over the trees: the grid is 30 to 37 on both sides
+    expect(it.at!.x).toBeGreaterThan(30);
+    expect(it.at!.x).toBeLessThan(37);
+    expect(it.area!.w).toBeGreaterThanOrEqual(10);
+    expect(it.area!.h).toBeGreaterThanOrEqual(10);
+    // the mix is the one for day one under those trees
+    expect(it.mix).toEqual(youngForestMix(docs.plan.land, youngTreesOf(docs.plan.items), 0, { areaM2: it.area!.w * it.area!.h }).ids);
+    const done = run(docs, step, PA);
+    const made = done.docs.plan.items.find((i) => i.id === done.id)!;
+    expect(made.style).toBe("young-forest");
+    expect(made.mix).toEqual(it.mix);
+    // once the garden is there the note is gone
+    expect(notesFor(done.docs.plan).some((n) => n.id === "sun-window")).toBe(false);
+    // no trees, no step
+    expect(growAnnualsStep([], docs.plan.land)).toBeNull();
+  });
+
+  it("lists a garden as its style with its number of plants, and opens to its mix", () => {
+    const land = orchardDocs().docs.plan.land;
+    const ids = polycultureFor(land, { areaM2: 256 }).ids;
+    const { docs } = orchardDocs("rows", ids);
+    const t = tx(drawFor(h(ListView, { plan: docs.plan, claims: [], selectedId: null, onEdit: () => {} }), docs));
+    expect(t).toContain(`Garden, rows, ${ids.length} plants.`);
+    expect(t).toContain("What grows in it");
+    const first = mixRows(ids, land)[0];
+    expect(t).toContain(first.plant.name);
+    expect(t).toContain(`${layerInfo(first.plant.layer)!.name}:`);
+    const none = orchardDocs();
+    expect(tx(drawFor(h(ListView, { plan: none.docs.plan, claims: [], selectedId: null, onEdit: () => {} }), none.docs))).toContain("Garden, mixed polyculture, no plants chosen yet.");
+  });
+
+  it("shows the annuals for the first years in a young tree's guild as optional and temporary", () => {
+    const docs = demoDocs();
+    const apple = docs.plan.items.find((i) => i.id === "i011")!;
+    const t = tx(sampleRender(h(GuildSheet, { item: apple, plan: docs.plan, open: true, onClose: () => {}, onPlanted: () => {} })));
+    expect(t).toContain("Annuals for the first years");
+    expect(t).toContain("If you like");
+    expect(t).toContain("For a few years");
+  });
+
+  it("speaks of forests, meadows and savannas of food on the empty design and in the order guide, and never of beds", () => {
+    const empty = tx(drawFor(h(DesignStage), landDocs("none")));
+    expect(empty).toContain("forest, a meadow or a savanna");
+    expect(empty).toContain("a mixed garden that grows like a meadow");
+    expect(empty).not.toMatch(/\bbeds?\b/i);
+    expect(empty).not.toMatch(NO_WEDDING);
+    const d = landDocs();
+    const order = tx(drawFor(h(Wholeness, { plan: d.plan, onGo: () => {}, defaultOrder: true }), d));
+    expect(order).toContain("I lean toward food that grows like a forest, a meadow or a savanna");
+    expect(order).toContain("a mixed meadow of food");
+    expect(order).not.toMatch(/\bbeds?\b/i);
+    const gauges = tx(drawFor(h(Wholeness, { plan: d.plan, onGo: () => {}, defaultOpen: true }), d));
+    expect(gauges).toContain("Grows like a forest");
+  });
+
+  it("never says wedding on a land design's garden screens", () => {
+    const { docs, garden } = orchardDocs("young-forest", polycultureFor(orchardDocs().docs.plan.land, { areaM2: 256 }).ids);
+    expect(docs.plan.kind).toBe("land");
+    const screens = [
+      drawFor(gardenPanel(docs), docs),
+      drawFor(h(GrowsHere, { item: { ...garden, mix: undefined }, plan: docs.plan, onDone: () => {} }), docs),
+      drawFor(h(ListView, { plan: docs.plan, claims: [], selectedId: null, onEdit: () => {} }), docs),
+      drawFor(h(DesignStage), docs),
+      drawFor(h(LandNotes, { notes: notesFor(docs.plan), counts: { day: 1, later: 0 }, kind: "land", onSelect: () => {}, onGrowAnnuals: () => {} }), docs),
+    ];
+    for (const html of screens) expect(tx(html)).not.toMatch(NO_WEDDING);
+  });
+
+  it("keeps the new words warm and plain: no dashes, no lecture", () => {
+    const words = [GARDEN_HINT, GROW_ANNUALS, YOUNG_LEAD, ...GARDEN_STYLES.flatMap((s) => Object.values(gardenWords(s)))];
+    for (const w of words) {
+      expect(w).not.toMatch(/[–—]/);
+      expect(w).not.toMatch(/\bmust\b|\bshould\b|\bnever\b|\bwrong\b/i);
+    }
   });
 });

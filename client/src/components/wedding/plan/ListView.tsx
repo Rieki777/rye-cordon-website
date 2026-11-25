@@ -34,7 +34,9 @@ import {
   type DesignKind,
 } from "./helpers";
 import { cornersOf, isCorner, possessive, standingIn } from "./corner";
-import { growingAtHome, growingLabel, useGrowing } from "./growing";
+import { growingAtHome, growingLabel } from "./growing";
+import { groupByLayer, mixRows, styleOf } from "./garden";
+import { gardenWords } from "@shared/wedding/polyculture";
 
 const GROUPS: { id: string; title: string; roles: ItemRole[] }[] = [
   { id: "family", title: "The family tree", roles: ["family-tree"] },
@@ -60,6 +62,10 @@ function kindWords(it: Item, kind: DesignKind): string {
     const name = itemName(it, kind);
     return name === layer ? `${layer} layer` : `${name}, ${layer.toLowerCase()} layer`;
   }
+  if (it.role === "garden") {
+    const n = it.mix?.length ?? 0;
+    return `${itemName(it, kind)}, ${gardenWords(styleOf(it)).name.toLowerCase()}, ${n ? `${n} ${n === 1 ? "plant" : "plants"}` : "no plants chosen yet"}`;
+  }
   if (isLine(it.role) && it.path) return `${itemName(it, kind)}, ${lineWords(it.path)}`;
   return itemName(it, kind);
 }
@@ -84,7 +90,6 @@ export interface ListViewProps {
 export default function ListView({ plan, claims, selectedId, onEdit }: ListViewProps) {
   const kind = kindOf(plan);
   const words = wordsFor(kind);
-  const [growing] = useGrowing(plan.id);
   const [homeOnly, setHomeOnly] = useState(false);
   // a homestead has no gifts: its list has no gift group and no gift status
   const groups = listGroups(words.land, words.smallGroup);
@@ -92,7 +97,7 @@ export default function ListView({ plan, claims, selectedId, onEdit }: ListViewP
   // what stands in a corner is listed under it, once
   const inCorner = new Map<string, string>();
   for (const c of corners) for (const it of standingIn(plan, c)) if (!inCorner.has(it.id)) inCorner.set(it.id, c.id);
-  const homeIds = new Set(growingAtHome(plan.items, growing).map((i) => i.id));
+  const homeIds = new Set(growingAtHome(plan.items).map((i) => i.id));
   const shown = (it: Item) => !homeOnly || homeIds.has(it.id);
   const anyPlant = plan.items.some((i) => ROLE_KIND[i.role] === "plant");
   const nothingHome = homeOnly && homeIds.size === 0;
@@ -104,13 +109,14 @@ export default function ListView({ plan, claims, selectedId, onEdit }: ListViewP
           <p className="m-0 font-semibold">{it.label}</p>
           <p className="m-0 text-[15px] text-[var(--wr-soft)]">
             {kindWords(it, kind)}
-            {isLine(it.role) ? "" : `, ${ROLE_KIND[it.role] === "plant" ? `${it.qty} ${it.qty === 1 ? "plant" : "plants"}` : it.qty > 1 ? `${it.qty} of them` : "one"}`}
+            {isLine(it.role) || it.role === "garden" ? "" : `, ${ROLE_KIND[it.role] === "plant" ? `${it.qty} ${it.qty === 1 ? "plant" : "plants"}` : it.qty > 1 ? `${it.qty} of them` : "one"}`}
             {it.row ? ", in a row" : it.area && ROLE_KIND[it.role] === "plant" ? ", in an area" : ""}
             {". "}
             {it.when === "day" ? `${words.first}.` : it.round ? `${words.laterIn}: ${it.round}.` : `${words.laterIn}.`}
             {words.land ? "" : ` ${giftStatus(it, claims)}.`}
-            {growing[it.id] ? ` ${growingLabel(growing[it.id])}.` : ""}
+            {it.growing ? ` ${growingLabel(it.growing)}.` : ""}
           </p>
+          {it.role === "garden" && it.mix?.length ? <MixFold item={it} plan={plan} /> : null}
         </div>
         <Button variant="outline" onClick={() => onEdit(it.id)} aria-label={`Edit ${it.label}`}>
           Edit
@@ -159,6 +165,24 @@ export default function ListView({ plan, claims, selectedId, onEdit }: ListViewP
         );
       })}
     </div>
+  );
+}
+
+/** A garden opens to its mix, by layer. */
+function MixFold({ item, plan }: { item: Item; plan: Plan }) {
+  const groups = groupByLayer(mixRows(item.mix, plan.land));
+  return (
+    <details className="mt-1 text-[15px]">
+      <summary className="flex min-h-11 cursor-pointer items-center text-[var(--wr-river-deep)] underline underline-offset-4">What grows in it</summary>
+      <ul className="m-0 mb-1 list-none p-0">
+        {groups.map((g) => (
+          <li key={g.layer} className="py-0.5">
+            <span className="font-semibold">{layerInfo(g.layer)?.name}: </span>
+            {g.rows.map((r) => r.plant.name).join(", ")}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

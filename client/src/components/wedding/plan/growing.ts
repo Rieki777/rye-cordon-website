@@ -4,18 +4,15 @@
  * where it is on that road: still a seed, growing in a pot at home, ready to
  * go into the ground, or in the ground.
  *
- * The plan has no field for this yet. Its `size` ("seed" or "potted") says
- * how a plant comes, which is close to the first two words but cannot tell
- * "ready" from "growing", or any of them from "in the ground". So the choice
- * is kept in this browser, per design and per item, and choosing "seed" or a
- * pot also sets the plant's size, which the plan does keep. The model change
- * that would make the whole choice real is one optional field on an item.
+ * The choice lives on the plant itself (`Item.growing`), so both partners see
+ * it. An earlier version kept it in this browser; `choicesToMove` finds any
+ * such choice for a design so the screen can move it onto its plant once, then
+ * clear it. Choosing "seed" or a pot also sets how the plant comes (`size`).
  */
 
-import { useCallback, useEffect, useState } from "react";
-import { ROLE_KIND, type Item, type PlantSize } from "@shared/wedding/types";
+import { ROLE_KIND, type Growing, type Item, type PlantSize } from "@shared/wedding/types";
 
-export type Growing = "seed" | "pot" | "ready" | "ground";
+export type { Growing };
 
 export interface GrowingStep {
   value: Growing;
@@ -34,9 +31,6 @@ export const growingLabel = (g: Growing): string => GROWING_STEPS.find((s) => s.
 /** The line that cites the books where this idea comes from. */
 export const GROWING_SOURCE = "In the books, families raise cedars and oaks from seed in clay pots in their city apartments, so the trees are already a meter high when the land is theirs (Book 5, Who Are We?: Anastasia's Russia).";
 
-/** The line that says plainly where the choice is kept. */
-export const GROWING_KEPT = "This note stays on this phone for now. The other person will not see it on theirs.";
-
 /** What the plan keeps for a choice: a seed is a seed, a plant in a pot or ready to move is potted, and one in the ground says nothing new. */
 export function sizeForGrowing(g: Growing): PlantSize | undefined {
   if (g === "seed") return "seed";
@@ -47,7 +41,7 @@ export function sizeForGrowing(g: Growing): PlantSize | undefined {
 /** Still at home: a seed, in a pot, or ready to go. */
 export const atHome = (g: Growing | undefined): boolean => g === "seed" || g === "pot" || g === "ready";
 
-/** Where this browser keeps the choices for one design. */
+/** Where this browser kept the choices for one design, before they lived on the plants. */
 export const growingKey = (planId: string) => `wr-growing-${planId}`;
 
 const VALUES: Growing[] = ["seed", "pot", "ready", "ground"];
@@ -70,66 +64,38 @@ export function parseGrowing(raw: unknown): Record<string, Growing> {
   return out;
 }
 
-/** What this page remembers while the browser keeps nothing (a private window), so the screen still follows the choice. */
-const memory: Record<string, Record<string, Growing>> = {};
-
-export function readGrowing(planId: string): Record<string, Growing> {
+/** What this browser still holds for a design from before. Never throws. */
+export function oldChoices(planId: string): Record<string, Growing> {
   try {
     return parseGrowing(window.localStorage.getItem(growingKey(planId)));
   } catch {
-    return memory[planId] ?? {};
+    return {};
   }
 }
 
-/** Keep the choices. False where the browser keeps nothing. */
-export function writeGrowing(planId: string, map: Record<string, Growing>): boolean {
-  memory[planId] = map;
+/** Let the old choices go. */
+export function clearOldChoices(planId: string): void {
   try {
-    if (Object.keys(map).length) window.localStorage.setItem(growingKey(planId), JSON.stringify(map));
-    else window.localStorage.removeItem(growingKey(planId));
-    return true;
+    window.localStorage.removeItem(growingKey(planId));
   } catch {
-    return false;
+    /* a browser that keeps nothing has nothing to clear */
   }
 }
 
-/** The choices with one changed. A null takes the note away. */
-export function withGrowing(map: Record<string, Growing>, itemId: string, value: Growing | null): Record<string, Growing> {
-  const next = { ...map };
-  if (value === null) delete next[itemId];
-  else next[itemId] = value;
-  return next;
+/** The choices still to move onto their plants: only for plants that are here and have said nothing yet. */
+export function choicesToMove(items: Item[], old: Record<string, Growing>): { id: string; growing: Growing }[] {
+  const out: { id: string; growing: Growing }[] = [];
+  for (const it of items) {
+    const g = old[it.id];
+    if (g && ROLE_KIND[it.role] === "plant" && !it.growing) out.push({ id: it.id, growing: g });
+  }
+  return out;
 }
 
-/** The plants of a design that are still at home, by what each choice says. */
-export function growingAtHome(items: Item[], map: Record<string, Growing>): Item[] {
-  return items.filter((i) => ROLE_KIND[i.role] === "plant" && atHome(map[i.id]));
+/** The plants of a design that are still at home, by what each says. */
+export function growingAtHome(items: Item[]): Item[] {
+  return items.filter((i) => ROLE_KIND[i.role] === "plant" && atHome(i.growing));
 }
 
 /** How many plants are still at home. */
-export const countAtHome = (items: Item[], map: Record<string, Growing>) => growingAtHome(items, map).length;
-
-/* ---------------- one shared copy while the page is open ---------------- */
-
-const listeners = new Set<() => void>();
-const tell = () => listeners.forEach((f) => f());
-
-/** The choices for a design, and a way to change one. Every screen that asks sees the same choices. */
-export function useGrowing(planId: string): [Record<string, Growing>, (itemId: string, value: Growing | null) => boolean] {
-  const [map, setMap] = useState<Record<string, Growing>>({});
-  useEffect(() => {
-    const read = () => setMap(readGrowing(planId));
-    read();
-    listeners.add(read);
-    return () => void listeners.delete(read);
-  }, [planId]);
-  const set = useCallback(
-    (itemId: string, value: Growing | null) => {
-      const ok = writeGrowing(planId, withGrowing(readGrowing(planId), itemId, value));
-      tell();
-      return ok;
-    },
-    [planId],
-  );
-  return [map, set];
-}
+export const countAtHome = (items: Item[]) => growingAtHome(items).length;

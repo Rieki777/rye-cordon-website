@@ -29,14 +29,15 @@ export interface PaletteProps {
   onGift: (role: ItemRole) => void;
   /** "strip" for a phone, "column" for a wide screen */
   layout: "strip" | "column";
-  /** a land design starts on its first group, the food forest */
+  /** kept for callers: every design now opens on the food forest */
   kind?: DesignKind;
   /** a next step asked for this group: open it (a tab on a phone) and bring it into view. `n` changes on every ask. */
   show?: { id: string; n: number } | null;
 }
 
-export default function Palette({ groups, choice, onChoose, onGift, layout, kind, show }: PaletteProps) {
-  const [tab, setTab] = useState((kind === "land" ? groups[0]?.id : groups[1]?.id) ?? groups[0]?.id ?? "");
+export default function Palette({ groups, choice, onChoose, onGift, layout, show }: PaletteProps) {
+  // every design opens on the food forest: we lean toward food that grows like a forest
+  const [tab, setTab] = useState((groups.find((g) => g.id === "forest") ?? groups[0])?.id ?? "");
   const [own, setOwn] = useState(false);
   // a next step from the gauges asks for a group: open its tab, or on a wide screen bring its heading into view
   useEffect(() => {

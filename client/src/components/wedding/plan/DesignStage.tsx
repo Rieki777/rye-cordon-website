@@ -23,7 +23,10 @@ import { plantById, plantWord } from "@shared/wedding/plants";
 import type { GaugeGo } from "@shared/wedding/wholeness";
 import { type Item, type ItemRole, type Land, type Layer, type Note, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import EditorMap, { type Tool } from "./EditorMap";
+import GrowsHere from "./GrowsHere";
 import ItemPanel from "./ItemPanel";
+import { growAnnualsStep } from "./garden";
+import { choicesToMove, clearOldChoices, oldChoices, sizeForGrowing } from "./growing";
 import ListView from "./ListView";
 import { LandNotes, NoteComposer, Talking } from "./Notes";
 import Palette from "./Palette";
@@ -103,6 +106,9 @@ function landSummary(land: Land): string {
   return `${size}, ${CLIMATE_WORD[land.climate]}${land.zone ? `, zone ${land.zone}` : ""}`;
 }
 
+/** Said on the empty design: the tool leans toward food that grows like a forest. */
+const FOREST_START = "Food here grows like a forest, a meadow or a savanna, many kinds together, not rows of one crop.";
+
 /** A tiny flag kept in this browser: this wedding chose bare land. */
 const bareKey = (id: string) => `wr-bare-${id}`;
 function readBare(id: string): boolean {
@@ -142,7 +148,7 @@ function Starting({ onBare }: { onBare: () => void }) {
   const kind = kindOf(view.plan);
   const words = wordsFor(kind);
   return (
-    <Page title={c.title} lead={c.lead} hand={c.hand}>
+    <Page title={c.title} lead={`${c.lead} ${FOREST_START}`} hand={c.hand}>
       <div className="grid gap-4 md:grid-cols-2">
         <Card as="section" aria-labelledby="start-books" className="flex flex-col gap-3">
           <h2 id="start-books" className="m-0 text-xl font-medium">
@@ -215,6 +221,31 @@ export default function DesignStage() {
   const [guildId, setGuildId] = useState<string | null>(null);
   const [offer, setOffer] = useState<string | null>(null);
   const [showGroup, setShowGroup] = useState<{ id: string; n: number } | null>(null);
+  // "What grows here?": the garden just placed, until its mix is planted or put off
+  const [growsHere, setGrowsHere] = useState<string | null>(null);
+
+  // a "where it is now" choice an earlier version kept in this browser moves onto its plant, once, then is cleared
+  const movedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (movedFor.current === plan.id) return;
+    movedFor.current = plan.id;
+    const old = oldChoices(plan.id);
+    if (!Object.keys(old).length) return;
+    const moves = choicesToMove(plan.items, old);
+    if (!moves.length) return clearOldChoices(plan.id);
+    void (async () => {
+      let all = true;
+      for (const m of moves) {
+        const it = plan.items.find((i) => i.id === m.id);
+        const size = sizeForGrowing(m.growing);
+        const r = await live.current.act({ step: "item.update", id: m.id, patch: { growing: m.growing, ...(size && it && !it.size ? { size } : {}) } });
+        if (!r) all = false;
+      }
+      if (all) clearOldChoices(plan.id);
+      else movedFor.current = null;
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan.id]);
 
   const began = plan.items.length > 0 || bare;
   const selected = selectedId ? plan.items.find((i) => i.id === selectedId) : undefined;
@@ -310,6 +341,7 @@ export default function DesignStage() {
   }, [justNamed, plan]);
   const offered = offer ? plan.items.find((i) => i.id === offer) : undefined;
   const offerLive = !!offered && !plan.items.some((o) => o.companionOf === offered.id);
+  const growsItem = growsHere ? plan.items.find((i) => i.id === growsHere && i.role === "garden") : undefined;
   const guildItem = guildId ? plan.items.find((i) => i.id === guildId) ?? null : null;
   const openGuild = (item: Item) => {
     setDetails(false);
@@ -340,6 +372,7 @@ export default function DesignStage() {
       const item = c.kind === "place" ? placeItem(c.role, at, p, c.label) : singleItem(c, at, p);
       const r = await addItem(item);
       if (r) setSaid(`Placed ${(item?.label ?? "it").replace(/^A(n?) /, "a$1 ")}. Its details are beside the map.`);
+      if (r?.id && c.kind === "place" && c.role === "garden") setGrowsHere(r.id);
       return !!r;
     },
     [addItem],
@@ -590,6 +623,17 @@ export default function DesignStage() {
     setSelectedId(id);
     if (!wide) setDetails(true);
   };
+  /** the sun window note's button: a young forest garden over the young trees, with its mix, in one step */
+  const growAnnuals = async () => {
+    const step = growAnnualsStep(live.current.plan.items, live.current.plan.land);
+    if (!step) return;
+    const r = await act(step);
+    if (r?.id) {
+      setSelectedId(r.id);
+      setMode("map");
+      setSaid("A young forest garden is on the map between the young trees, with its mix. Its details show the sun window.");
+    }
+  };
   const showNote = (n: Note) => {
     if (n.itemId) setSelectedId(n.itemId);
     setMode("map");
@@ -722,6 +766,7 @@ export default function DesignStage() {
         <LineControls name={roleLabel(choice.role).toLowerCase()} points={draw.length} onFinish={() => void finishLine()} onUndo={() => setDraw(undoPoint(draw))} onCancel={endTool} />
       ) : null}
       {tool === "stamp" && stamp ? <StampControls label={stamp.label} count={stamped} onDone={endTool} /> : null}
+      {growsItem && !growsItem.mix?.length ? <GrowsHere key={growsItem.id} item={growsItem} plan={plan} onDone={() => setGrowsHere(null)} /> : null}
       {offerLive && offered ? (
         <GuildOffer
           name={plantById(offered.plantId) ? plantWord(plantById(offered.plantId)!) : offered.label}
@@ -834,7 +879,7 @@ export default function DesignStage() {
       {wide ? landPanel : null}
       {wide ? panel : null}
       {wide || mode === "list" ? wholePanel : null}
-      <LandNotes notes={notes} counts={counts} kind={design} onSelect={(id) => openDetails(id)} />
+      <LandNotes notes={notes} counts={counts} kind={design} onSelect={(id) => openDetails(id)} onGrowAnnuals={() => void growAnnuals()} />
       <Talking plan={plan} seat={seat} onStart={() => setDraft({ at: { x: plan.land.widthM / 2, y: plan.land.depthM / 2 } })} onShow={showNote} />
     </>
   );

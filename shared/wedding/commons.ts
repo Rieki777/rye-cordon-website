@@ -14,7 +14,7 @@
 import { stripUrls } from "./apply";
 import { areaWords, landArea } from "./geometry";
 import { layerOf } from "./land";
-import { LIMITS, ROLE_KIND, type Circle, type Climate, type Compass, type Docs, type Item, type ItemRole, type Layer, type Plan, type Point, type Private, type Shared, type After } from "./types";
+import { GARDEN_STYLES, LIMITS, ROLE_KIND, type Circle, type Climate, type Compass, type Docs, type GardenStyle, type Growing, type Item, type ItemRole, type Layer, type Plan, type Point, type Private, type Shared, type After } from "./types";
 
 /** The public id of a design: twelve characters. Checked before any store is touched. */
 export const COMMONS_ID = /^[A-Za-z0-9_-]{12}$/;
@@ -31,6 +31,12 @@ export interface PublicItem {
   area?: { w: number; h: number };
   path?: Point[];
   layer?: Layer;
+  /** a garden's way of growing: a mixed polyculture, a young forest garden, or rows */
+  style?: GardenStyle;
+  /** the plants blended in a garden, by library id */
+  mix?: string[];
+  /** where a plant is on its way to the land */
+  growing?: Growing;
   qty: number;
 }
 
@@ -120,6 +126,7 @@ export function cleanText(text: unknown, max: number): string {
 const num = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) ? Math.round(n * 100) / 100 : 0);
 const pt = (p: Point): Point => ({ x: num(p.x), y: num(p.y) });
 const PLANT_ID = /^[a-z0-9][a-z0-9-]{0,59}$/;
+const GROWING: Growing[] = ["seed", "pot", "ready", "ground"];
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -146,6 +153,13 @@ function publicItem(it: Item, kids: string[]): PublicItem | null {
   if (it.area) out.area = { w: num(it.area.w), h: num(it.area.h) };
   if (it.path && it.path.length >= 2) out.path = it.path.slice(0, LIMITS.pathPoints).map(pt);
   if (it.layer) out.layer = it.layer;
+  // how a garden grows and what is blended in it hold no private text: a style word and library ids
+  if (it.role === "garden" && it.style && GARDEN_STYLES.includes(it.style)) out.style = it.style;
+  if (it.role === "garden" && it.mix?.length) {
+    const mix = Array.from(new Set(it.mix.filter((id) => typeof id === "string" && PLANT_ID.test(id)))).slice(0, LIMITS.mix);
+    if (mix.length) out.mix = mix;
+  }
+  if (ROLE_KIND[it.role] === "plant" && it.growing && GROWING.includes(it.growing)) out.growing = it.growing;
   return out;
 }
 
@@ -244,6 +258,9 @@ export function planOfPublic(d: PublicDesign): Plan {
     ...(p.area ? { area: p.area } : {}),
     ...(p.path ? { path: p.path } : {}),
     ...(p.layer ? { layer: p.layer } : {}),
+    ...(p.style ? { style: p.style } : {}),
+    ...(p.mix ? { mix: p.mix } : {}),
+    ...(p.growing ? { growing: p.growing } : {}),
     qty: p.qty,
     when: "day" as const,
     gift: { open: false },

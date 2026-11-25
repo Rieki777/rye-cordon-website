@@ -14,6 +14,13 @@ import { ORDER_SOURCE, designOrder, wholeCount, wholeness, wholenessLine, type G
 import type { Plan } from "@shared/wedding/types";
 import { kindOf, wordsFor } from "./helpers";
 
+/** Where the order speaks of food, it speaks of a forest, a meadow or a savanna, not of beds. */
+const ORDER_WORDS: Record<string, string> = {
+  areas: "Name the garden as a mixed meadow of food, and the pasture and the wild corner, so each has room before the trees fill in.",
+  smaller: "Shrubs, herbs, roots, vines and mushrooms fill in beneath the trees, the way a forest, a meadow or a savanna holds its food.",
+};
+const ORDER_LEAN = "I lean toward food that grows like a forest, a meadow or a savanna: many kinds together, and few straight rows.";
+
 /** A small ring, filled as far as the gauge has come. The words beside it say the same thing. */
 function Dial({ g }: { g: Gauge }) {
   const r = 18;
@@ -108,6 +115,7 @@ export default function Wholeness({ plan, onGo, defaultOpen = false, defaultOrde
         {order ? (
           <div id={orderId} className="mt-2 flex flex-col gap-3">
             <p className="m-0 text-[15px] text-[var(--wr-soft)]">{ORDER_SOURCE}</p>
+            <p className="m-0 text-[15px] text-[var(--wr-soft)]">{ORDER_LEAN}</p>
             <ol className="m-0 flex list-none flex-col gap-3 p-0">
               {steps.map((s, i) => (
                 <li key={s.id} className="flex gap-3">
@@ -119,7 +127,7 @@ export default function Wholeness({ plan, onGo, defaultOpen = false, defaultOrde
                       {i + 1}. {s.title}
                       <span className="sr-only">{s.done ? ", something is there" : ", nothing yet"}</span>
                     </h3>
-                    <p className="m-0 text-[15px]">{s.why}</p>
+                    <p className="m-0 text-[15px]">{ORDER_WORDS[s.id] ?? s.why}</p>
                     <div>
                       <Button variant="outline" onClick={() => onGo({ label: s.button, group: s.group })}>
                         {s.button}

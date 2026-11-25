@@ -215,6 +215,7 @@ function Body({ item, plan, guild, onClose, onPlanted }: { item: Item; plan: Pla
                   </span>
                   {s.title}
                   {s.optional ? <span className="wr-chip">If you like</span> : null}
+                  {s.temporary ? <span className="wr-chip">For a few years</span> : null}
                 </legend>
                 <p className="m-0 text-[15px]">{s.why}</p>
                 <p className="m-0 text-[13px] text-[var(--wr-soft)]">
