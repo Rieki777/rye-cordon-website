@@ -16,7 +16,10 @@ import { Button, Card, Check, Notice, Page, Segmented, Sheet } from "@/component
 import { TROUBLE, usePace, useWedding } from "@/components/wedding/store";
 import { STAGE_COPY } from "@shared/wedding/copy";
 import { areaWords, landArea } from "@shared/wedding/geometry";
-import { layerCounts, layerOf, plantCounts, plantsFor } from "@shared/wedding/land";
+import { layerCounts, layerOf, plantCounts, plantsFor, type LandNote } from "@shared/wedding/land";
+import { guildFor, guildGaps, isGuildCenter, isOpenLibrary } from "@shared/wedding/guilds";
+import { plantById, plantWord } from "@shared/wedding/plants";
+import type { GaugeGo } from "@shared/wedding/wholeness";
 import { type Item, type ItemRole, type Land, type Layer, type Note, type Point, type Season, type Years } from "@shared/wedding/types";
 import EditorMap, { type Tool } from "./EditorMap";
 import ItemPanel from "./ItemPanel";
@@ -27,6 +30,8 @@ import LandPanel from "./LandPanel";
 import { BoundaryControls, LineControls, ScaleControls, StampControls } from "./LandTools";
 import { BoundaryEditor, DraftLine, MeasurePins } from "./LandOverlays";
 import WhatIsIt from "./WhatIsIt";
+import GuildSheet, { GuildOffer } from "./GuildSheet";
+import Wholeness from "./Wholeness";
 import LayerToggles, { presentLayers, useHiddenLayers } from "./LayerToggles";
 import {
   addPoint,
@@ -193,6 +198,11 @@ export default function DesignStage() {
   const [labels, setLabels] = useState(false);
   const [hiddenSaved, setHiddenSaved] = useHiddenLayers(plan.id);
   const mapTop = useRef<HTMLDivElement>(null);
+  const paletteTop = useRef<HTMLDivElement>(null);
+  // the guild sheet, the quiet offer after "What is it?", and where a next step sends the palette
+  const [guildId, setGuildId] = useState<string | null>(null);
+  const [offer, setOffer] = useState<string | null>(null);
+  const [showGroup, setShowGroup] = useState<{ id: string; n: number } | null>(null);
 
   const began = plan.items.length > 0 || bare;
   const selected = selectedId ? plan.items.find((i) => i.id === selectedId) : undefined;
@@ -206,7 +216,10 @@ export default function DesignStage() {
   const design = kindOf(plan);
   const words = wordsFor(design);
   const groups = useMemo(() => paletteFor(plan.land, design), [plan.land, design]);
-  const notes = useMemo(() => notesFor(plan), [plan]);
+  const notes = useMemo<LandNote[]>(
+    () => [...notesFor(plan), ...guildGaps(plan, plan.land).map((g) => ({ id: `guild:${g.itemId}`, tone: "ask" as const, text: g.text, itemId: g.itemId }))],
+    [plan],
+  );
   // layers turned off for looking: only those the plan still has plants in
   const layers = useMemo(() => presentLayers(layerCounts(plan)), [plan]);
   const hideLayers = useMemo(() => hiddenSaved.filter((l) => layers.some((x) => x.id === l)), [hiddenSaved, layers]);
@@ -255,6 +268,35 @@ export default function DesignStage() {
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
   }, []);
+
+  // "What is it?" closing offers the tree's guild, quietly and once. The plan may arrive a moment after the sheet closes, so it waits a little.
+  const wasNaming = useRef<string | null>(null);
+  const [justNamed, setJustNamed] = useState<string | null>(null);
+  useEffect(() => {
+    const before = wasNaming.current;
+    wasNaming.current = naming;
+    if (before && !naming) setJustNamed(before);
+  }, [naming]);
+  useEffect(() => {
+    if (!justNamed) return;
+    const it = plan.items.find((i) => i.id === justNamed);
+    const ready = !!it && !!it.plantId && !isOpenLibrary(it) && isGuildCenter(it) && !!guildFor(it, plan.land, { items: plan.items }) && !plan.items.some((o) => o.companionOf === it.id);
+    if (ready) {
+      setOffer(justNamed);
+      setJustNamed(null);
+      return;
+    }
+    const t = window.setTimeout(() => setJustNamed(null), 1500);
+    return () => window.clearTimeout(t);
+  }, [justNamed, plan]);
+  const offered = offer ? plan.items.find((i) => i.id === offer) : undefined;
+  const offerLive = !!offered && !plan.items.some((o) => o.companionOf === offered.id);
+  const guildItem = guildId ? plan.items.find((i) => i.id === guildId) ?? null : null;
+  const openGuild = (item: Item) => {
+    setDetails(false);
+    setOffer(null);
+    setGuildId(item.id);
+  };
 
   const addItem = useCallback(async (item: ReturnType<typeof singleItem>) => {
     if (!item) return null;
@@ -394,6 +436,18 @@ export default function DesignStage() {
     setDetails(false);
     setSaid("");
     mapTop.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+
+  /** a next step from the gauges: open the right palette group, and choose the layer when it names one */
+  const goTo = (go: GaugeGo) => {
+    setMode("map");
+    setShowGroup({ id: go.group, n: Date.now() });
+    if (go.layer) {
+      choose({ kind: "layer", role: "layer-plant", layer: go.layer });
+      if (!wide) window.setTimeout(() => mapTop.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+    } else if (!wide) {
+      window.setTimeout(() => paletteTop.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+    }
   };
 
   const applyScale = async (r: ScaleResult) => {
@@ -554,6 +608,13 @@ export default function DesignStage() {
         <LineControls name={roleLabel(choice.role).toLowerCase()} points={draw.length} onFinish={() => void finishLine()} onUndo={() => setDraw(undoPoint(draw))} onCancel={endTool} />
       ) : null}
       {tool === "stamp" && stamp ? <StampControls label={stamp.label} count={stamped} onDone={endTool} /> : null}
+      {offerLive && offered ? (
+        <GuildOffer
+          name={plantById(offered.plantId) ? plantWord(plantById(offered.plantId)!) : offered.label}
+          onOpen={() => openGuild(offered)}
+          onDismiss={() => setOffer(null)}
+        />
+      ) : null}
     </div>
   );
 
@@ -592,7 +653,7 @@ export default function DesignStage() {
     ) : undefined;
 
   const map = (
-    <div ref={mapTop} className="scroll-mt-4">
+    <div ref={mapTop} className="scroll-mt-20">
       <EditorMap
         plan={shownPlan}
         ground={ground}
@@ -629,6 +690,7 @@ export default function DesignStage() {
       }}
       onSelect={(id) => setSelectedId(id)}
       onStamp={startStamp}
+      onGuild={openGuild}
     />
   ) : (
     <Card as="section" aria-labelledby="sel-empty">
@@ -639,6 +701,7 @@ export default function DesignStage() {
     </Card>
   );
 
+  const wholePanel = <Wholeness plan={plan} onGo={goTo} />;
   const landPanel = (
     <LandPanel plan={plan} wide={wide} running={tool === "scale" || tool === "boundary" ? tool : null} onStart={startLandTool} onFadePreview={setFade} onCleared={clearDrawing} />
   );
@@ -647,6 +710,7 @@ export default function DesignStage() {
     <>
       {wide ? landPanel : null}
       {wide ? panel : null}
+      {wide || mode === "list" ? wholePanel : null}
       <LandNotes notes={notes} counts={counts} kind={design} onSelect={(id) => openDetails(id)} />
       <Talking plan={plan} seat={seat} onStart={() => setDraft({ at: { x: plan.land.widthM / 2, y: plan.land.depthM / 2 } })} onShow={showNote} />
     </>
@@ -713,6 +777,18 @@ export default function DesignStage() {
       {naming_item ? <WhatIsIt key={naming_item.id} item={naming_item} land={plan.land} onDone={() => setNaming(null)} /> : null}
     </Sheet>
   );
+  const guildSheet = (
+    <GuildSheet
+      item={guildItem}
+      plan={plan}
+      open={!!guildItem}
+      onClose={() => setGuildId(null)}
+      onPlanted={(n, tree) => {
+        setSelectedId(tree.id);
+        setSaid(`Planted ${n} ${n === 1 ? "helper" : "helpers"} around ${tree.label}. They are on the map and in the list now.`);
+      }}
+    />
+  );
   const composer = (
     <Sheet open={!!draft} onClose={() => setDraft(null)} title="A note on the map">
       {draft ? <NoteComposer plan={plan} at={draft.at} itemId={draft.itemId} onDone={() => setDraft(null)} /> : null}
@@ -722,7 +798,11 @@ export default function DesignStage() {
   /* ---------- wide layout ---------- */
 
   if (wide) {
-    const palette = <Palette groups={groups} choice={choice} onChoose={choose} onGift={(r) => void gift(r)} layout="column" kind={design} />;
+    const palette = (
+      <div ref={paletteTop}>
+        <Palette groups={groups} choice={choice} onChoose={choose} onGift={(r) => void gift(r)} layout="column" kind={design} show={showGroup} />
+      </div>
+    );
     return (
       <div className="wr mx-auto w-full max-w-[1280px] px-4 pb-14 pt-4">
         {header}
@@ -751,6 +831,7 @@ export default function DesignStage() {
         )}
         {composer}
         {naming_sheet}
+        {guildSheet}
       </div>
     );
   }
@@ -778,9 +859,12 @@ export default function DesignStage() {
             </Card>
           ) : null}
           {controls}
+          {wholePanel}
           {landPanel}
           {tools("grid-cols-3")}
-          <Palette groups={groups} choice={choice} onChoose={choose} onGift={(r) => void gift(r)} layout="strip" kind={design} />
+          <div ref={paletteTop} className="scroll-mt-20">
+            <Palette groups={groups} choice={choice} onChoose={choose} onGift={(r) => void gift(r)} layout="strip" kind={design} show={showGroup} />
+          </div>
           {right}
         </div>
       ) : (
@@ -805,11 +889,13 @@ export default function DesignStage() {
             }}
             onSelect={(id) => setSelectedId(id)}
             onStamp={startStamp}
+            onGuild={openGuild}
           />
         ) : null}
       </Sheet>
       {composer}
       {naming_sheet}
+      {guildSheet}
     </div>
   );
 }

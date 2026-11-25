@@ -11,6 +11,8 @@ import { Button, Card, Check, Notice, Segmented, Select } from "@/components/wed
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { itemName, pathLength } from "@shared/wedding/geometry";
 import { companionsFor, type LandNote } from "@shared/wedding/land";
+import { guildFor, isGuildCenter, isOpenLibrary } from "@shared/wedding/guilds";
+import { plantById, plantWord } from "@shared/wedding/plants";
 import type { ItemIn } from "@shared/wedding/steps";
 import { LAYERS, ROLE_KIND, isLine, type Item, type Layer, type Plan, type Seat, type Years } from "@shared/wedding/types";
 import { DraftArea, DraftField, NumberField, RequiredField } from "./fields";
@@ -37,9 +39,11 @@ export interface ItemPanelProps {
   onSelect: (id: string) => void;
   /** start stamping: every tap on the land adds another like this one */
   onStamp: (item: Item) => void;
+  /** open the guild sheet for this tree */
+  onGuild?: (item: Item) => void;
 }
 
-export default function ItemPanel({ item, plan, seat, years, notes, taken, onGone, onSelect, onStamp }: ItemPanelProps) {
+export default function ItemPanel({ item, plan, seat, years, notes, taken, onGone, onSelect, onStamp, onGuild }: ItemPanelProps) {
   const { act, error } = useWedding();
   const now = useNow(15000);
   const [confirm, setConfirm] = useState(false);
@@ -52,8 +56,17 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
 
   const patch = (p: Partial<ItemIn>) => act({ step: "item.update", id: item.id, patch: p });
   const crown = crownSentence(item, years);
-  const small = plan.items.filter((i) => i.companionOf === item.id);
-  const mine = notes.filter((n) => n.itemId === item.id);
+  const tied = plan.items.filter((i) => i.companionOf === item.id);
+  // the small plants and materials at a tree's foot, and the helpers a guild planted around it
+  const small = tied.filter((i) => i.role !== "layer-plant");
+  const helpers = tied.filter((i) => i.role === "layer-plant");
+  const mine = notes.filter((n) => n.itemId === item.id && !n.id.startsWith("guild:"));
+  // a guild is offered for a tree or large shrub of ours. A plant from the open library has no jobs on file yet.
+  const guild = onGuild && (item.plantId || item.custom) && isGuildCenter(item) ? (isOpenLibrary(item) ? "library" : guildFor(item, land, { items: plan.items }) ? "ours" : null) : null;
+  const guildName = (() => {
+    const p = plantById(item.plantId);
+    return p ? plantWord(p) : itemName(item, kindName).toLowerCase();
+  })();
   const isLayer = item.role === "layer-plant";
   const line = isLine(item.role) && !!item.path;
   const plants = isLayer ? plantsForLayerHere(item.layer ?? 2, land) : kind === "plant" && item.plantId ? swapChoices(item, land) : [];
@@ -160,6 +173,17 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
             Place more like this
           </Button>
         </div>
+      ) : null}
+
+      {guild === "ours" ? (
+        <div className="mt-3 flex flex-col gap-1">
+          <Button variant="gold" onClick={() => onGuild?.(item)}>
+            Want the {guildName} guild?
+          </Button>
+          <p className="m-0 text-[13px] text-[var(--wr-soft)]">A ring of helpers for it, each with a job. You choose them.</p>
+        </div>
+      ) : guild === "library" ? (
+        <p className="m-0 mt-3 text-[13px] text-[var(--wr-soft)]">Guild suggestions come from our own library for now, so I have none for a plant from the open library.</p>
       ) : null}
 
       {mine.map((n) => (
@@ -278,6 +302,21 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
 
         </>
       )}
+
+      {helpers.length ? (
+        <div className="mt-4">
+          <h3 className="wr-eyebrow mb-1 mt-0">Its helpers</h3>
+          <ul className="m-0 list-none p-0 text-[15px]">
+            {helpers.map((s) => (
+              <li key={s.id}>
+                <button type="button" className="min-h-9 text-left underline decoration-[var(--wr-line-strong)] underline-offset-4 [@media(pointer:coarse)]:min-h-11" onClick={() => onSelect(s.id)}>
+                  {s.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {TREE_GIFTS.has(item.role) ? (
         <div className="mt-4">

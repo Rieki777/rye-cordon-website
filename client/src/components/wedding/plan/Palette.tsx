@@ -6,7 +6,7 @@
  * `plantsFor`, so what is offered suits the land's climate.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Chip, Field, Select } from "@/components/wedding/kit";
 import type { ItemRole } from "@shared/wedding/types";
 import { type Choice, type DesignKind, type PaletteEntry, type PaletteGroup } from "./helpers";
@@ -31,11 +31,24 @@ export interface PaletteProps {
   layout: "strip" | "column";
   /** a land design starts on its first group, the food forest */
   kind?: DesignKind;
+  /** a next step asked for this group: open it (a tab on a phone) and bring it into view. `n` changes on every ask. */
+  show?: { id: string; n: number } | null;
 }
 
-export default function Palette({ groups, choice, onChoose, onGift, layout, kind }: PaletteProps) {
+export default function Palette({ groups, choice, onChoose, onGift, layout, kind, show }: PaletteProps) {
   const [tab, setTab] = useState((kind === "land" ? groups[0]?.id : groups[1]?.id) ?? groups[0]?.id ?? "");
   const [own, setOwn] = useState(false);
+  // a next step from the gauges asks for a group: open its tab, or on a wide screen bring its heading into view
+  useEffect(() => {
+    if (!show || !groups.some((g) => g.id === show.id)) return;
+    setTab(show.id);
+    if (layout === "column") {
+      const h = document.getElementById(`pal-${show.id}`);
+      h?.scrollIntoView({ block: "nearest" });
+      h?.focus({ preventScroll: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show?.n]);
   const pick = (e: PaletteEntry) => (e.choice.kind === "gift" ? onGift(e.choice.role) : onChoose(e.choice));
 
   const custom = own ? <CustomPlant onDone={(c) => { setOwn(false); onChoose(c); }} onCancel={() => setOwn(false)} /> : null;
@@ -88,7 +101,7 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, kind
       <h2 id="pal-head" className="sr-only">What to place</h2>
       {groups.map((g) => (
         <div key={g.id} role="group" aria-labelledby={`pal-${g.id}`} className="flex flex-col">
-          <h3 id={`pal-${g.id}`} className="wr-eyebrow mb-1 mt-3 first:mt-0">
+          <h3 id={`pal-${g.id}`} tabIndex={-1} className="wr-eyebrow mb-1 mt-3 outline-offset-2 first:mt-0">
             {g.title}
           </h3>
           {g.entries.map((e) => (

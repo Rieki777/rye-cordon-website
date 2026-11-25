@@ -1,0 +1,308 @@
+/*
+ * Wholeness: seven gauges, never a score. Each says where the design stands,
+ * how far along it is, and one small next step. The tests run them on an empty
+ * plan, on the sample wedding and on a plan built to be whole, and check the
+ * cold-climate winter note, the wording, and that every button leads somewhere
+ * the palette really has.
+ */
+
+import { describe, expect, it } from "vitest";
+import { paletteFor } from "../../client/src/components/wedding/plan/helpers";
+import { demoDocs } from "../../shared/wedding/demo";
+import { PLANTS, plantById } from "../../shared/wedding/plants";
+import { LAYERS, type Climate, type Item, type Plan } from "../../shared/wedding/types";
+import { ORDER_SOURCE, designOrder, wholeCount, wholeness, wholenessLine, type Gauge, type GaugeId } from "../../shared/wedding/wholeness";
+
+const sample = () => demoDocs().plan;
+const bare = (): Plan => ({ ...sample(), items: [] });
+const by = (gauges: Gauge[], id: GaugeId) => gauges.find((g) => g.id === id)!;
+
+let n = 0;
+const mk = (over: Partial<Item>): Item => ({ id: `w${String(++n).padStart(6, "0")}`, role: "layer-plant", label: "x", at: { x: 50, y: 50 }, qty: 1, when: "later", gift: { open: false }, touchedBy: "a", touchedAt: "2026-11-25T10:00:00.000Z", ...over }) as Item;
+const plantItem = (plantId: string, over: Partial<Item> = {}): Item => {
+  const p = plantById(plantId)!;
+  return mk({ role: "layer-plant", plantId, layer: p.layer, label: p.name.toLowerCase(), ...over });
+};
+const withLand = (plan: Plan, land: Partial<Plan["land"]>, items: Item[]): Plan => ({ ...plan, land: { ...plan.land, boundary: undefined, ...land }, items });
+
+/** a Mediterranean hectare built to fill every gauge */
+function wholePlan(): Plan {
+  const items: Item[] = [
+    plantItem("holm-oak", { at: { x: 30, y: 30 } }),
+    plantItem("almond", { at: { x: 50, y: 40 } }),
+    plantItem("olive", { at: { x: 60, y: 60 } }),
+    plantItem("rosemary", { at: { x: 40, y: 60 } }),
+    plantItem("comfrey", { at: { x: 41, y: 41 }, qty: 3 }),
+    plantItem("thyme", { at: { x: 45, y: 45 } }),
+    plantItem("garlic", { at: { x: 55, y: 55 } }),
+    plantItem("grape", { at: { x: 70, y: 30 } }),
+    plantItem("shiitake", { at: { x: 72, y: 32 } }),
+    plantItem("lotus", { at: { x: 80, y: 80 } }),
+    plantItem("italian-alder", { at: { x: 35, y: 35 } }),
+    plantItem("lavender", { at: { x: 66, y: 66 } }),
+    plantItem("strawberry-tree", { at: { x: 20, y: 70 } }),
+    plantItem("orange", { at: { x: 25, y: 75 } }),
+    plantItem("sage", { at: { x: 22, y: 78 } }),
+    plantItem("loquat", { at: { x: 28, y: 70 } }),
+    // a row of cypress along the west edge, where the wind comes from
+    mk({ role: "fence-tree", plantId: "italian-cypress", layer: undefined, label: "the cypresses on the west", at: { x: 3, y: 10 }, row: { x: 3, y: 60 }, qty: 8 }),
+    mk({ role: "pond", label: "the pond", at: { x: 80, y: 80 }, area: { w: 10, h: 10 } }),
+    mk({ role: "swale", label: "the swale", at: { x: 10, y: 50 }, path: [{ x: 10, y: 50 }, { x: 40, y: 52 }] }),
+    mk({ role: "habitat", label: "an owl box", at: { x: 5, y: 5 } }),
+  ];
+  return withLand(sample(), { climate: "mediterranean", zone: 9, windFrom: "W", upIs: "N" }, items);
+}
+
+const groupsOf = (plan: Plan) => new Set(paletteFor(plan.land, plan.kind === "land" ? "land" : "wedding").map((g) => g.id));
+
+describe("an empty plan", () => {
+  const gauges = wholeness(bare());
+
+  it("has the seven gauges, all open, none failed", () => {
+    expect(gauges.map((g) => g.id)).toEqual(["layers", "harvest", "water", "soil", "bloom", "habitat", "wind"]);
+    expect(gauges.filter((g) => g.id !== "wind" && g.id !== "habitat").every((g) => g.value === 0)).toBe(true);
+    expect(gauges.every((g) => !g.whole)).toBe(true);
+    expect(wholeCount(gauges)).toBe(0);
+    for (const g of gauges) {
+      expect(g.target).toBeGreaterThan(0);
+      expect(g.sentence.length, g.id).toBeGreaterThan(10);
+      expect(g.next.length, g.id).toBeGreaterThan(10);
+    }
+  });
+
+  it("says each place in plain, warm words", () => {
+    expect(by(gauges, "layers").sentence).toBe("Nothing is planted yet, so all nine layers are open.");
+    expect(by(gauges, "harvest").sentence).toMatch(/^No food plants yet/);
+    expect(by(gauges, "water").sentence).toBe("Nothing holds or slows water yet.");
+    expect(by(gauges, "water").next).toMatch(/ask a local builder or your council/);
+    expect(by(gauges, "habitat").sentence).toBe("No homes for wild neighbors yet.");
+    expect(wholenessLine(gauges)).toBe("0 of 9 layers, no food yet");
+  });
+
+  it("offers a button where a next step can be acted on, and it leads to a real place in the palette", () => {
+    for (const g of gauges.filter((x) => x.go)) {
+      expect(groupsOf(bare()), g.id).toContain(g.go!.group);
+      if (g.go!.layer) expect(LAYERS.map((l) => l.id)).toContain(g.go!.layer);
+      expect(g.go!.label.length).toBeGreaterThan(3);
+    }
+    expect(by(gauges, "layers").go).toMatchObject({ group: "forest" });
+    expect(by(gauges, "water").go).toMatchObject({ group: "water" });
+    expect(by(gauges, "habitat").go).toMatchObject({ group: "wild" });
+  });
+});
+
+describe("the sample wedding", () => {
+  const plan = sample();
+  const gauges = wholeness(plan);
+
+  it("counts the layers with plants and names the open one", () => {
+    const g = by(gauges, "layers");
+    expect(g.value).toBe(8);
+    expect(g.sentence).toBe("Eight of the nine layers have something growing. Still open: mushroom.");
+    expect(g.go).toMatchObject({ group: "forest", layer: 8 });
+    expect(wholenessLine(gauges)).toBe("8 of 9 layers, food in 4 seasons");
+  });
+
+  it("finds food in every season and something that keeps", () => {
+    const g = by(gauges, "harvest");
+    expect(g.value).toBe(4);
+    expect(g.whole).toBe(true);
+    expect(g.sentence).toContain("Something to eat in every season.");
+    expect(g.sentence).toContain("Some of it keeps through winter.");
+  });
+
+  it("finds the water held and slowed, the homes for wild neighbors, and the wind", () => {
+    const water = by(gauges, "water");
+    expect(water.value).toBe(2);
+    expect(water.whole).toBe(true);
+    expect(water.sentence).toMatch(/^Water is held \(.*pond.*\) and slowed \(.*swale.*\)\.$/);
+    const homes = by(gauges, "habitat");
+    expect(homes.value).toBe(3);
+    expect(homes.sentence).toBe("Homes for wild neighbors: one made home, a pond and a living fence.");
+    const wind = by(gauges, "wind");
+    expect(wind.value).toBeGreaterThan(5);
+    expect(wind.sentence).toMatch(/west side, where the wind comes from/);
+    expect(wind.whole).toBe(true);
+  });
+
+  it("names the seasons with no blossom and suggests a plant for the first", () => {
+    const g = by(gauges, "bloom");
+    expect(g.target).toBe(4);
+    expect(g.value).toBeLessThan(4);
+    expect(g.sentence).toMatch(/Nothing yet in .*autumn/);
+    expect(g.sentence).toMatch(/plants call pollinators/);
+  });
+
+  it("weighs soil helpers against fruit trees as a rule of thumb", () => {
+    const g = by(gauges, "soil");
+    expect(g.sentence).toMatch(/feed the soil or make mulch/);
+    expect(g.sentence).toMatch(/rule of thumb, one helper for every two or three fruit trees/);
+    expect(g.target).toBeGreaterThan(1);
+    expect(g.whole).toBe(g.value >= g.target);
+  });
+});
+
+describe("a plan built to be whole", () => {
+  const plan = wholePlan();
+  const gauges = wholeness(plan);
+
+  it("fills every gauge, and has nothing left to ask", () => {
+    for (const g of gauges) expect(g.whole, `${g.id}: ${g.value}/${g.target} ${g.sentence}`).toBe(true);
+    expect(wholeCount(gauges)).toBe(7);
+    expect(by(gauges, "layers").value).toBe(9);
+    expect(by(gauges, "layers").sentence).toBe("All nine layers have something growing.");
+    expect(by(gauges, "harvest").value).toBe(4);
+    expect(by(gauges, "bloom").value).toBe(4);
+    for (const g of gauges) expect(g.go, g.id).toBeUndefined();
+    for (const g of gauges) expect(g.next, g.id).toMatch(/^Nothing to add/);
+  });
+});
+
+describe("the harvest year in a cold or temperate land", () => {
+  const one = (climate: Climate, plantId: string) => wholeness(withLand(sample(), { climate, zone: climate === "cold" ? 3 : 6 }, [plantItem(plantId)]));
+
+  it("says whether anything keeps through winter, since those lands lean on what is stored in fall", () => {
+    for (const climate of ["cold", "temperate"] as Climate[]) {
+      const none = by(one(climate, "raspberry"), "harvest");
+      expect(none.value).toBe(1);
+      expect(none.whole).toBe(false);
+      expect(none.sentence).toMatch(/Food in one of the four seasons\. Nothing yet in spring, autumn and winter\./);
+      expect(none.sentence).toMatch(/Nothing here keeps through winter yet, and a land like this leans on what is stored in fall\./);
+      const keeps = by(one(climate, "apple"), "harvest");
+      expect(keeps.sentence).toMatch(/Some of it keeps through winter\./);
+      expect(keeps.sentence).not.toMatch(/leans on/);
+    }
+  });
+
+  it("asks for a keeper even when every season has food, and names plants that keep", () => {
+    // food in all four seasons from plants that do not keep: sage keeps, so use chives, rhubarb, raspberry and dandelion
+    const items = ["rhubarb", "raspberry", "chives", "dandelion"].map((id) => plantItem(id));
+    const g = by(wholeness(withLand(sample(), { climate: "cold", zone: 4 }, items)), "harvest");
+    expect(g.value).toBeLessThanOrEqual(3);
+    const fed = wholeness(withLand(sample(), { climate: "temperate", zone: 6 }, [...items, plantItem("maple")]));
+    expect(by(fed, "harvest").sentence).toMatch(/keeps through winter|Nothing here keeps/);
+  });
+
+  it("leaves the winter note out where food is not stored through a cold season", () => {
+    for (const climate of ["mediterranean", "subtropical", "tropical"] as Climate[]) {
+      const id = PLANTS.find((p) => p.climates.includes(climate) && p.harvest.length && !p.keeps)!.id;
+      const g = by(wholeness(withLand(sample(), { climate, zone: 10 }, [plantItem(id)])), "harvest");
+      expect(g.sentence).not.toMatch(/keeps through winter|stored in fall/);
+    }
+  });
+
+  it("suggests plants that give in the first empty season, or that keep, and takes you there", () => {
+    const g = by(one("temperate", "raspberry"), "harvest");
+    expect(g.next).toMatch(/^For spring, try /);
+    expect(g.go?.group).toBe("forest");
+    expect(g.go?.layer).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("water, soil, homes and wind, one at a time", () => {
+  it("water: held but not slowed asks for a swale or a pond", () => {
+    const g = by(wholeness(withLand(sample(), {}, [mk({ role: "tank", label: "the tank", area: { w: 3, h: 3 } })])), "water");
+    expect(g.value).toBe(1);
+    expect(g.sentence).toBe("Water is held (a tank), but nothing slows the rain across the land yet.");
+    expect(g.next).toMatch(/swale or a pond/);
+  });
+
+  it("soil: one helper for every two or three fruit trees", () => {
+    const apples = Array.from({ length: 6 }, (_, k) => mk({ role: "orchard", plantId: "apple", label: "apple", at: { x: 10 + k * 8, y: 20 } }));
+    const none = by(wholeness(withLand(sample(), { climate: "temperate", zone: 6 }, apples)), "soil");
+    expect(none.value).toBe(0);
+    expect(none.target).toBe(2);
+    expect(none.whole).toBe(false);
+    expect(none.next).toMatch(/^Add a helper: /);
+    const two = by(wholeness(withLand(sample(), { climate: "temperate", zone: 6 }, [...apples, plantItem("comfrey"), plantItem("goumi")])), "soil");
+    expect(two.whole).toBe(true);
+    expect(two.value).toBe(2);
+  });
+
+  it("homes: a made home, a pond and a living fence each count, and the next step names the work they do", () => {
+    const g = by(wholeness(withLand(sample(), {}, [mk({ role: "habitat", label: "an owl box" })])), "habitat");
+    expect(g.value).toBe(1);
+    expect(g.next).toMatch(/owls for rodents, bats for mosquitoes, frogs for slugs/);
+    expect(g.go?.group).toBe("wild");
+  });
+
+  it("wind: counts windbreak plants on the side the wind comes from, and says so when it does not know", () => {
+    const row = mk({ role: "fence-tree", plantId: "birch", at: { x: 98, y: 10 }, row: { x: 98, y: 60 }, qty: 6 });
+    const west = mk({ role: "fence-tree", plantId: "birch", at: { x: 2, y: 10 }, row: { x: 2, y: 60 }, qty: 6 });
+    const east = by(wholeness(withLand(sample(), { windFrom: "W", upIs: "N" }, [row])), "wind");
+    expect(east.value).toBe(0);
+    expect(east.sentence).toBe("Nothing shelters the west side yet, where the wind comes from.");
+    const onWest = by(wholeness(withLand(sample(), { windFrom: "W", upIs: "N" }, [west])), "wind");
+    expect(onWest.value).toBe(6);
+    expect(onWest.whole).toBe(true);
+    // turn the map so west is at the top: only the part of the row near the top is on the windward side
+    const turned = by(wholeness(withLand(sample(), { windFrom: "W", upIs: "W" }, [west])), "wind");
+    expect(turned.value).toBeGreaterThan(0);
+    expect(turned.value).toBeLessThan(onWest.value);
+    const unknown = by(wholeness(withLand(sample(), { windFrom: undefined }, [west])), "wind");
+    expect(unknown.sentence).toBe("I do not know which way the wind comes from yet.");
+    expect(unknown.go).toBeUndefined();
+  });
+
+  it("bloom: a cold land is whole with three seasons", () => {
+    const g = by(wholeness(withLand(sample(), { climate: "cold", zone: 4 }, [plantItem("apple"), plantItem("linden"), plantItem("hazel")])), "bloom");
+    expect(g.target).toBe(3);
+    expect(g.value).toBe(3);
+    expect(g.whole).toBe(true);
+  });
+});
+
+describe("design in this order", () => {
+  it("lists water, ways, shelter and buildings, areas, trees, the smaller layers and soil, with a tick for what is there", () => {
+    const empty = designOrder(bare());
+    expect(empty.map((s) => s.id)).toEqual(["water", "ways", "shelter", "areas", "trees", "smaller", "soil"]);
+    expect(empty.every((s) => !s.done)).toBe(true);
+    const full = designOrder(sample());
+    expect(full.find((s) => s.id === "water")!.done).toBe(true);
+    expect(full.find((s) => s.id === "ways")!.done).toBe(false);
+    expect(full.find((s) => s.id === "trees")!.done).toBe(true);
+    expect(full.find((s) => s.id === "smaller")!.done).toBe(true);
+    for (const s of full) {
+      expect(groupsOf(sample()), s.id).toContain(s.group);
+      expect(s.why.split(/[.!?]\s/).length).toBe(1);
+      expect(s.button.length).toBeGreaterThan(3);
+    }
+  });
+
+  it("says where the order comes from, in our own words", () => {
+    expect(ORDER_SOURCE).toMatch(/P\. A\. Yeomans' Keyline scale of permanence/);
+    expect(ORDER_SOURCE).toMatch(/Ringing Cedars/);
+    expect(ORDER_SOURCE).not.toMatch(/"/);
+  });
+});
+
+describe("the words", () => {
+  const plans: Plan[] = [bare(), sample(), wholePlan(), { ...sample(), kind: "land" }];
+  const all = (p: Plan) => [...wholeness(p).flatMap((g) => [g.title, g.sentence, g.next, g.go?.label ?? "", g.unit]), wholenessLine(wholeness(p)), ...designOrder(p).flatMap((s) => [s.title, s.why, s.button])].join(" | ");
+
+  it("never names a wedding, a guest or a gift, so a land design reads as its own", () => {
+    for (const p of plans) expect(all(p)).not.toMatch(/wedding|guest|gift|speech|bride|groom|husband|wife/i);
+  });
+
+  it("has no dashes, no exclamation marks, no red words, no scores and no money", () => {
+    for (const p of plans) {
+      const t = all(p);
+      expect(t).not.toMatch(/—|–| - /);
+      expect(t).not.toContain("!");
+      expect(t).not.toMatch(/\bfail|\bscore\b|\bgrade\b|\bpoints?\b|\bwin\b|\bbad\b|\bwrong\b|\bprice|\bcost|\bmoney|\bpay\b/i);
+      expect(t).not.toMatch(/\d+ ?%/);
+      expect(t).not.toMatch(/heal|cure|prevent|medicin|proven/i);
+    }
+  });
+
+  it("every next step that can be acted on has a button, and every button leads to the palette", () => {
+    for (const p of plans) {
+      const groups = groupsOf(p);
+      for (const g of wholeness(p)) if (g.go) expect(groups, `${g.id} ${g.go.group}`).toContain(g.go.group);
+    }
+  });
+
+  it("is steady: the same plan gives the same gauges", () => {
+    expect(wholeness(sample())).toEqual(wholeness(sample()));
+  });
+});

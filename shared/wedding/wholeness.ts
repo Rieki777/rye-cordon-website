@@ -1,0 +1,360 @@
+/*
+ * How whole a design is. Gauges, never a score: each one says where the design
+ * stands, how far along the way it is, and one small next step. Nothing here
+ * grades a person or declares a design failed. A design grows whole over
+ * years, and an empty gauge is just somewhere to start.
+ *
+ * The seven gauges are the nine layers, the harvest year, water, soil
+ * builders, bloom for the bees, homes for wild neighbors and shelter from the
+ * wind. After them comes "Design in this order": water, ways, shelter and
+ * buildings, areas, trees, the smaller layers and soil, with a tick for each
+ * kind of thing the design already holds.
+ *
+ * Pure functions with no React and no network. The wording works for a wedding
+ * and for a land design alike, so it never names a wedding.
+ */
+
+import { plantPoints } from "./geometry";
+import { CLIMATE_FIRST, PLANTS, plantById, plantWord, type Plant } from "./plants";
+import { compassVector, harvestBySeason, layerCounts, layerOf } from "./land";
+import { LAYERS, ROLE_KIND, SEASONS, type Compass, type Land, type Layer, type Plan, type Season } from "./types";
+
+/** Where a next step can take the person: a palette group, and a layer to choose in it. */
+export interface GaugeGo {
+  label: string;
+  /** the palette group's id: "forest", "water", "soil", "shelter", "wild", "fruit", "fence" */
+  group: string;
+  layer?: Layer;
+}
+
+export type GaugeId = "layers" | "harvest" | "water" | "soil" | "bloom" | "habitat" | "wind";
+
+export interface Gauge {
+  id: GaugeId;
+  title: string;
+  value: number;
+  target: number;
+  /** what the value counts, for a screen reader: "layers" */
+  unit: string;
+  /** where it stands, in plain words */
+  sentence: string;
+  /** one small next step */
+  next: string;
+  /** a button for the next step, when it can be acted on */
+  go?: GaugeGo;
+  /** the gauge is full: value has reached target */
+  whole: boolean;
+}
+
+const SEASON_NAME: Record<Season, string> = { spring: "spring", summer: "summer", autumn: "autumn", winter: "winter" };
+const COMPASS_WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
+const NUM = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const num = (n: number) => NUM[n] ?? String(n);
+
+/** "a", "a and b", "a, b and c" */
+const list = (words: string[]) => (words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+const suits = (p: Plant, land: Land) => p.climates.includes(land.climate) && (land.zone == null || (p.zones[0] <= land.zone && land.zone <= p.zones[1]));
+
+/** Plants of our library that suit the land and pass a test, the climate's own first choices first. */
+function suggest(land: Land, ok: (p: Plant) => boolean, n = 2): Plant[] {
+  const first = CLIMATE_FIRST[land.climate];
+  const rank = (p: Plant) => {
+    const i = first.indexOf(p.id);
+    return i < 0 ? 1000 + PLANTS.indexOf(p) : i;
+  };
+  return PLANTS.filter((p) => suits(p, land) && ok(p))
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, n);
+}
+const names = (ps: Plant[]) => list(ps.map(plantWord));
+
+const WATER_HOLD = new Set(["pond", "tank", "well", "creek", "swale"]);
+const WATER_SLOW = new Set(["swale", "pond"]);
+const WATER_ALL = new Set(["pond", "tank", "well", "creek", "swale", "greywater"]);
+const HOMES = new Set(["habitat"]);
+
+/* ---------------- the gauges ---------------- */
+
+export function wholeness(plan: Plan): Gauge[] {
+  const land = plan.land;
+  const plants = plan.items.filter((i) => ROLE_KIND[i.role] === "plant");
+  const roles = new Set(plan.items.map((i) => i.role));
+  const count = (pred: (i: Plan["items"][number]) => boolean) => plan.items.filter(pred).reduce((n, i) => n + i.qty, 0);
+
+  /* ---- layers ---- */
+  const counts = layerCounts(plan);
+  const filled = LAYERS.filter((l) => counts[l.id] > 0);
+  const empty = LAYERS.filter((l) => counts[l.id] === 0);
+  const layers: Gauge = (() => {
+    const value = filled.length;
+    const whole = value === 9;
+    // a gentle order to suggest: the small and quick layers first, the tall trees last
+    const ORDER: Layer[] = [4, 5, 3, 6, 7, 2, 8, 1, 9];
+    const pick = ORDER.map((id) => empty.find((l) => l.id === id)).find(Boolean);
+    return {
+      id: "layers",
+      title: "Layers",
+      value,
+      target: 9,
+      unit: "layers",
+      sentence: !plants.length
+        ? "Nothing is planted yet, so all nine layers are open."
+        : whole
+          ? "All nine layers have something growing."
+          : `${cap(num(value))} of the nine layers ${value === 1 ? "has" : "have"} something growing. Still open: ${list(empty.map((l) => l.name.toLowerCase()))}.`,
+      next: pick ? `Try a ${pick.name.toLowerCase()}: ${pick.hint}.` : "Nothing to add. Watch how the layers fill in.",
+      ...(pick ? { go: { label: `Place a ${pick.name.toLowerCase()}`, group: "forest", layer: pick.id } } : {}),
+      whole,
+    };
+  })();
+
+  /* ---- the harvest year ---- */
+  const harvest: Gauge = (() => {
+    const by = harvestBySeason(plan);
+    const fed = SEASONS.filter((s) => by[s].count > 0);
+    const bare = SEASONS.filter((s) => by[s].count === 0);
+    const leansOnStorage = land.climate === "cold" || land.climate === "temperate";
+    const keeps = SEASONS.some((s) => by[s].keeps > 0);
+    const needsKeeper = leansOnStorage && !keeps;
+    const whole = fed.length === 4 && !needsKeeper;
+    const food = fed.length === 0;
+    let sentence: string;
+    if (food) sentence = "No food plants yet, so the year is open.";
+    else if (!bare.length) sentence = "Something to eat in every season.";
+    else sentence = `Food in ${num(fed.length)} of the four seasons. Nothing yet in ${list(bare.map((s) => SEASON_NAME[s]))}.`;
+    if (leansOnStorage && !food) sentence += keeps ? " Some of it keeps through winter." : " Nothing here keeps through winter yet, and a land like this leans on what is stored in fall.";
+
+    let next: string;
+    let go: GaugeGo | undefined;
+    if (bare.length) {
+      const s = bare[0];
+      const picks = suggest(land, (p) => p.harvest.includes(s) && p.id !== "culantro");
+      next = picks.length ? `For ${SEASON_NAME[s]}, try ${names(picks)}.` : `Look for a plant that gives food in ${SEASON_NAME[s]}.`;
+      if (picks.length) go = { label: `Place a ${LAYERS[picks[0].layer - 1].name.toLowerCase()}`, group: "forest", layer: picks[0].layer };
+    } else if (needsKeeper) {
+      const picks = suggest(land, (p) => p.keeps && p.harvest.includes("autumn"));
+      next = picks.length ? `Add something that keeps without a freezer, such as ${names(picks)}.` : "Add something that keeps without a freezer: nuts, apples, squash or garlic.";
+      if (picks.length) go = { label: `Place a ${LAYERS[picks[0].layer - 1].name.toLowerCase()}`, group: "forest", layer: picks[0].layer };
+    } else {
+      next = "Nothing to add. Look again after a season of growth.";
+    }
+    return { id: "harvest", title: "The harvest year", value: fed.length, target: 4, unit: "seasons with food", sentence, next, ...(go ? { go } : {}), whole };
+  })();
+
+  /* ---- water ---- */
+  const water: Gauge = (() => {
+    const holds = Array.from(WATER_HOLD).filter((r) => roles.has(r as never));
+    const slows = Array.from(WATER_SLOW).filter((r) => roles.has(r as never));
+    const value = (holds.length ? 1 : 0) + (slows.length ? 1 : 0);
+    const asked = " Anything dug is something to ask a local builder or your council about.";
+    const word = (r: string) => (r === "well" ? "a spring or well" : `a ${r}`);
+    let sentence: string;
+    let next: string;
+    if (value === 2) {
+      sentence = `Water is held (${list(holds.map(word))}) and slowed (${list(slows.map(word))}).`;
+      next = "Nothing to add. Watch where the rain runs after a storm.";
+    } else if (value === 1) {
+      sentence = `Water is held (${list(holds.map(word))}), but nothing slows the rain across the land yet.`;
+      next = `A swale or a pond would slow it.${asked}`;
+    } else {
+      sentence = "Nothing holds or slows water yet.";
+      next = `Start with water: a pond, a tank or a swale along the slope.${asked}`;
+    }
+    return {
+      id: "water",
+      title: "Water",
+      value,
+      target: 2,
+      unit: "of holding and slowing water",
+      sentence,
+      next,
+      ...(value < 2 ? { go: { label: "Open water", group: "water" } } : {}),
+      whole: value === 2,
+    };
+  })();
+
+  /* ---- soil builders ---- */
+  const soil: Gauge = (() => {
+    const total = count((i) => ROLE_KIND[i.role] === "plant");
+    const helpers = count((i) => {
+      const p = plantById(i.plantId);
+      return ROLE_KIND[i.role] === "plant" && !!p && (p.jobs.includes("nitrogen") || p.jobs.includes("mulch"));
+    });
+    const fruit = count((i) => {
+      const p = plantById(i.plantId);
+      const layer = layerOf(i);
+      return ROLE_KIND[i.role] === "plant" && !!p && p.harvest.length > 0 && !!layer && layer <= 2;
+    });
+    // a rule of thumb: one helper for every two or three fruit trees
+    const target = Math.max(1, Math.ceil(fruit / 3));
+    const whole = total > 0 && helpers >= target;
+    let sentence: string;
+    if (!total) sentence = "Nothing is planted yet.";
+    else if (!helpers) sentence = `None of the ${total.toLocaleString("en-US")} plants feeds the soil or makes mulch yet.`;
+    else sentence = `${helpers.toLocaleString("en-US")} of the ${total.toLocaleString("en-US")} plants feed the soil or make mulch.`;
+    sentence += fruit ? ` As a rule of thumb, one helper for every two or three fruit trees, and there ${fruit === 1 ? "is" : "are"} ${num(fruit)} here.` : " As a rule of thumb, one helper for every two or three fruit trees.";
+    let next = "Nothing to add. The helpers will do their work over the seasons.";
+    let go: GaugeGo | undefined;
+    if (!whole) {
+      const fix = suggest(land, (p) => p.jobs.includes("nitrogen") && p.layer >= 3 && p.layer <= 5, 1);
+      const mulch = suggest(land, (p) => p.jobs.includes("mulch") && p.layer >= 3 && p.layer <= 4, 1);
+      const both = [...fix, ...mulch];
+      next = both.length ? `Add a helper: ${names(both)}. A tree's guild is a quick way to do it.` : "Add a plant that feeds the soil or makes mulch.";
+      if (both.length) go = { label: `Place a ${LAYERS[both[0].layer - 1].name.toLowerCase()}`, group: "forest", layer: both[0].layer };
+    }
+    return { id: "soil", title: "Soil builders", value: helpers, target, unit: "soil helpers", sentence, next, ...(go ? { go } : {}), whole };
+  })();
+
+  /* ---- bloom for the bees ---- */
+  const bloom: Gauge = (() => {
+    const seasons = new Set<Season>();
+    let callers = 0;
+    for (const i of plants) {
+      const p = plantById(i.plantId);
+      if (!p) continue;
+      if (p.colors.blossomSeason) seasons.add(p.colors.blossomSeason);
+      if (p.jobs.includes("pollinators")) callers += i.qty;
+    }
+    const fed = SEASONS.filter((s) => seasons.has(s));
+    const bare = SEASONS.filter((s) => !seasons.has(s));
+    // a cold winter has little in blossom, so three seasons is a fine whole there
+    const target = land.climate === "cold" ? 3 : 4;
+    const value = fed.length;
+    const whole = value >= target;
+    let sentence: string;
+    if (!fed.length) sentence = "No plant with a known blossom season yet.";
+    else if (!bare.length) sentence = "Something is in blossom in every season.";
+    else sentence = `Something is in blossom in ${list(fed.map((s) => SEASON_NAME[s]))}. Nothing yet in ${list(bare.map((s) => SEASON_NAME[s]))}.`;
+    if (callers) sentence += ` ${callers.toLocaleString("en-US")} ${callers === 1 ? "plant calls" : "plants call"} pollinators.`;
+    let next = "Nothing to add. Watch who visits.";
+    let go: GaugeGo | undefined;
+    if (!whole) {
+      const s = bare[0];
+      const picks = suggest(land, (p) => p.colors.blossomSeason === s && p.layer <= 5);
+      next = picks.length ? `For blossom in ${SEASON_NAME[s]}, try ${names(picks)}.` : `Look for a plant that blossoms in ${SEASON_NAME[s]}.`;
+      if (picks.length) go = { label: `Place a ${LAYERS[picks[0].layer - 1].name.toLowerCase()}`, group: "forest", layer: picks[0].layer };
+    }
+    return { id: "bloom", title: "Bloom for the bees", value, target, unit: "seasons in blossom", sentence, next, ...(go ? { go } : {}), whole };
+  })();
+
+  /* ---- homes for wild neighbors ---- */
+  const habitat: Gauge = (() => {
+    const homes = count((i) => HOMES.has(i.role));
+    const pond = roles.has("pond");
+    const hedge = roles.has("fence-tree") || roles.has("fence-shrub");
+    const parts: string[] = [];
+    if (homes) parts.push(homes === 1 ? "one made home" : `${num(homes)} made homes`);
+    if (pond) parts.push("a pond");
+    if (hedge) parts.push("a living fence");
+    const value = homes + (pond ? 1 : 0) + (hedge ? 1 : 0);
+    const target = 3;
+    const sentence = parts.length ? `Homes for wild neighbors: ${list(parts)}.` : "No homes for wild neighbors yet.";
+    return {
+      id: "habitat",
+      title: "Homes for wild neighbors",
+      value,
+      target,
+      unit: "homes for wild neighbors",
+      sentence,
+      next: value >= target ? "Nothing to add. Native animals do real work here, so leave a corner wild." : "Add a home: an owl box, a brush pile, a bat box or a frog corner. Native animals do real work on a homestead: owls for rodents, bats for mosquitoes, frogs for slugs.",
+      ...(value < target ? { go: { label: "Open wildlife", group: "wild" } } : {}),
+      whole: value >= target,
+    };
+  })();
+
+  /* ---- shelter from the wind ---- */
+  const wind: Gauge = (() => {
+    const from = land.windFrom;
+    if (!from) {
+      return {
+        id: "wind",
+        title: "Shelter from wind",
+        value: 0,
+        target: 1,
+        unit: "wind side with shelter",
+        sentence: "I do not know which way the wind comes from yet.",
+        next: "Say where the wind comes from in the land's details, and I can look for shelter on that side.",
+        whole: false,
+      };
+    }
+    const v = compassVector(from, land.upIs);
+    const half = Math.abs(v.x) * (land.widthM / 2) + Math.abs(v.y) * (land.depthM / 2);
+    const mid = { x: land.widthM / 2, y: land.depthM / 2 };
+    let value = 0;
+    for (const i of plants) {
+      const p = plantById(i.plantId);
+      if (!p || !p.jobs.includes("windbreak")) continue;
+      for (const pt of plantPoints(i)) {
+        const along = ((pt.x - mid.x) * v.x + (pt.y - mid.y) * v.y) / Math.max(1, half);
+        if (along >= 0.4) value++;
+      }
+    }
+    const target = 5;
+    const side = COMPASS_WORD[from];
+    const picks = suggest(land, (p) => p.jobs.includes("windbreak") && p.layer <= 3 && p.crownM <= 8);
+    return {
+      id: "wind",
+      title: "Shelter from wind",
+      value,
+      target,
+      unit: "windbreak plants on the windward side",
+      sentence: value ? `${value.toLocaleString("en-US")} windbreak ${value === 1 ? "plant stands" : "plants stand"} on the ${side} side, where the wind comes from.` : `Nothing shelters the ${side} side yet, where the wind comes from.`,
+      next: value >= target ? "Nothing to add. A row takes a few years to give real shelter." : `Plant a row along the ${side} edge. ${picks.length ? `${cap(names(picks))} do this well.` : ""}`.trim(),
+      ...(value < target ? { go: { label: "Open the living fence", group: "fence" } } : {}),
+      whole: value >= target,
+    };
+  })();
+
+  return [layers, harvest, water, soil, bloom, habitat, wind];
+}
+
+/** The one line the panel shows while it is closed: "6 of 9 layers, food in 3 seasons". */
+export function wholenessLine(gauges: Gauge[]): string {
+  const layers = gauges.find((g) => g.id === "layers");
+  const harvest = gauges.find((g) => g.id === "harvest");
+  const n = layers?.value ?? 0;
+  const f = harvest?.value ?? 0;
+  return `${n} of 9 layers, ${f ? `food in ${f} ${f === 1 ? "season" : "seasons"}` : "no food yet"}`;
+}
+
+/** How many gauges are full. Said as a plain count, never as a grade. */
+export const wholeCount = (gauges: Gauge[]) => gauges.filter((g) => g.whole).length;
+
+/* ---------------- design in this order ---------------- */
+
+export interface OrderStep {
+  id: "water" | "ways" | "shelter" | "areas" | "trees" | "smaller" | "soil";
+  title: string;
+  why: string;
+  /** the design already holds something of this kind */
+  done: boolean;
+  /** the palette group that holds it */
+  group: string;
+  button: string;
+}
+
+/** Said once above the list: where the order comes from. A paraphrase, not a quote. */
+export const ORDER_SOURCE =
+  "The order follows P. A. Yeomans' Keyline scale of permanence, from what is hardest to change to what is easiest, woven with what the Ringing Cedars books ask of a family's land.";
+
+export function designOrder(plan: Plan): OrderStep[] {
+  const roles = new Set(plan.items.map((i) => i.role));
+  const any = (...r: string[]) => r.some((x) => roles.has(x as never));
+  const counts = layerCounts(plan);
+  const small = ([3, 4, 5, 6, 7, 8, 9] as Layer[]).reduce((n, l) => n + counts[l], 0);
+  const helpers = plan.items.some((i) => {
+    const p = plantById(i.plantId);
+    return !!p && (p.jobs.includes("nitrogen") || p.jobs.includes("mulch"));
+  });
+  return [
+    { id: "water", title: "Water", why: "It decides where everything else can go, so I look at it first.", done: any("pond", "tank", "well", "creek", "swale", "greywater"), group: "water", button: "Open water" },
+    { id: "ways", title: "Ways", why: "Paths and cart tracks are hard to move later, and everything is planted around them.", done: any("path"), group: "shelter", button: "Open paths" },
+    { id: "shelter", title: "Shelter and buildings", why: "Where the house and sheds stand shapes the wind, the shade and the walk to the garden.", done: any("house", "building", "sleep-shelter", "bath", "gazebo", "hens", "goats", "hives"), group: "shelter", button: "Open buildings" },
+    { id: "areas", title: "Areas", why: "Name the garden, the pasture and the wild corner so each has room before the trees fill in.", done: any("zone", "garden"), group: "shelter", button: "Open areas" },
+    { id: "trees", title: "Trees", why: "Trees take the longest to grow and the longest to move, so they go in early.", done: counts[1] + counts[2] > 0, group: "fruit", button: "Open trees" },
+    { id: "smaller", title: "The smaller layers", why: "Shrubs, herbs, roots, vines and mushrooms fill in beneath the trees.", done: small > 0, group: "forest", button: "Open the layers" },
+    { id: "soil", title: "Soil", why: "Compost and soil helpers keep everything else fed, and they can grow along the way.", done: any("compost", "blackwater") || helpers, group: "soil", button: "Open soil" },
+  ];
+}

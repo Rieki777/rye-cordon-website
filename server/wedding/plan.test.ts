@@ -17,7 +17,10 @@ vi.mock("../../client/src/components/wedding/store", async (original) => {
 });
 
 import DesignStage from "../../client/src/components/wedding/plan/DesignStage";
+import GuildSheet, { GuildOffer, guildStep, readStamp, writeStamp } from "../../client/src/components/wedding/plan/GuildSheet";
 import ItemPanel from "../../client/src/components/wedding/plan/ItemPanel";
+import Palette from "../../client/src/components/wedding/plan/Palette";
+import Wholeness from "../../client/src/components/wedding/plan/Wholeness";
 import LayerToggles, { presentLayers, toggleName } from "../../client/src/components/wedding/plan/LayerToggles";
 import ListView from "../../client/src/components/wedding/plan/ListView";
 import {
@@ -62,11 +65,13 @@ import {
 import { SampleProvider, useWedding } from "../../client/src/components/wedding/store";
 import { demoDocs } from "../../shared/wedding/demo";
 import { itemName, roleName } from "../../shared/wedding/geometry";
+import { defaultPicks, guildFor, guildItems } from "../../shared/wedding/guilds";
 import { landNotes, layerCounts } from "../../shared/wedding/land";
+import { ORDER_SOURCE, wholeness, wholenessLine } from "../../shared/wedding/wholeness";
 import { itemIn as itemSchema, stepSchema } from "../../shared/wedding/steps";
 import { LAYERS, LIMITS, type Actor, type Docs, type Item, type Plan, type View } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
-import { PA, freshWedding, run } from "./testkit";
+import { PA, freshWedding, makeCtx, run } from "./testkit";
 
 // store.tsx has no automatic-runtime pragma, so give its classic JSX the React it asks for
 (globalThis as { React?: unknown }).React = React;
@@ -729,5 +734,227 @@ describe("the layers control", () => {
     expect(html).toMatch(/aria-label="Show shrub, 14 plants"[^>]*aria-pressed="false"|aria-pressed="false"[^>]*aria-label="Show shrub, 14 plants"/);
     expect(renderToStaticMarkup(h(LayerToggles, { layers: [], hidden: [], onToggle: () => {}, onShowAll: () => {} }))).toBe("");
     expect(sampleRender(h(DesignStage))).toContain('aria-label="Layers"');
+  });
+});
+
+/* ---------------- guilds and wholeness in the design stage ---------------- */
+
+describe("the guild in the editor", () => {
+  const appleOf = (docs: Docs) => docs.plan.items.find((i) => i.id === "i011")!;
+  const sheet = (docs: Docs, item: Item) => h(GuildSheet, { item, plan: docs.plan, open: true, onClose: () => {}, onPlanted: () => {} });
+  const panel = (docs: Docs, item: Item, over: Record<string, unknown> = {}) =>
+    h(ItemPanel, { item, plan: docs.plan, seat: "a", years: 20, notes: [], taken: 0, onGone: () => {}, onSelect: () => {}, onStamp: () => {}, onGuild: () => {}, ...over });
+
+  it("offers 'Want the apple guild?' on a tree, and not on a row or a small plant", () => {
+    const docs = demoDocs();
+    const t = tx(sampleRender(panel(docs, appleOf(docs))));
+    expect(t).toContain("Want the apple guild?");
+    expect(t).toContain("A ring of helpers for it, each with a job. You choose them.");
+    const hazels = docs.plan.items.find((i) => i.row)!;
+    expect(tx(sampleRender(panel(docs, hazels)))).not.toContain("guild?");
+    const small = docs.plan.items.find((i) => i.role === "companion")!;
+    expect(tx(sampleRender(panel(docs, small)))).not.toContain("guild?");
+    // no offer when the screen gives no way to open one
+    expect(tx(sampleRender(panel(docs, appleOf(docs), { onGuild: undefined })))).not.toContain("guild?");
+  });
+
+  it("says plainly that a plant from the open library has no guild yet", () => {
+    const docs = demoDocs();
+    const pp = { ...appleOf(docs), plantId: "pp-1234", custom: { name: "Quince", crownM: 4, heightM: 5 } } as Item;
+    const t = tx(sampleRender(panel(docs, pp)));
+    expect(t).not.toContain("guild?");
+    expect(t).toContain("Guild suggestions come from our own library for now");
+  });
+
+  it("lists the helpers a guild planted, apart from the small gifts", () => {
+    const docs = demoDocs();
+    const apple = appleOf(docs);
+    const g = guildFor(apple, docs.plan.land)!;
+    const helpers = guildItems(g, defaultPicks(g), apple, docs.plan.land).map((it, k) => ({ ...it, id: `hh00000${k}`, touchedBy: "a", touchedAt: "2026-11-25T10:00:00.000Z" }) as Item);
+    const next = { ...docs.plan, items: [...docs.plan.items, ...helpers] };
+    const t = tx(sampleRender(h(ItemPanel, { item: apple, plan: next, seat: "a", years: 20, notes: [], taken: 0, onGone: () => {}, onSelect: () => {}, onStamp: () => {}, onGuild: () => {} })));
+    expect(t).toContain("Its helpers");
+    expect(t).toContain("the comfrey by the apple");
+  });
+
+  it("opens a sheet with the tree, each job, why, its strength word, choices and a skip", () => {
+    const docs = demoDocs();
+    const t = tx(sampleRender(sheet(docs, appleOf(docs))));
+    expect(t).toContain("The apple guild");
+    expect(t).toContain("Feeds the soil");
+    expect(t).toContain("Makes mulch");
+    expect(t).toContain("Reaches deep");
+    expect(t).toContain("Calls the pollinators");
+    expect(t).toContain("Covers the ground");
+    expect(t).toContain("Confuses pests");
+    for (const w of ["well shown", "widely practiced", "tradition says"]) expect(t).toContain(w);
+    expect(t).toContain("not proven");
+    expect(t).toContain("Skip this one");
+    expect(t).toContain("Goumi");
+    expect(t).toContain("Comfrey");
+    expect(t).toContain("Plant this guild");
+    expect(t).toContain("Save this guild as a stamp");
+    expect(t).toContain("Guild suggestions come from our own library");
+    const html = sampleRender(sheet(docs, appleOf(docs)));
+    expect(html).toContain('role="img"');
+    expect(html).toContain("A drawing of the apple in the middle");
+    // every choice is a real button, pressed or not
+    expect(html).toMatch(/<button[^>]*class="wr-seg-btn"[^>]*aria-pressed="true"/);
+  });
+
+  it("shows slots whose job is done as already here", () => {
+    const docs = demoDocs();
+    const t = tx(sampleRender(sheet(docs, docs.plan.items.find((i) => i.id === "i010")!)));
+    expect(t).toContain("Already here: three comfrey plants for the apple by the garden");
+  });
+
+  it("renders for a land design with none of a wedding's words", () => {
+    const docs = landDocs();
+    const pear = docs.plan.items.find((i) => i.id === "pear1")!;
+    const t = tx(drawFor(sheet(docs, pear), docs));
+    expect(t).toContain("The pear guild");
+    expect(t).not.toMatch(NO_WEDDING);
+    const offer = tx(renderToStaticMarkup(h(GuildOffer, { name: "pear", onOpen: () => {}, onDismiss: () => {} })));
+    expect(offer).toContain("Want the pear guild?");
+    expect(offer).not.toMatch(NO_WEDDING);
+    const p = tx(drawFor(panel(docs, pear), docs));
+    expect(p).toContain("Want the pear guild?");
+    expect(p).not.toMatch(NO_WEDDING);
+  });
+
+  it("sends one item.addMany with companionOf set to the tree, and nothing when nothing is picked", () => {
+    const docs = demoDocs();
+    const apple = appleOf(docs);
+    const g = guildFor(apple, docs.plan.land)!;
+    const step = guildStep(g, defaultPicks(g), apple, docs.plan.land)!;
+    expect(step.step).toBe("item.addMany");
+    if (step.step !== "item.addMany") throw new Error("not addMany");
+    expect(step.items.length).toBeGreaterThan(3);
+    expect(step.items.every((i) => i.companionOf === apple.id && i.role === "layer-plant" && i.when === "later" && i.gift.open === false)).toBe(true);
+    expect(stepSchema.safeParse(step).success).toBe(true);
+    expect(guildStep(g, {}, apple, docs.plan.land)).toBeNull();
+    // the plan takes it as the helpers it is, in one go
+    const base = freshWedding();
+    const added = run(base, { step: "item.add", item: { role: "orchard", plantId: "apple", label: "the apple", at: { x: 40, y: 40 }, qty: 1, when: "day", gift: { open: true } } }, PA);
+    const centre = added.docs.plan.items.find((i) => i.id === added.id)!;
+    const g2 = guildFor(centre, added.docs.plan.land)!;
+    const step2 = guildStep(g2, defaultPicks(g2), centre, added.docs.plan.land)!;
+    const done = run(added.docs, stepSchema.parse(step2), PA, makeCtx(950));
+    expect(done.docs.plan.items.length).toBeGreaterThan(added.docs.plan.items.length + 3);
+    expect(done.docs.plan.items.filter((i) => i.companionOf === centre.id).length).toBe(step2.step === "item.addMany" ? step2.items.length : -1);
+  });
+
+  it("keeps a stamp in this browser only, and shrugs where the browser keeps nothing", () => {
+    const g = globalThis as { window?: unknown };
+    const before = g.window;
+    try {
+      expect(readStamp("apple")).toBeNull();
+      expect(writeStamp("apple", { mulch: "yarrow" })).toBe(false);
+      const store = new Map<string, string>();
+      g.window = { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } };
+      expect(writeStamp("apple", { mulch: "yarrow", pest: null })).toBe(true);
+      expect(readStamp("apple")).toEqual({ mulch: "yarrow", pest: null });
+      expect(readStamp("pear")).toBeNull();
+      store.set("wr-guild-stamp-apple", "not json");
+      expect(readStamp("apple")).toBeNull();
+      expect(readStamp(undefined)).toBeNull();
+      g.window = {
+        localStorage: {
+          getItem: () => {
+            throw new Error("blocked");
+          },
+          setItem: () => {
+            throw new Error("blocked");
+          },
+        },
+      };
+      expect(readStamp("apple")).toBeNull();
+      expect(writeStamp("apple", {})).toBe(false);
+    } finally {
+      g.window = before;
+    }
+  });
+
+  it("opens the sheet with last time's picks first, and says so", () => {
+    const g = globalThis as { window?: unknown };
+    const before = g.window;
+    try {
+      const store = new Map<string, string>([["wr-guild-stamp-apple", JSON.stringify({ mulch: "yarrow" })]]);
+      g.window = { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: () => {} } };
+      const docs = demoDocs();
+      const t = tx(sampleRender(sheet(docs, appleOf(docs))));
+      expect(t).toContain("These are the helpers you used last time");
+      expect(t).toContain("Use my suggestions instead");
+    } finally {
+      g.window = before;
+    }
+  });
+});
+
+describe("the nudge in the quiet notes", () => {
+  it("asks about a tree that stands alone, in the notes from the land", () => {
+    const t = tx(sampleRender(h(DesignStage)));
+    expect(t).toContain("The apple by the sleeping place stands on its own. A ring of helpers could keep it company.");
+  });
+});
+
+describe("How whole is it?", () => {
+  it("is one line while closed, on a wedding and on a land design", () => {
+    const html = sampleRender(h(DesignStage));
+    const w = tx(html);
+    expect(w).toContain("How whole is it?");
+    expect(w).toContain(wholenessLine(wholeness(plan())));
+    expect(w).toContain("Design in this order");
+    expect(w).not.toContain("These gauges show");
+    expect(html).toContain('aria-expanded="false"');
+    const docs = landDocs();
+    const l = tx(drawFor(h(DesignStage), docs));
+    expect(l).toContain("How whole is it?");
+    expect(l).toContain(wholenessLine(wholeness(docs.plan)));
+    expect(l).not.toMatch(NO_WEDDING);
+  });
+
+  it("opens to seven gauges, each with a sentence, a next step and a button", () => {
+    const html = sampleRender(h(Wholeness, { plan: plan(), onGo: () => {}, defaultOpen: true }));
+    const t = tx(html);
+    for (const g of wholeness(plan())) {
+      expect(t, g.id).toContain(g.title);
+      expect(t, g.id).toContain(g.sentence);
+    }
+    expect(t.match(/Next, a small step:/g)!.length).toBe(7);
+    expect(t).toContain("These gauges show how our design is growing whole. They are not grades");
+    expect(t).toContain("Place a mushroom");
+    // no red: the kit's warm red is for care notes only
+    expect(html).not.toContain("--wr-warm-red");
+    expect(html).not.toContain("--wr-care");
+    expect(html).toMatch(/<button type="button" class="wr-btn wr-btn-outline">Place a mushroom<\/button>/);
+  });
+
+  it("opens 'Design in this order' with its source, a tick for each and a button that opens the group", () => {
+    const html = sampleRender(h(Wholeness, { plan: plan(), onGo: () => {}, defaultOrder: true }));
+    const t = tx(html);
+    expect(t).toContain(ORDER_SOURCE);
+    for (const w of ["1. Water", "2. Ways", "3. Shelter and buildings", "4. Areas", "5. Trees", "6. The smaller layers", "7. Soil"]) expect(t).toContain(w);
+    expect(t).toContain("Open water");
+    expect(t).toContain("Open paths");
+    expect(t).toContain("something is there");
+    expect(t).toContain("nothing yet");
+  });
+
+  it("says 'your' and never 'wedding' in a land design, even fully open", () => {
+    const docs = landDocs();
+    const t = tx(drawFor(h(Wholeness, { plan: docs.plan, onGo: () => {}, defaultOpen: true, defaultOrder: true }), docs));
+    expect(t).toContain("These gauges show how your design is growing whole.");
+    expect(t).not.toMatch(NO_WEDDING);
+  });
+});
+
+describe("the palette opens where a next step points", () => {
+  it("brings a group heading into reach on the wide palette", () => {
+    const groups = paletteFor(plan().land, "wedding");
+    const wide = renderToStaticMarkup(h(Palette, { groups, choice: null, onChoose: () => {}, onGift: () => {}, layout: "column", kind: "wedding", show: { id: "water", n: 1 } }));
+    expect(wide).toMatch(/<h3 id="pal-water" tabindex="-1"/);
+    const strip = renderToStaticMarkup(h(Palette, { groups, choice: null, onChoose: () => {}, onGift: () => {}, layout: "strip", kind: "wedding", show: null }));
+    expect(tx(strip)).toContain("Great trees");
   });
 });
