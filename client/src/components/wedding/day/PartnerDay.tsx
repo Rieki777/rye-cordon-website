@@ -13,7 +13,8 @@ import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { DAY } from "@shared/wedding/copy";
 import { plantingWindow, speechLines, speechMinutes } from "@shared/wedding/land";
 import { crownLine, other, togetherWords } from "@shared/wedding/terms";
-import type { DayPhase, Seat } from "@shared/wedding/types";
+import { VOW_PARTS, type DayPhase, type Seat } from "@shared/wedding/types";
+import { PART_COPY } from "@shared/wedding/wordsCopy";
 import { Big, Label, OfflineLine, Quiet } from "./bits";
 import { useOnline, useWakeLock } from "./hooks";
 import { bringersText, clockTime, joinNames, longDate, minutesLeft, moveLine, plantingItems, scrub, speakerFor, speakerName, whenText } from "./logic";
@@ -276,6 +277,22 @@ function Words() {
           <p className="m-0 mt-2 text-[clamp(2rem,6vw,3.5rem)] font-semibold leading-[1.1] tracking-[-0.01em]">{togetherWords(plan, s)}</p>
         </section>
       ))}
+      {seats.map((s) => {
+        const vows = plan.couple.seats[s].vows;
+        const written = VOW_PARTS.filter((p) => vows?.[p]?.trim());
+        if (!written.length) return null;
+        return (
+          <section key={`own-${s}`} className="mb-8" aria-label={`${speakerName(plan, s)}'s own words`} data-own-words={s}>
+            <Label>{speakerName(plan, s)}, in your own words</Label>
+            {written.map((p) => (
+              <div key={p} className="mt-4">
+                <Label className="!text-[0.85rem]">{PART_COPY[p].short}</Label>
+                <p className="m-0 mt-1 whitespace-pre-wrap text-[clamp(1.75rem,6vw,2.75rem)] font-semibold leading-[1.2] tracking-[-0.01em]">{vows?.[p]}</p>
+              </div>
+            ))}
+          </section>
+        );
+      })}
       <section className="mb-8 rounded-2xl border-2 border-[#B8741A] bg-[#FFF9E3] px-5 py-4" aria-label="The crowning">
         <Label>The crowning</Label>
         <p className="m-0 mt-2 text-[clamp(2rem,6vw,3.5rem)] font-semibold leading-[1.1]">{crownLine(plan)}</p>

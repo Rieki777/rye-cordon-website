@@ -1,0 +1,82 @@
+/** @jsxRuntime automatic @jsxImportSource react */
+/*
+ * The printed page of a land design: its name, the map in ink with its key,
+ * how big the land is, and every plant grouped by the nine layers with
+ * counts. Nothing here speaks of a wedding, and nothing else is on the paper:
+ * no speech, no stakes, no cards, no eve list.
+ */
+
+import { useMemo } from "react";
+import LandMap from "@/components/wedding/map/LandMap";
+import MapKey from "@/components/wedding/map/MapKey";
+import { useWedding } from "@/components/wedding/store";
+import { areaWords, landArea } from "@shared/wedding/geometry";
+import { designTitle } from "@shared/wedding/terms";
+import type { Compass, View } from "@shared/wedding/types";
+import { LAND_PRINT } from "@shared/wedding/wordsCopy";
+import { plantsByLayer, scrub } from "./logic";
+
+const WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
+
+export default function LandPrint({ view }: { view: View }) {
+  const { ground } = useWedding();
+  const { plan } = view;
+  const { land } = plan;
+  const layers = useMemo(() => plantsByLayer(plan), [plan]);
+  const total = layers.reduce((n, g) => n + g.count, 0);
+  const title = scrub(designTitle(plan));
+
+  return (
+    <div className="wp-pack">
+      <section className="wp-part wp-sheet" aria-labelledby="wp-land-h">
+        <header className="wp-head">
+          <h2 id="wp-land-h" className="wp-h1">
+            {title}
+          </h2>
+          <p className="wp-when">{areaWords(landArea(land))}</p>
+        </header>
+        <div className="wp-mapbox">
+          <LandMap plan={plan} season="summer" years={0} ink ground={ground} label="The land in ink line from above, with its plants, water and buildings" />
+        </div>
+        <p className="wp-mapcap">
+          <b>{land.upIs === "N" ? "N ↑" : `Up is ${WORD[land.upIs]}`}</b> · The land is {areaWords(landArea(land))}
+        </p>
+        <MapKey ink show={{ spots: false }} className="wp-key" />
+      </section>
+
+      <section className="wp-part wp-sheet" aria-labelledby="wp-layers-h">
+        <p className="wp-eyebrow">{title}</p>
+        <h2 id="wp-layers-h" className="wp-h1">
+          {LAND_PRINT.layers}
+        </h2>
+        {layers.length ? (
+          <>
+            <p className="wp-plants-sum">
+              {total} {total === 1 ? "plant" : "plants"} in all
+            </p>
+            {layers.map((g) => (
+              <div key={g.layer} className="wp-plantgroup" data-layer={g.layer}>
+                <h3 className="wp-h2">
+                  {g.layer}. {g.name} · {g.count} {g.count === 1 ? "plant" : "plants"}
+                </h3>
+                <ul className="wp-plants wp-plants-plain">
+                  {g.rows.map((r) => (
+                    <li key={r.itemId}>
+                      <span className="wp-plants-what">{r.name}</span>
+                      <span className="wp-plants-qty">
+                        {r.qty}
+                        <span className="sr-only"> {r.qty === 1 ? "plant" : "plants"}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </>
+        ) : (
+          <p>{LAND_PRINT.none}</p>
+        )}
+      </section>
+    </div>
+  );
+}

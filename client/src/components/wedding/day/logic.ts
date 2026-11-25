@@ -8,8 +8,8 @@ import { itemName } from "@shared/wedding/geometry";
 import { plantById, plantShort } from "@shared/wedding/plants";
 import { rowShares, speechLines, speechMinutes, spotNumbers, walkTo, type ClaimLike, type SpeechLine } from "@shared/wedding/land";
 import { who } from "@shared/wedding/terms";
-import type { Day, Item, Plan, Season, Seat } from "@shared/wedding/types";
-import { ROLE_KIND } from "@shared/wedding/types";
+import type { Day, Item, ItemRole, Layer, Plan, Season, Seat } from "@shared/wedding/types";
+import { ROLE_KIND, layerInfo } from "@shared/wedding/types";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -181,3 +181,112 @@ export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** How the partner in `seat` is called when they speak: "John", or "The God". */
 export const speakerName = (plan: Plan, seat: Seat) => cap(who(plan, seat).call);
+
+/* ---------------- the plant list ---------------- */
+
+const FORM_WORD: Record<NonNullable<Item["size"]>, string> = { "bare-root": "Bare root", potted: "Potted", seed: "Seeds", cutting: "Cuttings" };
+
+/** One plant, or one row of plants, on the plant list. */
+export interface PlantRow {
+  itemId: string;
+  /** the stake number, when it has one */
+  spot?: number;
+  name: string;
+  qty: number;
+  /** "Bare root", "Potted" and so on, or "" when the couple have not said */
+  form: string;
+  /** who is bringing it, as printed names */
+  bringers: string[];
+  /** how many nobody has taken yet */
+  open: number;
+}
+
+export interface PlantGroup {
+  key: string;
+  title: string;
+  rows: PlantRow[];
+  /** plants in the group, counting each one in a row */
+  total: number;
+  open: number;
+}
+
+/**
+ * Every plant on the plan as the wedding day's inventory: the day's plants
+ * first in stake order, then each later planting by its round. A claim that
+ * is waiting for the couple's yes, or has been released, is not a bringer.
+ */
+export function plantList(plan: Plan, day: Day, claims: (ClaimLike & { pending?: boolean; releasedAt?: string })[]): PlantGroup[] {
+  const spots = spotNumbers(plan, day);
+  const liveClaims = claims.filter((c) => !c.pending && !c.releasedAt);
+  const rowOf = (item: Item): PlantRow => {
+    const mine = liveClaims.filter((c) => c.itemId === item.id).sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
+    const taken = mine.reduce((n, c) => n + c.qty, 0);
+    const name = scrub(item.label) || itemName(item);
+    return {
+      itemId: item.id,
+      spot: spots[item.id],
+      name: item.variety ? `${name}, ${scrub(item.variety)}` : name,
+      qty: item.qty,
+      form: item.size ? FORM_WORD[item.size] : "",
+      bringers: mine.map((c) => printName(c.name)),
+      open: Math.max(0, item.qty - taken),
+    };
+  };
+  const plants = plan.items.filter((i) => ROLE_KIND[i.role] === "plant").map((i) => ({ item: i, row: rowOf(i) }));
+  const bySpot = (a: PlantRow, b: PlantRow) => (a.spot ?? 1e6) - (b.spot ?? 1e6) || a.name.localeCompare(b.name);
+  const make = (key: string, title: string, rows: PlantRow[]): PlantGroup => ({
+    key,
+    title,
+    rows: rows.sort(bySpot),
+    total: rows.reduce((n, r) => n + r.qty, 0),
+    open: rows.reduce((n, r) => n + r.open, 0),
+  });
+  const groups: PlantGroup[] = [];
+  const onDay = plants.filter((p) => p.item.when === "day").map((p) => p.row);
+  if (onDay.length) groups.push(make("day", "Planted on the day", onDay));
+  const rounds = new Map<string, PlantRow[]>();
+  for (const p of plants.filter((x) => x.item.when === "later")) {
+    const r = p.item.round?.trim() || "Planted in a later season";
+    rounds.set(r, [...(rounds.get(r) ?? []), p.row]);
+  }
+  Array.from(rounds.entries()).forEach(([title, rows]) => groups.push(make(`later-${title}`, title, rows)));
+  return groups;
+}
+
+/** The layer an older plant role belongs to. */
+// TODO(lead): swap for layerOf from land.ts
+const ROLE_LAYER: Partial<Record<ItemRole, Layer>> = {
+  "family-tree": 1,
+  "great-tree": 1,
+  "fence-tree": 2,
+  orchard: 2,
+  "child-tree": 2,
+  "fence-shrub": 3,
+  berry: 3,
+  companion: 4,
+  groundcover: 5,
+};
+
+export interface LayerGroup {
+  layer: Layer;
+  name: string;
+  /** plants in the layer */
+  count: number;
+  rows: { itemId: string; name: string; qty: number }[];
+}
+
+/** A land design's plants grouped by the nine layers, tall trees first. Layers with no plants are left out. */
+export function plantsByLayer(plan: Plan): LayerGroup[] {
+  const out = new Map<Layer, LayerGroup>();
+  for (const item of plan.items) {
+    if (ROLE_KIND[item.role] !== "plant") continue;
+    const layer = item.layer ?? ROLE_LAYER[item.role];
+    const info = layerInfo(layer);
+    if (!layer || !info) continue;
+    const g = out.get(layer) ?? { layer, name: info.name, count: 0, rows: [] };
+    g.count += item.qty;
+    g.rows.push({ itemId: item.id, name: scrub(item.label) || itemName(item), qty: item.qty });
+    out.set(layer, g);
+  }
+  return Array.from(out.values()).sort((a, b) => a.layer - b.layer);
+}

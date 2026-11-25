@@ -12,18 +12,30 @@ import { useMemo } from "react";
 import LandMap from "@/components/wedding/map/LandMap";
 import { eveList, leftToClaim, speechLines, spotNumbers } from "@shared/wedding/land";
 import { crownLine, coupleFull, firstName, togetherWords } from "@shared/wedding/terms";
-import type { Compass, Seat, View } from "@shared/wedding/types";
-import { clockTime, guestCards, longDate, printName, scrub, seasonOf, speakerName, stakeName } from "./logic";
+import { VOW_PARTS, type Compass, type Seat, type View } from "@shared/wedding/types";
+import { PART_COPY, PLANT_LIST, WORDS_PRINT } from "@shared/wedding/wordsCopy";
+import { clockTime, guestCards, longDate, plantList, printName, scrub, seasonOf, speakerName, stakeName } from "./logic";
 
-export type PartId = "map" | "cards" | "speech" | "stakes" | "eve";
+export type PartId = "map" | "plants" | "cards" | "speech" | "words" | "stakes" | "eve";
 
 export const PARTS: { id: PartId; title: string; hint: string }[] = [
   { id: "map", title: "The wedding day map", hint: "The land in ink, every spot numbered, and who stands where." },
+  { id: "plants", title: PLANT_LIST.title, hint: PLANT_LIST.hint },
   { id: "cards", title: "Guest cards", hint: "Eight to a page, with dashed lines to cut along." },
-  { id: "speech", title: "The speech", hint: "In large type, with your words and the crowning." },
+  { id: "speech", title: "The speech", hint: "In large type, with the words after the last plant and the crowning." },
+  { id: "words", title: WORDS_PRINT.title, hint: WORDS_PRINT.hint },
   { id: "stakes", title: "Stake labels", hint: "Twenty-four to a page, to tie to each stake." },
   { id: "eve", title: "The eve checklist", hint: "With boxes to tick by hand." },
 ];
+
+/** Whether either partner has written any of "Our words". Only the couple's own view carries them. */
+export function hasWords(view: View): boolean {
+  if (view.role !== "partner") return false;
+  return Object.values(view.plan.couple.seats).some((s) => VOW_PARTS.some((p) => s.vows?.[p]?.trim()));
+}
+
+/** The parts of the pack this view can print: "Our words" only when something is written. */
+export const partsFor = (view: View) => PARTS.filter((p) => p.id !== "words" || hasWords(view));
 
 const WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
 
@@ -42,6 +54,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
   const cards = useMemo(() => guestCards(plan, day, claims), [plan, day, claims]);
   const items = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
   const eve = useMemo(() => eveList(plan), [plan]);
+  const plants = useMemo(() => plantList(plan, day, claims), [plan, day, claims]);
 
   const title = scrub(coupleFull(plan));
   const when = [longDate(day.date), clockTime(day.time)].filter(Boolean).join(", ");
@@ -119,6 +132,58 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
         </section>
       ) : null}
 
+      {parts.plants ? (
+        <section className="wp-part wp-sheet" aria-labelledby="wp-plants-h">
+          <p className="wp-eyebrow">{title}</p>
+          <h2 id="wp-plants-h" className="wp-h1">
+            {PLANT_LIST.title}
+          </h2>
+          {plants.length ? (
+            <>
+              <p className="wp-plants-sum">
+                {plants.reduce((n, g) => n + g.total, 0)} plants in all
+              </p>
+              {plants.map((g) => (
+                <div key={g.key} className="wp-plantgroup" data-plant-group={g.key}>
+                  <h3 className="wp-h2">
+                    {g.title} · {g.total} {g.total === 1 ? "plant" : "plants"}
+                    {g.open > 0 ? ` · ${g.open} still open` : ""}
+                  </h3>
+                  <ol className="wp-plants">
+                    {g.rows.map((r) => (
+                      <li key={r.itemId} data-plant-row={r.itemId}>
+                        <b className="wp-plants-spot">
+                          {r.spot !== undefined ? <span className="sr-only">Spot </span> : null}
+                          {r.spot ?? ""}
+                        </b>
+                        <span className="wp-plants-what">
+                          {r.name}
+                          <em>
+                            {[r.form, r.bringers.length ? r.bringers.join(", ") : ""].filter(Boolean).join(" · ")}
+                            {r.open > 0 ? (
+                              <>
+                                {r.form || r.bringers.length ? " · " : ""}
+                                <strong>{r.bringers.length ? `${r.open} still open` : PLANT_LIST.open}</strong>
+                              </>
+                            ) : null}
+                          </em>
+                        </span>
+                        <span className="wp-plants-qty">
+                          {r.qty}
+                          <span className="sr-only"> {r.qty === 1 ? "plant" : "plants"}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ))}
+            </>
+          ) : (
+            <p>{PLANT_LIST.none}</p>
+          )}
+        </section>
+      ) : null}
+
       {parts.cards ? (
         <section className="wp-part" aria-labelledby="wp-cards-h">
           <div className="wp-sheet wp-sheet-cards">
@@ -175,7 +240,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
             <p>Nothing has a place on the land yet.</p>
           )}
           <div className="wp-words">
-            <h3 className="wp-h2">Our words</h3>
+            <h3 className="wp-h2">After the last plant</h3>
             {seats.map((s) => (
               <p key={s} className="wp-words-line">
                 <small>{speakerName(plan, s)} says</small>
@@ -187,6 +252,31 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
               {scrub(crownLine(plan))}
             </p>
           </div>
+        </section>
+      ) : null}
+
+      {parts.words && hasWords(view) ? (
+        <section className="wp-part wp-sheet" aria-labelledby="wp-ourwords-h" data-our-words>
+          <p className="wp-eyebrow">{title}</p>
+          <h2 id="wp-ourwords-h" className="wp-h1">
+            {WORDS_PRINT.title}
+          </h2>
+          {seats.map((s) => {
+            const vows = plan.couple.seats[s].vows;
+            const written = VOW_PARTS.filter((p) => vows?.[p]?.trim());
+            if (!written.length) return null;
+            return (
+              <div key={s} className="wp-ourwords" data-words-of={s}>
+                <h3 className="wp-h2">{speakerName(plan, s)}</h3>
+                {written.map((p) => (
+                  <div key={p} className="wp-ourwords-part">
+                    <p className="wp-ourwords-label">{PART_COPY[p].short}</p>
+                    <p className="wp-ourwords-text">{vows?.[p]}</p>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
         </section>
       ) : null}
 

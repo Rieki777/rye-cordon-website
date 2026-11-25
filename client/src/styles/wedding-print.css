@@ -313,6 +313,91 @@
   border-radius: 1mm;
 }
 
+/* the plant list: spot, what and how it comes, how many */
+.wp-plants-sum {
+  margin-top: 3mm;
+  font-size: 12pt;
+  font-weight: 600;
+}
+.wp-plantgroup + .wp-plantgroup {
+  margin-top: 4mm;
+}
+.wp-plants {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wp-plants li {
+  display: grid;
+  grid-template-columns: 11mm 1fr 14mm;
+  gap: 2mm;
+  align-items: baseline;
+  padding: 1.5mm 0;
+  border-bottom: 0.75pt solid #000;
+  break-inside: avoid;
+  font-size: 13pt;
+  line-height: 1.2;
+}
+.wp-plants-plain li {
+  grid-template-columns: 1fr 14mm;
+}
+.wp-plants-spot {
+  font-size: 14pt;
+  font-weight: 700;
+}
+.wp-plants-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.wp-plants-what em {
+  display: block;
+  font-style: normal;
+  font-size: 12pt;
+  font-weight: 400;
+}
+.wp-plants-what strong {
+  font-weight: 700;
+  text-decoration: underline;
+}
+.wp-plants-qty {
+  font-size: 16pt;
+  font-weight: 700;
+  text-align: right;
+}
+.wp-key {
+  margin-top: 4mm;
+  font-size: 11pt;
+  color: #000;
+}
+
+/* "Our words": large enough to read aloud with the page at arm's length */
+.wp-ourwords + .wp-ourwords {
+  margin-top: 6mm;
+  padding-top: 2mm;
+  border-top: 2px solid #000;
+}
+.wp-ourwords-part {
+  margin-top: 4mm;
+  break-inside: avoid;
+}
+.wp-ourwords-label {
+  font-family: var(--wr-mono, "IBM Plex Mono", monospace);
+  font-size: 10pt;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  break-after: avoid;
+}
+.wp-ourwords-text {
+  margin-top: 1mm;
+  font-size: 18pt;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* a narrow phone: the sheets shrink, the grids loosen */
 @media screen and (max-width: 640px) {
   .wp-sheet {

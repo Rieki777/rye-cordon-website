@@ -90,3 +90,17 @@ export const PANELS: Record<AddonId, CanonPanel> = {
     source: ["Book 8 part 2, Rites of Love: A nuptial rite for women with children"],
   },
 };
+
+/**
+ * The spoken part of the rite, as the books tell it. Close paraphrase only,
+ * with no quotes. It stands apart from PANELS because it belongs to the
+ * stage "Our words", not to one of the add-ons.
+ */
+export const WORDS_PANEL: CanonPanel = {
+  paraphrase: [
+    "In the books there are no vows, no rings and no priest. The couple have spent a year or more designing their land. On the wedding day each guest brings one plant, and the young man stands on the mound and names, one by one, where every plant will go.",
+    "When the last plant is named, he turns to everyone gathered and says that he did not create this Space of Love alone, and that she created it with him. She says the same of him. Then everyone plants at once, with song and play. The planting is the vow, and the trees are the witness.",
+    "In the second telling of the rite, she crowns him, and it is said that no priest does it. The words are few. The land they designed and planted together does the rest.",
+  ],
+  source: [UNION, "Book 8 part 2, Rites of Love: Wedding rites"],
+};
