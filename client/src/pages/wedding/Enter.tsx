@@ -1,0 +1,49 @@
+/*
+ * /w: where a wedding link lands. The link is /w#<key>. The part after the #
+ * never reaches the server in an address, so this page reads it, trades it
+ * once for a session cookie (POST /api/w/open), and moves on to the wedding.
+ * A partner's key is then dropped from the address bar. A guest or an elder
+ * keeps theirs, so the same link opened again in another browser still works.
+ * With no key at all, lane F's EnterHelp shows how to get back in.
+ */
+
+import { useEffect, useState } from "react";
+import { useLocation } from "wouter";
+import EnterHelp from "@/components/wedding/journey/EnterHelp";
+import { Fallback } from "@/components/wedding/journey/Shell";
+import { firstViews, keyFromHash, weddingApi, type Trouble } from "@/components/wedding/store";
+import { homeStage } from "@shared/wedding/stages";
+import "@/styles/wedding.css";
+
+export default function Enter() {
+  const [, navigate] = useLocation();
+  const [trouble, setTrouble] = useState<Trouble | "none" | null>(null);
+
+  useEffect(() => {
+    const hash = window.location.hash;
+    const how = keyFromHash(hash);
+    if (!how) {
+      setTrouble("none");
+      return;
+    }
+    let alive = true;
+    void weddingApi.open(how).then((r) => {
+      if (!alive) return;
+      if (!r.ok) {
+        setTrouble(r.error);
+        return;
+      }
+      const { sid, view } = r.data;
+      firstViews.set(sid, view);
+      const to = `/w/${sid}/${homeStage(view.role)}`;
+      // partners get a clean address; guests and elders keep their key after the #
+      navigate(view.role === "partner" ? to : `${to}${hash}`, { replace: true });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [navigate]);
+
+  if (trouble === null) return <Fallback status="loading" />;
+  return <EnterHelp trouble={trouble === "none" ? null : trouble} />;
+}

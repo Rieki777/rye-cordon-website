@@ -22,6 +22,12 @@ const Roles = lazy(() => import("./pages/Roles"));
 const Sources = lazy(() => import("./pages/Sources"));
 const Book = lazy(() => import("./pages/Book"));
 const BookReader = lazy(() => import("./pages/BookReader"));
+// The wedding rite: a public door, a sample wedding, and private weddings under /w.
+const WeddingDoor = lazy(() => import("./pages/wedding/Door"));
+const WeddingSample = lazy(() => import("./pages/wedding/Sample"));
+const WeddingNew = lazy(() => import("./pages/wedding/New"));
+const WeddingEnter = lazy(() => import("./pages/wedding/Enter"));
+const Wedding = lazy(() => import("./pages/wedding/Wedding"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 import Layout from "./components/Layout";
@@ -34,6 +40,11 @@ function Router() {
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/games" component={Games} />
+        <Route path="/games/wedding" component={WeddingDoor} />
+        <Route path="/games/wedding/sample/:stage?/:id?" component={WeddingSample} />
+        <Route path="/w" component={WeddingEnter} />
+        <Route path="/w/new" component={WeddingNew} />
+        <Route path="/w/:sid/:stage?/:id?" component={Wedding} />
         <Route path="/journey" component={Journey} />
         <Route path="/blog" component={Blog} />
         <Route path="/blog/:slug" component={BlogPost} />
