@@ -9,6 +9,7 @@ import { blenderButton, parseBlenderArgs, parseBlenderButton } from "../../stati
 import {
   L40S_RATE_PER_S,
   MIN_HARD_STOP_S,
+  callBudget,
   capRefusal,
   chunkCount,
   estimateClip,
@@ -22,7 +23,7 @@ import { sceneProblem } from "../../stations/19-blender/scene.ts";
 import { SceneSpec } from "../../stations/19-blender/spec.ts";
 import { cardText, modalJob, sceneErrorOf, stillFrame } from "../../stations/19-blender/station.ts";
 import type { Scene, Take } from "../../stations/19-blender/take.ts";
-import { specTextProblems, textProblems } from "../../stations/19-blender/texts.ts";
+import { CURRENCY, moneyView, specTextProblems, textProblems } from "../../stations/19-blender/texts.ts";
 import { DEFAULT_ROUTES, ROUTE_NAMES } from "../../shared/providers/routes.ts";
 
 const config = testConfig();
@@ -69,6 +70,33 @@ describe("the estimate and the hard stop", () => {
     expect(DEFAULT_ROUTES.blender).toMatchObject({ provider: "modal", model: "l40s", serves: ["gpu.run"] });
     expect(DEFAULT_ROUTES.blender.price.usd).toBeCloseTo(L40S_RATE_PER_S, 8);
     expect(DEFAULT_ROUTES.blender.maxWaitMs).toBeGreaterThan(60 * 60_000);
+  });
+});
+
+describe("what a call may spend: its hard stop, but never past the cap", () => {
+  const clip4k = estimateClip("4k", 10);
+
+  test("a preview step counts each scene run at its $0.25 budget cap", () => {
+    expect(previewStepUsd()).toBeCloseTo(0.5 + estimateStill().usd, 4);
+  });
+
+  test("with room to spare, max_usd is the full hard stop", () => {
+    expect(callBudget(estimateClip("1080", 6), 3, 0.1)).toEqual(hardStop(estimateClip("1080", 6)));
+  });
+
+  test("near the cap, max_usd is what's left (a $2.80 clip on a $3 cap may spend $2.97, not $4.20)", () => {
+    const b = callBudget(clip4k, 3, 0.03)!;
+    expect(b.usd).toBeCloseTo(2.97, 4);
+    expect(b.usd).toBeLessThan(hardStop(clip4k).usd);
+    expect(b.seconds).toBe(Math.floor(2.97 / L40S_RATE_PER_S));
+    // The take can never pass its cap: what was spent plus the most this call may cost.
+    expect(0.03 + b.usd).toBeLessThanOrEqual(3);
+  });
+
+  test("refused when what's left is under the estimate; the same rule for a still", () => {
+    expect(callBudget(clip4k, 3, 0.3)).toBeNull();
+    expect(callBudget(estimateStill(), 1, 0.99)).toBeNull();
+    expect(callBudget(estimateStill(), 1, 0.95)).toEqual({ seconds: Math.floor(0.05 / L40S_RATE_PER_S), usd: 0.05 });
   });
 });
 
@@ -119,6 +147,10 @@ describe("/blender's arguments", () => {
     expect(parseBlenderArgs("cats a halo")).toMatchObject({ error: expect.stringMatching(/^No lane "cats"/) });
     expect(parseBlenderArgs("du 12s a halo")).toEqual({ error: "A clip is 4 to 10 s, not 12 s." });
     expect(parseBlenderArgs("du 3s a halo")).toEqual({ error: "A clip is 4 to 10 s, not 3 s." });
+    // Whole seconds only: a half second would be refused at Modal after the scene run was paid for.
+    expect(parseBlenderArgs("du 4.5s a halo")).toEqual({ error: "A clip is a whole number of seconds, 4 to 10, not 4.5 s." });
+    expect(parseBlenderArgs("du 6,5s a halo")).toEqual({ error: "A clip is a whole number of seconds, 4 to 10, not 6,5 s." });
+    expect(parseBlenderArgs("du 6.0s a halo")).toMatchObject({ seconds: 6 });
     expect(parseBlenderArgs("du 4k")).toMatchObject({ error: expect.stringMatching(/^Usage/) });
     expect(parseBlenderArgs(`du ${"a ".repeat(400)}`)).toMatchObject({ error: expect.stringMatching(/keep it under 600/) });
   });
@@ -161,6 +193,35 @@ describe("the words a spec may draw", () => {
     expect(specTextProblems(split, "regen-civics", config)).toEqual([]);
   });
 
+  test("kayfabe: every order of the words is read, with and without spaces, plus the order on screen", () => {
+    const at = (t: string, x: number, z: number) => ({ ...text(t), at: [x, 0, z] });
+    const problems = (elements: unknown[]) => specTextProblems(SceneSpec.parse(spec({ elements })), "divine-union", config);
+    // Listed in an order that reads clean; read another way, a tell or a price.
+    expect(problems([text("IRE"), text("SAT")])).toEqual([expect.stringMatching(/the words read together: says "satire"/)]);
+    expect(problems([text("RE"), text("TI"), text("SA")]).some((p) => /satire/.test(p))).toBe(true);
+    expect(problems([text("USD"), text("ONLY 4.99")]).some((p) => /price_too_plausible/.test(p))).toBe(true);
+    expect(problems([at("4.99", 0, 1), at("NOW ONLY $", 0, 1.5)]).some((p) => /price_too_plausible/.test(p))).toBe(true);
+    // Fine words stay fine however they're read.
+    expect(problems([text("THE MOST DIVINE"), text("YOGURT™"), counter()])).toEqual([]);
+  });
+
+  test("kayfabe: at most 3 drawn strings, counting texts, labels and counters", () => {
+    const four = SceneSpec.parse(spec({ elements: [text("ONE"), text("TWO"), text("THREE"), counter()] }));
+    expect(specTextProblems(four, "divine-union", config)).toEqual(["it draws 4 words or numbers; a Divine Union scene draws at most 3"]);
+    // A sincere lane has no such limit.
+    expect(specTextProblems(four, "regen-civics", config)).toEqual([]);
+  });
+
+  test("a price in any currency word is a price: singular and other units", () => {
+    expect(moneyView("ONLY 4.99 BUCK")).toBe("ONLY 4.99 $");
+    for (const s of ["ONLY 4.99 BUCK", "5 QUID", "500 RUPEES", "1 RUPEE", "20 PESOS", "3 FRANCS"]) {
+      expect(textProblems([s], "divine-union", config).some((p) => /price_too_plausible/.test(p)), s).toBe(true);
+    }
+    for (const s of ["BUCK", "QUID", "RUPEE", "RUPEES", "yuan", "pence"]) expect(CURRENCY.test(s), s).toBe(true);
+    // A price over the floor in any unit is fine.
+    expect(textProblems(["111,111 RUPEES"], "divine-union", config)).toEqual([]);
+  });
+
   test("a counter can't share the scene with a currency sign or word", () => {
     const priced = SceneSpec.parse(spec({ elements: [text("$"), counter()] }));
     expect(specTextProblems(priced, "regen-civics", config)).toContain('a counter can\'t share the scene with "$": a counting number beside a currency reads as a price');
@@ -177,6 +238,13 @@ describe("the words a spec may draw", () => {
     expect(sceneProblem(spec({ room: { floor: "chartreuse", wall: "plum", rug: null } }), take, LOOK, config)).toEqual({ problem: "it names colors the lane doesn't have: chartreuse" });
     expect(sceneProblem(spec({ elements: [counter("111", 500)] }), take, LOOK, config)).toEqual({ problem: "the counter starts at 500, past its value 111" });
     expect(sceneProblem(spec({ elements: [text("YOGURT #satire")] }), take, LOOK, config)).toMatchObject({ problem: expect.stringMatching(/^its words can't be drawn: "YOGURT #satire": says "satire"/) });
+    // Over the object budget, though every field is in range.
+    const motes = Array(16).fill({ kind: "motes", at: [0, 0, 1], count: 400, radius: 1, tint: "gold" });
+    expect(sceneProblem(spec({ elements: motes }), take, LOOK, config)).toEqual({ problem: "it would make 6519 Blender objects, over 2000; use fewer motes or candles" });
+    // Rye's length goes in before the check, so the spec Modal gets is the one zod passed.
+    const half = sceneProblem(spec({ seconds: 4.5 }), { ...take, seconds: 6 }, LOOK, config);
+    expect(half).toMatchObject({ scene: { seconds: 6, spec: { seconds: 6 } } });
+    expect(sceneProblem(spec({ seconds: 4.5 }), take, LOOK, config)).toMatchObject({ problem: expect.stringMatching(/^the spec isn't a scene\/1: seconds/) });
   });
 });
 

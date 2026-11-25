@@ -167,10 +167,10 @@ test("words Divine Union can't show (#satire, a cheap price, a tell split across
 
 test("the cap holds the whole take: refused before anything is paid, then across versions on Redo and Render it", async () => {
   const step = previewStepUsd();
-  t.config.blender.jobCapUsd = 1.5;
+  t.config.blender.jobCapUsd = 2;
   await t.app.handle(command("blender", "du 4k 8s a halo"));
-  const fits = longestUnderCap("4k", 1.5, step);
-  expect(t.messenger.sent.at(-1)!.text).toBe(`${capRefusal(step + estimateClip("4k", 8).usd, 1.5, 0, `starting 8 s at ${SIZES["4k"].label}`)} Try ${fits}s.`);
+  const fits = longestUnderCap("4k", 2, step);
+  expect(t.messenger.sent.at(-1)!.text).toBe(`${capRefusal(step + estimateClip("4k", 8).usd, 2, 0, `starting 8 s at ${SIZES["4k"].label}`)} Try ${fits}s.`);
   t.config.blender.jobCapUsd = 1;
   await t.app.handle(command("blender", "du 4k a halo"));
   expect(t.messenger.sent.at(-1)!.text).toMatch(/^Not starting 4 s at 2160x3840: about \$1\.\d\d, over the \$1\.00 cap \(BLENDER_JOB_CAP_USD\)\. Try it without 4k\.$/);
@@ -197,6 +197,42 @@ test("the cap holds the whole take: refused before anything is paid, then across
   await t.app.drain();
   expect(t.providers.adapters.modal.submits.map((s) => s.input.fn)).toEqual(["still", "still"]);
   expect(await getTake(t.db, id)).toMatchObject({ version: 2, status: "previewed" });
+});
+
+test("near the cap, the clip's max_usd is what's left of it, not its full hard stop, so the take can't pass the cap", async () => {
+  t.config.blender.jobCapUsd = 1;
+  t.agent.enqueue(scene());
+  await t.app.handle(command("blender", "du a jar"));
+  await t.app.drain();
+  const id = await takeIdOfJob();
+  const spent = await takeSpent(t.db, { id });
+  t.config.blender.jobCapUsd = 0.6;
+  const est = estimateClip("1080", 6);
+  expect(spent + est.usd).toBeLessThan(0.6);
+  expect(spent + hardStop(est).usd).toBeGreaterThan(0.6);
+  await tap("Render it");
+  await t.app.drain();
+  const clip = t.providers.adapters.modal.submits[1]!;
+  const left = Math.floor((0.6 - spent) * 1e4) / 1e4;
+  expect(clip.input).toMatchObject({ fn: "clip", estimateSec: Math.floor(left / L40S_RATE_PER_S), input: { max_usd: left } });
+  expect(spent + left).toBeLessThanOrEqual(0.6);
+});
+
+test("Drop while the card is going out sticks: the take stays dropped", async () => {
+  t.agent.enqueue(scene());
+  await t.app.handle(command("blender", "du a jar"));
+  const id = await takeIdOfJob();
+  const send = t.messenger.sendPhoto.bind(t.messenger);
+  t.messenger.sendPhoto = async (file, opts) => {
+    const sent = await send(file, opts);
+    await t.app.handle(button(blenderButton("drop", id, 1)));
+    return sent;
+  };
+  await t.app.drain();
+  expect(t.messenger.sent.filter((m) => m.kind === "photo")).toHaveLength(1);
+  expect(await getTake(t.db, id)).toMatchObject({ status: "dropped" });
+  await tap("Render it");
+  expect(t.messenger.answers.at(-1)).toEqual({ callbackId: "cb-1", text: "That take is dropped." });
 });
 
 test("without Modal's endpoint keys, /blender says what to set and does nothing", async () => {

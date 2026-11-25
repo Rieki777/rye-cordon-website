@@ -116,16 +116,60 @@ def errors(v, schema=None, path="$"):
     return out
 
 
+# The most Blender objects a spec may make (stations/19-blender/spec.ts MAX_OBJECTS; kit.py refuses over 3,000).
+MAX_OBJECTS = 2000
+LIGHTING_OBJECTS = {"three_point": 3, "candlelit": 3, "hero_spot": 2, "dim": 2}
+
+
+def object_count(spec):
+    """How many Blender objects the kit makes for a checked spec: the same count as spec.ts objectCount."""
+    n = 0
+    room = spec["room"]
+    if room:
+        n += 3 if room["rug"] else 2
+    if spec["candles"]:
+        n += 3 * spec["candles"]["count"]
+    n += 2 + LIGHTING_OBJECTS[spec["lighting"]]
+    for e in spec["elements"]:
+        k = e["kind"]
+        if k in ("glow", "halo"):
+            n += 2
+        elif k == "flower_of_life":
+            n += 3 * e["rings"] * (e["rings"] + 1) + 1 + 2
+        elif k == "motes":
+            n += 7 + e["count"]
+        elif k == "pedestal":
+            n += 3
+        elif k == "product":
+            n += 3 if e["product"] == "box" else 5
+        else:
+            n += 1
+    return int(n)
+
+
+def spec_errors(spec):
+    """The schema's errors, then the object budget: empty when the spec may be built."""
+    found = errors(spec)
+    if found:
+        return found
+    n = object_count(spec)
+    return [f"$: makes {n} objects, over {MAX_OBJECTS}"] if n > MAX_OBJECTS else []
+
+
 def check(spec):
     """Raises SpecRefused naming what's wrong with the spec."""
-    found = errors(spec)
+    found = spec_errors(spec)
     if found:
         raise SpecRefused("spec refused: " + "; ".join(found[:8]))
 
 
 if __name__ == "__main__":
-    # A list of specs as JSON on stdin; each one's errors as JSON on stdout (tests/integration/blender-spec.test.ts).
+    # A list of specs as JSON on stdin; each one's errors and object count as JSON on stdout (tests/integration/blender-spec.test.ts).
     import sys
 
     specs = json.loads(sys.stdin.buffer.read().decode("utf-8"))
-    print(json.dumps([errors(s) for s in specs]))
+    out = []
+    for s in specs:
+        found = spec_errors(s)
+        out.append({"errors": found, "objects": object_count(s) if not errors(s) else None})
+    print(json.dumps(out))

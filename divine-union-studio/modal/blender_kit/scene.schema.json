@@ -811,65 +811,125 @@
             "additionalProperties": false
           },
           {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "light"
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "light"
+                  },
+                  "light": {
+                    "type": "string",
+                    "const": "AREA"
+                  },
+                  "at": {
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -20,
+                      "maximum": 20
+                    }
+                  },
+                  "energy": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2000
+                  },
+                  "tint": {
+                    "type": "string",
+                    "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+                  },
+                  "size": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 10
+                  },
+                  "rotation": {
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -360,
+                      "maximum": 360
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "light",
+                  "at",
+                  "energy",
+                  "tint",
+                  "size",
+                  "rotation"
+                ],
+                "additionalProperties": false
               },
-              "light": {
-                "type": "string",
-                "enum": [
-                  "AREA",
-                  "POINT",
-                  "SPOT"
-                ]
-              },
-              "at": {
-                "minItems": 3,
-                "maxItems": 3,
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -20,
-                  "maximum": 20
-                }
-              },
-              "energy": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 2000
-              },
-              "tint": {
-                "type": "string",
-                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
-              },
-              "size": {
-                "type": "number",
-                "minimum": 0.01,
-                "maximum": 10
-              },
-              "rotation": {
-                "minItems": 3,
-                "maxItems": 3,
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": -360,
-                  "maximum": 360
-                }
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "light"
+                  },
+                  "light": {
+                    "type": "string",
+                    "enum": [
+                      "POINT",
+                      "SPOT"
+                    ]
+                  },
+                  "at": {
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -20,
+                      "maximum": 20
+                    }
+                  },
+                  "energy": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2000
+                  },
+                  "tint": {
+                    "type": "string",
+                    "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+                  },
+                  "size": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 5
+                  },
+                  "rotation": {
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -360,
+                      "maximum": 360
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "light",
+                  "at",
+                  "energy",
+                  "tint",
+                  "size",
+                  "rotation"
+                ],
+                "additionalProperties": false
               }
-            },
-            "required": [
-              "kind",
-              "light",
-              "at",
-              "energy",
-              "tint",
-              "size",
-              "rotation"
-            ],
-            "additionalProperties": false
+            ]
           }
         ]
       }

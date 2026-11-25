@@ -56,4 +56,23 @@ export const BAD_SPECS: [string, unknown][] = [
   ["a shape without its motion field", withElement({ kind: "shape", shape: "cube", at: [0, 0, 1], size: 0.5, rotation: [0, 0, 0], material: { type: "gold", tint: "gold" } })],
   ["a boolean for a number", withElement({ kind: "halo", at: [0, 0, 1], radius: true, tint: "gold", strength: 5 })],
   ["null for a required room field", { ...base(), room: { floor: null, wall: "plum", rug: null } }],
+  ["a POINT light wider than the kit takes", withElement(light("POINT", 8))],
+  ["a SPOT light wider than the kit takes", withElement(light("SPOT", 5.5))],
+  ["an AREA light over 10", withElement(light("AREA", 12))],
+  ["an unknown light type", withElement(light("SUN", 1))],
 ];
+
+function light(type: string, size: number): Record<string, unknown> {
+  return { kind: "light", light: type, at: [1, -1, 2], energy: 40, tint: "warm", size, rotation: [0, 0, 0] };
+}
+
+/** Specs both checks accept as a shape: the samples, and lights at each type's edge. */
+export const GOOD_SPECS: [string, unknown][] = [
+  ["the smoke sample", SMOKE_SPEC],
+  ["the tour sample", TOUR_SPEC],
+  ["an AREA light at 10", withElement(light("AREA", 10))],
+  ["a SPOT light at 5", withElement(light("SPOT", 5))],
+];
+
+/** Within the schema, but over the object budget (16 x 407 objects): both sides refuse it. */
+export const TOO_MANY_OBJECTS = { ...base(), elements: Array(16).fill({ kind: "motes", at: [0, 0, 1], count: 400, radius: 1, tint: "gold" }) };

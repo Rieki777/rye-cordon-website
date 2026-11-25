@@ -50,7 +50,7 @@ A motion is `{"type": "spin" | "bob" | "breathe", "amount": 0-0.5}`, optionally
 
 ## Elements
 
-Every field shown is required; nothing else is allowed.
+Every field shown is required; nothing else is allowed. Keep the whole scene under 2,000 Blender objects: each mote, candle (three objects) and flower circle counts.
 
 - `{"kind": "glow", "at", "radius": 0.05-5, "tint", "strength": 0-50, "breathe": 0-0.3}`:
   a soft volumetric glow, bright at the center and gone at the edge.
@@ -67,7 +67,7 @@ Every field shown is required; nothing else is allowed.
 - `{"kind": "counter", "value": "11,111", "at", "size": 0.05-2, "tint", "strength": 0-50, "start": whole number, "hold": 0-0.9}`:
   a glowing number that counts up from `start` and holds. Digits, with commas
   in threes or none.
-- `{"kind": "light", "light": "AREA" | "POINT" | "SPOT", "at", "energy": 0-2000, "tint", "size": 0.01-10, "rotation": [x, y, z]}`.
+- `{"kind": "light", "light": "AREA" | "POINT" | "SPOT", "at", "energy": 0-2000, "tint", "size": 0.01-10 (AREA) or 0.01-5 (POINT, SPOT), "rotation": [x, y, z]}`.
 
 Example:
 
@@ -96,5 +96,7 @@ never shares a scene with a currency sign or a currency word: counters are
 plain numbers (11,111), never prices. In a kayfabe lane (its rules follow
 when it is one): no word that names the joke ("comedy", "parody", "satire",
 "#satire", "skit", "funny", "humor" and the like), not even split across two
-labels, no price under the lane's floor, no claim of health or money, no
+labels and read in any order, at most 3 words or numbers on screen in all
+(texts, labels and counters together), no price under the lane's floor in any
+currency word, no claim of health or money, no
 link, handle or call to book, nothing of Rye's real name.

@@ -40,9 +40,10 @@ builds the image (Blender 4.5.16, about a minute or two of Modal CPU time).
 
 - `BLENDER_JOB_CAP_USD`: the most one take may cost in all: every scene
   draft, preview still and clip across its Redos, estimated before each step.
-  Default 3, which fits one preview and a 10 s clip at 4K (about $2.99) but
-  not a Redo before it; at 1080x1920 it fits several. The step that would go
-  over is refused in one line.
+  A preview is reckoned at about $0.53 (two scene runs at their $0.25 budget
+  caps and the still), and no call may spend past what's left. Default 3
+  fits one preview and an 8 s clip at 4K; at 1080x1920 it fits a few Redos
+  and a 10 s clip. The step that would go over is refused in one line.
 - `BLENDER_MODEL`: the model that writes scenes. Default `STORY_BRAIN_MODEL`.
 
 ## 4. Try it

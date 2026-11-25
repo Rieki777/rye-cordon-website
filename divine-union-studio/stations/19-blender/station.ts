@@ -27,7 +27,7 @@ import type { ProviderLayer } from "../../shared/providers/layer.ts";
 import type { CallContext, ProviderResult } from "../../shared/providers/types.ts";
 import { codeOfPiece, findPiece, refText } from "../18-resolve/refs.ts";
 import { blenderButton, parseBlenderArgs, parseBlenderButton, type BlenderArgs } from "./command.ts";
-import { FPS, MIN_SECONDS, PREVIEW, SIZES, capRefusal, dollars, estimateClip, estimateStill, hardStop, longestUnderCap, previewStepUsd } from "./cost.ts";
+import { FPS, MIN_SECONDS, PREVIEW, SIZES, callBudget, capRefusal, dollars, estimateClip, estimateStill, longestUnderCap, previewStepUsd } from "./cost.ts";
 import { lookOf, writeScene, type LaneLook } from "./scene.ts";
 import type { SceneSpec } from "./spec.ts";
 import { MAX_VERSIONS, fillCandidateKey, getTake, saveTake, seedOf, spendSubject, takeSubject, type Scene, type Take } from "./take.ts";
@@ -259,18 +259,24 @@ export async function previewTake(deps: BlenderDeps, job: Job, signal: AbortSign
   let scene: Scene | null = null;
   let still: ProviderResult | null = null;
   for (let round = 0; round < 2 && !still; round++) {
+    if (round > 0) {
+      // A redraft after Blender refused the scene: two more runs and a still, held to what's left.
+      const again = capRefusal(previewStepUsd(), cap, await takeSpent(deps.db, take), `redrafting ${ago(take)}`);
+      if (again) return failTake(deps, take, again);
+    }
     const written = await writeScene(deps, take, look, { key: paidCallKey(job, `scene-v${version}-r${round}`), signal, sentBack, previous });
     take = await stillCurrent(deps.db, id, version, "writing");
     if (!take) return "stale";
     if (!written.ok) return failTake(deps, take, `No scene for ${named(take)}: ${written.reason}. Tap Redo, or send /blender again with a different brief.`);
     scene = written.scene;
     const est = estimateStill();
-    const stop = capRefusal(est.usd, cap, await takeSpent(deps.db, take), `making ${ago(take)}'s preview`);
-    if (stop) return failTake(deps, take, stop);
-    const hard = hardStop(est);
+    // The still may run up its hard stop, but never past what's left of the cap; refused when that's under its estimate.
+    const spentNow = await takeSpent(deps.db, take);
+    const budget = callBudget(est, cap, spentNow);
+    if (!budget) return failTake(deps, take, capRefusal(est.usd, cap, spentNow, `making ${ago(take)}'s preview`) ?? `No preview for ${named(take)}: the cap is spent.`);
     try {
       still = await deps.providers.gpu.run(
-        { app: BLENDER_APP, fn: "still", input: { job: modalJob(take, scene, look, "preview"), frame: stillFrame(scene.spec.seconds * FPS), max_usd: hard.usd }, estimateSec: hard.seconds },
+        { app: BLENDER_APP, fn: "still", input: { job: modalJob(take, scene, look, "preview"), frame: stillFrame(scene.spec.seconds * FPS), max_usd: budget.usd }, estimateSec: budget.seconds },
         callFor(take, job, `still-v${version}-r${round}`, "blender still", signal),
         BLENDER_ROUTE,
       );
@@ -299,6 +305,8 @@ export async function previewTake(deps: BlenderDeps, job: Job, signal: AbortSign
     await deps.blobs.download(key, file);
     await deps.messenger.sendPhoto({ path: file, filename: path.basename(file) }, { caption: cardText(shown, scene!, cap, spent), buttons: cardButtons(shown) });
   });
+  // Dropped or redone while the card went out: that stands.
+  if (!(await stillCurrent(deps.db, id, version, "writing"))) return "stale";
   await saveTake(deps.db, shown);
   return "done";
 }
@@ -316,18 +324,19 @@ export async function renderTake(deps: BlenderDeps, job: Job, signal: AbortSigna
   const version = take.version;
   const cap = deps.config.blender.jobCapUsd;
   const est = estimateClip(take.size, scene.seconds);
-  const over = capRefusal(est.usd, cap, await takeSpent(deps.db, take));
-  if (over) {
+  const spent = await takeSpent(deps.db, take);
+  // The clip may run up its hard stop, but never past what's left of the cap; refused when that's under its estimate.
+  const budget = callBudget(est, cap, spent);
+  if (!budget) {
     await saveTake(deps.db, { ...take, status: "previewed" });
-    await deps.messenger.send(over);
+    await deps.messenger.send(capRefusal(est.usd, cap, spent) ?? `Not rendering ${named(take)}: the cap is spent.`);
     return "failed";
   }
   const look = lookOf(await deps.kits.kitFor(take.lane, null));
-  const hard = hardStop(est);
   let res: ProviderResult;
   try {
     res = await deps.providers.gpu.run(
-      { app: BLENDER_APP, fn: "clip", input: { job: modalJob(take, scene, look, "clip"), max_usd: hard.usd }, estimateSec: hard.seconds },
+      { app: BLENDER_APP, fn: "clip", input: { job: modalJob(take, scene, look, "clip"), max_usd: budget.usd }, estimateSec: budget.seconds },
       callFor(take, job, `clip-v${version}`, "blender clip", signal),
       BLENDER_ROUTE,
     );

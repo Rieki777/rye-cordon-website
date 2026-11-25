@@ -131,29 +131,32 @@ def plan_chunks(job):
 
 
 def _blender_user():
-    try:
-        import pwd
+    """The unprivileged user Blender runs as. Missing (an image built without it) is an error: never root."""
+    import pwd
 
-        return pwd.getpwnam(RUN_AS)
-    except (ImportError, KeyError):
-        return None
+    try:
+        user = pwd.getpwnam(RUN_AS)
+    except KeyError:
+        raise RuntimeError(f"the image has no {RUN_AS} user, so Blender won't run (it never runs as root)")
+    if user.pw_uid == 0:
+        raise RuntimeError(f"{RUN_AS} is root, so Blender won't run")
+    return user
 
 
 def _render(job, start, end, deadline_s):
     """Blender on frames start..end in a fresh work folder. Returns (folder, STUDIO lines); the caller deletes the folder."""
+    user = _blender_user()
     work = pathlib.Path(tempfile.mkdtemp(prefix="blender-"))
     out = work / "out"
     out.mkdir()
     (work / "job.json").write_text(json.dumps(job))
-    user = _blender_user()
-    if user:
-        for p in (work, out):
-            os.chown(p, user.pw_uid, user.pw_gid)
+    for p in (work, out):
+        os.chown(p, user.pw_uid, user.pw_gid)
     cmd = ["blender", "-b", "--factory-startup", "--python-exit-code", "1", "-P", "/kit/run_scene.py", "--",
            str(work / "job.json"), str(start), str(end), str(out), "/fonts"]
-    env = {**os.environ, "HOME": user.pw_dir} if user else None
+    env = {**os.environ, "HOME": user.pw_dir}
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=max(20, int(deadline_s)), user=user.pw_uid if user else None, env=env)
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=max(20, int(deadline_s)), user=user.pw_uid, group=user.pw_gid, env=env)
     except subprocess.TimeoutExpired:
         shutil.rmtree(work, ignore_errors=True)
         raise RuntimeError(f"stopped at its {int(deadline_s)} s limit")
@@ -292,7 +295,7 @@ def web():
         job = args.get("job")
         problems = job_problems(job)
         if not problems:
-            problems = spec.errors(job["spec"])
+            problems = spec.spec_errors(job["spec"])
         if problems:
             raise HTTPException(status_code=400, detail="spec refused: " + "; ".join(problems[:8]))
         max_usd = float(args.get("max_usd") or 0)
@@ -352,7 +355,7 @@ def smoke(out: str = "", frame: int = 48, clip_too: bool = False, tour: bool = F
     import spec as spec_check
 
     s = json.loads((KIT / "samples" / ("tour.json" if tour else "smoke.json")).read_text(encoding="utf-8"))
-    found = spec_check.errors(s)
+    found = spec_check.spec_errors(s)
     if found:
         raise SystemExit(f"STUDIO-SMOKE the sample spec is refused: {found}")
     job = _job(s)

@@ -15,13 +15,13 @@ import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { lanePrompt } from "../../shared/learning-docs.ts";
 import { laneDir, laneOf } from "../../shared/lanes.ts";
-import { DEFAULT_SECONDS, MAX_SECONDS, MIN_SECONDS, SIZES } from "./cost.ts";
-import { FALLBACK_COLORS, SceneSpec, colorsIn, drawnText } from "./spec.ts";
+import { DEFAULT_SECONDS, MAX_SECONDS, MIN_SECONDS, SCENE_RUN_CAP_USD, SIZES } from "./cost.ts";
+import { FALLBACK_COLORS, MAX_OBJECTS, SceneSpec, colorsIn, drawnText, objectCount } from "./spec.ts";
 import { spendSubject, type Scene, type Take } from "./take.ts";
 import { specTextProblems } from "./texts.ts";
 
 /** Required on every run; never defaults (CLAUDE.md rule 5). */
-export const SCENE_CAPS = { maxTurns: 3, maxBudgetUsd: 0.25 } as const;
+export const SCENE_CAPS = { maxTurns: 3, maxBudgetUsd: SCENE_RUN_CAP_USD } as const;
 export const SCENE_PROMPT = "blender-scene.md";
 /** The most colors a lane's palette sends (Modal refuses more). */
 export const MAX_PALETTE = 24;
@@ -74,12 +74,16 @@ export type WriteResult = { ok: true; scene: Scene; costUsd: number } | { ok: fa
 
 /** Why a spec can't run in this lane, or the scene it makes: zod first, then colors, counters and every word it draws. */
 export function sceneProblem(raw: unknown, take: Pick<Take, "lane" | "seconds">, look: LaneLook, config: Pick<Config, "kayfabe">): { problem: string } | { scene: Scene } {
-  const parsed = SceneSpec.safeParse(raw);
+  // Rye's length wins, and the spec is checked again with it, so what goes to Modal is exactly what zod passed.
+  const withLength = take.seconds && raw && typeof raw === "object" && !Array.isArray(raw) ? { ...(raw as Record<string, unknown>), seconds: take.seconds } : raw;
+  const parsed = SceneSpec.safeParse(withLength);
   if (!parsed.success) {
     const where = parsed.error.issues.slice(0, 6).map((i) => `${i.path.join(".") || "the spec"}: ${i.message}`);
     return { problem: `the spec isn't a scene/1: ${where.join("; ")}` };
   }
-  const spec = { ...parsed.data, ...(take.seconds ? { seconds: take.seconds } : {}) };
+  const spec = parsed.data;
+  const objects = objectCount(spec);
+  if (objects > MAX_OBJECTS) return { problem: `it would make ${objects} Blender objects, over ${MAX_OBJECTS}; use fewer motes or candles` };
   const known = new Set<string>([...Object.keys(look.palette), ...FALLBACK_COLORS]);
   const unknown = colorsIn(spec).filter((c) => !c.startsWith("#") && !known.has(c));
   if (unknown.length) return { problem: `it names colors the lane doesn't have: ${unknown.join(", ")}` };

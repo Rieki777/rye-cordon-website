@@ -75,10 +75,23 @@ export function hardStop(est: Pick<Estimate, "gpuSeconds">): { seconds: number; 
 }
 export const MIN_HARD_STOP_S = 90;
 
-/** What one scene-writer run is reckoned at for the cap (its own budget cap is SCENE_CAPS, higher). */
-export const SCENE_RUN_ESTIMATE_USD = 0.08;
-/** A preview step for the cap: two scene runs (a redraft is allowed) and the still. */
-export const previewStepUsd = (): number => Math.round((2 * SCENE_RUN_ESTIMATE_USD + estimateStill().usd) * 1e4) / 1e4;
+/** One scene-writer run's budget cap (SCENE_CAPS.maxBudgetUsd): what the cap reckons each run at, its worst case. */
+export const SCENE_RUN_CAP_USD = 0.25;
+/** A preview step for the cap: two scene runs (a redraft is allowed) at their budget caps, and the still. */
+export const previewStepUsd = (): number => Math.round((2 * SCENE_RUN_CAP_USD + estimateStill().usd) * 1e4) / 1e4;
+
+/**
+ * What a Modal call may run up: its hard stop, but never more than what's
+ * left of the take's cap. Null when what's left is under the estimate (the
+ * step is refused). The seconds are what the ledger reserves.
+ */
+export function callBudget(est: Pick<Estimate, "gpuSeconds" | "usd">, capUsd: number, spentUsd: number): { seconds: number; usd: number } | null {
+  const hard = hardStop(est);
+  const left = Math.floor((capUsd - spentUsd) * 1e4) / 1e4;
+  if (left < est.usd) return null;
+  if (left >= hard.usd) return hard;
+  return { seconds: Math.floor(left / L40S_RATE_PER_S), usd: left };
+}
 
 /**
  * The one line Rye reads when the next step would take the take past the cap

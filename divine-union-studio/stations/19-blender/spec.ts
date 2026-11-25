@@ -53,7 +53,11 @@ export const Element = z.discriminatedUnion("kind", [
       hold: num(0, 0.9),
     })
     .strict(),
-  z.object({ kind: z.literal("light"), light: z.enum(["AREA", "POINT", "SPOT"]), ...at, energy: num(0, 2000), tint: ColorKey, size: num(0.01, 10), rotation: Angles }).strict(),
+  // A light's size is its panel's edge for AREA, and its bulb's spread for POINT and SPOT (the kit takes up to 5 there).
+  z.discriminatedUnion("light", [
+    z.object({ kind: z.literal("light"), light: z.literal("AREA"), ...at, energy: num(0, 2000), tint: ColorKey, size: num(0.01, 10), rotation: Angles }).strict(),
+    z.object({ kind: z.literal("light"), light: z.enum(["POINT", "SPOT"]), ...at, energy: num(0, 2000), tint: ColorKey, size: num(0.01, 5), rotation: Angles }).strict(),
+  ]),
 ]);
 export type Element = z.infer<typeof Element>;
 
@@ -91,6 +95,48 @@ export function colorsIn(spec: SceneSpec): string[] {
   return [...out];
 }
 
+/**
+ * The most Blender objects a spec may make. The kit refuses a scene over
+ * 3,000 (kit.py _finish); this stays well under it. spec.py counts the same
+ * way, so a spec over it is refused before anything is paid for.
+ */
+export const MAX_OBJECTS = 2000;
+
+/** Flower of life circles at 0 to 3 rings: 1, 7, 19, 37 (3r(r+1)+1). */
+const circles = (rings: number): number => 3 * rings * (rings + 1) + 1;
+
+/** How many Blender objects the kit makes for each element (modal/blender_kit/kit.py and build.py). */
+export function objectCount(spec: SceneSpec): number {
+  let n = 0;
+  if (spec.room) n += spec.room.rug ? 3 : 2;
+  if (spec.candles) n += 3 * spec.candles.count;
+  n += 2; // the camera and the empty it looks at (or turns on)
+  n += { three_point: 3, candlelit: 3, hero_spot: 2, dim: 2 }[spec.lighting];
+  for (const e of spec.elements) {
+    switch (e.kind) {
+      case "glow":
+      case "halo":
+        n += 2;
+        break;
+      case "flower_of_life":
+        n += circles(e.rings) + 2;
+        break;
+      case "motes":
+        n += 7 + e.count;
+        break;
+      case "pedestal":
+        n += 3;
+        break;
+      case "product":
+        n += e.product === "box" ? 3 : 5;
+        break;
+      default:
+        n += 1;
+    }
+  }
+  return n;
+}
+
 /** The words a spec draws: text, product labels and counters, in order. */
 export function drawnText(spec: SceneSpec): { texts: string[]; counters: string[] } {
   const texts: string[] = [];
@@ -101,4 +147,16 @@ export function drawnText(spec: SceneSpec): { texts: string[]; counters: string[
     if (e.kind === "counter") counters.push(e.value);
   }
   return { texts, counters };
+}
+
+/** Every drawn string with where it sits, in screen reading order: top to bottom, then left to right. */
+export function drawnInReadingOrder(spec: SceneSpec): string[] {
+  const placed: { s: string; x: number; z: number }[] = [];
+  for (const e of spec.elements) {
+    if (e.kind === "text") placed.push({ s: e.text, x: e.at[0]!, z: e.at[2]! });
+    // A label sits a little under halfway up its product.
+    if (e.kind === "product") placed.push({ s: e.label, x: e.at[0]!, z: e.at[2]! + e.height * 0.45 });
+    if (e.kind === "counter") placed.push({ s: e.value, x: e.at[0]!, z: e.at[2]! });
+  }
+  return placed.sort((a, b) => b.z - a.z || a.x - b.x).map((p) => p.s);
 }

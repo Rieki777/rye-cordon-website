@@ -307,8 +307,10 @@ run model-written code**: the container checks the spec against
 `modal/blender_kit/scene.schema.json` and `build.py` maps it to kit calls.
 After changing `spec.ts`, run `pnpm blender:schema` (a test fails until you
 do). Every drawn string goes through the lane's text lint (`texts.ts`: Divine
-Union's package lint with its flags as refusals, the words joined too; no real
-brand, no symbols-only string, no counter beside a currency in any lane). A
+Union's package lint with its flags as refusals, at most 3 drawn strings read in
+every order; no real brand, no symbols-only string, no counter beside a
+currency in any lane). The spec is also held to an object budget (2,000) on
+both sides. A
 failed check is redrafted once. A preview still (540x960) comes as a card with
 Render it, Redo, Drop; Render it renders 1080x1920 (or 4K) at 24 fps on Modal
 L40S GPUs in chunks, keeps the MP4 at `blender/<lane>/<take>/` and sends it
@@ -316,7 +318,8 @@ back. The GPU functions mount no secrets, block the network and run Blender
 as an unprivileged user. `BLENDER_JOB_CAP_USD` ($3) caps the whole take
 (every draft, still and clip, summed from the ledger on the take's id); the
 next step over it is refused in one line. Each Modal call's `max_usd` is its
-estimate times 1.5, and failures settle at the GPU seconds Modal reports.
+estimate times 1.5 but never past what's left of the cap, and failures settle
+at the GPU seconds Modal reports.
 Takes live in `app_state` `blender:<id>`.
 
 Local renders need ffmpeg and ffprobe on PATH (the integration tests skip

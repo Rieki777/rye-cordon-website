@@ -37,12 +37,19 @@ prompt `prompts/blender-scene.md`. Setup: `docs/setup/blender-station.md`.
    drawn string (text, labels, counters) is read straight from the JSON: in
    Divine Union, `lintPackageFields` (no word that names the joke, no
    "#satire", nothing of Rye, nothing that sells or links) with its flags
-   (a price under the floor, a health or money claim) as refusals, and all
-   the words joined together too, so a tell split across two labels is
-   caught; in every lane, no real brand, no string of only symbols or a
-   currency sign, and no counter in a scene with a currency sign or word. A
-   failed check gets one redraft with the reason; a second is a one-line
-   refusal.
+   (a price under the floor, a health or money claim) as refusals. A viewer
+   can read the words in any order, so a Divine Union scene draws at most 3
+   strings (texts, labels and counters together) and every order of them is
+   linted, with and without spaces, plus the order they sit in on screen
+   (top to bottom, left to right): "IRE" + "SAT" and "4.99" beside "NOW
+   ONLY $" are caught. Any currency word counts as "$" for the price check
+   ("4.99 BUCK", "500 RUPEES"). In every lane: no real brand, no string of
+   only symbols or a currency sign, and no counter in a scene with a
+   currency sign or word. The spec is also held to an object budget (2,000,
+   counted the same way on both sides; the kit refuses past 3,000), and
+   `/blender` takes whole seconds only, so nothing Claude was paid for is
+   refused at Modal. A failed check gets one redraft with the reason; a
+   second is a one-line refusal.
 4. **The preview still**: one frame at 540x960, 24 samples, on the `blender`
    route (`providers.gpu.run`, app `blender-render`, fn `still`). The card is
    the still with the take's length, size, the clip's estimate, what the take
@@ -82,7 +89,8 @@ settings, frame range, size and output path itself.
 `restrict_modal_access=True`, take one input per container
 (`single_use_containers`, which replaces `max_inputs=1` in Modal 1.6), work
 in a fresh temp folder they delete, and run Blender as an unprivileged
-`studio` user (the kit and fonts are root's, so read-only to it). Every
+`studio` user (the kit and fonts are root's, so read-only to it; a missing
+user is an error, never a fall back to root). Every
 Blender run has a subprocess deadline from the call's `max_usd`, which stops
 C-level work too.
 
@@ -102,12 +110,14 @@ at 1080x1920 is about $0.44; 10 s at 4K about $2.80.
   everything a take spends across its versions: every scene run, still and
   clip. Every paid call carries the take's id as its ledger subject, and
   `subjectSpendUsd` sums them (settled at actuals, open ones at their
-  reservation). A preview step is reckoned at two scene runs ($0.08 each)
-  plus the still. The next step is refused in one line when the take's spend
-  plus its estimate would pass the cap: at `/blender`, at each preview, at
-  Redo, at Render it and in the render job.
+  reservation). A preview step is reckoned at two scene runs at their $0.25
+  budget caps plus the still. The next step is refused in one line when the
+  take's spend plus its estimate would pass the cap: at `/blender`, at each
+  preview and redraft, at Redo, at Render it and in the render job.
 - **The hard stop.** A call's `max_usd` is its estimate times 1.5 (at least
-  90 s), never the cap. Modal's deadlines come from it (a clip's chunks share
+  90 s), but never more than what's left of the take's cap, so the take can't
+  pass it however long Blender runs; when what's left is under the estimate,
+  the call is refused. Modal's deadlines come from it (a clip's chunks share
   it by their part of the estimate), the ledger reserves it, and a failed
   call that reports nothing (a lost container) settles at it.
 - **What was really used.** `still`, `chunk` and `clip` never raise: a

@@ -42,9 +42,11 @@ export function parseBlenderArgs(args: string): BlenderArgs | { error: string } 
       words.shift();
       continue;
     }
-    const len = /^(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)$/.exec(w);
+    const len = /^(\d+(?:[.,]\d+)?)\s*(?:s|sec|secs|seconds?)$/.exec(w);
     if (len) {
-      const n = Number(len[1]);
+      const n = Number(len[1]!.replace(",", "."));
+      // Whole seconds only: the scene spec takes nothing else, and a half second would be refused after Claude was paid.
+      if (!Number.isInteger(n)) return { error: `A clip is a whole number of seconds, ${MIN_SECONDS} to ${MAX_SECONDS}, not ${len[1]} s.` };
       if (n < MIN_SECONDS || n > MAX_SECONDS) return { error: `A clip is ${MIN_SECONDS} to ${MAX_SECONDS} s, not ${len[1]} s.` };
       seconds = n;
       words.shift();

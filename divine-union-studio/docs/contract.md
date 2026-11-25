@@ -325,8 +325,10 @@ or, aimed at a fill, that fill's candidate.
   `lighting` (a preset), `camera` (a move preset, target, distance, height,
   lens, f-stop) and `elements` (1 to 16 of glow, ring, halo,
   flower_of_life, motes, shape, pedestal, product, text, counter, light),
-  every object strict and every number bounded. Samples:
-  `modal/blender_kit/samples/`.
+  every object strict and every number bounded inside the kit's own ranges
+  (a light's `size` up to 10 for AREA, 5 for POINT and SPOT). Beyond the
+  schema, both sides hold a spec to 2,000 Blender objects (`objectCount`,
+  `object_count`). Samples: `modal/blender_kit/samples/`.
 - **The clip**: `blender/{lane}/{takeId}/clip-v{n}-{size}.mp4` (H.264,
   yuv420p, 24 fps, no audio; 1080x1920 or 2160x3840). Kept: no lifecycle
   rule. The preview still stays where the provider layer copied it
