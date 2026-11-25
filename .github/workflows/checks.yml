@@ -33,6 +33,8 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Accessibility
         run: node scripts/a11y.mjs http://localhost:3000
+      - name: Phone tap map (every tap plants, launches or rests as it should)
+        run: node scripts/tapmap.mjs http://localhost:3000
       - name: Server log
         if: failure()
         run: cat server.log

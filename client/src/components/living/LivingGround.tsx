@@ -15,6 +15,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BUILDINGS, LAYERS, PLANTS, SHIPS, VILLAGE_SHEET, paint, onPaint, type Building, type Plant, type Ship } from "./forest";
+import { loadZones, zoneOf, type Zone } from "./zones";
 import { clearForest, forestSummary, loadForest, saveForest } from "./forestStore";
 import { FILM_COUNT, filmsSeen } from "./VideoZeppelin";
 import { canForestSound, setForestLayers, setForestSound } from "./forestSound";
@@ -48,7 +49,7 @@ const SKY = 0.17;
 const isGround = (u: number, v: number, narrow = false) => v > (narrow ? 0.235 : 0.255) || (!narrow && v > SKY && (u < 0.2 || u > 0.8));
 const SKY_END = 0.235; // airships fly above this line
 const SKIP =
-  "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[role=dialog],[contenteditable],p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,img,video,figure,iframe,svg,canvas,table,.ex-card,.mpe-card,header,nav,footer,[data-no-sprout],.zep";
+  "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[role=dialog],[contenteditable],p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,img,video,figure,iframe,svg,canvas,table,.ex-card,.mpe-card,header,nav,footer,[data-no-sprout],.zep-screen";
 
 export type ForestApi = {
   plantSomewhere: () => boolean;
@@ -82,12 +83,15 @@ export default function LivingGround({
   onVillage,
   onPickHut,
   apiRef,
+  painting = "coastal",
 }: {
   onFound: (ids: string[], latest: Plant | null, isNew: boolean, quiet?: boolean) => void;
   onShip: (ids: string[], latest: Ship | null, isNew: boolean, quiet?: boolean) => void;
   onVillage: (news: VillageNews) => void;
   onPickHut: (pick: HutPick | null) => void;
   apiRef: React.MutableRefObject<ForestApi | null>;
+  /** which scroll painting is behind the page; its zone mask says what a tap does */
+  painting?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const skyRef = useRef<HTMLDivElement>(null);
@@ -290,6 +294,29 @@ export default function LivingGround({
     const sx = (u: number) => u * pw();
     const sy = (v: number) => v * ph() - paint.offset;
 
+    // what a point on the painting is: the zone mask once it loads, the old lines until then
+    const zonesReady = loadZones(painting);
+    const zoneAtWorld = (u: number, v: number): Zone => {
+      const z = zoneOf(painting, u, v);
+      if (z) return z;
+      if (v > 0.7) return "soil";
+      return isGround(u, v, W < 760) ? "meadow" : v < SKY_END ? "sky" : "blocked";
+    };
+    const zoneAt = (x: number, y: number) => {
+      const [u, v] = toWorld(x, y);
+      return zoneAtWorld(u, v);
+    };
+    // for the tap-map test: what the page thinks is under a point
+    (window as unknown as { __lg?: object }).__lg = {
+      zoneAt,
+      zoneAtWorld,
+      would: (x: number, y: number) => {
+        const t = document.elementFromPoint(x, y);
+        return isLand(t, x, y) ? "plant" : isSky(t, x, y) ? "ship" : "none";
+      },
+      stats: () => ({ plants: plants.length + held.length, ships: launches }),
+    };
+
     const resize = () => {
       track?.querySelectorAll<HTMLElement>(".lg-ship").forEach((el) => {
         const v = Number(el.dataset.v);
@@ -304,14 +331,12 @@ export default function LivingGround({
       kick();
     };
 
-    const deep = () => W < 760 && window.scrollY > window.innerHeight * 1.2;
+    // plants grow only on open meadow: never in the sky, the water or the roots
     const isLand = (target: EventTarget | null, x: number, y: number) => {
       if (!(target instanceof Element)) return false;
       if (target.closest(SKIP)) return false;
       if (y <= 70) return false; // not under the header
-      if (deep()) return true;
-      const [u, v] = toWorld(x, y);
-      return isGround(u, v, W < 760); // not the sky or sea
+      return zoneAt(x, y) === "meadow";
     };
 
     // ---------- the sky fleet (DOM + CSS, so floating costs no JS) ----------
@@ -326,9 +351,8 @@ export default function LivingGround({
     const isSky = (target: Element | null, x: number, y: number) => {
       if (!target) return false;
       if (target.closest(SKIP)) return false;
-      if (deep()) return false;
-      const [u, v] = toWorld(x, y);
-      return !isGround(u, v, W < 760) && v < SKY_END && y > 70;
+      // wherever the painted sky shows, at any depth of the page
+      return y > 70 && zoneAt(x, y) === "sky";
     };
     const armSky = () => {
       if (skyArmed) return;
@@ -336,8 +360,10 @@ export default function LivingGround({
       const img = new Image();
       img.src = "/images/plants/airships.webp";
     };
+    let launches = 0;
     const launch = (x0: number, y0: number, chosen?: Ship, quiet = false) => {
       if (LITE) return; // light mode: the sky rests
+      launches++;
       armSky();
       let x = x0;
       let y = y0;
@@ -795,6 +821,7 @@ export default function LivingGround({
       if (atlasReady && atlas && others.length) {
         ctx.globalAlpha = 0.55;
         for (const o of others) {
+          if (zoneAtWorld(o.u, o.v) !== "meadow") continue;
           const x = sx(o.u);
           const y = sy(o.v);
           const hh = o.p.h * k * 0.5;
@@ -1138,6 +1165,8 @@ export default function LivingGround({
       const drawn = W < 760 ? 34 : 72;
       held = s.plants.slice(0, Math.max(0, s.plants.length - drawn)) as typeof held;
       for (const sp of s.plants.slice(-drawn)) {
+        // earlier versions could plant in the sky on phones; those quietly return to the soil
+        if (zoneAtWorld(sp.u, sp.v) !== "meadow") continue;
         const p = PLANTS.find((x) => x.id === sp.id);
         if (p) plants.push({ id: ++seq, p, u: sp.u, v: sp.v, size: sp.s, flip: sp.f, born: old, dying: 0, sway: 0, swayV: 0, label: false });
       }
@@ -1153,6 +1182,7 @@ export default function LivingGround({
       });
       s.found.forEach((id) => found.add(id));
       for (const sb of s.village) {
+        if (zoneAtWorld(sb.u, sb.v) !== "meadow") continue;
         const b = BUILDINGS.find((x) => x.id === sb.id);
         if (b) village.push({ key: ++seq, b, u: sb.u, v: sb.v, size: sb.s, born: old, dying: 0, label: false });
       }
@@ -1197,13 +1227,19 @@ export default function LivingGround({
     };
     // after every effect on the page has run (so base camp is listening), and
     // once the painting knows its size, so the threads land in the right place
-    const restoreT = window.setTimeout(() => {
-      if (paint.height) doRestore();
-      else {
-        restoreWaiting = true;
-        restoreT2 = window.setTimeout(doRestore, 1200);
-      }
-    }, 0);
+    let alive = true;
+    let restoreT = 0;
+    const zonesOrTimeout = Promise.race([zonesReady, new Promise((r) => window.setTimeout(r, 1500))]);
+    zonesOrTimeout.then(() => {
+      if (!alive) return;
+      restoreT = window.setTimeout(() => {
+        if (paint.height) doRestore();
+        else {
+          restoreWaiting = true;
+          restoreT2 = window.setTimeout(doRestore, 1200);
+        }
+      }, 0);
+    });
 
     resize();
     placeSky();
@@ -1360,8 +1396,10 @@ export default function LivingGround({
       offPaint();
       document.documentElement.classList.remove("lg-plantable");
       apiRef.current = null;
+      alive = false;
+      delete (window as unknown as { __lg?: object }).__lg;
     };
-  }, [apiRef]);
+  }, [apiRef, painting]);
 
   return (
     <>
@@ -1587,6 +1625,12 @@ export function FieldGuide() {
     refocus.current = true;
     setOpen(true);
   };
+  // straight from the trail (the Build chip or the field guide) into the builder
+  const buildNow = () => {
+    setOpen(false);
+    setSeeHere(api.current?.visible() ?? 0);
+    startBuild();
+  };
   const startBuild = () => {
     root().classList.remove("lg-seeing");
     root().classList.add("lg-building");
@@ -1687,22 +1731,19 @@ export function FieldGuide() {
 
   const n = found.length;
   const layerCount = new Set(found.map((id) => PLANTS.find((p) => p.id === id)!.layer)).size;
-  // the village opens once all nine layers are alive (or if you've already built one)
-  const villageOpen = layerCount >= 9 || village > 0;
+  // the builder is open from the start; the chip waits for your first planting so it isn't noise
+  const showBuildChip = n > 0 || village > 0;
 
   return (
     <>
       <LivingGround onFound={onFound} onShip={onShip} onVillage={onVillage} onPickHut={setHutPick} apiRef={api} />
       {/* the chip comes first, so Tab moves from it straight into the open panel */}
       <div ref={guideRef} className={`lg-guide${atTop && !open ? " is-top" : ""}`} data-no-sprout>
-        {villageOpen && view === "normal" && !open && (
+        {showBuildChip && view === "normal" && !open && (
           <button
             type="button"
             className="lg-chip lg-build-chip"
-            onClick={() => {
-              seeForest();
-              window.setTimeout(startBuild, 60);
-            }}
+            onClick={buildNow}
           >
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M3 11 12 4l9 7" />
@@ -1801,6 +1842,9 @@ export function FieldGuide() {
               <button ref={seeBtn} type="button" className="lg-btn" onClick={seeForest}>
                 See my forest
               </button>
+              <button type="button" className="lg-btn" onClick={buildNow}>
+                Build a village
+              </button>
               <button type="button" className="lg-btn" hidden={LITE} onClick={() => api.current?.launchSomewhere() || say("The airships fly in the sky at the top of the page.")}>
                 Launch an airship
               </button>
@@ -1857,15 +1901,9 @@ export function FieldGuide() {
           <p className="lg-see-t">{seeHere ? "Here's what you grew, right where you are." : "Nothing grown right here yet. This land is open."}</p>
           <p className="lg-see-s">{touch ? "Tap" : "Click"} anywhere to bring the cards back.</p>
           <div className="lg-see-btns">
-            {villageOpen ? (
-              <button ref={buildBtn} type="button" className="lg-btn lg-btn-ink" onClick={startBuild}>
-                Build here
-              </button>
-            ) : (
-              <p className="lg-see-s m-0">
-                Grow all 9 layers to open the village builder. {layerCount} of 9 so far.
-              </p>
-            )}
+            <button ref={buildBtn} type="button" className="lg-btn lg-btn-ink" onClick={startBuild}>
+              Build here
+            </button>
             <button type="button" className="lg-btn" onClick={backToTrail}>
               Back to the trail
             </button>
