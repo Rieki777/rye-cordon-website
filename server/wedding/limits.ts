@@ -2,12 +2,12 @@
  * Light limits, kept only in memory, per address (or per wedding for steps).
  * Each bucket allows so many hits in an hour. The numbers come from the
  * contract: 5 new weddings, 60 claims plus offers plus rhymes, 5 sign-in
- * emails, 600 steps per wedding, 20 ground pictures per wedding, 120 open plant library lookups per design, 20 place lookups per design.
+ * emails, 600 steps per wedding, 20 ground pictures per wedding, 120 open plant library lookups per design, 20 place lookups per design, 30 wild neighbor lookups per design.
  */
 
 import type { Request } from "express";
 
-export type Bucket = "create" | "give" | "image" | "library" | "mail" | "open" | "place" | "report" | "steps";
+export type Bucket = "create" | "give" | "image" | "library" | "mail" | "neighbors" | "open" | "place" | "report" | "steps";
 
 export const DEFAULT_LIMITS: Record<Bucket, number> = {
   create: 5,
@@ -15,6 +15,7 @@ export const DEFAULT_LIMITS: Record<Bucket, number> = {
   image: 20,
   library: 120,
   mail: 5,
+  neighbors: 30,
   open: 240,
   place: 20,
   report: 5,

@@ -32,6 +32,8 @@ import { BoundaryEditor, DraftLine, MeasurePins } from "./LandOverlays";
 import WhatIsIt from "./WhatIsIt";
 import GuildSheet, { GuildOffer } from "./GuildSheet";
 import Wholeness from "./Wholeness";
+import NeighborsPanel from "./NeighborsPanel";
+import type { Neighbor } from "@shared/wedding/neighbors";
 import LayerToggles, { presentLayers, useHiddenLayers } from "./LayerToggles";
 import {
   addPoint,
@@ -50,6 +52,7 @@ import {
   childItem,
   choiceName,
   giftItem,
+  homeAction,
   isPlantChoice,
   kindOf,
   notesFor,
@@ -349,9 +352,9 @@ export default function DesignStage() {
           }
           return;
         }
-        const item = c.kind === "place" ? placeItem(c.role, at, p) : singleItem(c, at, p);
+        const item = c.kind === "place" ? placeItem(c.role, at, p, c.label) : singleItem(c, at, p);
         const r = await addItem(item);
-        if (r) setSaid(`Placed ${item?.label ?? "it"}. Its details are beside the map.`);
+        if (r) setSaid(`Placed ${(item?.label ?? "it").replace(/^A(n?) /, "a$1 ")}. Its details are beside the map.`);
         return;
       }
       if (t === "area" && c.kind === "place" && c.role === "zone") {
@@ -448,6 +451,17 @@ export default function DesignStage() {
     } else if (!wide) {
       window.setTimeout(() => paletteTop.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
     }
+  };
+
+  /** a wild neighbor's home: choose "a home for wildlife" with its label, so the next tap on the map places it. A pond or a hedge points to the piece we already have. */
+  const placeHome = (n: Neighbor) => {
+    const a = homeAction(n);
+    if (a.go) return goTo(a.go);
+    setMode("map");
+    setShowGroup({ id: a.group, n: Date.now() });
+    choose(a.choice);
+    setSaid(`Tap the map where ${n.homeLabel.toLowerCase()} should go.`);
+    if (!wide) window.setTimeout(() => mapTop.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
   };
 
   const applyScale = async (r: ScaleResult) => {
@@ -701,7 +715,12 @@ export default function DesignStage() {
     </Card>
   );
 
-  const wholePanel = <Wholeness plan={plan} onGo={goTo} />;
+  const wholePanel = (
+    <>
+      <Wholeness plan={plan} onGo={goTo} />
+      <NeighborsPanel plan={plan} onPlace={placeHome} />
+    </>
+  );
   const landPanel = (
     <LandPanel plan={plan} wide={wide} running={tool === "scale" || tool === "boundary" ? tool : null} onStart={startLandTool} onFadePreview={setFade} onCleared={clearDrawing} />
   );

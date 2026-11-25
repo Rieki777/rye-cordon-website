@@ -47,6 +47,17 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
     if (wide) setOpen(true);
   }, [wide]);
 
+  // whatever changed the picture (this browser, or the other person), an old refusal no longer applies
+  const imageId = image?.id;
+  const firstImage = useRef(true);
+  useEffect(() => {
+    if (firstImage.current) {
+      firstImage.current = false;
+      return;
+    }
+    setProblem("");
+  }, [imageId]);
+
   const summary = `${sizeWords(land)}, ${areaWords(landArea(land))}`;
 
   const pick = async (f: File | undefined) => {
@@ -61,7 +72,8 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
     try {
       const pic = await shrinkPicture(f);
       const ok = await setGround(pic);
-      if (!ok) setProblem("I could not add that picture just now. Please try again.");
+      // a picture that went in settles any earlier refusal
+      setProblem(ok ? "" : "I could not add that picture just now. Please try again.");
     } catch {
       setProblem("I could not open that file as a picture. A screenshot or a JPEG usually works.");
     } finally {

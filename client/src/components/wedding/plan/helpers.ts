@@ -8,6 +8,7 @@
 import { crownAt, dist, pathLength } from "@shared/wedding/geometry";
 import { forLandDesign, booksLayout, landNotes, plantCounts, plantsFor, plantsForLayer, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
+import type { Neighbor } from "@shared/wedding/neighbors";
 import { PLANTS, plantById, plantPlural, plantWord, type Plant } from "@shared/wedding/plants";
 import type { ItemIn } from "@shared/wedding/steps";
 import { who } from "@shared/wedding/terms";
@@ -351,7 +352,8 @@ export function countsLine(c: { day: number; later: number }, kind?: DesignKind)
 export type Choice =
   | { kind: "plant"; role: ItemRole; plantId: string }
   | { kind: "custom"; role: ItemRole; custom: { name: string; crownM: number; heightM: number } }
-  | { kind: "place"; role: ItemRole }
+  /** a place on the land; `label` is what to call it on the map, for a home made for one wild neighbor */
+  | { kind: "place"; role: ItemRole; label?: string }
   /** a food forest layer: the plant is named after it is placed */
   | { kind: "layer"; role: "layer-plant"; layer: Layer }
   /** a creek, swale or path: drawn point by point */
@@ -507,6 +509,7 @@ export function choiceName(c: Choice, kind?: DesignKind): string {
   if (c.kind === "layer") return layerInfo(c.layer)?.name ?? "food forest plant";
   if (c.kind === "plant") return plantById(c.plantId)?.name ?? "plant";
   if (c.kind === "custom") return c.custom.name;
+  if (c.kind === "place" && c.label) return c.label;
   return roleLabel(c.role, kind);
 }
 
@@ -644,14 +647,14 @@ export function areaItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, 
 }
 
 /** A place (pond, house, garden...) at a point. */
-export function placeItem(role: ItemRole, at: Point, plan: Pick<Plan, "items" | "land"> & Partial<Pick<Plan, "kind">>): ItemIn {
+export function placeItem(role: ItemRole, at: Point, plan: Pick<Plan, "items" | "land"> & Partial<Pick<Plan, "kind">>, label?: string): ItemIn {
   const word = roleLabel(role, kindOf(plan)).toLowerCase();
   const exists = plan.items.some((i) => i.role === role);
   const named = PLACE_BASE[role];
   const base = named ? (exists ? `another ${named.replace(/^an? /, "")}` : named) : role === "mound" ? (plan.kind === "land" ? "the mound" : "the wedding mound") : role === "sleep-shelter" ? "the summer sleeping place" : role === "gazebo" ? "the gazebo of living wood" : `${exists ? "another" : "the"} ${word}`;
   return {
     role,
-    label: clipLabel(base),
+    label: clipLabel(label?.trim() || base),
     at,
     area: placeArea(role, plan.land),
     qty: 1,
@@ -916,4 +919,18 @@ export function pathMiddle(path: Point[]): Point {
     left -= seg;
   }
   return path[path.length - 1];
+}
+
+/* ---------------- wild neighbors ---------------- */
+
+/**
+ * What "Place its home" does for a wild neighbor: a home for wildlife that
+ * carries the neighbor's own label (so the next tap on the map places it), or,
+ * for one that lives in a pond or a hedge, a pointer to the palette group we
+ * already have for that.
+ */
+export function homeAction(n: Pick<Neighbor, "via" | "homeLabel">): { choice: Choice; group: string; go?: undefined } | { choice?: undefined; group: string; go: { label: string; group: string } } {
+  if (n.via === "pond") return { group: "water", go: { label: "Show me the pond", group: "water" } };
+  if (n.via === "hedgerow") return { group: "fence", go: { label: "Show me the living fence", group: "fence" } };
+  return { group: "wild", choice: { kind: "place", role: "habitat", label: n.homeLabel } };
 }

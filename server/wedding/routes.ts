@@ -18,6 +18,7 @@ import { isTooFast } from "../questReply";
 import { deriveKey, isKeyShape, isSid, liveKeys, sidOf, type KeyKind } from "./keys";
 import { addressOf, createLimiter, type Bucket } from "./limits";
 import { addLibraryRoutes, createLibrary, type LibraryClient } from "./library";
+import { addNeighborRoutes, createNeighbors, type NeighborsClient } from "./neighbors";
 import { addPlaceRoutes, createPlace, type PlaceClient } from "./place";
 import { magicMail, originOf, reportMail, resendMailer, type Mailer } from "./mail";
 import { WeddingRepo, type MutateResult } from "./repo";
@@ -48,6 +49,8 @@ export interface WeddingOptions {
   library?: LibraryClient;
   /** the open place lookup (tests give a fake) */
   place?: PlaceClient;
+  /** the open wild neighbors lookup (tests give a fake) */
+  neighbors?: NeighborsClient;
 }
 
 export interface WeddingHandle {
@@ -624,6 +627,19 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     route,
     fail,
     over: (wid) => limiter.over("place", wid),
+  });
+
+  /* ---- which wild neighbors GBIF has recorded near the design's pin, open to any role of a design ---- */
+  addNeighborRoutes(router, {
+    neighbors: opts.neighbors ?? createNeighbors({ now }),
+    designOf: async (req) => {
+      const { sess, docs } = await auth(req);
+      const f = docs.plan.land.facts;
+      return { wid: sess.wid, ...(f ? { pin: { lat: f.lat, lon: f.lon } } : {}) };
+    },
+    route,
+    fail,
+    over: (wid) => limiter.over("neighbors", wid),
   });
 
   router.use((_req, res) => fail(res, "not-found"));

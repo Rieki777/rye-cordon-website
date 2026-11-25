@@ -21,6 +21,8 @@ import GuildSheet, { GuildOffer, guildStep, readStamp, writeStamp } from "../../
 import ItemPanel from "../../client/src/components/wedding/plan/ItemPanel";
 import Palette from "../../client/src/components/wedding/plan/Palette";
 import Wholeness from "../../client/src/components/wedding/plan/Wholeness";
+import NeighborsPanel, { neighborsLine } from "../../client/src/components/wedding/plan/NeighborsPanel";
+import { NEIGHBORS, homesIn, neighborsFor } from "../../shared/wedding/neighbors";
 import LayerToggles, { presentLayers, toggleName } from "../../client/src/components/wedding/plan/LayerToggles";
 import ListView from "../../client/src/components/wedding/plan/ListView";
 import {
@@ -44,6 +46,8 @@ import {
   nearestLandmark,
   notesFor,
   paletteFor,
+  homeAction,
+  choiceName,
   pathMiddle,
   placeItem,
   plantsForLayerHere,
@@ -956,5 +960,112 @@ describe("the palette opens where a next step points", () => {
     expect(wide).toMatch(/<h3 id="pal-water" tabindex="-1"/);
     const strip = renderToStaticMarkup(h(Palette, { groups, choice: null, onChoose: () => {}, onGift: () => {}, layout: "strip", kind: "wedding", show: null }));
     expect(tx(strip)).toContain("Great trees");
+  });
+});
+
+describe("Wild neighbors", () => {
+  const tiny = (docs: Docs): Docs => ({ ...docs, plan: { ...docs.plan, land: { ...docs.plan.land, widthM: 10, depthM: 10, boundary: undefined } } });
+  const withPin = (docs: Docs): Docs => ({ ...docs, plan: { ...docs.plan, land: { ...docs.plan.land, facts: { lat: 48.9, lon: 2.4, credit: "x", at: "2026-11-25T00:00:00.000Z" } } } });
+  const closedLine = (p: Plan) => {
+    const fit = neighborsFor(p.land);
+    const homes = fit.filter((n) => homesIn(p).has(n.id)).length;
+    return neighborsLine(homes, fit.length - homes);
+  };
+
+  it("is one line while closed, on a wedding and on a land design", () => {
+    const w = sampleRender(h(DesignStage));
+    expect(tx(w)).toContain("Wild neighbors");
+    expect(tx(w)).toContain(closedLine(plan()));
+    expect(tx(w)).toMatch(/\d+ homes? for wild neighbors, \d+ more who could come/);
+    const docs = landDocs();
+    const l = tx(drawFor(h(DesignStage), docs));
+    expect(l).toContain("Wild neighbors");
+    expect(l).toContain(closedLine(docs.plan));
+    expect(l).not.toMatch(NO_WEDDING);
+    expect(tx(w)).not.toContain("Its work:");
+  });
+
+  it("the closed line counts homes and the neighbors still to come", () => {
+    expect(neighborsLine(3, 9)).toBe("3 homes for wild neighbors, 9 more who could come");
+    expect(neighborsLine(1, 4)).toBe("1 home for wild neighbors, 4 more who could come");
+    expect(neighborsLine(0, 12)).toBe("No homes for wild neighbors yet, 12 who could come");
+    expect(neighborsLine(5, 0)).toBe("5 homes for wild neighbors, every neighbor on the list is here");
+  });
+
+  it("opens to a warm welcome, then cards with the work, the home, the needs and the care", () => {
+    const html = sampleRender(h(NeighborsPanel, { plan: plan(), onPlace: () => {}, defaultOpen: true }));
+    const t = tx(html);
+    expect(t).toContain("The animals who already belong to this place can do much of the work of our homestead.");
+    expect(t).toContain("This list is for our climate in general. Telling the place on the Place stage sharpens it");
+    const first = neighborsFor(plan().land)[0];
+    expect(t).toContain(first.name);
+    expect(t).toContain(first.job);
+    expect(t).toContain(first.home);
+    expect(t).toContain("It also needs:");
+    expect(t).toContain("Take care:");
+    expect(t).toContain(first.strength);
+    expect(t).toContain("CC BY-SA 4.0");
+    expect(html).toMatch(/aria-expanded="true"/);
+    expect(t).not.toContain("recorded near you");
+  });
+
+  it("shows 'Has a home here' for a neighbor that has a home, and 'Place its home' for the rest", () => {
+    const t = tx(sampleRender(h(NeighborsPanel, { plan: plan(), onPlace: () => {}, defaultOpen: true })));
+    expect(t).toContain("Place its home");
+    const d = landDocs();
+    d.plan.items = [...d.plan.items, { id: "owl1", role: "habitat", label: "An owl box", at: { x: 5, y: 5 }, area: { w: 2, h: 2 }, qty: 1, when: "day", gift: { open: false } } as Item];
+    d.plan.land = { ...d.plan.land, widthM: 400, depthM: 400, boundary: undefined };
+    expect(homesIn(d.plan).has("barn-owl")).toBe(true);
+    const all = tx(drawFor(h(NeighborsPanel, { plan: d.plan, onPlace: () => {}, defaultOpen: true, defaultAll: true }), d));
+    expect(all).toContain("Has a home here");
+    expect(all).toContain("1 home for wild neighbors");
+  });
+
+  it("does not show a neighbor the land is too small for", () => {
+    const d = tiny(landDocs());
+    const fit = neighborsFor(d.plan.land);
+    expect(fit.length).toBeGreaterThan(0);
+    const t = tx(drawFor(h(NeighborsPanel, { plan: d.plan, onPlace: () => {}, defaultOpen: true }), d));
+    expect(t).not.toContain("Barn owls");
+    expect(t).not.toContain("Kestrels and small falcons");
+    expect(NEIGHBORS.length).toBeGreaterThan(fit.length);
+    for (const n of fit) expect(n.minLandM2).toBeLessThanOrEqual(100);
+  });
+
+  it("works for a land design and never says wedding there", () => {
+    const d = landDocs();
+    const t = tx(drawFor(h(NeighborsPanel, { plan: d.plan, onPlace: () => {}, defaultOpen: true }), d));
+    expect(t).toContain("the work of your homestead");
+    expect(t).toContain("This list is for your climate in general.");
+    expect(t).not.toMatch(NO_WEDDING);
+  });
+
+  it("names the realm and says it is looking when the place is known", () => {
+    const d = withPin(landDocs());
+    const t = tx(drawFor(h(NeighborsPanel, { plan: d.plan, onPlace: () => {}, defaultOpen: true }), d));
+    expect(t).toContain("This list is for Europe and northern Asia, and for your climate.");
+    expect(t).toContain("Looking up who has been recorded near you.");
+  });
+
+  it("'Place its home' chooses a home for wildlife with the neighbor's label, and a pond or hedge points to what is there", () => {
+    const owl = NEIGHBORS.find((n) => n.id === "barn-owl")!;
+    const a = homeAction(owl);
+    expect(a.choice).toEqual({ kind: "place", role: "habitat", label: "An owl box" });
+    expect(a.group).toBe("wild");
+    expect(choiceName(a.choice!)).toBe("An owl box");
+    // the next tap on the map places a habitat item with that label
+    const placed = placeItem("habitat", { x: 20, y: 20 }, plan(), (a.choice as { label?: string }).label);
+    expect(placed.role).toBe("habitat");
+    expect(placed.label).toBe("An owl box");
+    expect(homesIn({ items: [{ ...placed, id: "x" } as Item] }).has("barn-owl")).toBe(true);
+    // the palette still offers a plain home for wildlife
+    expect(placeItem("habitat", { x: 20, y: 20 }, { ...plan(), items: [] }).label).toBe("a home for wildlife");
+    const frog = homeAction(NEIGHBORS.find((n) => n.id === "frogs")!);
+    expect(frog.go).toEqual({ label: "Show me the pond", group: "water" });
+    expect(frog.choice).toBeUndefined();
+    const hedge = homeAction(NEIGHBORS.find((n) => n.id === "thrushes")!);
+    expect(hedge.go).toEqual({ label: "Show me the living fence", group: "fence" });
+    const ids = paletteFor(plan().land, "wedding").map((g) => g.id);
+    for (const id of ["water", "fence", "wild"]) expect(ids).toContain(id);
   });
 });
