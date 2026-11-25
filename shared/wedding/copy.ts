@@ -46,7 +46,7 @@ export interface StageCopy {
 export const DOOR = {
   eyebrow: "Under games. A rite to live, with no score to win",
   title: "The Vedic Civilization Wedding Rite",
-  lead: "I built this for couples who want their wedding to be the start of a place. In Vladimir Megré's books, two people find their land, design it together tree by tree, and at dawn everyone they love plants it at once. The trees are the vow, and this is a companion for the year that leads there.",
+  lead: "In the books I love most, a wedding takes a year. Two people find their land, design it down to the last apple tree, and at dawn everyone they love plants it with them. The trees are the vow. I built this so any couple can walk that year.",
   begin: "Begin our wedding",
   sample: "Walk through a sample wedding",
   stepsTitle: "the year, in seven steps",
@@ -88,7 +88,7 @@ export const DOOR = {
     "The wedding here is the one Anastasia describes in The Ringing Cedars of Russia, the book series by Vladimir Megré. In the books, the ancient people marry by designing one hectare together over a year, and then planting it with everyone they love. Anastasia says the trees are the vow.",
     "I kept the shape and changed the frame. The books tell it for a man and a woman. Here each of you is God or Goddess, and any pairing is welcome. The rite is for any couple, on any land, in any country.",
     "I also softened it. The deeper teachings, such as waiting before the wedding, welcoming a child on the land and forty days of letting go, are here as invitations. They are optional, only the two of you see them, and nothing in the rite depends on them.",
-    "The books are copyrighted, so I paraphrase them and quote only a single line where I am sure of it. If a part of this speaks to you, read it in the books themselves.",
+    "The books are copyrighted, so I paraphrase them and quote only a line or two. If a part of this speaks to you, read it in the books themselves.",
   ] as string[],
 };
 
@@ -174,7 +174,7 @@ export const CONDITIONS: ConditionCopy[] = [
     id: "2",
     title: "A conscious beginning",
     line: "In the books, a couple agrees together on what they are beginning before their bodies come together.",
-    question: "What did the two of you say you were beginning, and did you say it out loud?",
+    question: "What do you want the two of you to begin on purpose?",
     consider: "slow-beginning",
   },
   {
@@ -205,7 +205,7 @@ export const CONDITIONS: ConditionCopy[] = [
   },
   {
     id: "7",
-    title: "Seeing each other as God and Goddess every day",
+    title: "Seeing the divine in each other, every day",
     line: "The books ask for a daily practice of looking past the daily faces, seeing who your beloved truly is, and speaking to that.",
     question: "When did you last see your beloved at their deepest, and what did you say to them?",
   },
@@ -289,7 +289,7 @@ export const PRIVACY_NOTE: string[] = [
   "Every wedding here is private. Only the two of you, and the people you send a link to, can see it. Each link shows a person only what is meant for them. A guest never sees another household's words, and nobody but you sees an email address.",
   "Your private reflections stay on your phone until you share them with your beloved. Nobody else reads them.",
   "Your wedding is kept on multiplayer.earth's private storage. It is private, but it is not end to end encrypted. Search engines are told not to list it.",
-  "You can download everything as one file, or delete everything, at any time from Settings. If your beloved has already joined, a delete waits three days so you can both change your minds. This is for adults planning their own wedding.",
+  "You can download everything as one file, or delete everything, at any time from Settings. If your beloved has joined, a delete waits three days, so they can save a copy first. This is for adults planning their own wedding.",
 ];
 
 /** The invitation page: `{couple}`, `{date}` and `{place}` are filled in by the screen. */

@@ -84,7 +84,6 @@ export const PANELS: Record<AddonId, CanonPanel> = {
   kin: {
     paraphrase: [
       "Anastasia describes a rite for a partner who comes to a marriage with children. The new parent takes each child by both hands, looks into the child's eyes, and says aloud the words that take the child into the Kin. A child old enough answers in the same way. She says the same rite applies to children of either partner.",
-      "The rite opens with one short line.",
       "She says that after the rite the children are full members of the new family, with its land and its ancestors. The books have no word for step-children, only children. The child keeps the one who gave life and gains the one who gave the heart, and she says the two do not contradict.",
     ],
     quotes: ["I take you into my Kin."],
