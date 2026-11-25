@@ -5,7 +5,7 @@
  */
 
 import type { NextFunction, Request, Response } from "express";
-import { KNOWN_ROUTES, type MetaLookups } from "../../shared/pageMeta";
+import { KNOWN_ROUTES, isWeddingPage, type MetaLookups } from "../../shared/pageMeta";
 
 /** Headers every response carries. */
 export const SECURITY_HEADERS: Record<string, string> = {
@@ -23,6 +23,27 @@ export function securityHeaders(_req: Request, res: Response, next: NextFunction
   res.set(SECURITY_HEADERS);
   next();
 }
+
+/**
+ * A private wedding page (/w and under) is never indexed, never cached, and
+ * never passes its address on to another site.
+ */
+export const WEDDING_PAGE_HEADERS: Record<string, string> = {
+  "X-Robots-Tag": "noindex, nofollow, noarchive",
+  "Referrer-Policy": "no-referrer",
+  "Cache-Control": "no-store",
+};
+
+/** Mark a private wedding page for crawlers in the HTML too. */
+export function weddingHead(html: string): string {
+  return html
+    .replace(/\s*<link rel="canonical"[^>]*>/g, "")
+    .replace(/<\/title>/, `</title>
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="referrer" content="no-referrer" />`);
+}
+
+export { isWeddingPage };
 
 /** The apex URL a www host should be sent to, or null when no redirect is needed. */
 export function wwwRedirectTarget(host: string | undefined, originalUrl: string, proto = "https"): string | null {

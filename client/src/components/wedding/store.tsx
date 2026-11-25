@@ -1,0 +1,320 @@
+/*
+ * The wedding store: the one place screens get a wedding from and send
+ * changes to. A screen reads `view` (already cut down to what this role may
+ * see) and calls `act` with one small step. It never calls fetch itself.
+ *
+ * Two providers give the same hook:
+ *   WeddingProvider  a real wedding, over /api/w, kept fresh by polling
+ *   SampleProvider   the sample wedding, changed in memory and never saved
+ */
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { applyStep } from "@shared/wedding/apply";
+import { demoDocs } from "@shared/wedding/demo";
+import { StepError, stepSchema, type Step, type StepErrorCode } from "@shared/wedding/steps";
+import type { Actor, Docs, Links, View, Word } from "@shared/wedding/types";
+import { viewFor } from "@shared/wedding/view";
+
+export type Trouble = StepErrorCode | "closed" | "offline" | "slow-down";
+export type Status = "loading" | "ready" | "closed" | "resting" | "gone" | "offline";
+
+/** Kind words for each refusal. Screens show `TROUBLE[error]`. */
+export const TROUBLE: Record<Trouble, string> = {
+  "not-allowed": "That one is for the couple to do.",
+  "not-found": "That is no longer here. Someone may have changed it a moment ago.",
+  "not-yours": "That gift is in someone else's hands.",
+  taken: "Someone has just taken that one. Have a look at what is still open.",
+  full: "This wedding has as many of those as it can hold.",
+  "has-claims": "Someone is already bringing this, so it has to stay for now.",
+  bad: "Something in that did not fit. Have another look and try again.",
+  resting: "This wedding is resting for now.",
+  closed: "This page has closed. Open your link again to come back in.",
+  offline: "No signal just now. Your printed pages have everything you need.",
+  "slow-down": "That was a lot at once. Give it a minute and try again.",
+};
+
+export interface WeddingCtx {
+  view: View;
+  /** Take one step. Resolves with what it made, or null when it was refused (`error` then says why). */
+  act: (step: Step) => Promise<{ id?: string; deleted?: boolean } | null>;
+  /** true while a step is on its way */
+  busy: boolean;
+  error: Trouble | null;
+  clearError: () => void;
+  /** The links a partner can copy, as full addresses. */
+  links: () => Promise<Links | null>;
+  /** Fetch the newest version now. */
+  refresh: () => Promise<void>;
+  /** Ask for faster or slower refreshing while a screen is open. Returns a function that undoes it. */
+  pace: (ms: number) => () => void;
+  /** true in the sample wedding: everything works, nothing is saved */
+  sample: boolean;
+  /** the start of every address in this wedding: "/w/abc123" or "/games/wedding/sample" */
+  base: string;
+}
+
+const Ctx = createContext<WeddingCtx | null>(null);
+
+export function useWedding(): WeddingCtx {
+  const c = useContext(Ctx);
+  if (!c) throw new Error("useWedding needs a WeddingProvider or SampleProvider above it");
+  return c;
+}
+
+/** While mounted, refresh every `ms` (the design uses 4000, the wedding day 2500). */
+export function usePace(ms: number) {
+  const { pace } = useWedding();
+  useEffect(() => pace(ms), [pace, ms]);
+}
+
+/* ---------------- talking to the server ---------------- */
+
+type Reply<T> = { ok: true; data: T; status: number } | { ok: false; error: Trouble; status: number };
+
+async function call<T>(method: "GET" | "POST", path: string, sid: string | null, body?: unknown): Promise<Reply<T>> {
+  try {
+    const res = await fetch(`/api/w${path}`, {
+      method,
+      credentials: "same-origin",
+      headers: {
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        "X-Wedding": sid ?? "new",
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    if (res.status === 204) return { ok: true, data: undefined as T, status: 204 };
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      const code = (data.error ?? (res.status === 401 ? "closed" : res.status === 429 ? "slow-down" : "bad")) as Trouble;
+      return { ok: false, error: code in TROUBLE ? code : "bad", status: res.status };
+    }
+    return { ok: true, data: data as T, status: res.status };
+  } catch {
+    return { ok: false, error: "offline", status: 0 };
+  }
+}
+
+export interface NewWeddingInput {
+  a: { word: Word; name?: string };
+  b: { word: Word; name?: string };
+  ownWords?: string;
+  email?: string;
+  /** honeypot: stays empty */
+  company?: string;
+  startedAt?: number;
+}
+
+/** The calls that happen before there is a wedding to provide. */
+export const weddingApi = {
+  create: (input: NewWeddingInput) => call<{ sid: string; view: View; links: Links }>("POST", "", null, input),
+  open: (how: { key: string } | { magic: string }) => call<{ sid: string; view: View }>("POST", "/open", null, how),
+  magic: (email: string) => call<{ ok: true }>("POST", "/magic", null, { email }),
+  report: (sid: string, reason: string) => call<{ ok: true }>("POST", "/report", sid, { reason }),
+};
+
+/** A full address for a key: what a person copies and sends. */
+export const linkFor = (key: string) => `${window.location.origin}/w#${key}`;
+
+/**
+ * Read the key out of a wedding link's address ("/w#<key>" or "/w#m.<token>").
+ * The part after # never reaches the server on its own.
+ */
+export function keyFromHash(hash: string): { key: string } | { magic: string } | null {
+  const h = hash.replace(/^#/, "").trim();
+  if (!h) return null;
+  if (h.startsWith("m.")) return { magic: h.slice(2) };
+  return /^[A-Za-z0-9_-]{16,64}$/.test(h) ? { key: h } : null;
+}
+
+const versions = (v: View["v"]) => `${v.plan}.${v.circle}.${v.day}.${v.after}`;
+
+/**
+ * A view handed from the page that created or opened a wedding to the page
+ * that shows it, so the first screen draws without a second fetch.
+ */
+export const firstViews = new Map<string, View>();
+
+/* ---------------- a real wedding ---------------- */
+
+export function WeddingProvider({
+  sid,
+  first,
+  children,
+  fallback,
+}: {
+  sid: string;
+  /** the view that came back from create or open, to skip the first fetch */
+  first?: View;
+  children: ReactNode;
+  /** what to show while loading, or when the wedding is closed, resting, gone or out of reach */
+  fallback: (status: Exclude<Status, "ready">) => ReactNode;
+}) {
+  const [view, setView] = useState<View | null>(first ?? null);
+  const [status, setStatus] = useState<Status>(first ? "ready" : "loading");
+  const [busy, setBusy] = useState(0);
+  const [error, setError] = useState<Trouble | null>(null);
+  const viewRef = useRef<View | null>(first ?? null);
+  const paces = useRef<number[]>([]);
+  const [tick, setTick] = useState(15000);
+
+  const take = useCallback((v: View) => {
+    viewRef.current = v;
+    setView(v);
+    setStatus("ready");
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const have = viewRef.current;
+    const r = await call<View>("GET", have ? `/me?v=${versions(have.v)}` : "/me", sid);
+    if (r.ok) {
+      if (r.status !== 204) take(r.data);
+      else setStatus("ready");
+      return;
+    }
+    if (r.error === "offline") {
+      // keep showing what we have; a guest at dawn may be out of signal
+      if (!have) setStatus("offline");
+      return;
+    }
+    setStatus(r.error === "closed" ? "closed" : r.error === "resting" ? "resting" : r.status === 404 ? "gone" : have ? "ready" : "closed");
+  }, [sid, take]);
+
+  // the first load, then steady polling that rests while the tab is hidden
+  useEffect(() => {
+    if (!viewRef.current) void refresh();
+    let t: number | undefined;
+    const loop = () => {
+      t = window.setTimeout(async () => {
+        if (!document.hidden) await refresh();
+        loop();
+      }, tick);
+    };
+    loop();
+    const onShow = () => {
+      if (!document.hidden) void refresh();
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      window.clearTimeout(t);
+      document.removeEventListener("visibilitychange", onShow);
+    };
+  }, [refresh, tick]);
+
+  const pace = useCallback((ms: number) => {
+    paces.current.push(ms);
+    setTick(Math.min(...paces.current));
+    return () => {
+      const i = paces.current.indexOf(ms);
+      if (i >= 0) paces.current.splice(i, 1);
+      setTick(paces.current.length ? Math.min(...paces.current) : 15000);
+    };
+  }, []);
+
+  const act = useCallback<WeddingCtx["act"]>(
+    async (step) => {
+      setBusy((n) => n + 1);
+      setError(null);
+      const r = await call<{ view?: View; id?: string; deleted?: boolean }>("POST", "/do", sid, step);
+      setBusy((n) => n - 1);
+      if (!r.ok) {
+        setError(r.error);
+        if (r.error === "closed") setStatus("closed");
+        if (r.error === "resting") setStatus("resting");
+        return null;
+      }
+      if (r.data.deleted) {
+        setStatus("gone");
+        return { deleted: true };
+      }
+      if (r.data.view) take(r.data.view);
+      return { id: r.data.id };
+    },
+    [sid, take],
+  );
+
+  const links = useCallback(async () => {
+    const r = await call<Links>("GET", "/links", sid);
+    return r.ok ? r.data : null;
+  }, [sid]);
+
+  const value = useMemo<WeddingCtx | null>(
+    () =>
+      view
+        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh, pace, sample: false, base: `/w/${sid}` }
+        : null,
+    [view, act, busy, error, links, refresh, pace, sid],
+  );
+
+  if (status === "closed" || status === "resting" || status === "gone") return <>{fallback(status)}</>;
+  // out of signal with a wedding already loaded: keep showing it
+  if (!value) return <>{fallback(status === "offline" ? "offline" : "loading")}</>;
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/* ---------------- the sample wedding ---------------- */
+
+export type SampleAs = "partner" | "household" | "elder";
+
+function sampleActor(docs: Docs, as: SampleAs): Actor {
+  if (as === "elder") return { role: "elder", guestId: "sample-elder" };
+  if (as === "household") {
+    const h = docs.circle.households[0];
+    return h ? { role: "household", householdId: h.id, guestId: "sample-guest" } : { role: "guest", guestId: "sample-guest" };
+  }
+  return { role: "partner", seat: "a", guestId: "sample-couple" };
+}
+
+/** The sample wedding. `as` lets a visitor see it as the couple, as an invited household or as an elder. */
+export function SampleProvider({ as = "partner", children, base = "/games/wedding/sample" }: { as?: SampleAs; children: ReactNode; base?: string }) {
+  const docs = useRef<Docs | null>(null);
+  if (!docs.current) docs.current = demoDocs();
+  const n = useRef(0);
+  const actor = useMemo(() => sampleActor(docs.current!, as), [as]);
+  const [view, setView] = useState<View>(() => viewFor(docs.current!, actor));
+  const [error, setError] = useState<Trouble | null>(null);
+
+  useEffect(() => setView(viewFor(docs.current!, actor)), [actor]);
+
+  const act = useCallback<WeddingCtx["act"]>(
+    async (raw) => {
+      setError(null);
+      const parsed = stepSchema.safeParse(raw);
+      if (!parsed.success) {
+        setError("bad");
+        return null;
+      }
+      try {
+        const done = applyStep(docs.current!, parsed.data, actor, {
+          now: new Date().toISOString(),
+          id: () => `s${(++n.current).toString(36).padStart(5, "0")}`,
+        });
+        if (done.deleteNow) return { deleted: true };
+        docs.current = done.docs;
+        setView(viewFor(done.docs, actor));
+        return { id: done.id };
+      } catch (e) {
+        setError(e instanceof StepError ? e.code : "bad");
+        return null;
+      }
+    },
+    [actor],
+  );
+
+  const value = useMemo<WeddingCtx>(
+    () => ({
+      view,
+      act,
+      busy: false,
+      error,
+      clearError: () => setError(null),
+      links: async () => ({ me: "sample-link", elder: "sample-elder-link", guest: "sample-guest-link", households: {} }),
+      refresh: async () => {},
+      pace: () => () => {},
+      sample: true,
+      base,
+    }),
+    [view, act, error, base],
+  );
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

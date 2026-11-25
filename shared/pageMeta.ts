@@ -9,12 +9,20 @@ export const SITE = "https://multiplayer.earth";
 
 /** Paths the app actually serves. Anything else is a 404 (served in the night style). */
 export const KNOWN_ROUTES =
-  /^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles|sources)?\/?$/;
+  /^\/(?:games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles|sources)?\/?$/;
+
+/** A private wedding page: /w and everything under it. Never indexed. */
+export const isWeddingPage = (pathname: string) => pathname === "/w" || pathname.startsWith("/w/");
+
+/** The wedding rite's public door and its sample wedding. */
+export const isWeddingDoor = (pathname: string) => pathname === "/games/wedding" || pathname.startsWith("/games/wedding/");
 
 /** Pages drawn in the night world: home, /games, and the 404. */
 export const isNightRoute = (pathname: string) =>
   pathname === "/" ||
   pathname === "/games" ||
+  isWeddingDoor(pathname) ||
+  isWeddingPage(pathname) ||
   pathname === "/contact" ||
   pathname === "/inbox" ||
   pathname === "/reel" ||
@@ -53,6 +61,11 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
     title: "The games in play | multiplayer.earth",
     description:
       "Amora, the ReGen Ship, ReGen Civics and Village OS: the regenerative village games Rye Cordon is playing right now, how he builds them, and a demo you can play.",
+  },
+  "/games/wedding": {
+    title: "The Vedic Civilization Wedding Rite | multiplayer.earth",
+    description:
+      "Design your land together, tree by tree. Everyone you love brings a piece of it, and at dawn you all plant at once. A wedding rite drawn from The Ringing Cedars of Russia.",
   },
   "/journey": {
     title: "Rye's story | multiplayer.earth",
@@ -111,6 +124,16 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
 
   const exact = ROUTES[path];
   if (exact) return { ...exact, canonical };
+
+  // The sample wedding shares the door's words. A private wedding says nothing about the couple.
+  if (isWeddingDoor(path)) return { ...ROUTES["/games/wedding"], canonical: `${SITE}/games/wedding` };
+  if (isWeddingPage(path)) {
+    return {
+      title: "A private wedding | multiplayer.earth",
+      description: "A private wedding on multiplayer.earth. Only people who were sent the link can see it.",
+      canonical: `${SITE}/games/wedding`,
+    };
+  }
 
   const blog = path.match(/^\/blog\/([^/]+)$/);
   if (blog) {

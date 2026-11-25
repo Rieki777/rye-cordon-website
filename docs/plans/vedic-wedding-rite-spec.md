@@ -354,8 +354,9 @@ sits after the `#`, the browser never sends it in a web address, so it cannot la
 link previews or referrer headers.
 
 On first open, the page hands the key to the server once and gets back a session cookie that page
-scripts cannot read. The address bar then changes to `/w/<stage>`, which is safe to bookmark on that
-device. From another device, the person opens their link again.
+scripts cannot read. Partners then see a plain address, `/w/<id>/<stage>`, with the key gone from
+the address bar. Guests and elders keep the key in their address, so a link that gets opened again
+in another browser on the same phone simply works.
 
 | Link | Opens |
 |---|---|
@@ -377,13 +378,11 @@ Plain Express routes under `/api/w`, in the style of `server/trail.ts`.
 | `POST /api/w` | anyone, rate limited | Creates a wedding from S1 |
 | `POST /api/w/open` | any key | Trades a key for a session cookie |
 | `POST /api/w/magic` | anyone | Emails a sign-in link if that email belongs to a partner. Always answers the same way |
-| `GET /api/w/me` | any session | The wedding as that role may see it, with version numbers |
-| `GET /api/w/changes?since=` | any session | What changed since a version. This drives live co-design |
+| `GET /api/w/me` | any session | The wedding as that role may see it, with version numbers. Asked again every few seconds with the versions it already has, and answered "nothing new" when nothing changed. This drives live co-design and the wedding day |
 | `POST /api/w/do` | checked per step | One change: `{ step, ...details }`. The full list of steps and who may take each lives in `shared/wedding/steps.ts` |
-| `GET /api/w/live` | any session | A live stream for the wedding day: where the speech is and what is planted. Falls back to checking every 5 seconds |
 | `POST /api/w/report` | any session | Emails Rye the wedding id, the role and the reason |
 | `GET /api/w/export` | partner | Everything as one JSON file |
-| `DELETE /api/w` | partner | Deletes the wedding (see below) |
+| `GET /api/w/links` | partner | Every link the couple can copy, shown again whenever they ask |
 
 **Deleting.** If only one partner ever joined, it deletes at once. If both joined, either can ask.
 The other sees the request and has three days to download the plan. Then it deletes. Neither
@@ -480,7 +479,7 @@ files. I review every diff and do all the wiring between lanes myself.
 | B. Plants and land rules | Sonnet | `shared/wedding/plants.ts`, `land.ts`, their tests | Every rule is tested across six climates and both hemispheres |
 | C. The plan canvas | Sonnet | `client/src/components/wedding/plan/*` | All tools, both sliders, land notes, talking it over, the list view. Works by touch and by keyboard. Pans smoothly on an iPhone 13 with a full hectare |
 | D. The circle | Sonnet | `client/src/components/wedding/circle/*` | Visiting, the invitation page, gift cards, claiming, offers, the couple's view |
-| E. The day and print | Sonnet | `client/src/components/wedding/day/*`, `client/src/styles/wedding-print.css` | The mound view, the guest view, the live stream with its fallback, all five print parts |
+| E. The day and print | Sonnet | `client/src/components/wedding/day/*`, `client/src/styles/wedding-print.css` | The mound view, the guest view kept fresh every few seconds, all five print parts |
 | F. The journey shell | Sonnet | `client/src/pages/wedding/*`, `client/src/components/wedding/journey/*` | The public door, the sample wedding, S1, S3, S5, settings, stage navigation |
 | G. The second ring | Haiku | `client/src/components/wedding/ring/*` | S2 with its panels, festivities, the eve, the living map |
 | H. Words | Sonnet drafts, I rewrite | `shared/wedding/copy.ts`, `canon.ts`, `server/weddingCopy.test.ts` | Every string follows Rye's rules. The guardrail tests in section 5 pass. I have read every canon panel line by line against the source |
