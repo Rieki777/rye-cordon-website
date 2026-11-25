@@ -101,6 +101,8 @@ export const stepSchema = z.discriminatedUnion("step", [
     gate: point.optional(),
     /** the property line. null goes back to the whole rectangle. */
     boundary: z.array(point).min(3).max(LIMITS.boundaryCorners).nullable().optional(),
+    /** draw the line as one flowing curve (a dreamed shape) or with its true corners (a traced one) */
+    boundarySoft: z.boolean().optional(),
     ecoregion: softText(LIMITS.name).nullable().optional(),
     /**
      * Move, scale or fade the ground picture, or send null to remove it.

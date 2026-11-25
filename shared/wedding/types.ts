@@ -340,6 +340,12 @@ export interface Land {
   places: Place[];
   /** the property line, corner by corner. Absent: the whole rectangle is the land. */
   boundary?: Point[];
+  /**
+   * The line is a soft, dreamed shape (the organic outline a new design begins
+   * with), so the map draws it as one flowing curve. A line someone traced over
+   * their own land keeps its true corners: absent or false.
+   */
+  boundarySoft?: boolean;
   image?: LandImage;
   /** what they call their bioregion or ecoregion, in their own words */
   ecoregion?: string;

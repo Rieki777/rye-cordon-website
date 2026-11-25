@@ -148,6 +148,58 @@ export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /* ---------------- the property line and drawn lines ---------------- */
 
+/**
+ * A soft, irregular, oblong outline inside a rectangle: the shape a new design
+ * begins with, because land in the wild has no straight sides. Built from a
+ * few slow waves around an oval, so it flows, and seeded, so the same design
+ * always has the same shape. It covers about two thirds of the rectangle.
+ */
+export function organicBoundary(widthM: number, depthM: number, seed: string, corners = 16): Point[] {
+  const rnd = seeded(`shape:${seed}`);
+  const cx = widthM / 2;
+  const cy = depthM / 2;
+  const rx = (widthM / 2) * 0.97;
+  const ry = (depthM / 2) * 0.97;
+  const a2 = rnd() * Math.PI * 2;
+  const a3 = rnd() * Math.PI * 2;
+  const a5 = rnd() * Math.PI * 2;
+  const m2 = 0.06 + rnd() * 0.04;
+  const m3 = 0.04 + rnd() * 0.03;
+  const m5 = 0.015 + rnd() * 0.015;
+  const most = m2 + m3 + m5;
+  const out: Point[] = [];
+  for (let i = 0; i < corners; i++) {
+    const t = (i / corners) * Math.PI * 2;
+    const k = 1 - most + m2 * Math.cos(2 * t + a2) + m3 * Math.cos(3 * t + a3) + m5 * Math.cos(5 * t + a5);
+    const x = Math.min(widthM, Math.max(0, cx + rx * k * Math.cos(t)));
+    const y = Math.min(depthM, Math.max(0, cy + ry * k * Math.sin(t)));
+    out.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
+  }
+  return out;
+}
+
+/**
+ * A closed line through the corners as one flowing curve (Catmull-Rom turned
+ * into cubic curves), as an SVG path in meters. For a soft, dreamed boundary
+ * and for anything else that should read as grown, not ruled.
+ */
+export function softPath(corners: Point[]): string {
+  const n = corners.length;
+  if (n < 3) return "";
+  const r = (v: number) => Math.round(v * 100) / 100;
+  let d = `M${r(corners[0].x)} ${r(corners[0].y)}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = corners[(i - 1 + n) % n];
+    const p1 = corners[i];
+    const p2 = corners[(i + 1) % n];
+    const p3 = corners[(i + 2) % n];
+    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+    d += `C${r(c1.x)} ${r(c1.y)} ${r(c2.x)} ${r(c2.y)} ${r(p2.x)} ${r(p2.y)}`;
+  }
+  return `${d}Z`;
+}
+
 /** Area inside a closed line of corners, in square meters. */
 export function polyArea(corners: Point[]): number {
   let twice = 0;

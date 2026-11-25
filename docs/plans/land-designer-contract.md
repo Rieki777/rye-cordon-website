@@ -135,3 +135,13 @@ What the lead added (do not edit these files): `PlaceFacts.slopePct` and `PlaceF
 
 - **T, terrain, sun, wind and scent.** `server/wedding/place.ts`, `shared/wedding/place.ts`, new `shared/wedding/{sun,scent,keyline}.ts`, `shared/wedding/land.ts` (notes only), `client/src/components/wedding/journey/PlaceStage.tsx`, `DATA-LICENSES.md`, and tests `server/wedding/{place,sun,scent,keyline,land,journey}.test.ts`.
 - **U, the last of the books' list.** `client/src/components/wedding/ring/*`, `client/src/components/wedding/journey/{SettingsStage,StoryStage}.tsx`, `shared/wedding/copy.ts`, `shared/wedding/canon.ts` (add only), `server/wedding/commons.ts`, and tests `server/wedding/{ring,copy,journey,commons}.test.ts`.
+
+# Round 8: curvy thinking
+
+Rye: "as a default just to get out of straight squares for the land shape and straight lines thinking let's do the Homestead more oblong and irregularly shaped... once they upload and do their own lines, then they can decide what it looks like and make the lines editable... let's get rid of the square default and that goes with all of our elements too, and then we want more organic circular oblong shapes rather than straight lines that we don't find in the wild. Time for more curvy thinking."
+
+What the lead added (do not edit these files): `Land.boundarySoft` (a dreamed, flowing line as against a traced one with true corners; any `land.set` with a `boundary` clears it unless `boundarySoft: true` is sent with it); `organicBoundary(widthM, depthM, seed)` and `softPath(corners)` in geometry.ts.
+
+The rule: a new design begins on an irregular, oblong, softly curved piece of land, about a hectare, never a square. Everything on it leans organic: areas are rounded and uneven, rows and fences follow the land's edge, paths and water wander. Straight and exact comes back the moment a person asks for it: a traced property line keeps its true corners, and a building can be square.
+
+- **O, the organic land.** `shared/wedding/land.ts`, `shared/wedding/starters.ts`, `shared/wedding/demo.ts`, and tests `server/wedding/{land,starters,demo}.test.ts`.

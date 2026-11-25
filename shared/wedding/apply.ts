@@ -431,10 +431,21 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       for (const s of plan.elders.suggestions) s.at = clampTo(land, s.at);
       land.gate = clampTo(land, land.gate);
       if (step.boundary !== undefined) {
-        if (step.boundary === null) delete land.boundary;
-        else land.boundary = step.boundary.map((p) => clampTo(land, p));
+        if (step.boundary === null) {
+          delete land.boundary;
+          delete land.boundarySoft;
+        } else {
+          land.boundary = step.boundary.map((p) => clampTo(land, p));
+          // a line someone draws or moves is theirs: it keeps its true corners unless they ask for the curve
+          if (step.boundarySoft) land.boundarySoft = true;
+          else delete land.boundarySoft;
+        }
       } else if (land.boundary) {
         land.boundary = land.boundary.map((p) => clampTo(land, p));
+      }
+      if (step.boundary === undefined && step.boundarySoft !== undefined && land.boundary) {
+        if (step.boundarySoft) land.boundarySoft = true;
+        else delete land.boundarySoft;
       }
       if (step.ecoregion !== undefined) {
         if (step.ecoregion?.trim()) land.ecoregion = step.ecoregion.trim();

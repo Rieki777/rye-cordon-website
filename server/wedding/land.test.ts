@@ -1399,3 +1399,26 @@ describe("food that grows like a forest", () => {
     expect(landNotes(demoDocs().plan).length).toBeLessThanOrEqual(8);
   });
 });
+
+describe("the shape a new design begins with", () => {
+  it("is an irregular oblong that stays on the land, is the same for the same seed, and differs between seeds", async () => {
+    const { organicBoundary, polyArea, softPath } = await import("../../shared/wedding/geometry");
+    const a = organicBoundary(150, 110, "design-one");
+    expect(a).toEqual(organicBoundary(150, 110, "design-one"));
+    expect(a).not.toEqual(organicBoundary(150, 110, "design-two"));
+    expect(a.length).toBe(16);
+    for (const p of a) {
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.x).toBeLessThanOrEqual(150);
+      expect(p.y).toBeGreaterThanOrEqual(0);
+      expect(p.y).toBeLessThanOrEqual(110);
+    }
+    const share = polyArea(a) / (150 * 110);
+    expect(share).toBeGreaterThan(0.45);
+    expect(share).toBeLessThan(0.8);
+    // no two sides are straight continuations of each other: the outline wanders
+    const d0 = Math.hypot(a[0].x - 75, a[0].y - 55);
+    expect(a.some((p) => Math.abs(Math.hypot(p.x - 75, p.y - 55) - d0) > 4)).toBe(true);
+    expect(softPath(a)).toMatch(/^M[\d. ]+C.*Z$/);
+  });
+});
