@@ -142,6 +142,8 @@ import { PA, freshWedding, makeCtx, run } from "./testkit";
 (globalThis as { React?: unknown }).React = React;
 
 const plan = () => demoDocs().plan;
+/** a plain square hectare, for the tests that reason about straight sides */
+const SQUARE = () => ({ ...plan().land, widthM: 100, depthM: 100, boundary: undefined, boundarySoft: undefined });
 const text = (html: string) =>
   html
     .replace(/<[^>]+>/g, " ")
@@ -161,14 +163,14 @@ describe("labels", () => {
   });
 
   it("falls back to a part of the land when no landmark is near", () => {
-    const p: Plan = { ...plan(), items: [] };
+    const p: Plan = { ...plan(), items: [], land: SQUARE() };
     const info = plantInfo({ plantId: "pear" })!;
     expect(singleLabel(info, { x: 10, y: 10 }, p)).toBe("the pear in the northwest");
     expect(singleLabel(info, { x: 50, y: 50 }, p)).toBe("the pear in the middle");
   });
 
   it("names a row along a side of the land as a fence", () => {
-    const p: Plan = { ...plan(), items: [] };
+    const p: Plan = { ...plan(), items: [], land: SQUARE() };
     const info = plantInfo({ plantId: "hazel" })!;
     expect(edgeWord({ x: 98, y: 40 }, p.land)).toBe("east");
     expect(rowLabel(info, { x: 98, y: 10 }, { x: 98, y: 90 }, p)).toBe("the hazels along the east fence");
@@ -401,7 +403,7 @@ describe("duplicate and stamp", () => {
     expect(duplicateOf(lp, land)).toMatchObject({ role: "layer-plant", layer: 5, label: "clover" });
   });
   it("stamps the same thing wherever it is tapped, with a row keeping its length", () => {
-    const land = plan().land;
+    const land = SQUARE();
     const it = pear();
     const stamped = copyItem(it, { x: 70, y: 20 }, land)!;
     expect(stamped).toMatchObject({ role: it.role, plantId: it.plantId, label: it.label, size: it.size, at: { x: 70, y: 20 } });
