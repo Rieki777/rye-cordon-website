@@ -6,6 +6,8 @@
  * Built by `scripts/zones.py`; new paintings can ship a hand-painted mask.
  */
 
+import { PAINT_V } from "@/components/ScrollPainting";
+
 export type Zone = "sky" | "meadow" | "water" | "soil" | "blocked";
 
 const COLORS: Array<[Zone, number, number, number]> = [
@@ -59,10 +61,53 @@ export function loadZones(id: string): Promise<void> {
       resolve();
     };
     img.onerror = () => resolve();
-    img.src = `/images/paintings/${id}-zones.png`;
+    img.src = `/images/paintings/${id}-zones.png?v=${PAINT_V}`;
   });
   pending.set(id, p);
   return p;
+}
+
+/**
+ * The nearest point of a zone to (u, v), searching outward ring by ring up
+ * to `maxCells` mask cells (a cell is 8 painting pixels). Lands a little
+ * inside the zone, so plants moved together don't stack on one spot.
+ * Null while the mask loads or when nothing is near enough.
+ */
+export function nearestOf(id: string, u: number, v: number, want: Zone, maxCells = 140): [number, number] | null {
+  const m = maps.get(id);
+  if (!m) return null;
+  const k = COLORS.findIndex(([z]) => z === want);
+  const cx = Math.min(m.w - 1, Math.max(0, Math.floor(u * m.w)));
+  const cy = Math.min(m.h - 1, Math.max(0, Math.floor(v * m.h)));
+  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < m.w && y < m.h && m.z[y * m.w + x] === k;
+  let best: [number, number] | null = null;
+  let bd = Infinity;
+  // a ring is square, so the straight-line nearest can sit a few rings out:
+  // keep looking until no further ring could hold anything closer
+  for (let r = 0; r <= maxCells && r * r < bd; r++) {
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !at(cx + dx, cy + dy)) continue;
+        const d = dx * dx + dy * dy;
+        if (d < bd) {
+          bd = d;
+          best = [cx + dx, cy + dy];
+        }
+      }
+  }
+  if (best) {
+    // step a few cells further in, where the meadow is still meadow
+    let [x, y] = best;
+    const sx = Math.sign(x - cx);
+    const sy = Math.sign(y - cy);
+    const go = 2 + Math.floor(Math.random() * 6);
+    for (let i = 0; i < go && at(x + sx, y + sy); i++) {
+      x += sx;
+      y += sy;
+    }
+    return [(x + 0.5) / m.w, (y + 0.5) / m.h];
+  }
+  return null;
 }
 
 /** the zone at painting coords (u, v in 0..1), or null while the mask loads */

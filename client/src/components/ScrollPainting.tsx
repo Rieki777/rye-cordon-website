@@ -1,5 +1,5 @@
 /*
- * A full-length watercolor (sky, village, food forest, roots and mycelium)
+ * A full-length watercolor (sky, city of light, meadows, food forest, roots)
  * fixed behind the page. As the reader scrolls from top to bottom, the
  * painting travels from its sky to its roots, eased with a gentle lerp so it
  * glides instead of jumping. One transform per frame, only while moving.
@@ -13,6 +13,9 @@ import { useEffect, useRef } from "react";
 import { publishPaint } from "@/components/living/forest";
 
 export type PaintingId = "golden" | "coastal" | "cascadia";
+
+/** bump when the paintings change, so cached copies (7 days) are not shown */
+export const PAINT_V = "city1";
 
 const ALT: Record<PaintingId, string> = {
   golden: "",
@@ -104,11 +107,11 @@ export default function ScrollPainting({ painting }: { painting: PaintingId }) {
     <div className="fj-painting" aria-hidden="true">
       <picture>
         {/* phones: same 720w pixels as the WebP, about 30% fewer bytes as AVIF */}
-        <source media="(max-width: 767px)" type="image/avif" srcSet={`/images/paintings/${painting}-mobile.avif`} />
-        <source media="(max-width: 767px)" srcSet={`/images/paintings/${painting}-mobile.webp`} />
+        <source media="(max-width: 767px)" type="image/avif" srcSet={`/images/paintings/${painting}-mobile.avif?v=${PAINT_V}`} />
+        <source media="(max-width: 767px)" srcSet={`/images/paintings/${painting}-mobile.webp?v=${PAINT_V}`} />
         <img
           ref={imgRef}
-          src={`/images/paintings/${painting}-full.webp`}
+          src={`/images/paintings/${painting}-full.webp?v=${PAINT_V}`}
           alt={ALT[painting]}
           decoding="async"
           fetchPriority="low"
