@@ -116,3 +116,15 @@ The HTTP contract for a photo (lane Ph builds it): `POST /api/w/photo?w=&h=` tak
 
 - **Ph, photos, tree pages and the keepsake book.** `server/wedding/photos.ts` (new), one registration line in `server/wedding/routes.ts`, a bucket in `limits.ts`, `client/src/components/wedding/ring/*`, `client/src/components/wedding/day/Keepsake*.tsx` (new) with its print rules in `client/src/styles/wedding-print.css`, the print stage's part list in `client/src/components/wedding/day/PrintStage.tsx`, and tests `server/wedding/photos.test.ts`, `ring.test.ts`, `day.test.ts`.
 - **V, the land comes first.** `client/src/components/wedding/journey/{PlaceStage,StoryStage,newBody}.tsx/.ts`, `client/src/pages/wedding/New.tsx`, a new `shared/wedding/starters.ts`, and tests `server/wedding/journey.test.ts`, `starters.test.ts`.
+
+# Round 6: food that grows like a forest
+
+Rye, on seeing the painted garden drawn as straight beds: a garden can be "straight line annuals", or a "mixed polyculture" where annuals are mixed in with perennials, "a blended mix of 30-40 different annual and perennial plants that all create a guild", or "the annual+forest guild", where in the first 3 to 7 years of a food forest, before the trees take most of the sun, annuals are mixed in, "and that would look more like a young forest in the design". And the rule for the whole tool: "we'd bias and default towards food forestry (where our food systems look more like super diverse and healthy forests, meadows, savannahs and more rather than row cropped monocultures)".
+
+What the lead added (do not edit these files): `GardenStyle` ("polyculture", "young-forest", "rows"), `DEFAULT_GARDEN_STYLE` ("polyculture"), `gardenStyle(item)`, `Item.style` and `Item.mix` (up to 40 library plant ids) in types.ts, steps.ts and apply.ts.
+
+Lanes:
+
+- **Q, the plants and the mixes.** `shared/wedding/plants.ts`, `shared/wedding/land.ts`, `shared/wedding/guilds.ts`, `shared/wedding/wholeness.ts`, `shared/wedding/starters.ts`, a new `shared/wedding/polyculture.ts`, and tests `server/wedding/{plants,land,guilds,wholeness,starters,polyculture}.test.ts`.
+- **Art, garden styles.** `client/src/components/wedding/map/*` and `client/public/images/space/*`.
+- **R, the garden in the editor** (after lane K lands). `client/src/components/wedding/plan/*`.

@@ -44,6 +44,10 @@ export const itemIn = z.object({
   area: z.object({ w: z.number().min(0.5).max(LIMITS.landMaxM), h: z.number().min(0.5).max(LIMITS.landMaxM) }).optional(),
   /** creek, swale and path: the line, point by point */
   path: z.array(point).min(2).max(LIMITS.pathPoints).optional(),
+  /** a garden's way of growing: a mixed polyculture (the default), a young forest garden, or rows */
+  style: z.enum(["polyculture", "young-forest", "rows"]).optional(),
+  /** the plants blended in a garden or patch, by library id */
+  mix: z.array(z.string().regex(/^[a-z][a-z0-9-]{1,40}$/)).max(LIMITS.mix).optional(),
   /** a "layer-plant" says which of the nine layers it is */
   layer: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6), z.literal(7), z.literal(8), z.literal(9)]).optional(),
   qty: z.number().int().min(1).max(2000),

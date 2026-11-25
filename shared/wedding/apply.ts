@@ -306,6 +306,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (!src.layer) throw new StepError("bad", "which layer");
       it.layer = src.layer as Layer;
     }
+    if (src.style && src.role === "garden") it.style = src.style;
+    if (src.mix?.length) it.mix = Array.from(new Set(src.mix));
     if (src.round) it.round = src.round;
     if (src.variety) it.variety = src.variety;
     if (src.size) it.size = src.size;
@@ -550,6 +552,11 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         if (it.path) it.at = it.path[0];
       }
       if (layer !== undefined && it.role === "layer-plant") it.layer = layer as Layer;
+      if (it.style && it.role !== "garden") delete it.style;
+      if (it.mix) {
+        it.mix = Array.from(new Set(it.mix));
+        if (!it.mix.length) delete it.mix;
+      }
       if (gift) it.gift = cleanGift({ ...it.gift, ...gift });
       if (partnerOf !== undefined) {
         if (known.has(partnerOf)) it.partnerOf = partnerOf;

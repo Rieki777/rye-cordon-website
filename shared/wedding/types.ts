@@ -119,6 +119,21 @@ export const ROLE_KIND: Record<ItemRole, ItemKind> = {
   craft: "gift",
 };
 
+/**
+ * How a garden grows. We lean toward food that grows like a forest, a meadow
+ * or a savanna, so a new garden is a mixed polyculture unless its people say
+ * otherwise.
+ *  - "polyculture": thirty or forty annuals and perennials blended as one guild, no rows
+ *  - "young-forest": annuals grown between young trees in the first years, while the sun still reaches the ground
+ *  - "rows": annuals in straight lines
+ */
+export type GardenStyle = "polyculture" | "young-forest" | "rows";
+export const GARDEN_STYLES: GardenStyle[] = ["polyculture", "young-forest", "rows"];
+export const DEFAULT_GARDEN_STYLE: GardenStyle = "polyculture";
+/** The style a garden item is drawn and listed in. */
+export const gardenStyle = (item: { role: ItemRole; style?: GardenStyle }): GardenStyle | undefined =>
+  item.role === "garden" ? (item.style ?? DEFAULT_GARDEN_STYLE) : undefined;
+
 /** Roles drawn as a line through `item.path`. */
 export const LINE_ROLES: ItemRole[] = ["creek", "swale", "path"];
 export const isLine = (role: ItemRole) => LINE_ROLES.includes(role);
@@ -181,6 +196,10 @@ export interface Item {
   path?: Point[];
   /** which of the nine food forest layers a "layer-plant" belongs to */
   layer?: Layer;
+  /** a garden's way of growing. Absent on a garden means a mixed polyculture. */
+  style?: GardenStyle;
+  /** the plants blended in a garden or patch, by library id (up to 40) */
+  mix?: string[];
   /** how many plants, or how many pairs of hands for a work party */
   qty: number;
   /** planted on the wedding day, or in a later season */
@@ -667,6 +686,7 @@ export const LIMITS = {
   findIt: 300,
   url: 300,
   kin: 200,
+  mix: 40,
   /** photos kept with journal notes, per design */
   photos: 300,
   /** one photo, after the browser has made it smaller */
