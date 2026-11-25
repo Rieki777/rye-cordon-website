@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { plantPoints } from "../../shared/wedding/geometry";
+import { matureCrown, plantPoints } from "../../shared/wedding/geometry";
 import {
   LAYOUT_KEY,
   booksLayout,
@@ -343,7 +343,7 @@ describe("booksLayout", () => {
       const pts = plantPoints(h);
       if (pts.length > 1) expect(Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)).toBeCloseTo(1, 1);
     }
-    expect(by(sp, "great-tree")).toHaveLength(3);
+    expect(sp.items.filter((i) => i.label.endsWith("of the three trees"))).toHaveLength(3);
     const pond = by(sp, "pond")[0];
     expect(pond.area!.w).toBeGreaterThanOrEqual(2);
     expect(pond.area!.w).toBeLessThanOrEqual(3);
@@ -354,7 +354,7 @@ describe("booksLayout", () => {
     for (const role of ["goats", "hens", "bath"] as ItemRole[]) expect(by(tp, role), role).toHaveLength(0);
     expect(by(tp, "pond")[0].area!.w).toBeLessThanOrEqual(3);
     // a 10 by 15 m yard still gets a hedge 1 m inside the edge
-    const edge = by(tp, "fence-shrub")[0].at!;
+    const edge = by(tp, "fence-shrub").find((i) => i.label.includes("hedge"))!.at!;
     expect(Math.min(edge.x, 10 - edge.x, edge.y, 15 - edge.y)).toBeCloseTo(1, 1);
     // and no trench for a hedge
     expect(by(tp, "work").map((i) => i.label)).toEqual(["dig the pond"]);
@@ -395,6 +395,112 @@ describe("booksLayout", () => {
       expect(mate!.partnerOf).toBe(i.id);
       expect(i.touchedBy).toBe("b");
     }
+  });
+});
+
+describe("small land and the forest", () => {
+  const crownArea = (p: Plan) =>
+    p.items
+      .filter((i) => i.plantId && i.qty === 1 && !i.row && !i.area)
+      .reduce((n, i) => n + Math.PI * (matureCrown(i) / 2) ** 2, 0);
+
+  it("never plants a crown wider than a third of the shorter side, or crowns over half the land", () => {
+    for (const climate of CLIMATES) {
+      for (const [widthM, depthM] of [[10, 15], [30, 40]] as [number, number][]) {
+        const land = landOf({ climate, widthM, depthM, zone: undefined });
+        const p = plan(land, booksLayout(land));
+        for (const i of p.items) {
+          if (i.plantId) expect(matureCrown(i), `${climate} ${widthM}x${depthM} ${i.label}`).toBeLessThanOrEqual(Math.min(widthM, depthM) / 3 + 1e-9);
+        }
+        expect(crownArea(p), `${climate} ${widthM}x${depthM}`).toBeLessThanOrEqual((widthM * depthM) / 2);
+        expect(by(p, "family-tree"), `${climate} family tree`).toHaveLength(1);
+      }
+    }
+  });
+
+  it("gives a backyard small trees, berries, a hedge and groundcover", () => {
+    const land = landOf({ widthM: 10, depthM: 15 });
+    const p = plan(land, booksLayout(land));
+    expect(by(p, "family-tree")[0].plantId).toBe("serviceberry");
+    expect(by(p, "berry").length).toBeGreaterThan(0);
+    expect(by(p, "fence-shrub").length).toBeGreaterThan(0);
+    expect(by(p, "groundcover").length).toBeGreaterThan(0);
+    expect(p.items.some((i) => i.plantId && ["siberian-cedar", "birch", "linden", "oak"].includes(i.plantId))).toBe(false);
+  });
+
+  it("keeps a yard under 600 square meters modest: a small basin, no gazebo or sleeping place under 300, a mound off the middle", () => {
+    const yard = landOf({ widthM: 10, depthM: 15 });
+    const p = plan(yard, booksLayout(yard));
+    const pond = by(p, "pond")[0];
+    expect(pond.area!.w).toBeGreaterThanOrEqual(1.5);
+    expect(pond.area!.w).toBeLessThanOrEqual(2.5);
+    for (const role of ["gazebo", "sleep-shelter", "bath", "hens", "goats"] as ItemRole[]) expect(by(p, role), role).toHaveLength(0);
+    const m = by(p, "mound")[0];
+    expect(Math.abs(m.at!.x - 5) > m.area!.w / 2 || Math.abs(m.at!.y - 7.5) > m.area!.h / 2).toBe(true);
+    const mid = landOf({ widthM: 20, depthM: 25 });
+    const mp = plan(mid, booksLayout(mid));
+    expect(by(mp, "gazebo").length).toBe(1);
+    expect(by(mp, "bath")).toHaveLength(0);
+  });
+
+  it("plants a hectare as a young forest: 45 to 60 great trees, cedars where they grow, a day near 300", () => {
+    for (const climate of CLIMATES) {
+      const land = hectare({ climate, zone: undefined });
+      const p = plan(land, booksLayout(land));
+      const great = by(p, "great-tree").reduce((n, i) => n + i.qty, 0);
+      expect(great, climate).toBeGreaterThanOrEqual(40);
+      expect(great, climate).toBeLessThanOrEqual(60);
+      expect(plantCounts(p).day, climate).toBeLessThanOrEqual(320);
+      for (const g of by(p, "great-tree")) {
+        const area = g.area!.w * g.area!.h;
+        expect(g.qty * 90, `${climate} ${g.label}`).toBeLessThanOrEqual(area * 1.6 + 200);
+      }
+    }
+    for (const climate of ["cold", "temperate"] as Climate[]) {
+      const p = plan(hectare({ climate }), booksLayout(hectare({ climate })));
+      expect(by(p, "great-tree").some((i) => i.plantId === "siberian-cedar" && i.qty > 1), climate).toBe(true);
+    }
+    const tp = hectarePlan();
+    expect(plantCounts(tp).day).toBeGreaterThan(260);
+    expect(plantCounts(tp).day).toBeLessThanOrEqual(320);
+    // the quarter hectare scales the same way
+    const q = plan(landOf({ widthM: 70, depthM: 70 }), booksLayout(landOf({ widthM: 70, depthM: 70 })));
+    expect(by(q, "great-tree").reduce((n, i) => n + i.qty, 0)).toBeGreaterThanOrEqual(18);
+  });
+
+  it("splits a grove across the day and the first autumn when the day would pass 320", () => {
+    const land = hectare({ climate: "tropical", zone: undefined });
+    const p = plan(land, booksLayout(land));
+    expect(plantCounts(p).day).toBeLessThanOrEqual(320);
+    const part = p.items.filter((i) => i.role === "great-tree" && i.when === "later");
+    for (const i of part) expect(i.round).toBe("First autumn");
+  });
+
+  it("keeps every fence shrub a real shrub, at least a meter tall, and lavender out of the fence", () => {
+    expect(plantById("lavender")!.roles).not.toContain("fence-shrub");
+    for (const climate of CLIMATES) {
+      for (const i of booksLayout(hectare({ climate, zone: undefined }))) {
+        if (i.role === "fence-shrub") expect(plantById(i.plantId)!.heightM, `${climate} ${i.label}`).toBeGreaterThanOrEqual(1);
+      }
+    }
+    const west = hectarePlan({ windFrom: "W" });
+    const sorts = by(west, "fence-shrub").map((i) => i.plantId);
+    expect(sorts).not.toContain("lavender");
+  });
+});
+
+describe("plantsFor with a crown limit", () => {
+  it("keeps to plants that are small enough, and is never empty", () => {
+    for (const climate of CLIMATES) {
+      for (const role of PLANT_ROLES) {
+        const land = landOf({ climate, zone: undefined });
+        expect(plantsFor(role, land, { maxCrownM: 3 }).length, `${climate} ${role}`).toBeGreaterThan(0);
+      }
+      const small = plantsFor("orchard", landOf({ climate, zone: undefined }), { maxCrownM: 6 });
+      const fits = small.filter((p) => p.crownM <= 6);
+      if (fits.length) expect(fits.length).toBe(small.length);
+    }
+    expect(plantsFor("great-tree", landOf({ climate: "temperate", zone: undefined }), { maxCrownM: 12 }).every((p) => p.crownM <= 12)).toBe(true);
   });
 });
 

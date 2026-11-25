@@ -80,6 +80,13 @@ describe("the plant library", () => {
     }
   });
 
+  it("keeps every fence shrub a real shrub, at least a meter tall, with two or more in every climate", () => {
+    for (const p of PLANTS.filter((x) => x.roles.includes("fence-shrub"))) expect(p.heightM, p.id).toBeGreaterThanOrEqual(1);
+    for (const c of CLIMATES) {
+      expect(PLANTS.filter((p) => p.roles.includes("fence-shrub") && p.climates.includes(c)).length, c).toBeGreaterThanOrEqual(2);
+    }
+  });
+
   it("offers nitrogen fixers in the fence and companion lists", () => {
     for (const id of NITROGEN_FIXERS) {
       const p = plantById(id);

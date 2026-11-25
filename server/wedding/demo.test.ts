@@ -55,7 +55,7 @@ describe("demoDocs", () => {
     const child = d.plan.items.find((i) => i.role === "child-tree")!;
     expect(owners.has(child.id)).toBe(true);
     expect(d.plan.items.filter((i) => owners.has(i.id) && i.role === "orchard")).toHaveLength(2);
-    expect(plantCounts(d.plan).day).toBeLessThanOrEqual(350);
+    expect(plantCounts(d.plan).day).toBeLessThanOrEqual(320);
   });
 
   it("has a talking-it-over note on the pond with two replies, and two elder suggestions", () => {

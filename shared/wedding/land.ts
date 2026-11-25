@@ -116,8 +116,8 @@ function ranked(role: ItemRole, land: Land): Plant[] {
   return PLANTS.filter((p) => p.roles.includes(role) && p.climates.includes(land.climate)).sort((a, b) => rank(a) - rank(b));
 }
 
-/** The plants that can fill a role on this land, best first. Never empty for plant roles. */
-export function plantsFor(role: ItemRole, land: Land): Plant[] {
+/** The plants that can fill a role on this land, best first. Never empty for plant roles. `maxCrownM` keeps to plants whose mature crown is no wider than that (small land). */
+export function plantsFor(role: ItemRole, land: Land, opts: { maxCrownM?: number } = {}): Plant[] {
   if (!isPlantRole(role)) return [];
   let list: Plant[];
   if (role === "child-tree") {
@@ -125,6 +125,12 @@ export function plantsFor(role: ItemRole, land: Land): Plant[] {
     list = [...ranked("great-tree", land), ...ranked("orchard", land)].filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)));
   } else {
     list = ranked(role, land);
+  }
+  if (opts.maxCrownM != null && list.length) {
+    const max = opts.maxCrownM;
+    const small = list.filter((p) => p.crownM <= max);
+    // never empty: if nothing is small enough, offer the three smallest there are
+    list = small.length ? small : [...list].sort((a, b) => a.crownM - b.crownM).slice(0, 3);
   }
   if (land.zone != null) {
     const z = land.zone;
@@ -336,16 +342,37 @@ function layoutFrame(land: Land): Frame {
 
 /** How many plants fit a rectangle at a given spacing. */
 const gridCount = (w: number, h: number, s: number) => Math.max(1, Math.floor(w / s)) * Math.max(1, Math.floor(h / s));
-/** Mature spacing in a wood: the planting distance, or three quarters of the crown if that is more. */
-const woodSpacing = (p: Plant) => Math.max(p.spacingM, p.crownM * 0.75);
+/** Mature spacing in a wood: 10 to 12 m between great trees, as a young forest stands. */
+const woodSpacing = (p: Plant) => Math.min(12, Math.max(10, p.spacingM, p.crownM * 0.55));
+/** Trees of a grove stand on an even grid, so each takes a cell of about the spacing. */
+const groveCount = (w: number, h: number, s: number) => Math.max(1, Math.round(w / s)) * Math.max(1, Math.round(h / s));
 const shrubSpacing = (p: Plant) => Math.max(p.spacingM, p.crownM * 0.9, 0.5);
 
-/** The tree at the heart: the first family tree, or something smaller where the land is small. */
+/** No plant on small land has a mature crown wider than a third of the shorter side. */
+const maxCrownOf = (land: Land) => Math.min(land.widthM, land.depthM) / 3;
+
+/** Small trees for a small yard: fruit first, then tall shrubs and light trees, none that need a partner. */
+function smallTrees(land: Land): { plant: Plant; role: ItemRole }[] {
+  const max = maxCrownOf(land);
+  const seen = new Set<string>();
+  const out: { plant: Plant; role: ItemRole }[] = [];
+  for (const role of ["orchard", "berry", "great-tree", "fence-tree", "fence-shrub"] as ItemRole[]) {
+    for (const p of plantsFor(role, land, { maxCrownM: max })) {
+      if (p.crownM > max || p.heightM < 3 || p.needsPartner || seen.has(p.id)) continue;
+      seen.add(p.id);
+      out.push({ plant: p, role });
+    }
+  }
+  return out;
+}
+
+/** The tree at the heart: the first family tree, or something small where the land is small. */
 function familyPlant(land: Land, tier: Tier): Plant {
-  const fam = plantsFor("family-tree", land);
-  if (tier === "tiny") {
-    const fruit = plantsFor("orchard", land).filter((p) => !p.needsPartner && p.heightM <= 12);
-    if (fruit.length) return [...fruit].sort((a, b) => a.crownM - b.crownM)[0];
+  const max = maxCrownOf(land);
+  const fam = plantsFor("family-tree", land, { maxCrownM: max });
+  if (tier === "tiny" || fam[0].crownM > max) {
+    const pool = smallTrees(land);
+    if (pool.length) return pool[0].plant;
   }
   if (tier === "small") return [...fam].sort((a, b) => a.crownM - b.crownM)[0];
   return fam[0];
@@ -353,7 +380,8 @@ function familyPlant(land: Land, tier: Tier): Plant {
 
 /** The fruit trees of the orchard, a pair where a tree needs a partner. */
 function orchardPlants(land: Land, tier: Tier): Plant[] {
-  const fruit = plantsFor("orchard", land).filter((p) => p.heightM <= 12 && p.crownM <= 8 && p.roles[0] !== "fence-shrub");
+  const max = maxCrownOf(land);
+  const fruit = plantsFor("orchard", land, { maxCrownM: max }).filter((p) => p.heightM <= 12 && p.crownM <= Math.min(8, max) && p.roles[0] !== "fence-shrub");
   const species = tier === "large" || tier === "medium" ? 4 : tier === "small" ? 2 : 0;
   return fruit.slice(0, species);
 }
@@ -388,7 +416,7 @@ export function booksLayout(land: Land): ItemIn[] {
   const obstacles: Rect[] = [];
   const marks: { rect: Rect; word: string }[] = [];
   const inner: Rect = { x0: pad, y0: pad, x1: cw - pad, y1: cd - pad };
-  const center: Point = { x: cw / 2, y: cd / 2 };
+  const center: Point = tier === "tiny" ? { x: cw / 2 + cw * 0.22, y: cd / 2 + cd * 0.12 } : { x: cw / 2, y: cd / 2 };
   const push = (it: ItemIn, d: Partial<Draft> = {}) => {
     drafts.push({ it, canon: true, ...d });
   };
@@ -428,7 +456,7 @@ export function booksLayout(land: Land): ItemIn[] {
   const clear = rectAt(treeAt, clW, clH);
   obstacles.push(clear);
   push(plantItem("family-tree", fam, `the family ${plantShort(fam)}`, 1, "day", { at: treeAt }));
-  const ground = plantsFor("groundcover", land)[0];
+  const ground = plantsFor("groundcover", land, { maxCrownM: maxCrownOf(land) })[0];
   if (ground) {
     const gs = Math.max(ground.spacingM, ground.crownM * 1.2, 0.5);
     push(
@@ -482,26 +510,24 @@ export function booksLayout(land: Land): ItemIn[] {
 
   /* --- the mound sits in the open on small land, so give it room once the big things stand --- */
 
-  /* --- on small land the forest is a guild of three trees --- */
+  /* --- on small land the forest is a guild of three small trees --- */
   if (!hasBig) {
-    const three = plantsFor("great-tree", land)
-      .filter((p) => p.id !== fam.id && !p.needsPartner)
-      .sort((a, b) => a.crownM - b.crownM)
-      .slice(0, 3);
-    three.forEach((p, i) => {
-      const spot = place(1.6, 1.6, { x: cw * (0.2 + 0.3 * i), y: cd * 0.15 }, inner, 0.2, true);
-      if (spot) push(plantItem("great-tree", p, `the ${plantWord(p)} of the three trees`, 1, "day", { at: spot.c }));
+    const three = smallTrees(land).filter((t) => t.plant.id !== fam.id).slice(0, 3);
+    three.forEach(({ plant: p, role }, i) => {
+      const spot = place(Math.min(1.6, p.crownM), Math.min(1.6, p.crownM), { x: cw * (0.2 + 0.3 * i), y: cd * 0.15 }, inner, 0.2, true);
+      if (spot) push(plantItem(role, p, `the ${plantWord(p)} of the three trees`, 1, "day", { at: spot.c }));
     });
   }
 
   /* --- the gazebo and the summer sleeping place where forest meets open land --- */
   const meet = hasBig ? { x: cw / 2, y: cd * 0.7 } : { x: cw * 0.5, y: cd * 0.36 };
-  const gz = place(sz.gazebo, sz.gazebo, meet, inner, 1);
+  const roomy = W * D >= 300;
+  const gz = roomy ? place(sz.gazebo, sz.gazebo, meet, inner, 1) : null;
   if (gz) {
     push({ role: "gazebo", label: "the gazebo of living wood", at: gz.c, area: { w: gz.w, h: gz.h }, qty: 1, when: "day", gift: { open: true } });
     marks.push({ rect: rectAt(gz.c, gz.w, gz.h), word: "gazebo" });
   }
-  const sl = place(sz.sleep, sz.sleep, hasBig ? { x: cw / 2, y: cd * 0.56 } : { x: cw * 0.78, y: cd * 0.36 }, inner, 1);
+  const sl = !roomy ? null : place(sz.sleep, sz.sleep, hasBig ? { x: cw / 2, y: cd * 0.56 } : { x: cw * 0.78, y: cd * 0.36 }, inner, 1);
   if (sl) {
     push({ role: "sleep-shelter", label: "the summer sleeping place", at: sl.c, area: { w: sl.w, h: sl.h }, qty: 1, when: "day", gift: { open: true } });
     marks.push({ rect: rectAt(sl.c, sl.w, sl.h), word: "sleep" });
@@ -569,7 +595,7 @@ export function booksLayout(land: Land): ItemIn[] {
   }
 
   /* --- the berries at the sunny forest edge --- */
-  const berries = plantsFor("berry", land).filter((p) => p.heightM <= 4);
+  const berries = plantsFor("berry", land, { maxCrownM: maxCrownOf(land) }).filter((p) => p.heightM <= 4);
   if (hasBig) {
     const band = tier === "large" ? 4 : 3;
     const x0 = cw / 2 + sz.mound / 2 + 2;
@@ -603,20 +629,21 @@ export function booksLayout(land: Land): ItemIn[] {
 
   /* --- the forest: groves on a hectare, a guild of three trees on small land --- */
   if (hasBig) {
-    const gl = plantsFor("great-tree", land).filter((p) => p.id !== fam.id).slice(0, 4);
-    const list = gl.length ? gl : [fam];
+    // the family tree's own kind leads: a grove of cedars where the books' tree grows
+    const gl = plantsFor("great-tree", land, { maxCrownM: maxCrownOf(land) }).filter((p) => p.id !== fam.id && !p.needsPartner).slice(0, 3);
+    const list = [fam, ...gl];
     const A: Rect = { x0: inner.x0, y0: inner.y0, x1: inner.x1, y1: cd / 2 - 1.5 };
     const B: Rect = { x0: inner.x0, y0: cd / 2 + 1.5, x1: cw / 2 - 1.5, y1: inner.y1 };
-    const minDim = tier === "large" ? 8 : 6;
+    const minDim = tier === "large" ? 5 : 4;
     const aSlabs = tier === "large" ? 3 : 2;
     const slabs: Rect[] = [];
     for (let i = 0; i < aSlabs; i++) slabs.push({ x0: A.x0 + ((A.x1 - A.x0) * i) / aSlabs + (i ? 0.75 : 0), y0: A.y0, x1: A.x0 + ((A.x1 - A.x0) * (i + 1)) / aSlabs - (i < aSlabs - 1 ? 0.75 : 0), y1: A.y1 });
     const bSlabs = tier === "large" ? 2 : 1;
     for (let i = 0; i < bSlabs; i++) slabs.push({ x0: B.x0, y0: B.y0 + ((B.y1 - B.y0) * i) / bSlabs + (i ? 0.75 : 0), x1: B.x1, y1: B.y0 + ((B.y1 - B.y0) * (i + 1)) / bSlabs - (i < bSlabs - 1 ? 0.75 : 0) });
     const pieces: Rect[] = [];
-    for (const s of slabs) pieces.push(...carve(s, obstacles.map((o) => grow(o, 1)), minDim));
+    for (const s of slabs) pieces.push(...carve(s, obstacles.map((o) => grow(o, 0.5)), minDim));
     pieces.sort((a, b) => area(b) - area(a));
-    const used = pieces.slice(0, 8).filter((p) => area(p) >= minDim * minDim * 1.5);
+    const used = pieces.slice(0, 12).filter((p) => area(p) >= minDim * minDim);
     used.forEach((piece, i) => {
       const p = list[i % list.length];
       const w = piece.x1 - piece.x0;
@@ -624,7 +651,7 @@ export function booksLayout(land: Land): ItemIn[] {
       const c = centerOf(piece);
       const mapC = fr.toMap(c);
       const where = regionName(mapC, land, { x: W / 2, y: D / 2 });
-      const qty = gridCount(w, h, woodSpacing(p));
+      const qty = groveCount(w, h, woodSpacing(p));
       const label = `the ${qty > 1 ? plantPlural(p) : plantWord(p)} in the ${where ? `${where} ` : ""}woods`;
       push(plantItem("great-tree", p, label, qty, "day", { at: c, area: { w: r1(w), h: r1(h) } }));
     });
@@ -682,23 +709,24 @@ function plain(it: ItemIn): Draft {
   return { it, canon: false };
 }
 
-/** If the wedding day grows past what one morning can plant, move the fence on the pole side to a later season. */
+/** If the wedding day grows past about 320 plants, move part of each grove to the first autumn, then fence rows on the pole side. */
 function capDay(drafts: Draft[], land: Land): void {
-  const LIMIT = 335;
+  const LIMIT = 320;
   const count = () => drafts.reduce((n, d) => n + (isPlantRole(d.it.role) && d.it.when === "day" ? d.it.qty : 0), 0);
   if (count() <= LIMIT) return;
+  const groves = drafts.filter((d) => d.it.role === "great-tree" && d.it.when === "day" && d.it.qty >= 4);
+  for (const d of groves) {
+    if (count() <= LIMIT) break;
+    const later = Math.floor(d.it.qty / 3);
+    d.it.qty -= later;
+    drafts.push({ ...d, it: { ...d.it, qty: later, when: "later", round: "First autumn", label: `${d.it.label}, the autumn planting` } });
+  }
   const pole = mul(sunVec(land), -1);
   const centre: Point = { x: land.widthM / 2, y: land.depthM / 2 };
   const rows = drafts
     .filter((d) => d.it.role === "fence-tree" && d.it.when === "day" && d.it.at)
     .sort((a, b) => dot(sub(b.it.at as Point, centre), pole) - dot(sub(a.it.at as Point, centre), pole));
   for (const d of rows) {
-    if (count() <= LIMIT) break;
-    d.it.when = "later";
-    d.it.round = "First autumn";
-  }
-  const groves = drafts.filter((d) => d.it.role === "great-tree" && d.it.when === "day").sort((a, b) => b.it.qty - a.it.qty);
-  for (const d of groves) {
     if (count() <= LIMIT) break;
     d.it.when = "later";
     d.it.round = "First autumn";
@@ -725,8 +753,10 @@ function fenceDrafts(land: Land, tier: Tier, inset: number, gate: Point): Draft[
   const hedge = tier === "tiny" || tier === "small";
   const sun = layoutFrame(land).face;
   const wind = land.windFrom ? compassVector(land.windFrom, land.upIs) : null;
-  const trees = plantsFor("fence-tree", land);
-  const shrubs = plantsFor("fence-shrub", land);
+  const maxCrown = maxCrownOf(land);
+  const trees = plantsFor("fence-tree", land, { maxCrownM: maxCrown });
+  // a shrub in a fence stands at least a meter tall
+  const shrubs = plantsFor("fence-shrub", land, { maxCrownM: maxCrown }).filter((p) => p.heightM >= 1);
   const along = (s: FenceSide, t: number) => add(s.start, mul(s.dir, t));
   // the side the gate is on, and how far along it
   let gateSide = 0;
@@ -870,7 +900,7 @@ export function companionsFor(item: Item, land: Land): ItemIn[] {
   const picks = list.slice(0, 3);
   const trim = (s: string) => (s.length > 120 ? s.slice(0, 120).trim() : s);
   const out: ItemIn[] = picks.map((p, k) => {
-    const qty = p.crownM <= 0.6 ? 6 : p.crownM <= 1.2 ? 3 : 1;
+    const qty = p.crownM <= 1.2 ? 3 : 1;
     const label = qty === 1 ? `${article(plantWord(p))} ${plantWord(p)} for ${item.label}` : `${numWord(qty)} ${plantPlural(p)} for ${item.label}`;
     const angle = (k / Math.max(1, picks.length)) * Math.PI * 2 + Math.PI / 4;
     const base = item.at
