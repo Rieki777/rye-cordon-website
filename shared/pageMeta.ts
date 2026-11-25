@@ -9,13 +9,18 @@ export const SITE = "https://multiplayer.earth";
 
 /** Paths the app actually serves. Anything else is a 404 (served in the night style). */
 export const KNOWN_ROUTES =
-  /^\/(?:space|games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles|sources)?\/?$/;
+  /^\/(?:space(?:\/library|\/d\/[A-Za-z0-9_-]{12})?|games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles|sources)?\/?$/;
 
 /** A private wedding page: /w and everything under it. Never indexed. */
 export const isWeddingPage = (pathname: string) => pathname === "/w" || pathname.startsWith("/w/");
 
 /** Space of Love, the app's public home. */
 export const isSpaceHome = (pathname: string) => pathname === "/space";
+
+/** The shared library, and one design someone chose to share. Both are public and indexed. */
+export const isLibraryPage = (pathname: string) => pathname.replace(/\/+$/, "") === "/space/library";
+export const SHARED_DESIGN = /^\/space\/d\/([A-Za-z0-9_-]{12})\/?$/;
+export const isSharedDesignPage = (pathname: string) => SHARED_DESIGN.test(pathname);
 
 /** The wedding rite's public door and its sample wedding. */
 export const isWeddingDoor = (pathname: string) => pathname === "/games/wedding" || pathname.startsWith("/games/wedding/");
@@ -25,6 +30,8 @@ export const isNightRoute = (pathname: string) =>
   pathname === "/" ||
   pathname === "/games" ||
   isSpaceHome(pathname) ||
+  isLibraryPage(pathname) ||
+  isSharedDesignPage(pathname) ||
   isWeddingDoor(pathname) ||
   isWeddingPage(pathname) ||
   pathname === "/contact" ||
@@ -70,6 +77,11 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
     title: "Space of Love | multiplayer.earth",
     description:
       "Design the land you will love for life, and marry it. Plan a wedding, marry a land with the person you already love, or design a homestead on your own. Private by default.",
+  },
+  "/space/library": {
+    title: "The shared library | Space of Love",
+    description:
+      "Designs people chose to share, plants for every climate, the guilds our rules suggest and the wild neighbors that do the work. One library, so we all learn from each other.",
   },
   "/games/wedding": {
     title: "The Vedic Civilization Wedding Rite | multiplayer.earth",
@@ -125,6 +137,8 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
 export interface MetaLookups {
   blogPost?: (slug: string) => { title: string; excerpt?: string } | undefined;
   bookEdition?: (slug: string) => { title: string; subtitle?: string; description?: string } | undefined;
+  /** a shared design's public title and words, by its public id */
+  sharedDesign?: (id: string) => { title: string; about?: string } | undefined;
 }
 
 export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
@@ -141,6 +155,18 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
       title: "A private Space of Love | multiplayer.earth",
       description: "A private Space of Love on multiplayer.earth. Only people who were sent the link can see it.",
       canonical: `${SITE}/space`,
+    };
+  }
+
+  const sharedDesign = path.match(SHARED_DESIGN);
+  if (sharedDesign) {
+    const d = lookups.sharedDesign?.(sharedDesign[1]);
+    return {
+      title: `${d?.title ?? "A shared design"} | Space of Love`,
+      description: d?.about
+        ? `${d.about.slice(0, 160)} A land design shared in Space of Love on multiplayer.earth.`
+        : "A land design someone chose to share in Space of Love on multiplayer.earth. Look at the map, the plants and the climate, and start your own from it.",
+      canonical,
     };
   }
 

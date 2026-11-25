@@ -97,6 +97,18 @@ export default function Space() {
           </p>
         </section>
 
+        <section aria-labelledby="space-library" className="mt-8 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
+          <h2 id="space-library" className="m-0 text-[1.2rem] font-medium">
+            The shared library
+          </h2>
+          <p className="mt-1 text-[1rem] text-[var(--wr-soft)]">Designs people chose to share, plants for every climate and the helpers a tree likes. One library, so we can all learn from each other.</p>
+          <ButtonRow className="mt-3">
+            <Button href="/space/library" variant="outline">
+              Look in the shared library
+            </Button>
+          </ButtonRow>
+        </section>
+
         <section aria-labelledby="space-today" className="mt-12 grid gap-8 sm:grid-cols-2">
           <div>
             <h2 id="space-today" className="m-0 text-[1.3rem] font-medium">

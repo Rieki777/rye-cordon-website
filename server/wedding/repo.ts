@@ -7,7 +7,7 @@
  * lookups are brought in step, so a replaced link stops opening anything.
  */
 
-import type { DocName, Docs } from "../../shared/wedding/types";
+import type { DocName, Docs, Shared } from "../../shared/wedding/types";
 import {
   docPath,
   emailPath,
@@ -38,6 +38,8 @@ export class WeddingRepo {
   private cache = new Map<string, Docs>();
   private queues = new Map<string, Promise<unknown>>();
   private emailQueue: Promise<unknown> = Promise.resolve();
+  /** the commons sets this: a shared design takes its public copy with it when it is deleted, whichever way it goes */
+  onGone?: (shared: Shared) => Promise<void>;
 
   constructor(
     private store: WeddingStore,
@@ -233,6 +235,8 @@ export class WeddingRepo {
   private async removeNow(wid: string) {
     const docs = await this.read(wid);
     this.cache.delete(wid);
+    // the public copy goes first: if it cannot be removed, nothing else is, and the delete is tried again
+    if (docs?.plan.shared && this.onGone) await this.onGone(docs.plan.shared);
     if (docs) {
       for (const key of Array.from(liveKeys(docs).keys())) await this.store.del(keyPath(key));
       await this.syncEmails(wid, docs, undefined);

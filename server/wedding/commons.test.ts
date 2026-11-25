@@ -1,0 +1,573 @@
+/*
+ * The commons. Part one is the pure side: what a public copy holds and the
+ * proof (`leaks`) that nothing private is in it. Part two is real HTTP against
+ * the memory store: share, renew, make private, delete, the racing index, the
+ * public routes (no session, no cookie), reports, bad ids and who may share.
+ */
+
+import express from "express";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { COMMONS_ID, indexEntry, leaks, planOfPublic, publicCopy, thumbOf, type PublicDesign } from "../../shared/wedding/commons";
+import { demoDocs } from "../../shared/wedding/demo";
+import type { Docs, Shared } from "../../shared/wedding/types";
+import type { Mail } from "./mail";
+import { registerWeddingRoutes, type WeddingHandle } from "./index";
+import { INDEX_KEY, designKey, pictureKey } from "./commons";
+import { memoryStore, type WeddingStore } from "./store";
+import { seededWedding } from "./testkit";
+
+const T0 = Date.parse("2026-11-25T10:00:00.000Z");
+const DAY = 24 * 60 * 60 * 1000;
+const shared = (over: Partial<Shared> = {}): Shared => ({ id: "abcdefghijkl", title: "Hill Farm", picture: false, at: "2026-11-25T10:00:00.000Z", renewedAt: "2026-11-25T10:00:00.000Z", ...over });
+
+/** the seeded wedding with a place pin, a gate, places, a ground picture and a few more private things in it */
+function richDocs(): Docs {
+  const d = structuredClone(seededWedding().docs);
+  d.plan.land.facts = { lat: 51.5, lon: -0.1, ecoregion: "Western European broadleaf forests", credit: "x", at: "2026-11-25T10:00:00.000Z" };
+  d.plan.land.ecoregion = "Western European broadleaf forests";
+  d.plan.land.gate = { x: 3, y: 4 };
+  d.plan.land.places = [{ id: "pl1", name: "Grandma Rosa's back field", note: "the loud road", felt: "we both stopped" }];
+  d.plan.land.image = { id: "picturepicture01", pxW: 800, pxH: 600, at: { x: 0, y: 0 }, mPerPx: 0.1, fade: 0.8, scaled: true };
+  d.plan.couple.seats.a.vows = { you: "I will keep the kettle warm for you", god: "Thank you for the rain" };
+  d.plan.couple.howWeMet = "We met at the orchard sale of 2019";
+  d.after.kin = [{ id: "k1", name: "Great uncle Bartholomew", note: "planted the first walnut" }];
+  return d;
+}
+
+describe("a public copy", () => {
+  it("holds what it should and nothing private (the seeded wedding)", () => {
+    const docs = richDocs();
+    const pub = publicCopy(docs, shared());
+    expect(leaks(pub, docs)).toEqual([]);
+    expect(pub.kind).toBe("wedding");
+    expect(pub.title).toBe("Hill Farm");
+    expect(pub.land.widthM).toBe(docs.plan.land.widthM);
+    expect(pub.land.ecoregion).toBe("Western European broadleaf forests");
+    expect(pub.items.map((i) => i.label)).toEqual(expect.arrayContaining(["the pear", "the apple"]));
+    // the work party is a gift with no spot: gone. The mound and hens are places: kept.
+    expect(pub.items.some((i) => i.role === "work")).toBe(false);
+    expect(pub.items.some((i) => i.role === "mound")).toBe(true);
+    expect(pub.counts.plants).toBe(5);
+    expect(pub.counts.layers.length).toBeGreaterThan(0);
+    expect(pub.counts.areaM2).toBeGreaterThan(0);
+    const text = JSON.stringify(pub);
+    for (const secret of ["John", "Sarah", "Rosa", "Tunde", "Larsen", "Okafor", "example.com", "guest.example", "private couple note", "an elder idea", "my private answer", "First leaves", "Roses are red", "kettle", "Bartholomew", "back field", "orchard sale", docs.plan.id, "picturepicture01"]) {
+      expect(text, secret).not.toContain(secret);
+    }
+    for (const key of ['"lat"', '"lon"', '"facts"', '"gate"', '"places"', '"gift"', '"claims"', '"touchedBy"', '"touchedAt"', '"childName"', '"variety"', '"image"']) {
+      expect(text, key).not.toContain(key);
+    }
+  });
+
+  it("holds nothing private from the sample wedding either", () => {
+    const docs = demoDocs();
+    const pub = publicCopy(docs, shared({ title: "The south meadow" }));
+    expect(leaks(pub, docs)).toEqual([]);
+    expect(pub.items.length).toBeGreaterThan(5);
+    expect(JSON.stringify(pub)).not.toMatch(/Hollis|Rosa|Sarah|John/);
+  });
+
+  it("is built field by field: an item carries only the fields it is meant to", () => {
+    const docs = richDocs();
+    const pub = publicCopy(docs, shared());
+    const allowed = new Set(["role", "plantId", "custom", "label", "at", "row", "area", "path", "layer", "qty"]);
+    for (const it of pub.items) for (const k of Object.keys(it)) expect(allowed.has(k), k).toBe(true);
+    expect(Object.keys(pub.land).sort()).toEqual(expect.arrayContaining(["widthM", "depthM", "hemisphere", "climate", "upIs"]));
+    expect(Object.keys(pub.land).every((k) => ["widthM", "depthM", "hemisphere", "climate", "zone", "upIs", "slopeFaces", "waterRunsTo", "windFrom", "boundary", "ecoregion", "image"].includes(k))).toBe(true);
+  });
+
+  it("cleans links and emails out of labels and words, and caps them", () => {
+    const docs = richDocs();
+    docs.plan.items[0].label = "the pear, see https://example.org/x or write me@example.net";
+    const pub = publicCopy(docs, shared({ about: "Come see www.example.org now " + "x".repeat(900), by: "  Ana  " }));
+    expect(pub.items[0].label).toBe("the pear, see or write");
+    expect(pub.about!.length).toBeLessThanOrEqual(600);
+    expect(pub.about).not.toContain("www.");
+    expect(pub.by).toBe("Ana");
+  });
+
+  it("carries the ground picture's descriptor only when it was ticked, and never its stored id", () => {
+    const docs = richDocs();
+    expect(publicCopy(docs, shared({ picture: false })).land.image).toBeUndefined();
+    const on = publicCopy(docs, shared({ picture: true }));
+    expect(on.picture).toBe(true);
+    expect(on.land.image).toEqual({ pxW: 800, pxH: 600, at: { x: 0, y: 0 }, mPerPx: 0.1, fade: 0.8 });
+    expect(JSON.stringify(on)).not.toContain("picturepicture01");
+    // ticked, but the design has no picture: nothing to share
+    delete docs.plan.land.image;
+    expect(publicCopy(docs, shared({ picture: true })).picture).toBe(false);
+  });
+
+  it("can be drawn: a plan for the map, a card's thumbnail and an index line", () => {
+    const pub = publicCopy(richDocs(), shared());
+    const plan = planOfPublic(pub);
+    expect(plan.items.length).toBe(pub.items.length);
+    expect(JSON.stringify(plan)).not.toMatch(/John|Sarah/);
+    expect(thumbOf(pub).marks.length).toBeGreaterThan(0);
+    expect(indexEntry(pub)).toMatchObject({ id: "abcdefghijkl", title: "Hill Farm", kind: "wedding", climate: pub.land.climate });
+  });
+});
+
+describe("leaks", () => {
+  const clean = (): { docs: Docs; pub: PublicDesign } => {
+    const docs = richDocs();
+    return { docs, pub: publicCopy(docs, shared()) };
+  };
+
+  it("finds a partner's name in a label, and stops finding it once it is the signature", () => {
+    const docs = richDocs();
+    docs.plan.items[0].label = "Sarah's pear";
+    expect(leaks(publicCopy(docs, shared()), docs)).toEqual(["Sarah"]);
+    expect(leaks(publicCopy(docs, shared({ by: "Sarah" })), docs)).toEqual([]);
+    // John is still private
+    docs.plan.items[1].label = "John's apple";
+    expect(leaks(publicCopy(docs, shared({ by: "Sarah" })), docs)).toEqual(["John"]);
+    expect(leaks(publicCopy(docs, shared({ by: "Sarah and John" })), docs)).toEqual([]);
+  });
+
+  it("finds every kind of private string", () => {
+    for (const [secret, put] of [
+      ["Rosa Lindqvist", (p: PublicDesign) => (p.about = "thanks to Rosa Lindqvist")],
+      ["The Larsens", (p: PublicDesign) => (p.title = "The Larsens place")],
+      ["They share their harvest with everyone.", (p: PublicDesign) => (p.about = "They share their harvest with everyone.")],
+      ["Tunde Okafor", (p: PublicDesign) => (p.items[0].label = "Tunde Okafor's pear")],
+      ["rosa@guest.example", (p: PublicDesign) => (p.about = "mail rosa@guest.example")],
+      ["First leaves today", (p: PublicDesign) => (p.about = "First leaves today, we wrote")],
+      ["Great uncle Bartholomew", (p: PublicDesign) => (p.about = "for Great uncle Bartholomew")],
+      ["Grandma Rosa's back field", (p: PublicDesign) => (p.about = "found at Grandma Rosa's back field")],
+      ["Grandma Ines", (p: PublicDesign) => (p.about = "from Grandma Ines")],
+      ["I will keep the kettle warm for you", (p: PublicDesign) => (p.about = "I will keep the kettle warm for you")],
+    ] as [string, (p: PublicDesign) => void][]) {
+      const { docs, pub } = clean();
+      put(pub);
+      expect(leaks(pub, docs), secret).toContain(secret);
+    }
+  });
+
+  it("finds link keys, emails nobody listed, and fields that must never be there", () => {
+    const { docs, pub } = clean();
+    pub.about = "my link is Abcdefghij0123456789xyz1 and a@b.org";
+    const found = leaks(pub, docs, ["Abcdefghij0123456789xyz1"]);
+    expect(found).toEqual(expect.arrayContaining(["Abcdefghij0123456789xyz1", "a@b.org"]));
+    const bad = { ...pub, land: { ...pub.land, lat: 1, gate: { x: 1, y: 1 } } } as unknown as PublicDesign;
+    expect(leaks(bad, docs)).toEqual(expect.arrayContaining(["field: lat", "field: gate"]));
+  });
+
+  it("does not trip on words that only contain a short name", () => {
+    const docs = richDocs();
+    docs.plan.items[0].label = "Johnson's pear tree and the saraband willow";
+    expect(leaks(publicCopy(docs, shared()), docs)).toEqual([]);
+  });
+});
+
+/* ---------------- over real HTTP ---------------- */
+
+interface Reply {
+  status: number;
+  body: any;
+  headers: Headers;
+  bytes: Uint8Array;
+}
+let ipCounter = 0;
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+
+class Browser {
+  jar = new Map<string, string>();
+  ip = `10.4.0.${++ipCounter}`;
+  constructor(private base: string) {}
+  async raw(method: string, url: string, opts: { sid?: string | null; type?: string; body?: BodyInit; json?: unknown } = {}): Promise<Reply> {
+    const headers: Record<string, string> = { "x-forwarded-for": this.ip };
+    if (opts.sid) headers["x-wedding"] = opts.sid;
+    if (this.jar.size) headers.cookie = Array.from(this.jar).map(([k, v]) => `${k}=${v}`).join("; ");
+    let body = opts.body;
+    if (opts.json !== undefined) {
+      body = JSON.stringify(opts.json);
+      headers["content-type"] = "application/json";
+    }
+    if (opts.type) headers["content-type"] = opts.type;
+    const res = await fetch(this.base + url, { method, headers, body, redirect: "manual" });
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(";");
+      const i = pair.indexOf("=");
+      this.jar.set(pair.slice(0, i), decodeURIComponent(pair.slice(i + 1)));
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    let json: any = null;
+    try {
+      json = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      /* picture bytes */
+    }
+    return { status: res.status, body: json, headers: res.headers, bytes };
+  }
+  create(extra: Record<string, unknown> = {}) {
+    return this.raw("POST", "/api/w", { json: { a: { word: "Goddess", name: "Sarah" }, b: { word: "God" }, kind: "land", name: "Hill Farm", ...extra } });
+  }
+  do(sid: string, step: Record<string, unknown>) {
+    return this.raw("POST", "/api/w/do", { sid, json: step });
+  }
+  share(sid: string | null, body: Record<string, unknown>) {
+    return this.raw("POST", "/api/w/share", { sid, json: body });
+  }
+  upload(sid: string, bytes: Uint8Array) {
+    return this.raw("POST", "/api/w/image?w=800&h=600", { sid, type: "image/png", body: bytes as unknown as BodyInit });
+  }
+}
+
+const tree = (label: string, x = 10, y = 10) => ({ step: "item.add", item: { role: "orchard", label, at: { x, y }, qty: 1, when: "day", gift: { open: false } } });
+
+function setup(limits: Record<string, number> = {}, wrap: (s: WeddingStore) => WeddingStore = (s) => s) {
+  const ctx = {
+    server: undefined as unknown as ReturnType<ReturnType<typeof express>["listen"]>,
+    base: "",
+    store: memoryStore() as WeddingStore,
+    handle: undefined as unknown as WeddingHandle,
+    clock: T0,
+    mails: [] as Mail[],
+  };
+  beforeAll(async () => {
+    const app = express();
+    ctx.handle = registerWeddingRoutes(app, {
+      store: wrap(ctx.store),
+      now: () => ctx.clock,
+      limits: { create: 1000, give: 1000, mail: 1000, report: 1000, steps: 100000, image: 1000, share: 1000, spaceRead: 100000, spaceReport: 1000, ...limits },
+      mailer: async (m) => {
+        ctx.mails.push(m);
+        return true;
+      },
+    });
+    ctx.server = app.listen(0);
+    await new Promise((r) => ctx.server.once("listening", r));
+    ctx.base = `http://127.0.0.1:${(ctx.server.address() as import("net").AddressInfo).port}`;
+  });
+  afterAll(() => ctx.server.close());
+  /** a new land design with a tree in it */
+  const land = async (tag: string) => {
+    const b = new Browser(ctx.base);
+    const made = await b.create();
+    const sid = made.body.sid as string;
+    await b.do(sid, tree(tag));
+    return { b, sid, made, wid: made.body.view.plan.id as string };
+  };
+  return { ctx, land };
+}
+
+const keysUnder = async (store: WeddingStore, prefix: string) => (await store.list(prefix)).sort();
+
+describe("sharing, renewing and making private", () => {
+  const { ctx, land } = setup();
+
+  it("shares a land design, and the public can read it with no session and no cookie", async () => {
+    const { b, sid } = await land("the pear by the pond");
+    const r = await b.share(sid, { title: "Hill Farm food forest", about: "Our first year.", by: "A friend of the land" });
+    expect(r.status).toBe(200);
+    const id = r.body.view.plan.shared.id as string;
+    expect(COMMONS_ID.test(id)).toBe(true);
+    expect(r.body.view.plan.shared).toMatchObject({ title: "Hill Farm food forest", picture: false });
+
+    const stranger = new Browser(ctx.base);
+    const got = await stranger.raw("GET", `/api/space/designs/${id}`);
+    expect(got.status).toBe(200);
+    expect(got.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(got.headers.getSetCookie()).toEqual([]);
+    expect(stranger.jar.size).toBe(0);
+    expect(got.body).toMatchObject({ id, kind: "land", title: "Hill Farm food forest", about: "Our first year.", by: "A friend of the land", picture: false });
+    expect(got.body.items.map((i: any) => i.label)).toContain("the pear by the pond");
+    expect(JSON.stringify(got.body)).not.toContain("Sarah");
+
+    const list = await stranger.raw("GET", "/api/space/designs");
+    expect(list.status).toBe(200);
+    expect(list.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(list.headers.getSetCookie()).toEqual([]);
+    expect(list.body.designs.map((d: any) => d.id)).toContain(id);
+    const line = list.body.designs.find((d: any) => d.id === id);
+    expect(line.thumb.marks.length).toBeGreaterThan(0);
+    expect(JSON.stringify(list.body)).not.toContain("Sarah");
+  });
+
+  it("renews with the same id and a newer time, and the copy does not follow later changes by itself", async () => {
+    const { b, sid } = await land("the first pear");
+    const first = await b.share(sid, { title: "Renewal test" });
+    const id = first.body.view.plan.shared.id;
+    ctx.clock += DAY;
+    await b.do(sid, tree("the second pear", 30, 30));
+    const still = await b.raw("GET", `/api/space/designs/${id}`);
+    expect(still.body.items).toHaveLength(1);
+    const again = await b.share(sid, { title: "Renewal test, again" });
+    expect(again.body.view.plan.shared.id).toBe(id);
+    expect(again.body.view.plan.shared.at).toBe(first.body.view.plan.shared.at);
+    expect(again.body.view.plan.shared.renewedAt).not.toBe(first.body.view.plan.shared.renewedAt);
+    const now = await b.raw("GET", `/api/space/designs/${id}`);
+    expect(now.body.items).toHaveLength(2);
+    expect(now.body.title).toBe("Renewal test, again");
+    const list = await b.raw("GET", "/api/space/designs?q=renewal");
+    expect(list.body.designs.filter((d: any) => d.id === id)).toHaveLength(1);
+  });
+
+  it("copies the ground picture only when it is ticked, and removes it when it is unticked", async () => {
+    const { b, sid, wid } = await land("a pear");
+    await b.upload(sid, PNG);
+    const off = await b.share(sid, { title: "No picture", picture: false });
+    const id = off.body.view.plan.shared.id;
+    expect(await ctx.store.getBytes(pictureKey(id))).toBeNull();
+    expect((await b.raw("GET", `/api/space/designs/${id}/picture`)).status).toBe(404);
+    expect((await b.raw("GET", `/api/space/designs/${id}`)).body.land.image).toBeUndefined();
+
+    const on = await b.share(sid, { title: "With picture", picture: true });
+    expect(on.body.view.plan.shared.picture).toBe(true);
+    const pic = await new Browser(ctx.base).raw("GET", `/api/space/designs/${id}/picture`);
+    expect(pic.status).toBe(200);
+    expect(pic.headers.get("content-type")).toContain("image/png");
+    expect(pic.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(pic.headers.getSetCookie()).toEqual([]);
+    expect(Array.from(pic.bytes)).toEqual(Array.from(PNG));
+    const copy = (await b.raw("GET", `/api/space/designs/${id}`)).body;
+    expect(copy.picture).toBe(true);
+    expect(copy.land.image).toMatchObject({ pxW: 800, pxH: 600 });
+    // the picture's private id is not in the public copy
+    expect(JSON.stringify(copy)).not.toContain(on.body.view.plan.land.image.id);
+    void wid;
+
+    const unticked = await b.share(sid, { title: "No picture again", picture: false });
+    expect(unticked.body.view.plan.shared.picture).toBe(false);
+    expect(await ctx.store.getBytes(pictureKey(id))).toBeNull();
+    expect((await b.raw("GET", `/api/space/designs/${id}/picture`)).status).toBe(404);
+  });
+
+  it("makes a design private again: copy, picture and index line all go", async () => {
+    const { b, sid } = await land("a pear");
+    await b.upload(sid, PNG);
+    const r = await b.share(sid, { title: "Going private", picture: true });
+    const id = r.body.view.plan.shared.id;
+    const off = await b.share(sid, { off: true });
+    expect(off.status).toBe(200);
+    expect(off.body.view.plan.shared).toBeUndefined();
+    const stranger = new Browser(ctx.base);
+    expect((await stranger.raw("GET", `/api/space/designs/${id}`)).status).toBe(404);
+    expect((await stranger.raw("GET", `/api/space/designs/${id}/picture`)).status).toBe(404);
+    expect((await stranger.raw("GET", "/api/space/designs")).body.designs.some((d: any) => d.id === id)).toBe(false);
+    expect(await keysUnder(ctx.store, `weddings/commons/designs/${id}`)).toEqual([]);
+    // off again, with nothing shared, is fine
+    expect((await b.share(sid, { off: true })).status).toBe(200);
+  });
+
+  it("refuses a design whose label holds a partner's name until that name is the signature", async () => {
+    const { b, sid } = await land("Sarah's pear");
+    const refused = await b.share(sid, { title: "Hill Farm" });
+    expect(refused.status).toBe(422);
+    expect(refused.body).toEqual({ error: "private", found: ["Sarah"] });
+    expect((await b.raw("GET", "/api/space/designs?q=hill")).body.designs.some((d: any) => d.title === "Hill Farm" && d.by === undefined)).toBe(false);
+    const ok = await b.share(sid, { title: "Hill Farm", by: "Sarah" });
+    expect(ok.status).toBe(200);
+    expect(ok.body.view.plan.shared.by).toBe("Sarah");
+  });
+
+  it("refuses bad bodies and a resting design", async () => {
+    const { b, sid, wid } = await land("a pear");
+    expect((await b.share(sid, { title: "ab" })).status).toBe(400);
+    expect((await b.share(sid, { title: "x".repeat(81) })).status).toBe(400);
+    expect((await b.share(sid, { title: "Fine title", about: "x".repeat(601) })).status).toBe(400);
+    expect((await b.share(sid, { title: "Fine title", by: "x".repeat(61) })).status).toBe(400);
+    expect((await b.share(sid, { title: "https://example.org" })).status).toBe(400);
+    expect((await b.share(sid, {})).status).toBe(400);
+    expect((await b.share(null, { title: "Fine title" })).status).toBe(403);
+    await ctx.handle.repo.mutate(wid, (d) => ({ docs: { ...d, priv: { ...d.priv, disabled: true, v: d.priv.v + 1 } }, touched: ["priv"], result: null }));
+    const resting = await b.share(sid, { title: "Fine title" });
+    expect(resting.status).toBe(423);
+  });
+
+  it("does not let an elder, a guest or a household share", async () => {
+    const b = new Browser(ctx.base);
+    const made = await b.create({ kind: undefined, name: undefined });
+    const sid = made.body.sid as string;
+    await b.do(sid, tree("a pear"));
+    await b.do(sid, { step: "guestLink.set", on: true });
+    const hh = await b.do(sid, { step: "household.add", name: "The Larsens", praise: "They share." });
+    const links = (await b.raw("GET", "/api/w/links", { sid })).body;
+    for (const key of [links.elder, links.guest, links.households[hh.body.id]]) {
+      const other = new Browser(ctx.base);
+      const opened = await other.raw("POST", "/api/w/open", { json: { key } });
+      expect(opened.status).toBe(200);
+      expect((await other.share(opened.body.sid, { title: "Not mine to share" })).status).toBe(403);
+      expect((await other.share(opened.body.sid, { off: true })).status).toBe(403);
+    }
+    // and none of that left anything public
+    expect((await b.raw("GET", "/api/space/designs?q=not mine")).body.designs).toEqual([]);
+  });
+
+  it("shares a wedding's land design only: nothing of the rite or its people", async () => {
+    const b = new Browser(ctx.base);
+    const made = await b.create({ kind: undefined, name: undefined, a: { word: "God", name: "John" }, b: { word: "Goddess", name: "Sarah" } });
+    const sid = made.body.sid as string;
+    await b.do(sid, tree("the pear"));
+    await b.do(sid, { step: "household.add", name: "The Larsens", praise: "They share their harvest with everyone." });
+    await b.do(sid, { step: "journal.add", text: "First leaves today" });
+    const r = await b.share(sid, { title: "A wedding's land" });
+    expect(r.status).toBe(200);
+    const copy = (await b.raw("GET", `/api/space/designs/${r.body.view.plan.shared.id}`)).body;
+    expect(copy.kind).toBe("wedding");
+    const text = JSON.stringify(copy);
+    for (const s of ["John", "Sarah", "Larsen", "harvest", "First leaves"]) expect(text).not.toContain(s);
+  });
+});
+
+describe("the share limit", () => {
+  const { ctx, land } = setup({ share: 3 });
+  it("stops the fourth share in an hour for one design, and not for another", async () => {
+    const { b, sid } = await land("a pear");
+    for (let i = 0; i < 3; i++) expect((await b.share(sid, { title: `Try number ${i}` })).status).toBe(200);
+    expect((await b.share(sid, { title: "Try number 4" })).status).toBe(429);
+    const other = await land("a plum");
+    expect((await other.b.share(other.sid, { title: "Someone else" })).status).toBe(200);
+    void ctx;
+  });
+});
+
+describe("deleting a design removes its public copy", () => {
+  const { ctx, land } = setup();
+
+  it("at once, when the other partner never joined", async () => {
+    const { b, sid } = await land("a pear");
+    await b.upload(sid, PNG);
+    const r = await b.share(sid, { title: "Soon gone", picture: true });
+    const id = r.body.view.plan.shared.id;
+    expect((await b.raw("GET", `/api/space/designs/${id}`)).status).toBe(200);
+    const del = await b.do(sid, { step: "delete.ask" });
+    expect(del.body).toEqual({ deleted: true });
+    expect((await b.raw("GET", `/api/space/designs/${id}`)).status).toBe(404);
+    expect(await keysUnder(ctx.store, `weddings/commons/designs/${id}`)).toEqual([]);
+    expect((await b.raw("GET", "/api/space/designs")).body.designs.some((d: any) => d.id === id)).toBe(false);
+  });
+
+  it("when the three days are up (the sweep, or the next time anyone asks)", async () => {
+    const b = new Browser(ctx.base);
+    const made = await b.create({ kind: undefined, name: undefined });
+    const sid = made.body.sid as string;
+    const wid = made.body.view.plan.id as string;
+    await ctx.handle.repo.mutate(wid, (d) => ({ docs: { ...d, plan: { ...d.plan, couple: { ...d.plan.couple, seats: { ...d.plan.couple.seats, b: { ...d.plan.couple.seats.b, joined: true } } } } }, touched: ["plan"], result: null }));
+    await b.do(sid, tree("a pear"));
+    const id = (await b.share(sid, { title: "Waits three days" })).body.view.plan.shared.id;
+    const ask = await b.do(sid, { step: "delete.ask" });
+    expect(ask.status).toBe(200);
+    expect((await b.raw("GET", `/api/space/designs/${id}`)).status).toBe(200);
+    ctx.clock += 4 * DAY;
+    expect(await ctx.handle.repo.load(wid)).toBeNull();
+    expect((await b.raw("GET", `/api/space/designs/${id}`)).status).toBe(404);
+    expect((await b.raw("GET", "/api/space/designs")).body.designs.some((d: any) => d.id === id)).toBe(false);
+    expect(await keysUnder(ctx.store, `weddings/${wid}/`)).toEqual([]);
+  });
+});
+
+describe("the index under racing writes", () => {
+  // every write to the index is slow and a little random, so unqueued writers would trample each other
+  const slow = (s: WeddingStore): WeddingStore => ({
+    ...s,
+    async put(key, body) {
+      if (key === INDEX_KEY) await new Promise((r) => setTimeout(r, Math.random() * 25));
+      return s.put(key, body);
+    },
+    async get(key) {
+      const v = await s.get(key);
+      if (key === INDEX_KEY) await new Promise((r) => setTimeout(r, Math.random() * 10));
+      return v;
+    },
+  });
+  const { ctx, land } = setup({}, slow);
+
+  it("keeps every line when eight designs are shared at the same moment", async () => {
+    const mine = await Promise.all(Array.from({ length: 8 }, (_, i) => land(`pear ${i}`)));
+    const done = await Promise.all(mine.map((m, i) => m.b.share(m.sid, { title: `Racer number ${i}` })));
+    expect(done.every((r) => r.status === 200)).toBe(true);
+    const ids = done.map((r) => r.body.view.plan.shared.id as string);
+    const stored = JSON.parse((await ctx.store.get(INDEX_KEY))!).designs.map((d: any) => d.id);
+    for (const id of ids) expect(stored).toContain(id);
+    // and the same moment again, half of them going private
+    await Promise.all(mine.map((m, i) => (i % 2 ? m.b.share(m.sid, { off: true }) : m.b.share(m.sid, { title: `Racer renewed ${i}` }))));
+    const after = JSON.parse((await ctx.store.get(INDEX_KEY))!).designs.map((d: any) => d.id);
+    ids.forEach((id, i) => expect(after.includes(id), `${i}`).toBe(i % 2 === 0));
+    expect(new Set(after).size).toBe(after.length);
+  });
+
+  it("makes one public id when both partners press share together", async () => {
+    const { b, sid } = await land("a pear");
+    const [x, y] = await Promise.all([b.share(sid, { title: "Both pressed" }), b.share(sid, { title: "Both pressed" })]);
+    expect(x.body.view.plan.shared.id).toBe(y.body.view.plan.shared.id);
+    expect(await keysUnder(ctx.store, `weddings/commons/designs/${x.body.view.plan.shared.id}`)).toHaveLength(1);
+  });
+});
+
+describe("the public routes", () => {
+  const { ctx, land } = setup({ spaceRead: 12, spaceReport: 5 });
+
+  it("check every id before the store is touched", async () => {
+    const calls: string[] = [];
+    const orig = ctx.store.get.bind(ctx.store);
+    ctx.store.get = async (k) => {
+      calls.push(k);
+      return orig(k);
+    };
+    const b = new Browser(ctx.base);
+    for (const id of ["short", "..%2F..%2Fsecret", "abcdefghijklm", "abc%20defghijk", "abcdefghij.k", "weddings"]) {
+      for (const tail of ["", "/picture"]) {
+        const r = await b.raw("GET", `/api/space/designs/${id}${tail}`);
+        expect(r.status, id).toBe(404);
+        expect(r.headers.get("cache-control")).toBe("no-store");
+      }
+      expect((await b.raw("POST", `/api/space/designs/${id}/report`, { json: { reason: "x" } })).status).toBe(404);
+    }
+    expect(calls.filter((k) => k.includes("commons/designs"))).toEqual([]);
+    ctx.store.get = orig;
+  });
+
+  it("filter by climate, kind and words, 24 a page, and refuse nonsense", async () => {
+    const b = new Browser(ctx.base);
+    const bad = await b.raw("GET", "/api/space/designs?climate=lava");
+    expect(bad.status).toBe(400);
+    expect((await b.raw("GET", "/api/space/designs?page=abc")).status).toBe(400);
+    expect((await b.raw("GET", "/api/space/designs?kind=pond")).status).toBe(400);
+    const one = await land("a quince");
+    await one.b.share(one.sid, { title: "Quince corner" });
+    const hit = await b.raw("GET", "/api/space/designs?q=QUINCE&kind=land");
+    expect(hit.body.designs.map((d: any) => d.title)).toEqual(["Quince corner"]);
+    const miss = await b.raw("GET", "/api/space/designs?climate=arid&q=quince");
+    expect(miss.body).toMatchObject({ designs: [], total: 0, page: 1 });
+  });
+
+  it("limits reads per address", async () => {
+    const b = new Browser(ctx.base);
+    const results: number[] = [];
+    for (let i = 0; i < 14; i++) results.push((await b.raw("GET", "/api/space/designs")).status);
+    expect(results.slice(0, 12).every((s) => s === 200)).toBe(true);
+    expect(results.slice(12)).toEqual([429, 429]);
+  });
+
+  it("takes reports, five an hour per address, tells Rye, and never takes the design down", async () => {
+    const owner = await land("a pear");
+    const id = (await owner.b.share(owner.sid, { title: "Reported one" })).body.view.plan.shared.id;
+    const b = new Browser(ctx.base);
+    ctx.mails.length = 0;
+    const first = await b.raw("POST", `/api/space/designs/${id}/report`, { json: { reason: "This is not a design" } });
+    expect(first.status).toBe(200);
+    expect(first.headers.getSetCookie()).toEqual([]);
+    await ctx.handle.settled();
+    expect(ctx.mails).toHaveLength(1);
+    expect(ctx.mails[0].text).toContain(id);
+    expect(ctx.mails[0].text).toContain("This is not a design");
+    expect(ctx.mails[0].text).not.toContain("Sarah");
+    expect((await b.raw("POST", `/api/space/designs/${id}/report`, { json: { reason: "" } })).status).toBe(400);
+    for (let i = 0; i < 4; i++) expect((await b.raw("POST", `/api/space/designs/${id}/report`, { json: { reason: `again ${i}` } })).status).toBe(200);
+    expect((await b.raw("POST", `/api/space/designs/${id}/report`, { json: { reason: "one too many" } })).status).toBe(429);
+    expect((await new Browser(ctx.base).raw("GET", `/api/space/designs/${id}`)).status).toBe(200);
+    // a report on a design that is not there is not mailed
+    ctx.mails.length = 0;
+    expect((await new Browser(ctx.base).raw("POST", "/api/space/designs/zzzzzzzzzzzz/report", { json: { reason: "x" } })).status).toBe(404);
+    await ctx.handle.settled();
+    expect(ctx.mails).toHaveLength(0);
+  });
+
+  it("keeps the store's keys to the commons folder", async () => {
+    const keys = await ctx.store.list("weddings/commons/");
+    expect(keys.every((k) => k === INDEX_KEY || /^weddings\/commons\/designs\/[A-Za-z0-9_-]{12}\.(json|img)$/.test(k))).toBe(true);
+    expect(designKey("abcdefghijkl")).toBe("weddings/commons/designs/abcdefghijkl.json");
+  });
+});

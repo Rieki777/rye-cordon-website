@@ -25,6 +25,7 @@ import { stagesFor } from "../../shared/wedding/stages";
 import { viewFor } from "../../shared/wedding/view";
 import type { Actor, PlaceFacts, View } from "../../shared/wedding/types";
 import Door from "../../client/src/pages/wedding/Door";
+import Library from "../../client/src/pages/wedding/Library";
 import New from "../../client/src/pages/wedding/New";
 import { DOOR, ELDER_PROMPTS, LAND_COPY, SPACE, TOGETHER_STORY } from "../../shared/wedding/copy";
 
@@ -514,5 +515,96 @@ describe("the facts card", () => {
   it("leaves the buttons to the kit, with no sizes of their own", () => {
     for (const b of html.match(/<button[^>]*>/g) ?? []) expect(b).not.toMatch(/style=/);
     expect(html).not.toMatch(/overflow-x|min-width:\s*\d{3}/);
+  });
+});
+
+describe("the share card in settings", () => {
+  const sharedAs = { id: "abcdefghijkl", title: "Hillside food forest", picture: false, at: NOW, renewedAt: NOW };
+
+  it("tells a land design what sharing does and does not make public, in its own words", () => {
+    const html = held_(landView(), "settings", h(SettingsStage));
+    expect(html).toContain("Share this design with everyone");
+    expect(html).toContain("What becomes public");
+    expect(html).toContain("What never does");
+    expect(html).toContain("The shape and size of your land");
+    expect(html).toContain("Where exactly your land is");
+    expect(html).toContain("A title for it");
+    expect(html).toContain("A few words about it");
+    expect(html).toContain("Sign it with");
+    // no picture on this design, so nothing to tick
+    expect(html).not.toContain("Share the picture under the map too");
+    expect(html).not.toMatch(/wedding|beloved|God\b|Goddess/i);
+  });
+
+  it("offers the ground picture only when there is one, with the plain warning", () => {
+    const v = landView();
+    v.plan.land.image = { id: "pic0000000000001", pxW: 800, pxH: 600, at: { x: 0, y: 0 }, mPerPx: 0.1, fade: 1, scaled: true };
+    const html = held_(v, "settings", h(SettingsStage));
+    expect(html).toContain("Share the picture under the map too");
+    expect(html).toContain("An aerial picture can show where your land is");
+    expect(html).toMatch(/<input[^>]*type="checkbox"(?![^>]*checked)/);
+  });
+
+  it("tells a wedding that only its land design is shared, never the rite or its people", () => {
+    const html = stage(h(SettingsStage), "settings");
+    expect(html).toContain("Share this design with everyone");
+    expect(html).toContain("A wedding shares only its land design, never anything of the rite or its people");
+    expect(html).toContain("The circle, the households, who is bringing what, and the day");
+    expect(html).toContain("This is the sample, so nothing is shared");
+  });
+
+  it("holds the button back when a name is in the labels, and says which", () => {
+    const v = landView();
+    v.plan.couple.seats.a.name = "Sarah";
+    v.plan.items.push({ id: "i9", role: "orchard", label: "Sarah's pear", at: { x: 5, y: 5 }, qty: 1, when: "day", gift: { open: false }, touchedBy: "a", touchedAt: NOW });
+    const html = held_(v, "settings", h(SettingsStage));
+    expect(html).toContain("Something private is in what you would share");
+    expect(html).toContain("I found Sarah");
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Share this design with everyone/);
+  });
+
+  it("once shared: the public link, renewing (and that it does not follow by itself), and making it private", () => {
+    const v = landView();
+    v.plan.shared = sharedAs;
+    const html = held_(v, "settings", h(SettingsStage));
+    expect(html).toContain("Shared with everyone");
+    expect(html).toContain("/space/d/abcdefghijkl");
+    expect(html).toContain("Renew the public copy");
+    expect(html).toContain("Make it private again");
+    expect(html).toContain("It does not follow your later changes by itself");
+    expect(html).not.toContain("A title for it");
+  });
+});
+
+describe("the library link on the home page", () => {
+  it("points /space at the shared library", () => {
+    const html = renderToStaticMarkup(h(Router, { ssrPath: "/space" } as never, h(Space)));
+    expect(html).toMatch(/href="\/space\/library"/);
+    expect(html).toContain("Look in the shared library");
+  });
+});
+
+describe("the public pages of the commons", () => {
+  it("draws the library: one h1, four tabs, and the designs tab first", () => {
+    const html = renderToStaticMarkup(h(Router, { ssrPath: "/space/library" } as never, h(Library)));
+    expect(count(html, /<h1[ >]/g)).toBe(1);
+    for (const t of ["Designs", "Plants", "Guilds", "Wild neighbors"]) expect(html).toContain(`>${t}<`);
+    expect(count(html, /role="tab"/g)).toBe(4);
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Designs/);
+    expect(html).toContain("Search by title or ecoregion");
+  });
+
+  it("draws the plants and the guilds from our own library, and a plain card for the neighbors still to come", () => {
+    const ask = (tab: string) => renderToStaticMarkup(h(Router, { ssrPath: "/space/library", ssrSearch: `tab=${tab}` } as never, h(Library)));
+    const plants = ask("plants");
+    expect(plants).toContain("Thousands more plants come from Permapeople.org");
+    expect(plants).toContain("Keeps through winter");
+    expect(plants).toMatch(/\d+ plants/);
+    const guilds = ask("guilds");
+    expect(guilds).toContain("The apple guild");
+    expect(guilds).toContain("Handed down by growers");
+    const wild = ask("wild");
+    expect(wild).toContain("Coming");
+    expect(wild).toContain("Owls for rodents");
   });
 });

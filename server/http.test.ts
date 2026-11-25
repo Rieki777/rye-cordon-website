@@ -124,3 +124,44 @@ describe("the wedding rite's pages", () => {
     expect(WEDDING_PAGE_HEADERS["Referrer-Policy"]).toBe("no-referrer");
   });
 });
+
+describe("the commons' public pages", () => {
+  const lookups = {};
+  const id = "Ab3-xY_9kLmN";
+
+  it("knows the library and a shared design as real pages, and nothing near them", () => {
+    for (const p of ["/space/library", "/space/library/", `/space/d/${id}`, `/space/d/${id}/`]) expect(isRealPage(p, lookups), p).toBe(true);
+    for (const p of ["/space/d", "/space/d/short", `/space/d/${id}x`, `/space/d/${id}/more`, "/space/libraries", "/space/library/x", "/space/love"]) expect(isRealPage(p, lookups), p).toBe(false);
+  });
+
+  it("gives the library its own title, and lists it in the sitemap", () => {
+    const meta = metaFor("/space/library");
+    expect(meta.title).toBe("The shared library | Space of Love");
+    expect(meta.canonical).toBe("https://multiplayer.earth/space/library");
+    expect(metaFor("/space/library/").canonical).toBe("https://multiplayer.earth/space/library");
+    const sitemap = readFileSync(path.resolve(import.meta.dirname, "../client/public/sitemap.xml"), "utf8");
+    expect(sitemap).toContain("<loc>https://multiplayer.earth/space/library</loc>");
+  });
+
+  it("titles a shared design by its own title when it is known, and plainly when it is not", () => {
+    const known = metaFor(`/space/d/${id}`, { sharedDesign: () => ({ title: "Hill Farm food forest", about: "Our first year on the hill." }) });
+    expect(known.title).toBe("Hill Farm food forest | Space of Love");
+    expect(known.description).toContain("Our first year on the hill.");
+    expect(known.description).toContain("Space of Love");
+    expect(known.canonical).toBe(`https://multiplayer.earth/space/d/${id}`);
+    const unknown = metaFor(`/space/d/${id}`);
+    expect(unknown.title).toBe("A shared design | Space of Love");
+    expect(unknown.canonical).toBe(`https://multiplayer.earth/space/d/${id}`);
+  });
+
+  it("treats them as public, indexable pages in the night world, never as private wedding pages", () => {
+    for (const p of ["/space/library", `/space/d/${id}`]) {
+      expect(isWeddingPage(p), p).toBe(false);
+      expect(isNightRoute(p), p).toBe(true);
+    }
+    // and the private pages stay private
+    expect(isWeddingPage("/w")).toBe(true);
+    expect(isWeddingPage("/w/abc123XY_-/design")).toBe(true);
+    expect(metaFor("/w/abc123XY_-/design").title).toBe("A private Space of Love | multiplayer.earth");
+  });
+});

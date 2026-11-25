@@ -11,11 +11,12 @@
  * the delete.
  */
 
-import { useEffect, useState } from "react";
-import { Button, ButtonRow, Card, Check, Field, Notice, Page, Segmented, Select } from "@/components/wedding/kit";
+import { useEffect, useMemo, useState } from "react";
+import { Button, ButtonRow, Card, Check, Field, Notice, Page, Segmented, Select, TextArea } from "@/components/wedding/kit";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
 import { linkFor, useWedding } from "@/components/wedding/store";
 import { LAND_COPY, PRIVACY_NOTE, STAGE_COPY } from "@shared/wedding/copy";
+import { COMMONS_LIMITS, leaks, publicCopy } from "@shared/wedding/commons";
 import { crownLine, who } from "@shared/wedding/terms";
 import type { Links, Seat } from "@shared/wedding/types";
 
@@ -26,6 +27,161 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const pad = (n: number) => String(n).padStart(2, "0");
 
 type Kind = "me" | "invite" | "elder" | "guest";
+
+const SHARE_LISTS = {
+  land: {
+    public: ["The shape and size of your land, and its property line", "Every plant and place on your map, with its label", "The climate, hardiness zone and ecoregion name", "The title, the few words and the signature you choose"],
+    private: ["Your names, unless you sign with one", "Your notes, and what other eyes suggested", "Your email and every link", "Where exactly your land is: the pin is never shared"],
+  },
+  wedding: {
+    public: ["Only the land design: its shape, size and property line", "Every plant and place on the map, with its label", "The climate, hardiness zone and ecoregion name", "The title, the few words and the signature you choose"],
+    private: ["Your names, unless you sign with one", "The circle, the households, who is bringing what, and the day", "The journal, our words, the family you remember, and your notes", "Emails, links, and where exactly the land is"],
+  },
+} as const;
+
+/**
+ * Share this design with everyone. What sharing makes public, in two short
+ * lists; a title, a few words, an optional signature and the ground picture
+ * (off unless ticked); and once shared, the public link, a renew and a way
+ * back to private. It checks what would be public before the button can be
+ * pressed, so a name that slipped into a plant's label is found here, not
+ * after the fact.
+ */
+function ShareCard() {
+  const { view, share, sample, busy } = useWedding();
+  const plan = view.plan;
+  const isLand = plan.kind === "land";
+  const lists = isLand ? SHARE_LISTS.land : SHARE_LISTS.wedding;
+  const shared = plan.shared;
+  const hasPicture = !!plan.land.image;
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(shared?.title ?? (isLand ? (plan.name ?? "") : ""));
+  const [about, setAbout] = useState(shared?.about ?? "");
+  const [by, setBy] = useState(shared?.by ?? "");
+  const [picture, setPicture] = useState(shared?.picture ?? false);
+  const [done, setDone] = useState<"" | "shared" | "renewed" | "private">("");
+  const open = !shared || editing;
+
+  // what would be public right now, checked against everything private in this design
+  const found = useMemo(() => {
+    const draft = { id: "draftdraft00", title: title.trim() || "Untitled", picture: picture && hasPicture, at: "", renewedAt: "", ...(about.trim() ? { about: about.trim() } : {}), ...(by.trim() ? { by: by.trim() } : {}) };
+    const src = { plan, circle: view.circle, after: view.after, priv: { emails: view.couple?.email ? { [view.seat ?? "a"]: view.couple.email } : {} } };
+    return leaks(publicCopy(src, draft), src);
+  }, [plan, view.circle, view.after, view.couple?.email, view.seat, title, about, by, picture, hasPicture]);
+
+  const ready = title.trim().length >= COMMONS_LIMITS.titleMin && !found.length && !sample && !busy;
+  const url = shared ? `${typeof window === "undefined" ? "https://multiplayer.earth" : window.location.origin}/space/d/${shared.id}` : "";
+
+  async function send() {
+    const ok = await share({ title: title.trim(), ...(about.trim() ? { about: about.trim() } : {}), ...(by.trim() ? { by: by.trim() } : {}), picture: picture && hasPicture });
+    if (ok) {
+      setDone(shared ? "renewed" : "shared");
+      setEditing(false);
+    }
+  }
+  async function back() {
+    if (await share(null)) {
+      setDone("private");
+      setEditing(false);
+    }
+  }
+
+  return (
+    <Card className="mt-4" as="section" aria-labelledby="share-title">
+      <h2 id="share-title" className="m-0 text-[1.3rem] font-medium">
+        {shared ? "Shared with everyone" : "Share this design with everyone"}
+      </h2>
+      <p className="wr-hint">
+        {isLand
+          ? "Everything stays private until you choose. If you share, a separate public copy of your map is made, so others can learn from it. Your design itself does not change."
+          : "Everything stays private until you choose. A wedding shares only its land design, never anything of the rite or its people. A separate public copy of the map is made, and your wedding itself does not change."}
+      </p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div>
+          <h3 className="wr-label m-0">What becomes public</h3>
+          <ul className="mb-0 mt-2 list-disc space-y-1 pl-5 text-[0.98rem]">
+            {lists.public.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <h3 className="wr-label m-0">What never does</h3>
+          <ul className="mb-0 mt-2 list-disc space-y-1 pl-5 text-[0.98rem]">
+            {lists.private.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      {shared ? (
+        <div className="mt-4">
+          <Notice tone="good" title={done === "renewed" ? "The public copy is renewed" : "Your design is shared"}>
+            <p className="m-0">Anyone with this address can see it, and it is listed in the shared library. It does not follow your later changes by itself. Renew it when you want people to see them.</p>
+          </Notice>
+          <LinkBox title="The public link" note="This one is for everyone, so it is safe to post." url={url} shareText={shared.title} />
+          <ButtonRow className="mt-3">
+            <Button variant="outline" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+              Renew the public copy
+            </Button>
+            <Button variant="outline" onClick={() => void back()} disabled={busy}>
+              Make it private again
+            </Button>
+            <Button href={`/space/d/${shared.id}`} variant="quiet">
+              See the public page
+            </Button>
+          </ButtonRow>
+        </div>
+      ) : null}
+      {done === "private" && !shared ? (
+        <Notice tone="good" title="Private again" className="mt-4">
+          <p className="m-0">The public copy, its picture and its place in the library are gone. Your design was never changed.</p>
+        </Notice>
+      ) : null}
+
+      {open ? (
+        <form
+          className="mt-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ready) void send();
+          }}
+        >
+          <Field label="A title for it" hint="Three to eighty letters, such as Hill Farm food forest." value={title} maxLength={COMMONS_LIMITS.title} onChange={(e) => setTitle(e.target.value)} />
+          <TextArea label="A few words about it (optional)" hint="What you were hoping for, what you learned. Plain words, no web addresses." value={about} maxLength={COMMONS_LIMITS.about} rows={3} onChange={(e) => setAbout(e.target.value)} />
+          <Field label="Sign it with (optional)" hint="Leave it empty to share without a name. Whatever you type here is public." value={by} maxLength={COMMONS_LIMITS.by} onChange={(e) => setBy(e.target.value)} />
+          {hasPicture ? (
+            <Check
+              label="Share the picture under the map too"
+              hint="An aerial picture can show where your land is. Leave this off unless you are happy for people to find it."
+              checked={picture}
+              onChange={(e) => setPicture(e.target.checked)}
+            />
+          ) : null}
+          {found.length ? (
+            <Notice tone="ask" title="Something private is in what you would share">
+              <p className="m-0">
+                I found {found.slice(0, 4).join(", ")} in your plant labels or your words. Change that word in your design, or sign it with that name on purpose, and then share.
+              </p>
+            </Notice>
+          ) : null}
+          {sample ? <p className="wr-hint mt-2">This is the sample, so nothing is shared.</p> : null}
+          <ButtonRow className="mt-3">
+            <Button type="submit" disabled={!ready}>
+              {shared ? "Renew the public copy" : "Share this design with everyone"}
+            </Button>
+            {shared ? (
+              <Button variant="quiet" onClick={() => setEditing(false)}>
+                Keep it as it is
+              </Button>
+            ) : null}
+          </ButtonRow>
+        </form>
+      ) : null}
+    </Card>
+  );
+}
 
 export default function SettingsStage() {
   const { view, act, links, sample, base } = useWedding();
@@ -259,6 +415,8 @@ export default function SettingsStage() {
           <p className="mt-2">One moment, while the links are found.</p>
         )}
       </Card>
+
+      <ShareCard />
 
       {!sample ? (
         <Card className="mt-4">

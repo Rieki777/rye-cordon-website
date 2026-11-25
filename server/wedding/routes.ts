@@ -20,6 +20,7 @@ import { addressOf, createLimiter, type Bucket } from "./limits";
 import { addLibraryRoutes, createLibrary, type LibraryClient } from "./library";
 import { addNeighborRoutes, createNeighbors, type NeighborsClient } from "./neighbors";
 import { addPlaceRoutes, createPlace, type PlaceClient } from "./place";
+import { mountCommons } from "./commons";
 import { magicMail, originOf, reportMail, resendMailer, type Mailer } from "./mail";
 import { WeddingRepo, type MutateResult } from "./repo";
 import {
@@ -640,6 +641,16 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     route,
     fail,
     over: (wid) => limiter.over("neighbors", wid),
+  });
+
+  /* ---- the commons: share a design with everyone, and the public library under /api/space ---- */
+  mountCommons({
+    app, router, repo, store, mailer, limiter, now, ctx: ctxNow, route, fail, auth, check,
+    refuse: (code) => new HttpError(code),
+    track: (job) => {
+      pending.add(job);
+      void job.finally(() => pending.delete(job));
+    },
   });
 
   router.use((_req, res) => fail(res, "not-found"));

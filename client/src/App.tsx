@@ -24,6 +24,8 @@ const Book = lazy(() => import("./pages/Book"));
 const BookReader = lazy(() => import("./pages/BookReader"));
 // Space of Love, the app: its home at /space, the wedding rite's public door, a sample wedding, and private weddings under /w.
 const Space = lazy(() => import("./pages/wedding/Space"));
+const Library = lazy(() => import("./pages/wedding/Library"));
+const SharedDesign = lazy(() => import("./pages/wedding/SharedDesign"));
 const WeddingDoor = lazy(() => import("./pages/wedding/Door"));
 const WeddingSample = lazy(() => import("./pages/wedding/Sample"));
 const WeddingNew = lazy(() => import("./pages/wedding/New"));
@@ -42,6 +44,8 @@ function Router() {
         <Route path="/" component={Home} />
         <Route path="/games" component={Games} />
         <Route path="/space" component={Space} />
+        <Route path="/space/library" component={Library} />
+        <Route path="/space/d/:id" component={SharedDesign} />
         <Route path="/games/wedding" component={WeddingDoor} />
         <Route path="/games/wedding/sample/:stage?/:id?" component={WeddingSample} />
         <Route path="/w" component={WeddingEnter} />
