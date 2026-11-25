@@ -5,12 +5,12 @@ Every record in the shared library carries its source and its license. This file
 | Source | What we use | License | Credit |
 | --- | --- | --- | --- |
 | Our own records | The plant library in `shared/wedding/plants.ts`, written from mainstream horticultural figures | CC BY-SA 4.0 | Space of Love contributors |
+| Permapeople (permapeople.org) | Plant search and companions through their API: name, layer, hardiness zones, size, edible parts, nitrogen fixing, native range, light and water. Code in `server/wedding/library.ts` and `shared/wedding/library.ts`; answers kept up to 24 hours | CC BY-SA 4.0 | "Plant data from Permapeople.org, CC BY-SA 4.0", with a link to the plant's page on permapeople.org. Everything built on it stays share-alike |
 
 Sources we plan to connect, with the terms we checked on 2026-11-25:
 
 | Source | License | Notes |
 | --- | --- | --- |
-| Permapeople (permapeople.org) | CC BY-SA 4.0 | Needs an API key, credit and a link back |
 | RESOLVE Ecoregions 2017 | CC BY 4.0 | Ecoregion of a place |
 | Koppen-Geiger climate maps (Beck et al.) | CC BY 4.0 | Climate of a place |
 | Open-Meteo | CC BY 4.0, free for non-commercial use | Rain, frost and wind |

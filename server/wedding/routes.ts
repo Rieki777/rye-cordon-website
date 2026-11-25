@@ -17,6 +17,7 @@ import { viewFor } from "../../shared/wedding/view";
 import { isTooFast } from "../questReply";
 import { deriveKey, isKeyShape, isSid, liveKeys, sidOf, type KeyKind } from "./keys";
 import { addressOf, createLimiter, type Bucket } from "./limits";
+import { addLibraryRoutes, createLibrary, type LibraryClient } from "./library";
 import { magicMail, originOf, reportMail, resendMailer, type Mailer } from "./mail";
 import { WeddingRepo, type MutateResult } from "./repo";
 import {
@@ -42,6 +43,8 @@ export interface WeddingOptions {
   /** override the hourly limits (tests) */
   limits?: Partial<Record<Bucket, number>>;
   now?: () => number;
+  /** the open plant library (tests give a fake) */
+  library?: LibraryClient;
 }
 
 export interface WeddingHandle {
@@ -586,6 +589,15 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       switchPage(res, 200, to === "off" ? "<p>This wedding is now resting.</p>" : "<p>This wedding is awake again.</p>");
     }),
   );
+
+  /* ---- the open plant library (Permapeople.org), open to any role of a design ---- */
+  addLibraryRoutes(router, {
+    library: opts.library ?? createLibrary({ now }),
+    designOf: async (req) => (await auth(req)).sess.wid,
+    route,
+    fail,
+    over: (wid) => limiter.over("library", wid),
+  });
 
   router.use((_req, res) => fail(res, "not-found"));
   router.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
