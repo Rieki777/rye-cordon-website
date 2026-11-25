@@ -51,6 +51,8 @@ export interface PublicLand {
   waterRunsTo?: Compass;
   windFrom?: Compass;
   boundary?: Point[];
+  /** the line is a soft, dreamed shape, drawn as one flowing curve */
+  boundarySoft?: boolean;
   ecoregion?: string;
   /** only when the picture was ticked. No stored id: the public copy has its own picture. */
   image?: { pxW: number; pxH: number; at: Point; mPerPx: number; fade: number };
@@ -191,7 +193,10 @@ export function publicCopy(docs: Source, shared: Shared): PublicDesign {
   if (land.slopeFaces) pl.slopeFaces = land.slopeFaces;
   if (land.waterRunsTo) pl.waterRunsTo = land.waterRunsTo;
   if (land.windFrom) pl.windFrom = land.windFrom;
-  if (land.boundary && land.boundary.length >= 3) pl.boundary = land.boundary.slice(0, LIMITS.boundaryCorners).map(pt);
+  if (land.boundary && land.boundary.length >= 3) {
+    pl.boundary = land.boundary.slice(0, LIMITS.boundaryCorners).map(pt);
+    if (land.boundarySoft) pl.boundarySoft = true;
+  }
   const eco = cleanText(land.ecoregion, LIMITS.name);
   if (eco) pl.ecoregion = eco;
   const picture = !!shared.picture && !!land.image;
@@ -289,7 +294,7 @@ export function planOfPublic(d: PublicDesign): Plan {
       ...(d.land.windFrom ? { windFrom: d.land.windFrom } : {}),
       gate: { x: 0, y: 0 },
       places: [],
-      ...(d.land.boundary ? { boundary: d.land.boundary } : {}),
+      ...(d.land.boundary ? { boundary: d.land.boundary, ...(d.land.boundarySoft ? { boundarySoft: true } : {}) } : {}),
       ...(d.land.ecoregion ? { ecoregion: d.land.ecoregion } : {}),
       ...(d.land.image ? { image: { id: "public", ...d.land.image, scaled: true } } : {}),
     },
