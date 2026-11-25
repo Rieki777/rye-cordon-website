@@ -188,8 +188,9 @@ everything, and job kinds are a varchar. No migration.
    she fits or reframes by hand (Resolve Studio has Smart Reframe). Worth
    carrying static crops per segment later?
 3. **Default platforms.** A `#final` with no platform goes to every approved
-   package of the same shape (all the vertical ones). Right, or should it be
-   the master's platform only?
+   package of the same shape (all the vertical ones). Answered (Rye,
+   2026-11-25): keep it on all the vertical versions. She tailors one by
+   adding the platform (`#final 14-2 tiktok`).
 4. **Covers.** A final keeps the Studio's cover and captions files. Should a
    final trigger new covers from its own frames?
 5. **The Studio's own render as a reference** in the bundle (one more mp4)?
