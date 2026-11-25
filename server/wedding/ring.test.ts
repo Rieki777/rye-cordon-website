@@ -715,10 +715,10 @@ describe("the games of the ten days", () => {
 
 describe("the forty-day welcome", () => {
   const on = (d: ReturnType<typeof demoDocs>) => {
-    d.priv.addons = { "forty-days": true };
+    d.priv.addons = { "child-tree": true };
   };
 
-  it("shows to partners who have the forty days on, with its panel", () => {
+  it("shows to partners who have a tree for each child on, with its panel", () => {
     const html = render(stages.festivities, "partner", on);
     expect(html).toContain("The forty-day welcome");
     expect(html).toContain("Plan the forty-day welcome");

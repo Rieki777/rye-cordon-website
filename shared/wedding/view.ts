@@ -129,10 +129,13 @@ export function viewFor(docs: Docs, actor: Actor): View {
   const day: Day = { ...structuredClone(docs.day), eve: {} };
   const after: After = {
     v: docs.after.v,
-    journal: docs.after.journal.map((j) => {
-      const { guestId, ...rest } = j;
-      return guestId === actor.guestId ? { ...rest, guestId } : rest;
-    }),
+    // a note between the two partners never leaves them
+    journal: docs.after.journal
+      .filter((j) => !j.private)
+      .map((j) => {
+        const { guestId, ...rest } = j;
+        return guestId === actor.guestId ? { ...rest, guestId } : rest;
+      }),
   };
   const planOut: Plan = plan;
 

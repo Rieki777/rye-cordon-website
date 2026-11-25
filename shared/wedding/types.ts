@@ -509,6 +509,8 @@ export interface Journal {
   guestId?: string;
   text: string;
   createdAt: string;
+  /** a note between the two partners: nobody else is ever sent it */
+  private?: boolean;
 }
 
 /** One of the family's kin, remembered by name. Only the two partners see the list. */

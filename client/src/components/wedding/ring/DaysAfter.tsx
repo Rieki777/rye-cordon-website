@@ -131,7 +131,7 @@ function OneLine({ alone }: { alone: boolean }) {
   async function keep(e: FormEvent) {
     e.preventDefault();
     if (!text.trim()) return;
-    const done = await act({ step: "journal.add", text: text.trim() });
+    const done = await act({ step: "journal.add", text: text.trim(), private: true });
     if (done) {
       setText("");
       setKept(true);

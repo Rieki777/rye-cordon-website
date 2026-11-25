@@ -424,9 +424,9 @@ export const DAYS = {
     line: "One line to my beloved",
     lineAlone: "One line to someone I love",
     hint: "Say it aloud, or write it down. Nothing is saved unless you choose to keep it.",
-    keep: "Keep it in the journal",
-    kept: "Kept in the journal.",
-    warn: "The journal is read by everyone in your circle. Keep only a line you are glad to share.",
+    keep: "Keep it, just for the two of us",
+    kept: "Kept. Only the two of you will ever see it.",
+    warn: "A line you keep here is shown only to the two of you, never to your circle.",
   },
   domain: {
     title: "Thinking the domain every day",

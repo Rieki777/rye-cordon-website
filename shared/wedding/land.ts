@@ -1205,7 +1205,7 @@ export function landNotes(plan: Plan): LandNote[] {
   }
   if (!byRole("hives").length) add2(11, { id: "bees", tone: "ask", text: "Where will the bees live? Log hives in a clearing, a little away from the paths, are in the books' design." });
   if (!byRole("child-tree").length && plan.couple.children !== false) {
-    add2(12, { id: "child", tone: "ask", text: "Which tree will each child call their own? You can add one now, or when the children come." });
+    add2(12, { id: "child", tone: "ask", text: "Which tree will each child call their own? In the books it is planted when a child is first hoped for, or before." });
   }
 
   // anything standing outside the property line they drew

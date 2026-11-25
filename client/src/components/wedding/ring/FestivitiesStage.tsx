@@ -17,8 +17,8 @@ import { LIMITS, type Gathering } from "@shared/wedding/types";
 import { GatheringForm, type GatheringValues } from "./GatheringForm";
 import { dayWords, readName, safeUrl, timeWords, writeName } from "./helpers";
 
-/** The forty-day welcome belongs to the teaching on letting go, as the lead asked. */
-const WELCOME_GATE = "forty-days";
+/** The forty-day welcome of a child belongs with the teaching of a tree for each child. */
+const WELCOME_GATE = "child-tree";
 
 /** A form that starts filled in: `key` makes a fresh form each time a game or the welcome is picked. */
 interface Prefill {

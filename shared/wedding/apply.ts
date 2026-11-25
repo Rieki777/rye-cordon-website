@@ -982,6 +982,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           seat: s,
           text: step.text,
           createdAt: ctx.now,
+          ...(step.private ? { private: true } : {}),
         });
       } else {
         if (!step.itemId || !step.name) throw new StepError("bad", "a guest names the tree and themselves");

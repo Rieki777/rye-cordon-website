@@ -283,6 +283,7 @@ function JournalSheet({ sel, onClose, item, notes }: { sel: string | null; onClo
                 <li key={j.id}>
                   <p className="m-0 font-medium">
                     {stampWords(j.createdAt)}, {j.name}
+                    {j.private ? ", just for the two of you" : ""}
                   </p>
                   <p className="m-0 whitespace-pre-wrap">{j.text}</p>
                   {partner ? (
