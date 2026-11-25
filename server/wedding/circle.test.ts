@@ -666,7 +666,7 @@ describe("the first shelter and table", () => {
 
 describe("gifts of care for after a birth", () => {
   const withTeaching = (docs: Docs, on = true) => {
-    docs.priv.addons["forty-days"] = on;
+    docs.priv.addons["child-tree"] = on;
     return docs;
   };
   it("is an offer to the partners only with the teaching on", () => {

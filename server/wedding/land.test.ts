@@ -1269,3 +1269,16 @@ describe("the notes of the land designer", () => {
     expect(ids(landNotes(designPlan([{ ...wall, at: { x: 60, y: 50 } }]))), "wind").toContain("wind");
   });
 });
+
+describe("the books' layout as a land design holds it", () => {
+  it("never says wedding, leaves the crown out, and offers nothing as a gift", async () => {
+    const { booksLayout, forLandDesign } = await import("../../shared/wedding/land");
+    const land = { mode: "have", widthM: 100, depthM: 100, hemisphere: "N", climate: "temperate", zone: 6, upIs: "N", gate: { x: 50, y: 100 }, places: [] } as Parameters<typeof booksLayout>[0];
+    const items = forLandDesign(booksLayout(land));
+    const text = items.map((i) => [i.label, i.gift.note ?? "", i.round ?? ""].join(" ")).join("\n").toLowerCase();
+    expect(text).not.toMatch(/wedding|crown\b/);
+    expect(items.some((i) => i.gift.open)).toBe(false);
+    expect(items.some((i) => i.role === "mound" && i.label === "the mound")).toBe(true);
+    expect(items.length).toBe(booksLayout(land).length - 1);
+  });
+});

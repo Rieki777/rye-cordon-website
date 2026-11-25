@@ -6,7 +6,7 @@
  */
 
 import { crownAt, dist, pathLength } from "@shared/wedding/geometry";
-import { booksLayout, landNotes, plantCounts, plantsFor, plantsForLayer, type LandNote } from "@shared/wedding/land";
+import { forLandDesign, booksLayout, landNotes, plantCounts, plantsFor, plantsForLayer, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import { PLANTS, plantById, plantPlural, plantWord, type Plant } from "@shared/wedding/plants";
 import type { ItemIn } from "@shared/wedding/steps";
@@ -92,7 +92,7 @@ export function notesFor(plan: Plan): LandNote[] {
 /** The books' hectare as a starting point. In a land design its mound is just a mound. */
 export function startLayout(land: Land, kind?: DesignKind): ItemIn[] {
   const items = booksLayout(land);
-  return kind === "land" ? items.map((i) => (i.role === "mound" ? { ...i, label: "the mound" } : i)) : items;
+  return kind === "land" ? forLandDesign(items) : items;
 }
 
 function countsFor(c: { day: number; later: number }, first: string, later: string): string {

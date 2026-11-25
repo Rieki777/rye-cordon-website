@@ -476,6 +476,22 @@ function regionName(c: Point, land: Land, center: Point): string {
   return WORD[compassOf(v, land.upIs)];
 }
 
+/**
+ * The books' starter design as a land design holds it: a homestead with no
+ * wedding around it. The crown is left out, the feast and the mound lose the
+ * word, work parties are "before the planting day", and nothing is offered as
+ * a gift until its people call a planting day and open what they wish.
+ */
+export function forLandDesign(items: ItemIn[]): ItemIn[] {
+  return items
+    .filter((i) => !(i.role === "craft" && i.label === "the crown"))
+    .map((i) => {
+      const label = i.role === "mound" ? "the mound" : i.role === "feast" ? "the feast" : i.label;
+      const note = i.gift.note?.replace("before the wedding", "before the planting day");
+      return { ...i, label, gift: { ...i.gift, open: false, ...(note ? { note } : {}) } };
+    });
+}
+
 /** The starter design from the books, scaled to the land. */
 export function booksLayout(land: Land): ItemIn[] {
   const { widthM: W, depthM: D } = land;

@@ -112,7 +112,7 @@ function CareOffer() {
   const [first, setFirst] = useState("");
   const [kinds, setKinds] = useState<Record<string, boolean>>({ meals: true, chores: true, company: true });
   const [empty, setEmpty] = useState<"date" | "kind" | null>(null);
-  if (!view.couple?.addons["forty-days"]) return null;
+  if (!view.couple?.addons["child-tree"]) return null;
   const opened = items.some((i) => i.round === CARE.round);
   const chosen = CARE.kinds.filter((k) => kinds[k.key]);
 
