@@ -1,13 +1,19 @@
+/** @jsxRuntime automatic @jsxImportSource react */
 /*
- * PLACEHOLDER, replaced by lane D. The "circle" stage of the wedding rite.
- * A stage is a default export with no props. It reads the wedding with
- * useWedding() and changes it with act().
+ * The "circle" stage. The couple see the registry; a household or an open
+ * guest sees the land and the gifts, or one gift when the address names it
+ * (<base>/circle/<itemId>).
  */
 
-import { Page } from "@/components/wedding/kit";
-import { STAGE_COPY } from "@shared/wedding/copy";
+import { useStage } from "@/components/wedding/nav";
+import { useWedding } from "@/components/wedding/store";
+import GiftPage from "./GiftPage";
+import GuestCircle from "./GuestCircle";
+import Registry from "./Registry";
 
 export default function CircleStage() {
-  const c = STAGE_COPY["circle"];
-  return <Page title={c.title} lead={c.lead} hand={c.hand} />;
+  const { view } = useWedding();
+  const { id } = useStage();
+  if (view.role === "partner") return <Registry id={id} />;
+  return id ? <GiftPage id={id} /> : <GuestCircle />;
 }
