@@ -6,11 +6,11 @@
  * person, and there is no email address anywhere in it.
  */
 
-import { dist } from "./geometry";
+import { dist, matureCrown } from "./geometry";
 import { booksLayout, companionsFor, defaultGate, itemsFromLayout } from "./land";
 import { plantById } from "./plants";
 import type { ItemIn } from "./steps";
-import type { Claim, Docs, Household, Item, Land, Point } from "./types";
+import type { Claim, Docs, Household, Item, Land, Layer, Point } from "./types";
 
 const T = (day: string, hm = "10:00") => `${day}T${hm}:00.000Z`;
 
@@ -184,6 +184,61 @@ export function demoDocs(): Docs {
   claim(items.find((i) => i.role === "companion")?.id, "h008", "Karin Bergstrom", 1, "2026-11-19");
   claim(plums[1]?.id, "h013", "Sigrid Haugen", 1, "2026-11-19");
   claim(child.id, "h010", "Ivo Petrov", 1, "2026-11-19", { note: "A tree for Wren from the two of us." });
+
+  /* ---- the land designer's pieces: the property line, water, compost, a home for wildlife, and plants placed by layer ----
+     All of them wait for a later season and none is a gift, so the circle, the speech and the counts for the day stay as they were. */
+  land.boundary = [
+    { x: 1, y: 1 },
+    { x: 70, y: 1.5 },
+    { x: 99, y: 1 },
+    { x: 99, y: 99 },
+    { x: 1, y: 99 },
+  ];
+  land.ecoregion = "Northern hardwood valleys";
+
+  // a free spot near where we would like a piece, clear of everything already standing
+  const standing = items
+    .filter((i) => i.at && !i.row)
+    .map((i) => ({ at: i.at as Point, r: i.area ? Math.max(i.area.w, i.area.h) / 2 : Math.max(1, matureCrown(i) / 2) }));
+  const nearSpot = (pref: Point, size: number): Point => {
+    let found = pref;
+    let bestD = Infinity;
+    for (let x = 6; x <= 94; x += 1) {
+      for (let y = 6; y <= 94; y += 1) {
+        const d = dist({ x, y }, pref);
+        if (d >= bestD || standing.some((s) => dist({ x, y }, s.at) < s.r + size / 2 + 2)) continue;
+        bestD = d;
+        found = { x, y };
+      }
+    }
+    standing.push({ at: found, r: size / 2 });
+    return found;
+  };
+  const q = (role: Item["role"], label: string, at: Point, round: string, day: string, extra: Partial<Item> = {}) => {
+    items.push({ qty: 1, ...extra, id: nextId(), role, label, at, when: "later", round, gift: { open: false }, touchedBy: "a", touchedAt: T(day, "18:10") });
+  };
+  q("creek", "the creek that runs down the east side", { x: 97, y: 24 }, "First spring", "2026-11-20", {
+    path: [{ x: 97, y: 24 }, { x: 94.5, y: 40 }, { x: 96, y: 56 }, { x: 94.5, y: 72 }, { x: 97, y: 90 }],
+  });
+  q("swale", "the swale above the orchard that holds the rain", { x: 56, y: 50.5 }, "First spring", "2026-11-20", {
+    path: [{ x: 56, y: 50.5 }, { x: 68, y: 51 }, { x: 80, y: 50.6 }, { x: 92, y: 51.2 }],
+  });
+  const tankAt = nearSpot({ x: 86, y: 55 }, 3);
+  q("tank", "the rain tank by the house", tankAt, "First spring", "2026-11-20", { area: { w: 3, h: 3 } });
+  const compostAt = nearSpot({ x: 63, y: 72 }, 2);
+  q("compost", "the compost bays at the garden's edge", compostAt, "First spring", "2026-11-21", { area: { w: 2, h: 2 } });
+  q("habitat", "An owl box in the old birch", { x: 3.5, y: 50 }, "First spring", "2026-11-21", {});
+  const layerPlant = (layer: Layer, plantId: string, label: string, pref: Point, size: number, qty: number, round: string, day: string, area?: { w: number; h: number }) => {
+    const p = plantById(plantId);
+    const at = nearSpot(pref, size);
+    q("layer-plant", label, at, round, day, { layer, plantId, qty, ...(area ? { area } : {}), ...(p ? { size: p.bareRoot ? "bare-root" : "potted" } : {}) });
+  };
+  layerPlant(1, "sweet-chestnut", "a sweet chestnut for the grandchildren to climb", { x: 10, y: 38 }, 8, 1, "First anniversary", "2026-11-22");
+  q("layer-plant", "the elderberry by the gate, for the bees and for syrup", { x: 44, y: 93 }, "First anniversary", "2026-11-22", { layer: 3, plantId: "elderberry", qty: 2, size: "bare-root" });
+  layerPlant(4, "rhubarb", "the rhubarb by the kitchen door", { x: 68, y: 49 }, 1.2, 3, "First anniversary", "2026-11-22");
+  layerPlant(6, "garlic", "the garlic bed, planted on the shortest day", { x: 64, y: 80 }, 3, 40, "First autumn", "2026-11-23", { w: 3, h: 1.5 });
+  q("layer-plant", "the grapevine between the house and the garden, climbing toward the sun", { x: 74, y: 60.6 }, "First anniversary", "2026-11-23", { layer: 7, plantId: "grape", qty: 2, size: "bare-root" });
+  q("layer-plant", "the watercress in the shallow edge of the pond", { x: 84, y: 79 }, "First spring", "2026-11-23", { layer: 9, plantId: "watercress", qty: 6, area: { w: 4, h: 1 }, size: "potted" });
 
   const circle = {
     v: 1,

@@ -7,17 +7,17 @@
 import { readFileSync } from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { CLIMATE_FIRST, NITROGEN_FIXERS, ORCHARD_FIRST, PLANTS, plantById, plantPlural, plantShort, plantWord } from "../../shared/wedding/plants";
-import type { Climate, ItemRole } from "../../shared/wedding/types";
+import { CLIMATE_FIRST, NITROGEN_FIXERS, ORCHARD_FIRST, PLANTS, PLANT_JOBS, plantById, plantPlural, plantShort, plantWord } from "../../shared/wedding/plants";
+import { LAYERS, SEASONS, type Climate, type ItemRole, type Layer } from "../../shared/wedding/types";
 
 const CLIMATES: Climate[] = ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"];
 const PLANT_ROLES: ItemRole[] = ["family-tree", "great-tree", "fence-tree", "fence-shrub", "orchard", "berry", "groundcover", "companion"];
 const BANNED = ["delve", "tapestry", "foster", "leverage", "vibrant", "crucial", "groundbreaking", "transformative", "testament to", "beacon", "unleash", "seamless", "robust", "comprehensive", "cutting-edge", "empower", "utilize", "embark", "what if"];
 
 describe("the plant library", () => {
-  it("has about 60 to 90 plants with unique ids", () => {
-    expect(PLANTS.length).toBeGreaterThanOrEqual(60);
-    expect(PLANTS.length).toBeLessThanOrEqual(90);
+  it("has about 150 to 200 plants with unique ids", () => {
+    expect(PLANTS.length).toBeGreaterThanOrEqual(150);
+    expect(PLANTS.length).toBeLessThanOrEqual(200);
     expect(new Set(PLANTS.map((p) => p.id)).size).toBe(PLANTS.length);
   });
 
@@ -153,5 +153,86 @@ describe("the plant library", () => {
   it("keeps the plants file free of dashes in comments and code too", () => {
     const src = readFileSync(path.resolve(import.meta.dirname, "../../shared/wedding/plants.ts"), "utf8");
     expect(src).not.toMatch(/[–—]/);
+  });
+});
+
+describe("the plant library by food forest layer", () => {
+  const LAYER_IDS = LAYERS.map((l) => l.id);
+
+  it("gives every plant a layer, jobs and a harvest list", () => {
+    for (const p of PLANTS) {
+      expect(LAYER_IDS, p.id).toContain(p.layer);
+      expect(Array.isArray(p.jobs), p.id).toBe(true);
+      expect(p.jobs.length, p.id).toBeGreaterThan(0);
+      expect(new Set(p.jobs).size, p.id).toBe(p.jobs.length);
+      for (const j of p.jobs) expect(PLANT_JOBS, `${p.id} ${j}`).toContain(j);
+      expect(Array.isArray(p.harvest), p.id).toBe(true);
+      expect(new Set(p.harvest).size, p.id).toBe(p.harvest.length);
+      for (const s of p.harvest) expect(SEASONS, `${p.id} ${s}`).toContain(s);
+      expect(typeof p.keeps, p.id).toBe("boolean");
+      // a plant that gives food has a season for it, and one that does not has none
+      expect(p.harvest.length > 0, p.id).toBe(p.jobs.includes("food"));
+      // what keeps through a winter must be food
+      if (p.keeps) expect(p.harvest.length, p.id).toBeGreaterThan(0);
+      expect(p.roles, p.id).toContain("layer-plant");
+      expect(p.latin, p.id).toBeTruthy();
+    }
+  });
+
+  it("has at least four plants in each of the nine layers for each of the six climates", () => {
+    for (const climate of CLIMATES) {
+      for (const layer of LAYER_IDS) {
+        const n = PLANTS.filter((p) => p.layer === layer && p.climates.includes(climate)).length;
+        expect(n, `${climate} layer ${layer}`).toBeGreaterThanOrEqual(4);
+      }
+    }
+  });
+
+  it("files plants in a layer that fits their size", () => {
+    const tallest: Record<Layer, number> = { 1: 99, 2: 12, 3: 5, 4: 2.5, 5: 3.1, 6: 3, 7: 7, 8: 0.3, 9: 2.1 };
+    for (const p of PLANTS) {
+      if (p.layer === 1) expect(p.heightM, p.id).toBeGreaterThanOrEqual(10);
+      expect(p.heightM, `${p.id} is too tall for layer ${p.layer}`).toBeLessThanOrEqual(tallest[p.layer]);
+    }
+  });
+
+  it("keeps mushrooms on what they really grow on, and water plants as wet ground plants", () => {
+    const shrooms = PLANTS.filter((p) => p.layer === 8);
+    expect(shrooms.length).toBeGreaterThanOrEqual(8);
+    for (const p of shrooms) expect(p.care.toLowerCase(), p.id).toMatch(/\b(logs?|stumps?|straw|chips|sawdust)\b/);
+    expect(shrooms.map((p) => p.id)).toEqual(expect.arrayContaining(["shiitake", "wine-cap", "oyster-mushroom"]));
+    const wet = PLANTS.filter((p) => p.layer === 9).map((p) => p.id);
+    expect(wet).toEqual(expect.arrayContaining(["lotus", "water-chestnut", "taro", "cattail", "watercress", "wild-rice", "cranberry"]));
+  });
+
+  it("gives the nitrogen job only to real nitrogen fixers, and to every one the library lists", () => {
+    const REAL = new Set([
+      "alder", "italian-alder", "sea-buckthorn", "goumi", "wax-myrtle", "pigeon-pea", "gliricidia", "perennial-peanut", "mesquite",
+      "siberian-pea-shrub", "white-clover", "cowpea", "runner-bean", "pole-bean", "pea", "hyacinth-bean",
+    ]);
+    for (const p of PLANTS) expect(p.jobs.includes("nitrogen"), p.id).toBe(REAL.has(p.id));
+    for (const id of NITROGEN_FIXERS) expect(plantById(id)?.jobs, id).toContain("nitrogen");
+  });
+
+  it("claims only what mainstream gardening claims for deep roots, scent and wildlife", () => {
+    for (const id of ["comfrey", "dandelion", "parsnip", "daikon", "mesquite"]) expect(plantById(id)?.jobs, id).toContain("deep-roots");
+    for (const id of ["linden", "lilac", "jasmine", "lavender", "honeysuckle"]) expect(plantById(id)?.jobs, id).toContain("scent");
+    for (const p of PLANTS) expect(`${p.name} ${p.care}`.toLowerCase(), p.id).not.toMatch(/\bmines?\b|mineral/);
+  });
+
+  it("sends a guest to a local nursery for plants that spread or are restricted in some regions", () => {
+    for (const id of ["goji", "siberian-pea-shrub", "prickly-pear", "yarrow", "agave", "mint", "jerusalem-artichoke", "honeysuckle", "lotus", "taro", "watercress", "cattail", "gotu-kola", "sweet-violet"]) {
+      expect(plantById(id)?.care.toLowerCase(), id).toContain("ask a local nursery");
+    }
+  });
+
+  it("keeps every plant vegetarian: no plant is fodder for meat animals", () => {
+    const text = PLANTS.map((p) => [p.name, p.care].join(" ")).join("\n").toLowerCase();
+    expect(text).not.toMatch(/fodder|forage|livestock|cattle|\bmeat\b|\bbeef\b|\bpork\b|\bpigs?\b|\bsheep\b|slaughter|\bgraze/);
+  });
+
+  it("keeps the nuts, apples, squash, roots, beans and garlic that store through winter", () => {
+    for (const id of ["walnut", "hazel", "apple", "winter-squash", "carrot", "potato", "garlic", "runner-bean", "pecan", "pistachio"]) expect(plantById(id)?.keeps, id).toBe(true);
+    for (const id of ["raspberry", "peach", "watercress", "lilac"]) expect(plantById(id)?.keeps, id).toBe(false);
   });
 });

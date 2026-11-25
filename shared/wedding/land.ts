@@ -9,7 +9,7 @@
 
 import type { ItemIn } from "./steps";
 import { CLIMATE_FIRST, NITROGEN_FIXERS, ORCHARD_FIRST, PLANTS, plantById, plantPlural, plantShort, plantWord, type Plant } from "./plants";
-import { dist, matureCrown, plantPoints } from "./geometry";
+import { dist, matureCrown, onTheLand, plantPoints } from "./geometry";
 import {
   COMPASS,
   ROLE_KIND,
@@ -18,9 +18,12 @@ import {
   type Item,
   type ItemRole,
   type Land,
+  type Layer,
   type Plan,
   type Point,
   type Seat,
+  type Season,
+  layerInfo,
 } from "./types";
 
 /** A claim as the rules need it: works for both Claim and ClaimView. */
@@ -142,6 +145,77 @@ export function plantsFor(role: ItemRole, land: Land, opts: { maxCrownM?: number
 
 const suitsLand = (p: Plant, land: Land) =>
   p.climates.includes(land.climate) && (land.zone == null || (p.zones[0] <= land.zone && land.zone <= p.zones[1]));
+
+/* ------------------------------------------------------------------ */
+/* the nine layers                                                     */
+/* ------------------------------------------------------------------ */
+
+/** The library's plants of one food forest layer that suit this land, best fits first: the climate's first choices, then the rest. Never empty. */
+export function plantsForLayer(layer: Layer, land: Land): Plant[] {
+  const first = CLIMATE_FIRST[land.climate];
+  const rank = (p: Plant) => {
+    const i = first.indexOf(p.id);
+    return i < 0 ? 1000 + PLANTS.indexOf(p) : i;
+  };
+  const list = PLANTS.filter((p) => p.layer === layer && p.climates.includes(land.climate)).sort((a, b) => rank(a) - rank(b));
+  if (land.zone != null) {
+    const z = land.zone;
+    const fit = list.filter((p) => p.zones[0] <= z && z <= p.zones[1]);
+    if (fit.length) return fit;
+  }
+  return list;
+}
+
+/** The layer a plant here is filed in when nothing says: the old roles each sit at a sensible layer. */
+const ROLE_LAYER: Partial<Record<ItemRole, Layer>> = {
+  "family-tree": 1,
+  "great-tree": 1,
+  orchard: 2,
+  "child-tree": 2,
+  "fence-tree": 2,
+  "fence-shrub": 3,
+  berry: 3,
+  companion: 4,
+  groundcover: 5,
+};
+
+/** Which of the nine layers an item belongs to: its own layer, else its library plant's, else the one its old role implies. Places and gifts have none. */
+export function layerOf(item: Pick<Item, "role" | "plantId" | "layer">): Layer | undefined {
+  if (item.layer) return item.layer;
+  if (ROLE_KIND[item.role] !== "plant") return undefined;
+  return plantById(item.plantId)?.layer ?? ROLE_LAYER[item.role];
+}
+
+/** How many plants stand in each layer: a row or a grove counts every plant in it. */
+export function layerCounts(plan: Plan): Record<Layer, number> {
+  const out: Record<Layer, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0 };
+  for (const it of plan.items) {
+    if (ROLE_KIND[it.role] !== "plant") continue;
+    const layer = layerOf(it);
+    if (layer) out[layer] += it.qty;
+  }
+  return out;
+}
+
+/** Plants that give food in each season, and how many of those keep through a winter. Only library plants are counted, since only they say when they fruit. */
+export function harvestBySeason(plan: Plan): Record<Season, { count: number; keeps: number }> {
+  const out: Record<Season, { count: number; keeps: number }> = {
+    spring: { count: 0, keeps: 0 },
+    summer: { count: 0, keeps: 0 },
+    autumn: { count: 0, keeps: 0 },
+    winter: { count: 0, keeps: 0 },
+  };
+  for (const it of plan.items) {
+    if (ROLE_KIND[it.role] !== "plant") continue;
+    const p = plantById(it.plantId);
+    if (!p) continue;
+    for (const s of p.harvest) {
+      out[s].count += it.qty;
+      if (p.keeps) out[s].keeps += it.qty;
+    }
+  }
+  return out;
+}
 
 /* ------------------------------------------------------------------ */
 /* the starter layout                                                  */
@@ -887,7 +961,8 @@ const article = (w: string) => (/^[aeiou]/i.test(w) ? "an" : "a");
 
 /** Small gifts for the foot of a tree (comfrey, chives, a tree guard, mulch). `companionOf` is left for the caller to set. */
 export function companionsFor(item: Item, land: Land): ItemIn[] {
-  if (item.role !== "orchard" && item.role !== "family-tree" && item.role !== "child-tree") return [];
+  const layerTree = item.role === "layer-plant" && (layerOf(item) ?? 9) <= 3;
+  if (item.role !== "orchard" && item.role !== "family-tree" && item.role !== "child-tree" && !layerTree) return [];
   const plant = plantById(item.plantId);
   const own = (plant?.companions ?? []).map((id) => plantById(id)).filter((p): p is Plant => !!p && suitsLand(p, land));
   const list: Plant[] = [...own];
@@ -947,7 +1022,28 @@ export function plantCounts(plan: Plan): { day: number; later: number; fence: nu
 /* quiet notes                                                         */
 /* ------------------------------------------------------------------ */
 
-const heightOf = (it: Item): number => plantById(it.plantId)?.heightM ?? it.custom?.heightM ?? (it.role === "family-tree" || it.role === "great-tree" ? 20 : it.role === "orchard" ? 6 : 3);
+const heightOf = (it: Item): number => plantById(it.plantId)?.heightM ?? it.custom?.heightM ?? (it.role === "layer-plant" ? layerInfo(it.layer)?.heightM : undefined) ?? (it.role === "family-tree" || it.role === "great-tree" ? 20 : it.role === "orchard" ? 6 : 3);
+
+/** Distance from a point to the segment a to b. */
+function distToSegment(p: Point, a: Point, b: Point): number {
+  const ab = sub(b, a);
+  const l2 = dot(ab, ab);
+  const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, dot(sub(p, a), ab) / l2));
+  return dist(p, add(a, mul(ab, t)));
+}
+
+/** Distance from a point to a line drawn point by point. */
+function distToPath(p: Point, path: Point[]): number {
+  if (path.length === 1) return dist(p, path[0]);
+  let best = Infinity;
+  for (let i = 1; i < path.length; i++) best = Math.min(best, distToSegment(p, path[i - 1], path[i]));
+  return best;
+}
+
+/** Distance from a point to the edge of a closed line of corners. */
+function distToLoop(p: Point, corners: Point[]): number {
+  return distToPath(p, [...corners, corners[0]]);
+}
 
 function samplePoints(it: Item, max = 14): Point[] {
   const pts = plantPoints(it);
@@ -1068,7 +1164,7 @@ export function landNotes(plan: Plan): LandNote[] {
   }
 
   // crowns that will crowd each other
-  const singles = items.filter((i) => ROLE_KIND[i.role] === "plant" && i.at && !i.row && !i.area && i.qty === 1 && ["family-tree", "great-tree", "orchard", "child-tree"].includes(i.role));
+  const singles = items.filter((i) => ROLE_KIND[i.role] === "plant" && i.at && !i.row && !i.area && i.qty === 1 && (["family-tree", "great-tree", "orchard", "child-tree"].includes(i.role) || (i.role === "layer-plant" && (layerOf(i) ?? 9) <= 2)));
   let crowded = 0;
   for (let a = 0; a < singles.length && crowded < 2; a++) {
     for (let b = a + 1; b < singles.length && crowded < 2; b++) {
@@ -1094,7 +1190,7 @@ export function landNotes(plan: Plan): LandNote[] {
   if (land.windFrom) {
     const wv = compassVector(land.windFrom, land.upIs);
     const shielded = items.some((i) => {
-      if (!i.at || ROLE_KIND[i.role] !== "plant" || !["fence-tree", "great-tree", "family-tree"].includes(i.role) || heightOf(i) < 6) return false;
+      if (!i.at || ROLE_KIND[i.role] !== "plant" || !(["fence-tree", "great-tree", "family-tree"].includes(i.role) || (i.role === "layer-plant" && (layerOf(i) ?? 9) <= 2)) || heightOf(i) < 6) return false;
       const pts = samplePoints(i, 6);
       return pts.some((pt) => {
         const v = sub(pt, { x: land.widthM / 2, y: land.depthM / 2 });
@@ -1110,6 +1206,60 @@ export function landNotes(plan: Plan): LandNote[] {
   if (!byRole("hives").length) add2(11, { id: "bees", tone: "ask", text: "Where will the bees live? Log hives in a clearing, a little away from the paths, are in the books' design." });
   if (!byRole("child-tree").length && plan.couple.children !== false) {
     add2(12, { id: "child", tone: "ask", text: "Which tree will each child call their own? You can add one now, or when the children come." });
+  }
+
+  // anything standing outside the property line they drew
+  if (land.boundary && land.boundary.length >= 3) {
+    let outside = 0;
+    for (const it of items) {
+      if (outside >= 2) break;
+      const pts = it.path?.length ? it.path : [it.at, it.row].filter((p): p is Point => !!p);
+      if (!pts.some((p) => !onTheLand(land, p) && distToLoop(p, land.boundary as Point[]) > 0.5)) continue;
+      outside++;
+      add2(3.2, {
+        id: `outside:${it.id}`,
+        tone: "care",
+        itemId: it.id,
+        text: `${named(it)} stands outside the property line you drew. Is that on purpose, or could it move inside?`,
+      });
+    }
+  }
+
+  // a toilet or septic piece close to water that is drawn from or that runs off
+  for (const bw of byRole("blackwater")) {
+    if (!bw.at) continue;
+    let near: { d: number; word: string } | null = null;
+    for (const o of items) {
+      if (!o.at || (o.role !== "well" && o.role !== "pond" && o.role !== "creek")) continue;
+      const d = o.role === "creek" ? distToPath(bw.at, o.path?.length ? o.path : [o.at]) : Math.max(0, dist(bw.at, o.at) - (o.area ? Math.min(o.area.w, o.area.h) / 2 : 0));
+      if (d < 30 && (!near || d < near.d)) near = { d, word: o.role === "well" ? "the well" : o.role === "pond" ? "the pond" : "the creek" };
+    }
+    if (near) {
+      add2(1.5, {
+        id: `blackwater:${bw.id}`,
+        tone: "care",
+        itemId: bw.id,
+        text: `${named(bw)} is about ${Math.max(1, roundM(near.d))} m from ${near.word}. Many places ask for 30 meters or more between a toilet or septic piece and water, so this is something to consider. Please check with a local builder or your council about what applies where you live.`,
+      });
+    }
+  }
+
+  // trees with no water anywhere on the plan
+  const hasTrees = items.some((i) => ROLE_KIND[i.role] === "plant" && (layerOf(i) ?? 9) <= 2);
+  if (hasTrees && !items.some((i) => i.role === "pond" || i.role === "well" || i.role === "tank" || i.role === "creek" || i.role === "swale")) {
+    add2(7.5, { id: "water-none", tone: "ask", text: "Young trees need water in their first dry summers. Where will it come from: a well, a tank, a creek, a swale or a pond?" });
+  }
+
+  // food that is all best eaten fresh, in a land with a cold winter
+  if (land.climate === "cold" || land.climate === "temperate") {
+    const food = items.filter((i) => ROLE_KIND[i.role] === "plant" && (plantById(i.plantId)?.harvest.length ?? 0) > 0);
+    if (food.length && !food.some((i) => plantById(i.plantId)?.keeps)) {
+      add2(11.5, {
+        id: "keeps",
+        tone: "ask",
+        text: "Everything planned for the table is best eaten fresh. What will carry you through the winter? Walnuts, apples, squash, garlic and dried beans all keep without a freezer.",
+      });
+    }
   }
 
   return notes
@@ -1133,12 +1283,15 @@ function perimeterAt(p: Point, W: number, D: number): number {
   return 2 * W + D + (D - p.y);
 }
 
+/** Water, waste, soil and shelter pieces and drawn lines are not stakes in the planting walk or lines in the speech. */
+const OFF_THE_WALK = new Set<ItemRole>(["well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone", "creek", "swale", "path"]);
+
 /** Item ids for the speech: wedding day items with a place, clockwise along the fence from the gate, then spiraling in to the mound. */
 export function walkOrder(plan: Plan): string[] {
   const { land } = plan;
   const { widthM: W, depthM: D } = land;
   const gate = land.gate;
-  const day = plan.items.filter((i) => i.when === "day" && i.at);
+  const day = plan.items.filter((i) => i.when === "day" && i.at && !OFF_THE_WALK.has(i.role));
   const total = 2 * (W + D);
   const gateP = perimeterAt(gate, W, D);
   const rows = day

@@ -13,11 +13,15 @@ import {
   defaultGate,
   eveList,
   itemsFromLayout,
+  harvestBySeason,
   landNotes,
+  layerCounts,
+  layerOf,
   leftToClaim,
   plantCounts,
   plantingWindow,
   plantsFor,
+  plantsForLayer,
   rowShares,
   speechLines,
   speechMinutes,
@@ -29,7 +33,7 @@ import {
 } from "../../shared/wedding/land";
 import { PLANTS, plantById } from "../../shared/wedding/plants";
 import { itemIn, type ItemIn } from "../../shared/wedding/steps";
-import type { Climate, Compass, Day, Item, ItemRole, Land, Plan, Point } from "../../shared/wedding/types";
+import { LAYERS, type Climate, Compass, Day, Item, ItemRole, Land, Plan, Point } from "../../shared/wedding/types";
 
 const CLIMATES: Climate[] = ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"];
 const PLANT_ROLES: ItemRole[] = ["family-tree", "great-tree", "fence-tree", "fence-shrub", "orchard", "berry", "groundcover", "child-tree", "companion"];
@@ -940,5 +944,328 @@ describe("the library and the layout agree", () => {
     for (const climate of CLIMATES) {
       for (const it of booksLayout(hectare({ climate, zone: undefined }))) if (it.plantId) expect(ids.has(it.plantId), it.plantId).toBe(true);
     }
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* the land designer: layers, lines, places and the new notes          */
+/* ------------------------------------------------------------------ */
+
+const piece = (over: Pick<ItemIn, "role" | "label"> & Partial<ItemIn>): ItemIn => ({ qty: 1, when: "day", gift: { open: false }, ...over });
+const designPlan = (items: ItemIn[], over: Partial<Land> = {}) => plan(hectare(over), items);
+const LINES_AND_PLACES: ItemIn[] = [
+  piece({ role: "creek", label: "the creek", at: { x: 20, y: 20 }, path: [{ x: 20, y: 20 }, { x: 25, y: 40 }, { x: 22, y: 60 }] }),
+  piece({ role: "swale", label: "the swale", at: { x: 30, y: 30 }, path: [{ x: 30, y: 30 }, { x: 50, y: 31 }] }),
+  piece({ role: "path", label: "the path to the gate", at: { x: 40, y: 40 }, path: [{ x: 40, y: 40 }, { x: 50, y: 60 }, { x: 50, y: 99 }] }),
+  piece({ role: "well", label: "the well", at: { x: 60, y: 20 }, area: { w: 2, h: 2 } }),
+  piece({ role: "tank", label: "the rain tank", at: { x: 62, y: 30 }, area: { w: 3, h: 3 } }),
+  piece({ role: "greywater", label: "the greywater bed", at: { x: 64, y: 40 }, area: { w: 4, h: 3 } }),
+  piece({ role: "blackwater", label: "the compost toilet", at: { x: 80, y: 80 }, area: { w: 2, h: 2 } }),
+  piece({ role: "compost", label: "the compost bays", at: { x: 70, y: 50 }, area: { w: 2, h: 2 } }),
+  piece({ role: "habitat", label: "an owl box in the old birch", at: { x: 10, y: 50 } }),
+  piece({ role: "building", label: "the workshop", at: { x: 72, y: 20 }, area: { w: 5, h: 4 } }),
+  piece({ role: "zone", label: "the kitchen garden", at: { x: 40, y: 70 }, area: { w: 10, h: 8 } }),
+];
+
+describe("plantsForLayer", () => {
+  it("offers at least four plants of the layer that suit the climate, for every layer and climate", () => {
+    for (const climate of CLIMATES) {
+      for (const { id } of LAYERS) {
+        const list = plantsForLayer(id, landOf({ climate, zone: undefined }));
+        expect(list.length, `${climate} ${id}`).toBeGreaterThanOrEqual(4);
+        for (const p of list) {
+          expect(p.layer, p.id).toBe(id);
+          expect(p.climates, p.id).toContain(climate);
+        }
+        expect(new Set(list.map((p) => p.id)).size).toBe(list.length);
+      }
+    }
+  });
+
+  it("puts the climate's first choices first", () => {
+    expect(plantsForLayer(1, landOf({ climate: "cold", zone: undefined }))[0].id).toBe("siberian-cedar");
+    expect(plantsForLayer(2, landOf({ climate: "temperate", zone: undefined }))[0].id).toBe("rowan");
+    expect(plantsForLayer(6, landOf({ climate: "tropical", zone: undefined }))[0].id).toBe("sweet-potato");
+  });
+
+  it("keeps to the zone when it is set, and never comes back empty", () => {
+    for (const climate of CLIMATES) {
+      for (const zone of [3, 6, 9, 11]) {
+        for (const { id } of LAYERS) {
+          const list = plantsForLayer(id, landOf({ climate, zone }));
+          expect(list.length, `${climate} z${zone} layer ${id}`).toBeGreaterThan(0);
+        }
+      }
+    }
+    const z = plantsForLayer(1, landOf({ climate: "temperate", zone: 5 }));
+    for (const p of z) expect(p.zones[0] <= 5 && 5 <= p.zones[1], p.id).toBe(true);
+  });
+});
+
+describe("layerOf", () => {
+  const base = { role: "layer-plant" as ItemRole };
+  it("says the item's own layer first, then the library plant's, then the old role's", () => {
+    expect(layerOf({ ...base, layer: 4 })).toBe(4);
+    expect(layerOf({ ...base, layer: 4, plantId: "apple" })).toBe(4);
+    expect(layerOf({ ...base, plantId: "apple" })).toBe(2);
+    expect(layerOf({ role: "orchard", plantId: "apple" })).toBe(2);
+    expect(layerOf({ role: "great-tree", plantId: "oak" })).toBe(1);
+  });
+
+  it("gives the old roles a sensible layer when no plant is named", () => {
+    const want: [ItemRole, number][] = [["family-tree", 1], ["great-tree", 1], ["orchard", 2], ["child-tree", 2], ["fence-tree", 2], ["fence-shrub", 3], ["berry", 3], ["companion", 4], ["groundcover", 5]];
+    for (const [role, layer] of want) expect(layerOf({ role }), role).toBe(layer);
+  });
+
+  it("gives places, lines and gifts no layer, and a layer plant with nothing to go on none either", () => {
+    for (const role of ["pond", "house", "well", "creek", "compost", "habitat", "feast", "work"] as ItemRole[]) expect(layerOf({ role }), role).toBeUndefined();
+    expect(layerOf({ ...base })).toBeUndefined();
+  });
+});
+
+describe("layerCounts", () => {
+  it("counts plants, not items, in each layer, and leaves places and lines out", () => {
+    const p = designPlan([
+      piece({ role: "layer-plant", label: "the chestnut", layer: 1, at: { x: 10, y: 10 }, qty: 1 }),
+      piece({ role: "layer-plant", label: "the garlic bed", layer: 6, at: { x: 20, y: 10 }, qty: 40, area: { w: 3, h: 1.5 } }),
+      piece({ role: "orchard", plantId: "apple", label: "the apple", at: { x: 30, y: 10 }, qty: 2, row: { x: 40, y: 10 } }),
+      piece({ role: "fence-shrub", plantId: "raspberry", label: "the raspberries", at: { x: 50, y: 10 }, qty: 6, row: { x: 60, y: 10 } }),
+      ...LINES_AND_PLACES,
+    ]);
+    const c = layerCounts(p);
+    expect(Object.keys(c).map(Number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(c).toEqual({ 1: 1, 2: 2, 3: 6, 4: 0, 5: 0, 6: 40, 7: 0, 8: 0, 9: 0 });
+  });
+
+  it("is all zero for a plan with no plants", () => {
+    expect(Object.values(layerCounts(designPlan(LINES_AND_PLACES))).every((n) => n === 0)).toBe(true);
+  });
+
+  it("counts every plant of the starter layout in some layer", () => {
+    const p = hectarePlan();
+    const total = Object.values(layerCounts(p)).reduce((a, b) => a + b, 0);
+    const c = plantCounts(p);
+    expect(total).toBe(c.day + c.later);
+  });
+});
+
+describe("harvestBySeason", () => {
+  it("counts the plants that give food in each season, and how many of those keep", () => {
+    const p = designPlan([
+      piece({ role: "orchard", plantId: "apple", label: "the apple", at: { x: 10, y: 10 }, qty: 3 }),
+      piece({ role: "berry", plantId: "raspberry", label: "the raspberries", at: { x: 20, y: 10 }, qty: 5 }),
+      piece({ role: "layer-plant", plantId: "garlic", layer: 6, label: "the garlic", at: { x: 30, y: 10 }, qty: 10 }),
+      piece({ role: "great-tree", plantId: "oak", label: "the oak", at: { x: 40, y: 10 }, qty: 1 }),
+      piece({ role: "pond", label: "the pond", at: { x: 50, y: 50 }, area: { w: 8, h: 8 } }),
+    ]);
+    const h = harvestBySeason(p);
+    expect(Object.keys(h)).toEqual(["spring", "summer", "autumn", "winter"]);
+    expect(h.autumn).toEqual({ count: 3, keeps: 3 });
+    expect(h.summer).toEqual({ count: 15, keeps: 10 });
+    expect(h.spring).toEqual({ count: 0, keeps: 0 });
+    expect(h.winter).toEqual({ count: 0, keeps: 0 });
+  });
+
+  it("counts nothing for a plant the library does not know, and nothing for no plants", () => {
+    const p = designPlan([piece({ role: "layer-plant", layer: 3, label: "our own bush", custom: { name: "Our bush", crownM: 1, heightM: 1 }, at: { x: 5, y: 5 } })]);
+    expect(Object.values(harvestBySeason(p)).every((s) => s.count === 0 && s.keeps === 0)).toBe(true);
+  });
+});
+
+describe("lines and places in the old rules", () => {
+  const withDay = (...extra: ItemIn[]) => designPlan([...booksLayout(hectare()).slice(0, 0), ...extra]);
+
+  it("keeps lines and the new places out of the walk, the speech, the stake numbers and the counts, even on the day", () => {
+    const base = hectarePlan();
+    const more = designPlan([...booksLayout(hectare()), ...LINES_AND_PLACES]);
+    expect(more.items.length).toBe(base.items.length + LINES_AND_PLACES.length);
+    expect(walkOrder(more).length).toBe(walkOrder(base).length);
+    const day = emptyDay();
+    expect(speechOrder(more, day).length).toBe(speechOrder(base, day).length);
+    expect(Object.keys(spotNumbers(more, day)).length).toBe(Object.keys(spotNumbers(base, day)).length);
+    expect(speechLines(more, day, []).length).toBe(speechLines(base, day, []).length);
+    expect(plantCounts(more)).toEqual(plantCounts(base));
+    expect(eveList(more)).toEqual(eveList(base));
+    const walked = new Set(walkOrder(more));
+    for (const it of more.items.filter((i) => LINES_AND_PLACES.some((l) => l.label === i.label))) expect(walked.has(it.id), it.label).toBe(false);
+    // the numbers on the stakes run 1..n with no gaps
+    expect(speechLines(more, day, []).map((l) => l.spot)).toEqual(speechLines(more, day, []).map((_, k) => k + 1));
+  });
+
+  it("keeps each line and place out on its own, too", () => {
+    for (const one of LINES_AND_PLACES) {
+      const p = withDay(one);
+      expect(walkOrder(p), one.role).toEqual([]);
+      expect(speechLines(p, emptyDay(), []), one.role).toEqual([]);
+      expect(plantCounts(p), one.role).toEqual({ day: 0, later: 0, fence: 0 });
+      expect(eveList(p).map((e) => e.key), one.role).toEqual(["stakes", "holes", "water", "branches", "print"]);
+    }
+  });
+
+  it("lets a layer plant in, as a plant, when it is planted on the day", () => {
+    const p = withDay(
+      piece({ role: "layer-plant", label: "a sweet chestnut for the grandchildren", layer: 1, plantId: "sweet-chestnut", at: { x: 30, y: 30 }, size: "bare-root" }),
+      piece({ role: "layer-plant", label: "the garlic bed", layer: 6, plantId: "garlic", at: { x: 40, y: 30 }, qty: 12, area: { w: 2, h: 1 }, when: "later" }),
+      LINES_AND_PLACES[0],
+    );
+    const lines = speechLines(p, emptyDay(), []);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].text).toBe("Here will grow a sweet chestnut for the grandchildren.");
+    expect(lines[0].spot).toBe(1);
+    expect(plantCounts(p)).toEqual({ day: 1, later: 12, fence: 0 });
+    expect(eveList(p).map((e) => e.key)).toContain("soak");
+    expect(walkTo(p.items[0], p)).toContain("From the gate");
+  });
+
+  it("walks a line from its first point, with nothing breaking", () => {
+    const p = withDay(LINES_AND_PLACES[0]);
+    expect(walkTo(p.items[0], p).length).toBeGreaterThan(10);
+  });
+});
+
+describe("companionsFor a layer plant", () => {
+  const item = (over: Partial<ItemIn>): Item => designPlan([piece({ role: "layer-plant", label: "the apple by the gate", at: { x: 40, y: 40 }, ...over })]).items[0];
+
+  it("gives a tree or shrub of the layers a few small gifts at its foot, when it names a library plant", () => {
+    const apple = item({ layer: 2, plantId: "apple" });
+    const gifts = companionsFor(apple, hectare());
+    expect(gifts.length).toBe(4);
+    expect(gifts.filter((g) => g.role === "companion")).toHaveLength(3);
+    expect(gifts.filter((g) => g.role === "material")).toHaveLength(1);
+    for (const g of gifts) {
+      expect(g.label).toContain("the apple by the gate");
+      expect(itemIn.safeParse({ ...g, gift: { open: true } }).success, g.label).toBe(true);
+    }
+    expect(gifts.find((g) => g.plantId === "comfrey")).toBeDefined();
+    expect(companionsFor(item({ layer: 3, plantId: "hazel" }), hectare()).length).toBeGreaterThan(0);
+  });
+
+  it("still offers companions for a tree layer plant with no library plant, and none for the low layers", () => {
+    expect(companionsFor(item({ layer: 1 }), hectare()).length).toBeGreaterThan(0);
+    for (const layer of [4, 5, 6, 7, 8, 9] as const) expect(companionsFor(item({ layer, plantId: "garlic" }), hectare()), `layer ${layer}`).toEqual([]);
+  });
+});
+
+describe("the notes of the land designer", () => {
+  const ids = (n: ReturnType<typeof landNotes>) => n.map((x) => x.id);
+  const square = [{ x: 10, y: 10 }, { x: 90, y: 10 }, { x: 90, y: 90 }, { x: 10, y: 90 }];
+
+  it("tells when something stands outside the property line, and only then", () => {
+    const inside = piece({ role: "orchard", plantId: "apple", label: "the apple", at: { x: 40, y: 40 }, when: "later" });
+    const outside = piece({ role: "orchard", plantId: "apple", label: "the pear by the road", at: { x: 4, y: 40 }, when: "later" });
+    const p = designPlan([inside, outside], { boundary: square });
+    const notes = landNotes(p);
+    const out = notes.find((n) => n.id === `outside:${p.items[1].id}`);
+    expect(out?.tone).toBe("care");
+    expect(out?.itemId).toBe(p.items[1].id);
+    expect(out?.text).toContain("outside the property line");
+    expect(ids(notes)).not.toContain(`outside:${p.items[0].id}`);
+    // no line drawn: no note
+    expect(ids(landNotes({ ...p, land: { ...p.land, boundary: undefined } })).filter((i) => i.startsWith("outside:"))).toEqual([]);
+    // an item right on the line is on the land
+    const edge = designPlan([piece({ role: "orchard", plantId: "apple", label: "the apple on the line", at: { x: 10, y: 40 }, when: "later" })], { boundary: square });
+    expect(ids(landNotes(edge)).filter((i) => i.startsWith("outside:"))).toEqual([]);
+  });
+
+  it("checks the far end of a row and every point of a line", () => {
+    const row = piece({ role: "fence-tree", plantId: "birch", label: "the birches", at: { x: 20, y: 20 }, row: { x: 5, y: 20 }, qty: 4, when: "later" });
+    const creek = piece({ role: "creek", label: "the creek", at: { x: 50, y: 20 }, path: [{ x: 50, y: 20 }, { x: 50, y: 50 }, { x: 50, y: 95 }], when: "later" });
+    const p = designPlan([row, creek], { boundary: square });
+    expect(ids(landNotes(p))).toEqual(expect.arrayContaining([`outside:${p.items[0].id}`, `outside:${p.items[1].id}`]));
+  });
+
+  it("never says more than two items are outside, so the side list stays calm", () => {
+    const many = Array.from({ length: 6 }, (_, k) => piece({ role: "orchard", plantId: "apple", label: `apple ${k}`, at: { x: 2, y: 5 + k * 3 }, when: "later" }));
+    expect(ids(landNotes(designPlan(many, { boundary: square }))).filter((i) => i.startsWith("outside:"))).toHaveLength(2);
+  });
+
+  it("asks what keeps through winter, in a cold or temperate land that has food and nothing that keeps", () => {
+    const fresh = [piece({ role: "berry", plantId: "raspberry", label: "the raspberries", at: { x: 10, y: 10 }, qty: 4, when: "later" })];
+    for (const climate of ["cold", "temperate"] as const) {
+      const n = landNotes(designPlan(fresh, { climate, zone: undefined })).find((x) => x.id === "keeps");
+      expect(n?.tone, climate).toBe("ask");
+      expect(n?.text).toContain("keep");
+    }
+    expect(ids(landNotes(designPlan(fresh, { climate: "tropical", zone: undefined })))).not.toContain("keeps");
+    expect(ids(landNotes(designPlan(fresh, { climate: "mediterranean", zone: undefined })))).not.toContain("keeps");
+    // add something that keeps, and the question goes away
+    const keeping = [...fresh, piece({ role: "layer-plant", plantId: "garlic", layer: 6, label: "the garlic", at: { x: 20, y: 10 }, qty: 20, when: "later" })];
+    expect(ids(landNotes(designPlan(keeping, { climate: "cold", zone: undefined })))).not.toContain("keeps");
+    // no food at all, no question
+    const none = [piece({ role: "great-tree", plantId: "oak", label: "the oak", at: { x: 30, y: 30 }, when: "later" })];
+    expect(ids(landNotes(designPlan(none, { climate: "cold", zone: undefined })))).not.toContain("keeps");
+  });
+
+  it("asks about water when there are trees and no pond, well, tank, creek or swale", () => {
+    const tree = piece({ role: "layer-plant", plantId: "oak", layer: 1, label: "the oak", at: { x: 30, y: 30 }, when: "later" });
+    expect(landNotes(designPlan([tree])).find((n) => n.id === "water-none")?.tone).toBe("ask");
+    for (const water of ["well", "tank", "creek", "swale", "pond"] as const) {
+      const one = piece({ role: water, label: `the ${water}`, at: { x: 60, y: 60 }, when: "later", ...(water === "creek" || water === "swale" ? { path: [{ x: 60, y: 60 }, { x: 70, y: 65 }] } : {}) });
+      expect(ids(landNotes(designPlan([tree, one]))), water).not.toContain("water-none");
+    }
+    // a bed of herbs is not a tree
+    const herb = piece({ role: "layer-plant", plantId: "sage", layer: 4, label: "the sage", at: { x: 30, y: 30 }, when: "later" });
+    expect(ids(landNotes(designPlan([herb])))).not.toContain("water-none");
+    // the starter layout has its pond
+    expect(ids(landNotes(hectarePlan()))).not.toContain("water-none");
+  });
+
+  it("treads gently on a toilet or septic piece close to water: a thing to consider, never a rule", () => {
+    const loo = (x: number) => piece({ role: "blackwater", label: "the compost toilet", at: { x, y: 50 }, area: { w: 2, h: 2 }, when: "later" });
+    const well = piece({ role: "well", label: "the well", at: { x: 40, y: 50 }, area: { w: 1.5, h: 1.5 }, when: "later" });
+    const near = designPlan([well, loo(55)]);
+    const note = landNotes(near).find((n) => n.id === `blackwater:${near.items[1].id}`);
+    expect(note?.tone).toBe("care");
+    expect(note?.itemId).toBe(near.items[1].id);
+    expect(note?.text).toContain("Many places ask for 30 meters or more");
+    expect(note?.text).toContain("something to consider");
+    expect(note?.text).toContain("a local builder or your council");
+    expect(note?.text).toContain("about 15 m from the well");
+    expect(note?.text).not.toMatch(/\b(must|illegal|required by law|the law)\b/i);
+    const far = designPlan([well, loo(80)]);
+    expect(ids(landNotes(far)).filter((i) => i.startsWith("blackwater:"))).toEqual([]);
+  });
+
+  it("measures the toilet's distance to a pond's edge and to the nearest point of a creek", () => {
+    const loo = piece({ role: "blackwater", label: "the septic piece", at: { x: 50, y: 50 }, area: { w: 2, h: 2 }, when: "later" });
+    const pond = piece({ role: "pond", label: "the pond", at: { x: 50, y: 78 }, area: { w: 10, h: 10 }, when: "later" });
+    const a = designPlan([loo, pond]);
+    expect(landNotes(a).find((n) => n.id.startsWith("blackwater:"))?.text).toContain("from the pond");
+    const creek = piece({ role: "creek", label: "the creek", at: { x: 40, y: 0 }, path: [{ x: 40, y: 0 }, { x: 40, y: 100 }], when: "later" });
+    const b = designPlan([loo, creek]);
+    expect(landNotes(b).find((n) => n.id.startsWith("blackwater:"))?.text).toContain("about 10 m from the creek");
+    const c = designPlan([loo, { ...creek, path: [{ x: 5, y: 0 }, { x: 5, y: 100 }], at: { x: 5, y: 0 } }]);
+    expect(ids(landNotes(c)).filter((i) => i.startsWith("blackwater:"))).toEqual([]);
+  });
+
+  it("writes every new note in the house voice", () => {
+    const loo = piece({ role: "blackwater", label: "the compost toilet", at: { x: 55, y: 50 }, area: { w: 2, h: 2 }, when: "later" });
+    const well = piece({ role: "well", label: "the well", at: { x: 40, y: 50 }, when: "later" });
+    const out = piece({ role: "layer-plant", plantId: "oak", layer: 1, label: "the oak by the road", at: { x: 3, y: 50 }, when: "later" });
+    const fresh = piece({ role: "berry", plantId: "raspberry", label: "the raspberries", at: { x: 20, y: 20 }, qty: 4, when: "later" });
+    const all = [
+      ...landNotes(designPlan([loo, well, out, fresh], { boundary: square, climate: "cold", zone: undefined })),
+      ...landNotes(designPlan([out], { climate: "cold", zone: undefined })),
+    ];
+    expect(ids(all)).toEqual(expect.arrayContaining(["water-none", "keeps"]));
+    expect(all.some((n) => n.id.startsWith("outside:"))).toBe(true);
+    expect(all.some((n) => n.id.startsWith("blackwater:"))).toBe(true);
+    for (const n of all) {
+      expect(n.text, n.id).not.toMatch(/[–—]/);
+      expect(n.text, n.id).not.toContain("!");
+      for (const w of BANNED) expect(n.text.toLowerCase(), `${n.id} ${w}`).not.toContain(w);
+      expect(n.text, n.id).not.toMatch(/\b(colour|neighbour|metre|grey)\b/);
+    }
+  });
+
+  it("lets a layer plant of the tall layers shade, crowd and shelter like any tree", () => {
+    const oak = piece({ role: "layer-plant", plantId: "oak", layer: 1, label: "the old oak", at: { x: 40, y: 40 }, when: "later" });
+    const oak2 = piece({ role: "layer-plant", plantId: "oak", layer: 1, label: "the second oak", at: { x: 43, y: 40 }, when: "later" });
+    const p = designPlan([oak, oak2]);
+    expect(ids(landNotes(p)).some((i) => i.startsWith("overlap:"))).toBe(true);
+    // a tall layer plant on the windward edge counts as a windbreak
+    const wall = piece({ role: "layer-plant", plantId: "oak", layer: 1, label: "the windbreak oak", at: { x: 3, y: 50 }, when: "later" });
+    expect(ids(landNotes(designPlan([wall]))), "wind").not.toContain("wind");
+    expect(ids(landNotes(designPlan([{ ...wall, at: { x: 60, y: 50 } }]))), "wind").toContain("wind");
   });
 });
