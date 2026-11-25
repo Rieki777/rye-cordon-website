@@ -654,3 +654,27 @@ describe("deleting", () => {
     expect(again.docs.priv.deleteAsk!.by).toBe("a");
   });
 });
+
+describe("the starter layout's partner keys", () => {
+  it("turns bk000 style keys inside one batch into the real ids", () => {
+    const base = { role: "orchard", qty: 1, when: "day", gift: { open: true } } as const;
+    const r = run(
+      freshWedding(),
+      {
+        step: "item.addMany",
+        items: [
+          { ...base, label: "the first pear", at: { x: 10, y: 10 }, partnerOf: "bk001" },
+          { ...base, label: "the second pear", at: { x: 16, y: 10 }, partnerOf: "bk000" },
+          { role: "companion", qty: 3, when: "day", gift: { open: true }, label: "comfrey for the first pear", at: { x: 11, y: 11 }, companionOf: "bk000" },
+          { ...base, label: "a lone plum", at: { x: 30, y: 30 }, partnerOf: "bk099" },
+        ],
+      },
+      PA,
+    );
+    const [p1, p2, c, lone] = r.docs.plan.items;
+    expect(p1.partnerOf).toBe(p2.id);
+    expect(p2.partnerOf).toBe(p1.id);
+    expect(c.companionOf).toBe(p1.id);
+    expect(lone.partnerOf).toBeUndefined();
+  });
+});

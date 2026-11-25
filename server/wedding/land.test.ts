@@ -267,7 +267,7 @@ describe("booksLayout", () => {
     expect(west.length).toBeGreaterThan(0);
     for (const i of west) {
       const pl = plantById(i.plantId)!;
-      expect(pl.evergreen || ["alder", "italian-alder", "sea-buckthorn", "caragana", "goumi", "wax-myrtle", "pigeon-pea", "gliricidia", "mesquite"].includes(pl.id), pl.id).toBe(true);
+      expect(pl.evergreen || ["alder", "italian-alder", "sea-buckthorn", "goumi", "wax-myrtle", "pigeon-pea", "gliricidia", "mesquite"].includes(pl.id), pl.id).toBe(true);
     }
   });
 

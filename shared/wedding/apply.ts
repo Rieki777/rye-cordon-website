@@ -222,6 +222,29 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     return it;
   }
 
+  /**
+   * Build a batch of items. Inside a batch, an item may point at another by
+   * its place in the list ("bk000", "bk001", ...), which is how the starter
+   * layout from the books links a fruit tree to its partner before either
+   * has a real id.
+   */
+  function makeMany(list: ItemIn[], land: Pick<Land, "widthM" | "depthM">, known: Set<string>): Item[] {
+    const made = list.map((src) => makeItem({ ...src, partnerOf: undefined, companionOf: undefined }, land, known));
+    const resolve = (key: string | undefined): string | undefined => {
+      if (!key) return undefined;
+      const m = /^bk(\d{3})$/.exec(key);
+      if (m) return made[Number(m[1])]?.id;
+      return known.has(key) ? key : undefined;
+    };
+    list.forEach((src, i) => {
+      const partner = resolve(src.partnerOf);
+      const tree = resolve(src.companionOf);
+      if (partner && partner !== made[i].id) made[i].partnerOf = partner;
+      if (tree && tree !== made[i].id) made[i].companionOf = tree;
+    });
+    return made;
+  }
+
   let id: string | undefined;
   let deleteNow = false;
 
@@ -328,7 +351,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     case "item.addMany": {
       if (docs.plan.items.length + step.items.length > LIMITS.items) throw new StepError("full", "items");
       const known = new Set(docs.plan.items.map((i) => i.id));
-      const made = step.items.map((s) => makeItem(s, docs.plan.land, known));
+      const made = makeMany(step.items, docs.plan.land, known);
       mut("plan").items.push(...made);
       break;
     }
@@ -386,7 +409,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     case "items.replace": {
       if (docs.circle.claims.some(isLive)) throw new StepError("has-claims", "items");
       if (step.items.length > LIMITS.items) throw new StepError("full", "items");
-      const made = step.items.map((s) => makeItem(s, docs.plan.land, new Set<string>()));
+      const made = makeMany(step.items, docs.plan.land, new Set<string>());
       const plan = mut("plan");
       plan.items = made;
       for (const n of plan.notes) delete n.itemId;
