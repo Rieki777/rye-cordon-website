@@ -340,7 +340,11 @@ export function slopeWords(pct: number | undefined, faces: Compass | undefined):
 
 /** what the number can and cannot tell you, for under the sentence */
 export const SLOPE_CAUTION =
-  "This comes from open height data with cells about 90 meters across, read around the middle of the area your pin sits in, which can be a few kilometers from your land. It is a first look at the lie of the country, never a survey. Walk your own ground, and after a rain, to see where the water really goes.";
+  "I read this at your spot from open height data with cells about 90 meters across. It is good for the general fall of the land and no more: a first look, never a survey. Walk your own ground, and after a rain, to see where the water really goes.";
+
+/** shown instead of a slope when none was read at the person's own spot */
+export const SLOPE_INVITE =
+  "I have not read how the ground slopes at your spot. Tick the box above and look your place up from where you stand, or set which way it falls in the fields below.";
 
 /* ---------------- Koppen ---------------- */
 

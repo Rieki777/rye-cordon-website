@@ -9,10 +9,16 @@
  * to Open-Meteo, cached, stored in the design, answered, or written to a log.
  * The numbers a person typed never get further than the first line of the route.
  *
- * The lie of the land: one extra point list on the elevation request, a 5 by 5
- * grid 90 meters apart around the rounded pin, which gives the height at the
- * pin and, with a plane fitted to the grid, how steep the ground is and which
- * way it falls. Still two requests in all.
+ * The lie of the land is read only at the person's own exact spot, only when
+ * they ask (`exact`), never around the rounded pin, which can be ten kilometers
+ * from their land. A 5 by 5 grid 90 meters apart is centered on the exact spot
+ * for one elevation request, a plane is fitted, and the numbers are dropped:
+ * the exact spot is not stored, not cached, not logged and not answered, and
+ * neither is the slope cached (it would be keyed by the spot). 90 meters,
+ * because the open height data (Copernicus DEM, as Open-Meteo serves it) has
+ * cells about 90 meters across: points 30 meters apart came back as runs of
+ * three or four identical heights, so a finer grid would be pointless.
+ * Without `exact`, only the height at the rounded pin (one point) is asked.
  *
  * Manners: at most 2 requests in flight to any one host, one retry, a 12
  * second timeout, ten full years of daily values in a single request, and an
@@ -62,7 +68,7 @@ export interface EcoData {
 
 export interface PlaceClient {
   /** the figures for a pin (rounded here again, to be safe), or null when the open data could not be reached */
-  lookup(lat: number, lon: number): Promise<PlaceFacts | null>;
+  lookup(lat: number, lon: number, exact?: { lat: number; lon: number }): Promise<PlaceFacts | null>;
 }
 
 export interface PlaceOptions {
@@ -205,19 +211,14 @@ export function createPlace(opts: PlaceOptions = {}): PlaceClient {
     const archive =
       `${ARCHIVE}?${q}&start_date=${year - YEARS}-01-01&end_date=${year - 1}-12-31` +
       "&daily=temperature_2m_mean,temperature_2m_min,precipitation_sum,wind_direction_10m_dominant,wind_speed_10m_max&timezone=auto";
-    const pts = elevationPoints(lat, lon);
-    const heightUrl = `${ELEVATION}?latitude=${pts.map((p) => p.lat).join(",")}&longitude=${pts.map((p) => p.lon).join(",")}`;
-    const [weather, height] = await Promise.all([get(archive), get(heightUrl)]);
+    const [weather, height] = await Promise.all([get(archive), get(`${ELEVATION}?${q}`)]);
     const daily = dailyFrom(weather);
     const facts = daily ? climateFacts(daily, lat) : null;
     if (!facts) return null;
 
-    // the middle of the grid is the pin itself; the whole grid gives the lie of the land.
-    // A failed or odd answer leaves both out, and the weather facts still stand.
-    const heights = heightsFrom(height);
-    const mid = heights?.[(GRID_N * GRID_N - 1) / 2];
-    const elevationM = typeof mid === "number" ? Math.round(mid) : undefined;
-    const slope = heights ? fitSlope(heights) : null;
+    // the height at the rounded pin; a failed or odd answer leaves it out, and the weather facts still stand
+    const elev = (height as { elevation?: unknown } | null)?.elevation;
+    const elevationM = Array.isArray(elev) && typeof elev[0] === "number" && Number.isFinite(elev[0]) ? Math.round(elev[0]) : undefined;
 
     let names: { ecoregion: string; biome?: string } | null = null;
     try {
@@ -241,10 +242,17 @@ export function createPlace(opts: PlaceOptions = {}): PlaceClient {
       ...(facts.windFrom ? { windFrom: facts.windFrom } : {}),
       ...(facts.winterWindFrom ? { winterWindFrom: facts.winterWindFrom } : {}),
       ...(elevationM !== undefined ? { elevationM } : {}),
-      ...(slope ? { slopePct: slope.slopePct, ...(slope.slopeFaces ? { slopeFaces: slope.slopeFaces } : {}) } : {}),
       credit: placeCredit({ weather: true, ecoregion: !!names }),
       at: new Date(now()).toISOString(),
     };
+  }
+
+  /** the lie of the land at one exact spot: a single grid request, nothing kept. Null when it cannot be read. */
+  async function slopeAt(exact: { lat: number; lon: number }): Promise<{ slopePct: number; slopeFaces?: PlaceFacts["slopeFaces"] } | null> {
+    const pts = elevationPoints(exact.lat, exact.lon);
+    const url = `${ELEVATION}?latitude=${pts.map((p) => p.lat).join(",")}&longitude=${pts.map((p) => p.lon).join(",")}`;
+    const heights = heightsFrom(await get(url), GRID_N * GRID_N);
+    return heights ? fitSlope(heights) : null;
   }
 
   function remember(key: string, facts: PlaceFacts) {
@@ -258,7 +266,21 @@ export function createPlace(opts: PlaceOptions = {}): PlaceClient {
   }
 
   return {
-    lookup(rawLat, rawLon) {
+    async lookup(rawLat, rawLon, exact) {
+      const facts = await rounded(rawLat, rawLon);
+      if (!facts || !exact || !validPin(exact.lat, exact.lon) || !nearPin(facts, exact)) return facts;
+      let slope: Awaited<ReturnType<typeof slopeAt>> = null;
+      try {
+        slope = await slopeAt(exact);
+      } catch {
+        slope = null;
+      }
+      return slope ? { ...facts, slopePct: slope.slopePct, ...(slope.slopeFaces ? { slopeFaces: slope.slopeFaces } : {}) } : facts;
+    },
+  };
+
+  function rounded(rawLat: number, rawLon: number): Promise<PlaceFacts | null> {
+    {
       const lat = roundPin(rawLat);
       const lon = roundPin(rawLon);
       if (!validPin(lat, lon)) return Promise.resolve(null);
@@ -281,9 +303,13 @@ export function createPlace(opts: PlaceOptions = {}): PlaceClient {
       })();
       running.set(key, p);
       return p.then((f) => (f ? structuredClone(f) : null));
-    },
-  };
+    }
+  }
 }
+
+/** an exact spot is only believed when it lies within about 0.1 degree of the rounded pin */
+export const nearPin = (pin: { lat: number; lon: number }, exact: { lat: number; lon: number }): boolean =>
+  Math.abs(pin.lat - exact.lat) <= 0.1 && Math.abs(pin.lon - exact.lon) <= 0.1;
 
 /* ---------------- the route ---------------- */
 
@@ -311,7 +337,7 @@ export function addPlaceRoutes(router: Router, d: PlaceRouteDeps): void {
     "/place",
     d.route(async (req, res) => {
       const { wid, change } = await d.partner(req);
-      const body = (req.body ?? {}) as { lat?: unknown; lon?: unknown; forget?: unknown };
+      const body = (req.body ?? {}) as { lat?: unknown; lon?: unknown; forget?: unknown; exact?: { lat?: unknown; lon?: unknown } };
       if (body.forget === true) {
         res.json({ view: await change((docs, ctx) => withPlaceFacts(docs, null, {}, ctx)) });
         return;
@@ -319,8 +345,16 @@ export function addPlaceRoutes(router: Router, d: PlaceRouteDeps): void {
       if (!validPin(body.lat, body.lon)) return d.fail(res, "bad");
       const lat = roundPin(body.lat);
       const lon = roundPin(body.lon as number);
+      // the exact spot, when given, is for one slope reading and then dropped. It must lie near the rounded pin.
+      let exact: { lat: number; lon: number } | undefined;
+      if (body.exact !== undefined && body.exact !== null) {
+        const e = body.exact;
+        if (typeof e !== "object" || !validPin(e.lat, e.lon)) return d.fail(res, "bad");
+        exact = { lat: e.lat as number, lon: e.lon as number };
+        if (!nearPin({ lat, lon }, exact)) return d.fail(res, "bad");
+      }
       if (d.over(wid)) return d.fail(res, "slow-down");
-      const facts = await d.place.lookup(lat, lon);
+      const facts = await d.place.lookup(lat, lon, exact);
       if (!facts) {
         res.status(503).json({ error: "offline" });
         return;

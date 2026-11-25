@@ -534,8 +534,24 @@ describe("the facts card", () => {
     const flat = held_(withFacts({ ...FACTS, slopePct: 0 }, {}), "place", h(PlaceStage));
     expect(flat).toContain("The ground around here is close to flat.");
     expect(flat).toMatch(/aria-label="A level line: the ground here is close to flat\."/);
-    // a place looked up before the lie of the land was asked for simply has no such section
-    expect(html).not.toContain("The lie of the land");
+    // a place looked up without the box has no slope: the card says so and invites the box or the fields
+    expect(html).toContain("The lie of the land");
+    expect(html).toContain("I have not read how the ground slopes at your spot");
+    expect(html).not.toContain("The ground falls");
+    expect(html).not.toContain("The ground around here is close to flat");
+    expect(hill).toContain("I read this at your spot from open height data with cells about 90 meters across");
+    expect(hill).toContain("general fall of the land and no more");
+    expect(hill).not.toContain("I have not read how the ground slopes");
+  });
+
+  it("offers one unticked box to read the slope at the exact spot, and says the spot is not kept", () => {
+    const box = held_(landView(), "place", h(PlaceStage));
+    expect(box).toContain("Also read how the ground slopes right where I am");
+    expect(box).toMatch(/<input[^>]*type="checkbox"(?![^>]*checked)[^>]*>/);
+    expect(box).toContain("The exact spot is sent once to work that out and is not kept, only the slope is.");
+    expect(box).toContain("Use where I am now");
+    expect(box).toContain("Paste a map link or coordinates");
+    expect(box).toContain("I would rather choose by hand");
   });
 
   it("shows the sun here: where it rises and sets, and a ten meter tree's shadow", () => {

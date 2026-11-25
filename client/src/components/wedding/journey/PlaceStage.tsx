@@ -22,7 +22,7 @@ import { useWedding } from "@/components/wedding/store";
 import type { CanonPanel as CanonData } from "@shared/wedding/canon";
 import { LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
 import { defaultGate } from "@shared/wedding/land";
-import { COMPASS_WORDS, dayOfYear, frostFreeDays, frostWords, MONTH_NAMES, ourClimate, parsePin, roundPin, SLOPE_CAUTION, slopeWords } from "@shared/wedding/place";
+import { COMPASS_WORDS, dayOfYear, frostFreeDays, frostWords, MONTH_NAMES, ourClimate, parsePin, roundPin, SLOPE_CAUTION, SLOPE_INVITE, slopeWords } from "@shared/wedding/place";
 import { sunHere, type SunHere } from "@shared/wedding/sun";
 import { COMPASS, LIMITS, type Climate, type Compass, type Land, type LandMode, type Place, type PlaceFacts } from "@shared/wedding/types";
 
@@ -595,18 +595,22 @@ function Facts({ facts, land }: { facts: PlaceFacts; land: Land }) {
           </div>
         </section>
       ) : null}
-      {facts.slopePct !== undefined ? (
-        <section aria-labelledby="pf-slope" className="mt-4">
-          <h4 id="pf-slope" className="wr-label m-0">
-            The lie of the land
-          </h4>
-          <div className="flex items-center gap-4">
-            <SlopeRose faces={facts.slopeFaces} pct={facts.slopePct} />
-            <p className="m-0 text-[1.02rem] leading-snug">{slopeWords(facts.slopePct, facts.slopeFaces)}</p>
-          </div>
-          <p className="wr-hint mt-2">{SLOPE_CAUTION}</p>
-        </section>
-      ) : null}
+      <section aria-labelledby="pf-slope" className="mt-4">
+        <h4 id="pf-slope" className="wr-label m-0">
+          The lie of the land
+        </h4>
+        {facts.slopePct !== undefined ? (
+          <>
+            <div className="flex items-center gap-4">
+              <SlopeRose faces={facts.slopeFaces} pct={facts.slopePct} />
+              <p className="m-0 text-[1.02rem] leading-snug">{slopeWords(facts.slopePct, facts.slopeFaces)}</p>
+            </div>
+            <p className="wr-hint mt-2">{SLOPE_CAUTION}</p>
+          </>
+        ) : (
+          <p className="m-0 mt-1 text-[1.02rem] leading-snug">{SLOPE_INVITE}</p>
+        )}
+      </section>
 
       <section aria-labelledby="pf-sun" className="mt-4">
         <h4 id="pf-sun" className="wr-label m-0">
@@ -641,18 +645,22 @@ function WhereIsYourLand({ isLand }: { isLand: boolean }) {
   const [looking, setLooking] = useState(false);
   const result = useRef<HTMLHeadingElement>(null);
   const [fresh, setFresh] = useState(0);
+  const [readSlope, setReadSlope] = useState(false);
 
   // after a lookup lands, bring the reader to what it found
   useEffect(() => {
     if (fresh) result.current?.focus();
   }, [fresh]);
 
-  const run = async (pin: { lat: number; lon: number } | null) => {
+  const run = async (pin: { lat: number; lon: number } | null, exactOk = false) => {
     setProblem("");
     setNote("");
     setLooking(true);
-    // round before anything leaves this page: only a rounded spot is ever sent
-    const ok = await findPlace(pin ? { lat: roundPin(pin.lat), lon: roundPin(pin.lon) } : null);
+    // The rounded spot is what is kept. Only when the box is ticked, and the spot came from this browser's
+    // location or exact numbers, the exact spot goes along once, for one slope reading, and is not kept.
+    // The store's findPlace takes `(pin, { exact })`: cast until it does (see the report to the lead).
+    const find = findPlace as unknown as (p: { lat: number; lon: number } | null, o?: { exact?: { lat: number; lon: number } }) => Promise<boolean>;
+    const ok = await find(pin ? { lat: roundPin(pin.lat), lon: roundPin(pin.lon) } : null, pin && exactOk && readSlope ? { exact: { lat: pin.lat, lon: pin.lon } } : undefined);
     setLooking(false);
     if (ok) {
       if (pin) {
@@ -677,7 +685,7 @@ function WhereIsYourLand({ isLand }: { isLand: boolean }) {
     navigator.geolocation.getCurrentPosition(
       (p) => {
         setLooking(false);
-        void run({ lat: p.coords.latitude, lon: p.coords.longitude });
+        void run({ lat: p.coords.latitude, lon: p.coords.longitude }, true);
       },
       (e) => {
         setLooking(false);
@@ -700,7 +708,7 @@ function WhereIsYourLand({ isLand }: { isLand: boolean }) {
     }
     // the exact numbers are dropped from the page as soon as they are read
     setText("");
-    void run({ lat: r.lat, lon: r.lon });
+    void run({ lat: r.lat, lon: r.lon }, true);
   };
 
   const wait = looking || busy;
@@ -736,6 +744,14 @@ function WhereIsYourLand({ isLand }: { isLand: boolean }) {
         >
           I would rather choose by hand
         </Button>
+      </div>
+      <div className="mt-2">
+        <Check
+          label="Also read how the ground slopes right where I am"
+          checked={readSlope}
+          onChange={(e) => setReadSlope(e.target.checked)}
+          hint="The exact spot is sent once to work that out and is not kept, only the slope is. It only applies to where I am now and to coordinates or a map link with a spot in it."
+        />
       </div>
 
       {way === "paste" ? (

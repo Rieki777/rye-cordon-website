@@ -138,8 +138,8 @@ export function keylineGuide(land: Land): KeylineGuide {
       ok: false,
       ...(pct !== undefined ? { pct } : {}),
       invite: flat
-        ? "The open data says the ground around here is close to flat, so there is no real contour to follow. If your own land slopes, set which way it falls and I'll suggest a first swale."
-        : "I need to know which way your land falls. Look up your place, or set the slope yourself after a walk in the rain, and I'll suggest a first swale on contour.",
+        ? "Read at your spot, the ground looks close to flat, so there is no real contour to follow. If your own land slopes, set which way it falls and I'll suggest a first swale."
+        : "I need to know which way your land falls. Look your place up with the box ticked to read the slope at your spot, or set which way it falls yourself after a walk in the rain, and I'll suggest a first swale on contour.",
       ...common,
     };
   }

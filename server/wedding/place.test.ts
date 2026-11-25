@@ -840,63 +840,79 @@ describe("the lie of the land", () => {
   });
 });
 
-describe("the place client and the lie of the land", () => {
-  it("adds the slope and the pin's height from one list of points, in the same two calls", async () => {
+const EXACT = { lat: 48.8566, lon: 2.3522 };
+const DIGITS = /48\.85|2\.352|2\.35\b/;
+const isGrid = (url: string) => url.includes("/v1/elevation") && (new URL(url).searchParams.get("latitude") ?? "").split(",").length === 25;
+
+describe("the place client reads the slope only at an exact spot, by request", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("without an exact spot asks no elevation grid, and has no slope (the pin's own height stays)", async () => {
     const m = fakeMeteo();
-    const f = (await createPlace({ fetch: m.fn, now: () => T0, eco: null }).lookup(48.8566, 2.3522))!;
-    expect(f.slopePct).toBe(6);
-    expect(f.slopeFaces).toBe("SE");
+    const f = (await createPlace({ fetch: m.fn, now: () => T0, eco: null }).lookup(EXACT.lat, EXACT.lon))!;
+    expect(f.slopePct).toBeUndefined();
+    expect(f.slopeFaces).toBeUndefined();
     expect(f.elevationM).toBe(56);
     expect(m.calls).toHaveLength(2);
-    const q = new URL(m.calls.find((c) => c.url.includes("/v1/elevation"))!.url).searchParams;
-    expect(q.get("latitude")!.split(",")).toHaveLength(25);
-    expect(q.get("longitude")!.split(",")).toHaveLength(25);
-    // only points around the rounded pin go out, never the numbers that were typed
-    for (const c of m.calls) expect(c.url).not.toMatch(/48\.85|2\.35/);
+    expect(m.calls.some((c) => isGrid(c.url))).toBe(false);
   });
 
-  it("keeps the slope in the cache with the rest", async () => {
+  it("with an exact spot centers one 5 by 5 grid on it and reads the slope", async () => {
+    const m = fakeMeteo();
+    const f = (await createPlace({ fetch: m.fn, now: () => T0, eco: null }).lookup(EXACT.lat, EXACT.lon, EXACT))!;
+    expect(f.slopePct).toBe(6);
+    expect(f.slopeFaces).toBe("SE");
+    expect(f.lat).toBe(48.9);
+    expect(f.lon).toBe(2.4);
+    const grids = m.calls.filter((c) => isGrid(c.url));
+    expect(grids).toHaveLength(1);
+    const q = new URL(grids[0].url).searchParams;
+    expect(Number(q.get("latitude")!.split(",")[12])).toBeCloseTo(EXACT.lat, 4);
+    expect(Number(q.get("longitude")!.split(",")[12])).toBeCloseTo(EXACT.lon, 4);
+    // the weather and the pin's height still go out for the rounded pin only
+    for (const c of m.calls.filter((c) => !isGrid(c.url))) expect(c.url).not.toMatch(DIGITS);
+  });
+
+  it("keeps nothing of the exact spot: the answer, a later lookup and the slope are not cached", async () => {
     const m = fakeMeteo();
     const p = createPlace({ fetch: m.fn, now: () => T0, eco: null });
-    await p.lookup(48.9, 2.4);
-    const again = (await p.lookup(48.9, 2.4))!;
+    const a = (await p.lookup(EXACT.lat, EXACT.lon, EXACT))!;
+    expect(JSON.stringify(a)).not.toMatch(DIGITS);
+    // the weather is cached by the rounded pin, the slope is read again each time and never kept
+    expect(m.calls).toHaveLength(3);
+    const again = (await p.lookup(EXACT.lat, EXACT.lon, EXACT))!;
     expect(again.slopeFaces).toBe("SE");
-    expect(m.calls).toHaveLength(2);
+    expect(m.calls).toHaveLength(4);
+    const plain = (await p.lookup(EXACT.lat, EXACT.lon))!;
+    expect(plain.slopePct).toBeUndefined();
+    expect(plain.slopeFaces).toBeUndefined();
+    expect(m.calls).toHaveLength(4);
+    expect(JSON.stringify(plain)).not.toMatch(DIGITS);
   });
 
-  it("leaves a flat place without a direction", async () => {
-    const m = fakeMeteo({ elevation: () => json({ elevation: new Array(25).fill(12) }) });
-    const f = (await createPlace({ fetch: m.fn, now: () => T0, eco: null }).lookup(52.4, 4.9))!;
-    expect(f.slopePct).toBe(0);
-    expect(f.slopeFaces).toBeUndefined();
-    expect(f.elevationM).toBe(12);
+  it("ignores an exact spot that is not near the pin, and one that is not a place", async () => {
+    const m = fakeMeteo();
+    const p = createPlace({ fetch: m.fn, now: () => T0, eco: null });
+    expect((await p.lookup(48.9, 2.4, { lat: 49.5, lon: 2.4 }))!.slopePct).toBeUndefined();
+    expect((await p.lookup(48.9, 2.4, { lat: Number.NaN, lon: 2.4 }))!.slopePct).toBeUndefined();
+    expect(m.calls.some((c) => isGrid(c.url))).toBe(false);
   });
 
-  it("still answers with the weather when the elevation call fails or is not a grid", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const bad: (() => Response)[] = [
-      () => json({ reason: "no" }, 400),
-      () => json({ elevation: [56] }),
-      () => new Response("<html>", { status: 200 }),
-      () => {
-        throw new Error("down");
-      },
-    ];
-    for (const elevation of bad) {
-      const m = fakeMeteo({ elevation });
-      const f = (await createPlace({ fetch: m.fn, now: () => T0, eco: null, retryDelayMs: 0 }).lookup(48.9, 2.4))!;
-      expect(f.koppen).toBeTruthy();
-      expect(f.rainMm).toHaveLength(12);
-      expect(f.slopePct).toBeUndefined();
-      expect(f.slopeFaces).toBeUndefined();
-      expect(f.elevationM).toBeUndefined();
-    }
+  it("answers with the weather alone when the grid cannot be read, and says nothing of the spot in a log", async () => {
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "warn").mockImplementation((...a: unknown[]) => void logs.push(a.map(String).join(" ")));
+    const m = fakeMeteo({ elevation: () => json({ reason: "no" }, 400) });
+    const f = (await createPlace({ fetch: m.fn, now: () => T0, eco: null, retryDelayMs: 0 }).lookup(EXACT.lat, EXACT.lon, EXACT))!;
+    expect(f.koppen).toBeTruthy();
+    expect(f.slopePct).toBeUndefined();
+    expect(logs.length).toBeGreaterThan(0);
+    expect(logs.join("\n")).not.toMatch(/48\.|2\.3|latitude/);
+    spy.mockRestore();
   });
 
-  it("reads the southern hemisphere's grid the same way", async () => {
-    const f = (await createPlace({ fetch: fakeMeteo().fn, now: () => T0, eco: null }).lookup(-33.9, 151.2))!;
+  it("reads the southern hemisphere the same way", async () => {
+    const f = (await createPlace({ fetch: fakeMeteo().fn, now: () => T0, eco: null }).lookup(-33.87, 151.21, { lat: -33.87, lon: 151.21 }))!;
     expect(f.slopeFaces).toBe("SE");
-    expect(f.slopePct).toBe(6);
   });
 });
 
@@ -930,11 +946,13 @@ describe("POST /api/w/place", () => {
   let base = "";
   let handle: WeddingHandle;
   const asked: [number, number][] = [];
+  const exacts: ({ lat: number; lon: number } | undefined)[] = [];
   let offline = false;
   const place: PlaceClient = {
-    async lookup(lat, lon) {
+    async lookup(lat, lon, exact) {
       asked.push([lat, lon]);
-      return offline ? null : fakeFacts(lat, lon);
+      exacts.push(exact);
+      return offline ? null : fakeFacts(lat, lon, exact ? { slopePct: 6, slopeFaces: "SE" } : {});
     },
   };
   let ipN = 0;
@@ -956,6 +974,7 @@ describe("POST /api/w/place", () => {
   afterEach(() => {
     offline = false;
     asked.length = 0;
+    exacts.length = 0;
   });
 
   /** one browser with its own cookie and address */
@@ -1015,6 +1034,42 @@ describe("POST /api/w/place", () => {
     expect(land.hemisphere).toBe("N");
     expect(land.ecoregion).toBe("European Atlantic mixed forests");
     expect(land.windFrom).toBe("SW");
+  });
+
+  it("passes an exact spot on only when it is sent, and then never stores, answers, exports or logs it", async () => {
+    const logs: string[] = [];
+    const spies = (["log", "warn", "error", "info", "debug"] as const).map((k) => vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void logs.push(a.map(String).join(" "))));
+    try {
+      const w = await design();
+      const exact = { lat: 48.856614, lon: 2.352222 };
+      const none = await look(w, exact);
+      expect(none.status).toBe(200);
+      expect(exacts).toEqual([undefined]); // a pin alone is not an exact spot
+      expect(none.body.view.plan.land.facts.slopePct).toBeUndefined();
+      expect(none.body.view.plan.land.slopeFaces).toBeUndefined();
+
+      const r = await look(w, { ...exact, exact });
+      expect(r.status).toBe(200);
+      expect(exacts[1]).toEqual(exact);
+      expect(asked).toEqual([[48.9, 2.4], [48.9, 2.4]]);
+      expect(r.body.view.plan.land.facts).toMatchObject({ lat: 48.9, lon: 2.4, slopePct: 6, slopeFaces: "SE" });
+      expect(r.body.view.plan.land.slopeFaces).toBe("SE");
+      const everything = [r.text, JSON.stringify(await handle.repo.load(w.wid)), (await w.a.req("GET", "/api/w/export", { sid: w.sid })).text, (await w.a.req("GET", "/api/w/me", { sid: w.sid })).text];
+      for (const t of everything) expect(t).not.toMatch(/48\.856|2\.352/);
+      expect(logs.join("\n")).not.toMatch(/48\.856|2\.352/);
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+  });
+
+  it("refuses an exact spot that is far from the pin, or is not a place, as bad, and looks nothing up", async () => {
+    const w = await design();
+    for (const exact of [{ lat: 49.5, lon: 2.35 }, { lat: 48.85, lon: 3.1 }, { lat: "x", lon: 2.35 }, { lat: 91, lon: 2.35 }, "48.85,2.35", 7]) {
+      const r = await look(w, { ...PARIS, exact });
+      expect(r.status, JSON.stringify(exact)).toBe(400);
+      expect(r.body).toEqual({ error: "bad" });
+    }
+    expect(asked).toEqual([]);
   });
 
   it("never stores, answers or logs the exact pin", async () => {
