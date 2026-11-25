@@ -134,6 +134,9 @@ export const DEFAULT_GARDEN_STYLE: GardenStyle = "polyculture";
 export const gardenStyle = (item: { role: ItemRole; style?: GardenStyle }): GardenStyle | undefined =>
   item.role === "garden" ? (item.style ?? DEFAULT_GARDEN_STYLE) : undefined;
 
+/** Where a plant is on its way to the land. The books tell of seedlings raised in pots at home before the land exists. */
+export type Growing = "seed" | "pot" | "ready" | "ground";
+
 /** Roles drawn as a line through `item.path`. */
 export const LINE_ROLES: ItemRole[] = ["creek", "swale", "path"];
 export const isLine = (role: ItemRole) => LINE_ROLES.includes(role);
@@ -196,6 +199,8 @@ export interface Item {
   path?: Point[];
   /** which of the nine food forest layers a "layer-plant" belongs to */
   layer?: Layer;
+  /** where a plant is on its way to the land: a seed, in a pot at home, ready to go in, or in the ground */
+  growing?: Growing;
   /** a garden's way of growing. Absent on a garden means a mixed polyculture. */
   style?: GardenStyle;
   /** the plants blended in a garden or patch, by library id (up to 40) */

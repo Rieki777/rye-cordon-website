@@ -306,6 +306,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (!src.layer) throw new StepError("bad", "which layer");
       it.layer = src.layer as Layer;
     }
+    if (src.growing) it.growing = src.growing;
     if (src.style && src.role === "garden") it.style = src.style;
     if (src.mix?.length) it.mix = Array.from(new Set(src.mix));
     if (src.round) it.round = src.round;
