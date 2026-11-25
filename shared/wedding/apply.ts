@@ -1,11 +1,28 @@
 /*
- * STUB, replaced by lane A. The one place a wedding changes.
- * Pure: no clock, no randomness, no storage. The server and the sample
- * wedding both call it, so they can never disagree.
+ * The one place a wedding changes. Pure: no clock, no randomness, no storage.
+ * The server and the sample wedding both call it, so they can never disagree.
+ * A step goes in with who is asking, and either a new set of documents comes
+ * out (with the list of which ones changed) or a StepError says why not.
+ * The input documents are never touched: every document a step changes is
+ * copied first.
  */
 
-import type { Step } from "./steps";
-import type { Actor, DocName, Docs, Word } from "./types";
+import { spotNumbers } from "./land";
+import { STEP_ROLES, StepError, type ItemIn, type Step } from "./steps";
+import { who } from "./terms";
+import {
+  LIMITS,
+  ROLE_KIND,
+  type Actor,
+  type Claim,
+  type DocName,
+  type Docs,
+  type Item,
+  type Land,
+  type Point,
+  type Seat,
+  type Word,
+} from "./types";
 
 export interface ApplyCtx {
   /** ISO time of this step */
@@ -32,17 +49,825 @@ export interface NewWedding {
   email?: string;
 }
 
+/* ---------------- small helpers ---------------- */
+
+const MAX_SONGS = 200;
+const MAX_GATHERINGS = 200;
+
+/** Web addresses are never kept from elders, households and guests. */
+export function stripUrls(text: string): string {
+  return text
+    .replace(/\b(?:https?:\/\/|www\.)\S*/gi, " ")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/ +([,.;:!?])/g, "$1")
+    .trim();
+}
+
+const isLive = (c: Claim) => !c.releasedAt;
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const onLand = (land: Pick<Land, "widthM" | "depthM">, p: Point) =>
+  p.x >= 0 && p.x <= land.widthM && p.y >= 0 && p.y <= land.depthM;
+const clampTo = (land: Pick<Land, "widthM" | "depthM">, p: Point): Point => ({
+  x: Math.min(Math.max(p.x, 0), land.widthM),
+  y: Math.min(Math.max(p.y, 0), land.depthM),
+});
+
+/** How many of an item nobody holds yet. Pending claims count as held. */
+function leftOf(item: Item, claims: Claim[]): number {
+  const held = claims.filter((c) => c.itemId === item.id && isLive(c)).reduce((n, c) => n + c.qty, 0);
+  return item.qty - held;
+}
+
+function freshDocs(wid: string, now: string): Docs {
+  return {
+    plan: {
+      v: 1,
+      id: wid,
+      createdAt: now,
+      updatedAt: now,
+      couple: {
+        seats: { a: { word: "God", joined: false }, b: { word: "Goddess", joined: false } },
+      },
+      land: {
+        mode: "have",
+        widthM: 100,
+        depthM: 100,
+        hemisphere: "N",
+        climate: "temperate",
+        upIs: "N",
+        gate: { x: 50, y: 100 },
+        places: [],
+      },
+      items: [],
+      notes: [],
+      elders: { suggestions: [] },
+      settings: { showNames: true, speakers: ["a"], crowning: "a", familyDay: "08-29", holidays: false },
+    },
+    circle: { v: 1, households: [], claims: [], offers: [], rhymes: [], songs: [], gatherings: [] },
+    day: { v: 1, order: [], phase: "before", at: 0, arrived: [], planted: [], eve: {} },
+    after: { v: 1, journal: [] },
+    priv: {
+      v: 1,
+      emails: {},
+      guestEmails: {},
+      reflections: {},
+      addons: {},
+      gens: { a: 1, b: 1, invite: 1, elder: 1, guest: 0, households: {} },
+    },
+  };
+}
+
 /** A fresh wedding: seat a has joined, the land is an empty temperate hectare. */
-export function newDocs(_wid: string, _input: NewWedding, _ctx: ApplyCtx): Docs {
-  throw new Error("lane A");
+export function newDocs(wid: string, input: NewWedding, ctx: ApplyCtx): Docs {
+  const d = freshDocs(wid, ctx.now);
+  d.plan.couple.seats.a = { word: input.a.word, joined: true };
+  if (input.a.name?.trim()) d.plan.couple.seats.a.name = input.a.name.trim();
+  if (input.ownWords?.trim()) d.plan.couple.seats.a.ownWords = input.ownWords.trim();
+  d.plan.couple.seats.b = { word: input.b.word, joined: false };
+  if (input.b.name?.trim()) d.plan.couple.seats.b.name = input.b.name.trim();
+  if (input.email?.trim()) d.priv.emails.a = input.email.trim();
+  return d;
 }
 
 /** The second partner opens their invite: seat b joins. */
-export function joinSeatB(_docs: Docs, _ctx: ApplyCtx): Docs {
-  throw new Error("lane A");
+export function joinSeatB(docs: Docs, ctx: ApplyCtx): Docs {
+  const plan = structuredClone(docs.plan);
+  plan.couple.seats.b.joined = true;
+  plan.v += 1;
+  plan.updatedAt = ctx.now;
+  return { ...docs, plan };
 }
 
+/* ---------------- applying a step ---------------- */
+
 /** Apply one step, or throw a StepError. Never mutates its input. */
-export function applyStep(_docs: Docs, _step: Step, _actor: Actor, _ctx: ApplyCtx): Applied {
-  throw new Error("lane A");
+export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): Applied {
+  if (!STEP_ROLES[step.step]?.includes(actor.role)) throw new StepError("not-allowed", step.step);
+
+  // Copy a document the first time a step wants to change it.
+  const changed = new Set<DocName>();
+  const out: Docs = { ...docs };
+  function mut<K extends DocName>(name: K): Docs[K] {
+    if (!changed.has(name)) {
+      changed.add(name);
+      out[name] = structuredClone(docs[name]);
+    }
+    return out[name];
+  }
+
+  const isPartner = actor.role === "partner";
+  const seat = (): Seat => {
+    if (!actor.seat) throw new StepError("not-allowed", "no seat");
+    return actor.seat;
+  };
+  const clean = (text: string): string => (isPartner ? text.trim() : stripUrls(text));
+  const needText = (text: string): string => {
+    const t = clean(text);
+    if (!t) throw new StepError("bad", "empty text");
+    return t;
+  };
+  const point = (p: Point, land: Pick<Land, "widthM" | "depthM"> = docs.plan.land): Point => {
+    if (!onLand(land, p)) throw new StepError("bad", "off the land");
+    return { x: p.x, y: p.y };
+  };
+  const findItem = (id: string) => docs.plan.items.find((i) => i.id === id);
+  const itemOrThrow = (id: string) => {
+    const it = findItem(id);
+    if (!it) throw new StepError("not-found", "item");
+    return it;
+  };
+
+  /** does this actor hold this claim? */
+  const owns = (c: Claim) =>
+    (!!actor.guestId && c.guestId === actor.guestId) || (!!actor.householdId && c.householdId === actor.householdId);
+
+  const liveClaim = (id: string) => {
+    const c = docs.circle.claims.find((x) => x.id === id && isLive(x));
+    if (!c) throw new StepError("not-found", "claim");
+    return c;
+  };
+
+  /** release a claim inside the working copy */
+  function releaseClaim(id: string) {
+    const circle = mut("circle");
+    const c = circle.claims.find((x) => x.id === id)!;
+    c.releasedAt = ctx.now;
+    if (docs.day.arrived.includes(id)) mut("day").arrived = docs.day.arrived.filter((x) => x !== id);
+    if (id in docs.priv.guestEmails) delete mut("priv").guestEmails[id];
+  }
+
+  /** build a stored item from what a partner sent */
+  function makeItem(src: ItemIn, land: Pick<Land, "widthM" | "depthM">, ids: Set<string>): Item {
+    const it: Item = {
+      id: ctx.id(),
+      role: src.role,
+      label: src.label.trim(),
+      qty: src.qty,
+      when: src.when,
+      gift: { ...src.gift },
+      touchedBy: seat(),
+      touchedAt: ctx.now,
+    };
+    if (src.plantId) it.plantId = src.plantId;
+    if (src.custom) it.custom = { ...src.custom };
+    if (src.at) it.at = point(src.at, land);
+    if (src.row) it.row = point(src.row, land);
+    if (src.area) it.area = { ...src.area };
+    if (src.round) it.round = src.round;
+    if (src.variety) it.variety = src.variety;
+    if (src.size) it.size = src.size;
+    if (src.childName) it.childName = src.childName;
+    if (src.partnerOf && ids.has(src.partnerOf)) it.partnerOf = src.partnerOf;
+    if (src.companionOf && ids.has(src.companionOf)) it.companionOf = src.companionOf;
+    return it;
+  }
+
+  let id: string | undefined;
+  let deleteNow = false;
+
+  switch (step.step) {
+    /* ---- the couple ---- */
+    case "couple.set": {
+      const s = mut("plan").couple.seats[step.seat];
+      if (step.word) s.word = step.word;
+      if (step.name !== undefined) {
+        const n = step.name?.trim();
+        if (n) s.name = n;
+        else delete s.name;
+      }
+      if (step.ownWords !== undefined) {
+        const w = step.ownWords?.trim();
+        if (w) s.ownWords = w;
+        else delete s.ownWords;
+      }
+      break;
+    }
+    case "couple.story": {
+      const c = mut("plan").couple;
+      if (step.howWeMet !== undefined) {
+        const t = step.howWeMet?.trim();
+        if (t) c.howWeMet = t;
+        else delete c.howWeMet;
+      }
+      if (step.children !== undefined) c.children = step.children;
+      break;
+    }
+
+    /* ---- the land ---- */
+    case "land.set": {
+      const plan = mut("plan");
+      const land = plan.land;
+      if (step.mode) land.mode = step.mode;
+      if (step.widthM !== undefined) land.widthM = step.widthM;
+      if (step.depthM !== undefined) land.depthM = step.depthM;
+      if (step.hemisphere) land.hemisphere = step.hemisphere;
+      if (step.climate) land.climate = step.climate;
+      if (step.upIs) land.upIs = step.upIs as Land["upIs"];
+      if (step.zone !== undefined) {
+        if (step.zone === null) delete land.zone;
+        else land.zone = step.zone;
+      }
+      for (const k of ["slopeFaces", "waterRunsTo", "windFrom"] as const) {
+        const v = step[k];
+        if (v === undefined) continue;
+        if (v === null) delete land[k];
+        else land[k] = v as Land["slopeFaces"];
+      }
+      // anything that no longer fits on a smaller land is brought back onto it
+      for (const it of plan.items) {
+        if (it.at) it.at = clampTo(land, it.at);
+        if (it.row) it.row = clampTo(land, it.row);
+      }
+      for (const n of plan.notes) n.at = clampTo(land, n.at);
+      for (const s of plan.elders.suggestions) s.at = clampTo(land, s.at);
+      land.gate = clampTo(land, land.gate);
+      if (step.gate) land.gate = point(step.gate, land);
+      break;
+    }
+    case "place.add": {
+      const places = mut("plan").land.places;
+      if (places.length >= LIMITS.places) throw new StepError("full", "places");
+      id = ctx.id();
+      const p: Land["places"][number] = { id, name: step.name };
+      if (step.note) p.note = step.note;
+      if (step.felt) p.felt = step.felt;
+      places.push(p);
+      break;
+    }
+    case "place.update": {
+      if (!docs.plan.land.places.some((p) => p.id === step.id)) throw new StepError("not-found", "place");
+      const p = mut("plan").land.places.find((x) => x.id === step.id)!;
+      if (step.name) p.name = step.name;
+      if (step.note !== undefined) p.note = step.note;
+      if (step.felt !== undefined) p.felt = step.felt;
+      break;
+    }
+    case "place.remove": {
+      if (!docs.plan.land.places.some((p) => p.id === step.id)) throw new StepError("not-found", "place");
+      const land = mut("plan").land;
+      land.places = land.places.filter((p) => p.id !== step.id);
+      break;
+    }
+    case "place.choose": {
+      if (step.id !== null && !docs.plan.land.places.some((p) => p.id === step.id)) throw new StepError("not-found", "place");
+      for (const p of mut("plan").land.places) {
+        if (p.id === step.id) p.chosen = true;
+        else delete p.chosen;
+      }
+      break;
+    }
+
+    /* ---- the design ---- */
+    case "item.add": {
+      if (docs.plan.items.length + 1 > LIMITS.items) throw new StepError("full", "items");
+      const item = makeItem(step.item, docs.plan.land, new Set(docs.plan.items.map((i) => i.id)));
+      mut("plan").items.push(item);
+      id = item.id;
+      break;
+    }
+    case "item.addMany": {
+      if (docs.plan.items.length + step.items.length > LIMITS.items) throw new StepError("full", "items");
+      const known = new Set(docs.plan.items.map((i) => i.id));
+      const made = step.items.map((s) => makeItem(s, docs.plan.land, known));
+      mut("plan").items.push(...made);
+      break;
+    }
+    case "item.update": {
+      const old = itemOrThrow(step.id);
+      const p = step.patch;
+      if (p.qty !== undefined) {
+        const held = docs.circle.claims.filter((c) => c.itemId === old.id && isLive(c)).reduce((n, c) => n + c.qty, 0);
+        if (p.qty < held) throw new StepError("has-claims", "qty");
+      }
+      const at = p.at ? point(p.at) : undefined;
+      const row = p.row ? point(p.row) : undefined;
+      const known = new Set(docs.plan.items.filter((i) => i.id !== old.id).map((i) => i.id));
+      const it = mut("plan").items.find((i) => i.id === step.id)!;
+      const { gift, partnerOf, companionOf, at: _at, row: _row, ...rest } = p;
+      Object.assign(it, rest);
+      if (at) it.at = at;
+      if (row) it.row = row;
+      if (gift) it.gift = { ...it.gift, ...gift };
+      if (partnerOf !== undefined) {
+        if (known.has(partnerOf)) it.partnerOf = partnerOf;
+        else delete it.partnerOf;
+      }
+      if (companionOf !== undefined) {
+        if (known.has(companionOf)) it.companionOf = companionOf;
+        else delete it.companionOf;
+      }
+      it.touchedBy = seat();
+      it.touchedAt = ctx.now;
+      break;
+    }
+    case "item.remove": {
+      itemOrThrow(step.id);
+      if (docs.circle.claims.some((c) => c.itemId === step.id && isLive(c))) throw new StepError("has-claims", "item");
+      const plan = mut("plan");
+      plan.items = plan.items.filter((i) => i.id !== step.id);
+      for (const i of plan.items) {
+        if (i.partnerOf === step.id) delete i.partnerOf;
+        if (i.companionOf === step.id) delete i.companionOf;
+      }
+      for (const n of plan.notes) if (n.itemId === step.id) delete n.itemId;
+      for (const s of plan.elders.suggestions) if (s.itemId === step.id) delete s.itemId;
+      const day = docs.day;
+      if (day.order.includes(step.id) || day.spots?.[step.id] !== undefined || day.planted.includes(step.id)) {
+        const d = mut("day");
+        d.order = d.order.filter((x) => x !== step.id);
+        if (d.spots) delete d.spots[step.id];
+        d.planted = d.planted.filter((x) => x !== step.id);
+      }
+      if (docs.circle.households.some((h) => h.wishItemId === step.id)) {
+        for (const h of mut("circle").households) if (h.wishItemId === step.id) delete h.wishItemId;
+      }
+      break;
+    }
+    case "items.replace": {
+      if (docs.circle.claims.some(isLive)) throw new StepError("has-claims", "items");
+      if (step.items.length > LIMITS.items) throw new StepError("full", "items");
+      const made = step.items.map((s) => makeItem(s, docs.plan.land, new Set<string>()));
+      const plan = mut("plan");
+      plan.items = made;
+      for (const n of plan.notes) delete n.itemId;
+      for (const s of plan.elders.suggestions) delete s.itemId;
+      const d = mut("day");
+      d.order = [];
+      delete d.spots;
+      d.planted = [];
+      if (docs.circle.households.some((h) => h.wishItemId)) {
+        for (const h of mut("circle").households) delete h.wishItemId;
+      }
+      break;
+    }
+
+    /* ---- notes on the map ---- */
+    case "note.add": {
+      const plan = mut("plan");
+      if (plan.notes.length >= LIMITS.notes) throw new StepError("full", "notes");
+      const at = point(step.at);
+      if (step.itemId) itemOrThrow(step.itemId);
+      id = ctx.id();
+      plan.notes.push({
+        id,
+        at,
+        ...(step.itemId ? { itemId: step.itemId } : {}),
+        by: seat(),
+        text: step.text,
+        createdAt: ctx.now,
+        replies: [],
+      });
+      break;
+    }
+    case "note.reply": {
+      if (!docs.plan.notes.some((n) => n.id === step.id)) throw new StepError("not-found", "note");
+      mut("plan").notes.find((n) => n.id === step.id)!.replies.push({ by: seat(), text: step.text, at: ctx.now });
+      break;
+    }
+    case "note.agree": {
+      if (!docs.plan.notes.some((n) => n.id === step.id)) throw new StepError("not-found", "note");
+      const n = mut("plan").notes.find((x) => x.id === step.id)!;
+      if (step.agreed) n.agreedAt = ctx.now;
+      else delete n.agreedAt;
+      break;
+    }
+    case "note.remove": {
+      if (!docs.plan.notes.some((n) => n.id === step.id)) throw new StepError("not-found", "note");
+      const plan = mut("plan");
+      plan.notes = plan.notes.filter((n) => n.id !== step.id);
+      break;
+    }
+
+    /* ---- the elders ---- */
+    case "suggestion.add": {
+      if (docs.plan.elders.suggestions.length >= LIMITS.suggestions) throw new StepError("full", "suggestions");
+      const at = point(step.at);
+      const name = needText(step.name);
+      const text = needText(step.text);
+      id = ctx.id();
+      mut("plan").elders.suggestions.push({
+        id,
+        at,
+        ...(step.itemId && findItem(step.itemId) ? { itemId: step.itemId } : {}),
+        name,
+        text,
+        createdAt: ctx.now,
+      });
+      break;
+    }
+    case "suggestion.decide": {
+      if (!docs.plan.elders.suggestions.some((s) => s.id === step.id)) throw new StepError("not-found", "suggestion");
+      mut("plan").elders.suggestions.find((s) => s.id === step.id)!.decided = step.accept ? "accepted" : "declined";
+      break;
+    }
+    case "elders.bless": {
+      const e = mut("plan").elders;
+      if (step.blessed) e.blessedAt = ctx.now;
+      else delete e.blessedAt;
+      break;
+    }
+
+    /* ---- settings ---- */
+    case "settings.set": {
+      const s = mut("plan").settings;
+      if (step.showNames !== undefined) s.showNames = step.showNames;
+      if (step.speakers) s.speakers = Array.from(new Set(step.speakers));
+      if (step.crowning) s.crowning = step.crowning;
+      if (step.familyDay) s.familyDay = step.familyDay;
+      if (step.holidays !== undefined) s.holidays = step.holidays;
+      break;
+    }
+
+    /* ---- households ---- */
+    case "household.add": {
+      if (docs.circle.households.length >= LIMITS.households) throw new StepError("full", "households");
+      id = ctx.id();
+      const h: Docs["circle"]["households"][number] = { id, name: step.name, praise: step.praise };
+      if (step.wishItemId && findItem(step.wishItemId)) h.wishItemId = step.wishItemId;
+      mut("circle").households.push(h);
+      mut("priv").gens.households[id] = 1;
+      break;
+    }
+    case "household.update": {
+      if (!docs.circle.households.some((h) => h.id === step.id)) throw new StepError("not-found", "household");
+      if (step.wishItemId) itemOrThrow(step.wishItemId);
+      const h = mut("circle").households.find((x) => x.id === step.id)!;
+      if (step.name) h.name = step.name;
+      if (step.praise) h.praise = step.praise;
+      if (step.wishItemId !== undefined) {
+        if (step.wishItemId === null) delete h.wishItemId;
+        else h.wishItemId = step.wishItemId;
+      }
+      break;
+    }
+    case "household.remove": {
+      if (!docs.circle.households.some((h) => h.id === step.id)) throw new StepError("not-found", "household");
+      const live = docs.circle.claims.filter((c) => c.householdId === step.id && isLive(c));
+      mut("circle");
+      for (const c of live) releaseClaim(c.id);
+      out.circle.households = out.circle.households.filter((h) => h.id !== step.id);
+      delete mut("priv").gens.households[step.id];
+      break;
+    }
+
+    /* ---- claims ---- */
+    case "claim.add": {
+      const item = itemOrThrow(step.itemId);
+      if (!item.gift.open) throw new StepError("not-allowed", "gift is not open");
+      if (docs.circle.claims.length >= LIMITS.claims) throw new StepError("full", "claims");
+      if (step.qty > leftOf(item, docs.circle.claims)) throw new StepError("taken", "qty");
+      const name = needText(step.name);
+      const note = step.note ? clean(step.note) : "";
+      const claim: Claim = {
+        id: ctx.id(),
+        itemId: item.id,
+        guestId: actor.guestId,
+        name,
+        qty: step.qty,
+        createdAt: ctx.now,
+      };
+      if (note) claim.note = note;
+      if (isPartner) {
+        claim.byCouple = true;
+        claim.guestId = "couple";
+        if (step.forHouseholdId && docs.circle.households.some((h) => h.id === step.forHouseholdId)) {
+          claim.householdId = step.forHouseholdId;
+        }
+      } else {
+        if (actor.role === "household") {
+          if (!actor.householdId || !docs.circle.households.some((h) => h.id === actor.householdId)) {
+            throw new StepError("not-allowed", "household");
+          }
+          claim.householdId = actor.householdId;
+        }
+        if (item.gift.talkFirst) claim.pending = true;
+      }
+      mut("circle").claims.push(claim);
+      if (step.email) mut("priv").guestEmails[claim.id] = step.email;
+      id = claim.id;
+      break;
+    }
+    case "claim.release": {
+      const c = liveClaim(step.id);
+      if (!isPartner && !owns(c)) throw new StepError("not-yours", "claim");
+      releaseClaim(c.id);
+      break;
+    }
+    case "claim.confirm": {
+      const c = liveClaim(step.id);
+      if (step.yes) {
+        delete mut("circle").claims.find((x) => x.id === c.id)!.pending;
+      } else {
+        releaseClaim(c.id);
+      }
+      break;
+    }
+    case "claim.mine": {
+      const c = liveClaim(step.id);
+      if (!sameName(c.name, step.name)) throw new StepError("not-yours", "claim");
+      mut("circle").claims.find((x) => x.id === c.id)!.guestId = actor.guestId;
+      break;
+    }
+
+    /* ---- offers ---- */
+    case "offer.add": {
+      if (docs.circle.offers.length >= LIMITS.offers) throw new StepError("full", "offers");
+      const name = needText(step.name);
+      const text = needText(step.text);
+      id = ctx.id();
+      mut("circle").offers.push({
+        id,
+        guestId: actor.guestId,
+        ...(actor.householdId ? { householdId: actor.householdId } : {}),
+        name,
+        text,
+        createdAt: ctx.now,
+      });
+      break;
+    }
+    case "offer.place": {
+      const offer = docs.circle.offers.find((o) => o.id === step.id);
+      if (!offer) throw new StepError("not-found", "offer");
+      const item = itemOrThrow(step.itemId);
+      if (offer.placedItemId) throw new StepError("taken", "offer is placed");
+      if (docs.circle.claims.length >= LIMITS.claims) throw new StepError("full", "claims");
+      if (leftOf(item, docs.circle.claims) < 1) throw new StepError("taken", "qty");
+      const circle = mut("circle");
+      circle.offers.find((o) => o.id === step.id)!.placedItemId = item.id;
+      id = ctx.id();
+      circle.claims.push({
+        id,
+        itemId: item.id,
+        guestId: offer.guestId,
+        ...(offer.householdId ? { householdId: offer.householdId } : {}),
+        name: offer.name,
+        qty: 1,
+        createdAt: ctx.now,
+      });
+      break;
+    }
+    case "offer.decline": {
+      if (!docs.circle.offers.some((o) => o.id === step.id)) throw new StepError("not-found", "offer");
+      mut("circle").offers.find((o) => o.id === step.id)!.declinedAt = ctx.now;
+      break;
+    }
+
+    /* ---- festivities ---- */
+    case "rhyme.add": {
+      if (docs.circle.rhymes.length >= LIMITS.rhymes) throw new StepError("full", "rhymes");
+      const name = needText(step.name);
+      const text = needText(step.text);
+      id = ctx.id();
+      mut("circle").rhymes.push({ id, guestId: actor.guestId, name, text, createdAt: ctx.now });
+      break;
+    }
+    case "rhyme.hide": {
+      if (!docs.circle.rhymes.some((r) => r.id === step.id)) throw new StepError("not-found", "rhyme");
+      const r = mut("circle").rhymes.find((x) => x.id === step.id)!;
+      if (step.hidden) r.hidden = true;
+      else delete r.hidden;
+      break;
+    }
+    case "song.add": {
+      if (docs.circle.songs.length >= MAX_SONGS) throw new StepError("full", "songs");
+      id = ctx.id();
+      mut("circle").songs.push({ id, title: step.title, ...(step.url ? { url: step.url } : {}) });
+      break;
+    }
+    case "song.remove": {
+      if (!docs.circle.songs.some((s) => s.id === step.id)) throw new StepError("not-found", "song");
+      const c = mut("circle");
+      c.songs = c.songs.filter((s) => s.id !== step.id);
+      break;
+    }
+    case "gathering.add": {
+      if (docs.circle.gatherings.length >= MAX_GATHERINGS) throw new StepError("full", "gatherings");
+      id = ctx.id();
+      mut("circle").gatherings.push({
+        id,
+        date: step.date,
+        title: step.title,
+        ...(step.time ? { time: step.time } : {}),
+        ...(step.where ? { where: step.where } : {}),
+        ...(step.note ? { note: step.note } : {}),
+      });
+      break;
+    }
+    case "gathering.update": {
+      if (!docs.circle.gatherings.some((g) => g.id === step.id)) throw new StepError("not-found", "gathering");
+      const g = mut("circle").gatherings.find((x) => x.id === step.id)!;
+      if (step.date) g.date = step.date;
+      if (step.title) g.title = step.title;
+      if (step.time !== undefined) {
+        if (step.time === null) delete g.time;
+        else g.time = step.time;
+      }
+      if (step.where !== undefined) g.where = step.where;
+      if (step.note !== undefined) g.note = step.note;
+      break;
+    }
+    case "gathering.remove": {
+      if (!docs.circle.gatherings.some((g) => g.id === step.id)) throw new StepError("not-found", "gathering");
+      const c = mut("circle");
+      c.gatherings = c.gatherings.filter((g) => g.id !== step.id);
+      break;
+    }
+
+    /* ---- the eve and the day ---- */
+    case "day.set": {
+      const d = mut("day");
+      if (step.date !== undefined) {
+        if (step.date === null) delete d.date;
+        else d.date = step.date;
+      }
+      if (step.time !== undefined) {
+        if (step.time === null) delete d.time;
+        else d.time = step.time;
+      }
+      if (step.placeName !== undefined) {
+        const n = step.placeName?.trim();
+        if (n) d.placeName = n;
+        else delete d.placeName;
+      }
+      if (step.order) {
+        const have = new Set(docs.plan.items.map((i) => i.id));
+        d.order = Array.from(new Set(step.order.filter((x) => have.has(x))));
+      }
+      break;
+    }
+    case "day.freeze": {
+      const d = mut("day");
+      if (step.frozen) d.spots = spotNumbers(docs.plan, { ...docs.day, spots: undefined });
+      else delete d.spots;
+      break;
+    }
+    case "eve.check": {
+      mut("day").eve[step.key] = step.done;
+      break;
+    }
+    case "day.phase": {
+      const d = mut("day");
+      if (docs.day.phase === "before" && step.phase === "speech") d.at = 0;
+      d.phase = step.phase;
+      break;
+    }
+    case "day.at": {
+      mut("day").at = step.at;
+      break;
+    }
+    case "day.arrive": {
+      const c = liveClaim(step.claimId);
+      if (!isPartner && !owns(c)) throw new StepError("not-yours", "claim");
+      const d = mut("day");
+      d.arrived = d.arrived.filter((x) => x !== c.id);
+      if (step.here) d.arrived.push(c.id);
+      break;
+    }
+    case "item.planted": {
+      itemOrThrow(step.itemId);
+      if (!isPartner) {
+        const held = docs.circle.claims.some((c) => c.itemId === step.itemId && isLive(c) && owns(c));
+        if (!held) throw new StepError("not-yours", "item");
+      }
+      const d = mut("day");
+      d.planted = d.planted.filter((x) => x !== step.itemId);
+      if (step.planted) d.planted.push(step.itemId);
+      break;
+    }
+    case "day.plantAll": {
+      const d = mut("day");
+      const all = new Set(d.planted);
+      for (const it of docs.plan.items) {
+        const kind = ROLE_KIND[it.role];
+        if (it.when === "day" && (kind === "plant" || kind === "place")) all.add(it.id);
+      }
+      d.planted = Array.from(all);
+      break;
+    }
+
+    /* ---- after ---- */
+    case "journal.add": {
+      const after = docs.after;
+      if (after.journal.length >= LIMITS.journal) throw new StepError("full", "journal");
+      if (step.itemId) itemOrThrow(step.itemId);
+      id = ctx.id();
+      if (isPartner) {
+        const s = seat();
+        mut("after").journal.push({
+          id,
+          ...(step.itemId ? { itemId: step.itemId } : {}),
+          name: who(docs.plan, s).call,
+          by: "partner",
+          seat: s,
+          text: step.text,
+          createdAt: ctx.now,
+        });
+      } else {
+        if (!step.itemId || !step.name) throw new StepError("bad", "a guest names the tree and themselves");
+        const held = docs.circle.claims.some((c) => c.itemId === step.itemId && isLive(c) && owns(c));
+        if (!held) throw new StepError("not-yours", "item");
+        const name = needText(step.name);
+        const text = needText(step.text);
+        mut("after").journal.push({
+          id,
+          itemId: step.itemId,
+          name,
+          by: "guest",
+          guestId: actor.guestId,
+          text,
+          createdAt: ctx.now,
+        });
+      }
+      break;
+    }
+    case "journal.remove": {
+      if (!docs.after.journal.some((j) => j.id === step.id)) throw new StepError("not-found", "journal");
+      const a = mut("after");
+      a.journal = a.journal.filter((j) => j.id !== step.id);
+      break;
+    }
+
+    /* ---- private to the couple ---- */
+    case "addon.set": {
+      mut("priv").addons[step.id] = step.on;
+      break;
+    }
+    case "reflect.share": {
+      mut("priv").reflections[seat()] = { answers: { ...step.answers }, sharedAt: ctx.now };
+      break;
+    }
+    case "reflect.unshare": {
+      delete mut("priv").reflections[seat()];
+      break;
+    }
+    case "email.set": {
+      const p = mut("priv");
+      if (step.email) p.emails[seat()] = step.email.trim();
+      else delete p.emails[seat()];
+      break;
+    }
+    case "link.rotate": {
+      const gens = mut("priv").gens;
+      switch (step.kind) {
+        case "me":
+          gens[seat()] += 1;
+          break;
+        case "invite":
+          if (docs.plan.couple.seats.b.joined) throw new StepError("not-allowed", "invite already used");
+          gens.invite += 1;
+          break;
+        case "elder":
+          gens.elder += 1;
+          break;
+        case "guest":
+          if (!(gens.guest > 0)) throw new StepError("not-allowed", "guest link is off");
+          gens.guest += 1;
+          break;
+        case "household": {
+          if (!step.id) throw new StepError("bad", "household id");
+          if (!(step.id in gens.households)) throw new StepError("not-found", "household");
+          gens.households[step.id] += 1;
+          break;
+        }
+      }
+      break;
+    }
+    case "guestLink.set": {
+      const gens = mut("priv").gens;
+      const old = gens.guest;
+      if (step.on) {
+        if (!(old > 0)) gens.guest = Math.abs(old) + 1;
+      } else if (old > 0) {
+        gens.guest = -Math.abs(old);
+      }
+      break;
+    }
+    case "delete.ask": {
+      if (!docs.plan.couple.seats[seat() === "a" ? "b" : "a"].joined) {
+        deleteNow = true;
+        break;
+      }
+      if (!docs.priv.deleteAsk) mut("priv").deleteAsk = { by: seat(), at: ctx.now };
+      break;
+    }
+    case "delete.cancel": {
+      const ask = docs.priv.deleteAsk;
+      if (!ask) break;
+      if (ask.by !== seat()) throw new StepError("not-allowed", "only the one who asked");
+      delete mut("priv").deleteAsk;
+      break;
+    }
+    default: {
+      const never: never = step;
+      throw new StepError("bad", String((never as { step?: string }).step));
+    }
+  }
+
+  const touched = Array.from(changed);
+  for (const name of touched) out[name].v += 1;
+  if (changed.has("plan")) out.plan.updatedAt = ctx.now;
+  const result: Applied = { docs: out, touched };
+  if (id !== undefined) result.id = id;
+  if (deleteNow) result.deleteNow = true;
+  return result;
 }
