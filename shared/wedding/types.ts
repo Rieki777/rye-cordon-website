@@ -199,6 +199,8 @@ export interface Item {
   path?: Point[];
   /** which of the nine food forest layers a "layer-plant" belongs to */
   layer?: Layer;
+  /** the sides of a house or building that have windows that open, as compass directions */
+  windows?: Compass[];
   /** where a plant is on its way to the land: a seed, in a pot at home, ready to go in, or in the ground */
   growing?: Growing;
   /** a garden's way of growing. Absent on a garden means a mixed polyculture. */
@@ -304,6 +306,13 @@ export interface PlaceFacts {
   /** in the cold half of the year, where it differs */
   winterWindFrom?: Compass;
   elevationM?: number;
+  /**
+   * The lie of the land around the pin, from open elevation data that is coarse
+   * (about 30 meters a cell): how steep it is as a percent, and which way the
+   * ground falls. A guide for a first look, never a survey.
+   */
+  slopePct?: number;
+  slopeFaces?: Compass;
   /** the credits to show wherever these facts show */
   credit: string;
   /** when they were looked up, ISO */

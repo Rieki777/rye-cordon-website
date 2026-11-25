@@ -128,3 +128,10 @@ Lanes:
 - **Q, the plants and the mixes.** `shared/wedding/plants.ts`, `shared/wedding/land.ts`, `shared/wedding/guilds.ts`, `shared/wedding/wholeness.ts`, `shared/wedding/starters.ts`, a new `shared/wedding/polyculture.ts`, and tests `server/wedding/{plants,land,guilds,wholeness,starters,polyculture}.test.ts`.
 - **Art, garden styles.** `client/src/components/wedding/map/*` and `client/public/images/space/*`.
 - **R, the garden in the editor** (after lane K lands). `client/src/components/wedding/plan/*`.
+
+# Round 7: the lie of the land, the sun, the wind, and what was still open
+
+What the lead added (do not edit these files): `PlaceFacts.slopePct` and `PlaceFacts.slopeFaces`; `Item.windows` (compass sides of a house or building with windows that open).
+
+- **T, terrain, sun, wind and scent.** `server/wedding/place.ts`, `shared/wedding/place.ts`, new `shared/wedding/{sun,scent,keyline}.ts`, `shared/wedding/land.ts` (notes only), `client/src/components/wedding/journey/PlaceStage.tsx`, `DATA-LICENSES.md`, and tests `server/wedding/{place,sun,scent,keyline,land,journey}.test.ts`.
+- **U, the last of the books' list.** `client/src/components/wedding/ring/*`, `client/src/components/wedding/journey/{SettingsStage,StoryStage}.tsx`, `shared/wedding/copy.ts`, `shared/wedding/canon.ts` (add only), `server/wedding/commons.ts`, and tests `server/wedding/{ring,copy,journey,commons}.test.ts`.
