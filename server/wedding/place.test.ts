@@ -18,6 +18,13 @@ import {
   dayOfYear,
   decodeEcoGrid,
   ecoAt,
+  elevationPoints,
+  fitSlope,
+  GRID_N,
+  GRID_STEP_M,
+  heightsFrom,
+  SLOPE_CAUTION,
+  slopeWords,
   ecoNames,
   frostDates,
   frostFreeDays,
@@ -34,7 +41,8 @@ import {
   zoneFromColdest,
   type Daily,
 } from "../../shared/wedding/place";
-import type { Climate, PlaceFacts } from "../../shared/wedding/types";
+import { elevationPoints, fitSlope, GRID_N, GRID_STEP_M, heightsFrom, SLOPE_CAUTION, slopeWords } from "../../shared/wedding/place";
+import type { Climate, Compass, PlaceFacts } from "../../shared/wedding/types";
 import { registerWeddingRoutes, type WeddingHandle } from "./index";
 import { createPlace, dailyFrom, loadEcoData, type EcoData, type PlaceClient } from "./place";
 import { memoryStore } from "./store";
@@ -563,7 +571,14 @@ function fakeMeteo(over: { archive?: (n: number) => Response | Promise<Response>
         archives++;
         return over.archive ? await over.archive(archives) : json(archiveBody(Number(new URL(url).searchParams.get("latitude"))));
       }
-      return over.elevation ? await over.elevation() : json({ elevation: [56.0] });
+      if (over.elevation) return await over.elevation();
+      // the lie of the land: a plane that falls toward the south east, 6 in 100 (0.0424 each way), with the pin at 56
+      const q = new URL(url).searchParams;
+      const las = (q.get("latitude") ?? "").split(",").map(Number);
+      const los = (q.get("longitude") ?? "").split(",").map(Number);
+      const la0 = las[(las.length - 1) / 2];
+      const lo0 = los[(los.length - 1) / 2];
+      return json({ elevation: las.map((la, i) => Math.round((56 + (la - la0) * 111320 * 0.0424 - (los[i] - lo0) * 111320 * Math.cos((la0 * Math.PI) / 180) * 0.0424) * 10) / 10) });
     } finally {
       out.set(host, (out.get(host) ?? 1) - 1);
     }
@@ -730,6 +745,158 @@ describe("the place client", () => {
     const m = fakeMeteo();
     expect(await createPlace({ fetch: m.fn, eco: null }).lookup(95, 0)).toBeNull();
     expect(m.calls).toHaveLength(0);
+  });
+});
+
+/* ---------------- the lie of the land ---------------- */
+
+/** heights on the 5 by 5 grid (row 0 is the north edge) for a plane: east and north are the rise per meter toward each */
+function plane(east: number, north: number, base = 100, n = GRID_N, step = GRID_STEP_M): number[] {
+  const mid = (n - 1) / 2;
+  return Array.from({ length: n * n }, (_, i) => base + east * ((i % n) - mid) * step + north * (mid - Math.floor(i / n)) * step);
+}
+
+describe("the lie of the land", () => {
+  it("asks about a 5 by 5 grid, 90 meters apart, around the rounded pin", () => {
+    const pts = elevationPoints(48.9, 2.4);
+    expect(pts).toHaveLength(25);
+    expect(pts[12]).toEqual({ lat: 48.9, lon: 2.4 }); // the middle is the pin
+    expect(pts[0].lat).toBeGreaterThan(pts[24].lat); // row 0 is the north
+    expect(pts[0].lon).toBeLessThan(pts[24].lon);
+    expect((pts[0].lat - pts[20].lat) * 111320).toBeCloseTo(4 * GRID_STEP_M, -1);
+    // a degree of longitude is shorter in the north
+    expect((pts[4].lon - pts[0].lon) * 111320 * Math.cos((48.9 * Math.PI) / 180)).toBeCloseTo(4 * GRID_STEP_M, -1);
+  });
+
+  it("calls flat ground flat and gives it no direction", () => {
+    expect(fitSlope(plane(0, 0))).toEqual({ slopePct: 0 });
+    expect(fitSlope(plane(0.01, 0.005))).toEqual({ slopePct: 1 });
+    expect(fitSlope(plane(0.0199, 0))!.slopeFaces).toBeUndefined();
+  });
+
+  it("reads the compass way the ground falls, in all eight directions", () => {
+    const D = 0.04 / Math.SQRT2;
+    // the rise per meter toward the east and the north; the ground falls toward the lower side
+    const cases: [Compass, number, number][] = [
+      ["N", 0, -0.04],
+      ["NE", -D, -D],
+      ["E", -0.04, 0],
+      ["SE", -D, D],
+      ["S", 0, 0.04],
+      ["SW", D, D],
+      ["W", 0.04, 0],
+      ["NW", D, -D],
+    ];
+    for (const [way, east, north] of cases) {
+      const s = fitSlope(plane(east, north))!;
+      expect(s.slopeFaces, way).toBe(way);
+      expect(s.slopePct, way).toBe(4);
+    }
+  });
+
+  it("measures a steep slope", () => {
+    expect(fitSlope(plane(0.3, 0))).toEqual({ slopePct: 30, slopeFaces: "W" });
+    expect(fitSlope(plane(0.3, 0.4))).toEqual({ slopePct: 50, slopeFaces: "SW" });
+  });
+
+  it("is not thrown by a little noise, a missing height or a different base height", () => {
+    const noisy = plane(0, -0.06, 800).map((z, i) => z + (i % 2 ? 0.4 : -0.4));
+    expect(fitSlope(noisy)).toMatchObject({ slopePct: 6, slopeFaces: "N" });
+    const gaps: (number | null)[] = plane(-0.06, 0);
+    gaps[3] = null;
+    gaps[17] = null;
+    expect(fitSlope(gaps)).toEqual({ slopePct: 6, slopeFaces: "E" });
+  });
+
+  it("gives nothing when too few heights are there to fit a plane", () => {
+    const few: (number | null)[] = plane(0.05, 0);
+    for (let i = 0; i < 12; i++) few[i] = null;
+    expect(fitSlope(few)).toBeNull();
+    expect(fitSlope([1, 2, 3])).toBeNull();
+  });
+
+  it("reads the elevation answer and drops wild heights", () => {
+    expect(heightsFrom({ elevation: plane(0, 0) })).toHaveLength(25);
+    expect(heightsFrom({ elevation: [1, 2] })).toBeNull();
+    expect(heightsFrom(null)).toBeNull();
+    const odd = heightsFrom({ elevation: [...plane(0, 0).slice(0, 24), -9999] })!;
+    expect(odd[24]).toBeNull();
+  });
+
+  it("says it in plain words, with the honest caution", () => {
+    expect(slopeWords(6, "SE")).toBe("The ground falls gently to the southeast, about 6 in 100.");
+    expect(slopeWords(12, "N")).toContain("moderately");
+    expect(slopeWords(20, "W")).toContain("steeply");
+    expect(slopeWords(40, "W")).toContain("very steeply");
+    expect(slopeWords(1, undefined)).toBe("The ground around here is close to flat.");
+    expect(slopeWords(undefined, undefined)).toBe("");
+    expect(SLOPE_CAUTION).toMatch(/first look/);
+    expect(SLOPE_CAUTION).toMatch(/never a survey/);
+    expect(`${slopeWords(6, "SE")} ${SLOPE_CAUTION}`).not.toMatch(/[–—]/);
+  });
+
+  it("credits the height data", () => {
+    expect(placeCredit({ weather: true, ecoregion: false })).toMatch(/heights.*Copernicus DEM/);
+  });
+});
+
+describe("the place client and the lie of the land", () => {
+  it("adds the slope and the pin's height from one list of points, in the same two calls", async () => {
+    const m = fakeMeteo();
+    const f = (await createPlace({ fetch: m.fn, now: () => T0, eco: null }).lookup(48.8566, 2.3522))!;
+    expect(f.slopePct).toBe(6);
+    expect(f.slopeFaces).toBe("SE");
+    expect(f.elevationM).toBe(56);
+    expect(m.calls).toHaveLength(2);
+    const q = new URL(m.calls.find((c) => c.url.includes("/v1/elevation"))!.url).searchParams;
+    expect(q.get("latitude")!.split(",")).toHaveLength(25);
+    expect(q.get("longitude")!.split(",")).toHaveLength(25);
+    // only points around the rounded pin go out, never the numbers that were typed
+    for (const c of m.calls) expect(c.url).not.toMatch(/48\.85|2\.35/);
+  });
+
+  it("keeps the slope in the cache with the rest", async () => {
+    const m = fakeMeteo();
+    const p = createPlace({ fetch: m.fn, now: () => T0, eco: null });
+    await p.lookup(48.9, 2.4);
+    const again = (await p.lookup(48.9, 2.4))!;
+    expect(again.slopeFaces).toBe("SE");
+    expect(m.calls).toHaveLength(2);
+  });
+
+  it("leaves a flat place without a direction", async () => {
+    const m = fakeMeteo({ elevation: () => json({ elevation: new Array(25).fill(12) }) });
+    const f = (await createPlace({ fetch: m.fn, now: () => T0, eco: null }).lookup(52.4, 4.9))!;
+    expect(f.slopePct).toBe(0);
+    expect(f.slopeFaces).toBeUndefined();
+    expect(f.elevationM).toBe(12);
+  });
+
+  it("still answers with the weather when the elevation call fails or is not a grid", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const bad: (() => Response)[] = [
+      () => json({ reason: "no" }, 400),
+      () => json({ elevation: [56] }),
+      () => new Response("<html>", { status: 200 }),
+      () => {
+        throw new Error("down");
+      },
+    ];
+    for (const elevation of bad) {
+      const m = fakeMeteo({ elevation });
+      const f = (await createPlace({ fetch: m.fn, now: () => T0, eco: null, retryDelayMs: 0 }).lookup(48.9, 2.4))!;
+      expect(f.koppen).toBeTruthy();
+      expect(f.rainMm).toHaveLength(12);
+      expect(f.slopePct).toBeUndefined();
+      expect(f.slopeFaces).toBeUndefined();
+      expect(f.elevationM).toBeUndefined();
+    }
+  });
+
+  it("reads the southern hemisphere's grid the same way", async () => {
+    const f = (await createPlace({ fetch: fakeMeteo().fn, now: () => T0, eco: null }).lookup(-33.9, 151.2))!;
+    expect(f.slopeFaces).toBe("SE");
+    expect(f.slopePct).toBe(6);
   });
 });
 

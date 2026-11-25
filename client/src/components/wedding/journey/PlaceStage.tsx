@@ -22,7 +22,8 @@ import { useWedding } from "@/components/wedding/store";
 import type { CanonPanel as CanonData } from "@shared/wedding/canon";
 import { LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
 import { defaultGate } from "@shared/wedding/land";
-import { COMPASS_WORDS, dayOfYear, frostFreeDays, frostWords, MONTH_NAMES, ourClimate, parsePin, roundPin } from "@shared/wedding/place";
+import { COMPASS_WORDS, dayOfYear, frostFreeDays, frostWords, MONTH_NAMES, ourClimate, parsePin, roundPin, SLOPE_CAUTION, slopeWords } from "@shared/wedding/place";
+import { sunHere, type SunHere } from "@shared/wedding/sun";
 import { COMPASS, LIMITS, type Climate, type Compass, type Land, type LandMode, type Place, type PlaceFacts } from "@shared/wedding/types";
 
 /* ---------------- courting the land, and walking it before it is drawn ---------------- */
@@ -459,6 +460,73 @@ function WindRose({ windFrom, winterWindFrom }: { windFrom?: Compass; winterWind
   );
 }
 
+/** a small compass: which way the ground falls, as an arrow, or a level line when it is flat */
+function SlopeRose({ faces, pct }: { faces?: Compass; pct: number }) {
+  const c = 60;
+  const ang = faces ? (COMPASS.indexOf(faces) * 45 * Math.PI) / 180 : 0;
+  const tx = c + 36 * Math.sin(ang);
+  const ty = c - 36 * Math.cos(ang);
+  const head = (off: number) => `${tx - 11 * Math.sin(ang + off)},${ty + 11 * Math.cos(ang + off)}`;
+  const label = faces ? `A compass with an arrow showing the ground falls toward ${COMPASS_WORDS[faces]}, about ${pct} in 100.` : "A level line: the ground here is close to flat.";
+  return (
+    <svg viewBox="-8 -6 136 132" role="img" aria-label={label} className="block h-auto shrink-0" style={{ width: 140 }}>
+      <circle cx={c} cy={c} r="50" fill="var(--wr-card)" stroke="var(--wr-line-strong)" strokeWidth="1.2" />
+      {(["N", "E", "S", "W"] as const).map((d) => {
+        const a = (COMPASS.indexOf(d) * 45 * Math.PI) / 180;
+        return (
+          <text key={d} x={c + 57 * Math.sin(a)} y={c - 57 * Math.cos(a) + 4} textAnchor="middle" fontSize="11" fill="var(--wr-soft)" aria-hidden="true">
+            {d}
+          </text>
+        );
+      })}
+      {faces ? (
+        <g stroke="var(--wr-gold)" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <line x1={c - 28 * Math.sin(ang)} y1={c + 28 * Math.cos(ang)} x2={tx} y2={ty} />
+          <polyline points={`${head(0.55)} ${tx},${ty} ${head(-0.55)}`} />
+        </g>
+      ) : (
+        <line x1="26" y1={c} x2="94" y2={c} stroke="var(--wr-gold)" strokeWidth="3.6" strokeLinecap="round" />
+      )}
+    </svg>
+  );
+}
+
+/** a small compass: where the sun rises and sets at midsummer (warm) and at midwinter (cool) */
+function SunRose({ sun }: { sun: SunHere }) {
+  const c = 60;
+  const at = (deg: number, r: number) => ({ x: c + r * Math.sin((deg * Math.PI) / 180), y: c - r * Math.cos((deg * Math.PI) / 180) });
+  const ray = (deg: number | undefined, color: string, key: string) => {
+    if (deg === undefined) return null;
+    const a = at(deg, 12);
+    const b = at(deg, 43);
+    return (
+      <g key={key}>
+        <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth="3" strokeLinecap="round" />
+        <circle cx={b.x} cy={b.y} r="5" fill={color} />
+      </g>
+    );
+  };
+  const w = (d?: Compass) => (d ? COMPASS_WORDS[d] : "no direction");
+  const label = `A compass of the sun. At midsummer it rises in ${w(sun.midsummer.sunrise)} and sets in ${w(sun.midsummer.sunset)}. At midwinter it rises in ${w(sun.midwinter.sunrise)} and sets in ${w(sun.midwinter.sunset)}.`;
+  return (
+    <svg viewBox="-8 -6 136 132" role="img" aria-label={label} className="block h-auto shrink-0" style={{ width: 140 }}>
+      <circle cx={c} cy={c} r="50" fill="var(--wr-card)" stroke="var(--wr-line-strong)" strokeWidth="1.2" />
+      {(["N", "E", "S", "W"] as const).map((d) => {
+        const a = at(COMPASS.indexOf(d) * 45, 57);
+        return (
+          <text key={d} x={a.x} y={a.y + 4} textAnchor="middle" fontSize="11" fill="var(--wr-soft)" aria-hidden="true">
+            {d}
+          </text>
+        );
+      })}
+      {ray(sun.midwinter.sunriseDeg, "var(--wr-river)", "wr")}
+      {ray(sun.midwinter.sunsetDeg, "var(--wr-river)", "ws")}
+      {ray(sun.midsummer.sunriseDeg, "var(--wr-gold)", "sr")}
+      {ray(sun.midsummer.sunsetDeg, "var(--wr-gold)", "ss")}
+    </svg>
+  );
+}
+
 /** the hardiness zone, the Koppen class and our climate, as little chips */
 function Facts({ facts, land }: { facts: PlaceFacts; land: Land }) {
   const climate = facts.koppen ? ourClimate(facts.koppen, facts.zone) : undefined;
@@ -466,6 +534,7 @@ function Facts({ facts, land }: { facts: PlaceFacts; land: Land }) {
   const word = label ? (climate === "mediterranean" ? label : label.toLowerCase()) : undefined;
   const days = frostFreeDays(facts.lastFrost, facts.firstFrost);
   const freezes = !!(facts.lastFrost && facts.firstFrost);
+  const sun = sunHere({ hemisphere: facts.lat < 0 ? "S" : "N", facts });
   return (
     <>
       <ul className="m-0 mt-3 list-none space-y-2 p-0 text-[1.02rem] leading-snug">
@@ -526,6 +595,35 @@ function Facts({ facts, land }: { facts: PlaceFacts; land: Land }) {
           </div>
         </section>
       ) : null}
+      {facts.slopePct !== undefined ? (
+        <section aria-labelledby="pf-slope" className="mt-4">
+          <h4 id="pf-slope" className="wr-label m-0">
+            The lie of the land
+          </h4>
+          <div className="flex items-center gap-4">
+            <SlopeRose faces={facts.slopeFaces} pct={facts.slopePct} />
+            <p className="m-0 text-[1.02rem] leading-snug">{slopeWords(facts.slopePct, facts.slopeFaces)}</p>
+          </div>
+          <p className="wr-hint mt-2">{SLOPE_CAUTION}</p>
+        </section>
+      ) : null}
+
+      <section aria-labelledby="pf-sun" className="mt-4">
+        <h4 id="pf-sun" className="wr-label m-0">
+          The sun here
+        </h4>
+        <div className="flex flex-wrap items-center gap-4">
+          <SunRose sun={sun} />
+          <div className="min-w-[14rem] flex-1 text-[1.02rem] leading-snug">
+            {sun.lines.map((line) => (
+              <p key={line} className="m-0 mb-2 last:mb-0">
+                {line}
+              </p>
+            ))}
+          </div>
+        </div>
+        <p className="wr-hint mt-2">The warm dots are midsummer, the cool dots midwinter. The sun's path is worked out from your latitude. Trees, hills and buildings near you change how much of it reaches the ground.</p>
+      </section>
       <span className="sr-only">{land.hemisphere === "S" ? "Southern hemisphere." : "Northern hemisphere."}</span>
     </>
   );

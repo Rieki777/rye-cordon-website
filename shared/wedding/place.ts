@@ -230,6 +230,118 @@ export function coldHalf(tempC: number[]): Set<number> {
   );
 }
 
+/* ---------------- the lie of the land ---------------- */
+
+/** the grid is this many points on a side, this many meters apart, centered on the rounded pin */
+export const GRID_N = 5;
+export const GRID_STEP_M = 90;
+/** under this many percent we call the ground flat and say no way it falls */
+export const FLAT_PCT = 2;
+
+const M_PER_DEG = 111_320;
+
+/**
+ * The points to ask the elevation service about: a square grid centered on the
+ * (already rounded) pin, row by row from the north-west corner. Each point is
+ * worked out from the rounded pin, so nothing finer than it is ever sent.
+ */
+export function elevationPoints(lat: number, lon: number, n = GRID_N, stepM = GRID_STEP_M): { lat: number; lon: number }[] {
+  const out: { lat: number; lon: number }[] = [];
+  const mid = (n - 1) / 2;
+  const dLat = stepM / M_PER_DEG;
+  const dLon = stepM / (M_PER_DEG * Math.max(0.05, Math.cos((lat * Math.PI) / 180)));
+  for (let row = 0; row < n; row++) {
+    for (let col = 0; col < n; col++) {
+      const la = lat + (mid - row) * dLat;
+      const lo = lon + (col - mid) * dLon;
+      out.push({ lat: Math.round(la * 1e5) / 1e5, lon: Math.round(lo * 1e5) / 1e5 });
+    }
+  }
+  return out;
+}
+
+/** a height that is a real height of the earth's surface: in meters, between the Dead Sea shore and the top of the world */
+const plausible = (h: unknown): h is number => typeof h === "number" && Number.isFinite(h) && h > -500 && h < 9000;
+
+export interface Slope {
+  /** how steep, as meters of fall in 100 meters, rounded */
+  slopePct: number;
+  /** the compass direction the ground falls toward. Absent when it is flat (under 2 percent). */
+  slopeFaces?: Compass;
+}
+
+/**
+ * Fit a flat plane to a square grid of heights (row by row from the north-west
+ * corner, `stepM` meters apart) by least squares and read the lie of the land
+ * from it: the steepness is the plane's gradient as a percent, and the ground
+ * falls toward the side the plane is lowest. Heights that are missing are
+ * skipped; fewer than 60 percent of the points give null, since the plane would
+ * be a guess. Under 2 percent the ground is called flat and no direction is
+ * given, because the numbers cannot tell a gentle fall from noise.
+ */
+export function fitSlope(heights: readonly (number | null | undefined)[], n = GRID_N, stepM = GRID_STEP_M): Slope | null {
+  if (heights.length !== n * n) return null;
+  const mid = (n - 1) / 2;
+  // x runs east, y runs north, both in meters from the middle of the grid
+  const pts: { x: number; y: number; z: number }[] = [];
+  heights.forEach((h, i) => {
+    if (plausible(h)) pts.push({ x: ((i % n) - mid) * stepM, y: (mid - Math.floor(i / n)) * stepM, z: h });
+  });
+  if (pts.length < Math.ceil(n * n * 0.6)) return null;
+  const k = pts.length;
+  let sx = 0, sy = 0, sz = 0, sxx = 0, syy = 0, sxy = 0, sxz = 0, syz = 0;
+  for (const p of pts) {
+    sx += p.x;
+    sy += p.y;
+    sz += p.z;
+    sxx += p.x * p.x;
+    syy += p.y * p.y;
+    sxy += p.x * p.y;
+    sxz += p.x * p.z;
+    syz += p.y * p.z;
+  }
+  // the normal equations for z = a x + b y + c, solved by Cramer's rule
+  const det = (m: number[][]) =>
+    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const D = det([[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, k]]);
+  if (Math.abs(D) < 1e-9) return null;
+  const a = det([[sxz, sxy, sx], [syz, syy, sy], [sz, sy, k]]) / D;
+  const b = det([[sxx, sxz, sx], [sxy, syz, sy], [sx, sz, k]]) / D;
+  const pct = Math.hypot(a, b) * 100;
+  const slopePct = Math.round(pct);
+  if (pct < FLAT_PCT) return { slopePct };
+  // downhill is opposite the gradient: a bearing clockwise from north
+  const bearing = (Math.atan2(-a, -b) * 180) / Math.PI;
+  return { slopePct, slopeFaces: compassOf(bearing) };
+}
+
+/** the heights out of an elevation answer, a missing or wild one as null; null when the body is not the list we asked for */
+export function heightsFrom(body: unknown, count = GRID_N * GRID_N): (number | null)[] | null {
+  const e = (body as { elevation?: unknown } | null)?.elevation;
+  if (!Array.isArray(e) || e.length !== count) return null;
+  return e.map((h) => (plausible(h) ? h : null));
+}
+
+/** how steep, in a word */
+export function steepness(pct: number): string {
+  if (pct < FLAT_PCT) return "flat";
+  if (pct <= 8) return "gently";
+  if (pct <= 15) return "moderately";
+  if (pct <= 30) return "steeply";
+  return "very steeply";
+}
+
+/** the lie of the land in one plain sentence for the screen */
+export function slopeWords(pct: number | undefined, faces: Compass | undefined): string {
+  if (pct === undefined) return "";
+  if (pct < FLAT_PCT || !faces) return "The ground around here is close to flat.";
+  return `The ground falls ${steepness(pct)} to ${COMPASS_WORDS[faces]}, about ${pct} in 100.`;
+}
+
+/** what the number can and cannot tell you, for under the sentence */
+export const SLOPE_CAUTION =
+  "This comes from open height data with cells about 90 meters across, read around the middle of the area your pin sits in, which can be a few kilometers from your land. It is a first look at the lie of the country, never a survey. Walk your own ground, and after a rain, to see where the water really goes.";
+
 /* ---------------- Koppen ---------------- */
 
 /**
@@ -331,7 +443,7 @@ export function climateFacts(d: Daily, lat: number): ClimateFacts | null {
 /** the credit line, naming every source that was used */
 export function placeCredit(used: { weather: boolean; ecoregion: boolean }): string {
   const parts: string[] = [];
-  if (used.weather) parts.push("Climate and elevation from Open-Meteo (weather data from ERA5, Copernicus), CC BY 4.0.");
+  if (used.weather) parts.push("Climate, heights and slope from Open-Meteo (weather data from ERA5 and heights from the Copernicus DEM, Copernicus), CC BY 4.0.");
   if (used.ecoregion) parts.push("Ecoregion from RESOLVE Ecoregions 2017, CC BY 4.0.");
   return parts.join(" ");
 }

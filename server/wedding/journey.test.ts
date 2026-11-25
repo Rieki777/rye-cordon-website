@@ -478,7 +478,7 @@ describe("the facts card", () => {
 
   it("draws the rain and warmth, the frost-free window and the wind, each with a text description", () => {
     const imgs = html.match(/<svg[^>]*role="img"[^>]*>/g) ?? [];
-    expect(imgs).toHaveLength(3);
+    expect(imgs).toHaveLength(4);
     for (const svg of imgs) expect(svg).toMatch(/aria-label="[^"]{30,}"/);
     expect(html).toContain("Rain and temperature by month. The wettest month is");
     expect(html).toContain("frost-free stretch from April 8 to November 20");
@@ -516,8 +516,34 @@ describe("the facts card", () => {
     expect(out).toContain("It does not usually freeze here.");
     expect(out).toContain("The year as a line, all of it frost free.");
     expect(out).not.toContain("The wind comes most often");
-    expect((out.match(/<svg[^>]*role="img"/g) ?? []).length).toBe(2);
+    expect((out.match(/<svg[^>]*role="img"/g) ?? []).length).toBe(3); // rain, frost and the sun
     expect(out).toMatch(/a tropical climate/);
+  });
+
+  it("shows the lie of the land in plain words, with a drawing and the honest caution", () => {
+    const hill = held_(withFacts({ ...FACTS, slopePct: 6, slopeFaces: "SE" }, {}), "place", h(PlaceStage));
+    expect(hill).toContain("The lie of the land");
+    expect(hill).toContain("The ground falls gently to the southeast, about 6 in 100.");
+    expect(hill).toMatch(/aria-label="A compass with an arrow showing the ground falls toward the southeast, about 6 in 100\."/);
+    expect(hill).toContain("never a survey");
+    expect(hill).toContain("Walk your own ground");
+    const flat = held_(withFacts({ ...FACTS, slopePct: 0 }, {}), "place", h(PlaceStage));
+    expect(flat).toContain("The ground around here is close to flat.");
+    expect(flat).toMatch(/aria-label="A level line: the ground here is close to flat\."/);
+    // a place looked up before the lie of the land was asked for simply has no such section
+    expect(html).not.toContain("The lie of the land");
+  });
+
+  it("shows the sun here: where it rises and sets, and a ten meter tree's shadow", () => {
+    expect(html).toContain("The sun here");
+    expect(html).toContain("At midsummer the sun rises in the northeast and sets in the northwest");
+    expect(html).toContain("At midwinter it rises in the southeast, sets in the southwest");
+    expect(html).toMatch(/A tree 10 meters tall throws a shadow about \d+ meters long at noon on the shortest day, pointing north\./);
+    expect(html).toMatch(/aria-label="A compass of the sun\. At midsummer it rises in the northeast and sets in the northwest\./);
+    expect(html).not.toContain("I need a place for the real numbers");
+    const south = held_(withFacts({ ...FACTS, lat: -33.9, lon: 151.2 }, { hemisphere: "S" }), "place", h(PlaceStage));
+    expect(south).toContain("At midsummer the sun rises in the southeast and sets in the southwest");
+    expect(south).toContain("pointing south.");
   });
 
   it("leaves the buttons to the kit, with no sizes of their own", () => {

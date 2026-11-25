@@ -9,6 +9,11 @@
  * to Open-Meteo, cached, stored in the design, answered, or written to a log.
  * The numbers a person typed never get further than the first line of the route.
  *
+ * The lie of the land: one extra point list on the elevation request, a 5 by 5
+ * grid 90 meters apart around the rounded pin, which gives the height at the
+ * pin and, with a plane fitted to the grid, how steep the ground is and which
+ * way it falls. Still two requests in all.
+ *
  * Manners: at most 2 requests in flight to any one host, one retry, a 12
  * second timeout, ten full years of daily values in a single request, and an
  * answer kept for 30 days per rounded pin. When Open-Meteo cannot be reached
@@ -25,6 +30,10 @@ import {
   decodeEcoGrid,
   ecoAt,
   ecoNames,
+  elevationPoints,
+  fitSlope,
+  GRID_N,
+  heightsFrom,
   ourClimate,
   placeCredit,
   roundPin,
@@ -196,13 +205,19 @@ export function createPlace(opts: PlaceOptions = {}): PlaceClient {
     const archive =
       `${ARCHIVE}?${q}&start_date=${year - YEARS}-01-01&end_date=${year - 1}-12-31` +
       "&daily=temperature_2m_mean,temperature_2m_min,precipitation_sum,wind_direction_10m_dominant,wind_speed_10m_max&timezone=auto";
-    const [weather, height] = await Promise.all([get(archive), get(`${ELEVATION}?${q}`)]);
+    const pts = elevationPoints(lat, lon);
+    const heightUrl = `${ELEVATION}?latitude=${pts.map((p) => p.lat).join(",")}&longitude=${pts.map((p) => p.lon).join(",")}`;
+    const [weather, height] = await Promise.all([get(archive), get(heightUrl)]);
     const daily = dailyFrom(weather);
     const facts = daily ? climateFacts(daily, lat) : null;
     if (!facts) return null;
 
-    const elev = (height as { elevation?: unknown } | null)?.elevation;
-    const elevationM = Array.isArray(elev) && typeof elev[0] === "number" && Number.isFinite(elev[0]) ? Math.round(elev[0]) : undefined;
+    // the middle of the grid is the pin itself; the whole grid gives the lie of the land.
+    // A failed or odd answer leaves both out, and the weather facts still stand.
+    const heights = heightsFrom(height);
+    const mid = heights?.[(GRID_N * GRID_N - 1) / 2];
+    const elevationM = typeof mid === "number" ? Math.round(mid) : undefined;
+    const slope = heights ? fitSlope(heights) : null;
 
     let names: { ecoregion: string; biome?: string } | null = null;
     try {
@@ -226,6 +241,7 @@ export function createPlace(opts: PlaceOptions = {}): PlaceClient {
       ...(facts.windFrom ? { windFrom: facts.windFrom } : {}),
       ...(facts.winterWindFrom ? { winterWindFrom: facts.winterWindFrom } : {}),
       ...(elevationM !== undefined ? { elevationM } : {}),
+      ...(slope ? { slopePct: slope.slopePct, ...(slope.slopeFaces ? { slopeFaces: slope.slopeFaces } : {}) } : {}),
       credit: placeCredit({ weather: true, ecoregion: !!names }),
       at: new Date(now()).toISOString(),
     };
