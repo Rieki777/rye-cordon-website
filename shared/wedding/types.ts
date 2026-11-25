@@ -247,6 +247,41 @@ export interface LandImage {
   scaled: boolean;
 }
 
+/**
+ * What the open data says about the place a design stands in. Looked up from
+ * a pin that is rounded to one decimal of a degree (about ten kilometers), so
+ * the exact spot is never stored. Every figure is a long-run average for the
+ * area, not a measurement of this land.
+ */
+export interface PlaceFacts {
+  /** rounded to one decimal */
+  lat: number;
+  lon: number;
+  /** the ecoregion's name, from RESOLVE Ecoregions 2017 */
+  ecoregion?: string;
+  biome?: string;
+  /** Koppen climate class, such as "Cfb" */
+  koppen?: string;
+  /** hardiness zone worked out from the coldest nights of recent years */
+  zone?: number;
+  /** average rain in millimeters, January to December */
+  rainMm?: number[];
+  /** average temperature in Celsius, January to December */
+  tempC?: number[];
+  /** the usual last spring frost and first autumn frost, MM-DD. Absent where it does not freeze. */
+  lastFrost?: string;
+  firstFrost?: string;
+  /** where the wind most often comes from */
+  windFrom?: Compass;
+  /** in the cold half of the year, where it differs */
+  winterWindFrom?: Compass;
+  elevationM?: number;
+  /** the credits to show wherever these facts show */
+  credit: string;
+  /** when they were looked up, ISO */
+  at: string;
+}
+
 export interface Land {
   mode: LandMode;
   /** 100 x 100 is the hectare */
@@ -271,6 +306,8 @@ export interface Land {
   image?: LandImage;
   /** what they call their bioregion or ecoregion, in their own words */
   ecoregion?: string;
+  /** what the open data says about this place, when they asked for it */
+  facts?: PlaceFacts;
 }
 
 export interface Settings {

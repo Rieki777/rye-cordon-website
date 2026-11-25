@@ -62,6 +62,13 @@ export interface WeddingCtx {
    */
   setGround: (picture: { blob: Blob; w: number; h: number }) => Promise<boolean>;
   /**
+   * Ask the open data about a place (partners only): its ecoregion, climate,
+   * rain, frost, wind and hardiness zone. The pin is rounded to about ten
+   * kilometers before it is kept. Resolves false when it could not be done.
+   * To forget the place: findPlace(null).
+   */
+  findPlace: (pin: { lat: number; lon: number } | null) => Promise<boolean>;
+  /**
    * Look a plant up by name in the open plant library (Permapeople.org,
    * CC BY-SA 4.0). `offline` in the answer means the library could not be
    * reached: fall back to our own plants. The sample is always offline.
@@ -277,6 +284,22 @@ export function WeddingProvider({
     return r.ok ? r.data : null;
   }, [sid]);
 
+  const findPlace = useCallback<WeddingCtx["findPlace"]>(
+    async (pin) => {
+      setError(null);
+      setBusy((n) => n + 1);
+      const r = await call<{ view: View }>("POST", "/place", sid, pin ? { lat: pin.lat, lon: pin.lon } : { forget: true });
+      setBusy((n) => n - 1);
+      if (!r.ok) {
+        setError(r.error);
+        return false;
+      }
+      take(r.data.view);
+      return true;
+    },
+    [sid, take],
+  );
+
   const library = useCallback<WeddingCtx["library"]>(
     async (q, layer) => {
       const r = await call<LibraryAnswer>("GET", `/library/plants?q=${encodeURIComponent(q)}${layer ? `&layer=${layer}` : ""}`, sid);
@@ -344,9 +367,9 @@ export function WeddingProvider({
   const value = useMemo<WeddingCtx | null>(
     () =>
       view
-        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh, pace, ground, setGround, library, sample: false, base: `/w/${sid}` }
+        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh, pace, ground, setGround, library, findPlace, sample: false, base: `/w/${sid}` }
         : null,
-    [view, act, busy, error, links, refresh, pace, ground, setGround, library, sid],
+    [view, act, busy, error, links, refresh, pace, ground, setGround, library, findPlace, sid],
   );
 
   if (status === "closed" || status === "resting" || status === "gone") return <>{fallback(status)}</>;
@@ -438,6 +461,8 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
       ground,
       setGround,
       library: async () => OFFLINE,
+      // the sample has no server to ask, so it cannot look a place up
+      findPlace: async () => false,
       busy: false,
       error,
       clearError: () => setError(null),

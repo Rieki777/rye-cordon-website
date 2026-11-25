@@ -25,6 +25,7 @@ import {
   type Word,
   isLine,
   type Layer,
+  type PlaceFacts,
   type PlanKind,
 } from "./types";
 
@@ -150,6 +151,36 @@ export function newDocs(wid: string, input: NewWedding, ctx: ApplyCtx): Docs {
   if (input.together) d.plan.couple.together = true;
   if (input.name?.trim()) d.plan.name = input.name.trim().slice(0, LIMITS.name);
   return d;
+}
+
+/**
+ * Keep what the open data says about this place (or forget it, with null).
+ * The place lookup route calls this. Where the couple had not yet chosen, the
+ * facts also fill in the hemisphere, climate, zone, ecoregion name and wind;
+ * anything they chose themselves is left as they chose it, unless `fill` says
+ * to replace it.
+ */
+export function withPlaceFacts(
+  docs: Docs,
+  facts: PlaceFacts | null,
+  fill: { climate?: Land["climate"]; replace?: boolean },
+  ctx: ApplyCtx,
+): Docs {
+  const plan = structuredClone(docs.plan);
+  const land = plan.land;
+  if (!facts) {
+    delete land.facts;
+  } else {
+    land.facts = facts;
+    land.hemisphere = facts.lat < 0 ? "S" : "N";
+    if (fill.climate && (fill.replace || !docs.plan.land.facts)) land.climate = fill.climate;
+    if (facts.zone !== undefined && (fill.replace || land.zone === undefined)) land.zone = Math.min(13, Math.max(1, Math.round(facts.zone)));
+    if (facts.ecoregion && (fill.replace || !land.ecoregion)) land.ecoregion = facts.ecoregion.slice(0, LIMITS.name);
+    if (facts.windFrom && (fill.replace || !land.windFrom)) land.windFrom = facts.windFrom;
+  }
+  plan.v += 1;
+  plan.updatedAt = ctx.now;
+  return { ...docs, plan };
 }
 
 /**

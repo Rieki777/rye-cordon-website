@@ -68,3 +68,16 @@ Round 2 lanes:
 
 - **L, the app shell.** `client/src/pages/wedding/{Space,Door,New,Enter}.tsx`, `client/src/components/wedding/journey/*`, `client/src/components/wedding/GamesCard.tsx`, the nav list in `client/src/components/Layout.tsx`, the routes in `client/src/App.tsx`, `shared/pageMeta.ts`, `client/public/sitemap.xml`, `shared/wedding/copy.ts`, and `server/wedding/journey.test.ts`, `server/wedding/copy.test.ts`, `server/http.test.ts`.
 - **W, Our words and print.** `client/src/components/wedding/words/*`, `client/src/components/wedding/day/*`, `client/src/styles/wedding-print.css`, `shared/wedding/canon.ts` (add only), a new `shared/wedding/wordsCopy.ts`, and `server/wedding/words.test.ts`, `server/wedding/day.test.ts`.
+
+# Round 3: the designer's mind
+
+What the lead added (do not edit these files): `PlaceFacts` and `Land.facts` in types.ts; `withPlaceFacts(docs, facts | null, { climate?, replace? }, ctx)` in apply.ts; `useWedding().findPlace({ lat, lon } | null)` in the store, which calls `POST /api/w/place`.
+
+The HTTP contract for a place (lane G builds it):
+
+- `POST /api/w/place` with `{ lat, lon }` (numbers; partners only): the server rounds both to one decimal before anything else, looks the place up in the open data, applies `withPlaceFacts`, and answers `{ view }`. With `{ forget: true }` it removes the facts. When the open data cannot be reached it answers the usual error shape with `offline`, and changes nothing. A new limiter bucket `place`: 20 an hour per design. The exact pin is never stored and never logged.
+
+Round 3 lanes:
+
+- **G, the place.** `server/wedding/place.ts` (new), `shared/wedding/place.ts` (new, pure), the registration of its route in `server/wedding/routes.ts` and one bucket in `limits.ts`, a data file under `server/wedding/data/`, `client/src/components/wedding/journey/PlaceStage.tsx`, `DATA-LICENSES.md`, and tests `server/wedding/place.test.ts`, `journey.test.ts`.
+- **H, guilds and wholeness.** `shared/wedding/guilds.ts` and `shared/wedding/wholeness.ts` (new, pure), `client/src/components/wedding/plan/*`, and tests `server/wedding/guilds.test.ts`, `wholeness.test.ts`, `plan.test.ts`.
