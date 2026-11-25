@@ -1162,7 +1162,7 @@ async function landDesigner(opts, label) {
   if (!sid) return;
 
   await check("its stages are exactly The land, The design, Other eyes, Print and Settings, and the frame never says wedding", pg, async () => {
-    const nav = pg.getByRole("navigation", { name: "Stages of the rite" }).first();
+    const nav = pg.getByRole("navigation", { name: "Parts of this design" }).first();
     const titles = (await nav.getByRole("link").evaluateAll((as) => as.map((a) => a.textContent.trim()))).filter(Boolean);
     must(JSON.stringify(titles) === JSON.stringify(LAND_STAGE_TITLES), `the stage list is ${JSON.stringify(titles)}`);
     const frame = [await nav.innerText(), ...(await pg.locator("#main-content h1").allInnerTexts()), ...(await pg.locator("#main-content header, #main-content .wr-eyebrow").first().allInnerTexts())].join(" | ");
