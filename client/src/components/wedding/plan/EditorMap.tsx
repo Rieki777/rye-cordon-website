@@ -13,10 +13,12 @@ import { FootShape } from "@/components/wedding/map/overlays";
 import { footOf } from "@/components/wedding/map/model";
 import { MapViewContext, clientToLand, zoomStep } from "@/components/wedding/map/view";
 import type { Item, Plan, Point, Season, Years } from "@shared/wedding/types";
+import type { ReactNode } from "react";
 import type { Pin } from "@/components/wedding/map";
-import { keyStep, movedBy, r1, withMoved } from "./helpers";
+import { keyStep, movedBy, pathMiddle, r1, withMoved } from "./helpers";
 
-export type Tool = "select" | "place" | "row" | "area" | "child" | "talk";
+/** The land tools (scale, boundary, line) and stamping are started from the land panel, the palette and the item panel, not from the toolbar. */
+export type Tool = "select" | "place" | "row" | "area" | "child" | "talk" | "scale" | "boundary" | "line" | "stamp";
 
 export interface EditorMapProps {
   plan: Plan;
@@ -30,8 +32,14 @@ export interface EditorMapProps {
   onItem: (id: string) => void;
   onLand: (p: Point) => void;
   /** save a move; resolves when the plan has the new place */
-  onMove: (id: string, to: { at: Point; row?: Point }) => Promise<unknown>;
+  onMove: (id: string, to: { at: Point; row?: Point; path?: Point[] }) => Promise<unknown>;
   label: string;
+  /** the ground picture under the map (from useWedding().ground) */
+  ground?: string | null;
+  /** write each plant's short label beside it */
+  showLabels?: boolean;
+  /** what a land tool draws on top, in meters: pins, a line being drawn, the property line's handles */
+  overlay?: ReactNode;
 }
 
 interface Shift {
@@ -43,7 +51,7 @@ interface Shift {
 const REST_MS = 600;
 
 function EditorMapBase(props: EditorMapProps) {
-  const { plan, season, years, selectedId, tool, pins, rowStart, draftAt, onItem, onLand, onMove, label } = props;
+  const { plan, season, years, selectedId, tool, pins, rowStart, draftAt, onItem, onLand, onMove, label, ground, showLabels, overlay } = props;
   const [shift, setShift] = useState<Shift | null>(null);
   const [said, setSaid] = useState("");
   const shiftRef = useRef<Shift | null>(null);
@@ -125,10 +133,13 @@ function EditorMapBase(props: EditorMapProps) {
           onItem={interactive ? onItem : undefined}
           onLand={onLand}
           label={label}
+          ground={ground}
+          showLabels={showLabels}
         >
           {canMove && shownSelected ? <MoveHandle item={shownSelected} plan={shown} years={years} onShift={put} onEnd={commit} shiftRef={shiftRef} /> : null}
           {rowStart ? <Marker at={rowStart} /> : null}
           {draftAt ? <Marker at={draftAt} /> : null}
+          {overlay}
         </LandMap>
       </MapFrame>
       <p className="sr-only" role="status" aria-live="polite">
@@ -184,13 +195,16 @@ function MoveHandle({
   }, []);
 
   const { widthM: w, depthM: d } = plan.land;
-  const foot = footOf(item, years, w, d);
-  if (!foot) return null;
+  // a line has no footprint of its own: its grip sits halfway along it
+  const line = item.path && item.path.length >= 2 ? { cx: pathMiddle(item.path).x, cy: pathMiddle(item.path).y, d: item.path.map((q, i) => `${i ? "L" : "M"} ${q.x} ${q.y}`).join(" ") } : null;
+  const foot = line ? null : footOf(item, years, w, d);
+  if (!foot && !line) return null;
   const perPx = w / (px * zoomStep(zoom));
   const grip = 24 * perPx;
+  const place = foot ?? { cx: line!.cx, cy: line!.cy };
   // a lone plant is moved by grabbing the plant; everything else by a grip at its middle
-  const single = foot.kind === "plant" && foot.shape === "circle";
-  const r = single ? Math.max(foot.rx, grip) : grip;
+  const single = !!foot && foot.kind === "plant" && foot.shape === "circle";
+  const r = single ? Math.max(foot!.rx, grip) : grip;
   // the item as it is in the real plan, so a drag starts from where it truly stands
   const base = () => (shiftRef.current?.id === item.id ? { dx: shiftRef.current.dx, dy: shiftRef.current.dy } : { dx: 0, dy: 0 });
 
@@ -249,13 +263,14 @@ function MoveHandle({
       onPointerCancel={up}
       onClick={(e) => e.stopPropagation()}
     >
+      {line ? <path d={line.d} fill="none" stroke="#1F4A4A" strokeWidth={r * 0.1} strokeDasharray={`${r * 0.35} ${r * 0.25}`} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" /> : null}
       {single ? (
-        <circle cx={foot.cx} cy={foot.cy} r={r} fill="transparent" />
+        <circle cx={place.cx} cy={place.cy} r={r} fill="transparent" />
       ) : (
         <>
-          <circle cx={foot.cx} cy={foot.cy} r={r} fill="#FFFDF6" fillOpacity={0.55} stroke="#1F4A4A" strokeWidth={r * 0.1} strokeDasharray={`${r * 0.35} ${r * 0.25}`} />
+          <circle cx={place.cx} cy={place.cy} r={r} fill="#FFFDF6" fillOpacity={0.55} stroke="#1F4A4A" strokeWidth={r * 0.1} strokeDasharray={`${r * 0.35} ${r * 0.25}`} />
           <path
-            d={`M ${foot.cx - r * 0.5} ${foot.cy} H ${foot.cx + r * 0.5} M ${foot.cx} ${foot.cy - r * 0.5} V ${foot.cy + r * 0.5}`}
+            d={`M ${place.cx - r * 0.5} ${place.cy} H ${place.cx + r * 0.5} M ${place.cx} ${place.cy - r * 0.5} V ${place.cy + r * 0.5}`}
             stroke="#1F4A4A"
             strokeWidth={r * 0.12}
             strokeLinecap="round"
@@ -264,7 +279,7 @@ function MoveHandle({
         </>
       )}
       {/* an area or a pond is a big shape: its outline shows what the grip moves */}
-      {!single && foot.shape !== "capsule" && <FootShape foot={foot} fill="none" stroke="#1F4A4A" strokeWidth={r * 0.06} strokeDasharray={`${r * 0.2} ${r * 0.2}`} pointerEvents="none" />}
+      {!single && foot && foot.shape !== "capsule" && <FootShape foot={foot} fill="none" stroke="#1F4A4A" strokeWidth={r * 0.06} strokeDasharray={`${r * 0.2} ${r * 0.2}`} pointerEvents="none" />}
     </g>
   );
 }

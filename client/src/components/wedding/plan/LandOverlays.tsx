@@ -1,0 +1,296 @@
+/** @jsxRuntime automatic @jsxImportSource react */
+/*
+ * What the land tools draw on top of the map, in meters: the two pins that
+ * measure the picture, the line being drawn (a property line, a creek, a
+ * path), and the property line's corners as handles a finger can drag. They
+ * are passed to the map's children slot, so they sit inside the same zoom and
+ * pan as everything else.
+ *
+ * Sizes are chosen in screen pixels and turned into meters from how wide the
+ * map is on screen right now, so a handle stays 44 px across at any zoom.
+ */
+
+import { useContext, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointer, type RefObject } from "react";
+import { MapViewContext, clientToLand, zoomStep } from "@/components/wedding/map/view";
+import type { Land, Point } from "@shared/wedding/types";
+import { cornerMove, keyStep, onLand, r1, sideMiddle } from "./helpers";
+
+const INK = "#1F4A4A";
+const GOLD = "#FFF4C9";
+const REST_MS = 600;
+
+/** Meters of land under one screen pixel, as the map is drawn right now. */
+function useMetersPerPx(ref: RefObject<SVGGElement | null>, landW: number): number {
+  const { zoom } = useContext(MapViewContext);
+  const [px, setPx] = useState(390);
+  useEffect(() => {
+    const svg = ref.current?.ownerSVGElement;
+    if (!svg || typeof ResizeObserver === "undefined") return;
+    const read = () => svg.clientWidth > 0 && setPx(Math.round(svg.clientWidth / 20) * 20 || 20);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(svg);
+    return () => ro.disconnect();
+  }, [ref]);
+  return landW / (px * zoomStep(zoom));
+}
+
+const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+
+/** A numbered dot. */
+function Dot({ at, n, u, tone = "plain" }: { at: Point; n: number; u: number; tone?: "plain" | "gold" }) {
+  return (
+    <g pointerEvents="none">
+      <circle cx={at.x} cy={at.y} r={11 * u} fill={tone === "gold" ? "#F2C94C" : GOLD} stroke={INK} strokeWidth={2 * u} />
+      <text x={at.x} y={at.y} fontSize={13 * u} fontWeight={700} fill={INK} textAnchor="middle" dominantBaseline="central" style={{ fontFamily: "system-ui, sans-serif" }}>
+        {n}
+      </text>
+    </g>
+  );
+}
+
+/* ---------------- the two pins that measure the picture ---------------- */
+
+export function MeasurePins({ pins, landW }: { pins: Point[]; landW: number }) {
+  const ref = useRef<SVGGElement>(null);
+  const u = useMetersPerPx(ref, landW);
+  return (
+    <g ref={ref} pointerEvents="none">
+      {pins.length === 2 ? <line x1={pins[0].x} y1={pins[0].y} x2={pins[1].x} y2={pins[1].y} stroke={INK} strokeWidth={2.5 * u} strokeDasharray={`${7 * u} ${5 * u}`} /> : null}
+      {pins.map((p, i) => (
+        <Dot key={i} at={p} n={i + 1} u={u} />
+      ))}
+    </g>
+  );
+}
+
+/* ---------------- a line being drawn ---------------- */
+
+export interface DraftLineProps {
+  points: Point[];
+  landW: number;
+  /** a property line is closed up in the picture: a dashed side goes back to the first corner */
+  closing?: boolean;
+  /** the first point becomes a button that closes the line (from three points) */
+  onFirst?: () => void;
+  /** names the first point's button */
+  firstLabel?: string;
+}
+
+export function DraftLine({ points, landW, closing, onFirst, firstLabel }: DraftLineProps) {
+  const ref = useRef<SVGGElement>(null);
+  const u = useMetersPerPx(ref, landW);
+  if (points.length === 0) return <g ref={ref} />;
+  const d = points.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ");
+  const first = points[0];
+  return (
+    <g ref={ref}>
+      <path d={d} fill="none" stroke="#FFFFFF" strokeWidth={5 * u} strokeLinejoin="round" strokeLinecap="round" pointerEvents="none" />
+      <path d={d} fill="none" stroke={INK} strokeWidth={2.5 * u} strokeLinejoin="round" strokeLinecap="round" pointerEvents="none" />
+      {closing && points.length >= 3 ? (
+        <line x1={points[points.length - 1].x} y1={points[points.length - 1].y} x2={first.x} y2={first.y} stroke={INK} strokeWidth={2 * u} strokeDasharray={`${6 * u} ${5 * u}`} pointerEvents="none" />
+      ) : null}
+      {points.slice(1).map((p, i) => (
+        <Dot key={i + 1} at={p} n={i + 2} u={u} />
+      ))}
+      <Dot at={first} n={1} u={u} tone={onFirst && points.length >= 3 ? "gold" : "plain"} />
+      {onFirst && points.length >= 3 ? (
+        <g
+          role="button"
+          tabIndex={0}
+          aria-label={firstLabel ?? "Close the line at the first corner"}
+          style={{ cursor: "pointer", outline: "none" }}
+          onPointerDown={stop}
+          onClick={(e) => {
+            e.stopPropagation();
+            onFirst();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              e.stopPropagation();
+              onFirst();
+            }
+          }}
+        >
+          <circle cx={first.x} cy={first.y} r={24 * u} fill="transparent" />
+        </g>
+      ) : null}
+    </g>
+  );
+}
+
+/* ---------------- the property line's corners ---------------- */
+
+export interface BoundaryEditorProps {
+  corners: Point[];
+  land: Pick<Land, "widthM" | "depthM">;
+  selected: number | null;
+  onSelect: (i: number | null) => void;
+  /** save the corners; resolves when the plan has them */
+  onCommit: (corners: Point[]) => Promise<unknown>;
+  /** add a corner in the middle of the side after corner i */
+  onInsert: (i: number) => void;
+  /** tell the screen reader what moved */
+  onSaid: (words: string) => void;
+}
+
+export function BoundaryEditor({ corners, land, selected, onSelect, onCommit, onInsert, onSaid }: BoundaryEditorProps) {
+  const ref = useRef<SVGGElement>(null);
+  const u = useMetersPerPx(ref, land.widthM);
+  const [preview, setPreview] = useState<Point[] | null>(null);
+  const live = useRef<Point[] | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const commitRef = useRef(onCommit);
+  commitRef.current = onCommit;
+  const drag = useRef<{ i: number; x0: number; y0: number; moved: boolean; frame: number | null } | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+
+  const show = (next: Point[] | null) => {
+    live.current = next;
+    setPreview(next);
+  };
+  const commit = async () => {
+    window.clearTimeout(timer.current);
+    const next = live.current;
+    if (!next) return;
+    await commitRef.current(next);
+    if (live.current === next) show(null);
+  };
+  // a move still resting when the handles go away is sent, not lost
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      if (live.current) void commitRef.current(live.current);
+    },
+    [],
+  );
+
+  const shown = preview ?? corners;
+  const d = shown.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ") + " Z";
+
+  const down = (e: ReactPointer<SVGGElement>, i: number) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* a pointer that has already gone */
+    }
+    drag.current = { i, x0: e.clientX, y0: e.clientY, moved: false, frame: null };
+    onSelect(i);
+  };
+  const move = (e: ReactPointer<SVGGElement>) => {
+    const dr = drag.current;
+    const svg = e.currentTarget.ownerSVGElement;
+    if (!dr || !svg) return;
+    if (!dr.moved && Math.hypot(e.clientX - dr.x0, e.clientY - dr.y0) < 5) return;
+    dr.moved = true;
+    e.stopPropagation();
+    const to = onLand(clientToLand(svg, e.clientX, e.clientY), land);
+    const next = cornerMove(live.current ?? corners, dr.i, to);
+    live.current = next;
+    if (dr.frame === null) {
+      dr.frame = requestAnimationFrame(() => {
+        if (drag.current) drag.current.frame = null;
+        setPreview(live.current);
+      });
+    }
+  };
+  const up = (e: ReactPointer<SVGGElement>) => {
+    const dr = drag.current;
+    drag.current = null;
+    if (!dr) return;
+    e.stopPropagation();
+    if (dr.frame !== null) cancelAnimationFrame(dr.frame);
+    if (dr.moved) {
+      setPreview(live.current);
+      void commit();
+    }
+  };
+
+  const key = (e: KeyboardEvent<SVGGElement>, i: number) => {
+    const step = keyStep(e.key, e.shiftKey);
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const base = live.current ?? corners;
+    const to = onLand({ x: base[i].x + step.dx, y: base[i].y + step.dy }, land);
+    show(cornerMove(base, i, to));
+    onSaid(`Corner ${i + 1} moved to ${r1(to.x)} meters from the left and ${r1(to.y)} from the top.`);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void commit(), REST_MS);
+  };
+
+  return (
+    <g ref={ref}>
+      <path d={d} fill="none" stroke="#FFFFFF" strokeWidth={5 * u} strokeLinejoin="round" pointerEvents="none" />
+      <path d={d} fill="none" stroke={INK} strokeWidth={2.5 * u} strokeDasharray={`${8 * u} ${5 * u}`} strokeLinejoin="round" pointerEvents="none" />
+
+      {/* a plus in the middle of each side, when the side is long enough on screen to leave room for it */}
+      {shown.map((a, i) => {
+        const b = shown[(i + 1) % shown.length];
+        if (Math.hypot(b.x - a.x, b.y - a.y) / u < 88) return null;
+        const m = sideMiddle(shown, i);
+        const name = `plus-${i}`;
+        return (
+          <g
+            key={name}
+            role="button"
+            tabIndex={0}
+            aria-label={`Add a corner on side ${i + 1} of the property line`}
+            style={{ cursor: "pointer", outline: "none", touchAction: "none" }}
+            onPointerDown={stop}
+            onFocus={() => setFocused(name)}
+            onBlur={() => setFocused((f) => (f === name ? null : f))}
+            onClick={(e) => {
+              e.stopPropagation();
+              onInsert(i);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                e.stopPropagation();
+                onInsert(i);
+              }
+            }}
+          >
+            <circle cx={m.x} cy={m.y} r={24 * u} fill="transparent" />
+            <circle cx={m.x} cy={m.y} r={9 * u} fill="#FFFDF6" stroke={INK} strokeWidth={1.5 * u} />
+            <path d={`M ${m.x - 4.5 * u} ${m.y} H ${m.x + 4.5 * u} M ${m.x} ${m.y - 4.5 * u} V ${m.y + 4.5 * u}`} stroke={INK} strokeWidth={1.8 * u} strokeLinecap="round" />
+            {focused === name ? <circle cx={m.x} cy={m.y} r={15 * u} fill="none" stroke={INK} strokeWidth={2 * u} /> : null}
+          </g>
+        );
+      })}
+
+      {shown.map((c, i) => {
+        const name = `corner-${i}`;
+        return (
+          <g
+            key={name}
+            role="button"
+            tabIndex={0}
+            aria-label={`Corner ${i + 1} of ${shown.length} of the property line, ${r1(c.x)} meters from the left and ${r1(c.y)} from the top. Press the arrow keys to move it.`}
+            aria-pressed={selected === i}
+            style={{ cursor: "grab", outline: "none", touchAction: "none" }}
+            onPointerDown={(e) => down(e, i)}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={up}
+            onClick={stop}
+            onFocus={() => {
+              setFocused(name);
+              onSelect(i);
+            }}
+            onBlur={() => setFocused((f) => (f === name ? null : f))}
+            onKeyDown={(e) => key(e, i)}
+          >
+            <circle cx={c.x} cy={c.y} r={24 * u} fill="transparent" />
+            <Dot at={c} n={i + 1} u={u} tone={selected === i ? "gold" : "plain"} />
+            {focused === name || selected === i ? <circle cx={c.x} cy={c.y} r={16 * u} fill="none" stroke={INK} strokeWidth={2 * u} strokeDasharray={focused === name ? undefined : `${4 * u} ${3 * u}`} /> : null}
+          </g>
+        );
+      })}
+    </g>
+  );
+}

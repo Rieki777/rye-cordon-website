@@ -136,7 +136,7 @@ export function Talking({
         <Thread key={n.id} note={n} plan={plan} seat={seat} items={plan.items} now={now} onShow={onShow} />
       ))}
       {waiting.length ? (
-        <Card as="aside" tone="river" aria-label="Thoughts from the elders" className="flex flex-col gap-2">
+        <Card as="section" tone="river" aria-label="Thoughts from the elders" className="flex flex-col gap-2">
           <h3 className="wr-eyebrow m-0">From the elders, waiting for you</h3>
           {waiting.map((s: Suggestion) => (
             <p key={s.id} className="m-0 text-[15px]">

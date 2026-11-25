@@ -5,12 +5,12 @@
  * tests can reach all of it.
  */
 
-import { crownAt, dist } from "@shared/wedding/geometry";
+import { crownAt, dist, pathLength } from "@shared/wedding/geometry";
 import { plantsFor } from "@shared/wedding/land";
-import { plantById, plantPlural, plantWord, type Plant } from "@shared/wedding/plants";
+import { PLANTS, plantById, plantPlural, plantWord, type Plant } from "@shared/wedding/plants";
 import type { ItemIn } from "@shared/wedding/steps";
 import { who } from "@shared/wedding/terms";
-import { COMPASS, ROLE_KIND, type Compass, type Item, type ItemRole, type Land, type Plan, type Point, type Seat, type Years } from "@shared/wedding/types";
+import { COMPASS, LAYERS, LIMITS, ROLE_KIND, isLine, layerInfo, type Compass, type Item, type ItemRole, type Land, type LandImage, type Layer, type Plan, type Point, type Seat, type Years } from "@shared/wedding/types";
 
 /* ---------------- words ---------------- */
 
@@ -182,17 +182,19 @@ const clampTo = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo,
 
 /**
  * Move an item by dx, dy meters and keep it on the land. A row moves whole
- * (both ends by the same amount) and an area by its middle, so each keeps its
- * shape. Returns the new `at` and, for a row, `row`.
+ * (both ends by the same amount), a line moves all of its points by the same
+ * amount, and an area moves by its middle, so each keeps its shape. Returns
+ * the new `at` and, for a row, `row`, and for a line, `path`.
  */
-export function movedBy(item: Pick<Item, "at" | "row">, dx: number, dy: number, land: Pick<Land, "widthM" | "depthM">): { at: Point; row?: Point } | null {
+export function movedBy(item: Pick<Item, "at" | "row"> & Partial<Pick<Item, "path">>, dx: number, dy: number, land: Pick<Land, "widthM" | "depthM">): { at: Point; row?: Point; path?: Point[] } | null {
   if (!item.at) return null;
-  const xs = [item.at.x, ...(item.row ? [item.row.x] : [])];
-  const ys = [item.at.y, ...(item.row ? [item.row.y] : [])];
+  const xs = [item.at.x, ...(item.row ? [item.row.x] : []), ...(item.path ?? []).map((q) => q.x)];
+  const ys = [item.at.y, ...(item.row ? [item.row.y] : []), ...(item.path ?? []).map((q) => q.y)];
   const mx = clampTo(dx, -Math.min(...xs), land.widthM - Math.max(...xs));
   const my = clampTo(dy, -Math.min(...ys), land.depthM - Math.max(...ys));
-  const out: { at: Point; row?: Point } = { at: { x: r1(item.at.x + mx), y: r1(item.at.y + my) } };
+  const out: { at: Point; row?: Point; path?: Point[] } = { at: { x: r1(item.at.x + mx), y: r1(item.at.y + my) } };
   if (item.row) out.row = { x: r1(item.row.x + mx), y: r1(item.row.y + my) };
+  if (item.path) out.path = item.path.map((q) => ({ x: r1(q.x + mx), y: r1(q.y + my) }));
   return out;
 }
 
@@ -202,7 +204,7 @@ export function withMoved(plan: Plan, id: string, dx: number, dy: number): Plan 
   if (!it) return plan;
   const m = movedBy(it, dx, dy, plan.land);
   if (!m) return plan;
-  return { ...plan, items: plan.items.map((i) => (i.id === id ? { ...i, at: m.at, ...(m.row ? { row: m.row } : {}) } : i)) };
+  return { ...plan, items: plan.items.map((i) => (i.id === id ? { ...i, at: m.at, ...(m.row ? { row: m.row } : {}), ...(m.path ? { path: m.path } : {}) } : i)) };
 }
 
 /** Keep a tapped point on the land, to a tenth of a meter. */
@@ -269,12 +271,18 @@ export type Choice =
   | { kind: "plant"; role: ItemRole; plantId: string }
   | { kind: "custom"; role: ItemRole; custom: { name: string; crownM: number; heightM: number } }
   | { kind: "place"; role: ItemRole }
+  /** a food forest layer: the plant is named after it is placed */
+  | { kind: "layer"; role: "layer-plant"; layer: Layer }
+  /** a creek, swale or path: drawn point by point */
+  | { kind: "line"; role: ItemRole }
   | { kind: "gift"; role: ItemRole };
 
 export interface PaletteEntry {
   key: string;
   name: string;
   color: string;
+  /** a few words under the name: which plants belong to a layer, whose home a habitat is */
+  hint?: string;
   choice: Choice;
 }
 export interface PaletteGroup {
@@ -283,7 +291,11 @@ export interface PaletteGroup {
   entries: PaletteEntry[];
 }
 
+/** The places of the wedding's own homestead, listed after the house in "Shelter and ways". */
 export const PLACE_ROLES: ItemRole[] = ["pond", "house", "garden", "mound", "gazebo", "sleep-shelter", "bath", "hives", "hens", "goats"];
+export const WATER_PLACES: ItemRole[] = ["pond", "well", "tank", "greywater"];
+export const SOIL_PLACES: ItemRole[] = ["compost", "blackwater"];
+export const SHELTER_PLACES: ItemRole[] = ["house", "building", "zone", "garden", "mound", "gazebo", "sleep-shelter", "bath", "hives", "hens", "goats"];
 export const GIFT_ROLES: ItemRole[] = ["work", "material", "tool", "animal", "feast", "music", "craft"];
 
 const PLACE_COLOR: Partial<Record<ItemRole, string>> = {
@@ -297,7 +309,21 @@ const PLACE_COLOR: Partial<Record<ItemRole, string>> = {
   hives: "#D9A23A",
   hens: "#C98B5A",
   goats: "#9A8F7A",
+  well: "#6FA8C7",
+  tank: "#7C9CB0",
+  greywater: "#8FB8A8",
+  blackwater: "#8A7A5C",
+  compost: "#7A5E3E",
+  habitat: "#6E8F5A",
+  building: "#B48A6A",
+  zone: "#A8C18A",
+  creek: "#5FA3C4",
+  swale: "#7BAE9A",
+  path: "#C2A878",
 };
+
+/** One color for each of the nine layers in the palette. */
+const LAYER_COLOR: Record<Layer, string> = { 1: "#3F6F3A", 2: "#6E9A4B", 3: "#8DB36B", 4: "#A9C97A", 5: "#B9D28F", 6: "#B98B5E", 7: "#8A6FA8", 8: "#C9B79B", 9: "#6FB1C4" };
 
 export const ROLE_TITLE: Record<string, string> = {
   family: "The family tree, at the heart",
@@ -305,7 +331,11 @@ export const ROLE_TITLE: Record<string, string> = {
   fruit: "Fruit",
   fence: "The living fence",
   berries: "Berries and groundcover",
-  water: "Water, home and bees",
+  forest: "Food forest",
+  water: "Water",
+  soil: "Soil and waste",
+  shelter: "Shelter and ways",
+  wild: "Wildlife",
   gifts: "Gifts with no spot",
 };
 
@@ -322,6 +352,18 @@ export function roleLabel(role: ItemRole): string {
     hives: "Log hives",
     hens: "Hen shelter",
     goats: "Goat pen",
+    "layer-plant": "Food forest plant",
+    well: "Spring or well",
+    tank: "Water tank",
+    greywater: "Greywater bed",
+    blackwater: "Compost toilet or septic",
+    compost: "Compost",
+    habitat: "A home for wildlife",
+    building: "Building",
+    zone: "A named area",
+    creek: "Creek",
+    swale: "Swale",
+    path: "Path",
     work: "Helping hands",
     material: "Materials",
     tool: "Tools",
@@ -353,10 +395,16 @@ export function paletteFor(land: Land): PaletteGroup[] {
   add("fence", [...plantEntries("fence-tree", land, fence), ...plantEntries("fence-shrub", land, fence)]);
   const berries = new Set<string>();
   add("berries", [...plantEntries("berry", land, berries), ...plantEntries("groundcover", land, berries)]);
+  const place = (role: ItemRole): PaletteEntry => ({ key: `place:${role}`, name: roleLabel(role), color: PLACE_COLOR[role] ?? "#B9A77F", choice: { kind: "place", role } });
+  const line = (role: ItemRole): PaletteEntry => ({ key: `line:${role}`, name: roleLabel(role), color: PLACE_COLOR[role] ?? "#B9A77F", hint: LINE_HINT[role], choice: { kind: "line", role } });
   add(
-    "water",
-    PLACE_ROLES.map((role) => ({ key: `place:${role}`, name: roleLabel(role), color: PLACE_COLOR[role] ?? "#B9A77F", choice: { kind: "place", role } as Choice })),
+    "forest",
+    LAYERS.map((l) => ({ key: `layer:${l.id}`, name: l.name, color: LAYER_COLOR[l.id], hint: l.hint, choice: { kind: "layer", role: "layer-plant", layer: l.id } as Choice })),
   );
+  add("water", [...WATER_PLACES.map(place), line("creek"), line("swale")]);
+  add("soil", SOIL_PLACES.map(place));
+  add("shelter", [...SHELTER_PLACES.slice(0, 2).map(place), line("path"), ...SHELTER_PLACES.slice(2).map(place)]);
+  add("wild", [{ ...place("habitat"), hint: "Say whose home it is: an owl box, a brush pile for hedgehogs." }]);
   add(
     "gifts",
     GIFT_ROLES.map((role) => ({ key: `gift:${role}`, name: roleLabel(role), color: "#D9A23A", choice: { kind: "gift", role } as Choice })),
@@ -364,7 +412,14 @@ export function paletteFor(land: Land): PaletteGroup[] {
   return groups;
 }
 
+const LINE_HINT: Partial<Record<ItemRole, string>> = {
+  creek: "Tap point after point along the water.",
+  swale: "A ditch along the contour that slows rain. Something to ask a local builder about.",
+  path: "Tap point after point along the way people walk.",
+};
+
 export function choiceName(c: Choice): string {
+  if (c.kind === "layer") return layerInfo(c.layer)?.name ?? "food forest plant";
   if (c.kind === "plant") return plantById(c.plantId)?.name ?? "plant";
   if (c.kind === "custom") return c.custom.name;
   return roleLabel(c.role);
@@ -388,6 +443,14 @@ const PLACE_AREA: Partial<Record<ItemRole, [number, number]>> = {
   hives: [10, 10],
   hens: [7, 7],
   goats: [8, 8],
+  well: [2, 2],
+  tank: [3, 3],
+  greywater: [5, 3],
+  blackwater: [3, 3],
+  compost: [3, 2],
+  habitat: [2, 2],
+  building: [8, 6],
+  zone: [24, 18],
 };
 const PLACE_GIFT: Partial<Record<ItemRole, ItemIn["gift"]>> = {
   house: { open: false },
@@ -396,7 +459,16 @@ const PLACE_GIFT: Partial<Record<ItemRole, ItemIn["gift"]>> = {
   hives: { open: true, talkFirst: true },
   hens: { open: true, talkFirst: true },
   goats: { open: true, talkFirst: true },
+  well: { open: false },
+  tank: { open: false },
+  greywater: { open: false },
+  blackwater: { open: false },
+  compost: { open: false },
+  habitat: { open: false },
+  building: { open: false },
+  zone: { open: false },
 };
+const PLACE_BASE: Partial<Record<ItemRole, string>> = { habitat: "a home for wildlife", zone: "a named area", building: "a building" };
 
 /** The room a new place takes, scaled down on a small plot. */
 export function placeArea(role: ItemRole, land: Pick<Land, "widthM" | "depthM">): { w: number; h: number } {
@@ -490,7 +562,8 @@ export function areaItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, 
 export function placeItem(role: ItemRole, at: Point, plan: Pick<Plan, "items" | "land">): ItemIn {
   const word = roleLabel(role).toLowerCase();
   const exists = plan.items.some((i) => i.role === role);
-  const base = role === "mound" ? "the wedding mound" : role === "sleep-shelter" ? "the summer sleeping place" : role === "gazebo" ? "the gazebo of living wood" : `${exists ? "another" : "the"} ${word}`;
+  const named = PLACE_BASE[role];
+  const base = named ? (exists ? `another ${named.replace(/^an? /, "")}` : named) : role === "mound" ? "the wedding mound" : role === "sleep-shelter" ? "the summer sleeping place" : role === "gazebo" ? "the gazebo of living wood" : `${exists ? "another" : "the"} ${word}`;
   return {
     role,
     label: clipLabel(base),
@@ -527,4 +600,222 @@ export function crownSentence(item: Pick<Item, "role" | "plantId" | "custom">, y
 /** The plant a select can offer in place of this item's plant. */
 export function swapChoices(item: Pick<Item, "role" | "plantId">, land: Land): Plant[] {
   return plantsFor(item.role, land);
+}
+
+
+/* ---------------- food forest layers ---------------- */
+
+const article = (name: string) => (/^[aeiou]/i.test(name) || /^herb/i.test(name) ? "an" : "a");
+
+/** What a layer plant is called before it is named: "a low tree". */
+export function layerDefaultLabel(layer: Layer): string {
+  const name = (layerInfo(layer)?.name ?? "plant").toLowerCase();
+  return `${article(name)} ${name}`;
+}
+
+/** A food forest plant at a point. The couple name it right after. New ones wait for a later season and are not offered as gifts until the couple say so. */
+export function layerPlantItem(layer: Layer, at: Point, label?: string): ItemIn {
+  return { role: "layer-plant", layer, label: clipLabel(label?.trim() || layerDefaultLabel(layer)), at, qty: 1, when: "later", gift: { open: false } };
+}
+
+const ROOT_WORDS = /garlic|carrot|ginger|potato|beet|onion|horseradish|yam|radish|turnip/;
+const VINE_WORDS = /grape|kiwi|passion|bean|hops|vine/;
+const FUNGI_WORDS = /mushroom|shiitake|oyster|wine cap/;
+const WATER_WORDS = /lotus|cattail|taro|watercress|water chestnut/;
+
+/** A best guess at which of the nine layers a library plant belongs to. */
+export function layerGuess(p: Pick<Plant, "name" | "heightM" | "roles">): Layer {
+  const n = p.name.toLowerCase();
+  if (FUNGI_WORDS.test(n)) return 8;
+  if (WATER_WORDS.test(n)) return 9;
+  if (VINE_WORDS.test(n)) return 7;
+  if (ROOT_WORDS.test(n)) return 6;
+  if (p.heightM >= 10) return 1;
+  if ((p.roles.includes("fence-shrub") || p.roles.includes("berry")) && p.heightM <= 6) return 3;
+  if (p.heightM >= 3) return 2;
+  if (p.heightM >= 1) return 3;
+  if (p.heightM >= 0.3) return 4;
+  return 5;
+}
+
+// TODO(lead): swap for plantsForLayer from land.ts
+/** Plants that suit this land's climate and a layer, best guess. Behind one function so the real one drops in. */
+export function plantsForLayerHere(layer: Layer, land: Pick<Land, "climate" | "zone">): Plant[] {
+  const list = PLANTS.filter((p) => p.climates.includes(land.climate) && layerGuess(p) === layer);
+  const zone = land.zone;
+  const fit = zone != null ? list.filter((p) => p.zones[0] <= zone && zone <= p.zones[1]) : list;
+  return (fit.length ? fit : list).slice(0, 12);
+}
+
+/* ---------------- lines: creek, swale, path ---------------- */
+
+const LINE_WORD: Partial<Record<ItemRole, string>> = { creek: "creek", swale: "swale", path: "path" };
+
+/** Add a point to a line being drawn. Stops at the most points a line may have, and ignores a tap on the last point. */
+export function addPoint(path: Point[], p: Point): Point[] {
+  if (path.length >= LIMITS.pathPoints) return path;
+  const last = path[path.length - 1];
+  if (last && dist(last, p) < 0.05) return path;
+  return [...path, p];
+}
+
+/** Take back the last point. */
+export const undoPoint = (path: Point[]): Point[] => path.slice(0, -1);
+
+/** The item for a drawn line, or null when it has fewer than two points. */
+export function lineItem(role: ItemRole, path: Point[], plan: Pick<Plan, "items" | "land">): ItemIn | null {
+  if (!isLine(role) || path.length < 2) return null;
+  const pts = path.slice(0, LIMITS.pathPoints).map((p) => onLand(p, plan.land));
+  const word = LINE_WORD[role] ?? "line";
+  const exists = plan.items.some((i) => i.role === role);
+  return { role, label: clipLabel(`${exists ? "another" : "the"} ${word}`), at: pts[0], path: pts, qty: 1, when: "day", gift: { open: false } };
+}
+
+/** "34 m long, 5 points". */
+export function lineWords(path: Point[]): string {
+  return `${r1(pathLength(path))} m long, ${path.length} points`;
+}
+
+/* ---------------- copies and stamps ---------------- */
+
+/**
+ * A copy of a plant or place with its middle at `to`: the same role, layer,
+ * plant, label, size and gift. A row keeps its length and direction. Lines
+ * and gifts with no spot are not copied (null).
+ */
+export function copyItem(item: Item, to: Point, land: Pick<Land, "widthM" | "depthM">): ItemIn | null {
+  if (!item.at || isLine(item.role) || ROLE_KIND[item.role] === "gift") return null;
+  const at = onLand(to, land);
+  const out: ItemIn = {
+    role: item.role,
+    label: item.label,
+    at,
+    qty: item.qty,
+    when: item.when,
+    gift: { ...item.gift },
+  };
+  if (item.plantId) out.plantId = item.plantId;
+  if (item.custom) out.custom = { ...item.custom };
+  if (item.layer) out.layer = item.layer;
+  if (item.size) out.size = item.size;
+  if (item.variety) out.variety = item.variety;
+  if (item.round) out.round = item.round;
+  if (item.area) out.area = { ...item.area };
+  if (item.row) {
+    const m = movedBy(item, at.x - item.at.x, at.y - item.at.y, land);
+    if (m) {
+      out.at = m.at;
+      if (m.row) out.row = m.row;
+    }
+  }
+  return out;
+}
+
+/** A copy a little to the side of the original: 3 meters (more for a wide area) down and across, the other way when that runs off the land. */
+export function duplicateOf(item: Item, land: Pick<Land, "widthM" | "depthM">): ItemIn | null {
+  const from = item.at;
+  if (!from) return null;
+  const step = Math.max(3, item.area ? Math.round(item.area.w / 2 + 1) : 3);
+  const tries: [number, number][] = [[step, step], [-step, step], [step, -step], [-step, -step]];
+  const fits = (dx: number, dy: number) => {
+    const m = movedBy(item, dx, dy, land);
+    return !!m && Math.abs(m.at.x - from.x - dx) < 0.11 && Math.abs(m.at.y - from.y - dy) < 0.11;
+  };
+  const [dx, dy] = tries.find(([a, b]) => fits(a, b)) ?? tries[0];
+  return copyItem(item, { x: from.x + dx, y: from.y + dy }, land);
+}
+
+/* ---------------- the ground picture and its scale ---------------- */
+
+const MIN_M_PER_PX = 0.002;
+const MAX_M_PER_PX = 50;
+
+export interface ScaleResult {
+  /** the new meters of land per pixel of picture */
+  mPerPx: number;
+  /** the land's new size: the whole picture, kept within the limits */
+  widthM: number;
+  depthM: number;
+  /** the whole picture's size in meters, before the limits */
+  fullWidthM: number;
+  fullDepthM: number;
+  /** the picture is larger than the largest land: crop it closer */
+  tooLarge: boolean;
+}
+
+/**
+ * Two pins on the map are `a` and `b`; the person says they are `real` meters
+ * apart. The picture grows or shrinks by real over what the pins measure now.
+ * Null when the numbers cannot work (no distance, or a scale the map cannot hold).
+ */
+export function scaleMath(img: Pick<LandImage, "pxW" | "pxH" | "mPerPx">, a: Point, b: Point, real: number): ScaleResult | null {
+  const d = dist(a, b);
+  if (!(d > 0) || !Number.isFinite(real) || !(real > 0)) return null;
+  const mPerPx = img.mPerPx * (real / d);
+  if (!(mPerPx >= MIN_M_PER_PX && mPerPx <= MAX_M_PER_PX)) return null;
+  const fullWidthM = img.pxW * mPerPx;
+  const fullDepthM = img.pxH * mPerPx;
+  const fit = (v: number) => Math.min(LIMITS.landMaxM, Math.max(LIMITS.landMinM, v));
+  return { mPerPx, widthM: fit(fullWidthM), depthM: fit(fullDepthM), fullWidthM, fullDepthM, tooLarge: fullWidthM > LIMITS.landMaxM || fullDepthM > LIMITS.landMaxM };
+}
+
+/* ---------------- the property line ---------------- */
+
+const mid = (a: Point, b: Point): Point => ({ x: r1((a.x + b.x) / 2), y: r1((a.y + b.y) / 2) });
+
+/** Add a corner at the end of a line being drawn. Stops at the most corners a property line may have. */
+export function cornerAdd(corners: Point[], p: Point): Point[] {
+  if (corners.length >= LIMITS.boundaryCorners) return corners;
+  const last = corners[corners.length - 1];
+  if (last && dist(last, p) < 0.05) return corners;
+  return [...corners, p];
+}
+
+/** The middle of the side that runs from corner i to the next one. */
+export const sideMiddle = (corners: Point[], i: number): Point => mid(corners[i], corners[(i + 1) % corners.length]);
+
+/** Add a corner in the middle of the side after corner i. The new corner is number i + 1. */
+export function cornerInsert(corners: Point[], i: number): Point[] {
+  if (corners.length >= LIMITS.boundaryCorners || i < 0 || i >= corners.length) return corners;
+  return [...corners.slice(0, i + 1), sideMiddle(corners, i), ...corners.slice(i + 1)];
+}
+
+/** Take away corner i. A property line never has fewer than three corners, so below that nothing changes. */
+export function cornerRemove(corners: Point[], i: number): Point[] {
+  if (corners.length <= 3 || i < 0 || i >= corners.length) return corners;
+  return corners.filter((_, j) => j !== i);
+}
+
+/** Move corner i to a point. */
+export function cornerMove(corners: Point[], i: number, to: Point): Point[] {
+  if (i < 0 || i >= corners.length) return corners;
+  return corners.map((c, j) => (j === i ? to : c));
+}
+
+/** A rectangle a tenth in from each edge: a start a keyboard can reach. */
+export function startRectangle(land: Pick<Land, "widthM" | "depthM">): Point[] {
+  const x = r1(land.widthM * 0.1);
+  const y = r1(land.depthM * 0.1);
+  return [{ x, y }, { x: r1(land.widthM - x), y }, { x: r1(land.widthM - x), y: r1(land.depthM - y) }, { x, y: r1(land.depthM - y) }];
+}
+
+/** "100 by 100 meters", without the long tails a scaled picture leaves. */
+export function sizeWords(land: Pick<Land, "widthM" | "depthM">): string {
+  return `${r1(land.widthM)} by ${r1(land.depthM)} meters`;
+}
+
+/** The point halfway along a line: where its grip sits. */
+export function pathMiddle(path: Point[]): Point {
+  const total = pathLength(path);
+  if (path.length < 2 || total === 0) return path[0] ?? { x: 0, y: 0 };
+  let left = total / 2;
+  for (let i = 1; i < path.length; i++) {
+    const seg = dist(path[i - 1], path[i]);
+    if (left <= seg && seg > 0) {
+      const t = left / seg;
+      return { x: path[i - 1].x + (path[i].x - path[i - 1].x) * t, y: path[i - 1].y + (path[i].y - path[i - 1].y) * t };
+    }
+    left -= seg;
+  }
+  return path[path.length - 1];
 }

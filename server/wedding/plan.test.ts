@@ -9,31 +9,49 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Router } from "wouter";
 import { describe, expect, it } from "vitest";
 import DesignStage from "../../client/src/components/wedding/plan/DesignStage";
+import ItemPanel from "../../client/src/components/wedding/plan/ItemPanel";
 import ListView from "../../client/src/components/wedding/plan/ListView";
 import {
+  addPoint,
   ago,
   areaItem,
   areaQty,
+  copyItem,
+  cornerAdd,
+  cornerInsert,
+  cornerMove,
+  cornerRemove,
   countsLine,
+  duplicateOf,
   edgeWord,
   keyStep,
+  layerDefaultLabel,
+  layerPlantItem,
+  lineItem,
   movedBy,
   nearestLandmark,
   paletteFor,
+  pathMiddle,
   placeItem,
+  plantsForLayerHere,
   rowItem,
   rowLabel,
   rowQty,
+  scaleMath,
   singleItem,
   singleLabel,
   plantInfo,
+  startRectangle,
+  undoPoint,
   whoIsHere,
   withMoved,
 } from "../../client/src/components/wedding/plan/helpers";
 import { SampleProvider, useWedding } from "../../client/src/components/wedding/store";
 import { demoDocs } from "../../shared/wedding/demo";
 import { landNotes } from "../../shared/wedding/land";
-import type { Plan } from "../../shared/wedding/types";
+import { itemIn as itemSchema, stepSchema } from "../../shared/wedding/steps";
+import { LAYERS, LIMITS, type Item, type Plan } from "../../shared/wedding/types";
+import { PA, freshWedding, run } from "./testkit";
 
 // store.tsx has no automatic-runtime pragma, so give its classic JSX the React it asks for
 (globalThis as { React?: unknown }).React = React;
@@ -161,7 +179,236 @@ describe("the palette", () => {
     expect(names).toContain("Pear");
     expect(names).not.toContain("Ceiba");
     expect(groups.map((g) => g.title)).toContain("Gifts with no spot");
-    expect(groups.map((g) => g.title)).toContain("Water, home and bees");
+    expect(groups.map((g) => g.title)).toContain("Shelter and ways");
+  });
+
+  it("offers the nine layers, each with its name and hint", () => {
+    const g = paletteFor(plan().land).find((x) => x.title === "Food forest")!;
+    expect(g.entries.map((e) => e.name)).toEqual(LAYERS.map((l) => l.name));
+    expect(g.entries).toHaveLength(9);
+    for (const [i, e] of g.entries.entries()) {
+      expect(e.hint).toBe(LAYERS[i].hint);
+      expect(e.choice).toEqual({ kind: "layer", role: "layer-plant", layer: LAYERS[i].id });
+    }
+  });
+
+  it("offers water, soil and waste, shelter and ways, and wildlife", () => {
+    const groups = paletteFor(plan().land);
+    const names = (title: string) => groups.find((g) => g.title === title)?.entries.map((e) => e.name) ?? [];
+    expect(names("Water")).toEqual(["Pond", "Spring or well", "Water tank", "Greywater bed", "Creek", "Swale"]);
+    expect(names("Soil and waste")).toEqual(["Compost", "Compost toilet or septic"]);
+    expect(names("Shelter and ways")).toEqual(expect.arrayContaining(["House", "Building", "Path", "A named area", "Garden"]));
+    expect(names("Wildlife")).toEqual(["A home for wildlife"]);
+    const entry = (n: string) => groups.flatMap((g) => g.entries).find((e) => e.name === n)!;
+    expect(entry("Creek").choice).toEqual({ kind: "line", role: "creek" });
+    expect(entry("Path").choice).toEqual({ kind: "line", role: "path" });
+    expect(entry("Compost toilet or septic").choice).toEqual({ kind: "place", role: "blackwater" });
+    expect(entry("A named area").choice).toEqual({ kind: "place", role: "zone" });
+    expect(entry("A home for wildlife").hint).toMatch(/whose home/);
+  });
+
+  it("builds the new places with an area and no gift until the couple open one", () => {
+    const p: Plan = { ...plan(), items: [] };
+    for (const role of ["well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone"] as const) {
+      const it = placeItem(role, { x: 40, y: 40 }, p);
+      expect(it.area).toBeTruthy();
+      expect(it.gift.open).toBe(false);
+      expect(itemSchema.safeParse(it).success).toBe(true);
+    }
+    expect(placeItem("habitat", { x: 1, y: 1 }, p).label).toBe("a home for wildlife");
+  });
+
+  it("suggests plants of a layer that suit the climate", () => {
+    const land = plan().land;
+    for (const layer of [1, 2, 3] as const) expect(plantsForLayerHere(layer, land).length).toBeGreaterThan(0);
+    for (const l of LAYERS) for (const pl of plantsForLayerHere(l.id, land)) expect(pl.climates).toContain(land.climate);
+  });
+});
+
+describe("a food forest plant", () => {
+  it("is placed by its layer, for a later season, and not yet offered as a gift", () => {
+    const it = layerPlantItem(2, { x: 30, y: 30 });
+    expect(it).toMatchObject({ role: "layer-plant", layer: 2, qty: 1, when: "later", gift: { open: false }, label: "a low tree" });
+    expect(layerDefaultLabel(4)).toBe("an herb");
+    expect(layerDefaultLabel(8)).toBe("a mushroom");
+  });
+
+  it("sends an item.add with the layer, and the plan keeps it", () => {
+    const docs = freshWedding();
+    const step = stepSchema.parse({ step: "item.add", item: layerPlantItem(7, { x: 12, y: 20 }) });
+    const done = run(docs, step, PA);
+    const made = done.docs.plan.items.find((i) => i.id === done.id)!;
+    expect(made.role).toBe("layer-plant");
+    expect(made.layer).toBe(7);
+    expect(made.plantId).toBeUndefined();
+  });
+
+  it("is named by a suggestion (plant and label) or by typing (label only)", () => {
+    const docs = freshWedding();
+    const added = run(docs, stepSchema.parse({ step: "item.add", item: layerPlantItem(2, { x: 12, y: 20 }) }), PA);
+    const pick = plantsForLayerHere(2, added.docs.plan.land)[0];
+    const named = run(added.docs, stepSchema.parse({ step: "item.update", id: added.id, patch: { plantId: pick.id, label: pick.name } }), PA);
+    expect(named.docs.plan.items[0]).toMatchObject({ plantId: pick.id, label: pick.name });
+    const typed = run(added.docs, stepSchema.parse({ step: "item.update", id: added.id, patch: { label: "Grandmother's quince" } }), PA);
+    expect(typed.docs.plan.items[0].label).toBe("Grandmother's quince");
+    expect(typed.docs.plan.items[0].plantId).toBeUndefined();
+  });
+});
+
+describe("lines", () => {
+  const p: Plan = { ...plan(), items: [] };
+  it("never sends fewer than two points", () => {
+    expect(lineItem("creek", [], p)).toBeNull();
+    expect(lineItem("creek", [{ x: 5, y: 5 }], p)).toBeNull();
+    expect(lineItem("pond", [{ x: 5, y: 5 }, { x: 9, y: 9 }], p)).toBeNull();
+    const two = lineItem("swale", [{ x: 5, y: 5 }, { x: 25, y: 9 }], p)!;
+    expect(two.path).toHaveLength(2);
+    expect(two.at).toEqual({ x: 5, y: 5 });
+    expect(two.row).toBeUndefined();
+    expect(stepSchema.safeParse({ step: "item.add", item: two }).success).toBe(true);
+  });
+  it("draws point by point, ignores a double tap, stops at the limit, and takes the last point back", () => {
+    let path = addPoint([], { x: 1, y: 1 });
+    expect(addPoint(path, { x: 1, y: 1 })).toHaveLength(1);
+    path = addPoint(path, { x: 4, y: 4 });
+    expect(path).toHaveLength(2);
+    expect(undoPoint(path)).toEqual([{ x: 1, y: 1 }]);
+    expect(undoPoint([])).toEqual([]);
+    let long = path;
+    for (let i = 0; i < 100; i++) long = addPoint(long, { x: 5 + i * 0.3, y: 8 });
+    expect(long).toHaveLength(LIMITS.pathPoints);
+  });
+  it("names a second one 'another' and moves as a whole", () => {
+    const first = lineItem("path", [{ x: 5, y: 5 }, { x: 25, y: 9 }], p)!;
+    expect(first.label).toBe("the path");
+    const docs = freshWedding();
+    const added = run(docs, stepSchema.parse({ step: "item.add", item: first }), PA);
+    expect(lineItem("path", [{ x: 5, y: 5 }, { x: 9, y: 9 }], added.docs.plan)!.label).toBe("another path");
+    const line = added.docs.plan.items[0];
+    const m = movedBy(line, 10, 5, added.docs.plan.land)!;
+    expect(m.path).toEqual([{ x: 15, y: 10 }, { x: 35, y: 14 }]);
+    const moved = run(added.docs, stepSchema.parse({ step: "item.update", id: line.id, patch: { at: m.at } }), PA);
+    expect(moved.docs.plan.items[0].path).toEqual(m.path);
+    const shown = withMoved(added.docs.plan, line.id, 10, 5);
+    expect(shown.items[0].path).toEqual(m.path);
+    expect(added.docs.plan.items[0].path![0]).toEqual({ x: 5, y: 5 });
+  });
+  it("puts its grip halfway along", () => {
+    expect(pathMiddle([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }])).toEqual({ x: 10, y: 0 });
+    expect(pathMiddle([{ x: 0, y: 0 }, { x: 10, y: 0 }])).toEqual({ x: 5, y: 0 });
+  });
+});
+
+describe("duplicate and stamp", () => {
+  const pear = () => plan().items.find((i) => i.role === "orchard" && i.at && !i.row && !i.area)!;
+  it("copies a little to the side and keeps the fields", () => {
+    const it = pear();
+    const copy = duplicateOf(it, plan().land)!;
+    expect(copy.at).toEqual({ x: it.at!.x + 3, y: it.at!.y + 3 });
+    expect(copy).toMatchObject({ role: it.role, plantId: it.plantId, label: it.label, qty: it.qty, when: it.when, size: it.size, gift: it.gift });
+    expect(stepSchema.safeParse({ step: "item.add", item: copy }).success).toBe(true);
+  });
+  it("goes the other way at an edge, and keeps a layer plant's layer", () => {
+    const land = plan().land;
+    const edge = { ...pear(), at: { x: land.widthM - 1, y: 40 } } as Item;
+    expect(duplicateOf(edge, land)!.at!.x).toBe(land.widthM - 1 - 3);
+    const lp = { ...pear(), role: "layer-plant", layer: 5, plantId: undefined, label: "clover" } as Item;
+    expect(duplicateOf(lp, land)).toMatchObject({ role: "layer-plant", layer: 5, label: "clover" });
+  });
+  it("stamps the same thing wherever it is tapped, with a row keeping its length", () => {
+    const land = plan().land;
+    const it = pear();
+    const stamped = copyItem(it, { x: 70, y: 20 }, land)!;
+    expect(stamped).toMatchObject({ role: it.role, plantId: it.plantId, label: it.label, size: it.size, at: { x: 70, y: 20 } });
+    const row = { ...it, at: { x: 10, y: 10 }, row: { x: 10, y: 40 } } as Item;
+    expect(copyItem(row, { x: 50, y: 50 }, land)).toMatchObject({ at: { x: 50, y: 50 }, row: { x: 50, y: 80 } });
+    expect(copyItem(row, { x: 50, y: 90 }, land)!.row).toEqual({ x: 50, y: 100 });
+  });
+  it("does not copy lines or gifts", () => {
+    const line = { ...pear(), role: "creek", path: [{ x: 1, y: 1 }, { x: 5, y: 5 }] } as Item;
+    expect(copyItem(line, { x: 10, y: 10 }, plan().land)).toBeNull();
+    expect(copyItem({ ...pear(), role: "work" } as Item, { x: 10, y: 10 }, plan().land)).toBeNull();
+  });
+});
+
+describe("the scale of a picture", () => {
+  const img = { pxW: 2000, pxH: 1000, mPerPx: 0.05 };
+  it("grows the picture by the real distance over the distance on the map", () => {
+    // the pins are 50 m apart on the map and really 25 m apart: the picture is twice too big
+    const r = scaleMath(img, { x: 10, y: 10 }, { x: 40, y: 50 }, 25)!;
+    expect(r.mPerPx).toBeCloseTo(0.05 * (25 / 50), 10);
+    expect(r.fullWidthM).toBeCloseTo(2000 * r.mPerPx, 10);
+    expect(r.widthM).toBeCloseTo(50, 8);
+    expect(r.depthM).toBeCloseTo(25, 8);
+    expect(r.tooLarge).toBe(false);
+    const double = scaleMath(img, { x: 0, y: 0 }, { x: 10, y: 0 }, 20)!;
+    expect(double.mPerPx).toBeCloseTo(0.1, 10);
+  });
+  it("keeps the land inside the limits", () => {
+    const small = scaleMath({ pxW: 100, pxH: 100, mPerPx: 0.05 }, { x: 0, y: 0 }, { x: 10, y: 0 }, 1)!;
+    expect(small.widthM).toBe(LIMITS.landMinM);
+    expect(small.depthM).toBe(LIMITS.landMinM);
+    expect(small.tooLarge).toBe(false);
+  });
+  it("says so when the picture is larger than the largest land", () => {
+    const big = scaleMath(img, { x: 0, y: 0 }, { x: 10, y: 0 }, 500)!;
+    expect(big.fullWidthM).toBeGreaterThan(LIMITS.landMaxM);
+    expect(big.tooLarge).toBe(true);
+    expect(big.widthM).toBe(LIMITS.landMaxM);
+    expect(big.depthM).toBeLessThanOrEqual(LIMITS.landMaxM);
+  });
+  it("refuses numbers that cannot make a scale", () => {
+    expect(scaleMath(img, { x: 3, y: 3 }, { x: 3, y: 3 }, 10)).toBeNull();
+    expect(scaleMath(img, { x: 0, y: 0 }, { x: 5, y: 0 }, 0)).toBeNull();
+    expect(scaleMath(img, { x: 0, y: 0 }, { x: 5, y: 0 }, -4)).toBeNull();
+    expect(scaleMath(img, { x: 0, y: 0 }, { x: 5, y: 0 }, Number.NaN)).toBeNull();
+    expect(scaleMath(img, { x: 0, y: 0 }, { x: 0.001, y: 0 }, 5000)).toBeNull();
+  });
+  it("makes one land.set the plan accepts, with the picture's own size", () => {
+    const r = scaleMath({ pxW: 800, pxH: 600, mPerPx: 0.125 }, { x: 0, y: 0 }, { x: 20, y: 0 }, 40)!;
+    const step = stepSchema.safeParse({ step: "land.set", widthM: r.widthM, depthM: r.depthM, image: { at: { x: 0, y: 0 }, mPerPx: r.mPerPx, scaled: true } });
+    expect(step.success).toBe(true);
+    expect(r.widthM).toBeCloseTo(800 * 0.25, 8);
+    expect(r.depthM).toBeCloseTo(600 * 0.25, 8);
+  });
+});
+
+describe("the property line", () => {
+  const square = [{ x: 10, y: 10 }, { x: 90, y: 10 }, { x: 90, y: 90 }, { x: 10, y: 90 }];
+  it("adds corners one tap at a time, up to the limit, ignoring a double tap", () => {
+    let c = cornerAdd([], { x: 1, y: 1 });
+    c = cornerAdd(c, { x: 1, y: 1 });
+    expect(c).toHaveLength(1);
+    c = cornerAdd(c, { x: 9, y: 1 });
+    expect(c).toHaveLength(2);
+    for (let i = 0; i < 200; i++) c = cornerAdd(c, { x: 10 + i * 0.5, y: 5 + i });
+    expect(c).toHaveLength(LIMITS.boundaryCorners);
+  });
+  it("adds a corner in the middle of a side, including the closing side", () => {
+    expect(cornerInsert(square, 0)).toEqual([square[0], { x: 50, y: 10 }, square[1], square[2], square[3]]);
+    expect(cornerInsert(square, 3)).toEqual([...square, { x: 10, y: 50 }]);
+    expect(cornerInsert(square, 9)).toBe(square);
+  });
+  it("removes a corner but never goes below three", () => {
+    const three = cornerRemove(square, 1);
+    expect(three).toEqual([square[0], square[2], square[3]]);
+    expect(cornerRemove(three, 0)).toBe(three);
+    expect(cornerRemove(square, -1)).toBe(square);
+  });
+  it("moves one corner and leaves the rest", () => {
+    const moved = cornerMove(square, 2, { x: 80, y: 95 });
+    expect(moved[2]).toEqual({ x: 80, y: 95 });
+    expect(moved[0]).toEqual(square[0]);
+    expect(square[2]).toEqual({ x: 90, y: 90 });
+  });
+  it("starts from a rectangle the plan accepts, and is set and cleared with one land.set each", () => {
+    const docs = freshWedding();
+    const rect = startRectangle(docs.plan.land);
+    expect(rect).toHaveLength(4);
+    const set = run(docs, stepSchema.parse({ step: "land.set", boundary: rect }), PA);
+    expect(set.docs.plan.land.boundary).toEqual(rect);
+    const cleared = run(set.docs, stepSchema.parse({ step: "land.set", boundary: null }), PA);
+    expect(cleared.docs.plan.land.boundary).toBeUndefined();
   });
 });
 
@@ -190,6 +437,49 @@ describe("the design stage", () => {
     expect(t).toContain(text(notes[0].text));
     expect(t).toMatch(/\d+ plants on the wedding day/);
     expect(html).toContain("<h1");
+  });
+
+  it("shows the land panel, the nine layers and the new groups", () => {
+    const t = text(render(h(DesignStage)));
+    expect(t).toContain("Your land");
+    expect(t).toContain("Your bioregion or ecoregion, if you know it");
+    expect(t).toContain("Names");
+    for (const l of LAYERS) expect(t).toContain(l.name);
+    for (const w of ["Food forest", "Soil and waste", "Shelter and ways", "Wildlife", "Spring or well", "Greywater bed", "Compost toilet or septic", "Creek", "Swale", "A home for wildlife"]) expect(t).toContain(w);
+  });
+
+  it("opens the item panel on a layer plant, with its layer and a way to copy it", () => {
+    const p = plan();
+    const lp = { ...p.items[0], id: "lp000001", role: "layer-plant", layer: 3, plantId: undefined, label: "a shrub", row: undefined, area: undefined, at: { x: 20, y: 20 } } as Item;
+    const t = text(render(h(ItemPanel, { item: lp, plan: { ...p, items: [...p.items, lp] }, seat: "a", years: 20, notes: [], taken: 0, onGone: () => {}, onSelect: () => {}, onStamp: () => {} })));
+    expect(t).toContain("Its layer");
+    expect(t).toContain("Shrub");
+    expect(t).toContain("Duplicate");
+    expect(t).toContain("Place more like this");
+    expect(t).toContain("How many plants");
+  });
+
+  it("opens the item panel on a line with no row, showing its length and no copy buttons", () => {
+    const p = plan();
+    const line = { ...p.items[0], id: "ln000001", role: "creek", path: [{ x: 10, y: 10 }, { x: 40, y: 10 }], at: { x: 10, y: 10 }, label: "the creek", row: undefined, area: undefined, plantId: undefined } as Item;
+    const t = text(render(h(ItemPanel, { item: line, plan: { ...p, items: [...p.items, line] }, seat: "a", years: 20, notes: [], taken: 0, onGone: () => {}, onSelect: () => {}, onStamp: () => {} })));
+    expect(t).toContain("30 meters long, drawn with 2 points");
+    expect(t).not.toContain("Duplicate");
+    expect(t).not.toContain("How many");
+  });
+
+  it("lists a layer plant and a line without crashing", () => {
+    const p = plan();
+    const lp = { ...p.items[0], id: "lp000001", role: "layer-plant", layer: 1, plantId: undefined, label: "the big walnut", row: undefined, area: undefined } as Item;
+    const line = { ...p.items[0], id: "ln000001", role: "path", path: [{ x: 10, y: 10 }, { x: 40, y: 10 }], label: "the path", row: undefined, area: undefined, plantId: undefined } as Item;
+    function Both() {
+      return h(ListView, { plan: { ...p, items: [...p.items, lp, line] }, claims: [], selectedId: null, onEdit: () => {} });
+    }
+    const t = text(render(h(Both)));
+    expect(t).toContain("the big walnut");
+    expect(t).toContain("Tall tree layer");
+    expect(t).toContain("the path");
+    expect(t).toContain("30 m long, 2 points");
   });
 
   it("lists every item of the plan in the list view", () => {

@@ -12,13 +12,16 @@ import { useWedding } from "@/components/wedding/store";
 import { itemName } from "@shared/wedding/geometry";
 import { plantsFor, leftToClaim, type ClaimLike } from "@shared/wedding/land";
 import type { ItemIn } from "@shared/wedding/steps";
-import { ROLE_KIND, type Item, type ItemRole, type Plan, type Point } from "@shared/wedding/types";
+import { ROLE_KIND, isLine, layerInfo, type Item, type ItemRole, type Plan, type Point } from "@shared/wedding/types";
 import {
   LANDMARKS,
   areaItem,
   childItem,
   giftItem,
   isPlantChoice,
+  layerPlantItem,
+  lineItem,
+  lineWords,
   landmarkWord,
   onLand,
   paletteFor,
@@ -36,9 +39,25 @@ const GROUPS: { id: string; title: string; roles: ItemRole[] }[] = [
   { id: "fence", title: "The living fence", roles: ["fence-tree", "fence-shrub"] },
   { id: "berries", title: "Berries and groundcover", roles: ["berry", "groundcover"] },
   { id: "small", title: "Small gifts for the trees", roles: ["companion"] },
+  { id: "forest", title: "Food forest plants", roles: ["layer-plant"] },
   { id: "water", title: "Water, home and bees", roles: ["pond", "house", "garden", "mound", "gazebo", "sleep-shelter", "bath", "hives", "hens", "goats"] },
+  { id: "water2", title: "Springs, tanks and lines of water", roles: ["well", "tank", "greywater", "creek", "swale"] },
+  { id: "soil", title: "Soil and waste", roles: ["compost", "blackwater"] },
+  { id: "shelter", title: "Shelter and ways", roles: ["building", "zone", "path"] },
+  { id: "wild", title: "Wildlife", roles: ["habitat"] },
   { id: "gifts", title: "Gifts with no spot", roles: ["work", "material", "tool", "animal", "feast", "music", "craft"] },
 ];
+
+/** What an item is, in a few plain words: "Pear, low tree layer", "Creek, 34 m long, 5 points". */
+function kindWords(it: Item): string {
+  if (it.role === "layer-plant") {
+    const layer = layerInfo(it.layer)?.name ?? "Plant";
+    const name = itemName(it);
+    return name === layer ? `${layer} layer` : `${name}, ${layer.toLowerCase()} layer`;
+  }
+  if (isLine(it.role) && it.path) return `${itemName(it)}, ${lineWords(it.path)}`;
+  return itemName(it);
+}
 
 /** "Open to guests", "3 of 12 taken", "Not offered". */
 function giftStatus(item: Item, claims: ClaimLike[]): string {
@@ -76,7 +95,8 @@ export default function ListView({ plan, claims, selectedId, onEdit }: ListViewP
                     <div className="min-w-0 flex-1">
                       <p className="m-0 font-semibold">{it.label}</p>
                       <p className="m-0 text-[15px] text-[var(--wr-soft)]">
-                        {itemName(it)}, {ROLE_KIND[it.role] === "plant" ? `${it.qty} ${it.qty === 1 ? "plant" : "plants"}` : it.qty > 1 ? `${it.qty} of them` : "one"}
+                        {kindWords(it)}
+                        {isLine(it.role) ? "" : `, ${ROLE_KIND[it.role] === "plant" ? `${it.qty} ${it.qty === 1 ? "plant" : "plants"}` : it.qty > 1 ? `${it.qty} of them` : "one"}`}
                         {it.row ? ", in a row" : it.area && ROLE_KIND[it.role] === "plant" ? ", in an area" : ""}
                         {". "}
                         {it.when === "day" ? "Planted on the wedding day." : it.round ? `A later season: ${it.round}.` : "A later season."} {giftStatus(it, claims)}.
@@ -120,12 +140,15 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
   const [near, setNear] = useState("");
   const [w, setW] = useState("10");
   const [h, setH] = useState("8");
+  const [layerLabel, setLayerLabel] = useState("");
   const landmarks = plan.items.filter((i) => LANDMARKS.includes(i.role) && i.at);
 
   const isChild = what === "child";
   const isOwn = what === "own";
   const entry = entries.find((e) => e.key === what);
-  const kind: "plant" | "place" | "gift" | "none" = isChild || isOwn ? "plant" : entry ? (entry.choice.kind === "gift" ? "gift" : entry.choice.kind === "place" ? "place" : "plant") : "none";
+  const kind: "plant" | "place" | "gift" | "layer" | "line" | "none" = isChild || isOwn ? "plant" : entry ? (entry.choice.kind === "gift" ? "gift" : entry.choice.kind === "place" ? "place" : entry.choice.kind === "layer" ? "layer" : entry.choice.kind === "line" ? "line" : "plant") : "none";
+  // a row and a line are each told by where they start and where they end
+  const twoPoints = (kind === "plant" && shape === "row") || kind === "line";
   const plantEntry = (): Extract<Choice, { kind: "plant" | "custom" }> | null => {
     if (isOwn) {
       const crownM = Number(own.crown);
@@ -152,7 +175,7 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
       item = giftItem(entry.choice.role);
     } else {
       let at: Point | null = null;
-      if (where === "near" && shape !== "row") {
+      if (where === "near" && !twoPoints) {
         const lm = landmarks.find((l) => l.id === near);
         if (lm?.at) {
           const reach = lm.area ? Math.max(lm.area.w, lm.area.h) / 2 : 4;
@@ -161,7 +184,12 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
       } else at = point(x, y);
       if (!at) return;
       if (kind === "place" && entry?.choice.kind === "place") item = placeItem(entry.choice.role, at, plan);
-      else {
+      else if (kind === "layer" && entry?.choice.kind === "layer") item = layerPlantItem(entry.choice.layer, at, layerLabel);
+      else if (kind === "line" && entry?.choice.kind === "line") {
+        const end = point(x2, y2);
+        if (!end) return;
+        item = lineItem(entry.choice.role, [at, end], plan);
+      } else {
         const c = plantEntry();
         if (!c) return;
         if (isChild) item = childItem(c, childName, at, plan);
@@ -182,6 +210,7 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
       setOpen(false);
       setWhat("");
       setChildName("");
+      setLayerLabel("");
       onAdded(r.id);
     }
   };
@@ -267,20 +296,22 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
           </div>
         ) : null}
 
+        {kind === "layer" ? <Field label="What is it, if you know?" hint="You can name it later." value={layerLabel} maxLength={120} onChange={(e) => setLayerLabel(e.target.value)} autoComplete="off" /> : null}
+
         {kind !== "gift" && kind !== "none" ? (
           <>
             <div className="mt-3">
               <Segmented
                 label="Where"
-                value={shape === "row" ? "meters" : where}
+                value={twoPoints ? "meters" : where}
                 onChange={setWhere}
                 options={[
                   { value: "meters", label: "In meters" },
-                  ...(landmarks.length && shape !== "row" ? [{ value: "near" as Where, label: "Near something" }] : []),
+                  ...(landmarks.length && !twoPoints ? [{ value: "near" as Where, label: "Near something" }] : []),
                 ]}
               />
             </div>
-            {where === "near" && shape !== "row" && landmarks.length ? (
+            {where === "near" && !twoPoints && landmarks.length ? (
               <Select
                 label="Near"
                 value={near || landmarks[0].id}
@@ -289,9 +320,9 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
               />
             ) : (
               <div className="grid grid-cols-2 gap-x-3">
-                <Field label={shape === "row" ? "Start, from the left (m)" : "From the left (m)"} type="number" inputMode="decimal" min={0} max={land.widthM} step={0.1} value={x} onChange={(e) => setX(e.target.value)} />
-                <Field label={shape === "row" ? "Start, from the top (m)" : "From the top (m)"} type="number" inputMode="decimal" min={0} max={land.depthM} step={0.1} value={y} onChange={(e) => setY(e.target.value)} />
-                {shape === "row" ? (
+                <Field label={twoPoints ? "Start, from the left (m)" : "From the left (m)"} type="number" inputMode="decimal" min={0} max={land.widthM} step={0.1} value={x} onChange={(e) => setX(e.target.value)} />
+                <Field label={twoPoints ? "Start, from the top (m)" : "From the top (m)"} type="number" inputMode="decimal" min={0} max={land.depthM} step={0.1} value={y} onChange={(e) => setY(e.target.value)} />
+                {twoPoints ? (
                   <>
                     <Field label="End, from the left (m)" type="number" inputMode="decimal" min={0} max={land.widthM} step={0.1} value={x2} onChange={(e) => setX2(e.target.value)} />
                     <Field label="End, from the top (m)" type="number" inputMode="decimal" min={0} max={land.depthM} step={0.1} value={y2} onChange={(e) => setY2(e.target.value)} />

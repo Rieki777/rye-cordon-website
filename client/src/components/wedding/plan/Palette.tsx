@@ -14,7 +14,8 @@ import { type Choice, type PaletteEntry, type PaletteGroup } from "./helpers";
 const same = (a: Choice | null, b: Choice) => {
   if (!a || a.kind !== b.kind || a.role !== b.role) return false;
   if (a.kind === "plant" && b.kind === "plant") return a.plantId === b.plantId;
-  return a.kind === "place" || a.kind === "gift";
+  if (a.kind === "layer" && b.kind === "layer") return a.layer === b.layer;
+  return a.kind === "place" || a.kind === "gift" || a.kind === "line";
 };
 
 const dot = (color: string) => <span aria-hidden className="inline-block h-4 w-4 flex-none rounded-full border border-black/25" style={{ background: color }} />;
@@ -42,6 +43,7 @@ export default function Palette({ groups, choice, onChoose, onGift, layout }: Pa
     </Button>
   );
   const line = <p className="m-0 text-sm text-[var(--wr-soft)]">Chosen for your climate. Add your own plant any time.</p>;
+  const chosenHint = groups.flatMap((g) => g.entries).find((e) => e.hint && same(choice, e.choice))?.hint;
 
   if (layout === "strip") {
     const group = groups.find((g) => g.id === tab) ?? groups[0];
@@ -63,14 +65,15 @@ export default function Palette({ groups, choice, onChoose, onGift, layout }: Pa
                 type="button"
                 aria-pressed={e.choice.kind === "gift" ? undefined : same(choice, e.choice)}
                 onClick={() => pick(e)}
-                className="flex min-h-[68px] w-[76px] flex-none flex-col items-center justify-start gap-1 rounded-xl border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-card)] px-1 py-2 text-center text-xs leading-tight text-[var(--wr-ink)] aria-pressed:border-[var(--wr-forest)] aria-pressed:bg-[var(--wr-sage)]"
+                className="flex min-h-[68px] w-[84px] flex-none flex-col items-center justify-start gap-1 rounded-xl border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-card)] px-1 py-2 text-center text-xs leading-tight text-[var(--wr-ink)] aria-pressed:border-[var(--wr-forest)] aria-pressed:bg-[var(--wr-sage)]"
               >
                 <span aria-hidden className="inline-block h-7 w-7 rounded-full border border-black/25" style={{ background: e.color }} />
-                <span>{e.name}</span>
+                <span className="[overflow-wrap:anywhere]">{e.name}</span>
               </button>
             ))}
           </div>
         ) : null}
+        {chosenHint ? <p className="m-0 text-sm text-[var(--wr-soft)]">{chosenHint}</p> : null}
         {ownButton}
         {custom}
         {line}
@@ -92,10 +95,13 @@ export default function Palette({ groups, choice, onChoose, onGift, layout }: Pa
               type="button"
               aria-pressed={e.choice.kind === "gift" ? undefined : same(choice, e.choice)}
               onClick={() => pick(e)}
-              className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[15px] text-[var(--wr-ink)] hover:bg-[var(--wr-sage)] aria-pressed:bg-[var(--wr-sage)] aria-pressed:font-semibold [@media(pointer:coarse)]:min-h-11"
+              className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-[15px] text-[var(--wr-ink)] hover:bg-[var(--wr-sage)] aria-pressed:bg-[var(--wr-sage)] aria-pressed:font-semibold [@media(pointer:coarse)]:min-h-11"
             >
               {dot(e.color)}
-              {e.name}
+              <span className="min-w-0">
+                {e.name}
+                {e.hint ? <span className="block text-xs font-normal leading-snug text-[var(--wr-soft)]">{e.hint}</span> : null}
+              </span>
             </button>
           ))}
         </div>
@@ -110,7 +116,7 @@ export default function Palette({ groups, choice, onChoose, onGift, layout }: Pa
 }
 
 function shortTitle(g: PaletteGroup): string {
-  const t: Record<string, string> = { family: "Family tree", great: "Great trees", fruit: "Fruit", fence: "Living fence", berries: "Berries", water: "Water and home", gifts: "Gifts, no spot" };
+  const t: Record<string, string> = { family: "Family tree", great: "Great trees", fruit: "Fruit", fence: "Living fence", berries: "Berries", forest: "Food forest", water: "Water", soil: "Soil and waste", shelter: "Shelter and ways", wild: "Wildlife", gifts: "Gifts, no spot" };
   return t[g.id] ?? g.title;
 }
 

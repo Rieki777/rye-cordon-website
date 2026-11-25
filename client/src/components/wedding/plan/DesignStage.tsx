@@ -12,17 +12,34 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Card, Notice, Page, Segmented, Sheet } from "@/components/wedding/kit";
+import { Button, Card, Check, Notice, Page, Segmented, Sheet } from "@/components/wedding/kit";
 import { TROUBLE, usePace, useWedding } from "@/components/wedding/store";
 import { STAGE_COPY } from "@shared/wedding/copy";
+import { areaWords, landArea } from "@shared/wedding/geometry";
 import { booksLayout, landNotes, plantCounts, plantsFor } from "@shared/wedding/land";
-import type { ItemRole, Land, Note, Point, Season, Years } from "@shared/wedding/types";
+import { type Item, type ItemRole, type Land, type Note, type Point, type Season, type Years } from "@shared/wedding/types";
 import EditorMap, { type Tool } from "./EditorMap";
 import ItemPanel from "./ItemPanel";
 import ListView from "./ListView";
 import { LandNotes, NoteComposer, Talking } from "./Notes";
 import Palette from "./Palette";
+import LandPanel from "./LandPanel";
+import { BoundaryControls, LineControls, ScaleControls, StampControls } from "./LandTools";
+import { BoundaryEditor, DraftLine, MeasurePins } from "./LandOverlays";
+import WhatIsIt from "./WhatIsIt";
 import {
+  addPoint,
+  copyItem,
+  cornerAdd,
+  cornerInsert,
+  cornerRemove,
+  layerPlantItem,
+  lineItem,
+  roleLabel,
+  sizeWords,
+  startRectangle,
+  undoPoint,
+  type ScaleResult,
   areaItem,
   childItem,
   choiceName,
@@ -63,7 +80,7 @@ const TOOLS: { value: Tool; label: string }[] = [
 const CLIMATE_WORD: Record<Land["climate"], string> = { cold: "cold north", temperate: "temperate", mediterranean: "Mediterranean", subtropical: "subtropical", tropical: "tropical", arid: "dry" };
 
 function landSummary(land: Land): string {
-  const size = land.widthM === 100 && land.depthM === 100 ? "one hectare" : `${land.widthM} by ${land.depthM} meters`;
+  const size = land.widthM === 100 && land.depthM === 100 && !land.boundary ? "one hectare" : land.boundary ? areaWords(landArea(land)) : sizeWords(land);
   return `${size}, ${CLIMATE_WORD[land.climate]}${land.zone ? `, zone ${land.zone}` : ""}`;
 }
 
@@ -136,7 +153,7 @@ function Starting({ onBare }: { onBare: () => void }) {
 /* ---------------- the stage ---------------- */
 
 export default function DesignStage() {
-  const { view, act, error, clearError } = useWedding();
+  const { view, act, error, clearError, ground } = useWedding();
   usePace(4000);
   const plan = view.plan;
   const seat = view.seat ?? "a";
@@ -158,10 +175,25 @@ export default function DesignStage() {
   const [asking, setAsking] = useState(false);
   const [refusedReset, setRefusedReset] = useState(false);
   const [said, setSaid] = useState("");
+  // the land tools: pins that measure the picture, a line being drawn, the selected corner
+  const [scalePins, setScalePins] = useState<Point[]>([]);
+  const [draw, setDraw] = useState<Point[]>([]);
+  const [corner, setCorner] = useState<number | null>(null);
+  const [stamp, setStamp] = useState<Item | null>(null);
+  const [stamped, setStamped] = useState(0);
+  const [naming, setNaming] = useState<string | null>(null);
+  const [fade, setFade] = useState<number | null>(null);
+  const [labels, setLabels] = useState(false);
   const mapTop = useRef<HTMLDivElement>(null);
 
   const began = plan.items.length > 0 || bare;
   const selected = selectedId ? plan.items.find((i) => i.id === selectedId) : undefined;
+  const naming_item = naming ? plan.items.find((i) => i.id === naming) : undefined;
+  // while the fade slider moves, the map shows it before it is sent
+  const shownPlan = useMemo(
+    () => (fade !== null && plan.land.image ? { ...plan, land: { ...plan.land, image: { ...plan.land.image, fade } } } : plan),
+    [plan, fade],
+  );
 
   const groups = useMemo(() => paletteFor(plan.land), [plan.land]);
   const notes = useMemo(() => landNotes(plan), [plan]);
@@ -180,8 +212,8 @@ export default function DesignStage() {
   }, [view.circle.claims]);
 
   // the freshest values, so the map's handlers can stay the same function between renders
-  const live = useRef({ tool, choice, plan, rowStart, childName, act });
-  live.current = { tool, choice, plan, rowStart, childName, act };
+  const live = useRef({ tool, choice, plan, rowStart, childName, act, scalePins, draw, stamp });
+  live.current = { tool, choice, plan, rowStart, childName, act, scalePins, draw, stamp };
 
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
@@ -196,16 +228,57 @@ export default function DesignStage() {
 
   const onMapLand = useCallback(
     async (raw: Point) => {
-      const { tool: t, choice: c, plan: p, rowStart: rs, childName: cn } = live.current;
+      const { tool: t, choice: c, plan: p, rowStart: rs, childName: cn, scalePins: pins2, draw: pts, stamp: st } = live.current;
       const at = clampPoint(raw, p.land);
-      if (t === "select") return setSelectedId(null);
+      if (t === "select") {
+        setCorner(null);
+        return setSelectedId(null);
+      }
       if (t === "talk") return setDraft({ at });
+      if (t === "scale") {
+        if (pins2.length >= 2) return setSaid("Both pins are down. Say how far apart they are, or start over.");
+        setScalePins([...pins2, at]);
+        return setSaid(`Pin ${pins2.length + 1} is down.`);
+      }
+      if (t === "boundary") {
+        if (p.land.boundary) return setCorner(null);
+        const next = cornerAdd(pts, at);
+        setDraw(next);
+        return setSaid(`Corner ${next.length} added.`);
+      }
+      if (t === "line") {
+        const next = addPoint(pts, at);
+        setDraw(next);
+        return setSaid(next.length === pts.length ? "That is as many points as one line can have. Finish the line." : `Point ${next.length} added.`);
+      }
+      if (t === "stamp") {
+        const item = st ? copyItem(st, at, p.land) : null;
+        if (!item) return;
+        const r = await live.current.act({ step: "item.add", item });
+        if (r) setStamped((n) => n + 1);
+        return;
+      }
       if (!c) return setSaid("Choose something from the palette first.");
       if (t === "place") {
-        if (c.kind === "gift") return;
+        if (c.kind === "gift" || c.kind === "line") return;
+        if (c.kind === "layer") {
+          const item = layerPlantItem(c.layer, at);
+          const r = await addItem(item);
+          if (r?.id) {
+            setNaming(r.id);
+            setSaid("Placed. Say what it is, or name it later.");
+          }
+          return;
+        }
         const item = c.kind === "place" ? placeItem(c.role, at, p) : singleItem(c, at, p);
         const r = await addItem(item);
         if (r) setSaid(`Placed ${item?.label ?? "it"}. Its details are beside the map.`);
+        return;
+      }
+      if (t === "area" && c.kind === "place" && c.role === "zone") {
+        const item = placeItem("zone", at, p);
+        const r = await addItem(item);
+        if (r?.id) setSaid("Placed. Give it a name in its details, and set its size.");
         return;
       }
       if (!isPlantChoice(c)) return setSaid("Rows and areas are for plants. Choose a plant first.");
@@ -241,19 +314,84 @@ export default function DesignStage() {
     setSelectedId(id);
   }, []);
 
-  const onMove = useCallback((id: string, to: { at: Point; row?: Point }) => live.current.act({ step: "item.update", id, patch: to }), []);
+  // a line moves by its first point: the plan moves every point with it
+  const onMove = useCallback((id: string, to: { at: Point; row?: Point }) => live.current.act({ step: "item.update", id, patch: { at: to.at, ...(to.row ? { row: to.row } : {}) } }), []);
 
+  /** put every half-finished thing down: pins, a line being drawn, a stamp */
+  const clearDrawing = () => {
+    setScalePins([]);
+    setDraw([]);
+    setCorner(null);
+    setStamp(null);
+    setStamped(0);
+    setRowStart(null);
+  };
   const chooseTool = (t: Tool) => {
     setTool(t);
-    setRowStart(null);
+    clearDrawing();
     setSaid("");
+  };
+  const endTool = () => {
+    setTool("select");
+    clearDrawing();
   };
   const choose = (c: Choice) => {
     setChoice(c);
-    if (tool === "select" || tool === "talk") setTool("place");
+    clearDrawing();
+    if (c.kind === "line") setTool("line");
+    else if (c.kind === "place" && c.role === "zone") setTool("area");
+    else if (tool === "select" || tool === "talk" || tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp") setTool("place");
     else if ((tool === "row" || tool === "area" || tool === "child") && !isPlantChoice(c)) setTool("place");
-    setRowStart(null);
     setSaid("");
+  };
+  const startLandTool = (t: "scale" | "boundary") => {
+    setTool(t);
+    clearDrawing();
+    setSaid("");
+    mapTop.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+  const startStamp = (item: Item) => {
+    setTool("stamp");
+    clearDrawing();
+    setStamp(item);
+    setDetails(false);
+    setSaid("");
+    mapTop.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+
+  const applyScale = async (r: ScaleResult) => {
+    const done = await act({ step: "land.set", widthM: r.widthM, depthM: r.depthM, image: { at: { x: 0, y: 0 }, mPerPx: r.mPerPx, scaled: true } });
+    if (done) {
+      endTool();
+      setSaid(`The scale is set. Your land is now ${sizeWords(r)}.`);
+    }
+  };
+  const saveBoundary = (corners: Point[]) => act({ step: "land.set", boundary: corners });
+  const closeBoundary = async () => {
+    const pts = live.current.draw;
+    if (pts.length < 3) return;
+    const r = await act({ step: "land.set", boundary: pts });
+    if (r) {
+      setDraw([]);
+      setSaid("The property line is set. Its corners are handles now: drag one to move it.");
+    }
+  };
+  const finishLine = async () => {
+    const { draw: pts, choice: c, plan: p } = live.current;
+    if (!c || c.kind !== "line") return;
+    const item = lineItem(c.role, pts, p);
+    if (!item) return;
+    const r = await addItem(item);
+    if (r) {
+      setDraw([]);
+      setTool("select");
+      setSaid(`Added ${item.label}. Drag its grip on the map to move all of it.`);
+    }
+  };
+  const changeBoundary = async (next: Point[] | null, select: number | null) => {
+    if (!next) return;
+    const r = await act({ step: "land.set", boundary: next });
+    if (r) setCorner(select);
   };
   const gift = async (role: ItemRole) => {
     const r = await act({ step: "item.add", item: giftItem(role) });
@@ -298,8 +436,11 @@ export default function DesignStage() {
   /* ---------- hints ---------- */
 
   const what = choice ? choiceName(choice).toLowerCase() : null;
+  const landTool = tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp";
   const hint =
-    tool === "select"
+    landTool
+      ? ""
+      : tool === "select"
       ? "Tap something on the land. Drag it to move it, or use the arrow keys, and Shift for bigger steps."
       : tool === "talk"
         ? "Tap the land or a tree to pin a note."
@@ -312,7 +453,9 @@ export default function DesignStage() {
                 ? "Tap where the row ends."
                 : `Tap where the row of ${what} starts.`
               : tool === "area"
-                ? `Tap the middle of the area of ${what}. You can set its size after.`
+                ? choice?.kind === "place" && choice.role === "zone"
+                  ? "Tap the middle of the area. Name it and set its size after."
+                  : `Tap the middle of the area of ${what}. You can set its size after.`
                 : `Tap the land to plant a tree for a child.`;
 
   /* ---------- the pieces ---------- */
@@ -327,9 +470,11 @@ export default function DesignStage() {
     </div>
   );
 
+  // on a phone a running land tool keeps its buttons at the bottom of the screen, so the map stays in view while you work
+  const pinned = !wide && landTool;
   const toolNotes = (
-    <div className="flex flex-col gap-2">
-      <p className="m-0 min-h-6 text-sm text-[var(--wr-soft)]" aria-live="polite">
+    <div className={landTool ? `flex flex-col gap-2 rounded-2xl bg-[var(--wr-card)] p-3 ring-1 ring-[var(--wr-line-strong)] ${pinned ? "sticky bottom-2 z-10 shadow-[0_6px_24px_rgba(31,74,74,0.28)]" : ""}` : "flex flex-col gap-2"}>
+      <p className={landTool ? "sr-only" : "m-0 min-h-6 text-sm text-[var(--wr-soft)]"} aria-live="polite">
         {said || hint}
       </p>
       {tool === "child" ? (
@@ -347,20 +492,74 @@ export default function DesignStage() {
           </Button>
         </div>
       ) : null}
+      {tool === "scale" && plan.land.image ? (
+        <ScaleControls image={plan.land.image} pins={scalePins} hasItems={plan.items.length > 0} onApply={(r) => void applyScale(r)} onStartOver={() => setScalePins([])} onCancel={endTool} />
+      ) : null}
+      {tool === "boundary" ? (
+        <BoundaryControls
+          drawn={draw.length}
+          editing={!!plan.land.boundary}
+          corners={plan.land.boundary?.length ?? 0}
+          corner={corner}
+          onClose={() => void closeBoundary()}
+          onUndo={() => setDraw(undoPoint(draw))}
+          onRectangle={() => void act({ step: "land.set", boundary: startRectangle(plan.land) })}
+          onRemoveCorner={() => corner !== null && plan.land.boundary && void changeBoundary(cornerRemove(plan.land.boundary, corner), null)}
+          onAddAfter={() => corner !== null && plan.land.boundary && void changeBoundary(cornerInsert(plan.land.boundary, corner), corner + 1)}
+          onClear={async () => {
+            const r = await act({ step: "land.set", boundary: null });
+            if (r) clearDrawing();
+          }}
+          onDone={endTool}
+        />
+      ) : null}
+      {tool === "line" && choice?.kind === "line" ? (
+        <LineControls name={roleLabel(choice.role).toLowerCase()} points={draw.length} onFinish={() => void finishLine()} onUndo={() => setDraw(undoPoint(draw))} onCancel={endTool} />
+      ) : null}
+      {tool === "stamp" && stamp ? <StampControls label={stamp.label} count={stamped} onDone={endTool} /> : null}
     </div>
   );
 
   const controls = (
-    <div className="grid gap-3 md:grid-cols-[1fr_1.25fr]">
-      <Segmented label="Season" value={season} onChange={setSeason} options={SEASONS} className="[&_.wr-seg-row]:w-full [&_.wr-seg-row]:flex-nowrap [&_.wr-seg-btn]:flex-1 [&_.wr-seg-btn]:px-1" />
-      <Segmented label="Years from the wedding" value={String(years)} onChange={(v) => setYears(Number(v) as Years)} options={YEARS} className="[&_.wr-seg-row]:w-full [&_.wr-seg-row]:flex-nowrap [&_.wr-seg-btn]:flex-1 [&_.wr-seg-btn]:px-1" />
+    <div className="flex flex-col gap-1">
+      <div className="grid gap-3 md:grid-cols-[1fr_1.25fr]">
+        <Segmented label="Season" value={season} onChange={setSeason} options={SEASONS} className="[&_.wr-seg-row]:w-full [&_.wr-seg-row]:flex-nowrap [&_.wr-seg-btn]:flex-1 [&_.wr-seg-btn]:px-1" />
+        <Segmented label="Years from the wedding" value={String(years)} onChange={(v) => setYears(Number(v) as Years)} options={YEARS} className="[&_.wr-seg-row]:w-full [&_.wr-seg-row]:flex-nowrap [&_.wr-seg-btn]:flex-1 [&_.wr-seg-btn]:px-1" />
+      </div>
+      <Check label="Names" checked={labels} onChange={(e) => setLabels(e.target.checked)} />
     </div>
   );
+
+  const w = plan.land.widthM;
+  const editingLine = tool === "boundary" && !!plan.land.boundary;
+  const overlay =
+    tool === "scale" ? (
+      <MeasurePins pins={scalePins} landW={w} />
+    ) : tool === "boundary" ? (
+      editingLine && plan.land.boundary ? (
+        <BoundaryEditor
+          corners={plan.land.boundary}
+          land={plan.land}
+          selected={corner}
+          onSelect={setCorner}
+          onCommit={saveBoundary}
+          onInsert={(i) => plan.land.boundary && void changeBoundary(cornerInsert(plan.land.boundary, i), i + 1)}
+          onSaid={setSaid}
+        />
+      ) : (
+        <DraftLine points={draw} landW={w} closing onFirst={() => void closeBoundary()} firstLabel="Close the line at the first corner" />
+      )
+    ) : tool === "line" ? (
+      <DraftLine points={draw} landW={w} />
+    ) : undefined;
 
   const map = (
     <div ref={mapTop} className="scroll-mt-4">
       <EditorMap
-        plan={plan}
+        plan={shownPlan}
+        ground={ground}
+        showLabels={labels}
+        overlay={overlay}
         season={season}
         years={years}
         selectedId={selected ? selected.id : null}
@@ -371,7 +570,7 @@ export default function DesignStage() {
         onItem={onMapItem}
         onLand={onMapLand}
         onMove={onMove}
-        label={`Map of the land, ${plan.land.widthM} by ${plan.land.depthM} meters. ${plan.items.length} items. The list view has the same plan.`}
+        label={`Map of the land, ${sizeWords(plan.land)}. ${plan.items.length} items. The list view has the same plan.`}
       />
     </div>
   );
@@ -390,6 +589,7 @@ export default function DesignStage() {
         setDetails(false);
       }}
       onSelect={(id) => setSelectedId(id)}
+      onStamp={startStamp}
     />
   ) : (
     <Card as="section" aria-labelledby="sel-empty">
@@ -400,8 +600,13 @@ export default function DesignStage() {
     </Card>
   );
 
+  const landPanel = (
+    <LandPanel plan={plan} wide={wide} running={tool === "scale" || tool === "boundary" ? tool : null} onStart={startLandTool} onFadePreview={setFade} onCleared={clearDrawing} />
+  );
+
   const right = (
     <>
+      {wide ? landPanel : null}
       {wide ? panel : null}
       <LandNotes notes={notes} counts={counts} onSelect={(id) => openDetails(id)} />
       <Talking plan={plan} seat={seat} onStart={() => setDraft({ at: { x: plan.land.widthM / 2, y: plan.land.depthM / 2 } })} onShow={showNote} />
@@ -464,6 +669,11 @@ export default function DesignStage() {
     </Notice>
   ) : null;
 
+  const naming_sheet = (
+    <Sheet open={!!naming_item} onClose={() => setNaming(null)} title="What is it?">
+      {naming_item ? <WhatIsIt key={naming_item.id} item={naming_item} land={plan.land} onDone={() => setNaming(null)} /> : null}
+    </Sheet>
+  );
   const composer = (
     <Sheet open={!!draft} onClose={() => setDraft(null)} title="A note on the map">
       {draft ? <NoteComposer plan={plan} at={draft.at} itemId={draft.itemId} onDone={() => setDraft(null)} /> : null}
@@ -501,6 +711,7 @@ export default function DesignStage() {
           </div>
         )}
         {composer}
+        {naming_sheet}
       </div>
     );
   }
@@ -514,6 +725,7 @@ export default function DesignStage() {
       {mode === "map" ? (
         <div className="flex min-w-0 flex-col gap-3">
           {map}
+          {toolNotes}
           <Here />
           {selected ? (
             <Card tone="gold" className="flex flex-wrap items-center justify-between gap-2">
@@ -527,7 +739,7 @@ export default function DesignStage() {
             </Card>
           ) : null}
           {controls}
-          {toolNotes}
+          {landPanel}
           {tools("grid-cols-3")}
           <Palette groups={groups} choice={choice} onChoose={choose} onGift={(r) => void gift(r)} layout="strip" />
           {right}
@@ -553,10 +765,12 @@ export default function DesignStage() {
               setDetails(false);
             }}
             onSelect={(id) => setSelectedId(id)}
+            onStamp={startStamp}
           />
         ) : null}
       </Sheet>
       {composer}
+      {naming_sheet}
     </div>
   );
 }

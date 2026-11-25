@@ -9,12 +9,12 @@
 import { useState } from "react";
 import { Button, Card, Check, Notice, Segmented, Select } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
-import { itemName } from "@shared/wedding/geometry";
+import { itemName, pathLength } from "@shared/wedding/geometry";
 import { companionsFor, type LandNote } from "@shared/wedding/land";
 import type { ItemIn } from "@shared/wedding/steps";
-import { ROLE_KIND, type Item, type Plan, type Seat, type Years } from "@shared/wedding/types";
+import { LAYERS, ROLE_KIND, isLine, type Item, type Layer, type Plan, type Seat, type Years } from "@shared/wedding/types";
 import { DraftArea, DraftField, NumberField, RequiredField } from "./fields";
-import { areaQty, autoLabel, crownSentence, lengthOf, plantInfo, r1, rowQty, swapChoices, touchedLine } from "./helpers";
+import { areaQty, autoLabel, crownSentence, duplicateOf, layerDefaultLabel, lengthOf, plantInfo, plantsForLayerHere, r1, rowQty, swapChoices, touchedLine } from "./helpers";
 import { useNow } from "./hooks";
 
 const SIZES = [
@@ -35,9 +35,11 @@ export interface ItemPanelProps {
   taken: number;
   onGone: () => void;
   onSelect: (id: string) => void;
+  /** start stamping: every tap on the land adds another like this one */
+  onStamp: (item: Item) => void;
 }
 
-export default function ItemPanel({ item, plan, seat, years, notes, taken, onGone, onSelect }: ItemPanelProps) {
+export default function ItemPanel({ item, plan, seat, years, notes, taken, onGone, onSelect, onStamp }: ItemPanelProps) {
   const { act, error } = useWedding();
   const now = useNow(15000);
   const [confirm, setConfirm] = useState(false);
@@ -50,8 +52,11 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
   const crown = crownSentence(item, years);
   const small = plan.items.filter((i) => i.companionOf === item.id);
   const mine = notes.filter((n) => n.itemId === item.id);
-  const plants = kind === "plant" && item.plantId ? swapChoices(item, land) : [];
+  const isLayer = item.role === "layer-plant";
+  const line = isLine(item.role) && !!item.path;
+  const plants = isLayer ? plantsForLayerHere(item.layer ?? 2, land) : kind === "plant" && item.plantId ? swapChoices(item, land) : [];
   const hasPlant = plants.some((p) => p.id === item.plantId);
+  const copyable = !!item.at && !line && kind !== "gift";
 
   const changePlant = (plantId: string) => {
     if (plantId === item.plantId) return;
@@ -59,6 +64,28 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
     const next: Item = { ...item, plantId };
     const label = was !== null && was === item.label ? autoLabel(next, plan) : null;
     void patch({ plantId, ...(label ? { label } : {}) });
+  };
+
+  const changeLayer = (layer: Layer) => {
+    if (layer === item.layer) return;
+    // a plant still called by its layer's plain name follows the layer
+    const rename = !item.plantId && item.layer && item.label === layerDefaultLabel(item.layer) ? { label: layerDefaultLabel(layer) } : {};
+    void patch({ layer, ...rename });
+  };
+  /** a layer plant may take a plant from the suggestions, and its name when it still had the old plant's name or none of its own */
+  const changeLayerPlant = (plantId: string) => {
+    const next = plants.find((p) => p.id === plantId);
+    if (!next || plantId === item.plantId) return;
+    const was = plantInfo(item) ? itemName(item) : null;
+    const plain = item.layer ? layerDefaultLabel(item.layer) : "";
+    const rename = item.label === plain || (was !== null && item.label === was) ? { label: next.name } : {};
+    void patch({ plantId, ...rename });
+  };
+  const duplicate = async () => {
+    const copy = duplicateOf(item, land);
+    if (!copy) return;
+    const r = await act({ step: "item.add", item: copy });
+    if (r?.id) onSelect(r.id);
   };
 
   // a changed size refits the plant count, but only when the count was the fitted one
@@ -113,13 +140,47 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
         {item.size ? `, ${SIZES.find((s) => s.value === item.size)?.label.toLowerCase()}` : ""}.
         {crown ? ` ${crown}` : ""}
       </p>
+      {copyable ? (
+        <div className="wr-btnrow mt-3">
+          <Button variant="outline" onClick={() => void duplicate()}>
+            Duplicate
+          </Button>
+          <Button variant="outline" onClick={() => onStamp(item)}>
+            Place more like this
+          </Button>
+        </div>
+      ) : null}
+
       {mine.map((n) => (
         <Notice key={n.id} tone={n.tone} title={false} className="mt-2">
           {n.text}
         </Notice>
       ))}
 
-      {kind === "plant" && item.plantId ? (
+      {isLayer ? (
+        <>
+          <Select label="Its layer" value={String(item.layer ?? 2)} onChange={(e) => changeLayer(Number(e.target.value) as Layer)}>
+            {LAYERS.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </Select>
+          {plants.length ? (
+            <Select label="Which plant" hint="From plants that suit your land. Or call it what you like above." value={item.plantId ?? ""} onChange={(e) => changeLayerPlant(e.target.value)}>
+              {!item.plantId ? <option value="">Not chosen from the list</option> : null}
+              {plants.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              {item.plantId && !hasPlant ? <option value={item.plantId}>{itemName(item)}</option> : null}
+            </Select>
+          ) : null}
+        </>
+      ) : null}
+      {line && item.path ? <p className="m-0 mt-2 text-[15px] text-[var(--wr-soft)]">{r1(pathLength(item.path))} meters long, drawn with {item.path.length} points. Drag its grip on the map to move all of it, or change where it starts below.</p> : null}
+      {!isLayer && kind === "plant" && item.plantId ? (
         <Select label="Which plant" value={item.plantId} onChange={(e) => changePlant(e.target.value)}>
           {plants.map((p) => (
             <option key={p.id} value={p.id}>
@@ -142,21 +203,21 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
           </Select>
         </>
       ) : null}
-      <NumberField
+      {line ? null : <NumberField
         label={kind === "gift" ? "How many" : kind === "place" ? "How many of these" : item.row ? "Plants in the row" : "How many plants"}
         value={item.qty}
         min={1}
         max={2000}
         onSave={(qty) => void patch({ qty: Math.round(qty) })}
         hint={item.row ? `The row is ${r1(item.at && item.row ? lengthOf(item.at, item.row) : 0)} m long.` : undefined}
-      />
+      />}
 
       {item.at ? (
         <>
           <h3 className="wr-eyebrow mb-0 mt-4">Where it stands</h3>
           <div className="grid grid-cols-2 gap-x-3">
-            <NumberField label={item.row ? "Start, from the left (m)" : "From the left (m)"} value={r1(item.at.x)} max={land.widthM} step={0.1} onSave={(x) => (item.row ? moveStart(x, item.at!.y) : void patch({ at: { x, y: item.at!.y } }))} />
-            <NumberField label={item.row ? "Start, from the top (m)" : "From the top (m)"} value={r1(item.at.y)} max={land.depthM} step={0.1} onSave={(y) => (item.row ? moveStart(item.at!.x, y) : void patch({ at: { x: item.at!.x, y } }))} />
+            <NumberField label={item.row || line ? "Start, from the left (m)" : "From the left (m)"} value={r1(item.at.x)} max={land.widthM} step={0.1} onSave={(x) => (item.row ? moveStart(x, item.at!.y) : void patch({ at: { x, y: item.at!.y } }))} />
+            <NumberField label={item.row || line ? "Start, from the top (m)" : "From the top (m)"} value={r1(item.at.y)} max={land.depthM} step={0.1} onSave={(y) => (item.row ? moveStart(item.at!.x, y) : void patch({ at: { x: item.at!.x, y } }))} />
             {item.row ? (
               <>
                 <NumberField label="End, from the left (m)" value={r1(item.row.x)} max={land.widthM} step={0.1} onSave={(x) => moveEnd(x, item.row!.y)} />
