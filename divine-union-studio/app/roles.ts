@@ -142,6 +142,10 @@ export class RoutedMessenger implements Messenger {
     return (await this.route()).sendDocument(file, opts);
   }
 
+  async sendPhoto(file: LocalFile, opts: SendOptions & { caption: string }): Promise<number> {
+    return (await this.route()).sendPhoto(file, opts);
+  }
+
   async sendTo(chatId: number, text: string): Promise<void> {
     return (await this.route()).sendTo(chatId, text);
   }

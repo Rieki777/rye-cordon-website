@@ -29,6 +29,12 @@ type Case = {
 const EDL_OP_NAMES = EdlOp.options.map((o) => o.shape.op.value);
 
 const CASES: Record<string, Case> = {
+  // The Blender station (stations/19-blender): the scene writer names the answer's fields and the kit's word functions.
+  "blender-scene.md": {
+    sections: ["# Blender scene writer", "## Inputs", "## What to return", "## The spec", "## Elements", "## Rules"],
+    placeholders: ["lane_name", "lane_tone"],
+    mentions: ['"schema": "scene/1"', '"elements"', '"kind": "text"', '"kind": "counter"', '"kind": "product"', "You never write code", "never a real brand", "never prices"],
+  },
   "analytics.md": { sections: ["# Analytics"], placeholders: [], mentions: ["what-works.md", "Never report a metric you did not receive"] },
   "community.md": { sections: ["# Community bot"], placeholders: [], mentions: ["kayfabe.md", "real-offers.md", "sincere_belief", "money_intent", "distress"] },
   "critic.md": {

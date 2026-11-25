@@ -109,6 +109,7 @@ const messenger: Messenger = {
   send: (t, o) => say(`${t}${o?.buttons ? `\n  ${o.buttons.flat().map((b) => `[${b.text}${b.url ? ` ${b.url}` : ""}]`).join(" ")}` : ""}`),
   sendVideo: (_f, o) => say(o.caption),
   sendDocument: (_f, o) => say(o?.caption ?? "(a file)"),
+  sendPhoto: (_f, o) => say(o.caption),
   maxUploadBytes: 50_000_000,
   sendTo: async (_c, t) => void (await say(t)),
   answerButton: async () => undefined,

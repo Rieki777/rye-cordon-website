@@ -108,6 +108,17 @@ export class GrammyMessenger implements Messenger {
     return msg.message_id;
   }
 
+  async sendPhoto(file: LocalFile, opts: SendOptions & { caption: string }): Promise<number> {
+    const msg = await refusedAsRejected(
+      this.api.sendPhoto(this.chatId, new InputFile(file.path, file.filename), {
+        caption: caption(opts.caption),
+        reply_markup: replyMarkup(opts),
+        reply_parameters: replyParameters(opts),
+      }),
+    );
+    return msg.message_id;
+  }
+
   async sendTo(chatId: number, text: string): Promise<void> {
     await this.api.sendMessage(chatId, text, { link_preview_options: { is_disabled: true } });
   }

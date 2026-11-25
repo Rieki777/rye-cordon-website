@@ -79,6 +79,7 @@ import { dbBackupSpec } from "./backup-jobs.ts";
 import { BED_SPECS } from "./bed-jobs.ts";
 // The Resolve room
 import { RESOLVE_SPECS } from "./resolve-jobs.ts";
+import { BLENDER_SPECS } from "./blender-jobs.ts";
 // Upgrades v2 item 9: the weekly numbers digest
 import { numbersDigestSpec } from "./numbers-jobs.ts";
 
@@ -564,6 +565,8 @@ export const SPECS: readonly JobSpec[] = [
   numbersDigestSpec,
   // The Resolve room: bundles, and finished cuts coming back with #final.
   ...RESOLVE_SPECS,
+  // The Blender station: a take's scene and preview still, and its clip.
+  ...BLENDER_SPECS,
 ];
 const SPEC_OF = new Map<string, JobSpec>(SPECS.map((s) => [s.kind, s]));
 

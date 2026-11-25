@@ -12,3 +12,5 @@ web/dist/
 .youtube-token-*.txt
 # Test renders (big video files). Never committed.
 renders/
+# Python's caches (modal run imports modal/blender_kit/guard.py on this machine).
+__pycache__/

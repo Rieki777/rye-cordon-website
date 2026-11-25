@@ -64,6 +64,8 @@ test("every station has a stable id; the built ones have a real recipe, the rest
     "publish",
     // WP 1.5
     "render",
+    // The Blender station
+    "blender",
   ]);
   const config = testConfig();
   expect(defaultRecipe(config, "transcribe")).toEqual({

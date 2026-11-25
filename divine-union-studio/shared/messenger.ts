@@ -38,6 +38,8 @@ export interface Messenger {
   sendVideo(file: LocalFile, opts: VideoOptions): Promise<number>;
   /** A file, such as a long-form's captions. Returns the Telegram message id. */
   sendDocument(file: LocalFile, opts?: { caption?: string }): Promise<number>;
+  /** A still Rye sees in place (the Blender station's preview card), with its caption and buttons. Returns the Telegram message id. */
+  sendPhoto(file: LocalFile, opts: SendOptions & { caption: string }): Promise<number>;
   /** The biggest file the bot can send: 50 MB through Telegram's cloud server, 2000 MB in big-file mode. */
   readonly maxUploadBytes: number;
   /** A one-line receipt in someone else's chat, such as Rye's partner's. */

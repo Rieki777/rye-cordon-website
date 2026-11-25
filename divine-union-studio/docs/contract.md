@@ -301,6 +301,53 @@ No new table or column (`docs/plans/wp-resolve-export.md`).
   card is a `fine_cut` gate on the row's id. Kept Studio cut: the row is
   `failed` with `error` saying so.
 
+# The Blender station: takes, clips and the Modal job
+
+No new table or column (`docs/plans/wp-blender.md`). Nothing here crosses
+into `brief.json` or the EDL yet: a clip is an insert Rye places by hand,
+or, aimed at a fill, that fill's candidate.
+
+- **A take** is `app_state` `blender:<takeId>` (a ulid), JSON:
+  `id`, `lane`, `brief`, `size` (`1080` or `4k`), `seconds` (Rye's, or
+  null), `fill` (`pieceId`, `code`, `fillId`, `kind`, `show`, or null),
+  `version` (1, then one per Redo, at most 5), `status` (`writing`,
+  `previewed`, `rendering`, `done`, `dropped`, `failed`), `scene` (`spec`,
+  the checked scene spec below; `title`, `seconds`, and `texts`, every word
+  it draws), `previewKey`, `clipKey`, `stillUsd`, `clipUsd`, `note`,
+  `createdAt`. Its jobs are `blender_scene` and `blender_render` on subject
+  `blender:<takeId>:v<n>`. Every paid call of the take, across versions,
+  carries the take id itself as its `spend_ledger.subject` (and the scene
+  runs' `agent_runs.source_id`); `subjectSpendUsd` sums them for the cap.
+- **The scene spec**, `scene/1`: JSON data, never code. zod in
+  `stations/19-blender/spec.ts`; its JSON Schema export is
+  `modal/blender_kit/scene.schema.json` (`pnpm blender:schema`). Fields:
+  `schema`, `title`, `seconds` (4 to 10, whole), `room`, `candles`,
+  `lighting` (a preset), `camera` (a move preset, target, distance, height,
+  lens, f-stop) and `elements` (1 to 16 of glow, ring, halo,
+  flower_of_life, motes, shape, pedestal, product, text, counter, light),
+  every object strict and every number bounded inside the kit's own ranges
+  (a light's `size` up to 10 for AREA, 5 for POINT and SPOT). Beyond the
+  schema, both sides hold a spec to 2,000 Blender objects (`objectCount`,
+  `object_count`). Samples: `modal/blender_kit/samples/`.
+- **The clip**: `blender/{lane}/{takeId}/clip-v{n}-{size}.mp4` (H.264,
+  yuv420p, 24 fps, no audio; 1080x1920 or 2160x3840). Kept: no lifecycle
+  rule. The preview still stays where the provider layer copied it
+  (`providers/{lane}/{callId}/0.png`).
+- **A fill's candidate**: `app_state` `blender_fill:<pieceId>:<fillId>`
+  (`f1` is the piece's first planned fill, `shared/piece-fills.ts`), JSON
+  `takeId`, `version`, `key`, `at`. Nothing reads it yet.
+- **The Modal job** (`modal/blender_render.py`, `POST /submit`):
+  `{"fn": "still" | "clip", "input": {"job": {...}, "frame": n, "max_usd": x}}`.
+  `job`: `spec`, `palette` (up to 24, name to `#RRGGBB`, from the lane's
+  `brand.json`), `font` (a file name in `assets/fonts/`), `width` and
+  `height` (1080x1920 or 2160x3840), `scale` (10 to 100), `samples` (1 to
+  128), `fps` (24), `frames` (the spec's seconds at 24), `seed`. `max_usd`
+  is the call's estimate times 1.5; Modal's deadlines come from it. The
+  result is the PNG or MP4 with `x-gpu-seconds`, or
+  `{"state": "failed", "error", "gpu_seconds"}`; the ledger settles on those
+  seconds (the `blender` route, $0.00062992 a second), or at `max_usd` when
+  a failure reports none. `POST /cancel/<call_id>` cancels a call.
+
 # Table: posts (the post history, upgrades v2 item 5)
 
 One row per package Rye posted by hand, written by Mark posted on the daily

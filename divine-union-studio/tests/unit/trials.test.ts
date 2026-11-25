@@ -500,10 +500,14 @@ test("/recipes lists every station and what it runs, and the trial on it", async
   // WP 1.6b: packaging, built.
   expect(lines[16]?.replace(/#[0-9a-f]{12}/, "#hash")).toBe("package: claude@1 model=test-model covers=hyperframes prompt=package.md#hash");
   expect(lines[17]).toBe("render: ffmpeg@1 audio_kbps=192 crf=18 grain_seed=1111 level_lufs=-20 preset=medium proxy_crf=26 proxy_long_edge=1280 threads=8");
-  expect(lines[18]).toBe(
+  // The Blender station, built.
+  expect(lines[18]?.replace(/#[0-9a-f]{12}/, "#hash")).toBe(
+    "blender: blender@1 model=test-blender-model blender=4.5.16 cap_usd=3 engine=cycles gpu=l40s kit=1 samples=96 prompt=blender-scene.md#hash",
+  );
+  expect(lines[19]).toBe(
     "Not built yet: voice (voice), music (music, sfx), broll (general, wide), generate (cheap, general, performance, wide, transform, stills), publish.",
   );
-  expect(lines[19]).toBe("/trial <station> <recipe> tries a new one in shadow.");
+  expect(lines[20]).toBe("/trial <station> <recipe> tries a new one in shadow.");
 });
 
 test("trials are Rye's: a partner's /trial, /trials and /recipes are turned away and change nothing", async () => {

@@ -70,6 +70,7 @@ export const ROUTE_NAMES = [
   "enhance",
   "embed",
   "gpu",
+  "blender",
 ] as const;
 export type RouteName = (typeof ROUTE_NAMES)[number];
 export type Routes = Record<string, Route>;
@@ -235,6 +236,20 @@ export const DEFAULT_ROUTES: Record<RouteName, Route> = {
     pollMs: 10_000,
     submitTimeoutMs: 2 * MINUTE,
     checkedOn: CHECKED,
+  },
+  // The Blender station (stations/19-blender): modal/blender_render.py on L40S. Priced per container second at Modal's list
+  // price for the GPU, 4 cores and 16 GiB ($0.000542 + $0.0000524 + $0.0000355); Modal reports the seconds (x-gpu-seconds).
+  blender: {
+    provider: "modal",
+    model: "l40s",
+    price: { usd: 0.00062992, per: "gpu_second" },
+    serves: ["gpu.run"],
+    // Longer than clip()'s own 60-minute timeout in modal/blender_render.py, so the layer never gives up on a call
+    // Modal is still running (and on a timeout it cancels it through /cancel).
+    maxWaitMs: 75 * MINUTE,
+    pollMs: 10_000,
+    submitTimeoutMs: 2 * MINUTE,
+    checkedOn: "2026-11-24",
   },
 };
 

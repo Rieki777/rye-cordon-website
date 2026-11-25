@@ -59,6 +59,8 @@ export const KIND_WORDS: Record<JobKind, Words> = {
   resolve_export: { what: "making a Resolve bundle", means: "/resolve tries again." },
   final_capture: { what: "downloading a #final video", means: "Send the file again with #final." },
   final_check: { what: "checking a #final video", means: "Send the file again with #final." },
+  blender_scene: { what: "writing a Blender scene and its preview", means: "Tap Redo on its card, or send /blender again." },
+  blender_render: { what: "rendering a Blender clip", means: "Tap Redo on its card, or send /blender again." },
 };
 
 /** The last error as a short plain reason, never a link or an id. */
