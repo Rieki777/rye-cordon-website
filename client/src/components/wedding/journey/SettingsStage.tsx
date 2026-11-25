@@ -1,13 +1,306 @@
+/** @jsxRuntime automatic @jsxImportSource react */
 /*
- * PLACEHOLDER, replaced by lane F. The "settings" stage of the wedding rite.
- * A stage is a default export with no props. It reads the wedding with
- * useWedding() and changes it with act().
+ * The "settings" stage, for the couple only: who speaks from the mound and
+ * who crowns whom, whether guests see each other's first names, the day your
+ * family gathers each year, the eight holidays, your email for signing back
+ * in, every link with Copy and Replace, a download of everything, the
+ * privacy note, and the way to delete the wedding. Deleting waits three days
+ * once your beloved has joined, so they can save a copy first.
  */
 
-import { Page } from "@/components/wedding/kit";
-import { STAGE_COPY } from "@shared/wedding/copy";
+import { useEffect, useState } from "react";
+import { Button, ButtonRow, Card, Check, Field, Notice, Page, Segmented, Select } from "@/components/wedding/kit";
+import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
+import { linkFor, useWedding } from "@/components/wedding/store";
+import { PRIVACY_NOTE, STAGE_COPY } from "@shared/wedding/copy";
+import { crownLine, who } from "@shared/wedding/terms";
+import type { Links, Seat } from "@shared/wedding/types";
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const PHRASE = "delete everything";
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const pad = (n: number) => String(n).padStart(2, "0");
+
+type Kind = "me" | "invite" | "elder" | "guest";
 
 export default function SettingsStage() {
-  const c = STAGE_COPY["settings"];
-  return <Page title={c.title} lead={c.lead} hand={c.hand} />;
+  const { view, act, links, sample, base } = useWedding();
+  const copy = STAGE_COPY.settings;
+  const plan = view.plan;
+  const settings = plan.settings;
+  const me: Seat = view.seat ?? "a";
+  const bJoined = plan.couple.seats.b.joined;
+  const ask = view.couple?.deleteAsk;
+  const hasGuest = !!view.couple?.hasGuestLink;
+
+  const [all, setAll] = useState<Links | null>(null);
+  const [round, setRound] = useState(0);
+  const [confirming, setConfirming] = useState<Kind | null>(null);
+  const [email, setEmail] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
+  const [goodbye, setGoodbye] = useState(false);
+  const [exporting, setExporting] = useState<"" | "working" | "failed">("");
+
+  useEffect(() => {
+    if (sample) return;
+    let alive = true;
+    void links().then((l) => {
+      if (alive) setAll(l);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [sample, links, round, hasGuest, bJoined]);
+
+  const [month, day] = settings.familyDay.split("-").map(Number);
+  const setFamilyDay = (m: number, d: number) => void act({ step: "settings.set", familyDay: `${pad(m)}-${pad(Math.min(d, DAYS[m - 1]))}` });
+
+  const speakersValue = settings.speakers.join("");
+  const nameOf = (s: Seat) => cap(who(plan, s).call);
+
+  async function rotate(kind: Kind) {
+    const r = await act({ step: "link.rotate", kind });
+    setConfirming(null);
+    if (r) setRound((n) => n + 1);
+  }
+
+  const replace = (kind: Kind) => (
+    <Button variant="quiet" onClick={() => setConfirming(confirming === kind ? null : kind)} aria-expanded={confirming === kind}>
+      Replace this link
+    </Button>
+  );
+  const confirmBox = (kind: Kind) =>
+    confirming === kind ? (
+      <Notice tone="ask" title="Replace this link">
+        <p className="m-0">The old link stops working at once. {kind === "me" ? "You will be moved to the new one, and any other phone of yours will need it." : "Anyone who has it will need the new one."}</p>
+        <ButtonRow className="mt-2">
+          <Button onClick={() => void rotate(kind)}>Replace it</Button>
+          <Button variant="quiet" onClick={() => setConfirming(null)}>
+            Keep it
+          </Button>
+        </ButtonRow>
+      </Notice>
+    ) : null;
+
+  async function download() {
+    setExporting("working");
+    try {
+      const sid = base.split("/")[2] ?? "";
+      const res = await fetch("/api/w/export", { headers: { "X-Wedding": sid }, credentials: "same-origin" });
+      if (!res.ok) throw new Error("export");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `our-wedding-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setExporting("");
+    } catch {
+      setExporting("failed");
+    }
+  }
+
+  async function deleteAsk() {
+    const r = await act({ step: "delete.ask" });
+    if (r?.deleted) setGoodbye(true);
+    setTyped("");
+  }
+
+  if (goodbye) {
+    return (
+      <Page title="Goodbye" lead="Everything has been deleted. Thank you for walking this with us.">
+        <ButtonRow className="mt-4">
+          <Button href="/games/wedding">Go to the door</Button>
+        </ButtonRow>
+      </Page>
+    );
+  }
+
+  const linkCard = (kind: Kind, title: string, note: string, key?: string, shareText?: string) =>
+    key ? (
+      <div key={kind}>
+        <LinkBox title={title} note={note} url={linkFor(key)} shareText={shareText} extra={replace(kind)} />
+        {confirmBox(kind)}
+      </div>
+    ) : null;
+
+  const deadline = ask ? new Date(new Date(ask.at).getTime() + 3 * 86400000) : null;
+  const fmt = (d: Date) => d.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+
+  return (
+    <Page title={copy.title} lead={copy.lead}>
+      <Card className="mt-2">
+        <h2 className="m-0 text-[1.3rem] font-medium">The wedding day</h2>
+        <Segmented
+          label="Who speaks from the mound, and in what order"
+          options={[
+            { value: "ab", label: `${nameOf("a")}, then ${who(plan, "b").call}` },
+            { value: "ba", label: `${nameOf("b")}, then ${who(plan, "a").call}` },
+            { value: "a", label: `Only ${who(plan, "a").call}` },
+            { value: "b", label: `Only ${who(plan, "b").call}` },
+          ]}
+          value={speakersValue}
+          onChange={(v) => void act({ step: "settings.set", speakers: v.split("") as Seat[] })}
+        />
+        <Segmented
+          label="Who crowns whom"
+          className="mt-4"
+          options={(["a", "b", "each"] as const).map((c) => ({ value: c, label: crownLine({ couple: plan.couple, settings: { ...settings, crowning: c } }) }))}
+          value={settings.crowning}
+          onChange={(crowning) => void act({ step: "settings.set", crowning })}
+        />
+      </Card>
+
+      <Card className="mt-4">
+        <h2 className="m-0 text-[1.3rem] font-medium">Your guests</h2>
+        <Check
+          label="Guests see each other's first names on the map"
+          hint="Only first names, never emails. Turn it off and guests see only their own."
+          checked={settings.showNames}
+          onChange={(e) => void act({ step: "settings.set", showNames: e.target.checked })}
+        />
+      </Card>
+
+      <Card className="mt-4">
+        <h2 className="m-0 text-[1.3rem] font-medium">My Family Day</h2>
+        <p className="wr-hint">One day a year, everyone who belongs to this land comes back. The books set it on the twenty-ninth of August. Choose your own.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Select label="Month" value={String(month)} onChange={(e) => setFamilyDay(Number(e.target.value), day)} options={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))} />
+          <Select
+            label="Day"
+            value={String(day)}
+            onChange={(e) => setFamilyDay(month, Number(e.target.value))}
+            options={Array.from({ length: DAYS[month - 1] }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))}
+          />
+        </div>
+        <div className="mt-4">
+          <Check
+            label="Show the eight holidays of the year on the living map"
+            checked={settings.holidays}
+            onChange={(e) => void act({ step: "settings.set", holidays: e.target.checked })}
+          />
+        </div>
+      </Card>
+
+      <Card className="mt-4">
+        <h2 className="m-0 text-[1.3rem] font-medium">My email</h2>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const v = (email ?? view.couple?.email ?? "").trim();
+            void act({ step: "email.set", email: v || null });
+            setEmail(null);
+          }}
+        >
+          <Field
+            label="My email for signing back in"
+            hint="So you can get back in from another phone. Only you see it. Leave it empty to remove it."
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            value={email ?? view.couple?.email ?? ""}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <ButtonRow className="mt-2">
+            <Button type="submit" variant="outline" disabled={email === null}>
+              Save my email
+            </Button>
+          </ButtonRow>
+        </form>
+      </Card>
+
+      <Card className="mt-4">
+        <h2 className="m-0 text-[1.3rem] font-medium">The links</h2>
+        <p className="wr-hint">Each link is a key. Replacing one makes a new key, and the old one stops working at once.</p>
+        {sample ? (
+          <p className="mt-2">{SAMPLE_LINKS_NOTE}</p>
+        ) : all ? (
+          <>
+            {linkCard("me", "My private link", "Keep it like a house key. It opens your wedding as you.", all.me)}
+            {linkCard("invite", "Invitation for your beloved", "Not used yet. The first person to open it becomes your beloved.", all.invite, "Come and plan our wedding with me.")}
+            {linkCard("elder", "Link for your elders", "They see the design and can leave thoughts.", all.elder)}
+            <div className="mt-6">
+              <Check
+                label="An open link for guests"
+                hint="One link anyone can use to come and choose a gift. Turn it off and it stops working."
+                checked={hasGuest}
+                onChange={(e) => void act({ step: "guestLink.set", on: e.target.checked })}
+              />
+              {hasGuest ? linkCard("guest", "Open guest link", "Send it to your whole circle.", all.guest, "Come and choose a tree for our wedding.") : null}
+            </div>
+          </>
+        ) : (
+          <p className="mt-2">One moment, while the links are found.</p>
+        )}
+      </Card>
+
+      {!sample ? (
+        <Card className="mt-4">
+          <h2 className="m-0 text-[1.3rem] font-medium">Download everything</h2>
+          <p className="wr-hint">One file with the whole wedding in it: the plan, the circle and your notes. Keep it somewhere safe.</p>
+          <ButtonRow className="mt-2">
+            <Button variant="outline" onClick={() => void download()} disabled={exporting === "working"}>
+              {exporting === "working" ? "Preparing" : "Download everything"}
+            </Button>
+          </ButtonRow>
+          {exporting === "failed" ? <p className="wr-error mt-2">That did not work. Try again in a moment.</p> : null}
+        </Card>
+      ) : null}
+
+      <section aria-labelledby="priv" className="mt-8">
+        <h2 id="priv" className="m-0 text-[1.3rem] font-medium">
+          How this is kept private
+        </h2>
+        {PRIVACY_NOTE.map((p) => (
+          <p key={p.slice(0, 20)} className="mt-3 text-[1rem] text-[var(--wr-soft)]">
+            {p}
+          </p>
+        ))}
+      </section>
+
+      <Card tone="plain" className="mt-8">
+        <h2 className="m-0 text-[1.3rem] font-medium">Delete everything</h2>
+        {ask && deadline ? (
+          <>
+            <Notice tone="care" title="A delete is waiting">
+              <p className="m-0">
+                {ask.by === me ? "You" : cap(who(plan, ask.by).call)} asked to delete this wedding on {fmt(new Date(ask.at))}. It will be deleted on {fmt(deadline)}. Until then, you can both download a copy.
+              </p>
+            </Notice>
+            {ask.by === me ? (
+              <ButtonRow className="mt-3">
+                <Button onClick={() => void act({ step: "delete.cancel" })}>Cancel the delete</Button>
+              </ButtonRow>
+            ) : (
+              <p className="wr-hint mt-2">Only the one who asked can cancel it.</p>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="wr-hint">
+              This removes the plan, the circle and every link, for good.{" "}
+              {bJoined ? "Because your beloved has joined, it waits three days first, so they can save a copy." : "Your beloved has not joined, so it happens at once."}
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (typed.trim().toLowerCase() === PHRASE) void deleteAsk();
+              }}
+            >
+              <Field label={`Type "${PHRASE}" to go ahead`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+              <ButtonRow className="mt-2">
+                <Button type="submit" variant="outline" disabled={typed.trim().toLowerCase() !== PHRASE}>
+                  Delete everything
+                </Button>
+              </ButtonRow>
+            </form>
+          </>
+        )}
+      </Card>
+    </Page>
+  );
 }
