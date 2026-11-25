@@ -1,0 +1,12 @@
+/*
+ * The map and its helpers, in one place.
+ * `import LandMap, { MapFrame, MapKey } from "@/components/wedding/map"`.
+ */
+
+export { default, default as LandMap, itemAria } from "./LandMap";
+export type { LandMapProps, ClaimInfo, Pin } from "./LandMap";
+export { default as MapFrame } from "./MapFrame";
+export type { MapFrameProps } from "./MapFrame";
+export { default as MapKey } from "./MapKey";
+export type { MapKeyProps } from "./MapKey";
+export { clientToLand } from "./view";
