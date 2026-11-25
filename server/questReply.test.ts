@@ -18,26 +18,26 @@ const noLinks = (body: object) => {
 };
 
 describe("messaging links on /api/quest", () => {
-  it("a stored submission's reply carries WhatsApp and Signal", () => {
-    expect(questSuccessBody("2026-11-22-abc", {})).toEqual({
+  it("a stored submission's reply carries WhatsApp and Signal when the server has them set", () => {
+    const env = { WHATSAPP_URL: "https://wa.me/15555550100", SIGNAL_URL: "https://signal.me/#p/+15555550100" };
+    expect(questSuccessBody("2026-11-22-abc", env)).toEqual({
       ok: true,
       id: "2026-11-22-abc",
-      whatsapp: "https://wa.me/13853703537",
-      signal: "https://signal.me/#p/+13853703537",
+      whatsapp: env.WHATSAPP_URL,
+      signal: env.SIGNAL_URL,
     });
-    expect(DEFAULT_WHATSAPP_URL).toBe("https://wa.me/13853703537");
-    expect(DEFAULT_SIGNAL_URL).toBe("https://signal.me/#p/+13853703537");
   });
 
-  it("WHATSAPP_URL and SIGNAL_URL override the defaults, and an empty value turns one off", () => {
-    const env = { WHATSAPP_URL: "https://wa.me/15550000000", SIGNAL_URL: "https://signal.me/#p/+15550000000" };
-    expect(questSuccessBody("id1", env)).toMatchObject({ whatsapp: env.WHATSAPP_URL, signal: env.SIGNAL_URL });
-    const noWa = questSuccessBody("id1", { WHATSAPP_URL: "" });
+  it("the links live only in the server's settings: the code holds no number, and unset or empty means no button", () => {
+    expect(DEFAULT_WHATSAPP_URL).toBe("");
+    expect(DEFAULT_SIGNAL_URL).toBe("");
+    expect(questSuccessBody("id1", {})).toEqual({ ok: true, id: "id1" });
+    const noWa = questSuccessBody("id1", { WHATSAPP_URL: "", SIGNAL_URL: "https://signal.me/#p/+15555550100" });
     expect(noWa).not.toHaveProperty("whatsapp");
-    expect(noWa).toHaveProperty("signal", DEFAULT_SIGNAL_URL);
-    const noSignal = questSuccessBody("id1", { SIGNAL_URL: "" });
+    expect(noWa).toHaveProperty("signal");
+    const noSignal = questSuccessBody("id1", { WHATSAPP_URL: "https://wa.me/15555550100", SIGNAL_URL: "" });
     expect(noSignal).not.toHaveProperty("signal");
-    expect(noSignal).toHaveProperty("whatsapp", DEFAULT_WHATSAPP_URL);
+    expect(noSignal).toHaveProperty("whatsapp");
   });
 
   it("the quiet drop for a too-fast bot carries neither link", () => {

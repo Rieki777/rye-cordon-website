@@ -4,16 +4,16 @@
  * the checks and their message is saved. They never ship in the client bundle.
  */
 
-export const DEFAULT_WHATSAPP_URL = "https://wa.me/13853703537";
-export const DEFAULT_SIGNAL_URL = "https://signal.me/#p/+13853703537";
+export const DEFAULT_WHATSAPP_URL = "";
+export const DEFAULT_SIGNAL_URL = "";
 export const MIN_FILL_MS = 4000;
 
-/** Set WHATSAPP_URL to override, or to an empty string to turn the button off. */
+/** Rye's WhatsApp link lives only in the WHATSAPP_URL setting on the server, never in this code. Unset or empty: no button. */
 export function whatsappUrl(env: NodeJS.ProcessEnv = process.env): string {
   return env.WHATSAPP_URL ?? DEFAULT_WHATSAPP_URL;
 }
 
-/** Set SIGNAL_URL to override, or to an empty string to turn the button off. */
+/** Rye's Signal link lives only in the SIGNAL_URL setting on the server, never in this code. Unset or empty: no button. */
 export function signalUrl(env: NodeJS.ProcessEnv = process.env): string {
   return env.SIGNAL_URL ?? DEFAULT_SIGNAL_URL;
 }
