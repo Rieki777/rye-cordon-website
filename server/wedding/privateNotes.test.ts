@@ -30,3 +30,22 @@ describe("a note between the two partners", () => {
     }
   });
 });
+
+describe("how we met, and who one person hopes to meet", () => {
+  it("is sent to the partners and to no one else", async () => {
+    const { demoDocs } = await import("../../shared/wedding/demo");
+    const { viewFor } = await import("../../shared/wedding/view");
+    const d = demoDocs();
+    d.plan.couple.howWeMet = "We met under the old walnut at the midsummer fire.";
+    const partner = viewFor(d, { role: "partner", seat: "a", guestId: "g-partner-a" });
+    expect(partner.plan.couple.howWeMet).toContain("old walnut");
+    const household = d.circle.households[0];
+    for (const actor of [
+      { role: "household" as const, householdId: household.id, guestId: "g-h" },
+      { role: "guest" as const, guestId: "g-guest" },
+      { role: "elder" as const, guestId: "g-elder" },
+    ]) {
+      expect(JSON.stringify(viewFor(d, actor))).not.toContain("old walnut");
+    }
+  });
+});
