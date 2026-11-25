@@ -5,11 +5,20 @@
  */
 
 import type { ReactNode } from "react";
-import { CREAM, GOLD, GOLD_LIGHT, INK, RIVER, SUGGEST } from "./palette";
+import { LAYERS, type Item, type ItemRole, type Layer, type Plan } from "@shared/wedding/types";
+import { layerGlyph } from "./glyphs";
+import { LineMarks } from "./lines";
+import { keyFacts, type Foot } from "./model";
+import { PlaceSymbol, ZonePatch } from "./places";
+import { CREAM, GOLD, GOLD_LIGHT, INK, LAYER_LEAF, RIVER, SUGGEST, rng } from "./palette";
 
 export interface MapKeyProps {
   /** which extra marks the map above uses */
-  show?: { spots?: boolean; claims?: boolean; planted?: boolean; later?: boolean; pins?: boolean };
+  show?: { spots?: boolean; claims?: boolean; planted?: boolean; later?: boolean; pins?: boolean; layers?: Layer[]; lines?: ItemRole[]; places?: ItemRole[]; boundary?: boolean; picture?: boolean };
+  /** the plan the map draws: the key then lists the layers, lines, places, property line and picture it really holds */
+  plan?: Pick<Plan, "items" | "land">;
+  /** the picture address the map was given (the picture is listed only when the plan also has one) */
+  ground?: string | null;
   /** print version: ink only */
   ink?: boolean;
   className?: string;
@@ -23,7 +32,30 @@ function Swatch({ children }: { children: ReactNode }) {
   );
 }
 
-export default function MapKey({ show = {}, ink = false, className }: MapKeyProps) {
+const LINE_TEXT: Record<string, string> = { creek: "A creek", swale: "A swale, with its bank on one side", path: "A path" };
+const PLACE_TEXT: Record<string, string> = {
+  well: "A spring or well",
+  tank: "A water tank",
+  greywater: "A reed bed for greywater",
+  blackwater: "A compost toilet or septic",
+  compost: "Compost",
+  habitat: "A home for wildlife",
+  building: "A building",
+  zone: "A named area",
+};
+
+/** A stand-in item, so a key swatch can use the same drawing code as the map. */
+function sample(role: ItemRole, over: Partial<Item> = {}): Item {
+  return { id: `key-${role}`, role, label: "", qty: 1, when: "day", gift: { open: false }, touchedBy: "a", touchedAt: "", ...over };
+}
+
+export default function MapKey({ show = {}, ink = false, className, plan, ground }: MapKeyProps) {
+  const facts = plan ? keyFacts(plan, ground) : undefined;
+  const layers = show.layers ?? facts?.layers ?? [];
+  const lines = show.lines ?? facts?.lines ?? [];
+  const places = show.places ?? facts?.places ?? [];
+  const boundary = show.boundary ?? facts?.boundary ?? false;
+  const picture = show.picture ?? facts?.picture ?? false;
   const { spots = true, claims = false, planted = false, later = false, pins = false } = show;
   const stroke = INK;
   const leaf = ink ? "#ffffff" : "#5f8a45";
@@ -80,6 +112,59 @@ export default function MapKey({ show = {}, ink = false, className }: MapKeyProp
       ),
     },
   ];
+  for (const id of layers) {
+    const info = LAYERS.find((l) => l.id === id);
+    if (!info) continue;
+    rows.push({
+      key: `layer-${id}`,
+      text: `${info.name}, layer ${id}`,
+      icon: <Swatch>{layerGlyph({ layer: id, cx: 12, cy: 9, r: id === 1 ? 8 : 7, u: 1, ink, later: false, season: "summer", base: LAYER_LEAF[id], dot: id === 2 ? "#d0663f" : undefined, rnd: rng(`key:${id}`), seed: `key:${id}` })}</Swatch>,
+    });
+  }
+  for (const role of lines) {
+    const path = [{ x: 1, y: 13 }, { x: 8, y: 4 }, { x: 15, y: 14 }, { x: 23, y: 5 }];
+    rows.push({
+      key: `line-${role}`,
+      text: LINE_TEXT[role] ?? role,
+      icon: (
+        <Swatch>
+          <LineMarks item={sample(role, { at: path[0], path })} season="summer" ink={ink} w={100} d={100} />
+        </Swatch>
+      ),
+    });
+  }
+  for (const role of places) {
+    const wide = role === "greywater" || role === "building" || role === "zone";
+    const foot: Foot = { id: `key-${role}`, shape: wide ? "box" : "circle", cx: 12, cy: 9, rx: wide ? 10 : 6.5, ry: wide ? 6.5 : 6.5, angle: 0, first: { x: 12, y: 9 }, crown: 0, kind: "place" };
+    const item = sample(role, { at: { x: 12, y: 9 } });
+    rows.push({
+      key: `place-${role}`,
+      text: PLACE_TEXT[role] ?? role,
+      icon: <Swatch>{role === "zone" ? <ZonePatch item={item} foot={foot} season="summer" ink={ink} w={100} d={100} /> : <PlaceSymbol item={item} foot={foot} season="summer" ink={ink} w={100} d={100} />}</Swatch>,
+    });
+  }
+  if (boundary)
+    rows.push({
+      key: "boundary",
+      text: "The property line",
+      icon: (
+        <Swatch>
+          <path d="M2 4 L22 3 L21 15 L3 14 Z" fill="none" stroke={ink ? INK : GOLD} strokeWidth="1.6" strokeDasharray="4 2.4" strokeLinejoin="round" />
+        </Swatch>
+      ),
+    });
+  if (picture)
+    rows.push({
+      key: "picture",
+      text: "A picture of the real land",
+      icon: (
+        <Swatch>
+          <rect x="2" y="2" width="20" height="14" rx="1.5" fill={ink ? "#ffffff" : "#c9d6b0"} stroke={stroke} />
+          <path d="M3 14 L9 7 L13 11 L16 8 L21 14 Z" fill={ink ? "none" : "#7d9a68"} stroke={stroke} strokeOpacity={ink ? 1 : 0.4} />
+          <circle cx="17" cy="5.5" r="1.6" fill={ink ? "none" : GOLD_LIGHT} stroke={ink ? stroke : "none"} />
+        </Swatch>
+      ),
+    });
   if (spots)
     rows.push({
       key: "spots",

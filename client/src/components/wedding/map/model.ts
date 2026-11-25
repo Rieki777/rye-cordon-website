@@ -5,8 +5,8 @@
  * tests can reach them.
  */
 
-import { crownAt, itemName, plantPoints } from "@shared/wedding/geometry";
-import { ROLE_KIND, type Item, type ItemRole, type Point, type Years } from "@shared/wedding/types";
+import { crownAt, itemName, pathLength, plantPoints } from "@shared/wedding/geometry";
+import { LAYERS, ROLE_KIND, isLine, layerInfo, type Item, type ItemRole, type Layer, type Plan, type Point, type Years } from "@shared/wedding/types";
 
 /** Who has claimed an item, as the screens pass it in. */
 export interface ClaimInfo {
@@ -24,9 +24,15 @@ export interface ItemAriaExtras {
 }
 
 /** What a screen reader says for an item: its name, its place in the speech, and its state. */
-export function itemAria(item: Pick<Item, "role" | "plantId" | "custom" | "label" | "qty" | "when" | "round">, extras: ItemAriaExtras = {}): string {
+export function itemAria(item: Pick<Item, "role" | "plantId" | "custom" | "label" | "qty" | "when" | "round"> & Pick<Partial<Item>, "layer" | "path">, extras: ItemAriaExtras = {}): string {
   const name = itemName(item);
   const parts: string[] = [name];
+  const layer = item.role === "layer-plant" ? layerInfo(item.layer) : undefined;
+  if (layer && layer.name.toLowerCase() !== name.toLowerCase()) parts.push(LAYER_PHRASE[layer.id]);
+  if (isLine(item.role) && item.path && item.path.length > 1) {
+    const m = Math.round(pathLength(item.path));
+    parts.push(`${m} ${m === 1 ? "meter" : "meters"} long`);
+  }
   const label = item.label.trim();
   if (label && label.toLowerCase() !== name.toLowerCase()) parts.push(label);
   if (item.qty > 1) parts.push(`${item.qty} plants`);
@@ -41,9 +47,28 @@ export function itemAria(item: Pick<Item, "role" | "plantId" | "custom" | "label
     parts.push("not claimed yet");
   }
   if (extras.planted) parts.push("planted");
-  if (item.when === "later") parts.push(item.round ? `planted later, ${item.round}` : "planted later");
+  if (item.when === "later") {
+    const word = item.role === "layer-plant" ? "to plant later" : NEW_ROLES.has(item.role) ? "for later" : "planted later";
+    parts.push(item.round ? `${word}, ${item.round}` : word);
+  }
   return parts.join(", ");
 }
+
+/** What a layer is called in a sentence: "an herb", "a tall tree". */
+const LAYER_PHRASE: Record<Layer, string> = {
+  1: "a tall tree",
+  2: "a low tree",
+  3: "a shrub",
+  4: "an herb",
+  5: "a ground cover",
+  6: "a root",
+  7: "a vine",
+  8: "a mushroom",
+  9: "a water plant",
+};
+
+/** The roles the land designer added: a later one says "for later" instead of "planted later". */
+const NEW_ROLES = new Set<ItemRole>(["layer-plant", "well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone", "creek", "swale", "path"]);
 
 /* ---------------- footprints ---------------- */
 
@@ -102,23 +127,77 @@ function placeSize(role: ItemRole, S: number): [number, number] {
       return sq(0.07, 1.8, 6.8);
     case "goats":
       return sq(0.085, 2.2, 8.4);
+    case "well":
+      return sq(0.022, 0.8, 2);
+    case "tank":
+      return sq(0.03, 1.2, 3.2);
+    case "greywater":
+      return rect(0.06, 2, 6, 0.55);
+    case "blackwater":
+      return sq(0.024, 1, 2.4);
+    case "compost":
+      return sq(0.03, 1.2, 3);
+    case "habitat":
+      return sq(0.022, 0.7, 1.8);
+    case "building":
+      return rect(0.07, 2.4, 8, 0.7);
+    case "zone":
+      return rect(0.16, 4, 24, 0.7);
     default:
       return sq(0.024, 0.6, 2.4);
   }
 }
 const ELLIPSE_ROLES = new Set<ItemRole>(["pond"]);
-const BOX_ROLES = new Set<ItemRole>(["house", "garden", "sleep-shelter"]);
+const BOX_ROLES = new Set<ItemRole>(["house", "garden", "sleep-shelter", "greywater", "building", "zone"]);
 
 /** The larger side of the land, which sizes the map's small marks. */
 export const larger = (w: number, d: number) => Math.max(w, d, 1);
 
+/** A drawn line's foot: the tightest tilted box around its points, lined up with its first and last point. */
+function lineFoot(item: Item, path: Point[], L: number): Foot {
+  const a = path[0];
+  const b = path[path.length - 1];
+  const ang = Math.atan2(b.y - a.y, b.x - a.x);
+  const cos = Math.cos(ang);
+  const sin = Math.sin(ang);
+  let u0 = Infinity;
+  let u1 = -Infinity;
+  let v0 = Infinity;
+  let v1 = -Infinity;
+  for (const p of path) {
+    const pu = (p.x - a.x) * cos + (p.y - a.y) * sin;
+    const pv = -(p.x - a.x) * sin + (p.y - a.y) * cos;
+    u0 = Math.min(u0, pu);
+    u1 = Math.max(u1, pu);
+    v0 = Math.min(v0, pv);
+    v1 = Math.max(v1, pv);
+  }
+  const thick = L * 0.012;
+  const cu = (u0 + u1) / 2;
+  const cv = (v0 + v1) / 2;
+  return {
+    id: item.id,
+    shape: "capsule",
+    cx: a.x + cu * cos - cv * sin,
+    cy: a.y + cu * sin + cv * cos,
+    rx: (u1 - u0) / 2 + thick,
+    ry: (v1 - v0) / 2 + thick,
+    angle: (ang * 180) / Math.PI,
+    first: a,
+    crown: 0,
+    kind: "place",
+  };
+}
+
 export function footOf(item: Item, years: Years, w: number, d: number): Foot | null {
-  if (!item.at) return null;
   const L = larger(w, d);
+  if (isLine(item.role) && item.path && item.path.length >= 2) return lineFoot(item, item.path, L);
+  if (!item.at) return null;
   const kind = ROLE_KIND[item.role];
   const { at } = item;
   if (kind === "plant") {
-    const crown = Math.max(crownAt(item, years), L * 0.0125);
+    // a food forest plant is drawn a little larger at the smallest sizes, so its glyph can be read
+    const crown = Math.max(crownAt(item, years), L * (item.role === "layer-plant" ? 0.024 : 0.0125));
     if (item.row) {
       const dx = item.row.x - at.x;
       const dy = item.row.y - at.y;
@@ -235,6 +314,8 @@ export function placeLabels(
   size: number,
   obstacles: Box[],
   bounds: { w: number; d: number },
+  /** `drop`: leave a name out when there is no free spot for it, instead of writing it over its neighbors */
+  opts: { drop?: boolean } = {},
 ): Map<string, LabelSpot> {
   const out = new Map<string, LabelSpot>();
   const taken: Box[] = [...obstacles];
@@ -256,15 +337,18 @@ export function placeLabels(
     };
     let pick = cands[0];
     let pickBox = boxOf(pick);
+    let found = false;
     for (const c of cands) {
       const b = boxOf(c);
       const inside = b.y0 >= 0.2 && b.y1 <= bounds.d - 0.2;
       if (inside && taken.every((t) => !hit(t, b))) {
         pick = c;
         pickBox = b;
+        found = true;
         break;
       }
     }
+    if (opts.drop && !found) continue;
     // keep the chosen name on the land: shift the anchor so the box fits
     const mid = (pickBox.x0 + pickBox.x1) / 2;
     const fixed: LabelSpot =
@@ -281,3 +365,76 @@ export function placeLabels(
 
 /** Cut a long name so it never runs across the map. */
 export const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}...` : s);
+
+/* ---------------- drawn lines ---------------- */
+
+const rd = (v: number) => Math.round(v * 100) / 100;
+const mid2 = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+/** A line through its points as a soft path: straight for two points, gently rounded for more. */
+export function smoothPath(pts: Point[]): string {
+  if (pts.length === 0) return "";
+  let d = `M${rd(pts[0].x)} ${rd(pts[0].y)}`;
+  if (pts.length === 2) return `${d}L${rd(pts[1].x)} ${rd(pts[1].y)}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const m = mid2(pts[i], pts[i + 1]);
+    d += `Q${rd(pts[i].x)} ${rd(pts[i].y)} ${rd(m.x)} ${rd(m.y)}`;
+  }
+  const last = pts[pts.length - 1];
+  return `${d}L${rd(last.x)} ${rd(last.y)}`;
+}
+
+/** The same line moved sideways by `off` meters (to the right of the way it runs when off is positive, on a map). */
+export function offsetLine(pts: Point[], off: number): Point[] {
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(pts.length - 1, i + 1)];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: p.x + (-(b.y - a.y) / len) * off, y: p.y + ((b.x - a.x) / len) * off };
+  });
+}
+
+/** The point halfway along a line, for its label. */
+export function midOfLine(pts: Point[]): Point {
+  const half = pathLength(pts) / 2;
+  let run = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const seg = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    if (run + seg >= half && seg > 0) {
+      const t = (half - run) / seg;
+      return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t };
+    }
+    run += seg;
+  }
+  return pts[0];
+}
+
+/* ---------------- what the key shows ---------------- */
+
+/** The new things a plan holds, so the key lists only what is really on the map. */
+export interface KeyFacts {
+  layers: Layer[];
+  lines: ItemRole[];
+  places: ItemRole[];
+  boundary: boolean;
+  picture: boolean;
+}
+
+const KEY_PLACES: ItemRole[] = ["well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone"];
+const KEY_LINES: ItemRole[] = ["creek", "swale", "path"];
+
+export function keyFacts(plan: Pick<Plan, "items" | "land">, ground?: string | null): KeyFacts {
+  const layers = new Set<Layer>();
+  const roles = new Set<ItemRole>();
+  for (const it of plan.items) {
+    if (it.role === "layer-plant" && it.layer && layerInfo(it.layer)) layers.add(it.layer);
+    else roles.add(it.role);
+  }
+  return {
+    layers: LAYERS.map((l) => l.id).filter((id) => layers.has(id)),
+    lines: KEY_LINES.filter((r) => roles.has(r)),
+    places: KEY_PLACES.filter((r) => roles.has(r)),
+    boundary: !!plan.land.boundary && plan.land.boundary.length >= 3,
+    picture: !!ground && !!plan.land.image,
+  };
+}

@@ -10,25 +10,7 @@ import { memo, type ReactNode } from "react";
 import type { Item, Point, Season } from "@shared/wedding/types";
 import { larger, type Foot } from "./model";
 import { sameItem, type Env } from "./plants";
-import { GOLD, INK, WATER, mix, n2, rng, shade } from "./palette";
-
-/** A closed, softly wobbling outline, as a smooth path. */
-function blob(cx: number, cy: number, rx: number, ry: number, seed: string, wobble = 0.07, n = 18): string {
-  const rnd = rng(seed);
-  const pts = Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * Math.PI * 2;
-    const k = 1 + (rnd() - 0.5) * 2 * wobble;
-    return { x: cx + Math.cos(a) * rx * k, y: cy + Math.sin(a) * ry * k };
-  });
-  const mid = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-  const s = mid(pts[n - 1], pts[0]);
-  let d = `M${n2(s.x)} ${n2(s.y)}`;
-  for (let i = 0; i < n; i++) {
-    const m = mid(pts[i], pts[(i + 1) % n]);
-    d += `Q${n2(pts[i].x)} ${n2(pts[i].y)} ${n2(m.x)} ${n2(m.y)}`;
-  }
-  return d + "Z";
-}
+import { GOLD, INK, WATER, blobPath, mix, n2, rng, shade } from "./palette";
 
 interface PlaceProps extends Env {
   item: Item;
@@ -69,13 +51,13 @@ export const Pond = memo(function Pond({ item, foot, season, ink, w, d }: PlaceP
   return (
     <g pointerEvents="none" data-item={item.id} opacity={later ? 0.6 : 1}>
       <path
-        d={blob(cx, cy, rx, ry, `pond:${item.id}`)}
+        d={blobPath(cx, cy, rx, ry, `pond:${item.id}`)}
         fill={ink ? WATER.ink : season === "winter" ? WATER.ice : WATER.shallow}
         stroke={ink ? INK : WATER.edge}
         strokeWidth={n2((ink ? 0.25 : 0.4) * u)}
         strokeDasharray={later ? `${n2(1.2 * u)} ${n2(0.8 * u)}` : undefined}
       />
-      {!ink && <path d={blob(cx + rx * 0.04, cy + ry * 0.05, rx * 0.62, ry * 0.6, `deep:${item.id}`, 0.1)} fill={season === "winter" ? "#a9c8cf" : WATER.deep} opacity={0.5} />}
+      {!ink && <path d={blobPath(cx + rx * 0.04, cy + ry * 0.05, rx * 0.62, ry * 0.6, `deep:${item.id}`, 0.1)} fill={season === "winter" ? "#a9c8cf" : WATER.deep} opacity={0.5} />}
       {!ink && <ellipse cx={n2(cx - rx * 0.28)} cy={n2(cy - ry * 0.34)} rx={n2(rx * 0.3)} ry={n2(ry * 0.1)} fill="#ffffff" opacity={0.28} transform={`rotate(-12 ${n2(cx - rx * 0.28)} ${n2(cy - ry * 0.34)})`} />}
       {lilies}
       {waves}
@@ -247,6 +229,106 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
       );
       break;
     }
+    case "well":
+      body = (
+        <>
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(rx)} fill={ink ? "#ffffff" : "#b8b09c"} stroke={ln} strokeWidth={sw} strokeDasharray={dash} />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(rx * 0.8)} fill="none" stroke={ink ? ln : "#8f8774"} strokeWidth={n2(rx * 0.2)} strokeDasharray={`${n2(rx * 0.3)} ${n2(rx * 0.12)}`} />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(rx * 0.52)} fill={ink ? WATER.ink : WATER.deep} stroke={ln} strokeWidth={n2(sw * 0.7)} />
+          {!ink && <ellipse cx={n2(cx - rx * 0.16)} cy={n2(cy - rx * 0.18)} rx={n2(rx * 0.18)} ry={n2(rx * 0.08)} fill="#ffffff" opacity={0.45} />}
+        </>
+      );
+      break;
+    case "tank":
+      body = (
+        <>
+          <line x1={n2(cx + rx * 0.9)} x2={n2(cx + rx * 1.35)} y1={n2(cy)} y2={n2(cy)} stroke={ln} strokeWidth={n2(sw * 1.6)} strokeLinecap="round" />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(rx)} fill={ink ? "#ffffff" : "#a9bcc2"} stroke={ln} strokeWidth={sw} strokeDasharray={dash} />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(rx * 0.78)} fill="none" stroke={ln} strokeWidth={n2(sw * 0.6)} opacity={0.7} />
+          {[0, 1, 2, 3].map((i) => {
+            const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+            return <line key={i} x1={n2(cx + Math.cos(a) * rx * 0.3)} y1={n2(cy + Math.sin(a) * rx * 0.3)} x2={n2(cx + Math.cos(a) * rx * 0.78)} y2={n2(cy + Math.sin(a) * rx * 0.78)} stroke={ln} strokeWidth={n2(sw * 0.5)} opacity={0.5} />;
+          })}
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(rx * 0.26)} fill={ink ? "#ffffff" : "#dce6e8"} stroke={ln} strokeWidth={n2(sw * 0.7)} />
+        </>
+      );
+      break;
+    case "greywater": {
+      const tufts = Math.max(3, Math.min(9, Math.round((rx * 2) / (1.1 * u))));
+      const reeds: ReactNode[] = [];
+      for (let i = 0; i < tufts; i++) {
+        const x = x0 + ((i + 0.5) / tufts) * rx * 2;
+        const by = cy + ry * 0.55;
+        const hgt = ry * (0.9 + rnd() * 0.5);
+        for (const lean of [-0.18, 0, 0.18]) reeds.push(<line key={`${i}${lean}`} x1={n2(x)} y1={n2(by)} x2={n2(x + lean * hgt)} y2={n2(by - hgt)} stroke={ink ? ln : "#6b8a3a"} strokeWidth={n2(sw * 0.7)} strokeLinecap="round" />);
+        reeds.push(<ellipse key={`h${i}`} cx={n2(x)} cy={n2(by - hgt)} rx={n2(Math.max(0.12 * u, ry * 0.08))} ry={n2(Math.max(0.3 * u, ry * 0.2))} fill={ink ? "#ffffff" : "#8a6d3b"} stroke={ink ? ln : "none"} strokeWidth={n2(sw * 0.5)} />);
+      }
+      body = (
+        <>
+          <rect x={n2(x0)} y={n2(y0)} width={n2(rx * 2)} height={n2(ry * 2)} rx={n2(Math.min(ry * 0.4, 0.8 * u))} fill={ink ? "#ffffff" : "#d5e3b0"} stroke={ln} strokeWidth={sw} strokeDasharray={dash} />
+          <path d={`M${n2(x0 + rx * 0.1)} ${n2(cy + ry * 0.6)}q${n2(rx * 0.16)} ${n2(-ry * 0.2)} ${n2(rx * 0.32)} 0t${n2(rx * 0.32)} 0t${n2(rx * 0.32)} 0t${n2(rx * 0.32)} 0t${n2(rx * 0.32)} 0`} fill="none" stroke={ink ? ln : WATER.edge} strokeWidth={n2(sw * 0.8)} strokeLinecap="round" opacity={0.8} />
+          {reeds}
+        </>
+      );
+      break;
+    }
+    case "blackwater": {
+      const s = Math.min(rx, ry) * 0.85;
+      body = (
+        <>
+          <rect x={n2(cx - s)} y={n2(cy - s)} width={n2(s * 2)} height={n2(s * 2)} rx={n2(s * 0.12)} fill={ink ? "#ffffff" : "#9a7b4f"} stroke={ln} strokeWidth={sw} strokeDasharray={dash} />
+          {!ink && <path d={`M${n2(cx - s)} ${n2(cy - s)}L${n2(cx)} ${n2(cy)}L${n2(cx + s)} ${n2(cy - s)}Z`} fill="#b8975f" opacity={0.85} />}
+          <path d={`M${n2(cx - s)} ${n2(cy - s)}L${n2(cx + s)} ${n2(cy + s)}M${n2(cx + s)} ${n2(cy - s)}L${n2(cx - s)} ${n2(cy + s)}`} stroke={ln} strokeWidth={n2(sw * 0.7)} />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(s * 0.2)} fill={ink ? ln : "#5e4329"} stroke={ln} strokeWidth={n2(sw * 0.5)} />
+        </>
+      );
+      break;
+    }
+    case "compost":
+      body = (
+        <>
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(rx)} fill={ink ? "#ffffff" : "#7a5a3a"} stroke={ln} strokeWidth={sw} strokeDasharray={dash} />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(rx * 0.62)} fill="none" stroke={ink ? ln : "#5e4329"} strokeWidth={n2(sw * 0.8)} strokeDasharray={ink ? `${n2(rx * 0.2)} ${n2(rx * 0.14)}` : undefined} />
+          {Array.from({ length: 9 }, (_, i) => {
+            const a = rnd() * Math.PI * 2;
+            const k = Math.sqrt(rnd()) * 0.78;
+            return <circle key={i} cx={n2(cx + Math.cos(a) * rx * k)} cy={n2(cy + Math.sin(a) * rx * k)} r={n2(rx * 0.06)} fill={ink ? ln : i % 3 === 0 ? "#6f9440" : "#e9c46a"} />;
+          })}
+        </>
+      );
+      break;
+    case "habitat": {
+      const bundle = /\b(bundle|bundles|brush|sticks?|insect|bug|bee|bees|pile|log|logs|hotel)\b/i.test(item.label);
+      body = (
+        <>
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(rx)} fill={ink ? "none" : "#dfeab8"} fillOpacity={0.55} stroke={ln} strokeWidth={n2(sw * 0.6)} strokeDasharray={`${n2(rx * 0.16)} ${n2(rx * 0.12)}`} opacity={0.8} />
+          {bundle ? (
+            <>
+              {[-0.42, -0.21, 0, 0.21, 0.42].map((k, i) => (
+                <line key={k} x1={n2(cx + k * rx - rx * 0.2)} y1={n2(cy + rx * 0.55)} x2={n2(cx + k * rx + rx * 0.2)} y2={n2(cy - rx * 0.55)} stroke={ink ? ln : i % 2 ? "#a3774a" : "#8a6d3b"} strokeWidth={n2(rx * 0.17)} strokeLinecap="round" />
+              ))}
+              <line x1={n2(cx - rx * 0.5)} y1={n2(cy + rx * 0.02)} x2={n2(cx + rx * 0.5)} y2={n2(cy - rx * 0.02)} stroke={ink ? "#ffffff" : "#d0663f"} strokeWidth={n2(rx * 0.1)} strokeLinecap="round" />
+            </>
+          ) : (
+            <>
+              <path d={`M${n2(cx - rx * 0.5)} ${n2(cy + rx * 0.55)}V${n2(cy - rx * 0.1)}L${n2(cx)} ${n2(cy - rx * 0.6)}L${n2(cx + rx * 0.5)} ${n2(cy - rx * 0.1)}V${n2(cy + rx * 0.55)}Z`} fill={ink ? "#ffffff" : "#c9a06b"} stroke={ln} strokeWidth={n2(sw * 0.9)} strokeLinejoin="round" />
+              <circle cx={n2(cx)} cy={n2(cy + rx * 0.08)} r={n2(rx * 0.17)} fill={ln} />
+            </>
+          )}
+        </>
+      );
+      break;
+    }
+    case "building":
+      body = (
+        <>
+          <rect x={n2(x0)} y={n2(y0)} width={n2(rx * 2)} height={n2(ry * 2)} rx={n2(0.4 * u)} fill={ink ? "#ffffff" : "#cfc3ab"} stroke={ln} strokeWidth={sw} strokeDasharray={dash} />
+          {!ink && <rect x={n2(x0 + rx * 0.12)} y={n2(y0 + ry * 0.12)} width={n2(rx * 1.76)} height={n2(ry * 1.76)} rx={n2(0.3 * u)} fill="#8f7a62" opacity={0.92} />}
+          <line x1={n2(x0 + rx * 0.12)} x2={n2(x0 + rx * 1.88)} y1={n2(cy)} y2={n2(cy)} stroke={ink ? ln : "#d8cbb2"} strokeWidth={n2(sw * 0.9)} />
+          <rect x={n2(cx - rx * 0.12)} y={n2(cy + ry * 0.62)} width={n2(rx * 0.24)} height={n2(ry * 0.38)} fill={ink ? "#ffffff" : "#5e4b36"} stroke={ln} strokeWidth={n2(sw * 0.5)} />
+        </>
+      );
+      break;
     default:
       // a gift that also has a spot on the land: a small pale diamond
       body = <rect x={n2(cx - rx * 0.72)} y={n2(cy - rx * 0.72)} width={n2(rx * 1.44)} height={n2(rx * 1.44)} rx={n2(0.3 * u)} transform={`rotate(45 ${n2(cx)} ${n2(cy)})`} fill={ink ? "#ffffff" : "#fff4c9"} stroke={ink ? ln : GOLD} strokeWidth={sw} strokeDasharray={dash} />;
@@ -254,6 +336,34 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
   return (
     <g pointerEvents="none" data-item={item.id} opacity={later ? 0.7 : 1}>
       {body}
+    </g>
+  );
+}, samePlace);
+
+/* ---------------- a named area ---------------- */
+
+const ZONE_TINTS = ["#e0b36a", "#8fc09a", "#c0a6d4", "#e49a8f", "#8fb9d0"];
+
+/** A soft tinted patch with a thin outline, drawn under the plants. */
+export const ZonePatch = memo(function ZonePatch({ item, foot, ink, w, d }: PlaceProps) {
+  const u = larger(w, d) / 100;
+  const tint = ZONE_TINTS[Math.floor(rng(`zone:${item.id}`)() * ZONE_TINTS.length)];
+  const later = item.when === "later";
+  return (
+    <g pointerEvents="none" data-item={item.id} data-zone="true">
+      <rect
+        x={n2(foot.cx - foot.rx)}
+        y={n2(foot.cy - foot.ry)}
+        width={n2(foot.rx * 2)}
+        height={n2(foot.ry * 2)}
+        rx={n2(Math.min(foot.ry * 0.3, 2 * u))}
+        fill={ink ? "#ffffff" : tint}
+        fillOpacity={ink ? 0 : later ? 0.18 : 0.3}
+        stroke={ink ? INK : shade(tint, -0.35)}
+        strokeOpacity={ink ? 1 : 0.75}
+        strokeWidth={n2((ink ? 0.2 : 0.22) * u)}
+        strokeDasharray={ink || later ? `${n2(0.9 * u)} ${n2(0.7 * u)}` : undefined}
+      />
     </g>
   );
 }, samePlace);

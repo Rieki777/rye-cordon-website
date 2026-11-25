@@ -4,7 +4,7 @@
  * few small color helpers. Pure, no React.
  */
 
-import type { ItemRole, Season } from "@shared/wedding/types";
+import type { ItemRole, Layer, Point, Season } from "@shared/wedding/types";
 
 export const INK = "#2B2419";
 export const PAPER = "#FBF6EA";
@@ -43,6 +43,22 @@ export const ROLE_LEAF: Partial<Record<ItemRole, string>> = {
   groundcover: "#8fb36a",
   companion: "#7fa05a",
 };
+
+/** A food forest layer's leaf color when the plant library has no color for the plant. */
+export const LAYER_LEAF: Record<Layer, string> = {
+  1: "#2f5236",
+  2: "#7aa04f",
+  3: "#6f9440",
+  4: "#7fb05a",
+  5: "#8fb36a",
+  6: "#6f9a4a",
+  7: "#5f8a45",
+  8: "#d8bf94",
+  9: "#5fa07a",
+};
+/** The warm heart of a root plant, and the colors of the drawn lines. */
+export const ROOT_HEART = "#c9783f";
+export const LINE = { creek: "#5c9aab", creekEdge: "#4f8798", creekLight: "#bfe0e8", swale: "#2f8a84", berm: "#a88b5c", path: "#ead9b0", pathEdge: "#c9ac78" };
 
 export const AUTUMN_DEFAULTS = ["#c9893a", "#b8562f", "#d9a23a", "#a8742e"];
 export const BARE = "#a39784";
@@ -90,3 +106,21 @@ export function shade(hex: string, t: number): string {
 
 /** Round to two decimals, for smaller markup. */
 export const n2 = (v: number) => Math.round(v * 100) / 100;
+
+/** A closed, softly wobbling outline, as a smooth path. */
+export function blobPath(cx: number, cy: number, rx: number, ry: number, seed: string, wobble = 0.07, n = 18): string {
+  const rnd = rng(seed);
+  const pts = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const k = 1 + (rnd() - 0.5) * 2 * wobble;
+    return { x: cx + Math.cos(a) * rx * k, y: cy + Math.sin(a) * ry * k };
+  });
+  const mid = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const s = mid(pts[n - 1], pts[0]);
+  let d = `M${n2(s.x)} ${n2(s.y)}`;
+  for (let i = 0; i < n; i++) {
+    const m = mid(pts[i], pts[(i + 1) % n]);
+    d += `Q${n2(pts[i].x)} ${n2(pts[i].y)} ${n2(m.x)} ${n2(m.y)}`;
+  }
+  return d + "Z";
+}

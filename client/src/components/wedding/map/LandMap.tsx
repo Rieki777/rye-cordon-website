@@ -8,12 +8,14 @@
  */
 
 import { forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { plantPoints } from "@shared/wedding/geometry";
-import { ROLE_KIND, type Item, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
+import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
+import { ROLE_KIND, isLine, type Item, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import { pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
-import { footOf, itemAria, larger, placeDiscs, placeLabels, type ClaimInfo, type Foot } from "./model";
-import { Garden, Gate, Paths, PlaceSymbol, Pond } from "./places";
-import { Ground, PlantMarks } from "./plants";
+import { footOf, itemAria, larger, midOfLine, offsetLine, placeDiscs, placeLabels, smoothPath, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
+import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
+import { Boundary } from "./boundary";
+import { LineMarks } from "./lines";
+import { Ground, PlantMarks, type GroundPic } from "./plants";
 import { MapViewContext, clientToLand, zoomStep } from "./view";
 
 export { itemAria, clientToLand };
@@ -82,6 +84,8 @@ interface Model {
   rows: Item[];
   singles: Item[];
   symbols: Item[];
+  zones: Item[];
+  lines: Item[];
   /** every drawn item in paint order, for the tap targets */
   order: Item[];
   paths: { x: number; y: number; stop: number }[];
@@ -98,13 +102,17 @@ function buildModel(items: Item[], years: Years, w: number, d: number): Model {
   const rows: Item[] = [];
   const singles: Item[] = [];
   const symbols: Item[] = [];
+  const zones: Item[] = [];
+  const lines: Item[] = [];
   for (const it of items) {
     const f = footOf(it, years, w, d);
     if (!f) continue;
     feet.push(f);
     byId.set(it.id, f);
     itemById.set(it.id, it);
-    if (ROLE_KIND[it.role] === "plant") {
+    if (isLine(it.role)) lines.push(it);
+    else if (it.role === "zone") zones.push(it);
+    else if (ROLE_KIND[it.role] === "plant") {
       if (it.row) rows.push(it);
       else if (it.area) plantAreas.push(it);
       else singles.push(it);
@@ -113,21 +121,26 @@ function buildModel(items: Item[], years: Years, w: number, d: number): Model {
   }
   // large crowns first, so small plants stay visible on top of them
   singles.sort((a, b) => (byId.get(b.id)?.crown ?? 0) - (byId.get(a.id)?.crown ?? 0));
-  const order = [...plantAreas, ...ground, ...rows, ...singles, ...symbols];
+  // paths first, then swales, then creeks on top
+  lines.sort((a, b) => LINE_ORDER.indexOf(a.role) - LINE_ORDER.indexOf(b.role));
+  const order = [...zones, ...lines, ...plantAreas, ...ground, ...rows, ...singles, ...symbols];
   const paths: Model["paths"] = [];
   for (const role of ["mound", "house"] as const) {
     const it = items.find((i) => i.role === role);
     const f = it && byId.get(it.id);
     if (f) paths.push({ x: f.cx, y: f.cy, stop: Math.max(f.rx, f.ry) + 0.9 * u });
   }
-  return { feet, byId, itemById, plantAreas, ground, rows, singles, symbols, order, paths };
+  return { feet, byId, itemById, plantAreas, ground, rows, singles, symbols, zones, lines, order, paths };
 }
+
+const LINE_ORDER: string[] = ["path", "swale", "creek"];
 
 /** A signature of everything that decides where things stand, so the model is rebuilt only when it must be. */
 function signature(items: Item[], years: Years, w: number, d: number): string {
   let s = `${years}|${w}x${d}`;
   for (const i of items) {
-    s += `|${i.id}:${i.role}:${i.plantId ?? ""}:${i.custom?.crownM ?? ""}:${i.qty}:${i.at?.x},${i.at?.y}:${i.row?.x},${i.row?.y}:${i.area?.w},${i.area?.h}`;
+    s += `|${i.id}:${i.role}:${i.plantId ?? ""}:${i.custom?.crownM ?? ""}:${i.qty}:${i.at?.x},${i.at?.y}:${i.row?.x},${i.row?.y}:${i.area?.w},${i.area?.h}:${i.layer ?? ""}:${i.when}:${i.label}`;
+    if (i.path) for (const p of i.path) s += `;${p.x},${p.y}`;
   }
   return s;
 }
@@ -135,7 +148,7 @@ function signature(items: Item[], years: Years, w: number, d: number): string {
 /* ---------------- the map ---------------- */
 
 const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, ref) {
-  const { plan, season, years, ink = false, onItem, onLand, label = "Map of the land, seen from above", className, children } = props;
+  const { plan, season, years, ink = false, onItem, onLand, label = "Map of the land, seen from above", className, children, ground, showLabels = false } = props;
   const spots = useStable(props.spots, sameSpots);
   const claimed = useStable(props.claimed, sameClaims);
   const planted = useStable(props.planted, sameList);
@@ -216,6 +229,16 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       { w, d },
     );
     const names: Name[] = reqs.map((r) => ({ id: r.id, text: r.text, spot: spotsAt.get(r.id)!, mine: !!claimed?.[r.id]?.mine }));
+    // everything already written on the map, so plant and place labels keep clear of it
+    const blocks: Box[] = [
+      ...discs.map((s) => ({ x0: s.x - R, y0: s.y - R, x1: s.x + R, y1: s.y + R })),
+      ...pinBoxes,
+      ...names.map((nm) => {
+        const wide = Math.min(nm.text.length, 24) * nameSize * 0.4;
+        const x0 = nm.spot.anchor === "middle" ? nm.spot.x - wide / 2 : nm.spot.anchor === "start" ? nm.spot.x : nm.spot.x - wide;
+        return { x0, y0: nm.spot.y - nameSize * 0.85, x1: x0 + wide, y1: nm.spot.y + nameSize * 0.3 };
+      }),
+    ];
     const discAt = new Map(discs.map((s) => [s.id, s]));
     const dots: Point[] = [];
     for (const id of planted ?? []) {
@@ -227,8 +250,43 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       if (pts.length === 1) dots.push(disc ? { x: disc.x + R * 0.78, y: disc.y + R * 0.78 } : { x: pts[0].x + Math.min(f.rx, 1.2 * u) * 0.3, y: pts[0].y + Math.min(f.ry, 1.2 * u) * 0.3 });
       else dots.push(...pts);
     }
-    return { discs, names, dots };
+    return { discs, names, dots, blocks };
   }, [model, spots, claimed, planted, pins, zf, R, nameSize, w, d, u]);
+
+  /* the short name of each plant and place, set beside it where there is room */
+  const labelSize = nameSize * 0.56;
+  const labels = useMemo(() => {
+    if (!showLabels) return null;
+    const reqs: LabelRequest[] = [];
+    const seen = new Set<string>();
+    const add = (it: Item) => {
+      const f = model.byId.get(it.id);
+      if (!f || seen.has(it.id)) return;
+      seen.add(it.id);
+      const say = it.label.trim();
+      const raw = say && say.length <= 24 ? say : itemName(it);
+      const text = raw.charAt(0).toUpperCase() + raw.slice(1);
+      if (isLine(it.role) && it.path && it.path.length >= 2) {
+        const m = midOfLine(it.path);
+        reqs.push({ id: it.id, text, x: m.x, y: m.y, clear: 1.2 * u });
+      } else {
+        const single = f.shape === "circle" || f.shape === "ellipse";
+        reqs.push({ id: it.id, text, x: f.cx, y: f.cy, clear: single ? Math.max(f.rx, f.ry) : f.ry });
+      }
+    };
+    [...model.symbols, ...model.ground, ...model.lines, ...model.singles, ...model.rows, ...model.plantAreas, ...model.zones].forEach(add);
+    const at = placeLabels(reqs, labelSize, overlay.blocks, { w, d }, { drop: true });
+    return reqs.filter((r) => at.has(r.id)).map((r): Name => ({ id: r.id, text: r.text, spot: at.get(r.id)!, mine: false }));
+  }, [showLabels, model, overlay.blocks, labelSize, w, d, u]);
+
+  // the picture under the map, only when there is both an address and a picture on the plan
+  const img = plan.land.image;
+  const pic = useMemo<GroundPic | undefined>(
+    () => (ground && img ? { src: ground, x: img.at.x, y: img.at.y, w: img.pxW * img.mPerPx, h: img.pxH * img.mPerPx, opacity: img.fade } : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ground, img?.at.x, img?.at.y, img?.pxW, img?.pxH, img?.mPerPx, img?.fade],
+  );
+  const corners = plan.land.boundary && plan.land.boundary.length >= 3 ? landCorners(plan.land) : null;
 
   const interactive = !!onItem;
   const grouped = interactive || !!onLand;
@@ -258,7 +316,22 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       data-season={season}
       onClick={onLand ? (e) => onLand(clientToLand(e.currentTarget, e.clientX, e.clientY)) : undefined}
     >
-      <Ground {...env} />
+      <Ground {...env} pic={pic} />
+      {corners && <Boundary corners={corners} w={w} d={d} ink={ink} />}
+      {model.zones.length > 0 && (
+        <g className="wr-layer-zones">
+          {model.zones.map((it) => (
+            <ZonePatch key={it.id} item={it} foot={feetOf(it)} {...env} />
+          ))}
+        </g>
+      )}
+      {model.lines.length > 0 && (
+        <g className="wr-layer-lines">
+          {model.lines.map((it) => (
+            <LineMarks key={it.id} item={it} {...env} />
+          ))}
+        </g>
+      )}
       {model.paths.length > 0 && <Paths gate={gate} targets={model.paths} w={w} d={d} ink={ink} />}
       {!ink && claimed && <GlowLayer feet={model.feet} claimed={claimed} u={u} />}
       <g className="wr-layer-areas">
@@ -288,6 +361,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       {claimed && <RingLayer feet={model.feet} claimed={claimed} u={u} ink={ink} />}
       {planted && planted.length > 0 && <PlantedLayer dots={overlay.dots} r={0.62 * u} u={u} />}
       {highlight && highlight.length > 0 && <HighlightLayer feet={model.feet} ids={highlight} u={u} ink={ink} />}
+      {labels && labels.length > 0 && <NamesLayer names={labels} size={labelSize} ink={ink} />}
       {overlay.discs.length > 0 && <SpotsLayer discs={overlay.discs} r={R} font={font} u={u} ink={ink} />}
       {overlay.names.length > 0 && <NamesLayer names={overlay.names} size={nameSize} ink={ink} />}
       {pins && pins.length > 0 && <PinsLayer pins={pins} s={u / zf} size={nameSize} w={w} />}
@@ -314,11 +388,28 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
                 }}
                 onKeyDown={(e) => onKey(e, it.id)}
               >
-                <FootShape foot={f} pad={need} fill="transparent" stroke="none" pointerEvents="all" />
-                <g className="wr-ring" fill="none" strokeLinejoin="round">
-                  <FootShape foot={f} pad={need + 0.6 * u} stroke="#ffffff" strokeWidth={n(1.5 * u)} />
-                  <FootShape foot={f} pad={need + 0.6 * u} stroke="#1F4A4A" strokeWidth={n(0.7 * u)} strokeDasharray={`${n(1.4 * u)} ${n(0.8 * u)}`} />
-                </g>
+                {isLine(it.role) && it.path && it.path.length >= 2 ? (
+                  <>
+                    {/* a wide see-through line so a finger can find it, and a ring on each side of it */}
+                    <path className="wr-hit-line" d={smoothPath(it.path)} fill="none" stroke="transparent" strokeWidth={n(Math.max(hitM, 3 * u))} strokeLinecap="round" strokeLinejoin="round" pointerEvents="stroke" />
+                    <g className="wr-ring" fill="none" strokeLinejoin="round" strokeLinecap="round">
+                      {[-1, 1].map((side) => (
+                        <g key={side}>
+                          <path d={smoothPath(offsetLine(it.path!, side * 2 * u))} stroke="#ffffff" strokeWidth={n(1.5 * u)} />
+                          <path d={smoothPath(offsetLine(it.path!, side * 2 * u))} stroke="#1F4A4A" strokeWidth={n(0.7 * u)} strokeDasharray={`${n(1.4 * u)} ${n(0.8 * u)}`} />
+                        </g>
+                      ))}
+                    </g>
+                  </>
+                ) : (
+                  <>
+                    <FootShape foot={f} pad={need} fill="transparent" stroke="none" pointerEvents="all" />
+                    <g className="wr-ring" fill="none" strokeLinejoin="round">
+                      <FootShape foot={f} pad={need + 0.6 * u} stroke="#ffffff" strokeWidth={n(1.5 * u)} />
+                      <FootShape foot={f} pad={need + 0.6 * u} stroke="#1F4A4A" strokeWidth={n(0.7 * u)} strokeDasharray={`${n(1.4 * u)} ${n(0.8 * u)}`} />
+                    </g>
+                  </>
+                )}
               </g>
             );
           })}

@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 import LandMap, { MapFrame, MapKey, itemAria } from "../../client/src/components/wedding/map";
 import { plantPoints } from "../../shared/wedding/geometry";
 import { ROLE_KIND, SEASONS, YEARS, type Item } from "../../shared/wedding/types";
-import { fixtureItems, fixturePlan } from "./map.fixture";
+import { footOf } from "../../client/src/components/wedding/map/model";
+import { designerItems, designerPlan, fixtureItems, fixturePlan } from "./map.fixture";
 
 const { plan, spots, claimed, planted, pins } = fixturePlan();
 const render = (props: Record<string, unknown> = {}, p = plan) =>
@@ -166,5 +167,236 @@ describe("places scale with the land", () => {
   it("a claimed grove is a soft outline, not a solid block", () => {
     const html = render({ claimed: { oaks: { label: "x", full: true } } });
     expect(html).toContain('fill-opacity="0.09"');
+  });
+});
+
+/* ---------------- the land designer ---------------- */
+
+const designer = designerPlan();
+const GROUND = "/api/w/image/pic1";
+const bare = () => ({ ...designer, land: { ...designer.land, boundary: undefined, image: undefined } });
+const ids = (html: string, attr: string) => [...html.matchAll(new RegExp(`${attr}="([^"]+)"`, "g"))].map((m) => m[1]);
+
+describe("the ground picture", () => {
+  it("is drawn only when both the address and land.image are there, at the right place and size", () => {
+    const html = render({ ground: GROUND }, designer);
+    expect(html).toContain("<image");
+    expect(html).toContain(`href="${GROUND}"`);
+    expect(html).toContain('x="0" y="0" width="80" height="60"');
+    expect(html).toContain('opacity="0.8"');
+    expect(html).toContain('preserveAspectRatio="none"');
+    const moved = { ...designer, land: { ...designer.land, image: { ...designer.land.image!, at: { x: -2, y: 3 }, pxW: 400, pxH: 200, mPerPx: 0.25 } } };
+    expect(render({ ground: GROUND }, moved)).toContain('x="-2" y="3" width="100" height="50"');
+    expect(render({}, designer)).not.toContain("<image");
+    expect(render({ ground: null }, designer)).not.toContain("<image");
+    expect(render({ ground: GROUND }, bare())).not.toContain("<image");
+  });
+
+  it("turns the painted wash down so the photo reads, and caps ink at 0.35", () => {
+    expect(render({ ground: GROUND }, designer)).toContain('<g opacity="0.3">');
+    expect(render({}, designer)).not.toContain('<g opacity="0.3">');
+    const ink = render({ ground: GROUND, ink: true }, designer);
+    const tag = (html: string) => html.match(/<image[^>]*>/)![0];
+    expect(tag(ink)).toContain('opacity="0.35"');
+    expect(tag(render({ ground: GROUND }, designer))).toContain('opacity="0.8"');
+    const faint = { ...designer, land: { ...designer.land, image: { ...designer.land.image!, fade: 0.2 } } };
+    expect(render({ ground: GROUND, ink: true }, faint)).toContain('wr-ground-picture" href');
+    expect(render({ ground: GROUND, ink: true }, faint)).toContain('opacity="0.2"');
+  });
+});
+
+describe("the property line", () => {
+  it("draws a dashed line and an outside wash only with a boundary", () => {
+    const html = render({}, designer);
+    expect(html).toContain("wr-property-line");
+    expect(html).toContain('fill-rule="evenodd"');
+    expect(html).toContain("wr-outside");
+    const none = render({}, bare());
+    expect(none).not.toContain("wr-property-line");
+    expect(none).not.toContain("wr-outside");
+    const two = { ...designer, land: { ...designer.land, boundary: [{ x: 1, y: 1 }, { x: 5, y: 5 }] } };
+    expect(render({}, two)).not.toContain("wr-property-line");
+  });
+
+  it("is plain dark dashes with a hatch outside in ink", () => {
+    const html = render({ ink: true }, designer);
+    expect(html).toContain("wr-property-line");
+    expect(html).toContain("<pattern");
+    expect(html).not.toContain("#B8741A");
+    expect(render({}, designer)).toContain("#B8741A");
+  });
+});
+
+describe("layer plants", () => {
+  const glyphs = (html: string) => ids(html, "data-layer");
+  const one = (layer: number) => designerItems().find((i) => i.id === `l${layer}`)!;
+
+  it("draws one distinct glyph per layer, each tagged with its layer", () => {
+    const shapes = new Set<string>();
+    for (let layer = 1; layer <= 9; layer++) {
+      const html = render({}, { ...designer, items: [one(layer)] });
+      expect(glyphs(html)).toEqual([String(layer)]);
+      expect(count(html, 'class="wr-mark"')).toBe(1);
+      shapes.add(html.match(/<g class="wr-mark"[\s\S]*?<\/g><\/g>/)![0].replace(/[\d.\-]+/g, "#"));
+    }
+    expect(shapes.size).toBe(9);
+  });
+
+  it("is distinct in ink too", () => {
+    const shapes = new Set<string>();
+    for (let layer = 1; layer <= 9; layer++) {
+      const html = render({ ink: true }, { ...designer, items: [one(layer)] });
+      expect(glyphs(html)).toEqual([String(layer)]);
+      shapes.add(html.match(/<g class="wr-mark"[\s\S]*?<\/g><\/g>/)![0].replace(/[\d.\-]+/g, "#"));
+    }
+    expect(shapes.size).toBe(9);
+  });
+
+  it("grows with the years and works as a row and a patch", () => {
+    const radius = (years: number) => Number(render({ years }, { ...designer, items: [one(1)] }).match(/data-layer="1"><circle cx="[\d.]+" cy="[\d.]+" r="([\d.]+)"/)![1]);
+    expect(radius(0)).toBeLessThan(radius(50));
+    const row = designerItems().find((i) => i.id === "lrow")!;
+    const patch = designerItems().find((i) => i.id === "lpatch")!;
+    expect(glyphs(render({}, { ...designer, items: [row] }))).toHaveLength(plantPoints(row).length);
+    expect(glyphs(render({}, { ...designer, items: [patch] }))).toHaveLength(plantPoints(patch).length);
+  });
+
+  it("draws every layer in every season", () => {
+    for (const season of SEASONS) {
+      const html = render({ season }, designer);
+      for (let layer = 1; layer <= 9; layer++) expect(glyphs(html)).toContain(String(layer));
+    }
+  });
+});
+
+describe("lines", () => {
+  const roles = ["creek", "swale", "path"] as const;
+  it("draws each line, with a wide hit line and a name", () => {
+    for (const role of roles) {
+      const it = designerItems().find((i) => i.role === role)!;
+      const html = render({ onItem: () => {} }, { ...designer, items: [it] });
+      expect(html).toContain(`data-line="${role}"`);
+      expect(html).toContain("wr-hit-line");
+      const width = Number(html.match(/class="wr-hit-line"[^>]*stroke-width="([\d.]+)"/)![1]);
+      // 44 px on a 390 px phone is 44 / (390 / 80) meters
+      expect(width).toBeGreaterThanOrEqual(44 / (390 / 80) - 0.01);
+      expect(html).toContain('role="button"');
+      expect(html).toMatch(/aria-label="[A-Z][a-z]+, \d+ meters long, the (creek|swale|path)"/);
+      expect(count(html, 'role="button"')).toBe(1);
+    }
+  });
+
+  it("the three look different, and a swale has a bank", () => {
+    const out = roles.map((r) => render({}, { ...designer, items: [designerItems().find((i) => i.role === r)!] }).match(/data-line[\s\S]*<\/g>/)![0]);
+    expect(new Set(out).size).toBe(3);
+    expect(out[1]).toContain("#a88b5c");
+    expect(out[1]).toContain("stroke-dasharray");
+  });
+
+  it("is named for a screen reader", () => {
+    const creek = designerItems().find((i) => i.id === "creek1")!;
+    expect(itemAria({ ...creek, label: "" })).toMatch(/^Creek, \d+ meters long$/);
+    expect(itemAria(creek)).toContain("the creek");
+  });
+});
+
+describe("the new places", () => {
+  const places = ["well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone"];
+  it("draws each one as its own small symbol", () => {
+    const seen = new Set<string>();
+    for (const role of places) {
+      const it = designerItems().find((i) => i.role === role)!;
+      const html = render({ onItem: () => {} }, { ...designer, items: [it] });
+      expect(html).toContain(`data-item="${it.id}"`);
+      seen.add(html.match(new RegExp(`<g[^>]*data-item="${it.id}"[\\s\\S]*?</g></g>`))![0].replace(/[\d.\-]+/g, "#"));
+      expect(count(html, 'role="button"')).toBe(1);
+    }
+    expect(seen.size).toBe(places.length);
+  });
+
+  it("draws a habitat as a nest box or a bundle, by what the label says", () => {
+    const box = render({}, { ...designer, items: [designerItems().find((i) => i.id === "habitat1")!] });
+    const bundle = render({}, { ...designer, items: [designerItems().find((i) => i.id === "habitat2")!] });
+    expect(box).not.toBe(bundle);
+    expect(box).toContain("stroke-linejoin");  });
+
+  it("draws a zone as a soft tinted patch under the plants", () => {
+    const html = render({}, designer);
+    expect(html.indexOf("wr-layer-zones")).toBeLessThan(html.indexOf("wr-layer-plants"));
+    expect(html).toContain('data-zone="true"');
+  });
+
+  it("names them, and gives each a foot for rings", () => {
+    expect(itemAria({ ...designerItems().find((i) => i.id === "tank1")!, label: "" })).toBe("Water tank");
+    const comfrey = designerItems().find((i) => i.id === "l4")!;
+    expect(itemAria({ ...comfrey, when: "later" })).toBe("Comfrey, an herb, the comfrey, to plant later");
+    expect(itemAria({ ...comfrey, label: "", when: "later" })).toBe("Comfrey, an herb, to plant later");
+    for (const it of designerItems()) {
+      const f = footOf(it, 20, 80, 60);
+      expect(f, it.id).not.toBeNull();
+      expect(f!.rx).toBeGreaterThan(0);
+      expect(f!.ry).toBeGreaterThan(0);
+    }
+    const creekFoot = footOf(designerItems().find((i) => i.id === "creek1")!, 20, 80, 60)!;
+    expect(creekFoot.rx).toBeGreaterThan(30);
+  });
+
+  it("highlights and claims a line without throwing", () => {
+    const html = render({ highlight: ["creek1", "well1"], claimed: { swale1: { label: "Ana", full: false } }, spots: { path1: 3 }, planted: ["creek1"] }, designer);
+    expect(html).toContain("wr-highlight");
+    expect(html).toContain("Ana");
+  });
+});
+
+describe("labels", () => {
+  it("are written only with showLabels", () => {
+    const off = render({ ground: GROUND }, designer);
+    expect(off).not.toContain("The walnut");
+    expect(render({ ground: GROUND, showLabels: false }, designer)).toBe(off);
+    const on = render({ showLabels: true }, designer);
+    for (const t of ["The walnut", "The creek", "The well", "The tool shed", "The kitchen garden"]) expect(on).toContain(t);
+  });
+
+  it("do not pile on each other: a crowded plan drops labels instead", () => {
+    const crowd = designerItems().filter((i) => i.id.startsWith("l") && i.layer);
+    const items = crowd.map((it, i) => ({ ...it, id: `c${i}`, label: `plant number ${i}`, at: { x: 40 + (i % 3) * 0.2, y: 30 }, row: undefined, area: undefined, qty: 1 }));
+    const html = render({ showLabels: true }, { ...designer, items });
+    expect(count(html, "lant number")).toBeLessThan(items.length);
+    expect(count(html, "lant number")).toBeGreaterThan(0);
+  });
+});
+
+describe("the key", () => {
+  const key = (props: Record<string, unknown>) => renderToStaticMarkup(h(MapKey, props as never));
+  it("lists the new things only when the plan has them", () => {
+    const plain = key({ plan });
+    for (const t of ["layer", "creek", "property line", "picture", "water tank", "reed bed"]) expect(plain).not.toContain(t);
+    const full = key({ plan: designer, ground: GROUND });
+    for (const t of ["Tall tree, layer 1", "Water plant, layer 9", "A creek", "A swale", "A path", "A spring or well", "A water tank", "A reed bed for greywater", "A compost toilet or septic", "Compost", "A home for wildlife", "A building", "A named area", "The property line", "A picture of the real land"]) expect(full).toContain(t);
+    expect(key({ plan: designer })).not.toContain("A picture of the real land");
+    expect(key({ plan: bare(), ground: GROUND })).not.toContain("property line");
+  });
+
+  it("lists only the layers that are present", () => {
+    const only = { ...designer, items: designerItems().filter((i) => i.id === "l3" || i.id === "l7") };
+    const html = key({ plan: only });
+    expect(html).toContain("Shrub, layer 3");
+    expect(html).toContain("Vine, layer 7");
+    expect(html).not.toContain("layer 1");
+    expect(html).not.toContain("creek");
+  });
+
+  it("works in ink", () => {
+    expect(key({ plan: designer, ground: GROUND, ink: true })).toContain("A picture of the real land");
+  });
+});
+
+describe("a plan with none of the new things", () => {
+  it("renders with none of the new markup", () => {
+    for (const ink of [false, true]) {
+      const html = render({ ink, onItem: () => {}, spots, claimed, planted, pins, ground: GROUND, showLabels: false });
+      for (const t of ["<image", "data-layer", "wr-property-line", "wr-outside", "wr-layer-zones", "wr-layer-lines", "wr-hit-line", "data-line", "data-zone"]) expect(html, t).not.toContain(t);
+    }
+    expect(renderToStaticMarkup(h(MapKey, { plan }))).toBe(renderToStaticMarkup(h(MapKey, {})));
   });
 });

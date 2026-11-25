@@ -12,7 +12,8 @@ import { crownAt, plantPoints } from "@shared/wedding/geometry";
 import { plantById } from "@shared/wedding/plants";
 import type { Item, Season, Years } from "@shared/wedding/types";
 import { larger } from "./model";
-import { AUTUMN_DEFAULTS, BARE, GROUND, INK, ROLE_LEAF, mix, n2, rng, shade } from "./palette";
+import { AUTUMN_DEFAULTS, BARE, GROUND, INK, LAYER_LEAF, ROLE_LEAF, mix, n2, rng, shade } from "./palette";
+import { layerGlyph } from "./glyphs";
 
 export interface Env {
   season: Season;
@@ -37,13 +38,28 @@ export function sameItem(a: Item, b: Item): boolean {
       a.area?.w === b.area?.w &&
       a.area?.h === b.area?.h &&
       a.custom?.name === b.custom?.name &&
-      a.custom?.crownM === b.custom?.crownM)
+      a.custom?.crownM === b.custom?.crownM &&
+      a.layer === b.layer &&
+      a.label === b.label &&
+      samePath(a.path, b.path))
   );
+}
+
+const samePath = (a: Item["path"], b: Item["path"]) => a === b || (!!a && !!b && a.length === b.length && a.every((p, i) => p.x === b[i].x && p.y === b[i].y));
+
+/** A picture laid under the ground, in meters. */
+export interface GroundPic {
+  src: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  opacity: number;
 }
 
 /* ---------------- the ground ---------------- */
 
-export const Ground = memo(function Ground({ season, ink, w, d }: Env) {
+export const Ground = memo(function Ground({ season, ink, w, d, pic }: Env & { pic?: GroundPic }) {
   const L = larger(w, d);
   const grain = `wrg${useId().replace(/\W/g, "")}`;
   const g = GROUND[season];
@@ -69,9 +85,8 @@ export const Ground = memo(function Ground({ season, ink, w, d }: Env) {
     }
   }
   const pat = L * 0.07;
-  return (
-    <g pointerEvents="none">
-      <rect width={w} height={d} fill={ink ? "#ffffff" : g.base} />
+  const paint = (
+    <>
       {washes}
       {!ink && (
         <>
@@ -86,6 +101,25 @@ export const Ground = memo(function Ground({ season, ink, w, d }: Env) {
           <rect width={w} height={d} fill={`url(#${grain})`} />
         </>
       )}
+    </>
+  );
+  return (
+    <g pointerEvents="none">
+      <rect width={w} height={d} fill={ink ? "#ffffff" : g.base} />
+      {pic && (
+        <image
+          className="wr-ground-picture"
+          href={pic.src}
+          x={n2(pic.x)}
+          y={n2(pic.y)}
+          width={n2(pic.w)}
+          height={n2(pic.h)}
+          opacity={ink ? Math.min(pic.opacity, 0.35) : pic.opacity}
+          preserveAspectRatio="none"
+        />
+      )}
+      {/* with a picture underneath, the painted wash is turned down so the photo reads clearly */}
+      {pic ? <g opacity={0.3}>{paint}</g> : paint}
       <rect
         x={n2(L * 0.002)}
         y={n2(L * 0.002)}
@@ -132,9 +166,11 @@ export const PlantMarks = memo(
     const u = L / 100;
     const plant = plantById(item.plantId);
     const pts = plantPoints(item);
-    const nominal = Math.max(crownAt(item, years), L * 0.0125);
-    const leaf = plant?.colors.leaf ?? ROLE_LEAF[item.role] ?? "#5f8a45";
-    const evergreen = plant?.evergreen ?? false;
+    const nominal = Math.max(crownAt(item, years), L * (item.role === "layer-plant" ? 0.024 : 0.0125));
+    const isLayer = item.role === "layer-plant" && !!item.layer;
+    const leaf = plant?.colors.leaf ?? (isLayer ? LAYER_LEAF[item.layer!] : undefined) ?? ROLE_LEAF[item.role] ?? "#5f8a45";
+    // mushrooms have no leaf to lose
+    const evergreen = plant?.evergreen ?? (isLayer && item.layer === 8);
     const small = nominal < 2.5 * u;
     const later = item.when === "later";
     const many = pts.length > 1;
@@ -147,6 +183,12 @@ export const PlantMarks = memo(
       const r = (nominal * (many ? 0.84 + rnd() * 0.32 : 1)) / 2;
       const base = leafFor(leaf, evergreen, plant?.colors.autumn, small, season, rnd);
       const key = i;
+
+      if (isLayer) {
+        const dot = blossomHere ?? fruitHere ?? (plant ? undefined : season === "spring" ? "#f6d9e4" : season === "summer" || season === "autumn" ? "#d0663f" : undefined);
+        marks.push(<g key={key}>{layerGlyph({ layer: item.layer!, cx: p.x, cy: p.y, r, u, ink, later, season, base, dot, rnd, seed: `${item.id}:${i}` })}</g>);
+        return;
+      }
 
       if (ink) {
         marks.push(
