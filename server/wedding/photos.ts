@@ -1,0 +1,166 @@
+/*
+ * Photos kept with journal notes. A photo is uploaded first (POST /photo) and
+ * then attached to a note by the ordinary journal.add step. It is stored under
+ * weddings/<wid>/photo-<id>, so deleting a design takes every photo with it.
+ *
+ * Who may read one follows who may read its note: a private note only to the
+ * partners, any other note to every session of the design except elders (who
+ * are never sent the journal). The one who sent a photo may read it for ten
+ * minutes, which is how the page shows it before the note is saved.
+ *
+ * A small file next to each photo (photometa-<id>) remembers who sent it and
+ * when, so a photo never attached to a note is swept an hour later, whichever
+ * server process happens to be running.
+ */
+
+import express, { type Request, type RequestHandler, type Response, type Router } from "express";
+import { nanoid } from "nanoid";
+import { LIMITS, type Actor, type Docs } from "../../shared/wedding/types";
+import type { Limiter } from "./limits";
+import type { Session } from "./session";
+import { sniffImage, type WeddingStore } from "./store";
+
+export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+/** the sender may read their own photo this long after sending it */
+export const GRACE_MS = 10 * 60 * 1000;
+/** a photo not attached to any note by now is deleted */
+export const UNATTACHED_MS = 60 * 60 * 1000;
+
+const photoKey = (wid: string, id: string) => `weddings/${wid}/photo-${id}`;
+const metaKey = (wid: string, id: string) => `weddings/${wid}/photometa-${id}`;
+const ID = /^[A-Za-z0-9_-]{8,40}$/;
+
+interface Meta {
+  gid: string;
+  at: number;
+  w: number;
+  h: number;
+}
+
+type Code = "bad" | "not-allowed" | "not-found" | "slow-down";
+
+export interface PhotoDeps {
+  router: Router;
+  store: WeddingStore;
+  now: () => number;
+  limiter: Limiter;
+  route: (fn: (req: Request, res: Response) => Promise<void>) => RequestHandler;
+  fail: (res: Response, code: Code) => void;
+  auth: (req: Request) => Promise<{ sess: Session; docs: Docs; actor: Actor }>;
+}
+
+/** every photo id that a journal note carries */
+export function photoIds(docs: Docs): string[] {
+  const out: string[] = [];
+  for (const j of docs.after.journal) if (j.photo) out.push(j.photo.id);
+  return out;
+}
+
+/** may this person see a note's photo: the same rule viewFor applies to the note */
+export function mayRead(docs: Docs, actor: Actor, id: string): boolean {
+  if (actor.role === "elder") return false;
+  return docs.after.journal.some((j) => j.photo?.id === id && (actor.role === "partner" || !j.private));
+}
+
+const whole = (v: unknown): number | null => {
+  if (typeof v !== "string" || !/^\d{1,5}$/.test(v)) return null;
+  const n = Number(v);
+  return n >= 16 && n <= LIMITS.imagePx ? n : null;
+};
+
+export interface PhotoHandle {
+  /** after a step: delete the photos of notes that are gone */
+  afterStep(wid: string, before: string[], docs: Docs): Promise<void>;
+}
+
+export function mountPhotos(d: PhotoDeps): PhotoHandle {
+  const { router, store, now, limiter, route, fail, auth } = d;
+
+  const drop = async (wid: string, id: string) => {
+    try {
+      await store.del(photoKey(wid, id));
+      await store.del(metaKey(wid, id));
+    } catch (e) {
+      console.warn("[Wedding] could not delete a photo:", (e as Error).message);
+    }
+  };
+
+  /** photos nobody attached to a note within the hour */
+  async function sweep(wid: string, docs: Docs) {
+    const kept = new Set(photoIds(docs));
+    const prefix = `weddings/${wid}/photometa-`;
+    for (const k of await store.list(prefix)) {
+      const id = k.slice(prefix.length);
+      if (kept.has(id)) continue;
+      let m: Meta | null = null;
+      try {
+        m = JSON.parse((await store.get(k)) ?? "null") as Meta | null;
+      } catch {
+        m = null;
+      }
+      if (!m || now() - m.at >= UNATTACHED_MS) await drop(wid, id);
+    }
+  }
+
+  const body = express.raw({ type: PHOTO_TYPES, limit: LIMITS.photoBytes });
+
+  router.post(
+    "/photo",
+    body,
+    route(async (req, res) => {
+      const { sess, docs, actor } = await auth(req);
+      if (actor.role === "elder") return fail(res, "not-allowed");
+      if (limiter.over("photo", `${sess.wid}|${sess.gid}`)) return fail(res, "slow-down");
+      const w = whole(req.query.w);
+      const h = whole(req.query.h);
+      const raw: unknown = req.body;
+      if (w === null || h === null || !Buffer.isBuffer(raw) || !raw.length || raw.length > LIMITS.photoBytes) {
+        return fail(res, "bad");
+      }
+      const type = sniffImage(raw);
+      if (!type) return fail(res, "bad");
+      const id = nanoid(16);
+      await store.putBytes(photoKey(sess.wid, id), raw, type);
+      const meta: Meta = { gid: sess.gid, at: now(), w, h };
+      await store.put(metaKey(sess.wid, id), JSON.stringify(meta));
+      // a small tidy-up while we are here
+      await sweep(sess.wid, docs).catch(() => undefined);
+      res.json({ id, w, h });
+    }),
+  );
+
+  router.get(
+    "/photo/:id",
+    route(async (req, res) => {
+      const { sess, docs, actor } = await auth(req);
+      const id = req.params.id;
+      if (!ID.test(id)) return fail(res, "not-found");
+      let ok = mayRead(docs, actor, id);
+      if (!ok && actor.role !== "elder") {
+        const raw = await store.get(metaKey(sess.wid, id));
+        if (raw) {
+          try {
+            const m = JSON.parse(raw) as Meta;
+            ok = m.gid === sess.gid && now() - m.at < GRACE_MS;
+          } catch {
+            ok = false;
+          }
+        }
+      }
+      if (!ok) return fail(res, "not-found");
+      const got = await store.getBytes(photoKey(sess.wid, id));
+      if (!got) return fail(res, "not-found");
+      res.set("Cache-Control", "private, max-age=31536000, immutable");
+      res.set("X-Content-Type-Options", "nosniff");
+      res.type(got.contentType).send(Buffer.from(got.body));
+    }),
+  );
+
+  return {
+    async afterStep(wid, before, docs) {
+      if (!before.length) return;
+      const keep = new Set(photoIds(docs));
+      for (const id of before) if (!keep.has(id)) await drop(wid, id);
+    },
+  };
+}

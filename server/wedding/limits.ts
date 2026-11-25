@@ -7,7 +7,7 @@
 
 import type { Request } from "express";
 
-export type Bucket = "create" | "give" | "image" | "library" | "mail" | "neighbors" | "open" | "place" | "report" | "share" | "spaceRead" | "spaceReport" | "steps";
+export type Bucket = "create" | "give" | "image" | "library" | "mail" | "neighbors" | "open" | "photo" | "place" | "report" | "share" | "spaceRead" | "spaceReport" | "steps";
 
 export const DEFAULT_LIMITS: Record<Bucket, number> = {
   create: 5,
@@ -17,6 +17,7 @@ export const DEFAULT_LIMITS: Record<Bucket, number> = {
   mail: 5,
   neighbors: 30,
   open: 240,
+  photo: 30,
   place: 20,
   report: 5,
   share: 10,

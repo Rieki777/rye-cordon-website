@@ -919,3 +919,216 @@ describe("the day for a later round", () => {
     expect(dayWords(landDay().plan).reader.backTo).toBe("speech");
   });
 });
+
+/* ======================================================================
+ * The keepsake book: made from everyone's contributions, and never from
+ * anything private. Each section is in the book only when it is ticked and
+ * there is something to show.
+ * ====================================================================== */
+
+import KeepsakeBook from "../../client/src/components/wedding/day/KeepsakeBook";
+import { keepsakeData, keepsakeOn, keepsakeSections, photosNeeded, type KeepsakeId } from "../../client/src/components/wedding/day/KeepsakeParts";
+
+const PHOTO_A = { id: "photoAAAAAAAAAAAA", w: 1200, h: 900 };
+const PHOTO_B = { id: "photoBBBBBBBBBBBB", w: 800, h: 1200 };
+const PHOTO_C = { id: "photoCCCCCCCCCCCC", w: 1000, h: 1000 };
+const PRIVATE_PHOTO = { id: "photoPRIVATE0000", w: 900, h: 600 };
+
+/** the sample with journal photos, a private note with a photo, kin, emails and a few typed addresses */
+function keepsakeDocs(tweak?: (d: Docs) => void): Docs {
+  const d = demoDocs();
+  d.after.journal.push(
+    { id: "j101", itemId: "i010", name: "Anders Lindqvist", by: "guest", guestId: "g001", text: "Tall now, and full of buds.", createdAt: "2027-04-02T10:00:00.000Z", photo: PHOTO_A },
+    { id: "j102", name: "Sarah", by: "partner", seat: "a", text: "The whole meadow from the gate.", createdAt: "2027-04-03T10:00:00.000Z", photo: PHOTO_B },
+    { id: "j103", itemId: "i012", name: "Rosa Marchetti", by: "guest", guestId: "g002", text: "Write to me at rosa@example.com or call 555 123 4567.", createdAt: "2027-04-04T10:00:00.000Z", photo: PHOTO_C },
+    { id: "j104", name: "John", by: "partner", seat: "b", text: "SECRETNOTE just for us.", createdAt: "2027-04-05T10:00:00.000Z", private: true, photo: PRIVATE_PHOTO },
+    { id: "j105", name: "Sarah", by: "partner", seat: "a", text: "SECRETTEXT only for us two.", createdAt: "2027-04-06T10:00:00.000Z", private: true },
+  );
+  d.after.kin = [{ id: "k1", name: "KINNAME Ancestor", note: "KINNOTE" }];
+  d.priv.emails = { a: "sarah@secret.example", b: "john@secret.example" };
+  d.priv.guestEmails = { c001: "anders@secret.example" };
+  d.priv.addons = { ...d.priv.addons, "first-night": true, remembrance: true };
+  d.circle.songs.push({ id: "so09", title: "Song with a link", url: "https://example.com/linked-song" });
+  tweak?.(d);
+  return d;
+}
+
+const bookView = (docs: Docs, actor: Actor = PARTNER_A) => viewFor(docs, actor);
+const bookHtml = (docs: Docs, choice: Partial<Record<KeepsakeId, boolean>> = {}, actor: Actor = PARTNER_A) => {
+  const view = bookView(docs, actor);
+  swap.ctx = ctxFor(view);
+  try {
+    return renderToStaticMarkup(h(Router, { ssrPath: "/w/test/print" } as never, h(KeepsakeBook, { view, on: keepsakeOn(view, choice) })));
+  } finally {
+    swap.ctx = null;
+  }
+};
+const partsIn = (html: string) => Array.from(html.matchAll(/data-keepsake-part="([a-z]+)"/g)).map((m) => m[1]);
+const ALL_ON = Object.fromEntries((["cover", "map", "met", "households", "brought", "rhymes", "songs", "journal", "words", "closing"] as KeepsakeId[]).map((id) => [id, true])) as Record<KeepsakeId, boolean>;
+
+describe("the keepsake book: what is offered", () => {
+  it("offers every section the sample has something for, and Our words only when words are written", () => {
+    const none = keepsakeSections(bookView(keepsakeDocs())).map((s) => s.id);
+    expect(none).toEqual(["cover", "map", "met", "households", "brought", "rhymes", "songs", "journal", "closing"]);
+    const withWords = keepsakeDocs((d) => void (d.plan.couple.seats.a.vows = { you: "I will stay." }));
+    const all = keepsakeSections(bookView(withWords));
+    expect(all.map((s) => s.id)).toContain("words");
+    // the partners tick them in: off at first
+    expect(all.find((s) => s.id === "words")!.defaultOn).toBe(false);
+    expect(all.filter((s) => s.id !== "words").every((s) => s.defaultOn)).toBe(true);
+  });
+
+  it("leaves out a section with nothing in it", () => {
+    const bare = keepsakeDocs((d) => {
+      d.circle.households = [];
+      d.circle.claims = [];
+      d.circle.rhymes = [];
+      d.circle.songs = [];
+      d.after.journal = [];
+      delete d.plan.couple.howWeMet;
+    });
+    expect(keepsakeSections(bookView(bare)).map((s) => s.id)).toEqual(["cover", "map", "closing"]);
+  });
+
+  it("gives a household, a guest and an elder no book at all", () => {
+    for (const a of [HOUSEHOLD, OPEN_GUEST, { role: "elder", guestId: "t-e" } as Actor]) expect(keepsakeSections(bookView(keepsakeDocs(), a))).toEqual([]);
+  });
+
+  it("never offers how we met to a land design", () => {
+    const land = landDay({ tweak: (d) => void (d.plan.couple.howWeMet = "We met at a gate.") });
+    expect(keepsakeSections(bookView(land)).map((s) => s.id)).not.toContain("met");
+    expect(keepsakeData(bookView(land)).met).toBe("");
+  });
+});
+
+describe("the keepsake book: only what is ticked", () => {
+  it("holds each section when it is on, and only that", () => {
+    const docs = keepsakeDocs((d) => void (d.plan.couple.seats.a.vows = { you: "OURWORDSTEXT" }));
+    const html = bookHtml(docs);
+    expect(partsIn(html)).toEqual(["cover", "map", "met", "households", "brought", "rhymes", "songs", "journal", "photos", "photos", "closing"]);
+    expect(html).not.toContain("OURWORDSTEXT");
+    for (const id of ["cover", "map", "met", "households", "brought", "rhymes", "songs", "journal", "closing"] as KeepsakeId[]) {
+      const off = partsIn(bookHtml(docs, { [id]: false }));
+      expect(off).toEqual(partsIn(html).filter((p) => p !== id && !(id === "journal" && p === "photos")));
+    }
+    // the journal switch takes its photo pages with it
+    expect(partsIn(bookHtml(docs, { journal: false }))).not.toContain("photos");
+    // our words come in only when they are ticked
+    expect(partsIn(bookHtml(docs, { words: true }))).toContain("words");
+    expect(bookHtml(docs, { words: true })).toContain("OURWORDSTEXT");
+  });
+
+  it("puts the cover, the map and the story in the right words", () => {
+    const text = textOf(bookHtml(keepsakeDocs()));
+    expect(text).toContain("Sarah and John, Space of Love design");
+    expect(text).toContain("Saturday, March 13, 2027");
+    expect(text).toContain("The south meadow, Hollis farm");
+    expect(text).toContain("We met at a seed swap");
+    expect(text).toContain("The Lindqvist family");
+    expect(text).toContain("Their old apple tree by the gate");
+    expect(text).toContain("The Rowan Song");
+    expect(text).toContain("Thank you");
+  });
+
+  it("groups who brought which plant under each household", () => {
+    const data = keepsakeData(bookView(keepsakeDocs()));
+    const hh = data.brought.find((g) => g.title === "The Lindqvist family")!;
+    expect(hh.rows).toEqual([{ name: "Anders Lindqvist", what: "the apple by the garden" }]);
+    // a gift that is not a plant (the feast, the music) is not a plant someone brought
+    expect(data.brought.flatMap((g) => g.rows.map((r) => r.what))).not.toContain("the wedding feast");
+    // a gift waiting for the couple's yes is not in
+    expect(data.brought.flatMap((g) => g.rows.map((r) => r.name))).not.toContain("Fiona Fraser");
+  });
+
+  it("sets the photographs two to a page, with their note and name", () => {
+    const html = bookHtml(keepsakeDocs());
+    expect(count(html, 'data-keepsake-part="photos"')).toBe(2);
+    expect(count(html, "data-keepsake-photo=")).toBe(3);
+    const pages = html.split('data-keepsake-part="photos"');
+    expect(pages[1]).toContain("Tall now, and full of buds.");
+    expect(pages[1]).toContain("Anders Lindqvist");
+    expect(pages[1]).toContain("The whole meadow from the gate.");
+    // the first page holds two, the second the third
+    expect(count(pages[1], "<figure")).toBe(2);
+    expect(count(pages[2], "<figure")).toBe(1);
+  });
+
+  it("waits for exactly the photos it will print", () => {
+    const view = bookView(keepsakeDocs());
+    expect(photosNeeded(view, keepsakeOn(view, {}))).toBe(3);
+    expect(photosNeeded(view, keepsakeOn(view, { journal: false }))).toBe(0);
+  });
+});
+
+describe("the keepsake book: nothing private, no email", () => {
+  const docs = keepsakeDocs((d) => void (d.plan.couple.seats.b.vows = { god: "VOWSECRET" }));
+  const html = bookHtml(docs, ALL_ON);
+
+  it("leaves out private notes, with their photos, kin and the optional teachings", () => {
+    expect(html).not.toContain("SECRETNOTE");
+    expect(html).not.toContain("SECRETTEXT");
+    expect(html).not.toContain(PRIVATE_PHOTO.id);
+    expect(html).not.toContain("KINNAME");
+    expect(html).not.toContain("KINNOTE");
+    expect(textOf(html).toLowerCase()).not.toContain("first night");
+    expect(textOf(html).toLowerCase()).not.toContain("remembrance");
+    expect(keepsakeData(bookView(docs)).photos.map((p) => p.photo!.id)).not.toContain(PRIVATE_PHOTO.id);
+  });
+
+  it("never prints an email address or a phone number, even typed into a note", () => {
+    expect(html).not.toContain("@");
+    expect(html).not.toContain("example.com");
+    expect(html).not.toContain("555 123");
+    expect(html).not.toContain("linked-song");
+    expect(html).toContain("Write to me at or call");
+  });
+
+  it("holds Our words only when they are ticked in", () => {
+    expect(html).toContain("VOWSECRET");
+    expect(bookHtml(docs, { ...ALL_ON, words: false })).not.toContain("VOWSECRET");
+    expect(bookHtml(docs)).not.toContain("VOWSECRET");
+  });
+
+  it("skips a hidden rhyme", () => {
+    const hid = keepsakeDocs((d) => void (d.circle.rhymes[0].hidden = true));
+    const shown = keepsakeData(bookView(hid)).rhymes.map((r) => r.id);
+    expect(shown).not.toContain(hid.circle.rhymes[0].id);
+  });
+});
+
+describe("the keepsake book: the print stage", () => {
+  it("offers the book to the partners as a part of its own, unticked", () => {
+    const html = drawFor(h(PrintStage), PARTNER_A, () => undefined);
+    expect(html).toContain("The keepsake book");
+    expect(html).not.toContain("data-keepsake-options");
+    expect(html).not.toContain("data-keepsake>");
+  });
+
+  it("is never offered to a household", () => {
+    expect(drawFor(h(PrintStage), HOUSEHOLD, () => undefined)).not.toContain("The keepsake book");
+  });
+
+  it("is offered on a land design with a planting day, worded for it", () => {
+    const html = drawLand(h(PrintStage), PARTNER_A, landDay(), "/w/test/print");
+    expect(html).toContain("The keepsake book");
+    expect(textOf(html)).toContain("A book of the planting day");
+  });
+});
+
+describe("the keepsake book: a land design never says wedding", () => {
+  const land = landDay({
+    tweak: (d) => {
+      d.after.journal.push({ id: "j201", itemId: "i010", name: "Anders Lindqvist", by: "guest", guestId: "g001", text: "Tall now.", createdAt: "2027-04-02T10:00:00.000Z", photo: PHOTO_A });
+      d.plan.couple.seats.a.vows = { you: "A private promise" };
+    },
+  });
+  it("is worded as a planting day, with the design's own name", () => {
+    const view = bookView(land);
+    const html = bookHtml(land, { words: true });
+    expect(textOf(html)).toContain("Hill Farm");
+    expect(textOf(html)).toContain("The planting day");
+    expect(textOf(html).replace(/A private promise/g, "")).not.toMatch(/wedding|bride|groom|husband|wife/i);
+    expect(partsIn(html)).not.toContain("met");
+    expect(keepsakeData(view).land).toBe(true);
+  });
+});

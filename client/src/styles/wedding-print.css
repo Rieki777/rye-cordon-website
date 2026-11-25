@@ -495,3 +495,143 @@
     background: #fff !important;
   }
 }
+
+/* ---------------- the keepsake book ---------------- */
+
+.wk-book {
+  margin-top: 0;
+}
+.wk-cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 190mm;
+  text-align: center;
+  break-inside: avoid;
+}
+.wk-title {
+  margin: 8mm 0 6mm;
+  font-size: 34pt;
+  font-weight: 600;
+  line-height: 1.1;
+  color: #000;
+  overflow-wrap: anywhere;
+}
+.wk-title.wk-small {
+  font-size: 24pt;
+}
+.wk-sub {
+  margin-top: 2mm;
+  font-size: 16pt;
+}
+.wk-story {
+  margin-top: 5mm;
+  font-size: 15pt;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wk-list {
+  margin: 4mm 0 0;
+  padding: 0;
+  list-style: none;
+}
+.wk-list li {
+  display: block;
+  padding: 2.5mm 0;
+  border-bottom: 0.75pt solid #000;
+  font-size: 13pt;
+  line-height: 1.3;
+  break-inside: avoid;
+  overflow-wrap: anywhere;
+}
+.wk-list b {
+  display: block;
+  font-weight: 700;
+}
+.wk-list em {
+  display: block;
+  font-style: normal;
+  font-size: 11pt;
+}
+.wk-quote {
+  display: block;
+  font-size: 14pt;
+  white-space: pre-wrap;
+}
+.wk-tight li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 3mm;
+}
+.wk-songs {
+  margin: 4mm 0 0;
+  padding: 0;
+  list-style: none;
+}
+.wk-songs li {
+  padding: 2.5mm 0;
+  border-bottom: 0.75pt solid #000;
+  font-size: 16pt;
+  break-inside: avoid;
+  overflow-wrap: anywhere;
+}
+
+/* photographs: two to a page, each with its note and name */
+.wk-photopage {
+  display: flex;
+  flex-direction: column;
+  gap: 8mm;
+}
+.wk-fig {
+  margin: 0;
+  break-inside: avoid;
+}
+.wk-frame {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 88mm;
+  overflow: hidden;
+}
+.wk-img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.wk-missing {
+  font-size: 12pt;
+}
+.wk-fig figcaption {
+  margin-top: 3mm;
+  font-size: 12pt;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.wk-fig figcaption b {
+  display: block;
+  font-weight: 700;
+}
+.wk-fig figcaption em {
+  display: block;
+  font-style: normal;
+  font-size: 11pt;
+}
+
+@media print {
+  html.wr-on .wk-book.wk-after {
+    break-before: page;
+  }
+  html.wr-on .wk-cover {
+    min-height: 185mm;
+  }
+  html.wr-on .wk-img {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

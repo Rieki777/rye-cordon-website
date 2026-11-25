@@ -788,3 +788,272 @@ describe("later plantings by round", () => {
     ]);
   });
 });
+
+/* ======================================================================
+ * Photos in the journal, the page for each tree, and the land through the
+ * years.
+ * ====================================================================== */
+
+import TreePage from "../../client/src/components/wedding/ring/TreePage";
+import { landByYear } from "../../client/src/components/wedding/ring/LandYears";
+import { PHOTO, ageYears, bringersOf, growth, landNotes, notesOf, plantedYear, rowStart, stampLong, stopFor, withPhotos, yearOf, yearRow } from "../../client/src/components/wedding/ring/photos";
+import { NotePhoto } from "../../client/src/components/wedding/ring/Photo";
+import { NoteForm } from "../../client/src/components/wedding/ring/Notes";
+import type { Journal } from "../../shared/wedding/types";
+
+const jr = (id: string, at: string, over: Partial<Journal> = {}): Journal => ({ id, name: "Anders", by: "guest", text: `note ${id}`, createdAt: at, ...over });
+const P = (id: string, w = 1200, h = 900) => ({ id, w, h });
+
+/** render with any path under the sample's base, for any actor */
+function renderAt(path: string, el: () => ReactElement, who: keyof typeof ACTORS, tweak?: (d: ReturnType<typeof demoDocs>) => void): string {
+  const docs = demoDocs();
+  tweak?.(docs);
+  swap.ctx = ctxFor(viewFor(docs, ACTORS[who]));
+  try {
+    return renderToStaticMarkup(h(Router, { ssrPath: path } as never, el()));
+  } finally {
+    swap.ctx = null;
+  }
+}
+const textOfHtml = (html: string) => html.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+describe("photos: the small rules", () => {
+  it("reads the year from a stamp, and writes a note's date with its year", () => {
+    expect(yearOf("2028-05-01T10:00:00.000Z")).toBe(2028);
+    expect(yearOf("nonsense")).toBe(0);
+    expect(stampLong("2028-05-15T12:00:00.000Z")).toBe("May 15, 2028");
+  });
+
+  it("lays one row of years from planting to now, with the newest photo of each year", () => {
+    const notes = [
+      jr("a", "2027-04-01T10:00:00.000Z", { photo: P("p1") }),
+      jr("b", "2027-09-01T10:00:00.000Z", { photo: P("p2") }),
+      jr("c", "2029-05-01T10:00:00.000Z", { photo: P("p3") }),
+      jr("d", "2029-06-01T10:00:00.000Z"),
+    ];
+    const row = yearRow(notes, 2027, 2030);
+    expect(row.map((t) => t.year)).toEqual([2027, 2028, 2029, 2030]);
+    expect(row.map((t) => t.note?.photo?.id)).toEqual(["p2", undefined, "p3", undefined]);
+  });
+
+  it("stretches the row so a photo outside it is never left out", () => {
+    const row = yearRow([jr("a", "2024-04-01T10:00:00.000Z", { photo: P("early") }), jr("b", "2032-04-01T10:00:00.000Z", { photo: P("late") })], 2027, 2028);
+    expect(row[0].year).toBe(2024);
+    expect(row[row.length - 1].year).toBe(2032);
+    expect(row.filter((t) => t.note).length).toBe(2);
+  });
+
+  it("starts a row at the planting year, else at the first note, else this year", () => {
+    expect(plantedYear(true, "2027-03-13")).toBe(2027);
+    expect(plantedYear(false, "2027-03-13")).toBeUndefined();
+    expect(plantedYear(true, undefined)).toBeUndefined();
+    expect(rowStart(2027, [], 2030)).toBe(2027);
+    expect(rowStart(undefined, [jr("a", "2028-01-01T00:00:00.000Z")], 2030)).toBe(2028);
+    expect(rowStart(undefined, [], 2030)).toBe(2030);
+    expect(rowStart(2031, [], 2030)).toBe(2030);
+    expect(ageYears(2027, 2030)).toBe(3);
+    expect(ageYears(2031, 2030)).toBe(0);
+    expect(ageYears(undefined, 2030)).toBeUndefined();
+  });
+
+  it("finds the crown a tree has at its age, from the map's own growth", () => {
+    const docs = demoDocs();
+    const pear = docs.plan.items.find((i) => i.id === "i012")!;
+    const g = growth(pear);
+    expect(g.map((x) => x.years)).toEqual([0, 5, 20, 50, 150]);
+    expect(g[0].crownM).toBeLessThan(g[g.length - 1].crownM);
+    expect(stopFor(0)).toBe(0);
+    expect(stopFor(4)).toBe(0);
+    expect(stopFor(5)).toBe(5);
+    expect(stopFor(49)).toBe(20);
+    expect(stopFor(400)).toBe(150);
+    // a pond is no plant
+    expect(growth(docs.plan.items.find((i) => i.id === "i006")!)).toEqual([]);
+  });
+
+  it("separates a tree's notes from the whole land's, and lists only photos", () => {
+    const journal = [jr("a", "2027-04-01T10:00:00.000Z", { itemId: "t1", photo: P("p1") }), jr("b", "2027-03-01T10:00:00.000Z", { itemId: "t1" }), jr("c", "2027-05-01T10:00:00.000Z")];
+    expect(notesOf(journal, "t1").map((j) => j.id)).toEqual(["b", "a"]);
+    expect(landNotes(journal).map((j) => j.id)).toEqual(["c"]);
+    expect(withPhotos(journal).map((j) => j.id)).toEqual(["a"]);
+  });
+
+  it("names who brings a plant, never a waiting gift, each name once", () => {
+    const claims = [
+      { itemId: "t1", name: "Ana" },
+      { itemId: "t1", name: "Ana" },
+      { itemId: "t1", name: "Ben", pending: true },
+      { itemId: "t2", name: "Cy" },
+    ];
+    expect(bringersOf(claims, "t1")).toEqual({ names: ["Ana"], count: 2 });
+    expect(bringersOf(claims, "t9")).toEqual({ names: [], count: 0 });
+  });
+
+  it("groups the whole land's own photos by year, newest first", () => {
+    const journal = [
+      jr("a", "2027-04-01T10:00:00.000Z", { photo: P("p1") }),
+      jr("b", "2029-04-01T10:00:00.000Z", { photo: P("p2") }),
+      jr("c", "2029-09-01T10:00:00.000Z", { photo: P("p3") }),
+      jr("d", "2029-10-01T10:00:00.000Z", { itemId: "t1", photo: P("tree") }),
+      jr("e", "2028-10-01T10:00:00.000Z"),
+    ];
+    const years = landByYear(journal);
+    expect(years.map((y) => y.year)).toEqual([2029, 2027]);
+    expect(years[0].notes.map((n) => n.id)).toEqual(["c", "b"]);
+  });
+});
+
+describe("photos in the journal: the screens", () => {
+  it("shows a note's photo as a placeholder of the photo's own shape, loaded only when near", () => {
+    const html = renderAt("/w/test/living", () => h(NotePhoto, { photo: P("pht0000000000001", 1200, 900), alt: "x" }), "partner");
+    expect(html).toContain("aspect-ratio:1200 / 900");
+    expect(html).toContain('data-photo="pht0000000000001"');
+    expect(html).toContain('data-w="1200"');
+    // not drawn yet: nothing is fetched until it scrolls near
+    expect(html).not.toContain("<img");
+    const tall = renderAt("/w/test/living", () => h(NotePhoto, { photo: P("pht0000000000002", 600, 1200), alt: "x" }), "partner");
+    expect(tall).toContain("aspect-ratio:600 / 1200");
+  });
+
+  it("asks for a photo kindly and never requires one", () => {
+    const html = renderAt("/w/test/living/i012", () => h(NoteForm, { itemId: "i012", guest: false }), "partner");
+    expect(html).toContain(PHOTO.kind);
+    expect(html).toContain("Before anything is planted is a fine time for the first one");
+    expect(html).toContain('accept="image/*"');
+    expect(html).toContain(PHOTO.library);
+    // the file inputs are not required, and the note is the only thing asked for
+    expect(html).not.toMatch(/type="file"[^>]*required/);
+    expect(html.split("required").length - 1).toBe(1);
+  });
+
+  it("words the invitation for a land design the same kind way", () => {
+    const html = renderAt("/w/test/living/i012", () => h(NoteForm, { itemId: "i012", guest: false }), "partner", (d) => void (d.plan.kind = "land"));
+    expect(html).toContain(PHOTO.kindLand);
+  });
+});
+
+describe("the page for each tree", () => {
+  const PH = P("phtTreeAAAAAAAAAA", 1200, 900);
+  const withPhoto = (d: ReturnType<typeof demoDocs>) => {
+    d.day.planted = ["i010", "i012"];
+    d.after.journal.push(
+      { id: "j101", itemId: "i010", name: "Anders Lindqvist", by: "guest", guestId: "g001", text: "Tall now, and full of buds.", createdAt: "2028-04-02T10:00:00.000Z", photo: PH },
+      { id: "j102", itemId: "i010", name: "Sarah", by: "partner", seat: "a", text: "SECRETTREE for us only.", createdAt: "2028-05-02T10:00:00.000Z", private: true },
+    );
+  };
+  const tree = (id: string, who: keyof typeof ACTORS, tweak?: (d: ReturnType<typeof demoDocs>) => void, nowYear = 2030) => {
+    const item = demoDocs().plan.items.find((i) => i.id === id)!;
+    return renderAt(`/w/test/living/${id}`, () => h(TreePage, { item, nowYear }), who, tweak);
+  };
+
+  it("says what it is, who brought it and since when, for the couple", () => {
+    const html = tree("i010", "partner", withPhoto);
+    const text = textOfHtml(html);
+    expect(text).toContain("the apple by the garden");
+    expect(text).toContain("Brought by Anders Lindqvist.");
+    expect(text).toContain("In the ground since Saturday, March 13, 2027, 3 years ago.");
+    expect(text).toContain("Back to the living map");
+  });
+
+  it("lays the notes in time order with their photo, and a row of years since planting", () => {
+    const html = tree("i010", "partner", withPhoto);
+    expect(html).toContain('data-photo="phtTreeAAAAAAAAAA"');
+    expect(Array.from(html.matchAll(/data-year="(\d+)"/g)).map((m) => m[1])).toEqual(["2027", "2028", "2029", "2030"]);
+    // the year with the photo has its tile, the others invite one
+    const row = html.slice(html.indexOf("Photos by year"));
+    expect(row.indexOf('data-year="2028"')).toBeLessThan(row.indexOf('data-photo="phtTreeAAAAAAAAAA"'));
+    expect(row.indexOf('data-photo="phtTreeAAAAAAAAAA"')).toBeLessThan(row.indexOf('data-year="2029"'));
+    expect(html).toContain('aria-label="Add a photo for 2027"');
+    expect(html).toContain('aria-label="Add a photo for 2029"');
+    expect(html).not.toContain('aria-label="Add a photo for 2028"');
+    const text = textOfHtml(html);
+    expect(text.indexOf("Tall now, and full of buds.")).toBeGreaterThan(-1);
+    expect(text.indexOf("Tall now")).toBeLessThan(text.indexOf("SECRETTREE"));
+  });
+
+  it("shows the crown at its age and when full grown", () => {
+    const text = textOfHtml(tree("i012", "partner", withPhoto));
+    expect(text).toContain("How it has grown");
+    expect(text).toMatch(/At about 0 years|Newly planted/);
+    expect(text).toMatch(/Fully grown it will reach about [\d.]+ m/);
+    expect(tree("i012", "partner", withPhoto)).toContain('data-crown="150"');
+  });
+
+  it("names the child at a child's tree", () => {
+    expect(textOfHtml(tree("i063", "partner"))).toContain("A tree for Wren.");
+  });
+
+  it("never sends a private note to a household or a guest, and gives the couple's note form only to the couple", () => {
+    const hh = tree("i010", "household", withPhoto);
+    expect(hh).not.toContain("SECRETTREE");
+    expect(textOfHtml(hh)).toContain("Tall now, and full of buds.");
+    expect(tree("i010", "partner", withPhoto)).toContain("SECRETTREE");
+  });
+
+  it("lets a household add to a plant it brought, and not to another", () => {
+    // h003 (Grandma Rosa) brought the pear, i012, and not the apple, i010
+    const mine = tree("i012", "household");
+    expect(mine).toContain('id="tree-add"');
+    expect(mine).toContain("Your name");
+    const notMine = tree("i010", "household");
+    expect(notMine).not.toContain('id="tree-add"');
+    expect(notMine).not.toContain("Add a note");
+    // a guest holds nothing here
+    expect(tree("i012", "guest")).not.toContain('id="tree-add"');
+    // the couple can add to any
+    expect(tree("i010", "partner")).toContain('id="tree-add"');
+  });
+
+  it("is reached from the living map by its address, and the map links to it", () => {
+    const page = renderAt("/w/test/living/i010", () => h(LivingStage), "partner");
+    expect(page).toContain('data-tree="i010"');
+    const map = render(() => h(LivingStage), "partner");
+    expect(map).toContain('href="/w/test/living/i010"');
+    expect(map).not.toContain('data-tree=');
+    // an address that is not an item of this design falls back to the map
+    expect(renderAt("/w/test/living/nonsense", () => h(LivingStage), "partner")).not.toContain("data-tree=");
+  });
+
+  it("never says wedding on the page of a land design", () => {
+    const land = (d: ReturnType<typeof demoDocs>) => {
+      d.plan.kind = "land";
+      d.plan.name = "Hill Farm";
+    };
+    const html = tree("i010", "partner", (d) => {
+      land(d);
+      d.plan.items = d.plan.items.map((i) => ({ ...i, label: i.label.replace(/wedding\s+/gi, "") }));
+      d.plan.items.find((i) => i.id === "i010")!.when = "day";
+    });
+    expect(textOfHtml(html)).toContain("Planned for the planting day.");
+    expect(html).not.toMatch(/wedding/i);
+  });
+});
+
+describe("the land through the years", () => {
+  it("invites the first photo of the whole land, and gives each year its strip, newest first", () => {
+    const empty = render(() => h(LivingStage), "partner");
+    expect(empty).toContain("The land through the years");
+    expect(textOfHtml(empty)).toContain("Before anything is planted is a fine time for the first one");
+    const html = render(() => h(LivingStage), "partner", (d) => {
+      d.after.journal.push(
+        { id: "j301", name: "Sarah", by: "partner", seat: "a", text: "From the gate.", createdAt: "2027-04-02T10:00:00.000Z", photo: P("landPhoto2027AAAA") },
+        { id: "j302", name: "Sarah", by: "partner", seat: "a", text: "A year on.", createdAt: "2028-04-02T10:00:00.000Z", photo: P("landPhoto2028AAAA") },
+        { id: "j303", itemId: "i010", name: "Sarah", by: "partner", seat: "a", text: "About a tree.", createdAt: "2029-04-02T10:00:00.000Z", photo: P("treePhoto2029AAAA") },
+      );
+    });
+    expect(html).toContain('data-land-year="2028"');
+    expect(html.indexOf('data-land-year="2028"')).toBeLessThan(html.indexOf('data-land-year="2027"'));
+    expect(html).toContain('data-photo="landPhoto2027AAAA"');
+    // a photo of one tree belongs on that tree's page
+    expect(html).not.toContain("treePhoto2029AAAA");
+    expect(html).not.toContain('data-land-year="2029"');
+  });
+
+  it("is worded for a land design without a wedding", () => {
+    const html = render(() => h(LivingStage), "partner", (d) => {
+      d.plan.kind = "land";
+      d.plan.name = "Hill Farm";
+    });
+    expect(textOfHtml(html.slice(html.indexOf("The land through the years"), html.indexOf("The first two summers")))).not.toMatch(/wedding/i);
+  });
+});

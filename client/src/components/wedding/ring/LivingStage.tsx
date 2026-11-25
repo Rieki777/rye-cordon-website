@@ -11,20 +11,25 @@
  * planting day.
  */
 
-import { useMemo, useState, type FormEvent } from "react";
-import { Button, ButtonRow, Card, CanonPanel, Empty, Field, Notice, Page, Segmented, Sheet, TextArea } from "@/components/wedding/kit";
+import { useMemo, useState } from "react";
+import { Link } from "wouter";
+import { Button, ButtonRow, Card, CanonPanel, Empty, Notice, Page, Segmented, Sheet } from "@/components/wedding/kit";
 import { LandMap, MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { SOURCES } from "@shared/wedding/canon";
 import { ADDONS, KINFOLK, LAND_COPY, LIVING, STAGE_COPY } from "@shared/wedding/copy";
-import { LIMITS, type Item, type Journal, type Season, type Years } from "@shared/wedding/types";
+import type { Item, Journal, Season, Years } from "@shared/wedding/types";
 import { DaysAfter } from "./DaysAfter";
 import { Tellings } from "./FirstNight";
 import { From } from "./Fold";
 import { ForWhom, KinCard, KinNames, Remembrance } from "./KinSection";
+import { LandYears } from "./LandYears";
+import { landNotes } from "./photos";
+import { NoteForm, NoteList } from "./Notes";
+import TreePage from "./TreePage";
 import { YearSection } from "./YearSection";
-import { dayPlantings, groupLater, monthDay, readName, stampWords, writeName } from "./helpers";
+import { dayPlantings, groupLater, monthDay } from "./helpers";
 
 const SEASONS: { value: Season; label: string }[] = [
   { value: "spring", label: "Spring" },
@@ -43,9 +48,17 @@ const YEAR_OPTIONS: { value: string; label: string }[] = [
 const plantings = (n: number) => `${n} ${n === 1 ? "planting" : "plantings"}`;
 const sectionHead = "m-0 mb-3 text-2xl font-medium";
 
+/** The living map, or, at <base>/living/<itemId>, the page of that one tree or place. */
 export default function LivingStage() {
   const { view } = useWedding();
-  const { href } = useStage();
+  const { id } = useStage();
+  const item = id ? view.plan.items.find((i) => i.id === id) : undefined;
+  return item ? <TreePage item={item} /> : <LivingMap />;
+}
+
+function LivingMap() {
+  const { view } = useWedding();
+  const { href, go } = useStage();
   const plan = view.plan;
   const land = plan.kind === "land";
   const c = land ? LAND_COPY.living : STAGE_COPY.living;
@@ -54,8 +67,7 @@ export default function LivingStage() {
 
   const [season, setSeason] = useState<Season>("spring");
   const [years, setYears] = useState<Years>(0);
-  // "land" is the journal of the whole land, any other value is an item id
-  const [sel, setSel] = useState<string | null>(null);
+  const [landOpen, setLandOpen] = useState(false);
 
   const total = useMemo(() => dayPlantings(plan.items), [plan.items]);
   const inGround = useMemo(() => {
@@ -65,8 +77,6 @@ export default function LivingStage() {
   const later = useMemo(() => groupLater(plan.items), [plan.items]);
   const itemById = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
 
-  const notesFor = (id: string | null) =>
-    view.after.journal.filter((j) => (id === "land" || id === null ? !j.itemId : j.itemId === id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const noteCounts = new Map<string, number>();
   for (const j of view.after.journal) if (j.itemId) noteCounts.set(j.itemId, (noteCounts.get(j.itemId) ?? 0) + 1);
   const withNotes = plan.items.filter((i) => noteCounts.has(i.id));
@@ -74,7 +84,7 @@ export default function LivingStage() {
   const myItems = Array.from(new Set(mineClaims.map((cl) => cl.itemId)))
     .map((id) => itemById.get(id))
     .filter((i): i is Item => !!i);
-  const generalNotes = notesFor("land");
+  const generalNotes = landNotes(view.after.journal);
 
   const before = view.day.phase === "before";
   const headline = before && inGround === 0 ? `${plantings(total.length)} are planned for the ${dayWord}.` : `${plantings(total.length)} on the ${dayWord}. ${inGround} ${inGround === 1 ? "is" : "are"} in the ground.`;
@@ -108,8 +118,8 @@ export default function LivingStage() {
                 season={season}
                 years={years}
                 planted={view.day.planted}
-                onItem={(id) => setSel(id)}
-                label={`The land from above. ${inGround} of ${plantings(total.length)} are in the ground. Tap a tree to read its journal.`}
+                onItem={(id) => go("living", id)}
+                label={`The land from above. ${inGround} of ${plantings(total.length)} are in the ground. Tap a tree to open its page.`}
               />
             </MapFrame>
           </div>
@@ -119,27 +129,32 @@ export default function LivingStage() {
           <h2 id="live-journal" className={sectionHead}>
             The trees and their journals
           </h2>
-          {withNotes.length === 0 ? <Empty>No tree has a note yet.</Empty> : <ItemButtons items={withNotes} counts={noteCounts} onPick={setSel} label="Trees with notes" />}
+          <p className="m-0 mb-3" style={{ color: "var(--wr-soft)" }}>
+            Each tree has a page of its own: who brought it, a photo for each year, and its notes. Tap one to open it.
+          </p>
+          {withNotes.length === 0 ? <Empty>No tree has a note yet.</Empty> : <ItemButtons items={withNotes} counts={noteCounts} hrefOf={(i) => href("living", i.id)} label="Trees with notes" />}
           {!partner && myItems.length > 0 ? (
             <div className="mt-5">
               <h3 className="m-0 mb-2 text-lg font-medium">What you brought</h3>
-              <ItemButtons items={myItems} counts={noteCounts} onPick={setSel} label="Your gifts" />
+              <ItemButtons items={myItems} counts={noteCounts} hrefOf={(i) => href("living", i.id)} label="Your gifts" />
             </div>
           ) : null}
           {partner ? (
             <details className="mt-5">
-              <summary className="min-h-[44px] cursor-pointer py-2 font-medium">Every planting, to write a first note</summary>
-              <ItemButtons items={total} counts={noteCounts} onPick={setSel} label="Every planting" />
+              <summary className="min-h-[44px] cursor-pointer py-2 font-medium">Every planting, to write a first note or add a first photo</summary>
+              <ItemButtons items={total} counts={noteCounts} hrefOf={(i) => href("living", i.id)} label="Every planting" />
             </details>
           ) : null}
           {partner || generalNotes.length > 0 ? (
             <ButtonRow>
-              <Button variant="outline" onClick={() => setSel("land")}>
+              <Button variant="outline" onClick={() => setLandOpen(true)}>
                 Notes for the whole land{generalNotes.length ? ` (${generalNotes.length})` : ""}
               </Button>
             </ButtonRow>
           ) : null}
         </section>
+
+        <LandYears notes={view.after.journal} land={land} />
 
         <section aria-labelledby="live-water">
           <h2 id="live-water" className={sectionHead}>
@@ -232,24 +247,24 @@ export default function LivingStage() {
         {partner ? <Remembrance keepLabel={keepLabel} /> : null}
       </div>
 
-      <JournalSheet sel={sel} onClose={() => setSel(null)} item={sel && sel !== "land" ? itemById.get(sel) : undefined} notes={notesFor(sel)} />
+      <LandJournal open={landOpen} onClose={() => setLandOpen(false)} notes={generalNotes} />
     </Page>
   );
 }
 
 /* ---------------- a list of trees you can tap ---------------- */
 
-function ItemButtons({ items, counts, onPick, label }: { items: Item[]; counts: Map<string, number>; onPick: (id: string) => void; label: string }) {
+function ItemButtons({ items, counts, hrefOf, label }: { items: Item[]; counts: Map<string, number>; hrefOf: (i: Item) => string; label: string }) {
   return (
     <ul aria-label={label} className="m-0 flex list-none flex-col gap-2 p-0">
       {items.map((i) => {
         const n = counts.get(i.id) ?? 0;
         return (
           <li key={i.id}>
-            <button type="button" className="wr-card flex min-h-[48px] w-full items-center justify-between gap-3 text-left" style={{ cursor: "pointer", font: "inherit" }} onClick={() => onPick(i.id)}>
+            <Link href={hrefOf(i)} className="wr-card flex min-h-[48px] w-full items-center justify-between gap-3 text-left no-underline" style={{ color: "inherit" }}>
               <span>{i.label}</span>
               {n > 0 ? <span className="wr-hint">{n === 1 ? "1 note" : `${n} notes`}</span> : null}
-            </button>
+            </Link>
           </li>
         );
       })}
@@ -257,96 +272,19 @@ function ItemButtons({ items, counts, onPick, label }: { items: Item[]; counts: 
   );
 }
 
-/* ---------------- one tree's journal ---------------- */
+/* ---------------- the whole land's journal ---------------- */
 
-function JournalSheet({ sel, onClose, item, notes }: { sel: string | null; onClose: () => void; item?: Item; notes: Journal[] }) {
-  const { view, act, busy, error } = useWedding();
+function LandJournal({ open, onClose, notes }: { open: boolean; onClose: () => void; notes: Journal[] }) {
+  const { view } = useWedding();
   const partner = view.role === "partner";
-  const whole = sel === "land";
-  const claims = sel && !whole ? view.circle.claims.filter((c) => c.itemId === sel) : [];
-  const names = Array.from(new Set(claims.map((c) => c.name).filter((n): n is string => !!n)));
-  const held = !!sel && !whole && claims.some((c) => c.mine && !c.pending);
-  const canWrite = partner || held;
-  const title = whole ? "The whole land" : (item?.label ?? "");
-
   return (
-    <Sheet open={sel !== null && (whole || !!item)} onClose={onClose} title={title}>
-      {sel !== null ? (
+    <Sheet open={open} onClose={onClose} title="The whole land">
+      {open ? (
         <div className="flex flex-col gap-4">
-          {!whole && names.length > 0 ? <p className="wr-label m-0">Brought by {names.join(", ")}</p> : null}
-          {partner && item?.role === "family-tree" ? <NamesHere itemId={item.id} notes={notes} /> : null}
-          {notes.length === 0 ? (
-            <p className="m-0">No notes yet.</p>
-          ) : (
-            <ul className="m-0 flex list-none flex-col gap-3 p-0">
-              {notes.map((j) => (
-                <li key={j.id}>
-                  <p className="m-0 font-medium">
-                    {stampWords(j.createdAt)}, {j.name}
-                    {j.private ? ", just for the two of you" : ""}
-                  </p>
-                  <p className="m-0 whitespace-pre-wrap">{j.text}</p>
-                  {partner ? (
-                    <Button variant="quiet" disabled={busy} aria-label={`Remove the note from ${j.name}, ${stampWords(j.createdAt)}`} onClick={() => void act({ step: "journal.remove", id: j.id })}>
-                      Remove
-                    </Button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-          {canWrite ? <NoteForm key={sel} itemId={whole ? undefined : sel} guest={!partner} /> : null}
-          {error ? <p className="wr-error m-0">{TROUBLE[error]}</p> : null}
+          <NoteList notes={notes} />
+          {partner ? <NoteForm guest={false} /> : null}
         </div>
       ) : null}
     </Sheet>
-  );
-}
-
-/** At the family tree, the books ask you to speak your name to the soil. This notes that you did, as a journal entry on the tree. */
-function NamesHere({ itemId, notes }: { itemId: string; notes: Journal[] }) {
-  const { view, act, busy } = useWedding();
-  const alone = view.plan.kind === "land" && !view.plan.couple.seats.b.joined;
-  const said = alone ? KINFOLK.names.doneAlone : KINFOLK.names.done;
-  const done = notes.some((n) => n.text === said);
-  return (
-    <Card tone="gold" as="section" aria-label="Speaking our names here">
-      <p className="m-0">{KINFOLK.names.text}</p>
-      <div className="mt-2">
-        <From lines={[SOURCES.names]} />
-      </div>
-      <ButtonRow className="!mt-2">
-        <Button variant="outline" disabled={busy || done} onClick={() => void act({ step: "journal.add", itemId, text: said })}>
-          {done ? "Noted in the journal" : alone ? KINFOLK.names.buttonAlone : KINFOLK.names.button}
-        </Button>
-      </ButtonRow>
-    </Card>
-  );
-}
-
-function NoteForm({ itemId, guest }: { itemId?: string; guest: boolean }) {
-  const { view, act, busy } = useWedding();
-  const planId = view.plan.id;
-  const [name, setName] = useState(() => (guest ? readName(planId) : ""));
-  const [text, setText] = useState("");
-
-  async function add(e: FormEvent) {
-    e.preventDefault();
-    if (!text.trim() || (guest && !name.trim())) return;
-    if (guest) writeName(planId, name.trim());
-    const done = await act({ step: "journal.add", text: text.trim(), ...(itemId ? { itemId } : {}), ...(guest ? { name: name.trim() } : {}) });
-    if (done) setText("");
-  }
-
-  return (
-    <form onSubmit={add}>
-      {guest ? <Field label="Your name" value={name} maxLength={LIMITS.name} autoComplete="name" onChange={(e) => setName(e.target.value)} required /> : null}
-      <TextArea label="Add a note" rows={3} maxLength={LIMITS.note} value={text} onChange={(e) => setText(e.target.value)} required />
-      <ButtonRow>
-        <Button type="submit" disabled={busy || !text.trim() || (guest && !name.trim())}>
-          Add the note
-        </Button>
-      </ButtonRow>
-    </form>
   );
 }

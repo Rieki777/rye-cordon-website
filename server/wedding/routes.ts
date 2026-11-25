@@ -21,6 +21,7 @@ import { addLibraryRoutes, createLibrary, type LibraryClient } from "./library";
 import { addNeighborRoutes, createNeighbors, type NeighborsClient } from "./neighbors";
 import { addPlaceRoutes, createPlace, type PlaceClient } from "./place";
 import { mountCommons } from "./commons";
+import { mountPhotos, photoIds } from "./photos";
 import { magicMail, originOf, reportMail, resendMailer, type Mailer } from "./mail";
 import { WeddingRepo, type MutateResult } from "./repo";
 import {
@@ -191,7 +192,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
   const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
   router.use((req, res, next) => {
     if (req.method !== "POST" || req.path === "/switch") return next();
-    const ok = req.path === "/image" ? !!req.is(IMAGE_TYPES) : !!req.is("application/json");
+    const ok = req.path === "/image" || req.path === "/photo" ? !!req.is(IMAGE_TYPES) : !!req.is("application/json");
     if (!ok) {
       res.status(400).json({ error: "bad" });
       return;
@@ -416,9 +417,11 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
 
       const ctx = ctxNow();
       let pictureBefore: string | undefined;
+      let photosBefore: string[] = [];
       const out = await repo.mutate(sess.wid, (d): MutateResult<ReturnType<typeof applyStep>> => {
         check(d, sess);
         pictureBefore = d.plan.land.image?.id;
+        photosBefore = photoIds(d);
         const a = applyStep(d, step, actor, ctx);
         return { docs: a.docs, touched: a.touched, result: a };
       });
@@ -428,6 +431,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       if (pictureBefore && !applied.deleteNow && out.docs.plan.land.image?.id !== pictureBefore) {
         await repo.delGround(sess.wid, pictureBefore);
       }
+      await photos.afterStep(sess.wid, photosBefore, out.docs);
       if (applied.deleteNow) {
         await repo.remove(sess.wid);
         res.json({ deleted: true });
@@ -443,6 +447,9 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       res.json(body);
     }),
   );
+
+  /* ---- photos kept with journal notes ---- */
+  const photos = mountPhotos({ router, store, now, limiter, route, fail, auth });
 
   /* ---- the ground picture ---- */
   const picture = express.raw({ type: IMAGE_TYPES, limit: LIMITS.imageBytes });
