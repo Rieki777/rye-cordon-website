@@ -206,6 +206,10 @@ export interface Place {
   /** "what we felt there" */
   felt?: string;
   chosen?: boolean;
+  /** each time we went back, newest last */
+  visits?: { date: string; note?: string }[];
+  /** the day we both knew, YYYY-MM-DD */
+  knewOn?: string;
 }
 
 export interface Note {
@@ -321,6 +325,8 @@ export interface Settings {
   familyDay: string;
   /** show the eight holidays of the year on the living map */
   holidays: boolean;
+  /** who this land is for, when we are gone: in our own words */
+  forWhom?: string;
 }
 
 /**
@@ -351,6 +357,12 @@ export interface Plan {
   kind?: PlanKind;
   /** a land design's own name: "Hillside homestead" */
   name?: string;
+  /**
+   * A land design that has called its people to a planting day. It then has
+   * the visiting, the invitations, the circle, the day and the living map,
+   * worded for a planting day and never for a wedding.
+   */
+  plantingDay?: boolean;
   createdAt: string;
   updatedAt: string;
   couple: {
@@ -476,14 +488,24 @@ export interface Journal {
   createdAt: string;
 }
 
+/** One of the family's kin, remembered by name. Only the two partners see the list. */
+export interface Kin {
+  id: string;
+  name: string;
+  /** who they were to us, in a few words */
+  note?: string;
+}
+
 export interface After {
   v: number;
   journal: Journal[];
+  /** kin remembered by name, as the books ask, to the seventh generation */
+  kin?: Kin[];
 }
 
 /* ---------------- private to the couple ---------------- */
 
-export type AddonId = "slow-beginning" | "conception" | "forty-days" | "no-divorce" | "two-nights" | "child-tree" | "kin";
+export type AddonId = "slow-beginning" | "conception" | "forty-days" | "no-divorce" | "two-nights" | "child-tree" | "kin" | "first-night" | "remembrance";
 
 export interface Reflection {
   /** condition id ("1" to "7") to the partner's words */
@@ -617,6 +639,8 @@ export const LIMITS = {
   answer: 1500,
   findIt: 300,
   url: 300,
+  kin: 200,
+  visits: 60,
   landMinM: 5,
   landMaxM: 2000,
   boundaryCorners: 80,

@@ -81,3 +81,16 @@ Round 3 lanes:
 
 - **G, the place.** `server/wedding/place.ts` (new), `shared/wedding/place.ts` (new, pure), the registration of its route in `server/wedding/routes.ts` and one bucket in `limits.ts`, a data file under `server/wedding/data/`, `client/src/components/wedding/journey/PlaceStage.tsx`, `DATA-LICENSES.md`, and tests `server/wedding/place.test.ts`, `journey.test.ts`.
 - **H, guilds and wholeness.** `shared/wedding/guilds.ts` and `shared/wedding/wholeness.ts` (new, pure), `client/src/components/wedding/plan/*`, and tests `server/wedding/guilds.test.ts`, `wholeness.test.ts`, `plan.test.ts`.
+
+# Round 5: what the books still ask for
+
+The checked list is `docs/plans/space-of-love-canon-gaps.md` (37 items, numbered). Read it first.
+
+What the lead added (do not edit these files): `Kin` and `After.kin` with steps `kin.add` and `kin.remove` (partners only; nobody else receives the list); `Settings.forWhom` through `settings.set`; `Place.visits` and `Place.knewOn` with steps `place.visit`, `place.unvisit` and `knewOn` on `place.update`; two new optional teachings, `"first-night"` and `"remembrance"`, in `AddonId` and `addon.set`, with their canon panels already written in `canon.ts`; `Plan.plantingDay` with the step `plan.plantingDay`, and `stagesFor(role, kind, plantingDay)`: a land design that has called a planting day also has Who we ask, Your invitation, The circle, The planting day and The living map.
+
+Rules for everything from the books: tell it as the books' teaching, in close paraphrase with book and chapter, never as our own claim; no health claims; nothing on the list's "Left out on purpose" section; items marked Care are optional things to consider, off until a person turns them on, and private to the partners.
+
+Round 5 lanes:
+
+- **C1, the year and the days.** `client/src/components/wedding/ring/*`, `shared/wedding/copy.ts`, `shared/wedding/canon.ts` (add only), a new `shared/wedding/year.ts`, and tests `server/wedding/ring.test.ts`, `copy.test.ts`, `year.test.ts`.
+- **C2, the circle for everyone.** `client/src/components/wedding/circle/*`, `client/src/components/wedding/day/*`, `client/src/styles/wedding-print.css`, a new `shared/wedding/dayWords.ts`, and tests `server/wedding/circle.test.ts`, `day.test.ts`.

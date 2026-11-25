@@ -371,6 +371,14 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       break;
     }
 
+    case "plan.plantingDay": {
+      if (docs.plan.kind !== "land") throw new StepError("bad", "a wedding already has its day");
+      if (!step.on && docs.circle.claims.some(isLive)) throw new StepError("has-claims", "planting day");
+      const plan = mut("plan");
+      if (step.on) plan.plantingDay = true;
+      else delete plan.plantingDay;
+      break;
+    }
     case "plan.name": {
       const plan = mut("plan");
       if (step.name?.trim()) plan.name = step.name.trim();
@@ -446,6 +454,28 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (step.name) p.name = step.name;
       if (step.note !== undefined) p.note = step.note;
       if (step.felt !== undefined) p.felt = step.felt;
+      if (step.knewOn !== undefined) {
+        if (step.knewOn) p.knewOn = step.knewOn;
+        else delete p.knewOn;
+      }
+      break;
+    }
+    case "place.visit": {
+      const was = docs.plan.land.places.find((p) => p.id === step.id);
+      if (!was) throw new StepError("not-found", "place");
+      if ((was.visits?.length ?? 0) >= LIMITS.visits) throw new StepError("full", "visits");
+      const p = mut("plan").land.places.find((x) => x.id === step.id)!;
+      const visits = [...(p.visits ?? []), { date: step.date, ...(step.note?.trim() ? { note: step.note.trim() } : {}) }];
+      visits.sort((a, b) => a.date.localeCompare(b.date));
+      p.visits = visits;
+      break;
+    }
+    case "place.unvisit": {
+      const was = docs.plan.land.places.find((p) => p.id === step.id);
+      if (!was?.visits?.[step.index]) throw new StepError("not-found", "visit");
+      const p = mut("plan").land.places.find((x) => x.id === step.id)!;
+      p.visits = (p.visits ?? []).filter((_, i) => i !== step.index);
+      if (!p.visits.length) delete p.visits;
       break;
     }
     case "place.remove": {
@@ -637,6 +667,10 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (step.crowning) s.crowning = step.crowning;
       if (step.familyDay) s.familyDay = step.familyDay;
       if (step.holidays !== undefined) s.holidays = step.holidays;
+      if (step.forWhom !== undefined) {
+        if (step.forWhom?.trim()) s.forWhom = step.forWhom.trim();
+        else delete s.forWhom;
+      }
       break;
     }
 
@@ -908,6 +942,20 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
 
     /* ---- after ---- */
+    case "kin.add": {
+      if ((docs.after.kin?.length ?? 0) >= LIMITS.kin) throw new StepError("full", "kin");
+      id = ctx.id();
+      const after = mut("after");
+      after.kin = [...(after.kin ?? []), { id, name: step.name, ...(step.note?.trim() ? { note: step.note.trim() } : {}) }];
+      break;
+    }
+    case "kin.remove": {
+      if (!docs.after.kin?.some((k) => k.id === step.id)) throw new StepError("not-found", "kin");
+      const after = mut("after");
+      after.kin = (after.kin ?? []).filter((k) => k.id !== step.id);
+      if (!after.kin.length) delete after.kin;
+      break;
+    }
     case "journal.add": {
       const after = docs.after;
       if (after.journal.length >= LIMITS.journal) throw new StepError("full", "journal");

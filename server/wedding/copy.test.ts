@@ -73,7 +73,7 @@ describe("the rite's words", () => {
 
   it("gives every panel a source, few quotes, and short single-sentence quotes", () => {
     const panels = Object.values(canon.PANELS);
-    expect(panels.length).toBe(7);
+    expect(panels.length).toBe(9);
     for (const p of panels) {
       expect(p.paraphrase.length).toBeGreaterThan(0);
       expect(p.source.length).toBeGreaterThanOrEqual(1);

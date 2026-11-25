@@ -43,10 +43,21 @@ export const STAGES: Stage[] = [
 
 /** A land design is the map on its own: the land, the design, other eyes on it, print and settings. */
 const LAND_STAGES: StageId[] = ["place", "design", "elders", "print", "settings"];
-const LAND_TITLES: Partial<Record<StageId, string>> = { place: "The land", elders: "Other eyes" };
+/** Once it has called a planting day, it also has its people: who is asked, what each brings, the day and the years after. */
+const PLANTING_DAY_STAGES: StageId[] = ["visiting", "invitation", "circle", "day", "living"];
+const LAND_TITLES: Partial<Record<StageId, string>> = {
+  place: "The land",
+  elders: "Other eyes",
+  visiting: "Who we ask",
+  day: "The planting day",
+};
 
-export const stagesFor = (role: Role, kind: PlanKind = "wedding") =>
-  STAGES.filter((s) => s.roles.includes(role) && (kind === "wedding" || LAND_STAGES.includes(s.id))).map((s) =>
+/**
+ * The stages a person sees. A wedding walks them all. A land design has five,
+ * and five more once it has called a planting day (`plantingDay`).
+ */
+export const stagesFor = (role: Role, kind: PlanKind = "wedding", plantingDay = false) =>
+  STAGES.filter((s) => s.roles.includes(role) && (kind === "wedding" || LAND_STAGES.includes(s.id) || (plantingDay && PLANTING_DAY_STAGES.includes(s.id)))).map((s) =>
     kind === "land" && LAND_TITLES[s.id] ? { ...s, title: LAND_TITLES[s.id]! } : s,
   );
 export const homeStage = (role: Role): StageId => (role === "partner" ? "design" : role === "elder" ? "elders" : "invitation");

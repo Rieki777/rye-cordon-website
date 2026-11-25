@@ -110,8 +110,13 @@ export const stepSchema = z.discriminatedUnion("step", [
   }),
   /** a land design's name */
   s("plan.name", { name: softText(LIMITS.name).nullable() }),
+  /** a land design calls its people to a planting day, or calls it off (refused once anyone has claimed a gift) */
+  s("plan.plantingDay", { on: z.boolean() }),
   s("place.add", { name: text(LIMITS.name), note: softText(LIMITS.note).optional(), felt: softText(LIMITS.note).optional() }),
-  s("place.update", { id, name: text(LIMITS.name).optional(), note: softText(LIMITS.note).optional(), felt: softText(LIMITS.note).optional() }),
+  s("place.update", { id, name: text(LIMITS.name).optional(), note: softText(LIMITS.note).optional(), felt: softText(LIMITS.note).optional(), knewOn: ymd.nullable().optional() }),
+  /** we went back to this place */
+  s("place.visit", { id, date: ymd, note: softText(LIMITS.note).optional() }),
+  s("place.unvisit", { id, index: z.number().int().min(0).max(LIMITS.visits) }),
   s("place.remove", { id }),
   s("place.choose", { id: id.nullable() }),
   // the design
@@ -137,6 +142,7 @@ export const stepSchema = z.discriminatedUnion("step", [
     crowning: z.enum(["a", "b", "each"]).optional(),
     familyDay: z.string().regex(/^\d{2}-\d{2}$/).optional(),
     holidays: z.boolean().optional(),
+    forWhom: softText(LIMITS.note).nullable().optional(),
   }),
   // the visiting and the circle
   s("household.add", { name: text(LIMITS.name), praise: text(LIMITS.praise), wishItemId: id.optional() }),
@@ -172,8 +178,11 @@ export const stepSchema = z.discriminatedUnion("step", [
   // after
   s("journal.add", { itemId: id.optional(), text: text(LIMITS.note), name: text(LIMITS.name).optional() }),
   s("journal.remove", { id }),
+  /** kin remembered by name */
+  s("kin.add", { name: text(LIMITS.name), note: softText(LIMITS.note).optional() }),
+  s("kin.remove", { id }),
   // private to the couple
-  s("addon.set", { id: z.enum(["slow-beginning", "conception", "forty-days", "no-divorce", "two-nights", "child-tree", "kin"]), on: z.boolean() }),
+  s("addon.set", { id: z.enum(["slow-beginning", "conception", "forty-days", "no-divorce", "two-nights", "child-tree", "kin", "first-night", "remembrance"]), on: z.boolean() }),
   s("reflect.share", { answers: z.record(z.string().regex(/^[1-7]$/), softText(LIMITS.answer)) }),
   s("reflect.unshare", {}),
   s("email.set", { email: z.string().trim().email().max(320).nullable() }),
@@ -193,8 +202,8 @@ const CIRCLE: Role[] = ["partner", "household", "guest"];
 
 /** Who may take each step. apply.ts adds the finer rules (a guest releases only their own claim, and so on). */
 export const STEP_ROLES: Record<StepName, Role[]> = {
-  "couple.set": P, "couple.story": P, "land.set": P, "plan.name": P,
-  "place.add": P, "place.update": P, "place.remove": P, "place.choose": P,
+  "couple.set": P, "couple.story": P, "land.set": P, "plan.name": P, "plan.plantingDay": P,
+  "place.add": P, "place.update": P, "place.remove": P, "place.choose": P, "place.visit": P, "place.unvisit": P,
   "item.add": P, "item.addMany": P, "item.update": P, "item.remove": P, "items.replace": P,
   "note.add": P, "note.reply": P, "note.agree": P, "note.remove": P,
   "suggestion.add": ["elder"], "suggestion.decide": P, "elders.bless": P,
@@ -206,7 +215,7 @@ export const STEP_ROLES: Record<StepName, Role[]> = {
   "gathering.add": P, "gathering.update": P, "gathering.remove": P,
   "day.set": P, "day.freeze": P, "eve.check": P, "day.phase": P, "day.at": P,
   "day.arrive": CIRCLE, "item.planted": CIRCLE, "day.plantAll": P,
-  "journal.add": CIRCLE, "journal.remove": P,
+  "journal.add": CIRCLE, "journal.remove": P, "kin.add": P, "kin.remove": P,
   "addon.set": P, "reflect.share": P, "reflect.unshare": P, "email.set": P,
   "link.rotate": P, "guestLink.set": P, "delete.ask": P, "delete.cancel": P,
 };

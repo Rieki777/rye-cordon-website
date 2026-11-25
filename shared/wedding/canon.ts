@@ -32,7 +32,26 @@ const WHY = "Book 8 part 2, Rites of Love: Why does love come and go?";
 const DEEP = "Book 8 part 2, Rites of Love: Wedding rites, the deep teaching";
 const UNION = "Book 6, The Book of Kin: A union of two, a wedding";
 
+const GRANDFATHER = "Book 7, The Energy of Life: A conversation with Anastasia's grandfather";
+const RECONCILING = "Book 10, Anasta: The reconciling with the dead";
+
 export const PANELS: Record<AddonId, CanonPanel> = {
+  "first-night": {
+    paraphrase: [
+      "The books tell the end of the wedding day in two ways. In the first telling, once the planting is done, the people of the village raise a simple shelter on the new land before evening and then leave. The couple spend their first night there, with the young trees their circle has just planted all around them.",
+      "In the second telling, the two part after the planting and each spends two nights at a family home. Then they meet at dawn on the land and go into a house the village has built for them, where a table is laid.",
+      "In both tellings, the first night together is on the land the two of them designed.",
+    ],
+    source: [UNION, DEEP],
+  },
+  remembrance: {
+    paraphrase: [
+      "In the books, a person who has lived on their own land is laid to rest in it. There is no headstone. A young tree is planted over the place, and the tree is the remembrance.",
+      "The family gathers briefly and with gladness. They eat together, tell the stories of the one who has gone, and give thanks. Anastasia's grandfather says the land that knew a person goes on greeting their children and grandchildren.",
+      "The books also say one can speak with them at home, aloud and simply, and say their names to the children.",
+    ],
+    source: [GRANDFATHER, RECONCILING],
+  },
   "slow-beginning": {
     paraphrase: [
       "In the books, Anastasia describes a couple who spend their courtship looking for a place and designing it. During that time there is no physical closeness. She says the Vedruss, the books' name for the ancient people, knew that bodies coming together too early closes the gates of the soul.",
