@@ -175,10 +175,10 @@ const press = (page, loc) => (page.__phone ? loc.tap() : loc.click());
 
 /**
  * Go to a stage of the wedding this page is in, with a full page load.
- * BLOCKED BY BUG (see the check "moving between stages ..." below): moving
- * between stages by the in-page links re-seeds the screen from the view the
- * wedding had when it was created or opened, so it shows old data for up to
- * 15 seconds. A full load fetches the current view, so the other checks use it.
+ * A full load, so each check starts from what the server holds. Moving by the
+ * in-page links has its own check ("moving between stages ..." below): it once
+ * showed old data, because the site layout started the wedding over on every
+ * address change.
  */
 async function goStage(page, id) {
   const u = new URL(page.url());
@@ -256,8 +256,7 @@ async function readerTo(page, needle) {
 }
 
 /**
- * Open a gift from the circle. BLOCKED BY BUG (stale seed, see goStage): the
- * in-page link would show old data, so this reads the link and loads it.
+ * Open a gift from the circle: read its link and load it in full, like goStage.
  */
 async function openGift(page, pattern) {
   const href = await page.getByRole("link", { name: pattern }).first().getAttribute("href");

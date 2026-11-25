@@ -130,8 +130,9 @@ export function keyFromHash(hash: string): { key: string } | { magic: string } |
 const versions = (v: View["v"]) => [v.plan, v.circle, v.day, v.after, ...(v.couple !== undefined ? [v.couple] : [])].join(".");
 
 /**
- * A view handed from the page that created or opened a wedding to the page
- * that shows it, so the first screen draws without a second fetch.
+ * The newest view of each wedding this tab has seen, by sid. The page that
+ * creates or opens a wedding puts the first one here, so the first screen
+ * draws without a second fetch, and the provider keeps it current after that.
  */
 export const firstViews = new Map<string, View>();
 
@@ -159,13 +160,18 @@ export function WeddingProvider({
   const [error, setError] = useState<Trouble | null>(null);
   const viewRef = useRef<View | null>(first ?? null);
   const paces = useRef<number[]>([]);
-  const [tick, setTick] = useState(15000);
+  const [tick, setTick] = useState(8000);
 
-  const take = useCallback((v: View) => {
-    viewRef.current = v;
-    setView(v);
-    setStatus("ready");
-  }, []);
+  const take = useCallback(
+    (v: View) => {
+      viewRef.current = v;
+      // keep the newest view at hand, so a remount never starts from an old one
+      firstViews.set(sid, v);
+      setView(v);
+      setStatus("ready");
+    },
+    [sid],
+  );
 
   const refresh = useCallback(async () => {
     const have = viewRef.current;
@@ -185,7 +191,7 @@ export function WeddingProvider({
 
   // the first load, then steady polling that rests while the tab is hidden
   useEffect(() => {
-    if (!viewRef.current) void refresh();
+    void refresh();
     let t: number | undefined;
     const loop = () => {
       t = window.setTimeout(async () => {
@@ -210,7 +216,7 @@ export function WeddingProvider({
     return () => {
       const i = paces.current.indexOf(ms);
       if (i >= 0) paces.current.splice(i, 1);
-      setTick(paces.current.length ? Math.min(...paces.current) : 15000);
+      setTick(paces.current.length ? Math.min(...paces.current) : 8000);
     };
   }, []);
 
@@ -264,6 +270,10 @@ export function WeddingProvider({
 
 export type SampleAs = "partner" | "household" | "elder";
 
+/** The sample wedding as this tab has changed it. Gone on reload. */
+let sampleDocs: Docs | null = null;
+let sampleIds = 0;
+
 function sampleActor(docs: Docs, as: SampleAs): Actor {
   if (as === "elder") return { role: "elder", guestId: "sample-elder" };
   if (as === "household") {
@@ -275,14 +285,13 @@ function sampleActor(docs: Docs, as: SampleAs): Actor {
 
 /** The sample wedding. `as` lets a visitor see it as the couple, as an invited household or as an elder. */
 export function SampleProvider({ as = "partner", children, base = "/games/wedding/sample" }: { as?: SampleAs; children: ReactNode; base?: string }) {
-  const docs = useRef<Docs | null>(null);
-  if (!docs.current) docs.current = demoDocs();
-  const n = useRef(0);
-  const actor = useMemo(() => sampleActor(docs.current!, as), [as]);
-  const [view, setView] = useState<View>(() => viewFor(docs.current!, actor));
+  // one sample for the whole tab: what you do as a household is there when you look again as the couple
+  const docs = useRef<Docs>((sampleDocs ??= demoDocs()));
+  const actor = useMemo(() => sampleActor(docs.current, as), [as]);
+  const [view, setView] = useState<View>(() => viewFor(docs.current, actor));
   const [error, setError] = useState<Trouble | null>(null);
 
-  useEffect(() => setView(viewFor(docs.current!, actor)), [actor]);
+  useEffect(() => setView(viewFor(docs.current, actor)), [actor]);
 
   const act = useCallback<WeddingCtx["act"]>(
     async (raw) => {
@@ -293,12 +302,12 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
         return null;
       }
       try {
-        const done = applyStep(docs.current!, parsed.data, actor, {
+        const done = applyStep(docs.current, parsed.data, actor, {
           now: new Date().toISOString(),
-          id: () => `s${(++n.current).toString(36).padStart(5, "0")}`,
+          id: () => `s${(++sampleIds).toString(36).padStart(5, "0")}`,
         });
         if (done.deleteNow) return { deleted: true };
-        docs.current = done.docs;
+        docs.current = sampleDocs = done.docs;
         setView(viewFor(done.docs, actor));
         return { id: done.id };
       } catch (e) {

@@ -63,7 +63,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           </Notice>
         </div>
       ) : null}
-      <main>{children}</main>
+      <div>{children}</div>
       <Footer quiet={quiet} />
     </div>
   );

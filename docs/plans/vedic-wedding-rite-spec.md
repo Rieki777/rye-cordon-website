@@ -1,6 +1,6 @@
 # The Vedic Civilization Wedding Rite: product spec
 
-Status: **waiting for Rye's yes. Nothing is built.** Written 2026-11-25 from the brief
+Status: **built on `claude/wedding-rite-2de556`.** Section 13 lists where the build differs from this spec. Written 2026-11-25 from the brief
 (`docs/plans/vedic-wedding-rite-fable-brief.md`), the canon sections it lists, and the site's code.
 
 Mockups: https://claude.ai/artifact/CGaPWQ35Y2Egcj3W8NwU2R (15 screens, private to Rye until shared).
@@ -545,3 +545,29 @@ CI never touches R2.
 - **Q7. New art.** I recommend **one painted hero and 12 plant sprites**, made the way the food
   forest plants were. That uses your image generation key for a few dollars. The alternative is
   no new paintings: the code-drawn map everywhere, and today's golden painting on the door.
+
+---
+
+## 13. As built (2026-11-25)
+
+Where the build differs from the sections above:
+
+- **Refreshing, not streaming.** The wedding day asks the server for news every 2.5 seconds and the
+  design every 4. There is no live stream. It holds up better on a weak signal.
+- **Links.** Guests and elders keep their key in the address after the `#`, so a link opened again
+  in another browser on the same phone works. Partners get a plain address.
+- **The report email's switch** opens a page with a button. Nothing changes until it is pressed,
+  because mail scanners follow links.
+- **Art (Q7).** No new paintings were made. The map is drawn in code, and the door and the
+  invitation use the site's golden city-of-light painting.
+- **Quotes (Q2).** The canon panels paraphrase and cite. The only quoted lines are the two opening
+  lines on the first screen and "I take you into my Kin."
+- **The plant library** has 77 plants. Its author marked 34 figures as unsure (mostly hardiness
+  zones and crown widths); they are commented in `shared/wedding/plants.ts`. Siberian pea shrub was
+  left out, as a restricted weed in parts of North America.
+- **Not built:** a scannable code for a household link (it needs a QR library), photos, and
+  anything in section 11.
+- **Known small things:** a refusal can show twice (in the frame and in the panel); "start with
+  bare land" is remembered per browser; the settings page footer links to settings.
+- **Not tested against the real services:** the R2 bucket and the mail sender. The tests and CI
+  use an in-memory store, and mail is off there.
