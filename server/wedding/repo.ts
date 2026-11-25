@@ -19,6 +19,9 @@ import {
 } from "./keys";
 import type { WeddingStore } from "./store";
 
+/** where a wedding's ground picture lives; everything under weddings/<wid>/ goes when the wedding does */
+export const groundKey = (wid: string, id: string) => `weddings/${wid}/ground-${id}`;
+
 export const DOC_NAMES: DocName[] = ["plan", "circle", "day", "after", "priv"];
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const DELETE_AFTER_DAYS = 3;
@@ -202,6 +205,23 @@ export class WeddingRepo {
       return JSON.parse(raw) as KeyRecord;
     } catch {
       return null;
+    }
+  }
+
+  putGround(wid: string, id: string, body: Uint8Array, contentType: string): Promise<void> {
+    return this.store.putBytes(groundKey(wid, id), body, contentType);
+  }
+
+  getGround(wid: string, id: string) {
+    return this.store.getBytes(groundKey(wid, id));
+  }
+
+  /** best effort: a picture that cannot be deleted now is swept with the wedding */
+  async delGround(wid: string, id: string): Promise<void> {
+    try {
+      await this.store.del(groundKey(wid, id));
+    } catch (e) {
+      console.warn("[Wedding] could not delete a picture:", (e as Error).message);
     }
   }
 

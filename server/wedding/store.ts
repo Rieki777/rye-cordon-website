@@ -15,6 +15,9 @@ export interface WeddingStore {
   /** the text under this key, or null when there is none */
   get(key: string): Promise<string | null>;
   put(key: string, body: string): Promise<void>;
+  /** a binary object (the ground picture) and the type it was detected as */
+  putBytes(key: string, body: Uint8Array, contentType: string): Promise<void>;
+  getBytes(key: string): Promise<{ body: Uint8Array; contentType: string } | null>;
   del(key: string): Promise<void>;
   /** every key that starts with this prefix */
   list(prefix: string): Promise<string[]>;
@@ -28,8 +31,18 @@ function safe(key: string): string {
   return key;
 }
 
+/** What kind of picture these first bytes are, or null. Never trust a header for this. */
+export function sniffImage(b: Uint8Array): "image/jpeg" | "image/png" | "image/webp" | null {
+  const at = (i: number, ...v: number[]) => v.every((x, n) => b[i + n] === x);
+  if (b.length >= 3 && at(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (b.length >= 8 && at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (b.length >= 12 && at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return "image/webp";
+  return null;
+}
+
 export function memoryStore(): WeddingStore {
   const m = new Map<string, string>();
+  const bin = new Map<string, { body: Uint8Array; contentType: string }>();
   return {
     async get(key) {
       return m.get(safe(key)) ?? null;
@@ -37,11 +50,19 @@ export function memoryStore(): WeddingStore {
     async put(key, body) {
       m.set(safe(key), body);
     },
+    async putBytes(key, body, contentType) {
+      bin.set(safe(key), { body: Uint8Array.from(body), contentType });
+    },
+    async getBytes(key) {
+      const v = bin.get(safe(key));
+      return v ? { body: Uint8Array.from(v.body), contentType: v.contentType } : null;
+    },
     async del(key) {
       m.delete(safe(key));
+      bin.delete(safe(key));
     },
     async list(prefix) {
-      return Array.from(m.keys()).filter((k) => k.startsWith(prefix));
+      return [...Array.from(m.keys()), ...Array.from(bin.keys())].filter((k) => k.startsWith(prefix));
     },
   };
 }
@@ -77,6 +98,23 @@ export function fileStore(root: string): WeddingStore {
       await writeFile(tmp, body, "utf8");
       await rename(tmp, f);
     },
+    async putBytes(key, body) {
+      // the type is read back from the bytes themselves, so no second file is needed
+      const f = file(key);
+      await mkdir(path.dirname(f), { recursive: true });
+      const tmp = `${f}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+      await writeFile(tmp, body);
+      await rename(tmp, f);
+    },
+    async getBytes(key) {
+      try {
+        const body = new Uint8Array(await readFile(file(key)));
+        return { body, contentType: sniffImage(body) ?? "application/octet-stream" };
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw e;
+      }
+    },
     async del(key) {
       await rm(file(key), { force: true });
     },
@@ -104,6 +142,21 @@ export function r2Store(): WeddingStore {
       await s3().send(
         new PutObjectCommand({ Bucket: bucket(), Key: safe(key), Body: body, ContentType: "application/json" }),
       );
+    },
+    async putBytes(key, body, contentType) {
+      await s3().send(new PutObjectCommand({ Bucket: bucket(), Key: safe(key), Body: body, ContentType: contentType }));
+    },
+    async getBytes(key) {
+      try {
+        const out = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: safe(key) }));
+        const body = await out.Body?.transformToByteArray();
+        if (!body) return null;
+        return { body, contentType: out.ContentType || sniffImage(body) || "application/octet-stream" };
+      } catch (e) {
+        const err = e as { name?: string; $metadata?: { httpStatusCode?: number } };
+        if (err.name === "NoSuchKey" || err.$metadata?.httpStatusCode === 404) return null;
+        throw e;
+      }
     },
     async del(key) {
       await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: safe(key) }));

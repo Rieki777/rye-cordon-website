@@ -10,7 +10,7 @@
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { applyStep, joinSeatB, newDocs, type ApplyCtx } from "../../shared/wedding/apply";
+import { applyStep, joinSeatB, newDocs, withLandImage, type ApplyCtx } from "../../shared/wedding/apply";
 import { StepError, stepSchema, type Step } from "../../shared/wedding/steps";
 import { LIMITS, type Actor, type Docs, type Links, type Seat } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
@@ -34,7 +34,7 @@ import {
   type Session,
   type SessionKind,
 } from "./session";
-import { storeFromEnv, type WeddingStore } from "./store";
+import { sniffImage, storeFromEnv, type WeddingStore } from "./store";
 
 export interface WeddingOptions {
   store?: WeddingStore;
@@ -80,6 +80,8 @@ const createSchema = z.object({
   a: z.object({ word: z.enum(["God", "Goddess"]), name: nameField }),
   b: z.object({ word: z.enum(["God", "Goddess"]), name: nameField }),
   ownWords: z.string().trim().max(LIMITS.words).optional(),
+  kind: z.enum(["wedding", "land"]).optional(),
+  name: nameField,
   email: z.string().trim().email().max(320).optional(),
   company: z.string().optional(),
   startedAt: z.number().optional(),
@@ -172,9 +174,14 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
   });
   router.use(express.json({ limit: "1mb" }));
   // changing calls must be JSON, which a cross-site form cannot send.
-  // The one exception is the switch form in the report email, which carries its own signed token.
+  // One exception is the switch form in the report email, which carries its own signed token.
+  // The other is the ground picture, which must be sent as a picture type: a form cannot send
+  // those either, and the X-Wedding header makes the browser ask first anyway.
+  const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
   router.use((req, res, next) => {
-    if (req.method === "POST" && req.path !== "/switch" && !req.is("application/json")) {
+    if (req.method !== "POST" || req.path === "/switch") return next();
+    const ok = req.path === "/image" ? !!req.is(IMAGE_TYPES) : !!req.is("application/json");
+    if (!ok) {
       res.status(400).json({ error: "bad" });
       return;
     }
@@ -251,6 +258,8 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
           b: { word: input.b.word, ...(input.b.name ? { name: input.b.name } : {}) },
           ...(input.ownWords ? { ownWords: input.ownWords } : {}),
           ...(input.email ? { email: input.email } : {}),
+          ...(input.kind ? { kind: input.kind } : {}),
+          ...(input.name ? { name: input.name } : {}),
         },
         ctxNow(),
       );
@@ -394,13 +403,19 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       if (GIVING.has(step.step) && limiter.over("give", addressOf(req))) return fail(res, "slow-down");
 
       const ctx = ctxNow();
+      let pictureBefore: string | undefined;
       const out = await repo.mutate(sess.wid, (d): MutateResult<ReturnType<typeof applyStep>> => {
         check(d, sess);
+        pictureBefore = d.plan.land.image?.id;
         const a = applyStep(d, step, actor, ctx);
         return { docs: a.docs, touched: a.touched, result: a };
       });
       if (!out) throw new HttpError("closed");
       const applied = out.result;
+      // a step that took the picture away, or swapped it, leaves the old bytes behind: delete them
+      if (pictureBefore && !applied.deleteNow && out.docs.plan.land.image?.id !== pictureBefore) {
+        await repo.delGround(sess.wid, pictureBefore);
+      }
       if (applied.deleteNow) {
         await repo.remove(sess.wid);
         res.json({ deleted: true });
@@ -414,6 +429,68 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
         body.sid = next.sid;
       }
       res.json(body);
+    }),
+  );
+
+  /* ---- the ground picture ---- */
+  const picture = express.raw({ type: IMAGE_TYPES, limit: LIMITS.imageBytes });
+  const whole = (v: unknown): number | null => {
+    if (typeof v !== "string" || !/^\d{1,5}$/.test(v)) return null;
+    const n = Number(v);
+    return n >= 16 && n <= LIMITS.imagePx ? n : null;
+  };
+
+  router.post(
+    "/image",
+    picture,
+    route(async (req, res) => {
+      const { sess, actor } = await auth(req);
+      if (actor.role !== "partner") throw new HttpError("not-allowed");
+      if (limiter.over("image", sess.wid)) return fail(res, "slow-down");
+      const w = whole(req.query.w);
+      const h = whole(req.query.h);
+      const body: unknown = req.body;
+      if (w === null || h === null || !Buffer.isBuffer(body) || !body.length || body.length > LIMITS.imageBytes) {
+        return fail(res, "bad");
+      }
+      const type = sniffImage(body);
+      if (!type) return fail(res, "bad");
+
+      const id = nanoid(16);
+      await repo.putGround(sess.wid, id, body, type);
+      const ctx = ctxNow();
+      let old: string | undefined;
+      let out;
+      try {
+        out = await repo.mutate(sess.wid, (d): MutateResult<null> => {
+          check(d, sess);
+          old = d.plan.land.image?.id;
+          return { docs: withLandImage(d, { id, pxW: w, pxH: h }, ctx), touched: ["plan"], result: null };
+        });
+      } catch (e) {
+        await repo.delGround(sess.wid, id);
+        throw e;
+      }
+      if (!out) {
+        await repo.delGround(sess.wid, id);
+        throw new HttpError("closed");
+      }
+      if (old) await repo.delGround(sess.wid, old);
+      res.json({ view: viewFor(out.docs, actor) });
+    }),
+  );
+
+  router.get(
+    "/image/:id",
+    route(async (req, res) => {
+      const { sess, docs } = await auth(req);
+      const id = req.params.id;
+      if (!/^[A-Za-z0-9_-]{8,40}$/.test(id) || docs.plan.land.image?.id !== id) return fail(res, "not-found");
+      const got = await repo.getGround(sess.wid, id);
+      if (!got) return fail(res, "not-found");
+      res.set("Cache-Control", "private, max-age=31536000, immutable");
+      res.set("X-Content-Type-Options", "nosniff");
+      res.type(got.contentType).send(Buffer.from(got.body));
     }),
   );
 
