@@ -188,6 +188,7 @@ export function withPlaceFacts(
     if (facts.zone !== undefined && (fill.replace || land.zone === undefined)) land.zone = Math.min(13, Math.max(1, Math.round(facts.zone)));
     if (facts.ecoregion && (fill.replace || !land.ecoregion)) land.ecoregion = facts.ecoregion.slice(0, LIMITS.name);
     if (facts.windFrom && (fill.replace || !land.windFrom)) land.windFrom = facts.windFrom;
+    if (facts.slopeFaces && (fill.replace || !land.slopeFaces)) land.slopeFaces = facts.slopeFaces;
   }
   plan.v += 1;
   plan.updatedAt = ctx.now;
