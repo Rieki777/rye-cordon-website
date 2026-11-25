@@ -1,25 +1,31 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * The ground and the plants of the map. Every crown is two or three plain
- * shapes (a main disc, a lighter offset disc, a few dots for blossom or
- * fruit), tinted a little differently from a seeded stream, so a forest has
- * a painted feel with no filters. Each item is its own memoized component:
+ * The ground and the plants of the map. The ground is a soft, uneven meadow
+ * wash that changes with the season. Every plant is its own crown (see
+ * crowns.tsx), a little different from its neighbors in size, tone and
+ * shape, from a random stream seeded by the item's id, so a forest is the
+ * same forest on every redraw. Each item is its own memoized component:
  * moving one tree redraws only that tree.
  */
 
 import { memo, useId, type ReactNode } from "react";
-import { crownAt, plantPoints } from "@shared/wedding/geometry";
+import { crownAt, matureCrown, plantPoints } from "@shared/wedding/geometry";
 import { plantById } from "@shared/wedding/plants";
 import type { Item, Season, Years } from "@shared/wedding/types";
-import { larger } from "./model";
-import { AUTUMN_DEFAULTS, BARE, GROUND, INK, LAYER_LEAF, ROLE_LEAF, mix, n2, rng, shade } from "./palette";
+import { larger, minCrown } from "./model";
+import { AUTUMN_DEFAULTS, GROUND, INK, LAYER_LEAF, ROLE_LEAF, SEPIA, UNDERSTORY, mix, n2, rng, shade } from "./palette";
+import { dab, dotsPath, tuft } from "./paint";
+import { crown } from "./crowns";
 import { layerGlyph } from "./glyphs";
+import type { Art } from "./sprites";
 
 export interface Env {
   season: Season;
   ink: boolean;
   w: number;
   d: number;
+  /** the painted art that has arrived, if any */
+  art?: Art | null;
 }
 
 /** Two items are the same drawing when everything that changes the picture matches. */
@@ -59,50 +65,52 @@ export interface GroundPic {
 
 /* ---------------- the ground ---------------- */
 
-export const Ground = memo(function Ground({ season, ink, w, d, pic }: Env & { pic?: GroundPic }) {
+export const Ground = memo(function Ground({ season, ink, w, d, pic, art }: Env & { pic?: GroundPic }) {
   const L = larger(w, d);
+  const u = L / 100;
   const grain = `wrg${useId().replace(/\W/g, "")}`;
   const g = GROUND[season];
-  const washes: ReactNode[] = [];
-  if (!ink) {
+  const meadow = !ink && !pic ? art?.ground : undefined;
+  let paint: ReactNode = null;
+  if (!ink && !meadow) {
+    // loose pools of darker and lighter wash, each one its own shape
     const rnd = rng(`ground:${w}x${d}`);
-    const count = Math.max(6, Math.min(18, Math.round((w * d) / 700)));
+    const count = Math.max(7, Math.min(16, Math.round((w * d) / 700)));
+    let dark = "";
+    let darkCore = "";
+    let light = "";
     for (let i = 0; i < count; i++) {
       const cx = rnd() * w;
       const cy = rnd() * d;
-      const rx = L * (0.08 + rnd() * 0.1);
-      const ry = rx * (0.55 + rnd() * 0.3);
-      const rot = n2(rnd() * 180);
-      const tone = rnd() < 0.62 ? g.wash : g.light;
-      const t = `rotate(${rot} ${n2(cx)} ${n2(cy)})`;
-      washes.push(
-        <g key={i} transform={t} fill={tone}>
-          <ellipse cx={n2(cx)} cy={n2(cy)} rx={n2(rx)} ry={n2(ry)} opacity={0.16} />
-          <ellipse cx={n2(cx)} cy={n2(cy)} rx={n2(rx * 0.78)} ry={n2(ry * 0.78)} opacity={0.2} />
-          <ellipse cx={n2(cx)} cy={n2(cy)} rx={n2(rx * 0.5)} ry={n2(ry * 0.5)} opacity={0.24} />
-        </g>,
-      );
+      const rx = L * (0.09 + rnd() * 0.11);
+      const ry = rx * (0.55 + rnd() * 0.35);
+      if (i % 3 === 2) light += dab(cx, cy, rx, ry, rnd, 9, 0.3);
+      else {
+        dark += dab(cx, cy, rx, ry, rnd, 9, 0.3);
+        darkCore += dab(cx + rx * 0.1, cy + ry * 0.08, rx * 0.6, ry * 0.6, rnd, 8, 0.32);
+      }
     }
+    const pat = L * 0.09;
+    const fr = rng("grain");
+    let flecks = "";
+    let ticks = "";
+    for (let i = 0; i < 7; i++) flecks += `M${n2(fr() * pat)} ${n2(fr() * pat)}h0`;
+    for (let i = 0; i < 4; i++) ticks += tuft(fr() * pat * 0.9, pat * 0.1 + fr() * pat * 0.85, L * 0.007, fr, 2, 0.4);
+    paint = (
+      <>
+        <path d={dark} fill={g.wash} opacity={0.3} />
+        <path d={darkCore} fill={g.wash} opacity={0.26} />
+        <path d={light} fill={g.light} opacity={0.5} />
+        <defs>
+          <pattern id={grain} width={n2(pat)} height={n2(pat)} patternUnits="userSpaceOnUse">
+            <path d={flecks} stroke={season === "winter" ? "#ffffff" : g.fleck} strokeWidth={n2(L * 0.0042)} strokeLinecap="round" opacity={0.55} />
+            <path d={ticks} stroke={g.fleck} strokeWidth={n2(L * 0.0016)} strokeLinecap="round" fill="none" opacity={0.6} />
+          </pattern>
+        </defs>
+        <rect width={w} height={d} fill={`url(#${grain})`} />
+      </>
+    );
   }
-  const pat = L * 0.07;
-  const paint = (
-    <>
-      {washes}
-      {!ink && (
-        <>
-          <defs>
-            <pattern id={grain} width={pat} height={pat} patternUnits="userSpaceOnUse">
-              {[0, 1, 2, 3, 4, 5].map((i) => {
-                const r = rng(`grain:${i}`);
-                return <circle key={i} cx={n2(r() * pat)} cy={n2(r() * pat)} r={n2(L * 0.0022)} fill={season === "winter" ? "#ffffff" : g.wash} opacity={0.5} />;
-              })}
-            </pattern>
-          </defs>
-          <rect width={w} height={d} fill={`url(#${grain})`} />
-        </>
-      )}
-    </>
-  );
   return (
     <g pointerEvents="none">
       <rect width={w} height={d} fill={ink ? "#ffffff" : g.base} />
@@ -118,17 +126,19 @@ export const Ground = memo(function Ground({ season, ink, w, d, pic }: Env & { p
           preserveAspectRatio="none"
         />
       )}
+      {meadow && <image className="wr-meadow" href={meadow} width={w} height={d} preserveAspectRatio="xMidYMid slice" />}
       {/* with a picture underneath, the painted wash is turned down so the photo reads clearly */}
       {pic ? <g opacity={0.3}>{paint}</g> : paint}
+      {/* paint pools a little darker where the paper ends */}
+      {!ink && !pic && <rect width={w} height={d} fill="none" stroke={g.wash} strokeWidth={n2(7 * u)} opacity={0.28} />}
       <rect
-        x={n2(L * 0.002)}
-        y={n2(L * 0.002)}
-        width={n2(w - L * 0.004)}
-        height={n2(d - L * 0.004)}
+        x={n2(0.25 * u)}
+        y={n2(0.25 * u)}
+        width={n2(w - 0.5 * u)}
+        height={n2(d - 0.5 * u)}
         fill="none"
-        stroke={ink ? INK : "#a8946a"}
-        strokeWidth={n2(L * (ink ? 0.0035 : 0.0028))}
-        strokeDasharray={ink ? undefined : `${n2(L * 0.01)} ${n2(L * 0.008)}`}
+        stroke={ink ? INK : SEPIA}
+        strokeWidth={n2((ink ? 0.35 : 0.3) * u)}
         opacity={ink ? 1 : 0.55}
       />
     </g>
@@ -143,7 +153,7 @@ interface PlantProps extends Env {
 }
 
 /** The leaf color for one plant this season, or null when a deciduous plant stands bare. */
-function leafFor(leaf: string, evergreen: boolean, autumn: string | undefined, small: boolean, season: Season, rnd: () => number): string | null {
+export function leafFor(leaf: string, evergreen: boolean, autumn: string | undefined, small: boolean, season: Season, rnd: () => number): string | null {
   switch (season) {
     case "spring":
       return evergreen ? leaf : mix(leaf, "#b8d870", 0.28);
@@ -158,15 +168,17 @@ function leafFor(leaf: string, evergreen: boolean, autumn: string | undefined, s
   }
 }
 
-const dotsPath = (pts: { x: number; y: number }[]) => pts.map((p) => `M${n2(p.x)} ${n2(p.y)}h0`).join("");
+/** Needle trees get a star of branches instead of a leafy crown. */
+const CONIFER = /cedar|pine(?!apple)|spruce|(^|[\s-])fir($|[\s-])|larch|juniper|yew|cypress|hemlock|redwood|sequoia|thuja/;
+const SHRUB_ROLES = new Set(["fence-shrub", "berry", "groundcover", "companion"]);
 
 export const PlantMarks = memo(
-  function PlantMarks({ item, season, years, ink, w, d }: PlantProps) {
+  function PlantMarks({ item, season, years, ink, w, d, art }: PlantProps) {
     const L = larger(w, d);
     const u = L / 100;
     const plant = plantById(item.plantId);
     const pts = plantPoints(item);
-    const nominal = Math.max(crownAt(item, years), L * (item.role === "layer-plant" ? 0.024 : 0.0125));
+    const nominal = Math.max(crownAt(item, years), minCrown(item, L));
     const isLayer = item.role === "layer-plant" && !!item.layer;
     const leaf = plant?.colors.leaf ?? (isLayer ? LAYER_LEAF[item.layer!] : undefined) ?? ROLE_LEAF[item.role] ?? "#5f8a45";
     // mushrooms have no leaf to lose
@@ -176,117 +188,81 @@ export const PlantMarks = memo(
     const many = pts.length > 1;
     const blossomHere = !ink && plant?.colors.blossom && plant.colors.blossomSeason === season ? plant.colors.blossom : undefined;
     const fruitHere = !ink && plant?.colors.fruit && plant.colors.fruitSeason === season ? plant.colors.fruit : undefined;
+    const words = `${plant?.id ?? ""} ${item.custom?.name ?? ""}`.toLowerCase();
+    const conifer = CONIFER.test(words);
+    const shrub = SHRUB_ROLES.has(item.role) || (plant?.layer ?? 1) >= 3;
     const marks: ReactNode[] = [];
+    // a young tree stands in a ring of turned earth, so a new planting can be seen and the years read at a glance
+    const woody = isLayer ? item.layer! <= 2 : !shrub;
+    const young = !ink && woody && crownAt(item, years) < matureCrown(item) * 0.3;
+    const drawn: { x: number; y: number }[] = [];
 
-    pts.forEach((p, i) => {
-      const rnd = rng(`${item.id}:${i}`);
+    // a row is planted by hand: no two plants stand quite on the string
+    const along = item.row && item.at ? Math.atan2(item.row.y - item.at.y, item.row.x - item.at.x) + Math.PI / 2 : 0;
+
+    pts.forEach((pt, i) => {
+      const seed = `${item.id}:${i}`;
+      const rnd = rng(seed);
       const r = (nominal * (many ? 0.84 + rnd() * 0.32 : 1)) / 2;
       const base = leafFor(leaf, evergreen, plant?.colors.autumn, small, season, rnd);
-      const key = i;
+      let p = pt;
+      if (item.row && many) {
+        const off = (rnd() - 0.5) * nominal * 0.16;
+        p = { x: pt.x + Math.cos(along) * off, y: pt.y + Math.sin(along) * off };
+      }
 
+      if (young) drawn.push(p);
       if (isLayer) {
         const dot = blossomHere ?? fruitHere ?? (plant ? undefined : season === "spring" ? "#f6d9e4" : season === "summer" || season === "autumn" ? "#d0663f" : undefined);
-        marks.push(<g key={key}>{layerGlyph({ layer: item.layer!, cx: p.x, cy: p.y, r, u, ink, later, season, base, dot, rnd, seed: `${item.id}:${i}` })}</g>);
+        marks.push(<g key={i}>{layerGlyph({ layer: item.layer!, cx: p.x, cy: p.y, r, u, ink, later, season, base, dot, rnd, seed, art, conifer, words: `${words} ${item.label.toLowerCase()}`, blossom: blossomHere, fruit: fruitHere })}</g>);
         return;
       }
-
-      if (ink) {
-        marks.push(
-          <g key={key}>
-            <circle className="wr-mark" cx={n2(p.x)} cy={n2(p.y)} r={n2(r)} fill="#ffffff" stroke={INK} strokeWidth={n2(0.2 * u)} strokeDasharray={later ? `${n2(r * 0.4)} ${n2(r * 0.3)}` : undefined} />
-            {r > 1.3 * u && <circle cx={n2(p.x)} cy={n2(p.y)} r={n2(r * 0.55)} fill="none" stroke={INK} strokeWidth={n2(0.1 * u)} opacity={0.6} />}
-            {evergreen && <circle cx={n2(p.x)} cy={n2(p.y)} r={n2(Math.max(0.28 * u, r * 0.16))} fill={INK} />}
-          </g>,
-        );
-        return;
-      }
-
-      if (base === null) {
-        // a bare winter tree: a faint crown and a few pale branches
-        const spokes = r < 0.9 * u ? 3 : 5;
-        let dd = "";
-        for (let k = 0; k < spokes; k++) {
-          const a = (k / spokes) * Math.PI * 2 + rnd() * 0.9;
-          const len = r * (0.72 + rnd() * 0.3);
-          const ex = p.x + Math.cos(a) * len;
-          const ey = p.y + Math.sin(a) * len;
-          dd += `M${n2(p.x)} ${n2(p.y)}L${n2(ex)} ${n2(ey)}`;
-          if (r >= 1.3 * u) {
-            const fx = p.x + Math.cos(a) * len * 0.62;
-            const fy = p.y + Math.sin(a) * len * 0.62;
-            for (const turn of [-0.55, 0.55]) {
-              dd += `M${n2(fx)} ${n2(fy)}L${n2(fx + Math.cos(a + turn) * len * 0.42)} ${n2(fy + Math.sin(a + turn) * len * 0.42)}`;
-            }
-          }
-        }
-        marks.push(
-          <g key={key} opacity={later ? 0.6 : 1}>
-            <circle className="wr-mark" cx={n2(p.x)} cy={n2(p.y)} r={n2(r)} fill={BARE} opacity={0.16} stroke={BARE} strokeOpacity={0.45} strokeWidth={n2(0.1 * u)} strokeDasharray={later ? `${n2(r * 0.35)} ${n2(r * 0.25)}` : undefined} />
-            <path d={dd} fill="none" stroke="#8f8470" strokeWidth={n2(Math.max(0.15 * u, r * 0.045))} strokeLinecap="round" opacity={0.85} />
-          </g>,
-        );
-        return;
-      }
-
-      const main = shade(base, (rnd() - 0.5) * 0.18);
-      const light = shade(main, 0.24);
-      const edge = shade(main, -0.3);
-      const a = rnd() * Math.PI * 2;
-      const off = r * 0.22;
-      const dots: ReactNode[] = [];
-      const spread = (n: number) =>
-        Array.from({ length: n }, () => {
-          const ang = rnd() * Math.PI * 2;
-          const rr = Math.sqrt(rnd()) * r * 0.72;
-          return { x: p.x + Math.cos(ang) * rr, y: p.y + Math.sin(ang) * rr };
-        });
-      if (blossomHere) {
-        const n = Math.max(2, Math.min(6, Math.round(r * 1.6)));
-        dots.push(<path key="b" d={dotsPath(spread(n))} stroke={blossomHere} strokeWidth={n2(Math.max(0.35 * u, Math.min(0.75 * u, r * 0.3)))} strokeLinecap="round" fill="none" />);
-      }
-      if (fruitHere) {
-        const n = Math.max(2, Math.min(4, Math.round(r)));
-        dots.push(<path key="f" d={dotsPath(spread(n))} stroke={fruitHere} strokeWidth={n2(Math.max(0.4 * u, Math.min(0.8 * u, r * 0.3)))} strokeLinecap="round" fill="none" />);
-      }
-      marks.push(
-        <g key={key}>
-          <circle
-            className="wr-mark"
-            cx={n2(p.x)}
-            cy={n2(p.y)}
-            r={n2(r)}
-            fill={main}
-            fillOpacity={later ? 0.55 : 0.9}
-            stroke={edge}
-            strokeOpacity={later ? 0.9 : 0.45}
-            strokeWidth={n2(Math.max(0.1 * u, r * 0.05))}
-            strokeDasharray={later ? `${n2(r * 0.4)} ${n2(r * 0.3)}` : undefined}
-          />
-          {r > 0.9 * u && <circle cx={n2(p.x - Math.cos(a) * off)} cy={n2(p.y - Math.sin(a) * off)} r={n2(r * 0.6)} fill={light} opacity={later ? 0.3 : 0.5} />}
-          {dots}
-        </g>,
-      );
+      marks.push(crown({ cx: p.x, cy: p.y, r, u, rnd, season, ink, later, leaf: base, shrub, conifer, blossom: blossomHere, fruit: fruitHere, art, light: many && !!item.row }, i));
     });
 
-    // a soft wash under a whole grove or patch, so it reads as one place
+    // a soft wash under a whole grove or patch, so it reads as one place, and the small wild things that grow there
     let wash: ReactNode = null;
+    let wild: ReactNode = null;
     if (!ink && item.area && item.at && many) {
+      const rnd = rng(`${item.id}:wash`);
       const c = shade(leafFor(leaf, evergreen, plant?.colors.autumn, small, season, rng(item.id)) ?? "#b9ad8f", -0.1);
       const { x, y } = item.at;
-      wash = (
-        <g fill={c} opacity={later ? 0.6 : 1}>
-          <rect x={n2(x - item.area.w * 0.54)} y={n2(y - item.area.h * 0.54)} width={n2(item.area.w * 1.08)} height={n2(item.area.h * 1.08)} rx={n2(Math.min(item.area.w, item.area.h) * 0.4)} opacity={0.09} />
-          <rect x={n2(x - item.area.w * 0.46)} y={n2(y - item.area.h * 0.46)} width={n2(item.area.w * 0.92)} height={n2(item.area.h * 0.92)} rx={n2(Math.min(item.area.w, item.area.h) * 0.4)} opacity={0.11} />
+      const { w: aw, h: ah } = item.area;
+      // the painted meadow already has its own pools of color, so the wash is only for the plain ground
+      wash = art?.ground ? null : (
+        <g fill={c} opacity={later ? 0.6 : undefined}>
+          <path d={dab(x, y, aw * 0.56, ah * 0.56, rnd, 11, 0.16)} fillOpacity={0.08} />
+          <path d={dab(x + aw * 0.03, y + ah * 0.02, aw * 0.42, ah * 0.42, rnd, 9, 0.24)} fillOpacity={0.09} />
         </g>
       );
+      if (!isLayer && !shrub && nominal > 2.4 * u && season !== "winter" && !later) {
+        const n = Math.max(2, Math.min(14, Math.round((aw * ah) / (L * L * 0.009))));
+        const spot = () => ({ x: x + (rnd() - 0.5) * aw * 0.96, y: y + (rnd() - 0.5) * ah * 0.96 });
+        // a berry bush is a small dark tuft with two or three berries on it, never a plain dot
+        const bushes = Array.from({ length: n }, spot);
+        const berries = bushes.flatMap((b) => [0, 1, 2].slice(0, 2 + Math.floor(rnd() * 2)).map(() => ({ x: b.x + (rnd() - 0.5) * 0.9 * u, y: b.y + (rnd() - 0.5) * 0.9 * u })));
+        wild = (
+          <g fill="none" strokeLinecap="round">
+            <path d={bushes.map((b) => dab(b.x, b.y, 0.72 * u, 0.62 * u, rnd, 5, 0.3)).join("")} fill="#5d7f4a" fillOpacity={0.55} />
+            <path d={dotsPath(berries)} stroke={UNDERSTORY.berry} strokeWidth={n2(0.42 * u)} strokeOpacity={0.9} />
+            <path d={dotsPath(Array.from({ length: Math.ceil(n * 0.8) }, spot))} stroke={season === "spring" ? UNDERSTORY.flower : UNDERSTORY.strawberry} strokeWidth={n2(0.38 * u)} strokeOpacity={0.85} />
+          </g>
+        );
+      }
     }
 
     return (
       <g pointerEvents="none" data-item={item.id}>
         {wash}
+        {young && <path d={dotsPath(drawn)} fill="none" stroke={season === "winter" ? "#d9d2c2" : "#b99a6a"} strokeOpacity={later ? 0.3 : 0.55} strokeWidth={n2(Math.max(nominal * 1.7, 1.9 * u))} strokeLinecap="round" />}
         {marks}
+        {/* the family tree wears a thin band of gold, as it does in the couple's own drawing */}
+        {!ink && item.role === "family-tree" && item.at && !many && (
+          <circle cx={n2(item.at.x)} cy={n2(item.at.y)} r={n2(Math.max(nominal * 0.56, 1.1 * u))} fill="none" stroke="#d9a23a" strokeWidth={n2(0.34 * u)} strokeOpacity={later ? 0.5 : 0.95} />
+        )}
+        {wild}
       </g>
     );
   },
-  (a, b) => sameItem(a.item, b.item) && a.season === b.season && a.years === b.years && a.ink === b.ink && a.w === b.w && a.d === b.d,
+  (a, b) => sameItem(a.item, b.item) && a.season === b.season && a.years === b.years && a.ink === b.ink && a.w === b.w && a.d === b.d && a.art === b.art,
 );

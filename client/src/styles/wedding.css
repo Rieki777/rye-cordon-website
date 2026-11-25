@@ -633,6 +633,11 @@ textarea.wr-input {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* the paintings are part of the picture, never something to grab */
+.wr-map image {
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
 .wr-map .wr-hit {
   cursor: pointer;
   outline: none;
@@ -650,10 +655,14 @@ textarea.wr-input {
   border: 1.5px solid var(--wr-line-strong);
   border-radius: 10px;
   background: var(--wr-card);
+  /* the map is a painting on a sheet of paper: a quiet shadow under the sheet */
+  box-shadow: 0 12px 22px -18px rgba(58, 47, 34, 0.6);
 }
 .wr-frame-view {
   overflow: hidden;
   touch-action: pan-y;
+  /* meadow green until the paint arrives */
+  background: #dfe8c0;
 }
 .wr-frame-content {
   transform-origin: 0 0;
@@ -746,6 +755,10 @@ textarea.wr-input {
   .wr-frame {
     border-color: #000;
     break-inside: avoid;
+    box-shadow: none;
+  }
+  .wr-frame-view {
+    background: #fff;
   }
   .wr-frame-bar {
     display: none;

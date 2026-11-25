@@ -5,7 +5,7 @@
  * is memoized on its own, so tapping an item redraws only the ring.
  */
 
-import { memo, type ReactNode, type SVGAttributes } from "react";
+import { memo, useId, type ReactNode, type SVGAttributes } from "react";
 import type { Point } from "@shared/wedding/types";
 import type { ClaimInfo, Foot, LabelSpot } from "./model";
 import { clip } from "./model";
@@ -48,6 +48,8 @@ export function FootShape({ foot, pad = 0, corner, ...rest }: { foot: Foot; pad?
 /* ---------------- glows and rings ---------------- */
 
 export const GlowLayer = memo(function GlowLayer({ feet, claimed, u }: { feet: Foot[]; claimed: Record<string, ClaimInfo>; u: number }) {
+  // one warm light, shared by every claimed plant: bright at the heart, gone at the rim
+  const glow = `wrgl${useId().replace(/\W/g, "")}`;
   const out: ReactNode[] = [];
   for (const f of feet) {
     const c = claimed[f.id];
@@ -63,16 +65,22 @@ export const GlowLayer = memo(function GlowLayer({ feet, claimed, u }: { feet: F
       );
       continue;
     }
-    const base = Math.max(1.3 * u, f.crown * 0.35);
-    out.push(
-      <g key={f.id} fill={GOLD_LIGHT}>
-        <FootShape foot={f} pad={base * 1.7} opacity={0.12 * k} />
-        <FootShape foot={f} pad={base * 1.05} opacity={0.17 * k} />
-        <FootShape foot={f} pad={base * 0.45} opacity={0.24 * k} />
-      </g>,
-    );
+    const base = Math.max(1.6 * u, f.crown * 0.42);
+    out.push(<FootShape key={f.id} foot={f} pad={base * (c.mine ? 2.3 : 1.9)} fill={`url(#${glow})`} fillOpacity={c.mine ? 1 : 0.9} />);
   }
-  return <g pointerEvents="none">{out}</g>;
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <radialGradient id={glow}>
+          <stop offset="0" stopColor="#ffe9a8" stopOpacity={0.95} />
+          <stop offset="0.5" stopColor="#ffdc86" stopOpacity={0.8} />
+          <stop offset="0.78" stopColor={GOLD_LIGHT} stopOpacity={0.36} />
+          <stop offset="1" stopColor={GOLD_LIGHT} stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      {out}
+    </g>
+  );
 });
 
 export const RingLayer = memo(function RingLayer({ feet, claimed, u, ink }: { feet: Foot[]; claimed: Record<string, ClaimInfo>; u: number; ink: boolean }) {
@@ -118,7 +126,8 @@ export const SpotsLayer = memo(function SpotsLayer({ discs, r, font, u, ink }: {
         const fs = digits > 2 ? font * 0.84 : font;
         return (
           <g key={s.id}>
-            <circle cx={n2(s.x)} cy={n2(s.y)} r={n2(rr)} fill={CREAM} stroke={INK} strokeWidth={n2((ink ? 0.3 : 0.25) * u)} strokeDasharray={s.dashed && !ink ? `${n2(0.7 * u)} ${n2(0.5 * u)}` : undefined} />
+            {!ink && !s.dashed && <circle cx={n2(s.x + rr * 0.1)} cy={n2(s.y + rr * 0.16)} r={n2(rr * 1.04)} fill="#3a2f22" fillOpacity={0.22} />}
+            <circle cx={n2(s.x)} cy={n2(s.y)} r={n2(rr)} fill={ink ? "#ffffff" : CREAM} fillOpacity={s.dashed && !ink ? 0.88 : 1} stroke={INK} strokeWidth={n2((ink ? 0.3 : s.dashed ? 0.2 : 0.28) * u)} strokeDasharray={s.dashed && !ink ? `${n2(0.7 * u)} ${n2(0.5 * u)}` : undefined} />
             <text x={n2(s.x)} y={n2(s.y + fs * 0.34)} fontSize={n2(fs)} fill={INK}>
               {s.n}
             </text>
@@ -163,6 +172,7 @@ export const NamesLayer = memo(function NamesLayer({ names, size, ink }: { names
 export const PlantedLayer = memo(function PlantedLayer({ dots, r, u }: { dots: Point[]; r: number; u: number }) {
   return (
     <g pointerEvents="none" fill={GOLD_LIGHT} stroke={INK} strokeWidth={n2(0.14 * u)}>
+      <path d={dots.map((p) => `M${n2(p.x)} ${n2(p.y)}h0`).join("")} fill="none" stroke={CREAM} strokeWidth={n2(r * 2.9)} strokeLinecap="round" strokeOpacity={0.75} />
       {dots.map((p, i) => (
         <circle key={i} cx={n2(p.x)} cy={n2(p.y)} r={n2(r)} />
       ))}
@@ -180,7 +190,8 @@ export const HighlightLayer = memo(function HighlightLayer({ feet, ids, u, ink }
           const pad = Math.max(1.5 * u, f.crown * 0.2);
           return (
             <g key={f.id} className="wr-highlight">
-              <FootShape foot={f} pad={pad} fill={ink ? "none" : GOLD_LIGHT} fillOpacity={0.12} stroke="#ffffff" strokeWidth={n2(1.5 * u)} opacity={0.9} />
+              {!ink && <FootShape foot={f} pad={pad + 0.5 * u} fill="none" stroke={GOLD_LIGHT} strokeWidth={n2(2.6 * u)} strokeOpacity={0.3} />}
+              <FootShape foot={f} pad={pad} fill={ink ? "none" : GOLD_LIGHT} fillOpacity={0.12} stroke="#ffffff" strokeWidth={n2(1.5 * u)} strokeOpacity={0.9} />
               <FootShape foot={f} pad={pad} stroke={ink ? INK : GOLD} strokeWidth={n2((ink ? 0.7 : 0.75) * u)} />
             </g>
           );

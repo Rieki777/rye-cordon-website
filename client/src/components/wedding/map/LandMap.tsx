@@ -18,6 +18,7 @@ import { Boundary } from "./boundary";
 import { LineMarks } from "./lines";
 import { Ground, PlantMarks, type GroundPic } from "./plants";
 import { GroundContext, MapViewContext, clientToLand, zoomStep } from "./view";
+import { useArt } from "./sprites";
 
 export { itemAria, clientToLand };
 export type { ClaimInfo, Pin };
@@ -315,7 +316,9 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     }
   };
 
-  const env = { season, ink, w, d };
+  // the painted art, asked for once the map is on a screen; until it arrives the map is drawn in plain shapes
+  const art = useArt(season, ink, px * zq * (typeof window === "undefined" ? 1 : window.devicePixelRatio || 1));
+  const env = { season, ink, w, d, art };
   const feetOf = (it: Item) => model.byId.get(it.id)!;
 
   return (
@@ -372,7 +375,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
           <PlaceSymbol key={it.id} item={it} foot={feetOf(it)} {...env} />
         ))}
       </g>
-      <Gate gate={gate} w={w} d={d} ink={ink} />
+      <Gate gate={gate} w={w} d={d} ink={ink} art={art} />
       {claimed && <RingLayer feet={model.feet} claimed={claimed} u={u} ink={ink} />}
       {planted && planted.length > 0 && <PlantedLayer dots={overlay.dots} r={0.62 * u} u={u} />}
       {highlight && highlight.length > 0 && <HighlightLayer feet={model.feet} ids={highlight} u={u} ink={ink} />}

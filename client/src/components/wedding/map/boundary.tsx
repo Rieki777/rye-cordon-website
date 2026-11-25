@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * The property line: a clear dashed line round the land that is ours, and a
- * soft wash over everything outside it, so the land inside reads as "ours".
+ * soft veil of bare paper over everything outside it, so the land inside reads as "ours".
  * The wash is one even-odd path (the whole rectangle with the property cut
  * out). In ink the line is plain dark dashes and the outside is lightly hatched.
  */
@@ -35,9 +35,10 @@ export const Boundary = memo(function Boundary({ corners, w, d, ink }: Props) {
           </pattern>
         </defs>
       )}
-      <path className="wr-outside" d={outside} fillRule="evenodd" clipRule="evenodd" fill={ink ? `url(#${hatch})` : "#3a3124"} fillOpacity={ink ? 1 : 0.3} stroke="none" />
+      <path className="wr-outside" d={outside} fillRule="evenodd" clipRule="evenodd" fill={ink ? `url(#${hatch})` : "#f6efdc"} fillOpacity={ink ? 1 : 0.62} stroke="none" />
       {ink && <path d={outside} fillRule="evenodd" fill="#ffffff" fillOpacity={0.35} stroke="none" />}
-      {!ink && <path d={line} fill="none" stroke={CREAM} strokeWidth={n2(1.2 * u)} strokeLinejoin="round" opacity={0.6} />}
+      {!ink && <path d={line} fill="none" stroke="#8a7a52" strokeWidth={n2(2.2 * u)} strokeLinejoin="round" strokeOpacity={0.14} />}
+      {!ink && <path d={line} fill="none" stroke={CREAM} strokeWidth={n2(1.2 * u)} strokeLinejoin="round" strokeOpacity={0.75} />}
       <path
         className="wr-property-line"
         d={line}

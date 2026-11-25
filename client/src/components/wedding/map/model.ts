@@ -191,6 +191,18 @@ function lineFoot(item: Item, path: Point[], L: number): Foot {
   };
 }
 
+/**
+ * The smallest a plant is ever drawn, in meters, so it can still be seen and
+ * told apart on a phone: a sapling on a hectare is a speck otherwise. The
+ * small plants of a food forest (herbs, ground cover, roots, vines,
+ * mushrooms, water plants) get a little more room, because their paintings
+ * are how one layer is told from another.
+ */
+export function minCrown(item: Pick<Item, "role" | "layer">, L: number): number {
+  if (item.role !== "layer-plant") return L * 0.0125;
+  return L * ((item.layer ?? 1) >= 4 ? 0.034 : 0.024);
+}
+
 export function footOf(item: Item, years: Years, w: number, d: number): Foot | null {
   const L = larger(w, d);
   if (isLine(item.role) && item.path && item.path.length >= 2) return lineFoot(item, item.path, L);
@@ -199,7 +211,7 @@ export function footOf(item: Item, years: Years, w: number, d: number): Foot | n
   const { at } = item;
   if (kind === "plant") {
     // a food forest plant is drawn a little larger at the smallest sizes, so its glyph can be read
-    const crown = Math.max(crownAt(item, years), L * (item.role === "layer-plant" ? 0.024 : 0.0125));
+    const crown = Math.max(crownAt(item, years), minCrown(item, L));
     if (item.row) {
       const dx = item.row.x - at.x;
       const dy = item.row.y - at.y;

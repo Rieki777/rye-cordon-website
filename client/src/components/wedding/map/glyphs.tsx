@@ -1,18 +1,21 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * The nine layer glyphs: one small drawing for each layer of a food forest,
+ * The nine layer glyphs: one small painting for each layer of a food forest,
  * seen from above, each with its own outline so they tell apart at phone
- * size and in ink. 1 a scalloped crown, 2 a plain round crown with blossom or
- * fruit, 3 a tight cluster of rounds, 4 a rosette of leaves, 5 a speckled low
- * patch, 6 a few narrow leaves around a warm root heart, 7 a spiral around a
- * pole, 8 a few capped mushrooms, 9 a lily pad with a notch. Plain shapes
- * only, no filters, and every number is in meters.
+ * size and in ink. 1 a tall crown with a trunk, 2 a low crown dotted with
+ * blossom or fruit, 3 a bushy shrub of a few clumps, 4 a rosette of leaves,
+ * 5 a low speckled mat, 6 feathery leaves round a warm root, 7 a vine
+ * winding round its pole, 8 a huddle of mushroom caps, 9 a lily pad on
+ * water. Painted from the atlas when the art has arrived, in plain shapes
+ * until then and in ink. Every number is in meters.
  */
 
 import type { ReactNode } from "react";
 import type { Layer, Season } from "@shared/wedding/types";
-import { BARE, INK, ROOT_HEART, WATER, blobPath, n2, shade } from "./palette";
-
+import { BARE, INK, ROOT_HEART, SEPIA, WATER, mix, n2, shade } from "./palette";
+import { dab, dotsPath, scatter } from "./paint";
+import { crown, tone } from "./crowns";
+import { anyOf, named, painted, type Art } from "./sprites";
 
 export interface GlyphProps {
   layer: Layer;
@@ -32,144 +35,177 @@ export interface GlyphProps {
   rnd: () => number;
   /** a name for the shapes' random wobble, so a patch looks the same each render */
   seed: string;
+  art?: Art | null;
+  conifer?: boolean;
+  /** the plant's name and label, lower case, to find its own painting */
+  words?: string;
+  blossom?: string;
+  fruit?: string;
 }
 
-const dots = (pts: { x: number; y: number }[]) => pts.map((p) => `M${n2(p.x)} ${n2(p.y)}h0`).join("");
+const KIND: Partial<Record<Layer, string>> = { 4: "herb", 5: "cover", 6: "root", 7: "vine", 8: "mushroom", 9: "wet" };
+const WET_WORDS: [RegExp, string][] = [
+  [/reed|cattail|rush|sedge|bulrush/, "wet.reeds"],
+  [/iris|flag/, "wet.iris"],
+  [/cress|taro|arrowhead/, "wet.cress"],
+  [/lotus/, "wet.lotus"],
+];
+
+/** One leaf from the middle outward: a pointed oval, as a path. */
+function leafPath(cx: number, cy: number, a: number, from: number, to: number, wide: number): string {
+  const x0 = cx + Math.cos(a) * from;
+  const y0 = cy + Math.sin(a) * from;
+  const x1 = cx + Math.cos(a) * to;
+  const y1 = cy + Math.sin(a) * to;
+  const mx = (x0 + x1) / 2;
+  const my = (y0 + y1) / 2;
+  const nx = -Math.sin(a) * wide;
+  const ny = Math.cos(a) * wide;
+  return `M${n2(x0)} ${n2(y0)}Q${n2(mx + nx)} ${n2(my + ny)} ${n2(x1)} ${n2(y1)}Q${n2(mx - nx)} ${n2(my - ny)} ${n2(x0)} ${n2(y0)}Z`;
+}
 
 export function layerGlyph(g: GlyphProps): ReactNode {
-  const { layer, cx, cy, r, u, ink, later, season, base, rnd } = g;
+  const { layer, cx, cy, r, u, ink, later, season, base, rnd, art } = g;
+
+  // the three woody layers are crowns: tall, low, and bushy
+  if (layer <= 3) {
+    const trunk = layer === 1 && !ink && base !== null ? <circle cx={n2(cx)} cy={n2(cy)} r={n2(Math.max(r * 0.07, 0.1 * u))} fill={SEPIA} opacity={0.7} /> : null;
+    const sparse = layer === 2 && ink ? <path d={dotsPath(scatter(cx, cy, r, rnd, 4, 0.55))} stroke={INK} strokeWidth={n2(Math.max(0.26 * u, Math.min(0.6 * u, r * 0.2)))} strokeLinecap="round" fill="none" /> : null;
+    return crown({
+      cx,
+      cy,
+      r: layer === 1 ? r : r * 0.96,
+      u,
+      rnd,
+      season,
+      ink,
+      later,
+      leaf: base,
+      shrub: layer === 3,
+      conifer: g.conifer,
+      blossom: g.blossom ?? (layer === 2 && season === "spring" ? g.dot : undefined),
+      fruit: g.fruit ?? (layer === 2 && season !== "spring" ? g.dot : undefined),
+      art,
+      layer,
+      extra: trunk ?? sparse,
+    });
+  }
+
   const bare = !ink && base === null;
-  const main = ink ? "#ffffff" : bare ? BARE : shade(base as string, (rnd() - 0.5) * 0.18);
-  const light = ink ? "#ffffff" : shade(main, 0.24);
-  const edge = ink ? INK : bare ? BARE : shade(main, -0.3);
-  const fo = ink ? 1 : bare ? 0.2 : later ? 0.55 : 0.9;
-  const eo = ink ? 1 : bare ? 0.5 : later ? 0.9 : 0.5;
-  const sw = n2(ink ? 0.2 * u : Math.max(0.08 * u, r * 0.05));
-  const fine = n2(sw * 0.6);
+  const mark = { className: "wr-mark", "data-layer": layer, "data-r": n2(r) };
   const dash = later ? `${n2(r * 0.4)} ${n2(r * 0.3)}` : undefined;
+
+  /* ---- painted from the atlas ---- */
+  if (art && !ink && !bare) {
+    const kind = KIND[layer] as string;
+    const words = g.words ?? "";
+    let name = named(art, kind, words);
+    if (!name && layer === 9) name = WET_WORDS.find(([re]) => re.test(words))?.[1] ?? "wet.lily";
+    if (!name) name = anyOf(art, kind, rnd);
+    if (name && art.cut[name]) {
+      if (!later) return painted(art, name, cx, cy, { size: r * 2.3, ...mark });
+      return (
+        <g {...mark}>
+          {painted(art, name, cx, cy, { size: r * 2.3, opacity: 0.55 })}
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(r)} fill="none" stroke={SEPIA} strokeOpacity={0.8} strokeWidth={n2(Math.max(0.1 * u, r * 0.05))} strokeDasharray={dash} />
+        </g>
+      );
+    }
+  }
+
+  /* ---- plain shapes, and ink ---- */
+  const main = ink ? "#ffffff" : bare ? BARE : tone(base as string, rnd);
+  const light = ink ? "#ffffff" : shade(main, 0.26);
+  const edge = ink ? INK : bare ? BARE : mix(shade(main, -0.34), SEPIA, 0.35);
+  const fo = ink ? 1 : bare ? 0.2 : later ? 0.55 : 0.9;
+  const eo = ink ? 1 : bare ? 0.5 : later ? 0.9 : 0.6;
+  const sw = n2(ink ? Math.max(0.12 * u, Math.min(0.2 * u, r * 0.07)) : Math.max(0.08 * u, r * 0.05));
+  const fine = n2(sw * 0.7);
   const at = (a: number, d: number) => ({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d });
   const spin = rnd() * Math.PI * 2;
   let body: ReactNode = null;
 
   switch (layer) {
-    case 1: {
-      // a big layered crown: a scalloped edge, a lighter second ring, a trunk dot
-      const lobes = 7;
-      body = (
-        <>
-          {Array.from({ length: lobes }, (_, i) => {
-            const p = at(spin + (i / lobes) * Math.PI * 2, r * 0.64);
-            return <circle key={i} cx={n2(p.x)} cy={n2(p.y)} r={n2(r * 0.38)} fill={main} fillOpacity={fo} stroke={edge} strokeOpacity={eo} strokeWidth={sw} strokeDasharray={dash} />;
-          })}
-          <circle cx={n2(cx)} cy={n2(cy)} r={n2(r * 0.7)} fill={main} fillOpacity={fo} />
-          <circle cx={n2(cx)} cy={n2(cy)} r={n2(r * 0.46)} fill={ink ? "none" : light} fillOpacity={ink ? 1 : 0.55} stroke={ink ? INK : "none"} strokeOpacity={0.7} strokeWidth={fine} />
-          <circle cx={n2(cx)} cy={n2(cy)} r={n2(Math.max(r * 0.09, 0.1 * u))} fill={edge} opacity={bare ? 0.6 : 0.85} />
-        </>
-      );
-      break;
-    }
-    case 2: {
-      // a smaller plain round crown, with blossom or fruit in season
-      const spots = Array.from({ length: 4 }, () => at(rnd() * Math.PI * 2, Math.sqrt(rnd()) * r * 0.62));
-      body = (
-        <>
-          <circle cx={n2(cx)} cy={n2(cy)} r={n2(r * 0.94)} fill={main} fillOpacity={fo} stroke={edge} strokeOpacity={eo} strokeWidth={sw} strokeDasharray={dash} />
-          {!ink && <circle cx={n2(cx - r * 0.2)} cy={n2(cy - r * 0.2)} r={n2(r * 0.56)} fill={light} opacity={bare ? 0.1 : 0.5} />}
-          {ink && <path d={`M${n2(cx - r * 0.5)} ${n2(cy - r * 0.1)}a${n2(r * 0.52)} ${n2(r * 0.52)} 0 0 1 ${n2(r * 0.5)} ${n2(-r * 0.5)}`} fill="none" stroke={INK} strokeWidth={fine} opacity={0.7} strokeLinecap="round" />}
-          {(g.dot || ink) && !bare && (
-            <path d={dots(spots)} stroke={ink ? INK : g.dot} strokeWidth={n2(Math.max(0.3 * u, Math.min(0.75 * u, r * 0.26)))} strokeLinecap="round" fill="none" />
-          )}
-        </>
-      );
-      break;
-    }
-    case 3: {
-      // a shrub: a tight cluster of small rounds
-      const cells = [{ x: cx, y: cy, k: 0.42 }, ...Array.from({ length: 5 }, (_, i) => ({ ...at(spin + (i / 5) * Math.PI * 2 + (rnd() - 0.5) * 0.3, r * 0.56), k: 0.34 + rnd() * 0.06 }))];
-      body = (
-        <>
-          {cells.map((c, i) => (
-            <circle key={i} cx={n2(c.x)} cy={n2(c.y)} r={n2(r * c.k * 1.18)} fill={i === 0 ? light : main} fillOpacity={fo} stroke={edge} strokeOpacity={eo} strokeWidth={sw} strokeDasharray={dash} />
-          ))}
-        </>
-      );
-      break;
-    }
     case 4: {
-      // an herb: a rosette of leaves round an open middle
+      // an herb: a rosette of pointed leaves
       const n = 8;
+      let a = "";
+      let b = "";
+      for (let i = 0; i < n; i++) {
+        const ang = spin + ((i + (rnd() - 0.5) * 0.3) / n) * Math.PI * 2;
+        const d = leafPath(cx, cy, ang, r * 0.08, r * (0.82 + rnd() * 0.2), r * (0.2 + rnd() * 0.08));
+        if (i % 2) b += d;
+        else a += d;
+      }
       body = (
         <>
-          {Array.from({ length: n }, (_, i) => {
-            const a = spin + (i / n) * Math.PI * 2;
-            const p = at(a, r * 0.52);
-            return <ellipse key={i} cx={n2(p.x)} cy={n2(p.y)} rx={n2(r * 0.5)} ry={n2(r * 0.2)} transform={`rotate(${n2((a * 180) / Math.PI)} ${n2(p.x)} ${n2(p.y)})`} fill={i % 2 ? light : main} fillOpacity={fo} stroke={edge} strokeOpacity={eo} strokeWidth={fine} strokeDasharray={dash} />;
-          })}
-          <circle cx={n2(cx)} cy={n2(cy)} r={n2(r * 0.12)} fill={edge} opacity={0.7} />
+          <path d={a} fill={main} fillOpacity={fo} stroke={edge} strokeOpacity={eo} strokeWidth={fine} strokeLinejoin="round" strokeDasharray={dash} />
+          <path d={b} fill={light} fillOpacity={fo} stroke={edge} strokeOpacity={eo} strokeWidth={fine} strokeLinejoin="round" strokeDasharray={dash} />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(r * 0.13)} fill={!ink && g.dot && !bare ? g.dot : edge} opacity={ink ? 1 : 0.85} />
         </>
       );
       break;
     }
     case 5: {
-      // ground cover: a low speckled patch with a wobbly edge
-      const speck = Array.from({ length: 9 }, () => at(rnd() * Math.PI * 2, Math.sqrt(rnd()) * r * 0.7));
-      const speck2 = Array.from({ length: 6 }, () => at(rnd() * Math.PI * 2, Math.sqrt(rnd()) * r * 0.7));
+      // ground cover: a low mat with a wandering edge, speckled
       body = (
         <>
-          <path d={blobPath(cx, cy, r * 0.98, r * 0.78, g.seed, 0.16, 12)} fill={main} fillOpacity={ink ? 0 : fo * 0.62} stroke={edge} strokeOpacity={ink ? 1 : eo} strokeWidth={fine} strokeDasharray={ink ? `${n2(r * 0.25)} ${n2(r * 0.18)}` : dash} />
-          <path d={dots(speck)} stroke={ink ? INK : shade(main, -0.25)} strokeWidth={n2(Math.max(0.2 * u, r * 0.13))} strokeLinecap="round" fill="none" opacity={bare ? 0.5 : 0.9} />
-          {!ink && <path d={dots(speck2)} stroke={light} strokeWidth={n2(Math.max(0.18 * u, r * 0.11))} strokeLinecap="round" fill="none" opacity={0.95} />}
+          <path d={dab(cx, cy, r * 1.0, r * 0.82, rnd, 11, 0.2)} fill={main} fillOpacity={ink ? 1 : fo * 0.7} stroke={edge} strokeOpacity={eo} strokeWidth={fine} strokeDasharray={ink ? `${n2(r * 0.25)} ${n2(r * 0.18)}` : dash} />
+          <path d={dotsPath(scatter(cx, cy, r, rnd, 9, 0.7))} stroke={ink ? INK : shade(main, -0.28)} strokeWidth={n2(Math.max(0.2 * u, r * 0.13))} strokeLinecap="round" fill="none" opacity={bare ? 0.5 : 0.9} />
+          {!ink && <path d={dotsPath(scatter(cx, cy, r, rnd, 6, 0.7))} stroke={g.dot && !bare ? g.dot : light} strokeWidth={n2(Math.max(0.18 * u, r * 0.12))} strokeLinecap="round" fill="none" opacity={0.95} />}
         </>
       );
       break;
     }
     case 6: {
-      // a root: a few narrow leaves round a warm heart
-      const heart = ink ? INK : bare ? BARE : ROOT_HEART;
+      // a root: a few feathery leaves round a warm heart
+      const heart = ink ? "#ffffff" : bare ? BARE : ROOT_HEART;
+      let d = "";
+      for (let i = 0; i < 5; i++) {
+        const ang = spin + ((i + (rnd() - 0.5) * 0.3) / 5) * Math.PI * 2;
+        d += leafPath(cx, cy, ang, r * 0.2, r * (0.9 + rnd() * 0.15), r * 0.13);
+      }
       body = (
         <>
-          {Array.from({ length: 4 }, (_, i) => {
-            const a = spin + (i / 4) * Math.PI * 2;
-            const p = at(a, r * 0.56);
-            return <ellipse key={i} cx={n2(p.x)} cy={n2(p.y)} rx={n2(r * 0.48)} ry={n2(r * 0.14)} transform={`rotate(${n2((a * 180) / Math.PI)} ${n2(p.x)} ${n2(p.y)})`} fill={main} fillOpacity={fo} stroke={edge} strokeOpacity={eo} strokeWidth={fine} strokeDasharray={dash} />;
-          })}
-          <circle cx={n2(cx)} cy={n2(cy)} r={n2(r * 0.34)} fill={heart} fillOpacity={bare ? 0.35 : later ? 0.7 : 1} stroke={ink ? INK : shade(ROOT_HEART, -0.35)} strokeWidth={fine} strokeOpacity={bare ? 0.5 : 0.8} />
+          <path d={d} fill={main} fillOpacity={fo} stroke={edge} strokeOpacity={eo} strokeWidth={fine} strokeLinejoin="round" strokeDasharray={dash} />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(r * 0.34)} fill={heart} fillOpacity={bare ? 0.35 : later ? 0.7 : 1} stroke={ink ? INK : shade(ROOT_HEART, -0.35)} strokeWidth={ink ? sw : fine} strokeOpacity={bare ? 0.5 : 0.85} />
+          {ink && <circle cx={n2(cx)} cy={n2(cy)} r={n2(r * 0.12)} fill={INK} />}
         </>
       );
       break;
     }
     case 7: {
-      // a vine: a spiral tendril round a pole
+      // a vine: a tendril winding out from its pole, with leaves along it
       let d = "";
-      const turns = 2.1;
-      const steps = 30;
-      const leaves: { x: number; y: number }[] = [];
+      const turns = 1.9;
+      const steps = 26;
+      let leaves = "";
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
-        const p = at(spin + t * turns * Math.PI * 2, r * (0.14 + 0.84 * t));
+        const ang = spin + t * turns * Math.PI * 2;
+        const p = at(ang, r * (0.2 + 0.74 * t));
         d += `${i ? "L" : "M"}${n2(p.x)} ${n2(p.y)}`;
-        if (i > 4 && i % 6 === 0) leaves.push(p);
+        if (i > 3 && i % 4 === 0) leaves += leafPath(p.x, p.y, ang + (i % 8 ? 0.5 : -0.5), 0, r * 0.34, r * 0.13);
       }
-      const stem = ink ? INK : bare ? BARE : edge;
+      const stem = ink ? INK : bare ? BARE : mix(edge, "#6b4a2b", 0.4);
       body = (
         <>
-          {!ink && <circle cx={n2(cx)} cy={n2(cy)} r={n2(r)} fill={main} opacity={bare ? 0.08 : 0.2} />}
-          <path d={d} fill="none" stroke={stem} strokeWidth={n2(Math.max(0.12 * u, r * 0.1))} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dash} opacity={ink ? 1 : bare ? 0.7 : 0.9} />
-          {leaves.map((p, i) => (
-            <circle key={i} cx={n2(p.x)} cy={n2(p.y)} r={n2(r * 0.15)} fill={ink ? "#ffffff" : light} fillOpacity={bare ? 0.2 : 1} stroke={edge} strokeOpacity={eo} strokeWidth={fine} />
-          ))}
-          <circle cx={n2(cx)} cy={n2(cy)} r={n2(Math.max(r * 0.13, 0.12 * u))} fill={ink ? INK : "#6b4a2b"} />
+          {!ink && <circle cx={n2(cx)} cy={n2(cy)} r={n2(r)} fill={main} opacity={bare ? 0.08 : 0.16} />}
+          <path d={d} fill="none" stroke={stem} strokeWidth={n2(Math.max(0.12 * u, r * 0.08))} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dash} opacity={ink ? 1 : bare ? 0.7 : 0.9} />
+          {!bare && <path d={leaves} fill={ink ? "#ffffff" : main} fillOpacity={fo} stroke={edge} strokeOpacity={eo} strokeWidth={fine} strokeLinejoin="round" />}
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(Math.max(r * 0.17, 0.14 * u))} fill={ink ? INK : "#c9a06b"} stroke={ink ? INK : "#6b4a2b"} strokeWidth={fine} />
         </>
       );
       break;
     }
     case 8: {
-      // mushrooms: a few capped rounds, spotted
+      // mushrooms: a huddle of round caps, each with a paler crown
       const caps = [
-        { x: -0.34, y: 0.1, k: 0.46 },
-        { x: 0.3, y: -0.16, k: 0.52 },
-        { x: 0.1, y: 0.5, k: 0.34 },
+        { x: -0.36, y: 0.08, k: 0.46 },
+        { x: 0.3, y: -0.2, k: 0.54 },
+        { x: 0.12, y: 0.5, k: 0.36 },
       ];
+      const rim = ink ? INK : bare ? BARE : "#7a5230";
       body = (
         <>
           {caps.map((c, i) => {
@@ -178,9 +214,8 @@ export function layerGlyph(g: GlyphProps): ReactNode {
             const rr = r * c.k;
             return (
               <g key={i}>
-                <circle cx={n2(x)} cy={n2(y)} r={n2(rr)} fill={i === 1 ? light : main} fillOpacity={fo} stroke={ink ? INK : bare ? BARE : "#8a6a3c"} strokeOpacity={ink ? 1 : 0.8} strokeWidth={sw} strokeDasharray={dash} />
-                <circle cx={n2(x)} cy={n2(y)} r={n2(rr * 0.26)} fill={ink ? INK : bare ? BARE : "#8a6a3c"} opacity={0.85} />
-                {!ink && rr > 0.5 * u && <path d={dots([{ x: x - rr * 0.5, y: y - rr * 0.1 }, { x: x + rr * 0.1, y: y + rr * 0.52 }, { x: x + rr * 0.5, y: y - rr * 0.3 }])} stroke="#fffaf0" strokeWidth={n2(Math.max(0.14 * u, rr * 0.16))} strokeLinecap="round" fill="none" opacity={0.9} />}
+                <path d={dab(x, y, rr, rr * 0.94, rnd, 7, 0.08)} fill={i === 1 ? light : main} fillOpacity={fo} stroke={rim} strokeOpacity={ink ? 1 : 0.8} strokeWidth={sw} strokeDasharray={dash} />
+                <circle cx={n2(x - rr * 0.1)} cy={n2(y - rr * 0.1)} r={n2(rr * 0.3)} fill={ink ? INK : shade(main, -0.2)} opacity={ink ? 1 : 0.6} />
               </g>
             );
           })}
@@ -190,30 +225,26 @@ export function layerGlyph(g: GlyphProps): ReactNode {
     }
     case 9:
     default: {
-      // a water plant: a lily pad with a notch, on a ring of water
-      const a0 = spin;
+      // a water plant: a lily pad with a notch, on a little water
       const notch = 0.6;
-      const pr = r * 0.88;
-      const s = at(a0, pr);
-      const e = { x: cx + Math.cos(a0 + Math.PI * 2 - notch) * pr, y: cy + Math.sin(a0 + Math.PI * 2 - notch) * pr };
-      const vein = at(a0 + Math.PI, pr * 0.8);
+      const pr = r * 0.86;
+      const s = at(spin, pr);
+      const e = at(spin + Math.PI * 2 - notch, pr);
+      const vein = at(spin + Math.PI, pr * 0.8);
+      const bloom = at(spin + Math.PI, pr * 0.25);
       body = (
         <>
           {ink ? (
-            <circle cx={n2(cx)} cy={n2(cy)} r={n2(r * 1.05)} fill="none" stroke={INK} strokeWidth={fine} strokeDasharray={`${n2(r * 0.22)} ${n2(r * 0.16)}`} opacity={0.7} />
+            <path d={dab(cx, cy, r * 1.06, r * 1.0, rnd, 9, 0.1)} fill="none" stroke={INK} strokeWidth={fine} strokeDasharray={`${n2(r * 0.22)} ${n2(r * 0.16)}`} opacity={0.7} />
           ) : (
-            <circle cx={n2(cx)} cy={n2(cy)} r={n2(r * 1.05)} fill={season === "winter" ? WATER.ice : WATER.shallow} opacity={0.55} />
+            <path d={dab(cx, cy, r * 1.08, r * 1.02, rnd, 9, 0.1)} fill={season === "winter" ? WATER.ice : WATER.shallow} opacity={0.6} />
           )}
           <path d={`M${n2(cx)} ${n2(cy)}L${n2(s.x)} ${n2(s.y)}A${n2(pr)} ${n2(pr)} 0 1 1 ${n2(e.x)} ${n2(e.y)}Z`} fill={main} fillOpacity={fo} stroke={edge} strokeOpacity={eo} strokeWidth={sw} strokeLinejoin="round" strokeDasharray={dash} />
           <path d={`M${n2(cx)} ${n2(cy)}L${n2(vein.x)} ${n2(vein.y)}`} stroke={edge} strokeWidth={fine} opacity={0.5} fill="none" />
-          {!ink && !bare && <circle cx={n2(cx + Math.cos(a0 + Math.PI) * pr * 0.25)} cy={n2(cy + Math.sin(a0 + Math.PI) * pr * 0.25)} r={n2(r * 0.16)} fill="#f7f1e3" stroke="#d8a8b5" strokeWidth={fine} />}
+          {!ink && !bare && <circle cx={n2(bloom.x)} cy={n2(bloom.y)} r={n2(r * 0.17)} fill="#f7f1e3" stroke="#d8a8b5" strokeWidth={fine} />}
         </>
       );
     }
   }
-  return (
-    <g className="wr-mark" data-layer={layer}>
-      {body}
-    </g>
-  );
+  return <g {...mark}>{body}</g>;
 }

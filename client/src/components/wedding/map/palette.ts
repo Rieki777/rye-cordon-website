@@ -16,12 +16,17 @@ export const RIVER_DEEP = "#1F4A4A";
 export const SUGGEST = "#C4572F";
 
 /** The meadow under everything, one pair per season: a ground and a darker wash. */
-export const GROUND: Record<Season, { base: string; wash: string; light: string }> = {
-  spring: { base: "#d3e4a8", wash: "#bcd78f", light: "#e3efbd" },
-  summer: { base: "#cfe0a8", wash: "#b9d38f", light: "#dfeab8" },
-  autumn: { base: "#ddd9a2", wash: "#cfc78a", light: "#e8e3b4" },
-  winter: { base: "#dde3d2", wash: "#cdd6c5", light: "#e9eee0" },
+export const GROUND: Record<Season, { base: string; wash: string; light: string; fleck: string }> = {
+  spring: { base: "#d6e6ac", wash: "#b7d489", light: "#eaf2c6", fleck: "#9fbf6c" },
+  summer: { base: "#cfe0a8", wash: "#b3cf86", light: "#e3ecbc", fleck: "#98b868" },
+  autumn: { base: "#e0d9a6", wash: "#cdbf82", light: "#eee6bd", fleck: "#b9a560" },
+  winter: { base: "#e2e6d8", wash: "#cbd5c6", light: "#f1f3ea", fleck: "#b3bfb0" },
 };
+
+/** The warm brown of the pen line that runs through the site's paintings. */
+export const SEPIA = "#5c4a2e";
+/** Small wild things under the trees: berry bushes and wild strawberries. */
+export const UNDERSTORY = { berry: "#8e3b5a", strawberry: "#c0392b", flower: "#fffaf0" };
 
 export const WATER = {
   shallow: "#8cc0cd",

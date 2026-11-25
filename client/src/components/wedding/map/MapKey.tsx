@@ -1,16 +1,20 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * MapKey: a small legend for under a map. It says what the plain marks mean
- * and, when asked, what the numbers, glows, dots and pins mean.
+ * MapKey: a small legend for under a map. It says what the marks mean and,
+ * when asked, what the numbers, glows, dots and pins mean. Every swatch is
+ * drawn by the same code that draws the map, so the key and the land are
+ * painted by one hand: the same crowns, the same water, the same roofs.
  */
 
 import type { ReactNode } from "react";
 import { LAYERS, type Item, type ItemRole, type Layer, type Plan } from "@shared/wedding/types";
+import { crown } from "./crowns";
 import { layerGlyph } from "./glyphs";
 import { LineMarks } from "./lines";
 import { keyFacts, type Foot } from "./model";
-import { PlaceSymbol, ZonePatch } from "./places";
-import { CREAM, GOLD, GOLD_LIGHT, INK, LAYER_LEAF, RIVER, SUGGEST, rng } from "./palette";
+import { PlaceSymbol, Pond, ZonePatch } from "./places";
+import { CREAM, GOLD, GOLD_LIGHT, INK, LAYER_LEAF, RIVER, SEPIA, SUGGEST, rng } from "./palette";
+import { useArt } from "./sprites";
 
 export interface MapKeyProps {
   /** which extra marks the map above uses */
@@ -26,7 +30,7 @@ export interface MapKeyProps {
 
 function Swatch({ children }: { children: ReactNode }) {
   return (
-    <svg viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" className="wr-key-swatch">
+    <svg viewBox="0 0 24 18" width="32" height="24" aria-hidden="true" className="wr-key-swatch">
       {children}
     </svg>
   );
@@ -43,11 +47,14 @@ const PLACE_TEXT: Record<string, string> = {
   building: "A building",
   zone: "A named area",
 };
+/** A plant each layer's swatch stands for, so the key shows the painting a map would most likely use. */
+const LAYER_WORDS: Record<Layer, string> = { 1: "", 2: "", 3: "", 4: "comfrey", 5: "clover", 6: "carrot", 7: "grape", 8: "shiitake", 9: "lily" };
 
 /** A stand-in item, so a key swatch can use the same drawing code as the map. */
 function sample(role: ItemRole, over: Partial<Item> = {}): Item {
   return { id: `key-${role}`, role, label: "", qty: 1, when: "day", gift: { open: false }, touchedBy: "a", touchedAt: "", ...over };
 }
+const foot = (id: string, shape: Foot["shape"], cx: number, cy: number, rx: number, ry: number): Foot => ({ id, shape, cx, cy, rx, ry, angle: 0, first: { x: cx, y: cy }, crown: 0, kind: "place" });
 
 export default function MapKey({ show = {}, ink = false, className, plan, ground }: MapKeyProps) {
   const facts = plan ? keyFacts(plan, ground) : undefined;
@@ -57,27 +64,26 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
   const boundary = show.boundary ?? facts?.boundary ?? false;
   const picture = show.picture ?? facts?.picture ?? false;
   const { spots = true, claims = false, planted = false, later = false, pins = false } = show;
-  const stroke = INK;
-  const leaf = ink ? "#ffffff" : "#5f8a45";
+  // the same paintings the map uses in summer, at their small size
+  const art = useArt("summer", ink, 0);
+  const env = { season: "summer" as const, ink, w: 100, d: 100, art };
+  const tree = (id: string, cx: number, cy: number, r: number, leaf: string, over: { shrub?: boolean; later?: boolean; blossom?: string } = {}) =>
+    crown({ cx, cy, r, u: 1, rnd: rng(`key:${id}`), season: "summer", ink, later: false, leaf, art, ...over }, id);
   const rows: { key: string; icon: ReactNode; text: string }[] = [
     {
       key: "tree",
       text: "A tree or shrub, drawn at the size it has reached",
-      icon: (
-        <Swatch>
-          <circle cx="12" cy="9" r="7" fill={leaf} stroke={stroke} strokeOpacity={ink ? 1 : 0.4} strokeWidth="1" />
-          {!ink && <circle cx="10" cy="7" r="4" fill="#a9c97d" opacity="0.6" />}
-        </Swatch>
-      ),
+      icon: <Swatch>{tree("tree", 12, 9, 7.6, "#5f8a42")}</Swatch>,
     },
     {
       key: "row",
       text: "A row, such as the living fence",
       icon: (
         <Swatch>
-          {[4, 9, 14, 19].map((x) => (
-            <circle key={x} cx={x} cy="9" r="2.6" fill={leaf} stroke={stroke} strokeOpacity={ink ? 1 : 0.4} />
-          ))}
+          {tree("row1", 4, 9, 3.4, "#4d7a3c")}
+          {tree("row2", 9.4, 9.4, 2.5, "#74a04c", { shrub: true, blossom: ink ? undefined : "#b49ac9" })}
+          {tree("row3", 14.6, 8.8, 3.4, "#5f8a42")}
+          {tree("row4", 20, 9.3, 2.5, "#74a04c", { shrub: true, blossom: ink ? undefined : "#d1502f" })}
         </Swatch>
       ),
     },
@@ -86,9 +92,10 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
       text: "A grove or patch of many plants",
       icon: (
         <Swatch>
-          {[[7, 6], [14, 5], [11, 11], [18, 11], [5, 12]].map(([x, y]) => (
-            <circle key={`${x}${y}`} cx={x} cy={y} r="3.6" fill={leaf} stroke={stroke} strokeOpacity={ink ? 1 : 0.4} opacity="0.9" />
-          ))}
+          {tree("g1", 6, 6, 4.4, "#4d7a3c")}
+          {tree("g2", 15, 5.4, 4, "#74a04c")}
+          {tree("g3", 19, 12, 3.8, "#5f8a42")}
+          {tree("g4", 10.6, 12, 4.6, "#5f8a42")}
         </Swatch>
       ),
     },
@@ -97,7 +104,7 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
       text: "The pond",
       icon: (
         <Swatch>
-          <ellipse cx="12" cy="9" rx="10" ry="7" fill={ink ? "#e3eff1" : "#8cc0cd"} stroke={ink ? stroke : "#4f8798"} />
+          <Pond item={sample("pond", { at: { x: 12, y: 9 } })} foot={foot("key-pond", "ellipse", 12, 9, 10.5, 7.6)} {...env} />
         </Swatch>
       ),
     },
@@ -106,8 +113,8 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
       text: "The house, the mound and the other places",
       icon: (
         <Swatch>
-          <rect x="1.5" y="4" width="11" height="10" rx="1" fill={ink ? "#ffffff" : "#b9744a"} stroke={stroke} />
-          <circle cx="18.5" cy="9" r="4.5" fill={ink ? "#ffffff" : "#c9b68a"} stroke={stroke} />
+          <PlaceSymbol item={sample("house", { at: { x: 7, y: 9 } })} foot={foot("key-house", "box", 7, 9, 6, 5)} {...env} />
+          <PlaceSymbol item={sample("mound", { at: { x: 19, y: 9 } })} foot={foot("key-mound", "circle", 19, 9, 4.4, 4.4)} {...env} />
         </Swatch>
       ),
     },
@@ -118,7 +125,7 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
     rows.push({
       key: `layer-${id}`,
       text: `${info.name}, layer ${id}`,
-      icon: <Swatch>{layerGlyph({ layer: id, cx: 12, cy: 9, r: id === 1 ? 8 : 7, u: 1, ink, later: false, season: "summer", base: LAYER_LEAF[id], dot: id === 2 ? "#d0663f" : undefined, rnd: rng(`key:${id}`), seed: `key:${id}` })}</Swatch>,
+      icon: <Swatch>{layerGlyph({ layer: id, cx: 12, cy: 9, r: id === 1 ? 8 : id <= 3 ? 6.6 : 7.4, u: 1, ink, later: false, season: "summer", base: LAYER_LEAF[id], dot: id === 2 ? "#d0663f" : undefined, rnd: rng(`key:${id}`), seed: `key:${id}`, art, words: LAYER_WORDS[id] })}</Swatch>,
     });
   }
   for (const role of lines) {
@@ -128,19 +135,19 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
       text: LINE_TEXT[role] ?? role,
       icon: (
         <Swatch>
-          <LineMarks item={sample(role, { at: path[0], path })} season="summer" ink={ink} w={100} d={100} />
+          <LineMarks item={sample(role, { at: path[0], path })} {...env} />
         </Swatch>
       ),
     });
   }
   for (const role of places) {
     const wide = role === "greywater" || role === "building" || role === "zone";
-    const foot: Foot = { id: `key-${role}`, shape: wide ? "box" : "circle", cx: 12, cy: 9, rx: wide ? 10 : 6.5, ry: wide ? 6.5 : 6.5, angle: 0, first: { x: 12, y: 9 }, crown: 0, kind: "place" };
+    const f = foot(`key-${role}`, wide ? "box" : "circle", 12, 9, wide ? 10 : 6.5, 6.5);
     const item = sample(role, { at: { x: 12, y: 9 } });
     rows.push({
       key: `place-${role}`,
       text: PLACE_TEXT[role] ?? role,
-      icon: <Swatch>{role === "zone" ? <ZonePatch item={item} foot={foot} season="summer" ink={ink} w={100} d={100} /> : <PlaceSymbol item={item} foot={foot} season="summer" ink={ink} w={100} d={100} />}</Swatch>,
+      icon: <Swatch>{role === "zone" ? <ZonePatch item={item} foot={f} {...env} /> : <PlaceSymbol item={item} foot={f} {...env} />}</Swatch>,
     });
   }
   if (boundary)
@@ -159,9 +166,9 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
       text: "A picture of the real land",
       icon: (
         <Swatch>
-          <rect x="2" y="2" width="20" height="14" rx="1.5" fill={ink ? "#ffffff" : "#c9d6b0"} stroke={stroke} />
-          <path d="M3 14 L9 7 L13 11 L16 8 L21 14 Z" fill={ink ? "none" : "#7d9a68"} stroke={stroke} strokeOpacity={ink ? 1 : 0.4} />
-          <circle cx="17" cy="5.5" r="1.6" fill={ink ? "none" : GOLD_LIGHT} stroke={ink ? stroke : "none"} />
+          <rect x="2" y="2" width="20" height="14" rx="1.5" fill={ink ? "#ffffff" : "#c9d6b0"} stroke={ink ? INK : SEPIA} />
+          <path d="M3 14 L9 7 L13 11 L16 8 L21 14 Z" fill={ink ? "none" : "#7d9a68"} stroke={ink ? INK : SEPIA} strokeOpacity={ink ? 1 : 0.5} />
+          <circle cx="17" cy="5.5" r="1.6" fill={ink ? "none" : GOLD_LIGHT} stroke={ink ? INK : "none"} />
         </Swatch>
       ),
     });
@@ -171,7 +178,8 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
       text: "A numbered spot: the stake someone stands at",
       icon: (
         <Swatch>
-          <circle cx="12" cy="9" r="7" fill={CREAM} stroke={stroke} strokeWidth="1.2" />
+          {!ink && <circle cx="12.6" cy="10" r="7.2" fill="#3a2f22" fillOpacity="0.2" />}
+          <circle cx="12" cy="9" r="7" fill={ink ? "#ffffff" : CREAM} stroke={INK} strokeWidth="1.2" />
           <text x="12" y="12.4" fontSize="9" fontWeight="700" textAnchor="middle" fill={INK} fontFamily="Newsreader, Georgia, serif">
             7
           </text>
@@ -185,9 +193,9 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
         text: "A gold glow: someone is bringing it",
         icon: (
           <Swatch>
-            <circle cx="12" cy="9" r="8.5" fill={GOLD_LIGHT} opacity="0.3" />
-            <circle cx="12" cy="9" r="5.5" fill={GOLD_LIGHT} opacity="0.45" />
-            <circle cx="12" cy="9" r="3" fill={leaf} />
+            <circle cx="12" cy="9" r="8.8" fill={GOLD_LIGHT} fillOpacity="0.28" />
+            <circle cx="12" cy="9" r="6.6" fill="#ffdc86" fillOpacity="0.6" />
+            {tree("claimed", 12, 9, 4.2, "#5f8a42")}
           </Swatch>
         ),
       });
@@ -196,7 +204,7 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
       text: "A dashed ring: part of it is still open",
       icon: (
         <Swatch>
-          <circle cx="12" cy="9" r="7" fill="none" stroke={ink ? stroke : GOLD} strokeWidth="1.6" strokeDasharray="3 2.2" />
+          <circle cx="12" cy="9" r="7" fill="none" stroke={ink ? INK : GOLD} strokeWidth="1.6" strokeDasharray="3 2.2" />
         </Swatch>
       ),
     });
@@ -207,7 +215,7 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
       text: "A gold dot: it is in the ground",
       icon: (
         <Swatch>
-          <circle cx="12" cy="9" r="4" fill={GOLD_LIGHT} stroke={stroke} />
+          <circle cx="12" cy="9" r="4" fill={GOLD_LIGHT} stroke={INK} />
         </Swatch>
       ),
     });
@@ -215,11 +223,7 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
     rows.push({
       key: "later",
       text: "Faint with a dashed edge: planted in a later season",
-      icon: (
-        <Swatch>
-          <circle cx="12" cy="9" r="7" fill={leaf} fillOpacity="0.45" stroke={stroke} strokeDasharray="2.4 1.8" />
-        </Swatch>
-      ),
+      icon: <Swatch>{crown({ cx: 12, cy: 9, r: 7, u: 1, rnd: rng("key:later"), season: "summer", ink, later: true, leaf: "#5f8a42", art }, "later")}</Swatch>,
     });
   if (pins) {
     rows.push({

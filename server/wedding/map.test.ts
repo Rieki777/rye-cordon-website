@@ -4,6 +4,7 @@
  * focusable button for every item when the screen wants taps.
  */
 
+import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -11,7 +12,8 @@ import LandMap, { MapFrame, MapKey, itemAria } from "../../client/src/components
 import { plantPoints } from "../../shared/wedding/geometry";
 import { layerOf } from "../../shared/wedding/land";
 import { ROLE_KIND, SEASONS, YEARS, type Item } from "../../shared/wedding/types";
-import { footOf } from "../../client/src/components/wedding/map/model";
+import { footOf, minCrown } from "../../client/src/components/wedding/map/model";
+import { ATLASES, SPRITES } from "../../client/src/components/wedding/map/atlas";
 import { designerItems, designerPlan, fixtureItems, fixturePlan } from "./map.fixture";
 
 const { plan, spots, claimed, planted, pins } = fixturePlan();
@@ -88,7 +90,7 @@ describe("LandMap drawing", () => {
 
   it("a day-one planting is smaller than a fifty year one", () => {
     const items = fixtureItems().filter((i) => i.id === "family");
-    const r = (y: number) => Number(render({ years: y }, { ...plan, items }).match(/class="wr-mark" cx="[\d.]+" cy="[\d.]+" r="([\d.]+)"/)![1]);
+    const r = (y: number) => Number(render({ years: y }, { ...plan, items }).match(/class="wr-mark" data-r="([\d.]+)"/)![1]);
     expect(r(0)).toBeLessThan(r(50));
   });
 });
@@ -254,7 +256,7 @@ describe("layer plants", () => {
   });
 
   it("grows with the years and works as a row and a patch", () => {
-    const radius = (years: number) => Number(render({ years }, { ...designer, items: [one(1)] }).match(/data-layer="1"><circle cx="[\d.]+" cy="[\d.]+" r="([\d.]+)"/)![1]);
+    const radius = (years: number) => Number(render({ years }, { ...designer, items: [one(1)] }).match(/data-layer="1" data-r="([\d.]+)"/)![1]);
     expect(radius(0)).toBeLessThan(radius(50));
     const row = designerItems().find((i) => i.id === "lrow")!;
     const patch = designerItems().find((i) => i.id === "lpatch")!;
@@ -445,5 +447,104 @@ describe("hiding layers", () => {
     const html = render({ onItem: () => {}, hideLayers: [layerOf(pear)!] }, old);
     expect(html).not.toContain("the old pear");
     expect(html).toContain("the clover patch");
+  });
+});
+
+/* ---------------- the painted look ---------------- */
+
+const MAP_DIR = new URL("../../client/src/components/wedding/map/", import.meta.url);
+const ART_DIR = new URL("../../client/public/images/space/", import.meta.url);
+
+describe("the hand that paints the map", () => {
+  it("draws the same picture every time, and never rolls dice while drawing", () => {
+    for (const ink of [false, true]) expect(render({ ink, season: "autumn", spots, claimed })).toBe(render({ ink, season: "autumn", spots, claimed }));
+    expect(render({}, designer)).toBe(render({}, designer));
+    for (const file of readdirSync(MAP_DIR)) expect(readFileSync(new URL(file, MAP_DIR), "utf8"), file).not.toContain("Math.random");
+  });
+
+  it("gives every crown a ragged edge of its own: paths, not circles, and no two alike", () => {
+    const oaks = fixtureItems().filter((i) => i.id === "oaks");
+    const html = render({}, { ...plan, items: oaks });
+    const crowns = [...html.matchAll(/<g class="wr-mark" data-r="[\d.]+">(?:<path[^>]*><\/path>)*?<path d="([^"]+)" fill="#[0-9a-f]{6}" fill-opacity="0.9"/g)].map((m) => m[1]);
+    expect(crowns).toHaveLength(26);
+    expect(new Set(crowns).size).toBe(26);
+    for (const d of crowns) expect(d.split("Q").length).toBeGreaterThan(8);
+    expect(html).not.toMatch(/<circle class="wr-mark"/);
+  });
+
+  it("keeps evergreens darker than their leafy neighbors, and gives a conifer a star of branches", () => {
+    const cedar = render({}, { ...plan, items: fixtureItems().filter((i) => i.id === "family") });
+    const pear = render({}, { ...plan, items: fixtureItems().filter((i) => i.id === "pear1") });
+    const outline = (html: string) => html.match(/<path d="([^"]+)" fill="#[0-9a-f]{6}" fill-opacity="0.9"/)![1];
+    expect(outline(cedar)).not.toContain("Q");
+    expect(outline(pear)).toContain("Q");
+  });
+
+  it("stands a young tree in a ring of turned earth, and lets it go when the tree has grown", () => {
+    const tree = fixtureItems().filter((i) => i.id === "family");
+    expect(render({ years: 0 }, { ...plan, items: tree })).toContain('stroke="#b99a6a"');
+    expect(render({ years: 50 }, { ...plan, items: tree })).not.toContain('stroke="#b99a6a"');
+    expect(render({ years: 0, ink: true }, { ...plan, items: tree })).not.toContain("#b99a6a");
+  });
+
+  it("scatters small wild things under a grove, but not in winter and not in ink", () => {
+    const oaks = fixtureItems().filter((i) => i.id === "oaks");
+    expect(render({}, { ...plan, items: oaks })).toContain("#8e3b5a");
+    expect(render({ season: "winter" }, { ...plan, items: oaks })).not.toContain("#8e3b5a");
+    expect(render({ ink: true }, { ...plan, items: oaks })).not.toContain("#8e3b5a");
+  });
+
+  it("gives the small plants of a food forest a little more room than a sapling", () => {
+    expect(minCrown({ role: "layer-plant", layer: 5 }, 100)).toBeGreaterThan(minCrown({ role: "layer-plant", layer: 1 }, 100));
+    expect(minCrown({ role: "layer-plant", layer: 1 }, 100)).toBeGreaterThan(minCrown({ role: "orchard" }, 100));
+  });
+
+  it("sketches ink in black on white only, with hatched water", () => {
+    const html = render({ ink: true, spots, claimed, planted });
+    const colors = new Set([...html.matchAll(/(?:fill|stroke)="(#[0-9a-fA-F]{3,6})"/g)].map((m) => m[1].toLowerCase()));
+    for (const c of colors) expect(["#ffffff", "#2b2419", "#fffdf6", "#e3eff1", "#e9b54e"], c).toContain(c);
+    const pond = html.match(/<g[^>]*data-item="pond"[\s\S]*?<\/g>/)![0];
+    expect(pond.match(/H[\d.]+/g)!.length).toBeGreaterThan(6);
+  });
+});
+
+describe("the painted art", () => {
+  it("is never part of a page rendered to a string, and never part of ink", () => {
+    for (const ink of [false, true]) {
+      const html = render({ ink, spots, claimed, planted, pins });
+      expect(html).not.toContain("<image");
+      expect(html).not.toContain("/images/space/");
+    }
+    expect(renderToStaticMarkup(h(MapKey, { plan: designer }))).not.toContain("<image");
+  });
+
+  it("has every atlas on disk in both sizes, each small enough for a phone", () => {
+    for (const key of Object.keys(ATLASES)) {
+      for (const [file, most] of [[`${key}.webp`, 430_000], [`${key}-sm.webp`, 160_000]] as const) {
+        const at = new URL(file, ART_DIR);
+        expect(existsSync(at), file).toBe(true);
+        expect(statSync(at).size, file).toBeLessThan(most);
+      }
+    }
+    for (const season of SEASONS) for (const size of ["", "-sm"]) expect(existsSync(new URL(`meadow-${season}${size}.webp`, ART_DIR)), season).toBe(true);
+  });
+
+  it("keeps every painting inside its atlas, on even pixels so the half-size copy lines up", () => {
+    const names = Object.keys(SPRITES);
+    expect(names.length).toBeGreaterThan(150);
+    for (const name of names) {
+      const s = SPRITES[name];
+      const [x, y, w, hgt] = s.r;
+      const a = ATLASES[s.a];
+      expect(a, name).toBeDefined();
+      expect(x >= 0 && y >= 0 && x + w <= a.w && y + hgt <= a.h, name).toBe(true);
+      for (const v of s.r) expect(v % 2, name).toBe(0);
+      expect(s.c, name).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+
+  it("has a painting for every kind of thing the map draws", () => {
+    const kinds = new Set(Object.values(SPRITES).map((s) => s.k));
+    for (const k of ["broad", "shrub", "conifer", "bare", "blossom", "herb", "cover", "root", "vine", "mushroom", "wet", "pond", "pondice", "garden", "house", "shed", "bath", "sleep", "gazebo", "mound", "well", "tank", "reedbed", "outhouse", "compostbays", "nestbox", "loghive", "pen", "gate"]) expect(kinds, k).toContain(k);
   });
 });
