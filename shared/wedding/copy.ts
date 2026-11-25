@@ -138,6 +138,11 @@ export const STAGE_COPY: Record<StageId, StageCopy> = {
     lead: "In the two weeks before the wedding, friends make chastushki, witty rhymes about the two of you. Every doubt can come out as laughter. By the end, the air is clear.",
     hand: "Let every doubt come out as laughter.",
   },
+  words: {
+    title: "Our words",
+    lead: "In the books there are no vows, no rings and no priest. The planting is the vow. Here each of us writes what we will say on the mound: to each other, to the land, to the life we will tend here, and to God as we see God.",
+    hand: "The trees are the vow, and the witness.",
+  },
   eve: {
     title: "The eve",
     lead: "The evening before, stake every spot with its number, open the holes, cut the fence trench, and set out water and mulch. Then rest.",

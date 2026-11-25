@@ -62,7 +62,21 @@ const s = <N extends string, S extends z.ZodRawShape>(name: N, shape: S) => z.ob
 
 export const stepSchema = z.discriminatedUnion("step", [
   // the couple
-  s("couple.set", { seat, word: z.enum(["God", "Goddess"]).optional(), name: softText(LIMITS.name).nullable().optional(), ownWords: softText(LIMITS.words).nullable().optional() }),
+  s("couple.set", {
+    seat,
+    word: z.enum(["God", "Goddess"]).optional(),
+    name: softText(LIMITS.name).nullable().optional(),
+    ownWords: softText(LIMITS.words).nullable().optional(),
+    /** "Our words", part by part. A part sent as null or empty is cleared. A partner writes only their own. */
+    vows: z
+      .object({
+        you: softText(LIMITS.words).nullable().optional(),
+        land: softText(LIMITS.words).nullable().optional(),
+        life: softText(LIMITS.words).nullable().optional(),
+        god: softText(LIMITS.words).nullable().optional(),
+      })
+      .optional(),
+  }),
   s("couple.story", { howWeMet: softText(LIMITS.story).nullable().optional(), children: z.boolean().optional() }),
   // the land
   s("land.set", {

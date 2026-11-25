@@ -67,7 +67,7 @@ describe("the rite's words", () => {
 
   it("makes no health claims in any add-on's own words", () => {
     const own = under(ALL, /^copy\.ADDONS\.[a-z-]+\.(ours|practice)$/);
-    expect(own.length).toBe(14);
+    expect(own.length).toBe(15);
     expect(hits(own, ["heal", "cure", "prevent", "treat", "proven", "guarantee", "scientific", "medical", "disease", "illness", "healthy", "health", "telegony"])).toEqual([]);
   });
 
@@ -126,7 +126,7 @@ describe("the rite's words", () => {
       expect(s.title.trim(), id).not.toBe("");
       expect(s.lead.trim(), id).not.toBe("");
     }
-    expect(Object.keys(copy.STAGE_COPY).length).toBe(14);
+    expect(Object.keys(copy.STAGE_COPY).length).toBe(15);
   });
 
   it("fills the door, the notes, the day, the living map and the kin words", () => {

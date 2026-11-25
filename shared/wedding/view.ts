@@ -36,6 +36,8 @@ export function viewFor(docs: Docs, actor: Actor): View {
     v: versions(docs, actor),
   };
   const plan = structuredClone(docs.plan);
+  // "Our words" belong to the two of them until they are spoken
+  if (actor.role !== "partner") for (const s of Object.values(plan.couple.seats)) delete s.vows;
 
   if (actor.role === "partner") {
     const seat = actor.seat ?? "a";

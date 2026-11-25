@@ -111,6 +111,8 @@ export interface NewWeddingInput {
   kind?: PlanKind;
   /** a land design's name */
   name?: string;
+  /** already a couple, now marrying a land */
+  together?: boolean;
   a: { word: Word; name?: string };
   b: { word: Word; name?: string };
   ownWords?: string;

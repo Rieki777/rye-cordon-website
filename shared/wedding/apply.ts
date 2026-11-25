@@ -13,6 +13,7 @@ import { who } from "./terms";
 import {
   LIMITS,
   ROLE_KIND,
+  VOW_PARTS,
   type Actor,
   type Claim,
   type DocName,
@@ -47,6 +48,8 @@ export interface Applied {
 export interface NewWedding {
   /** absent means a wedding */
   kind?: PlanKind;
+  /** already a couple, now marrying a land */
+  together?: boolean;
   /** a land design's name */
   name?: string;
   a: { word: Word; name?: string };
@@ -144,6 +147,7 @@ export function newDocs(wid: string, input: NewWedding, ctx: ApplyCtx): Docs {
   if (input.b.name?.trim()) d.plan.couple.seats.b.name = input.b.name.trim();
   if (input.email?.trim()) d.priv.emails.a = input.email.trim();
   if (input.kind === "land") d.plan.kind = "land";
+  if (input.together) d.plan.couple.together = true;
   if (input.name?.trim()) d.plan.name = input.name.trim().slice(0, LIMITS.name);
   return d;
 }
@@ -309,6 +313,19 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         const w = step.ownWords?.trim();
         if (w) s.ownWords = w;
         else delete s.ownWords;
+      }
+      if (step.vows) {
+        // each partner writes their own words, never the other's
+        if (step.seat !== seat()) throw new StepError("not-allowed", "their own words");
+        const vows = { ...(s.vows ?? {}) };
+        for (const part of VOW_PARTS) {
+          const v = step.vows[part];
+          if (v === undefined) continue;
+          if (v?.trim()) vows[part] = v.trim();
+          else delete vows[part];
+        }
+        if (Object.keys(vows).length) s.vows = vows;
+        else delete s.vows;
       }
       break;
     }

@@ -9,7 +9,7 @@ import type { PlanKind, Role } from "./types";
 
 export type StageId =
   | "story" | "conditions" | "place" | "design" | "elders" | "visiting" | "invitation" | "circle"
-  | "festivities" | "eve" | "day" | "print" | "living" | "settings";
+  | "festivities" | "words" | "eve" | "day" | "print" | "living" | "settings";
 
 export interface Stage {
   id: StageId;
@@ -33,6 +33,7 @@ export const STAGES: Stage[] = [
   { id: "invitation", title: "Your invitation", roles: ["household", "guest"], ring: "spine" },
   { id: "circle", title: "The circle", roles: CIRCLE, ring: "spine" },
   { id: "festivities", title: "The festivities", roles: CIRCLE, ring: "second" },
+  { id: "words", title: "Our words", roles: P, ring: "second" },
   { id: "eve", title: "The eve", roles: P, ring: "second" },
   { id: "day", title: "The wedding day", roles: CIRCLE, ring: "spine" },
   { id: "print", title: "Print", roles: P, ring: "spine" },

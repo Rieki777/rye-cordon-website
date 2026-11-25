@@ -33,10 +33,10 @@ rmSync(SHOTS, { recursive: true, force: true }); // screenshots of an earlier ru
 const STAGE_TITLES = {
   story: "Choosing each other", conditions: "The seven conditions", place: "Finding the place", design: "The design",
   elders: "The elders", visiting: "The visiting", invitation: "Your invitation", circle: "The circle",
-  festivities: "The festivities", eve: "The eve", day: "The wedding day", print: "Print", living: "The living map", settings: "Settings",
+  festivities: "The festivities", words: "Our words", eve: "The eve", day: "The wedding day", print: "Print", living: "The living map", settings: "Settings",
 };
 const ALL_STAGES = Object.keys(STAGE_TITLES);
-const COUPLE_STAGES = ["story", "conditions", "place", "design", "elders", "visiting", "circle", "festivities", "eve", "day", "print", "living", "settings"];
+const COUPLE_STAGES = ["story", "conditions", "place", "design", "elders", "visiting", "circle", "festivities", "words", "eve", "day", "print", "living", "settings"];
 
 /* ---------------------------------------------------------------- results */
 
@@ -390,7 +390,7 @@ async function weddingX() {
     await pb.goto(made.invite);
     await pb.waitForURL(/\/w\/[^/#]+\/design$/);
     await ready(pb);
-    await waitText(pb, "You are here as Ben, Goddess", 8000);
+    await waitText(pb, "You are here as Ben", 8000);
     must(!pb.url().includes("#"), "the partner's address kept the key");
     const cookies = await B.ctx.cookies();
     must(cookies.some((c) => c.name === `mpe_w_${sidOf(pb)}`), "no session cookie for this wedding");
@@ -617,7 +617,7 @@ async function weddingX() {
     });
     must(!chrome.length, `visible in print: ${chrome.join(" | ")}`);
     const heading = await pa.locator("#wp-map-h").innerText();
-    must(/Asha, God/.test(heading) && /Ben, Goddess/.test(heading), `the print heading should carry the chosen words, it says "${heading}"`);
+    must(/Asha and Ben, Space of Love design/.test(heading), `the print heading should name them and their design, it says "${heading}"`);
     const cards = await pa.locator("#wp-cards-h").locator("xpath=ancestor::section[1]").innerText();
     must(/Rosa/.test(cards), "household one's name is not on a guest card");
     await pa.emulateMedia({ media: "screen" });
@@ -668,7 +668,7 @@ async function weddingY() {
     await pa.goto(`${BASE}/w/${made.sid}/story`);
     await ready(pa);
     const t = await text(pa);
-    must(/You are here as Maya, Goddess/.test(t), "the page does not call Maya a Goddess");
+    must(/You are here as Maya/.test(t), "the page does not say who Maya is here as");
     must(t.includes("With you, my beautiful Goddess,") && t.includes("My Goddess, I am ready"), "the opening words do not say Goddess for both");
     const pressedOf = (w) => pa.getByRole("button", { name: w, exact: true }).evaluateAll((bs) => bs.filter((b) => b.getAttribute("aria-pressed") === "true").length);
     must((await pressedOf("Goddess")) === 2, "expected Goddess pressed for both seats");
@@ -699,7 +699,7 @@ async function weddingY() {
     await ready(pa);
     await pa.emulateMedia({ media: "print" });
     const heading = await pa.locator("#wp-map-h").innerText();
-    must(/Maya, Goddess/.test(heading) && /Noor, Goddess/.test(heading), `the print heading says "${heading}"`);
+    must(/Maya and Noor, Space of Love design/.test(heading), `the print heading says "${heading}"`);
     must(!FORBID.test(await text(pa)), "a forbidden word is in the print pack");
     await pa.emulateMedia({ media: "screen" });
   });
@@ -913,7 +913,7 @@ async function weddingZ() {
     await ready(pa);
     await noSideways(pa);
     must((await pa.locator(".wp-part").count()) === 5, "expected 5 print parts");
-    must(/Kofi, God/.test(await pa.locator("#wp-map-h").innerText()), "the print heading lacks the chosen words");
+    must(/Kofi/.test(await pa.locator("#wp-map-h").innerText()) && /Space of Love design/.test(await pa.locator("#wp-map-h").innerText()), "the print heading does not name them and their design");
   });
   await sweep(pa, COUPLE_STAGES, "Z couple", { sideways: true });
   await check("axe and sideways scroll: Z household /invitation, /circle, a gift page and /day", ph, async () => {

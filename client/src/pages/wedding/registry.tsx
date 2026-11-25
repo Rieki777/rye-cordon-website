@@ -17,6 +17,7 @@ export const STAGE_VIEW: Record<StageId, LazyExoticComponent<ComponentType>> = {
   invitation: lazy(() => import("@/components/wedding/circle/InvitationStage")),
   circle: lazy(() => import("@/components/wedding/circle/CircleStage")),
   festivities: lazy(() => import("@/components/wedding/ring/FestivitiesStage")),
+  words: lazy(() => import("@/components/wedding/words/WordsStage")),
   eve: lazy(() => import("@/components/wedding/ring/EveStage")),
   day: lazy(() => import("@/components/wedding/day/DayStage")),
   print: lazy(() => import("@/components/wedding/day/PrintStage")),

@@ -18,7 +18,7 @@ const ROUTES = [
   // the wedding rite: its public door, creating a wedding, and the sample wedding in each role
   "/games/wedding", "/w/new", "/w",
   "/games/wedding/sample/story", "/games/wedding/sample/conditions", "/games/wedding/sample/place", "/games/wedding/sample/design",
-  "/games/wedding/sample/elders", "/games/wedding/sample/visiting", "/games/wedding/sample/circle", "/games/wedding/sample/festivities",
+  "/games/wedding/sample/elders", "/games/wedding/sample/visiting", "/games/wedding/sample/circle", "/games/wedding/sample/festivities", "/games/wedding/sample/words",
   "/games/wedding/sample/eve", "/games/wedding/sample/day", "/games/wedding/sample/print", "/games/wedding/sample/living",
   "/games/wedding/sample/settings", "/games/wedding/sample/invitation?as=household", "/games/wedding/sample/circle?as=household",
   "/games/wedding/sample/day?as=household", "/games/wedding/sample/elders?as=elder",

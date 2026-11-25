@@ -286,6 +286,24 @@ export interface Settings {
   holidays: boolean;
 }
 
+/**
+ * "Our words": what each partner will say on the mound, in four parts. The
+ * books have no vows, no rings and no priest: the planting is the vow. These
+ * words are the couple's own, and only the two of them see them before the day.
+ */
+export interface Vows {
+  /** to each other */
+  you?: string;
+  /** to the land */
+  land?: string;
+  /** to all the life they will tend there */
+  life?: string;
+  /** to God, however they see God */
+  god?: string;
+}
+export const VOW_PARTS = ["you", "land", "life", "god"] as const;
+export type VowPart = (typeof VOW_PARTS)[number];
+
 /** A wedding walks every stage. A land design is the map on its own: no circle, no day. */
 export type PlanKind = "wedding" | "land";
 
@@ -299,7 +317,9 @@ export interface Plan {
   createdAt: string;
   updatedAt: string;
   couple: {
-    seats: Record<Seat, { word: Word; name?: string; joined: boolean; ownWords?: string }>;
+    seats: Record<Seat, { word: Word; name?: string; joined: boolean; ownWords?: string; vows?: Vows }>;
+    /** already a couple, now marrying a land: the story stage speaks to them as they are */
+    together?: boolean;
     howWeMet?: string;
     children?: boolean;
   };

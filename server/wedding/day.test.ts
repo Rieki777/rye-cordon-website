@@ -182,7 +182,7 @@ describe("the print pack in the sample wedding", () => {
   });
 
   it("has the heading, the map in ink, the eve boxes and the stake labels", () => {
-    expect(html).toContain("Sarah, Goddess, and John, God");
+    expect(html).toContain("Sarah and John, Space of Love design");
     expect(html).toContain("Saturday, March 13, 2027");
     expect(html).toContain("The south meadow, Hollis farm");
     expect(html).toContain("<svg");

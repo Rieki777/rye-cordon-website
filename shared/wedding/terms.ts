@@ -16,14 +16,14 @@ export interface Who {
   name?: string;
   /** how to refer to them in a sentence: "Sarah", or "the Goddess" when no name was given */
   call: string;
-  /** the full form for headings and print: "Sarah, Goddess", or "Goddess" */
+  /** how they are named where there is room for one name: "Sarah", or "Goddess" when no name was given */
   full: string;
 }
 
 export function who(plan: Couple, seat: Seat): Who {
   const s = plan.couple.seats[seat];
   const name = s.name?.trim() || undefined;
-  return { word: s.word, name, call: name ?? `the ${s.word}`, full: name ? `${name}, ${s.word}` : s.word };
+  return { word: s.word, name, call: name ?? `the ${s.word}`, full: name ?? s.word };
 }
 
 /** "Sarah and John", "Sarah and a God", or "A Goddess and a God" */
@@ -36,11 +36,19 @@ export function coupleTitle(plan: Couple): string {
   return `A ${a.word} and a ${b.word}`;
 }
 
-/** For print and headings: "Sarah, Goddess, and John, God" */
+/**
+ * For print and headings: "Sarah and John, Space of Love design". God and
+ * Goddess stand where we would otherwise say he or she. Once a name is given,
+ * the name is what we use.
+ */
 export function coupleFull(plan: Couple): string {
-  const a = who(plan, "a");
-  const b = who(plan, "b");
-  return a.name || b.name ? `${a.full}, and ${b.full}` : `${a.word} and ${b.word}`;
+  return `${coupleTitle(plan)}, Space of Love design`;
+}
+
+/** The name of a design: a land design's own name, or the couple's heading. */
+export function designTitle(plan: Pick<Plan, "couple" | "kind" | "name">): string {
+  if (plan.kind === "land") return plan.name?.trim() || "A land design";
+  return coupleFull(plan);
 }
 
 /** How `seat` is spoken of by their beloved: "my beloved Goddess" */
