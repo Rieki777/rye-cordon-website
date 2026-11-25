@@ -314,7 +314,7 @@ describe("what the first page of a new design sends", () => {
 describe("the shell of a land design", () => {
   it("offers exactly The land, The design, Other eyes, Print and Settings, and never says wedding", () => {
     const html = held_(landView(), "place", h("p", null, "inside"), true);
-    const nav = html.match(/<nav[^>]*aria-label="Stages of the rite"[\s\S]*?<\/nav>/)?.[0] ?? "";
+    const nav = html.match(/<nav[^>]*aria-label="Parts of this design"[\s\S]*?<\/nav>/)?.[0] ?? "";
     const titles = [...nav.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
     expect(titles).toEqual(["The land", "The design", "Other eyes", "Print", "Settings"]);
     expect(stagesFor("partner", "land").map((s) => s.title)).toEqual(titles);

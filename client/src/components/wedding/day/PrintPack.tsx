@@ -177,6 +177,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
                   </ol>
                 </div>
               ))}
+              {plan.items.some((i) => i.plantId?.startsWith("pp-")) ? <p className="wp-mapcap">Some plant data from Permapeople.org, CC BY-SA 4.0</p> : null}
             </>
           ) : (
             <p>{PLANT_LIST.none}</p>
