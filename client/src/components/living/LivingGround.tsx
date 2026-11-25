@@ -15,7 +15,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BUILDINGS, LAYERS, PLANTS, SHIPS, VILLAGE_SHEET, paint, onPaint, type Building, type Plant, type Ship } from "./forest";
-import { loadZones, zoneOf, type Zone } from "./zones";
+import { loadZones, nearestOf, zoneOf, type Zone } from "./zones";
 import { clearForest, forestSummary, loadForest, saveForest } from "./forestStore";
 import { FILM_COUNT, filmsSeen } from "./VideoZeppelin";
 import { canForestSound, setForestLayers, setForestSound } from "./forestSound";
@@ -1164,11 +1164,20 @@ export default function LivingGround({
       const old = performance.now() - 60000; // long since grown: no bounce, no ripple
       const drawn = W < 760 ? 34 : 72;
       held = s.plants.slice(0, Math.max(0, s.plants.length - drawn)) as typeof held;
+      // where a saved plant or building goes now: its own spot on the meadow;
+      // if the painting changed under it (a city or a grove where a meadow was),
+      // the nearest meadow. Anything that was in the sky or the roots, which
+      // earlier versions allowed on phones, quietly returns to the soil.
+      const home = (u: number, v: number): [number, number] | null => {
+        const z = zoneAtWorld(u, v);
+        if (z === "meadow") return [u, v];
+        if (z === "sky" || z === "soil") return null;
+        return nearestOf(painting, u, v, "meadow");
+      };
       for (const sp of s.plants.slice(-drawn)) {
-        // earlier versions could plant in the sky on phones; those quietly return to the soil
-        if (zoneAtWorld(sp.u, sp.v) !== "meadow") continue;
+        const at = home(sp.u, sp.v);
         const p = PLANTS.find((x) => x.id === sp.id);
-        if (p) plants.push({ id: ++seq, p, u: sp.u, v: sp.v, size: sp.s, flip: sp.f, born: old, dying: 0, sway: 0, swayV: 0, label: false });
+        if (at && p) plants.push({ id: ++seq, p, u: at[0], v: at[1], size: sp.s, flip: sp.f, born: old, dying: 0, sway: 0, swayV: 0, label: false });
       }
       // the mycelium finds its way back between neighbors, already grown and quiet
       plants.forEach((q, i) => {
@@ -1182,9 +1191,9 @@ export default function LivingGround({
       });
       s.found.forEach((id) => found.add(id));
       for (const sb of s.village) {
-        if (zoneAtWorld(sb.u, sb.v) !== "meadow") continue;
+        const at = home(sb.u, sb.v);
         const b = BUILDINGS.find((x) => x.id === sb.id);
-        if (b) village.push({ key: ++seq, b, u: sb.u, v: sb.v, size: sb.s, born: old, dying: 0, label: false });
+        if (at && b) village.push({ key: ++seq, b, u: at[0], v: at[1], size: sb.s, born: old, dying: 0, label: false });
       }
       s.ships.forEach((id) => shipsFound.add(id));
       // tell the field guide and base camp, without a toast or a chime
