@@ -1543,3 +1543,17 @@ html.lg-building body { cursor: crosshair; }
 /* the hello card's "New here?" box */
 .ex-new-box { max-width: 34rem; padding: 12px 14px; border: 1.5px solid rgba(44,100,100,.45); border-radius: 10px; background: rgba(248,242,227,.85); }
 .ex-new-box + .ex-village-box { margin-top: 12px; }
+
+/* the zeppelins let taps through to the sky and land behind them; only the film screen is a button */
+.zep, .zep-flight, .zep-craft, .zep-caption { pointer-events: none; }
+.zep-screen { pointer-events: auto; }
+/* phones: open meadow between the waypoints, so there's always ground to plant on */
+@media (max-width: 759px) {
+  .ex-stop { margin-bottom: 9rem; }
+}
+/* the field guide's messages never sit between a finger and the land */
+.lg-guide { pointer-events: none; }
+.lg-guide > :not(.lg-toast):not(.lg-hint) { pointer-events: auto; }
+.lg-toast, .lg-hint { pointer-events: none; }
+html.lg-seeing .lg-guide > *, html.lg-lookout .lg-guide > * { pointer-events: none !important; }
+@media (max-width: 767px) { .lg-guide.is-top > * { pointer-events: none; } }
