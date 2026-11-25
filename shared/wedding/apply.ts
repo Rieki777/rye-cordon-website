@@ -27,6 +27,7 @@ import {
   type Layer,
   type PlaceFacts,
   type PlanKind,
+  type Shared,
 } from "./types";
 
 export interface ApplyCtx {
@@ -151,6 +152,16 @@ export function newDocs(wid: string, input: NewWedding, ctx: ApplyCtx): Docs {
   if (input.together) d.plan.couple.together = true;
   if (input.name?.trim()) d.plan.name = input.name.trim().slice(0, LIMITS.name);
   return d;
+}
+
+/** Mark a design as shared with everyone, or as private again (null). The commons route calls this after it has written or removed the public copy. */
+export function withShared(docs: Docs, shared: Shared | null, ctx: ApplyCtx): Docs {
+  const plan = structuredClone(docs.plan);
+  if (shared) plan.shared = shared;
+  else delete plan.shared;
+  plan.v += 1;
+  plan.updatedAt = ctx.now;
+  return { ...docs, plan };
 }
 
 /**

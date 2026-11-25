@@ -347,6 +347,27 @@ export interface Vows {
 export const VOW_PARTS = ["you", "land", "life", "god"] as const;
 export type VowPart = (typeof VOW_PARTS)[number];
 
+/**
+ * A design its people chose to share with everyone. What is public is a copy
+ * made at that moment and kept apart from the design itself: the map, the
+ * climate and ecoregion, a title and a few words. Never the circle, the day,
+ * the journal, the words, kin, emails, links, or where exactly the land is.
+ */
+export interface Shared {
+  /** the public id: /space/d/<id> */
+  id: string;
+  title: string;
+  /** a few words about it, in their own voice */
+  about?: string;
+  /** the name they chose to sign it with, if any */
+  by?: string;
+  /** the ground picture is shared too (off unless they say so: an aerial photo can show where the land is) */
+  picture: boolean;
+  /** when it was first shared, and when the public copy was last renewed */
+  at: string;
+  renewedAt: string;
+}
+
 /** A wedding walks every stage. A land design is the map on its own: no circle, no day. */
 export type PlanKind = "wedding" | "land";
 
@@ -357,6 +378,8 @@ export interface Plan {
   kind?: PlanKind;
   /** a land design's own name: "Hillside homestead" */
   name?: string;
+  /** present while this design is shared with everyone */
+  shared?: Shared;
   /**
    * A land design that has called its people to a planting day. It then has
    * the visiting, the invitations, the circle, the day and the living map,

@@ -94,3 +94,16 @@ Round 5 lanes:
 
 - **C1, the year and the days.** `client/src/components/wedding/ring/*`, `shared/wedding/copy.ts`, `shared/wedding/canon.ts` (add only), a new `shared/wedding/year.ts`, and tests `server/wedding/ring.test.ts`, `copy.test.ts`, `year.test.ts`.
 - **C2, the circle for everyone.** `client/src/components/wedding/circle/*`, `client/src/components/wedding/day/*`, `client/src/styles/wedding-print.css`, a new `shared/wedding/dayWords.ts`, and tests `server/wedding/circle.test.ts`, `day.test.ts`.
+
+# Round 4: the commons
+
+Rye's rule: everything is private until its people choose to share it, and there is one shared library across all designs so everyone learns from everyone.
+
+What the lead added (do not edit these files): `Shared` and `Plan.shared` in types.ts; `withShared(docs, shared | null, ctx)` in apply.ts.
+
+What is public when a design is shared is a separate copy, made at that moment: the land's shape and size, the items (role, plant, label, place, layer, lines, areas), the climate, hardiness zone and ecoregion name, the title, the few words and the chosen signature. Never public: names of the couple unless typed as the signature, the circle, claims, households, the day, the journal, Our words, kin, reflections, optional teachings, emails, any link or key, notes and suggestions, the place's pin (even rounded), the places they visited, and the ground picture unless they tick it. Labels and words are passed through the same cleaning as everywhere (no links, length caps).
+
+Lanes:
+
+- **N, wild neighbors.** In flight.
+- **P, the commons.** `shared/wedding/commons.ts` (new, pure: what goes into a public copy), `server/wedding/commons.ts` (new), one registration line in `server/wedding/routes.ts` and in `server/_core/index.ts`, buckets in `server/wedding/limits.ts`, `client/src/pages/wedding/{Library,SharedDesign}.tsx` (new), the routes for them in `client/src/App.tsx`, `shared/pageMeta.ts`, `client/public/sitemap.xml`, the share card in `client/src/components/wedding/journey/SettingsStage.tsx`, a link from `client/src/pages/wedding/Space.tsx`, and tests `server/wedding/commons.test.ts`, `server/http.test.ts`, `server/wedding/journey.test.ts`.
