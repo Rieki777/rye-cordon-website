@@ -7,8 +7,9 @@
  * the watering rhythm, the days after (partners), the yearly round with its
  * real dates, kin and who the land is for, the plantings still to come, and
  * (for the couple, if they kept them) the first night and the two nights
- * apart, and remembrance. A land design reads the same, worded for its
- * planting day.
+ * apart, and remembrance. For the partners, and only if they turn them on,
+ * come the cards for welcoming a child and learning on the land. A land
+ * design reads the same, worded for its planting day.
  */
 
 import { useMemo, useState } from "react";
@@ -20,6 +21,7 @@ import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { SOURCES } from "@shared/wedding/canon";
 import { ADDONS, KINFOLK, LAND_COPY, LIVING, STAGE_COPY } from "@shared/wedding/copy";
 import type { Item, Journal, Season, Years } from "@shared/wedding/types";
+import { ChildCards } from "./ChildCards";
 import { DaysAfter } from "./DaysAfter";
 import { Tellings } from "./FirstNight";
 import { From } from "./Fold";
@@ -166,6 +168,8 @@ function LivingMap() {
         </section>
 
         {partner ? <DaysAfter /> : null}
+
+        {partner ? <ChildCards /> : null}
 
         <section aria-labelledby="live-round">
           <h2 id="live-round" className={sectionHead}>

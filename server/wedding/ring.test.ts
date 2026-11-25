@@ -7,14 +7,19 @@
 
 import React, { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "fs";
+import path from "path";
 import { Router } from "wouter";
 import { describe, expect, it, vi } from "vitest";
 import { demoDocs } from "../../shared/wedding/demo";
-import { ADDONS, CONDITIONS, GAMES, KINFOLK, LIVING } from "../../shared/wedding/copy";
+import { applyStep } from "../../shared/wedding/apply";
+import { RULING_BODIES, RULING_PANEL } from "../../shared/wedding/canon";
+import { ADDONS, CHILD, CONDITIONS, GAMES, KINFOLK, LEARN, LIVING, RULING, WHO_MEET } from "../../shared/wedding/copy";
+import { plantById } from "../../shared/wedding/plants";
 import { daysBetween, holidaysOf } from "../../shared/wedding/year";
 import { freshWedding, PA, run } from "./testkit";
 import { viewFor } from "../../shared/wedding/view";
-import type { Actor, Item, View } from "../../shared/wedding/types";
+import { LIMITS, ROLE_KIND, type Actor, type Item, type View } from "../../shared/wedding/types";
 
 // a stand-in for the store, so a test can hand a stage any view it likes
 // store.tsx is written for the browser build's JSX setting, so give the server a React to find
@@ -27,12 +32,15 @@ vi.mock("../../client/src/components/wedding/store", async (original) => {
 });
 
 import { SampleProvider } from "../../client/src/components/wedding/store";
+import { ChildCards } from "../../client/src/components/wedding/ring/ChildCards";
+import { RulingCard } from "../../client/src/components/wedding/ring/RulingCard";
+import { WhoIHopeToMeet } from "../../client/src/components/wedding/ring/WhoIHopeToMeet";
 import ConditionsStage from "../../client/src/components/wedding/ring/ConditionsStage";
 import EveStage from "../../client/src/components/wedding/ring/EveStage";
 import FestivitiesStage from "../../client/src/components/wedding/ring/FestivitiesStage";
 import LivingStage from "../../client/src/components/wedding/ring/LivingStage";
 import {
-  cap, careKey, cleanAnswers, countSentence, dayWords, draftKey, gatheringFromHoliday, groupLater, monthDay, readCare, readDraft, readName, ripeNow, safeUrl, stampWords, timeWords, writeCare, writeDraft, writeName,
+  cap, careKey, cleanAnswers, countSentence, dayWords, draftKey, gatheringFromHoliday, groupLater, keepStep, monthDay, readCare, readDraft, readName, ripeNow, ruledPlants, safeUrl, showFirst, stampWords, timeWords, writeCare, writeDraft, writeName,
   type TextStore,
 } from "../../client/src/components/wedding/ring/helpers";
 
@@ -1055,5 +1063,274 @@ describe("the land through the years", () => {
       d.plan.name = "Hill Farm";
     });
     expect(textOfHtml(html.slice(html.indexOf("The land through the years"), html.indexOf("The first two summers")))).not.toMatch(/wedding/i);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* round 7, lane U: welcoming a child, learning, ruling bodies, solo   */
+/* ------------------------------------------------------------------ */
+
+const ELDER: Actor = { role: "elder", guestId: "t-e" };
+const teachingOn = (id: "child-tree" | "conception") => (d: ReturnType<typeof demoDocs>) => {
+  d.priv.addons = { [id]: true };
+};
+const cards = (open = true) => () => h(ChildCards, { open });
+const readSrc = (rel: string) => readFileSync(path.resolve(import.meta.dirname, "../..", rel), "utf8");
+const marker = "the cot by the south window";
+
+describe("the cards for welcoming a child", () => {
+  const TITLES = [CHILD.first.title, CHILD.places.title, CHILD.birth.title, CHILD.walk.title];
+  const LEARNING = [LEARN.skills.title, LEARN.show.title];
+
+  it("are not on a wedding's living map until the teaching is on", () => {
+    const html = render(stages.living, "partner");
+    expect(html).not.toContain("Welcoming a child");
+    for (const t of TITLES) expect(html).not.toContain(esc(t));
+    expect(html).not.toContain(CHILD.turnOn.label);
+  });
+
+  it("show to partners when the tree for each child is on, or welcoming a child is on, and closed", () => {
+    for (const id of ["child-tree", "conception"] as const) {
+      const html = render(stages.living, "partner", teachingOn(id));
+      expect(html).toContain("Welcoming a child");
+      for (const t of [...TITLES, ...LEARNING]) expect(html, t).toContain(esc(t));
+      expect(html).toContain("A thing to consider");
+      // closed until opened: no card's own words are in the page
+      expect(html).not.toContain(CHILD.first.text);
+    }
+  });
+
+  it("are never given to a household, a guest or an elder, even with the teaching on", () => {
+    for (const who of ["household", "guest"] as const) {
+      const html = render(stages.living, who, teachingOn("child-tree"));
+      expect(html).not.toContain("Welcoming a child");
+      for (const t of [...TITLES, ...LEARNING]) expect(html).not.toContain(esc(t));
+    }
+    swap.ctx = ctxFor(viewFor(demoDocs(), ELDER));
+    try {
+      expect(renderToStaticMarkup(h(Router, { ssrPath: "/w/test/x" } as never, h(ChildCards, { open: true })))).toBe("");
+    } finally {
+      swap.ctx = null;
+    }
+  });
+
+  it("tell each teaching in a sentence or two with its book and chapter, and keep a note just for the two", () => {
+    const html = render(cards(), "partner", teachingOn("child-tree"));
+    const t = text(html);
+    for (const c of [CHILD.first, CHILD.places, CHILD.birth, CHILD.walk, LEARN.skills, LEARN.show]) {
+      expect(t, c.title).toContain(esc(c.text.slice(0, 60)));
+      for (const s of c.source) expect(t, s).toContain(esc(s));
+      expect(c.source.every((s) => /^Book \d/.test(s))).toBe(true);
+      expect(c.text.split(/(?<=\.)\s/).length).toBeLessThanOrEqual(3);
+    }
+    // each welcome card keeps one note, just for the two of us. The two free lists add a line each.
+    expect(html.match(new RegExp(esc(CHILD.keep), "g"))!.length).toBe(4);
+    expect(html.match(new RegExp(esc(LEARN.skills.add), "g"))!.length).toBe(2);
+    expect(text(html)).toContain("kept just for the two of us");
+    expect(t).toContain("I give no medical advice");
+    expect(t).toContain("one voice among the many a family listens to");
+    expect(t).toContain("Your midwife or doctor is the one to talk with about the birth itself.");
+  });
+
+  it("make no claim about health or a child's growth, and use none of the left-out teachings", () => {
+    const html = render(cards(), "partner", teachingOn("child-tree"));
+    const t = text(html);
+    expect(t).not.toMatch(/\b(milestone|develop|healthy|cure|heal|prevent|hospital|placenta|drug|intervention|telegony|virgin|months old|years old)\b/i);
+    expect(t).not.toMatch(/[–—]/);
+    expect(t).not.toMatch(/\b(bride|groom|husband|wife)\b/i);
+    // the school chapter's own title carries the books' name for the ancient people, and only the closed panel cites it
+    const closedPanel = html.match(/<details class="wr-canon">[\s\S]*?<\/details>/g) ?? [];
+    expect(closedPanel.join("")).toContain("Vedruss school");
+    expect(html.replace(/<details class="wr-canon">[\s\S]*?<\/details>/g, "")).not.toContain("Vedruss");
+  });
+
+  it("offer a land design one quiet switch, and the cards only once it is on, and never say wedding", () => {
+    const off = text(render(cards(), "partner", (d) => (asLand(d), (d.priv.addons = {}))));
+    expect(off).toContain(CHILD.turnOn.label);
+    expect(off).not.toContain(CHILD.first.title);
+    const on = text(
+      render(cards(), "partner", (d) => {
+        asLand(d);
+        d.priv.addons = { "child-tree": true };
+        for (const i of d.plan.items) {
+          i.label = i.label.replace(/wedding/gi, "planting");
+          if (i.childName) i.childName = i.childName.replace(/wedding/gi, "planting");
+        }
+      }),
+    );
+    expect(on).toContain(CHILD.first.title);
+    expect(on).toContain(CHILD.turnOn.label);
+    expect(on).not.toMatch(/wedding|beloved|God|Goddess/i);
+    // and a wedding is never offered the switch
+    expect(text(render(cards(), "partner", (d) => (d.priv.addons = {})))).not.toContain(CHILD.turnOn.label);
+    // nor is anyone else offered it
+    expect(render(stages.living, "guest", asLand)).not.toContain(CHILD.turnOn.label);
+  });
+
+  it("list what is kept, only the private notes, each with a way to take it out", () => {
+    const html = render(cards(), "partner", (d) => {
+      d.priv.addons = { "child-tree": true };
+      d.after.journal.push(
+        { id: "p1", name: "Goddess", by: "partner", seat: "a", text: `${CHILD.places.cotPrefix} ${marker}`, createdAt: "2027-01-01T00:00:00.000Z", private: true },
+        // a public note that happens to begin the same way is not a kept one
+        { id: "p2", name: "Goddess", by: "partner", seat: "a", text: `${CHILD.places.cotPrefix} a public line`, createdAt: "2027-01-02T00:00:00.000Z" },
+      );
+    });
+    expect(html).toContain(marker);
+    expect(html).not.toContain("a public line");
+    expect(html).toContain(`aria-label="${CHILD.remove}: ${marker.slice(0, 40)}"`);
+  });
+
+  it("take the plants to show first from this design's own plants, with no ages or counts", () => {
+    const html = render(cards(), "partner", teachingOn("child-tree"));
+    const t = text(html);
+    for (const s of [LEARN.show.familyTree, LEARN.show.childTree, LEARN.show.nearestFruit, LEARN.show.inBloom]) expect(t).toContain(s);
+    expect(t).toContain(LEARN.show.footer);
+    const docs = demoDocs();
+    const pick = showFirst(docs.plan, "spring");
+    expect(pick.familyTree?.role).toBe("family-tree");
+    expect(pick.childTrees.every((i) => i.role === "child-tree" || !!i.childName)).toBe(true);
+    // the nearest fruit is the nearest to the house, among the plants that give food
+    const home = docs.plan.items.find((i) => i.role === "house")?.at ?? docs.plan.land.gate;
+    const fruit = pick.nearestFruit;
+    if (fruit) {
+      const d = (i: Item) => Math.hypot(i.at!.x - home.x, i.at!.y - home.y);
+      const others = docs.plan.items.filter((i) => i.at && ROLE_KIND[i.role] === "plant" && plantById(i.plantId) && (plantById(i.plantId)!.harvest.length > 0 || plantById(i.plantId)!.colors.fruitSeason));
+      for (const o of others) expect(d(fruit)).toBeLessThanOrEqual(d(o) + 1e-9);
+    }
+    // a bare design has none of them, and says so kindly
+    const bare = showFirst({ items: [], land: docs.plan.land }, "summer");
+    expect(bare).toEqual({ childTrees: [] });
+  });
+});
+
+describe("every note the child cards keep is private", () => {
+  const prefixes = [CHILD.first.prefix, CHILD.places.cotPrefix, CHILD.places.playPrefix, CHILD.birth.prefix, CHILD.walk.prefix, LEARN.skills.skillPrefix, LEARN.skills.teacherPrefix];
+
+  it("is built by keepStep, and only keepStep, so it always carries private: true", () => {
+    for (const p of prefixes) {
+      const s = keepStep(p, "  a line   with   spaces ", "item1");
+      expect(s).toMatchObject({ step: "journal.add", private: true, itemId: "item1" });
+      expect(s.text).toBe(`${p} a line with spaces`);
+      expect(keepStep(p, "x")).not.toHaveProperty("itemId");
+    }
+    expect(keepStep("P:", "y".repeat(2000)).text.length).toBeLessThanOrEqual(LIMITS.note);
+    // the screen itself never sends a note any other way
+    const src = readSrc("client/src/components/wedding/ring/ChildCards.tsx");
+    expect(src).not.toMatch(/step:\s*"journal\.add"/);
+    expect(src.match(/keepStep\(/g)!.length).toBe(1);
+    for (const p of prefixes) expect(p.endsWith(":")).toBe(true);
+  });
+
+  it("is never sent to a household, a guest or an elder, and a partner gets it back", () => {
+    let docs = demoDocs();
+    let n = 0;
+    for (const p of prefixes) {
+      docs = applyStep(docs, keepStep(p, `${marker} for ${p.length}`, docs.plan.items[0].id), { role: "partner", seat: "a", guestId: "g-a" }, { now: "2027-06-01T08:00:00.000Z", id: () => `cc${++n}` }).docs;
+    }
+    expect(docs.after.journal.filter((j) => j.text.includes(marker))).toHaveLength(prefixes.length);
+    expect(docs.after.journal.filter((j) => j.text.includes(marker)).every((j) => j.private === true)).toBe(true);
+    const partner = viewFor(docs, { role: "partner", seat: "b", guestId: "g-b" });
+    expect(JSON.stringify(partner.after.journal)).toContain(marker);
+    for (const actor of [{ role: "household" as const, householdId: docs.circle.households[0].id, guestId: "g-h" }, { role: "guest" as const, guestId: "g-g" }, ELDER]) {
+      expect(JSON.stringify(viewFor(docs, actor)), actor.role).not.toContain(marker);
+    }
+  });
+});
+
+describe("the ruling bodies of plants", () => {
+  const plant = (over: Partial<Item>): Item => ({ id: "x", role: "companion", label: "a plant", qty: 1, when: "day", gift: { open: true }, touchedBy: "a", touchedAt: "", ...over }) as Item;
+
+  it("finds the plants the books name, by name, Latin name or label, and nothing the books do not", () => {
+    const got = ruledPlants([
+      plant({ id: "1", plantId: "mint", label: "the mint", qty: 2 }),
+      plant({ id: "2", plantId: "garlic", label: "garlic by the gate" }),
+      plant({ id: "3", plantId: "dandelion", label: "dandelion" }),
+      plant({ id: "4", custom: { name: "Climbing rose", crownM: 1, heightM: 2 }, label: "Climbing rose" }),
+      plant({ id: "5", custom: { name: "Lily of the valley", crownM: 1, heightM: 1 }, label: "Lily of the valley" }),
+      plant({ id: "6", custom: { name: "Calendula", crownM: 1, heightM: 1 }, label: "Calendula" }),
+      plant({ id: "7", plantId: "rosemary", label: "rosemary" }),
+      plant({ id: "8", plantId: "black-pepper", label: "black pepper" }),
+      plant({ id: "9", plantId: "holy-basil", label: "holy basil" }),
+      plant({ id: "10", plantId: "roselle", label: "roselle" }),
+    ]);
+    expect(got.mercury.map((r) => [r.name, r.qty])).toEqual([["the mint", 2], ["holy basil", 1]]);
+    expect(got.mars.map((r) => r.name)).toEqual(["garlic by the gate"]);
+    expect(got.sun.map((r) => r.name).sort()).toEqual(["Calendula", "dandelion"]);
+    expect(got.venus.map((r) => r.name).sort()).toEqual(["Climbing rose", "roselle"]);
+    // the one lily is the lily of the valley, once
+    expect(got.moon.map((r) => [r.name, r.as])).toEqual([["Lily of the valley", "Lily of the valley"]]);
+    // rosemary is not a rose, and black pepper is not the books' fiery pepper
+    expect(Object.values(got).flat().map((r) => r.name)).not.toContain("rosemary");
+    expect(Object.values(got).flat().map((r) => r.name)).not.toContain("black pepper");
+  });
+
+  it("is built from a clear list in the canon file: five bodies and the plants the books name under each", () => {
+    expect(RULING_BODIES.map((b) => b.id)).toEqual(["sun", "moon", "venus", "mars", "mercury"]);
+    expect(RULING_BODIES.map((b) => b.plants.length)).toEqual([4, 5, 3, 5, 4]);
+    expect(RULING_BODIES[0].plants.map((p) => p.name)).toEqual(["Sunflower", "Dandelion", "Calendula", "St. John's wort"]);
+    expect(RULING_PANEL.source[0]).toContain("Book 4");
+  });
+
+  it("shows as a care card under the days after, tells the teaching as the books' own, and names this design's plants", () => {
+    const html = render(() => h(RulingCard, { open: true }), "partner", (d) => {
+      d.plan.items.push(plant({ id: "r1", plantId: "mint", label: "the mint", qty: 3, at: { x: 5, y: 5 } }));
+    });
+    const t = text(html);
+    expect(t).toContain(RULING.title);
+    expect(t).toContain(esc("This is the books' teaching"));
+    expect(t).toContain(esc("I make no claim about plants or about anyone's body"));
+    for (const b of RULING_BODIES) expect(t).toContain(b.name);
+    expect(t).toContain("the mint (3)");
+    expect(t).toContain("Book 4, Co-Creation: A secret science");
+    expect(t).toContain("See the direct canon");
+    expect(t).not.toMatch(/[–—]/);
+    // it sits under the care toggle, which is off until a partner turns it on
+    expect(render(stages.living, "partner")).not.toContain(RULING.title);
+    expect(readSrc("client/src/components/wedding/ring/DaysAfter.tsx")).toMatch(/care \? \([\s\S]*<RulingCard \/>/);
+    // and a household or guest never has the days after
+    for (const who of ["household", "guest"] as const) expect(render(stages.living, who)).not.toContain(RULING.title);
+  });
+
+  it("says so kindly when nothing in the design is a plant the books name", () => {
+    const html = render(() => h(RulingCard, { open: true }), "partner", (d) => {
+      d.plan.items = d.plan.items.filter((i) => ROLE_KIND[i.role] !== "plant");
+    });
+    expect(text(html)).toContain(RULING.anyNone);
+  });
+});
+
+describe("who I hope to meet", () => {
+  const alone = (d: ReturnType<typeof demoDocs>) => {
+    asLand(d);
+    d.plan.couple.seats.b.joined = false;
+  };
+
+  it("retells the books' first condition, keeps one private text, and is never matchmaking", () => {
+    const html = render(() => h(WhoIHopeToMeet, { open: true }), "partner", alone);
+    const t = text(html);
+    expect(t).toContain(WHO_MEET.title);
+    expect(t).toContain("many gatherings, long talks");
+    expect(t).toContain("a match of what two souls hope for");
+    expect(t).toContain("takes years");
+    expect(t).toContain("It is not a way to find anyone");
+    expect(t).toContain("Nobody is matched, and nothing here is shared");
+    expect(t).toContain("Book 8 part 2, Rites of Love: Why does love come and go?");
+    expect(t).not.toMatch(/wedding|beloved|God|Goddess|bride|groom|husband|wife/i);
+    expect(html).toContain('<textarea');
+    expect(t).toContain(WHO_MEET.privacy);
+  });
+
+  it("shows what was kept, and a way to take it out", () => {
+    const html = render(() => h(WhoIHopeToMeet, { open: true }), "partner", (d) => {
+      alone(d);
+      d.plan.couple.howWeMet = "Someone who keeps bees and likes long walks.";
+    });
+    expect(html).toContain("Someone who keeps bees");
+    expect(html).toContain(WHO_MEET.clear);
+  });
+
+  it("is for the partner only", () => {
+    for (const who of ["household", "guest"] as const) expect(render(() => h(WhoIHopeToMeet, { open: true }), who, alone)).toBe("");
   });
 });

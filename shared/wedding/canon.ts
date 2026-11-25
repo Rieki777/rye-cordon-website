@@ -169,3 +169,122 @@ export const WELCOME_PANEL: CanonPanel = {
   ],
   source: ["Book 8 part 2, Rites of Love: The Vedruss birth"],
 };
+
+/* ---------------- welcoming a child, learning on the land, and who I hope to meet ---------------- */
+
+/**
+ * Book and chapter lines for the child cards, the solo page and the ruling
+ * bodies of plants. They stay free of the books' own name for the ancient
+ * people, so a screen can show them; the one chapter that carries that name in
+ * its title is cited inside the school panel below.
+ */
+export const CHILD_SOURCES = {
+  thought: "Book 4, Co-Creation: On the raising of children",
+  conceptionDay: "Book 8 part 2, Rites of Love: the deep teaching",
+  welcomePlaces: "Book 4, Co-Creation: On the raising of children",
+  birthPlace: "Book 8 part 2, Rites of Love: Where should we have our babies?",
+  firstWalk: "Book 8 part 1, The New Civilization: I am giving birth to you, my angel",
+  watching: "Book 6, The Book of Kin: Who raises our children?",
+  school: "Book 8 part 2, Rites of Love (the chapter on the children's school)",
+  ownTree: "Book 6, The Book of Kin: Conversation with my son",
+  firstCondition: WHY,
+  ruling: "Book 4, Co-Creation: A secret science",
+};
+
+/** The children's school, and the wise visitors who came for a week or two. For the "learning on the land" card. */
+export const SCHOOL_PANEL: CanonPanel = {
+  paraphrase: [
+    "In the books, the children of the old peoples did not go to a school as we know it. Their school was the village, the land, the festivals and the wise visitors who came and went.",
+    "Each festival needed preparation, and the children made their own songs, dances, costumes and verses for it, sometimes with a grandparent's help. Each visitor had a subject, such as herbs, the stars or songs. They stayed a week or two in a settlement, taught whoever wished to come, and moved on. No child was made to attend.",
+  ],
+  source: ["Book 8 part 2, Rites of Love: The Vedruss school", CHILD_SOURCES.watching],
+};
+
+/**
+ * The ruling bodies of plants, as the books list them. Each plant name is one
+ * the books name. `match` holds the lower-case words a plan's plant name, Latin
+ * name or label may carry to count as that plant, and `not` words that rule a
+ * match out (black pepper is not the books' sharp, fiery pepper).
+ */
+export interface RulingPlant {
+  name: string;
+  match: string[];
+  not?: string[];
+}
+
+export interface RulingBody {
+  id: "sun" | "moon" | "venus" | "mars" | "mercury";
+  name: string;
+  /** what the books say its plants carry, in a few words */
+  gives: string;
+  plants: RulingPlant[];
+}
+
+export const RULING_BODIES: RulingBody[] = [
+  {
+    id: "sun",
+    name: "The Sun",
+    gives: "warmth and strong life",
+    plants: [
+      { name: "Sunflower", match: ["sunflower", "helianthus"] },
+      { name: "Dandelion", match: ["dandelion", "taraxacum"] },
+      { name: "Calendula", match: ["calendula"] },
+      { name: "St. John's wort", match: ["st. john's wort", "st john's wort", "hypericum"] },
+    ],
+  },
+  {
+    id: "moon",
+    name: "The Moon",
+    gives: "calm and rest",
+    plants: [
+      { name: "Lily", match: ["lily", "lilium"], not: ["lily of the valley"] },
+      { name: "Lily of the valley", match: ["lily of the valley", "convallaria"] },
+      { name: "Watermelon", match: ["watermelon", "citrullus"] },
+      { name: "Cucumber", match: ["cucumber", "cucumis sativus"] },
+      { name: "Cabbage", match: ["cabbage"] },
+    ],
+  },
+  {
+    id: "venus",
+    name: "Venus",
+    gives: "beauty and harmony",
+    plants: [
+      { name: "Rose", match: ["rose", "rosa"] },
+      { name: "Peony", match: ["peony", "paeonia"] },
+      { name: "Hibiscus", match: ["hibiscus", "roselle"] },
+    ],
+  },
+  {
+    id: "mars",
+    name: "Mars",
+    gives: "fire for work",
+    plants: [
+      { name: "Onion", match: ["onion", "allium cepa"] },
+      { name: "Garlic", match: ["garlic", "allium sativum"] },
+      { name: "Horseradish", match: ["horseradish", "armoracia"] },
+      { name: "Pepper", match: ["pepper", "capsicum", "chili", "chilli"], not: ["black pepper", "piper"] },
+      { name: "Cayenne", match: ["cayenne"] },
+    ],
+  },
+  {
+    id: "mercury",
+    name: "Mercury",
+    gives: "quickness",
+    plants: [
+      { name: "Mint", match: ["mint", "mentha"] },
+      { name: "Parsley", match: ["parsley", "petroselinum"] },
+      { name: "Dill", match: ["dill", "anethum"] },
+      { name: "Basil", match: ["basil", "ocimum"] },
+    ],
+  },
+];
+
+/** The books' teaching of the ruling bodies, for the optional card. Close paraphrase only. */
+export const RULING_PANEL: CanonPanel = {
+  paraphrase: [
+    "In the books, Anastasia says every plant on the Earth belongs to one of the heavenly bodies. She names the plants of the Sun, the Moon, Venus, Mars and Mercury, and says that planting a family's land with care is arranging those bodies around the home.",
+    "She says the Sun's plants carry warmth and strong life, the Moon's carry calm and rest, Venus's carry beauty and harmony, Mars's carry fire for work, and Mercury's carry quickness. She calls it a science the ancients knew and says it has been forgotten, not disproved.",
+    "This is the books' teaching, told as the books tell it. It is not offered here as science.",
+  ],
+  source: [CHILD_SOURCES.ruling],
+};

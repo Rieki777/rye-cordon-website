@@ -7,6 +7,9 @@
  * joined yet, their invitation link is shown here with Copy and Share.
  * A couple who chose each other long ago (plan.couple.together) is spoken to
  * as they are: they are not meeting, they are marrying a land.
+ * A land design begun alone has no one to say how they met, so in place of that
+ * card it has "Who I hope to meet" (the ring's WhoIHopeToMeet), kept in the
+ * design's one story field.
  */
 
 import { useEffect, useState } from "react";
@@ -14,9 +17,10 @@ import { Link } from "wouter";
 import { Button, ButtonRow, CanonPanel, Card, Check, Field, Notice, Page, Segmented, TextArea } from "@/components/wedding/kit";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
 import { useStage } from "@/components/wedding/nav";
+import { WhoIHopeToMeetBody } from "@/components/wedding/ring/WhoIHopeToMeet";
 import { linkFor, useWedding } from "@/components/wedding/store";
 import type { CanonPanel as CanonData } from "@shared/wedding/canon";
-import { NEW_WAY, STAGE_COPY, TOGETHER_STORY } from "@shared/wedding/copy";
+import { NEW_WAY, STAGE_COPY, TOGETHER_STORY, WHO_MEET } from "@shared/wedding/copy";
 import { openingWords, other, who } from "@shared/wedding/terms";
 import { LIMITS, type Seat, type Word } from "@shared/wedding/types";
 
@@ -111,6 +115,8 @@ export default function StoryStage() {
   const mine = plan.couple.seats[me];
   const there = other(me);
   const bJoined = plan.couple.seats.b.joined;
+  // a land design begun alone has no one to say how they met: it has a page for who it hopes to meet
+  const solo = plan.kind === "land" && !bJoined;
 
   const [writing, setWriting] = useState(!!mine.ownWords);
   const [invite, setInvite] = useState<string | null>(null);
@@ -247,65 +253,74 @@ export default function StoryStage() {
         ))}
       </Card>
 
-      <Card className="mt-6">
-        <h2 className="m-0 text-[1.3rem] font-medium">{together ? TOGETHER_STORY.metTitle : "How we met"}</h2>
-        {plan.kind === "land" ? null : (
+      {solo ? (
+        <Card className="mt-6">
+          <h2 className="m-0 text-[1.3rem] font-medium">{WHO_MEET.title}</h2>
           <div className="mt-2">
-            <p className="wr-hint">
-              {together ? "Three small questions, if they help you look back. Each answer is written into the story below." : "Three small questions, if they help you begin. Each answer is written into the story below, and you can change it there."}
-            </p>
-            {MET_PROMPTS.map((p) => {
-              const text = metParts(plan.couple.howWeMet)[p.key];
-              const words = together ? p.lookBack : p;
-              return (
-                <Field
-                  key={`${p.key}-${text}`}
-                  label={words.label}
-                  hint={words.hint}
-                  defaultValue={text}
-                  maxLength={200}
-                  autoComplete="off"
-                  onBlur={(e) => {
-                    const v = e.currentTarget.value.replace(/\s+/g, " ").trim();
-                    if (v === text) return;
-                    const next = composeMet(plan.couple.howWeMet, p.key, v);
-                    if (next.length <= LIMITS.story) void act({ step: "couple.story", howWeMet: next || null });
-                  }}
-                />
-              );
-            })}
-            <CanonPanel panel={MEETING_CANON} className="mt-3" />
+            <WhoIHopeToMeetBody />
           </div>
-        )}
-        <TextArea
-          key={`met-${plan.couple.howWeMet ?? ""}`}
-          label={together ? TOGETHER_STORY.metLabel : "In a few lines, if you like"}
-          hint={together ? TOGETHER_STORY.metHint : "Your guests will read this on their invitation."}
-          defaultValue={plan.couple.howWeMet ?? ""}
-          maxLength={1200}
-          rows={5}
-          onBlur={(e) => {
-            const v = e.currentTarget.value.trim();
-            if (v !== (plan.couple.howWeMet ?? "")) void act({ step: "couple.story", howWeMet: v || null });
-          }}
-        />
-        <div className="mt-4">
-          <Check
-            label="We have children"
-            checked={!!plan.couple.children}
-            onChange={(e) => void act({ step: "couple.story", children: e.target.checked })}
+        </Card>
+      ) : (
+        <Card className="mt-6">
+          <h2 className="m-0 text-[1.3rem] font-medium">{together ? TOGETHER_STORY.metTitle : "How we met"}</h2>
+          {plan.kind === "land" ? null : (
+            <div className="mt-2">
+              <p className="wr-hint">
+                {together ? "Three small questions, if they help you look back. Each answer is written into the story below." : "Three small questions, if they help you begin. Each answer is written into the story below, and you can change it there."}
+              </p>
+              {MET_PROMPTS.map((p) => {
+                const text = metParts(plan.couple.howWeMet)[p.key];
+                const words = together ? p.lookBack : p;
+                return (
+                  <Field
+                    key={`${p.key}-${text}`}
+                    label={words.label}
+                    hint={words.hint}
+                    defaultValue={text}
+                    maxLength={200}
+                    autoComplete="off"
+                    onBlur={(e) => {
+                      const v = e.currentTarget.value.replace(/\s+/g, " ").trim();
+                      if (v === text) return;
+                      const next = composeMet(plan.couple.howWeMet, p.key, v);
+                      if (next.length <= LIMITS.story) void act({ step: "couple.story", howWeMet: next || null });
+                    }}
+                  />
+                );
+              })}
+              <CanonPanel panel={MEETING_CANON} className="mt-3" />
+            </div>
+          )}
+          <TextArea
+            key={`met-${plan.couple.howWeMet ?? ""}`}
+            label={together ? TOGETHER_STORY.metLabel : "In a few lines, if you like"}
+            hint={together ? TOGETHER_STORY.metHint : "Your guests will read this on their invitation."}
+            defaultValue={plan.couple.howWeMet ?? ""}
+            maxLength={1200}
+            rows={5}
+            onBlur={(e) => {
+              const v = e.currentTarget.value.trim();
+              if (v !== (plan.couple.howWeMet ?? "")) void act({ step: "couple.story", howWeMet: v || null });
+            }}
           />
-        </div>
-        {plan.couple.children ? (
-          <p className="wr-hint mt-2">
-            The books have words for taking a beloved&apos;s children into your family. You will find them in{" "}
-            <Link className="underline underline-offset-4" href={href("conditions")}>
-              the seven conditions
-            </Link>
-            , under the kin rite.
-          </p>
-        ) : null}
-      </Card>
+          <div className="mt-4">
+            <Check
+              label="We have children"
+              checked={!!plan.couple.children}
+              onChange={(e) => void act({ step: "couple.story", children: e.target.checked })}
+            />
+          </div>
+          {plan.couple.children ? (
+            <p className="wr-hint mt-2">
+              The books have words for taking a beloved&apos;s children into your family. You will find them in{" "}
+              <Link className="underline underline-offset-4" href={href("conditions")}>
+                the seven conditions
+              </Link>
+              , under the kin rite.
+            </p>
+          ) : null}
+        </Card>
+      )}
 
       <ButtonRow className="mt-8">
         <Button href={href("place")} size="large">

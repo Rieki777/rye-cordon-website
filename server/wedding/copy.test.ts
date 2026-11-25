@@ -228,3 +228,62 @@ describe("the rite's words", () => {
     expect(copy.KIN_WORDS.fromChild.startsWith("I take you into my Kin.")).toBe(true);
   });
 });
+
+describe("welcoming a child, learning, who I hope to meet and the ruling bodies", () => {
+  const mine = () => under(ALL, /^copy\.(CHILD|LEARN|WHO_MEET|RULING|SETTINGS_MORE|TAKEN_DOWN)(\.|$)/);
+
+  it("has strings to check", () => {
+    expect(mine().length).toBeGreaterThan(60);
+  });
+
+  it("tells each card as the books' teaching in a sentence or two, with a book and chapter", () => {
+    for (const c of [copy.CHILD.first, copy.CHILD.places, copy.CHILD.birth, copy.CHILD.walk, copy.LEARN.skills, copy.LEARN.show]) {
+      expect(c.text.startsWith("In the books")).toBe(true);
+      expect(c.text.split(/(?<=\.)\s/).length).toBeLessThanOrEqual(3);
+      expect(c.source.length).toBeGreaterThanOrEqual(1);
+      for (const s of c.source) expect(s).toMatch(/^Book \d/);
+    }
+    expect(copy.WHO_MEET.source[0]).toContain("Why does love come and go?");
+    expect(copy.RULING.source[0]).toBe(canon.CHILD_SOURCES.ruling);
+  });
+
+  it("makes no health claim and no claim about a child's growth, and never calls the cards advice", () => {
+    expect(hits(mine(), ["heal", "cure", "prevent", "proven", "guarantee", "scientific", "disease", "illness", "healthy", "health ", "milestone", "develop", "hospital", "placenta", "drug", "intervention", "telegony", "virgin"])).toEqual([]);
+    expect(copy.CHILD.birth.care).toContain("one voice among the many a family listens to");
+    expect(copy.CHILD.birth.care).toContain("I give no medical advice");
+    expect(copy.CHILD.birth.care).toContain("Your midwife or doctor is the one to talk with about the birth itself.");
+    expect(copy.RULING.care).toContain("matter of belief");
+  });
+
+  it("keeps a land design free of the word wedding in everything it can read here", () => {
+    expect(hits(mine(), ["wedding", "beloved", "goddess", "elders", "marry", "bride"])).toEqual([]);
+    expect(mine().filter((s) => /\bGod\b/.test(s.text)).map((s) => s.path)).toEqual([]);
+  });
+
+  it("keeps the books' name for the ancient people inside the canon panels, and the school chapter cited there", () => {
+    expect(hits(ALL.filter((s) => !inPanel(s.path)), ["vedruss"])).toEqual([]);
+    expect(canon.SCHOOL_PANEL.source[0]).toContain("The Vedruss school");
+    expect(copy.LEARN.skills.source.join(" ")).not.toMatch(/vedruss/i);
+  });
+
+  it("words the kept notes so that each begins with its own words, and the line the design's people see is exact", () => {
+    for (const p of [copy.CHILD.first.prefix, copy.CHILD.places.cotPrefix, copy.CHILD.places.playPrefix, copy.CHILD.birth.prefix, copy.CHILD.walk.prefix, copy.LEARN.skills.skillPrefix, copy.LEARN.skills.teacherPrefix]) {
+      expect(p.endsWith(":")).toBe(true);
+    }
+    expect(copy.TAKEN_DOWN).toBe("This design is no longer shared. Write to Rye if you wonder why.");
+    expect(copy.SETTINGS_MORE.report).toContain("report");
+    expect(copy.SETTINGS_MORE.report).toContain("I read each report");
+  });
+
+  it("lists the books' plants under each ruling body, from the canon file, and not a plant more", () => {
+    const names = (id: string) => canon.RULING_BODIES.find((b) => b.id === id)!.plants.map((p) => p.name);
+    expect(names("sun")).toEqual(["Sunflower", "Dandelion", "Calendula", "St. John's wort"]);
+    expect(names("moon")).toEqual(["Lily", "Lily of the valley", "Watermelon", "Cucumber", "Cabbage"]);
+    expect(names("venus")).toEqual(["Rose", "Peony", "Hibiscus"]);
+    expect(names("mars")).toEqual(["Onion", "Garlic", "Horseradish", "Pepper", "Cayenne"]);
+    expect(names("mercury")).toEqual(["Mint", "Parsley", "Dill", "Basil"]);
+    expect(canon.RULING_PANEL.source[0]).toContain("A secret science");
+    // no claims of effect are repeated from the chapter: no light measured, no marriage kept loving
+    expect(canon.RULING_PANEL.paraphrase.join(" ")).not.toMatch(/ten times|marriage|frequency|medicine/i);
+  });
+});

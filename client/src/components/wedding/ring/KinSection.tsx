@@ -104,7 +104,7 @@ export function ForWhom() {
   if (!partner) {
     if (!saved) return null;
     return (
-      <Card as="section" aria-label={f.title}>
+      <Card as="section" id="forwhom" aria-label={f.title}>
         <h3 className="m-0 text-lg font-medium">{f.title}</h3>
         <p className="m-0 mt-1 whitespace-pre-wrap">{saved}</p>
       </Card>
@@ -112,7 +112,7 @@ export function ForWhom() {
   }
 
   return (
-    <Card as="section" aria-labelledby="forwhom-title">
+    <Card as="section" id="forwhom" aria-labelledby="forwhom-title">
       <h3 id="forwhom-title" className="m-0 text-lg font-medium">
         {f.title}
       </h3>

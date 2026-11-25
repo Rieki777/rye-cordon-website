@@ -18,6 +18,7 @@ import { harvestBySeason } from "@shared/wedding/land";
 import { seasonOn } from "@shared/wedding/year";
 import { LIMITS } from "@shared/wedding/types";
 import { Fold, From } from "./Fold";
+import { RulingCard } from "./RulingCard";
 import { careKey, readCare, ripeNow, todayYmd, writeCare } from "./helpers";
 
 const body = "m-0";
@@ -115,6 +116,7 @@ function Cards({ seat, today }: { seat: "a" | "b"; today: string }) {
               <p className={body}>{DAYS.sleep.text}</p>
               <From lines={[SOURCES.sleep]} />
             </Fold>
+            <RulingCard />
           </div>
         ) : null}
       </div>

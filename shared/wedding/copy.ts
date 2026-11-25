@@ -9,7 +9,7 @@
  * No em-dashes.
  */
 
-import { BOOKS_CREDIT, PANELS, type CanonPanel } from "./canon";
+import { BOOKS_CREDIT, CHILD_SOURCES, PANELS, type CanonPanel } from "./canon";
 import type { StageId } from "./stages";
 import type { AddonId } from "./types";
 
@@ -445,7 +445,7 @@ export const DAYS = {
   },
   care: {
     title: "Care cards",
-    lead: "Two more cards touch on rest and on the start of the day. They are how the books tell it, offered as something to consider and never as advice. They stay hidden until you turn them on, and the choice is kept in this browser only.",
+    lead: "Three more cards touch on rest, on the start of the day and on the plants and the heavens. They are how the books tell it, offered as something to consider and never as advice. They stay hidden until you turn them on, and the choice is kept in this browser only.",
     toggle: "Show the care cards",
     toggleHint: "Off until you turn it on. Kept only in this browser, and nothing is sent anywhere.",
   },
@@ -724,4 +724,142 @@ export const GONE = {
   closedBody: "Open the link you were sent again, on this phone. If you cannot find it, and you gave an email when you began, ask for a new way in.",
   back: "Go to Space of Love",
   again: "Begin something new",
+};
+
+/* ---------------- welcoming a child, learning on the land, who I hope to meet ---------------- */
+
+/**
+ * The child cards on the living map. Partners only, and only once the teaching
+ * is on (the child's tree, or welcoming a child). Each card tells what the
+ * books say in a sentence or two, with its book and chapter, and keeps a note
+ * that only the two partners are ever sent. Nothing here is advice or a claim.
+ * Every kept note starts with one of the `prefix` lines, so a card can find its
+ * own notes again.
+ */
+export const CHILD = {
+  title: "Welcoming a child",
+  chip: "A thing to consider",
+  lead: "I put these cards here because the books speak of welcoming a child on the land. They show only while that teaching is on, and only the two of you ever see what you keep.",
+  turnOn: {
+    label: "Show the cards for welcoming a child and learning on the land",
+    hint: "Off unless you turn it on. Only the two of you see them, and you can turn them off again. Your notes stay.",
+  },
+  keep: "Keep a note, just for the two of us",
+  kept: "Kept. Only the two of you will ever see it.",
+  empty: "Nothing kept here yet.",
+  remove: "Remove",
+  wholeLand: "The whole land",
+  onWhat: "On",
+  first: {
+    title: "The day a child was first welcomed in thought",
+    text: "In the books, a child is first conceived in thought, long before the body, as the parents picture who the child will be and where the child will live. The books also say the moment of conception is marked, with a ribbon or a small stone on the windowsill, and that its date is kept more carefully than a birthday.",
+    source: [CHILD_SOURCES.thought, CHILD_SOURCES.conceptionDay],
+    prefix: "The day we first welcomed a child in thought:",
+    dateLabel: "The day",
+    noteLabel: "A line to go with it, if you like",
+  },
+  places: {
+    title: "The child's welcome places, thought through first",
+    text: "In the books, the parents decide ahead of time where the child's cot will stand, and they prepare the small place under the apple tree where the child will play.",
+    source: [CHILD_SOURCES.welcomePlaces],
+    which: "Which place",
+    cot: "Where the cot will stand",
+    play: "The play place under a tree",
+    cotPrefix: "Where the cot will stand:",
+    playPrefix: "The play place under a tree:",
+    where: "Where on the land",
+    noteLabel: "What I picture there",
+  },
+  birth: {
+    title: "A place held ready for the birth",
+    text: "In the books, the mother goes to a place she has chosen on the family's own land, often a cleared spot under a tree, with her own mother and grandmother beside her and the other parent waiting close until called.",
+    care: "This is how the books tell it. It is one voice among the many a family listens to, and I give no medical advice. Your midwife or doctor is the one to talk with about the birth itself.",
+    source: [CHILD_SOURCES.birthPlace],
+    prefix: "A place held ready for the birth:",
+    with: "With the mother:",
+    where: "Where on the land",
+    whoLabel: "Who will be with the mother",
+  },
+  walk: {
+    title: "The first walk, to show the newborn the plants",
+    text: "In the books, the father carries the newborn out and shows the child to every plant and every animal on the land, and says they greet the child as a relation they were expecting.",
+    source: [CHILD_SOURCES.firstWalk],
+    prefix: "The first walk to show the newborn the plants:",
+    which: "On which tree",
+    noTree: "There is no tree for a child in your design yet. You can add one in the design, or keep this on the whole land.",
+    noteLabel: "What I would like to say to the plants",
+  },
+};
+
+/** Learning on the land and naming the world. Care, optional, partners only. */
+export const LEARN = {
+  title: "Learning on the land",
+  chip: "Care",
+  skills: {
+    title: "Watching, helping and visiting teachers",
+    text: "In the books, a child learns the world from the things themselves, by watching and helping on the land. Wise visitors come for a week or two to share what they know, and the children prepare songs and verses for each festival.",
+    source: [CHILD_SOURCES.watching, CHILD_SOURCES.school],
+    skillPrefix: "A skill we hope to share:",
+    teacherPrefix: "A person who might teach:",
+    skillLabel: "A skill we hope to share",
+    teacherLabel: "A person who might teach",
+    skillsHead: "Skills we hope to share",
+    teachersHead: "People who might teach",
+    add: "Add it to our list",
+    list: "A free list, kept just for the two of us. Nothing is counted and nothing is expected.",
+  },
+  show: {
+    title: "Plants to show first",
+    text: "In the books, a child comes to know the land by being walked out among it, plant by plant, and the child plants a tree of their own. Here are plants in your design to walk a child to, in no order.",
+    source: [CHILD_SOURCES.firstWalk, CHILD_SOURCES.ownTree],
+    familyTree: "The family tree",
+    childTree: "A tree for a child",
+    nearestFruit: "The nearest fruit",
+    inBloom: "A flower in bloom this season",
+    none: "Nothing in your design fits this yet.",
+    open: "Open its page",
+    footer: "No ages, no steps, nothing to reach.",
+  },
+};
+
+/** The one-person page: who I hope to meet. */
+export const WHO_MEET = {
+  title: "Who I hope to meet",
+  chip: "For one person",
+  lead: "I made this page for someone designing a land on their own. It is not a way to find anyone. Nobody is matched, and nothing here is shared.",
+  text: "In the books, the first condition for love to stay is that two people are the right ones for each other. Anastasia says this is not chemistry or a first attraction. It is a match of what two souls hope for, and it takes years: many gatherings, long talks, and listening for what answers in you.",
+  text2: "She says people used to wait until they were sure. You can use this page to say, in your own words, what you hope for and what you hope someone else hopes for.",
+  source: [CHILD_SOURCES.firstCondition],
+  label: "What I hope to share, and what I hope someone hopes for",
+  hint: "Write what you would want to say in one of those long talks.",
+  privacy: "This is kept in your design and never shown on a page to anyone else. If you give someone a link for other eyes, keep in mind that it opens the design.",
+  save: "Keep this",
+  clear: "Take it out",
+  kept: "Kept.",
+};
+
+/** What the settings add: the land's people, the planting day, and how a shared design is looked after. */
+export const SETTINGS_MORE = {
+  forWhom: {
+    title: "Who this land is for",
+    text: "In the books, the land is kept for the children. Say who yours is for, in your own words.",
+    link: "Open who this land is for",
+  },
+  report: "Anyone who reads a shared design can report it to me, and I read each report. If a design should not be in the library, I can take its public copy down. Your design itself is never touched, and you will see a note here if I do.",
+};
+
+/** What a design's people see when its public copy has been taken down. Kept as a private note, so this exact line is how it is found. */
+export const TAKEN_DOWN = "This design is no longer shared. Write to Rye if you wonder why.";
+
+/** The ruling bodies of plants: a care card under the days after. Optional, and the books' teaching only. */
+export const RULING = {
+  title: "Plants and their ruling bodies",
+  chip: "Care",
+  text: "In the books, every plant belongs to the Sun, the Moon, Venus, Mars or Mercury, and arranging them around the home is a way of calling the heavens onto the land. These are the plants the books name, and the ones in your design.",
+  care: "This is the books' teaching, told as the books tell it. It is a matter of belief, and I make no claim about plants or about anyone's body.",
+  namedHead: "The books name",
+  yoursHead: "In your design",
+  none: "None yet.",
+  anyNone: "Nothing in your design is a plant the books name yet. Nothing needs to be.",
+  source: [CHILD_SOURCES.ruling],
 };

@@ -6,6 +6,8 @@
  * never a word that assumes who is God and who is Goddess.
  */
 
+import { readFileSync } from "fs";
+import path from "path";
 import * as React from "react";
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -35,7 +37,9 @@ import type { Step } from "../../shared/wedding/steps";
 import { NEIGHBORS, NEIGHBOR_LICENSE, REALMS } from "../../shared/wedding/neighbors";
 import { STARTERS } from "../../shared/wedding/starters";
 import { LIMITS } from "../../shared/wedding/types";
-import { DOOR, ELDER_PROMPTS, LAND_COPY, SPACE, TOGETHER_STORY } from "../../shared/wedding/copy";
+import { DOOR, ELDER_PROMPTS, KINFOLK, LAND_COPY, SETTINGS_MORE, SPACE, TAKEN_DOWN, TOGETHER_STORY, WHO_MEET } from "../../shared/wedding/copy";
+import { PLANTING_CALL } from "../../shared/wedding/dayWords";
+import { WhoIHopeToMeetBody } from "../../client/src/components/wedding/ring/WhoIHopeToMeet";
 
 /**
  * A land design or a couple who are already together cannot be had from the
@@ -898,5 +902,106 @@ describe("the new page offers the starters and a shared design", () => {
     expect(html).toContain("Looking for that shared design");
     expect(html).not.toContain("Where shall we begin?");
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Beginning|<button[^>]*disabled/);
+  });
+});
+
+/* ---------------- round 7, lane U: what the settings and the story stage add ---------------- */
+
+describe("the settings a land design and a wedding gain", () => {
+  const withNote = (v: View, over: Partial<View["after"]["journal"][number]> = {}) => {
+    v.after.journal.push({ id: "j1", name: "Rye", by: "partner", text: TAKEN_DOWN, createdAt: NOW, private: true, ...over });
+    return v;
+  };
+
+  it("gives a land design the call for a planting day, who the land is for, and the share card's line on reports", () => {
+    const html = held_(landView(), "settings", h(SettingsStage));
+    expect(html).toContain(PLANTING_CALL.title);
+    expect(html).toContain(PLANTING_CALL.call);
+    // it has no living map yet, so who the land is for is written right here
+    expect(html).toContain("Who this land is for");
+    expect(html).toContain(KINFOLK.forWhom.label);
+    expect(html).toContain("Anyone who reads a shared design can report it to me");
+    expect(html).toContain("I read each report");
+    expect(html).toContain("is never touched");
+    expect(html).not.toMatch(/wedding|beloved|God\b|Goddess/i);
+  });
+
+  it("links a land design that has called its planting day to who the land is for, on the living map", () => {
+    const v = landView();
+    v.plan.plantingDay = true;
+    const html = held_(v, "settings", h(SettingsStage));
+    expect(html).toContain(PLANTING_CALL.called);
+    expect(html).toContain(SETTINGS_MORE.forWhom.link);
+    expect(html).toContain('href="/w/abc123xyz9/living#forwhom"');
+    // the editor is on the living map, not here
+    expect(html).not.toContain(KINFOLK.forWhom.label);
+    expect(html).not.toMatch(/wedding|beloved|God\b|Goddess/i);
+  });
+
+  it("links a wedding to who the land is for, says the same about reports, and offers no planting day or solo page", () => {
+    const html = stage(h(SettingsStage), "settings");
+    expect(html).toContain(SETTINGS_MORE.forWhom.link);
+    expect(html).toContain("/games/wedding/sample/living#forwhom");
+    expect(html).toContain("Anyone who reads a shared design can report it to me");
+    expect(html).not.toContain(PLANTING_CALL.call);
+    expect(html).not.toContain(WHO_MEET.title);
+  });
+
+  it("offers a design begun alone the page on who it hopes to meet, closed, and not a design with two people in it", () => {
+    const alone = held_(landView(), "settings", h(SettingsStage));
+    expect(alone).toContain(WHO_MEET.title);
+    expect(alone).toContain(WHO_MEET.chip);
+    expect(alone).not.toContain(WHO_MEET.text);
+    const two = landView();
+    two.plan.couple.seats.b.joined = true;
+    expect(held_(two, "settings", h(SettingsStage))).not.toContain(WHO_MEET.title);
+  });
+
+  it("shows the note a taken down design leaves, to the partners, only while it is not shared", () => {
+    const down = held_(withNote(landView()), "settings", h(SettingsStage));
+    expect(down).toContain("This design is no longer shared. Write to Rye if you wonder why.");
+    expect(held_(landView(), "settings", h(SettingsStage))).not.toContain("no longer shared");
+    // a public note by that name is not the private one
+    expect(held_(withNote(landView(), { private: false }), "settings", h(SettingsStage))).not.toContain("no longer shared");
+    // shared again: the note is not shown (the server also takes it away)
+    const again = withNote(landView());
+    again.plan.shared = { id: "abcdefghijkl", title: "Hill Farm", picture: false, at: NOW, renewedAt: NOW };
+    expect(held_(again, "settings", h(SettingsStage))).not.toContain("no longer shared");
+  });
+});
+
+describe("who I hope to meet, in the story stage of a land design begun alone", () => {
+  it("replaces how we met with the page for one person, and keeps nobody's guests in it", () => {
+    const html = held_(landView(), "story", h(StoryStage));
+    expect(html).toContain(WHO_MEET.title);
+    expect(html).toContain(WHO_MEET.label);
+    expect(html).toContain("It is not a way to find anyone");
+    expect(html).not.toContain("Your guests will read this on their invitation");
+    expect(html).not.toContain("We have children");
+    // the rest of this stage is the older land wording; the new page itself never says wedding or beloved
+    expect(html.slice(html.indexOf(WHO_MEET.title))).not.toMatch(/wedding|beloved\b|God\b|Goddess/i);
+  });
+
+  it("saves the text as the design's one story field, worded for this case", () => {
+    const v = landView();
+    v.plan.couple.howWeMet = "Someone who keeps bees.";
+    const html = held_(v, "story", h(StoryStage));
+    expect(html).toContain("Someone who keeps bees.");
+    expect(html).toContain(WHO_MEET.clear);
+    expect(readFileSync(path.resolve(import.meta.dirname, "../../client/src/components/wedding/ring/WhoIHopeToMeet.tsx"), "utf8")).toContain('step: "couple.story", howWeMet');
+  });
+
+  it("is not shown once someone has joined the design, which has its own story", () => {
+    const v = landView();
+    v.plan.couple.seats.b.joined = true;
+    const html = held_(v, "story", h(StoryStage));
+    expect(html).not.toContain(WHO_MEET.title);
+    expect(html).toContain("How we met");
+  });
+
+  it("never reaches a household, a guest or an elder", () => {
+    for (const actor of [elder, { role: "guest", guestId: "g" } as Actor]) {
+      expect(held_(landView(actor), "story", h(WhoIHopeToMeetBody))).toBe("");
+    }
   });
 });

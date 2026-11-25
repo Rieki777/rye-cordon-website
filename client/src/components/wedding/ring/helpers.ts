@@ -4,8 +4,11 @@
  * eve and the living map put into sentences. None of it touches the network.
  */
 
+import { RULING_BODIES, type RulingBody } from "@shared/wedding/canon";
+import { itemName } from "@shared/wedding/geometry";
 import { plantById } from "@shared/wedding/plants";
-import { ROLE_KIND, LIMITS, type Item, type Season, type Seat } from "@shared/wedding/types";
+import type { Step } from "@shared/wedding/steps";
+import { ROLE_KIND, LIMITS, isLine, type AddonId, type Item, type Journal, type Plan, type PlanKind, type Point, type Season, type Seat } from "@shared/wedding/types";
 
 /* ---------------- what stays on this phone ---------------- */
 
@@ -246,4 +249,112 @@ export function ripeNow(items: Item[], season: Season): RipeItem[] {
     else out.set(name, { name, qty: it.qty, keeps: p.keeps });
   }
   return Array.from(out.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/* ---------------- notes just for the two partners ---------------- */
+
+/** A note kept just for the two partners: always sent with `private: true`, so a household, a guest or an elder is never sent it. */
+export function keepStep(prefix: string, body: string, itemId?: string): Extract<Step, { step: "journal.add" }> {
+  const text = `${prefix} ${body.replace(/\s+/g, " ").trim()}`.trim().slice(0, LIMITS.note);
+  return { step: "journal.add", text, private: true, ...(itemId ? { itemId } : {}) };
+}
+
+/** The private notes that begin with a card's own words, oldest first. */
+export function keptNotes(journal: Journal[], prefix: string): Journal[] {
+  return journal.filter((j) => j.private && j.text.startsWith(prefix)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** What a note says after the card's own words. */
+export const afterPrefix = (note: Journal, prefix: string): string => note.text.slice(prefix.length).trim();
+
+/** Whether the child cards are on: the teaching of a tree for each child, or of welcoming a child, is on. */
+export const childCardsOn = (addons: Partial<Record<AddonId, boolean>> | undefined): boolean => !!addons?.["child-tree"] || !!addons?.conception;
+
+/** The plants and places a note can be kept on, by name. Lines (paths, creeks) and gifts are left out. */
+export function noteTargets(items: Item[], kind: PlanKind | undefined): { id: string; name: string; item: Item }[] {
+  return items
+    .filter((i) => (ROLE_KIND[i.role] === "plant" || ROLE_KIND[i.role] === "place") && !isLine(i.role))
+    .map((i) => ({ id: i.id, name: i.label?.trim() || itemName(i, kind ?? "wedding"), item: i }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** A plant's name on the plan, with the child it is for when its name does not already say so. */
+export function treeName(item: Item, kind: PlanKind | undefined): string {
+  const name = item.label?.trim() || itemName(item, kind ?? "wedding");
+  const child = item.childName?.trim();
+  return child && !name.toLowerCase().includes(child.toLowerCase()) ? `${name}, for ${child}` : name;
+}
+
+/* ---------------- the ruling bodies of plants ---------------- */
+
+export interface RuledPlant {
+  /** the name on the plan */
+  name: string;
+  qty: number;
+  /** the books' plant it is */
+  as: string;
+}
+
+const hasWord = (text: string, w: string) => new RegExp(`(^|[^a-z])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z])`).test(text);
+
+/** The plants on a plan that the books name under each ruling body, by the names the plan gives them. */
+export function ruledPlants(items: Item[]): Record<RulingBody["id"], RuledPlant[]> {
+  const out: Record<RulingBody["id"], RuledPlant[]> = { sun: [], moon: [], venus: [], mars: [], mercury: [] };
+  for (const it of items) {
+    if (ROLE_KIND[it.role] !== "plant") continue;
+    const p = plantById(it.plantId);
+    const name = it.label?.trim() || it.custom?.name?.trim() || p?.name || "";
+    const text = [p?.name, p?.latin, it.label, it.custom?.name].filter(Boolean).join(" | ").toLowerCase();
+    if (!text) continue;
+    let found = false;
+    for (const body of RULING_BODIES) {
+      if (found) break;
+      for (const plant of body.plants) {
+        if (plant.not?.some((w) => text.includes(w))) continue;
+        if (!plant.match.some((w) => hasWord(text, w))) continue;
+        const list = out[body.id];
+        const got = list.find((r) => r.name === name);
+        if (got) got.qty += it.qty;
+        else list.push({ name, qty: it.qty, as: plant.name });
+        found = true;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/* ---------------- plants to show first ---------------- */
+
+export interface ShowFirst {
+  familyTree?: Item;
+  childTrees: Item[];
+  nearestFruit?: Item;
+  inBloom?: Item;
+}
+
+const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/**
+ * Plants in this design to walk a child to, in no order: the family tree, each
+ * child's tree, the fruit nearest the house (or the gate, or the family tree),
+ * and a flower in bloom in this season. Drawn only from the design's own plants.
+ */
+export function showFirst(plan: Pick<Plan, "items" | "land">, season: Season): ShowFirst {
+  const plants = plan.items.filter((i) => ROLE_KIND[i.role] === "plant" && i.at);
+  const family = plants.find((i) => i.role === "family-tree");
+  const home = plan.items.find((i) => i.role === "house" && i.at)?.at ?? plan.land.gate;
+  const fruiting = plants
+    .filter((i) => {
+      const p = plantById(i.plantId);
+      return !!p && (p.harvest.length > 0 || !!p.colors.fruitSeason);
+    })
+    .sort((a, b) => dist(a.at!, home) - dist(b.at!, home));
+  const blooming = plants.find((i) => plantById(i.plantId)?.colors.blossomSeason === season);
+  return {
+    ...(family ? { familyTree: family } : {}),
+    childTrees: plants.filter((i) => i.role === "child-tree" || !!i.childName),
+    ...(fruiting[0] ? { nearestFruit: fruiting[0] } : {}),
+    ...(blooming ? { inBloom: blooming } : {}),
+  };
 }

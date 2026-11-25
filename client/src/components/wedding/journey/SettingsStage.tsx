@@ -6,17 +6,24 @@
  * in, every link with Copy and Replace, a download of everything, the
  * privacy note, and the way to delete the wedding. Deleting waits three days
  * once your beloved has joined, so they can save a copy first.
- * A land design shows only what applies to it: its links (mine, the one to
- * invite a co-designer, the one for other eyes), the email, the download and
- * the delete.
+ * A land design shows only what applies to it: the call for a planting day,
+ * who the land is for, its links (mine, the one to invite a co-designer, the
+ * one for other eyes), the email, the download and the delete. A design begun
+ * alone also has a page for who it hopes to meet. Every design says in its
+ * share card that a shared design can be reported, and how that is handled.
  */
 
 import { useEffect, useMemo, useState } from "react";
 import { Button, ButtonRow, Card, Check, Field, Notice, Page, Segmented, Select, TextArea } from "@/components/wedding/kit";
+import PlantingDayCall from "@/components/wedding/circle/PlantingDayCall";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
+import { useStage } from "@/components/wedding/nav";
+import { ForWhom } from "@/components/wedding/ring/KinSection";
+import { WhoIHopeToMeet } from "@/components/wedding/ring/WhoIHopeToMeet";
 import { linkFor, useWedding } from "@/components/wedding/store";
-import { LAND_COPY, PRIVACY_NOTE, STAGE_COPY } from "@shared/wedding/copy";
+import { LAND_COPY, PRIVACY_NOTE, SETTINGS_MORE, STAGE_COPY, TAKEN_DOWN } from "@shared/wedding/copy";
 import { COMMONS_LIMITS, leaks, publicCopy } from "@shared/wedding/commons";
+import { stagesFor } from "@shared/wedding/stages";
 import { crownLine, who } from "@shared/wedding/terms";
 import type { Links, Seat } from "@shared/wedding/types";
 
@@ -70,6 +77,7 @@ function ShareCard() {
   }, [plan, view.circle, view.after, view.couple?.email, view.seat, title, about, by, picture, hasPicture]);
 
   const ready = title.trim().length >= COMMONS_LIMITS.titleMin && !found.length && !sample && !busy;
+  const takenDown = !shared && view.after.journal.some((j) => j.private && j.text === TAKEN_DOWN);
   const url = shared ? `${typeof window === "undefined" ? "https://multiplayer.earth" : window.location.origin}/space/d/${shared.id}` : "";
 
   async function send() {
@@ -96,6 +104,14 @@ function ShareCard() {
           ? "Everything stays private until you choose. If you share, a separate public copy of your map is made, so others can learn from it. Your design itself does not change."
           : "Everything stays private until you choose. A wedding shares only its land design, never anything of the rite or its people. A separate public copy of the map is made, and your wedding itself does not change."}
       </p>
+      <p className="wr-hint mt-3" data-report-line>
+        {SETTINGS_MORE.report}
+      </p>
+      {takenDown ? (
+        <Notice tone="care" title={false} className="mt-3">
+          <p className="m-0">{TAKEN_DOWN}</p>
+        </Notice>
+      ) : null}
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div>
           <h3 className="wr-label m-0">What becomes public</h3>
@@ -193,6 +209,10 @@ export default function SettingsStage() {
   const bJoined = plan.couple.seats.b.joined;
   const ask = view.couple?.deleteAsk;
   const hasGuest = !!view.couple?.hasGuestLink;
+  const { href } = useStage();
+  const hasLiving = stagesFor(view.role, plan.kind, !!plan.plantingDay).some((s) => s.id === "living");
+  // a design begun alone has a page for who it hopes to meet
+  const alone = isLand && !bJoined;
 
   const [all, setAll] = useState<Links | null>(null);
   const [round, setRound] = useState(0);
@@ -294,9 +314,35 @@ export default function SettingsStage() {
 
   return (
     <Page title={copy.title} lead={copy.lead}>
+      {isLand ? <PlantingDayCall className="mt-2" /> : null}
+
+      {hasLiving ? (
+        <Card className={isLand ? "mt-4" : "mt-2"} as="section" aria-labelledby="forwhom-link">
+          <h2 id="forwhom-link" className="m-0 text-[1.3rem] font-medium">
+            {SETTINGS_MORE.forWhom.title}
+          </h2>
+          <p className="wr-hint">{SETTINGS_MORE.forWhom.text}</p>
+          <ButtonRow className="mt-2">
+            <Button variant="outline" href={`${href("living")}#forwhom`}>
+              {SETTINGS_MORE.forWhom.link}
+            </Button>
+          </ButtonRow>
+        </Card>
+      ) : (
+        <div className={isLand ? "mt-4" : "mt-2"}>
+          <ForWhom />
+        </div>
+      )}
+
+      {alone ? (
+        <div className="mt-4">
+          <WhoIHopeToMeet />
+        </div>
+      ) : null}
+
       {isLand ? null : (
       <>
-      <Card className="mt-2">
+      <Card className="mt-4">
         <h2 className="m-0 text-[1.3rem] font-medium">The wedding day</h2>
         <Segmented
           label="Who speaks from the mound, and in what order"
@@ -351,7 +397,7 @@ export default function SettingsStage() {
       </>
       )}
 
-      <Card className={isLand ? "mt-2" : "mt-4"}>
+      <Card className="mt-4">
         <h2 className="m-0 text-[1.3rem] font-medium">My email</h2>
         <form
           onSubmit={(e) => {

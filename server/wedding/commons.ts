@@ -11,6 +11,15 @@
  * picture when it was ticked, and a way to report a design. These routes have
  * no session, set no cookie and are cached for a minute.
  *
+ * Taking a reported design down: the report mail carries one signed link,
+ * good for 30 days, signed the way the wedding report's switch link is. It
+ * opens a small page that changes nothing (mail scanners follow links) with a
+ * button, and the button's POST removes the public copy, its picture and its
+ * index line, and leaves a private note for the design's people. To find the
+ * design from its public id, a private owner record sits beside each public
+ * copy (weddings/commons/owners/<id>.json, holding only the design's id). It
+ * is never served, never listed, and goes when the copy goes.
+ *
  * Racing writes: the index is one file. Every change to it goes through one
  * in-process queue (one writer at a time), and each write is read back and
  * checked, retried if it is not what was written. The queue is enough because
@@ -20,6 +29,7 @@
  */
 
 import express, { type Express, type Request, type Response, type Router } from "express";
+import { jwtVerify, SignJWT } from "jose";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { withShared, type ApplyCtx } from "../../shared/wedding/apply";
@@ -34,7 +44,8 @@ import {
   type PublicDesign,
   type Thumb,
 } from "../../shared/wedding/commons";
-import type { Actor, Climate, Docs } from "../../shared/wedding/types";
+import { TAKEN_DOWN } from "../../shared/wedding/copy";
+import { LIMITS, type Actor, type After, type Climate, type Docs, type Journal } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
 import { ENV } from "../_core/env";
 import { liveKeys } from "./keys";
@@ -50,6 +61,31 @@ const KINDS = ["wedding", "land"] as const;
 export const INDEX_KEY = "weddings/commons/index.json";
 export const designKey = (id: string) => `weddings/commons/designs/${id}.json`;
 export const pictureKey = (id: string) => `weddings/commons/designs/${id}.img`;
+/** private: which design a public copy came from. Never served and never listed. */
+export const ownerKey = (id: string) => `weddings/commons/owners/${id}.json`;
+
+/* ---- the take-down link: signed with the same secret and method as the wedding report's switch link ---- */
+export const TAKEDOWN_DAYS = 30;
+const secret = () => new TextEncoder().encode(ENV.cookieSecret || "dev-only-not-secret");
+
+/** A link good for TAKEDOWN_DAYS days (or until `expires`, a time string or epoch seconds), naming only the public id. */
+export async function signTakedown(id: string, expires: string | number = `${TAKEDOWN_DAYS}d`): Promise<string> {
+  return new SignJWT({ id, purpose: "takedown" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(expires).sign(secret());
+}
+
+/** The public id in a good, unexpired link, or null. */
+export async function readTakedown(token: string): Promise<{ id: string } | null> {
+  try {
+    const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
+    if (payload.purpose !== "takedown" || typeof payload.id !== "string" || !COMMONS_ID.test(payload.id)) return null;
+    return { id: payload.id };
+  } catch {
+    return null;
+  }
+}
+
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+const isTakenNote = (j: Journal) => !!j.private && j.text === TAKEN_DOWN;
 
 export interface CommonsDeps {
   app: Express;
@@ -138,6 +174,7 @@ export function mountCommons(d: CommonsDeps): Commons {
     if (!COMMONS_ID.test(id)) return;
     await store.del(designKey(id));
     await store.del(pictureKey(id));
+    await store.del(ownerKey(id));
     await dropLine(id);
     thumbs.delete(id);
   }
@@ -195,9 +232,14 @@ export function mountCommons(d: CommonsDeps): Commons {
           else await store.del(pictureKey(id));
           await store.put(designKey(id), JSON.stringify(copy));
           await putLine(indexEntry(copy));
+          await store.put(ownerKey(id), JSON.stringify({ wid: sess.wid }));
           const out = await repo.mutate(sess.wid, (cur): MutateResult<null> => {
             d.check(cur, sess);
-            return { docs: withShared(cur, shared, d.ctx()), touched: ["plan"], result: null };
+            const next = withShared(cur, shared, d.ctx());
+            // sharing again ends the "no longer shared" note, since it would not be true any more
+            if (!cur.after.journal.some(isTakenNote)) return { docs: next, touched: ["plan"], result: null };
+            const after: After = { ...cur.after, journal: cur.after.journal.filter((j) => !isTakenNote(j)), v: cur.after.v + 1 };
+            return { docs: { ...next, after }, touched: ["plan", "after"], result: null };
           });
           if (!out) throw d.refuse("closed");
           thumbs.delete(id);
@@ -320,7 +362,8 @@ export function mountCommons(d: CommonsDeps): Commons {
       } catch {
         title = "";
       }
-      // it only tells Rye. Nothing is taken down by a report.
+      // a report only tells Rye. Nothing is taken down until Rye opens the link and presses the button.
+      const link = `${originOf(req)}/api/space/takedown?t=${encodeURIComponent(await signTakedown(id))}`;
       const mail: Mail = {
         to: ENV.ownerEmail,
         subject: "A shared design was reported",
@@ -330,7 +373,9 @@ export function mountCommons(d: CommonsDeps): Commons {
           `Page: ${originOf(req)}/space/d/${id}`,
           `Reason: ${p.data.reason}`,
           "",
-          "The design is still up. To take it down, ask its people to make it private, or remove its files under weddings/commons/designs/ and its line in weddings/commons/index.json.",
+          `Take it down: ${link}`,
+          `The link opens a page that asks you to confirm first, and it works for ${TAKEDOWN_DAYS} days. Until you press its button the design stays up.`,
+          "Taking it down removes the public copy, its picture and its line in the library. The design itself is not touched, and its people see a note in their settings.",
           "No private wedding content is in this email, by design.",
         ].join("\n"),
       };
@@ -338,6 +383,74 @@ export function mountCommons(d: CommonsDeps): Commons {
       d.track(job);
       res.set("Cache-Control", "no-store");
       res.json({ ok: true });
+    }),
+  );
+
+  /* ---- the take-down page: GET shows it and changes nothing, POST does it ---- */
+  const takedownPage = (res: Response, status: number, body: string) =>
+    res
+      .set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow, noarchive", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'" })
+      .status(status)
+      .type("html")
+      .send(
+        `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Shared design</title><main style="font:18px Georgia,serif;margin:3rem auto;max-width:28rem;padding:0 1rem">${body}</main></html>`,
+      );
+  const BAD_LINK = "<p>This link is not good any more.</p>";
+  const takedownOf = async (req: Request) => {
+    const t = typeof req.query.t === "string" ? req.query.t : "";
+    return { t, got: await readTakedown(t) };
+  };
+
+  pub.get(
+    "/takedown",
+    guard(async (req, res) => {
+      const { t, got } = await takedownOf(req);
+      if (!got) return void takedownPage(res, 404, BAD_LINK);
+      const raw = await store.get(designKey(got.id));
+      if (!raw) return void takedownPage(res, 200, "<p>This design is not in the library, so there is nothing to take down.</p>");
+      let title = "";
+      try {
+        title = (JSON.parse(raw) as PublicDesign).title;
+      } catch {
+        title = "";
+      }
+      takedownPage(
+        res,
+        200,
+        `<h1 style="font-size:1.4rem">Take this shared design down?</h1><p>${esc(title)}</p><p>${esc(got.id)}</p><p>This removes its public copy, its picture and its place in the library. The design itself is not touched, and its people see a note in their settings.</p><form method="post" action="/api/space/takedown?t=${encodeURIComponent(t)}"><button style="font:inherit;padding:.7rem 1.2rem;border-radius:999px;border:0;background:#2F5236;color:#FBF6EA">Take it down</button></form>`,
+      );
+    }),
+  );
+
+  pub.post(
+    "/takedown",
+    guard(async (req, res) => {
+      const { got } = await takedownOf(req);
+      if (!got) return void takedownPage(res, 404, BAD_LINK);
+      const id = got.id;
+      const had = await store.get(designKey(id));
+      // the owner record says which design this was, so it is read before the copy and the record go
+      let wid: string | null = null;
+      try {
+        const rec = JSON.parse((await store.get(ownerKey(id))) ?? "null") as { wid?: unknown } | null;
+        wid = rec && typeof rec.wid === "string" ? rec.wid : null;
+      } catch {
+        wid = null;
+      }
+      await serial(wid ? `design:${wid}` : `takedown:${id}`, async () => {
+        await unshare(id);
+        if (!wid) return;
+        await repo.mutate(wid, (cur): MutateResult<null> => {
+          if (cur.plan.shared?.id !== id) return { docs: cur, touched: [], result: null };
+          const ctx = d.ctx();
+          const next = withShared(cur, null, ctx);
+          if (cur.after.journal.length >= LIMITS.journal || cur.after.journal.some(isTakenNote)) return { docs: next, touched: ["plan"], result: null };
+          const note: Journal = { id: ctx.id(), name: "Rye", by: "partner", text: TAKEN_DOWN, createdAt: ctx.now, private: true };
+          const after: After = { ...cur.after, journal: [...cur.after.journal, note], v: cur.after.v + 1 };
+          return { docs: { ...next, after }, touched: ["plan", "after"], result: null };
+        });
+      });
+      takedownPage(res, 200, had ? "<p>The public copy is down. The design itself was not touched.</p>" : "<p>This design was already down. Nothing more to do.</p>");
     }),
   );
 

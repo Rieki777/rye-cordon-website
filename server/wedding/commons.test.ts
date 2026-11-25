@@ -12,7 +12,8 @@ import { demoDocs } from "../../shared/wedding/demo";
 import type { Docs, Shared } from "../../shared/wedding/types";
 import type { Mail } from "./mail";
 import { registerWeddingRoutes, type WeddingHandle } from "./index";
-import { INDEX_KEY, designKey, pictureKey } from "./commons";
+import { TAKEN_DOWN } from "../../shared/wedding/copy";
+import { INDEX_KEY, designKey, ownerKey, pictureKey, readTakedown, signTakedown } from "./commons";
 import { memoryStore, type WeddingStore } from "./store";
 import { seededWedding } from "./testkit";
 
@@ -596,7 +597,185 @@ describe("the public routes", () => {
 
   it("keeps the store's keys to the commons folder", async () => {
     const keys = await ctx.store.list("weddings/commons/");
-    expect(keys.every((k) => k === INDEX_KEY || /^weddings\/commons\/designs\/[A-Za-z0-9_-]{12}\.(json|img)$/.test(k))).toBe(true);
+    expect(keys.every((k) => k === INDEX_KEY || /^weddings\/commons\/designs\/[A-Za-z0-9_-]{12}\.(json|img)$/.test(k) || /^weddings\/commons\/owners\/[A-Za-z0-9_-]{12}\.json$/.test(k))).toBe(true);
     expect(designKey("abcdefghijkl")).toBe("weddings/commons/designs/abcdefghijkl.json");
+  });
+});
+
+/* ---------------- taking a reported design down ---------------- */
+
+const textOf = (r: Reply) => new TextDecoder().decode(r.bytes);
+
+describe("taking a reported design down", () => {
+  const { ctx, land } = setup();
+
+  /** share a design, report it, and hand back what Rye's mail carries */
+  async function reported(tag: string, extra: Record<string, unknown> = {}) {
+    const mine = await land(tag);
+    const id = (await mine.b.share(mine.sid, { title: "Hill Farm", ...extra })).body.view.plan.shared.id as string;
+    ctx.mails.length = 0;
+    const stranger = new Browser(ctx.base);
+    expect((await stranger.raw("POST", `/api/space/designs/${id}/report`, { json: { reason: "Not a design" } })).status).toBe(200);
+    await ctx.handle.settled();
+    expect(ctx.mails).toHaveLength(1);
+    const link = /Take it down: (\S+)/.exec(ctx.mails[0].text)?.[1];
+    expect(link).toBeTruthy();
+    const url = new URL(link!);
+    return { ...mine, id, mail: ctx.mails[0], path: url.pathname + url.search, token: url.searchParams.get("t")! };
+  }
+  const me = async (r: { b: Browser; sid: string }) => (await r.b.raw("GET", "/api/w/me", { sid: r.sid })).body;
+
+  it("puts one signed link in the report mail, and no wedding id or name", async () => {
+    const r = await reported("a pear");
+    expect(r.path.startsWith("/api/space/takedown?t=")).toBe(true);
+    expect(await readTakedown(r.token)).toEqual({ id: r.id });
+    expect(r.mail.text).not.toContain(r.wid);
+    expect(r.mail.text).not.toContain("Sarah");
+    expect(r.mail.text.match(/takedown\?t=/g)).toHaveLength(1);
+  });
+
+  it("shows a page on GET and changes nothing", async () => {
+    const r = await reported("a pear");
+    const before = await ctx.store.list("weddings/commons/");
+    const page = await new Browser(ctx.base).raw("GET", r.path);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("cache-control")).toBe("no-store");
+    expect(page.headers.get("content-type")).toContain("text/html");
+    expect(textOf(page)).toContain("Take this shared design down?");
+    expect(textOf(page)).toContain("Hill Farm");
+    expect(textOf(page)).toContain('method="post"');
+    expect(textOf(page)).not.toContain(r.wid);
+    expect(await ctx.store.list("weddings/commons/")).toEqual(before);
+    expect((await new Browser(ctx.base).raw("GET", `/api/space/designs/${r.id}`)).status).toBe(200);
+    expect((await me(r)).plan.shared.id).toBe(r.id);
+  });
+
+  it("takes the copy, its picture and its line down on POST, and leaves the design itself as it was", async () => {
+    const r = await reported("the pear by the pond");
+    await r.b.upload(r.sid, PNG);
+    await r.b.share(r.sid, { title: "Hill Farm", picture: true });
+    expect((await new Browser(ctx.base).raw("GET", `/api/space/designs/${r.id}/picture`)).status).toBe(200);
+    const treesBefore = (await me(r)).plan.items.map((i: any) => i.label);
+
+    const done = await new Browser(ctx.base).raw("POST", r.path);
+    expect(done.status).toBe(200);
+    expect(textOf(done)).toContain("The public copy is down");
+    const stranger = new Browser(ctx.base);
+    expect((await stranger.raw("GET", `/api/space/designs/${r.id}`)).status).toBe(404);
+    expect((await stranger.raw("GET", `/api/space/designs/${r.id}/picture`)).status).toBe(404);
+    expect((await stranger.raw("GET", "/api/space/designs")).body.designs.some((d: any) => d.id === r.id)).toBe(false);
+    expect(await keysUnder(ctx.store, `weddings/commons/designs/${r.id}`)).toEqual([]);
+    expect(await ctx.store.get(ownerKey(r.id))).toBeNull();
+
+    // the design is as it was, no longer marked shared, and its people are told in a private note
+    const after = await me(r);
+    expect(after.plan.shared).toBeUndefined();
+    expect(after.plan.items.map((i: any) => i.label)).toEqual(treesBefore);
+    const notes = after.after.journal.filter((j: any) => j.text === TAKEN_DOWN);
+    expect(notes).toHaveLength(1);
+    expect(notes[0].private).toBe(true);
+    expect(TAKEN_DOWN).toBe("This design is no longer shared. Write to Rye if you wonder why.");
+
+    // pressing it again is kind, and adds nothing
+    const again = await new Browser(ctx.base).raw("POST", r.path);
+    expect(again.status).toBe(200);
+    expect(textOf(again)).toContain("already down");
+    expect(((await me(r)).after.journal as any[]).filter((j) => j.text === TAKEN_DOWN)).toHaveLength(1);
+  });
+
+  it("never sends that note to an elder, a guest or a household", async () => {
+    const r = await reported("a pear");
+    await r.b.do(r.sid, { step: "guestLink.set", on: true });
+    const hh = await r.b.do(r.sid, { step: "household.add", name: "The Larsens", praise: "They share." });
+    const links = (await r.b.raw("GET", "/api/w/links", { sid: r.sid })).body;
+    await new Browser(ctx.base).raw("POST", r.path);
+    for (const key of [links.elder, links.guest, links.households[hh.body.id]]) {
+      const other = new Browser(ctx.base);
+      const opened = await other.raw("POST", "/api/w/open", { json: { key } });
+      const view = (await other.raw("GET", "/api/w/me", { sid: opened.body.sid })).body;
+      expect(JSON.stringify(view)).not.toContain("no longer shared");
+      expect(view.plan.shared).toBeUndefined();
+    }
+  });
+
+  it("does nothing for a tampered, an expired, a wrong-purpose or a made-up link", async () => {
+    const r = await reported("a pear");
+    const stranger = new Browser(ctx.base);
+    const flipped = r.token.slice(0, -2) + (r.token.slice(-2) === "AA" ? "BB" : "AA");
+    const expired = await signTakedown(r.id, 1);
+    for (const t of [flipped, expired, "", "nonsense", `${r.token}x`]) {
+      const url = `/api/space/takedown?t=${encodeURIComponent(t)}`;
+      expect((await stranger.raw("GET", url)).status, `GET ${t.slice(-6)}`).toBe(404);
+      expect((await stranger.raw("POST", url)).status, `POST ${t.slice(-6)}`).toBe(404);
+    }
+    expect(await readTakedown(expired)).toBeNull();
+    expect(await readTakedown(flipped)).toBeNull();
+    // a good link for some other design that is not there takes down nothing of this one
+    const other = await signTakedown("zzzzzzzzzzzz");
+    const gone = await stranger.raw("POST", `/api/space/takedown?t=${encodeURIComponent(other)}`);
+    expect(gone.status).toBe(200);
+    expect(textOf(gone)).toContain("already down");
+    expect((await stranger.raw("GET", "/api/space/designs")).body.designs.some((d: any) => d.id === r.id)).toBe(true);
+    expect((await me(r)).plan.shared.id).toBe(r.id);
+    // a session cookie is not a take-down link
+    const cookie = Array.from(r.b.jar.values())[0];
+    expect((await stranger.raw("POST", `/api/space/takedown?t=${encodeURIComponent(cookie)}`)).status).toBe(404);
+  });
+
+  it("keeps a private owner record beside each public copy, holding only the design's id, and never serves it", async () => {
+    const mine = await land("a pear");
+    const id = (await mine.b.share(mine.sid, { title: "Owner record" })).body.view.plan.shared.id as string;
+    expect(JSON.parse((await ctx.store.get(ownerKey(id)))!)).toEqual({ wid: mine.wid });
+    expect(ownerKey(id)).toBe(`weddings/commons/owners/${id}.json`);
+
+    const stranger = new Browser(ctx.base);
+    const answers = [
+      await stranger.raw("GET", "/api/space/designs"),
+      await stranger.raw("GET", `/api/space/designs/${id}`),
+      await stranger.raw("GET", `/api/space/designs/${id}/picture`),
+      await stranger.raw("GET", `/api/space/owners/${id}`),
+      await stranger.raw("GET", `/api/space/designs/${id}/owner`),
+      await stranger.raw("POST", `/api/space/designs/${id}/report`, { json: { reason: "x" } }),
+      await stranger.raw("GET", `/api/space/takedown?t=${encodeURIComponent(await signTakedown(id))}`),
+    ];
+    for (const a of answers) expect(textOf(a)).not.toContain(mine.wid);
+    expect(answers[3].status).toBe(404);
+    // the index and the public copies name no owner
+    expect(await ctx.store.get(INDEX_KEY)).not.toContain(mine.wid);
+    expect(await ctx.store.get(designKey(id))).not.toContain(mine.wid);
+  });
+
+  it("removes the owner record when a design is made private, and when it is deleted", async () => {
+    const a = await land("a pear");
+    const id = (await a.b.share(a.sid, { title: "Going private" })).body.view.plan.shared.id as string;
+    expect(await ctx.store.get(ownerKey(id))).not.toBeNull();
+    await a.b.share(a.sid, { off: true });
+    expect(await ctx.store.get(ownerKey(id))).toBeNull();
+
+    const b = await land("a plum");
+    const id2 = (await b.b.share(b.sid, { title: "Going away" })).body.view.plan.shared.id as string;
+    expect(await ctx.store.get(ownerKey(id2))).not.toBeNull();
+    expect((await b.b.do(b.sid, { step: "delete.ask" })).status).toBe(200);
+    expect(await ctx.store.get(ownerKey(id2))).toBeNull();
+    expect(await ctx.store.get(designKey(id2))).toBeNull();
+  });
+
+  it("ends the note when the design is shared again", async () => {
+    const r = await reported("a pear");
+    await new Browser(ctx.base).raw("POST", r.path);
+    expect(((await me(r)).after.journal as any[]).some((j) => j.text === TAKEN_DOWN)).toBe(true);
+    const again = await r.b.share(r.sid, { title: "Hill Farm, better" });
+    expect(again.status).toBe(200);
+    expect(((await me(r)).after.journal as any[]).some((j) => j.text === TAKEN_DOWN)).toBe(false);
+  });
+
+  it("still takes a copy down when it has no owner record (a design shared before the records began)", async () => {
+    const r = await reported("a pear");
+    await ctx.store.del(ownerKey(r.id));
+    const done = await new Browser(ctx.base).raw("POST", r.path);
+    expect(done.status).toBe(200);
+    expect((await new Browser(ctx.base).raw("GET", `/api/space/designs/${r.id}`)).status).toBe(404);
+    // it cannot find the design to mark, so the design keeps saying it is shared until its people make it private
+    expect((await me(r)).plan.shared.id).toBe(r.id);
   });
 });
