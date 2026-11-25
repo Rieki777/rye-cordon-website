@@ -7,7 +7,7 @@ The spec says what to build. This file says how the parts fit, and the rules eve
 
 | Part | Files | Owner |
 |---|---|---|
-| Shapes | `shared/wedding/types.ts`, `steps.ts`, `terms.ts`, `stages.ts` | lead (do not edit; ask for a change) |
+| Shapes | `shared/wedding/types.ts`, `steps.ts`, `terms.ts`, `stages.ts`, `geometry.ts` | lead (do not edit; ask for a change) |
 | The rules of change | `shared/wedding/apply.ts`, `view.ts` | lane A |
 | Server | `server/wedding/*` | lane A |
 | Plants and land rules | `shared/wedding/plants.ts`, `land.ts`, `demo.ts`, tests in `server/wedding/land*.test.ts`, `plants.test.ts`, `demo.test.ts` | lane B |

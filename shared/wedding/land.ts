@@ -1,12 +1,13 @@
 /*
  * STUB, replaced by lane B. The rules of the land: pure functions, no
  * network, no clock. Every signature here is the contract the map, the
- * circle, the day and the print pack build against.
+ * circle, the day and the print pack build against. Crown sizes, item names
+ * and plant positions are already done in geometry.ts.
  */
 
 import type { ItemIn } from "./steps";
 import type { Plant } from "./plants";
-import type { Day, Item, ItemRole, Land, Plan, Point, Years } from "./types";
+import type { Day, Item, ItemRole, Land, Plan } from "./types";
 
 /** A claim as the rules need it: works for both Claim and ClaimView. */
 export interface ClaimLike {
@@ -62,15 +63,6 @@ export function companionsFor(_item: Item, _land: Land): ItemIn[] { return stub(
 
 /** The quiet notes for the side list, most useful first. */
 export function landNotes(_plan: Plan): LandNote[] { return stub(); }
-
-/** Crown width in meters at a given number of years (for rows and areas: of one plant). */
-export function crownAt(_item: Item, _years: Years): number { return stub(); }
-
-/** The plain name of what an item is: "Pear", "Pond", "Help with the work". */
-export function itemName(_item: Item): string { return stub(); }
-
-/** Where each plant of a row or filled area stands, for drawing. A single item gives its one point. */
-export function plantPoints(_item: Item): Point[] { return stub(); }
 
 /** Item ids for the speech: wedding day items with a place, clockwise along the fence from the gate, then spiraling in to the mound. */
 export function walkOrder(_plan: Plan): string[] { return stub(); }
