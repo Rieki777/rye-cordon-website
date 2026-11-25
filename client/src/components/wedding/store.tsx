@@ -62,6 +62,14 @@ export interface WeddingCtx {
    */
   setGround: (picture: { blob: Blob; w: number; h: number }) => Promise<boolean>;
   /**
+   * Send a photo to keep with a journal note (give it a picture already made
+   * small by `shrinkPicture(file, 1600)`). Resolves with what `journal.add`
+   * needs as `photo`, or null when it was refused.
+   */
+  addPhoto: (picture: { blob: Blob; w: number; h: number }) => Promise<{ id: string; w: number; h: number } | null>;
+  /** Fetch one journal photo as an address an <img> can show. The caller revokes it. Null when it cannot be had. */
+  photoUrl: (id: string) => Promise<string | null>;
+  /**
    * Share this design with everyone (partners only), renew its public copy, or
    * make it private again with null. What becomes public is listed in the
    * commons contract: the map and a few words, never the people.
@@ -318,6 +326,46 @@ export function WeddingProvider({
     [sid, take],
   );
 
+  const addPhoto = useCallback<WeddingCtx["addPhoto"]>(
+    async ({ blob, w, h }) => {
+      setError(null);
+      setBusy((n) => n + 1);
+      try {
+        const res = await fetch(`/api/w/photo?w=${Math.round(w)}&h=${Math.round(h)}`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": blob.type || "image/jpeg", "X-Wedding": sid },
+          body: blob,
+        });
+        const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+        if (!res.ok || !data.id) {
+          const code = (data.error ?? (res.status === 401 ? "closed" : res.status === 429 ? "slow-down" : "bad")) as Trouble;
+          setError(code in TROUBLE ? code : "bad");
+          return null;
+        }
+        return { id: data.id, w: Math.round(w), h: Math.round(h) };
+      } catch {
+        setError("offline");
+        return null;
+      } finally {
+        setBusy((n) => n - 1);
+      }
+    },
+    [sid],
+  );
+
+  const photoUrl = useCallback<WeddingCtx["photoUrl"]>(
+    async (id) => {
+      try {
+        const res = await fetch(`/api/w/photo/${encodeURIComponent(id)}`, { credentials: "same-origin", headers: { "X-Wedding": sid } });
+        return res.ok ? URL.createObjectURL(await res.blob()) : null;
+      } catch {
+        return null;
+      }
+    },
+    [sid],
+  );
+
   const share = useCallback<WeddingCtx["share"]>(
     async (input) => {
       setError(null);
@@ -406,9 +454,9 @@ export function WeddingProvider({
   const value = useMemo<WeddingCtx | null>(
     () =>
       view
-        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh, pace, ground, setGround, library, findPlace, share, neighbors, sample: false, base: `/w/${sid}` }
+        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh, pace, ground, setGround, library, findPlace, share, neighbors, addPhoto, photoUrl, sample: false, base: `/w/${sid}` }
         : null,
-    [view, act, busy, error, links, refresh, pace, ground, setGround, library, findPlace, share, neighbors, sid],
+    [view, act, busy, error, links, refresh, pace, ground, setGround, library, findPlace, share, neighbors, addPhoto, photoUrl, sid],
   );
 
   if (status === "closed" || status === "resting" || status === "gone") return <>{fallback(status)}</>;
@@ -429,6 +477,7 @@ export type SampleAs = "partner" | "household" | "elder";
 let sampleDocs: Docs | null = null;
 let sampleGround: string | null = null;
 const OFFLINE: LibraryAnswer = { plants: [], offline: true, credit: "" };
+const samplePhotos = new Map<string, Blob>();
 let sampleIds = 0;
 
 function sampleActor(docs: Docs, as: SampleAs): Actor {
@@ -504,6 +553,16 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
       findPlace: async () => false,
       share: async () => false,
       neighbors: async () => ({ seen: {}, credit: "", offline: true as const }),
+      // the sample keeps a photo in this tab only
+      addPhoto: async ({ blob, w, h }) => {
+        const id = `s${(++sampleIds).toString(36).padStart(5, "0")}`;
+        samplePhotos.set(id, blob);
+        return { id, w: Math.round(w), h: Math.round(h) };
+      },
+      photoUrl: async (id) => {
+        const b = samplePhotos.get(id);
+        return b ? URL.createObjectURL(b) : null;
+      },
       busy: false,
       error,
       clearError: () => setError(null),

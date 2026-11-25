@@ -511,6 +511,8 @@ export interface Journal {
   createdAt: string;
   /** a note between the two partners: nobody else is ever sent it */
   private?: boolean;
+  /** a photo kept with this note: GET /api/w/photo/<id>. Its size in pixels. */
+  photo?: { id: string; w: number; h: number };
 }
 
 /** One of the family's kin, remembered by name. Only the two partners see the list. */
@@ -665,6 +667,10 @@ export const LIMITS = {
   findIt: 300,
   url: 300,
   kin: 200,
+  /** photos kept with journal notes, per design */
+  photos: 300,
+  /** one photo, after the browser has made it smaller */
+  photoBytes: 3_000_000,
   visits: 60,
   landMinM: 5,
   landMaxM: 2000,

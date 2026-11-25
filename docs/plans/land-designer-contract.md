@@ -107,3 +107,12 @@ Lanes:
 
 - **N, wild neighbors.** In flight.
 - **P, the commons.** `shared/wedding/commons.ts` (new, pure: what goes into a public copy), `server/wedding/commons.ts` (new), one registration line in `server/wedding/routes.ts` and in `server/_core/index.ts`, buckets in `server/wedding/limits.ts`, `client/src/pages/wedding/{Library,SharedDesign}.tsx` (new), the routes for them in `client/src/App.tsx`, `shared/pageMeta.ts`, `client/public/sitemap.xml`, the share card in `client/src/components/wedding/journey/SettingsStage.tsx`, a link from `client/src/pages/wedding/Space.tsx`, and tests `server/wedding/commons.test.ts`, `server/http.test.ts`, `server/wedding/journey.test.ts`.
+
+## Round 5, second half: living with it
+
+What the lead added: `Journal.photo` and `journal.add { photo }` (the reducer caps photos at `LIMITS.photos` per design); `useWedding().addPhoto({ blob, w, h })` which calls `POST /api/w/photo?w=&h=` and resolves `{ id, w, h }`, and `useWedding().photoUrl(id)` which fetches `GET /api/w/photo/<id>`.
+
+The HTTP contract for a photo (lane Ph builds it): `POST /api/w/photo?w=&h=` takes a raw JPEG, PNG or WebP of at most `LIMITS.photoBytes` from a partner, a household or a guest of the design (never an elder), checks the first bytes, stores it at `weddings/<wid>/photo-<id>`, and answers `{ id }`. `GET /api/w/photo/:id` answers the bytes to any session of the design when a journal note the caller is allowed to see carries that id, and to the one who sent it for ten minutes after sending; anything else is 404. A photo whose note is removed, or that is not attached to a note within an hour, is deleted. Limiter `photo`: 30 an hour per person.
+
+- **Ph, photos, tree pages and the keepsake book.** `server/wedding/photos.ts` (new), one registration line in `server/wedding/routes.ts`, a bucket in `limits.ts`, `client/src/components/wedding/ring/*`, `client/src/components/wedding/day/Keepsake*.tsx` (new) with its print rules in `client/src/styles/wedding-print.css`, the print stage's part list in `client/src/components/wedding/day/PrintStage.tsx`, and tests `server/wedding/photos.test.ts`, `ring.test.ts`, `day.test.ts`.
+- **V, the land comes first.** `client/src/components/wedding/journey/{PlaceStage,StoryStage,newBody}.tsx/.ts`, `client/src/pages/wedding/New.tsx`, a new `shared/wedding/starters.ts`, and tests `server/wedding/journey.test.ts`, `starters.test.ts`.

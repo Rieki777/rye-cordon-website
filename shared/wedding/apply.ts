@@ -970,6 +970,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     case "journal.add": {
       const after = docs.after;
       if (after.journal.length >= LIMITS.journal) throw new StepError("full", "journal");
+      if (step.photo && after.journal.filter((j) => j.photo).length >= LIMITS.photos) throw new StepError("full", "photos");
       if (step.itemId) itemOrThrow(step.itemId);
       id = ctx.id();
       if (isPartner) {
@@ -983,6 +984,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           text: step.text,
           createdAt: ctx.now,
           ...(step.private ? { private: true } : {}),
+          ...(step.photo ? { photo: { ...step.photo } } : {}),
         });
       } else {
         if (!step.itemId || !step.name) throw new StepError("bad", "a guest names the tree and themselves");
@@ -998,6 +1000,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           guestId: actor.guestId,
           text,
           createdAt: ctx.now,
+          ...(step.photo ? { photo: { ...step.photo } } : {}),
         });
       }
       break;

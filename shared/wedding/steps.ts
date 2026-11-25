@@ -176,7 +176,15 @@ export const stepSchema = z.discriminatedUnion("step", [
   s("item.planted", { itemId: id, planted: z.boolean() }),
   s("day.plantAll", {}),
   // after
-  s("journal.add", { itemId: id.optional(), text: text(LIMITS.note), name: text(LIMITS.name).optional(), /** partners only: a note just for the two of us */ private: z.boolean().optional() }),
+  s("journal.add", {
+    itemId: id.optional(),
+    text: text(LIMITS.note),
+    name: text(LIMITS.name).optional(),
+    /** partners only: a note just for the two of us */
+    private: z.boolean().optional(),
+    /** a photo already sent with POST /api/w/photo, by the id that call answered with */
+    photo: z.object({ id, w: z.number().int().min(16).max(LIMITS.imagePx), h: z.number().int().min(16).max(LIMITS.imagePx) }).optional(),
+  }),
   s("journal.remove", { id }),
   /** kin remembered by name */
   s("kin.add", { name: text(LIMITS.name), note: softText(LIMITS.note).optional() }),
