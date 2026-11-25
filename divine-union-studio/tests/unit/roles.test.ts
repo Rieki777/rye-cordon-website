@@ -63,6 +63,9 @@ test("api captures and sweeps the drop page's uploads, render cuts, the worker r
     "bed_compose",
     // Upgrades v2 item 9: the weekly numbers digest
     "numbers_digest",
+    // The Blender station: a Claude run and paid Modal calls
+    "blender_scene",
+    "blender_render",
   ]);
   expect(kindsOf("all")).toEqual([...JOB_KINDS]);
 });

@@ -301,6 +301,37 @@ No new table or column (`docs/plans/wp-resolve-export.md`).
   card is a `fine_cut` gate on the row's id. Kept Studio cut: the row is
   `failed` with `error` saying so.
 
+# The Blender station: takes, clips and the Modal job
+
+No new table or column (`docs/plans/wp-blender.md`). Nothing here crosses
+into `brief.json` or the EDL yet: a clip is an insert Rye places by hand,
+or, aimed at a fill, that fill's candidate.
+
+- **A take** is `app_state` `blender:<takeId>` (a ulid), JSON:
+  `id`, `lane`, `brief`, `size` (`1080` or `4k`), `seconds` (Rye's, or
+  null), `fill` (`pieceId`, `code`, `fillId`, `kind`, `show`, or null),
+  `version` (1, then one per Redo, at most 5), `status` (`writing`,
+  `previewed`, `rendering`, `done`, `dropped`, `failed`), `scene` (`title`,
+  `seconds`, `texts` the card shows, `body`, `strings` every literal in the
+  body), `previewKey`, `clipKey`, `stillUsd`, `clipUsd`, `note`,
+  `createdAt`. Its jobs are `blender_scene` and `blender_render` on subject
+  `blender:<takeId>:v<n>`.
+- **The clip**: `blender/{lane}/{takeId}/clip-v{n}-{size}.mp4` (H.264,
+  yuv420p, 24 fps, no audio; 1080x1920 or 2160x3840). Kept: no lifecycle
+  rule. The preview still stays where the provider layer copied it
+  (`providers/{lane}/{callId}/0.png`).
+- **A fill's candidate**: `app_state` `blender_fill:<pieceId>:<fillId>`
+  (`f1` is the piece's first planned fill, `shared/piece-fills.ts`), JSON
+  `takeId`, `version`, `key`, `at`. Nothing reads it yet.
+- **The Modal job** (`modal/blender_render.py`, `POST /submit`):
+  `{"fn": "still" | "clip", "input": {"job": {...}, "frame": n, "max_usd": x}}`.
+  `job`: `body`, `texts` (the only words the kit may draw), `palette`
+  (name to `#RRGGBB`, from the lane's `brand.json`), `font` (a file name in
+  `assets/fonts/`), `width` and `height` (1080x1920 or 2160x3840), `scale`
+  (10 to 100), `samples` (1 to 128), `fps` (24), `frames` (1 to 240),
+  `seed`. The result is the PNG or MP4 with `x-gpu-seconds`, which the
+  ledger settles on (the `blender` route, $0.00062992 a second).
+
 # Table: posts (the post history, upgrades v2 item 5)
 
 One row per package Rye posted by hand, written by Mark posted on the daily

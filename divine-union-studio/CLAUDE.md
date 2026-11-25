@@ -89,6 +89,8 @@ stations/
   12-direct/     M1 the Director, Check (C01 to C23), EDL ops, the fallback EDL
   18-resolve/    the Resolve room: Open in Resolve bundles (FCPXML, OTIO, SRT,
                  media) and #final, hand-finished cuts coming back
+  19-blender/    procedural 3D inserts: /blender, a checked kit scene, a preview
+                 still, the clip on Modal (modal/blender_render.py, blender_kit/)
 shared/          db schema, contract, status, queue, agent wrapper, kayfabe
 app/             wiring: inbound routing, commands, worker loops, main.ts
 scripts/         brief-validate, brain-dry, canon-merge, smoke
@@ -145,6 +147,9 @@ pnpm look:swap <C|D|E> [--dry-run]  put Rye's chosen Divine Union look into
                       docs/lanes/divine-union/launch/look-swap.md)
 pnpm otio:validate <folder|file.otio>  read an unzipped Resolve bundle's .otio
                       files with the real opentimelineio (needs uvx; dev only)
+pnpm modal:deploy:blender  deploy the Blender station's Modal app (modal CLI with
+                      MODAL_TOKEN_ID and MODAL_TOKEN_SECRET; on Windows:
+                      uvx --python 3.12 --from modal modal deploy modal/blender_render.py)
 ```
 
 `/reply <comment>` sorts a comment Rye pasted from a Divine Union post
@@ -288,6 +293,28 @@ gate (`shared/final-gate.ts`): Approve final, or Keep Studio cut. A piece must
 be approved before a final; no final approves itself, so long-form keeps
 Rye's Approve. A Claude session on the finishing laptop reads
 `resolve-room/CLAUDE.md`.
+
+The Blender station (`stations/19-blender/`, `docs/plans/wp-blender.md`, setup
+in `docs/setup/blender-station.md`): `/blender du <brief>` (`4k` for 2160x3840,
+`8s` for 4 to 10 s, `for 14-2 f1` to aim it at a piece's fill) makes procedural
+3D inserts, never presenters (live spine, AI fills): sacred geometry, a glowing
+11,111 counter, halos, the lane's made-up products. One capped Claude run
+(`BLENDER_MODEL`, default `STORY_BRAIN_MODEL`) writes a short body that calls
+the scene kit (`modal/blender_kit/kit.py`), never free Python. It is checked
+before anything runs (`validate.ts`: imports bpy, math, mathutils and kit only;
+no os, open, exec, getattr, dunders, f-strings, files, paths, drivers,
+handlers or render settings; bpy down an allowlist) and again on Python's own
+AST in the container (`guard.py`); every string in it goes through the lane's
+text lint (`texts.ts`: Divine Union's package lint with its flags as refusals,
+and no real brand in any lane). A failed check is redrafted once. A preview
+still (540x960) comes as a card with Render it, Redo, Drop; Render it renders
+1080x1920 (or 4K) at 24 fps on Modal L40S GPUs in chunks, keeps the MP4 at
+`blender/<lane>/<take>/` and sends it back. The GPU functions mount no secrets
+and block the network. A job estimated over `BLENDER_JOB_CAP_USD` ($3) is
+refused in one line; spend is in the ledger through the `blender` route and
+runAgent. Takes live in `app_state` `blender:<id>`. Never edit the kit's
+allowlists in one place only: `kit-api.ts` and `guard.py` must match (a test
+checks).
 
 Local renders need ffmpeg and ffprobe on PATH (the integration tests skip
 without them). Production is Debian trixie's ffmpeg 7.1, and the renderer

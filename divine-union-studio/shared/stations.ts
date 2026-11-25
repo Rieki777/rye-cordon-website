@@ -42,6 +42,8 @@ export const STATION_IDS = [
   "publish",
   // M1 1.5: render assembles, grades, mixes and encodes; graphics (above) is its HyperFrames layer.
   "render",
+  // The Blender station (stations/19-blender): procedural 3D inserts on Modal.
+  "blender",
 ] as const;
 export type StationId = (typeof STATION_IDS)[number];
 
@@ -102,6 +104,7 @@ export const STATIONS: Record<StationId, StationInfo> = {
   publish: { id: "publish", label: "Publish", stage: "publish", built: false, noun: "post plan" },
   // M1 1.5: a render's notes are about the edit.
   render: { id: "render", label: "Render", stage: "edit", built: true, noun: "render" },
+  blender: { id: "blender", label: "Blender", stage: "generate", built: true, noun: "3D insert" },
 };
 
 export const isStationId = (s: string): s is StationId => (STATION_IDS as readonly string[]).includes(s);
@@ -128,6 +131,7 @@ export const IMPL_VERSION: Record<string, number> = {
   tiers: 1,
   // M1 1.5
   hyperframes: 1,
+  blender: 1,
 };
 
 /** The routes a station not built yet will call, from shared/providers/routes.ts. */
@@ -185,6 +189,8 @@ export function defaultRecipe(config: Config, station: StationId): Recipe {
     // M1 1.6b: package. The copy run's prompt and model; covers render from the lane's templates.
     case "package":
       return recipe(station, "claude", ["anthropic"], { model: config.models.packager, covers: "hyperframes" }, "package.md");
+    case "blender":
+      return recipe(station, "blender", ["anthropic", "blender"], { model: config.blender.model, blender: "4.5.16", engine: "cycles", gpu: "l40s", kit: 1, samples: 96, cap_usd: config.blender.jobCapUsd }, "blender-scene.md");
     default:
       return { station, impl: "none", version: 0, routes: PLANNED_ROUTES[station] ?? [], prompt: null, params: {} };
   }

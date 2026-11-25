@@ -37,6 +37,7 @@ import { parseMarkPosted } from "../stations/17-handpost/today.ts";
 import { parseResolveButton } from "../stations/18-resolve/command.ts";
 import { isFinalCaption } from "../stations/18-resolve/final.ts";
 import { onFinalButton, onFinalVideo, onResolveButton } from "./resolve-jobs.ts";
+import { onBlenderCard } from "./blender-jobs.ts";
 
 const NOTE_WINDOW_MS = 60 * 60_000;
 
@@ -241,6 +242,8 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
       if (resolvePiece) return onResolveButton(ctx, i.callbackId, resolvePiece);
       // A hand-finished final's card: Approve final or Keep Studio cut.
       if (await onFinalButton(ctx, i.callbackId, i.data)) return;
+      // The Blender station's preview card: Render it, Redo or Drop.
+      if (await onBlenderCard(ctx, i.callbackId, i.data)) return;
       // M1 1.7: an order card's "Approve the 19".
       if (await onOrderButton(ctx.deps, i.callbackId, i.data)) return;
       // A decision card's answer.

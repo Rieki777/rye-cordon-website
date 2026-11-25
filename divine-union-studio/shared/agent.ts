@@ -52,7 +52,9 @@ export type AgentRequest = {
     // M1 1.6b: package. "package" writes a piece's titles, captions, hashtags, first comments and alt text per platform.
     | "package"
     // Upgrades v2 item 8: "reply" sorts one Divine Union comment Rye pasted (/reply) and drafts an in-character reply when it may.
-    | "reply";
+    | "reply"
+    // The Blender station: "blender_scene" writes one take's kit body from Rye's brief (stations/19-blender/scene.ts).
+    | "blender_scene";
   /** M1 1.2: images sent with the prompt, fetched from R2 by runAgent. */
   images?: readonly AgentImage[];
   /** Filled by runAgent from images: what the runner sends. Callers never set it. */
@@ -231,6 +233,7 @@ const PURPOSE_NOTE: Record<AgentRequest["purpose"], string> = {
   // M1 1.6b: package
   package: "packager",
   reply: "reply drafter",
+  blender_scene: "blender scene",
 };
 
 /** M1 1.2: the request's images as the runner sends them. Throws before anything is reserved. */

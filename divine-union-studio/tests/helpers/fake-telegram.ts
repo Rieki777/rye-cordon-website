@@ -7,7 +7,7 @@ export type SentFile = LocalFile & { bytes: number };
 
 export type SentMessage = {
   id: number;
-  kind: "text" | "video" | "document";
+  kind: "text" | "video" | "document" | "photo";
   /** The message, or a video's or document's caption. */
   text: string;
   opts: SendOptions;
@@ -64,6 +64,12 @@ export class FakeMessenger implements Messenger {
   async sendDocument(file: LocalFile, opts: { caption?: string } = {}): Promise<number> {
     const { size } = await stat(file.path);
     return this.record({ kind: "document", text: opts.caption ?? "", opts: {}, file: { ...file, bytes: size } });
+  }
+
+  async sendPhoto(file: LocalFile, opts: SendOptions & { caption: string }): Promise<number> {
+    const { caption, ...rest } = opts;
+    const { size } = await stat(file.path);
+    return this.record({ kind: "photo", text: caption, opts: rest, file: { ...file, bytes: size } });
   }
 
   async sendTo(chatId: number, text: string): Promise<void> {

@@ -33,6 +33,7 @@ import { bioCommand, postedCommand, postingCommand, sendToday } from "../station
 import { replyCommand } from "./reply-command.ts";
 import { bedCommand, bedsCommand } from "./bed-commands.ts";
 import { resolve } from "./resolve-jobs.ts";
+import { blender } from "./blender-jobs.ts";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
@@ -116,6 +117,7 @@ export function helpText(config: Config): string {
     "/today  what to post today: zips, captions and a Mark posted button (it also comes every morning)",
     "/posted 14-2 <link>  add the link to a post you marked without one",
     "/resolve 14-2  a link to piece 14-2 as a DaVinci Resolve bundle, to finish by hand. Send the finished video back with #final 14-2",
+    "/blender du <brief>  a 3D insert (a halo, an 11,111 counter, a made-up product on velvet): a preview still first, then Render it. 4k and 8s change size and length",
     "/posting  which lanes post. /posting du on, /posting du off",
     "/bio du tiktok <bio>  check an account's bio against the tell. /bio civics <bio> for a Regen Civics bio",
     "/beds sheet du  10 Suno prompts for music beds. Send each file back with #bed #du, its moods and your plan (pro)",
@@ -509,6 +511,9 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
     // The Resolve room: a piece's Open in Resolve bundle.
     case "resolve":
       return resolve(ctx, c.args);
+    // The Blender station: a 3D insert from a brief, a preview still first.
+    case "blender":
+      return blender(ctx, c.args);
     case "backup":
       await requestBackup(ctx.deps.db);
       await ctx.deps.messenger.send("Backing up the database now. I'll say when it's in R2, with its size.");

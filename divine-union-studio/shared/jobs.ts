@@ -80,6 +80,9 @@ export const JOB_KINDS = [
   "resolve_export",
   "final_capture",
   "final_check",
+  // The Blender station (stations/19-blender): a take's scene and preview still, and its clip.
+  "blender_scene",
+  "blender_render",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /**
@@ -187,6 +190,9 @@ export const ROLE_OF_KIND: Readonly<Record<JobKind, RolePart>> = {
   resolve_export: "render",
   final_capture: "api",
   final_check: "render",
+  // The Blender station: a Claude run and paid Modal calls (render never calls paid APIs); the GPUs are Modal's.
+  blender_scene: "worker",
+  blender_render: "worker",
 };
 
 /** The kinds a role claims, in pipeline order. `all` claims every kind; `core` every kind but render's. */

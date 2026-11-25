@@ -42,7 +42,7 @@ export class ModalStub implements Adapter {
 /** Where a deployed app's endpoint lives, and the only hosts results come from. */
 export const MODAL_FILE_HOSTS = ["*.modal.run"];
 /** The apps the Studio deploys; anything else is refused before a request goes out. */
-export const MODAL_APPS = ["voice-enhance"] as const;
+export const MODAL_APPS = ["voice-enhance", "blender-render"] as const;
 
 export type ModalKeys = { workspace: string; proxyTokenId: string; proxyTokenSecret: string };
 
