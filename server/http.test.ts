@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   isRealPage,
+  isWeddingPage,
+  WEDDING_PAGE_HEADERS,
+  weddingHead,
   notFoundHead,
   SECURITY_HEADERS,
   staticCacheControl,
@@ -65,5 +68,34 @@ describe("security headers", () => {
     expect(SECURITY_HEADERS["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
     expect(SECURITY_HEADERS["X-Frame-Options"]).toBe("SAMEORIGIN");
     expect(SECURITY_HEADERS["Strict-Transport-Security"]).toMatch(/max-age=\d+/);
+  });
+});
+
+describe("the wedding rite's pages", () => {
+  const lookups = {};
+  it("knows the public door, the sample wedding and private weddings as real pages", () => {
+    for (const p of ["/games/wedding", "/games/wedding/sample", "/games/wedding/sample/design", "/w", "/w/new", "/w/abc123XY_-/circle", "/w/abc123XY_-/circle/item01"]) {
+      expect(isRealPage(p, lookups), p).toBe(true);
+    }
+    for (const p of ["/games/weddings", "/wedding", "/w/a/b/c/d", "/w/abc/Design"]) expect(isRealPage(p, lookups), p).toBe(false);
+  });
+
+  it("keeps private weddings out of search, caches and referrers, and leaves the door indexable", () => {
+    expect(isWeddingPage("/w")).toBe(true);
+    expect(isWeddingPage("/w/abc/design")).toBe(true);
+    expect(isWeddingPage("/games/wedding")).toBe(false);
+    expect(isWeddingPage("/work-with-me")).toBe(false);
+    expect(WEDDING_PAGE_HEADERS["X-Robots-Tag"]).toContain("noindex");
+    expect(WEDDING_PAGE_HEADERS["Referrer-Policy"]).toBe("no-referrer");
+    expect(WEDDING_PAGE_HEADERS["Cache-Control"]).toBe("no-store");
+    const html = weddingHead(`<head><title>x</title>\n    <link rel="canonical" href="https://multiplayer.earth/w" /></head>`);
+    expect(html).toContain(`<meta name="robots" content="noindex, nofollow, noarchive" />`);
+    expect(html).not.toContain("canonical");
+  });
+
+  it("says nothing about a couple in a private wedding's page title", () => {
+    const meta = metaFor("/w/abc123/design");
+    expect(meta.title).toBe("A private wedding | multiplayer.earth");
+    expect(metaFor("/games/wedding/sample/day").title).toContain("Wedding Rite");
   });
 });

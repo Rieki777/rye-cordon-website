@@ -6,6 +6,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import ScrollPainting from "@/components/ScrollPainting";
 import KnowledgeWeave from "@/components/games/KnowledgeWeave";
+import WeddingFeature from "@/components/wedding/GamesCard";
 import {
   AmoraFeature,
   BuildSteps,
@@ -47,6 +48,7 @@ export default function Games() {
       <GamesGrid />
       <AmoraFeature />
       <ShipFeature />
+      <WeddingFeature />
       <BuildSteps />
       <QuestLog />
       <PlaySection>

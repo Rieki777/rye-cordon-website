@@ -52,7 +52,7 @@ export default function InvitationStage() {
           height={200}
           loading="eager"
           decoding="async"
-          style={{ display: "block", width: "100%", height: 160, objectFit: "cover", objectPosition: "50% 0%", borderRadius: 10 }}
+          style={{ display: "block", width: "100%", height: 160, objectFit: "cover", objectPosition: "50% 12%", borderRadius: 10 }}
         />
       </picture>
 

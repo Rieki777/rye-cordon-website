@@ -27,12 +27,14 @@ jobs:
         run: pnpm build
       - name: Start the site
         run: |
-          NODE_ENV=production PORT=3000 node dist/index.js > server.log 2>&1 &
+          WEDDING_STORE=memory NODE_ENV=production PORT=3000 node dist/index.js > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:3000/health && break; sleep 1; done
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
       - name: Accessibility
         run: node scripts/a11y.mjs http://localhost:3000
+      - name: The wedding rite, end to end (desktop and an emulated iPhone 13)
+        run: node scripts/wedding-e2e.mjs http://localhost:3000
       - name: Phone tap map (every tap plants, launches or rests as it should)
         run: node scripts/tapmap.mjs http://localhost:3000
       - name: Server log
