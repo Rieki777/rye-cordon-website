@@ -1,35 +1,30 @@
 // The scene writer (docs/plans/wp-blender.md, step 2): one capped Claude run
-// that turns Rye's brief into a kit body. It reads only the take's lane: the
-// palette and fonts from its brand.json and, in a kayfabe lane, its
-// kayfabe.md. What it writes goes through the validator and the lane's text
-// lint here, and is sent back once with the reasons before Rye hears no.
+// that turns Rye's brief into a `scene/1` spec (stations/19-blender/spec.ts):
+// JSON from a fixed vocabulary of kit elements, never code. It reads only the
+// take's lane: the palette and fonts from its brand.json and, in a kayfabe
+// lane, its kayfabe.md. The spec is checked here (zod, the lane's palette,
+// the counters, every word it draws) and sent back once with the reasons
+// before Rye hears no.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { z } from "zod";
 import { describeStop, runAgent, type AgentRunner } from "../../shared/agent.ts";
+import type { BlobStore } from "../../shared/blob.ts";
 import type { BrandKit } from "../../shared/brand.ts";
 import type { Config } from "../../shared/config.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { lanePrompt } from "../../shared/learning-docs.ts";
 import { laneDir, laneOf } from "../../shared/lanes.ts";
-import type { BlobStore } from "../../shared/blob.ts";
 import { DEFAULT_SECONDS, MAX_SECONDS, MIN_SECONDS, SIZES } from "./cost.ts";
-import type { Scene, Take } from "./take.ts";
-import { textProblems } from "./texts.ts";
-import { validateScene } from "./validate.ts";
+import { FALLBACK_COLORS, SceneSpec, colorsIn, drawnText } from "./spec.ts";
+import { spendSubject, type Scene, type Take } from "./take.ts";
+import { specTextProblems } from "./texts.ts";
 
 /** Required on every run; never defaults (CLAUDE.md rule 5). */
-export const SCENE_CAPS = { maxTurns: 3, maxBudgetUsd: 0.4 } as const;
+export const SCENE_CAPS = { maxTurns: 3, maxBudgetUsd: 0.25 } as const;
 export const SCENE_PROMPT = "blender-scene.md";
-
-export const SceneOutput = z.object({
-  title: z.string(),
-  seconds: z.number(),
-  texts: z.array(z.string()),
-  body: z.string(),
-});
-export type SceneOutput = z.infer<typeof SceneOutput>;
+/** The most colors a lane's palette sends (Modal refuses more). */
+export const MAX_PALETTE = 24;
 
 export type SceneDeps = { db: Db; agent: AgentRunner; config: Config; blobs?: BlobStore };
 
@@ -38,7 +33,8 @@ export type LaneLook = { palette: Record<string, string>; font: string | null };
 
 export function lookOf(kit: Pick<BrandKit, "colors" | "fonts">): LaneLook {
   const display = kit.fonts.find((f) => f.role === "display") ?? kit.fonts[0];
-  return { palette: { ...kit.colors }, font: display ? path.basename(display.file) : null };
+  const palette = Object.fromEntries(Object.entries(kit.colors).slice(0, MAX_PALETTE).map(([k, v]) => [k.toLowerCase(), v]));
+  return { palette, font: display ? path.basename(display.file) : null };
 }
 
 async function systemPrompt(deps: SceneDeps, take: Take): Promise<string> {
@@ -59,35 +55,47 @@ function prompt(take: Take, look: LaneLook, sentBack: string | null, previous: s
   const lines = [
     "# Brief",
     JSON.stringify(take.brief),
-    "# Palette (names you may use as colors)",
+    "# Palette (color names you may use, besides the kit's own)",
     Object.entries(look.palette)
       .map(([k, v]) => `- ${k}: ${v}`)
-      .join("\n") || "- (none: use ivory, ink, gold, plum, warm, cool)",
+      .join("\n") || "- (none)",
+    `Kit colors: ${FALLBACK_COLORS.join(", ")}.`,
     "# Length and size",
-    take.seconds ? `${take.seconds} s, set by Rye.` : `${MIN_SECONDS} to ${MAX_SECONDS} s, your pick (${DEFAULT_SECONDS} if nothing in the brief needs longer).`,
+    take.seconds ? `seconds: ${take.seconds}, set by Rye.` : `seconds: ${MIN_SECONDS} to ${MAX_SECONDS}, your pick (${DEFAULT_SECONDS} if nothing in the brief needs longer).`,
     `${size.label}, 24 fps.`,
   ];
   if (take.fill) lines.push("# The fill it is for", `Piece ${take.fill.code}, ${take.fill.fillId} (${take.fill.kind.replace(/_/g, " ")}): ${take.fill.show}`);
   if (previous) lines.push("# Another take", `Rye asked for a different take than "${previous}". Change the idea, not just the numbers.`);
-  if (sentBack) lines.push("# Your last body was sent back", `${sentBack}. Write a new body that fixes this.`);
+  if (sentBack) lines.push("# Your last spec was sent back", `${sentBack}. Write a new spec that fixes this.`);
   return lines.join("\n\n");
 }
 
 export type WriteResult = { ok: true; scene: Scene; costUsd: number } | { ok: false; reason: string; costUsd: number };
 
-/** Why a scene can't run, or null: the validator first, then the lane's lint on every word it could draw. */
-export function sceneProblem(out: SceneOutput, take: Pick<Take, "lane">, config: Pick<Config, "kayfabe">): { problem: string } | { strings: string[] } {
-  const checked = validateScene(out.body);
-  if (!checked.ok) return { problem: `the body broke the rules: ${checked.problems.slice(0, 8).join("; ")}` };
-  const words = textProblems([...checked.strings, ...out.texts], take.lane, config);
+/** Why a spec can't run in this lane, or the scene it makes: zod first, then colors, counters and every word it draws. */
+export function sceneProblem(raw: unknown, take: Pick<Take, "lane" | "seconds">, look: LaneLook, config: Pick<Config, "kayfabe">): { problem: string } | { scene: Scene } {
+  const parsed = SceneSpec.safeParse(raw);
+  if (!parsed.success) {
+    const where = parsed.error.issues.slice(0, 6).map((i) => `${i.path.join(".") || "the spec"}: ${i.message}`);
+    return { problem: `the spec isn't a scene/1: ${where.join("; ")}` };
+  }
+  const spec = { ...parsed.data, ...(take.seconds ? { seconds: take.seconds } : {}) };
+  const known = new Set<string>([...Object.keys(look.palette), ...FALLBACK_COLORS]);
+  const unknown = colorsIn(spec).filter((c) => !c.startsWith("#") && !known.has(c));
+  if (unknown.length) return { problem: `it names colors the lane doesn't have: ${unknown.join(", ")}` };
+  for (const e of spec.elements) {
+    if (e.kind === "counter" && e.start > Number(e.value.replace(/,/g, ""))) return { problem: `the counter starts at ${e.start}, past its value ${e.value}` };
+  }
+  const words = specTextProblems(spec, take.lane, config);
   if (words.length) return { problem: `its words can't be drawn: ${words.slice(0, 6).join("; ")}` };
-  return { strings: checked.strings };
+  const { texts, counters } = drawnText(spec);
+  return { scene: { spec, title: spec.title.trim(), seconds: spec.seconds, texts: [...texts, ...counters] } };
 }
 
 /**
  * One scene for the take: a run, the checks, and one redraft with the reason
  * when it fails them (or when Blender itself refused the last one: sentBack).
- * key: the job's paid-call key for this version, so a retry reads the run back.
+ * key: the job's paid-call key for this round, so a retry reads the run back.
  */
 export async function writeScene(deps: SceneDeps, take: Take, look: LaneLook, opts: { key: string; signal?: AbortSignal; sentBack?: string | null; previous?: string | null }): Promise<WriteResult> {
   const system = await systemPrompt(deps, take);
@@ -98,12 +106,13 @@ export async function writeScene(deps: SceneDeps, take: Take, look: LaneLook, op
       { db: deps.db, agent: deps.agent, dailyBudgetUsd: deps.config.dailyClaudeBudgetUsd, timeZone: deps.config.timezone, budgets: deps.config.budgets, ...(deps.blobs ? { blobs: deps.blobs } : {}) },
       {
         purpose: "blender_scene",
-        sourceId: null,
+        // The ledger subject the take's cap is held to.
+        sourceId: spendSubject(take),
         lane: take.lane,
         model: deps.config.blender.model,
         systemPrompt: system,
         prompt: prompt(take, look, sentBack, opts.previous ?? null),
-        jsonSchema: plainJsonSchema(SceneOutput),
+        jsonSchema: plainJsonSchema(SceneSpec),
         ...SCENE_CAPS,
         signal: opts.signal,
         idempotencyKey: `${opts.key}:a${attempt}`,
@@ -111,20 +120,12 @@ export async function writeScene(deps: SceneDeps, take: Take, look: LaneLook, op
     );
     cost += res.costUsd;
     if (res.outcome !== "success") return { ok: false, reason: `the scene writer stopped (${describeStop(res)})`, costUsd: cost };
-    const parsed = SceneOutput.safeParse(res.output);
-    if (!parsed.success) {
-      sentBack = "the answer didn't match the JSON shape";
-      continue;
-    }
-    const out = parsed.data;
-    const checked = sceneProblem(out, take, deps.config);
+    const checked = sceneProblem(res.output, take, look, deps.config);
     if ("problem" in checked) {
       sentBack = checked.problem;
       continue;
     }
-    const seconds = take.seconds ?? Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, Math.round(out.seconds) || DEFAULT_SECONDS));
-    const texts = out.texts.filter((t) => checked.strings.includes(t));
-    return { ok: true, scene: { title: out.title.trim().slice(0, 60) || "untitled", seconds, texts, body: out.body, strings: checked.strings }, costUsd: cost };
+    return { ok: true, scene: checked.scene, costUsd: cost };
   }
-  return { ok: false, reason: sentBack ?? "the scene failed its checks twice", costUsd: cost };
+  return { ok: false, reason: sentBack ?? "the spec failed its checks twice", costUsd: cost };
 }

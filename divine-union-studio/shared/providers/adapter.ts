@@ -38,8 +38,12 @@ export type Done = {
 };
 /** Accepted and working. handle is everything a poll needs, saved on the call's row; never a key. */
 export type Running = { state: "running"; providerJobId: string; handle: Record<string, unknown> };
-/** The provider ran it and it failed. chargedUsd: what that cost, when known (fal bills failures at 0). */
-export type Failed = { state: "failed"; message: string; chargedUsd?: number };
+/**
+ * The provider ran it and it failed. chargedUsd: what that cost, when known
+ * (fal bills failures at 0). units: what it used in the route's price unit,
+ * when the provider reports it (Modal's GPU seconds); the layer prices it.
+ */
+export type Failed = { state: "failed"; message: string; chargedUsd?: number; units?: number };
 
 export interface Adapter {
   readonly provider: ProviderId;

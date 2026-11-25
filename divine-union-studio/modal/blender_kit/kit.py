@@ -1,23 +1,19 @@
 """The scene kit: what a Blender station scene is built from (stations/19-blender).
 
-A scene body (written by the Studio's Claude run, checked by guard.py) calls
-these and nothing that touches files, the network or the render settings.
-run_scene.py calls _setup() before the body and _finish() after it, and
-_tick(frame) before each frame it renders.
+Trusted code only. build.py calls these from a checked `scene/1` spec (data,
+never code); nothing here touches files beyond the shipped fonts, the network
+or the render settings. run_scene.py calls _setup() before the build and
+_finish() after it, and _tick(frame) before each frame it renders.
 
 Colors are the lane's palette names ("ivory", "gold", "ink", ...), from its
 brand.json, or "#RRGGBB". Lengths are meters, angles degrees, times seconds.
-The frame is 9:16, so keep the subject inside about 1.2 m wide at 4 m.
-
-Words: kit.text, kit.counter and kit.product draw only words in the job's
-`texts`, the strings the Studio linted. Anything else raises.
+The words drawn (text, labels, counters) are the spec's values, which the
+Studio linted before it paid for anything.
 """
 import math
 import random
 
 import bpy
-
-from guard import KIT_API
 
 # Set by _setup from the job.
 FRAMES = 144
@@ -27,7 +23,6 @@ WIDTH = 1080
 HEIGHT = 1920
 
 _palette = {}
-_texts = frozenset()
 _font_path = None
 _font = None
 _tickers = []
@@ -50,14 +45,13 @@ class SceneError(RuntimeError):
 # ---- set up and finish (the runner's, not the body's) ------------------------
 
 def _setup(job, font_dir):
-    global FRAMES, SECONDS, FPS, WIDTH, HEIGHT, _palette, _texts, _font_path, _rng
+    global FRAMES, SECONDS, FPS, WIDTH, HEIGHT, _palette, _font_path, _rng
     FPS = int(job.get("fps", 24))
     FRAMES = int(job["frames"])
     SECONDS = FRAMES / FPS
     WIDTH = int(job["width"])
     HEIGHT = int(job["height"])
     _palette = {str(k).lower(): str(v) for k, v in (job.get("palette") or {}).items()}
-    _texts = frozenset(str(t) for t in (job.get("texts") or []))
     _rng = random.Random(int(job.get("seed", 11111)))
     font = str(job.get("font") or "")
     if font and all(c.isalnum() or c in "._-" for c in font) and font.endswith((".ttf", ".otf")):
@@ -372,6 +366,33 @@ def camera_push(start=(0, -5.6, 1.3), end=(0, -3.9, 1.15), target=(0, 0, 1.0), l
     return cam
 
 
+def camera_orbit(target=(0, 0, 1.0), distance=4.5, height=1.3, degrees=30, lens=40, fstop=2.8):
+    """The camera: a slow eased arc of `degrees` around `target`, at `distance` and `height`."""
+    global _camera
+    t = _vec(target, "target")
+    d = _num(distance, "distance", 0.5, 20)
+    bpy.ops.object.empty_add(type="PLAIN_AXES", location=t)
+    pivot = _active()
+    pivot.name = "orbit"
+    bpy.ops.object.camera_add(location=(0, 0, 0))
+    cam = _active()
+    cam.parent = pivot
+    cam.location = (0, -d, _num(height, "height", 0, 10) - t[2])
+    bpy.context.scene.camera = cam
+    cam.data.lens = _num(lens, "lens", 12, 200)
+    cam.data.dof.use_dof = True
+    cam.data.dof.focus_object = pivot
+    cam.data.dof.aperture_fstop = _num(fstop, "fstop", 0.8, 32)
+    con = cam.constraints.new("TRACK_TO")
+    con.target = pivot
+    con.track_axis = "TRACK_NEGATIVE_Z"
+    con.up_axis = "UP_Y"
+    sweep = math.radians(_num(degrees, "degrees", -180, 180))
+    _drive(pivot, "rotation_euler", 2, f"{-sweep / 2:.5f} + {sweep:.5f}*{_ease()}")
+    _camera = cam
+    return cam
+
+
 # ---- geometry ----------------------------------------------------------------------
 
 def place(obj, location=None, rotation=None, scale=None):
@@ -532,11 +553,6 @@ def motes(center=(0, 0, 1), count=120, radius=1.0, tint="gold", strength=22.0):
 
 # ---- words -------------------------------------------------------------------------
 
-def _allowed(word, what):
-    if word not in _texts:
-        raise SceneError(f"{what} '{word}' isn't one of the job's linted texts")
-
-
 def _load_font():
     global _font
     if _font is None and _font_path:
@@ -548,9 +564,10 @@ def _load_font():
 
 
 def text(value, location=(0, 0, 1), size=0.3, material=None, extrude=0.02, bevel=0.004, facing="camera", align="CENTER"):
-    """3D words. `value` must be a string literal in the body (the Studio lints it)."""
+    """3D words: a spec value the Studio linted."""
     value = str(value)
-    _allowed(value, "text")
+    if not value or len(value) > 60 or any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise SceneError("words are 1 to 60 printable characters")
     curve = bpy.data.curves.new("words", type="FONT")
     curve.body = value
     f = _load_font()
@@ -576,7 +593,6 @@ def counter(value="11,111", location=(0, 0, 1.2), size=0.45, tint="gold", streng
     """A glowing number that counts up from `start` to `value` and holds for the last `hold` of the clip.
     `value` is digits and commas only ("11,111"): a counter never shows a price."""
     value = str(value)
-    _allowed(value, "counter")
     digits = value.replace(",", "")
     if not digits.isdigit() or not all(c.isdigit() or c == "," for c in value) or len(digits) > 9:
         raise SceneError("a counter's value is digits and commas only, like 11,111")
@@ -620,6 +636,8 @@ def product(kind="jar", label="", location=(0, 0, 0.78), height=0.32, body="glas
     loc = _vec(location, "location")
     h = _num(height, "height", 0.05, 2)
     kind = str(kind)
+    before = {o.name for o in bpy.data.objects}
+    made = lambda: [o for o in bpy.data.objects if o.name not in before]  # noqa: E731
     if kind == "jar":
         w = h * 0.55
         shell = cylinder((loc[0], loc[1], loc[2] + h * 0.42), w, h * 0.84, glass(body if body != "glass" else "white") if body == "glass" else matte(body, 0.3))
@@ -639,9 +657,20 @@ def product(kind="jar", label="", location=(0, 0, 0.78), height=0.32, body="glas
     else:
         raise SceneError("a product is a jar, bottle or box")
     if label:
-        words = text(str(label), (loc[0], front, loc[2] + h * 0.45), h * 0.09, matte(label_tint, 0.4), 0.002, 0.0005)
+        words = text(str(label), (loc[0], front, loc[2] + h * 0.45), h * 0.11, matte(label_tint, 0.4), 0.002, 0.0005)
         words.data.space_line = 0.9
-    return shell
+    made_since = made()
+    # Every part under one empty at the product's base, so a motion moves the whole product.
+    bpy.ops.object.empty_add(type="PLAIN_AXES", location=loc)
+    root = _active()
+    root.name = f"product {kind}"
+    bpy.context.view_layer.update()
+    inverse = root.matrix_world.inverted()
+    for o in made_since:
+        if o.parent is None and o.type != "LIGHT":
+            o.parent = root
+            o.matrix_parent_inverse = inverse
+    return root
 
 
 # ---- motion -------------------------------------------------------------------------
@@ -673,7 +702,3 @@ def breathe(obj, amount=0.06, period=3.0):
         _drive(obj, "scale", ax, f"{s[ax]:.5f}*(1 + {a:.5f}*sin(frame*{w:.6f}))")
     return obj
 
-
-_missing = [n for n in KIT_API if n not in globals()]
-if _missing:
-    raise ImportError(f"kit.py lacks {_missing}")

@@ -1,0 +1,16 @@
+{
+  "schema": "scene/1",
+  "title": "Golden yogurt on velvet",
+  "seconds": 4,
+  "room": { "floor": "ink", "wall": "plum", "rug": null },
+  "candles": null,
+  "lighting": "three_point",
+  "camera": { "move": "push_in", "target": [0, 0, 1.0], "distance": 4.6, "height": 1.2, "lens": 40, "fstop": 2.8 },
+  "elements": [
+    { "kind": "pedestal", "at": [0.35, 0, 0], "radius": 0.3, "height": 0.6, "drape": "ivory", "stone": "ivory" },
+    { "kind": "product", "product": "jar", "at": [0.35, 0, 0.63], "height": 0.3, "label": "THE MOST DIVINE YOGURT™", "fill": "ivory", "lid": "gold", "label_tint": "ink", "motion": null },
+    { "kind": "glow", "at": [-0.25, 0, 1.25], "radius": 0.45, "tint": "gold", "strength": 5, "breathe": 0.07 },
+    { "kind": "flower_of_life", "at": [-0.25, 0.2, 1.25], "radius": 0.12, "rings": 2, "tint": "gold", "strength": 5, "facing": "camera", "spin": 0.003 },
+    { "kind": "counter", "value": "11,111", "at": [0, -0.2, 1.75], "size": 0.22, "tint": "gold", "strength": 6, "start": 0, "hold": 0.35 }
+  ]
+}

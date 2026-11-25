@@ -1,12 +1,14 @@
 // The Blender station (docs/plans/wp-blender.md): /blender, the preview card
 // and its buttons, and the two jobs' work. A brief becomes a take; the
-// blender_scene job writes its scene and renders a preview still; Render it
-// queues blender_render, which renders the clip, keeps it in R2 under the
+// blender_scene job writes its scene spec and renders a preview still; Render
+// it queues blender_render, which renders the clip, keeps it in R2 under the
 // lane's prefix and sends it back. Every paid call goes through the provider
-// layer (the `blender` route) or runAgent, so the ledger has it.
+// layer (the `blender` route) or runAgent, on the take's own ledger subject,
+// so BLENDER_JOB_CAP_USD holds the whole take: every draft, still and clip.
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { and, eq, inArray } from "drizzle-orm";
 import { ulid } from "ulid";
 import { setState } from "../../shared/app-state.ts";
 import type { AgentRunner } from "../../shared/agent.ts";
@@ -14,24 +16,25 @@ import { putFile, type BlobStore } from "../../shared/blob.ts";
 import type { BrandKits } from "../../shared/brand.ts";
 import type { Config } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
+import { jobs } from "../../shared/db/schema.ts";
 import { ensureJob, paidCallKey, type Job } from "../../shared/jobs.ts";
 import { laneOf } from "../../shared/lanes.ts";
+import { subjectSpendUsd } from "../../shared/ledger.ts";
 import type { Button, Messenger } from "../../shared/messenger.ts";
 import { fillsOf } from "../../shared/piece-fills.ts";
 import { ProviderError } from "../../shared/providers/errors.ts";
 import type { ProviderLayer } from "../../shared/providers/layer.ts";
 import type { CallContext, ProviderResult } from "../../shared/providers/types.ts";
 import { codeOfPiece, findPiece, refText } from "../18-resolve/refs.ts";
-import { parseBlenderArgs, blenderButton, parseBlenderButton, type BlenderArgs } from "./command.ts";
-import { FPS, HARD_STOP_X, MIN_SECONDS, PREVIEW, SIZES, capRefusal, dollars, estimateClip, estimateStill, longestUnderCap } from "./cost.ts";
+import { blenderButton, parseBlenderArgs, parseBlenderButton, type BlenderArgs } from "./command.ts";
+import { FPS, MIN_SECONDS, PREVIEW, SIZES, capRefusal, dollars, estimateClip, estimateStill, hardStop, longestUnderCap, previewStepUsd } from "./cost.ts";
 import { lookOf, writeScene, type LaneLook } from "./scene.ts";
-import { MAX_VERSIONS, fillCandidateKey, getTake, saveTake, seedOf, takeSubject, type Scene, type Take } from "./take.ts";
+import type { SceneSpec } from "./spec.ts";
+import { MAX_VERSIONS, fillCandidateKey, getTake, saveTake, seedOf, spendSubject, takeSubject, type Scene, type Take } from "./take.ts";
 
 /** The deployed Modal app (modal/blender_render.py) and the route its calls are priced on. */
 export const BLENDER_APP = "blender-render";
 export const BLENDER_ROUTE = "blender";
-/** The most a preview still may run up on Modal (a still is about 3 cents). */
-export const STILL_MAX_USD = 0.5;
 /** A finished clip's link lasts this long when it's too big to send (the most SigV4 allows). */
 export const CLIP_LINK_SECONDS = 7 * 24 * 3600;
 
@@ -55,6 +58,20 @@ export const NOT_READY =
   "The Blender station needs Modal: MODAL_WORKSPACE, MODAL_PROXY_TOKEN_ID and MODAL_PROXY_TOKEN_SECRET set, and pnpm modal:deploy:blender run once (docs/setup/blender-station.md).";
 
 const ago = (take: Pick<Take, "version">) => `take ${take.version}`;
+const named = (take: Pick<Take, "lane" | "version">) => `${laneOf(take.lane).label} ${ago(take)}`;
+
+/** What the take has spent so far, every version: settled calls at their actuals, open ones at their reservation. */
+export const takeSpent = (db: Db, take: Pick<Take, "id">): Promise<number> => subjectSpendUsd(db, spendSubject(take));
+
+/** A job still working on this version of the take (queued, running, or waiting to retry). */
+async function liveJob(db: Db, take: Pick<Take, "id" | "version">): Promise<boolean> {
+  const [row] = await db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(and(eq(jobs.subject, takeSubject(take)), inArray(jobs.status, ["queued", "running", "failed"])))
+    .limit(1);
+  return !!row;
+}
 
 // ---- /blender -------------------------------------------------------------------------
 
@@ -67,13 +84,14 @@ export async function blenderCommand(deps: Pick<BlenderDeps, "db" | "messenger" 
   const args = parseBlenderArgs(argText);
   if ("error" in args) return refuse(args.error);
   if (!modalReady(deps.config)) return refuse(NOT_READY);
-  // Refused before anything is paid for when the length asked for (or the shortest) can't fit under the cap.
+  // Refused before anything is paid for when a preview and the clip asked for (or the shortest) can't fit under the cap.
   const cap = deps.config.blender.jobCapUsd;
   const asked = args.seconds ?? MIN_SECONDS;
-  const over = capRefusal(estimateClip(args.size, asked).usd, cap, `${asked} s at ${SIZES[args.size].label}`);
+  const step = previewStepUsd();
+  const over = capRefusal(step + estimateClip(args.size, asked).usd, cap, 0, `starting ${asked} s at ${SIZES[args.size].label}`);
   if (over) {
-    const fits = longestUnderCap(args.size, cap);
-    const hint = fits ? ` Try ${fits}s.` : args.size === "4k" && longestUnderCap("1080", cap) ? " Try it without 4k." : "";
+    const fits = longestUnderCap(args.size, cap, step);
+    const hint = fits ? ` Try ${fits}s.` : args.size === "4k" && longestUnderCap("1080", cap, step) ? " Try it without 4k." : "";
     return refuse(`${over}${hint}`);
   }
   const fill = args.fill ? await fillFor(deps.db, args) : null;
@@ -120,8 +138,7 @@ const queueRender = (db: Db, take: Take) =>
 // ---- What goes to Modal ---------------------------------------------------------------
 
 export type ModalJob = {
-  body: string;
-  texts: string[];
+  spec: SceneSpec;
   palette: Record<string, string>;
   font: string | null;
   width: number;
@@ -133,12 +150,11 @@ export type ModalJob = {
   seed: number;
 };
 
-/** The job modal/blender_render.py runs: the body and its linted words, the lane's look, and the size. */
+/** The job modal/blender_render.py runs: the spec, the lane's look, the size (job_problems there checks the same). */
 export function modalJob(take: Pick<Take, "id" | "size">, scene: Scene, look: LaneLook, mode: "preview" | "clip"): ModalJob {
   const size = SIZES[mode === "preview" ? PREVIEW.size : take.size];
   return {
-    body: scene.body,
-    texts: scene.strings,
+    spec: scene.spec,
     palette: look.palette,
     font: look.font,
     width: size.width,
@@ -146,7 +162,7 @@ export function modalJob(take: Pick<Take, "id" | "size">, scene: Scene, look: La
     scale: mode === "preview" ? PREVIEW.scale : 100,
     samples: mode === "preview" ? PREVIEW.samples : 96,
     fps: FPS,
-    frames: Math.round(scene.seconds * FPS),
+    frames: scene.spec.seconds * FPS,
     seed: seedOf(take.id),
   };
 }
@@ -159,13 +175,17 @@ const callFor = (take: Take, job: Job, step: string, purpose: string, signal: Ab
   purpose,
   key: paidCallKey(job, step),
   signal,
-  subject: takeSubject(take),
+  subject: spendSubject(take),
   jobId: job.id,
 });
 
-/** "scene error: NameError ..." or "scene refused: ..." from Modal, for one redraft; null for anything else. */
+/**
+ * Blender's own refusal of a built scene ("scene error: ..."), for one
+ * redraft; null for anything else. A spec Modal refuses at submit ("spec
+ * refused") means the two checks disagree: never redrafted, never paid for.
+ */
 export function sceneErrorOf(err: unknown): string | null {
-  const m = /scene (?:error|refused): (.+)$/s.exec(err instanceof Error ? err.message : String(err));
+  const m = /scene error: (.+)$/s.exec(err instanceof Error ? err.message : String(err));
   return m ? m[1]!.trim().slice(0, 400) : null;
 }
 
@@ -179,17 +199,16 @@ export function cardButtons(take: Pick<Take, "id" | "version">): Button[][] {
   ]];
 }
 
-/** The preview card's caption: what it is, its length and size, what rendering it costs, the words it draws. */
-export function cardText(take: Take, scene: Scene, capUsd: number): string {
+/** The preview card's caption: what it is, its length and size, what rendering it costs, what the take has spent, the words it draws. */
+export function cardText(take: Take, scene: Scene, capUsd: number, spentUsd: number): string {
   const est = estimateClip(take.size, scene.seconds);
   const lines = [
-    `${laneOf(take.lane).label}, ${ago(take)}: ${scene.title}`,
-    `${scene.seconds} s at ${SIZES[take.size].label}, about ${dollars(est.usd)} to render (cap ${dollars(capUsd)}).${take.stillUsd !== null ? ` This still: ${dollars(take.stillUsd)}.` : ""}`,
+    `${named(take)}: ${scene.title}`,
+    `${scene.seconds} s at ${SIZES[take.size].label}, about ${dollars(est.usd)} to render. This take so far: ${dollars(spentUsd)} of its ${dollars(capUsd)} cap.`,
     scene.texts.length ? `Draws: ${scene.texts.map((t) => `"${t}"`).join(", ")}.` : "Draws no words.",
   ];
   if (take.fill) lines.push(`For piece ${take.fill.code}'s FILL ${take.fill.fillId} (${take.fill.kind.replace(/_/g, " ")}): ${take.fill.show}`);
-  const over = capRefusal(est.usd, capUsd);
-  if (over) lines.push(`That's over the cap, so Render it will refuse. Redo, or ask again shorter${take.size === "4k" ? " or without 4k" : ""}.`);
+  if (capRefusal(est.usd, capUsd, spentUsd)) lines.push(`That's over the cap, so Render it will refuse.${take.size === "4k" ? " Ask again without 4k, or shorter." : " Ask again shorter."}`);
   return lines.join("\n");
 }
 
@@ -212,16 +231,28 @@ async function failTake(deps: Pick<BlenderDeps, "db" | "messenger">, take: Take,
   return "failed";
 }
 
+/** The take as it stands now, if it's still this version and in this status; null when Rye dropped or redid it meanwhile. */
+async function stillCurrent(db: Db, id: string, version: number, status: Take["status"]): Promise<Take | null> {
+  const now = await getTake(db, id);
+  return now && now.version === version && now.status === status ? now : null;
+}
+
 /**
  * The scene for this version, checked, and its preview still on the card.
- * A scene Blender refuses is written again once with the error. A paid call
- * that fails or is refused ends the take with one line; a budget stop throws
- * (the job waits it out).
+ * A scene Blender refuses is written again once with the error. Each step is
+ * held to what's left of the take's cap. A paid call that fails or is refused
+ * ends the take with one line; a budget stop throws (the job waits it out).
+ * Rye can drop the take at any point: it's read again before each paid step
+ * and before the card goes out.
  */
 export async function previewTake(deps: BlenderDeps, job: Job, signal: AbortSignal): Promise<StepOutcome> {
-  const take = await getTake(deps.db, String(job.payload.takeId ?? ""));
+  const id = String(job.payload.takeId ?? "");
   const version = Number(job.payload.version ?? 0);
-  if (!take || take.version !== version || take.status !== "writing") return "stale";
+  let take = await stillCurrent(deps.db, id, version, "writing");
+  if (!take) return "stale";
+  const cap = deps.config.blender.jobCapUsd;
+  const over = capRefusal(previewStepUsd(), cap, await takeSpent(deps.db, take), `making ${ago(take)}`);
+  if (over) return failTake(deps, take, over);
   const look = lookOf(await deps.kits.kitFor(take.lane, null));
   const previous = version > 1 ? (take.scene?.title ?? null) : null;
   let sentBack: string | null = null;
@@ -229,35 +260,44 @@ export async function previewTake(deps: BlenderDeps, job: Job, signal: AbortSign
   let still: ProviderResult | null = null;
   for (let round = 0; round < 2 && !still; round++) {
     const written = await writeScene(deps, take, look, { key: paidCallKey(job, `scene-v${version}-r${round}`), signal, sentBack, previous });
-    if (!written.ok) return failTake(deps, take, `No scene for ${laneOf(take.lane).label} ${ago(take)}: ${written.reason}. Tap Redo, or send /blender again with a different brief.`);
+    take = await stillCurrent(deps.db, id, version, "writing");
+    if (!take) return "stale";
+    if (!written.ok) return failTake(deps, take, `No scene for ${named(take)}: ${written.reason}. Tap Redo, or send /blender again with a different brief.`);
     scene = written.scene;
     const est = estimateStill();
+    const stop = capRefusal(est.usd, cap, await takeSpent(deps.db, take), `making ${ago(take)}'s preview`);
+    if (stop) return failTake(deps, take, stop);
+    const hard = hardStop(est);
     try {
       still = await deps.providers.gpu.run(
-        { app: BLENDER_APP, fn: "still", input: { job: modalJob(take, scene, look, "preview"), frame: stillFrame(Math.round(scene.seconds * FPS)), max_usd: STILL_MAX_USD }, estimateSec: est.gpuSeconds },
+        { app: BLENDER_APP, fn: "still", input: { job: modalJob(take, scene, look, "preview"), frame: stillFrame(scene.spec.seconds * FPS), max_usd: hard.usd }, estimateSec: hard.seconds },
         callFor(take, job, `still-v${version}-r${round}`, "blender still", signal),
         BLENDER_ROUTE,
       );
     } catch (err) {
       const why = sceneErrorOf(err);
       if (why && round === 0) {
-        sentBack = `Blender refused the last body: ${why}`;
+        sentBack = `Blender refused the last spec: ${why}`;
         continue;
       }
       if (err instanceof ProviderError && err.kind !== "rate_limited") {
-        return failTake(deps, take, `No preview for ${laneOf(take.lane).label} ${ago(take)}: ${why ?? err.message}. Tap Redo to try a new scene.`);
+        return failTake(deps, take, `No preview for ${named(take)}: ${why ?? err.message}. Tap Redo to try a new scene.`);
       }
       throw err;
     }
   }
   if (!still || !scene) return "failed";
+  // Dropped or redone while the still rendered: it's paid for (and in the ledger), but no card goes out.
+  take = await stillCurrent(deps.db, id, version, "writing");
+  if (!take) return "stale";
   const key = still.assets.find((a) => a.r2Key)?.r2Key ?? null;
   if (!key) return failTake(deps, take, `No preview for ${ago(take)}: Modal sent back no image.`);
   const shown: Take = { ...take, status: "previewed", scene, previewKey: key, stillUsd: still.costUsd, note: null };
+  const spent = await takeSpent(deps.db, take);
   await withTemp(async (dir) => {
-    const file = path.join(dir, `preview-${take.id}-v${version}.png`);
+    const file = path.join(dir, `preview-${take!.id}-v${version}.png`);
     await deps.blobs.download(key, file);
-    await deps.messenger.sendPhoto({ path: file, filename: path.basename(file) }, { caption: cardText(shown, scene, deps.config.blender.jobCapUsd), buttons: cardButtons(take) });
+    await deps.messenger.sendPhoto({ path: file, filename: path.basename(file) }, { caption: cardText(shown, scene!, cap, spent), buttons: cardButtons(shown) });
   });
   await saveTake(deps.db, shown);
   return "done";
@@ -268,31 +308,32 @@ export async function previewTake(deps: BlenderDeps, job: Job, signal: AbortSign
 /** Where a finished clip lives: under the lane's prefix, kept (no lifecycle rule). */
 export const clipKey = (take: Pick<Take, "lane" | "id" | "version" | "size">): string => `blender/${take.lane}/${take.id}/clip-v${take.version}-${take.size}.mp4`;
 
-/** The clip, rendered on Modal under the cap, copied into blender/<lane>/, and sent to Rye (or linked when too big). */
+/** The clip, rendered on Modal under what's left of the cap, copied into blender/<lane>/, and sent to Rye (or linked when too big). */
 export async function renderTake(deps: BlenderDeps, job: Job, signal: AbortSignal): Promise<StepOutcome> {
-  const take = await getTake(deps.db, String(job.payload.takeId ?? ""));
-  const version = Number(job.payload.version ?? 0);
-  if (!take || take.version !== version || take.status !== "rendering" || !take.scene) return "stale";
+  const take = await stillCurrent(deps.db, String(job.payload.takeId ?? ""), Number(job.payload.version ?? 0), "rendering");
+  if (!take || !take.scene) return "stale";
   const scene = take.scene;
+  const version = take.version;
   const cap = deps.config.blender.jobCapUsd;
   const est = estimateClip(take.size, scene.seconds);
-  const over = capRefusal(est.usd, cap);
+  const over = capRefusal(est.usd, cap, await takeSpent(deps.db, take));
   if (over) {
     await saveTake(deps.db, { ...take, status: "previewed" });
     await deps.messenger.send(over);
     return "failed";
   }
   const look = lookOf(await deps.kits.kitFor(take.lane, null));
+  const hard = hardStop(est);
   let res: ProviderResult;
   try {
     res = await deps.providers.gpu.run(
-      { app: BLENDER_APP, fn: "clip", input: { job: modalJob(take, scene, look, "clip"), max_usd: Math.round(cap * HARD_STOP_X * 100) / 100 }, estimateSec: est.gpuSeconds },
+      { app: BLENDER_APP, fn: "clip", input: { job: modalJob(take, scene, look, "clip"), max_usd: hard.usd }, estimateSec: hard.seconds },
       callFor(take, job, `clip-v${version}`, "blender clip", signal),
       BLENDER_ROUTE,
     );
   } catch (err) {
     if (err instanceof ProviderError && err.kind !== "rate_limited") {
-      return failTake(deps, take, `${laneOf(take.lane).label} ${ago(take)} didn't render: ${sceneErrorOf(err) ?? err.message}. Tap Redo for a new scene.`);
+      return failTake(deps, take, `${named(take)} didn't render: ${sceneErrorOf(err) ?? err.message}. Tap Redo for a new scene.`);
     }
     throw err;
   }
@@ -306,7 +347,7 @@ export async function renderTake(deps: BlenderDeps, job: Job, signal: AbortSigna
     await putFile(deps.blobs, key, file, "video/mp4");
     const bytes = (await stat(file)).size;
     const lines = [
-      `${laneOf(take.lane).label}, ${ago(take)}: ${scene.title}`,
+      `${named(take)}: ${scene.title}`,
       `${scene.seconds} s at ${SIZES[take.size].label}, ${dollars(res.costUsd)} (estimated ${dollars(est.usd)}). In R2: ${key}`,
       ...(take.fill ? [`Saved as the candidate for piece ${take.fill.code}'s FILL ${take.fill.fillId}.`] : []),
     ];
@@ -327,6 +368,15 @@ export async function renderTake(deps: BlenderDeps, job: Job, signal: AbortSigna
 
 // ---- The buttons ----------------------------------------------------------------------------
 
+const BUSY: Record<Take["status"], string> = {
+  writing: "Still writing it.",
+  previewed: "",
+  rendering: "Already rendering.",
+  done: "Already rendered.",
+  dropped: "That take is dropped.",
+  failed: "That take failed. Tap Redo.",
+};
+
 /** Render it, Redo or Drop on a preview card. False when the button isn't the station's. */
 export async function onBlenderButton(deps: Pick<BlenderDeps, "db" | "messenger" | "config">, callbackId: string, data: string): Promise<boolean> {
   const parsed = parseBlenderButton(data);
@@ -337,26 +387,20 @@ export async function onBlenderButton(deps: Pick<BlenderDeps, "db" | "messenger"
     await messenger.answerButton(callbackId, "That take is gone.");
     return true;
   }
-  const label = `${laneOf(take.lane).label} ${ago(take)}`;
   if (parsed.version !== take.version) {
     await messenger.answerButton(callbackId, `That's take ${parsed.version}; take ${take.version} is the newest. Use its card.`);
     return true;
   }
+  const cap = config.blender.jobCapUsd;
+  // Writing or rendering with no job left to finish it (a crash between saving and queueing): Redo and Drop still work.
+  const stuck = (take.status === "writing" || take.status === "rendering") && !(await liveJob(db, take));
   if (parsed.action === "go") {
     if (take.status !== "previewed" || !take.scene) {
-      const why: Record<Take["status"], string> = {
-        writing: "Still writing it.",
-        previewed: "",
-        rendering: "Already rendering.",
-        done: "Already rendered.",
-        dropped: "That take is dropped.",
-        failed: "That take failed. Tap Redo.",
-      };
-      await messenger.answerButton(callbackId, why[take.status] || "That take changed.");
+      await messenger.answerButton(callbackId, BUSY[take.status] || "That take changed.");
       return true;
     }
     const est = estimateClip(take.size, take.scene.seconds);
-    const over = capRefusal(est.usd, config.blender.jobCapUsd);
+    const over = capRefusal(est.usd, cap, await takeSpent(db, take));
     if (over) {
       await messenger.answerButton(callbackId, "Over the cap.");
       await messenger.send(over);
@@ -365,32 +409,39 @@ export async function onBlenderButton(deps: Pick<BlenderDeps, "db" | "messenger"
     await saveTake(db, { ...take, status: "rendering" });
     await queueRender(db, take);
     await messenger.answerButton(callbackId, "Rendering.");
-    await messenger.send(`Rendering ${label}: ${take.scene.seconds} s at ${SIZES[take.size].label}, about ${dollars(est.usd)}. It comes here in a few minutes.`);
+    await messenger.send(`Rendering ${named(take)}: ${take.scene.seconds} s at ${SIZES[take.size].label}, about ${dollars(est.usd)}. It comes here in a few minutes.`);
     return true;
   }
   if (parsed.action === "redo") {
-    if (take.status === "writing" || take.status === "rendering") {
-      await messenger.answerButton(callbackId, `Still ${take.status}.`);
+    if ((take.status === "writing" || take.status === "rendering") && !stuck) {
+      await messenger.answerButton(callbackId, take.status === "writing" ? "Still writing it." : "Still rendering.");
       return true;
     }
     if (take.version >= MAX_VERSIONS) {
       await messenger.answerButton(callbackId, "No more Redos.");
-      await messenger.send(`${label} is the last of ${MAX_VERSIONS} takes of that brief. Send /blender again to start fresh.`);
+      await messenger.send(`${named(take)} is the last of ${MAX_VERSIONS} takes of that brief. Send /blender again to start fresh.`);
+      return true;
+    }
+    const over = capRefusal(previewStepUsd(), cap, await takeSpent(db, take), "making another take");
+    if (over) {
+      await messenger.answerButton(callbackId, "Over the cap.");
+      await messenger.send(over);
       return true;
     }
     const next: Take = { ...take, version: take.version + 1, status: "writing", previewKey: null, clipKey: null, stillUsd: null, clipUsd: null, note: null };
     await saveTake(db, next);
     await queueScene(db, next);
     await messenger.answerButton(callbackId, "Writing another.");
-    await messenger.send(`Writing ${laneOf(take.lane).label} ${ago(next)}. Its preview comes here in a minute or two.`);
+    await messenger.send(`Writing ${named(next)}. Its preview comes here in a minute or two.`);
     return true;
   }
-  if (take.status === "rendering" || take.status === "done") {
-    await messenger.answerButton(callbackId, take.status === "done" ? "Already rendered." : "Already rendering.");
+  // Drop: any time but while a clip is rendering or done. A preview in flight sees it and sends no card.
+  if ((take.status === "rendering" && !stuck) || take.status === "done" || take.status === "dropped") {
+    await messenger.answerButton(callbackId, BUSY[take.status]);
     return true;
   }
   await saveTake(db, { ...take, status: "dropped" });
   await messenger.answerButton(callbackId, "Dropped.");
-  await messenger.send(`Dropped ${label}.`);
+  await messenger.send(`Dropped ${named(take)}.`);
   return true;
 }

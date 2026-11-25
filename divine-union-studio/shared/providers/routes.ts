@@ -244,8 +244,9 @@ export const DEFAULT_ROUTES: Record<RouteName, Route> = {
     model: "l40s",
     price: { usd: 0.00062992, per: "gpu_second" },
     serves: ["gpu.run"],
-    // A 4K clip is about eight minutes of wall time across its containers; a still under two.
-    maxWaitMs: 45 * MINUTE,
+    // Longer than clip()'s own 60-minute timeout in modal/blender_render.py, so the layer never gives up on a call
+    // Modal is still running (and on a timeout it cancels it through /cancel).
+    maxWaitMs: 75 * MINUTE,
     pollMs: 10_000,
     submitTimeoutMs: 2 * MINUTE,
     checkedOn: "2026-11-24",

@@ -19,56 +19,72 @@ prompt `prompts/blender-scene.md`. Setup: `docs/setup/blender-station.md`.
 ## The flow
 
 1. `/blender du <brief>` (`du`, `#du`, `civics`; `4k` for 2160x3840, `8s` for
-   a length from 4 to 10 s, `for 14-2 f1` to aim it at a piece's fill). A
-   length or size that can't fit under the cap is refused here, in one line,
-   before anything is paid for. Otherwise a take is saved (`app_state`
-   `blender:<take>`) and a `blender_scene` job queued (worker).
-2. **The scene.** One capped Claude run (`BLENDER_MODEL`, default
-   `STORY_BRAIN_MODEL`; 3 turns, $0.40) reads only the take's lane: its
+   a length from 4 to 10 s, `for 14-2 f1` to aim it at a piece's fill). When
+   a preview and the clip asked for can't fit under the cap, it is refused
+   here, in one line, before anything is paid for. Otherwise a take is saved
+   (`app_state` `blender:<take>`) and a `blender_scene` job queued (worker).
+2. **The scene spec.** One capped Claude run (`BLENDER_MODEL`, default
+   `STORY_BRAIN_MODEL`; 3 turns, $0.25) reads only the take's lane: its
    palette from `brand.json` and, in Divine Union, `kayfabe.md`. It returns
-   `{title, seconds, texts, body}`: `body` is a short Python function body
-   that calls the scene kit, never free-form Blender code.
-3. **Checks before anything runs** (`stations/19-blender/validate.ts`): only
-   `bpy`, `math`, `mathutils` and `kit` may be imported, no alias; no `os`,
-   `sys`, `subprocess`, `socket`, `open`, `exec`, `eval`, `compile`,
-   `__import__`, `getattr` and the like, no dunder, no f-string, no
-   decorator, no `while`, `class`, `with`, `try`, `global`; non-ASCII only
-   inside strings; `kit.` only for kit functions; `bpy.` only down a short
-   allowlist (`bpy.data.materials`, `bpy.ops.mesh.primitive_*_add`, ...); no
-   word for files, paths, drivers, handlers, scripts, texts, render settings
-   or preferences anywhere. Then every string in the body goes through the
-   lane's text lint (`texts.ts`): in Divine Union, `lintPackageFields` (no
-   word that names the joke, no "#satire", nothing of Rye, nothing that
-   sells or links), no price under the floor (`plausiblePrice`), no health or
-   money claim; in every lane, a short list of real brands. A failed check
-   gets one redraft with the reason; a second failure is a one-line refusal.
+   a `scene/1` JSON spec (`stations/19-blender/spec.ts`) and nothing else:
+   title, seconds, room, candles, a lighting preset, a camera preset, and 1
+   to 16 elements from a fixed vocabulary (glow, ring, halo, flower of life,
+   motes, shape, pedestal, product, text, counter, light), each with typed,
+   bounded fields. **No model-written code runs anywhere.**
+3. **Checks before anything is paid for.** zod (strict objects, every number
+   bounded, colors as palette names or `#RRGGBB`), then the lane's palette,
+   counters that start below their value, and the words (`texts.ts`). Every
+   drawn string (text, labels, counters) is read straight from the JSON: in
+   Divine Union, `lintPackageFields` (no word that names the joke, no
+   "#satire", nothing of Rye, nothing that sells or links) with its flags
+   (a price under the floor, a health or money claim) as refusals, and all
+   the words joined together too, so a tell split across two labels is
+   caught; in every lane, no real brand, no string of only symbols or a
+   currency sign, and no counter in a scene with a currency sign or word. A
+   failed check gets one redraft with the reason; a second is a one-line
+   refusal.
 4. **The preview still**: one frame at 540x960, 24 samples, on the `blender`
-   route (`providers.gpu.run`, app `blender-render`, fn `still`), so the
-   ledger reserves and settles it like every paid call. The card is the still
-   with the take's length, size, estimate, the words it draws, and three
-   buttons: **Render it**, **Redo**, **Drop**. A scene that fails in Blender
-   (`scene error: ...`) is redrafted once with the error.
+   route (`providers.gpu.run`, app `blender-render`, fn `still`). The card is
+   the still with the take's length, size, the clip's estimate, what the take
+   has spent against its cap, the words it draws, and three buttons: **Render
+   it**, **Redo**, **Drop**. A scene Blender refuses (`scene error: ...`) is
+   redrafted once with the error. A spec Modal refuses at submit (`spec
+   refused`, a 400) means the two checks disagree: it fails the take, costs
+   nothing, and is never redrafted.
 5. **Render it** checks the cap again and queues `blender_render`: the clip
    at 1080x1920 (or 2160x3840), 24 fps, 96 samples, in chunks across GPU
    containers (`starmap`), joined by ffmpeg. The MP4 is copied to
    `blender/<lane>/<take>/clip-v<n>-<size>.mp4` (no lifecycle rule) and sent
    to Telegram (a 7-day link when it is too big to send). **Redo** writes a
-   new take (at most 5); **Drop** ends it.
+   new version (at most 5); **Drop** ends it. Buttons carry the version, so an
+   older card can't act on a newer one. A take left `writing` or `rendering`
+   with no live job (a crash) can still be redone or dropped; a preview job
+   reads the take again before each paid step and before the card, so a Drop
+   mid-write stops it.
 
 ## Safety in the container
 
-The Modal app checks the body again with Python's own `ast`
-(`modal/blender_kit/guard.py`, the same rules) before Blender starts, and the
-runner (`run_scene.py`) runs it with a short builtins list and an import hook
-that knows only the four modules. The GPU functions mount no secrets and run
-with `block_network=True`. The kit draws only words the Studio linted:
-`kit.text`, `kit.counter` and `kit.product` refuse any string that isn't in
-the job's `texts`, so a string built at run time can't slip past the lint. A
-counter is digits and commas only, so it never counts up through a price.
-Render settings, frame range, size and output path are set by the runner
-after the body runs; the body can't name them. The scene build has 60 s.
-Every Blender run has a wall-clock limit from the cap, so the worst case is
-bounded however the scene behaves.
+The first version ran a short model-written Python body behind deny-lists in
+TypeScript and Python. Review found a generator-frame walk
+(`gi_frame.f_back.f_globals`) that passed both and reached the runner's
+globals, so deny-lists were dropped for data. Nothing the model writes is
+ever run: the job carries the spec as JSON. The
+container checks it at submit and again inside Blender against
+`modal/blender_kit/scene.schema.json` (`spec.py`, a small JSON Schema check
+for exactly the keywords the export uses; `pnpm blender:schema` writes the
+schema from the zod spec, and a unit test fails when they differ). Then
+`build.py` maps each element's kind to a kit function (`kit.py`) with the
+element's fields as its arguments: no `exec`, no `eval`. After the build the
+runner clears any animation on the scene and world, then sets render
+settings, frame range, size and output path itself.
+
+`still` and `chunk` mount no secrets, run with `block_network=True` and
+`restrict_modal_access=True`, take one input per container
+(`single_use_containers`, which replaces `max_inputs=1` in Modal 1.6), work
+in a fresh temp folder they delete, and run Blender as an unprivileged
+`studio` user (the kit and fonts are root's, so read-only to it). Every
+Blender run has a subprocess deadline from the call's `max_usd`, which stops
+C-level work too.
 
 Lane walls: a run gets its lane's palette and font name as data. No lane
 files are mounted; the fonts are the shared OFL files in `assets/fonts/`.
@@ -78,13 +94,32 @@ files are mounted; the fonts are the shared OFL files in `assets/fonts/`.
 `stations/19-blender/cost.ts`: frames x seconds per frame x samples/96, plus
 30 s per container, at the L40S container rate ($0.00063 a second: GPU, 4
 cores, 16 GiB at Modal's list price). Measured on the test scene: about 17 s
-a frame at 2160x3840; 1080x1920 is a quarter of that. A 6 s clip at
-1080x1920 is about $0.50; 10 s at 4K about $2.80. A job over
-`BLENDER_JOB_CAP_USD` (default $3) is refused in one line. The hard stop on
-Modal is 1.25 times the cap. Spend goes where every paid call's goes: the
-`blender` route reserves the estimate in `spend_ledger` and settles at the
-GPU seconds Modal reports (`x-gpu-seconds`); the scene's Claude run is in the
-ledger and `agent_runs`. `/costs` shows both. No new table.
+a frame at 2160x3840; 1080x1920 is reckoned at a quarter of that (the
+smoke scene measured about 2 s a frame there, so this errs high). A 6 s clip
+at 1080x1920 is about $0.44; 10 s at 4K about $2.80.
+
+- **The cap holds the take.** `BLENDER_JOB_CAP_USD` (default $3) covers
+  everything a take spends across its versions: every scene run, still and
+  clip. Every paid call carries the take's id as its ledger subject, and
+  `subjectSpendUsd` sums them (settled at actuals, open ones at their
+  reservation). A preview step is reckoned at two scene runs ($0.08 each)
+  plus the still. The next step is refused in one line when the take's spend
+  plus its estimate would pass the cap: at `/blender`, at each preview, at
+  Redo, at Render it and in the render job.
+- **The hard stop.** A call's `max_usd` is its estimate times 1.5 (at least
+  90 s), never the cap. Modal's deadlines come from it (a clip's chunks share
+  it by their part of the estimate), the ledger reserves it, and a failed
+  call that reports nothing (a lost container) settles at it.
+- **What was really used.** `still`, `chunk` and `clip` never raise: a
+  failure comes back with the GPU seconds it spent (a chunk Modal lost
+  counted at its deadline), and the result endpoint passes them on, so a
+  failed call settles at those seconds (`Failed.units`, priced by the layer).
+  A success settles at `x-gpu-seconds`.
+- **Timeouts.** The route waits 75 minutes, longer than `clip`'s own
+  60-minute timeout, and a timed-out call is cancelled through `/cancel`.
+
+The scene's Claude runs are in the ledger and `agent_runs` like every run.
+`/costs` shows all of it. No new table.
 
 ## Fills
 
@@ -96,19 +131,22 @@ the M2 fill step, or the Resolve bundle's fill track, picks it up.
 
 ## Verified, and not
 
-Run on Modal on 2026-11-24 with `modal run` (not deployed): the smoke still
-(270x480, 8 samples, OptiX, 38 objects, mean brightness 0.14, about 13
-container seconds, under 1 cent), a two-chunk clip through `clip()` with
-`starmap` and the ffmpeg join (about 2 cents), and a tour scene that calls
-every kit function. `block_network=True` on the GPU functions doesn't stop
-Modal handing them inputs and taking their results. `guard.py` and
-`validate.ts` refuse the same 70 bodies (`tests/integration/blender-guard.test.ts`).
+Run on Modal on 2026-11-24 with `modal run` (not deployed), after the spec
+rework: the smoke still built from `samples/smoke.json` (270x480, 8 samples,
+OptiX, as the unprivileged user, about 13 s, under 1 cent), a two-chunk
+clip through `clip()` (about 3 cents), three full-size 1080x1920 frames at 96
+samples (about 2 s a frame after the first, about 1 cent), and the tour spec,
+which uses every element kind. `block_network=True` doesn't stop Modal
+handing the functions their inputs. `spec.py` and zod agree on the two
+samples and 38 wrong shapes (`tests/integration/blender-spec.test.ts`).
 
-Not verified: the deployed web endpoint (`/submit`, `/result`) and the
-Studio calling it through the adapter; a full-size clip's real cost against
-the estimate (the reported seconds are measured inside each container plus
-10 s, so Modal's bill may run a little higher); a real Claude run writing a
-scene from the prompt; Telegram's `sendPhoto` with the real bot.
+Not verified: the deployed web endpoint (`/submit`, `/result`, `/cancel`) and
+the Studio calling it through the adapter; whether cancelling `clip` stops
+chunks already started (their deadlines bound them either way); a full-size
+clip's real cost against the estimate (the reported seconds are measured in
+each container plus 10 s, so Modal's bill may run a little higher); a real
+Claude run writing a spec from the prompt (structured output with this
+schema); Telegram's `sendPhoto` with the real bot.
 
 ## Not in this package
 

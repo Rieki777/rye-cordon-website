@@ -643,7 +643,10 @@ export class ProviderLayer {
     }
     if (r.state === "failed") {
       const message = `${row.provider}: ${row.purpose} failed at the provider (job ${row.providerJobId}): ${r.message}`.slice(0, 2000);
-      await this.fail(row, "failed", message, null, r.chargedUsd ?? row.estimateUsd);
+      // What it used, when the provider says (Modal's GPU seconds on a failed Blender call); else the estimate.
+      const failPrice = (route ?? routeFor(this.routes, row.route)?.route)?.price ?? null;
+      const used = r.units !== undefined && Number.isFinite(r.units) && failPrice ? round6(Math.max(0, r.units) * failPrice.usd) : undefined;
+      await this.fail(row, "failed", message, null, r.chargedUsd ?? used ?? row.estimateUsd);
       throw this.savedError({ ...row, errorKind: "failed", error: message });
     }
     const price = (route ?? routeFor(this.routes, row.route)?.route)?.price ?? null;

@@ -1,19 +1,19 @@
-"""Runs one checked scene body inside Blender and renders frames (stations/19-blender).
+"""Builds one checked scene spec inside Blender and renders frames (stations/19-blender).
 
-  blender -b --factory-startup --python-exit-code 1 -P run_scene.py -- job.json start end out_dir [font_dir]
+  blender -b --factory-startup --python-exit-code 1 -P run_scene.py -- job.json start end out_dir font_dir
 
-job.json: {"body", "texts", "palette", "font", "width", "height", "scale",
-"samples", "fps", "frames", "seed"}. The body is checked again here
-(guard.check), then run with a short list of builtins and an import hook that
-knows only bpy, math, mathutils and kit. The scene build has BUILD_SECONDS.
-Render settings, the frame range and the output path are set after the body,
-so nothing in it can change them. Every line meant for the caller starts with
-STUDIO; a scene problem is one line "STUDIO-ERROR scene error: ...".
+job.json: {"spec", "palette", "font", "width", "height", "scale", "samples",
+"fps", "frames", "seed"}. The spec is data: it is checked against
+scene.schema.json (spec.py), then build.py turns it into kit calls. No
+part of the job is ever run as code. Render settings, the frame range and
+the output path are set after the build, with any animation on the scene and
+world cleared first, so nothing in the scene can change them. Every line for
+the caller starts with STUDIO; a scene problem is one line
+"STUDIO-ERROR scene error: ...". The caller's subprocess deadline is the hard
+stop on everything here, C-level work included.
 """
 import json
-import math
 import os
-import signal
 import sys
 import time
 import traceback
@@ -22,9 +22,7 @@ import bpy
 
 KIT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, KIT_DIR)
-import guard  # noqa: E402
-
-BUILD_SECONDS = 60
+import spec as spec_check  # noqa: E402
 
 
 def say(line):
@@ -32,7 +30,7 @@ def say(line):
 
 
 def fail(message):
-    print(f"STUDIO-ERROR scene error: {message}"[:600], flush=True)
+    print(f"STUDIO-ERROR {message}"[:600].replace("\n", " "), flush=True)
     sys.exit(3)
 
 
@@ -41,79 +39,36 @@ with open(args[0], encoding="utf-8") as fh:
     job = json.load(fh)
 start, end, out_dir = int(args[1]), int(args[2]), args[3]
 font_dir = args[4] if len(args) > 4 else os.path.join(KIT_DIR, "fonts")
-body = str(job["body"])
+scene_spec = job["spec"]
 
 try:
-    guard.check(body)
-except guard.SceneRefused as err:
+    spec_check.check(scene_spec)
+except spec_check.SpecRefused as err:
     fail(str(err))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 import kit  # noqa: E402
+import build  # noqa: E402
 
 kit._setup(job, font_dir)
-
-ALLOWED_MODULES = {"bpy": bpy, "math": math, "kit": kit}
-import mathutils  # noqa: E402
-
-ALLOWED_MODULES["mathutils"] = mathutils
-
-
-def guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
-    if level or name not in ALLOWED_MODULES:
-        raise ImportError(f"import {name} isn't allowed")
-    return ALLOWED_MODULES[name]
-
-
-import builtins as _builtins  # noqa: E402
-
-SAFE_BUILTINS = {
-    n: getattr(_builtins, n)
-    for n in (
-        "range", "len", "min", "max", "abs", "round", "int", "float", "bool", "str", "list", "tuple",
-        "dict", "set", "enumerate", "zip", "sorted", "reversed", "sum", "any", "all", "map", "filter",
-        "print", "isinstance", "ValueError",
-    )
-}
-SAFE_BUILTINS["__import__"] = guarded_import
-
-namespace = {
-    "__builtins__": SAFE_BUILTINS,
-    "__name__": "scene",
-    "bpy": bpy,
-    "math": math,
-    "mathutils": mathutils,
-    "kit": kit,
-    "Vector": mathutils.Vector,
-    "Euler": mathutils.Euler,
-    "FRAMES": kit.FRAMES,
-    "SECONDS": kit.SECONDS,
-    "FPS": kit.FPS,
-}
-
-
-def too_long(signum, frame):
-    raise TimeoutError(f"the scene took over {BUILD_SECONDS} s to build")
-
-
 t0 = time.time()
-signal.signal(signal.SIGALRM, too_long)
-signal.alarm(BUILD_SECONDS)
 try:
-    exec(compile(body, "<scene>", "exec"), namespace)
+    build.build(scene_spec)
     kit._finish()
 except kit.SceneError as err:
-    fail(str(err))
-except Exception as err:  # the body's own mistake: one line the writer can fix
+    fail(f"scene error: {err}")
+except Exception as err:  # a kit bug or a Blender refusal: one line, so the take fails clearly
     tb = traceback.extract_tb(err.__traceback__)
-    line = next((f.lineno for f in reversed(tb) if f.filename == "<scene>"), None)
-    fail(f"{type(err).__name__}: {err}" + (f" (line {line})" if line else ""))
-finally:
-    signal.alarm(0)
+    where = f" ({os.path.basename(tb[-1].filename)}:{tb[-1].lineno})" if tb else ""
+    fail(f"scene error: {type(err).__name__}: {err}{where}")
 say(f"built in {time.time() - t0:.1f} s, {len(bpy.data.objects)} objects")
 
 # ---- render settings: the runner's alone --------------------------------------------
 scene = bpy.context.scene
+# Nothing animates the scene or the world: a keyframe or driver there could change the size, samples or frames.
+scene.animation_data_clear()
+if scene.world:
+    scene.world.animation_data_clear()
 r = scene.render
 r.engine = "CYCLES"
 r.resolution_x, r.resolution_y = int(job["width"]), int(job["height"])
@@ -167,7 +122,7 @@ cy.volume_step_rate = 2.0
 cy.caustics_reflective = False
 cy.caustics_refractive = False
 cy.seed = int(job.get("seed", 11111)) % 100000
-say(f"device={device} frames={start}-{end} samples={cy.samples} size={r.resolution_x}x{r.resolution_y}@{r.resolution_percentage}%")
+say(f"uid={os.getuid()} device={device} frames={start}-{end} samples={cy.samples} size={r.resolution_x}x{r.resolution_y}@{r.resolution_percentage}%")
 
 os.makedirs(out_dir, exist_ok=True)
 for f in range(start, end + 1):

@@ -1,0 +1,889 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "scene/1"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "seconds": {
+      "type": "integer",
+      "minimum": 4,
+      "maximum": 10
+    },
+    "room": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "floor": {
+              "type": "string",
+              "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+            },
+            "wall": {
+              "type": "string",
+              "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+            },
+            "rug": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "floor",
+            "wall",
+            "rug"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "candles": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "radius": {
+              "type": "number",
+              "minimum": 0.3,
+              "maximum": 4
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 6
+            }
+          },
+          "required": [
+            "count",
+            "radius",
+            "y"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "lighting": {
+      "type": "string",
+      "enum": [
+        "three_point",
+        "candlelit",
+        "hero_spot",
+        "dim"
+      ]
+    },
+    "camera": {
+      "type": "object",
+      "properties": {
+        "move": {
+          "type": "string",
+          "enum": [
+            "push_in",
+            "slow_push",
+            "drift",
+            "static",
+            "orbit"
+          ]
+        },
+        "target": {
+          "minItems": 3,
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -20,
+            "maximum": 20
+          }
+        },
+        "distance": {
+          "type": "number",
+          "minimum": 1.5,
+          "maximum": 10
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "lens": {
+          "type": "number",
+          "minimum": 18,
+          "maximum": 135
+        },
+        "fstop": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 16
+        }
+      },
+      "required": [
+        "move",
+        "target",
+        "distance",
+        "height",
+        "lens",
+        "fstop"
+      ],
+      "additionalProperties": false
+    },
+    "elements": {
+      "minItems": 1,
+      "maxItems": 16,
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "glow"
+              },
+              "at": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 20
+                }
+              },
+              "radius": {
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 5
+              },
+              "tint": {
+                "type": "string",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+              },
+              "strength": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 50
+              },
+              "breathe": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.3
+              }
+            },
+            "required": [
+              "kind",
+              "at",
+              "radius",
+              "tint",
+              "strength",
+              "breathe"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "ring"
+              },
+              "at": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 20
+                }
+              },
+              "radius": {
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 5
+              },
+              "thickness": {
+                "type": "number",
+                "minimum": 0.001,
+                "maximum": 0.2
+              },
+              "tint": {
+                "type": "string",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+              },
+              "strength": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 50
+              },
+              "tilt": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              },
+              "spin": {
+                "type": "number",
+                "minimum": -0.1,
+                "maximum": 0.1
+              }
+            },
+            "required": [
+              "kind",
+              "at",
+              "radius",
+              "thickness",
+              "tint",
+              "strength",
+              "tilt",
+              "spin"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "halo"
+              },
+              "at": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 20
+                }
+              },
+              "radius": {
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 3
+              },
+              "tint": {
+                "type": "string",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+              },
+              "strength": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 50
+              }
+            },
+            "required": [
+              "kind",
+              "at",
+              "radius",
+              "tint",
+              "strength"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "flower_of_life"
+              },
+              "at": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 20
+                }
+              },
+              "radius": {
+                "type": "number",
+                "minimum": 0.02,
+                "maximum": 2
+              },
+              "rings": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3
+              },
+              "tint": {
+                "type": "string",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+              },
+              "strength": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 50
+              },
+              "facing": {
+                "type": "string",
+                "enum": [
+                  "camera",
+                  "up"
+                ]
+              },
+              "spin": {
+                "type": "number",
+                "minimum": -0.05,
+                "maximum": 0.05
+              }
+            },
+            "required": [
+              "kind",
+              "at",
+              "radius",
+              "rings",
+              "tint",
+              "strength",
+              "facing",
+              "spin"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "motes"
+              },
+              "at": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 20
+                }
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 400
+              },
+              "radius": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 6
+              },
+              "tint": {
+                "type": "string",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+              }
+            },
+            "required": [
+              "kind",
+              "at",
+              "count",
+              "radius",
+              "tint"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "shape"
+              },
+              "shape": {
+                "type": "string",
+                "enum": [
+                  "cube",
+                  "sphere",
+                  "cylinder",
+                  "torus",
+                  "plane"
+                ]
+              },
+              "at": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 20
+                }
+              },
+              "size": {
+                "type": "number",
+                "minimum": 0.01,
+                "maximum": 10
+              },
+              "rotation": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360
+                }
+              },
+              "material": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "velvet",
+                      "gold",
+                      "glass",
+                      "emissive",
+                      "matte",
+                      "marble"
+                    ]
+                  },
+                  "tint": {
+                    "type": "string",
+                    "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+                  },
+                  "strength": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "roughness": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "type",
+                  "tint"
+                ],
+                "additionalProperties": false
+              },
+              "motion": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "spin",
+                          "bob",
+                          "breathe"
+                        ]
+                      },
+                      "amount": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 0.5
+                      },
+                      "period": {
+                        "type": "number",
+                        "minimum": 0.5,
+                        "maximum": 30
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "amount"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "shape",
+              "at",
+              "size",
+              "rotation",
+              "material",
+              "motion"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "pedestal"
+              },
+              "at": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 20
+                }
+              },
+              "radius": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 2
+              },
+              "height": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 2
+              },
+              "drape": {
+                "type": "string",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+              },
+              "stone": {
+                "type": "string",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+              }
+            },
+            "required": [
+              "kind",
+              "at",
+              "radius",
+              "height",
+              "drape",
+              "stone"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "product"
+              },
+              "product": {
+                "type": "string",
+                "enum": [
+                  "jar",
+                  "bottle",
+                  "box"
+                ]
+              },
+              "at": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 20
+                }
+              },
+              "height": {
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 1.5
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+              },
+              "fill": {
+                "type": "string",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+              },
+              "lid": {
+                "type": "string",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+              },
+              "label_tint": {
+                "type": "string",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+              },
+              "motion": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "spin",
+                          "bob",
+                          "breathe"
+                        ]
+                      },
+                      "amount": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 0.5
+                      },
+                      "period": {
+                        "type": "number",
+                        "minimum": 0.5,
+                        "maximum": 30
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "amount"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "product",
+              "at",
+              "height",
+              "label",
+              "fill",
+              "lid",
+              "label_tint",
+              "motion"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "text"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+              },
+              "at": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 20
+                }
+              },
+              "size": {
+                "type": "number",
+                "minimum": 0.02,
+                "maximum": 2
+              },
+              "material": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "velvet",
+                      "gold",
+                      "glass",
+                      "emissive",
+                      "matte",
+                      "marble"
+                    ]
+                  },
+                  "tint": {
+                    "type": "string",
+                    "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+                  },
+                  "strength": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "roughness": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "type",
+                  "tint"
+                ],
+                "additionalProperties": false
+              },
+              "facing": {
+                "type": "string",
+                "enum": [
+                  "camera",
+                  "up"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "text",
+              "at",
+              "size",
+              "material",
+              "facing"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "counter"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^([0-9]{1,9}|[0-9]{1,3}(,[0-9]{3}){1,2})$"
+              },
+              "at": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 20
+                }
+              },
+              "size": {
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 2
+              },
+              "tint": {
+                "type": "string",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+              },
+              "strength": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 50
+              },
+              "start": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 999999999
+              },
+              "hold": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.9
+              }
+            },
+            "required": [
+              "kind",
+              "value",
+              "at",
+              "size",
+              "tint",
+              "strength",
+              "start",
+              "hold"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "light"
+              },
+              "light": {
+                "type": "string",
+                "enum": [
+                  "AREA",
+                  "POINT",
+                  "SPOT"
+                ]
+              },
+              "at": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 20
+                }
+              },
+              "energy": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2000
+              },
+              "tint": {
+                "type": "string",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9_]{0,23})$"
+              },
+              "size": {
+                "type": "number",
+                "minimum": 0.01,
+                "maximum": 10
+              },
+              "rotation": {
+                "minItems": 3,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "light",
+              "at",
+              "energy",
+              "tint",
+              "size",
+              "rotation"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "title",
+    "seconds",
+    "room",
+    "candles",
+    "lighting",
+    "camera",
+    "elements"
+  ],
+  "additionalProperties": false
+}

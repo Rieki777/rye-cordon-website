@@ -5,6 +5,7 @@ import { getState, setState } from "../../shared/app-state.ts";
 import type { Db } from "../../shared/db/client.ts";
 import type { LaneId } from "../../shared/lanes.ts";
 import type { Size } from "./cost.ts";
+import type { SceneSpec } from "./spec.ts";
 
 /** At most this many versions of one take (the first and four Redos). */
 export const MAX_VERSIONS = 5;
@@ -13,13 +14,12 @@ export const TAKE_STATUSES = ["writing", "previewed", "rendering", "done", "drop
 export type TakeStatus = (typeof TAKE_STATUSES)[number];
 
 export type Scene = {
+  /** The checked scene/1 spec, its seconds already Rye's when he set them. */
+  spec: SceneSpec;
   title: string;
   seconds: number;
-  /** What the writer says it draws, for the card. */
+  /** Every word the spec draws (text, labels, counters), for the card. */
   texts: string[];
-  body: string;
-  /** Every string literal in the body: the only words the kit may draw. */
-  strings: string[];
 };
 
 export type Take = {
@@ -66,6 +66,12 @@ export async function saveTake(db: Db, take: Take): Promise<void> {
 
 /** The job subject for one version: blender:<id>:v<n>, so a double tap or a retry finds the same job. */
 export const takeSubject = (take: Pick<Take, "id" | "version">): string => `blender:${take.id}:v${take.version}`;
+/**
+ * The ledger subject every paid call of the take carries, across versions:
+ * the take's own id (a ulid, so it fits agent_runs.source_id's 26). The cap
+ * is held to its total.
+ */
+export const spendSubject = (take: Pick<Take, "id">): string => take.id;
 
 /** A seed for Blender from the take's id: the same take renders the same motes. */
 export function seedOf(id: string): number {

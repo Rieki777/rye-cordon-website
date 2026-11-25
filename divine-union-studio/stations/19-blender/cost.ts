@@ -11,8 +11,8 @@ export const L40S_RATE_PER_S = 0.000542 + 4 * 0.0000131 + 16 * 0.00000222;
 export const SEC_PER_FRAME_4K = 17;
 /** Each container's start, scene build and first BVH, in seconds. */
 export const CONTAINER_OVERHEAD_S = 30;
-/** The hard stop on Modal, as a multiple of the cap: the most a job can spend however a scene behaves. */
-export const HARD_STOP_X = 1.25;
+/** The hard stop on Modal, as a multiple of a call's estimate: the most it can spend however long Blender takes. */
+export const HARD_STOP_X = 1.5;
 
 export const FPS = 24;
 export const MIN_SECONDS = 4;
@@ -63,14 +63,36 @@ export function estimateStill(): Estimate {
 /** "$0.44", "$2.80". */
 export const dollars = (usd: number): string => `$${usd.toFixed(2)}`;
 
-/** The one line Rye reads when a job is over the cap, or null when it fits. */
-export function capRefusal(estimateUsd: number, capUsd: number, what = "this clip"): string | null {
-  if (estimateUsd <= capUsd) return null;
-  return `Not rendering ${what}: about ${dollars(estimateUsd)}, over the ${dollars(capUsd)} cap (BLENDER_JOB_CAP_USD).`;
+/**
+ * The most a Modal call may run up, from its estimate: HARD_STOP_X times the
+ * estimate's seconds, at least MIN_HARD_STOP_S. It is the call's max_usd
+ * (Modal's deadlines come from it), what the ledger reserves, and what a
+ * failed call that reports nothing is settled at.
+ */
+export function hardStop(est: Pick<Estimate, "gpuSeconds">): { seconds: number; usd: number } {
+  const seconds = Math.max(MIN_HARD_STOP_S, Math.ceil(est.gpuSeconds * HARD_STOP_X));
+  return { seconds, usd: Math.ceil(seconds * L40S_RATE_PER_S * 1e4) / 1e4 };
+}
+export const MIN_HARD_STOP_S = 90;
+
+/** What one scene-writer run is reckoned at for the cap (its own budget cap is SCENE_CAPS, higher). */
+export const SCENE_RUN_ESTIMATE_USD = 0.08;
+/** A preview step for the cap: two scene runs (a redraft is allowed) and the still. */
+export const previewStepUsd = (): number => Math.round((2 * SCENE_RUN_ESTIMATE_USD + estimateStill().usd) * 1e4) / 1e4;
+
+/**
+ * The one line Rye reads when the next step would take the take past the cap
+ * (BLENDER_JOB_CAP_USD covers a whole take: every draft, still and clip), or
+ * null when it fits.
+ */
+export function capRefusal(stepUsd: number, capUsd: number, spentUsd = 0, what = "rendering this clip"): string | null {
+  if (spentUsd + stepUsd <= capUsd + 1e-9) return null;
+  const spent = spentUsd > 0 ? `, and this take has spent ${dollars(spentUsd)}` : "";
+  return `Not ${what}: about ${dollars(stepUsd)}${spent}, over the ${dollars(capUsd)} cap (BLENDER_JOB_CAP_USD).`;
 }
 
-/** The longest clip at this size the cap allows, in whole seconds, or null when even the shortest is over. */
-export function longestUnderCap(size: Size, capUsd: number): number | null {
-  for (let s = MAX_SECONDS; s >= MIN_SECONDS; s--) if (estimateClip(size, s).usd <= capUsd) return s;
+/** The longest clip at this size that fits what's left of the cap, in whole seconds, or null when even the shortest doesn't. */
+export function longestUnderCap(size: Size, capUsd: number, spentUsd = 0): number | null {
+  for (let s = MAX_SECONDS; s >= MIN_SECONDS; s--) if (spentUsd + estimateClip(size, s).usd <= capUsd) return s;
   return null;
 }

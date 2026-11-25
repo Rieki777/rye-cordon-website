@@ -147,6 +147,8 @@ pnpm look:swap <C|D|E> [--dry-run]  put Rye's chosen Divine Union look into
                       docs/lanes/divine-union/launch/look-swap.md)
 pnpm otio:validate <folder|file.otio>  read an unzipped Resolve bundle's .otio
                       files with the real opentimelineio (needs uvx; dev only)
+pnpm blender:schema   write modal/blender_kit/scene.schema.json from the Blender
+                      station's zod spec (after any change to stations/19-blender/spec.ts)
 pnpm modal:deploy:blender  deploy the Blender station's Modal app (modal CLI with
                       MODAL_TOKEN_ID and MODAL_TOKEN_SECRET; on Windows:
                       uvx --python 3.12 --from modal modal deploy modal/blender_render.py)
@@ -299,22 +301,23 @@ in `docs/setup/blender-station.md`): `/blender du <brief>` (`4k` for 2160x3840,
 `8s` for 4 to 10 s, `for 14-2 f1` to aim it at a piece's fill) makes procedural
 3D inserts, never presenters (live spine, AI fills): sacred geometry, a glowing
 11,111 counter, halos, the lane's made-up products. One capped Claude run
-(`BLENDER_MODEL`, default `STORY_BRAIN_MODEL`) writes a short body that calls
-the scene kit (`modal/blender_kit/kit.py`), never free Python. It is checked
-before anything runs (`validate.ts`: imports bpy, math, mathutils and kit only;
-no os, open, exec, getattr, dunders, f-strings, files, paths, drivers,
-handlers or render settings; bpy down an allowlist) and again on Python's own
-AST in the container (`guard.py`); every string in it goes through the lane's
-text lint (`texts.ts`: Divine Union's package lint with its flags as refusals,
-and no real brand in any lane). A failed check is redrafted once. A preview
-still (540x960) comes as a card with Render it, Redo, Drop; Render it renders
-1080x1920 (or 4K) at 24 fps on Modal L40S GPUs in chunks, keeps the MP4 at
-`blender/<lane>/<take>/` and sends it back. The GPU functions mount no secrets
-and block the network. A job estimated over `BLENDER_JOB_CAP_USD` ($3) is
-refused in one line; spend is in the ledger through the `blender` route and
-runAgent. Takes live in `app_state` `blender:<id>`. Never edit the kit's
-allowlists in one place only: `kit-api.ts` and `guard.py` must match (a test
-checks).
+(`BLENDER_MODEL`, default `STORY_BRAIN_MODEL`) returns a `scene/1` JSON spec
+(`spec.ts`): a fixed vocabulary of kit elements with bounded fields. **Never
+run model-written code**: the container checks the spec against
+`modal/blender_kit/scene.schema.json` and `build.py` maps it to kit calls.
+After changing `spec.ts`, run `pnpm blender:schema` (a test fails until you
+do). Every drawn string goes through the lane's text lint (`texts.ts`: Divine
+Union's package lint with its flags as refusals, the words joined too; no real
+brand, no symbols-only string, no counter beside a currency in any lane). A
+failed check is redrafted once. A preview still (540x960) comes as a card with
+Render it, Redo, Drop; Render it renders 1080x1920 (or 4K) at 24 fps on Modal
+L40S GPUs in chunks, keeps the MP4 at `blender/<lane>/<take>/` and sends it
+back. The GPU functions mount no secrets, block the network and run Blender
+as an unprivileged user. `BLENDER_JOB_CAP_USD` ($3) caps the whole take
+(every draft, still and clip, summed from the ledger on the take's id); the
+next step over it is refused in one line. Each Modal call's `max_usd` is its
+estimate times 1.5, and failures settle at the GPU seconds Modal reports.
+Takes live in `app_state` `blender:<id>`.
 
 Local renders need ffmpeg and ffprobe on PATH (the integration tests skip
 without them). Production is Debian trixie's ffmpeg 7.1, and the renderer

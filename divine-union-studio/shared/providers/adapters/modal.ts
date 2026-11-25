@@ -113,9 +113,13 @@ export class ModalAdapter implements Adapter {
     const type = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
     if (res.status === 202) return { state: "running", providerJobId: callId, handle };
     if (type === "application/json") {
-      const j = (await res.json().catch(() => ({}))) as { state?: string; error?: string };
+      const j = (await res.json().catch(() => ({}))) as { state?: string; error?: string; gpu_seconds?: unknown };
       if (j.state === "running") return { state: "running", providerJobId: callId, handle };
-      return { state: "failed", message: this.http.scrub(`Modal: ${j.error ?? "the job failed"}`) };
+      const failed: Failed = { state: "failed", message: this.http.scrub(`Modal: ${j.error ?? "the job failed"}`) };
+      // A Blender call reports what it used even when it fails; the layer settles at that, not the estimate.
+      const used = Number(j.gpu_seconds);
+      if (j.gpu_seconds !== undefined && Number.isFinite(used) && used >= 0 && handle.per === "gpu_second") failed.units = used;
+      return failed;
     }
     const declared = Number(res.headers.get("content-length"));
     if (Number.isFinite(declared) && declared > this.maxBytes) {
@@ -131,8 +135,13 @@ export class ModalAdapter implements Adapter {
     return done;
   }
 
-  async cancel(): Promise<void> {
-    // A spawned call runs to its own timeout; leaving it costs at most that.
+  /** Apps with a /cancel endpoint. Elsewhere a spawned call runs to its own timeout; leaving it costs at most that. */
+  static readonly CANCELS: readonly string[] = ["blender-render"];
+
+  async cancel(handle: Record<string, unknown>, signal: AbortSignal): Promise<void> {
+    const app = String(handle.app ?? "");
+    if (!ModalAdapter.CANCELS.includes(app)) return;
+    await this.http.request(`${this.base(app)}/cancel/${encodeURIComponent(String(handle.callId))}`, { method: "POST", headers: this.headers() }, signal, "Modal");
   }
 
   async download(url: string, signal: AbortSignal): Promise<Response> {

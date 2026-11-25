@@ -118,6 +118,12 @@ export async function orderSpendUsd(c: Conn, orderId: string): Promise<number> {
   return fromMicros(items.reduce((n, i) => n + micros(i.amountUsd), 0));
 }
 
+/** What every call on one subject adds up to (a Blender take, blender:<id>): settled at their actuals, open ones at their reservation. */
+export async function subjectSpendUsd(c: Conn, subject: string): Promise<number> {
+  const items = await itemsWhere(c, eq(spendLedger.subject, subject));
+  return fromMicros(items.reduce((n, i) => n + micros(i.amountUsd), 0));
+}
+
 /** Which trial a candidate's paid call belongs to, and that trial's spend cap. */
 export type TrialTag = { id: number; capUsd: number };
 
