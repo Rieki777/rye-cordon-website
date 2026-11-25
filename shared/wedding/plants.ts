@@ -1,7 +1,11 @@
 /*
- * The plant library: about 160 plants, picked by role first and climate second,
+ * The plant library: about 240 plants, picked by role first and climate second,
  * and filed by the nine layers of a food forest (every layer has at least four
- * plants in every climate).
+ * plants in every climate, and every climate has at least thirty annual or
+ * biennial food plants among its herbs, ground covers, roots and vines, since a
+ * household really grows them). We lean toward food that grows like a forest, a
+ * meadow or a savanna, so the annuals are meant to be mixed in among trees and
+ * perennials, not set out alone in rows.
  * "The great family tree" is Siberian cedar in the cold north, oak or cedar of
  * Lebanon in temperate places, olive or carob around the Mediterranean, ceiba
  * or mango in the tropics. Every figure is a mainstream horticultural one
@@ -58,6 +62,34 @@ export interface Plant {
   harvest: Season[];
   /** its food stores through a winter without a freezer: nuts, apples, squash, roots, dried beans, garlic */
   keeps: boolean;
+  /**
+   * How long it lives, by mainstream horticulture: "annual" (one season),
+   * "biennial" (two, or grown for its first year) or "perennial". A crop that is
+   * always planted fresh each year is filed by how it is grown (potato, garlic).
+   * A plant that lives on only where it never freezes, and is grown as an annual
+   * elsewhere (tomato, pepper, sweet potato, basil), is a perennial with
+   * `annualBelowZone` set.
+   */
+  life: Life;
+  /** a perennial of the warm zones that is grown as an annual in any zone colder than this one */
+  annualBelowZone?: number;
+  /** the botanical family, found from the first word of its Latin name: "Rosaceae" */
+  family: string;
+  /** "sun" wants most of the day in the open; "part" still does well with a few hours of shade */
+  light: "sun" | "part";
+  /** it spreads by its roots or seed hard enough to take over a small patch, so a mixed garden leaves it out */
+  spreads?: boolean;
+}
+
+export type Life = "annual" | "biennial" | "perennial";
+
+/** Where a land's zone is unknown, the zone to guess from its climate. */
+export const DEFAULT_ZONE: Record<Climate, number> = { cold: 4, temperate: 6, mediterranean: 9, subtropical: 9, tropical: 12, arid: 9 };
+
+/** How a plant lives where this land is: a tender perennial is an annual in a zone colder than its own. */
+export function lifeAt(p: Pick<Plant, "life" | "annualBelowZone">, land: { climate: Climate; zone?: number }): Life {
+  if (p.life === "perennial" && p.annualBelowZone != null && (land.zone ?? DEFAULT_ZONE[land.climate]) < p.annualBelowZone) return "annual";
+  return p.life;
 }
 
 /**
@@ -71,7 +103,7 @@ export type PlantJob = "food" | "nitrogen" | "mulch" | "pollinators" | "ground" 
 export const PLANT_JOBS: PlantJob[] = ["food", "nitrogen", "mulch", "pollinators", "ground", "pest", "deep-roots", "medicine", "scent", "windbreak", "wildlife"];
 
 /** A plant as first written, before the food forest fields were added to it. */
-type CorePlant = Omit<Plant, "layer" | "jobs" | "harvest" | "keeps">;
+type CorePlant = Omit<Plant, "layer" | "jobs" | "harvest" | "keeps" | "life" | "annualBelowZone" | "family" | "light" | "spreads">;
 
 const BARE = "Keep the roots wrapped in damp burlap or moss until it is in the ground.";
 const POT = "Plant it with its soil and water it well. Keep it watered through its first two summers.";
@@ -271,8 +303,9 @@ const FOREST: Record<string, Pick<Plant, "layer" | "jobs" | "harvest" | "keeps">
 };
 
 /** A plant that fills a layer and no older role: the library's forest additions. */
-type MorePlant = Omit<Plant, "roles" | "needsPartner" | "companions" | "bareRoot" | "evergreen" | "partnerGroup"> & Partial<Pick<Plant, "needsPartner" | "partnerGroup" | "companions" | "bareRoot" | "evergreen">>;
-const lp = (p: MorePlant): Plant => ({ roles: ["layer-plant"], needsPartner: false, companions: [], bareRoot: false, evergreen: false, ...p });
+type MorePlant = Omit<Plant, "roles" | "needsPartner" | "companions" | "bareRoot" | "evergreen" | "partnerGroup" | "life" | "annualBelowZone" | "family" | "light" | "spreads"> &
+  Partial<Pick<Plant, "needsPartner" | "partnerGroup" | "companions" | "bareRoot" | "evergreen" | "life" | "annualBelowZone">>;
+const lp = (p: MorePlant): Plant => ({ roles: ["layer-plant"], needsPartner: false, companions: [], bareRoot: false, evergreen: false, life: "perennial", family: "", light: "sun", ...p });
 
 const SUN = "Plant it in a sunny spot where the soil drains well.";
 const WELCOME = "Ask a local nursery whether it is welcome near you.";
@@ -344,7 +377,7 @@ const MORE: Plant[] = [
   lp({ id: "hardy-kiwi", name: "Hardy kiwi", latin: "Actinidia arguta", climates: ["cold", "temperate"], zones: [4, 8], heightM: 6, crownM: 4, growth: "fast", spacingM: 3, needsPartner: true, partnerGroup: "hardy-kiwi", bareRoot: true, colors: { leaf: "#5f8a42", blossom: "#f5f2ea", blossomSeason: "spring", fruit: "#7a9a4a", fruitSeason: "autumn" }, care: "Plant one male for every few females, and give them a strong trellis. Keep the roots damp until planting.", ...f(7, "food pollinators wildlife", "autumn", false) }), // unsure: some forms are reliable only from zone 5; 4 to 8 is the cautious middle
   lp({ id: "kiwifruit", name: "Kiwifruit", latin: "Actinidia deliciosa", climates: ["temperate", "mediterranean", "subtropical"], zones: [7, 9], heightM: 6, crownM: 4, growth: "fast", spacingM: 4, needsPartner: true, partnerGroup: "kiwifruit", bareRoot: true, colors: { leaf: "#5a7a40", blossom: "#f5ece0", blossomSeason: "spring", fruit: "#8a6a3a", fruitSeason: "autumn" }, care: "Plant one male for every few females, and give them a strong trellis or arbor. Water them often.", ...f(7, "food pollinators", "autumn", false) }),
   lp({ id: "runner-bean", name: "Runner bean", latin: "Phaseolus coccineus", climates: ["cold", "temperate"], zones: [3, 10], heightM: 3, crownM: 0.6, growth: "fast", spacingM: 0.2, colors: { leaf: "#5f8a42", blossom: "#d9482f", blossomSeason: "summer", fruit: "#6a8a4a", fruitSeason: "summer" }, care: "Sow the seeds beside a pole or string once the soil is warm.", ...f(7, "food nitrogen pollinators", "summer autumn", true) }), // unsure: an annual in most places, so the zones are the range where the summer is long enough
-  lp({ id: "pole-bean", name: "Pole bean", latin: "Phaseolus vulgaris", climates: ["cold", "temperate", "mediterranean", "subtropical", "arid"], zones: [3, 11], heightM: 2.5, crownM: 0.6, growth: "fast", spacingM: 0.15, colors: { leaf: "#5f8a42", blossom: "#f5f2ea", blossomSeason: "summer", fruit: "#6a8a4a", fruitSeason: "summer" }, care: "Sow the seeds beside a pole or string once the soil is warm.", ...f(7, "food nitrogen", "summer autumn", true) }), // unsure: an annual, so the zones are the range where the summer is long enough
+  lp({ id: "pole-bean", name: "Pole bean", latin: "Phaseolus vulgaris", climates: ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"], zones: [3, 11], heightM: 2.5, crownM: 0.6, growth: "fast", spacingM: 0.15, colors: { leaf: "#5f8a42", blossom: "#f5f2ea", blossomSeason: "summer", fruit: "#6a8a4a", fruitSeason: "summer" }, care: "Sow the seeds beside a pole or string once the soil is warm.", ...f(7, "food nitrogen", "summer autumn", true) }), // unsure: an annual, so the zones are the range where the summer is long enough
   lp({ id: "pea", name: "Garden pea", latin: "Pisum sativum", climates: ["cold", "temperate", "mediterranean"], zones: [2, 10], heightM: 1.5, crownM: 0.3, growth: "fast", spacingM: 0.05, colors: { leaf: "#6f9a48", blossom: "#f5f2ea", blossomSeason: "spring", fruit: "#6a9a4a", fruitSeason: "summer" }, care: "Sow the seeds early in spring beside a trellis or brush, as soon as the soil can be worked.", ...f(7, "food nitrogen", "spring summer", true) }),
   lp({ id: "honeysuckle", name: "Honeysuckle", latin: "Lonicera periclymenum", climates: ["cold", "temperate", "mediterranean"], zones: [5, 9], heightM: 5, crownM: 2, growth: "fast", spacingM: 2, colors: { leaf: "#5f8a42", blossom: "#f2ddb0", blossomSeason: "summer" }, care: `Plant it with its soil by a fence or trellis. Some honeysuckles spread on their own, so ${ASK}`, ...f(7, "scent pollinators wildlife", "", false) }), // unsure: zones 4 to 8 in some lists, 5 to 9 in others; related honeysuckles are weedy in many places
   lp({ id: "jasmine", name: "Jasmine", latin: "Jasminum officinale", climates: ["temperate", "mediterranean", "subtropical", "arid"], zones: [7, 10], heightM: 6, crownM: 3, growth: "medium", spacingM: 2.5, colors: { leaf: "#4f7a3a", blossom: "#fbf6ea", blossomSeason: "summer" }, care: "Plant it with its soil in sun, by a wall or trellis. It scents the air on warm evenings.", ...f(7, "scent pollinators", "", false) }),
@@ -377,15 +410,226 @@ const MORE: Plant[] = [
   lp({ id: "rice", name: "Rice", latin: "Oryza sativa", climates: ["subtropical", "tropical", "mediterranean"], zones: [9, 12], heightM: 1.2, crownM: 0.2, growth: "fast", spacingM: 0.2, colors: { leaf: "#6a9a50" }, care: "Sow the seeds in a shallow flooded bed in warm weather, and drain it before harvest.", ...f(9, "food", "autumn", true) }), // unsure: an annual, grown where the season stays warm for four to six months
 ];
 
-/** The whole library: the first plants of each climate, then the food forest additions. */
+/* ---------------------------------------------------------------------- */
+/* annuals and short lived food plants: what a household really grows       */
+/* ---------------------------------------------------------------------- */
+
+const CLIM: Record<string, Climate> = { c: "cold", t: "temperate", m: "mediterranean", s: "subtropical", r: "tropical", a: "arid" };
+const cl = (letters: string): Climate[] => Array.from(letters).map((k) => CLIM[k]);
+
+const START = "Start seedlings indoors and plant them out once the nights are warm.";
+const COOL = "Sow the seeds where they will grow, as soon as the soil can be worked.";
+const BROAD = "Scatter the seeds on raked, bare soil and rake them in lightly.";
+const COOKED = "Cook dried beans well and never eat them raw.";
+
+/**
+ * One annual, biennial or short lived plant, written as a row: its id, name,
+ * Latin name, life, layer, climates (c cold, t temperate, m mediterranean,
+ * s subtropical, r tropical, a arid), zones, height, crown, spacing, growth,
+ * colors, jobs, harvest seasons, keeps, and care. The zones of an annual are
+ * the range where its season is long enough.
+ */
+const yr = (
+  id: string,
+  name: string,
+  latin: string,
+  life: Life,
+  layer: Layer,
+  climates: string,
+  zones: [number, number],
+  heightM: number,
+  crownM: number,
+  spacingM: number,
+  growth: Plant["growth"],
+  colors: Plant["colors"],
+  jobs: string,
+  harvest: string,
+  keeps: boolean,
+  care: string,
+  annualBelowZone?: number,
+): Plant => lp({ id, name, latin, life, climates: cl(climates), zones, heightM, crownM, spacingM, growth, colors, care, ...(annualBelowZone != null ? { annualBelowZone } : {}), ...f(layer, jobs, harvest, keeps) });
+
+const YEARLY: Plant[] = [
+  /* ---- layer 4: herbs and tall annuals ---- */
+  yr("kale", "Kale", "Brassica oleracea", "biennial", 4, "ctmsa", [2, 10], 0.8, 0.6, 0.45, "fast", { leaf: "#4f7a5a" }, "food", "spring autumn winter", false, "Sow the seeds in spring or late summer. Pick the outer leaves and the center keeps growing."), // unsure: winter picking needs a winter that does not stay frozen, about zone 6 and warmer
+  yr("broccoli", "Broccoli", "Brassica oleracea", "annual", 4, "ctmsa", [3, 10], 0.7, 0.7, 0.5, "medium", { leaf: "#5a8a60", blossom: "#e8d03a", blossomSeason: "summer" }, "food pollinators", "summer autumn", false, "Set seedlings out in spring or late summer. Leave a few heads to flower and the bees will find them."),
+  yr("cabbage", "Cabbage", "Brassica oleracea", "biennial", 4, "ctmsar", [2, 11], 0.4, 0.6, 0.45, "medium", { leaf: "#7aa87a" }, "food", "summer autumn", true, "Set seedlings out in spring for summer heads, or in midsummer for autumn heads. Late heads keep for months in a cold cellar."), // unsure: late storage cabbage keeps best in a cool, damp cellar
+  yr("tomato", "Tomato", "Solanum lycopersicum", "perennial", 4, "ctmsra", [3, 12], 1.5, 0.8, 0.6, "fast", { leaf: "#5f8a42", blossom: "#e8d03a", blossomSeason: "summer", fruit: "#c43d2a", fruitSeason: "summer" }, "food", "summer autumn", false, `${START} Give each one a stake or a cage.`, 10), // a perennial only where it never freezes, zone 10 and warmer; grown as an annual everywhere else
+  yr("pepper", "Pepper", "Capsicum annuum", "perennial", 4, "tmsra", [4, 12], 0.8, 0.6, 0.45, "medium", { leaf: "#5f8a42", blossom: "#f5f2ea", blossomSeason: "summer", fruit: "#d9482f", fruitSeason: "summer" }, "food", "summer autumn", false, `${START} Keep the soil damp while the fruit sets.`, 10), // perennial only where it never freezes, zone 10 and warmer; an annual elsewhere
+  yr("eggplant", "Eggplant", "Solanum melongena", "perennial", 4, "tmsra", [5, 12], 0.9, 0.8, 0.6, "medium", { leaf: "#6a8a50", blossom: "#b49ac9", blossomSeason: "summer", fruit: "#4a2a5a", fruitSeason: "summer" }, "food pollinators", "summer autumn", false, `${START} It wants a long, warm summer.`, 10), // perennial only where it never freezes, zone 10 and warmer; an annual elsewhere
+  yr("tomatillo", "Tomatillo", "Physalis philadelphica", "annual", 4, "tmsa", [4, 11], 1, 1, 0.8, "fast", { leaf: "#6a9a50", blossom: "#e8d03a", blossomSeason: "summer" }, "food pollinators", "summer autumn", false, `${START} Plant a few together, since they set fruit better in company.`),
+  yr("okra", "Okra", "Abelmoschus esculentus", "annual", 4, "tmsra", [5, 12], 1.8, 0.7, 0.45, "fast", { leaf: "#5f8a42", blossom: "#f0e6a8", blossomSeason: "summer" }, "food pollinators", "summer autumn", false, `${SOW} It loves heat. Pick the pods small, every day or two.`),
+  yr("corn", "Corn", "Zea mays", "annual", 4, "ctmsra", [3, 12], 2.4, 0.6, 0.3, "fast", { leaf: "#6a9a48" }, "food mulch", "summer autumn", true, "Sow the seeds in a block, not one long row, once the soil is warm, so the wind can carry the pollen between plants."), // unsure: 1.8 to 3 m by kind; 2.4 is the cautious middle. Dried corn keeps through winter
+  yr("sunflower", "Sunflower", "Helianthus annuus", "annual", 4, "ctmsra", [2, 12], 2.4, 0.6, 0.5, "fast", { leaf: "#5f8a42", blossom: "#e8c43a", blossomSeason: "summer" }, "food pollinators wildlife deep-roots mulch", "autumn", true, `${SOW} Leave a few seed heads for the birds.`), // unsure: 1.5 to 3.5 m by kind; 2.4 is the cautious middle
+  yr("amaranth-grain", "Grain amaranth", "Amaranthus cruentus", "annual", 4, "ctmsra", [3, 12], 1.8, 0.6, 0.4, "fast", { leaf: "#7a5a6a", blossom: "#a03a4a", blossomSeason: "summer" }, "food pollinators wildlife", "autumn", true, "Scatter the tiny seeds on bare soil once it is warm and press them in. Cut the seed heads when the first seeds begin to fall."),
+  yr("amaranth-greens", "Amaranth greens", "Amaranthus tricolor", "annual", 4, "tmsra", [4, 12], 1.2, 0.5, 0.3, "fast", { leaf: "#8a5a6a" }, "food pollinators", "summer autumn", false, "Scatter the seeds on bare soil once it is warm. Pick the young leaves and cook them."),
+  yr("quinoa", "Quinoa", "Chenopodium quinoa", "annual", 4, "ctma", [3, 10], 1.5, 0.5, 0.3, "medium", { leaf: "#8aa860" }, "food wildlife", "autumn", true, "Sow the seeds where they will grow in spring. It likes cool nights and dislikes long, hot, humid spells."),
+  yr("buckwheat", "Buckwheat", "Fagopyrum esculentum", "annual", 4, "ctm", [2, 10], 0.8, 0.4, 0.15, "fast", { leaf: "#6f9a48", blossom: "#f5f0f0", blossomSeason: "summer" }, "food pollinators ground", "summer autumn", true, "Scatter the seeds on bare soil once frost has passed. It flowers in about six weeks and the bees love it."),
+  yr("barley", "Barley", "Hordeum vulgare", "annual", 4, "ctma", [2, 10], 0.9, 0.3, 0.1, "fast", { leaf: "#8aa860" }, "food mulch", "summer", true, `${BROAD} Cut it when the heads turn gold.`),
+  yr("wheat", "Wheat", "Triticum aestivum", "annual", 4, "ctma", [3, 10], 1, 0.3, 0.1, "fast", { leaf: "#8aa860" }, "food mulch", "summer", true, `${BROAD} Sow a winter kind in autumn or a spring kind in spring. Cut it when the heads turn gold.`),
+  yr("sorghum", "Sorghum", "Sorghum bicolor", "annual", 4, "msra", [5, 12], 2.4, 0.6, 0.3, "fast", { leaf: "#6a9a50" }, "food mulch wildlife", "autumn", true, `${SOW} It carries on through dry spells.`), // unsure: 1 to 4 m by kind; 2.4 is the cautious middle for a grain kind
+  yr("pearl-millet", "Pearl millet", "Pennisetum glaucum", "annual", 4, "msra", [5, 12], 2.2, 0.5, 0.3, "fast", { leaf: "#7aa060" }, "food wildlife", "autumn", true, `${SOW} It grows well in poor, dry soil.`), // unsure: 1 to 3 m by kind; 2.2 is the cautious middle
+  yr("fava-bean", "Fava bean", "Vicia faba", "annual", 4, "ctmsa", [2, 10], 1.2, 0.4, 0.15, "fast", { leaf: "#6f9a5a", blossom: "#f5f2ea", blossomSeason: "spring" }, "food nitrogen pollinators", "spring summer", true, `${COOL} ${COOKED}`),
+  yr("chickpea", "Chickpea", "Cicer arietinum", "annual", 4, "tmsa", [4, 11], 0.5, 0.3, 0.15, "medium", { leaf: "#6f9a5a" }, "food nitrogen", "summer", true, `Sow the seeds in spring where they will grow. It does well in dry summers. ${COOKED}`),
+  yr("lentil", "Lentil", "Lens culinaris", "annual", 4, "ctma", [3, 10], 0.4, 0.2, 0.1, "medium", { leaf: "#7aa060" }, "food nitrogen", "summer", true, `${COOL} ${COOKED}`),
+  yr("soybean", "Soybean", "Glycine max", "annual", 4, "tmsr", [4, 12], 0.8, 0.4, 0.1, "medium", { leaf: "#5f8a42" }, "food nitrogen", "summer autumn", true, `${SOW} Pick the green pods to eat fresh, or let them dry on the plant. ${COOKED}`),
+  yr("bush-bean", "Bush bean", "Phaseolus vulgaris", "annual", 4, "ctmsra", [3, 12], 0.5, 0.4, 0.1, "fast", { leaf: "#5f8a42", blossom: "#f5f2ea", blossomSeason: "summer" }, "food nitrogen", "summer autumn", true, `${SOW} ${COOKED}`),
+  yr("mung-bean", "Mung bean", "Vigna radiata", "annual", 4, "tmsra", [5, 12], 0.6, 0.4, 0.15, "fast", { leaf: "#5f8a42", blossom: "#e8d03a", blossomSeason: "summer" }, "food nitrogen pollinators", "summer autumn", true, `${SOW} ${COOKED}`),
+  yr("tepary-bean", "Tepary bean", "Phaseolus acutifolius", "annual", 4, "asm", [7, 12], 0.4, 0.5, 0.15, "fast", { leaf: "#6a9a50" }, "food nitrogen", "summer autumn", true, `Sow the seeds after the last frost. It grows well in heat and needs little water once settled. ${COOKED}`),
+  yr("sesame", "Sesame", "Sesamum indicum", "annual", 4, "tmsra", [6, 12], 1.5, 0.4, 0.2, "fast", { leaf: "#6a9a50", blossom: "#f0e0f0", blossomSeason: "summer" }, "food pollinators", "autumn", true, "Sow the seeds once the soil is hot. It handles dry weather well. Cut the stalks when the lower pods turn brown and let them dry."),
+  yr("dill", "Dill", "Anethum graveolens", "annual", 4, "ctmsa", [2, 11], 1, 0.4, 0.25, "fast", { leaf: "#7aa860", blossom: "#d9d070", blossomSeason: "summer" }, "food pollinators wildlife", "spring summer autumn", false, "Sow the seeds where they will grow, since it dislikes being moved. Let some flower for the bees. It sows itself."),
+  yr("coriander", "Coriander", "Coriandrum sativum", "annual", 4, "ctmsa", [2, 11], 0.5, 0.3, 0.15, "fast", { leaf: "#6f9a48", blossom: "#f5f2ea", blossomSeason: "summer" }, "food pollinators", "spring autumn", false, "Sow the seeds where they will grow in cool weather. It bolts in heat, so sow a little every few weeks."),
+  yr("parsley", "Parsley", "Petroselinum crispum", "biennial", 4, "ctmsa", [3, 10], 0.4, 0.3, 0.2, "medium", { leaf: "#4f8a40" }, "food pollinators wildlife", ALL_YEAR, false, "Soak the seeds overnight and sow them where they will grow. It is slow to sprout, so be patient."),
+  yr("celery", "Celery", "Apium graveolens", "biennial", 4, "ctm", [3, 10], 0.6, 0.3, 0.25, "medium", { leaf: "#6fa050" }, "food", "summer autumn", false, "Set seedlings out in rich, damp soil. It likes steady water and a little shade at midday."),
+  yr("sweet-basil", "Sweet basil", "Ocimum basilicum", "perennial", 4, "ctmsra", [3, 12], 0.6, 0.4, 0.3, "fast", { leaf: "#4f8a40", blossom: "#f2e8f0", blossomSeason: "summer" }, "food pollinators scent pest", "summer autumn", false, `${START} Pinch the flower buds to keep it leafy, or leave some for the bees.`, 10), // perennial only where it never freezes, zone 10 and warmer; an annual elsewhere
+  yr("borage", "Borage", "Borago officinalis", "annual", 4, "ctmsa", [2, 11], 0.7, 0.6, 0.4, "fast", { leaf: "#6f9a6a", blossom: "#7a9ad0", blossomSeason: "summer" }, "food pollinators pest", "summer", false, "Sow the seeds where they will grow. The blue flowers are edible and the bees love them. It sows itself freely."),
+  yr("calendula", "Calendula", "Calendula officinalis", "annual", 4, "ctmsa", [2, 11], 0.5, 0.4, 0.3, "fast", { leaf: "#6f9a48", blossom: "#e8a02a", blossomSeason: "summer" }, "food pollinators", "summer autumn", false, "Sow the seeds where they will grow. Pick the petals for the table and the flowers keep coming."),
+  yr("cornflower", "Cornflower", "Centaurea cyanus", "annual", 4, "ctma", [2, 10], 0.7, 0.3, 0.25, "fast", { leaf: "#7a9a7a", blossom: "#6a8ad0", blossomSeason: "summer" }, "food pollinators", "summer", false, "Scatter the seeds in spring on bare soil. The blue petals are edible and the bees visit them."),
+  yr("phacelia", "Phacelia", "Phacelia tanacetifolia", "annual", 4, "ctma", [3, 10], 0.7, 0.4, 0.2, "fast", { leaf: "#6f9a5a", blossom: "#9a8ac0", blossomSeason: "summer" }, "pollinators ground wildlife mulch", "", false, "Scatter the seeds on bare soil in spring or autumn. The bees love it, and it can be cut down as mulch."),
+  yr("lagos-spinach", "Lagos spinach", "Celosia argentea", "annual", 4, "sra", [9, 12], 1, 0.5, 0.3, "fast", { leaf: "#6a9a50", blossom: "#e8a0b8", blossomSeason: "summer" }, "food pollinators", "summer autumn", false, "Scatter the seeds on bare soil once it is warm. Pick the young leaves and cook them."),
+  yr("jute-mallow", "Jute mallow", "Corchorus olitorius", "annual", 4, "sra", [9, 12], 1.5, 0.5, 0.3, "fast", { leaf: "#5f8a42", blossom: "#e8d03a", blossomSeason: "summer" }, "food", "summer autumn", false, `${SOW} Pick the young leaves and cook them. They turn silky in a soup.`),
+  yr("chicory", "Chicory", "Cichorium intybus", "perennial", 4, "ctma", [3, 9], 1.2, 0.6, 0.4, "medium", { leaf: "#6f9a48", blossom: "#7a9ad0", blossomSeason: "summer" }, "food deep-roots pollinators", "spring autumn winter", false, "Sow the seeds in spring. The taproot goes deep, and the leaves are best picked young, since they turn bitter."),
+  yr("bunching-onion", "Bunching onion", "Allium fistulosum", "perennial", 4, "ctmsra", [3, 11], 0.5, 0.2, 0.15, "fast", { leaf: "#6f9a48", blossom: "#f2ead8", blossomSeason: "summer" }, "food pest pollinators", ALL_YEAR, false, "Plant a clump with its soil or sow the seeds. Cut the green stems and the clump grows back."),
+  yr("garlic-chives", "Garlic chives", "Allium tuberosum", "perennial", 4, "ctmsar", [3, 10], 0.5, 0.3, 0.2, "fast", { leaf: "#6f9a48", blossom: "#f5f2ea", blossomSeason: "summer" }, "food pest pollinators", "spring summer autumn", false, `Plant a clump with its soil. It sows itself freely, so ${ASK}`),
+  yr("asparagus", "Asparagus", "Asparagus officinalis", "perennial", 4, "ctma", [3, 9], 1.5, 0.8, 0.4, "medium", { leaf: "#6f9a48" }, "food", "spring", false, "Plant the crowns in a trench in early spring. Wait two years before picking more than a few spears."),
+  yr("globe-artichoke", "Globe artichoke", "Cynara cardunculus", "perennial", 4, "tms", [7, 10], 1.5, 1.2, 1, "medium", { leaf: "#8a9a7a", blossom: "#9b8ab8", blossomSeason: "summer" }, "food pollinators", "spring autumn", false, "Plant a young offshoot with its soil in full sun. Cut the buds before they open, and leave a few to flower for the bees."), // unsure: zones 6 to 9 in some lists and 7 to 10 in others; 7 to 10 is the cautious middle
+
+  /* ---- layer 5: low leafy greens, sprawlers and edible flowers ---- */
+  yr("lettuce", "Lettuce", "Lactuca sativa", "annual", 5, "ctmsa", [2, 10], 0.3, 0.3, 0.25, "fast", { leaf: "#6fa050" }, "food", "spring summer autumn", false, "Sow the seeds in cool weather, spring or autumn, and keep them damp. Give it afternoon shade in summer."),
+  yr("spinach", "Spinach", "Spinacia oleracea", "annual", 5, "ctmsa", [2, 9], 0.25, 0.25, 0.12, "fast", { leaf: "#4f8a40" }, "food", "spring autumn", false, "Sow the seeds in cool weather, early spring or autumn. It bolts when the days turn long and hot."),
+  yr("arugula", "Arugula", "Eruca vesicaria", "annual", 5, "ctmsa", [2, 10], 0.3, 0.25, 0.12, "fast", { leaf: "#5f8a42", blossom: "#f5f2ea", blossomSeason: "spring" }, "food pollinators", "spring autumn", false, "Sow the seeds in cool weather and pick the young leaves. Let some flower for the bees."),
+  yr("chard", "Chard", "Beta vulgaris", "biennial", 5, "ctmsa", [3, 10], 0.5, 0.4, 0.3, "medium", { leaf: "#4f8a40" }, "food", "spring summer autumn", false, "Sow the seeds where they will grow and pick the outer leaves. It keeps giving through the summer."),
+  yr("mustard-greens", "Mustard greens", "Brassica juncea", "annual", 5, "ctmsra", [2, 12], 0.4, 0.3, 0.2, "fast", { leaf: "#5f8a42", blossom: "#e8d03a", blossomSeason: "spring" }, "food pollinators", "spring autumn", false, "Sow the seeds in cool weather and pick the young leaves. Let some flower for the bees."),
+  yr("bok-choy", "Bok choy", "Brassica rapa", "annual", 5, "ctmsra", [3, 12], 0.3, 0.3, 0.2, "fast", { leaf: "#5f9a50" }, "food", "spring autumn", false, "Sow the seeds in cool weather, or in the cooler months where it is warm. Cut the whole head or the outer leaves."),
+  yr("kohlrabi", "Kohlrabi", "Brassica oleracea", "annual", 5, "ctm", [2, 10], 0.3, 0.3, 0.2, "medium", { leaf: "#6a9a70" }, "food", "spring autumn", false, "Sow the seeds in cool weather and pick the round stems when they are as big as a fist."),
+  yr("summer-squash", "Summer squash", "Cucurbita pepo", "annual", 5, "ctmsra", [3, 12], 0.6, 1.2, 0.9, "fast", { leaf: "#4f7a3a", blossom: "#e8b03a", blossomSeason: "summer", fruit: "#6a8a3a", fruitSeason: "summer" }, "food ground pollinators", "summer autumn", false, "Sow the seeds on a mound of compost once the soil is warm. Pick the fruit young and often."),
+  yr("watermelon", "Watermelon", "Citrullus lanatus", "annual", 5, "tmsra", [5, 12], 0.3, 3, 1.5, "fast", { leaf: "#5f8a42", blossom: "#e8d03a", blossomSeason: "summer" }, "food ground pollinators", "summer", false, "Sow the seeds on a mound of compost once the soil is hot, and give it room to sprawl."),
+  yr("melon", "Melon", "Cucumis melo", "annual", 5, "tmsra", [5, 12], 0.3, 2.5, 1.2, "fast", { leaf: "#5f8a42", blossom: "#e8d03a", blossomSeason: "summer" }, "food ground pollinators", "summer autumn", false, "Sow the seeds on a mound of compost once the soil is hot, and give it room to sprawl."),
+  yr("nasturtium", "Nasturtium", "Tropaeolum majus", "perennial", 5, "ctmsa", [2, 12], 0.3, 0.6, 0.4, "fast", { leaf: "#5f8a42", blossom: "#e8802a", blossomSeason: "summer" }, "food pollinators pest ground", "summer autumn", false, "Sow the large seeds where they will grow. The leaves and flowers are edible and it trails along the ground.", 10), // a perennial only where it never freezes; an annual elsewhere
+  yr("marigold", "Marigold", "Tagetes tenuifolia", "annual", 5, "ctmsra", [2, 12], 0.3, 0.3, 0.25, "fast", { leaf: "#5f8a42", blossom: "#e8a02a", blossomSeason: "summer" }, "food pollinators pest", "summer autumn", false, "Sow the seeds or set seedlings out once frost has passed. Growers plant it among vegetables for its strong scent."), // unsure: only some marigolds are grown to eat, so the seed packet should say it is a culinary kind
+  yr("heartsease", "Heartsease", "Viola tricolor", "biennial", 5, "ctma", [3, 9], 0.2, 0.25, 0.2, "fast", { leaf: "#5f8a42", blossom: "#8a6ab0", blossomSeason: "spring" }, "food pollinators ground", "spring summer", false, "Scatter the seeds in autumn or spring. The small flowers are edible and it sows itself gently."),
+  yr("sweet-alyssum", "Sweet alyssum", "Lobularia maritima", "annual", 5, "ctmsa", [2, 11], 0.15, 0.3, 0.2, "fast", { leaf: "#6f9a5a", blossom: "#f5f2ea", blossomSeason: "summer" }, "pollinators ground", "", false, "Scatter the seeds on bare soil. It makes a low carpet of tiny white flowers that small beneficial insects visit."),
+  yr("peanut", "Peanut", "Arachis hypogaea", "annual", 5, "msra", [7, 12], 0.4, 0.5, 0.25, "medium", { leaf: "#5f8a42", blossom: "#e8c43a", blossomSeason: "summer" }, "food nitrogen ground", "autumn", true, "Sow shelled raw seeds once the soil is warm. The stems push the pods into the soil. Dig them when the leaves turn yellow."),
+
+  /* ---- layer 6: roots and bulbs ---- */
+  yr("radish", "Radish", "Raphanus sativus", "annual", 6, "ctmsra", [2, 12], 0.25, 0.15, 0.06, "fast", { leaf: "#6f9a48" }, "food", "spring autumn", false, "Sow the seeds where they will grow. It is ready in about a month, so sow a little every couple of weeks."),
+  yr("turnip", "Turnip", "Brassica rapa", "biennial", 6, "ctmsa", [2, 10], 0.3, 0.2, 0.1, "fast", { leaf: "#5f8a42" }, "food", "autumn winter", true, "Sow the seeds in late summer for an autumn crop. The leaves are good to eat too."),
+  yr("rutabaga", "Rutabaga", "Brassica napus", "biennial", 6, "ct", [2, 8], 0.35, 0.25, 0.15, "medium", { leaf: "#5f8a50" }, "food", "autumn winter", true, "Sow the seeds in early summer. It sweetens after the first frosts and keeps well in a cool cellar."),
+  yr("leek", "Leek", "Allium ampeloprasum", "biennial", 6, "ctmsa", [3, 10], 0.7, 0.15, 0.15, "medium", { leaf: "#5f8a60" }, "food pest", "autumn winter", false, "Set seedlings in a deep hole and let the soil fill in around them. It stands in the ground through a mild winter."),
+
+  /* ---- layer 7: climbers ---- */
+  yr("cucumber", "Cucumber", "Cucumis sativus", "annual", 7, "ctmsra", [2, 12], 1.8, 0.5, 0.4, "fast", { leaf: "#4f7a3a", blossom: "#e8d03a", blossomSeason: "summer" }, "food pollinators", "summer", false, "Sow the seeds beside a trellis once the soil is warm. Pick often to keep it going."),
+  yr("bitter-melon", "Bitter melon", "Momordica charantia", "annual", 7, "sra", [8, 12], 3, 1, 0.6, "fast", { leaf: "#4f7a3a", blossom: "#e8d03a", blossomSeason: "summer" }, "food pollinators", "summer autumn", false, "Sow the seeds beside a trellis once the soil is hot. Pick the fruit green and young."),
+  yr("luffa", "Luffa", "Luffa aegyptiaca", "annual", 7, "msra", [7, 12], 5, 1.5, 0.8, "fast", { leaf: "#4f7a3a", blossom: "#e8d03a", blossomSeason: "summer" }, "food pollinators", "summer autumn", false, "Sow the seeds beside a strong trellis once the soil is hot. Eat the fruit young, like a squash."),
+  yr("bottle-gourd", "Bottle gourd", "Lagenaria siceraria", "annual", 7, "msra", [7, 12], 5, 2, 1, "fast", { leaf: "#6a9a50", blossom: "#f5f2ea", blossomSeason: "summer" }, "food pollinators", "summer autumn", false, "Sow the seeds beside a strong trellis once the soil is hot. Pick the fruit young and cook it like a squash."),
+  yr("yardlong-bean", "Yard-long bean", "Vigna unguiculata", "annual", 7, "msra", [7, 12], 3, 0.5, 0.25, "fast", { leaf: "#5f8a42", blossom: "#b49ac9", blossomSeason: "summer" }, "food nitrogen pollinators", "summer autumn", true, `Sow the seeds beside a trellis once the soil is hot. ${COOKED}`),
+  yr("jicama", "Jicama", "Pachyrhizus erosus", "annual", 7, "sra", [9, 12], 3, 1, 0.3, "fast", { leaf: "#5f8a42", blossom: "#c9a0e0", blossomSeason: "summer" }, "food", "autumn winter", false, "Sow the seeds once the soil is hot, beside a trellis. Eat only the root, and never the pods or seeds."),
+  yr("malabar-spinach", "Malabar spinach", "Basella alba", "perennial", 7, "tmsra", [7, 12], 3, 1.2, 0.4, "fast", { leaf: "#4f8a40" }, "food", "summer autumn", false, "Sow the seeds or plant cuttings beside a trellis once it is warm. Pick the leaves and tips and cook them.", 10), // perennial only where it never freezes; an annual elsewhere
+];
+
+/* ---------------------------------------------------------------------- */
+/* life, light, spreading and family, for every plant                       */
+/* ---------------------------------------------------------------------- */
+
+/**
+ * How the plants first written live, where it is not "perennial". A second
+ * number is the zone below which a perennial is grown as an annual.
+ */
+const LIFE: Record<string, [Life, number?]> = {
+  garlic: ["annual"], // a bulb that is replanted every year, so it is filed by how it is grown
+  onion: ["biennial"], // a biennial grown for its first year's bulb
+  carrot: ["biennial"],
+  beet: ["biennial"],
+  parsnip: ["biennial"],
+  potato: ["annual"], // a tender perennial that is always planted fresh each year
+  daikon: ["annual"],
+  pea: ["annual"],
+  "runner-bean": ["annual"], // a tender perennial in the warmest zones, grown as an annual almost everywhere
+  "pole-bean": ["annual"],
+  purslane: ["annual"],
+  "winter-squash": ["annual"],
+  "tropical-pumpkin": ["annual"],
+  cowpea: ["annual"],
+  rice: ["annual"],
+  "wild-rice": ["annual"],
+  roselle: ["perennial", 10], // a short lived perennial where it never freezes, an annual elsewhere
+  "pigeon-pea": ["perennial"], // a short lived perennial, kept for a few years where it never freezes (its zones here start at 10)
+  "sweet-potato": ["perennial", 10], // a perennial vine where it never freezes, grown as an annual elsewhere
+  "hyacinth-bean": ["perennial", 10], // a short lived perennial where it never freezes, an annual elsewhere
+  "holy-basil": ["perennial", 10], // a perennial where it never freezes, an annual elsewhere
+  ginger: ["perennial", 10], // a perennial where it never freezes, dug each year in cooler zones
+  turmeric: ["perennial", 10], // a perennial where it never freezes, dug each year in cooler zones
+};
+
+/** Plants that do well with a few hours of shade, so they keep growing as young trees close the sky. */
+const PART_SHADE = new Set([
+  "lettuce", "spinach", "arugula", "chard", "kale", "mustard-greens", "bok-choy", "radish", "parsley", "coriander", "celery", "chives", "garlic-chives", "bunching-onion",
+  "sorrel", "lovage", "mint", "lemon-balm", "sweet-violet", "heartsease", "wild-strawberry", "comfrey", "rhubarb", "currant", "gooseberry", "elderberry", "serviceberry",
+  "raspberry", "blueberry", "rabbiteye-blueberry", "ginger", "turmeric", "arrowroot", "culantro", "gotu-kola", "pea", "fava-bean", "chicory", "dandelion", "wild-rice",
+  "shiitake", "oyster-mushroom", "summer-oyster", "pink-oyster", "wine-cap", "lions-mane", "nameko", "wood-ear", "straw-mushroom", "king-oyster", "tea", "roman-chamomile", "winter-savory",
+]);
+
+/** Plants that spread by roots or seed hard enough to take a small patch: the ones whose care line already sends a guest to a local nursery, and a few more. */
+const SPREADS = new Set([
+  "mint", "lemon-balm", "jerusalem-artichoke", "yarrow", "goji", "honeysuckle", "lotus", "taro", "watercress", "cattail", "gotu-kola", "prickly-pear", "agave", "sweet-violet",
+  "siberian-pea-shrub", "sea-buckthorn", "dandelion", "sorrel", "purslane", "garlic-chives", "bird-cherry", "arrowhead", "wild-rice",
+]);
+
+/** The botanical family of each genus in the library (APG IV), so every plant gets its family from the first word of its Latin name. */
+const FAMILY_OF_GENUS: Record<string, string> = {
+  Pinus: "Pinaceae", Cedrus: "Pinaceae", Quercus: "Fagaceae", Castanea: "Fagaceae", Ulmus: "Ulmaceae", Acer: "Sapindaceae", Tilia: "Malvaceae", Ceiba: "Malvaceae", Theobroma: "Malvaceae",
+  Hibiscus: "Malvaceae", Abelmoschus: "Malvaceae", Corchorus: "Malvaceae", Betula: "Betulaceae", Alnus: "Betulaceae", Corylus: "Betulaceae", Juglans: "Juglandaceae", Carya: "Juglandaceae",
+  Sorbus: "Rosaceae", Crataegus: "Rosaceae", Prunus: "Rosaceae", Rubus: "Rosaceae", Amelanchier: "Rosaceae", Fragaria: "Rosaceae", Malus: "Rosaceae", Pyrus: "Rosaceae", Eriobotrya: "Rosaceae",
+  Ribes: "Grossulariaceae", Syringa: "Oleaceae", Olea: "Oleaceae", Jasminum: "Oleaceae", Vaccinium: "Ericaceae", Arbutus: "Ericaceae", Hippophae: "Elaeagnaceae", Elaeagnus: "Elaeagnaceae",
+  Symphytum: "Boraginaceae", Borago: "Boraginaceae", Phacelia: "Boraginaceae", Allium: "Amaryllidaceae", Thymus: "Lamiaceae", Origanum: "Lamiaceae", Lavandula: "Lamiaceae", Salvia: "Lamiaceae",
+  Mentha: "Lamiaceae", Melissa: "Lamiaceae", Ocimum: "Lamiaceae", Satureja: "Lamiaceae", Ceratonia: "Fabaceae", Cajanus: "Fabaceae", Arachis: "Fabaceae", Gliricidia: "Fabaceae",
+  Prosopis: "Fabaceae", Parkinsonia: "Fabaceae", Tamarindus: "Fabaceae", Caragana: "Fabaceae", Trifolium: "Fabaceae", Vigna: "Fabaceae", Phaseolus: "Fabaceae", Pisum: "Fabaceae",
+  Lablab: "Fabaceae", Vicia: "Fabaceae", Cicer: "Fabaceae", Lens: "Fabaceae", Glycine: "Fabaceae", Pachyrhizus: "Fabaceae", Cupressus: "Cupressaceae", Laurus: "Lauraceae", Persea: "Lauraceae",
+  Ficus: "Moraceae", Morus: "Moraceae", Artocarpus: "Moraceae", Punica: "Lythraceae", Vitis: "Vitaceae", Macadamia: "Proteaceae", Citrus: "Rutaceae", Morella: "Myricaceae",
+  Ipomoea: "Convolvulaceae", Cymbopogon: "Poaceae", Oryza: "Poaceae", Zizania: "Poaceae", Zea: "Poaceae", Sorghum: "Poaceae", Pennisetum: "Poaceae", Hordeum: "Poaceae", Triticum: "Poaceae",
+  Musa: "Musaceae", Carica: "Caricaceae", Passiflora: "Passifloraceae", Mangifera: "Anacardiaceae", Pistacia: "Anacardiaceae", Coffea: "Rubiaceae", Ananas: "Bromeliaceae",
+  Moringa: "Moringaceae", Phoenix: "Arecaceae", Ziziphus: "Rhamnaceae", Sambucus: "Adoxaceae", Lycium: "Solanaceae", Solanum: "Solanaceae", Capsicum: "Solanaceae", Physalis: "Solanaceae",
+  Myrtus: "Myrtaceae", Acca: "Myrtaceae", Capparis: "Capparaceae", Opuntia: "Cactaceae", Selenicereus: "Cactaceae", Camellia: "Theaceae", Malpighia: "Malpighiaceae",
+  Cnidoscolus: "Euphorbiaceae", Manihot: "Euphorbiaceae", Rheum: "Polygonaceae", Rumex: "Polygonaceae", Fagopyrum: "Polygonaceae", Levisticum: "Apiaceae", Eryngium: "Apiaceae",
+  Centella: "Apiaceae", Daucus: "Apiaceae", Pastinaca: "Apiaceae", Anethum: "Apiaceae", Coriandrum: "Apiaceae", Petroselinum: "Apiaceae", Apium: "Apiaceae",
+  Achillea: "Asteraceae", Taraxacum: "Asteraceae", Chamaemelum: "Asteraceae", Helianthus: "Asteraceae", Calendula: "Asteraceae", Centaurea: "Asteraceae", Cichorium: "Asteraceae",
+  Cynara: "Asteraceae", Tagetes: "Asteraceae", Lactuca: "Asteraceae", Aloe: "Asphodelaceae", Agave: "Asparagaceae", Asparagus: "Asparagaceae", Viola: "Violaceae",
+  Portulaca: "Portulacaceae", Cucurbita: "Cucurbitaceae", Sechium: "Cucurbitaceae", Cucumis: "Cucurbitaceae", Citrullus: "Cucurbitaceae", Momordica: "Cucurbitaceae", Luffa: "Cucurbitaceae",
+  Lagenaria: "Cucurbitaceae", Beta: "Amaranthaceae", Spinacia: "Amaranthaceae", Amaranthus: "Amaranthaceae", Chenopodium: "Amaranthaceae", Celosia: "Amaranthaceae",
+  Raphanus: "Brassicaceae", Brassica: "Brassicaceae", Eruca: "Brassicaceae", Lobularia: "Brassicaceae", Nasturtium: "Brassicaceae", Zingiber: "Zingiberaceae", Curcuma: "Zingiberaceae",
+  Maranta: "Marantaceae", Actinidia: "Actinidiaceae", Lonicera: "Caprifoliaceae", Piper: "Piperaceae", Nelumbo: "Nelumbonaceae", Eleocharis: "Cyperaceae", Colocasia: "Araceae",
+  Typha: "Typhaceae", Sagittaria: "Alismataceae", Tropaeolum: "Tropaeolaceae", Sesamum: "Pedaliaceae", Basella: "Basellaceae",
+  Lentinula: "Omphalotaceae", Pleurotus: "Pleurotaceae", Stropharia: "Strophariaceae", Pholiota: "Strophariaceae", Hericium: "Hericiaceae", Auricularia: "Auriculariaceae", Volvariella: "Pluteaceae",
+};
+
+/** The family of a plant, from its Latin name. Throws for a genus the table does not know, so a new plant cannot go in without one. */
+function familyOf(id: string, latin: string | undefined): string {
+  const genus = (latin ?? "").split(" ")[0];
+  const family = FAMILY_OF_GENUS[genus];
+  if (!family) throw new Error(`plants: ${id} has no family for the genus "${genus}"`);
+  return family;
+}
+
+/** The whole library: the first plants of each climate, then the food forest additions, then the annuals. */
 export const PLANTS: Plant[] = [
-  ...CORE.map((p) => {
+  ...CORE.map((p): Plant => {
     const forest = FOREST[p.id];
     if (!forest) throw new Error(`plants: ${p.id} has no layer`);
-    return { ...p, roles: [...p.roles, "layer-plant" as ItemRole], ...forest };
+    return { ...p, roles: [...p.roles, "layer-plant" as ItemRole], ...forest, life: "perennial", family: "", light: "sun" };
   }),
   ...MORE,
-];
+  ...YEARLY,
+].map((p): Plant => {
+  const [life, annualBelowZone] = LIFE[p.id] ?? [p.life, p.annualBelowZone];
+  return {
+    ...p,
+    life,
+    ...(annualBelowZone != null ? { annualBelowZone } : {}),
+    family: familyOf(p.id, p.latin),
+    light: PART_SHADE.has(p.id) ? "part" : "sun",
+    ...(SPREADS.has(p.id) ? { spreads: true } : {}),
+  };
+});
 
 /** Plants that feed the soil around them (nitrogen fixers), preferred on the windy side and as companions. */
 export const NITROGEN_FIXERS = new Set([

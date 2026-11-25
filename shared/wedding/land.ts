@@ -10,9 +10,11 @@
 import type { ItemIn } from "./steps";
 import { CLIMATE_FIRST, NITROGEN_FIXERS, ORCHARD_FIRST, PLANTS, plantById, plantPlural, plantShort, plantWord, type Plant } from "./plants";
 import { dist, matureCrown, onTheLand, plantPoints } from "./geometry";
+import { polycultureFor, sunWindow } from "./polyculture";
 import {
   COMPASS,
   ROLE_KIND,
+  gardenStyle,
   type Compass,
   type Day,
   type Item,
@@ -206,6 +208,18 @@ export function harvestBySeason(plan: Plan): Record<Season, { count: number; kee
     winter: { count: 0, keeps: 0 },
   };
   for (const it of plan.items) {
+    // a garden's mix counts once for each plant in it, since the mix is the garden's food
+    if (it.role === "garden" && it.mix?.length) {
+      for (const id of Array.from(new Set(it.mix))) {
+        const p = plantById(id);
+        if (!p) continue;
+        for (const s of p.harvest) {
+          out[s].count += 1;
+          if (p.keeps) out[s].keeps += 1;
+        }
+      }
+      continue;
+    }
     if (ROLE_KIND[it.role] !== "plant") continue;
     const p = plantById(it.plantId);
     if (!p) continue;
@@ -573,7 +587,9 @@ export function booksLayout(land: Land): ItemIn[] {
   const gardenPref = { x: houseC.x, y: houseRect.y1 + gh / 2 + 2.5 };
   const garden = place(gw, gh, gardenPref, open, 1, true);
   if (garden) {
-    push({ role: "garden", label: "the garden", at: garden.c, area: { w: garden.w, h: garden.h }, qty: 1, when: "day", gift: { open: false } });
+    // the books ask for a garden with no cut beds, planted like a meadow: a mixed polyculture of annuals and perennials
+    const mix = polycultureFor(land, { areaM2: garden.w * garden.h, seed: "garden" }).ids;
+    push({ role: "garden", label: "the garden", at: garden.c, area: { w: garden.w, h: garden.h }, style: "polyculture", mix, qty: 1, when: "day", gift: { open: false } });
     marks.push({ rect: rectAt(garden.c, garden.w, garden.h), word: "garden" });
   }
   // the pond sits toward the way the water runs, else in the sunny front
@@ -1268,13 +1284,49 @@ export function landNotes(plan: Plan): LandNote[] {
 
   // food that is all best eaten fresh, in a land with a cold winter
   if (land.climate === "cold" || land.climate === "temperate") {
-    const food = items.filter((i) => ROLE_KIND[i.role] === "plant" && (plantById(i.plantId)?.harvest.length ?? 0) > 0);
-    if (food.length && !food.some((i) => plantById(i.plantId)?.keeps)) {
+    const food = items.filter((i) => (ROLE_KIND[i.role] === "plant" && (plantById(i.plantId)?.harvest.length ?? 0) > 0) || (i.role === "garden" && !!i.mix?.some((id) => (plantById(id)?.harvest.length ?? 0) > 0)));
+    const keeps = (i: Item) => (i.role === "garden" ? !!i.mix?.some((id) => plantById(id)?.keeps) : !!plantById(i.plantId)?.keeps);
+    if (food.length && !food.some(keeps)) {
       add2(11.5, {
         id: "keeps",
         tone: "ask",
         text: "Everything planned for the table is best eaten fresh. What will carry you through the winter? Walnuts, apples, squash, garlic and dried beans all keep without a freezer.",
       });
+    }
+  }
+
+  // food that grows like a forest: a gentle invitation when the only food is a garden in rows
+  const rowGardens = byRole("garden").filter((g) => gardenStyle(g) === "rows");
+  const otherFood = items.some(
+    (i) =>
+      (ROLE_KIND[i.role] === "plant" && ((plantById(i.plantId)?.harvest.length ?? 0) > 0 || i.role === "orchard" || i.role === "berry")) ||
+      (i.role === "garden" && gardenStyle(i) !== "rows" && !!i.mix?.length),
+  );
+  if (rowGardens.length && !otherFood) {
+    add2(9.5, {
+      id: "rows-only",
+      tone: "ask",
+      itemId: rowGardens[0].id,
+      text: "The food here grows in rows for now. If you like, a few fruit trees and a mixed patch beside them would let it grow more like a forest, with something to pick in more seasons. Rows are a fine choice too.",
+    });
+  }
+
+  // young trees with bare ground between them: how long the sun lasts there, and what to grow meanwhile
+  const youngTrees = items.filter((i) => !!i.at && (i.role === "orchard" || i.role === "child-tree" || (i.role === "layer-plant" && layerOf(i) === 2)));
+  if (youngTrees.length && !items.some((i) => i.role === "garden" && gardenStyle(i) === "young-forest")) {
+    const treePts = youngTrees.flatMap((t) => samplePoints(t, 30));
+    const sun = treePts.length >= 3 ? sunWindow(youngTrees, land) : null;
+    if (sun && !sun.none && sun.spacingM >= 2.5 && sun.spacingM <= 15 && sun.toYears < 60) {
+      const understory = items.filter((i) => !!i.at && ((ROLE_KIND[i.role] === "plant" && (layerOf(i) ?? 9) >= 3 && (layerOf(i) ?? 9) <= 7) || i.role === "garden"));
+      const near = understory.filter((u) => treePts.some((t) => dist(t, u.at as Point) <= 5));
+      if (near.length < 3) {
+        add2(8.5, {
+          id: "sun-window",
+          tone: "ask",
+          itemId: youngTrees[0].id,
+          text: `The young trees stand about ${roundM(sun.spacingM)} m apart, so the ground between them stays mostly sunny for ${sun.text}. Meanwhile you could grow squash, beans and greens there, and let the mix shift to shade lovers as the crowns close.`,
+        });
+      }
     }
   }
 

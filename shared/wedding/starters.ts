@@ -9,8 +9,9 @@
 
 import type { ItemIn } from "./steps";
 import { booksLayout, forLandDesign, plantsForLayer } from "./land";
-import type { Plant } from "./plants";
-import type { Climate, Land, Layer } from "./types";
+import { plantById, plantPlural, type Plant } from "./plants";
+import { youngForestMix } from "./polyculture";
+import type { Climate, Land, Layer, Point } from "./types";
 
 export type StarterId = "pot" | "yard" | "quarter" | "hectare" | "bare";
 
@@ -80,7 +81,67 @@ function onePot(land: Land): ItemIn[] {
   ];
 }
 
-const books = (land: Land): ItemIn[] => forLandDesign(booksLayout(land));
+interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+const boxAt = (c: Point, w: number, h: number): Box => ({ x0: c.x - w / 2, y0: c.y - h / 2, x1: c.x + w / 2, y1: c.y + h / 2 });
+const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * The books' young fruit trees stand wide apart, so for the first years the
+ * ground between them is bright. Where there is room, the starter lays a young
+ * forest garden there: annuals and short lived plants that suit the sun now and
+ * give way to shade lovers as the crowns close. The first kind of fruit tree
+ * with a free place gets it. Nothing else on the land is touched.
+ */
+function withYoungGarden(land: Land, items: ItemIn[]): ItemIn[] {
+  const orchard = items.filter((i) => i.role === "orchard" && i.at && i.plantId);
+  if (orchard.length < 2) return items;
+  const blockers: Box[] = items.filter((i) => i.role !== "orchard" && i.at && i.area).map((i) => boxAt(i.at as Point, (i.area as { w: number; h: number }).w, (i.area as { w: number; h: number }).h));
+  // the kind with the most trees first, since the garden lies between them
+  const count = (id: string) => orchard.filter((i) => i.plantId === id).length;
+  const kinds = Array.from(new Set(orchard.map((i) => i.plantId as string))).sort((a, b) => count(b) - count(a));
+  for (const id of kinds) {
+    const plant = plantById(id);
+    const mine = orchard.filter((i) => i.plantId === id);
+    if (!plant) continue;
+    const xs = mine.map((i) => (i.at as Point).x);
+    const ys = mine.map((i) => (i.at as Point).y);
+    const c = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+    const w0 = Math.max(Math.max(...xs) - Math.min(...xs) + plant.spacingM, 6);
+    const h0 = Math.max(Math.max(...ys) - Math.min(...ys) + plant.spacingM, 6);
+    for (const k of [1, 0.8, 0.6]) {
+      const w = round1(w0 * k);
+      const h = round1(h0 * k);
+      const box = boxAt(c, w, h);
+      const inside = box.x0 >= 1 && box.y0 >= 1 && box.x1 <= land.widthM - 1 && box.y1 <= land.depthM - 1;
+      if (!inside || blockers.some((b) => overlaps(box, b))) continue;
+      const mix = youngForestMix(land, mine, 0, { areaM2: w * h, seed: "young" }).ids;
+      return [
+        ...items,
+        {
+          role: "garden",
+          label: `the young forest garden between the ${plantPlural(plant)}`,
+          at: { x: round1(c.x), y: round1(c.y) },
+          area: { w, h },
+          style: "young-forest",
+          mix,
+          qty: 1,
+          when: "later",
+          gift: { ...closed },
+        },
+      ];
+    }
+  }
+  return items;
+}
+
+/** The books' layout as a land design holds it, with a young forest garden between the young fruit trees where there is room. */
+const books = (land: Land): ItemIn[] => withYoungGarden(land, forLandDesign(booksLayout(land)));
 
 export const STARTERS: Starter[] = [
   {

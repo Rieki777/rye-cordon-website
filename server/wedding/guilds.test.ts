@@ -21,7 +21,7 @@ import {
   type GuildJob,
 } from "../../shared/wedding/guilds";
 import { compassVector } from "../../shared/wedding/land";
-import { PLANTS, plantById } from "../../shared/wedding/plants";
+import { PLANTS, lifeAt, plantById } from "../../shared/wedding/plants";
 import { itemIn, stepSchema } from "../../shared/wedding/steps";
 import type { Climate, Item, Land, Layer } from "../../shared/wedding/types";
 import { PA, freshWedding, makeCtx, run } from "./testkit";
@@ -367,5 +367,71 @@ describe("the nudge", () => {
     expect(guildGaps({ ...docs.plan, items: [] }, docs.plan.land)).toEqual([]);
     const many = Array.from({ length: 9 }, (_, k) => ({ ...tree("apple", { x: 10 + k * 9, y: 20 }, `apple00${k}`) }));
     expect(guildGaps({ ...docs.plan, items: many }, docs.plan.land)).toHaveLength(3);
+  });
+});
+
+describe("annuals for a tree's first years", () => {
+  const YOUNG: Record<Climate, string> = { cold: "apple", temperate: "apple", mediterranean: "olive", subtropical: "orange", tropical: "papaya", arid: "olive" };
+
+  it("offers squash, beans and greens beside a young tree, marked temporary, and never picks them for you", () => {
+    for (const c of CLIMATES) {
+      const land = landOf(c);
+      const g = guildFor(tree(YOUNG[c]), land)!;
+      const slot = g.slots.find((s) => s.job === "annuals");
+      expect(slot, c).toBeDefined();
+      expect(slot!.temporary, c).toBe(true);
+      expect(slot!.optional, c).toBe(true);
+      expect(slot!.pick, c).toBeNull();
+      expect(slot!.title).toMatch(/first years/);
+      expect(slot!.why.split(/[.!?]\s/).length).toBe(1);
+      expect(slot!.why).not.toMatch(/[–—]|!/);
+      expect(Object.keys(STRENGTH_NOTE)).toContain(slot!.strength);
+      expect(slot!.candidates.length).toBeGreaterThanOrEqual(1);
+      expect(slot!.candidates.length).toBeLessThanOrEqual(3);
+      for (const id of slot!.candidates) {
+        const p = plantById(id)!;
+        expect(p.jobs, id).toContain("food");
+        expect(lifeAt(p, land), `${c} ${id}`).not.toBe("perennial");
+        expect([4, 5, 6, 7], id).toContain(p.layer);
+        expect(p.climates).toContain(c);
+      }
+      // nothing else in the guild is temporary, and the extras stay last
+      expect(g.slots.filter((s) => s.temporary).map((s) => s.job)).toEqual(["annuals"]);
+      expect(g.slots[g.slots.length - 1].job).toBe("annuals");
+    }
+  });
+
+  it("leaves the annuals out for a shrub, which has no young years of open ground", () => {
+    const g = guildFor(tree("hazel", { x: 50, y: 50 }, "hazel001"), landOf("temperate"));
+    if (g) expect(g.slots.map((s) => s.job)).not.toContain("annuals");
+  });
+
+  it("plants the annuals as items for a later season, tied to the tree, when picked", () => {
+    const land = landOf("temperate");
+    const center = tree("apple");
+    const g = guildFor(center, land)!;
+    const slot = g.slots.find((s) => s.job === "annuals")!;
+    const picks = { ...defaultPicks(g), annuals: slot.candidates[0] };
+    expect(pickedCount(g, picks)).toBe(pickedCount(g, defaultPicks(g)) + 1);
+    const items = guildItems(g, picks, center, land);
+    const planted = items.find((i) => i.plantId === slot.candidates[0])!;
+    expect(planted).toBeDefined();
+    expect(planted.companionOf).toBe(center.id);
+    expect(planted.when).toBe("later");
+    expect(planted.gift.open).toBe(false);
+    for (const it of items) expect(itemIn.safeParse(it).success, it.label).toBe(true);
+  });
+
+  it("keeps the other slots' helpers lasting ones, a perennial before an annual", () => {
+    for (const c of CLIMATES) {
+      const land = landOf(c);
+      const g = guildFor(tree(YOUNG[c]), land)!;
+      for (const job of ["nitrogen", "mulch", "pollinators", "ground"] as GuildJob[]) {
+        const s = g.slots.find((x) => x.job === job);
+        if (!s?.pick) continue;
+        const perennialExists = s.candidates.some((id) => lifeAt(plantById(id)!, land) === "perennial");
+        if (perennialExists) expect(lifeAt(plantById(s.pick)!, land), `${c} ${job}`).toBe("perennial");
+      }
+    }
   });
 });

@@ -955,14 +955,14 @@ describe("How whole is it?", () => {
     expect(l).not.toMatch(NO_WEDDING);
   });
 
-  it("opens to seven gauges, each with a sentence, a next step and a button", () => {
+  it("opens to eight gauges, each with a sentence, a next step and a button", () => {
     const html = sampleRender(h(Wholeness, { plan: plan(), onGo: () => {}, defaultOpen: true }));
     const t = tx(html);
     for (const g of wholeness(plan())) {
       expect(t, g.id).toContain(g.title);
       expect(t, g.id).toContain(g.sentence);
     }
-    expect(t.match(/Next, a small step:/g)!.length).toBe(7);
+    expect(t.match(/Next, a small step:/g)!.length).toBe(8);
     expect(t).toContain("These gauges show how our design is growing whole. They are not grades");
     expect(t).toContain("Place a mushroom");
     // no red: the kit's warm red is for care notes only

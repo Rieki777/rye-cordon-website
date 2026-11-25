@@ -16,13 +16,13 @@
 
 import { dist, itemName, matureCrown, onTheLand } from "./geometry";
 import { compassVector, layerOf } from "./land";
-import { CLIMATE_FIRST, PLANTS, plantById, plantWord, type Plant, type PlantJob } from "./plants";
+import { CLIMATE_FIRST, PLANTS, lifeAt, plantById, plantWord, type Plant, type PlantJob } from "./plants";
 import type { ItemIn } from "./steps";
 import { ROLE_KIND, type Item, type Land, type Layer, type Plan, type Point } from "./types";
 
 /* ---------------- what a guild is made of ---------------- */
 
-export type GuildJob = "nitrogen" | "mulch" | "deep-roots" | "pollinators" | "ground" | "pest" | "scent" | "root" | "vine" | "mushroom";
+export type GuildJob = "nitrogen" | "mulch" | "deep-roots" | "pollinators" | "ground" | "pest" | "scent" | "root" | "vine" | "mushroom" | "annuals";
 
 /** How well the claim behind a job is backed. Said to the person beside every slot. */
 export type Strength = "well shown" | "widely practiced" | "tradition says";
@@ -42,6 +42,8 @@ export interface GuildSlot {
   strength: Strength;
   /** offered, never chosen for you */
   optional: boolean;
+  /** the helpers are meant for the tree's first years only, while the sun still reaches the ground: they are replanted or give way as the crown closes */
+  temporary?: boolean;
   /** plant ids from our own library that suit the land, best first. No plant is a candidate in two slots. */
   candidates: string[];
   /** the plant chosen to begin with. Null for an optional slot, or when a helper for this job is already there. */
@@ -73,9 +75,13 @@ interface Spec {
   why: string;
   strength: Strength;
   optional: boolean;
+  /** only for a tree's first years */
+  temporary?: boolean;
+  /** only a tree of these layers or higher up may have this slot */
+  maxCenterLayer?: Layer;
   /** layers a helper of this job may come from */
   layers: Layer[];
-  fits: (p: Plant) => boolean;
+  fits: (p: Plant, land: Land) => boolean;
   /** the order that suits this job best, before the climate's own order */
   prefer?: (p: Plant) => number;
 }
@@ -179,10 +185,26 @@ const SPECS: Spec[] = [
     layers: [8],
     fits: (p) => p.jobs.includes("food"),
   },
+  {
+    job: "annuals",
+    title: "Annuals for the first years",
+    why: "Squash, beans and greens to grow around a young tree while the sun still reaches the ground, for a few years, until the crown closes.",
+    strength: "widely practiced",
+    optional: true,
+    temporary: true,
+    maxCenterLayer: 2,
+    layers: [4, 5, 6, 7],
+    // food plants that are annual or biennial on this land, sun lovers first
+    fits: (p, land) => p.jobs.includes("food") && lifeAt(p, land) !== "perennial" && !p.spreads,
+    prefer: (p) => (p.light === "sun" ? 0 : 1),
+  },
 ];
 
 /** Plants that spread too hard to plant at a tree's foot. */
 const TOO_KEEN = new Set(["mint"]);
+
+/** Jobs a tree's ring should keep for years, so a perennial helper comes before an annual one. */
+const PERENNIAL_FIRST = new Set<GuildJob>(["nitrogen", "mulch", "deep-roots", "pest", "pollinators", "ground", "scent"]);
 
 /* ---------------- who can have a guild ---------------- */
 
@@ -233,22 +255,31 @@ export function guildFor(center: Item, land: Land, opts: { items?: readonly Item
     if (spec.job === "vine" && layer > 1) continue;
     // a tree that fixes nitrogen itself does not need a neighbor to do it
     if (spec.job === "nitrogen" && own?.jobs.includes("nitrogen")) continue;
+    // the annuals for the first years are for a tree, not a shrub
+    if (spec.maxCenterLayer && layer > spec.maxCenterLayer) continue;
+    // a sprawling squash may cover a little more ground than a ring helper
+    const crownCap = spec.temporary ? 3.2 : Math.max(1.2, R * 2);
     const pool = PLANTS.filter(
       (p) =>
         !used.has(p.id) &&
         !TOO_KEEN.has(p.id) &&
         spec.layers.includes(p.layer) &&
         p.layer > layer &&
-        spec.fits(p) &&
+        spec.fits(p, land) &&
         suits(p, land) &&
-        p.crownM <= Math.max(1.2, R * 2) &&
+        p.crownM <= crownCap &&
         !(own?.partnerGroup && p.partnerGroup === own.partnerGroup),
     );
-    // the plants the tree already lists as companions first, then lower layers, then the climate's own order
+    // the plants the tree already lists as companions first, then a perennial before an annual, then lower layers, then the climate's own order
     pool.sort((a, b) => {
       const ca = listed.has(a.id) ? 0 : 1;
       const cb = listed.has(b.id) ? 0 : 1;
       if (ca !== cb) return ca - cb;
+      if (PERENNIAL_FIRST.has(spec.job)) {
+        const la = lifeAt(a, land) === "perennial" ? 0 : 1;
+        const lb = lifeAt(b, land) === "perennial" ? 0 : 1;
+        if (la !== lb) return la - lb;
+      }
       const pa = spec.prefer?.(a) ?? 0;
       const pb = spec.prefer?.(b) ?? 0;
       if (pa !== pb) return pa - pb;
@@ -264,7 +295,7 @@ export function guildFor(center: Item, land: Land, opts: { items?: readonly Item
     const there = standing.find((s) => {
       if (claimed.has(s.id)) return false;
       const sp = plantById(s.plantId);
-      return !!sp && (candidates.includes(sp.id) || (spec.fits(sp) && spec.layers.includes(sp.layer)));
+      return !!sp && (candidates.includes(sp.id) || (spec.fits(sp, land) && spec.layers.includes(sp.layer)));
     });
     if (there) claimed.add(there.id);
     slots.push({
@@ -273,6 +304,7 @@ export function guildFor(center: Item, land: Land, opts: { items?: readonly Item
       why: spec.why,
       strength: spec.strength,
       optional: spec.optional,
+      ...(spec.temporary ? { temporary: true } : {}),
       candidates,
       pick: spec.optional || there ? null : candidates[0],
       ...(there ? { have: there.id } : {}),
@@ -280,7 +312,7 @@ export function guildFor(center: Item, land: Land, opts: { items?: readonly Item
   }
   if (!slots.length) return null;
   // show the jobs in a steady order: the core six, then the extras
-  const order: GuildJob[] = ["nitrogen", "mulch", "deep-roots", "pollinators", "ground", "pest", "scent", "root", "vine", "mushroom"];
+  const order: GuildJob[] = ["nitrogen", "mulch", "deep-roots", "pollinators", "ground", "pest", "scent", "root", "vine", "mushroom", "annuals"];
   slots.sort((a, b) => order.indexOf(a.job) - order.indexOf(b.job));
   return {
     centerId: center.id,

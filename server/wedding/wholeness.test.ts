@@ -1,5 +1,5 @@
 /*
- * Wholeness: seven gauges, never a score. Each says where the design stands,
+ * Wholeness: eight gauges, never a score. Each says where the design stands,
  * how far along it is, and one small next step. The tests run them on an empty
  * plan, on the sample wedding and on a plan built to be whole, and check the
  * cold-climate winter note, the wording, and that every button leads somewhere
@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { paletteFor } from "../../client/src/components/wedding/plan/helpers";
 import { demoDocs } from "../../shared/wedding/demo";
 import { PLANTS, plantById } from "../../shared/wedding/plants";
+import { polycultureFor } from "../../shared/wedding/polyculture";
 import { LAYERS, type Climate, type Item, type Plan } from "../../shared/wedding/types";
 import { ORDER_SOURCE, designOrder, wholeCount, wholeness, wholenessLine, type Gauge, type GaugeId } from "../../shared/wedding/wholeness";
 
@@ -58,8 +59,8 @@ const groupsOf = (plan: Plan) => new Set(paletteFor(plan.land, plan.kind === "la
 describe("an empty plan", () => {
   const gauges = wholeness(bare());
 
-  it("has the seven gauges, all open, none failed", () => {
-    expect(gauges.map((g) => g.id)).toEqual(["layers", "harvest", "water", "soil", "bloom", "habitat", "wind"]);
+  it("has the eight gauges, all open, none failed", () => {
+    expect(gauges.map((g) => g.id)).toEqual(["layers", "harvest", "forest", "water", "soil", "bloom", "habitat", "wind"]);
     expect(gauges.filter((g) => g.id !== "wind" && g.id !== "habitat").every((g) => g.value === 0)).toBe(true);
     expect(gauges.every((g) => !g.whole)).toBe(true);
     expect(wholeCount(gauges)).toBe(0);
@@ -148,7 +149,7 @@ describe("a plan built to be whole", () => {
 
   it("fills every gauge, and has nothing left to ask", () => {
     for (const g of gauges) expect(g.whole, `${g.id}: ${g.value}/${g.target} ${g.sentence}`).toBe(true);
-    expect(wholeCount(gauges)).toBe(7);
+    expect(wholeCount(gauges)).toBe(8);
     expect(by(gauges, "layers").value).toBe(9);
     expect(by(gauges, "layers").sentence).toBe("All nine layers have something growing.");
     expect(by(gauges, "harvest").value).toBe(4);
@@ -304,5 +305,97 @@ describe("the words", () => {
 
   it("is steady: the same plan gives the same gauges", () => {
     expect(wholeness(sample())).toEqual(wholeness(sample()));
+  });
+});
+
+describe("grows like a forest", () => {
+  const forest = (plan: Plan) => by(wholeness(plan), "forest");
+  const garden = (over: Partial<Item> = {}): Item => mk({ role: "garden", label: "the garden", at: { x: 30, y: 30 }, area: { w: 10, h: 6 }, ...over });
+  const temperate = (items: Item[]) => withLand(sample(), { climate: "temperate", zone: 6 }, items);
+  const GRADES = /\b(fail|failed|failing|bad|wrong|poor|score|grade|should|must)\b/i;
+
+  it("starts open on an empty plan, with one small step and a button that leads to the palette", () => {
+    const g = forest(bare());
+    expect(g.title).toBe("Grows like a forest");
+    expect(g.value).toBe(0);
+    expect(g.whole).toBe(false);
+    expect(g.sentence).toBe("No food is planted yet, so it can start the way a forest grows.");
+    expect(g.next).toMatch(/fruit trees and a mixed patch/);
+    expect(g.go).toMatchObject({ group: "fruit" });
+    expect(groupsOf(bare()).has(g.go!.group)).toBe(true);
+  });
+
+  it("reads the sample as mostly perennials and mixed plantings", () => {
+    const g = forest(sample());
+    expect(g.value).toBeGreaterThanOrEqual(70);
+    expect(g.whole).toBe(true);
+    expect(g.next).toMatch(/^Nothing to add/);
+    expect(g.go).toBeUndefined();
+  });
+
+  it("says a garden in rows is single-crop rows, kindly, and invites a mixed patch and a few perennials", () => {
+    const plan = temperate([garden({ style: "rows" })]);
+    const g = forest(plan);
+    expect(g.value).toBe(0);
+    expect(g.whole).toBe(false);
+    expect(g.sentence).toBe("The food here grows in single-crop rows so far.");
+    expect(g.next).toMatch(/A mixed patch can grow beside your rows, or in place of one, whenever you like\./);
+    expect(g.next).toMatch(/A few perennials such as .+ would add food that comes back each year\./);
+    expect(g.next).toMatch(/Rows are a fine choice too\./);
+    expect(g.go).toMatchObject({ group: "fruit" });
+    expect(groupsOf(plan).has(g.go!.group)).toBe(true);
+    for (const text of [g.sentence, g.next]) {
+      expect(text).not.toMatch(GRADES);
+      expect(text).not.toMatch(/[–—]|!/);
+    }
+  });
+
+  it("counts a mixed garden's food plants and perennials together, and a row of annuals as rows", () => {
+    const land = sample().land;
+    const mixed = temperate([garden({ mix: ["kale", "lettuce", "tomato", "carrot", "chives"] })]);
+    expect(forest(mixed).value).toBe(100);
+    expect(forest(mixed).sentence).toBe("All of the food here comes from perennials and mixed plantings, the way a forest gives it.");
+    // five mixed plants against a garden in rows of 15 square meters ("4 per" unit): 5 of 9
+    const both = temperate([garden({ mix: ["kale", "lettuce", "tomato", "carrot", "chives"] }), garden({ style: "rows", area: { w: 4, h: 4 }, at: { x: 60, y: 60 } })]);
+    expect(forest(both).value).toBe(Math.round((100 * 5) / 9));
+    expect(forest(both).sentence).toMatch(/^About 56 in every hundred food plants here are perennials or part of a mixed planting\. The rest grow in single-crop rows\.$/);
+    // a line of carrots is a row of one crop, an apple tree is a perennial, a tomato at a tree's foot is part of a mixed planting
+    const carrots = plantItem("carrot", { row: { x: 40, y: 50 }, qty: 8 });
+    const apple = plantItem("apple", { at: { x: 60, y: 60 } });
+    const guildTomato = plantItem("tomato", { at: { x: 61, y: 61 }, companionOf: apple.id });
+    expect(forest(temperate([carrots, apple])).value).toBe(Math.round((100 * 1) / 9));
+    expect(forest(temperate([carrots, apple, guildTomato])).value).toBe(Math.round((100 * 2) / 10));
+    expect(forest(withLand(sample(), { ...land, climate: "temperate", zone: 6 }, [apple])).whole).toBe(true);
+  });
+
+  it("is whole at seventy in a hundred, and moves toward it as perennials are added", () => {
+    const rows = garden({ style: "rows", area: { w: 4, h: 4 } });
+    const steps = [0, 1, 2, 4, 12].map((n) => forest(temperate([rows, ...Array.from({ length: n }, (_, k) => plantItem("apple", { at: { x: 50 + k * 8, y: 60 } }))])).value);
+    for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeGreaterThan(steps[i - 1]);
+    expect(forest(temperate([rows, ...Array.from({ length: 12 }, (_, k) => plantItem("apple", { at: { x: 50 + k * 8, y: 60 } }))])).whole).toBe(true);
+    expect(forest(temperate([rows, plantItem("apple")])).whole).toBe(false);
+  });
+
+  it("counts a garden's mix in the harvest year", () => {
+    const rowsOnly = by(wholeness(temperate([garden({ style: "rows" })])), "harvest");
+    expect(rowsOnly.value).toBe(0);
+    const mix = polycultureFor(sample().land).ids;
+    const mixed = by(wholeness(temperate([garden({ style: "polyculture", mix })])), "harvest");
+    expect(mixed.value).toBe(4);
+    expect(mixed.whole).toBe(true);
+    expect(mixed.sentence).toMatch(/Something to eat in every season\./);
+    expect(mixed.sentence).toMatch(/Some of it keeps through winter\./);
+  });
+
+  it("never grades: the words are where it stands and one small next step", () => {
+    const plans = [bare(), sample(), temperate([garden({ style: "rows" })]), temperate([garden({ mix: ["kale"] })]), wholePlan()];
+    for (const p of plans) {
+      const g = forest(p);
+      expect(g.sentence.length).toBeGreaterThan(10);
+      expect(g.next.length).toBeGreaterThan(10);
+      expect(`${g.sentence} ${g.next}`).not.toMatch(GRADES);
+      expect(g.value).toBeGreaterThanOrEqual(0);
+      expect(g.value).toBeLessThanOrEqual(100);
+    }
   });
 });

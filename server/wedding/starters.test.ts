@@ -12,11 +12,12 @@ import { applyStep, newDocs } from "../../shared/wedding/apply";
 import { publicCopy, type PublicDesign } from "../../shared/wedding/commons";
 import { demoDocs } from "../../shared/wedding/demo";
 import { onTheLand } from "../../shared/wedding/geometry";
-import { layerOf } from "../../shared/wedding/land";
+import { booksLayout, layerOf } from "../../shared/wedding/land";
 import { plantById } from "../../shared/wedding/plants";
+import { polycultureFor, sunWindow } from "../../shared/wedding/polyculture";
 import { itemIn, type Step } from "../../shared/wedding/steps";
 import { POT_MAP_M, starterById, starterLand, STARTERS } from "../../shared/wedding/starters";
-import { LIMITS, ROLE_KIND, type Climate, type Docs, type Shared } from "../../shared/wedding/types";
+import { LIMITS, ROLE_KIND, gardenStyle, type Climate, type Docs, type Shared } from "../../shared/wedding/types";
 
 const CLIMATES: Climate[] = ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"];
 const NOW = "2026-11-25T10:00:00.000Z";
@@ -121,6 +122,75 @@ describe("the starters", () => {
     const all = JSON.stringify(STARTERS.map((s) => [s.name, s.line, s.size, ...s.itemsFor(starterLand(s, "temperate")).map((i) => i.label)]));
     expect(all).not.toMatch(/wedding|bride|groom|husband|wife|crown\b/i);
     expect(all).not.toMatch(/[–—]/);
+  });
+});
+
+describe("the gardens in the starters grow like a forest", () => {
+  const gardens = (id: string, climate: Climate) => {
+    const s = starterById(id)!;
+    return s.itemsFor(starterLand(s, climate)).filter((i) => i.role === "garden");
+  };
+
+  it("plant the yard, the quarter acre and the hectare's garden as a mixed polyculture with a mix", () => {
+    for (const climate of CLIMATES) {
+      for (const id of ["yard", "quarter", "hectare"]) {
+        const land = starterLand(starterById(id)!, climate);
+        const poly = gardens(id, climate).filter((g) => gardenStyle(g) === "polyculture");
+        expect(poly, `${id} ${climate}`).toHaveLength(1);
+        expect(poly[0].mix!.length, `${id} ${climate}`).toBeGreaterThanOrEqual(12);
+        expect(poly[0].mix!.length).toBeLessThanOrEqual(LIMITS.mix);
+        expect(poly[0].mix).toEqual(polycultureFor(land, { areaM2: poly[0].area!.w * poly[0].area!.h, seed: "garden" }).ids);
+        for (const m of poly[0].mix!) expect(plantById(m)!.climates).toContain(climate);
+        expect(itemIn.safeParse(poly[0]).success).toBe(true);
+      }
+      // a pot and bare land have no garden at all
+      expect(gardens("pot", climate)).toEqual([]);
+      expect(gardens("bare", climate)).toEqual([]);
+    }
+  });
+
+  it("lay a young forest garden between the young fruit trees in the larger starters, in every climate", () => {
+    for (const climate of CLIMATES) {
+      for (const id of ["quarter", "hectare"]) {
+        const s = starterById(id)!;
+        const land = starterLand(s, climate);
+        const items = s.itemsFor(land);
+        const young = items.filter((i) => i.role === "garden" && gardenStyle(i) === "young-forest");
+        expect(young, `${id} ${climate}`).toHaveLength(1);
+        const g = young[0];
+        expect(g.label).toMatch(/^the young forest garden between the /);
+        expect(g.when).toBe("later");
+        expect(g.gift.open).toBe(false);
+        expect(g.mix!.length, `${id} ${climate}`).toBeGreaterThanOrEqual(12);
+        expect(g.mix!.length).toBeLessThanOrEqual(LIMITS.mix);
+        expect(new Set(g.mix).size).toBe(g.mix!.length);
+        expect(itemIn.safeParse(g).success, `${id} ${climate}`).toBe(true);
+        for (const m of g.mix!) {
+          expect(plantById(m)!.climates, `${climate} ${m}`).toContain(climate);
+          expect(plantById(m)!.spreads, m).toBeFalsy();
+        }
+        // it is a sunny mix for the first years, with annuals in it
+        expect(g.mix!.some((m) => plantById(m)!.life !== "perennial"), `${id} ${climate}`).toBe(true);
+        // it sits among fruit trees of one kind, and the sun there lasts a few years at least
+        const kind = items.filter((i) => i.role === "orchard" && i.plantId && g.label.includes(plantById(i.plantId)!.name.toLowerCase().split(" ")[0]));
+        expect(kind.length, `${id} ${climate}`).toBeGreaterThanOrEqual(1);
+        const window = sunWindow(kind, land);
+        expect(window?.none, `${id} ${climate}`).toBe(false);
+        // and it never lies on the house, the pond or any other place with an area
+        const box = (i: { at?: { x: number; y: number }; area?: { w: number; h: number } }) => ({ x0: i.at!.x - i.area!.w / 2, x1: i.at!.x + i.area!.w / 2, y0: i.at!.y - i.area!.h / 2, y1: i.at!.y + i.area!.h / 2 });
+        const gb = box(g);
+        for (const o of items) {
+          if (o === g || o.role === "orchard" || !o.at || !o.area) continue;
+          const ob = box(o);
+          expect(gb.x0 < ob.x1 && ob.x0 < gb.x1 && gb.y0 < ob.y1 && ob.y0 < gb.y1, `${id} ${climate} overlaps ${o.label}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("keep the wedding layout as it was: the young forest garden belongs to a land design's starters only", () => {
+    const land = starterLand(starterById("hectare")!, "temperate");
+    expect(booksLayout(land).filter((i) => i.role === "garden" && gardenStyle(i) === "young-forest")).toEqual([]);
   });
 });
 

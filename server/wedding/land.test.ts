@@ -32,8 +32,10 @@ import {
   type ClaimLike,
 } from "../../shared/wedding/land";
 import { PLANTS, plantById } from "../../shared/wedding/plants";
+import { polycultureFor } from "../../shared/wedding/polyculture";
+import { demoDocs } from "../../shared/wedding/demo";
 import { itemIn, type ItemIn } from "../../shared/wedding/steps";
-import { LAYERS, type Climate, Compass, Day, Item, ItemRole, Land, Plan, Point } from "../../shared/wedding/types";
+import { LAYERS, gardenStyle, type Climate, Compass, Day, Item, ItemRole, Land, Plan, Point } from "../../shared/wedding/types";
 
 const CLIMATES: Climate[] = ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"];
 const PLANT_ROLES: ItemRole[] = ["family-tree", "great-tree", "fence-tree", "fence-shrub", "orchard", "berry", "groundcover", "child-tree", "companion"];
@@ -1280,5 +1282,120 @@ describe("the books' layout as a land design holds it", () => {
     expect(items.some((i) => i.gift.open)).toBe(false);
     expect(items.some((i) => i.role === "mound" && i.label === "the mound")).toBe(true);
     expect(items.length).toBe(booksLayout(land).length - 1);
+  });
+});
+
+describe("food that grows like a forest", () => {
+  const closed = { open: false };
+  const garden = (style: "rows" | "polyculture" | "young-forest" | undefined, extra: Partial<ItemIn> = {}): ItemIn => ({ role: "garden", label: "the garden", at: { x: 30, y: 30 }, area: { w: 10, h: 6 }, ...(style ? { style } : {}), qty: 1, when: "day", gift: closed, ...extra });
+  const house: ItemIn = { role: "house", label: "the house", at: { x: 30, y: 20 }, area: { w: 6, h: 5 }, qty: 1, when: "day", gift: closed };
+  /** a square of young fruit trees, `s` meters apart, with nothing between them */
+  const youngTrees = (s: number): ItemIn[] =>
+    [0, 1, 2, 3].map((k) => ({ role: "orchard" as const, plantId: "apple", label: `the apple ${k}`, at: { x: 60 + (k % 2) * s, y: 60 + Math.floor(k / 2) * s }, qty: 1, when: "day" as const, gift: closed }));
+  const notes = (items: ItemIn[], over: Partial<Land> = {}) => landNotes(plan(landOf(over), items));
+  const ids = (items: ItemIn[], over: Partial<Land> = {}) => notes(items, over).map((n) => n.id);
+
+  it("plants the books' garden as a mixed polyculture with a mix, in every climate and size", () => {
+    for (const climate of CLIMATES) {
+      for (const [widthM, depthM] of SIZES) {
+        const land = landOf({ climate, widthM, depthM, zone: undefined });
+        const gardens = booksLayout(land).filter((i) => i.role === "garden");
+        expect(gardens, `${climate} ${widthM}`).toHaveLength(1);
+        const g = gardens[0];
+        expect(g.style, `${climate} ${widthM}`).toBe("polyculture");
+        expect(gardenStyle(g)).toBe("polyculture");
+        expect(g.mix!.length, `${climate} ${widthM}`).toBeGreaterThanOrEqual(12);
+        expect(g.mix!.length).toBeLessThanOrEqual(40);
+        expect(new Set(g.mix).size).toBe(g.mix!.length);
+        for (const id of g.mix!) expect(plantById(id)!.climates, `${climate} ${id}`).toContain(climate);
+        expect(itemIn.safeParse(g).success).toBe(true);
+        // a small garden holds fewer plants than a large one
+        expect(g.mix!.length).toBe(polycultureFor(land, { areaM2: g.area!.w * g.area!.h, seed: "garden" }).ids.length);
+      }
+    }
+    const tiny = booksLayout(landOf({ widthM: 10, depthM: 15 })).find((i) => i.role === "garden")!;
+    const big = booksLayout(landOf({ widthM: 100, depthM: 100 })).find((i) => i.role === "garden")!;
+    expect(tiny.mix!.length).toBeLessThan(big.mix!.length);
+    expect(big.mix!.length).toBeGreaterThanOrEqual(30);
+  });
+
+  it("counts a garden's mix in the harvest, once for each plant", () => {
+    const land = landOf({ climate: "temperate" });
+    const mix = polycultureFor(land).ids;
+    const none = harvestBySeason(plan(land, [house]));
+    const withMix = harvestBySeason(plan(land, [garden("polyculture", { mix })]));
+    for (const s of ["spring", "summer", "autumn", "winter"] as const) {
+      expect(none[s].count).toBe(0);
+      expect(withMix[s].count, s).toBe(mix.filter((id) => plantById(id)!.harvest.includes(s)).length);
+      expect(withMix[s].keeps, s).toBe(mix.filter((id) => plantById(id)!.harvest.includes(s) && plantById(id)!.keeps).length);
+    }
+    expect(withMix.summer.count).toBeGreaterThan(3);
+    // a garden in rows holds no mix, so it adds nothing here
+    const rows = harvestBySeason(plan(land, [garden("rows")]));
+    expect(rows.summer.count).toBe(0);
+    // the same plant twice in a mix still counts once
+    const twice = harvestBySeason(plan(land, [garden("polyculture", { mix: [mix[0], mix[0]] })]));
+    expect(twice.spring.count + twice.summer.count + twice.autumn.count + twice.winter.count).toBe(plantById(mix[0])!.harvest.length);
+  });
+
+  it("does not ask what keeps through a cold winter when a garden's mix already holds something that does", () => {
+    const land = landOf({ climate: "cold", zone: 4 });
+    const withKeepers = landNotes(plan(land, [house, garden("polyculture", { mix: polycultureFor(land).ids })]));
+    expect(withKeepers.map((n) => n.id)).not.toContain("keeps");
+    const soft = landNotes(plan(land, [house, garden("polyculture", { mix: ["lettuce", "spinach", "radish"] })]));
+    expect(soft.map((n) => n.id)).toContain("keeps");
+  });
+
+  it("gives a design whose only food is a garden in rows one gentle invitation to a few trees and a mixed patch", () => {
+    const list = notes([house, garden("rows")]);
+    const note = list.find((n) => n.id === "rows-only")!;
+    expect(note).toBeDefined();
+    expect(note.tone).toBe("ask");
+    expect(note.text).toMatch(/fruit trees/);
+    expect(note.text).toMatch(/mixed patch/);
+    expect(note.text).toMatch(/Rows are a fine choice too/);
+    expect(note.text.toLowerCase()).not.toMatch(/\b(should|must|wrong|mistake|bad)\b/);
+    expect(note.text).not.toMatch(/[–—]|!/);
+    expect(list.filter((n) => n.id === "rows-only")).toHaveLength(1);
+    expect(list.length).toBeLessThanOrEqual(8);
+  });
+
+  it("stays quiet about rows when there is other food, or a mixed garden, or no garden at all", () => {
+    expect(ids([house, garden("rows"), ...youngTrees(6)])).not.toContain("rows-only");
+    expect(ids([house, garden("rows"), { role: "berry", plantId: "raspberry", label: "the raspberries", at: { x: 10, y: 10 }, qty: 3, when: "day", gift: closed }])).not.toContain("rows-only");
+    expect(ids([house, garden("rows"), garden("polyculture", { at: { x: 50, y: 50 }, mix: polycultureFor(landOf()).ids })])).not.toContain("rows-only");
+    expect(ids([house, garden(undefined, { mix: polycultureFor(landOf()).ids })])).not.toContain("rows-only");
+    expect(ids([house])).not.toContain("rows-only");
+    expect(landNotes(plan(landOf(), [])).map((n) => n.id)).not.toContain("rows-only");
+  });
+
+  it("tells young trees with bare ground between them how long the sun lasts, and what to grow meanwhile", () => {
+    const trees = youngTrees(6);
+    const note = notes([house, ...trees]).find((n) => n.id === "sun-window")!;
+    expect(note).toBeDefined();
+    expect(note.tone).toBe("ask");
+    expect(note.itemId).toBeTruthy();
+    expect(note.text).toMatch(/6 m apart/);
+    expect(note.text).toMatch(/mostly sunny for about \d+( to \d+)? years/);
+    expect(note.text).toMatch(/squash, beans and greens/);
+    expect(note.text).not.toMatch(/[–—]|!/);
+    // wider spacing says a longer time
+    const years = (s: number) => Number(notes([house, ...youngTrees(s)]).find((n) => n.id === "sun-window")!.text.match(/for about (?:\d+ to )?(\d+) years/)![1]);
+    expect(years(7)).toBeGreaterThanOrEqual(years(4));
+  });
+
+  it("does not offer the sun window where the ground is already planted, or already a young forest garden, or the crowns touch", () => {
+    const trees = youngTrees(6);
+    expect(ids([house, ...trees, garden("young-forest", { at: { x: 63, y: 63 } })])).not.toContain("sun-window");
+    const understory: ItemIn[] = [0, 1, 2].map((k) => ({ role: "layer-plant", layer: 4, plantId: "comfrey", label: `the comfrey ${k}`, at: { x: 62 + k, y: 63 }, qty: 1, when: "later", gift: closed }));
+    expect(ids([house, ...trees, ...understory])).not.toContain("sun-window");
+    expect(ids([house, ...youngTrees(1)])).not.toContain("sun-window");
+    expect(ids([house])).not.toContain("sun-window");
+  });
+
+  it("never gives more notes than the cap, however much is true", () => {
+    const many = [house, garden("rows"), ...youngTrees(6)];
+    expect(notes(many).length).toBeLessThanOrEqual(8);
+    expect(landNotes(demoDocs().plan).length).toBeLessThanOrEqual(8);
   });
 });

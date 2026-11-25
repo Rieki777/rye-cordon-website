@@ -4,7 +4,8 @@
  * grades a person or declares a design failed. A design grows whole over
  * years, and an empty gauge is just somewhere to start.
  *
- * The seven gauges are the nine layers, the harvest year, water, soil
+ * The eight gauges are the nine layers, the harvest year, how much of the food
+ * grows like a forest, water, soil
  * builders, bloom for the bees, homes for wild neighbors and shelter from the
  * wind. After them comes "Design in this order": water, ways, shelter and
  * buildings, areas, trees, the smaller layers and soil, with a tick for each
@@ -15,9 +16,9 @@
  */
 
 import { plantPoints } from "./geometry";
-import { CLIMATE_FIRST, PLANTS, plantById, plantWord, type Plant } from "./plants";
+import { CLIMATE_FIRST, PLANTS, lifeAt, plantById, plantWord, type Plant } from "./plants";
 import { compassVector, harvestBySeason, layerCounts, layerOf } from "./land";
-import { LAYERS, ROLE_KIND, SEASONS, type Compass, type Land, type Layer, type Plan, type Season } from "./types";
+import { LAYERS, ROLE_KIND, SEASONS, gardenStyle, type Compass, type Land, type Layer, type Plan, type Season } from "./types";
 
 /** Where a next step can take the person: a palette group, and a layer to choose in it. */
 export interface GaugeGo {
@@ -27,7 +28,7 @@ export interface GaugeGo {
   layer?: Layer;
 }
 
-export type GaugeId = "layers" | "harvest" | "water" | "soil" | "bloom" | "habitat" | "wind";
+export type GaugeId = "layers" | "harvest" | "forest" | "water" | "soil" | "bloom" | "habitat" | "wind";
 
 export interface Gauge {
   id: GaugeId;
@@ -141,6 +142,50 @@ export function wholeness(plan: Plan): Gauge[] {
       next = "Nothing to add. Look again after a season of growth.";
     }
     return { id: "harvest", title: "The harvest year", value: fed.length, target: 4, unit: "seasons with food", sentence, next, ...(go ? { go } : {}), whole };
+  })();
+
+  /* ---- grows like a forest ---- */
+  const forest: Gauge = (() => {
+    // food from perennials and mixed plantings, against food from single-crop rows. A planting counts for at most ten, so one grove does not drown the rest.
+    let mixed = 0;
+    let rows = 0;
+    const weight = (qty: number) => Math.min(10, Math.max(1, qty));
+    for (const i of plan.items) {
+      if (i.role === "garden") {
+        if (gardenStyle(i) === "rows") rows += Math.min(40, Math.max(1, Math.round(((i.area?.w ?? 4) * (i.area?.h ?? 4)) / 4)));
+        else mixed += Math.min(40, new Set((i.mix ?? []).filter((id) => (plantById(id)?.harvest.length ?? 0) > 0)).size);
+        continue;
+      }
+      if (ROLE_KIND[i.role] !== "plant") continue;
+      const p = plantById(i.plantId);
+      if (!p || !p.harvest.length) continue;
+      // an annual in a line or a block of its own is a single-crop row; one in a tree's guild or standing alone is part of a mixed planting
+      const inRows = lifeAt(p, land) !== "perennial" && !i.companionOf && (!!i.row || (!!i.area && i.qty > 1));
+      if (inRows) rows += weight(i.qty);
+      else mixed += weight(i.qty);
+    }
+    const total = mixed + rows;
+    const pct = total ? Math.round((100 * mixed) / total) : 0;
+    const target = 70;
+    const whole = total > 0 && pct >= target;
+    let sentence: string;
+    if (!total) sentence = "No food is planted yet, so it can start the way a forest grows.";
+    else if (!rows) sentence = "All of the food here comes from perennials and mixed plantings, the way a forest gives it.";
+    else if (!mixed) sentence = "The food here grows in single-crop rows so far.";
+    else sentence = `About ${pct} in every hundred food plants here are perennials or part of a mixed planting. The rest grow in single-crop rows.`;
+    let next: string;
+    let go: GaugeGo | undefined;
+    if (!total) {
+      next = "Start with a few fruit trees and a mixed patch of annuals and perennials, the way a meadow grows.";
+      go = { label: "Open trees", group: "fruit" };
+    } else if (rows && !whole) {
+      const picks = suggest(land, (p) => lifeAt(p, land) === "perennial" && p.harvest.length > 0 && p.layer >= 2 && p.layer <= 3 && !p.spreads && !p.needsPartner);
+      next = `A mixed patch can grow beside your rows, or in place of one, whenever you like.${picks.length ? ` A few perennials such as ${names(picks)} would add food that comes back each year.` : ""} Rows are a fine choice too.`;
+      go = { label: "Open trees", group: "fruit" };
+    } else {
+      next = "Nothing to add. Watch how it fills in.";
+    }
+    return { id: "forest", title: "Grows like a forest", value: pct, target, unit: "percent of the food from perennials and mixed plantings", sentence, next, ...(go ? { go } : {}), whole };
   })();
 
   /* ---- water ---- */
@@ -307,7 +352,7 @@ export function wholeness(plan: Plan): Gauge[] {
     };
   })();
 
-  return [layers, harvest, water, soil, bloom, habitat, wind];
+  return [layers, harvest, forest, water, soil, bloom, habitat, wind];
 }
 
 /** The one line the panel shows while it is closed: "6 of 9 layers, food in 3 seasons". */
