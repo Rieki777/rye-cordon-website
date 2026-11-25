@@ -11,13 +11,84 @@
 
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
-import { Button, ButtonRow, Card, Check, Field, Notice, Page, Segmented, TextArea } from "@/components/wedding/kit";
+import { Button, ButtonRow, CanonPanel, Card, Check, Field, Notice, Page, Segmented, TextArea } from "@/components/wedding/kit";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
 import { useStage } from "@/components/wedding/nav";
 import { linkFor, useWedding } from "@/components/wedding/store";
+import type { CanonPanel as CanonData } from "@shared/wedding/canon";
 import { NEW_WAY, STAGE_COPY, TOGETHER_STORY } from "@shared/wedding/copy";
 import { openingWords, other, who } from "@shared/wedding/terms";
-import type { Seat, Word } from "@shared/wedding/types";
+import { LIMITS, type Seat, type Word } from "@shared/wedding/types";
+
+/* ---------------- how we met: three gentle prompts that write the one text ---------------- */
+
+/** How the books tell a courtship's beginning. Close paraphrase, with book and chapter. */
+export const MEETING_CANON: CanonData = {
+  paraphrase: [
+    "In the books' telling of one courtship, two young people see each other at a great summer festival where many villages have come together. They speak for an hour at the edge of the dancing, then each goes home and thinks of the other for a month.",
+    "Some time later the young man travels to her village and stays three days. He brings a small carved object he made with his own hands, not as a gift to give, but something to be seen, as evidence of his hands.",
+    "It is a story the books tell, and not a rule. Your own meeting is yours.",
+  ],
+  source: ["Book 8 part 2, Rites of Love: Wedding rites, the deep teaching"],
+};
+
+export type MetKey = "where" | "hour" | "hands";
+
+/** Each prompt writes one labeled line into the story. The words before the colon are how a line is found again. */
+export const MET_PROMPTS: { key: MetKey; prefix: string; label: string; hint: string; lookBack: { label: string; hint: string } }[] = [
+  {
+    key: "where",
+    prefix: "Where we met:",
+    label: "Where we met",
+    hint: "A festival, a market, a friend's table, a field.",
+    lookBack: { label: "Where we met, long ago", hint: "Think back to where it was." },
+  },
+  {
+    key: "hour",
+    prefix: "The hour we first talked:",
+    label: "The hour we first talked",
+    hint: "What you spoke about, or how the hour felt.",
+    lookBack: { label: "The hour we first talked", hint: "Think back to that first long talk." },
+  },
+  {
+    key: "hands",
+    prefix: "What my hands made for you:",
+    label: "What my hands made for you",
+    hint: "Something small, made by hand, that showed what you can do.",
+    lookBack: { label: "What my hands made for you", hint: "Something you made then, or still keep from those days." },
+  },
+];
+
+/** The text of each prompt, read back out of the story. */
+export function metParts(story: string | undefined): Record<MetKey, string> {
+  const out: Record<MetKey, string> = { where: "", hour: "", hands: "" };
+  for (const line of (story ?? "").split("\n")) {
+    const p = MET_PROMPTS.find((x) => line.startsWith(x.prefix));
+    if (p) out[p.key] = line.slice(p.prefix.length).trim();
+  }
+  return out;
+}
+
+/** The story with one prompt's line written, changed or taken out. Everything else the couple wrote stays as it was. */
+export function composeMet(story: string | undefined, key: MetKey, value: string): string {
+  const p = MET_PROMPTS.find((x) => x.key === key)!;
+  const v = value.replace(/\s+/g, " ").trim();
+  const lines = (story ?? "").split("\n");
+  const at = lines.findIndex((l) => l.startsWith(p.prefix));
+  const line = v ? `${p.prefix} ${v}` : null;
+  if (at >= 0) {
+    if (line) lines[at] = line;
+    else lines.splice(at, 1);
+  } else if (line) {
+    // a new line goes above what they wrote freely, in the order of the prompts
+    const mine = MET_PROMPTS.indexOf(p);
+    const rank = (l: string) => MET_PROMPTS.findIndex((x) => l.startsWith(x.prefix));
+    const later = lines.findIndex((l) => rank(l) > mine);
+    const last = lines.reduce((n, l, i) => (rank(l) >= 0 ? i : n), -1);
+    lines.splice(later >= 0 ? later : last + 1, 0, line);
+  }
+  return lines.join("\n").trim();
+}
 
 const NEW_WAY_TOGETHER = NEW_WAY.together;
 const WORDS = [
@@ -178,6 +249,34 @@ export default function StoryStage() {
 
       <Card className="mt-6">
         <h2 className="m-0 text-[1.3rem] font-medium">{together ? TOGETHER_STORY.metTitle : "How we met"}</h2>
+        {plan.kind === "land" ? null : (
+          <div className="mt-2">
+            <p className="wr-hint">
+              {together ? "Three small questions, if they help you look back. Each answer is written into the story below." : "Three small questions, if they help you begin. Each answer is written into the story below, and you can change it there."}
+            </p>
+            {MET_PROMPTS.map((p) => {
+              const text = metParts(plan.couple.howWeMet)[p.key];
+              const words = together ? p.lookBack : p;
+              return (
+                <Field
+                  key={`${p.key}-${text}`}
+                  label={words.label}
+                  hint={words.hint}
+                  defaultValue={text}
+                  maxLength={200}
+                  autoComplete="off"
+                  onBlur={(e) => {
+                    const v = e.currentTarget.value.replace(/\s+/g, " ").trim();
+                    if (v === text) return;
+                    const next = composeMet(plan.couple.howWeMet, p.key, v);
+                    if (next.length <= LIMITS.story) void act({ step: "couple.story", howWeMet: next || null });
+                  }}
+                />
+              );
+            })}
+            <CanonPanel panel={MEETING_CANON} className="mt-3" />
+          </div>
+        )}
         <TextArea
           key={`met-${plan.couple.howWeMet ?? ""}`}
           label={together ? TOGETHER_STORY.metLabel : "In a few lines, if you like"}

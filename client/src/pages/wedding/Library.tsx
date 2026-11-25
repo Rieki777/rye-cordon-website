@@ -4,7 +4,7 @@
  * public and indexable, and needs no design and no sign in. Designs: what
  * people chose to share, each drawn small from its public copy. Plants: our
  * own library by layer and climate. Guilds: the helpers our own rules suggest
- * for a dozen well-known trees. Wild neighbors: coming. The tab lives in the
+ * for a dozen well-known trees. Wild neighbors: who can live beside you, by climate and part of the world. The tab lives in the
  * address (?tab=plants) so a link goes straight to it.
  */
 
@@ -16,6 +16,7 @@ import type { IndexEntry, Thumb } from "@shared/wedding/commons";
 import { areaWords } from "@shared/wedding/geometry";
 import { guildFor, STRENGTH_NOTE } from "@shared/wedding/guilds";
 import { LIBRARY_CREDIT } from "@shared/wedding/library";
+import { NEIGHBOR_LICENSE, NEIGHBORS, REALM_WORDS, REALMS, type Neighbor, type NeighborGroup, type Realm } from "@shared/wedding/neighbors";
 import { PLANTS, plantById, type Plant, type PlantJob } from "@shared/wedding/plants";
 import { LAYERS, type Climate, type Item, type Land, type Layer } from "@shared/wedding/types";
 import { listDesigns, type DesignList } from "./commonsApi";
@@ -356,14 +357,77 @@ function Guilds() {
 
 /* ---------------- tab four: wild neighbors ---------------- */
 
-function Wild() {
+const REALM_OPTIONS = [{ value: "", label: "Anywhere in the world" }, ...REALMS.map((r) => ({ value: r, label: cap(REALM_WORDS[r]) }))];
+const WILD_GROUP: Record<NeighborGroup, string> = {
+  bird: "Bird",
+  mammal: "Mammal",
+  amphibian: "Amphibian",
+  reptile: "Reptile",
+  insect: "Insect",
+  other: "Other small life",
+};
+
+/** The wild neighbors that live in a climate and a part of the world. Empty choices keep everyone. */
+export function wildList(climate: Climate | "", realm: Realm | ""): Neighbor[] {
+  return NEIGHBORS.filter((n) => (!climate || n.climates.includes(climate)) && (!realm || n.realms.includes(realm))).sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
+}
+
+function NeighborCard({ n }: { n: Neighbor }) {
   return (
-    <Card className="mt-4" tone="river">
-      <h2 className="m-0 text-[1.2rem] font-medium">Coming</h2>
-      <p className="mt-2 text-[1.02rem]">
-        Who lives in your ecoregion, the job each one does on a homestead, and the home each one needs. Owls for rodents, bats for mosquitoes, frogs for slugs. I am writing that library now, and it will be here when it is ready.
+    <li className="rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="m-0 text-[1.1rem] font-semibold leading-tight">{cap(n.name)}</h3>
+        <span className="flex-none text-[0.8rem] text-[var(--wr-label)]" style={{ fontFamily: "var(--wr-mono)" }}>
+          {WILD_GROUP[n.group]}
+        </span>
+      </div>
+      <p className="mt-2 text-[0.98rem]">
+        {n.job} <Chip tone={n.strength === "well shown" ? "forest" : n.strength === "widely practiced" ? "river" : "gold"}>{cap(n.strength)}</Chip>
       </p>
-    </Card>
+      <p className="mt-2 text-[0.98rem] text-[var(--wr-soft)]">
+        <strong className="font-semibold text-[var(--wr-ink)]">The home it needs.</strong> {n.home}
+      </p>
+      <p className="mt-2 text-[0.95rem] text-[var(--wr-soft)]">
+        <strong className="font-semibold text-[var(--wr-ink)]">A caution.</strong> {n.care}
+      </p>
+    </li>
+  );
+}
+
+function Wild() {
+  const [climate, setClimate] = useState<Climate | "">("");
+  const [realm, setRealm] = useState<Realm | "">("");
+  const list = useMemo(() => wildList(climate, realm), [climate, realm]);
+  return (
+    <div>
+      <p className="mt-3 text-[1.02rem] text-[var(--wr-soft)]">
+        Who can live beside you, the job each one does on a homestead, and the home each one needs. Owls for mice, bats for mosquitoes, frogs for slugs. They come and go as they please. Nothing here is about keeping or handling an animal, and nothing is a promise of a result.
+      </p>
+      <p className="mt-2 text-[1.02rem] text-[var(--wr-soft)]">These are written from ordinary natural history, and shared under {NEIGHBOR_LICENSE}.</p>
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Select label="Climate" value={climate} onChange={(e) => setClimate(e.target.value as Climate | "")} options={[{ value: "", label: "Any climate" }, ...CLIMATES]} />
+        <Select label="Part of the world" value={realm} onChange={(e) => setRealm(e.target.value as Realm | "")} options={REALM_OPTIONS} />
+      </div>
+      <ul className="mt-4 flex list-none flex-wrap gap-2 p-0" aria-label="What the strength words mean">
+        {(Object.keys(STRENGTH_NOTE) as (keyof typeof STRENGTH_NOTE)[]).map((s) => (
+          <li key={s} className="text-[0.92rem] text-[var(--wr-soft)]">
+            <strong className="font-semibold text-[var(--wr-ink)]">{cap(s)}.</strong> {STRENGTH_NOTE[s]}
+          </li>
+        ))}
+      </ul>
+      <h2 className="mt-6 text-[1.2rem] font-medium" aria-live="polite">
+        {list.length} {list.length === 1 ? "neighbor" : "neighbors"}
+      </h2>
+      {list.length === 0 ? (
+        <p className="mt-2 text-[1.02rem] text-[var(--wr-soft)]">None of ours are written for that mix yet. Try any climate, or any part of the world.</p>
+      ) : (
+        <ul className="mt-3 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2">
+          {list.map((n) => (
+            <NeighborCard key={n.id} n={n} />
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

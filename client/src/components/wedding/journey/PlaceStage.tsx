@@ -15,14 +15,265 @@
  */
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, ButtonRow, Card, Chip, Empty, Field, Notice, Page, Segmented, Select, TextArea } from "@/components/wedding/kit";
+import { Button, ButtonRow, CanonPanel, Card, Check, Chip, Empty, Field, Notice, Page, Segmented, Select, TextArea } from "@/components/wedding/kit";
 import { COMPASS_OPTIONS } from "@/components/wedding/journey/parts";
 import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
+import type { CanonPanel as CanonData } from "@shared/wedding/canon";
 import { LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
 import { defaultGate } from "@shared/wedding/land";
 import { COMPASS_WORDS, dayOfYear, frostFreeDays, frostWords, MONTH_NAMES, ourClimate, parsePin, roundPin } from "@shared/wedding/place";
-import { COMPASS, LIMITS, type Climate, type Compass, type Land, type LandMode, type PlaceFacts } from "@shared/wedding/types";
+import { COMPASS, LIMITS, type Climate, type Compass, type Land, type LandMode, type Place, type PlaceFacts } from "@shared/wedding/types";
+
+/* ---------------- courting the land, and walking it before it is drawn ---------------- */
+
+/** How the books tell the finding of a place. Close paraphrase, with book and chapter. */
+export const courtingCanon = (isLand: boolean): CanonData => ({
+  paraphrase: [
+    "In the books, two people who want to make a Space of Love do not pick a place from a map. They walk the land around their two villages and wait to see which hectare calls to them. When they find one they sit there together, sleep there under the stars, and go back the next day and the next, sometimes for months. They court the land as much as each other.",
+    "In the telling of one couple, they walked onto a meadow on a south-facing slope between two villages. They stopped at the same moment, looked at each other, and knew.",
+    "It is told as a story, never as a rule. Go back as often as you like, or as often as life lets you.",
+  ],
+  // a land design never reads "wedding", so its sources give the chapters without that word
+  source: isLand
+    ? ["Book 6, The Book of Kin: A union of two", "Book 8 part 2, Rites of Love: the deep teaching"]
+    : ["Book 6, The Book of Kin: A union of two, a wedding", "Book 8 part 2, Rites of Love: Wedding rites, the deep teaching"],
+});
+
+/** How the books tell the marking of the design on the ground. */
+export const walkingCanon = (isLand: boolean): CanonData => ({
+  paraphrase: [
+    "In the books' telling of one couple, they go back to the chosen meadow all through the spring and summer, sometimes for hours and sometimes for days. They mark imaginary boundaries with stones. They walk along the imaginary fence and decide which trees go where. They sit in the place where the house will be and picture its rooms, and the design is fully held in their thoughts before anything is planted.",
+  ],
+  source: [isLand ? "Book 8 part 2, Rites of Love: the deep teaching" : "Book 8 part 2, Rites of Love: Wedding rites, the deep teaching"],
+});
+
+/** The three small walks. The ticks are a reminder kept in this browser only. */
+export const WALK_STEPS: { id: string; text: string }[] = [
+  { id: "stones", text: "Set stones at the corners, or wherever the line bends." },
+  { id: "fence", text: "Walk the line where the fence will be, and see which trees want to stand where." },
+  { id: "rooms", text: "Sit where the rooms will be, and picture them." },
+];
+
+export const walkKey = (planId: string) => `wr-walk-${planId}`;
+
+/** A day as words: "March 14, 2026". The date is read as a plain calendar day, so no time zone moves it. */
+export function dayWords(ymd: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return ymd;
+  return `${MONTH_NAMES[Number(m[2]) - 1] ?? ""} ${Number(m[3])}, ${m[1]}`;
+}
+
+export interface VisitRow {
+  /** the place in the stored list, which is what place.unvisit takes */
+  index: number;
+  date: string;
+  note?: string;
+}
+
+/** A place's visits in time order, each with its place in the stored list. */
+export function visitsInOrder(visits: Place["visits"]): VisitRow[] {
+  return (visits ?? []).map((v, index) => ({ index, ...v })).sort((a, b) => a.date.localeCompare(b.date) || a.index - b.index);
+}
+
+const todayYmd = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+const NIGHT = { land: "I slept there under the stars.", couple: "We slept there under the stars." };
+
+/** What goes in a visit's line: a night under the stars, when it was one, then what was noticed. */
+export function visitNote(night: boolean, noticed: string, isLand: boolean): string {
+  return [night ? NIGHT[isLand ? "land" : "couple"] : "", noticed.trim()].filter(Boolean).join(" ").slice(0, LIMITS.note);
+}
+
+/** The visits and the day of knowing for one place. */
+function GoingBack({ place, isLand }: { place: Place; isLand: boolean }) {
+  const { act } = useWedding();
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState("");
+  const [noticed, setNoticed] = useState("");
+  const [night, setNight] = useState(false);
+  const [knowing, setKnowing] = useState(false);
+  const [knew, setKnew] = useState("");
+  const we = isLand ? "I" : "we";
+  const rows = visitsInOrder(place.visits);
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    const day = date || todayYmd();
+    const note = visitNote(night, noticed, isLand);
+    const r = await act({ step: "place.visit", id: place.id, date: day, ...(note ? { note } : {}) });
+    if (r) {
+      setOpen(false);
+      setNoticed("");
+      setNight(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 border-t border-[var(--wr-line)] pt-4">
+      <h3 className="m-0 text-[1.1rem] font-medium">{isLand ? "When I go back" : "When we go back"}</h3>
+      {place.knewOn ? (
+        <div className="mt-3 rounded-2xl border border-[var(--wr-line-strong)] bg-[var(--wr-card)] px-4 py-3" role="note">
+          <p className="wr-hand m-0" style={{ fontSize: "1.5rem" }}>
+            {isLand ? "The day I knew" : "The day we both knew"}: {dayWords(place.knewOn)}
+          </p>
+          <p className="wr-hint mt-1">{isLand ? "This is the place that called to me." : "This is the place that called to us."}</p>
+        </div>
+      ) : null}
+      {rows.length === 0 ? (
+        <p className="wr-hint mt-2">{isLand ? "No visits kept yet. Each time I go back I can write the day and what I noticed." : "No visits kept yet. Each time we go back we can write the day and what we noticed."}</p>
+      ) : (
+        <ol className="m-0 mt-3 list-none space-y-3 p-0" aria-label={isLand ? "My visits, oldest first" : "Our visits, oldest first"}>
+          {rows.map((v) => (
+            <li key={`${v.index}-${v.date}`} className="flex items-start justify-between gap-3">
+              <div>
+                <p className="m-0 text-[1.02rem] font-medium">{dayWords(v.date)}</p>
+                {v.note ? <p className="m-0 text-[0.98rem] text-[var(--wr-soft)]">{v.note}</p> : null}
+              </div>
+              <Button variant="quiet" aria-label={`Remove the visit of ${dayWords(v.date)}`} onClick={() => void act({ step: "place.unvisit", id: place.id, index: v.index })}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {open ? (
+        <form className="mt-3" onSubmit={save} noValidate>
+          <Field label="The day" type="date" value={date} onChange={(e) => setDate(e.target.value)} max={todayYmd()} />
+          <TextArea
+            label={isLand ? "What I noticed" : "What we noticed"}
+            hint="The light, the wind, who else was there, how it felt to stand still."
+            value={noticed}
+            onChange={(e) => setNoticed(e.target.value)}
+            maxLength={LIMITS.note}
+            rows={2}
+          />
+          <Check label={isLand ? "I slept there under the stars" : "We slept there under the stars"} checked={night} onChange={(e) => setNight(e.target.checked)} />
+          <ButtonRow className="mt-3">
+            <Button type="submit">Keep this visit</Button>
+            <Button variant="quiet" onClick={() => setOpen(false)}>
+              Not now
+            </Button>
+          </ButtonRow>
+        </form>
+      ) : (
+        <ButtonRow className="mt-3">
+          <Button
+            variant="outline"
+            onClick={() => {
+              setDate(todayYmd());
+              setOpen(true);
+            }}
+          >
+            {isLand ? "I went back" : "We went back"}
+          </Button>
+        </ButtonRow>
+      )}
+
+      {knowing ? (
+        <form
+          className="mt-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!knew) return;
+            const r = await act({ step: "place.update", id: place.id, knewOn: knew });
+            if (r) setKnowing(false);
+          }}
+          noValidate
+        >
+          <Field
+            label={isLand ? "The day I knew" : "The day we both knew"}
+            hint={isLand ? "The day this place felt like the one." : `The day ${we} both stopped, looked at each other, and knew. Only if there was such a day.`}
+            type="date"
+            value={knew}
+            onChange={(e) => setKnew(e.target.value)}
+            max={todayYmd()}
+          />
+          <ButtonRow className="mt-2">
+            <Button type="submit" disabled={!knew}>
+              Keep this day
+            </Button>
+            <Button variant="quiet" onClick={() => setKnowing(false)}>
+              Not now
+            </Button>
+          </ButtonRow>
+        </form>
+      ) : (
+        <ButtonRow className="mt-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              setKnew(place.knewOn ?? todayYmd());
+              setKnowing(true);
+            }}
+          >
+            {place.knewOn ? "Change the day" : isLand ? "The day I knew" : "The day we both knew"}
+          </Button>
+          {place.knewOn ? (
+            <Button variant="quiet" onClick={() => void act({ step: "place.update", id: place.id, knewOn: null })}>
+              Clear the day
+            </Button>
+          ) : null}
+        </ButtonRow>
+      )}
+    </div>
+  );
+}
+
+/** Once a place is chosen: the short walk the books tell, ticked in this browser only. */
+function WalkIt({ planId, isLand }: { planId: string; isLand: boolean }) {
+  const { href } = useStage();
+  const [ticked, setTicked] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(walkKey(planId));
+      if (raw) {
+        const v = JSON.parse(raw) as Record<string, unknown>;
+        setTicked(Object.fromEntries(WALK_STEPS.map((s) => [s.id, v[s.id] === true])));
+      }
+    } catch {
+      /* storage can be blocked, and the list is only a reminder */
+    }
+  }, [planId]);
+
+  const tick = (id: string, on: boolean) => {
+    const next = { ...ticked, [id]: on };
+    setTicked(next);
+    try {
+      window.localStorage.setItem(walkKey(planId), JSON.stringify(next));
+    } catch {
+      /* the tick still shows for now */
+    }
+  };
+
+  return (
+    <section aria-labelledby="walk-it" className="mt-8">
+      <Card tone="gold">
+        <h2 id="walk-it" className="m-0 text-[1.4rem] font-medium">
+          Walk it before you draw it
+        </h2>
+        <p className="mt-1 mb-0 text-[1.02rem] leading-snug">
+          {isLand ? "The books tell of going out onto the land first, and marking the design there with your own feet. If it suits you, I can try these three walks." : "The books tell of going out onto the land first, and marking the design there with your own feet. If it suits you, you can try these three walks."}
+        </p>
+        <div className="mt-3 space-y-1">
+          {WALK_STEPS.map((s) => (
+            <Check key={s.id} label={s.text} checked={!!ticked[s.id]} onChange={(e) => tick(s.id, e.target.checked)} />
+          ))}
+        </div>
+        <p className="wr-hint mt-2">These ticks are just a reminder for you. They stay in this browser and are not saved anywhere else.</p>
+        <CanonPanel panel={walkingCanon(isLand)} className="mt-3" />
+        <ButtonRow className="mt-3">
+          <Button href={href("design")}>On to drawing it</Button>
+        </ButtonRow>
+      </Card>
+    </section>
+  );
+}
 
 const MODES: { value: LandMode; label: string }[] = [
   { value: "have", label: "We have land" },
@@ -519,6 +770,7 @@ export default function PlaceStage() {
           {isLand ? LAND_COPY.walked : "The places we have walked"}
         </h2>
         <p className="wr-hand">{isLand ? LAND_COPY.walkedHand : "give the land a chance to call you both"}</p>
+        <CanonPanel panel={courtingCanon(isLand)} className="mb-4" />
         {land.places.length === 0 ? (
           <Empty>{isLand ? LAND_COPY.noPlaces : "No places yet. Add the first one you walk, and write what you felt there."}</Empty>
         ) : (
@@ -562,6 +814,7 @@ export default function PlaceStage() {
                       if (v !== (p.felt ?? "")) void act({ step: "place.update", id: p.id, felt: v });
                     }}
                   />
+                  <GoingBack place={p} isLand={isLand} />
                   <ButtonRow className="mt-3">
                     {p.chosen ? (
                       <Button variant="outline" onClick={() => void act({ step: "place.choose", id: null })}>
@@ -601,6 +854,8 @@ export default function PlaceStage() {
           </ButtonRow>
         </form>
       </section>
+
+      {land.places.some((p) => p.chosen) ? <WalkIt planId={view.plan.id} isLand={isLand} /> : null}
 
       <section aria-labelledby="land-tells-title" className="mt-10">
         <h2 id="land-tells-title" tabIndex={-1} className="m-0 text-[1.4rem] font-medium outline-none">

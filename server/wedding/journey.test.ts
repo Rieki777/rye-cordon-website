@@ -27,6 +27,14 @@ import type { Actor, PlaceFacts, View } from "../../shared/wedding/types";
 import Door from "../../client/src/pages/wedding/Door";
 import Library from "../../client/src/pages/wedding/Library";
 import New from "../../client/src/pages/wedding/New";
+import { dayWords, visitNote, visitsInOrder, walkKey, WALK_STEPS } from "../../client/src/components/wedding/journey/PlaceStage";
+import { composeMet, MET_PROMPTS, metParts } from "../../client/src/components/wedding/journey/StoryStage";
+import { wildList } from "../../client/src/pages/wedding/Library";
+import { applyStep } from "../../shared/wedding/apply";
+import type { Step } from "../../shared/wedding/steps";
+import { NEIGHBORS, NEIGHBOR_LICENSE, REALMS } from "../../shared/wedding/neighbors";
+import { STARTERS } from "../../shared/wedding/starters";
+import { LIMITS } from "../../shared/wedding/types";
 import { DOOR, ELDER_PROMPTS, LAND_COPY, SPACE, TOGETHER_STORY } from "../../shared/wedding/copy";
 
 /**
@@ -604,7 +612,265 @@ describe("the public pages of the commons", () => {
     expect(guilds).toContain("The apple guild");
     expect(guilds).toContain("Handed down by growers");
     const wild = ask("wild");
-    expect(wild).toContain("Coming");
-    expect(wild).toContain("Owls for rodents");
+    expect(wild).not.toContain("Coming");
+    expect(wild).toContain("Part of the world");
+  });
+});
+
+describe("the wild neighbors tab", () => {
+  const ask = (search = "tab=wild") => renderToStaticMarkup(h(Router, { ssrPath: "/space/library", ssrSearch: search } as never, h(Library)));
+  const html = ask();
+
+  it("lists every neighbor we hold, with the job, its strength word, the home and the caution", () => {
+    expect(wildList("", "")).toHaveLength(NEIGHBORS.length);
+    expect(html).toContain(`${NEIGHBORS.length} neighbors`);
+    const n = wildList("", "")[0];
+    expect(html).toContain(n.name.charAt(0).toUpperCase() + n.name.slice(1));
+    expect(html).toContain("The home it needs.");
+    expect(html).toContain("A caution.");
+    expect(count(html, /The home it needs\./g)).toBe(NEIGHBORS.length);
+    expect(html).toMatch(/Well shown|Widely practiced|Tradition says/);
+    expect(html).toContain(NEIGHBOR_LICENSE);
+  });
+
+  it("filters by climate and by part of the world, and says plainly when nothing is left", () => {
+    for (const climate of ["cold", "tropical", "arid"] as const) {
+      const list = wildList(climate, "");
+      expect(list.length).toBeGreaterThan(0);
+      expect(list.length).toBeLessThan(NEIGHBORS.length);
+      expect(list.every((n) => n.climates.includes(climate))).toBe(true);
+    }
+    for (const realm of REALMS) {
+      const list = wildList("", realm);
+      expect(list.length, realm).toBeGreaterThan(0);
+      expect(list.every((n) => n.realms.includes(realm))).toBe(true);
+    }
+    const both = wildList("temperate", "Palearctic");
+    expect(both.every((n) => n.climates.includes("temperate") && n.realms.includes("Palearctic"))).toBe(true);
+    expect(both.length).toBeLessThanOrEqual(wildList("temperate", "").length);
+    expect(both.length).toBeLessThanOrEqual(wildList("", "Palearctic").length);
+  });
+
+  it("names the parts of the world in plain words", () => {
+    expect(html).toContain("Europe and northern Asia");
+    expect(html).toContain("Central and South America");
+    expect(html).not.toMatch(/>Palearctic</);
+    expect(html).toContain("Any climate");
+  });
+
+  it("keeps the library to one h1, two named selects and a live count, with no money and no gendered words", () => {
+    expect(count(html, /<h1[ >]/g)).toBe(1);
+    expect(count(html, /<select/g)).toBe(2);
+    expect(html).toMatch(/<label[^>]*>Climate<\/label>/);
+    expect(html).toMatch(/<label[^>]*>Part of the world<\/label>/);
+    expect(html).toMatch(/<h2[^>]*aria-live="polite"/);
+    expect(html).not.toMatch(/\b(bride|groom|husband|wife)\b/i);
+  });
+});
+
+/* ---------------- courting the land and walking it ---------------- */
+
+/** a land design with docs made by real steps, so the markup shows what the reducer keeps */
+function landWith(steps: Step[], kind: "land" | "wedding" = "land"): View {
+  let docs = newDocs("w9", { ...(kind === "land" ? { kind: "land" as const, name: "Hillside homestead" } : {}), a: { word: "Goddess", name: "Sarah" }, b: { word: "God", name: "John" } }, { now: NOW, id: () => "i1" });
+  let n = 0;
+  for (const s of steps) docs = applyStep(docs, s, partner, { now: NOW, id: () => `p${(n++).toString(36).padStart(5, "0")}` }).docs;
+  return viewFor(docs, partner);
+}
+const PLACE = "p00000";
+const addPlace: Step = { step: "place.add", name: "The south meadow" };
+
+describe("going back to a place", () => {
+  it("keeps visits in time order, whatever order they were added in, and takes one away by its place in the list", () => {
+    const view = landWith([
+      addPlace,
+      { step: "place.visit", id: PLACE, date: "2026-06-20", note: "The swallows were back." },
+      { step: "place.visit", id: PLACE, date: "2026-03-14" },
+      { step: "place.visit", id: PLACE, date: "2026-09-02", note: "We slept there under the stars." },
+    ]);
+    const place = view.plan.land.places[0];
+    expect(visitsInOrder(place.visits).map((v) => v.date)).toEqual(["2026-03-14", "2026-06-20", "2026-09-02"]);
+    // what the screen sends to take one away is the place in the stored list
+    const gone = visitsInOrder(place.visits)[1];
+    const after = landWith([addPlace, { step: "place.visit", id: PLACE, date: "2026-06-20", note: "The swallows were back." }, { step: "place.visit", id: PLACE, date: "2026-03-14" }, { step: "place.visit", id: PLACE, date: "2026-09-02" }, { step: "place.unvisit", id: PLACE, index: gone.index }]);
+    expect(after.plan.land.places[0].visits?.map((v) => v.date)).toEqual(["2026-03-14", "2026-09-02"]);
+  });
+
+  it("writes a night under the stars into the line, for a person or a couple", () => {
+    expect(visitNote(true, " the owl called ", true)).toBe("I slept there under the stars. the owl called");
+    expect(visitNote(true, "", false)).toBe("We slept there under the stars.");
+    expect(visitNote(false, " just light ", false)).toBe("just light");
+    expect(visitNote(false, " ", false)).toBe("");
+    expect(visitNote(false, "x".repeat(LIMITS.note + 50), true)).toHaveLength(LIMITS.note);
+  });
+
+  it("says a day as words, with no time zone to move it", () => {
+    expect(dayWords("2026-03-14")).toBe("March 14, 2026");
+    expect(dayWords("2026-12-01")).toBe("December 1, 2026");
+    expect(dayWords("nonsense")).toBe("nonsense");
+  });
+
+  it("shows the visits, the day they both knew, and the buttons that keep and take them away", () => {
+    const view = landWith(
+      [addPlace, { step: "place.visit", id: PLACE, date: "2026-03-14", note: "Frost on the grass." }, { step: "place.update", id: PLACE, knewOn: "2026-03-14" }, { step: "place.choose", id: PLACE }],
+      "wedding",
+    );
+    const html = held_(view, "place", h(PlaceStage));
+    expect(html).toContain("When we go back");
+    expect(html).toContain("March 14, 2026");
+    expect(html).toContain("Frost on the grass.");
+    expect(html).toContain("The day we both knew");
+    expect(html).toContain("Change the day");
+    expect(html).toContain("Clear the day");
+    expect(html).toContain("We went back");
+    expect(html).toContain('aria-label="Remove the visit of March 14, 2026"');
+    expect(html).toContain("See the direct canon");
+    expect(html).toContain("Book 6, The Book of Kin");
+  });
+
+  it("offers the day of knowing when there is none yet, and no visits list", () => {
+    const html = held_(landWith([addPlace], "wedding"), "place", h(PlaceStage));
+    expect(html).toContain("No visits kept yet");
+    expect(count(html, /The day we both knew/g)).toBe(1);
+    expect(html).not.toContain("Clear the day");
+  });
+
+  it("speaks for one person or a household in a land design, with no both and no wedding", () => {
+    const view = landWith([addPlace, { step: "place.visit", id: PLACE, date: "2026-03-14" }, { step: "place.update", id: PLACE, knewOn: "2026-03-14" }, { step: "place.choose", id: PLACE }]);
+    const html = held_(view, "place", h(PlaceStage));
+    expect(html).toContain("When I go back");
+    expect(html).toContain("I went back");
+    expect(html).toContain("The day I knew");
+    expect(html).toContain("Walk it before you draw it");
+    expect(html).not.toMatch(/\bboth\b/i);
+    expect(html).not.toMatch(/wedding|beloved|God\b|Goddess|\bwe\b/i);
+    expect(html).not.toMatch(/[–—]/);
+  });
+});
+
+describe("walking it before drawing it", () => {
+  it("shows the walk only once a place is chosen", () => {
+    const none = held_(landWith([]), "place", h(PlaceStage));
+    expect(none).not.toContain("Walk it before you draw it");
+    const unchosen = held_(landWith([addPlace]), "place", h(PlaceStage));
+    expect(unchosen).not.toContain("Walk it before you draw it");
+    const chosen = held_(landWith([addPlace, { step: "place.choose", id: PLACE }]), "place", h(PlaceStage));
+    expect(chosen).toContain("Walk it before you draw it");
+  });
+
+  it("lists the three walks as ticks, says they are only a reminder kept here, and ends with a link to the design stage", () => {
+    const html = held_(landWith([addPlace, { step: "place.choose", id: PLACE }], "wedding"), "place", h(PlaceStage));
+    for (const s of WALK_STEPS) expect(html).toContain(s.text);
+    expect(WALK_STEPS).toHaveLength(3);
+    expect(count(html.slice(html.indexOf("Walk it before you draw it")), /type="checkbox"/g)).toBeGreaterThanOrEqual(3);
+    expect(html).toContain("just a reminder for you");
+    expect(html).toContain("stay in this browser");
+    expect(html).toMatch(/href="\/w\/abc123xyz9\/design"[^>]*>On to drawing it</);
+    expect(html).toContain("Book 8 part 2");
+    expect(html).not.toMatch(/\b(bride|groom|husband|wife)\b/i);
+  });
+
+  it("keeps its ticks under a key of its own for each design", () => {
+    expect(walkKey("abc")).toBe("wr-walk-abc");
+    expect(walkKey("abc")).not.toBe(walkKey("abd"));
+  });
+});
+
+/* ---------------- how we met ---------------- */
+
+describe("the story prompts", () => {
+  const met = (text: string | undefined, key: Parameters<typeof composeMet>[1], value: string) => composeMet(text, key, value);
+
+  it("compose three lines into the one saved text, above what was written freely, in the order of the prompts", () => {
+    let t = met("We have been friends for years.", "hands", "a carved spoon");
+    t = met(t, "where", "the midsummer festival");
+    t = met(t, "hour", "we talked at the edge of the dancing");
+    expect(t.split("\n")).toEqual([
+      "Where we met: the midsummer festival",
+      "The hour we first talked: we talked at the edge of the dancing",
+      "What my hands made for you: a carved spoon",
+      "We have been friends for years.",
+    ]);
+    expect(metParts(t)).toEqual({ where: "the midsummer festival", hour: "we talked at the edge of the dancing", hands: "a carved spoon" });
+  });
+
+  it("changes a line in place, takes it out when it is emptied, and leaves the free text alone", () => {
+    const start = "Where we met: a market\nWhat my hands made for you: a bowl\nIt rained.";
+    expect(met(start, "where", "the orchard sale")).toBe("Where we met: the orchard sale\nWhat my hands made for you: a bowl\nIt rained.");
+    expect(met(start, "hands", "  ")).toBe("Where we met: a market\nIt rained.");
+    expect(met("Where we met: a market", "where", "")).toBe("");
+    expect(met(undefined, "where", "")).toBe("");
+    expect(met(undefined, "hour", "an hour")).toBe("The hour we first talked: an hour");
+    expect(met("x", "where", "a  b\n c")).toBe("Where we met: a b c\nx");
+  });
+
+  it("show above the free text for a wedding, with the books' telling in a closed panel", () => {
+    const html = stage(h(StoryStage), "story");
+    for (const p of MET_PROMPTS) expect(html).toContain(p.label);
+    expect(html).toContain("Where we met");
+    expect(html).toContain("The hour we first talked");
+    expect(html).toContain("What my hands made for you");
+    expect(html).toContain("See the direct canon");
+    expect(html).toContain("Book 8 part 2");
+    expect(html.indexOf("The hour we first talked")).toBeLessThan(html.indexOf("In a few lines, if you like"));
+    expect(html).not.toMatch(/\b(bride|groom|husband|wife)\b/i);
+  });
+
+  it("show the saved lines, and look back for a couple who are already together", () => {
+    const view = togetherView();
+    const withLines = { ...view, plan: { ...view.plan, couple: { ...view.plan.couple, howWeMet: "Where we met: a market" } } } as View;
+    const html = held_(withLines, "story", h(StoryStage));
+    expect(html).toContain("Where we met, long ago");
+    expect(html).toContain("Think back");
+    expect(html).toContain('value="a market"');
+    expect(html).not.toContain("Three small questions, if they help you begin");
+  });
+
+  it("are not shown in a land design", () => {
+    const html = held_(landView(), "story", h(StoryStage));
+    expect(html).not.toContain("The hour we first talked");
+    expect(html).not.toContain("What my hands made for you");
+    expect(html).not.toContain("Three small questions");
+  });
+});
+
+describe("the new page offers the starters and a shared design", () => {
+  const land = (search: string) => renderToStaticMarkup(h(Router, { ssrPath: "/w/new", ssrSearch: search } as never, h(New)));
+
+  it("asks Where shall we begin after the land's name, with all five starters, and the books' line about one tree", () => {
+    const html = land("way=land");
+    expect(html).toContain("Where shall we begin?");
+    expect(html.indexOf("What do you call this land?")).toBeLessThan(html.indexOf("Where shall we begin?"));
+    for (const s of STARTERS) {
+      expect(html).toContain(s.name);
+      expect(html).toContain(s.size);
+    }
+    expect(count(html, /type="radio"/g)).toBe(5);
+    expect(html).toContain("even in a pot on a balcony");
+    expect(html).toContain("Book 3");
+    expect(html).not.toMatch(/wedding|beloved|God\b|Goddess/i);
+    expect(html).not.toMatch(/[–—]/);
+  });
+
+  it("keeps the trap and the timer, and has exactly one h1", () => {
+    const html = land("way=land&start=pot");
+    expect(html).toMatch(/name="company"/);
+    expect(html).toMatch(/tabindex="-1"/);
+    expect(count(html, /<h1[ >]/g)).toBe(1);
+    expect(html).toMatch(/type="radio"[^>]*checked=""[^>]*value="pot"/);
+    expect(html).toContain("What is it like where you are?");
+  });
+
+  it("does not offer starters to a wedding or a couple who are already together", () => {
+    expect(land("")).not.toContain("Where shall we begin?");
+    expect(land("way=together")).not.toContain("Where shall we begin?");
+    expect(land("from=abcdefghijkl")).not.toContain("Starting from");
+  });
+
+  it("holds the form while a shared design is being found, and does not show starters over it", () => {
+    const html = land("way=land&from=abcdefghijkl");
+    expect(html).toContain("Looking for that shared design");
+    expect(html).not.toContain("Where shall we begin?");
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Beginning|<button[^>]*disabled/);
   });
 });

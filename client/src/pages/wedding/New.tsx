@@ -13,15 +13,19 @@
  * never see it, so it stays empty.
  */
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useSearch } from "wouter";
-import { Button, ButtonRow, Card, Field, Notice, Page, Segmented, TextArea } from "@/components/wedding/kit";
+import { Button, ButtonRow, Card, Field, Notice, Page, Segmented, Select, TextArea } from "@/components/wedding/kit";
 import { LinkBox } from "@/components/wedding/journey/parts";
-import { buildCreateBody, wayFrom } from "@/components/wedding/journey/newBody";
-import { firstViews, linkFor, TROUBLE, weddingApi, type Trouble } from "@/components/wedding/store";
+import { buildCreateBody, fromParam, fromSteps, startParam, starterSteps, wayFrom } from "@/components/wedding/journey/newBody";
+import { firstViews, linkFor, TROUBLE, useWedding, weddingApi, WeddingProvider, type Trouble } from "@/components/wedding/store";
 import { LAND_COPY, NEW_WAY, PRIVACY_NOTE, STAGE_COPY } from "@shared/wedding/copy";
+import type { PublicDesign } from "@shared/wedding/commons";
+import type { Step } from "@shared/wedding/steps";
+import { starterById, STARTERS, type StarterId } from "@shared/wedding/starters";
 import { booksWords } from "@shared/wedding/terms";
-import { LIMITS, type Links, type Word } from "@shared/wedding/types";
+import { LIMITS, type Climate, type Links, type Word } from "@shared/wedding/types";
+import { getDesign } from "./commonsApi";
 import "@/styles/wedding.css";
 
 const WORDS = [
@@ -34,8 +38,73 @@ interface Made {
   links: Links;
 }
 
+const CLIMATES: { value: Climate; label: string }[] = [
+  { value: "cold", label: "Cold: long winters and deep frost" },
+  { value: "temperate", label: "Temperate: four seasons" },
+  { value: "mediterranean", label: "Mediterranean: hot dry summers" },
+  { value: "subtropical", label: "Subtropical: hot, humid, little frost" },
+  { value: "tropical", label: "Tropical: warm all year" },
+  { value: "arid", label: "Dry: little rain, hot days" },
+];
+
+/** What the books say about beginning small. Close paraphrase, with book and chapter. */
+export const BEGIN_SMALL = {
+  line: "The books say the smallest true beginning is one tree planted this weekend, even in a pot on a balcony, and that basil on a windowsill counts too.",
+  source: "Book 3, Put your vision of happiness into practice. Book 8 part 1, A fine state of affairs.",
+};
+
+/**
+ * A new land design that begins with something already on it. The design is
+ * made and open in this wedding's own store, so the size and the plants go
+ * in as ordinary steps, one after another, and then it opens on the design.
+ */
+function Laying({ sid, steps }: { sid: string; steps: Step[] }) {
+  const { act, error } = useWedding();
+  const [, navigate] = useLocation();
+  const started = useRef(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void (async () => {
+      for (const step of steps) {
+        const r = await act(step);
+        if (!r) {
+          setFailed(true);
+          return;
+        }
+      }
+      navigate(`/w/${sid}/design`, { replace: true });
+    })();
+  }, [act, navigate, sid, steps]);
+
+  return (
+    <div className="pt-16 md:pt-24">
+      <Page eyebrow={NEW_WAY.land.eyebrow} title={failed ? "Your land is made" : "Laying out your land"} lead={failed ? "I could not place everything just now. The land is yours and nothing is lost, and you can draw the rest by hand." : "One moment, while the first plants go onto the map."}>
+        {failed ? (
+          <>
+            {error ? <Notice tone="care">{TROUBLE[error]}</Notice> : null}
+            <ButtonRow className="mt-4">
+              <Button href={`/w/${sid}/design`} size="large">
+                On to the design
+              </Button>
+            </ButtonRow>
+          </>
+        ) : (
+          <p className="wr-hint mt-4" role="status">
+            Working.
+          </p>
+        )}
+      </Page>
+    </div>
+  );
+}
+
 export default function New() {
-  const way = wayFrom(useSearch());
+  const search = useSearch();
+  const way = wayFrom(search);
+  const fromId = way === "land" ? fromParam(search) : null;
   const [, navigate] = useLocation();
   const c = STAGE_COPY.story;
   const together = way === "together";
@@ -52,6 +121,24 @@ export default function New() {
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [made, setMade] = useState<Made | null>(null);
+  const [starterId, setStarterId] = useState<StarterId | null>(() => (way === "land" ? startParam(search) : null));
+  const [climate, setClimate] = useState<Climate>("temperate");
+  const [shared, setShared] = useState<{ state: "none" } | { state: "loading" } | { state: "gone" } | { state: "ok"; design: PublicDesign }>({ state: fromId ? "loading" : "none" });
+  const [laying, setLaying] = useState<{ sid: string; steps: Step[] } | null>(null);
+
+  // a design someone shared, to begin from
+  useEffect(() => {
+    if (!fromId) return;
+    let alive = true;
+    void getDesign(fromId).then((r) => {
+      if (alive) setShared(r.ok ? { state: "ok", design: r.data } : { state: "gone" });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [fromId]);
+  const starter = starterById(starterId);
+  const from = shared.state === "ok" ? shared.design : null;
 
   const couple = {
     couple: {
@@ -77,11 +164,24 @@ export default function New() {
     }
     firstViews.set(r.data.sid, r.data.view);
     if (way === "land") {
-      // a design on its own has no beloved to invite: go straight to the land
-      navigate(`/w/${r.data.sid}/place`);
+      // a design on its own has no beloved to invite. One that begins with a starter or a shared design opens on the design; any other opens on the land
+      const steps = from ? fromSteps(from) : starter ? starterSteps(starter, climate) : null;
+      if (steps?.length) {
+        setLaying({ sid: r.data.sid, steps });
+        return;
+      }
+      navigate(`/w/${r.data.sid}/${steps ? "design" : "place"}`);
       return;
     }
     setMade({ sid: r.data.sid, links: r.data.links });
+  }
+
+  if (laying) {
+    return (
+      <WeddingProvider key={laying.sid} sid={laying.sid} first={firstViews.get(laying.sid)} fallback={() => <Laying sid={laying.sid} steps={[]} />}>
+        <Laying sid={laying.sid} steps={laying.steps} />
+      </WeddingProvider>
+    );
   }
 
   if (made) {
@@ -144,6 +244,73 @@ export default function New() {
             />
             <Field label={NEW_WAY.land.nameLabel} value={nameA} onChange={(e) => setNameA(e.target.value)} maxLength={80} autoComplete="given-name" />
           </Card>
+        ) : null}
+
+        {way === "land" && shared.state === "ok" ? (
+          <Card tone="river" className="mt-4" aria-live="polite">
+            <h2 className="m-0 text-[1.2rem] font-medium">Starting from a shared design</h2>
+            <p className="mt-2 mb-0 text-[1.02rem]">
+              Starting from {shared.design.title}, a design shared by {shared.design.by ? shared.design.by : "someone in the library"}.
+            </p>
+            <p className="wr-hint mt-1">
+              You get its land and its plants as a copy of your own, with nothing offered as a gift. Change anything you like. It stays private to you.
+            </p>
+          </Card>
+        ) : null}
+        {way === "land" && shared.state === "loading" ? <p className="wr-hint mt-4" role="status">Looking for that shared design.</p> : null}
+        {way === "land" && shared.state === "gone" ? (
+          <Notice tone="ask" title="That design is not here" className="mt-4">
+            It may have been withdrawn by the person who shared it, or the link may be a little off. You can begin with one of these instead.
+          </Notice>
+        ) : null}
+
+        {way === "land" && shared.state !== "ok" && shared.state !== "loading" ? (
+          <fieldset className="mt-6 border-0 p-0" style={{ minInlineSize: 0 }}>
+            <legend className="p-0 text-[1.3rem] font-medium">Where shall we begin?</legend>
+            <p className="wr-hint mt-1">{BEGIN_SMALL.line}</p>
+            <p className="wr-hint">{BEGIN_SMALL.source}</p>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Where shall we begin?">
+              {STARTERS.map((st) => {
+                const on = st.id === starterId;
+                return (
+                  <label
+                    key={st.id}
+                    className={`wr-card flex min-h-[44px] cursor-pointer flex-col gap-1 ${on ? "wr-card-selected" : ""}`}
+                    style={{ padding: "0.9rem 1rem" }}
+                  >
+                    <span className="flex items-start gap-3">
+                      <input
+                        type="radio"
+                        name="starter"
+                        value={st.id}
+                        checked={on}
+                        onChange={() => setStarterId(st.id)}
+                        className="mt-1 h-5 w-5 flex-none"
+                      />
+                      <span>
+                        <span className="block text-[1.1rem] font-semibold leading-snug">{st.name}</span>
+                        <span className="block text-[0.95rem] text-[var(--wr-soft)]">{st.size}</span>
+                      </span>
+                    </span>
+                    <span className="block text-[1rem] leading-snug">{st.line}</span>
+                  </label>
+                );
+              })}
+            </div>
+            {starter ? (
+              <div className="mt-3">
+                <Select
+                  label="What is it like where you are?"
+                  hint="The plants are chosen to suit this. You can change it later."
+                  value={climate}
+                  onChange={(e) => setClimate(e.target.value as Climate)}
+                  options={CLIMATES}
+                />
+              </div>
+            ) : (
+              <p className="wr-hint mt-2">Or skip this, and begin with the land itself.</p>
+            )}
+          </fieldset>
         ) : null}
 
         {way !== "land" ? (
@@ -218,7 +385,7 @@ export default function New() {
         {way === "land" ? null : <p className="wr-hint mt-4">{together ? NEW_WAY.together.hint : NEW_WAY.wedding.hint}</p>}
 
         <ButtonRow className="mt-4">
-          <Button type="submit" size="large" disabled={busy}>
+          <Button type="submit" size="large" disabled={busy || shared.state === "loading"}>
             {busy ? "Beginning" : way === "land" ? NEW_WAY.land.begin : "Begin, and invite my beloved"}
           </Button>
         </ButtonRow>
