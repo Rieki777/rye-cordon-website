@@ -33,6 +33,7 @@ import WhatIsIt from "./WhatIsIt";
 import GuildSheet, { GuildOffer } from "./GuildSheet";
 import Wholeness from "./Wholeness";
 import NeighborsPanel from "./NeighborsPanel";
+import PlantingDayCall from "@/components/wedding/circle/PlantingDayCall";
 import type { Neighbor } from "@shared/wedding/neighbors";
 import LayerToggles, { presentLayers, useHiddenLayers } from "./LayerToggles";
 import {
@@ -719,6 +720,7 @@ export default function DesignStage() {
     <>
       <Wholeness plan={plan} onGo={goTo} />
       <NeighborsPanel plan={plan} onPlace={placeHome} />
+      <PlantingDayCall className="mt-3" />
     </>
   );
   const landPanel = (

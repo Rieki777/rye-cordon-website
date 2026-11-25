@@ -444,7 +444,7 @@ export const PLANTING_CALL = {
   title: "A planting day",
   what: "A planting day is when the people you ask come with trees and tools, and everyone plants at once. You can design a Space of Love on your own, and ask others when you are ready. In the books, a person alone can begin with the smallest piece, one tree, and a friend comes with others to help finish an unfinished domain.",
   source: "Book 3, Put your vision of happiness into practice. Book 1, The story of Svetlana and Ivan.",
-  opens: "Calling one opens five parts: Who we ask, Your invitation, The circle, The planting day and The living map. Households and guests open their links just as people do for any gathering.",
+  opens: "Calling one opens five parts: Who we ask, Your invitation, The circle, The planting day and The living map. Households and friends open their links just as people do for any gathering.",
   call: "Call a planting day",
   called: "You have called a planting day.",
   calledLead: "Your people can be asked, and the circle, the day and the living map are open to you.",
