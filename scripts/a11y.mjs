@@ -17,6 +17,8 @@ const ROUTES = [
   "/blog/governance-without-hierarchy", "/book", "/book/neighborgood", "/resources", "/contact", "/sources", "/no-such-page",
   // the wedding rite: its public door, creating a wedding, and the sample wedding in each role
   "/games/wedding", "/w/new", "/w",
+  // Space of Love: its home, and the two other ways in (a couple already together, a land design)
+  "/space", "/w/new?way=land", "/w/new?way=together",
   "/games/wedding/sample/story", "/games/wedding/sample/conditions", "/games/wedding/sample/place", "/games/wedding/sample/design",
   "/games/wedding/sample/elders", "/games/wedding/sample/visiting", "/games/wedding/sample/circle", "/games/wedding/sample/festivities", "/games/wedding/sample/words",
   "/games/wedding/sample/eve", "/games/wedding/sample/day", "/games/wedding/sample/print", "/games/wedding/sample/living",

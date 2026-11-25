@@ -1,16 +1,25 @@
 /*
- * Wedding rite, end to end: drives the real screens of a running build the way
- * people do (a couple, a beloved, elders, households, a guest phone at dawn),
- * on a desktop and on an emulated iPhone 13, and checks the print pack, the
- * isolation between weddings, the headers, the sample wedding and accessibility.
+ * Space of Love, end to end: drives the real screens of a running build the way
+ * people do (a couple, a beloved, elders, households, a guest phone at dawn, and
+ * one person designing a homestead), on a desktop and on an emulated iPhone 13,
+ * and checks the Space of Love home, the land designer (picture, scale, property
+ * line, food forest layers, lines of water and ways, the plant list), our words,
+ * the print pack, the privacy of the picture, the isolation between designs, the
+ * headers, the sample wedding and accessibility.
  *
  *   node scripts/wedding-e2e.mjs http://localhost:3000
  *
- * Start the site with the memory store first, so weddings vanish with it:
+ * Start the site with the memory store first, so designs vanish with it:
  *   WEDDING_STORE=memory NODE_ENV=production PORT=3000 node dist/index.js
- * The server allows 5 new weddings an hour per address, and this script makes
- * 4 (X and Y on the desktop, Z on the phone, and one sent too quickly to be a
- * person), so run it against a fresh server.
+ * The server allows 5 new designs an hour per address, and this script makes
+ * exactly 5 that count: X (a wedding) and Y (a couple already together) on the
+ * desktop, Z (a wedding) on the phone, and one land design on the desktop and
+ * one on the phone. A sixth form is sent too quickly to be a person: the server
+ * answers it and stores nothing, and it is not counted. So run this against a
+ * fresh server, and restart the server before every run.
+ * Four lanes run side by side (the weddings and their isolation; headers and the
+ * sample; the wedding on a phone; the land designer on both sizes). A whole run
+ * takes about three minutes.
  * It prints one line per check, saves a screenshot to e2e-failures/ for every
  * check that fails, and exits 1 when anything failed.
  *
@@ -65,7 +74,9 @@ async function check(name, page, fn) {
     if (page) {
       try {
         mkdirSync(SHOTS, { recursive: true });
-        await page.screenshot({ path: `${SHOTS}${String(++shotN).padStart(2, "0")}-${scope}-${name}`.replace(/[^A-Za-z0-9_./\\:-]+/g, "-").slice(0, 150) + ".png" });
+        // no colon in the file name: on Windows it would start an alternate data stream and cut the name short
+        const file = `${String(++shotN).padStart(2, "0")}-${scope}-${name}`.replace(/[^A-Za-z0-9_.-]+/g, "-").slice(0, 120);
+        await page.screenshot({ path: `${SHOTS}${file}.png` });
       } catch { /* the page may be closed */ }
     }
     return false;
@@ -159,8 +170,10 @@ async function person(opts, tag) {
   page.__errors = errors;
   // the last few calls this person's page made to the wedding API, to explain a failure
   page.__net = [];
+  page.__images = []; // every picture this page fetched: `GET <id> <status>`
   page.on("response", (r) => {
     if (!r.url().includes("/api/w")) return;
+    if (r.url().includes("/api/w/image/") && r.request().method() === "GET") page.__images.push(`${r.url().split("/").pop()} ${r.status()}`);
     page.__net.push(`${((Date.now() - t0) / 1000).toFixed(1)}s ${r.request().method()} ${r.url().replace(BASE, "")} ${r.status()} ${(r.request().postData() ?? "").slice(0, 60)}`);
     if (page.__net.length > 14) page.__net.shift();
   });
@@ -191,9 +204,9 @@ const sidOf = (page) => page.url().match(/\/w\/([^/#?]+)/)?.[1];
 
 /* ---------------------------------------------------------- shared moves */
 
-/** The new-wedding form: pick words, give names, wait out the bot timer, submit. */
-async function createWedding(page, { a, b, nameA, nameB }) {
-  await page.goto(`${BASE}/w/new`);
+/** The new-wedding form: pick words, give names, wait out the bot timer, submit. `way` is "wedding" or "together". */
+async function createWedding(page, { a, b, nameA, nameB, way = "wedding" }) {
+  await page.goto(`${BASE}/w/new?way=${way}`);
   const begin = page.getByRole("button", { name: /Begin, and invite my beloved/ });
   await begin.waitFor();
   if (a) await press(page, page.getByRole("group", { name: "You are" }).getByRole("button", { name: a, exact: true }));
@@ -541,6 +554,68 @@ async function weddingX() {
     must(!/Lindqvist|Marta|walnut|warm bread|rosa\./i.test(view), "the elder's view carries circle data");
   });
 
+  // 5b. Our words: two parts each, from two browsers, private to the two partners
+  const OUR = {
+    a: { you: "Ben, you are the reason the mulberry gets planted at all.", land: "Land, I will walk you in every season and learn the mulberry hours." },
+    b: { life: "To the bees and the hens and the mulberry birds: you are welcome here.", god: "However I name you, be with Asha and with this mulberry land." },
+  };
+  const OUR_TITLE = { you: "To each other", land: "To the land", life: "To the life we will tend here", god: "To God, as we see God" };
+  const seatPage = { a: pa, b: pb };
+  const seatCtx = { a: A.ctx, b: B.ctx };
+  const seatName = { a: "Asha", b: "Ben" };
+  for (const seat of ["a", "b"]) {
+    await check(`our words: ${seatName[seat]} writes two parts, and they are kept`, seatPage[seat], async () => {
+      const pg = seatPage[seat];
+      await goStage(pg, "words");
+      for (const [part, words] of Object.entries(OUR[seat])) {
+        await pg.getByRole("textbox", { name: OUR_TITLE[part], exact: true }).fill(words);
+      }
+      await until(
+        async () => {
+          // each partner's link has its own session id
+          const v = await (await seatCtx[seat].request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sidOf(pg) } })).json();
+          const kept = v.plan.couple.seats[seat].vows ?? {};
+          return Object.entries(OUR[seat]).every(([p, w]) => kept[p] === w);
+        },
+        8000,
+        "the words to be kept on the server when typing rests",
+      );
+    });
+  }
+  for (const seat of ["a", "b"]) {
+    const them = seat === "a" ? "b" : "a";
+    await check(`our words: ${seatName[seat]} reads ${seatName[them]}'s words, and cannot edit them`, seatPage[seat], async () => {
+      const pg = seatPage[seat];
+      await goStage(pg, "words");
+      await pg.getByRole("heading", { name: `${seatName[them]}'s words` }).waitFor();
+      const t = await mainText(pg);
+      for (const w of Object.values(OUR[them])) must(t.includes(w), `the other partner's words are not shown: "${w}"`);
+      const boxes = await pg.getByRole("textbox").evaluateAll((els) => els.map((e) => e.value));
+      for (const w of Object.values(OUR[them])) must(!boxes.includes(w), "the other partner's words sit in a box you can type in");
+      for (const w of Object.values(OUR[seat])) must(boxes.includes(w), `your own words did not come back after a reload: "${w}"`);
+    });
+  }
+  await check("our words: no household or elder page, page source or API view carries any of them", h1, async () => {
+    const everything = Object.values(OUR).flatMap((o) => Object.values(o));
+    const hit = (str) => everything.find((w) => str.includes(w)) ?? (/mulberry/i.test(str) ? "mulberry" : null);
+    for (const [who, pg, c, stage] of [
+      ["household one", h1, H1.ctx, "words"],
+      ["household one", h1, H1.ctx, "day"],
+      ["household two", h2, H2.ctx, "circle"],
+      ["the elder", pe, E.ctx, "elders"],
+    ]) {
+      await goStage(pg, stage);
+      const src = await pg.content();
+      must(!hit(src), `${who} /${stage}: the page source holds "${hit(src)}"`);
+      const shown = await text(pg);
+      must(!hit(shown), `${who} /${stage}: the page shows "${hit(shown)}"`);
+      for (const p of ["/api/w/me", "/api/w/export", "/api/w/links"]) {
+        const body = await (await c.request.get(`${BASE}${p}`, { headers: { "X-Wedding": sidOf(pg) } })).text();
+        must(!hit(body), `${who}: ${p} carries "${hit(body)}"`);
+      }
+    }
+  });
+
   // 6. ceremony
   await check("ceremony: the couple sets a date and begins the speech", pa, async () => {
     await h1.goto(`${BASE}/w/${sidOf(h1)}/day${new URL(links.h1).hash}`);
@@ -580,6 +655,9 @@ async function weddingX() {
     const t = await text(pa);
     must(t.includes("my beloved Goddess, Ben"), `Asha's closing words should name "my beloved Goddess, Ben"`);
     must(t.includes("my beloved God, Asha"), `Ben's closing words should name "my beloved God, Asha"`);
+    // Our words: what each partner wrote shows to the couple in the words phase, in order
+    must((await pa.locator("[data-own-words]").count()) === 2, "the words phase should show both partners' own words");
+    for (const w of [...Object.values(OUR.a), ...Object.values(OUR.b)]) must(t.includes(w), `the words phase does not show "${w}"`);
     await check("axe: " + "X /day (the words)", pa, () => axeScan(pa, "X /day (the words)", 1280));
   });
   await check("ceremony: the planting, and the land is planted", pa, async () => {
@@ -594,15 +672,20 @@ async function weddingX() {
   });
 
   // 7. print
-  await check("print: all five parts, no @, no site header or footer, household one's name on a guest card", pa, async () => {
+  await check("print: all seven parts (with the plant list and Our words), no @, no site header or footer, household one's name on a guest card", pa, async () => {
     await goStage(pa, "print");
     await pa.emulateMedia({ media: "print" });
+    await pa.locator(".wp-part").first().waitFor();
     await pa.waitForTimeout(300);
     const parts = await pa.locator(".wp-part").count();
-    must(parts === 5, `expected 5 print parts, found ${parts}`);
-    for (const id of ["wp-map-h", "wp-cards-h", "wp-speech-h", "wp-stakes-h", "wp-eve-h"]) {
+    must(parts === 7, `expected 7 print parts (map, plant list, cards, speech, our words, stakes, eve), found ${parts}`);
+    for (const id of ["wp-map-h", "wp-plants-h", "wp-cards-h", "wp-speech-h", "wp-ourwords-h", "wp-stakes-h", "wp-eve-h"]) {
       must(await pa.locator(`#${id}`).isVisible(), `part ${id} is not visible in print`);
     }
+    must(/The plant list/.test(await pa.locator("#wp-plants-h").innerText()), "the plant list page does not say so");
+    const ours = await pa.locator("#wp-ourwords-h").locator("xpath=ancestor::section[1]").innerText();
+    must(/Our words/.test(ours), "the Our words page does not say so");
+    for (const w of [...Object.values(OUR.a), ...Object.values(OUR.b)]) must(ours.includes(w), `the Our words page does not hold "${w}"`);
     const t = await text(pa);
     must(!t.includes("@"), `the print text contains an at sign: ...${t.slice(Math.max(0, t.indexOf("@") - 40), t.indexOf("@") + 40)}...`);
     const chrome = await pa.evaluate(() => {
@@ -659,16 +742,20 @@ async function weddingY() {
   const A = await person(DESK, "Y-a");
   const pa = A.page;
   let made;
-  await check("Y setup: both partners are Goddess", pa, async () => {
-    made = await createWedding(pa, { a: "Goddess", b: "Goddess", nameA: "Maya", nameB: "Noor" });
+  // Y is the couple who were already together: it begins at /w/new?way=together
+  await check("Y setup (already together, way=together): both partners are Goddess", pa, async () => {
+    made = await createWedding(pa, { a: "Goddess", b: "Goddess", nameA: "Maya", nameB: "Noor", way: "together" });
   });
   if (!made) return null;
   const FORBID = /\b(bride|groom|husband|wife|brides|grooms|husbands|wives)\b/i;
   await check("Y: the story stage uses Goddess for both partners", pa, async () => {
     await pa.goto(`${BASE}/w/${made.sid}/story`);
     await ready(pa);
+    await waitText(pa, "I am ready to help you", 10000); // the words appear once the design has loaded
     const t = await text(pa);
     must(/You are here as Maya/.test(t), "the page does not say who Maya is here as");
+    must(/already together/i.test(t) && /Two people who chose each other/.test(t), "the story does not speak to people who are already together");
+    must(/How we found each other/.test(t) && !/How we met/.test(t) && !/Who is this union for/.test(t), "the story still asks how a couple met, as if they were new to each other");
     must(t.includes("With you, my beautiful Goddess,") && t.includes("My Goddess, I am ready"), "the opening words do not say Goddess for both");
     const pressedOf = (w) => pa.getByRole("button", { name: w, exact: true }).evaluateAll((bs) => bs.filter((b) => b.getAttribute("aria-pressed") === "true").length);
     must((await pressedOf("Goddess")) === 2, "expected Goddess pressed for both seats");
@@ -908,11 +995,16 @@ async function weddingZ() {
     await pa.getByRole("heading", { name: "The land is planted" }).waitFor();
     await noSideways(pa);
   });
-  await check("Z: the print stage opens by tap, with all five parts, and no sideways scroll", pa, async () => {
+  await check("Z: the print stage opens by tap, with six parts (the plant list too, and no Our words until some are written), and no sideways scroll", pa, async () => {
     await pa.goto(`${BASE}/w/${sid}/print`);
     await ready(pa);
     await noSideways(pa);
-    must((await pa.locator(".wp-part").count()) === 5, "expected 5 print parts");
+    await pa.locator(".wp-part").first().waitFor(); // the heading shows before the pack has been drawn
+    await pa.waitForTimeout(300);
+    const nParts = await pa.locator(".wp-part").count();
+    must(nParts === 6, `expected 6 print parts (no Our words are written in Z), found ${nParts}: ${(await pa.locator(".wp-part h2, .wp-part p.wp-eyebrow").allInnerTexts()).join(" | ")}`);
+    must(/The plant list/.test(await pa.locator("#wp-plants-h").innerText()), "the print has no plant list page");
+    must((await pa.locator("#wp-ourwords-h").count()) === 0, "an Our words page is printed though nothing is written");
     must(/Kofi/.test(await pa.locator("#wp-map-h").innerText()) && /Space of Love design/.test(await pa.locator("#wp-map-h").innerText()), "the print heading does not name them and their design");
   });
   await sweep(pa, COUPLE_STAGES, "Z couple", { sideways: true });
@@ -932,6 +1024,478 @@ async function weddingZ() {
     await noSideways(ph);
     await axeScan(ph, "Z household /day", 390);
   });
+}
+
+/* ===================================== the land designer (desktop and phone) */
+
+/** A promise that is settled from outside, so the two land lanes can hand each other a session. */
+function defer() {
+  const d = {};
+  d.promise = new Promise((res, rej) => {
+    d.resolve = res;
+    d.reject = rej;
+  });
+  d.promise.catch(() => {}); // a lane that never waits for it must not crash the run
+  return d;
+}
+const LAND = { desk: defer(), phone: defer(), privacyDone: defer() };
+const LAND_STAGE_IDS = ["place", "design", "elders", "print", "settings"];
+const LAND_STAGE_TITLES = ["The land", "The design", "Other eyes", "Print", "Settings"];
+
+/** A real JPEG, drawn in the page with a canvas, as bytes. */
+async function makeJpeg(page, w, h, hue) {
+  const b64 = await page.evaluate(
+    async ([w, h, hue]) => {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const g = c.getContext("2d");
+      g.fillStyle = `hsl(${hue}, 40%, 62%)`;
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = "#2f6b3a";
+      g.fillRect(w * 0.1, h * 0.12, w * 0.45, h * 0.5);
+      g.fillStyle = "#3b6ea5";
+      g.fillRect(w * 0.6, h * 0.5, w * 0.3, h * 0.38);
+      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.8));
+      let s = "";
+      for (const x of new Uint8Array(await blob.arrayBuffer())) s += String.fromCharCode(x);
+      return btoa(s);
+    },
+    [w, h, hue],
+  );
+  return Buffer.from(b64, "base64");
+}
+
+const mapSvg = (page) => page.locator('svg[aria-label^="Map of the land"]').first();
+
+/** Tap the map at a place given as a fraction of its width and height. */
+async function tapMap(page, fx, fy) {
+  const svg = mapSvg(page);
+  await svg.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  const [w, h] = await svg.evaluate((e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height]);
+  const position = { x: Math.round(w * fx), y: Math.round(h * fy) };
+  if (page.__phone) await svg.tap({ position });
+  else await svg.click({ position });
+  await page.waitForTimeout(120);
+}
+
+/** What the server holds for the person on this page (the API, to know the truth under the screen). */
+async function viewOf(ctx, sid) {
+  const r = await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } });
+  must(r.ok(), `/api/w/me answered ${r.status()}`);
+  return r.json();
+}
+
+/** Open the "Your land" panel if it is folded (a phone folds it once the land has a picture or a line). */
+async function openLandPanel(page) {
+  const toggle = page.locator("button[aria-controls=land-body]");
+  await toggle.waitFor();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await press(page, toggle);
+  await page.locator("#land-body").waitFor();
+}
+
+/** Show a group of the palette: a phone has tabs for them, a desktop lists them all. */
+async function paletteGroup(page, name) {
+  if (page.__phone) {
+    const tabs = page.getByRole("group", { name: "Kinds of things to place" });
+    await press(page, tabs.getByRole("button", { name, exact: true }));
+  }
+  const group = page.getByRole("group", { name, exact: true });
+  await group.first().waitFor();
+  return group.first();
+}
+
+/** The numbers in "100 by 75 meters, 0.8 hectares ..." (the land's size line in the panel). */
+async function landSize(page) {
+  const t = await page.locator("#land-sum").innerText();
+  const m = t.match(/(\d+(?:\.\d+)?) by (\d+(?:\.\d+)?) meters/);
+  must(m, `the land's size line does not read "W by D meters": "${t}"`);
+  return { w: Number(m[1]), d: Number(m[2]), line: t.replace(/\s+/g, " ").trim() };
+}
+
+async function landDesigner(opts, label) {
+  const { ctx, page: pg } = await person(opts, `land-${label}`);
+  const phone = !!opts.isMobile;
+  const width = opts.viewport?.width ?? 390;
+  const me = LAND[label];
+  let sid = null;
+  let linkKey = null;
+  const items = async () => (await viewOf(ctx, sid)).plan.items;
+  const landOf = async () => (await viewOf(ctx, sid)).plan.land;
+
+  /* ---- the Space of Love home ---- */
+  await check("/space: three ways in, Open my design, a sample, and the Space of Love tab in the nav", pg, async () => {
+    await pg.goto(`${BASE}/space`);
+    await pg.getByRole("heading", { level: 1, name: "Space of Love" }).waitFor();
+    const hrefs = await pg.locator("#ways a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+    must(JSON.stringify(hrefs) === JSON.stringify(["/w/new?way=wedding", "/w/new?way=together", "/w/new?way=land"]), `the three ways in link to ${JSON.stringify(hrefs)}`);
+    must((await pg.getByRole("link", { name: "Open my design", exact: true }).getAttribute("href")) === "/w", "Open my design does not go to /w");
+    const sample = await pg.getByRole("link", { name: /sample/i }).first().getAttribute("href");
+    must(/^\/games\/wedding\/sample/.test(sample ?? ""), `the sample link goes to ${sample}`);
+    must((await pg.locator("a[href='/space']").count()) > 0, "the site nav has no Space of Love tab");
+    if (!phone) must((await pg.locator("header a[href='/space']").first().isVisible()), "the Space of Love tab is not visible in the site header");
+    must(!/eslint|undefined|\[object/i.test(await text(pg)), "stray code words on the page");
+    if (phone) await noSideways(pg);
+    await axeScan(pg, "/space", width);
+  });
+  await check("/space: tapping the third way in opens the short land form", pg, async () => {
+    await press(pg, pg.locator("#ways a[href='/w/new?way=land']"));
+    await pg.waitForURL(/\/w\/new\?way=land/);
+    await pg.getByRole("button", { name: /^Begin my design/ }).waitFor();
+    must((await pg.getByRole("group", { name: "You are" }).count()) === 0, "the land form asks God or Goddess, which a land design does not need");
+    await axeScan(pg, "/w/new?way=land", width);
+  });
+
+  /* ---- begin ---- */
+  await check("begin a land design: its name and mine, then straight to the land", pg, async () => {
+    await pg.getByLabel(/call this land/i).fill(phone ? "Heron Field" : "Willow Bend");
+    await pg.getByLabel("Your name, if you like", { exact: true }).fill(phone ? "Ife" : "Asha");
+    await pg.waitForTimeout(6200); // a form sent within 5 seconds of appearing is treated as a bot
+    await press(pg, pg.getByRole("button", { name: /^Begin my design/ }));
+    await pg.waitForURL(/\/w\/[^/]+\/place/);
+    await ready(pg);
+    sid = sidOf(pg);
+    me.resolve({ ctx, sid });
+    must((await text(pg)).includes(phone ? "Ife" : "Asha"), "the page does not say who is here");
+    must((await viewOf(ctx, sid)).plan.name === (phone ? "Heron Field" : "Willow Bend"), "the design does not hold the name it was given");
+  }).then((ok) => ok || me.reject(new Error("the land design was not created")));
+  if (!sid) return;
+
+  await check("its stages are exactly The land, The design, Other eyes, Print and Settings, and the frame never says wedding", pg, async () => {
+    const nav = pg.getByRole("navigation", { name: "Stages of the rite" }).first();
+    const titles = (await nav.getByRole("link").evaluateAll((as) => as.map((a) => a.textContent.trim()))).filter(Boolean);
+    must(JSON.stringify(titles) === JSON.stringify(LAND_STAGE_TITLES), `the stage list is ${JSON.stringify(titles)}`);
+    const frame = [await nav.innerText(), ...(await pg.locator("#main-content h1").allInnerTexts()), ...(await pg.locator("#main-content header, #main-content .wr-eyebrow").first().allInnerTexts())].join(" | ");
+    must(!/wedding/i.test(frame), `the frame says wedding: ${frame.slice(0, 200)}`);
+    if (phone) await noSideways(pg);
+  });
+  await check("an address for a stage a land design does not have lands on the design", pg, async () => {
+    for (const id of ["circle", "words", "day"]) {
+      await pg.goto(`${BASE}/w/${sid}/${id}`);
+      await ready(pg);
+      await until(async () => /\/design$/.test(new URL(pg.url()).pathname), 6000, `/${id} to land on the design`);
+      must(/The design/.test(await pg.locator("#main-content h1").innerText()) || (await pg.getByRole("button", { name: "Start with bare land" }).count()) > 0 || (await mapSvg(pg).count()) > 0, `/${id} did not show the design`);
+    }
+  });
+
+  /* ---- bare land and the picture ---- */
+  await check("start with bare land: an empty map, and the Your land panel", pg, async () => {
+    await goStage(pg, "design");
+    await press(pg, pg.getByRole("button", { name: "Start with bare land" }));
+    await mapSvg(pg).waitFor();
+    must((await items()).length === 0, "bare land has items");
+    await openLandPanel(pg);
+    const size = await landSize(pg);
+    must(size.w === 100 && size.d === 100, `bare land starts at ${size.line}`);
+  });
+
+  let img1 = null;
+  let sizeBefore = null;
+  await check("a picture: a real JPEG made in the page goes under the map, and the land's size follows it", pg, async () => {
+    sizeBefore = await landSize(pg);
+    const jpeg = await makeJpeg(pg, 400, 300, 95);
+    await pg.locator("#land-body input[type=file]").setInputFiles({ name: "aerial.jpg", mimeType: "image/jpeg", buffer: jpeg });
+    await waitText(pg, "Your picture is in place", 15000);
+    const land = await landOf();
+    must(land.image && land.image.id, "the server holds no picture for the land");
+    img1 = land.image;
+    must(Math.abs(img1.pxW / img1.pxH - 4 / 3) < 0.02, `the picture is ${img1.pxW} by ${img1.pxH}, not 4 to 3`);
+    // until the scale is set, the picture is laid across the land's width, and the land keeps its own size
+    must(Math.abs(img1.pxW * img1.mPerPx - land.widthM) < 0.5, `the picture is ${(img1.pxW * img1.mPerPx).toFixed(1)} meters wide on a land ${land.widthM} meters wide`);
+    must(img1.scaled === false, "a picture nobody has measured is marked as scaled");
+    // the app fetches the picture with the design's own header and draws it from memory (a blob address)
+    await until(async () => (await pg.locator("svg image[href^='blob:']").count()) > 0, 8000, "the picture drawn under the map");
+    must(pg.__images.includes(`${img1.id} 200`), "the page never fetched the picture from the server");
+  });
+  await check("a file that is not a picture is refused kindly, and the picture stays", pg, async () => {
+    const input = pg.locator("#land-body input[type=file]");
+    await input.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("my plans, written down") });
+    await waitText(pg, "does not look like a picture", 5000);
+    must(/JPEG, PNG or WebP/.test(await text(pg)), "the refusal does not say which pictures work");
+    await input.setInputFiles({ name: "fake.jpg", mimeType: "image/jpeg", buffer: Buffer.from("this is not really a jpeg at all, only words") });
+    await until(async () => /could not (open|add)/i.test(await text(pg)), 8000, "a kind refusal for a file that says it is a JPEG and is not");
+    must((await landOf()).image?.id === img1.id, "the picture changed after a refused file");
+  });
+
+  /* ---- the scale ---- */
+  await check("set the scale: two taps, the meters, and the land takes the picture's size", pg, async () => {
+    await press(pg, pg.getByRole("button", { name: "Set the scale", exact: true }));
+    await tapMap(pg, 0.2, 0.5);
+    await tapMap(pg, 0.7, 0.5);
+    const meters = pg.getByLabel("How far apart are they, in meters?", { exact: true });
+    await meters.waitFor();
+    const hint = await pg.getByText(/On the map they are [\d.]+ meters apart now/).first().innerText();
+    const apart = Number(hint.match(/are ([\d.]+) meters/)[1]);
+    must(apart > 10 && apart < 100, `the pins say they are ${apart} meters apart`);
+    const typed = Math.round((apart / 2) * 10) / 10;
+    await meters.fill(String(typed));
+    const before = await landSize(pg);
+    await press(pg, pg.getByRole("button", { name: "Use this distance", exact: true }));
+    await until(async () => (await landSize(pg)).line !== before.line, 8000, "the land's size line to change");
+    const after = await landSize(pg);
+    const expectW = before.w * (typed / apart);
+    must(Math.abs(after.w - expectW) < 1.5, `half the distance should halve the land: expected about ${expectW.toFixed(1)} meters wide, the land is ${after.line}`);
+    must(Math.abs(after.w / after.d - img1.pxW / img1.pxH) < 0.03, `the land is not the picture's shape: ${after.line}`);
+    const land = await landOf();
+    must(land.image.scaled === true, "the picture is not marked as scaled");
+    must(Math.abs(land.widthM - land.image.pxW * land.image.mPerPx) < 0.5, "the land is not as wide as the picture");
+  });
+
+  /* ---- the property line ---- */
+  await check(phone ? "the property line from a rectangle, then a corner dragged" : "draw the property line by taps, close it, then drag a corner", pg, async () => {
+    await openLandPanel(pg);
+    const before = await landSize(pg);
+    await press(pg, pg.getByRole("button", { name: "Draw the property line", exact: true }));
+    if (phone) {
+      await press(pg, pg.getByRole("button", { name: "Start from a rectangle", exact: true }));
+    } else {
+      for (const [x, y] of [[0.12, 0.15], [0.86, 0.1], [0.9, 0.8], [0.2, 0.9]]) await tapMap(pg, x, y);
+      await press(pg, pg.getByRole("button", { name: "Close the line", exact: true }));
+    }
+    await until(async () => (await landOf()).boundary?.length >= 3, 8000, "the property line to be kept");
+    const corners = (await landOf()).boundary;
+    const handle = pg.getByRole("button", { name: /^Corner 1 of \d+ of the property line/ });
+    await handle.waitFor();
+    const was = await handle.getAttribute("aria-label");
+    await handle.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    const box = await handle.boundingBox();
+    must(box, "the first corner has no place on the screen");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await pg.mouse.move(x, y);
+    await pg.mouse.down();
+    await pg.mouse.move(x + 30, y + 30, { steps: 6 });
+    await pg.mouse.up();
+    await until(async () => {
+      const c = (await landOf()).boundary[0];
+      return c.x !== corners[0].x || c.y !== corners[0].y;
+    }, 8000, "the dragged corner to be kept");
+    must((await handle.getAttribute("aria-label")) !== was, "the corner's label did not follow the drag");
+    await press(pg, pg.getByRole("button", { name: "Done", exact: true }));
+    await openLandPanel(pg);
+    await waitText(pg, "inside the line", 5000);
+    const after = await landSize(pg);
+    must(after.line !== before.line, `the land's size line did not change with the property line: "${after.line}"`);
+  });
+
+  /* ---- plants by layer ---- */
+  let first = null;
+  await check("place a layer plant from the Food forest group and name it from the land's own suggestions", pg, async () => {
+    const group = await paletteGroup(pg, "Food forest");
+    await press(pg, group.getByRole("button", { name: /^Low tree/ }));
+    await tapMap(pg, 0.35, 0.35);
+    await pg.getByRole("heading", { name: "What is it?" }).waitFor();
+    const sugg = pg.getByRole("group", { name: "Plants that suit your land" });
+    await sugg.waitFor();
+    const names = await sugg.getByRole("button").allInnerTexts();
+    must(names.length > 0, "no suggestions for a low tree");
+    first = names[0].trim();
+    await press(pg, sugg.getByRole("button").first());
+    await pg.getByRole("heading", { name: "What is it?" }).waitFor({ state: "hidden" });
+    const placed = (await items()).filter((i) => i.role === "layer-plant");
+    must(placed.length === 1 && placed[0].layer === 2, `expected one low tree, the server holds ${JSON.stringify(placed.map((i) => [i.layer, i.label]))}`);
+    must(placed[0].label.toLowerCase().startsWith(first.toLowerCase().slice(0, 8)), `named "${placed[0].label}", not "${first}"`);
+    must(placed[0].plantId, "the plant has no plant id after choosing a suggestion");
+  });
+  const OWN = "Moonberry of the north gate";
+  await check("place a second layer plant (a shrub) and name it in your own words", pg, async () => {
+    const group = await paletteGroup(pg, "Food forest");
+    await press(pg, group.getByRole("button", { name: /^Shrub/ }));
+    await tapMap(pg, 0.6, 0.35);
+    await pg.getByRole("heading", { name: "What is it?" }).waitFor();
+    await pg.getByLabel("Or type its name", { exact: true }).fill(OWN);
+    await press(pg, pg.getByRole("button", { name: "Save its name", exact: true }));
+    await pg.getByRole("heading", { name: "What is it?" }).waitFor({ state: "hidden" });
+    const shrub = (await items()).find((i) => i.role === "layer-plant" && i.layer === 3);
+    must(shrub && shrub.label === OWN, `the shrub is called "${shrub?.label}"`);
+  });
+  await check("Duplicate, and Place more like this", pg, async () => {
+    if (phone) await press(pg, pg.getByRole("button", { name: "Details", exact: true }));
+    const n0 = (await items()).length;
+    await press(pg, pg.getByRole("button", { name: "Duplicate", exact: true }));
+    await until(async () => (await items()).length === n0 + 1, 8000, "a duplicate to appear");
+    if (phone) {
+      const sheet = pg.getByRole("dialog");
+      if (await sheet.count()) await press(pg, sheet.getByRole("button", { name: /^(Close|Done)/ }).first()).catch(() => {});
+    }
+    // choose the first plant again, so "Place more like this" has a plant to copy
+    if (phone) await press(pg, pg.getByRole("button", { name: "Details", exact: true }));
+    await press(pg, pg.getByRole("button", { name: "Place more like this", exact: true }));
+    await pg.getByText("Tap the land to add another", { exact: false }).first().waitFor();
+    await tapMap(pg, 0.5, 0.62);
+    await until(async () => (await items()).length === n0 + 2, 8000, "a stamped copy to appear");
+    await press(pg, pg.getByRole("button", { name: "Done", exact: true }));
+    const shrubs = (await items()).filter((i) => i.label === OWN);
+    must(shrubs.length === 3, `expected three Moonberries (one placed, one duplicated, one stamped), found ${shrubs.length}`);
+  });
+
+  /* ---- a creek ---- */
+  await check("draw a creek point by point, and Finish the line", pg, async () => {
+    const group = await paletteGroup(pg, "Water");
+    await press(pg, group.getByRole("button", { name: /^Creek/ }));
+    for (const [x, y] of [[0.1, 0.9], [0.3, 0.78], [0.55, 0.85], [0.85, 0.7]]) await tapMap(pg, x, y);
+    await press(pg, pg.getByRole("button", { name: "Finish the line", exact: true }));
+    await until(async () => (await items()).some((i) => i.role === "creek"), 8000, "the creek to be kept");
+    const creek = (await items()).find((i) => i.role === "creek");
+    must(creek.path?.length === 4, `the creek has ${creek.path?.length} points, not 4`);
+  });
+
+  /* ---- names, and the list ---- */
+  await check("Names on: the plants' names are written on the map", pg, async () => {
+    const names = pg.getByRole("checkbox", { name: "Names", exact: true });
+    await names.waitFor();
+    if (!(await names.isChecked())) await names.check();
+    const wanted = first.split(/\s+/)[0];
+    // an svg text has no innerText, so read its textContent
+    const written = () => mapSvg(pg).locator("text").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
+    await until(async () => (await written()).some((t) => t.toLowerCase().includes(wanted.toLowerCase())), 6000, `"${wanted}" written on the map`);
+    const texts = (await written()).join(" | ");
+    must(/Moonberry/i.test(texts), `the second plant's name is not on the map: ${texts.slice(0, 300)}`);
+  });
+  await check("the List view has every item, each with an Edit button", pg, async () => {
+    const all = await items();
+    await showList(pg);
+    // the Your land panel has an "Edit the line" button of its own (the property line): it is not an item
+    const buttons = await pg.getByRole("button", { name: /^Edit / }).evaluateAll((bs) => bs.filter((b) => !b.closest("#land-body")).map((b) => b.getAttribute("aria-label") ?? b.textContent));
+    const again = await items();
+    must(buttons.length === all.length, `the list has ${buttons.length} items, the plan has ${all.length} (then ${again.length}: ${JSON.stringify(again.map((i) => [i.role, i.label, i.path?.length]))}): ${JSON.stringify(buttons)}`);
+    for (const i of all) must(buttons.some((b) => b.includes(i.label)), `"${i.label}" is not in the list`);
+    if (phone) await noSideways(pg);
+  });
+
+  /* ---- the picture is private, and a co-designer sees it (desktop only: it needs the other design's session) ---- */
+  if (!phone) {
+    let replaced = null;
+    await check("a different picture replaces the first one", pg, async () => {
+      await goStage(pg, "design");
+      await openLandPanel(pg);
+      const png = await makeJpeg(pg, 320, 320, 200);
+      await pg.locator("#land-body input[type=file]").setInputFiles({ name: "second.jpg", mimeType: "image/jpeg", buffer: png });
+      await until(async () => (await landOf()).image?.id !== img1.id, 15000, "the second picture to replace the first");
+      replaced = (await landOf()).image;
+    });
+    await check("the picture is private: refused with another design's session, no session, an old id and a made-up id", pg, async () => {
+      const other = await LAND.phone.promise.catch(() => null);
+      must(other, "the phone's land design was not made, so there is no other design's session to try");
+      const url = (id) => `${BASE}/api/w/image/${id}`;
+      const mine = await ctx.request.get(url(replaced.id), { headers: { "X-Wedding": sid } });
+      must(mine.status() === 200, `the designer's own session gets ${mine.status()}`);
+      must(/^image\/(jpeg|png|webp)/.test(mine.headers()["content-type"] ?? ""), `content type ${mine.headers()["content-type"]}`);
+      must((mine.headers()["x-content-type-options"] ?? "") === "nosniff", "no nosniff on the picture");
+      must(/private/.test(mine.headers()["cache-control"] ?? ""), `Cache-Control is "${mine.headers()["cache-control"]}", not private`);
+      const noCookie = await browser.newContext();
+      opened.push(noCookie);
+      const tries = [
+        ["another design's session", await other.ctx.request.get(url(replaced.id), { headers: { "X-Wedding": other.sid } })],
+        ["another design's session naming this design's id in the header", await other.ctx.request.get(url(replaced.id), { headers: { "X-Wedding": sid } })],
+        ["no session at all", await noCookie.request.get(url(replaced.id))],
+        ["this design's sid without its cookie", await noCookie.request.get(url(replaced.id), { headers: { "X-Wedding": sid } })],
+        ["an old id (the first picture, replaced)", await ctx.request.get(url(img1.id), { headers: { "X-Wedding": sid } })],
+        ["a made-up id", await ctx.request.get(url(replaced.id.slice(0, -1) + (replaced.id.endsWith("a") ? "b" : "a")), { headers: { "X-Wedding": sid } })],
+        ["a nonsense id", await ctx.request.get(url("not-a-picture"), { headers: { "X-Wedding": sid } })],
+      ];
+      for (const [what, r] of tries) {
+        must(r.status() >= 400 && r.status() < 500, `${what}: answered ${r.status()}`);
+        must(!/^image\//.test(r.headers()["content-type"] ?? ""), `${what}: answered with a picture`);
+      }
+      // the picture is not an open link: the page of this design is not needed, and the id alone opens nothing
+      must((await noCookie.request.get(url(replaced.id))).status() !== 200, "the id alone opens the picture");
+    });
+    await check("a co-designer who joined through the invitation link sees the picture", pg, async () => {
+      const links = await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json();
+      must(links.invite, "a land design has no invitation link in its settings");
+      const co = await person(DESK, "land-co");
+      await co.page.goto(`${BASE}/w#${links.invite}`);
+      await co.page.waitForURL(/\/w\/[^/#]+\/design$/);
+      await ready(co.page);
+      const coSid = sidOf(co.page); // each link has its own session id, so a co-designer's is not the first designer's
+      must(coSid && coSid !== sid, "the invitation gave the co-designer the first designer's session");
+      const r = await co.ctx.request.get(`${BASE}/api/w/image/${replaced.id}`, { headers: { "X-Wedding": coSid } });
+      must(r.status() === 200 && /^image\//.test(r.headers()["content-type"] ?? ""), `the co-designer gets ${r.status()} for the picture`);
+      await until(async () => (await co.page.locator("svg image[href^='blob:']").count()) > 0, 10000, "the picture on the co-designer's map");
+      must(co.page.__images.includes(`${replaced.id} 200`), "the co-designer's page never fetched the picture");
+      const seen = (await viewOf(co.ctx, coSid)).plan.items.length;
+      must(seen === (await items()).length, `the co-designer sees ${seen} items, the designer ${(await items()).length}`);
+      await axeScan(co.page, "land co-designer /design", 1280);
+    });
+    LAND.privacyDone.resolve(true);
+  }
+
+  /* ---- print ---- */
+  await check("print: the map and the plant list by layer, and nothing says wedding", pg, async () => {
+    const all = await items();
+    await goStage(pg, "print");
+    await pg.locator("#wp-land-h").waitFor();
+    const parts = await pg.locator(".wp-part").count();
+    must(parts === 2, `a land design prints 2 pages (the map, the plants), found ${parts}`);
+    const sheet = await pg.locator("#wp-layers-h").locator("xpath=ancestor::section[1]").innerText();
+    must(/The plants, by layer/.test(sheet), "no plant list by layer");
+    must(/2\.\s*low tree/i.test(sheet) && /3\.\s*shrub/i.test(sheet), `the layers used are not named: ${sheet.slice(0, 300)}`);
+    must(sheet.toLowerCase().includes(OWN.toLowerCase()),"the plant named in your own words is not on the list");
+    must(sheet.toLowerCase().includes(first.toLowerCase().slice(0, 8)), `"${first}" is not on the list`);
+    const plants = all.filter((i) => i.role === "layer-plant").reduce((n, i) => n + (i.qty ?? 1), 0);
+    must(new RegExp(`${plants} plants in all`).test(sheet), `the list should say ${plants} plants in all: ${sheet.slice(0, 200)}`);
+    must(!/wedding/i.test(await text(pg)), "the print stage says wedding");
+    await pg.emulateMedia({ media: "print" });
+    await pg.waitForTimeout(250);
+    must(!/wedding/i.test(await text(pg)), "the printed page says wedding");
+    must((await pg.locator("#wp-speech-h, #wp-cards-h, #wp-stakes-h, #wp-eve-h, #wp-ourwords-h, #wp-plants-h").count()) === 0, "a wedding page is in a land design's print");
+    await pg.emulateMedia({ media: "screen" });
+    if (phone) await noSideways(pg);
+  });
+
+  /* ---- the frame never says wedding, on the stages that are not the editor ---- */
+  await check("the land, other eyes and settings never say wedding", pg, async () => {
+    const hits = [];
+    for (const id of ["place", "elders", "settings"]) {
+      await goStage(pg, id);
+      const t = await text(pg);
+      const m = t.match(/wedding/i);
+      if (m) hits.push(`/${id}: "...${t.slice(Math.max(0, m.index - 50), m.index + 40).replace(/\s+/g, " ")}..."`);
+    }
+    must(!hits.length, hits.join("\n"));
+  });
+
+  /* ---- accessibility and sideways scroll on each of its stages ---- */
+  await sweep(pg, LAND_STAGE_IDS, `land ${label}`, { sideways: true });
+  await check(`axe: land ${label} /design as a list`, pg, async () => {
+    await goStage(pg, "design");
+    await showList(pg);
+    await axeScan(pg, `land ${label} /design (list)`, width);
+  });
+
+  /* ---- delete (the phone's design, which has no co-designer, goes at once) ---- */
+  if (phone) {
+    await LAND.privacyDone.promise.catch(() => {}); // the desktop's checks need this design's session until they are done
+    await check("delete the design from settings: it says it is gone, and the session and the private link stop working", pg, async () => {
+      const links = await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json();
+      linkKey = links.me;
+      must(linkKey, "no private link to try afterward");
+      await goStage(pg, "settings");
+      await pg.getByLabel(/Type "delete everything"/).fill("delete everything");
+      await press(pg, pg.getByRole("button", { name: "Delete everything", exact: true }));
+      await pg.getByRole("heading", { name: /is gone$|^Goodbye/ }).waitFor({ timeout: 8000 }).catch(async () => {
+        throw new Error(`no goodbye after deleting. The page says: ${(await mainText(pg)).replace(/\s+/g, " ").slice(-400)} | calls: ${pg.__net.slice(-4).join(" ; ")}`);
+      });
+      const open = await ctx.request.post(`${BASE}/api/w/open`, { data: { key: linkKey } });
+      must(!open.ok(), `the private link still opens (status ${open.status()})`);
+      const me = await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } });
+      must(!me.ok(), `the session still works after the delete (status ${me.status()})`);
+    });
+    // the next poll of the deleted design answers 401: the page should go on saying it is gone, not offer a sign-in link
+    await check("after the delete the page keeps saying so for 15 seconds (it does not turn into a closed page that offers a sign-in link)", pg, async () => {
+      const closed = await pg.getByRole("heading", { name: "This page has closed" }).waitFor({ timeout: 15000 }).then(() => true, () => false);
+      must(!closed, "the page of the deleted design turned into \"This page has closed\", which offers to send a sign-in link");
+    });
+    await check("the deleted design's private link opens nothing and shows nothing of it", pg, async () => {
+      await pg.goto(`${BASE}/w#${linkKey}`);
+      await pg.waitForTimeout(2000);
+      must(!/\/w\/[^/]+\/(design|place)/.test(pg.url()), `the private link still lands inside the design: ${pg.url()}`);
+      must(!/Heron Field/.test(await text(pg)), "the design's name is still on the page after the delete");
+    });
+  }
+  if (!phone) LAND.privacyDone.resolve(true);
+  await ctx.close();
 }
 
 /* ------------------------------------------------------------------- run */
@@ -959,6 +1523,15 @@ try {
     // lane 3: the wedding on a phone
     lane("Z phone", async () => {
       if (!skip.includes("phone")) await weddingZ();
+    }),
+    // lane 4: the land designer, on a desktop and on a phone, side by side (each makes one design)
+    lane("land desktop", async () => {
+      if (skip.includes("land")) return;
+      await landDesigner(DESK, "desk");
+    }),
+    lane("land phone", async () => {
+      if (skip.includes("land")) return;
+      await landDesigner(PHONE, "phone");
     }),
   ]);
   for (const s of settled) if (s.status === "rejected") throw s.reason;
