@@ -1,3 +1,4 @@
+/** @jsxRuntime automatic @jsxImportSource react */
 /*
  * The wedding store: the one place screens get a wedding from and send
  * changes to. A screen reads `view` (already cut down to what this role may
