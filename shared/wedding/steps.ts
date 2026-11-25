@@ -28,7 +28,8 @@ const gift = z.object({
   open: z.boolean(),
   talkFirst: z.boolean().optional(),
   findIt: softText(LIMITS.findIt).optional(),
-  date: ymd.optional(),
+  /** null clears a date that was set */
+  date: ymd.nullable().optional(),
   note: softText(LIMITS.note).optional(),
 });
 

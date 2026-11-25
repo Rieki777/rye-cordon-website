@@ -561,7 +561,7 @@ function QuickEdit({ item }: { item: Item }) {
         void run({
           step: "item.update",
           id: item.id,
-          patch: { gift: { open, talkFirst: talk, findIt: find.trim(), ...(/^\d{4}-\d{2}-\d{2}$/.test(date) ? { date } : {}) } },
+          patch: { gift: { open, talkFirst: talk, findIt: find.trim(), date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null } },
         }).then((r) => r && setSaved(true));
       }}
     >
@@ -576,7 +576,7 @@ function QuickEdit({ item }: { item: Item }) {
         maxLength={LIMITS.findIt}
         onChange={(e) => { setFind(e.target.value); touch(); }}
       />
-      <Field label="The date, for a work party or the feast" type="date" value={date} onChange={(e) => { setDate(e.target.value); touch(); }} hint={item.gift.date ? "A date can be changed here, but not taken away." : undefined} />
+      <Field label="The date, for a work party or the feast" type="date" value={date} onChange={(e) => { setDate(e.target.value); touch(); }} hint="Leave it empty for a gift with no set day." />
       {why ? (
         <Notice tone="care" title={false}>
           {why}

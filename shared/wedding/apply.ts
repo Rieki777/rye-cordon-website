@@ -64,6 +64,16 @@ export function stripUrls(text: string): string {
 }
 
 const isLive = (c: Claim) => !c.releasedAt;
+
+/** A gift as it is stored: a date sent as null, and any text left empty, are simply absent. */
+function cleanGift(g: ItemIn["gift"]): Item["gift"] {
+  const out: Item["gift"] = { open: g.open };
+  if (g.talkFirst) out.talkFirst = true;
+  if (g.findIt?.trim()) out.findIt = g.findIt.trim();
+  if (g.date) out.date = g.date;
+  if (g.note?.trim()) out.note = g.note.trim();
+  return out;
+}
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const onLand = (land: Pick<Land, "widthM" | "depthM">, p: Point) =>
   p.x >= 0 && p.x <= land.widthM && p.y >= 0 && p.y <= land.depthM;
@@ -204,7 +214,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       label: src.label.trim(),
       qty: src.qty,
       when: src.when,
-      gift: { ...src.gift },
+      gift: cleanGift(src.gift),
       touchedBy: seat(),
       touchedAt: ctx.now,
     };
@@ -370,7 +380,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       Object.assign(it, rest);
       if (at) it.at = at;
       if (row) it.row = row;
-      if (gift) it.gift = { ...it.gift, ...gift };
+      if (gift) it.gift = cleanGift({ ...it.gift, ...gift });
       if (partnerOf !== undefined) {
         if (known.has(partnerOf)) it.partnerOf = partnerOf;
         else delete it.partnerOf;

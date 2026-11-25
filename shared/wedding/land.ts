@@ -871,6 +871,7 @@ export function itemsFromLayout(layout: ItemIn[], make: { id: () => string; by: 
   };
   return layout.map((l, i) => ({
     ...l,
+    gift: { ...l.gift, date: l.gift.date ?? undefined },
     id: ids[i],
     partnerOf: resolve(l.partnerOf),
     companionOf: resolve(l.companionOf),
