@@ -45,7 +45,7 @@ def paper_of(img, cell):
     return np.clip(pad, 0.5, 1)
 
 
-def cut(name, cols, rows, solid=True, gain=3.2, grow=9, keep=None, crop=None, hole=1.0):
+def cut(name, cols, rows, solid=True, gain=3.2, grow=9, keep=None, crop=None, hole=1.0, thin=4.5, least=0.1):
     """Returns the paintings of a sheet in reading order, each an RGBA float array."""
     img = load(name)
     if crop:
@@ -71,9 +71,9 @@ def cut(name, cols, rows, solid=True, gain=3.2, grow=9, keep=None, crop=None, ho
         sl = boxes[i]
         hh, ww = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
         edge = sl[0].start <= 1 or sl[1].start <= 1 or sl[0].stop >= H - 1 or sl[1].stop >= W - 1
-        return not (edge and max(hh, ww) / max(1, min(hh, ww)) > 2.2) and max(hh, ww) / max(1, min(hh, ww)) < 4.5 and max(hh, ww) < 1.3 * max(W / cols, H / rows)
+        return not (edge and max(hh, ww) / max(1, min(hh, ww)) > 2.2) and max(hh, ww) / max(1, min(hh, ww)) < thin and max(hh, ww) < 1.3 * max(W / cols, H / rows)
 
-    big = [i + 1 for i in [j for j in order if sound(j)][:want] if areas[i] > 0.1 * areas[order[0]]]
+    big = [i + 1 for i in [j for j in order if sound(j)][:want] if areas[i] > least * areas[order[0]]]
     items = []
     for i in big:
         sl = boxes[i - 1]
@@ -323,18 +323,27 @@ b = cut("buildings", 4, 3)
 ring = cut("buildings", 4, 3, hole=0.0, keep={11})
 b[11] = ring[11]
 BN = ["house.0", "house.1", "house.2", "shed.0", "barn.0", "greenhouse.0", "bath.0", "sleep.0", "outhouse.0", "henhouse.0", "goatshed.0", "gazebo.0"]
+# the small things first painted in three-quarter view were painted again in strict plan view (the topdown sheet)
+REPAINTED = {"well.0", "tank.0", "loghive.0", "loghives.0", "nestbox.0", "gate.0", "henhouse.0", "goatshed.0", "bench.0", "skep.0", "compostheap.0", "stump.0"}
 for j, nm in enumerate(BN):
+    if nm in REPAINTED:
+        continue
     if j < len(b) and b[j] is not None:
         things.add(nm, fit(b[j], 224), nm.split(".")[0])
 f = cut("features", 6, 3, crop=(0.012, 0.02, 0.988, 0.98))
 FN = ["tank.0", "gate.0", "compostbays.0", "compostheap.0", "loghive.0", "loghives.0", "skep.0", "sticks.0", "brush.0", "nestbox.0", "pen.0", "boulders.0", "stone.0", "mound.0", "firering.0", "bench.0", "stump.0"]
 assert len(f) == 17, len(f)
 for j, nm in enumerate(FN):
+    if nm in REPAINTED:
+        continue
     if f[j] is not None:
         things.add(nm, fit(f[j], 176 if nm in ("mound.0", "pen.0", "loghives.0", "compostbays.0") else SMALL), nm.split(".")[0])
-well = cut("features", 1, 1, crop=(0.03, 0.05, 0.172, 0.36))
-if well and well[0] is not None:
-    things.add("well.0", fit(well[0], SMALL), "well")
+top = cut("topdown", 4, 3, thin=14, grow=16, least=0.015)
+TOP = [("well.0", 124), ("tank.0", 124), ("loghive.0", 96), ("loghives.0", 176), ("nestbox.0", 96), ("gate.0", 208), ("henhouse.0", 160), ("goatshed.0", 176), ("bench.0", 120), ("skep.0", 110), ("compostheap.0", 132), ("stump.0", 120)]
+assert len(top) == 12, len(top)
+for (nm, size), spr in zip(TOP, top):
+    if spr is not None:
+        things.add(nm, fit(spr, size), nm.split(".")[0])
 things.build(catalog)
 
 # plants: the small plants of the lower layers
@@ -356,7 +365,43 @@ LB = ["wet.lily", "wet.whitelily", "wet.lotus", "wet.reeds", "wet.cress", "wet.i
 for j, nm in enumerate(LB):
     if j < len(lb) and lb[j] is not None:
         things.add(nm, fit(lb[j], SMALL), nm.split(".")[0])
+# the green forest floor goes with the small plants, which every season loads
+floor = cut("floor", 4, 2, hole=0.55)
+assert len(floor) == 8, len(floor)
+for j in range(4):
+    # lean the leaf mould toward moss, so it sits in a green meadow without a pink cast
+    spr = floor[j].copy()
+    spr[..., :3] = np.clip(spr[..., :3] * 0.66 + np.array(hexrgb("#86a052"), np.float32) * 0.34, 0, 1)
+    things.add(f"floor.green.{j}", fit(spr, 176), "floor-green")
 things.build(catalog)
+
+# the gardens: one atlas for each season, holding the pieces all three kinds of garden are composed from
+rows4 = cut("garden-rows", 2, 2)
+assert len(rows4) == 4, len(rows4)
+for si, season in enumerate(["spring", "summer", "autumn", "winter"]):
+    g = Atlas(f"garden-{season}", quality=76)
+    pieces = [c for c in cut(f"garden-{season}", 5, 3, hole=0.35) if c is not None]
+    assert len(pieces) >= 12, (season, len(pieces))
+    lush = pieces[:-4]
+    if season == "spring":
+        # a polyculture reads as abundance: leave out the two spring patches that are mostly bare soil
+        lush = [p for k, p in enumerate(lush) if k not in (0, 2)]
+    for j, spr in enumerate(lush):
+        g.add(f"poly.{season}.{j}", fit(spr, 208), f"poly-{season}")
+    for j, spr in enumerate(pieces[-4:]):
+        g.add(f"annual.{season}.{j}", fit(spr, 168), f"annual-{season}")
+    g.add(f"rows.{season}.0", fit(rows4[si], 420), "rows")
+    if season == "autumn":
+        for j in range(4):
+            g.add(f"floor.autumn.{j}", fit(floor[4 + j], 176), "floor-autumn")
+    if season == "winter":
+        # the same fallen leaves, faded and touched with frost
+        for j in range(4):
+            spr = floor[4 + j].copy()
+            gray = spr[..., :3].mean(axis=2, keepdims=True)
+            spr[..., :3] = np.clip((gray + (spr[..., :3] - gray) * 0.32) * 0.62 + np.array(hexrgb("#e6e2d6"), np.float32) * 0.42, 0, 1)
+            g.add(f"floor.winter.{j}", fit(spr, 176), "floor-winter")
+    g.build(catalog)
 
 # the meadow under everything, one wash per season
 mead = Image.open(f"{HERE}/gen/meadow.png").convert("RGB")
@@ -364,10 +409,12 @@ side = min(mead.size)
 mead = mead.crop((0, 0, side, side))
 arr = np.asarray(mead, dtype=np.float32) / 255
 SEASON_GROUND = {"spring": "#d6e6ac", "summer": "#cfe0a8", "autumn": "#e0d9a6", "winter": "#e2e6d8"}
+# dry country (arid and Mediterranean): the same wash as golden grass
+SEASON_GROUND.update({"dry-spring": "#dfe3a6", "dry-summer": "#e6d99a", "dry-autumn": "#e3cf94", "dry-winter": "#dcdcbc"})
 for season, col in SEASON_GROUND.items():
     spr = np.dstack([arr, np.ones(arr.shape[:2], np.float32)])
     out = recolor(spr, col)[..., :3]
-    if season == "winter":
+    if season.endswith("winter"):
         g = out.mean(axis=2, keepdims=True)
         out = np.clip(g + (out - g) * 0.55, 0, 1)
     im = Image.fromarray((out * 255).astype(np.uint8), "RGB")

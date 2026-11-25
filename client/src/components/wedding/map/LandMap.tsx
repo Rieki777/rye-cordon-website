@@ -318,8 +318,10 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   };
 
   // the painted art, asked for once the map is on a screen; until it arrives the map is drawn in plain shapes
-  const art = useArt(season, ink, px * zq * (typeof window === "undefined" ? 1 : window.devicePixelRatio || 1));
-  const env = { season, ink, w, d, art };
+  // dry country grows golden grass and scattered crowns: a savanna more than a meadow
+  const dry = plan.land.climate === "arid" || plan.land.climate === "mediterranean";
+  const art = useArt(season, ink, px * zq * (typeof window === "undefined" ? 1 : window.devicePixelRatio || 1), dry);
+  const env = { season, ink, w, d, art, dry };
   const feetOf = (it: Item) => model.byId.get(it.id)!;
 
   return (
@@ -358,7 +360,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
           <PlantMarks key={it.id} item={it} years={years} {...env} />
         ))}
         {model.ground.map((it) =>
-          it.role === "pond" ? <Pond key={it.id} item={it} foot={feetOf(it)} {...env} /> : <Garden key={it.id} item={it} foot={feetOf(it)} {...env} />,
+          it.role === "pond" ? <Pond key={it.id} item={it} foot={feetOf(it)} {...env} /> : <Garden key={it.id} item={it} foot={feetOf(it)} years={years} {...env} />,
         )}
       </g>
       <g className="wr-layer-rows">

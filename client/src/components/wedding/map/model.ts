@@ -6,7 +6,7 @@
  */
 
 import { crownAt, itemName, pathLength, plantPoints } from "@shared/wedding/geometry";
-import { LAYERS, ROLE_KIND, isLine, layerInfo, type Item, type ItemRole, type Layer, type Plan, type Point, type Years } from "@shared/wedding/types";
+import { GARDEN_STYLES, LAYERS, ROLE_KIND, gardenStyle, isLine, layerInfo, type GardenStyle, type Item, type ItemRole, type Layer, type Plan, type Point, type Years } from "@shared/wedding/types";
 
 /** Who has claimed an item, as the screens pass it in. */
 export interface ClaimInfo {
@@ -26,9 +26,12 @@ export interface ItemAriaExtras {
 }
 
 /** What a screen reader says for an item: its name, its place in the speech, and its state. */
-export function itemAria(item: Pick<Item, "role" | "plantId" | "custom" | "label" | "qty" | "when" | "round"> & Pick<Partial<Item>, "layer" | "path">, extras: ItemAriaExtras = {}): string {
+export function itemAria(item: Pick<Item, "role" | "plantId" | "custom" | "label" | "qty" | "when" | "round"> & Pick<Partial<Item>, "layer" | "path" | "style">, extras: ItemAriaExtras = {}): string {
   const name = itemName(item, extras.kind);
   const parts: string[] = [name];
+  // a garden says how it is grown: mixed together, among young trees, or in rows
+  const grown = gardenStyle(item);
+  if (grown) parts.push(GARDEN_PHRASE[grown]);
   const layer = item.role === "layer-plant" ? layerInfo(item.layer) : undefined;
   if (layer && layer.name.toLowerCase() !== name.toLowerCase()) parts.push(LAYER_PHRASE[layer.id]);
   if (isLine(item.role) && item.path && item.path.length > 1) {
@@ -55,6 +58,13 @@ export function itemAria(item: Pick<Item, "role" | "plantId" | "custom" | "label
   }
   return parts.join(", ");
 }
+
+/** How a garden is grown, as a screen reader says it after the word "Garden". */
+export const GARDEN_PHRASE: Record<GardenStyle, string> = {
+  polyculture: "a mixed polyculture",
+  "young-forest": "a young forest garden",
+  rows: "in rows",
+};
 
 /** What a layer is called in a sentence: "an herb", "a tall tree". */
 const LAYER_PHRASE: Record<Layer, string> = {
@@ -432,6 +442,8 @@ export interface KeyFacts {
   places: ItemRole[];
   boundary: boolean;
   picture: boolean;
+  /** the ways the plan's gardens are grown, in the order the key lists them */
+  gardens: GardenStyle[];
 }
 
 const KEY_PLACES: ItemRole[] = ["well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone"];
@@ -440,9 +452,12 @@ const KEY_LINES: ItemRole[] = ["creek", "swale", "path"];
 export function keyFacts(plan: Pick<Plan, "items" | "land">, ground?: string | null): KeyFacts {
   const layers = new Set<Layer>();
   const roles = new Set<ItemRole>();
+  const gardens = new Set<GardenStyle>();
   for (const it of plan.items) {
     if (it.role === "layer-plant" && it.layer && layerInfo(it.layer)) layers.add(it.layer);
     else roles.add(it.role);
+    const grown = gardenStyle(it);
+    if (grown) gardens.add(grown);
   }
   return {
     layers: LAYERS.map((l) => l.id).filter((id) => layers.has(id)),
@@ -450,5 +465,6 @@ export function keyFacts(plan: Pick<Plan, "items" | "land">, ground?: string | n
     places: KEY_PLACES.filter((r) => roles.has(r)),
     boundary: !!plan.land.boundary && plan.land.boundary.length >= 3,
     picture: !!ground && !!plan.land.image,
+    gardens: GARDEN_STYLES.filter((g) => gardens.has(g)),
   };
 }

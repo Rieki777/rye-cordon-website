@@ -7,18 +7,18 @@
  */
 
 import type { ReactNode } from "react";
-import { LAYERS, type Item, type ItemRole, type Layer, type Plan } from "@shared/wedding/types";
+import { DEFAULT_GARDEN_STYLE, LAYERS, type GardenStyle, type Item, type ItemRole, type Layer, type Plan } from "@shared/wedding/types";
 import { crown } from "./crowns";
 import { layerGlyph } from "./glyphs";
 import { LineMarks } from "./lines";
 import { keyFacts, type Foot } from "./model";
-import { PlaceSymbol, Pond, ZonePatch } from "./places";
+import { Garden, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { CREAM, GOLD, GOLD_LIGHT, INK, LAYER_LEAF, RIVER, SEPIA, SUGGEST, rng } from "./palette";
 import { useArt } from "./sprites";
 
 export interface MapKeyProps {
   /** which extra marks the map above uses */
-  show?: { spots?: boolean; claims?: boolean; planted?: boolean; later?: boolean; pins?: boolean; layers?: Layer[]; lines?: ItemRole[]; places?: ItemRole[]; boundary?: boolean; picture?: boolean };
+  show?: { spots?: boolean; claims?: boolean; planted?: boolean; later?: boolean; pins?: boolean; layers?: Layer[]; lines?: ItemRole[]; places?: ItemRole[]; boundary?: boolean; picture?: boolean; gardens?: GardenStyle[] };
   /** the plan the map draws: the key then lists the layers, lines, places, property line and picture it really holds */
   plan?: Pick<Plan, "items" | "land">;
   /** the picture address the map was given (the picture is listed only when the plan also has one) */
@@ -36,6 +36,12 @@ function Swatch({ children }: { children: ReactNode }) {
   );
 }
 
+/** A garden is named by how it is grown. With no plan to read, the key shows the default: a mixed polyculture. */
+const GARDEN_TEXT: Record<GardenStyle, string> = {
+  polyculture: "A mixed polyculture garden",
+  "young-forest": "A young forest garden",
+  rows: "A garden in rows",
+};
 const LINE_TEXT: Record<string, string> = { creek: "A creek", swale: "A swale, with its bank on one side", path: "A path" };
 const PLACE_TEXT: Record<string, string> = {
   well: "A spring or well",
@@ -63,6 +69,7 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
   const places = show.places ?? facts?.places ?? [];
   const boundary = show.boundary ?? facts?.boundary ?? false;
   const picture = show.picture ?? facts?.picture ?? false;
+  const gardens = show.gardens ?? facts?.gardens ?? [DEFAULT_GARDEN_STYLE];
   const { spots = true, claims = false, planted = false, later = false, pins = false } = show;
   // the same paintings the map uses in summer, at their small size
   const art = useArt("summer", ink, 0);
@@ -119,6 +126,17 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
       ),
     },
   ];
+  for (const grown of gardens) {
+    rows.push({
+      key: `garden-${grown}`,
+      text: GARDEN_TEXT[grown],
+      icon: (
+        <Swatch>
+          <Garden item={sample("garden", { id: `key-garden-${grown}`, style: grown, at: { x: 12, y: 9 }, area: { w: 21, h: 15 } })} foot={foot(`key-garden-${grown}`, "box", 12, 9, 10.5, 7.5)} years={5} coarse={2.3} {...env} />
+        </Swatch>
+      ),
+    });
+  }
   for (const id of layers) {
     const info = LAYERS.find((l) => l.id === id);
     if (!info) continue;

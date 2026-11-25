@@ -47,7 +47,9 @@ function loadPicture(file: string): Promise<HTMLImageElement> {
 }
 
 /** Round things (crowns) are cut four ways, turned and mirrored, so a map never has to turn a picture as it draws. */
-const ROUND = new Set(["broad", "shrub", "conifer", "bare", "blossom"]);
+const ROUND = new Set(["broad", "shrub", "conifer", "bare", "blossom", "gate", "loghive"]);
+/** Patches of garden and forest floor can lie any way round too. */
+const turnsEveryWay = (kind: string) => ROUND.has(kind) || kind.startsWith("poly-") || kind.startsWith("annual-") || kind.startsWith("floor-");
 export const TURNS = 4;
 
 function cutOne(im: HTMLImageElement, s: Sprite, k: number, turn: number): Promise<string> {
@@ -63,8 +65,22 @@ function cutOne(im: HTMLImageElement, s: Sprite, k: number, turn: number): Promi
   else if (turn === 2) pen.setTransform(-1, 0, 0, -1, sw, sh);
   else if (turn === 3) pen.setTransform(-1, 0, 0, 1, sw, 0);
   pen.drawImage(im, x * k, y * k, w * k, h * k, 0, 0, sw, sh);
-  // WebP at full quality is packed off the main thread where the browser can; one that cannot falls back to PNG by itself
-  return new Promise((ok, bad) => canvas.toBlob((blob) => (blob ? ok(URL.createObjectURL(blob)) : bad(new Error("no picture"))), "image/webp", 1));
+  // WebP at full quality is packed off the main thread where the browser can; one that cannot falls back to PNG by itself.
+  // The picture is handed on as a data address, not a blob address: a thousand crowns changing their picture
+  // at once (a new season) is far quicker that way, because the browser has nothing to fetch.
+  return new Promise((ok, bad) =>
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return bad(new Error("no picture"));
+        const reader = new FileReader();
+        reader.onload = () => ok(String(reader.result));
+        reader.onerror = () => bad(new Error("no picture"));
+        reader.readAsDataURL(blob);
+      },
+      "image/webp",
+      1,
+    ),
+  );
 }
 
 /** Download one atlas and cut it into its paintings. */
@@ -79,7 +95,7 @@ async function fetchAtlas(key: AtlasKey, small: boolean) {
     for (const name in SPRITES) {
       const s = SPRITES[name];
       if (s.a !== key) continue;
-      const turns = ROUND.has(s.k) ? TURNS : 1;
+      const turns = turnsEveryWay(s.k) ? TURNS : 1;
       for (let t = 0; t < turns; t++) {
         jobs.push(
           cutOne(im, s, small ? 0.5 : 1, t).then((url) => {
@@ -113,18 +129,18 @@ function fetchGround(file: string) {
 }
 
 const SEASON_ATLASES: Record<Season, AtlasKey[]> = {
-  spring: ["leaf", "evergreen", "blossom", "things", "plants"],
-  summer: ["leaf", "evergreen", "things", "plants"],
-  autumn: ["autumn", "evergreen", "things", "plants"],
-  winter: ["winter", "evergreen", "things", "plants"],
+  spring: ["leaf", "evergreen", "blossom", "things", "plants", "garden-spring"],
+  summer: ["leaf", "evergreen", "things", "plants", "garden-summer"],
+  autumn: ["autumn", "evergreen", "things", "plants", "garden-autumn"],
+  winter: ["winter", "evergreen", "things", "plants", "garden-winter"],
 };
 
 const canPaint = typeof document !== "undefined" && typeof Image !== "undefined";
 
 /** The files one season needs at one size: its atlases, then its meadow. */
-function filesFor(season: Season, big: boolean): string[] {
+function filesFor(season: Season, big: boolean, dry: boolean): string[] {
   const size = big ? "" : "-sm";
-  return [...SEASON_ATLASES[season].map((key) => `${key}${size}`), `meadow-${season}${size}`];
+  return [...SEASON_ATLASES[season].map((key) => `${key}${size}`), `meadow-${dry ? "dry-" : ""}${season}${size}`];
 }
 const settled = (files: string[]) => files.every((f) => seen.get(f) === "ok" || seen.get(f) === "bad");
 
@@ -132,10 +148,11 @@ const settled = (files: string[]) => files.every((f) => seen.get(f) === "ok" || 
  * The art for one map. `screenPx` is how wide the map is on the glass, in
  * device pixels, counting zoom: a small map asks for the half-size atlases,
  * and the full ones come only when someone zooms in or has a large screen.
+ * `dry` asks for the golden grass of a dry country in place of the green meadow.
  * The art arrives all at once, when every picture of the season is in, so a
  * large map repaints its plants once and not once per atlas.
  */
-export function useArt(season: Season, ink: boolean, screenPx: number): Art | null {
+export function useArt(season: Season, ink: boolean, screenPx: number, dry = false): Art | null {
   const [, bump] = useState(0);
   const big = screenPx > 2000;
   const on = canPaint && !ink;
@@ -144,14 +161,14 @@ export function useArt(season: Season, ink: boolean, screenPx: number): Art | nu
     const wake = () => bump((n) => n + 1);
     waiting.add(wake);
     for (const key of SEASON_ATLASES[season]) void fetchAtlas(key, !big);
-    fetchGround(`meadow-${season}${big ? "" : "-sm"}`);
+    fetchGround(`meadow-${dry ? "dry-" : ""}${season}${big ? "" : "-sm"}`);
     return () => {
       waiting.delete(wake);
     };
-  }, [season, on, big]);
+  }, [season, on, big, dry]);
   // the size asked for when it is all in, else the other size if that one is, else nothing yet
-  const first = filesFor(season, big);
-  const second = filesFor(season, !big);
+  const first = filesFor(season, big, dry);
+  const second = filesFor(season, !big, dry);
   const files = !on ? null : settled(first) ? first : settled(second) && second.some((f) => seen.get(f) === "ok") ? second : null;
   const sig = !on ? "off" : files ? files.filter((f) => seen.get(f) === "ok").join("|") : "wait";
   return useMemo(() => {
@@ -271,7 +288,7 @@ interface PaintedProps {
  * about its place has to change with it.
  */
 export function painted(art: Art, name: string, cx: number, cy: number, { size, w, h, turn = 0, ...rest }: PaintedProps, key?: string | number) {
-  const t = turn && ROUND.has(SPRITES[name].k) ? turn % TURNS : 0;
+  const t = turn && turnsEveryWay(SPRITES[name].k) ? turn % TURNS : 0;
   const href = art.cut[t ? `${name}~${t}` : name];
   if (w === undefined || h === undefined) {
     const side = size ?? 1;

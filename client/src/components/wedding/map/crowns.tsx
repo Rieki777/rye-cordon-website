@@ -38,6 +38,10 @@ export interface CrownProps {
   layer?: number;
   /** one of a close row: sketch it lightly in ink, so a hedge does not turn into a black band */
   light?: boolean;
+  /** planted later but part of a row whose rhythm should still read: a little lighter, with no ring of its own */
+  soft?: boolean;
+  /** part of a larger painting (a tree inside a garden), not a plant of its own: leave off the plant's mark */
+  plain?: boolean;
   /** one more mark drawn on top, inside the crown's own group */
   extra?: ReactNode;
 }
@@ -59,7 +63,7 @@ export function crown(p: CrownProps, key?: string | number): ReactNode {
   const lobes = shrub ? [5, 6, 8, 10][level] : [7, 9, 12, 15][level];
   // the smallest plants are too small for a dashed edge: it would only be noise
   const dash = later && size >= 1 ? `${n2(r * 0.42)} ${n2(r * 0.3)}` : undefined;
-  const mark = { className: "wr-mark", "data-layer": p.layer, "data-r": n2(r) };
+  const mark = p.plain ? {} : { className: "wr-mark", "data-layer": p.layer, "data-r": n2(r) };
 
   /* ---- ink: a loose scalloped outline, heavier on the shaded side ---- */
   if (ink) {
@@ -119,10 +123,10 @@ export function crown(p: CrownProps, key?: string | number): ReactNode {
       const span = r * (bare ? 2.16 : conifer ? 2.42 : 2.14);
       const top = (dabsToo && blossomDabs) || (!bare && fruitDabs) || laterRing || p.extra;
       // most crowns are one picture and nothing else
-      if (!top) return painted(art, name, cx, cy, { size: span, turn, className: "wr-mark", "data-layer": p.layer }, key);
+      if (!top) return painted(art, name, cx, cy, { size: span, turn, opacity: p.soft ? 0.8 : undefined, className: p.plain ? undefined : "wr-mark", "data-layer": p.layer }, key);
       return (
         <g key={key} {...mark}>
-          {painted(art, name, cx, cy, { size: span, turn, opacity: later ? 0.55 : undefined })}
+          {painted(art, name, cx, cy, { size: span, turn, opacity: later ? 0.55 : p.soft ? 0.8 : undefined })}
           {laterRing}
           {dabsToo && blossomDabs}
           {!bare && fruitDabs}
@@ -151,7 +155,7 @@ export function crown(p: CrownProps, key?: string | number): ReactNode {
   const main = tone(leaf, rnd);
   const edge = mix(shade(main, -0.34), SEPIA, 0.35);
   const outline = conifer ? starPath(cx, cy, r * 1.03, rnd, [7, 9, 12, 15][level]) : leafyPath(cx, cy, r, rnd, lobes, level >= 2);
-  const body = <path d={outline} fill={main} fillOpacity={later ? 0.55 : 0.9} stroke={edge} strokeOpacity={later && size ? 0.9 : size ? 0.55 : 0.35} strokeWidth={n2(Math.max(0.09 * u, r * 0.045))} strokeLinejoin="round" strokeDasharray={dash} />;
+  const body = <path d={outline} fill={main} fillOpacity={later ? 0.55 : p.soft ? 0.74 : 0.9} stroke={edge} strokeOpacity={later && size ? 0.9 : size ? 0.55 : 0.35} strokeWidth={n2(Math.max(0.09 * u, r * 0.045))} strokeLinejoin="round" strokeDasharray={dash} />;
   if (quick) {
     return (
       <g key={key} {...mark}>

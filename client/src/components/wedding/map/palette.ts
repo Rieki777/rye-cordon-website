@@ -23,6 +23,14 @@ export const GROUND: Record<Season, { base: string; wash: string; light: string;
   winter: { base: "#e2e6d8", wash: "#cbd5c6", light: "#f1f3ea", fleck: "#b3bfb0" },
 };
 
+/** The same ground in dry country (arid and Mediterranean): golden grass, a savanna more than a meadow. */
+export const GROUND_DRY: typeof GROUND = {
+  spring: { base: "#dfe3a6", wash: "#c4cf88", light: "#eef0c4", fleck: "#a9b56c" },
+  summer: { base: "#e6d99a", wash: "#d3c078", light: "#f1e8ba", fleck: "#b9a45c" },
+  autumn: { base: "#e3cf94", wash: "#cfb673", light: "#efe2b6", fleck: "#b0965a" },
+  winter: { base: "#dcdcbc", wash: "#c6c9a2", light: "#ecebd2", fleck: "#a8ab86" },
+};
+
 /** The warm brown of the pen line that runs through the site's paintings. */
 export const SEPIA = "#5c4a2e";
 /** Small wild things under the trees: berry bushes and wild strawberries. */

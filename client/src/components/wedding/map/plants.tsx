@@ -13,11 +13,11 @@ import { crownAt, matureCrown, plantPoints } from "@shared/wedding/geometry";
 import { plantById } from "@shared/wedding/plants";
 import type { Item, Season, Years } from "@shared/wedding/types";
 import { larger, minCrown } from "./model";
-import { AUTUMN_DEFAULTS, GROUND, INK, LAYER_LEAF, ROLE_LEAF, SEPIA, UNDERSTORY, mix, n2, rng, shade } from "./palette";
+import { AUTUMN_DEFAULTS, GROUND, GROUND_DRY, INK, LAYER_LEAF, ROLE_LEAF, SEPIA, UNDERSTORY, mix, n2, rng, shade } from "./palette";
 import { dab, dotsPath, tuft } from "./paint";
 import { crown } from "./crowns";
 import { layerGlyph } from "./glyphs";
-import type { Art } from "./sprites";
+import { anyOf, painted, type Art } from "./sprites";
 
 export interface Env {
   season: Season;
@@ -26,6 +26,8 @@ export interface Env {
   d: number;
   /** the painted art that has arrived, if any */
   art?: Art | null;
+  /** dry country (arid or Mediterranean): golden grass in place of green meadow */
+  dry?: boolean;
 }
 
 /** Two items are the same drawing when everything that changes the picture matches. */
@@ -65,11 +67,11 @@ export interface GroundPic {
 
 /* ---------------- the ground ---------------- */
 
-export const Ground = memo(function Ground({ season, ink, w, d, pic, art }: Env & { pic?: GroundPic }) {
+export const Ground = memo(function Ground({ season, ink, w, d, pic, art, dry }: Env & { pic?: GroundPic }) {
   const L = larger(w, d);
   const u = L / 100;
   const grain = `wrg${useId().replace(/\W/g, "")}`;
-  const g = GROUND[season];
+  const g = (dry ? GROUND_DRY : GROUND)[season];
   const meadow = !ink && !pic ? art?.ground : undefined;
   let paint: ReactNode = null;
   if (!ink && !meadow) {
@@ -196,6 +198,8 @@ export const PlantMarks = memo(
     const woody = isLayer ? item.layer! <= 2 : !shrub;
     const young = !ink && woody && crownAt(item, years) < matureCrown(item) * 0.3;
     const drawn: { x: number; y: number }[] = [];
+    // a row planted later keeps its rhythm: each plant a little lighter, and one dashed line for the whole row
+    const inRow = many && !!item.row;
 
     // a row is planted by hand: no two plants stand quite on the string
     const along = item.row && item.at ? Math.atan2(item.row.y - item.at.y, item.row.x - item.at.x) + Math.PI / 2 : 0;
@@ -217,7 +221,7 @@ export const PlantMarks = memo(
         marks.push(<g key={i}>{layerGlyph({ layer: item.layer!, cx: p.x, cy: p.y, r, u, ink, later, season, base, dot, rnd, seed, art, conifer, words: `${words} ${item.label.toLowerCase()}`, blossom: blossomHere, fruit: fruitHere })}</g>);
         return;
       }
-      marks.push(crown({ cx: p.x, cy: p.y, r, u, rnd, season, ink, later, leaf: base, shrub, conifer, blossom: blossomHere, fruit: fruitHere, art, light: many && !!item.row }, i));
+      marks.push(crown({ cx: p.x, cy: p.y, r, u, rnd, season, ink, leaf: base, shrub, conifer, blossom: blossomHere, fruit: fruitHere, art, light: inRow, later: later && (ink || !inRow), soft: later && inRow }, i));
     });
 
     // a soft wash under a whole grove or patch, so it reads as one place, and the small wild things that grow there
@@ -251,10 +255,55 @@ export const PlantMarks = memo(
       }
     }
 
+    // a young tree is never alone on a lawn: herbs and ground covers are planted round its feet
+    let guild: ReactNode = null;
+    if (young && !inRow && season !== "winter" && drawn.length) {
+      const gr = rng(`${item.id}:guild`);
+      const reach = Math.max(nominal * 0.85, 0.95 * u);
+      let tufts = "";
+      const specks: { x: number; y: number }[] = [];
+      for (const p of drawn) {
+        const n = 4 + Math.floor(gr() * 2);
+        const a0 = gr() * 6.28;
+        for (let k = 0; k < n; k++) {
+          const a = a0 + (k / n) * 6.28 + (gr() - 0.5) * 0.6;
+          const far = reach * (0.8 + gr() * 0.5);
+          const x = p.x + Math.cos(a) * far;
+          const y = p.y + Math.sin(a) * far;
+          tufts += dab(x, y, 0.42 * u * (0.7 + gr() * 0.6), 0.36 * u * (0.7 + gr() * 0.6), gr, 5, 0.3);
+          if (k % 2 === 0) specks.push({ x: x + (gr() - 0.5) * 0.4 * u, y: y + (gr() - 0.5) * 0.4 * u });
+        }
+      }
+      guild = (
+        <g opacity={later ? 0.5 : undefined}>
+          <path d={tufts} fill={season === "autumn" ? "#8f9a4a" : "#5f8f45"} fillOpacity={0.8} />
+          <path d={dotsPath(specks)} fill="none" stroke={season === "spring" ? "#fffaf0" : season === "summer" ? "#b49ac9" : "#d9a23a"} strokeWidth={n2(0.3 * u)} strokeLinecap="round" />
+        </g>
+      );
+    }
+    // under a grove of trees the ground is forest floor: leaf mould and ferns, fallen leaves and mushrooms in autumn
+    let floor: ReactNode = null;
+    if (art && !ink && item.area && item.at && many && !isLayer && !shrub && nominal > 2.4 * u && !later) {
+      const kind = season === "winter" ? "floor-winter" : season === "autumn" ? "floor-autumn" : "floor-green";
+      if (anyOf(art, kind, rng("probe"))) {
+        const fr = rng(`${item.id}:floor`);
+        const { w: aw, h: ah } = item.area;
+        const n = Math.max(1, Math.min(10, Math.round((aw * ah) / (70 * u * u))));
+        const size = Math.max(4.4 * u, Math.min(7.5 * u, Math.min(aw, ah) * 0.42));
+        // kept well inside the grove, so the floor shows between the crowns and not out on the meadow
+        floor = Array.from({ length: n }, (_, k) => painted(art, anyOf(art, kind, fr) as string, item.at!.x + (fr() - 0.5) * aw * 0.62, item.at!.y + (fr() - 0.5) * ah * 0.62, { size: size * (young ? 0.6 : 0.85 + fr() * 0.3), turn: Math.floor(fr() * 4), opacity: 0.78 }, `f${k}`));
+      }
+    }
+
     return (
       <g pointerEvents="none" data-item={item.id}>
         {wash}
-        {young && <path d={dotsPath(drawn)} fill="none" stroke={season === "winter" ? "#d9d2c2" : "#b99a6a"} strokeOpacity={later ? 0.3 : 0.55} strokeWidth={n2(Math.max(nominal * 1.7, 1.9 * u))} strokeLinecap="round" />}
+        {floor}
+        {young && !(inRow && later) && <path d={dotsPath(drawn)} fill="none" stroke={season === "winter" ? "#d9d2c2" : "#b99a6a"} strokeOpacity={later ? 0.3 : inRow ? 0.4 : 0.55} strokeWidth={n2(inRow ? Math.max(nominal * 1.2, 1.2 * u) : Math.max(nominal * 1.7, 1.9 * u))} strokeLinecap="round" />}
+        {guild}
+        {later && inRow && !ink && item.at && item.row && (
+          <path d={`M${n2(item.at.x)} ${n2(item.at.y)}L${n2(item.row.x)} ${n2(item.row.y)}`} fill="none" stroke={SEPIA} strokeOpacity={0.4} strokeWidth={n2(0.11 * u)} strokeDasharray={`${n2(0.7 * u)} ${n2(1.1 * u)}`} strokeLinecap="round" />
+        )}
         {marks}
         {/* the family tree wears a thin band of gold, as it does in the couple's own drawing */}
         {!ink && item.role === "family-tree" && item.at && !many && (

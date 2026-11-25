@@ -548,3 +548,120 @@ describe("the painted art", () => {
     for (const k of ["broad", "shrub", "conifer", "bare", "blossom", "herb", "cover", "root", "vine", "mushroom", "wet", "pond", "pondice", "garden", "house", "shed", "bath", "sleep", "gazebo", "mound", "well", "tank", "reedbed", "outhouse", "compostbays", "nestbox", "loghive", "pen", "gate"]) expect(kinds, k).toContain(k);
   });
 });
+
+/* ---------------- food that grows like a forest ---------------- */
+
+describe("the three gardens", () => {
+  const garden = (style?: string, over: Partial<Item> = {}) => ({ ...fixtureItems().find((i) => i.id === "garden")!, style, ...over }) as Item;
+  const one = (style?: string, props: Record<string, unknown> = {}) => render(props, { ...plan, items: [garden(style)] });
+  const body = (html: string) => html.match(/<g[^>]*data-garden="[^"]+"[\s\S]*$/)![0];
+
+  it("each has its own mark, and a garden with no style is a mixed polyculture", () => {
+    expect(one()).toContain('data-garden="polyculture"');
+    expect(one("polyculture")).toBe(one());
+    expect(one("young-forest")).toContain('data-garden="young-forest"');
+    expect(one("rows")).toContain('data-garden="rows"');
+    expect(render()).toContain('data-garden="polyculture"');
+    expect(new Set([body(one()), body(one("young-forest")), body(one("rows"))]).size).toBe(3);
+  });
+
+  it("draws for every season and every age, in color and in ink, and adds no plant marks of its own", () => {
+    for (const style of ["polyculture", "young-forest", "rows"]) {
+      for (const season of SEASONS) for (const years of YEARS) for (const ink of [false, true]) {
+        const html = one(style, { season, years, ink });
+        expect(html).toContain(`data-garden="${style}"`);
+        expect(count(html, 'class="wr-mark"')).toBe(0);
+      }
+    }
+  });
+
+  it("a polyculture has a winding path and no ruled beds; rows are ruled", () => {
+    const beds = (html: string) => (body(html).match(/stroke="#6f8f3f"/g) ?? []).length;
+    expect(beds(one())).toBe(0);
+    expect(beds(one("rows"))).toBe(1);
+    expect(body(one())).toContain("#e8d9ae");
+    expect(body(one("rows"))).not.toContain("#e8d9ae");
+  });
+
+  it("a young forest garden grows: saplings in rings of earth at first, closed crowns later", () => {
+    const young = body(one("young-forest", { years: 5 }));
+    const grown = body(one("young-forest", { years: 20 }));
+    expect(young).toContain("#8f6f43");
+    expect(grown).not.toContain("#8f6f43");
+    expect(body(one("young-forest", { years: 0 }))).toContain("#8f6f43");
+    expect(grown).not.toBe(young);
+    expect(body(one("young-forest", { years: 50 }))).not.toBe(grown);
+    // the trees stand in the same places whatever the year
+    const first = (html: string) => html.match(/<path d="M([\d.]+ [\d.]+)h0/);
+    expect(first(young)![1]).toBe(first(body(one("young-forest", { years: 0 })))![1]);
+  });
+
+  it("keeps its proportions: a long garden gets more pieces, never one stretched", () => {
+    const long = render({}, { ...plan, items: [garden(undefined, { area: { w: 30, h: 8 } })] });
+    const square = render({}, { ...plan, items: [garden(undefined, { area: { w: 6, h: 6 } })] });
+    expect(long.length).toBeGreaterThan(square.length);
+    expect(long).not.toContain("scale(");
+  });
+
+  it("in ink is a sketch in black on white, and never uses the painted art", () => {
+    const sketches = new Set<string>();
+    for (const style of ["polyculture", "young-forest", "rows"]) {
+      const html = body(one(style, { ink: true, years: 5 }));
+      expect(html).not.toContain("<image");
+      for (const c of [...html.matchAll(/(?:fill|stroke)="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1].toLowerCase())) expect(["#ffffff", "#2b2419"], c).toContain(c);
+      sketches.add(html.replace(/[\d.\-]+/g, "#"));
+    }
+    expect(sketches.size).toBe(3);
+    // sapling rings with dots between
+    expect(count(body(one("young-forest", { ink: true, years: 5 })), "<circle")).toBeGreaterThan(3);
+  });
+
+  it("is named by how it is grown, for a screen reader and in the key", () => {
+    expect(itemAria(garden())).toBe("Garden, a mixed polyculture, the garden");
+    expect(itemAria(garden("young-forest"))).toBe("Garden, a young forest garden, the garden");
+    expect(itemAria(garden("rows"))).toBe("Garden, in rows, the garden");
+    const key = (items: Item[]) => renderToStaticMarkup(h(MapKey, { plan: { ...plan, items } }));
+    const all = key([garden(), garden("young-forest", { id: "g2" }), garden("rows", { id: "g3" })]);
+    for (const t of ["A mixed polyculture garden", "A young forest garden", "A garden in rows"]) expect(all).toContain(t);
+    expect(key([garden("rows")])).not.toContain("polyculture");
+    expect(key([])).not.toContain("garden");
+    expect(renderToStaticMarkup(h(MapKey, {}))).toContain("A mixed polyculture garden");
+    expect(renderToStaticMarkup(h(MapKey, {}))).not.toContain("A garden in rows");
+  });
+});
+
+describe("a land that reads as a food forest", () => {
+  it("plants herbs and ground covers round the feet of a young tree", () => {
+    const tree = fixtureItems().filter((i) => i.id === "apple1");
+    expect(render({ years: 0 }, { ...plan, items: tree })).toContain('fill="#5f8f45"');
+    expect(render({ years: 50 }, { ...plan, items: tree })).not.toContain('fill="#5f8f45"');
+    expect(render({ years: 0, season: "winter" }, { ...plan, items: tree })).not.toContain('fill="#5f8f45"');
+    expect(render({ years: 0, ink: true }, { ...plan, items: tree })).not.toContain("#5f8f45");
+  });
+
+  it("keeps the rhythm of a fence row that is planted later: lighter, with one dashed line for the row", () => {
+    const row = { ...fixtureItems().find((i) => i.id === "fence-e")!, when: "later" as const };
+    const html = render({}, { ...plan, items: [row] });
+    expect(html).toContain('fill-opacity="0.74"');
+    expect(html).not.toContain('fill-opacity="0.55"');
+    expect(count(html, "stroke-dasharray")).toBe(1);
+    expect(count(html, 'class="wr-mark"')).toBe(60);
+  });
+
+  it("paints dry country as golden grass", () => {
+    for (const climate of ["arid", "mediterranean"]) {
+      const html = render({}, { ...plan, land: { ...plan.land, climate } });
+      expect(html).toContain("#e6d99a");
+      expect(html).not.toContain("#cfe0a8");
+    }
+    expect(render()).toContain("#cfe0a8");
+    for (const season of SEASONS) for (const size of ["", "-sm"]) expect(existsSync(new URL(`meadow-dry-${season}${size}.webp`, ART_DIR)), season).toBe(true);
+  });
+
+  it("has the garden pieces for every season, the forest floor, and plan views of the small things", () => {
+    const kinds = new Set(Object.values(SPRITES).map((s) => s.k));
+    for (const season of SEASONS) for (const k of [`poly-${season}`, `annual-${season}`]) expect(kinds, k).toContain(k);
+    for (const k of ["rows", "floor-green", "floor-autumn", "floor-winter", "henhouse", "goatshed", "skep", "bench"]) expect(kinds, k).toContain(k);
+    for (const season of SEASONS) expect(SPRITES[`rows.${season}.0`], season).toBeDefined();
+  });
+});

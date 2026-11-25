@@ -92,68 +92,8 @@ export const Pond = memo(function Pond({ item, foot, season, ink, w, d, art }: P
 
 /* ---------------- garden ---------------- */
 
-const FLOWERS: Record<Season, string[]> = {
-  spring: ["#f6d9e4", "#fffaf0", "#b49ac9", "#e9c46a"],
-  summer: ["#d0663f", "#e9b54e", "#b49ac9", "#fffaf0"],
-  autumn: ["#c9893a", "#b8562f", "#d9a23a", "#8e3b5a"],
-  winter: [],
-};
-
-export const Garden = memo(function Garden({ item, foot, season, ink, w, d, art }: PlaceProps) {
-  const u = larger(w, d) / 100;
-  const x0 = foot.cx - foot.rx;
-  const y0 = foot.cy - foot.ry;
-  const gw = foot.rx * 2;
-  const gh = foot.ry * 2;
-  const rnd = rng(`garden:${item.id}`);
-  const later = item.when === "later";
-  const winter = season === "winter";
-  const dash = later ? `${n2(1.2 * u)} ${n2(0.8 * u)}` : undefined;
-  const pick = `garden.${Math.floor(rnd() * 2)}`;
-  const edge = wobblyBox(x0, y0, gw, gh, rnd, 0.22 * u, Math.min(1.3 * u, gh / 4));
-
-  if (!ink && has(art, pick)) {
-    return (
-      <g pointerEvents="none" data-item={item.id} opacity={later ? 0.6 : undefined}>
-        {painted(art, pick, foot.cx, foot.cy, { w: gw * 1.05, h: gh * 1.06 })}
-        {winter && <path d={edge} fill="#efe9d6" fillOpacity={0.66} />}
-        {season === "autumn" && <path d={edge} fill="#c9a04a" fillOpacity={0.2} />}
-        {later && <path d={edge} fill="none" stroke={SEPIA} strokeWidth={n2(0.25 * u)} strokeDasharray={dash} />}
-      </g>
-    );
-  }
-
-  // beds: rows that waver a little, as a spade leaves them
-  let beds = "";
-  const gap = Math.max(1.1 * u, gh / 7);
-  for (let y = y0 + gap; y < y0 + gh - gap * 0.4; y += gap) beds += shakyLine(x0 + 0.7 * u, y, x0 + gw - 0.7 * u, y + (rnd() - 0.5) * 0.3 * u, rnd, 0.25 * u);
-  if (ink) {
-    const n = Math.max(6, Math.min(40, Math.round((gw * gh) / (9 * u * u))));
-    return (
-      <g pointerEvents="none" data-item={item.id}>
-        <path d={edge} fill="#ffffff" stroke={INK} strokeWidth={n2(0.26 * u)} strokeLinejoin="round" strokeDasharray={dash} />
-        <path d={beds} fill="none" stroke={INK} strokeWidth={n2(0.12 * u)} strokeOpacity={0.6} strokeLinecap="round" />
-        <path d={dotsPath(Array.from({ length: n }, () => ({ x: x0 + 0.9 * u + rnd() * (gw - 1.8 * u), y: y0 + 0.9 * u + rnd() * (gh - 1.8 * u) })))} stroke={INK} strokeWidth={n2(0.3 * u)} strokeLinecap="round" fill="none" />
-      </g>
-    );
-  }
-  const dots: ReactNode[] = [];
-  const many = Math.max(5, Math.min(20, Math.round((gw * gh) / (16 * u * u))));
-  FLOWERS[season].forEach((c, ci) => {
-    const pts = Array.from({ length: many }, () => ({ x: x0 + 0.8 * u + rnd() * (gw - 1.6 * u), y: y0 + 0.8 * u + rnd() * (gh - 1.6 * u) }));
-    dots.push(<path key={ci} d={dotsPath(pts)} stroke={c} strokeWidth={n2((0.5 + (ci % 2) * 0.2) * u)} strokeLinecap="round" fill="none" />);
-  });
-  const green = winter ? "#d9d0b4" : season === "autumn" ? "#b4b866" : "#a5c36a";
-  return (
-    <g pointerEvents="none" data-item={item.id} opacity={later ? 0.6 : undefined}>
-      <path d={edge} fill={green} fillOpacity={0.94} stroke={mix(shade(green, -0.4), SEPIA, 0.4)} strokeWidth={n2(0.22 * u)} strokeLinejoin="round" strokeDasharray={dash} />
-      <path d={dab(foot.cx - gw * 0.12, foot.cy - gh * 0.1, gw * 0.3, gh * 0.3, rnd, 8, 0.25)} fill={shade(green, 0.2)} fillOpacity={0.5} />
-      <path d={dab(foot.cx + gw * 0.2, foot.cy + gh * 0.16, gw * 0.22, gh * 0.24, rnd, 8, 0.25)} fill={shade(green, -0.16)} fillOpacity={0.4} />
-      <path d={beds} fill="none" stroke={winter ? "#a8946a" : "#6f8f3f"} strokeWidth={n2(0.22 * u)} strokeLinecap="round" strokeOpacity={0.6} />
-      {dots}
-    </g>
-  );
-}, samePlace);
+// the garden is grown three ways and has its own file
+export { Garden } from "./gardens";
 
 /* ---------------- the other places ---------------- */
 
@@ -230,7 +170,7 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
           <path d={dab(cx, cy, rx, rx * 0.96, rnd, 10, 0.08)} fill="#eef2cf" fillOpacity={0.5} stroke={SEPIA} strokeOpacity={0.55} strokeWidth={n2(sw * 0.7)} strokeDasharray={`${n2(Math.min(0.8 * u, rx * 0.16))} ${n2(Math.min(0.7 * u, rx * 0.14))}`} />
           {Array.from({ length: hives }, (_, i) => {
             const a = (i / hives) * Math.PI * 2 + 0.5;
-            return painted(art, "loghive.0", cx + Math.cos(a) * rx * 0.5, cy + Math.sin(a) * rx * 0.5, { size: Math.max(rx * 0.62, 1.2 * u) }, i);
+            return painted(art, "loghive.0", cx + Math.cos(a) * rx * 0.5, cy + Math.sin(a) * rx * 0.5, { size: Math.max(rx * 0.56, 1.1 * u), turn: i % 2 }, i);
           })}
         </>
       );
@@ -538,10 +478,17 @@ export const Gate = memo(function Gate({ gate, w, d, ink, art }: { gate: Point; 
   const nearSide = Math.min(gate.x, w - gate.x) < Math.min(gate.y, d - gate.y);
   const gw = nearSide ? 1.5 * u : 4.4 * u;
   const gh = nearSide ? 4.4 * u : 1.5 * u;
+  if (!ink && nearSide && has(art, "gate.0")) return <g pointerEvents="none">{painted(art, "gate.0", gate.x, gate.y, { size: 6.4 * u, turn: 1 })}</g>;
   if (!ink && !nearSide && has(art, "gate.0")) {
-    // the painted gate stands a little inside the edge, so all of it is on the land
-    const y = Math.max(2.4 * u, Math.min(d - 2.4 * u, gate.y));
-    return <g pointerEvents="none">{painted(art, "gate.0", gate.x, y, { size: 6 * u })}</g>;
+    // the gate is a bar between two posts, seen from above, lying along the edge it closes
+    return (
+      <g pointerEvents="none">
+        {/* the trodden threshold, so the way in can be found at a glance */}
+        <ellipse cx={n2(gate.x)} cy={n2(gate.y)} rx={n2(3.6 * u)} ry={n2(1.7 * u)} fill="#ead9b0" fillOpacity={0.85} />
+        {painted(art, "gate.0", gate.x, gate.y, { size: 7.2 * u })}
+        <path d={`M${n2(gate.x - 3.4 * u)} ${n2(gate.y)}h0M${n2(gate.x + 3.4 * u)} ${n2(gate.y)}h0`} stroke="#6b4a2b" strokeWidth={n2(1.1 * u)} strokeLinecap="round" fill="none" />
+      </g>
+    );
   }
   const a = { x: gate.x + (nearSide ? 0 : -gw / 2), y: gate.y + (nearSide ? -gh / 2 : 0) };
   const b = { x: gate.x + (nearSide ? 0 : gw / 2), y: gate.y + (nearSide ? gh / 2 : 0) };
