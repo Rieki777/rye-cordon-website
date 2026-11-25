@@ -1,0 +1,402 @@
+/*
+ * The wedding rite's printed pack. On screen each part is a paper sheet. When
+ * printing, only the pack is shown: ink on white, body text at least 12 pt,
+ * Letter or A4, no fixed page heights. Everything that changes the rest of
+ * the site is scoped under html.wr-on, the class the wedding pages add to
+ * <html>, so no other page changes. No em dashes.
+ */
+
+/* ---------------- on screen: paper sheets ---------------- */
+
+.wp-pack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  margin-top: 8px;
+  color: #1e1a14;
+  font-family: var(--wr-serif, "Newsreader", Georgia, serif);
+  font-size: 12pt;
+  line-height: 1.3;
+}
+.wp-part {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 8.5in;
+}
+.wp-sheet {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 8.5in;
+  padding: 12mm;
+  background: #fff;
+  border: 1.5px solid #b9a77f;
+  box-shadow: 0 6px 22px rgba(43, 36, 25, 0.16);
+}
+.wp-pack p {
+  margin: 0;
+}
+.wp-eyebrow {
+  font-family: var(--wr-mono, "IBM Plex Mono", monospace);
+  font-size: 10pt;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #000;
+}
+.wp-h1 {
+  margin: 2mm 0 0;
+  font-size: 22pt;
+  font-weight: 600;
+  line-height: 1.1;
+  color: #000;
+}
+.wp-h2 {
+  margin: 6mm 0 2mm;
+  font-family: var(--wr-mono, "IBM Plex Mono", monospace);
+  font-size: 10pt;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #000;
+  break-after: avoid;
+}
+.wp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 3mm 6mm;
+  padding-bottom: 3mm;
+  border-bottom: 2px solid #000;
+}
+.wp-when {
+  text-align: right;
+  font-size: 12pt;
+  line-height: 1.3;
+}
+.wp-mapbox {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 150mm;
+  margin: 5mm auto 0;
+  border: 1.5px solid #000;
+  background: #fff;
+  break-inside: avoid;
+}
+.wp-mapbox .wr-map {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.wp-mapcap {
+  max-width: 150mm;
+  margin: 2mm auto 0;
+  font-size: 12pt;
+}
+.wp-foot {
+  margin-top: 6mm;
+  font-size: 12pt;
+}
+
+/* who stands where: two columns that flow from page to page */
+.wp-who {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  column-count: 2;
+  column-gap: 8mm;
+  column-fill: auto;
+}
+.wp-who li {
+  display: grid;
+  grid-template-columns: 11mm 1fr;
+  gap: 2mm;
+  align-items: baseline;
+  padding: 1.5mm 0;
+  border-bottom: 0.75pt solid #000;
+  break-inside: avoid;
+  font-size: 12pt;
+  line-height: 1.25;
+}
+.wp-who b {
+  font-size: 13pt;
+  font-weight: 700;
+}
+.wp-who em {
+  display: block;
+  font-style: normal;
+  font-size: 12pt;
+}
+
+/* guest cards: eight to a page, two across */
+.wp-sheet-cards,
+.wp-sheet-stakes {
+  display: flex;
+  flex-direction: column;
+  gap: 4mm;
+}
+.wp-cardpage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4mm;
+}
+.wp-cardpage + .wp-cardpage {
+  break-before: page;
+}
+.wp-card {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 15mm 1fr;
+  grid-template-areas: "num top" "body body";
+  gap: 1.5mm 3mm;
+  padding: 3mm;
+  border: 1.5pt dashed #000;
+  border-radius: 2mm;
+  background: #fff;
+  break-inside: avoid;
+}
+.wp-num {
+  grid-area: num;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 15mm;
+  height: 15mm;
+  border: 2pt solid #000;
+  border-radius: 50%;
+  font-size: 20pt;
+  font-weight: 700;
+  line-height: 1;
+  color: #000;
+}
+.wp-num-gate {
+  font-size: 10.5pt;
+  letter-spacing: -0.02em;
+}
+.wp-card-top {
+  grid-area: top;
+  min-width: 0;
+}
+.wp-card-name {
+  font-size: 14pt;
+  font-weight: 700;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.wp-card-gift {
+  font-size: 12pt;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.wp-card-body {
+  grid-area: body;
+  display: flex;
+  flex-direction: column;
+  gap: 1mm;
+  font-size: 12pt;
+  line-height: 1.2;
+}
+.wp-card-strong {
+  font-weight: 600;
+}
+
+/* the speech */
+.wp-speech {
+  margin: 4mm 0 0;
+  padding: 0;
+  list-style: none;
+}
+.wp-speech li {
+  display: grid;
+  grid-template-columns: 14mm 1fr;
+  gap: 3mm;
+  align-items: baseline;
+  padding: 2mm 0;
+  border-bottom: 0.75pt solid #000;
+  break-inside: avoid;
+}
+.wp-speech-n {
+  font-size: 18pt;
+  font-weight: 700;
+  text-align: right;
+}
+.wp-speech-t {
+  font-size: 20pt;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.wp-speech-t small {
+  display: block;
+  margin-top: 0.5mm;
+  font-size: 12pt;
+  font-weight: 400;
+}
+.wp-words {
+  margin-top: 8mm;
+  break-inside: avoid;
+}
+.wp-words-line {
+  margin-top: 3mm;
+  font-size: 20pt;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.wp-words-line small {
+  display: block;
+  font-family: var(--wr-mono, "IBM Plex Mono", monospace);
+  font-size: 10pt;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.wp-crown {
+  padding-top: 3mm;
+  border-top: 2px solid #000;
+}
+
+/* stake labels: 24 to a page, four across */
+.wp-stakepage {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3mm;
+}
+.wp-stakepage + .wp-stakepage {
+  break-before: page;
+}
+.wp-stake {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 34mm;
+  padding: 2mm;
+  border: 1.5pt solid #000;
+  border-radius: 2mm;
+  text-align: center;
+  font-size: 13pt;
+  font-weight: 500;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  break-inside: avoid;
+}
+.wp-stake b {
+  display: block;
+  font-size: 36pt;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* the eve */
+.wp-eve {
+  margin: 5mm 0 0;
+  padding: 0;
+  list-style: none;
+}
+.wp-eve li {
+  display: flex;
+  align-items: flex-start;
+  gap: 4mm;
+  padding: 3mm 0;
+  border-bottom: 0.75pt solid #000;
+  font-size: 14pt;
+  break-inside: avoid;
+}
+.wp-box {
+  flex: none;
+  width: 7mm;
+  height: 7mm;
+  margin-top: 0.5mm;
+  border: 2pt solid #000;
+  border-radius: 1mm;
+}
+
+/* a narrow phone: the sheets shrink, the grids loosen */
+@media screen and (max-width: 640px) {
+  .wp-sheet {
+    padding: 14px;
+  }
+  .wp-who {
+    column-count: 1;
+  }
+  .wp-cardpage {
+    grid-template-columns: 1fr;
+  }
+  .wp-stakepage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wp-when {
+    text-align: left;
+  }
+}
+
+/* ---------------- on paper: only the pack ---------------- */
+
+@page {
+  margin: 12mm;
+}
+
+@media print {
+  html.wr-on,
+  html.wr-on body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  html.wr-on header.fixed,
+  html.wr-on footer,
+  html.wr-on .skip-to-content,
+  html.wr-on .day-arc-layer,
+  html.wr-on [data-sonner-toaster],
+  html.wr-on .wr-noprint,
+  html.wr-on .wr-shell-head {
+    display: none !important;
+  }
+  html.wr-on main,
+  html.wr-on .wr-shell {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    background: #fff !important;
+    animation: none !important;
+  }
+  html.wr-on .min-h-screen {
+    min-height: 0 !important;
+  }
+  html.wr-on .wp-root {
+    max-width: none;
+    padding: 0;
+    background: #fff;
+  }
+  html.wr-on .wp-pack {
+    display: block;
+    margin: 0;
+    gap: 0;
+  }
+  html.wr-on .wp-part {
+    max-width: none;
+    width: auto;
+  }
+  html.wr-on .wp-part + .wp-part {
+    break-before: page;
+  }
+  html.wr-on .wp-sheet {
+    max-width: none;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: #fff;
+  }
+  html.wr-on .wp-pack,
+  html.wr-on .wp-pack * {
+    color: #000 !important;
+    background-color: transparent !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  html.wr-on .wp-pack .wr-map {
+    background: #fff !important;
+  }
+}

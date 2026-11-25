@@ -1,0 +1,183 @@
+/*
+ * The wedding day's small pure rules: who reads which line, whose turn it is,
+ * how long is left, how a date reads, and which guest cards to print. Kept
+ * apart from the screens so they can be tested without a browser. No em dashes.
+ */
+
+import { itemName } from "@shared/wedding/geometry";
+import { plantById, plantShort } from "@shared/wedding/plants";
+import { rowShares, speechLines, speechMinutes, spotNumbers, walkTo, type ClaimLike, type SpeechLine } from "@shared/wedding/land";
+import { who } from "@shared/wedding/terms";
+import type { Day, Item, Plan, Season, Seat } from "@shared/wedding/types";
+import { ROLE_KIND } from "@shared/wedding/types";
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** "Saturday, March 13, 2027" from "2027-03-13". Empty when there is no valid date. */
+export function longDate(ymd: string | undefined, weekday = true): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd ?? "");
+  if (!m) return "";
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return "";
+  const wd = WEEKDAYS[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()];
+  return `${weekday ? `${wd}, ` : ""}${MONTHS[mo - 1]} ${d}, ${y}`;
+}
+
+/** "6:10 AM" from "06:10". */
+export function clockTime(hm: string | undefined): string {
+  const m = /^(\d{2}):(\d{2})$/.exec(hm ?? "");
+  if (!m) return "";
+  const h = Number(m[1]);
+  if (h > 23 || Number(m[2]) > 59) return "";
+  return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${h < 12 ? "AM" : "PM"}`;
+}
+
+/** "Saturday, March 13, 2027, 6:10 AM", with whatever is known. */
+export function whenText(day: Pick<Day, "date" | "time">): string {
+  return [longDate(day.date), clockTime(day.time)].filter(Boolean).join(", ");
+}
+
+/** The season a date falls in for the land's hemisphere (for the map's colors). */
+export function seasonOf(ymd: string | undefined, hemisphere: "N" | "S"): Season {
+  const m = /^\d{4}-(\d{2})-/.exec(ymd ?? "");
+  const month = m ? Number(m[1]) : 4;
+  const north: Season = month >= 3 && month <= 5 ? "spring" : month >= 6 && month <= 8 ? "summer" : month >= 9 && month <= 11 ? "autumn" : "winter";
+  if (hemisphere === "N") return north;
+  return ({ spring: "autumn", summer: "winter", autumn: "spring", winter: "summer" } as const)[north];
+}
+
+/** Who reads line `index`: the speakers take turns. `shift` lets the reader pass the turn by hand. */
+export function speakerFor(speakers: Seat[], index: number, shift = 0): Seat {
+  const list: Seat[] = speakers.length ? speakers : ["a"];
+  return list[(((index + shift) % list.length) + list.length) % list.length];
+}
+
+/** Whole minutes of speech left from line `at` to the end, counting the line being read. */
+export function minutesLeft(lines: SpeechLine[], at: number): number {
+  if (at >= lines.length) return 0;
+  return speechMinutes(lines.slice(Math.max(0, at)));
+}
+
+/** The claim ids of this person on a line who are not yet standing on their spot. */
+export function claimsToArrive(line: SpeechLine | undefined, mine: string[], arrived: string[]): string[] {
+  if (!line) return [];
+  return line.claimIds.filter((id) => mine.includes(id) && !arrived.includes(id));
+}
+
+/** Is the line being read one of this person's, and have they not arrived? */
+export const isMyTurn = (line: SpeechLine | undefined, mine: string[], arrived: string[]) => claimsToArrive(line, mine, arrived).length > 0;
+
+/** Swap line `index` with its neighbor in the order. Returns the new order of item ids. */
+export function moveLine(order: string[], index: number, by: -1 | 1): string[] {
+  const j = index + by;
+  if (index < 0 || j < 0 || j >= order.length || index >= order.length) return order;
+  const out = order.slice();
+  [out[index], out[j]] = [out[j], out[index]];
+  return out;
+}
+
+/** "Maria", "Maria and Theo", "Maria, Theo and Sam" */
+export function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * Printed pages never carry an email address or a phone number, even if a
+ * person typed one where a name goes. Words that look like either are dropped.
+ */
+export function scrub(text: string | undefined): string {
+  if (!text) return "";
+  // a run of digits with spaces, dots, dashes or brackets between them that adds up to a phone number
+  const noPhones = text.replace(/[+(]?\d[\d\s().-]{4,}\d/g, (m) => (m.replace(/\D/g, "").length >= 7 ? " " : m));
+  return noPhones
+    .split(/\s+/)
+    .filter((w) => w && !w.includes("@") && w.replace(/\D/g, "").length < 7)
+    .join(" ");
+}
+
+/** A name for paper: scrubbed, and never empty. */
+export const printName = (name: string | undefined) => scrub(name) || "A guest";
+
+/** The plant's care line for a card, or "" when the library has none. */
+export const careLine = (item: Item) => plantById(item.plantId)?.care ?? "";
+
+/** The short word for a stake label: "cedar", "pear", "pond". */
+export function stakeName(item: Item): string {
+  const plant = plantById(item.plantId);
+  if (plant) return plantShort(plant);
+  return scrub(itemName(item)).toLowerCase();
+}
+
+/** The stretch of a row a bringer plants, in words, or "" when the item is not a row. */
+export function stretchText(item: Item, claims: ClaimLike[], claimId: string): string {
+  if (!item.row) return "";
+  const s = rowShares(item, claims).find((r) => r.claimId === claimId);
+  if (!s) return "";
+  if (s.from === 1 && s.to === item.qty) return `You plant the whole row, ${item.qty} plants.`;
+  return s.from === s.to ? `Your plant is number ${s.from} of ${item.qty} in the row.` : `Your stretch is plants ${s.from} to ${s.to} of ${item.qty} in the row.`;
+}
+
+export interface GuestCard {
+  claimId: string;
+  itemId: string;
+  /** the stake number, or undefined for a gift with no place on the land */
+  spot?: number;
+  name: string;
+  label: string;
+  walk: string;
+  care: string;
+  stretch: string;
+}
+
+/**
+ * One card for each live claim on a wedding day item. A claim that is
+ * waiting for the couple's yes, or has been released, never gets one.
+ * Cards come in stake order.
+ */
+export function guestCards(plan: Plan, day: Day, claims: (ClaimLike & { pending?: boolean; releasedAt?: string })[]): GuestCard[] {
+  const spots = spotNumbers(plan, day);
+  const byId = new Map(plan.items.map((i) => [i.id, i]));
+  const cards: GuestCard[] = [];
+  for (const c of claims) {
+    if (c.pending || c.releasedAt) continue;
+    const item = byId.get(c.itemId);
+    if (!item || item.when !== "day") continue;
+    cards.push({
+      claimId: c.id,
+      itemId: item.id,
+      spot: spots[item.id],
+      name: printName(c.name),
+      label: scrub(item.label) || itemName(item),
+      walk: walkTo(item, plan),
+      care: careLine(item),
+      stretch: stretchText(item, claims, c.id),
+    });
+  }
+  return cards.sort((a, b) => (a.spot ?? 1e6) - (b.spot ?? 1e6) || (a.claimId < b.claimId ? -1 : 1));
+}
+
+/** The things that go in the ground on the day, in stake order, for the planting tick list. */
+export function plantingItems(plan: Plan, day: Day): { item: Item; spot?: number }[] {
+  const spots = spotNumbers(plan, day);
+  return plan.items
+    .filter((i) => i.when === "day" && (ROLE_KIND[i.role] === "plant" || ROLE_KIND[i.role] === "place"))
+    .map((item) => ({ item, spot: spots[item.id] }))
+    .sort((a, b) => (a.spot ?? 1e6) - (b.spot ?? 1e6));
+}
+
+/** The speech as the day stage and the print pack both read it. */
+export const linesFor = (plan: Plan, day: Day, claims: ClaimLike[]) => speechLines(plan, day, claims);
+
+/** "Maria brings it." / "Maria and Theo bring it." / "No one has claimed this one." */
+export function bringersText(names: string[]): string {
+  if (!names.length) return "No one is bringing this one yet.";
+  return `${joinNames(names)} ${names.length === 1 ? "brings" : "bring"} it.`;
+}
+
+/** A first letter capital, for a name that starts a sentence: "the Goddess" becomes "The Goddess". */
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** How the partner in `seat` is called when they speak: "John", or "The God". */
+export const speakerName = (plan: Plan, seat: Seat) => cap(who(plan, seat).call);
