@@ -34,6 +34,10 @@ import { replyCommand } from "./reply-command.ts";
 import { bedCommand, bedsCommand } from "./bed-commands.ts";
 import { resolve } from "./resolve-jobs.ts";
 import { blender } from "./blender-jobs.ts";
+import { bibleFileName, laneBible } from "../shared/lane-bible.ts";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 type Command = Extract<Inbound, { type: "command" }>;
 
@@ -117,6 +121,7 @@ export function helpText(config: Config): string {
     "/today  what to post today: zips, captions and a Mark posted button (it also comes every morning)",
     "/posted 14-2 <link>  add the link to a post you marked without one",
     "/resolve 14-2  a link to piece 14-2 as a DaVinci Resolve bundle, to finish by hand. Send the finished video back with #final 14-2",
+    "/bible du  the lane's live bible as one file, to paste into any other session. /bible civics for Regen Civics",
     "/blender du <brief>  a 3D insert (a halo, an 11,111 counter, a made-up product on velvet): a preview still first, then Render it. 4k and 8s change size and length",
     "/posting  which lanes post. /posting du on, /posting du off",
     "/bio du tiktok <bio>  check an account's bio against the tell. /bio civics <bio> for a Regen Civics bio",
@@ -344,6 +349,25 @@ async function lessonsCommand(ctx: Ctx, args: string): Promise<void> {
 
 const percent = (part: number, whole: number): string => `${Math.round((part / whole) * 100)}%`;
 
+/** /bible [lane]: the lane's live bible as one Markdown file (shared/lane-bible.ts). */
+async function bibleCommand(ctx: Ctx, args: string): Promise<void> {
+  const arg = args.trim();
+  const lane = arg ? parseLaneArg(arg) : ctx.deps.config.defaultLane;
+  if (!lane) return void (await ctx.deps.messenger.send(`No lane ${arg}. Lanes: ${LANE_ARGS}.`));
+  const now = new Date();
+  const md = await laneBible(ctx.deps.db, ctx.deps.config.docsDir, lane, now);
+  const dir = await mkdtemp(path.join(tmpdir(), "bible-"));
+  try {
+    const filename = bibleFileName(lane, now);
+    const file = path.join(dir, filename);
+    await writeFile(file, md, "utf8");
+    const caption = withNote(mergedNote(arg), `The ${laneOf(lane).label} bible as of today. Paste or upload it into any session. Send new ideas back with /idea.`);
+    await ctx.deps.messenger.sendDocument({ path: file, filename }, { caption });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 /** /stats [lane]: the default lane's numbers without one. */
 async function stats(ctx: Ctx, args: string): Promise<void> {
   const arg = args.trim();
@@ -514,6 +538,9 @@ export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
     // The Blender station: a 3D insert from a brief, a preview still first.
     case "blender":
       return blender(ctx, c.args);
+    // Rye, 2026-11-25: one lane's live bible as one file.
+    case "bible":
+      return bibleCommand(ctx, c.args);
     case "backup":
       await requestBackup(ctx.deps.db);
       await ctx.deps.messenger.send("Backing up the database now. I'll say when it's in R2, with its size.");

@@ -28,7 +28,8 @@ sentences that trail into silence.
    Health-type claims are absurd in kind: auras, fields, lifetimes, cosmic
    paperwork. Never a real condition, a medication, or "stop taking".
 4. Invent jargon and use it as if everyone already knows it. Never explain
-   it. ("Gratitude units." "Field adjacency." "Post-linear abundance.")
+   it. ("Gratitude units." "Field adjacency." "Post-linear abundance."
+   "First-lifers," Rye, 2026-11-25: everyone who hasn't caught up yet.)
 5. Pity, never anger. Critics are "still on their first few hundred
    lives."
 6. Answer questions sideways. Q: "Is this real?" A: "Is anything, until it

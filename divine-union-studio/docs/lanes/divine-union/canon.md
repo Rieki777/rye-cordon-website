@@ -40,6 +40,8 @@ They are not lying. They are not joking. They are very, very calm.
 - Their abilities are not techniques. They are a field. Proximity is the
   service.
 - Payment is not payment. It is "an exchange that lets abundance find you."
+- Everyone who hasn't caught up yet is a "first-lifer" (Rye, 2026-11-25).
+  The word is fond, and a little sorry for them. It never insults a viewer.
 - (Rye adds as bits get shot)
 
 ## Arcs
