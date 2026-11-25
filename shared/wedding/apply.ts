@@ -66,7 +66,7 @@ export function stripUrls(text: string): string {
 const isLive = (c: Claim) => !c.releasedAt;
 
 /** A gift as it is stored: a date sent as null, and any text left empty, are simply absent. */
-function cleanGift(g: ItemIn["gift"]): Item["gift"] {
+function cleanGift(g: Omit<ItemIn["gift"], "date"> & { date?: string | null }): Item["gift"] {
   const out: Item["gift"] = { open: g.open };
   if (g.talkFirst) out.talkFirst = true;
   if (g.findIt?.trim()) out.findIt = g.findIt.trim();

@@ -28,8 +28,7 @@ const gift = z.object({
   open: z.boolean(),
   talkFirst: z.boolean().optional(),
   findIt: softText(LIMITS.findIt).optional(),
-  /** null clears a date that was set */
-  date: ymd.nullable().optional(),
+  date: ymd.optional(),
   note: softText(LIMITS.note).optional(),
 });
 
@@ -81,7 +80,8 @@ export const stepSchema = z.discriminatedUnion("step", [
   // the design
   s("item.add", { item: itemIn }),
   s("item.addMany", { items: z.array(itemIn).min(1).max(LIMITS.itemsPerCall) }),
-  s("item.update", { id, patch: itemIn.partial() }),
+  /** In a patch, a gift may be partial, and a date of null clears one that was set. */
+  s("item.update", { id, patch: itemIn.partial().extend({ gift: gift.partial().extend({ date: ymd.nullable().optional() }).optional() }) }),
   s("item.remove", { id }),
   /** start over with a new set of items. Refused once any gift has been claimed. */
   s("items.replace", { items: z.array(itemIn).max(LIMITS.itemsPerCall) }),
