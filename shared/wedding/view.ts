@@ -47,7 +47,9 @@ const ITEM_FIELDS = [
 ] as const satisfies readonly (keyof Item)[];
 const GIFT_FIELDS = ["open", "talkFirst", "findIt", "date", "note"] as const satisfies readonly (keyof Item["gift"])[];
 /** the land as the map draws it. Never the places they visited, nor what the place lookup found beyond the climate, zone and ecoregion kept on the land itself. */
-const LAND_FIELDS = ["mode", "widthM", "depthM", "hemisphere", "climate", "zone", "upIs", "slopeFaces", "waterRunsTo", "windFrom", "gate", "boundary", "boundarySoft", "image", "ecoregion"] as const satisfies readonly (keyof Land)[];
+const LAND_FIELDS = ["mode", "widthM", "depthM", "hemisphere", "climate", "zone", "upIs", "slopeFaces", "waterRunsTo", "windFrom", "gate", "boundary", "boundarySoft", "image", "ecoregion",
+  // lane LOC: where exactly the land is, present only while its people chose to keep it, for the dot on each person's page
+  "fit"] as const satisfies readonly (keyof Land)[];
 /** never who the land is for */
 const SETTINGS_FIELDS = ["showNames", "speakers", "crowning", "familyDay", "holidays"] as const satisfies readonly (keyof Settings)[];
 /** a seat's word, name and whether they joined: never their opening words or their part of our words */

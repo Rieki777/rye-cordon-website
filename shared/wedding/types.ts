@@ -380,6 +380,36 @@ export interface Land {
   ecoregion?: string;
   /** what the open data says about this place, when they asked for it */
   facts?: PlaceFacts;
+  /* ---- lane LOC: where exactly the land is, kept by choice ---- */
+  /**
+   * How the map is tied to the earth, kept with the design only when the
+   * people designing it chose to ("Let people see their own dot on the map").
+   * It holds exactly where the land is. Sent to the people who hold a link to
+   * this design while it is on; never in a shared copy or the library.
+   */
+  fit?: LandFit;
+}
+
+/* ---- lane LOC: the kept fit ---- */
+/**
+ * The tie between the map and the earth from "Walk the land" (the same sums as
+ * `Fit` in walk.ts): the first reading is the origin, and a spot `east` and
+ * `north` meters from it lands on the map at `(mx, my) + k * R(theta) * (east, -north)`.
+ */
+export interface LandFit {
+  v: 1;
+  lat0: number;
+  lon0: number;
+  mx: number;
+  my: number;
+  k: number;
+  theta: number;
+  /** how far apart the two tied spots stood on the ground, in meters */
+  sepM: number;
+  /** the rougher of the two readings, in meters, when the phone said */
+  accM?: number;
+  /** when it was kept, ISO */
+  at: string;
 }
 
 export interface Settings {

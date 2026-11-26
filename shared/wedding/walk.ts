@@ -81,6 +81,10 @@ export interface Fit {
   my: number;
   k: number;
   theta: number;
+  /** how far apart the two tied spots stood on the ground, in meters (fits tied before this was kept lack it) */
+  sepM?: number;
+  /** the rougher of the two readings, in meters */
+  accM?: number;
 }
 
 export type FitResult =
@@ -131,7 +135,7 @@ export function fitFromPairs(a: Pair, b: Pair): FitResult {
   const acc = [a.reading.accuracyM, b.reading.accuracyM].filter(finite);
   return {
     ok: true,
-    fit: { v: 1, lat0: a.reading.lat, lon0: a.reading.lon, mx: a.map.x, my: a.map.y, k, theta: Math.atan2(im, re) },
+    fit: { v: 1, lat0: a.reading.lat, lon0: a.reading.lon, mx: a.map.x, my: a.map.y, k, theta: Math.atan2(im, re), sepM: ground, ...(acc.length ? { accM: Math.max(...acc) } : {}) },
     scale: k,
     separationM: ground,
     worstAccuracyM: acc.length ? Math.max(...acc) : null,
@@ -228,5 +232,77 @@ export function parseFit(raw: unknown): Fit | null {
   const { lat0, lon0, mx, my, k, theta } = o;
   if (!finite(lat0) || !finite(lon0) || !finite(mx) || !finite(my) || !finite(k) || !finite(theta)) return null;
   if (Math.abs(lat0) > 90 || Math.abs(lon0) > 180 || k < 1 - SCALE_TOLERANCE || k > 1 + SCALE_TOLERANCE) return null;
-  return { v: 1, lat0, lon0, mx, my, k, theta };
+  const out: Fit = { v: 1, lat0, lon0, mx, my, k, theta };
+  if (finite(o.sepM) && o.sepM > 0) out.sepM = o.sepM;
+  if (finite(o.accM) && o.accM >= 0) out.accM = o.accM;
+  return out;
+}
+
+/* ---------------- lane LOC: the fit kept with the design, and what it is good for ---------------- */
+
+/** The fit a design keeps (`land.fit`), as the sums here read it. */
+export const fitOfLand = (kept: { lat0: number; lon0: number; mx: number; my: number; k: number; theta: number; sepM?: number; accM?: number } | undefined | null): Fit | null =>
+  kept ? parseFit({ v: 1, lat0: kept.lat0, lon0: kept.lon0, mx: kept.mx, my: kept.my, k: kept.k, theta: kept.theta, sepM: kept.sepM, accM: kept.accM }) : null;
+
+/** What a `land.fit` step sends for a fit tied on this phone. A fit tied before the distance was kept counts the shortest tie allowed. */
+export function fitToKeep(fit: Fit): { v: 1; lat0: number; lon0: number; mx: number; my: number; k: number; theta: number; sepM: number; accM?: number } {
+  const r = (n: number, k: number) => Math.round(n * 10 ** k) / 10 ** k;
+  return {
+    v: 1,
+    lat0: r(fit.lat0, 7),
+    lon0: r(fit.lon0, 7),
+    mx: r(fit.mx, 2),
+    my: r(fit.my, 2),
+    k: r(fit.k, 5),
+    theta: r(fit.theta, 5),
+    sepM: r(Math.max(1, fit.sepM ?? MIN_SEPARATION_M), 1),
+    ...(fit.accM !== undefined ? { accM: r(fit.accM, 1) } : {}),
+  };
+}
+
+export interface FitQuality {
+  /** how far the map's distance between the two spots disagrees with the ground's, in meters */
+  mismatchM: number;
+  /** the map against the land, in percent: below zero the map is smaller than the land */
+  percent: number;
+  /** the map's scale was never set from a picture of the land */
+  unscaled: boolean;
+  /** one plain paragraph */
+  words: string;
+  /** say it as a warning */
+  warn: boolean;
+}
+
+/**
+ * How good a fit is. Two spots always make a fit, so what it knows is how far
+ * the map's own distance between them was from the ground's (the scale `k`).
+ * A map whose size was typed or dreamed, never set from a picture, is
+ * stretched by the fit to make up the difference.
+ */
+export function fitQuality(fit: Pick<Fit, "k" | "sepM" | "accM">, land: { image?: { scaled?: boolean } }): FitQuality {
+  const sep = fit.sepM ?? MIN_SEPARATION_M;
+  const mismatchM = Math.abs(fit.k - 1) * sep;
+  const percent = Math.round((fit.k - 1) * 100);
+  const unscaled = !land.image?.scaled;
+  const m = (n: number) => `${Math.max(1, Math.round(n))} ${Math.max(1, Math.round(n)) === 1 ? "meter" : "meters"}`;
+  const parts: string[] = [];
+  parts.push(`Over the ${m(sep)} between the two spots you tied, the map and the land agree to within about ${m(mismatchM)}.`);
+  if (Math.abs(percent) >= 3) parts.push(`The map is about ${Math.abs(percent)} percent ${percent < 0 ? "smaller" : "larger"} than the land, so a spot far from those two may sit a little off.`);
+  if (fit.accM !== undefined && fit.accM > 15) parts.push(`The phone was only sure to about ${m(fit.accM)} when you tied it, so tying it again in the open would help.`);
+  if (unscaled) parts.push("The map's scale was never set from a picture of the land, so the fit stretches the map to match. Set the scale in The land, or tie it again from two spots far apart.");
+  return { mismatchM, percent, unscaled, words: parts.join(" "), warn: unscaled || Math.abs(percent) >= 3 || (fit.accM ?? 0) > 15 };
+}
+
+/** A plain link that opens Google Maps at a point. No key and no script: Google Maps then shows the person's own blue dot. */
+export function googleMapsUrl(p: LatLon): string {
+  return `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
+}
+
+/** Where a spot on the map is on the earth, as a Google Maps link, or null when there is no fit. */
+export const mapsLinkAt = (fit: Fit | null, m: Point | undefined): string | null => (fit && m ? googleMapsUrl(fromMap(fit, m)) : null);
+
+/** The way the phone points (a compass heading, 0 is north) as an angle on the map, in degrees clockwise from the top. */
+export function headingOnMap(headingDeg: number, upIs: string): number {
+  const UP: Record<string, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
+  return (((headingDeg - (UP[upIs] ?? 0)) % 360) + 360) % 360;
 }

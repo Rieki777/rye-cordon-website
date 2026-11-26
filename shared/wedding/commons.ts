@@ -409,6 +409,8 @@ const FORBIDDEN_FIELDS = new Set([
   "lat", "lon", "facts", "places", "gift", "claims", "claim", "touchedBy", "touchedAt", "childName", "variety", "households",
   "couple", "seats", "emails", "email", "notes", "elders", "journal", "kin", "vows", "reflections", "priv", "circle", "day", "after",
   "findIt", "partnerOf", "companionOf", "round", "remembrance",
+  // lane LOC: the kept tie between the map and the earth says exactly where the land is
+  "fit", "lat0", "lon0",
 ]);
 
 function strings(v: unknown, out: string[], keys: string[], path = ""): void {

@@ -234,6 +234,26 @@ export const stepSchema = z.discriminatedUnion("step", [
   ...LOVE_STEPS,
   // lane TRUST: a partner's own note or photo, kept just for the partners or shared with the circle
   s("journal.private", { id, private: z.boolean() }),
+  /* ---- lane LOC ---- */
+  /**
+   * Keep the tie between the map and the earth with the design, so the people
+   * who come can see their own dot, or send null to take it away again.
+   */
+  s("land.fit", {
+    fit: z
+      .object({
+        v: z.literal(1),
+        lat0: z.number().finite().min(-90).max(90),
+        lon0: z.number().finite().min(-180).max(180),
+        mx: z.number().finite().min(-LIMITS.landMaxM).max(2 * LIMITS.landMaxM),
+        my: z.number().finite().min(-LIMITS.landMaxM).max(2 * LIMITS.landMaxM),
+        k: z.number().finite().min(0.75).max(1.25),
+        theta: z.number().finite().min(-4).max(4),
+        sepM: z.number().finite().min(1).max(10000),
+        accM: z.number().finite().min(0).max(10000).optional(),
+      })
+      .nullable(),
+  }),
 ]);
 
 export type Step = z.infer<typeof stepSchema>;
@@ -265,6 +285,8 @@ export const STEP_ROLES: Record<StepName, Role[]> = {
   "love.set": P, "love.birth": P,
   // lane TRUST
   "journal.private": P,
+  // lane LOC
+  "land.fit": P,
 };
 
 /** Why a step was refused. The client turns these into kind words. */

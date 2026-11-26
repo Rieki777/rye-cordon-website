@@ -432,6 +432,16 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       }
       break;
     }
+    /* ---- lane LOC: the kept fit ---- */
+    case "land.fit": {
+      const plan = mut("plan");
+      if (step.fit === null) delete plan.land.fit;
+      else {
+        const f = step.fit;
+        plan.land.fit = { v: 1, lat0: f.lat0, lon0: f.lon0, mx: f.mx, my: f.my, k: f.k, theta: f.theta, sepM: f.sepM, ...(f.accM !== undefined ? { accM: f.accM } : {}), at: ctx.now };
+      }
+      break;
+    }
     case "plan.name": {
       const plan = mut("plan");
       if (step.name?.trim()) plan.name = step.name.trim();
