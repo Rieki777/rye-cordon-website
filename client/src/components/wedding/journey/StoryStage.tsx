@@ -12,9 +12,10 @@
  * design's one story field.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
-import { Button, ButtonRow, CanonPanel, Card, Check, Field, Notice, Page, Segmented, TextArea } from "@/components/wedding/kit";
+import { Button, ButtonRow, CanonPanel, Card, Check, Notice, Page, Segmented } from "@/components/wedding/kit";
+import { KeptField, KeptTextArea } from "@/components/wedding/kit/Kept";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
 import { welcomeKey } from "@/components/wedding/journey/welcome";
 import { useStage } from "@/components/wedding/nav";
@@ -119,6 +120,10 @@ export default function StoryStage() {
   const [writing, setWriting] = useState(!!mine.ownWords);
   const [invite, setInvite] = useState<string | null>(null);
   const [welcome, setWelcome] = useState(false);
+  // the story as last sent, so two of its fields kept close together never undo each other
+  const story = useRef(plan.couple.howWeMet);
+  const seen = useRef(plan.couple.howWeMet);
+  if (seen.current !== plan.couple.howWeMet) story.current = seen.current = plan.couple.howWeMet;
 
   // the invitation, until the beloved has used it
   useEffect(() => {
@@ -176,15 +181,15 @@ export default function StoryStage() {
           value={s.word}
           onChange={(word) => void act({ step: "couple.set", seat, word })}
         />
-        <Field
-          key={`${seat}-${s.name ?? ""}`}
+        <KeptField
+          key={seat}
           label="Name, if you like"
-          defaultValue={s.name ?? ""}
+          saved={s.name ?? ""}
           maxLength={80}
           autoComplete={seat === me ? "given-name" : "off"}
-          onBlur={(e) => {
-            const v = e.currentTarget.value.trim();
-            if (v !== (s.name ?? "")) void act({ step: "couple.set", seat, name: v || null });
+          onKeep={(text) => {
+            const v = text.trim();
+            return v === (s.name ?? "") || act({ step: "couple.set", seat, name: v || null });
           }}
         />
       </Card>
@@ -242,16 +247,15 @@ export default function StoryStage() {
           }}
         />
         {writing ? (
-          <TextArea
-            key={`words-${mine.ownWords ?? ""}`}
+          <KeptTextArea
             label="Your own words"
             hint="Say them the way you would say them to your beloved."
-            defaultValue={mine.ownWords ?? ""}
+            saved={mine.ownWords ?? ""}
             maxLength={600}
             rows={3}
-            onBlur={(e) => {
-              const v = e.currentTarget.value.trim();
-              if (v !== (mine.ownWords ?? "")) void act({ step: "couple.set", seat: me, ownWords: v || null });
+            onKeep={(text) => {
+              const v = text.trim();
+              return v === (mine.ownWords ?? "") || act({ step: "couple.set", seat: me, ownWords: v || null });
             }}
           />
         ) : null}
@@ -289,18 +293,20 @@ export default function StoryStage() {
                 const text = metParts(plan.couple.howWeMet)[p.key];
                 const words = together ? p.lookBack : p;
                 return (
-                  <Field
-                    key={`${p.key}-${text}`}
+                  <KeptField
+                    key={p.key}
                     label={words.label}
                     hint={words.hint}
-                    defaultValue={text}
+                    saved={text}
                     maxLength={200}
                     autoComplete="off"
-                    onBlur={(e) => {
-                      const v = e.currentTarget.value.replace(/\s+/g, " ").trim();
-                      if (v === text) return;
-                      const next = composeMet(plan.couple.howWeMet, p.key, v);
-                      if (next.length <= LIMITS.story) void act({ step: "couple.story", howWeMet: next || null });
+                    onKeep={(typed) => {
+                      const v = typed.replace(/\s+/g, " ").trim();
+                      if (v === metParts(story.current)[p.key]) return true;
+                      const next = composeMet(story.current, p.key, v);
+                      if (next.length > LIMITS.story) return false;
+                      story.current = next;
+                      return act({ step: "couple.story", howWeMet: next || null });
                     }}
                   />
                 );
@@ -308,16 +314,17 @@ export default function StoryStage() {
               <CanonPanel panel={MEETING_CANON} className="mt-3" />
             </div>
           )}
-          <TextArea
-            key={`met-${plan.couple.howWeMet ?? ""}`}
+          <KeptTextArea
             label={together ? TOGETHER_STORY.metLabel : "In a few lines, if you like"}
             hint={together ? "Where you began, what you have built, and what you now want to plant. Only the two of you see this. You can put it in your keepsake book if you like." : "Only the two of you see this. You can put it in your keepsake book if you like."}
-            defaultValue={plan.couple.howWeMet ?? ""}
+            saved={plan.couple.howWeMet ?? ""}
             maxLength={1200}
             rows={5}
-            onBlur={(e) => {
-              const v = e.currentTarget.value.trim();
-              if (v !== (plan.couple.howWeMet ?? "")) void act({ step: "couple.story", howWeMet: v || null });
+            onKeep={(typed) => {
+              const v = typed.trim();
+              if (v === (story.current ?? "")) return true;
+              story.current = v;
+              return act({ step: "couple.story", howWeMet: v || null });
             }}
           />
           <div className="mt-4">

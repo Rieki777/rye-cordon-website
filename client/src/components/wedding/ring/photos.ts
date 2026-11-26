@@ -86,11 +86,22 @@ export function plantedYear(planted: boolean, dayDate: string | undefined): numb
 /** whole years a tree has stood, never below 0 */
 export const ageYears = (planted: number | undefined, nowYear: number): number | undefined => (planted === undefined ? undefined : Math.max(0, nowYear - planted));
 
-/** the first year the row starts from: the planting year, else the first note's year, else this year */
-export function rowStart(planted: number | undefined, notes: Journal[], nowYear: number): number {
+/**
+ * The first year the row starts from: the planting year, else the first
+ * note's year, else the year of the wedding or planting day when that day is
+ * still to come (a 2027 wedding never shows an empty 2026), else this year.
+ */
+export function rowStart(planted: number | undefined, notes: Journal[], nowYear: number, dayYear?: number): number {
   if (planted !== undefined) return Math.min(planted, nowYear);
   const first = notes.map((n) => yearOf(n.createdAt)).filter(Boolean).sort((a, b) => a - b)[0];
-  return first ? Math.min(first, nowYear) : nowYear;
+  if (first) return Math.min(first, nowYear);
+  return dayYear !== undefined && dayYear > nowYear ? dayYear : nowYear;
+}
+
+/** the year of a day written as "2027-06-12", or nothing */
+export function yearOfDay(ymd: string | undefined): number | undefined {
+  const y = Number(/^(\d{4})-/.exec(ymd ?? "")?.[1]);
+  return Number.isFinite(y) && y > 1000 ? y : undefined;
 }
 
 export interface Growth {

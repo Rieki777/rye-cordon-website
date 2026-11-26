@@ -187,7 +187,8 @@ describe("a tree's page on a land design with no planting day", () => {
   it("says a marked plant is in the ground and offers to take it back", () => {
     const t = text(tree("i010", "partner", (d) => (alone(d), (d.plan.items.find((i) => i.id === "i010")!.growing = "ground"))));
     expect(t).toContain("In the ground.");
-    expect(t).toContain("Not in the ground yet");
+    expect(t).toContain("Take it back out of the ground");
+    expect(t).not.toContain("Not in the ground yet");
   });
 });
 

@@ -9,7 +9,8 @@ import { useLocation, useParams } from "wouter";
 import Shell, { Fallback } from "@/components/wedding/journey/Shell";
 import { useStage } from "@/components/wedding/nav";
 import { ErrorBoundary, useTitle } from "@/components/wedding/kit";
-import { firstViews, useWedding, WeddingProvider } from "@/components/wedding/store";
+import { firstViews, keyFromHash, useWedding, WeddingProvider } from "@/components/wedding/store";
+import { rememberStage } from "@/components/wedding/journey/linkMemory";
 import { stagesFor, STAGES } from "@shared/wedding/stages";
 import { designTitle } from "@shared/wedding/terms";
 import { preloadStage, STAGE_VIEW } from "./registry";
@@ -37,7 +38,11 @@ export function StageHost() {
   const { stage } = useStage();
   const View = STAGE_VIEW[stage];
   useStageTitle();
-  const { view } = useWedding();
+  const { view, sample } = useWedding();
+  // a partner who opens their link again comes back to this stage
+  useEffect(() => {
+    if (!sample && view.role === "partner") rememberStage(view.plan.id, stage);
+  }, [sample, view.role, view.plan.id, stage]);
   // once this stage is up, fetch the ones most likely to come next, when the phone is idle
   useEffect(() => {
     const list = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay).map((s) => s.id);
@@ -69,6 +74,16 @@ export function useWeddingChrome() {
   }, []);
 }
 
+/**
+ * Whether this page belongs to someone asked in (an elder, a household or a
+ * guest): they keep their key after the # in the address, and partners never do.
+ */
+function isCircle(sid: string): boolean {
+  const seen = firstViews.get(sid)?.role;
+  if (seen) return seen !== "partner";
+  return !!keyFromHash(window.location.hash);
+}
+
 export default function Wedding() {
   const { sid = "" } = useParams<{ sid: string }>();
   const [location, navigate] = useLocation();
@@ -79,7 +94,7 @@ export default function Wedding() {
         key={sid}
         sid={sid}
         first={firstViews.get(sid)}
-        fallback={(status) => <Fallback status={status} />}
+        fallback={(status) => <Fallback status={status} circle={isCircle(sid)} />}
         onMoved={(next) => navigate(location.replace(`/w/${sid}`, `/w/${next}`), { replace: true })}
       >
         <StageHost />

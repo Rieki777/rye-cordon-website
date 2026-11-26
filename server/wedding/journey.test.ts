@@ -171,7 +171,7 @@ describe("the elders stage", () => {
   it("gives the couple the decide buttons and the blessing", () => {
     const html = stage(h(EldersStage), "elders");
     expect(html).toContain("Take it up");
-    expect(html).toContain("Thank them, not now");
+    expect(html).toContain("Thank them, and leave it as it is");
     expect(html).toContain("Blessed by our elders");
     expect(html).not.toContain("Leave this with them");
   });
@@ -778,8 +778,8 @@ describe("going back to a place", () => {
     expect(html).toContain("Change the day");
     expect(html).toContain("Clear the day");
     expect(html).toContain("We went back");
-    expect(html).toContain('aria-label="Remove the visit of March 14, 2026"');
-    expect(html).toContain("See the direct canon");
+    expect(html).toMatch(/aria-label="Remove the visit to [^"]+ on March 14, 2026"/);
+    expect(html).toContain("What the books say");
     expect(html).toContain("Book 6, The Book of Kin");
   });
 
@@ -865,7 +865,7 @@ describe("the story prompts", () => {
     expect(html).toContain("Where we met");
     expect(html).toContain("The hour we first talked");
     expect(html).toContain("What my hands made for you");
-    expect(html).toContain("See the direct canon");
+    expect(html).toContain("What the books say");
     expect(html).toContain("Book 8 part 2");
     expect(html.indexOf("The hour we first talked")).toBeLessThan(html.indexOf("In a few lines, if you like"));
     expect(html).not.toMatch(/\b(bride|groom|husband|wife)\b/i);

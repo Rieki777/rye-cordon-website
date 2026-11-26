@@ -16,6 +16,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, ButtonRow, CanonPanel, Card, Check, Chip, Empty, Field, Notice, Page, Segmented, Select, TextArea } from "@/components/wedding/kit";
+import { KeptField, KeptTextArea } from "@/components/wedding/kit/Kept";
 import { COMPASS_OPTIONS } from "@/components/wedding/journey/parts";
 import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
@@ -143,7 +144,7 @@ function GoingBack({ place, isLand }: { place: Place; isLand: boolean }) {
                 <p className="m-0 text-[1.02rem] font-medium">{dayWords(v.date)}</p>
                 {v.note ? <p className="m-0 text-[0.98rem] text-[var(--wr-soft)]">{v.note}</p> : null}
               </div>
-              <Button variant="quiet" aria-label={`Remove the visit of ${dayWords(v.date)}`} onClick={() => void act({ step: "place.unvisit", id: place.id, index: v.index })}>
+              <Button variant="quiet" aria-label={`Remove the visit to ${place.name} on ${dayWords(v.date)}`} onClick={() => void act({ step: "place.unvisit", id: place.id, index: v.index })}>
                 Remove
               </Button>
             </li>
@@ -965,37 +966,35 @@ export default function PlaceStage() {
                   <div className="flex flex-wrap items-center gap-2">
                     {p.chosen ? <Chip tone="forest">The place</Chip> : null}
                   </div>
-                  <Field
-                    key={`n-${p.id}-${p.name}`}
+                  <KeptField
                     label="Name"
-                    defaultValue={p.name}
+                    saved={p.name}
                     maxLength={LIMITS.name}
-                    onBlur={(e) => {
-                      const v = e.currentTarget.value.trim();
-                      if (v && v !== p.name) void act({ step: "place.update", id: p.id, name: v });
+                    onKeep={(text) => {
+                      const v = text.trim();
+                      // an empty name is not kept: the place keeps the one it had
+                      return !v || v === p.name || act({ step: "place.update", id: p.id, name: v });
                     }}
                   />
-                  <TextArea
-                    key={`t-${p.id}-${p.note ?? ""}`}
+                  <KeptTextArea
                     label={isLand ? "What I know about it" : "What we know about it"}
-                    defaultValue={p.note ?? ""}
+                    saved={p.note ?? ""}
                     maxLength={LIMITS.note}
                     rows={2}
-                    onBlur={(e) => {
-                      const v = e.currentTarget.value.trim();
-                      if (v !== (p.note ?? "")) void act({ step: "place.update", id: p.id, note: v });
+                    onKeep={(text) => {
+                      const v = text.trim();
+                      return v === (p.note ?? "") || act({ step: "place.update", id: p.id, note: v });
                     }}
                   />
-                  <TextArea
-                    key={`f-${p.id}-${p.felt ?? ""}`}
+                  <KeptTextArea
                     label={isLand ? LAND_COPY.felt : "What we felt there"}
                     className="[&_textarea]:!text-[1.45rem] [&_textarea]:!leading-tight [&_textarea]:![font-family:var(--wr-hand)] [&_textarea]:!text-[var(--wr-river-deep)]"
-                    defaultValue={p.felt ?? ""}
+                    saved={p.felt ?? ""}
                     maxLength={LIMITS.note}
                     rows={2}
-                    onBlur={(e) => {
-                      const v = e.currentTarget.value.trim();
-                      if (v !== (p.felt ?? "")) void act({ step: "place.update", id: p.id, felt: v });
+                    onKeep={(text) => {
+                      const v = text.trim();
+                      return v === (p.felt ?? "") || act({ step: "place.update", id: p.id, felt: v });
                     }}
                   />
                   <GoingBack place={p} isLand={isLand} />

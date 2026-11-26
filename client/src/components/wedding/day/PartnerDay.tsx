@@ -13,6 +13,8 @@
 import { useMemo, useState } from "react";
 import { Check as CheckIcon } from "lucide-react";
 import { Button, Card, Field, Notice, Page, Progress } from "@/components/wedding/kit";
+import { KeptField } from "@/components/wedding/kit/Kept";
+import { num } from "@/components/wedding/kit/num";
 import { RoundsCard } from "@/components/wedding/circle/BooksGifts";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
@@ -55,7 +57,6 @@ function Before() {
   const { href } = useStage();
   const { plan, day } = view;
   const w = useWords();
-  const [place, setPlace] = useState(day.placeName ?? "");
   const lines = useMemo(() => dayLines(plan, day, view.circle.claims), [plan, day, view.circle.claims]);
   const minutes = speechMinutes(lines);
   const win = day.date ? plantingWindow(plan.land, day.date) : null;
@@ -76,15 +77,12 @@ function Before() {
           <Field label="The day" type="date" defaultValue={day.date ?? ""} onChange={(e) => void act({ step: "day.set", date: e.target.value || null })} />
           <Field label="The time" hint="Dawn is usual." type="time" defaultValue={day.time ?? ""} onChange={(e) => void act({ step: "day.set", time: e.target.value || null })} />
         </div>
-        <Field
+        <KeptField
           className="wr-noprint"
           label="The name of the place"
-          value={place}
+          saved={day.placeName ?? ""}
           maxLength={80}
-          onChange={(e) => setPlace(e.target.value)}
-          onBlur={() => {
-            if (place.trim() !== (day.placeName ?? "")) void act({ step: "day.set", placeName: place.trim() || null });
-          }}
+          onKeep={(text) => text.trim() === (day.placeName ?? "") || act({ step: "day.set", placeName: text.trim() || null })}
         />
         {win ? (
           <Notice tone={tone} title={title} className="mt-4">
@@ -380,7 +378,7 @@ function Planting() {
       <h1 className="m-0 text-[clamp(2.75rem,8vw,5rem)] font-semibold leading-[1.04] tracking-[-0.015em]">{DAY.plantNow}</h1>
       {useOfflineLine()}
       <div className="mt-4">
-        <Progress label="In the ground" value={done} max={Math.max(1, plants.length)} valueText={`${done} of ${plants.length} plants`} />
+        <Progress label="In the ground" value={done} max={Math.max(1, plants.length)} valueText={`${num(done)} of ${num(plants.length)} plants`} />
       </div>
       <p className="mt-2 text-[1.05rem] text-[#4A3F30]">People tap "planted" on their own phones. You can also tick one here, or mark the whole land at once.</p>
       <ul className="m-0 mt-3 list-none p-0">
@@ -407,7 +405,7 @@ function Planting() {
       {asking && !all ? (
         <Notice tone="ask" title={done === 0 ? "Nothing is marked as planted yet" : "Not every plant is marked"} className="mt-6">
           <p>
-            {done === 0 ? "Nothing is marked as planted yet. " : `Only ${done} of ${plants.length} are marked as planted. `}Mark the rest, or close the day as it is?
+            {done === 0 ? "Nothing is marked as planted yet. " : `Only ${num(done)} of ${num(plants.length)} are marked as planted. `}Mark the rest, or close the day as it is?
           </p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <Big
@@ -453,10 +451,10 @@ function Done() {
   const done = plants.filter((r) => view.day.planted.includes(r.item.id)).length;
   const whole = done >= plants.length;
   return (
-    <Page title={whole ? "The land is planted" : `${w.dayName} is closed`} lead={whole ? w.day.afterPlanting : `${done} of ${plants.length} plants are marked as planted. The rest are still to go in.`}>
+    <Page title={whole ? "The land is planted" : `${w.dayName} is closed`} lead={whole ? w.day.afterPlanting : `${num(done)} of ${num(plants.length)} plants are marked as planted. The rest are still to go in.`}>
       {useOfflineLine()}
       <p className="mt-4 text-[1.5rem] font-medium">
-        {done} of {plants.length} plants are in the ground.
+        {num(done)} of {num(plants.length)} plants are in the ground.
       </p>
       <p className="text-[#4A3F30]">
         {longDate(view.day.date)}

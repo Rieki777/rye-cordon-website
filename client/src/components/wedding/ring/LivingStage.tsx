@@ -21,6 +21,7 @@ import { Button, ButtonRow, Card, CanonPanel, Empty, Notice, Page, Segmented, Sh
 import { LandMap, MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
+import { num } from "@/components/wedding/kit/num";
 import { SOURCES } from "@shared/wedding/canon";
 import { ADDONS, KINFOLK, LAND_COPY, LIVING, STAGE_COPY } from "@shared/wedding/copy";
 import type { Item, Journal, Season, Years } from "@shared/wedding/types";
@@ -210,7 +211,7 @@ function LivingMap() {
                         <span className="wr-hint">
                           {": "}
                           {plantings(g.items.length)}
-                          {g.plants > 0 ? `, ${g.plants.toLocaleString("en-US")} ${g.plants === 1 ? "plant" : "plants"}` : ""}
+                          {g.plants > 0 ? `, ${num(g.plants)} ${g.plants === 1 ? "plant" : "plants"}` : ""}
                         </span>
                       </p>
                       <ul className="m-0 list-disc pl-5">

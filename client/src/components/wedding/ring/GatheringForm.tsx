@@ -24,6 +24,7 @@ export function GatheringForm({
   onSave,
   onCancel,
   clearOnSave,
+  onChange,
 }: {
   initial?: Partial<GatheringValues>;
   busy: boolean;
@@ -31,18 +32,29 @@ export function GatheringForm({
   onSave: (v: GatheringValues) => Promise<boolean | void>;
   onCancel?: () => void;
   clearOnSave?: boolean;
+  /** called when the person types into the form */
+  onChange?: () => void;
 }) {
   const blank: GatheringValues = { date: initial?.date ?? "", time: initial?.time ?? "", title: initial?.title ?? "", where: initial?.where ?? "", note: initial?.note ?? "" };
   const [v, setV] = useState<GatheringValues>(blank);
+  // a form just cleared after adding has nothing missing to point at yet
+  const [fresh, setFresh] = useState(false);
   const mid = useId();
-  const missing = !v.date ? "Choose the day first." : !v.title.trim() ? "Say what is happening." : "";
-  const set = (k: keyof GatheringValues) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
+  const missing = fresh ? "" : !v.date ? "Choose the day first." : !v.title.trim() ? "Say what is happening." : "";
+  const set = (k: keyof GatheringValues) => (e: { target: { value: string } }) => {
+    setFresh(false);
+    onChange?.();
+    setV((x) => ({ ...x, [k]: e.target.value }));
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!v.date || !v.title.trim()) return;
     const ok = await onSave({ ...v, title: v.title.trim(), where: v.where.trim(), note: v.note.trim() });
-    if (ok && clearOnSave) setV({ date: "", time: "", title: "", where: "", note: "" });
+    if (ok && clearOnSave) {
+      setV({ date: "", time: "", title: "", where: "", note: "" });
+      setFresh(true);
+    }
   }
 
   return (

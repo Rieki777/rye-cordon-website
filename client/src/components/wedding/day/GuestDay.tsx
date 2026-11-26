@@ -10,7 +10,8 @@ import { useMemo } from "react";
 import { Button, Card, Empty, Hand, Page } from "@/components/wedding/kit";
 import LandMap from "@/components/wedding/map/LandMap";
 import { useStage } from "@/components/wedding/nav";
-import { useWedding } from "@/components/wedding/store";
+import { usePace, useWedding } from "@/components/wedding/store";
+import { num } from "@/components/wedding/kit/num";
 import { DAY } from "@shared/wedding/copy";
 import { ROUNDS, dayWords, laterRounds, roundName, seedKind } from "@shared/wedding/dayWords";
 import { SeedNote } from "@/components/wedding/circle/ui";
@@ -155,15 +156,32 @@ function YourTurn({ f }: { f: Facts }) {
   );
 }
 
+/** How often a phone in the circle asks for news while the speech is read (the day itself asks every 2.5 seconds). */
+export const SPEECH_PACE_MS = 1200;
+
+/** The top of the speech screen once a household is standing on its spot. */
+export const ON_SPOT = {
+  title: "You are on your spot",
+  line: "Stay there and listen. When everyone is standing, you all plant together.",
+};
+
 function Calm({ f }: { f: Facts }) {
   const { act } = useWedding();
   const { day, lines, gifts } = f;
   const n = lines.length;
   const at = Math.min(Math.max(0, day.at), Math.max(0, n - 1));
   const line = lines[at];
+  // once they are standing on their spot, the top of the screen says so, where a phone can see it
+  const standing = gifts.some((g) => f.day.arrived.includes(g.claim.id));
   return (
-    <Page title={f.w.day.calmTitle} lead={line ? line.text : f.w.day.calmLead}>
+    <Page title={standing ? ON_SPOT.title : f.w.day.calmTitle} lead={line ? line.text : f.w.day.calmLead}>
       {f.offline ? <OfflineLine /> : null}
+      {standing ? (
+        <p className="mt-3 flex items-center gap-2 text-[1.2rem] font-semibold text-[#234029]" role="status" data-on-spot>
+          <span aria-hidden className="inline-block h-4 w-4 flex-none rounded-full bg-[#2F5236]" />
+          {ON_SPOT.line}
+        </p>
+      ) : null}
       {n ? (
         <p className="mt-4 text-[1.3rem] font-medium" role="status">
           {at + 1} of {n} named.
@@ -210,6 +228,8 @@ function Calm({ f }: { f: Facts }) {
 
 function Speech({ f }: { f: Facts }) {
   useWakeLock(true);
+  // the reader moves on every few seconds, so this screen asks more often while the speech is read
+  usePace(SPEECH_PACE_MS);
   const at = Math.min(Math.max(0, f.day.at), Math.max(0, f.lines.length - 1));
   const line = f.lines[at];
   const ids = claimsToArrive(
@@ -270,7 +290,7 @@ function Done({ f }: { f: Facts }) {
   const done = plants.filter((r) => f.day.planted.includes(r.item.id)).length;
   const whole = done >= plants.length;
   return (
-    <Page title={whole ? "The land is planted" : `${f.w.dayName} is closed`} lead={whole ? f.w.day.afterPlanting : `${done} of ${plants.length} plants are marked as planted.`}>
+    <Page title={whole ? "The land is planted" : `${f.w.dayName} is closed`} lead={whole ? f.w.day.afterPlanting : `${num(done)} of ${num(plants.length)} plants are marked as planted.`}>
       {f.offline ? <OfflineLine /> : null}
       <Button size="large" href={href("living")}>
         Open the living map

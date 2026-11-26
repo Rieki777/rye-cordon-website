@@ -15,15 +15,26 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, Redirect } from "wouter";
 import { Button, ButtonRow, Notice, Page, StageNav, Sheet, TextArea, useTitle } from "@/components/wedding/kit";
-import { SignInForm } from "@/components/wedding/journey/EnterHelp";
+import { CircleClosed, SignInForm } from "@/components/wedding/journey/EnterHelp";
+import { deleteWaitWords } from "@/components/wedding/journey/deleteWait";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding, weddingApi, type Trouble } from "@/components/wedding/store";
-import { homeStage, stagesFor } from "@shared/wedding/stages";
+import { homeStage, stagesFor, type StageId } from "@shared/wedding/stages";
+import type { Role } from "@shared/wedding/types";
 import { preloadStage } from "@/pages/wedding/registry";
 import { GONE, LAND_COPY } from "@shared/wedding/copy";
 import { designTitle, who } from "@shared/wedding/terms";
 
 const QUIET = new Set(["day", "print"]);
+
+/**
+ * Whether this person may stand on this stage. Partners of a wedding may
+ * still look at the invitation their households read.
+ */
+export function stageAllowed(stages: { id: StageId }[], stage: StageId, role: Role, land: boolean): boolean {
+  if (stages.some((s) => s.id === stage)) return true;
+  return role === "partner" && !land && stage === "invitation";
+}
 
 export default function Shell({ children }: { children: ReactNode }) {
   const { view, base, error, clearError, sample } = useWedding();
@@ -44,8 +55,8 @@ export default function Shell({ children }: { children: ReactNode }) {
           ? `You are here for ${view.circle.households[0]?.name ?? "your household"}`
           : "You are here as a guest";
 
-  // a stage this kind of design does not have: land on the design, not on an error
-  if (!sample && land && !stages.some((s) => s.id === stage)) return <Redirect to={href(homeStage(view.role))} replace />;
+  // a stage this person or this kind of design does not have: go home at once, before anything of it is drawn
+  if (!sample && !stageAllowed(stages, stage, view.role, land)) return <Redirect to={href(homeStage(view.role))} replace />;
 
   return (
     <div className="wr wr-shell">
@@ -77,8 +88,42 @@ export default function Shell({ children }: { children: ReactNode }) {
           </Notice>
         </div>
       ) : null}
+      {stage !== "settings" ? <DeleteWaiting /> : null}
       <div>{children}</div>
       <Footer quiet={quiet} />
+    </div>
+  );
+}
+
+/** A delete that is waiting, quietly above every stage, for both partners. Settings has the full card. */
+function DeleteWaiting() {
+  const { view, act, busy } = useWedding();
+  const { href } = useStage();
+  const ask = view.couple?.deleteAsk;
+  if (view.role !== "partner" || !ask) return null;
+  const me = view.seat ?? "a";
+  const isLand = view.plan.kind === "land";
+  // the one who asked, named as Settings names them
+  const named = who(view.plan, ask.by);
+  const themWords = isLand ? (named.name ?? "Your co-designer") : named.call.charAt(0).toUpperCase() + named.call.slice(1);
+  const w = deleteWaitWords(ask, me, themWords, isLand);
+  return (
+    <div className="wr-noprint mx-auto w-full max-w-[44rem] px-4" data-delete-waiting>
+      <Notice tone="care" title={false}>
+        <p className="m-0">{w.line}</p>
+        {w.mine ? (
+          <ButtonRow className="mt-2">
+            <Button variant="outline" disabled={busy} onClick={() => void act({ step: "delete.cancel" })}>
+              Cancel the delete
+            </Button>
+            <Button variant="quiet" href={href("settings")}>
+              Settings
+            </Button>
+          </ButtonRow>
+        ) : (
+          <p className="wr-hint m-0 mt-1">{w.note}</p>
+        )}
+      </Notice>
     </div>
   );
 }
@@ -161,7 +206,13 @@ function Footer({ quiet }: { quiet: boolean }) {
 type FallbackStatus = "loading" | "closed" | "resting" | "gone" | "offline";
 
 /** What to show in place of a wedding that cannot be shown. */
-export function Fallback({ status }: { status: FallbackStatus }) {
+export function Fallback({ status, circle }: { status: FallbackStatus; circle?: boolean }) {
+  // an elder, a household or a guest never began the design, so a closed link never asks them for an email
+  if (status === "closed" && circle) return <CircleClosed />;
+  return <FallbackPage status={status} />;
+}
+
+function FallbackPage({ status }: { status: FallbackStatus }) {
   let body: ReactNode;
   useTitle(
     status === "loading"

@@ -1,6 +1,6 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * "See the direct canon": a closed panel that shows how the books themselves
+ * "What the books say": a closed panel that shows how the books themselves
  * frame a teaching. A short paraphrase, at most two short quotes, the book
  * and chapter, and the line that sends the reader to the books.
  */
@@ -17,7 +17,7 @@ export function CanonPanel({ panel, className }: CanonPanelProps) {
   const quotes = (panel.quotes ?? []).slice(0, 2);
   return (
     <details className={cx("wr-canon", className)}>
-      <summary>See the direct canon</summary>
+      <summary>What the books say</summary>
       <div className="wr-canon-body">
         {panel.paraphrase.map((p, i) => (
           <p key={i}>{p}</p>

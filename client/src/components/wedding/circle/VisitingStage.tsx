@@ -357,11 +357,22 @@ function HouseholdLink({ household }: { household: Household }) {
 
 /* ---------------- the open guest link ---------------- */
 
+/** The open guest link's words: the box says what ticking it does, and closing the link asks first. */
+export const GUEST_LINK = {
+  turnOn: "Make an open guest link",
+  keepOn: "Keep the open guest link open",
+  offHint: "Untick this to close the link. I will ask first.",
+  closeAsk: "Closing it closes this link for good: anyone who has it can no longer open it. If you make one again later, it will be a new link, and you will need to send that one.",
+  closeYes: "Close the link for good",
+  closeNo: "Keep it open",
+};
+
 function GuestLinkBox() {
   const { view, links, sample } = useWedding();
   const { run, busy, why } = useTry();
   const on = !!view.couple?.hasGuestLink;
   const [url, setUrl] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -390,12 +401,40 @@ function GuestLinkBox() {
       </p>
       <div className="mt-3">
         <Check
-          label={w.land ? "The open link is on" : "The open guest link is on"}
-          checked={on}
+          label={w.land ? (on ? "Keep the open link open" : "Make an open link") : on ? GUEST_LINK.keepOn : GUEST_LINK.turnOn}
+          hint={on ? GUEST_LINK.offHint : undefined}
+          checked={on && !closing}
           disabled={busy}
-          onChange={(e) => void run({ step: "guestLink.set", on: e.target.checked })}
+          onChange={(e) => {
+            // closing the link closes it for good, so that asks first
+            if (e.target.checked) {
+              setClosing(false);
+              void run({ step: "guestLink.set", on: true });
+            } else setClosing(true);
+          }}
         />
       </div>
+      {on && closing ? (
+        <div className="mt-2" data-guest-link-closing>
+          <Notice tone="care" title={false}>
+            <p className="m-0">{GUEST_LINK.closeAsk}</p>
+            <ButtonRow className="mt-2">
+              <Button
+                disabled={busy}
+                onClick={async () => {
+                  await run({ step: "guestLink.set", on: false });
+                  setClosing(false);
+                }}
+              >
+                {GUEST_LINK.closeYes}
+              </Button>
+              <Button variant="quiet" onClick={() => setClosing(false)}>
+                {GUEST_LINK.closeNo}
+              </Button>
+            </ButtonRow>
+          </Notice>
+        </div>
+      ) : null}
       {on && url ? (
         <>
           <p className="m-0 mt-2 rounded-md border px-3 py-2 text-[0.95rem]" style={{ borderColor: "var(--wr-line)", background: "#fff", overflowWrap: "anywhere", fontFamily: "var(--wr-mono)" }}>

@@ -9,7 +9,7 @@
  * calendar, worded as gatherings the land can hold through the year.
  */
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button, ButtonRow, Card, CanonPanel, Chip, Empty, Field, Hand, Page, TextArea } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { WELCOME_PANEL } from "@shared/wedding/canon";
@@ -17,7 +17,7 @@ import { GAMES, LAND_COPY, STAGE_COPY, WELCOME } from "@shared/wedding/copy";
 import { who } from "@shared/wedding/terms";
 import { LIMITS, type Gathering } from "@shared/wedding/types";
 import { GatheringForm, type GatheringValues } from "./GatheringForm";
-import { dayWords, readName, safeUrl, timeWords, writeName } from "./helpers";
+import { addedLine, dayWords, readName, safeUrl, timeWords, writeName } from "./helpers";
 
 /** The forty-day welcome of a child belongs with the teaching of a tree for each child. */
 const WELCOME_GATE = "child-tree";
@@ -52,7 +52,7 @@ export default function FestivitiesStage() {
         <Rhymes partner={partner} land={land} />
         <Songs partner={partner} />
         <Games partner={partner} land={land} onPlan={plan} />
-        <Gatherings partner={partner} land={land} prefill={prefill} onPlan={plan} welcome={partner && !!view.couple?.addons[WELCOME_GATE]} />
+        <Gatherings partner={partner} land={land} prefill={prefill} onPlan={plan} onAdded={() => setPrefill((p) => (p ? { ...p, said: "" } : p))} welcome={partner && !!view.couple?.addons[WELCOME_GATE]} />
       </div>
     </Page>
   );
@@ -243,16 +243,23 @@ function Gatherings({
   land,
   prefill,
   onPlan,
+  onAdded,
   welcome,
 }: {
   partner: boolean;
   land: boolean;
   prefill: Prefill | null;
   onPlan: (values: Partial<GatheringValues>, said: string) => void;
+  onAdded: () => void;
   welcome: boolean;
 }) {
   const { view, act, busy } = useWedding();
   const [editing, setEditing] = useState<string | null>(null);
+  const [added, setAdded] = useState<{ title: string; date: string } | null>(null);
+  // a new "Plan this" fills the form again, so the old "added" line goes
+  useEffect(() => {
+    if (prefill?.said) setAdded(null);
+  }, [prefill]);
   const list = [...view.circle.gatherings].sort(byDate);
 
   return (
@@ -321,16 +328,23 @@ function Gatherings({
       {partner ? (
         <Card className="mt-5" id="fest-add">
           <h3 className="m-0 text-lg font-medium">Add a gathering</h3>
-          {prefill ? (
-            <p className="m-0 mt-1 text-[0.95rem]" role="status" style={{ color: "var(--wr-soft)" }}>
-              {prefill.said} is filled in below. Choose the day, and change anything you like.
-            </p>
-          ) : null}
+          <div role="status" aria-live="polite">
+            {added ? (
+              <p className="m-0 mt-1 text-[0.95rem]" data-gathering-added>
+                {addedLine(added)}
+              </p>
+            ) : prefill?.said ? (
+              <p className="m-0 mt-1 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
+                {prefill.said} is filled in below. Choose the day, and change anything you like.
+              </p>
+            ) : null}
+          </div>
           <GatheringForm
             key={prefill?.key ?? 0}
             initial={prefill?.values}
             busy={busy}
             submitLabel="Add to the schedule"
+            onChange={() => setAdded(null)}
             onSave={async (v) => {
               const done = await act({
                 step: "gathering.add",
@@ -340,6 +354,11 @@ function Gatherings({
                 ...(v.where ? { where: v.where } : {}),
                 ...(v.note ? { note: v.note } : {}),
               });
+              if (done) {
+                // the form starts clean, and says what was added in place of the old "filled in below"
+                setAdded({ title: v.title, date: v.date });
+                onAdded();
+              }
               return !!done;
             }}
             clearOnSave

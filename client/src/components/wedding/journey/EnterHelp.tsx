@@ -53,6 +53,31 @@ export function SignInForm() {
   );
 }
 
+/** The words for a closed link, for someone who was asked in: they never began the design and never gave an email. */
+export const CIRCLE_CLOSED = {
+  title: "This link has closed",
+  lead: "The link you opened was closed or replaced, so it no longer opens.",
+  body: "That is nothing you did. Ask the person who sent it to you for a new link, and open the new one on this phone.",
+  back: "Go to Space of Love",
+} as const;
+
+/** A closed link for an elder, a household or a guest: kind words, ask for a new link, and a way back. */
+export function CircleClosed() {
+  useTitle("This link has closed · Space of Love");
+  return (
+    <div className="pt-16" data-circle-closed>
+      <Page title={CIRCLE_CLOSED.title} lead={CIRCLE_CLOSED.lead}>
+        <p className="mt-2 text-[var(--wr-soft)]">{CIRCLE_CLOSED.body}</p>
+        <ButtonRow className="mt-6">
+          <Button href="/space" variant="outline">
+            {CIRCLE_CLOSED.back}
+          </Button>
+        </ButtonRow>
+      </Page>
+    </div>
+  );
+}
+
 export default function EnterHelp({ trouble }: { trouble: Trouble | null }) {
   useTitle("Open your private link · Space of Love");
   return (

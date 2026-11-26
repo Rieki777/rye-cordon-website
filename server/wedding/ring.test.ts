@@ -97,7 +97,7 @@ describe("conditions stage", () => {
 
   it("starts with every condition closed, so its panel is not in the page", () => {
     expect(html.match(/aria-expanded="false"/g)!.length).toBeGreaterThanOrEqual(7);
-    expect(html).not.toContain("See the direct canon");
+    expect(html).not.toContain("What the books say");
   });
 
   it("ticks no add-on by default, in the page or in the add-on block", () => {
@@ -276,7 +276,7 @@ describe("living stage", () => {
     const mine = render(stages.living, "partner", kept);
     expect(mine).toContain(title);
     expect(mine).toContain(ADDONS["two-nights"]!.ours);
-    expect(mine).toContain("See the direct canon");
+    expect(mine).toContain("What the books say");
     for (const who of ["household", "guest"] as const) {
       const g = render(stages.living, who, kept);
       expect(g).not.toContain(title);
@@ -435,7 +435,7 @@ describe("the year on the living map", () => {
     expect(html.match(/Call a gathering for this/g)!.length).toBeGreaterThanOrEqual(9);
     for (const h of LIVING.holidays) expect(html).toContain(esc(h.name));
     expect(html).toContain("My Family Day");
-    expect(html).toContain("See the direct canon");
+    expect(html).toContain("What the books say");
     expect(html).toContain("smaller gathering each week on the rest day");
   });
 
@@ -660,7 +660,7 @@ describe("the optional teachings that are new", () => {
     expect(mine).toContain("Which telling calls to you?");
     expect(mine).toContain("A shelter that evening");
     expect(mine).toContain("A house and a table");
-    expect(mine).toContain("See the direct canon");
+    expect(mine).toContain("What the books say");
     expect(render(stages.living, "partner")).not.toContain(ADDONS["first-night"]!.ours);
     for (const who of ["household", "guest"] as const) expect(render(stages.living, who, kept)).not.toContain(ADDONS["first-night"]!.title);
   });
@@ -732,7 +732,7 @@ describe("the forty-day welcome", () => {
     expect(html).toContain("The forty-day welcome");
     expect(html).toContain("Plan the forty-day welcome");
     expect(html).toContain("a sapling for the child");
-    expect(html).toContain("See the direct canon");
+    expect(html).toContain("What the books say");
   });
 
   it("is not shown without it, nor to a household or a guest", () => {
@@ -1286,7 +1286,7 @@ describe("the ruling bodies of plants", () => {
     for (const b of RULING_BODIES) expect(t).toContain(b.name);
     expect(t).toContain("the mint (3)");
     expect(t).toContain("Book 4, Co-Creation: A secret science");
-    expect(t).toContain("See the direct canon");
+    expect(t).toContain("What the books say");
     expect(t).not.toMatch(/[–—]/);
     // it sits under the care toggle, which is off until a partner turns it on
     expect(render(stages.living, "partner")).not.toContain(RULING.title);

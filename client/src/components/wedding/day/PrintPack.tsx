@@ -11,6 +11,7 @@
 import { useMemo } from "react";
 import LandMap from "@/components/wedding/map/LandMap";
 import { useWedding } from "@/components/wedding/store";
+import { num } from "@/components/wedding/kit/num";
 import { eveList, leftToClaim, spotNumbers } from "@shared/wedding/land";
 import { crownLine, firstName, togetherWords } from "@shared/wedding/terms";
 import { VOW_PARTS, type Compass, type Seat, type View } from "@shared/wedding/types";
@@ -185,12 +186,12 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
           {plants.length ? (
             <>
               <p className="wp-plants-sum">
-                {plants.reduce((n, g) => n + g.total, 0).toLocaleString("en-US")} plants in all
+                {num(plants.reduce((n, g) => n + g.total, 0))} plants in all
               </p>
               {plants.map((g) => (
                 <div key={g.key} className="wp-plantgroup" data-plant-group={g.key}>
                   <h3 className="wp-h2">
-                    {g.title} · {g.total} {g.total === 1 ? "plant" : "plants"}
+                    {g.title} · {num(g.total)} {g.total === 1 ? "plant" : "plants"}
                     {g.open > 0 ? ` · ${g.open} still open` : ""}
                   </h3>
                   <ol className="wp-plants">
@@ -213,7 +214,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
                           </em>
                         </span>
                         <span className="wp-plants-qty">
-                          {r.qty}
+                          {num(r.qty)}
                           <span className="sr-only"> {r.qty === 1 ? "plant" : "plants"}</span>
                         </span>
                       </li>

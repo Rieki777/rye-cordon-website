@@ -117,8 +117,15 @@ export function usePace(ms: number) {
 
 type Reply<T> = { ok: true; data: T; status: number } | { ok: false; error: Trouble; status: number };
 
+/** Browsers send a keepalive request only when its body is under 64 KB, so only small steps ask for it. */
+export function keepsAlive(path: string, json: string | undefined): boolean {
+  // a letter can take up to three bytes, so 20,000 letters stay under the limit
+  return path === "/do" && json !== undefined && json.length < 20_000;
+}
+
 async function call<T>(method: "GET" | "POST", path: string, sid: string | null, body?: unknown): Promise<Reply<T>> {
   try {
+    const json = body !== undefined ? JSON.stringify(body) : undefined;
     const res = await fetch(`/api/w${path}`, {
       method,
       credentials: "same-origin",
@@ -126,7 +133,9 @@ async function call<T>(method: "GET" | "POST", path: string, sid: string | null,
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
         "X-Wedding": sid ?? "new",
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: json,
+      // a small step outlives the page, so words kept as a tab closes still arrive
+      keepalive: keepsAlive(path, json),
     });
     if (res.status === 204) return { ok: true, data: undefined as T, status: 204 };
     const data = (await res.json().catch(() => ({}))) as { error?: string };

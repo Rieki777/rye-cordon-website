@@ -4,6 +4,7 @@
  * apart from the screens so they can be tested without a browser. No em dashes.
  */
 
+import { num } from "@/components/wedding/kit/num";
 import { itemName } from "@shared/wedding/geometry";
 import { plantById, plantShort } from "@shared/wedding/plants";
 import { layerOf, rowShares, speechLines, speechMinutes, spotNumbers, walkTo, type ClaimLike, type SpeechLine } from "@shared/wedding/land";
@@ -116,8 +117,8 @@ export function stretchText(item: Item, claims: ClaimLike[], claimId: string): s
   if (!item.row) return "";
   const s = rowShares(item, claims).find((r) => r.claimId === claimId);
   if (!s) return "";
-  if (s.from === 1 && s.to === item.qty) return `You plant the whole row, ${item.qty} plants.`;
-  return s.from === s.to ? `Your plant is number ${s.from} of ${item.qty} in the row.` : `Your stretch is plants ${s.from} to ${s.to} of ${item.qty} in the row.`;
+  if (s.from === 1 && s.to === item.qty) return `You plant the whole row, ${num(item.qty)} plants.`;
+  return s.from === s.to ? `Your plant is number ${s.from} of ${num(item.qty)} in the row.` : `Your stretch is plants ${s.from} to ${s.to} of ${num(item.qty)} in the row.`;
 }
 
 /** The short seed line for a printed card, or "" when the item is not a seed or a bare root plant. */
@@ -220,8 +221,8 @@ export function lineCounts(lines: SpeechLine[], plan: Plan): { plants: number; p
 /** "40 plants and 16 places", "12 plants", "3 places". */
 export function countWords(c: { plants: number; places: number }): string {
   const parts: string[] = [];
-  if (c.plants || !c.places) parts.push(`${c.plants} ${c.plants === 1 ? "plant" : "plants"}`);
-  if (c.places) parts.push(`${c.places} ${c.places === 1 ? "place" : "places"}`);
+  if (c.plants || !c.places) parts.push(`${num(c.plants)} ${c.plants === 1 ? "plant" : "plants"}`);
+  if (c.places) parts.push(`${num(c.places)} ${c.places === 1 ? "place" : "places"}`);
   return parts.join(" and ");
 }
 

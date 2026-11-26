@@ -110,7 +110,7 @@ describe("kit", () => {
     const html = r(h(CanonPanel, { panel: { paraphrase: ["One.", "Two."], quotes: ["a", "b", "c"], source: ["Book 1", "Book 2"] } }));
     expect(html).toMatch(/^<details/);
     expect(html).not.toContain(" open");
-    expect(html).toContain("See the direct canon");
+    expect(html).toContain("What the books say");
     expect(html).toContain("Book 1");
     expect(html).toContain("Book 2");
     expect((html.match(/<blockquote/g) ?? []).length).toBe(2);

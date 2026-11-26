@@ -4,6 +4,7 @@
  * eve and the living map put into sentences. None of it touches the network.
  */
 
+import { num } from "@/components/wedding/kit/num";
 import { RULING_BODIES, type RulingBody } from "@shared/wedding/canon";
 import { itemName } from "@shared/wedding/geometry";
 import { plantById } from "@shared/wedding/plants";
@@ -103,6 +104,11 @@ export function dayWords(ymd: string): string {
   return `${WEEKDAYS[dt.getUTCDay()]}, ${MONTHS[mo - 1]} ${d}`;
 }
 
+/** What the festivities say once a gathering is on the schedule: "Added to the schedule: The brook game, Saturday, June 12." */
+export function addedLine(g: { title: string; date: string }): string {
+  return `Added to the schedule: ${g.title}, ${dayWords(g.date)}.`;
+}
+
 /** "08-29" as "August 29". */
 export function monthDay(mmdd: string): string {
   const m = /^(\d{2})-(\d{2})$/.exec(mmdd);
@@ -130,7 +136,7 @@ export function stampWords(iso: string): string {
 
 /* ---------------- sentences and groups ---------------- */
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
 
 /** The morning's count in one plain sentence. */
 export function countSentence(c: { day: number; later: number; fence: number }): string {

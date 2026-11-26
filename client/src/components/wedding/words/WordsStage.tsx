@@ -83,6 +83,25 @@ function Words({ seat }: { seat: Seat }) {
     setState((s) => ({ ...s, [part]: done ? "saved" : "trouble" }));
   };
 
+  // a phone switching apps, a tab closing, or leaving this page keeps what was typed
+  const keepRef = useRef(keep);
+  keepRef.current = keep;
+  useEffect(() => {
+    const hide = () => {
+      for (const p of Array.from(dirty.current)) void keepRef.current(p);
+    };
+    const vis = () => {
+      if (document.visibilityState === "hidden") hide();
+    };
+    window.addEventListener("pagehide", hide);
+    document.addEventListener("visibilitychange", vis);
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      document.removeEventListener("visibilitychange", vis);
+      hide();
+    };
+  }, []);
+
   const write = (part: VowPart, text: string) => {
     dirty.current.add(part);
     setDrafts((d) => ({ ...d, [part]: text }));

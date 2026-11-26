@@ -28,7 +28,7 @@ import { NamesHere } from "./NamesHere";
 import { NotePhoto } from "./Photo";
 import { NoteForm, NoteList } from "./Notes";
 import { isInGround } from "./helpers";
-import { ageYears, bringersOf, growth, meters, notesOf, plantedYear, rowStart, stampLong, stopFor, yearRow, yearsWords } from "./photos";
+import { ageYears, bringersOf, growth, meters, notesOf, plantedYear, rowStart, stampLong, stopFor, yearOfDay, yearRow, yearsWords } from "./photos";
 
 const heading = "m-0 mb-3 text-2xl font-medium";
 
@@ -58,13 +58,20 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
   const canMark = partner && w.land && isPlant && !view.day.planted.includes(item.id);
   const year = plantedYear(inGround, view.day.date);
   const age = ageYears(year, nowYear);
-  const tiles = yearRow(notes, rowStart(year, notes, nowYear), nowYear);
+  const tiles = yearRow(notes, rowStart(year, notes, nowYear, yearOfDay(view.day.date)), nowYear);
   const grew = growth(item);
   const now = age !== undefined ? grew.find((g) => g.years === stopFor(age)) : undefined;
   const full = grew.length ? grew[grew.length - 1] : undefined;
 
   const who = names.length ? `Brought by ${joinNames(names)}.` : count > 0 ? "A friend is bringing this one." : isPlant ? (designingAlone(plan) ? "Brought by me." : "Brought by us.") : designingAlone(plan) ? "This is mine." : "This is ours.";
-  const when = inGround
+  // a pond or a house is built, not planted: its page says nothing about the ground
+  const when = !isPlant
+    ? inGround || alone
+      ? null
+      : item.when === "later"
+        ? `Planned for ${item.round?.trim() || "a later season"}.`
+        : `Planned for the ${w.land ? "planting day" : "wedding day"}.`
+    : inGround
     ? view.day.date
       ? `In the ground since ${longDate(view.day.date)}${age !== undefined && age > 0 ? `, ${yearsWords(age)} ago` : ""}.`
       : "In the ground."
@@ -112,17 +119,19 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
       </header>
 
       <div className="flex flex-col gap-10">
+        {alone && !when && !canMark ? null : (
         <section aria-labelledby="tree-about">
           <h2 id="tree-about" className={heading}>
             {alone ? "Where it is" : "Who brought it"}
           </h2>
           <Card>
             {alone ? null : <p className="m-0 text-lg">{who}</p>}
-            <p className={alone ? "m-0 text-lg" : "m-0 mt-1"}>{when}</p>
+            {when ? <p className={alone ? "m-0 text-lg" : "m-0 mt-1"}>{when}</p> : null}
             {canMark ? <GroundMark item={item} inGround={inGround} /> : null}
             {partner && isPlant && !item.remembrance ? <MarkRemembrance item={item} /> : null}
           </Card>
         </section>
+        )}
 
         {item.remembrance && partner ? <RemembranceCard item={item} notes={remembered} /> : null}
 
@@ -183,7 +192,7 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
                 const px = Math.max(10, Math.round((g.crownM / top) * 72));
                 const here = now?.years === g.years;
                 return (
-                  <li key={g.years} className="flex w-[64px] flex-col items-center gap-1 text-center" data-crown={g.years}>
+                  <li key={g.years} className="flex min-w-[72px] flex-col items-center gap-1 text-center" data-crown={g.years}>
                     {/* the tree's own crown at this age, painted as the map paints it; the age it is now stands in a soft gold ring */}
                     <span aria-hidden="true" className="flex items-center justify-center rounded-full" style={{ width: 64, height: 64, boxShadow: here ? "0 0 0 2px #c99a3b" : undefined, background: here ? "#fbf3dc" : undefined, opacity: here ? 1 : 0.86 }}>
                       <CrownIcon plantId={item.plantId} layer={item.layer} size={60} fill={px / 72} seed={`tree:${item.id}`} />
@@ -235,6 +244,9 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
 
 /* ---------------- in the ground ---------------- */
 
+/** The way back once a plant is marked in the ground, worded as something to do, not as how it stands. */
+export const GROUND_UNDO = "Marked too soon? Take it back out of the ground";
+
 /** A land design's partner says a plant is in the ground, or takes it back to ready to go in. */
 function GroundMark({ item, inGround }: { item: Item; inGround: boolean }) {
   const { act, busy } = useWedding();
@@ -242,7 +254,7 @@ function GroundMark({ item, inGround }: { item: Item; inGround: boolean }) {
     <ButtonRow className="!mt-2">
       {inGround ? (
         <Button variant="quiet" disabled={busy} onClick={() => void act({ step: "item.update", id: item.id, patch: { growing: "ready" } })}>
-          Not in the ground yet
+          {GROUND_UNDO}
         </Button>
       ) : (
         <Button variant="outline" disabled={busy} onClick={() => void act({ step: "item.update", id: item.id, patch: { growing: "ground" } })}>

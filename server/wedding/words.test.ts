@@ -92,7 +92,7 @@ describe("the Our words stage, for a partner", () => {
   });
 
   it("has the direct canon panel with the spoken rite, in a paraphrase with book and chapter", () => {
-    expect(html).toContain("See the direct canon");
+    expect(html).toContain("What the books say");
     for (const para of WORDS_PANEL.paraphrase) expect(html).toContain(esc(para));
     expect(html).toContain("Book 6");
     expect(html).toContain("A union of two");

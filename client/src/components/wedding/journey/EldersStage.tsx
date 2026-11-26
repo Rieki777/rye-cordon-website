@@ -15,22 +15,17 @@ import LandMap from "@/components/wedding/map/LandMap";
 import MapFrame from "@/components/wedding/map/MapFrame";
 import { Button, ButtonRow, Card, Chip, Empty, Field, Notice, Page, Select, Sheet, TextArea } from "@/components/wedding/kit";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
+import { aboutGroups, aboutSpot } from "@/components/wedding/journey/elderAbout";
 import { linkFor, useWedding } from "@/components/wedding/store";
 import { ELDER_PROMPTS, LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
 import { itemName } from "@shared/wedding/geometry";
-import { designTitle } from "@shared/wedding/terms";
+import { coupleTitle, designTitle } from "@shared/wedding/terms";
 import { LIMITS, ROLE_KIND, type Item, type Plan, type Point, type Suggestion } from "@shared/wedding/types";
 
 const NAME_KEY = "wr-elder-name";
-const ABOUT: Item["role"][] = ["family-tree", "great-tree", "child-tree", "orchard", "fence-tree"];
 
-const aboutOptions = (plan: Plan) =>
-  plan.items
-    .filter((i) => i.at)
-    .map((i) => {
-      const n = itemName(i);
-      return { value: i.id, label: i.label && i.label.toLowerCase() !== n.toLowerCase() ? `${n}: ${i.label}` : n };
-    });
+/** What the couple did with a thought, as the elder reads it. */
+export const DECIDED_WORDS = { accepted: "Taken up", declined: "Thanked, and left as it is" } as const;
 
 const when = (iso: string) => {
   try {
@@ -64,7 +59,7 @@ function ElderFace() {
   const [name, setName] = useState("");
   const [text, setText] = useState("");
   const [thanks, setThanks] = useState(false);
-  const options = useMemo(() => aboutOptions(plan), [plan]);
+  const groups = useMemo(() => aboutGroups(plan), [plan]);
 
   useEffect(() => {
     try {
@@ -99,7 +94,8 @@ function ElderFace() {
     return false;
   }
 
-  const chosen = plan.items.find((i) => i.id === about);
+  const chosen = about ? aboutSpot(plan, about) : null;
+  const blessed = !isLand ? plan.elders.blessedAt : undefined;
 
   return (
     <Page
@@ -108,6 +104,13 @@ function ElderFace() {
       title={isLand ? `${designTitle(plan)} ${LAND_COPY.elderAsks}` : `${designTitle(plan)} ask for your eyes`}
       lead={isLand ? LAND_COPY.elderLead : "This is the land we have designed. Tap anywhere on it to leave a thought. What are we not seeing yet?"}
     >
+      {blessed ? (
+        <Notice tone="good" title="Blessed" className="mb-4">
+          <p className="m-0" data-elder-blessed>
+            {coupleTitle(plan)} marked this design as blessed by their elders on {when(blessed)}. Thank you for your eyes.
+          </p>
+        </Notice>
+      ) : null}
       <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div>
           <MapFrame plan={plan}>
@@ -151,15 +154,19 @@ function ElderFace() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!chosen?.at) return;
-                await send(chosen.at, chosen.id);
+                await send(chosen.at, chosen.itemId);
               }}
             >
-              <Select label="Leave a thought about" hint={options.length ? undefined : "Nothing is placed on the land yet. Tap the map to leave a thought on the land."} value={about} onChange={(e) => setAbout(e.target.value)}>
+              <Select label="Leave a thought about" hint={groups.length > 1 ? undefined : "Nothing is placed on the land yet. Tap the map to leave a thought on the land."} value={about} onChange={(e) => setAbout(e.target.value)}>
                 <option value="">Choose one</option>
-                {options.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
+                {groups.map((g) => (
+                  <optgroup key={g.label} label={g.label}>
+                    {g.options.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </Select>
               <Field label="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.name} autoComplete="name" />
@@ -187,9 +194,12 @@ function ElderFace() {
           <ul className="m-0 mt-3 list-none space-y-3 p-0">
             {suggestions.map((s) => (
               <li key={s.id}>
-                <Card>
-                  <p className="m-0 text-[0.95rem] text-[var(--wr-soft)]">
-                    {aboutLine(plan, s)}. Pinned by {s.name}
+                <Card tone={s.decided === "accepted" ? "selected" : "plain"}>
+                  <p className="m-0 flex flex-wrap items-center gap-2 text-[0.95rem] text-[var(--wr-soft)]">
+                    <span>
+                      {aboutLine(plan, s)}. Pinned by {s.name}
+                    </span>
+                    {s.decided ? <Chip tone={s.decided === "accepted" ? "forest" : undefined}>{DECIDED_WORDS[s.decided]}</Chip> : null}
                   </p>
                   <p className="m-0 mt-1">{s.text}</p>
                 </Card>
@@ -353,7 +363,7 @@ function CoupleFace() {
                         {aboutLine(plan, s)}. Said by {s.name}
                       </span>
                       {s.decided === "accepted" ? <Chip tone="forest">Taken up</Chip> : null}
-                      {s.decided === "declined" ? <Chip>Thanked, not now</Chip> : null}
+                      {s.decided === "declined" ? <Chip>{DECIDED_WORDS.declined}</Chip> : null}
                     </p>
                     <p className="m-0 mt-1">{s.text}</p>
                     <ButtonRow className="mt-3">
@@ -366,7 +376,7 @@ function CoupleFace() {
                         </Button>
                       ) : s.decided !== "declined" ? (
                         <Button variant="outline" onClick={() => void act({ step: "suggestion.decide", id: s.id, accept: false })}>
-                          Thank them, not now
+                          Thank them, and leave it as it is
                         </Button>
                       ) : null}
                     </ButtonRow>
