@@ -123,7 +123,7 @@ function ElderFace() {
               label="The design as a map, in summer, twenty years on. Tap bare land to leave a thought there."
             />
           </MapFrame>
-          <p className="wr-hint mt-2">{isLand ? LAND_COPY.pinNote : "Summer, twenty years from now. Each gold pin is a thought an elder has left."}</p>
+          <p className="wr-hint mt-2">{isLand ? LAND_COPY.pinNote : "Summer, twenty years from now. Each pin is a thought an elder has left."}</p>
         </div>
 
         <div>
@@ -165,10 +165,13 @@ function ElderFace() {
               <Field label="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.name} autoComplete="name" />
               <TextArea label="Your thought" value={text} onChange={(e) => setText(e.target.value)} maxLength={LIMITS.note} rows={4} />
               <ButtonRow className="mt-3">
-                <Button type="submit" disabled={!chosen?.at || !name.trim() || !text.trim()}>
+                <Button type="submit" disabled={!chosen?.at || !name.trim() || !text.trim()} aria-describedby="elder-need">
                   Leave this with them
                 </Button>
               </ButtonRow>
+              <p className="wr-hint mt-2" id="elder-need" role="status">
+                {!chosen?.at ? "Choose a place or a tree above, or tap the map." : !name.trim() ? "Add your name to leave this." : !text.trim() ? "Write a few words to leave this." : ""}
+              </p>
             </form>
           </Card>
         </div>
@@ -201,9 +204,14 @@ function ElderFace() {
         onClose={() => setSpot(null)}
         title="Leave a thought here"
         footer={
-          <Button disabled={!name.trim() || !text.trim()} onClick={() => spot && void send(spot)}>
-            Leave this with them
-          </Button>
+          <>
+            <Button disabled={!name.trim() || !text.trim()} onClick={() => spot && void send(spot)} aria-describedby="elder-spot-need">
+              Leave this with them
+            </Button>
+            <p className="wr-hint mt-2" id="elder-spot-need" role="status">
+              {!name.trim() ? "Add your name to leave this." : !text.trim() ? "Write a few words to leave this." : ""}
+            </p>
+          </>
         }
       >
         <Field label="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.name} autoComplete="name" />

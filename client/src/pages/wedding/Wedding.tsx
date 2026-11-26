@@ -8,18 +8,39 @@ import { Suspense, useEffect } from "react";
 import { useLocation, useParams } from "wouter";
 import Shell, { Fallback } from "@/components/wedding/journey/Shell";
 import { useStage } from "@/components/wedding/nav";
-import { firstViews, WeddingProvider } from "@/components/wedding/store";
+import { ErrorBoundary, useTitle } from "@/components/wedding/kit";
+import { firstViews, useWedding, WeddingProvider } from "@/components/wedding/store";
+import { stagesFor, STAGES } from "@shared/wedding/stages";
+import { designTitle } from "@shared/wedding/terms";
 import { STAGE_VIEW } from "./registry";
 import "@/styles/wedding.css";
+
+/**
+ * The tab's title for a stage. Only the people who made the design see its
+ * name here; a guest, an elder or a household gets the stage and the app, so
+ * a title that is passed along never carries anything private.
+ */
+function useStageTitle() {
+  const { view, sample } = useWedding();
+  const { stage } = useStage();
+  const land = view.plan.kind === "land";
+  const named = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay).find((s) => s.id === stage) ?? STAGES.find((s) => s.id === stage);
+  const part = named?.title ?? "Space of Love";
+  const whose = sample ? "The sample wedding, Space of Love" : view.role !== "partner" ? "Space of Love" : land ? designTitle(view.plan) : `${designTitle(view.plan)}, Space of Love design`;
+  useTitle(`${part} · ${whose}`);
+}
 
 export function StageHost() {
   const { stage } = useStage();
   const View = STAGE_VIEW[stage];
+  useStageTitle();
   return (
     <Shell>
-      <Suspense fallback={<div className="min-h-[60vh]" />}>
-        <View />
-      </Suspense>
+      <ErrorBoundary resetKey={stage}>
+        <Suspense fallback={<div className="min-h-[60vh]" />}>
+          <View />
+        </Suspense>
+      </ErrorBoundary>
     </Shell>
   );
 }
@@ -37,14 +58,16 @@ export default function Wedding() {
   const [location, navigate] = useLocation();
   useWeddingChrome();
   return (
-    <WeddingProvider
-      key={sid}
-      sid={sid}
-      first={firstViews.get(sid)}
-      fallback={(status) => <Fallback status={status} />}
-      onMoved={(next) => navigate(location.replace(`/w/${sid}`, `/w/${next}`), { replace: true })}
-    >
-      <StageHost />
-    </WeddingProvider>
+    <ErrorBoundary resetKey={sid}>
+      <WeddingProvider
+        key={sid}
+        sid={sid}
+        first={firstViews.get(sid)}
+        fallback={(status) => <Fallback status={status} />}
+        onMoved={(next) => navigate(location.replace(`/w/${sid}`, `/w/${next}`), { replace: true })}
+      >
+        <StageHost />
+      </WeddingProvider>
+    </ErrorBoundary>
   );
 }

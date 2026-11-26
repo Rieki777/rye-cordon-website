@@ -10,6 +10,8 @@ import { describe, expect, it } from "vitest";
 import {
   Button, ButtonRow, Card, CanonPanel, Check, Chip, Empty, Eyebrow, Field, Hand, Notice, Page, Progress, Segmented, Select, Sheet, Stat, StageNav, TextArea,
 } from "../../client/src/components/wedding/kit";
+import { readFileSync } from "fs";
+import path from "path";
 import { STAGES } from "../../shared/wedding/stages";
 
 const r = (el: React.ReactElement) => renderToStaticMarkup(el);
@@ -129,5 +131,24 @@ describe("kit", () => {
     const id = attr(html, /<input[^>]* id="([^"]+)"/)!;
     expect(attr(html, /<label[^>]* for="([^"]+)"/)).toBe(id);
     expect(html).toContain("aria-describedby");
+  });
+});
+
+describe("the look", () => {
+  const css = readFileSync(path.resolve(__dirname, "../../client/src/styles/wedding.css"), "utf8");
+  it("has one primary pill with the tan offset shadow, one outline pill and one quiet link", () => {
+    expect(css).toMatch(/\.wr-btn \{[^}]*border-radius: 999px/);
+    expect(css).toMatch(/\.wr-btn-solid \{[^}]*box-shadow: 4px 5px 0 var\(--wr-tan\)/);
+    expect(css).toMatch(/\.wr-btn-outline,\s*\.wr-btn-gold \{/);
+    expect(css).toMatch(/\.wr-btn-quiet \{[^}]*text-decoration: underline/);
+  });
+  it("keeps rust and red out of the palette: care is bark", () => {
+    expect(css).not.toMatch(/#c4572f|#8a3419|#a63d1a|#8a2e12|#f8e9e1/i);
+    expect(css).toMatch(/--wr-bark: #7a5230/);
+    expect(css).toMatch(/--wr-warm-red: #7a5230/);
+  });
+  it("lets a utility class such as mt-4 beat a wr- rule, by keeping them in the components layer", () => {
+    expect(css).toMatch(/@layer theme, base, components, utilities;/);
+    expect(css).toMatch(/@layer components \{/);
   });
 });

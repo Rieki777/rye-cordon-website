@@ -7,7 +7,7 @@
 
 import { useMemo } from "react";
 import { useLocation, useSearch } from "wouter";
-import { Segmented } from "@/components/wedding/kit";
+import { ErrorBoundary, Segmented } from "@/components/wedding/kit";
 import { SampleProvider, type SampleAs } from "@/components/wedding/store";
 import { StageHost, useWeddingChrome } from "./Wedding";
 import "@/styles/wedding.css";
@@ -33,14 +33,16 @@ export default function Sample() {
           onChange={(v) => navigate(`${BASE}/${HOME[v as SampleAs]}${v === "partner" ? "" : `?as=${v}`}`)}
           options={[
             { value: "partner", label: "The couple" },
-            { value: "household", label: "An invited household" },
+            { value: "household", label: "A household" },
             { value: "elder", label: "An elder" },
           ]}
         />
       </div>
-      <SampleProvider key={as} as={as} base={BASE}>
-        <StageHost />
-      </SampleProvider>
+      <ErrorBoundary resetKey={as}>
+        <SampleProvider key={as} as={as} base={BASE}>
+          <StageHost />
+        </SampleProvider>
+      </ErrorBoundary>
     </>
   );
 }

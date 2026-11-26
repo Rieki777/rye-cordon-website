@@ -13,9 +13,9 @@
  * never see it, so it stays empty.
  */
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useSearch } from "wouter";
-import { Button, ButtonRow, Card, Field, Notice, Page, Segmented, Select, TextArea } from "@/components/wedding/kit";
+import { Button, ButtonRow, Card, ErrorBoundary, Field, Notice, Page, Segmented, Select, TextArea, useTitle } from "@/components/wedding/kit";
 import { LinkBox } from "@/components/wedding/journey/parts";
 import { buildCreateBody, fromParam, fromSteps, startParam, starterSteps, wayFrom } from "@/components/wedding/journey/newBody";
 import { firstViews, linkFor, TROUBLE, useWedding, weddingApi, WeddingProvider, type Trouble } from "@/components/wedding/store";
@@ -57,36 +57,44 @@ export const BEGIN_SMALL = {
  * A new land design that begins with something already on it. The design is
  * made and open in this wedding's own store, so the size and the plants go
  * in as ordinary steps, one after another, and then it opens on the design.
+ * This runs only inside the provider, because it asks for the wedding.
  */
 function Laying({ sid, steps }: { sid: string; steps: Step[] }) {
   const { act, error } = useWedding();
   const [, navigate] = useLocation();
   const started = useRef(false);
   const [failed, setFailed] = useState(false);
+  useTitle("Laying out your land · Space of Love");
+
+  const run = useCallback(async () => {
+    setFailed(false);
+    for (const step of steps) {
+      const r = await act(step);
+      if (!r) {
+        setFailed(true);
+        return;
+      }
+    }
+    navigate(`/w/${sid}/design`, { replace: true });
+  }, [act, navigate, sid, steps]);
 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void (async () => {
-      for (const step of steps) {
-        const r = await act(step);
-        if (!r) {
-          setFailed(true);
-          return;
-        }
-      }
-      navigate(`/w/${sid}/design`, { replace: true });
-    })();
-  }, [act, navigate, sid, steps]);
+    void run();
+  }, [run]);
 
   return (
     <div className="pt-16 md:pt-24">
-      <Page eyebrow={NEW_WAY.land.eyebrow} title={failed ? "Your land is made" : "Laying out your land"} lead={failed ? "I could not place everything just now. The land is yours and nothing is lost, and you can draw the rest by hand." : "One moment, while the first plants go onto the map."}>
+      <Page eyebrow={NEW_WAY.land.eyebrow} title={failed ? "Your land is made" : "Laying out your land"} lead={failed ? "I could not place everything just now. The land is yours and nothing is lost. You can try again, or draw the rest by hand." : "One moment, while the first plants go onto the map."}>
         {failed ? (
           <>
             {error ? <Notice tone="care">{TROUBLE[error]}</Notice> : null}
             <ButtonRow className="mt-4">
-              <Button href={`/w/${sid}/design`} size="large">
+              <Button size="large" onClick={() => void run()}>
+                Try again
+              </Button>
+              <Button href={`/w/${sid}/design`} variant="outline" size="large">
                 On to the design
               </Button>
             </ButtonRow>
@@ -101,7 +109,57 @@ function Laying({ sid, steps }: { sid: string; steps: Step[] }) {
   );
 }
 
-export default function New() {
+/**
+ * What shows while the new land is being fetched, or when it cannot be. It
+ * must never ask for the wedding, because it sits outside the provider.
+ */
+function LayingFallback({ status, onBack }: { status: "loading" | "closed" | "resting" | "gone" | "offline"; onBack: () => void }) {
+  useTitle("Laying out your land · Space of Love");
+  if (status === "loading") {
+    return (
+      <div className="pt-16 md:pt-24" role="status">
+        <Page eyebrow={NEW_WAY.land.eyebrow} title="Laying out your land" lead="One moment, while the first plants go onto the map." />
+      </div>
+    );
+  }
+  return (
+    <div className="pt-16 md:pt-24">
+      <Page eyebrow={NEW_WAY.land.eyebrow} title="I could not keep that just yet" lead="Nothing you typed is lost. Please try once more.">
+        <ButtonRow className="mt-4">
+          <Button size="large" onClick={onBack}>
+            Try again
+          </Button>
+          <Button href="/space" variant="outline" size="large">
+            Back to Space of Love
+          </Button>
+        </ButtonRow>
+      </Page>
+    </div>
+  );
+}
+
+/** The form rests this long after it appears, so a real person is never taken for a robot. */
+export const READY_MS = 6000;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Kind words for a form that did not go through. They never name an error. */
+function kindWords(t: Trouble | "unkept"): string {
+  if (t === "offline") return "No signal just now. What you typed is still here, so you can try again when your phone finds a signal.";
+  if (t === "slow-down") return "That was a lot at once. Give it a minute, then try again. What you typed is still here.";
+  return "I could not make that just yet. Nothing you typed is lost, so please try again.";
+}
+
+/**
+ * Whether the design just made is really there to open: its own key is
+ * traded for a session, as opening the link would. The server answers a form
+ * it takes for a robot with a believable success that keeps nothing.
+ */
+async function isStored(key: string): Promise<boolean> {
+  const r = await weddingApi.open({ key });
+  return r.ok || r.error === "offline";
+}
+
+function NewInner() {
   const search = useSearch();
   const way = wayFrom(search);
   const fromId = way === "land" ? fromParam(search) : null;
@@ -110,6 +168,14 @@ export default function New() {
   const together = way === "together";
   const [landName, setLandName] = useState("");
   const startedAt = useRef(Date.now());
+  // how far this phone's clock is from the server's, once a try has shown it is far enough to matter
+  const skew = useRef(0);
+  const [ready, setReady] = useState(false);
+  const [waitNote, setWaitNote] = useState(`I am getting this ready. The button opens in about ${Math.round(READY_MS / 1000)} seconds.`);
+  const [queued, setQueued] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const emailRef = useRef<HTMLDivElement>(null);
   const [wordA, setWordA] = useState<Word>("Goddess");
   const [wordB, setWordB] = useState<Word>("God");
   const [nameA, setNameA] = useState("");
@@ -119,7 +185,7 @@ export default function New() {
   const [email, setEmail] = useState("");
   const [company, setCompany] = useState("");
   const [busy, setBusy] = useState(false);
-  const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const [trouble, setTrouble] = useState<Trouble | "unkept" | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const [starterId, setStarterId] = useState<StarterId | null>(() => (way === "land" ? startParam(search) : null));
   const [climate, setClimate] = useState<Climate>("temperate");
@@ -137,6 +203,34 @@ export default function New() {
       alive = false;
     };
   }, [fromId]);
+  // the form rests until enough time has passed, then says so
+  useEffect(() => {
+    const tick = window.setInterval(() => {
+      const left = startedAt.current + READY_MS - Date.now();
+      if (left <= 0) {
+        window.clearInterval(tick);
+        setReady(true);
+        setWaitNote("Ready when you are.");
+      } else if (left < 3500) {
+        setWaitNote("Nearly ready. About three seconds more.");
+      }
+    }, 250);
+    return () => {
+      window.clearInterval(tick);
+    };
+  }, []);
+  useTitle(
+    laying
+      ? "Laying out your land · Space of Love"
+      : made
+        ? "You have begun · Space of Love"
+        : way === "land"
+          ? "Begin a land design · Space of Love"
+          : together
+            ? "Begin together · Space of Love"
+            : "Begin a wedding · Space of Love",
+  );
+
   const starter = starterById(starterId);
   const from = shared.state === "ok" ? shared.design : null;
 
@@ -149,17 +243,31 @@ export default function New() {
     },
   };
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function begin() {
     if (busy) return;
+    const mail = email.trim();
+    if (mail && !EMAIL.test(mail)) {
+      setEmailError("That does not look like an email address. Check it, or leave it empty.");
+      emailRef.current?.querySelector("input")?.focus();
+      return;
+    }
+    setEmailError(null);
     setBusy(true);
     setTrouble(null);
     const r = await weddingApi.create(
-      buildCreateBody({ way, wordA, wordB, nameA, nameB, own, ownWords, email, landName, company, startedAt: startedAt.current }),
+      buildCreateBody({ way, wordA, wordB, nameA, nameB, own, ownWords, email, landName, company, startedAt: startedAt.current + skew.current }),
     );
+    // the server answers a form it takes for a robot with a believable success that is not kept, so look that the design is there
+    const kept = r.ok ? await isStored(r.data.links.me) : false;
     setBusy(false);
-    if (!r.ok) {
-      setTrouble(r.error);
+    if (r.ok && !kept) {
+      // a phone whose clock is off looks too quick to the server: learn the server's time from the answer, so the next try is honest
+      const off = Date.parse(r.data.view.plan.createdAt) - Date.now();
+      if (Number.isFinite(off) && Math.abs(off) > 1500) skew.current = off;
+    }
+    if (!r.ok || !kept) {
+      setTrouble(r.ok ? "unkept" : r.error);
+      window.setTimeout(() => alertRef.current?.focus(), 0);
       return;
     }
     firstViews.set(r.data.sid, r.data.view);
@@ -176,9 +284,27 @@ export default function New() {
     setMade({ sid: r.data.sid, links: r.data.links });
   }
 
+  // a person who pressed Enter before the form was ready is carried through when it is
+  useEffect(() => {
+    if (ready && queued) {
+      setQueued(false);
+      void begin();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, queued]);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!ready) {
+      setQueued(true);
+      return;
+    }
+    void begin();
+  }
+
   if (laying) {
     return (
-      <WeddingProvider key={laying.sid} sid={laying.sid} first={firstViews.get(laying.sid)} fallback={() => <Laying sid={laying.sid} steps={[]} />}>
+      <WeddingProvider key={laying.sid} sid={laying.sid} first={firstViews.get(laying.sid)} fallback={(status) => <LayingFallback status={status} onBack={() => setLaying(null)} />}>
         <Laying sid={laying.sid} steps={laying.steps} />
       </WeddingProvider>
     );
@@ -230,8 +356,6 @@ export default function New() {
       hand={way === "land" ? NEW_WAY.land.hand : together ? NEW_WAY.together.hand : c.hand}
     >
       <form onSubmit={submit} noValidate>
-        {trouble ? <Notice tone="care">{TROUBLE[trouble]}</Notice> : null}
-
         {way === "land" ? (
           <Card className="mt-4">
             <Field
@@ -285,7 +409,7 @@ export default function New() {
                         value={st.id}
                         checked={on}
                         onChange={() => setStarterId(st.id)}
-                        className="mt-1 h-5 w-5 flex-none"
+                        className="wr-radio"
                       />
                       <span>
                         <span className="block text-[1.1rem] font-semibold leading-snug">{st.name}</span>
@@ -355,13 +479,17 @@ export default function New() {
           </>
         ) : null}
 
-        <div className="mt-6">
+        <div className="mt-6" ref={emailRef}>
           <Field
             label="Your email, if you like"
+            error={emailError}
             hint="So you can get back in from another phone. Only you ever see it."
             type="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setEmailError(null);
+            }}
             maxLength={320}
             autoComplete="email"
             inputMode="email"
@@ -384,14 +512,33 @@ export default function New() {
 
         {way === "land" ? null : <p className="wr-hint mt-4">{together ? NEW_WAY.together.hint : NEW_WAY.wedding.hint}</p>}
 
+        <div ref={alertRef} tabIndex={-1} role="alert" className="mt-4 outline-none">
+          {trouble ? (
+            <Notice tone="care" title={false}>
+              <p className="m-0">{kindWords(trouble)}</p>
+            </Notice>
+          ) : null}
+        </div>
         <ButtonRow className="mt-4">
-          <Button type="submit" size="large" disabled={busy || shared.state === "loading"}>
-            {busy ? "Beginning" : way === "land" ? NEW_WAY.land.begin : "Begin, and invite my beloved"}
+          <Button type="submit" size="large" disabled={!ready || busy || shared.state === "loading"}>
+            {!ready ? (way === "land" ? "Getting your land ready" : "Getting ready") : busy ? "Beginning" : trouble ? "Try again" : way === "land" ? NEW_WAY.land.begin : "Begin, and invite my beloved"}
           </Button>
         </ButtonRow>
+        <p className="wr-hint mt-2" role="status" aria-live="polite">
+          {ready && !queued ? "" : queued ? "Almost there. I will begin the moment it is ready." : waitNote}
+        </p>
         <p className="wr-hint mt-2">{way === "land" ? NEW_WAY.land.hint : "You get a private link. Keep it like a house key."}</p>
       </form>
     </Page>
     </div>
+  );
+}
+
+export default function New() {
+  const search = useSearch();
+  return (
+    <ErrorBoundary resetKey={search}>
+      <NewInner />
+    </ErrorBoundary>
   );
 }

@@ -32,6 +32,11 @@ function useHead(title: string, description: string, hide: boolean) {
   useEffect(() => {
     const before = document.title;
     document.title = title;
+    // the site's layout sets its own title after this runs, so set it once more when that is done
+    let live = true;
+    queueMicrotask(() => {
+      if (live) document.title = title;
+    });
     const desc = document.querySelector('meta[name="description"]');
     const was = desc?.getAttribute("content") ?? null;
     desc?.setAttribute("content", description);
@@ -43,6 +48,7 @@ function useHead(title: string, description: string, hide: boolean) {
       document.head.appendChild(robots);
     }
     return () => {
+      live = false;
       document.title = before;
       if (was !== null) desc?.setAttribute("content", was);
       robots?.remove();
@@ -133,7 +139,15 @@ export default function SharedDesign() {
     </div>
   );
 
-  if (got.state === "loading") return shell(<p className="wr-hint">One moment, while the design is found.</p>);
+  if (got.state === "loading") {
+    return shell(
+      <div role="status">
+        <Eyebrow>Space of Love</Eyebrow>
+        <h1 className="wr-title">One moment</h1>
+        <p className="wr-lead">I am finding the design.</p>
+      </div>,
+    );
+  }
   if (got.state === "gone" || got.state === "offline" || !design || !plan) {
     return shell(
       <>
@@ -146,8 +160,8 @@ export default function SharedDesign() {
         </p>
         <ButtonRow className="mt-6">
           <Button href="/space/library">Look in the shared library</Button>
-          <Button href="/space" variant="quiet">
-            Space of Love
+          <Button href="/space" variant="outline">
+            Back to Space of Love
           </Button>
         </ButtonRow>
       </>,

@@ -458,8 +458,8 @@ export default function Library() {
           <Link href="/space" className="wr-btn wr-btn-quiet mb-2 -ml-3">
             Part of Space of Love
           </Link>
-          <Eyebrow>The shared library</Eyebrow>
-          <h1 className="wr-title">So we can all learn from each other</h1>
+          <Eyebrow>So we can all learn from each other</Eyebrow>
+          <h1 className="wr-title">The shared library</h1>
           <p className="wr-lead">
             One library across every design. See what others have shared, which plants work in which climates, and which helpers a tree likes to have at its foot. Everything you design stays private until you choose to share it.
           </p>

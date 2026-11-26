@@ -14,7 +14,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, Redirect } from "wouter";
-import { Button, ButtonRow, Notice, Page, StageNav, Sheet, TextArea } from "@/components/wedding/kit";
+import { Button, ButtonRow, Notice, Page, StageNav, Sheet, TextArea, useTitle } from "@/components/wedding/kit";
 import { SignInForm } from "@/components/wedding/journey/EnterHelp";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding, weddingApi, type Trouble } from "@/components/wedding/store";
@@ -69,7 +69,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           <Notice tone="care" title={false}>
             <p className="m-0">{TROUBLE[error]}</p>
             <ButtonRow className="mt-2">
-              <Button variant="quiet" onClick={clearError}>
+              <Button variant="quiet" onClick={clearError} aria-label="Dismiss this message">
                 Dismiss
               </Button>
             </ButtonRow>
@@ -132,17 +132,17 @@ function Footer({ quiet }: { quiet: boolean }) {
       </ButtonRow>
       <Sheet open={open} onClose={close} title="Report this page">
         {sample ? (
-          <p>The sample wedding cannot be reported. In a real wedding, this sends a note to Rye, who can switch it off.</p>
+          <p>The sample wedding cannot be reported. In a real wedding, this sends a note to me, and I can switch the page off.</p>
         ) : sent ? (
           <>
-            <p>Thank you. Rye has been told and will have a look.</p>
+            <p>Thank you. It has come to me, and I will have a look.</p>
             <ButtonRow className="mt-3">
               <Button onClick={close}>Close</Button>
             </ButtonRow>
           </>
         ) : (
           <form onSubmit={report}>
-            <p className="m-0">{land ? LAND_COPY.reportOff : "If something here is not right, tell Rye in a few words. It goes to Rye, who made this."}</p>
+            <p className="m-0">{land ? LAND_COPY.reportOff : "If something here is not right, tell me in a few words. It comes to me, and I made this."}</p>
             <TextArea label="What is wrong" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={600} rows={4} />
             {trouble ? <p className="wr-error mt-2">{TROUBLE[trouble]}</p> : null}
             <ButtonRow className="mt-3">
@@ -162,6 +162,17 @@ type FallbackStatus = "loading" | "closed" | "resting" | "gone" | "offline";
 /** What to show in place of a wedding that cannot be shown. */
 export function Fallback({ status }: { status: FallbackStatus }) {
   let body: ReactNode;
+  useTitle(
+    status === "loading"
+      ? "Opening your Space of Love"
+      : status === "closed"
+        ? "This page has closed · Space of Love"
+        : status === "resting"
+          ? "This Space of Love is resting"
+          : status === "gone"
+            ? "This Space of Love is gone"
+            : "No signal just now · Space of Love",
+  );
   if (status === "loading") {
     body = <Page title={GONE.opening} lead="One moment." />;
   } else if (status === "closed") {
@@ -170,7 +181,7 @@ export function Fallback({ status }: { status: FallbackStatus }) {
         <p className="mt-2 text-[var(--wr-soft)]">{GONE.closedBody}</p>
         <SignInForm />
         <ButtonRow className="mt-6">
-          <Button href="/space" variant="quiet">
+          <Button href="/space" variant="outline">
             {GONE.back}
           </Button>
         </ButtonRow>
@@ -204,6 +215,11 @@ export function Fallback({ status }: { status: FallbackStatus }) {
     body = (
       <Page title="No signal just now" lead={TROUBLE.offline}>
         <p className="mt-2 text-[var(--wr-soft)]">This page will try again by itself. You can also reload it when your phone finds a signal.</p>
+        <ButtonRow className="mt-4">
+          <Button href="/space" variant="outline">
+            {GONE.back}
+          </Button>
+        </ButtonRow>
       </Page>
     );
   }

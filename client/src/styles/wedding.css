@@ -6,6 +6,10 @@
  * pages mount; it is not part of index.css.
  */
 
+/* the layers are named in the same order as Tailwind's, so a utility such as mt-4 still beats a wr- rule */
+@layer theme, base, components, utilities;
+
+@layer components {
 .wr,
 [class*="wr-"] {
   --wr-paper: #fbf6ea;
@@ -24,8 +28,11 @@
   --wr-line: #e2d6bc;
   --wr-line-strong: #b9a77f;
   --wr-sage: #e4edd6;
-  --wr-warm-red: #c4572f;
-  --wr-care: #f8e9e1;
+  --wr-bark: #7a5230;
+  --wr-bark-wash: #f4eadb;
+  --wr-tan: #c9b88f;
+  --wr-warm-red: #7a5230;
+  --wr-care: #f4eadb;
   --wr-serif: "Newsreader", Georgia, "Times New Roman", serif;
   --wr-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --wr-hand: "Caveat", "Segoe Print", "Bradley Hand", cursive;
@@ -102,9 +109,9 @@
   justify-content: center;
   gap: 8px;
   min-height: 44px;
-  padding: 0 18px;
-  border: 2px solid transparent;
-  border-radius: 6px;
+  padding: 0 20px;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
   font-family: var(--wr-mono);
   font-size: 0.82rem;
   font-weight: 500;
@@ -113,57 +120,70 @@
   text-transform: uppercase;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 .wr-btn-large {
   min-height: 54px;
-  padding: 0 26px;
+  padding: 0 28px;
   font-size: 0.92rem;
 }
+/* the one primary pill: forest, mono caps, a tan offset shadow, as on the main site */
 .wr-btn-solid {
   background: var(--wr-forest);
   border-color: var(--wr-forest);
   color: #fff;
+  box-shadow: 4px 5px 0 var(--wr-tan);
 }
-.wr-btn-solid:hover {
+.wr-btn-solid:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--wr-forest-dark);
+  box-shadow: 5px 7px 0 var(--wr-tan);
 }
-.wr-btn-outline {
-  background: transparent;
+/* the one outline pill */
+.wr-btn-outline,
+.wr-btn-gold {
+  background: var(--wr-card);
   border-color: var(--wr-forest);
-  color: var(--wr-forest);
+  color: var(--wr-forest-dark);
 }
-.wr-btn-outline:hover {
+.wr-btn-outline:hover:not(:disabled):not([aria-disabled="true"]),
+.wr-btn-gold:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--wr-sage);
 }
+/* the one quiet link: serif, underlined, no box */
 .wr-btn-quiet {
+  min-height: 44px;
+  padding: 0 10px;
   background: transparent;
-  color: var(--wr-soft);
+  color: var(--wr-forest-dark);
+  font-family: var(--wr-serif);
+  font-size: 1.02rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
   text-decoration: underline;
   text-underline-offset: 4px;
   text-decoration-color: var(--wr-line-strong);
 }
-.wr-btn-quiet:hover {
+.wr-btn-quiet:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--wr-sage);
-}
-.wr-btn-gold {
-  background: var(--wr-gold-wash);
-  border-color: var(--wr-gold);
-  color: var(--wr-ink);
-}
-.wr-btn-gold:hover {
-  background: #ffedaa;
+  text-decoration-color: var(--wr-forest);
 }
 .wr-btn:disabled,
 .wr-btn[aria-disabled="true"] {
-  opacity: 0.55;
+  opacity: 0.6;
   cursor: not-allowed;
+  box-shadow: none;
+}
+.wr-btn-solid:disabled,
+.wr-btn-solid[aria-disabled="true"] {
+  background: #5d7a62;
+  border-color: #5d7a62;
 }
 .wr-btnrow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 14px 16px;
   margin-top: 16px;
 }
 
@@ -290,10 +310,13 @@ button.wr-chip {
 .wr-seg-btn:hover {
   background: var(--wr-sage);
 }
+/* a chosen segment is a quiet fill with a strong edge, so it never reads as the primary button */
 .wr-seg-btn[aria-pressed="true"] {
-  background: var(--wr-forest);
+  background: var(--wr-sage);
   border-color: var(--wr-forest);
-  color: #fff;
+  box-shadow: inset 0 0 0 1px var(--wr-forest);
+  color: var(--wr-forest-dark);
+  font-weight: 600;
 }
 .wr-seg-sub {
   display: block;
@@ -327,7 +350,7 @@ button.wr-chip {
   margin: 0;
   font-size: 0.95rem;
   font-weight: 500;
-  color: #8a2e12;
+  color: var(--wr-bark);
 }
 .wr-input {
   box-sizing: border-box;
@@ -347,7 +370,8 @@ textarea.wr-input {
   resize: vertical;
 }
 .wr-input[aria-invalid="true"] {
-  border-color: #a63d1a;
+  border-color: var(--wr-bark);
+  border-width: 2px;
 }
 .wr-input::placeholder {
   color: #7a6a4d;
@@ -360,12 +384,36 @@ textarea.wr-input {
   padding: 8px 0;
   cursor: pointer;
 }
-.wr-check input {
+.wr-check input,
+.wr-radio {
   flex: none;
   width: 22px;
   height: 22px;
   margin-top: 2px;
   accent-color: var(--wr-forest);
+}
+/* a round choice in the forest, not the browser's blue */
+.wr-radio {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  border: 2px solid var(--wr-forest);
+  border-radius: 50%;
+  background: var(--wr-card);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+}
+.wr-radio::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--wr-forest);
+  transform: scale(0);
+}
+.wr-radio:checked::before {
+  transform: scale(1);
 }
 .wr-check-text {
   display: flex;
@@ -480,6 +528,14 @@ textarea.wr-input {
   .wr-btn {
     transition: none;
   }
+  .wr-stagenav-wrap::before,
+  .wr-stagenav-wrap::after {
+    transition: none;
+  }
+  .skip-to-content {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 /* ---------------- the direct canon ---------------- */
@@ -535,8 +591,34 @@ textarea.wr-input {
 /* ---------------- the stages ---------------- */
 
 .wr-stagenav-wrap {
+  position: relative;
   min-width: 0;
   max-width: 100%;
+}
+/* a soft fade at an edge that has more pills past it */
+.wr-stagenav-wrap::before,
+.wr-stagenav-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 28px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.wr-stagenav-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, var(--wr-paper), rgba(251, 246, 234, 0));
+}
+.wr-stagenav-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, var(--wr-paper), rgba(251, 246, 234, 0));
+}
+.wr-stagenav-wrap[data-more-left="true"]::before,
+.wr-stagenav-wrap[data-more-right="true"]::after {
+  opacity: 1;
 }
 .wr-stagenav {
   display: flex;
@@ -620,7 +702,7 @@ textarea.wr-input {
 }
 .wr-notice-care {
   background: var(--wr-care);
-  border-color: var(--wr-warm-red);
+  border-color: var(--wr-bark);
 }
 
 /* ---------------- the map ---------------- */
@@ -883,4 +965,6 @@ textarea.wr-input {
   .wr-sample-bar {
     display: none;
   }
+}
+
 }

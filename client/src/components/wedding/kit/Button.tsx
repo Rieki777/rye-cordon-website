@@ -10,6 +10,7 @@ import { Link } from "wouter";
 import { cx } from "./cx";
 
 interface Common {
+  /** solid is the one primary pill, outline the one outline pill, quiet the one underlined link. "gold" is kept so older screens still compile: it looks like outline. */
   variant?: "solid" | "outline" | "quiet" | "gold";
   size?: "normal" | "large";
   className?: string;

@@ -20,5 +20,7 @@ export { CanonPanel } from "./CanonPanel";
 export type { CanonPanelProps } from "./CanonPanel";
 export { StageNav } from "./StageNav";
 export type { StageNavProps } from "./StageNav";
+export { ErrorBoundary } from "./ErrorBoundary";
+export { useTitle } from "./useTitle";
 export { Empty, Notice } from "./Notices";
 export type { NoticeProps } from "./Notices";

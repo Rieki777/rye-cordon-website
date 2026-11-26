@@ -342,9 +342,9 @@ function RainTemp({ rainMm, tempC }: { rainMm: number[]; tempC: number[] }) {
           const h = (r / nice) * (base - top);
           return <rect key={i} x={left + step * i + step * 0.15} y={base - h} width={step * 0.7} height={Math.max(h, 1)} rx="2" fill="var(--wr-river)" opacity="0.85" />;
         })}
-        <polyline points={pts} fill="none" stroke="var(--wr-warm-red)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+        <polyline points={pts} fill="none" stroke="var(--wr-bark)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
         {tempC.map((t, i) => (
-          <circle key={i} cx={left + step * (i + 0.5)} cy={y(t)} r="2.6" fill="var(--wr-card)" stroke="var(--wr-warm-red)" strokeWidth="1.6" />
+          <circle key={i} cx={left + step * (i + 0.5)} cy={y(t)} r="2.6" fill="var(--wr-card)" stroke="var(--wr-bark)" strokeWidth="1.6" />
         ))}
         {MONTH_LETTERS.map((m, i) => (
           <text key={i} x={left + step * (i + 0.5)} y={base + 16} textAnchor="middle" fontSize="12" fill="var(--wr-soft)" aria-hidden="true">
@@ -363,7 +363,7 @@ function RainTemp({ rainMm, tempC }: { rainMm: number[]; tempC: number[] }) {
           <span aria-hidden="true" style={{ display: "inline-block", width: 12, height: 12, borderRadius: 3, background: "var(--wr-river)", verticalAlign: "-1px" }} /> Rain in a month
         </span>
         <span>
-          <span aria-hidden="true" style={{ display: "inline-block", width: 14, height: 3, borderRadius: 2, background: "var(--wr-warm-red)", verticalAlign: "3px" }} /> Temperature
+          <span aria-hidden="true" style={{ display: "inline-block", width: 14, height: 3, borderRadius: 2, background: "var(--wr-bark)", verticalAlign: "3px" }} /> Temperature
         </span>
       </figcaption>
       <div className="sr-only">
@@ -981,7 +981,7 @@ export default function PlaceStage() {
             label="Size"
             options={[
               ...SIZES.map((s) => ({ value: s.value as string, label: s.label, sub: s.sub })),
-              { value: "own", label: "Our own size", sub: `${land.widthM} by ${land.depthM} m` },
+              { value: "own", label: "Our own size", sub: `${Math.round(land.widthM)} by ${Math.round(land.depthM)} m` },
             ]}
             value={own ? "own" : preset}
             onChange={(v) => {

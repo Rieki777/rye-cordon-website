@@ -8,7 +8,7 @@
  */
 
 import { useState, type FormEvent } from "react";
-import { Button, ButtonRow, Field, Notice, Page } from "@/components/wedding/kit";
+import { Button, ButtonRow, Field, Notice, Page, useTitle } from "@/components/wedding/kit";
 import { TROUBLE, weddingApi, type Trouble } from "@/components/wedding/store";
 
 /** Ask for a sign-in email. The answer never says whether the address is on a wedding. */
@@ -54,6 +54,7 @@ export function SignInForm() {
 }
 
 export default function EnterHelp({ trouble }: { trouble: Trouble | null }) {
+  useTitle("Open your private link · Space of Love");
   return (
     <div className="pt-16">
       <Page

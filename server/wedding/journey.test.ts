@@ -28,7 +28,8 @@ import { viewFor } from "../../shared/wedding/view";
 import type { Actor, PlaceFacts, View } from "../../shared/wedding/types";
 import Door from "../../client/src/pages/wedding/Door";
 import Library from "../../client/src/pages/wedding/Library";
-import New from "../../client/src/pages/wedding/New";
+import New, { READY_MS } from "../../client/src/pages/wedding/New";
+import { MIN_FILL_MS } from "../questReply";
 import { dayWords, visitNote, visitsInOrder, walkKey, WALK_STEPS } from "../../client/src/components/wedding/journey/PlaceStage";
 import { composeMet, MET_PROMPTS, metParts } from "../../client/src/components/wedding/journey/StoryStage";
 import { wildList } from "../../client/src/pages/wedding/Library";
@@ -115,6 +116,12 @@ describe("the shell and its fallbacks", () => {
     for (const s of ["loading", "closed", "resting", "gone", "offline"] as const) {
       const html = renderToStaticMarkup(h(Router, { ssrPath: "/w/x" } as never, h(Fallback, { status: s })));
       expect(count(html, /<h1[ >]/g), s).toBe(1);
+    }
+  });
+  it("offers a way back to Space of Love on every page that cannot show a design", () => {
+    for (const s of ["closed", "resting", "gone", "offline"] as const) {
+      const html = renderToStaticMarkup(h(Router, { ssrPath: "/w/x" } as never, h(Fallback, { status: s })));
+      expect(html, s).toMatch(/href="\/space"/);
     }
   });
   it("explains how to get back in", () => {
@@ -911,6 +918,15 @@ describe("the new page offers the starters and a shared design", () => {
     expect(land("")).not.toContain("Where shall we begin?");
     expect(land("way=together")).not.toContain("Where shall we begin?");
     expect(land("from=abcdefghijkl")).not.toContain("Starting from");
+  });
+
+  it("keeps the submit button resting, longer than the server's bot check, with a calm line and a polite announcement", () => {
+    expect(READY_MS).toBeGreaterThanOrEqual(MIN_FILL_MS + 1500);
+    const land = renderToStaticMarkup(h(Router, { ssrPath: "/w/new", ssrSearch: "way=land" } as never, h(New)));
+    expect(land).toMatch(/<button[^>]*disabled[^>]*>Getting your land ready/);
+    expect(land).toMatch(/role="status"[^>]*aria-live="polite"[^>]*>I am getting this ready/);
+    const wedding = renderToStaticMarkup(h(Router, { ssrPath: "/w/new" } as never, h(New)));
+    expect(wedding).toMatch(/<button[^>]*disabled[^>]*>Getting ready/);
   });
 
   it("holds the form while a shared design is being found, and does not show starters over it", () => {
