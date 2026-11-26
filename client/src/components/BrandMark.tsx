@@ -1,7 +1,8 @@
 /*
  * The multiplayer.earth mark: a glass and crystal seed of life with Earth at
- * the top, opening into a tall arch. Through the arch, a regenerative coastal
- * village, and people walking in hand in hand. A painting, cut round.
+ * the top, opening into a tall arch. Through the arch, a regenerative mountain
+ * lake village with pines, apple and hazel, and people walking in hand in hand.
+ * A painting, cut round.
  */
 
 export default function BrandMark({ tagline = true }: { tagline?: boolean }) {
@@ -9,8 +10,8 @@ export default function BrandMark({ tagline = true }: { tagline?: boolean }) {
     <span className="brand">
       <img
         className="brand-mark"
-        src="/images/brand/mark-96.webp"
-        srcSet="/images/brand/mark-96.webp 1x, /images/brand/mark-192.webp 2x"
+        src="/images/brand/mark-96.webp?v=lake"
+        srcSet="/images/brand/mark-96.webp?v=lake 1x, /images/brand/mark-192.webp?v=lake 2x"
         width="46"
         height="46"
         alt=""
