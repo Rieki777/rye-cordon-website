@@ -4,11 +4,13 @@
  * name, as the books ask (the household, guests and elders never receive it),
  * and say in their own words who this land is for. Remembrance, the
  * optional teaching on those who have gone, sits here too, with one plain
- * line to check what the law allows where they live.
+ * line to check what the law allows where they live, and a way to place a
+ * remembrance tree in the design (the design stage opens with a tree chosen).
  */
 
 import { useState, type FormEvent } from "react";
 import { Button, ButtonRow, Card, Field, TextArea } from "@/components/wedding/kit";
+import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { SOURCES } from "@shared/wedding/canon";
 import { ADDONS, KINFOLK, REMEMBRANCE } from "@shared/wedding/copy";
@@ -150,12 +152,17 @@ export function ForWhom() {
   );
 }
 
-/** The optional teaching on remembering those who have gone, with its canon panel and a line about the law. */
+/** The address that opens the design with a remembrance tree chosen. */
+export const PLACE_REMEMBRANCE = "place=remembrance";
+
+/** The optional teaching on remembering those who have gone, with its canon panel, a line about the law, and a way to place a remembrance tree. */
 export function Remembrance({ keepLabel }: { keepLabel: string }) {
   const { view, act, busy } = useWedding();
+  const { href } = useStage();
   if (view.role !== "partner") return null;
   const addon = ADDONS.remembrance;
   if (!addon) return null;
+  const trees = view.plan.items.filter((i) => i.remembrance);
   return (
     <Fold title={addon.title} chip="A thing to consider">
       <AddonBlock
@@ -166,6 +173,30 @@ export function Remembrance({ keepLabel }: { keepLabel: string }) {
         keepLabel={keepLabel}
         extra={<p className="m-0 font-medium">{REMEMBRANCE.law}</p>}
       />
+      <div className="mt-3">
+        <p className="m-0" style={{ color: "var(--wr-soft)" }}>
+          {REMEMBRANCE.placeHint}
+        </p>
+        <ButtonRow className="!mt-2">
+          <Button variant="outline" href={`${href("design")}?${PLACE_REMEMBRANCE}`}>
+            {REMEMBRANCE.place}
+          </Button>
+        </ButtonRow>
+        {trees.length ? (
+          <div className="mt-3">
+            <p className="wr-label m-0">{REMEMBRANCE.placed}</p>
+            <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
+              {trees.map((t) => (
+                <li key={t.id}>
+                  <Button variant="quiet" href={href("living", t.id)} aria-label={`${REMEMBRANCE.open}: ${t.label}`}>
+                    {t.label}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
     </Fold>
   );
 }

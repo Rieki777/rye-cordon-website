@@ -36,7 +36,7 @@ function pick<T extends object, K extends keyof T>(src: T, keys: readonly K[]): 
   return out;
 }
 
-/** what of an item the circle and the elders are sent: the map and the gift, and a child's name only to the circle */
+/** what of an item the circle and the elders are sent: the map and the gift, and a child's name only to the circle. Never that a tree is a remembrance. */
 const ITEM_FIELDS = [
   "id", "role", "plantId", "custom", "label", "at", "row", "area", "path", "layer", "windows", "growing", "style", "mix",
   "qty", "when", "round", "variety", "size", "partnerOf", "companionOf", "childName", "gift", "touchedBy", "touchedAt",

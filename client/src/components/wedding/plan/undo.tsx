@@ -63,6 +63,7 @@ const FIELDS = [
   "partnerOf",
   "companionOf",
   "childName",
+  "remembrance",
   "gift",
 ] as const satisfies readonly (keyof ItemIn)[];
 type Field = (typeof FIELDS)[number];

@@ -5,7 +5,8 @@
  * hemisphere, and on each holiday a way to call a gathering that starts with
  * its day and name filled in. When the holidays are switched off, a partner
  * is offered a button to show them. The weekly gathering on the rest day is
- * told as a note and never put on the calendar.
+ * told as a note and never put on the calendar. A land design that has called
+ * no one yet has no circle to gather, so it is offered no gathering to call.
  */
 
 import { useState } from "react";
@@ -23,6 +24,8 @@ export function YearSection({ today = todayYmd() }: { today?: string }) {
   const { view, act, busy, error } = useWedding();
   const plan = view.plan;
   const partner = view.role === "partner";
+  // a gathering is for a circle: a land design has one only once it has called a planting day
+  const canCall = partner && !(plan.kind === "land" && !plan.plantingDay);
   const [calling, setCalling] = useState<RoundEntry | null>(null);
   const [added, setAdded] = useState<string | null>(null);
 
@@ -64,7 +67,7 @@ export function YearSection({ today = todayYmd() }: { today?: string }) {
         </p>
         <p className="wr-hint m-0">{next.holiday.when}</p>
         <p className="m-0 mt-2">{next.holiday.text}</p>
-        {partner ? (
+        {canCall ? (
           <ButtonRow className="!mt-2">
             <Button variant="outline" aria-label={`${YEAR_COPY.callIt}: ${next.holiday.name}`} onClick={() => setCalling({ id: next.holiday.id, name: next.holiday.name, date: next.holiday.date, holiday: next.holiday })}>
               {YEAR_COPY.callIt}
@@ -100,7 +103,7 @@ export function YearSection({ today = todayYmd() }: { today?: string }) {
                   ) : (
                     <p className="m-0">{`${YEAR_COPY.familyDayName}: the day your family comes back to the land.`}</p>
                   )}
-                  {partner ? (
+                  {canCall ? (
                     <ButtonRow className="!mt-2">
                       <Button variant="outline" aria-label={`${YEAR_COPY.callIt}: ${e.name}`} onClick={() => setCalling(e)}>
                         {YEAR_COPY.callIt}

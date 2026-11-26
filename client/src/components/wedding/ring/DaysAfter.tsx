@@ -53,7 +53,7 @@ function Cards({ seat, today }: { seat: "a" | "b"; today: string }) {
 
         <Fold title={alone ? DAYS.beloved.alone : DAYS.beloved.title}>
           <p className={body}>{alone ? DAYS.beloved.aloneText : DAYS.beloved.text}</p>
-          <OneLine alone={alone} />
+          <OneLine alone={alone} noCircle={plan.kind === "land" && !plan.plantingDay} />
           <From lines={[SOURCES.beloved, SOURCES.belovedAlso]} />
         </Fold>
 
@@ -125,7 +125,7 @@ function Cards({ seat, today }: { seat: "a" | "b"; today: string }) {
 }
 
 /** One line to a beloved. It is written here and goes nowhere unless it is kept in the journal. */
-function OneLine({ alone }: { alone: boolean }) {
+function OneLine({ alone, noCircle }: { alone: boolean; noCircle: boolean }) {
   const { act, busy, error } = useWedding();
   const [text, setText] = useState("");
   const [kept, setKept] = useState(false);
@@ -153,15 +153,15 @@ function OneLine({ alone }: { alone: boolean }) {
           setKept(false);
         }}
       />
-      <p className="wr-hint m-0">{DAYS.beloved.warn}</p>
+      <p className="wr-hint m-0">{noCircle ? DAYS.beloved.warnLand : DAYS.beloved.warn}</p>
       <ButtonRow>
         <Button type="submit" variant="outline" disabled={busy || !text.trim()}>
-          {DAYS.beloved.keep}
+          {alone ? DAYS.beloved.keepAlone : DAYS.beloved.keep}
         </Button>
       </ButtonRow>
       {kept ? (
         <p className="m-0" role="status">
-          {DAYS.beloved.kept}
+          {alone ? DAYS.beloved.keptAlone : DAYS.beloved.kept}
         </p>
       ) : null}
       {error ? <p className="wr-error m-0">{TROUBLE[error]}</p> : null}

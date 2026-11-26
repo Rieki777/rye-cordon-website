@@ -328,6 +328,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     if (src.variety) it.variety = src.variety;
     if (src.size) it.size = src.size;
     if (src.childName) it.childName = src.childName;
+    if (src.remembrance && ROLE_KIND[src.role] === "plant") it.remembrance = true;
     if (src.partnerOf && ids.has(src.partnerOf)) it.partnerOf = src.partnerOf;
     if (src.companionOf && ids.has(src.companionOf)) it.companionOf = src.companionOf;
     return it;
@@ -586,6 +587,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         if (it.path) it.at = it.path[0];
       }
       if (layer !== undefined && it.role === "layer-plant") it.layer = layer as Layer;
+      // a remembrance is kept only as true, and only on a plant
+      if (!it.remembrance || ROLE_KIND[it.role] !== "plant") delete it.remembrance;
       if (it.style && it.role !== "garden") delete it.style;
       if (it.mix) {
         it.mix = Array.from(new Set(it.mix));

@@ -236,6 +236,12 @@ export interface Item {
   /** a small gift at the foot of this tree (the tree's item id) */
   companionOf?: string;
   childName?: string;
+  /**
+   * A tree planted in remembrance of someone who has gone. Only the partners
+   * are ever sent it: to everyone else, and in a shared copy, it is an
+   * ordinary tree. The name and words for it are a private journal note.
+   */
+  remembrance?: boolean;
   gift: Gift;
   touchedBy: Seat;
   touchedAt: string;

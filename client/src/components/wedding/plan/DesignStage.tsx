@@ -28,10 +28,11 @@
 
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Undo2 } from "lucide-react";
+import { useLocation, useSearch } from "wouter";
 import { Button, Card, Notice, Page, Segmented, Sheet } from "@/components/wedding/kit";
 import { footOf } from "@/components/wedding/map/model";
 import { TROUBLE, usePace, useWedding } from "@/components/wedding/store";
-import { STAGE_COPY } from "@shared/wedding/copy";
+import { REMEMBRANCE, STAGE_COPY } from "@shared/wedding/copy";
 import { areaWords, landArea, onTheLand } from "@shared/wedding/geometry";
 import { accuracyWords } from "@shared/wedding/walk";
 import { layerCounts, layerOf, plantCounts, plantsFor, type LandNote } from "@shared/wedding/land";
@@ -103,6 +104,7 @@ import {
   scaleStep,
   placeItem,
   placeArea,
+  remembranceChoice,
   areaDefault,
   rowItem,
   singleItem,
@@ -672,6 +674,13 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       }
       const item = c.kind === "place" ? placeItem(c.role, at, p, c.label) : singleItem(c, at, p);
       const r = await addItem(item);
+      // a remembrance tree is placed once: the palette lets it go, and the tree stays selected
+      if (r && c.kind === "plant" && c.remembrance) {
+        setChoice(null);
+        setTool("select");
+        setSaid(REMEMBRANCE.done);
+        return true;
+      }
       if (r) setSaid(`Placed ${(item?.label ?? "it").replace(/^A(n?) /, "a$1 ")}. Tap the land again for another, or press Done.`);
       if (r?.id && c.kind === "place" && c.role === "garden") setGrowsHere(r.id);
       return !!r;
@@ -873,6 +882,26 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (!wide) setPhoneTab("plant");
     showMap();
   };
+
+  /** "Place a remembrance tree" on the living map opens this stage with ?place=remembrance: choose a tree for this land, marked as a remembrance, once */
+  const search = useSearch();
+  const [here, navigate] = useLocation();
+  const handed = useRef(false);
+  useEffect(() => {
+    if (handed.current || new URLSearchParams(search).get("place") !== "remembrance") return;
+    handed.current = true;
+    // the address goes back to the stage's own, so a reload does not choose the tree again
+    navigate(here, { replace: true });
+    const c = remembranceChoice(plan.land);
+    if (!c) return;
+    setMode("map");
+    setShowGroup({ id: "great", n: Date.now() });
+    choose(c);
+    setSaid(REMEMBRANCE.tap);
+    if (!wide) setPhoneTab("plant");
+    showMap();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
 
   /** the corner's place is picked by a tap on the map */
   const pickCornerSpot = (name: string) => {

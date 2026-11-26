@@ -427,6 +427,10 @@ export const DAYS = {
     keep: "Keep it, just for the two of us",
     kept: "Kept. Only the two of you will ever see it.",
     warn: "A line you keep here is shown only to the two of you, never to your circle.",
+    keepAlone: "Keep it, just for me",
+    keptAlone: "Kept. It stays private to this design.",
+    /** a land design with no one called yet has no circle to keep it from */
+    warnLand: "A line you keep here stays private to the people designing this land.",
   },
   domain: {
     title: "Thinking the domain every day",
@@ -550,6 +554,26 @@ export const FIRST_NIGHT = {
 export const REMEMBRANCE = {
   law: "Rules about burial on private land differ from place to place. Check what the law allows where you live before you plan anything.",
   card: "Remembering those who have gone",
+  /** the card on the living map hands a tree to the design */
+  place: "Place a remembrance tree",
+  placeHint: "This opens the design with a tree chosen. Tap the map where it should stand. Only the people designing this land see that it is a remembrance tree.",
+  placed: "Remembrance trees in this design",
+  open: "Open its page",
+  /** what the design says once the tree is chosen, and once it is placed */
+  tap: "A tree is chosen. Tap the map where the remembrance tree should stand.",
+  done: "Placed the remembrance tree. Open its page on the living map to keep a name and a few words with it.",
+  /** on the tree's own page, partners only */
+  treeTitle: "A remembrance tree",
+  treeLine: "This tree stands in remembrance. To anyone else who sees this design it is an ordinary tree.",
+  treeBooks: "The books tell of a young tree as the remembrance of someone who lived on the land, and of a family who gathers by it to tell their stories and say their names to the children.",
+  nameLabel: "Their name",
+  wordsLabel: "A few words, if you like",
+  keep: "Keep this here",
+  kept: "Kept with this tree. Only the people designing this land see it.",
+  remove: "Remove",
+  /** every kept line starts with this, so the card can find its own notes again */
+  prefix: "In remembrance of",
+  unmark: "This is not a remembrance tree",
 };
 
 /* ---------------- Space of Love, the app ---------------- */
@@ -666,10 +690,29 @@ export const LAND_COPY = {
     hand: "Ask them what they would change.",
   },
   living: {
-    title: "The living map",
-    lead: "After the planting day the map keeps going. Add each plant's first spring, first fruit and first winter. The land keeps its own record of the years.",
+    title: "Living on it",
+    lead: "The map keeps going for as long as you live on the land. Mark each plant when it goes into the ground, and add its first spring, first fruit and first winter. The land keeps its own record of the years.",
     hand: "Watch it grow.",
   },
+  /** living on it before anyone is called: the design as it is, and what to do with it */
+  livingAlone: {
+    now: "This map shows the design as it is. When a plant goes into the ground, open its page and mark it there, and the map keeps its years from then on.",
+    pages: "Each plant has a page of its own: a photo for each year, and its notes. Tap one to open it.",
+    every: "Every planting, to mark it in the ground or write a first note",
+  },
+  /** the festivities, for a land design that has called its people: gatherings the land can hold through the year */
+  festivities: {
+    title: "Gatherings",
+    lead: "These are gatherings the land can hold through the year: an evening of rhymes and songs, one of the books' games, a work party, a holiday. Everyone you have asked to the planting day can read them and add a rhyme.",
+    hand: "Let the land hold its people.",
+  },
+  games: {
+    title: "The books' games",
+    lead: "In the books, people play these games together, and any doubt or tension between them gets its chance to come out as a joke or a song. Here is what the books name. Hold any of them as a gathering on the land, at any time of year.",
+    planNote: "One of the books' games.",
+  },
+  calendar: "On the calendar",
+  hiddenChip: "Hidden from the circle",
   modes: { have: "I have land", borrowed: "Borrowed land", looking: "Still looking", dream: "My dream place" },
   walked: "The places I have walked",
   walkedHand: "give the land a chance to call you",

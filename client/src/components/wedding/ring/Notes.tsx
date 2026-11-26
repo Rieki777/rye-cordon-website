@@ -18,12 +18,13 @@ import { stampLong as stampWords } from "./photos";
 export function NoteEntry({ note, tree }: { note: Journal; tree?: string }) {
   const { view, act, busy } = useWedding();
   const partner = view.role === "partner";
+  const alone = view.plan.kind === "land" && !view.plan.couple.seats.b.joined;
   const what = tree ? ` of ${tree}` : "";
   return (
     <li data-note={note.id}>
       <p className="m-0 font-medium">
         {stampWords(note.createdAt)}, {note.name}
-        {note.private ? ", just for the two of you" : ""}
+        {note.private ? (alone ? ", kept private" : ", just for the two of you") : ""}
       </p>
       {note.text ? <p className="m-0 whitespace-pre-wrap">{note.text}</p> : null}
       {note.photo ? (

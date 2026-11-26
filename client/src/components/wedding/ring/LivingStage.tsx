@@ -9,7 +9,10 @@
  * (for the couple, if they kept them) the first night and the two nights
  * apart, and remembrance. For the partners, and only if they turn them on,
  * come the cards for welcoming a child and learning on the land. A land
- * design reads the same, worded for its planting day.
+ * design reads the same, worded for its planting day. A land design is given
+ * this page from its first day, before anyone is called: then it shows the
+ * design as it is, counts what has been marked in the ground (`growing` on
+ * the plant), and leaves out everything that needs a circle or a day.
  */
 
 import { useMemo, useState } from "react";
@@ -31,7 +34,7 @@ import { landNotes } from "./photos";
 import { NoteForm, NoteList } from "./Notes";
 import TreePage from "./TreePage";
 import { YearSection } from "./YearSection";
-import { dayPlantings, groupLater, monthDay } from "./helpers";
+import { dayPlantings, groupLater, inGroundIds, monthDay } from "./helpers";
 
 const SEASONS: { value: Season; label: string }[] = [
   { value: "spring", label: "Spring" },
@@ -66,16 +69,17 @@ function LivingMap() {
   const c = land ? LAND_COPY.living : STAGE_COPY.living;
   const partner = view.role === "partner";
   const dayWord = land ? "planting day" : "wedding day";
+  // a land design that has called no one has no circle and no day: just the land and its people
+  const alone = land && !plan.plantingDay;
 
   const [season, setSeason] = useState<Season>("spring");
   const [years, setYears] = useState<Years>(0);
   const [landOpen, setLandOpen] = useState(false);
 
   const total = useMemo(() => dayPlantings(plan.items), [plan.items]);
-  const inGround = useMemo(() => {
-    const ids = new Set(view.day.planted);
-    return total.filter((i) => ids.has(i.id)).length;
-  }, [total, view.day.planted]);
+  const planted = useMemo(() => inGroundIds(plan, view.day.planted), [plan, view.day.planted]);
+  const groundSet = useMemo(() => new Set(planted), [planted]);
+  const inGround = total.filter((i) => groundSet.has(i.id)).length;
   const later = useMemo(() => groupLater(plan.items), [plan.items]);
   const itemById = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
 
@@ -89,7 +93,11 @@ function LivingMap() {
   const generalNotes = landNotes(view.after.journal);
 
   const before = view.day.phase === "before";
-  const headline = before && inGround === 0 ? `${plantings(total.length)} are planned for the ${dayWord}.` : `${plantings(total.length)} on the ${dayWord}. ${inGround} ${inGround === 1 ? "is" : "are"} in the ground.`;
+  const headline = alone
+    ? `${plantings(total.length)} in the design. ${inGround === 0 ? "None is in the ground yet." : `${inGround} ${inGround === 1 ? "is" : "are"} in the ground.`}`
+    : before && inGround === 0
+      ? `${plantings(total.length)} are planned for the ${dayWord}.`
+      : `${plantings(total.length)} on the ${dayWord}. ${inGround} ${inGround === 1 ? "is" : "are"} in the ground.`;
 
   // the first night and the two nights apart are the books' wedding rite, so a land design never shows them
   const twoNights = partner && !land && view.couple?.addons["two-nights"] ? ADDONS["two-nights"] : undefined;
@@ -104,7 +112,11 @@ function LivingMap() {
             The map
           </h2>
           <p className="m-0 text-[1.7rem] font-medium leading-tight">{headline}</p>
-          {before ? (
+          {alone ? (
+            <p className="m-0 mt-2" style={{ color: "var(--wr-soft)" }}>
+              {LAND_COPY.livingAlone.now}
+            </p>
+          ) : before ? (
             <p className="m-0 mt-2" style={{ color: "var(--wr-soft)" }}>
               This map comes alive after the planting. Until then it shows the land as it is planned.
             </p>
@@ -119,7 +131,7 @@ function LivingMap() {
                 plan={plan}
                 season={season}
                 years={years}
-                planted={view.day.planted}
+                planted={planted}
                 onItem={(id) => go("living", id)}
                 label={`The land from above. ${inGround} of ${plantings(total.length)} are in the ground. Tap a tree to open its page.`}
               />
@@ -132,9 +144,9 @@ function LivingMap() {
             The trees and their journals
           </h2>
           <p className="m-0 mb-3" style={{ color: "var(--wr-soft)" }}>
-            Each tree has a page of its own: who brought it, a photo for each year, and its notes. Tap one to open it.
+            {alone ? LAND_COPY.livingAlone.pages : "Each tree has a page of its own: who brought it, a photo for each year, and its notes. Tap one to open it."}
           </p>
-          {withNotes.length === 0 ? <Empty>No tree has a note yet.</Empty> : <ItemButtons items={withNotes} counts={noteCounts} hrefOf={(i) => href("living", i.id)} label="Trees with notes" />}
+          {withNotes.length === 0 ? <Empty>No tree has a note yet.</Empty> : <ItemButtons items={withNotes} counts={noteCounts} ground={land ? groundSet : undefined} hrefOf={(i) => href("living", i.id)} label="Trees with notes" />}
           {!partner && myItems.length > 0 ? (
             <div className="mt-5">
               <h3 className="m-0 mb-2 text-lg font-medium">What you brought</h3>
@@ -142,9 +154,9 @@ function LivingMap() {
             </div>
           ) : null}
           {partner ? (
-            <details className="mt-5">
-              <summary className="min-h-[44px] cursor-pointer py-2 font-medium">Every planting, to write a first note or add a first photo</summary>
-              <ItemButtons items={total} counts={noteCounts} hrefOf={(i) => href("living", i.id)} label="Every planting" />
+            <details className="mt-5" open={alone && withNotes.length === 0 && total.length > 0}>
+              <summary className="min-h-[44px] cursor-pointer py-2 font-medium">{alone ? LAND_COPY.livingAlone.every : "Every planting, to write a first note or add a first photo"}</summary>
+              <ItemButtons items={total} counts={noteCounts} ground={land ? groundSet : undefined} hrefOf={(i) => href("living", i.id)} label="Every planting" />
             </details>
           ) : null}
           {partner || generalNotes.length > 0 ? (
@@ -258,7 +270,7 @@ function LivingMap() {
 
 /* ---------------- a list of trees you can tap ---------------- */
 
-function ItemButtons({ items, counts, hrefOf, label }: { items: Item[]; counts: Map<string, number>; hrefOf: (i: Item) => string; label: string }) {
+function ItemButtons({ items, counts, ground, hrefOf, label }: { items: Item[]; counts: Map<string, number>; ground?: Set<string>; hrefOf: (i: Item) => string; label: string }) {
   return (
     <ul aria-label={label} className="m-0 flex list-none flex-col gap-2 p-0">
       {items.map((i) => {
@@ -267,7 +279,9 @@ function ItemButtons({ items, counts, hrefOf, label }: { items: Item[]; counts: 
           <li key={i.id}>
             <Link href={hrefOf(i)} className="wr-card flex min-h-[48px] w-full items-center justify-between gap-3 text-left no-underline" style={{ color: "inherit" }}>
               <span>{i.label}</span>
-              {n > 0 ? <span className="wr-hint">{n === 1 ? "1 note" : `${n} notes`}</span> : null}
+              {n > 0 || ground?.has(i.id) ? (
+                <span className="wr-hint">{[ground?.has(i.id) ? "in the ground" : "", n > 0 ? (n === 1 ? "1 note" : `${n} notes`) : ""].filter(Boolean).join(", ")}</span>
+              ) : null}
             </Link>
           </li>
         );

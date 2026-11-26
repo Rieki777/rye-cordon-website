@@ -5,19 +5,26 @@
  * big its crown is at its age and how big it will be, and every note written
  * about it with its photos. A partner can add to any; a household or guest to
  * the plants they brought. The address is <base>/living/<itemId>.
+ * On a land design a partner can mark a plant in the ground (`growing`), and
+ * before any planting day is called the page says nothing of who brought it.
+ * A remembrance tree shows its partners a quiet card where they keep a name
+ * and a few words, as a private journal note nobody else is ever sent.
  */
 
+import { useState, type FormEvent } from "react";
 import { Link } from "wouter";
-import { Card, Button, ButtonRow, Empty } from "@/components/wedding/kit";
+import { Card, Button, ButtonRow, Empty, Field, TextArea } from "@/components/wedding/kit";
 import { useStage } from "@/components/wedding/nav";
-import { useWedding } from "@/components/wedding/store";
+import { TROUBLE, useWedding } from "@/components/wedding/store";
+import { REMEMBRANCE } from "@shared/wedding/copy";
 import { itemName } from "@shared/wedding/geometry";
 import { dayWords as wordsFor } from "@shared/wedding/dayWords";
-import { ROLE_KIND, type Item } from "@shared/wedding/types";
+import { LIMITS, ROLE_KIND, type Item, type Journal } from "@shared/wedding/types";
 import { joinNames, longDate, scrub } from "../day/logic";
 import { NamesHere } from "./NamesHere";
 import { NotePhoto } from "./Photo";
 import { NoteForm, NoteList } from "./Notes";
+import { isInGround } from "./helpers";
 import { ageYears, bringersOf, growth, meters, notesOf, plantedYear, rowStart, stampLong, stopFor, yearRow, yearsWords } from "./photos";
 
 const heading = "m-0 mb-3 text-2xl font-medium";
@@ -32,12 +39,20 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
   const { names, count } = bringersOf(claims, item.id);
   const held = claims.some((c) => c.itemId === item.id && c.mine && !c.pending);
   const canWrite = partner || held;
-  const notes = notesOf(view.after.journal, item.id);
+  const all = notesOf(view.after.journal, item.id);
+  // the words kept for a remembrance tree have their own card, so they are not listed twice
+  const remembered = item.remembrance && partner ? all.filter(isRemembrance) : [];
+  const notes = remembered.length ? all.filter((n) => !isRemembrance(n)) : all;
   const name = scrub(item.label) || itemName(item, plan.kind);
   const kindName = itemName(item, plan.kind);
   const isPlant = ROLE_KIND[item.role] === "plant";
+  // a land design that has called no one: no bringers, no day
+  const alone = w.land && !plan.plantingDay;
+  const back = w.land ? "Back to Living on it" : "Back to the living map";
 
-  const inGround = view.day.planted.includes(item.id);
+  const inGround = isInGround(plan, item, view.day.planted);
+  // a partner of a land design marks a plant in the ground themselves; one the day planted stays planted
+  const canMark = partner && w.land && isPlant && !view.day.planted.includes(item.id);
   const year = plantedYear(inGround, view.day.date);
   const age = ageYears(year, nowYear);
   const tiles = yearRow(notes, rowStart(year, notes, nowYear), nowYear);
@@ -52,7 +67,9 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
       : "In the ground."
     : item.when === "later"
       ? `Planned for ${item.round?.trim() || "a later season"}.`
-      : `Planned for the ${w.land ? "planting day" : "wedding day"}.`;
+      : alone
+        ? "In the design, and not in the ground yet."
+        : `Planned for the ${w.land ? "planting day" : "wedding day"}.`;
 
   const toForm = () => {
     const f = document.getElementById("tree-add");
@@ -65,7 +82,7 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
       <header className="wr-page-head">
         <p className="wr-eyebrow">
           <Link href={href("living")} className="inline-flex min-h-[44px] items-center underline">
-            Back to the living map
+            {back}
           </Link>
         </p>
         <h1 className="wr-title">{name}</h1>
@@ -80,13 +97,16 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
       <div className="flex flex-col gap-10">
         <section aria-labelledby="tree-about">
           <h2 id="tree-about" className={heading}>
-            Who brought it
+            {alone ? "Where it is" : "Who brought it"}
           </h2>
           <Card>
-            <p className="m-0 text-lg">{who}</p>
-            <p className="m-0 mt-1">{when}</p>
+            {alone ? null : <p className="m-0 text-lg">{who}</p>}
+            <p className={alone ? "m-0 text-lg" : "m-0 mt-1"}>{when}</p>
+            {canMark ? <GroundMark item={item} inGround={inGround} /> : null}
           </Card>
         </section>
+
+        {item.remembrance && partner ? <RemembranceCard item={item} notes={remembered} /> : null}
 
         <section aria-labelledby="tree-years">
           <h2 id="tree-years" className={heading}>
@@ -184,10 +204,112 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
 
         <ButtonRow>
           <Button variant="outline" href={href("living")}>
-            Back to the living map
+            {back}
           </Button>
         </ButtonRow>
       </div>
     </div>
+  );
+}
+
+/* ---------------- in the ground ---------------- */
+
+/** A land design's partner says a plant is in the ground, or takes it back to ready to go in. */
+function GroundMark({ item, inGround }: { item: Item; inGround: boolean }) {
+  const { act, busy } = useWedding();
+  return (
+    <ButtonRow className="!mt-2">
+      {inGround ? (
+        <Button variant="quiet" disabled={busy} onClick={() => void act({ step: "item.update", id: item.id, patch: { growing: "ready" } })}>
+          Not in the ground yet
+        </Button>
+      ) : (
+        <Button variant="outline" disabled={busy} onClick={() => void act({ step: "item.update", id: item.id, patch: { growing: "ground" } })}>
+          It is in the ground
+        </Button>
+      )}
+    </ButtonRow>
+  );
+}
+
+/* ---------------- a remembrance tree ---------------- */
+
+/** A note kept on a remembrance tree's card: private, and starting with the card's own words. */
+export const isRemembrance = (n: Pick<Journal, "private" | "text">) => !!n.private && n.text.startsWith(REMEMBRANCE.prefix);
+
+/** The note the card keeps: "In remembrance of <name>." and, on the next line, the few words. */
+export function remembranceText(name: string, words: string): string {
+  const head = `${REMEMBRANCE.prefix} ${name.trim().replace(/[.\s]+$/, "")}.`;
+  return words.trim() ? `${head}\n${words.trim()}` : head;
+}
+
+/** The name and the words back out of a kept note. */
+export function readRemembrance(text: string): { name: string; words: string } {
+  const [first, ...rest] = text.split("\n");
+  return { name: first.slice(REMEMBRANCE.prefix.length).trim().replace(/\.$/, ""), words: rest.join("\n").trim() };
+}
+
+function RemembranceCard({ item, notes }: { item: Item; notes: Journal[] }) {
+  const { act, busy, error } = useWedding();
+  const [name, setName] = useState("");
+  const [words, setWords] = useState("");
+  const [kept, setKept] = useState(false);
+
+  async function keep(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const done = await act({ step: "journal.add", itemId: item.id, private: true, text: remembranceText(name, words) });
+    if (done) {
+      setName("");
+      setWords("");
+      setKept(true);
+    }
+  }
+
+  return (
+    <Card tone="gold" as="section" aria-labelledby="tree-remember">
+      <h2 id="tree-remember" className="m-0 text-2xl font-medium">
+        {REMEMBRANCE.treeTitle}
+      </h2>
+      <p className="m-0 mt-2">{REMEMBRANCE.treeLine}</p>
+      <p className="m-0 mt-2">{REMEMBRANCE.treeBooks}</p>
+      <p className="m-0 mt-2 font-medium">{REMEMBRANCE.law}</p>
+      {notes.length ? (
+        <ul className="m-0 mt-3 flex list-none flex-col gap-3 p-0" aria-label="Remembered here">
+          {notes.map((n) => {
+            const r = readRemembrance(n.text);
+            return (
+              <li key={n.id} data-remember={n.id}>
+                <p className="m-0 text-lg font-medium">{r.name}</p>
+                {r.words ? <p className="m-0 whitespace-pre-wrap">{r.words}</p> : null}
+                <Button variant="quiet" disabled={busy} aria-label={`${REMEMBRANCE.remove}: ${r.name}`} onClick={() => void act({ step: "journal.remove", id: n.id })}>
+                  {REMEMBRANCE.remove}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      <form onSubmit={keep} className="mt-3">
+        <Field label={REMEMBRANCE.nameLabel} value={name} maxLength={LIMITS.name} onChange={(e) => (setName(e.target.value), setKept(false))} required />
+        <TextArea label={REMEMBRANCE.wordsLabel} rows={3} maxLength={LIMITS.note - LIMITS.name - 24} value={words} onChange={(e) => (setWords(e.target.value), setKept(false))} />
+        <ButtonRow>
+          <Button type="submit" variant="outline" disabled={busy || !name.trim()}>
+            {REMEMBRANCE.keep}
+          </Button>
+        </ButtonRow>
+        {kept ? (
+          <p className="m-0" role="status">
+            {REMEMBRANCE.kept}
+          </p>
+        ) : null}
+        {error ? <p className="wr-error m-0">{TROUBLE[error]}</p> : null}
+      </form>
+      <ButtonRow className="!mt-3">
+        <Button variant="quiet" disabled={busy} onClick={() => void act({ step: "item.update", id: item.id, patch: { remembrance: false } })}>
+          {REMEMBRANCE.unmark}
+        </Button>
+      </ButtonRow>
+    </Card>
   );
 }

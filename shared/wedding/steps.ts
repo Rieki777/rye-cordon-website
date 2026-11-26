@@ -64,6 +64,8 @@ export const itemIn = z.object({
   partnerOf: id.optional(),
   companionOf: id.optional(),
   childName: softText(LIMITS.name).optional(),
+  /** a tree in remembrance of someone who has gone: partners only */
+  remembrance: z.boolean().optional(),
   gift,
 });
 export type ItemIn = z.infer<typeof itemIn>;

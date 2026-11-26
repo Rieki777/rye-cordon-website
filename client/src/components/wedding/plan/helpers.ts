@@ -355,7 +355,8 @@ export function countsLine(c: { day: number; later: number }, kind?: DesignKind)
 
 /** What the palette hands to the tools. */
 export type Choice =
-  | { kind: "plant"; role: ItemRole; plantId: string }
+  /** `remembrance`: the tree placed from "Place a remembrance tree" on the living map */
+  | { kind: "plant"; role: ItemRole; plantId: string; remembrance?: boolean }
   | { kind: "custom"; role: ItemRole; custom: { name: string; crownM: number; heightM: number } }
   /** a place on the land; `label` is what to call it on the map, for a home made for one wild neighbor */
   | { kind: "place"; role: ItemRole; label?: string }
@@ -611,6 +612,19 @@ export function withoutGifts<T extends { gift: ItemIn["gift"] }>(plan: GiftPlan,
 export function singleItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, at: Point, plan: Pick<Plan, "items" | "land"> & GiftPlan): ItemIn | null {
   const info = plantInfo(choice.kind === "plant" ? { plantId: choice.plantId } : { custom: choice.custom });
   if (!info) return null;
+  // a remembrance tree is an ordinary tree with one private mark, and never a gift for someone to bring
+  if (choice.kind === "plant" && choice.remembrance)
+    return {
+      role: choice.role,
+      plantId: info.plantId!,
+      label: clipLabel(singleLabel(info, at, plan)),
+      at,
+      qty: 1,
+      when: "day",
+      size: sizeFor(info),
+      remembrance: true,
+      gift: { open: false },
+    };
   return {
     role: choice.role,
     ...(info.plantId ? { plantId: info.plantId } : { custom: info.custom }),
@@ -1039,6 +1053,18 @@ export function pathMiddle(path: Point[]): Point {
     left -= seg;
   }
   return path[path.length - 1];
+}
+
+/* ---------------- a remembrance tree ---------------- */
+
+/**
+ * What "Place a remembrance tree" on the living map chooses in the design: a
+ * great tree that suits this land, the first the library offers for it,
+ * marked as a remembrance so the next tap on the map places it.
+ */
+export function remembranceChoice(land: Land): Extract<Choice, { kind: "plant" }> | null {
+  const tree = plantsFor("great-tree", land)[0];
+  return tree ? { kind: "plant", role: "great-tree", plantId: tree.id, remembrance: true } : null;
 }
 
 /* ---------------- wild neighbors ---------------- */

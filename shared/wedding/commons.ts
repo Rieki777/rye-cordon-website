@@ -202,7 +202,7 @@ function publicItem(it: Item, kids: string[]): PublicItem | null {
 /**
  * Build the public record of a design. It reads only what is named below and
  * writes a new object: nothing is copied across whole. A gift, a claim, who
- * touched an item and when, a child's name, a variety, a later planting's
+ * touched an item and when, a child's name, whether a tree is a remembrance, a variety, a later planting's
  * name and which item pollinates which are all left behind. The ground
  * picture's descriptor comes along only when `shared.picture` is true.
  */
@@ -374,7 +374,7 @@ export const sizeLine = (e: Pick<IndexEntry, "counts" | "climate">) => `${areaWo
 const FORBIDDEN_FIELDS = new Set([
   "lat", "lon", "facts", "places", "gift", "claims", "claim", "touchedBy", "touchedAt", "childName", "variety", "households",
   "couple", "seats", "emails", "email", "notes", "elders", "journal", "kin", "vows", "reflections", "priv", "circle", "day", "after",
-  "findIt", "partnerOf", "companionOf", "round",
+  "findIt", "partnerOf", "companionOf", "round", "remembrance",
 ]);
 
 function strings(v: unknown, out: string[], keys: string[], path = ""): void {

@@ -165,6 +165,22 @@ export function groupLater(items: Item[]): Round[] {
   return Array.from(groups.values());
 }
 
+/**
+ * The ids in the ground. For a wedding, what the day marked planted. A land
+ * design also counts every plant a partner marked "in the ground" on its way
+ * to the land (`growing`), so a design with no planting day still grows.
+ */
+export function inGroundIds(plan: Pick<Plan, "kind" | "items">, planted: string[]): string[] {
+  if (plan.kind !== "land") return planted;
+  const ids = new Set(planted);
+  for (const i of plan.items) if (i.growing === "ground" && ROLE_KIND[i.role] === "plant") ids.add(i.id);
+  return Array.from(ids);
+}
+
+/** Is this item in the ground: planted on the day, or, on a land design, marked in the ground by a partner. */
+export const isInGround = (plan: Pick<Plan, "kind">, item: Pick<Item, "id" | "role" | "growing">, planted: string[]): boolean =>
+  planted.includes(item.id) || (plan.kind === "land" && item.growing === "ground" && ROLE_KIND[item.role] === "plant");
+
 /** The items planted on the wedding day, the ones the living map counts (the same ones "plant all" marks). */
 export const dayPlantings = (items: Item[]): Item[] => items.filter((i) => i.when === "day" && (ROLE_KIND[i.role] === "plant" || ROLE_KIND[i.role] === "place"));
 

@@ -334,11 +334,11 @@ describe("what the first page of a new design sends", () => {
 });
 
 describe("the shell of a land design", () => {
-  it("offers exactly The land, The design, Other eyes, Print and Settings, and never says wedding", () => {
+  it("offers exactly The land, The design, Other eyes, Print, Living on it and Settings, and never says wedding", () => {
     const html = held_(landView(), "place", h("p", null, "inside"), true);
     const nav = html.match(/<nav[^>]*aria-label="Parts of this design"[\s\S]*?<\/nav>/)?.[0] ?? "";
     const titles = [...nav.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
-    expect(titles).toEqual(["The land", "The design", "Other eyes", "Print", "Settings"]);
+    expect(titles).toEqual(["The land", "The design", "Other eyes", "Print", "Living on it", "Settings"]);
     expect(stagesFor("partner", "land").map((s) => s.title)).toEqual(titles);
     expect(html).toContain("Hillside homestead");
     expect(html).not.toMatch(/wedding|beloved|God\b|Goddess/i);
@@ -952,9 +952,11 @@ describe("the settings a land design and a wedding gain", () => {
     const html = held_(landView(), "settings", h(SettingsStage));
     expect(html).toContain(PLANTING_CALL.title);
     expect(html).toContain(PLANTING_CALL.call);
-    // it has no living map yet, so who the land is for is written right here
+    // a land design has living on it from the first day, so who the land is for is written there, and linked from here
     expect(html).toContain("Who this land is for");
-    expect(html).toContain(KINFOLK.forWhom.label);
+    expect(html).toContain(SETTINGS_MORE.forWhom.link);
+    expect(html).toContain('href="/w/abc123xyz9/living#forwhom"');
+    expect(html).not.toContain(KINFOLK.forWhom.label);
     expect(html).toContain("Anyone who reads a shared design can report it to me");
     expect(html).toContain("I read each report");
     expect(html).toContain("is never touched");

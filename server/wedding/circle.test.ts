@@ -869,7 +869,7 @@ describe("calling a planting day, and calling it off", () => {
     expect(html).toContain("A planting day");
     expect(html).toContain("Call a planting day");
     expect(html).toContain('data-planting-call="open"');
-    expect(html).toContain("Who we ask, The circle, The planting day and The living map");
+    expect(html).toContain("Who we ask, The circle, Gatherings and The planting day");
     expect(html).toContain("Book 3, Put your vision of happiness into practice");
     expect(said(html)).not.toMatch(NOT_A_PLANTING_DAY);
     expect(render(guest, docs)).toBe("");

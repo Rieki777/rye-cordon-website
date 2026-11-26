@@ -41,23 +41,40 @@ export const STAGES: Stage[] = [
   { id: "settings", title: "Settings", roles: P, ring: "spine" },
 ];
 
-/** A land design is the map on its own: the land, the design, other eyes on it, print and settings. */
-const LAND_STAGES: StageId[] = ["place", "design", "elders", "print", "settings"];
-/** Once it has called a planting day, it also has its people: who is asked, what each brings, the day and the years after. */
-const PLANTING_DAY_STAGES: StageId[] = ["visiting", "invitation", "circle", "day", "living"];
+/**
+ * A land design is the map on its own: the land, the design, other eyes on it,
+ * print, living on it and settings. Living on it is there from the first day,
+ * for the people who design the land, so someone designing a homestead alone
+ * has the journal, the tree pages, the year and kin without calling anyone.
+ */
+const LAND_STAGES: StageId[] = ["place", "design", "elders", "print", "living", "settings"];
+/**
+ * Once it has called a planting day, it also has its people: who is asked,
+ * what each brings, the gatherings, the day, and the years after for them too.
+ */
+const PLANTING_DAY_STAGES: StageId[] = ["visiting", "invitation", "circle", "festivities", "day", "living"];
+/** A household or guest of a land design has no link before a planting day is called, so living on it waits for that too. */
+const LAND_PARTNER_ONLY: StageId[] = ["living"];
 const LAND_TITLES: Partial<Record<StageId, string>> = {
   place: "The land",
   elders: "Other eyes",
   visiting: "Who we ask",
+  festivities: "Gatherings",
   day: "The planting day",
+  living: "Living on it",
 };
 
+const landHas = (id: StageId, role: Role, plantingDay: boolean) =>
+  plantingDay ? LAND_STAGES.includes(id) || PLANTING_DAY_STAGES.includes(id) : LAND_STAGES.includes(id) && (!LAND_PARTNER_ONLY.includes(id) || role === "partner");
+
 /**
- * The stages a person sees. A wedding walks them all. A land design has five,
- * and five more once it has called a planting day (`plantingDay`).
+ * The stages a person sees. A wedding walks them all. A land design has six
+ * (living on it for its partners only), and five more once it has called a
+ * planting day (`plantingDay`): who we ask, the invitation, the circle,
+ * gatherings and the planting day.
  */
 export const stagesFor = (role: Role, kind: PlanKind = "wedding", plantingDay = false) =>
-  STAGES.filter((s) => s.roles.includes(role) && (kind === "wedding" || LAND_STAGES.includes(s.id) || (plantingDay && PLANTING_DAY_STAGES.includes(s.id)))).map((s) =>
+  STAGES.filter((s) => s.roles.includes(role) && (kind === "wedding" || landHas(s.id, role, plantingDay))).map((s) =>
     kind === "land" && LAND_TITLES[s.id] ? { ...s, title: LAND_TITLES[s.id]! } : s,
   );
 export const homeStage = (role: Role): StageId => (role === "partner" ? "design" : role === "elder" ? "elders" : "invitation");

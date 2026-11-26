@@ -4,14 +4,16 @@
  * song list, the games of the ten days, and the schedule of gatherings and
  * work parties. Everyone in the circle can read all of it and add a rhyme.
  * Only the couple hides a rhyme, keeps the songs, plans a game as a
- * gathering and keeps the schedule.
+ * gathering and keeps the schedule. A land design that has called a planting
+ * day has this stage too, as "Gatherings": the same rhymes, songs, games and
+ * calendar, worded as gatherings the land can hold through the year.
  */
 
 import { useState, type FormEvent } from "react";
 import { Button, ButtonRow, Card, CanonPanel, Chip, Empty, Field, Hand, Page, TextArea } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { WELCOME_PANEL } from "@shared/wedding/canon";
-import { GAMES, STAGE_COPY, WELCOME } from "@shared/wedding/copy";
+import { GAMES, LAND_COPY, STAGE_COPY, WELCOME } from "@shared/wedding/copy";
 import { who } from "@shared/wedding/terms";
 import { LIMITS, type Gathering } from "@shared/wedding/types";
 import { GatheringForm, type GatheringValues } from "./GatheringForm";
@@ -30,7 +32,8 @@ interface Prefill {
 
 export default function FestivitiesStage() {
   const { view } = useWedding();
-  const c = STAGE_COPY.festivities;
+  const land = view.plan.kind === "land";
+  const c = land ? LAND_COPY.festivities : STAGE_COPY.festivities;
   const partner = view.role === "partner";
   const [prefill, setPrefill] = useState<Prefill | null>(null);
   const plan = (values: Partial<GatheringValues>, said: string) => {
@@ -46,10 +49,10 @@ export default function FestivitiesStage() {
   return (
     <Page title={c.title} lead={c.lead} hand={c.hand}>
       <div className="flex flex-col gap-12">
-        <Rhymes partner={partner} />
+        <Rhymes partner={partner} land={land} />
         <Songs partner={partner} />
-        <Games partner={partner} onPlan={plan} />
-        <Gatherings partner={partner} prefill={prefill} onPlan={plan} welcome={partner && !!view.couple?.addons[WELCOME_GATE]} />
+        <Games partner={partner} land={land} onPlan={plan} />
+        <Gatherings partner={partner} land={land} prefill={prefill} onPlan={plan} welcome={partner && !!view.couple?.addons[WELCOME_GATE]} />
       </div>
     </Page>
   );
@@ -59,7 +62,7 @@ const sectionHead = "m-0 mb-3 text-2xl font-medium";
 
 /* ---------------- the rhyme wall ---------------- */
 
-function Rhymes({ partner }: { partner: boolean }) {
+function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
   const { view, act, busy, error } = useWedding();
   const planId = view.plan.id;
   const first = partner && view.seat ? (who(view.plan, view.seat).name ?? "") : "";
@@ -93,7 +96,7 @@ function Rhymes({ partner }: { partner: boolean }) {
                 <p className="wr-hint m-0 mt-2">Written by {r.name}</p>
                 {partner ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {r.hidden ? <Chip>Hidden from guests</Chip> : null}
+                    {r.hidden ? <Chip>{land ? LAND_COPY.hiddenChip : "Hidden from guests"}</Chip> : null}
                     <Button
                       variant="quiet"
                       disabled={busy}
@@ -202,13 +205,14 @@ function Songs({ partner }: { partner: boolean }) {
 
 /* ---------------- the games of the ten days ---------------- */
 
-function Games({ partner, onPlan }: { partner: boolean; onPlan: (values: Partial<GatheringValues>, said: string) => void }) {
+function Games({ partner, land, onPlan }: { partner: boolean; land: boolean; onPlan: (values: Partial<GatheringValues>, said: string) => void }) {
+  const g0 = land ? LAND_COPY.games : GAMES;
   return (
     <section aria-labelledby="fest-games">
       <h2 id="fest-games" className={sectionHead}>
-        {GAMES.title}
+        {g0.title}
       </h2>
-      <p className="m-0 mb-4">{GAMES.lead}</p>
+      <p className="m-0 mb-4">{g0.lead}</p>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {GAMES.items.map((g) => (
           <li key={g.id}>
@@ -217,7 +221,7 @@ function Games({ partner, onPlan }: { partner: boolean; onPlan: (values: Partial
               <p className="m-0 mt-1">{g.how}</p>
               {partner ? (
                 <ButtonRow className="!mt-2">
-                  <Button variant="outline" aria-label={`${GAMES.plan}: ${g.name}`} onClick={() => onPlan({ title: g.title, note: GAMES.planNote }, g.title)}>
+                  <Button variant="outline" aria-label={`${GAMES.plan}: ${g.name}`} onClick={() => onPlan({ title: g.title, note: g0.planNote }, g.title)}>
                     {GAMES.plan}
                   </Button>
                 </ButtonRow>
@@ -236,11 +240,13 @@ const byDate = (a: Gathering, b: Gathering) => a.date.localeCompare(b.date) || (
 
 function Gatherings({
   partner,
+  land,
   prefill,
   onPlan,
   welcome,
 }: {
   partner: boolean;
+  land: boolean;
   prefill: Prefill | null;
   onPlan: (values: Partial<GatheringValues>, said: string) => void;
   welcome: boolean;
@@ -252,7 +258,7 @@ function Gatherings({
   return (
     <section aria-labelledby="fest-gatherings">
       <h2 id="fest-gatherings" className={sectionHead}>
-        Gatherings
+        {land ? LAND_COPY.calendar : "Gatherings"}
       </h2>
       {list.length === 0 ? (
         <Empty>Nothing is on the schedule yet.</Empty>

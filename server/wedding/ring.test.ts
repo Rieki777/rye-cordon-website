@@ -1027,6 +1027,8 @@ describe("the page for each tree", () => {
     const land = (d: ReturnType<typeof demoDocs>) => {
       d.plan.kind = "land";
       d.plan.name = "Hill Farm";
+      // a planting day is called, so the page speaks of it
+      d.plan.plantingDay = true;
     };
     const html = tree("i010", "partner", (d) => {
       land(d);
