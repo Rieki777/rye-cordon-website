@@ -799,6 +799,8 @@ export interface ThumbItem {
   m?: string[];
   /** it stands in a pot */
   z?: 1;
+  /** this named area is the family grove (a mark, never text) */
+  g?: 1;
 }
 
 const WATER: ItemRole[] = ["pond", "well", "tank", "greywater"];
@@ -820,6 +822,7 @@ export function thumbOf(d: PublicDesign): Thumb {
     if (it.style) o.s = it.style;
     if (it.mix && it.mix.length) o.m = it.mix.slice(0, 16);
     if (it.growing === "pot") o.z = 1;
+    if (it.role === "zone" && it.grove === true) o.g = 1;
     if (it.area) o.a = [r1(it.area.w), r1(it.area.h)];
     if (it.row) {
       o.to = [r1(it.row.x), r1(it.row.y)];

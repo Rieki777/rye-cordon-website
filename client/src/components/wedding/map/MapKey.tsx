@@ -13,7 +13,7 @@ import { layerGlyph } from "./glyphs";
 import { LineMarks } from "./lines";
 import { keyFacts, type Foot } from "./model";
 import { Garden, Gate, PlaceSymbol, Pond, ZonePatch } from "./places";
-import { GrovePatch } from "./grove";
+import { GrovePatch, TroddenRound } from "./grove";
 import { GROVE } from "@shared/wedding/copy";
 import { BARK, CREAM, GOLD, GOLD_LIGHT, INK, LAYER_LEAF, RIVER, SEPIA, SUGGEST, rng } from "./palette";
 import { useArt } from "./sprites";
@@ -219,6 +219,10 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
         <Swatch>
           {!ink && <ellipse cx={12} cy={9} rx={11.6} ry={8.6} fill="#a9c97a" fillOpacity={0.7} />}
           <GrovePatch item={item} foot={foot("key-grove", "circle", 12, 9, 9.4, 6.6)} {...env} w={36} d={36} />
+          {!ink && <TroddenRound x={12} y={9} r={3.5} seed="key-grove" />}
+          {tree("grove-tree", 12, 9, 2.7, "#5f8a42")}
+          {tree("grove-young", 5.6, 10.6, 1.25, "#74a04c")}
+          {tree("grove-young2", 18, 6.8, 1.05, "#8ab45a")}
         </Swatch>
       ),
     });

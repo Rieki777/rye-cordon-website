@@ -1567,7 +1567,22 @@ describe("art round 8: the family grove, the printed names, quiet marks", () => 
     expect(count(row, "<path")).toBeGreaterThan(3);
     expect(row).not.toContain("stroke-dasharray");
     const inkRow = renderToStaticMarkup(h(MapKey, { plan: withGrove, ink: true })).match(/<li[^>]*>(?:(?!<\/li>)[\s\S])*family grove(?:(?!<\/li>)[\s\S])*<\/li>/)![0];
-    expect(count(inkRow, "<path")).toBe(2);
+    // in ink: the clearing's line and grass, and the trees that stand in it, with no fill of color
+    expect(count(inkRow, "<path")).toBeGreaterThan(2);
+    expect(inkRow).not.toContain("data-trodden");
+    // in color the family tree stands on its trodden round, in the swatch as on the land
+    expect(row).toContain('data-trodden="true"');
+  });
+
+  it("carries the grove's mark into a library card, so the card paints the clearing and not a plain named patch", () => {
+    const thumb = thumbOf({ land: plan.land, items: withGrove.items } as never);
+    expect(thumb.items!.filter((t) => t.g === 1)).toHaveLength(1);
+    expect(planFromThumb(thumb).items.filter((i) => i.grove === true)).toHaveLength(1);
+    const html = renderToStaticMarkup(h(MapThumb, { thumb }));
+    expect(html).toContain('data-grove="true"');
+    expect(html).toContain('data-trodden="true"');
+    // a design with no grove has no mark
+    expect(thumbOf({ land: plan.land, items: plan.items } as never).items!.some((t) => t.g)).toBe(false);
   });
 
   it("draws other people's spots as small plain dots when asked, and a private place as a quiet mark in bark", () => {

@@ -340,11 +340,11 @@ export const PinsLayer = memo(function PinsLayer({ pins, s, size, w }: { pins: P
         return (
           <g key={p.id} className={`wr-pin wr-pin-${p.kind}`}>
             {place ? (
-              // a small loop and a dot, as a pencil marks a spot on a map of one's own: warm paper under it, bark over
+              // a small cross, as a pencil marks a spot on a map of one's own: two strokes that bend a little, bark on a breath of warm paper
               <g transform={`translate(${n2(p.at.x)} ${n2(p.at.y)}) scale(${n2(s)})`} fill="none" strokeLinecap="round" strokeLinejoin="round">
-                <circle r={2.1} fill="#fffaf0" fillOpacity={0.7} />
-                <path d="M-1.35 -0.2 C-1.5 -1.25 -0.45 -1.6 0.3 -1.42 C1.25 -1.2 1.6 -0.3 1.34 0.5 C1.05 1.38 0 1.62 -0.75 1.2 C-1.25 0.92 -1.42 0.4 -1.2 -0.5" stroke={BARK} strokeWidth={0.36} strokeOpacity={0.9} />
-                <circle r={0.42} fill={BARK} />
+                <path d="M-1.9 -0.3 C-1.7 -1.6 -0.4 -2 0.5 -1.8 C1.6 -1.5 2 -0.4 1.7 0.6 C1.4 1.7 0.1 2 -0.8 1.6 C-1.6 1.2 -2 0.5 -1.9 -0.3Z" fill="#fffaf0" fillOpacity={0.78} />
+                <path d="M-1.05 -1 Q-0.1 -0.25 1 1.05M1.05 -0.95 Q0.2 0.1 -1 1" stroke="#fffaf0" strokeWidth={0.95} strokeOpacity={0.9} />
+                <path d="M-1.05 -1 Q-0.1 -0.25 1 1.05M1.05 -0.95 Q0.2 0.1 -1 1" stroke={BARK} strokeWidth={0.42} />
               </g>
             ) : (
               <g transform={`translate(${n2(p.at.x)} ${n2(p.at.y)}) scale(${n2(s)})`}>
