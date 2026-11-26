@@ -18,7 +18,7 @@ import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { SCHOOL_PANEL } from "@shared/wedding/canon";
 import { CHILD, LEARN } from "@shared/wedding/copy";
 import { itemName } from "@shared/wedding/geometry";
-import { designingAlone } from "@shared/wedding/terms";
+import { designingAlone, namingKind } from "@shared/wedding/terms";
 import { seasonOn } from "@shared/wedding/year";
 import type { Item } from "@shared/wedding/types";
 import { Fold, From } from "./Fold";
@@ -58,7 +58,7 @@ function Kept({ prefix, label }: { prefix: string; label: string }) {
   if (!notes.length) return null;
   const onWhat = (id?: string) => {
     const it = id ? view.plan.items.find((i) => i.id === id) : undefined;
-    return it ? ` ${CHILD.onWhat} ${it.label?.trim() || itemName(it, view.plan.kind)}.` : "";
+    return it ? ` ${CHILD.onWhat} ${it.label?.trim() || itemName(it, namingKind(view.plan))}.` : "";
   };
   return (
     <ul aria-label={label} className="m-0 flex list-none flex-col gap-2 p-0">
@@ -145,7 +145,7 @@ function WelcomePlaces({ open }: { open?: boolean }) {
   const c = CHILD.places;
   const { keep, busy, error, said, forget } = useKeep();
   const cw = useWords();
-  const targets = noteTargets(view.plan.items, view.plan.kind);
+  const targets = noteTargets(view.plan.items, namingKind(view.plan));
   const [which, setWhich] = useState<"cot" | "play">("cot");
   const [where, setWhere] = useState(WHOLE);
   const [note, setNote] = useState("");
@@ -192,7 +192,7 @@ function BirthPlace({ open }: { open?: boolean }) {
   const c = CHILD.birth;
   const { keep, busy, error, said, forget } = useKeep();
   const cw = useWords();
-  const targets = noteTargets(view.plan.items, view.plan.kind);
+  const targets = noteTargets(view.plan.items, namingKind(view.plan));
   const [where, setWhere] = useState(WHOLE);
   const [who, setWho] = useState("");
   const ready = !!where || !!who.trim();
@@ -246,7 +246,7 @@ function FirstWalk({ open }: { open?: boolean }) {
       <Kept prefix={c.prefix} label={c.title} />
       <form onSubmit={submit} onChange={forget} className="flex flex-col gap-1" data-card="first-walk">
         {trees.length ? (
-          <WhereSelect label={c.which} value={tree} onChange={setTree} items={trees.map((t) => ({ id: t.id, name: treeName(t, view.plan.kind) }))} />
+          <WhereSelect label={c.which} value={tree} onChange={setTree} items={trees.map((t) => ({ id: t.id, name: treeName(t, namingKind(view.plan)) }))} />
         ) : (
           <p className="wr-hint m-0">{c.noTree}</p>
         )}
@@ -328,8 +328,8 @@ function ShowFirst({ open }: { open?: boolean }) {
             <p className="wr-label m-0">{r.label}</p>
             {r.item ? (
               <p className="m-0 mt-1 flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium">{treeName(r.item, plan.kind)}</span>
-                <Button variant="quiet" href={href("living", r.item.id)} aria-label={`${c.open}: ${treeName(r.item, plan.kind)}`}>
+                <span className="font-medium">{treeName(r.item, namingKind(plan))}</span>
+                <Button variant="quiet" href={href("living", r.item.id)} aria-label={`${c.open}: ${treeName(r.item, namingKind(plan))}`}>
                   {c.open}
                 </Button>
               </p>

@@ -358,7 +358,7 @@ describe("what each role sees", () => {
     expect(html).toContain("Offers from the heart");
     expect(html).toContain("Place it on the map");
     expect(html).toContain("Thank them, not now");
-    expect(html).toContain("No money moves here");
+    expect(html).toContain("Nothing here is bought or sold. Only trees, tools and hands.");
   });
 
   it("shows the couple who brings what on a row", () => {
@@ -892,8 +892,11 @@ describe("calling a planting day, and calling it off", () => {
     const docs = landDocs();
     expect(docs.circle.claims.length).toBeGreaterThan(0);
     const html = render(partner, docs);
-    expect(html).toContain("Call it off");
+    // while it is held there is no yes that goes nowhere: it says why, and opens the circle where each choice can be let go
+    expect(html).not.toContain("Call it off");
     expect(html).toContain(PLANTING_CALL.holds);
+    expect(html).toContain(PLANTING_CALL.toCircle);
+    expect(html).toMatch(/href="[^"]*\/circle"/);
     expect(callOffBlocked(viewFor(docs, partner).circle.claims)).toBe(true);
     expect(() => applyStep(docs, { step: "plan.plantingDay", on: false }, { role: "partner", seat: "a", guestId: "p" }, { now: "2026-11-25T10:00:00.000Z", id: () => "x0000001" })).toThrow(/has-claims/);
     expect(said(html)).not.toMatch(NOT_A_PLANTING_DAY);

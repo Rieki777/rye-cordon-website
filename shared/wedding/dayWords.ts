@@ -160,6 +160,7 @@ export interface DayWords {
 /* ---------------- a wedding: the words as they always were ---------------- */
 
 function weddingWords(plan: WordsPlan): DayWords {
+  const together = !!plan.couple.together;
   const speaker = (seat: Seat) => cap(who(plan, seat).call);
   return {
     land: false,
@@ -201,12 +202,13 @@ function weddingWords(plan: WordsPlan): DayWords {
       dayMany: "Your gifts",
     },
     invite: { cameToTell: INVITE.cameToTell, welcome: INVITE.welcome, comeOn: "We welcome you to come.", tellYou: "We will tell you as soon as it is." },
-    dayName: "The wedding day",
+    // a couple already together marries a land, not each other: their day is just the day
+    dayName: together ? "The day" : "The wedding day",
     host: coupleTitle(plan),
     hostTitle: coupleTitle(plan),
     heading: coupleFull(plan),
     dawn: "at dawn",
-    groups: WEDDING_GROUPS,
+    groups: together ? { ...WEDDING_GROUPS, day: "Trees and plants for the day" } : WEDDING_GROUPS,
     visitingName: "The visiting",
     visiting: {
       title: STAGE_COPY.visiting.title,
@@ -215,7 +217,7 @@ function weddingWords(plan: WordsPlan): DayWords {
       notForYou: "This page is for the couple. Your own page is your invitation.",
       shareTitle: (c) => `An invitation from ${c}`,
       guestShareTitle: `${coupleTitle(plan)} invite you`,
-      guestShareText: `Come and choose a gift for ${coupleTitle(plan)}'s wedding land.`,
+      guestShareText: together ? `Come and choose a gift for ${coupleTitle(plan)}'s land.` : `Come and choose a gift for ${coupleTitle(plan)}'s wedding land.`,
     },
     invitation: {
       heading: INVITE.married,
@@ -250,10 +252,10 @@ function weddingWords(plan: WordsPlan): DayWords {
       backTo: "words",
     },
     print: {
-      mapTitle: "The wedding day map",
+      mapTitle: together ? "The map for the day" : "The wedding day map",
       mapHint: "The land in ink, every spot numbered, and who stands where.",
       cardsHint: "Eight to a page, with dashed lines to cut along.",
-      stakesHint: "Twenty-four to a page, to tie to each stake.",
+      stakesHint: "Up to twenty-four to a page, to tie to each stake.",
     },
   };
 }
@@ -271,9 +273,10 @@ function landWords(plan: WordsPlan): DayWords {
   const host = named || namesOf(plan) || "this land";
   const hasMound = !!plan.items?.some((i) => i.role === "mound");
   const where = hasMound ? "the mound" : "the gate";
-  const reader = (seat: Seat) => plan.couple.seats[seat].name?.trim() || (seat === "a" ? "The first reader" : "The second reader");
   // one person on their own speaks as "I", and two who design it together as "we"
   const solo = !plan.couple.seats.b.joined;
+  // one person alone is never "the first reader": they are the one who designs the land
+  const reader = (seat: Seat) => plan.couple.seats[seat].name?.trim() || (solo ? `The person designing ${host}` : seat === "a" ? "The first reader" : "The second reader");
   const v = solo ? { we: "I", us: "me", our: "my" } : { we: "we", us: "us", our: "our" };
   const We = solo ? "I" : "We";
   const keepers = solo ? `the person designing ${host}` : `the people designing ${host}`;
@@ -328,7 +331,7 @@ function landWords(plan: WordsPlan): DayWords {
     heading: designTitle({ ...plan, kind: "land" }),
     dawn: "on the day",
     groups: { ...WEDDING_GROUPS, day: "Trees and plants for the planting day", small: "Small plants at the foot of a tree", made: "Food, music and things made by hand", care: "Care for after a birth" },
-    visitingName: "Who we ask",
+    visitingName: solo ? "Who I ask" : "Who we ask",
     visiting: {
       title: solo ? "Who I ask" : "Who we ask",
       lead: "In the books people go to every door and say what they admire there, and that praise is what moves each family to choose what to bring. Write what you admire about each household before you ask them to the planting day.",
@@ -359,11 +362,11 @@ function landWords(plan: WordsPlan): DayWords {
       intro: `Stand at ${where} and say where each plant will go. Then everyone plants at once.`,
       begin: "Begin the naming",
       whoTitle: "Who reads",
-      whoLine: (speakers) => (speakers.length === 2 ? `${reader(speakers[0])} and ${reader(speakers[1])} take turns naming the plants.` : `${reader(speakers[0] ?? "a")} names the plants.`),
+      whoLine: (speakers) => (solo ? "You name the plants." : speakers.length === 2 ? `${reader(speakers[0])} and ${reader(speakers[1])} take turns naming the plants.` : `${reader(speakers[0] ?? "a")} names the plants.`),
       whoHint: "Change this in settings",
       speaks: (s) => `${s} reads`,
       speaker: reader,
-      last: "That is the last plant. Then everyone plants.",
+      last: "That is the last one. Then everyone plants.",
       lastButton: "Now we plant",
       empty: "Nothing has a place on the land yet, so there is no naming to read. Go on to the planting when you are ready.",
       back: "Go back to the naming",
@@ -373,7 +376,7 @@ function landWords(plan: WordsPlan): DayWords {
       mapTitle: "The planting day map",
       mapHint: "The land in ink, every spot numbered, and who stands where.",
       cardsHint: "Eight to a page, with dashed lines to cut along.",
-      stakesHint: "Twenty-four to a page, to tie to each stake.",
+      stakesHint: "Up to twenty-four to a page, to tie to each stake.",
     },
   };
 }
@@ -581,7 +584,7 @@ export const ROUNDS = {
 
 /** The print stage of a land design that has called a planting day. */
 export const PLANTING_PRINT = {
-  lead: "Print what you need to carry to the land: the map, the plant list, a card for each person bringing a plant and a label for each stake. Paper still works when a phone does not.",
+  lead: "Print what you need to carry to the land: the map, the plant list, a card for each person bringing a plant and a label for each stake.",
   pack: "The pack, as it will print",
 } as const;
 
@@ -601,6 +604,11 @@ export const PLANTING_CALL = {
   holds: "People are already bringing plants to this day, so it has to stay for now. If you need to call it off, tell them first, then let their choices go in the circle.",
   gone: "The planting day is called off. Your design is unchanged.",
   go: "Open who we ask",
+  /** the same two lines for one person designing alone, who is never "we" */
+  opensAlone: "Calling one adds four parts for you: Who I ask, The circle, Gatherings and The planting day. The people you ask are sent their own invitation, they open their links just as people do for any gathering, and they can follow Living on it too.",
+  goAlone: "Open who I ask",
+  /** while it is held: where each choice can be let go */
+  toCircle: "Open the circle",
 } as const;
 
 /** A planting day stays while anyone is bringing a plant: the step refuses, and the screen says so kindly before it comes to that. */

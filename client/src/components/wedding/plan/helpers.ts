@@ -22,10 +22,11 @@ export const r1 = (n: number) => Math.round(n * 10) / 10;
 
 /* ---------------- one wedding, or a homestead on its own ---------------- */
 
-export type DesignKind = "wedding" | "land";
+/** a wedding, a land design, or a couple already together who marry a land (no wedding words, but the wedding's rite) */
+export type DesignKind = "wedding" | "land" | "together";
 
 /** Which kind of design a plan is: a plan with no kind is a wedding. */
-export const kindOf = (plan: Pick<Plan, "kind">): DesignKind => (plan.kind === "land" ? "land" : "wedding");
+export const kindOf = (plan: Pick<Plan, "kind"> & { couple?: { together?: boolean } }): DesignKind => (plan.kind === "land" ? "land" : plan.couple?.together ? "together" : "wedding");
 
 export interface DesignWords {
   /** a homestead on its own: no guests, no gifts, no wedding day, no speech */
@@ -62,6 +63,16 @@ const WEDDING_WORDS: DesignWords = {
   counts: (c) => countsFor(c, "on the wedding day", "in later seasons"),
   shapeLead: "Pick the shape of the land the wedding grows on. You can change it whenever you like.",
 };
+/** a couple already together, who marry a land: the wedding's rite, with no wedding in the words */
+const TOGETHER_WORDS: DesignWords = {
+  ...WEDDING_WORDS,
+  years: "Years from the day",
+  first: "Planted on the day",
+  mound: "Mound",
+  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a mixed garden that grows like a meadow, the family tree at the heart and a mound beside it. Scaled to your land. Move anything.",
+  counts: (c) => countsFor(c, "on the day", "in later seasons"),
+  shapeLead: "Pick the shape of your land to begin with. You can change it whenever you like.",
+};
 const LAND_WORDS: DesignWords = {
   land: true,
   years: "Years from planting",
@@ -81,7 +92,7 @@ const LAND_WORDS: DesignWords = {
 
 /** The words a design uses for itself. Every wedding screen keeps its own; a land design gets a homestead's. */
 export function wordsFor(kind: DesignKind | undefined): DesignWords {
-  return kind === "land" ? LAND_WORDS : WEDDING_WORDS;
+  return kind === "land" ? LAND_WORDS : kind === "together" ? TOGETHER_WORDS : WEDDING_WORDS;
 }
 
 /** The quiet notes from the land. A land design keeps its own: no speaking spot, and no wedding morning. */
@@ -984,7 +995,7 @@ export const SHAPE_CARDS: { shape: LandShape; name: string; line: string }[] = [
   { shape: "oblong", name: "Oblong", line: "Long and softly uneven." },
   { shape: "oval", name: "Oval", line: "Calm and rounded, with no sharp turns." },
   { shape: "bean", name: "Bean", line: "Rounded, with one sheltered bay on a long side." },
-  { shape: "square", name: "Square", line: "For land that is one. A square keeps its true corners." },
+  { shape: "square", name: "Square", line: "For square land. It keeps its true corners." },
 ];
 
 /** The seed of a shape: the design's own id (the sample uses the one it was made with), and a counter for "Try another". */

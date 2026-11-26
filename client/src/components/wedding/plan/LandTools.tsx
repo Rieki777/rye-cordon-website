@@ -123,7 +123,7 @@ export function BoundaryControls(p: BoundaryControlsProps) {
       <div className="flex flex-col gap-2">
         <p className="m-0 font-semibold">The property line</p>
         <p className="m-0 text-[15px] text-[var(--wr-soft)]">
-          Drag a corner to move it. A plus on a side adds a corner there.
+          Drag a corner to move it. A plus on a side adds a corner there. To trace a new line from the start, choose Clear the line first.
           {p.corner !== null ? ` Corner ${p.corner + 1} of ${p.corners} is selected.` : ""}
         </p>
         <div className="wr-btnrow">
@@ -188,7 +188,7 @@ export function LineControls({ name, points, onFinish, onUndo, onCancel }: { nam
   return (
     <div className="flex flex-col gap-2">
       {/* on a phone the line under the map already names the tool: the title is for a screen reader there, so the buttons sit higher */}
-      <p className="m-0 font-semibold max-lg:sr-only">Draw the {name}</p>
+      <p className="m-0 font-semibold max-lg:sr-only">Drawing a line: the {name}</p>
       <div className="wr-btnrow">
         {points >= 2 ? <Button onClick={onFinish}>Finish the line</Button> : null}
         {points > 0 ? (

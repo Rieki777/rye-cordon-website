@@ -192,8 +192,7 @@ export default function KeepsakeBook({
             {data.notes.map((n) => (
               <li key={n.id}>
                 <b>
-                  {n.when ? `${n.when}, ` : ""}
-                  {n.name}
+                  {[n.when, n.name].filter(Boolean).join(", ")}
                 </b>
                 <span className="wk-quote">{n.text}</span>
                 <em>{n.about}</em>

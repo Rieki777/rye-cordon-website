@@ -23,7 +23,7 @@ import { homeStage, stagesFor, type StageId } from "@shared/wedding/stages";
 import type { Role } from "@shared/wedding/types";
 import { preloadStage } from "@/pages/wedding/registry";
 import { GONE, LAND_COPY } from "@shared/wedding/copy";
-import { designTitle, who } from "@shared/wedding/terms";
+import { designTitle, designingAlone, who, unwed } from "@shared/wedding/terms";
 
 const QUIET = new Set(["day", "print"]);
 
@@ -41,7 +41,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const { stage, href } = useStage();
   const quiet = QUIET.has(stage);
   const land = view.plan.kind === "land";
-  const stages = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay);
+  const stages = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay, designingAlone(view.plan), !!view.plan.couple.together);
   const youAre =
     view.role === "partner"
       ? land
@@ -53,7 +53,9 @@ export default function Shell({ children }: { children: ReactNode }) {
           : "You are here as an elder"
         : view.role === "household"
           ? `You are here for ${view.circle.households[0]?.name ?? "your household"}`
-          : "You are here as a guest";
+          : land
+            ? LAND_COPY.guestYouAre
+            : "You are here as a guest";
 
   // a stage this person or this kind of design does not have: go home at once, before anything of it is drawn
   if (!sample && !stageAllowed(stages, stage, view.role, land)) return <Redirect to={href(homeStage(view.role))} replace />;
@@ -121,7 +123,15 @@ function DeleteWaiting() {
             </Button>
           </ButtonRow>
         ) : (
-          <p className="wr-hint m-0 mt-1">{w.note}</p>
+          <>
+            <p className="wr-hint m-0 mt-1">{w.note}</p>
+            <p className="m-0 mt-1">{w.copy}</p>
+            <ButtonRow className="mt-2">
+              <Button variant="quiet" href={href("settings")}>
+                Settings
+              </Button>
+            </ButtonRow>
+          </>
         )}
       </Notice>
     </div>
@@ -172,7 +182,7 @@ function Footer({ quiet, design = false }: { quiet: boolean; design?: boolean })
   if (quiet) return null;
   return (
     <footer className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 lg:max-w-[72rem] pb-10 pt-2 text-[0.95rem] text-[var(--wr-soft)]">
-      <p className="m-0">{land ? LAND_COPY.privateFooter : "This wedding is private. What you see here was meant for you, so please keep it among friends."}</p>
+      <p className="m-0">{land ? LAND_COPY.privateFooter : unwed(view.plan, "This wedding is private. What you see here was meant for you, so please keep it among friends.")}</p>
       <ButtonRow className="mt-2">
         <Button variant="quiet" onClick={() => setOpen(true)}>
           Report this page
@@ -208,9 +218,9 @@ function Footer({ quiet, design = false }: { quiet: boolean; design?: boolean })
 type FallbackStatus = "loading" | "closed" | "resting" | "gone" | "offline";
 
 /** What to show in place of a wedding that cannot be shown. */
-export function Fallback({ status, circle }: { status: FallbackStatus; circle?: boolean }) {
+export function Fallback({ status, circle, calledOff }: { status: FallbackStatus; circle?: boolean; calledOff?: boolean }) {
   // an elder, a household or a guest never began the design, so a closed link never asks them for an email
-  if (status === "closed" && circle) return <CircleClosed />;
+  if (status === "closed" && circle) return <CircleClosed calledOff={calledOff} />;
   return <FallbackPage status={status} />;
 }
 

@@ -120,7 +120,7 @@ export default function SharedDesign() {
   }, [design]);
 
   useHead(
-    design ? `${design.title} | Space of Love` : got.state === "gone" ? "No shared design here | Space of Love" : "A shared design | Space of Love",
+    design ? `${design.title} · Space of Love` : got.state === "gone" ? "No shared design here · Space of Love" : "A shared design · Space of Love",
     design
       ? `${design.about ? `${design.about.slice(0, 150)} ` : ""}A land design shared in Space of Love on multiplayer.earth.`
       : "A land design shared in Space of Love on multiplayer.earth.",

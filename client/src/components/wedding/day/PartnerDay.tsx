@@ -27,6 +27,7 @@ import { PART_COPY } from "@shared/wedding/wordsCopy";
 import { Big, Label, OfflineLine, Quiet } from "./bits";
 import { useOnline, useWakeLock } from "./hooks";
 import SortableOrder from "./SortableOrder";
+import { inGroundIds } from "@/components/wedding/ring/helpers";
 import { bringersText, clockTime, countWords, dayLines, isPlace, joinNames, lineCounts, longDate, minutesLeft, plantingSplit, roundFromId, roundLines, scrub, speakerFor, speakerName, whenText } from "./logic";
 
 function useWords(): DayWords {
@@ -231,7 +232,7 @@ function ReaderScreen({ lines, at: rawAt, onAt, onFinish, onExit, exitLabel, rou
       <div className="flex items-start justify-between gap-3">
         <div>
           <Label>
-            {w.reader.speaks(w.reader.speaker(speaker))}{n ? ` · ${at + 1} of ${n}` : ""}
+            {w.solo ? "You read" : w.reader.speaks(w.reader.speaker(speaker))}{n ? ` · ${at + 1} of ${n}` : ""}
           </Label>
           <p className="m-0 mt-1 text-[0.95rem] text-[#4A3F30]">{n ? `About ${mins} ${mins === 1 ? "minute" : "minutes"} to go` : "No plants to name"}</p>
         </div>
@@ -254,7 +255,8 @@ function ReaderScreen({ lines, at: rawAt, onAt, onFinish, onExit, exitLabel, rou
           <div className="flex flex-col gap-2 rounded-2xl bg-[#E4EDD6] px-4 py-3" role="status" aria-live="polite">
             <p className="m-0 text-[1.2rem] font-medium">
               <span className="mb-1 block w-fit rounded-full border-2 border-[#2B2419] px-3 py-[1px] text-[1.1rem] font-semibold">Spot {line.spot}</span>
-              {bringersText(line.bringers)}
+              {/* a place such as the mound is never brought by anyone, so it has no line about who brings it */}
+              {isPlace(plan.items.find((i) => i.id === line.itemId)) && !line.bringers.length ? null : bringersText(line.bringers)}
             </p>
             {line.claimIds.map((id) => {
               const here = day.arrived.includes(id);
@@ -335,7 +337,7 @@ function Words() {
 /* ---------------- planting ---------------- */
 
 /** One tick row: a plant that goes in the ground, or a place that is raised or built. */
-function TickRow({ item, spot, on, bringers, yes, no }: { item: Item; spot?: number; on: boolean; bringers: string[]; yes: string; no: string }) {
+function TickRow({ item, spot, on, inDay = on, bringers, yes, no }: { item: Item; spot?: number; on: boolean; inDay?: boolean; bringers: string[]; yes: string; no: string }) {
   const { act } = useWedding();
   return (
     <li className="border-b border-[#E2D6BC]">
@@ -343,7 +345,7 @@ function TickRow({ item, spot, on, bringers, yes, no }: { item: Item; spot?: num
         type="button"
         aria-pressed={on}
         className="flex min-h-[56px] w-full cursor-pointer items-center gap-3 bg-transparent py-2 text-left hover:bg-[#E4EDD6] focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-[#1F4A4A]"
-        onClick={() => void act({ step: "item.planted", itemId: item.id, planted: !on })}
+        onClick={() => void act({ step: "item.planted", itemId: item.id, planted: !inDay })}
       >
         <span aria-hidden className={`flex h-8 w-8 flex-none items-center justify-center rounded-md border-2 border-[#2F5236] ${on ? "bg-[#2F5236] text-white" : "bg-[#FFFDF6]"}`}>
           {on ? <CheckIcon size={20} /> : null}
@@ -368,7 +370,9 @@ function Planting() {
   const { plants, places } = useMemo(() => plantingSplit(plan, day), [plan, day]);
   const lines = useMemo(() => dayLines(plan, day, view.circle.claims), [plan, day, view.circle.claims]);
   const byItem = new Map(lines.map((l) => [l.itemId, l]));
-  const done = plants.filter((r) => day.planted.includes(r.item.id)).length;
+  // a plant already marked in the ground in Living on it counts here too
+  const ground = useMemo(() => new Set(inGroundIds(plan, day.planted)), [plan, day.planted]);
+  const done = plants.filter((r) => ground.has(r.item.id)).length;
   const builtDone = places.filter((r) => day.planted.includes(r.item.id)).length;
   const [asking, setAsking] = useState(false);
   const all = done >= plants.length;
@@ -383,7 +387,7 @@ function Planting() {
       <p className="mt-2 text-[1.05rem] text-[#4A3F30]">People tap "planted" on their own phones. You can also tick one here, or mark the whole land at once.</p>
       <ul className="m-0 mt-3 list-none p-0">
         {plants.map(({ item, spot }) => (
-          <TickRow key={item.id} item={item} spot={spot} on={day.planted.includes(item.id)} bringers={byItem.get(item.id)?.bringers ?? []} yes="Planted" no="Not yet" />
+          <TickRow key={item.id} item={item} spot={spot} on={ground.has(item.id)} inDay={day.planted.includes(item.id)} bringers={byItem.get(item.id)?.bringers ?? []} yes="Planted" no="Not yet" />
         ))}
       </ul>
       {places.length ? (
@@ -448,7 +452,8 @@ function Done() {
   const { href } = useStage();
   const w = useWords();
   const { plants } = plantingSplit(view.plan, view.day);
-  const done = plants.filter((r) => view.day.planted.includes(r.item.id)).length;
+  const ground = new Set(inGroundIds(view.plan, view.day.planted));
+  const done = plants.filter((r) => ground.has(r.item.id)).length;
   const whole = done >= plants.length;
   return (
     <Page title={whole ? "The land is planted" : `${w.dayName} is closed`} lead={whole ? w.day.afterPlanting : `${num(done)} of ${num(plants.length)} plants are marked as planted. The rest are still to go in.`}>

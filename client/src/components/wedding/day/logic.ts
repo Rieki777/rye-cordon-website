@@ -9,7 +9,7 @@ import { itemName } from "@shared/wedding/geometry";
 import { plantById, plantShort } from "@shared/wedding/plants";
 import { layerOf, rowShares, speechLines, speechMinutes, spotNumbers, walkTo, type ClaimLike, type SpeechLine } from "@shared/wedding/land";
 import { laterRounds, roundName, seedCardLine, seedKind } from "@shared/wedding/dayWords";
-import { who } from "@shared/wedding/terms";
+import { who, namingKind } from "@shared/wedding/terms";
 import type { Day, Item, ItemRole, Layer, Plan, Season, Seat } from "@shared/wedding/types";
 import { ROLE_KIND, layerInfo } from "@shared/wedding/types";
 
@@ -179,7 +179,7 @@ export function guestCards(plan: Plan, day: Day, claims: (ClaimLike & { pending?
       itemId: item.id,
       spot: spots[item.id],
       name: printName(c.name),
-      label: scrub(item.label) || itemName(item, plan.kind),
+      label: scrub(item.label) || itemName(item, namingKind(plan)),
       walk: walkTo(item, plan),
       care: careLine(item),
       seed: seedLineFor(item),
@@ -286,7 +286,7 @@ export function plantList(plan: Plan, day: Day, claims: (ClaimLike & { pending?:
   const rowOf = (item: Item): PlantRow => {
     const mine = liveClaims.filter((c) => c.itemId === item.id).sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
     const taken = mine.reduce((n, c) => n + c.qty, 0);
-    const name = scrub(item.label) || itemName(item, plan.kind);
+    const name = scrub(item.label) || itemName(item, namingKind(plan));
     return {
       itemId: item.id,
       spot: spots[item.id],
@@ -337,7 +337,7 @@ export function plantsByLayer(plan: Plan): LayerGroup[] {
     if (!layer || !info) continue;
     const g = out.get(layer) ?? { layer, name: info.name, count: 0, rows: [] };
     g.count += item.qty;
-    g.rows.push({ itemId: item.id, name: scrub(item.label) || itemName(item, plan.kind), qty: item.qty });
+    g.rows.push({ itemId: item.id, name: scrub(item.label) || itemName(item, namingKind(plan)), qty: item.qty });
     out.set(layer, g);
   }
   return Array.from(out.values()).sort((a, b) => a.layer - b.layer);

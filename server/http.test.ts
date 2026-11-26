@@ -98,14 +98,14 @@ describe("the wedding rite's pages", () => {
 
   it("says nothing about a couple in a private wedding's page title", () => {
     const meta = metaFor("/w/abc123/design");
-    expect(meta.title).toBe("A private Space of Love | multiplayer.earth");
+    expect(meta.title).toBe("A private Space of Love · multiplayer.earth");
     expect(meta.title).not.toMatch(/wedding/i);
-    expect(metaFor("/games/wedding/sample/day").title).toBe("The wedding rite | Space of Love");
+    expect(metaFor("/games/wedding/sample/day").title).toBe("The wedding rite · Space of Love");
   });
 
   it("gives /space its own title and description, in the night world, and lists it in the sitemap", () => {
     const meta = metaFor("/space");
-    expect(meta.title).toBe("Space of Love | multiplayer.earth");
+    expect(meta.title).toBe("Space of Love · multiplayer.earth");
     expect(meta.description).toContain("land you will love for life");
     expect(meta.canonical).toBe("https://multiplayer.earth/space");
     expect(metaFor("/space/").canonical).toBe("https://multiplayer.earth/space");
@@ -119,7 +119,7 @@ describe("the wedding rite's pages", () => {
     const tpl = `<html><head><title>x</title><meta name="description" content="d" /></head></html>`;
     const html = weddingHead(injectMeta(tpl, metaFor("/w/abc123/place")));
     expect(html).toContain(`<meta name="robots" content="noindex, nofollow, noarchive" />`);
-    expect(html).toContain("<title>A private Space of Love | multiplayer.earth</title>");
+    expect(html).toContain("<title>A private Space of Love · multiplayer.earth</title>");
     expect(html).not.toContain("canonical");
     expect(WEDDING_PAGE_HEADERS["Referrer-Policy"]).toBe("no-referrer");
   });
@@ -136,7 +136,7 @@ describe("the commons' public pages", () => {
 
   it("gives the library its own title, and lists it in the sitemap", () => {
     const meta = metaFor("/space/library");
-    expect(meta.title).toBe("The shared library | Space of Love");
+    expect(meta.title).toBe("The shared library · Space of Love");
     expect(meta.canonical).toBe("https://multiplayer.earth/space/library");
     expect(metaFor("/space/library/").canonical).toBe("https://multiplayer.earth/space/library");
     const sitemap = readFileSync(path.resolve(import.meta.dirname, "../client/public/sitemap.xml"), "utf8");
@@ -145,12 +145,12 @@ describe("the commons' public pages", () => {
 
   it("titles a shared design by its own title when it is known, and plainly when it is not", () => {
     const known = metaFor(`/space/d/${id}`, { sharedDesign: () => ({ title: "Hill Farm food forest", about: "Our first year on the hill." }) });
-    expect(known.title).toBe("Hill Farm food forest | Space of Love");
+    expect(known.title).toBe("Hill Farm food forest · Space of Love");
     expect(known.description).toContain("Our first year on the hill.");
     expect(known.description).toContain("Space of Love");
     expect(known.canonical).toBe(`https://multiplayer.earth/space/d/${id}`);
     const unknown = metaFor(`/space/d/${id}`);
-    expect(unknown.title).toBe("A shared design | Space of Love");
+    expect(unknown.title).toBe("A shared design · Space of Love");
     expect(unknown.canonical).toBe(`https://multiplayer.earth/space/d/${id}`);
   });
 
@@ -162,7 +162,7 @@ describe("the commons' public pages", () => {
     // and the private pages stay private
     expect(isWeddingPage("/w")).toBe(true);
     expect(isWeddingPage("/w/abc123XY_-/design")).toBe(true);
-    expect(metaFor("/w/abc123XY_-/design").title).toBe("A private Space of Love | multiplayer.earth");
+    expect(metaFor("/w/abc123XY_-/design").title).toBe("A private Space of Love · multiplayer.earth");
   });
 
   it("knows the app's pages, where the site's Back to top button stays away", () => {

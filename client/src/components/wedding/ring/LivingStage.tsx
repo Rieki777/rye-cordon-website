@@ -36,6 +36,7 @@ import { NoteForm, NoteList } from "./Notes";
 import TreePage from "./TreePage";
 import { YearSection } from "./YearSection";
 import { dayPlantings, groupLater, inGroundIds, monthDay } from "./helpers";
+import { unwed } from "@shared/wedding/terms";
 
 const SEASONS: { value: Season; label: string }[] = [
   { value: "spring", label: "Spring" },
@@ -69,7 +70,7 @@ function LivingMap() {
   const land = plan.kind === "land";
   const c = land ? LAND_COPY.living : STAGE_COPY.living;
   const partner = view.role === "partner";
-  const dayWord = land ? "planting day" : "wedding day";
+  const dayWord = land ? "planting day" : plan.couple.together ? "day" : "wedding day";
   // a land design that has called no one has no circle and no day: just the land and its people
   const alone = land && !plan.plantingDay;
 
@@ -107,7 +108,7 @@ function LivingMap() {
   const keepLabel = land ? (plan.couple.seats.b.joined ? "Keep this with our design" : "Keep this with my design") : "Keep this with our wedding";
 
   return (
-    <Page wide title={c.title} lead={c.lead} hand={c.hand}>
+    <Page wide title={c.title} lead={land && !partner ? LAND_COPY.living.leadCircle : unwed(plan, c.lead)} hand={c.hand}>
       <div className="flex flex-col gap-10">
         <section aria-labelledby="live-map">
           <h2 id="live-map" className="sr-only">
@@ -151,8 +152,9 @@ function LivingMap() {
           {withNotes.length === 0 ? <Empty>No tree has a note yet.</Empty> : <ItemButtons items={withNotes} counts={noteCounts} ground={land ? groundSet : undefined} hrefOf={(i) => href("living", i.id)} label="Trees with notes" />}
           {!partner && myItems.length > 0 ? (
             <div className="mt-5">
-              <h3 className="m-0 mb-2 text-lg font-medium">What you brought</h3>
-              <ItemButtons items={myItems} counts={noteCounts} hrefOf={(i) => href("living", i.id)} label={land ? "What you brought" : "Your gifts"} />
+              {/* before the day nothing has been brought yet */}
+              <h3 className="m-0 mb-2 text-lg font-medium">{before ? "What you are bringing" : "What you brought"}</h3>
+              <ItemButtons items={myItems} counts={noteCounts} hrefOf={(i) => href("living", i.id)} label={land ? (before ? "What you are bringing" : "What you brought") : "Your gifts"} />
             </div>
           ) : null}
           {partner ? (
@@ -170,7 +172,7 @@ function LivingMap() {
           ) : null}
         </section>
 
-        <LandYears notes={view.after.journal} land={land} />
+        <LandYears notes={view.after.journal} land={land} partner={partner} />
 
         <section aria-labelledby="live-water">
           <h2 id="live-water" className={sectionHead}>

@@ -24,7 +24,7 @@ import { linkFor, useWedding } from "@/components/wedding/store";
 import { LAND_COPY, PRIVACY_NOTE, SETTINGS_MORE, STAGE_COPY, TAKEN_DOWN, TAKEN_DOWN_BEFORE } from "@shared/wedding/copy";
 import { COMMONS_LIMITS, leaks, publicCopy } from "@shared/wedding/commons";
 import { stagesFor } from "@shared/wedding/stages";
-import { crownLine, who } from "@shared/wedding/terms";
+import { crownLine, who, unwed } from "@shared/wedding/terms";
 import type { Links, Seat } from "@shared/wedding/types";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -102,7 +102,7 @@ function ShareCard() {
       <p className="wr-hint">
         {isLand
           ? "Everything stays private until you choose. If you share, a separate public copy of your map is made, so others can learn from it. Your design itself does not change."
-          : "Everything stays private until you choose. A wedding shares only its land design, never anything of the rite or its people. A separate public copy of the map is made, and your wedding itself does not change."}
+          : unwed(plan, "Everything stays private until you choose. A wedding shares only its land design, never anything of the rite or its people. A separate public copy of the map is made, and your wedding itself does not change.")}
       </p>
       <p className="wr-hint mt-3" data-report-line>
         {SETTINGS_MORE.report}
@@ -348,7 +348,7 @@ export default function SettingsStage() {
       {isLand ? null : (
       <>
       <Card className="mt-4">
-        <h2 className="m-0 text-[1.3rem] font-medium">The wedding day</h2>
+        <h2 className="m-0 text-[1.3rem] font-medium">{unwed(plan, "The wedding day")}</h2>
         <Segmented
           label="Who speaks from the mound, and in what order"
           options={[
@@ -472,7 +472,7 @@ export default function SettingsStage() {
       {!sample ? (
         <Card className="mt-4">
           <h2 className="m-0 text-[1.3rem] font-medium">Download everything</h2>
-          <p className="wr-hint">{isLand ? LAND_COPY.downloadHint : "One file with the whole wedding in it: the design, the circle and your notes. Keep it somewhere safe."}</p>
+          <p className="wr-hint">{isLand ? LAND_COPY.downloadHint : unwed(plan, "One file with the whole wedding in it: the design, the circle and your notes. Keep it somewhere safe.")}</p>
           <ButtonRow className="mt-2">
             <Button variant="outline" onClick={() => void download()} disabled={exporting === "working"}>
               {exporting === "working" ? "Preparing" : "Download everything"}
@@ -486,7 +486,7 @@ export default function SettingsStage() {
         <h2 id="priv" className="m-0 text-[1.3rem] font-medium">
           How this is kept private
         </h2>
-        {(isLand ? LAND_COPY.privacy : PRIVACY_NOTE).map((p) => (
+        {(isLand ? LAND_COPY.privacy : PRIVACY_NOTE.map((p) => unwed(plan, p))).map((p) => (
           <p key={p.slice(0, 20)} className="mt-3 text-[1rem] text-[var(--wr-soft)]">
             {p}
           </p>

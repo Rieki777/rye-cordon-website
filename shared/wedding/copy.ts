@@ -155,7 +155,7 @@ export const STAGE_COPY: Record<StageId, StageCopy> = {
   },
   print: {
     title: "Print",
-    lead: "Print what you need to carry to the land: the map, the speech, a card for each guest and a label for each stake. Paper still works when a phone does not.",
+    lead: "Print what you need to carry to the land: the map, the speech, a card for each guest and a label for each stake.",
   },
   living: {
     title: "The living map",
@@ -320,7 +320,7 @@ export const INVITE = {
   welcome: "Come as you are, and bring what your hands can carry. We would love to plant this land with you.",
   how: "Look at the map. Every tree, tool and helping hand has a place on it. Tap one that calls to you and it becomes yours. You can also offer something that is not on the list.",
   wish: "A wish, if it feels right to you",
-  noMoney: "No money moves through this page. Gifts are trees, tools and helping hands.",
+  noMoney: "Nothing here is bought or sold. Gifts are trees, tools and helping hands.",
 };
 
 /** The wedding day: words around the speech. */
@@ -336,7 +336,7 @@ export const LIVING = {
   watering:
     "For the first two summers, water each young tree deeply about once a week when it is dry, and keep the mulch topped up.",
   familyDay:
-    "Once a year, everyone who belongs to this land comes back. They come for no wedding or funeral, only because they are kin. Tell each other how you are living, and help with the work. In the books the evening brings music and dancing with the neighbors. The books name the twenty-ninth of August, and your family can choose any day.",
+    "Once a year, everyone who belongs to this land comes back. They come for no feast or funeral, only because they are kin. Tell each other how you are living, and help with the work. In the books the evening brings music and dancing with the neighbors. The books name the twenty-ninth of August, and your family can choose any day.",
   /** the same, for a land design: the books' words have no wedding in them here */
   familyDayLand:
     "Once a year, everyone who belongs to this land comes back, for no occasion but that they are kin. They tell how they are living, and help with the work. In the books the evening brings music and dancing with the neighbors. The books name the twenty-ninth of August, and your family can choose any day.",
@@ -395,11 +395,11 @@ export const LIVING = {
 /** The year with real dates, on the living map. */
 export const YEAR_COPY = {
   title: "The year, holiday by holiday",
-  lead: "In the books a year holds eight great holidays, four that follow the sun and four halfway between. Here are their dates on your land. Take the ones that call to you.",
+  lead: "In the books a year holds eight great holidays, four that follow the sun and four halfway between. Here are their dates on this land. Take the ones that call to you.",
   next: "The next holiday",
   wheel: "The year's wheel, from today",
   callIt: "Call a gathering for this",
-  southern: "Your land is in the southern hemisphere, so the seasons turn the other way around. The planting holiday falls in September, and the long night in June.",
+  southern: "This land is in the southern hemisphere, so the seasons turn the other way around. The planting holiday falls in September, and the long night in June.",
   dates: "The dates are worked out from the sun, and they can sit a day either way from where you are. If you have placed a pin on the land, the day is counted on its own clock.",
   weekly: "The books also keep a smaller gathering each week on the rest day. I have not put it on your calendar. If it calls to you, choose the day your family rests and gather then.",
   holidaysOff: "The eight holidays are not on this map. You can show them, and hide them again from Settings.",
@@ -707,6 +707,8 @@ export const LAND_COPY = {
   living: {
     title: "Living on it",
     lead: "The map keeps going for as long as you live on the land. Mark each plant when it goes into the ground, and add its first spring, first fruit and first winter. The land keeps its own record of the years.",
+    /** the same page for a household or a guest, who brings a plant and does not keep the land */
+    leadCircle: "The map keeps going for as long as the land is lived on. Add the first spring, first fruit and first winter of what you bring. The land keeps its own record of the years.",
     hand: "Watch it grow.",
   },
   /** living on it before anyone is called: the design as it is, and what to do with it */
@@ -724,7 +726,7 @@ export const LAND_COPY = {
   /** the festivities, for a land design that has called its people: gatherings the land can hold through the year */
   festivities: {
     title: "Gatherings",
-    lead: "These are gatherings the land can hold through the year: an evening of rhymes and songs, one of the books' games, a work party, a holiday. Everyone you have asked to the planting day can read them and add a rhyme.",
+    lead: "These are gatherings the land can hold through the year: an evening of rhymes and songs, one of the books' games, a work party, a holiday. Everyone asked to the planting day can read them and add a rhyme.",
     hand: "Let the land hold its people.",
   },
   games: {
@@ -768,6 +770,8 @@ export const LAND_COPY = {
   downloadHint: "One file with the whole design in it: the map and your notes. Keep it somewhere safe.",
   elderYouAre: "You are here as another pair of eyes",
   designerYouAre: "You are here as the designer",
+  /** someone who came by the open link to a planting day: never a "guest", the word of a wedding */
+  guestYouAre: "You are here for the planting day",
   reportOff: "If something here is not right, tell me in a few words. It comes straight to me.",
   privateFooter: "This design is private. What you see here was shared with you, so please keep it among friends.",
   privacy: [

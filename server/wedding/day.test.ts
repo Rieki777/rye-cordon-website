@@ -627,7 +627,7 @@ describe("a planting day, for the designer: each phase", () => {
     expect(mid).toContain("reads");
     const last = landDay({ tweak: (d) => void ((d.day.phase = "speech"), (d.day.at = n - 1)) });
     const text = textOf(drawLand(h(DayStage), PARTNER_A, last));
-    expect(text).toContain("That is the last plant. Then everyone plants.");
+    expect(text).toContain("That is the last one. Then everyone plants.");
     expect(text).toContain("Now we plant");
     expect(text).not.toContain("Now our words");
   });
@@ -751,9 +751,9 @@ describe("the seed held between the lips, on the day", () => {
 
 describe("the planting day pack", () => {
   it("has the map, the plant list, guest cards, stake labels and the layers, and nothing of the wedding", () => {
-    expect(PLANTING_PARTS.map((p) => p.id)).toEqual(["map", "plants", "cards", "stakes", "layers"]);
+    expect(PLANTING_PARTS.map((p) => p.id)).toEqual(["map", "plants", "layers", "cards", "stakes"]);
     const docs = landDay();
-    expect(partsFor(viewFor(docs, PARTNER_A)).map((p) => p.id)).toEqual(["map", "plants", "cards", "stakes", "layers"]);
+    expect(partsFor(viewFor(docs, PARTNER_A)).map((p) => p.id)).toEqual(["map", "plants", "layers", "cards", "stakes"]);
     const html = drawLand(h(PrintStage), PARTNER_A, docs, "/w/test/print");
     const text = textOf(html);
     expect(text).toContain("The planting day map");

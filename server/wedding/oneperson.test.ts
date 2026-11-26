@@ -17,7 +17,7 @@ import { describe, expect, it, vi } from "vitest";
 import { demoDocs } from "../../shared/wedding/demo";
 import { viewFor } from "../../shared/wedding/view";
 import { stagesFor } from "../../shared/wedding/stages";
-import { designingAlone } from "../../shared/wedding/terms";
+import { designingAlone, noteBy } from "../../shared/wedding/terms";
 import { dayWords } from "../../shared/wedding/dayWords";
 import type { Actor, Day, Docs } from "../../shared/wedding/types";
 
@@ -197,6 +197,57 @@ describe("one person designing a land alone", () => {
     d.plan.kind = "wedding";
     d.plan.couple.seats.b.joined = false;
     expect(designingAlone(d.plan)).toBe(false);
+  });
+});
+
+describe("one person's stage names, their planting day card and their notes", () => {
+  it("names the stage Who I ask for one person, and Who we ask for two", () => {
+    const visiting = (alone: boolean) => stagesFor("partner", "land", true, alone).find((s) => s.id === "visiting")?.title;
+    expect(visiting(true)).toBe("Who I ask");
+    expect(visiting(false)).toBe("Who we ask");
+    // a wedding's stage keeps its own name, alone or not
+    expect(stagesFor("partner", "wedding", false, true).find((s) => s.id === "visiting")?.title).toBe("The visiting");
+    const d = demoDocs();
+    calledLand(d);
+    expect(dayWords(d.plan).visitingName).toBe("Who I ask");
+    d.plan.couple.seats.b.joined = true;
+    expect(dayWords(d.plan).visitingName).toBe("Who we ask");
+  });
+
+  it("never says we in the stage row, the planting day card, the elder's view or the land form", () => {
+    const WE = /.{0,40}\b(we|We)\b.{0,40}/g;
+    const called = page("/w/test/design", "partner", calledLand, DesignStage);
+    expect(called).toContain("Who I ask");
+    expect(called).toContain("Open who I ask");
+    expect(called).not.toContain("Who we ask");
+    const before = page("/w/test/design", "partner", aloneLand, DesignStage);
+    expect(before).toContain("Calling one adds four parts for you: Who I ask");
+    const elder = (() => {
+      const d = demoDocs();
+      aloneLand(d);
+      swap.ctx = { view: viewFor(d, { role: "elder", guestId: "t-e" }), act: async () => null, busy: false, error: null, clearError() {}, links: async () => null, refresh: async () => {}, pace: () => () => {}, sample: false, base: "/w/test" };
+      try {
+        return all(renderToStaticMarkup(h(Router, { ssrPath: "/w/test/elders" } as never, h(Shell, null, h(EldersStage)))));
+      } finally {
+        swap.ctx = null;
+      }
+    })();
+    expect(elder).toContain("A few things I would love your answer to");
+    expect(elder.match(WE) ?? []).toEqual([]);
+  });
+
+  it("signs a note with a name, with me for its own writer, and never with a seat word", () => {
+    const d = demoDocs();
+    aloneLand(d);
+    const note = { by: "partner" as const, seat: "a" as const, name: "the Goddess" };
+    expect(noteBy(d.plan, note, "a")).toBe("me");
+    expect(noteBy(d.plan, note)).toBe("");
+    d.plan.couple.seats.a.name = "Ash";
+    expect(noteBy(d.plan, note)).toBe("Ash");
+    // a household's note keeps the name it gave, and a wedding signs as it always has
+    expect(noteBy(d.plan, { by: "guest", name: "The river house" }, "a")).toBe("The river house");
+    d.plan.kind = "wedding";
+    expect(noteBy(d.plan, note, "a")).toBe("the Goddess");
   });
 });
 

@@ -20,6 +20,7 @@ import { FirstNightLine } from "./BooksGifts";
 import { bringWords, cap, careLine, dateWords, leftWords, partnerSentence, stretchWords } from "./helpers";
 import { SeedNote } from "./ui";
 import { AskFirst, FindIt, Plain, Stepper, useRememberedName, useTry } from "./ui";
+import { namingKind } from "@shared/wedding/terms";
 
 export default function GiftPage({ id }: { id: string }) {
   const { view, items, claims, spots, claimed, mine, byId, couple, w } = useCircleData();
@@ -72,7 +73,7 @@ export default function GiftPage({ id }: { id: string }) {
 
       <dl className="m-0 mt-4">
         <Fact term="Bring">
-          {bringWords(item, view.plan.kind)}
+          {bringWords(item, namingKind(view.plan))}
           {item.qty > 1 ? `. ${leftWords(item, claims)}.` : left === 0 && held.length === 0 ? ". Someone is bringing this one." : "."}
         </Fact>
         {pair ? <Fact term="Which">{pair}</Fact> : null}

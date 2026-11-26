@@ -131,7 +131,7 @@
   vertical-align: top;
 }
 .wp-rh-head {
-  padding: 0 0 2mm;
+  padding: 0 0 4mm;
   text-align: left;
   border-bottom: 0.75pt solid #000;
 }
@@ -404,9 +404,12 @@
   font-size: 12pt;
   font-weight: 400;
 }
+/* "Still open" in small capitals: on paper an underline reads as a link */
 .wp-plants-what strong {
   font-weight: 700;
-  text-decoration: underline;
+  text-decoration: none;
+  font-variant: small-caps;
+  letter-spacing: 0.03em;
 }
 .wp-plants-qty {
   font-size: 16pt;
@@ -512,8 +515,23 @@
     max-width: none;
     width: auto;
   }
+  /* the reading parts share pages: a part begins under the last one, so no page is left with a few rows on it */
   html.wr-on .wp-part + .wp-part {
+    break-before: auto;
+    margin-top: 12mm;
+  }
+  /* the parts to cut (the cards and the stake labels) come last, each starting on a page of its own */
+  html.wr-on .wp-part[aria-labelledby="wp-cards-h"],
+  html.wr-on .wp-part[aria-labelledby="wp-stakes-h"] {
     break-before: page;
+    margin-top: 0;
+  }
+  /* a heading never ends a page without what it heads */
+  html.wr-on .wp-h1,
+  html.wr-on .wp-h2,
+  html.wr-on .wp-eyebrow,
+  html.wr-on .wp-head {
+    break-after: avoid;
   }
   html.wr-on .wp-sheet {
     max-width: none;
@@ -713,10 +731,5 @@
   /* a part with nothing in it says so on screen and is left off the paper */
   html.wr-on .wp-part-empty {
     display: none !important;
-  }
-  /* the last page of stake labels follows on without a page of its own forced */
-  html.wr-on .wp-stakepage + .wp-stakepage:last-child {
-    break-before: auto;
-    margin-top: 3mm;
   }
 }

@@ -1662,6 +1662,12 @@ export function landNotes(plan: Plan): LandNote[] {
   const add2 = (rank: number, note: LandNote) => notes.push({ rank, note });
   const byRole = (r: ItemRole) => items.filter((i) => i.role === r);
   const named = (it: Item) => cap(it.label);
+  // "The raspberries of the north hedge" stand; "The pear" stands: the label's first word says which
+  const stands = (it: Item) => {
+    const label = it.label.trim();
+    const first = label.replace(/^(the|some|\d+)\s+/i, "").split(/\s+/)[0] ?? "";
+    return /^(the|some|\d+)\s/i.test(label) && /[^s]s$/i.test(first) ? "stand" : "stands";
+  };
 
   // trees that need a partner
   let goodPartner = false;
@@ -1826,7 +1832,7 @@ export function landNotes(plan: Plan): LandNote[] {
         id: `outside:${it.id}`,
         tone: "care",
         itemId: it.id,
-        text: `${named(it)} stands outside the property line you drew. Is that on purpose, or could it move inside?`,
+        text: `${named(it)} ${stands(it)} outside the property line you drew. Is that on purpose, or could it move inside?`,
       });
     }
   }

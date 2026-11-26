@@ -17,7 +17,7 @@ import { ROUNDS, dayWords, laterRounds, roundName, seedKind } from "@shared/wedd
 import { SeedNote } from "@/components/wedding/circle/ui";
 import { itemName } from "@shared/wedding/geometry";
 import { spotNumbers, walkTo } from "@shared/wedding/land";
-import { firstName } from "@shared/wedding/terms";
+import { firstName, namingKind } from "@shared/wedding/terms";
 import type { Item } from "@shared/wedding/types";
 import { Big, Label, OfflineLine, Quiet } from "./bits";
 import { useBuzzOnTurn, useOnline, useWakeLock } from "./hooks";
@@ -56,7 +56,7 @@ function Gift({ f, g, children }: { f: Facts; g: Facts["gifts"][number]; childre
           {g.spot ?? "Gate"}
         </span>
         <div className="min-w-0">
-          <h3 className="m-0 text-[1.4rem] font-semibold leading-tight">{scrub(g.item.label) || itemName(g.item, f.plan.kind)}</h3>
+          <h3 className="m-0 text-[1.4rem] font-semibold leading-tight">{scrub(g.item.label) || itemName(g.item, namingKind(f.plan))}</h3>
           {g.claim.qty > 1 ? <p className="m-0 text-[#4A3F30]">You are bringing {g.claim.qty}.</p> : null}
         </div>
       </div>
@@ -201,7 +201,7 @@ function Calm({ f }: { f: Facts }) {
                 {arrivedHere ? (
                   <p className="mt-3 flex items-center gap-2 text-[1.2rem] font-semibold text-[#234029]" role="status">
                     <span aria-hidden className="inline-block h-4 w-4 rounded-full bg-[#2F5236]" />
-                    You are on your spot.
+                    You are standing here.
                   </p>
                 ) : passed ? (
                   <div className="mt-3">
@@ -258,7 +258,7 @@ function Planting({ f }: { f: Facts }) {
             <Card key={g.item.id} className="mt-4" tone={on ? "selected" : "plain"} as="article">
               <p className="m-0 text-[1.3rem] font-semibold">
                 {g.spot !== undefined ? `Spot ${g.spot}: ` : ""}
-                {scrub(g.item.label) || itemName(g.item, f.plan.kind)}
+                {scrub(g.item.label) || itemName(g.item, namingKind(f.plan))}
               </p>
               {seedKind(g.item) ? <SeedNote kind={seedKind(g.item)!} className="mt-2 text-[1.05rem] text-[#4A3F30]" /> : null}
               <div className="mt-3">
@@ -335,7 +335,7 @@ function LaterRounds({ f }: { f: Facts }) {
               <Card key={item.id} className="mt-2" tone={on ? "selected" : "plain"} as="article">
                 <p className="m-0 text-[1.3rem] font-semibold">
                   {spot !== undefined ? `Spot ${spot}: ` : ""}
-                  {scrub(item.label) || itemName(item, f.plan.kind)}
+                  {scrub(item.label) || itemName(item, namingKind(f.plan))}
                 </p>
                 <p className="mt-2 text-[1.05rem]">{walkTo(item, f.plan)}</p>
                 {seedKind(item) ? <SeedNote kind={seedKind(item)!} className="mt-2 text-[1.05rem] text-[#4A3F30]" /> : null}

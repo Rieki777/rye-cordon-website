@@ -287,7 +287,8 @@ describe("living stage", () => {
 
   it("gives a household a list to reach its own trees without the map", () => {
     const html = render(stages.living, "household");
-    expect(html).toContain("What you brought");
+    // the sample's day has not come yet, so nothing has been brought: it is what they are bringing
+    expect(html).toContain("What you are bringing");
   });
 });
 

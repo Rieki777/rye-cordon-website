@@ -57,6 +57,34 @@ export function linkRole(key: string, store: Store | null = storage()): CircleRo
   }
 }
 
+const sidKey = (sid: string) => `wr-sid-${fingerprint(sid)}`;
+
+/**
+ * Remember that this page (by a fingerprint of its address) belongs to someone
+ * in the circle, and whether it is a land design, so a reload after its link
+ * has closed still gets the kind closed page, never the sign-in.
+ */
+export function rememberPage(sid: string, role: Role, land: boolean, store: Store | null = storage()) {
+  try {
+    if (role !== "partner") store?.setItem(sidKey(sid), `${role}:${land ? "land" : "wedding"}`);
+  } catch {
+    /* storage can be blocked */
+  }
+}
+
+/** Who last opened this page, when it was someone in the circle, and whether it is a land design; null when not known. */
+export function pageCircle(sid: string, store: Store | null = storage()): { role: CircleRole; land: boolean } | null {
+  try {
+    const [role, kind] = (store?.getItem(sidKey(sid)) ?? "").split(":");
+    return role === "elder" || role === "household" || role === "guest" ? { role, land: kind === "land" } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A planting day's household or guest link shuts while the day is called off: the closed page says so. */
+export const shutByCalledOff = (who: { role: CircleRole; land: boolean } | null) => !!who && who.land && who.role !== "elder";
+
 /** Remember the stage a partner is on, for the next time they open their link. */
 export function rememberStage(planId: string, stage: StageId, store: Store | null = storage()) {
   try {

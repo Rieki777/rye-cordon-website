@@ -98,7 +98,8 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, show
           {group.entries.length > 3 ? <div aria-hidden className="pointer-events-none absolute -right-4 bottom-2 top-0 w-10 bg-gradient-to-l from-[var(--wr-paper)] to-transparent" /> : null}
           </div>
         ) : null}
-        {chosenHint ? <p className="m-0 text-sm text-[var(--wr-soft)]">{chosenHint}</p> : null}
+        {/* the hint belongs to the chosen tile: a group that does not hold it shows no hint of another group's */}
+        {chosenHint && group?.entries.some((e) => e.hint === chosenHint && same(choice, e.choice)) ? <p className="m-0 text-sm text-[var(--wr-soft)]">{chosenHint}</p> : null}
         {ownButton}
         {custom}
         {line}

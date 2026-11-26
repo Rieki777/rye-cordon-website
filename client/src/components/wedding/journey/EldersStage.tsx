@@ -19,7 +19,7 @@ import { aboutGroups, aboutSpot } from "@/components/wedding/journey/elderAbout"
 import { linkFor, useWedding } from "@/components/wedding/store";
 import { ELDER_PROMPTS, LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
 import { itemName } from "@shared/wedding/geometry";
-import { coupleTitle, designTitle } from "@shared/wedding/terms";
+import { coupleTitle, designingAlone, designTitle } from "@shared/wedding/terms";
 import { LIMITS, ROLE_KIND, type Item, type Plan, type Point, type Suggestion } from "@shared/wedding/types";
 
 const NAME_KEY = "wr-elder-name";
@@ -131,7 +131,7 @@ function ElderFace() {
 
         <div>
           <Card tone="gold">
-            <h2 className="m-0 text-[1.2rem] font-medium">Some things we would love your answer to</h2>
+            <h2 className="m-0 text-[1.2rem] font-medium">{designingAlone(plan) ? "A few things I would love your answer to" : "Some things we would love your answer to"}</h2>
             <ul className="mb-0 mt-2 list-disc space-y-2 pl-5">
               {prompts.map((p) => (
                 <li key={p}>{p}</li>

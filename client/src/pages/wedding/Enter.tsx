@@ -15,7 +15,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { firstViews, keyFromHash, weddingApi, type Trouble } from "@/components/wedding/api";
-import { linkRole, rememberLink } from "@/components/wedding/journey/linkMemory";
+import { linkRole, rememberLink, rememberPage } from "@/components/wedding/journey/linkMemory";
 import { landingStage } from "@/components/wedding/journey/welcome";
 import { Page } from "@/components/wedding/kit/Page";
 import { useTitle } from "@/components/wedding/kit/useTitle";
@@ -41,6 +41,7 @@ export default function Enter() {
   const [, navigate] = useLocation();
   const [trouble, setTrouble] = useState<Trouble | "none" | null>(null);
   const [circle, setCircle] = useState(false);
+  const [shut, setShut] = useState(false);
 
   useEffect(() => {
     const hash = window.location.hash;
@@ -56,13 +57,18 @@ export default function Enter() {
     void opening.then((r) => {
       if (!alive) return;
       if (!r.ok) {
+        // the server says "closed" to a key only when it is a planting day's household or guest link while the day is called off
+        if ("key" in how && r.error === "closed") setCircle(true);
         // a link that once opened for an elder, a household or a guest gets their own words, never the sign-in
-        if ("key" in how && (r.error === "not-found" || r.error === "closed") && linkRole(how.key)) setCircle(true);
+        else if ("key" in how && r.error === "not-found" && linkRole(how.key)) setCircle(true);
+        // any other key of the right shape that opens nothing has closed too: a new visitor gets the same kind page, never "open your link"
+        else if ("key" in how && r.error === "not-found") setShut(true);
         setTrouble(r.error);
         return;
       }
       const { sid, view } = r.data;
       if ("key" in how) rememberLink(how.key, view.role);
+      rememberPage(sid, view.role, view.plan.kind === "land");
       firstViews.set(sid, view);
       const stage = landingStage(view);
       preloadStage(stage);
@@ -79,9 +85,11 @@ export default function Enter() {
   return (
     <Suspense fallback={<Opening />}>
       {circle ? (
-        <CircleClosed />
+        <CircleClosed calledOff={trouble === "closed"} />
+      ) : shut ? (
+        // a key that is shut or gone, opened on a phone that never saw it: the kind closed page, with the sign-in and the way back
+        <CircleClosed signIn />
       ) : trouble === "closed" ? (
-        // a link that is shut for now (a land design's planting day was called off) gets the kind closed page, with the way back
         <Fallback status="closed" />
       ) : (
         <EnterHelp trouble={trouble === "none" ? null : trouble} />

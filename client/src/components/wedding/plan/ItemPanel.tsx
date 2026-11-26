@@ -25,6 +25,7 @@ import { ScentCard, type OnMarks } from "./SunPanel";
 import { hasWindowsRole, isRound, reshape, treeShadeLine } from "./nature";
 import HomeLook, { LOOK_WORDS } from "./HomeLook";
 import { useDesignAct } from "./undo";
+import { namingKind } from "@shared/wedding/terms";
 
 const SIZES = [
   { value: "bare-root", label: "Bare root" },
@@ -93,7 +94,7 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
   const guild = onGuild && (item.plantId || item.custom) && isGuildCenter(item) ? (isOpenLibrary(item) ? "library" : guildFor(item, land, { items: plan.items }) ? "ours" : null) : null;
   const guildName = (() => {
     const p = plantById(item.plantId);
-    return p ? plantWord(p) : itemName(item, kindName).toLowerCase();
+    return p ? plantWord(p) : itemName(item, namingKind(plan)).toLowerCase();
   })();
   const isLayer = item.role === "layer-plant";
   const line = isLine(item.role) && !!item.path;
@@ -178,7 +179,7 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
       {bare ? null : <h2 className="m-0 text-xl font-semibold leading-tight">{cap(item.label)}</h2>}
       <RequiredField label={words.land ? "Its name" : "What we call it"} hint={words.nameHint} value={item.label} maxLength={120} onSave={(label) => void patch({ label })} />
       <p className="m-0 mt-2 text-[15px] text-[var(--wr-soft)]">
-        {itemName(item, kindName)}
+        {itemName(item, namingKind(plan))}
         {item.variety ? `, ${item.variety}` : ""}
         {item.size ? `, ${SIZES.find((s) => s.value === item.size)?.label.toLowerCase()}` : ""}.
         {crown ? ` ${crown}` : ""}

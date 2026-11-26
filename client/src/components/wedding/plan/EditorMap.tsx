@@ -175,7 +175,7 @@ function EditorMapBase(props: EditorMapProps) {
           hideLayers={hideLayers}
         >
           {shownSelected ? <SelectionHalo item={shownSelected} plan={shown} years={years} /> : null}
-          {canMove && shownSelected ? <MoveHandle item={shownSelected} plan={shown} years={years} onShift={put} onEnd={commit} shiftRef={shiftRef} /> : null}
+          {canMove && shownSelected ? <MoveHandle item={shownSelected} plan={shown} years={years} onShift={put} onEnd={commit} shiftRef={shiftRef} onTap={onItem} /> : null}
           <CornerOutlines plan={shown} />
           {rowStart ? <Marker at={rowStart} /> : null}
           {draftAt ? <Marker at={draftAt} /> : null}
@@ -239,6 +239,7 @@ function MoveHandle({
   onShift,
   onEnd,
   shiftRef,
+  onTap,
 }: {
   item: Item;
   plan: Plan;
@@ -246,6 +247,8 @@ function MoveHandle({
   onShift: (s: Shift | null) => void;
   onEnd: () => Promise<void>;
   shiftRef: { current: Shift | null };
+  /** a tap that did not move it: the same as a tap on the thing, so a phone's sheet opens again */
+  onTap?: (id: string) => void;
 }) {
   const { zoom } = useContext(MapViewContext);
   const ref = useRef<SVGGElement>(null);
@@ -320,7 +323,7 @@ function MoveHandle({
     if (dr.moved) {
       onShift(shiftRef.current);
       void onEnd();
-    }
+    } else onTap?.(dr.id);
   };
 
   // the grip is there to take hold of all the time, but it only shows itself while it is moving something

@@ -9,6 +9,7 @@
 import { useState, type FormEvent } from "react";
 import { Button, ButtonRow, Field, TextArea } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
+import { noteBy } from "@shared/wedding/terms";
 import { LIMITS, type Journal } from "@shared/wedding/types";
 import { NotePhoto, PhotoPicker } from "./Photo";
 import { readName, writeName } from "./helpers";
@@ -20,20 +21,24 @@ export function NoteEntry({ note, tree }: { note: Journal; tree?: string }) {
   const partner = view.role === "partner";
   const alone = view.plan.kind === "land" && !view.plan.couple.seats.b.joined;
   const what = tree ? ` of ${tree}` : "";
+  // a land design never signs a note with a seat word: a name, "me", or nothing
+  const by = noteBy(view.plan, note, partner ? view.seat : undefined);
+  const from = by ? ` from ${by}` : "";
   return (
     <li data-note={note.id}>
       <p className="m-0 font-medium">
-        {stampWords(note.createdAt)}, {note.name}
+        {stampWords(note.createdAt)}
+        {by ? `, ${by}` : ""}
         {note.private ? (alone ? ", kept private" : ", just for the two of you") : ""}
       </p>
       {note.text ? <p className="m-0 whitespace-pre-wrap">{note.text}</p> : null}
       {note.photo ? (
         <div className="mt-2">
-          <NotePhoto photo={note.photo} alt={`A photo${what} from ${note.name}, ${stampWords(note.createdAt)}`} />
+          <NotePhoto photo={note.photo} alt={`A photo${what}${from}, ${stampWords(note.createdAt)}`} />
         </div>
       ) : null}
       {partner ? (
-        <Button variant="quiet" disabled={busy} aria-label={`Remove the note from ${note.name}, ${stampWords(note.createdAt)}`} onClick={() => void act({ step: "journal.remove", id: note.id })}>
+        <Button variant="quiet" disabled={busy} aria-label={`Remove the note${from}, ${stampWords(note.createdAt)}`} onClick={() => void act({ step: "journal.remove", id: note.id })}>
           Remove
         </Button>
       ) : null}

@@ -14,7 +14,7 @@ import { Button, ButtonRow, Card, CanonPanel, Chip, Empty, Field, Hand, Page, Te
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { WELCOME_PANEL } from "@shared/wedding/canon";
 import { GAMES, LAND_COPY, STAGE_COPY, WELCOME } from "@shared/wedding/copy";
-import { who } from "@shared/wedding/terms";
+import { who, unwed } from "@shared/wedding/terms";
 import { LIMITS, type Gathering } from "@shared/wedding/types";
 import { GatheringForm, type GatheringValues } from "./GatheringForm";
 import { addedLine, dayWords, readName, safeUrl, timeWords, writeName } from "./helpers";
@@ -47,7 +47,7 @@ export default function FestivitiesStage() {
     }, 60);
   };
   return (
-    <Page title={c.title} lead={c.lead} hand={c.hand}>
+    <Page title={c.title} lead={unwed(view.plan, c.lead)} hand={c.hand}>
       <div className="flex flex-col gap-12">
         <Rhymes partner={partner} land={land} />
         <Songs partner={partner} />
@@ -206,13 +206,14 @@ function Songs({ partner }: { partner: boolean }) {
 /* ---------------- the games of the ten days ---------------- */
 
 function Games({ partner, land, onPlan }: { partner: boolean; land: boolean; onPlan: (values: Partial<GatheringValues>, said: string) => void }) {
+  const { view } = useWedding();
   const g0 = land ? LAND_COPY.games : GAMES;
   return (
     <section aria-labelledby="fest-games">
       <h2 id="fest-games" className={sectionHead}>
         {g0.title}
       </h2>
-      <p className="m-0 mb-4">{g0.lead}</p>
+      <p className="m-0 mb-4">{unwed(view.plan, g0.lead)}</p>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {GAMES.items.map((g) => (
           <li key={g.id}>

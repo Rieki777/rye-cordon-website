@@ -56,7 +56,9 @@ const GROUPS: { id: string; title: string; roles: ItemRole[] }[] = [
 ];
 
 /** What an item is, in a few plain words: "Pear, low tree layer", "Creek, 34 m long, 5 points". */
-function kindWords(it: Item, kind: DesignKind): string {
+function kindWords(it: Item, design: DesignKind): string {
+  // a couple already together names their things as a land design does: "The mound"
+  const kind = design === "together" ? "land" : design;
   if (it.role === "layer-plant") {
     const layer = layerInfo(it.layer)?.name ?? "Plant";
     const name = itemName(it, kind);

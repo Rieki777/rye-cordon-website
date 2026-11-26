@@ -74,7 +74,8 @@ function Thread({ note, plan, seat, items, now, onShow }: { note: Note; plan: Pl
   const { act } = useWedding();
   const [text, setText] = useState("");
   const item = note.itemId ? items.find((i) => i.id === note.itemId) : undefined;
-  const name = (s: Seat) => (s === seat ? "You" : cap(who(plan, s).call));
+  // a land design never names a partner by a seat word
+  const name = (s: Seat) => (s === seat ? "You" : plan.kind === "land" ? (who(plan, s).name ?? "Your co-designer") : cap(who(plan, s).call));
   const reply = async () => {
     const t = text.trim();
     if (!t) return;

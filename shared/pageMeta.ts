@@ -83,17 +83,17 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
       "Amora, the ReGen Ship, ReGen Civics and Village OS: the regenerative village games Rye Cordon is playing right now, how he builds them, and a demo you can play.",
   },
   "/space": {
-    title: "Space of Love | multiplayer.earth",
+    title: "Space of Love · multiplayer.earth",
     description:
       "Design the land you will love for life, and marry it. Plan a wedding, marry a land with the person you already love, or design a piece of land on your own. Private by default.",
   },
   "/space/library": {
-    title: "The shared library | Space of Love",
+    title: "The shared library · Space of Love",
     description:
       "Designs people chose to share, plants for every climate, plant guilds, and the wild neighbors who might live beside you. One library, so we can all learn from each other.",
   },
   "/games/wedding": {
-    title: "The wedding rite | Space of Love",
+    title: "The wedding rite · Space of Love",
     description:
       "Design your land together, tree by tree. Everyone you love brings a piece of it, and at dawn you all plant at once. The wedding rite in Space of Love, drawn from The Ringing Cedars of Russia.",
   },
@@ -161,7 +161,7 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
   if (isWeddingDoor(path)) return { ...ROUTES["/games/wedding"], canonical: `${SITE}/games/wedding` };
   if (isWeddingPage(path)) {
     return {
-      title: "A private Space of Love | multiplayer.earth",
+      title: "A private Space of Love · multiplayer.earth",
       description: "A private Space of Love on multiplayer.earth. Only people who were sent the link can see it.",
       canonical: `${SITE}/space`,
     };
@@ -171,7 +171,7 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
   if (sharedDesign) {
     const d = lookups.sharedDesign?.(sharedDesign[1]);
     return {
-      title: `${d?.title ?? "A shared design"} | Space of Love`,
+      title: `${d?.title ?? "A shared design"} · Space of Love`,
       description: d?.about
         ? `${d.about.slice(0, 160)} A land design shared in Space of Love on multiplayer.earth.`
         : "A land design someone chose to share in Space of Love on multiplayer.earth. Look at the map, the plants and the climate, and start your own from it.",

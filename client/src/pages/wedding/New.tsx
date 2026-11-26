@@ -175,7 +175,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Kind words for a form that did not go through. They never name an error. */
 function kindWords(t: Trouble | "unkept"): string {
   if (t === "offline") return "No signal just now. What you typed is still here, so you can try again when your phone finds a signal.";
-  if (t === "slow-down") return "That was a lot at once. Give it a minute, then try again. What you typed is still here.";
+  // the limit is five new designs an hour from one place, so the words say an hour, truthfully
+  if (t === "slow-down") return "That is as many new designs as one place can begin in an hour. Please try again in an hour. What you typed is still here.";
   return "I could not make that just yet. Nothing you typed is lost, so please try again.";
 }
 
@@ -420,10 +421,10 @@ function NewInner() {
 
         {way === "land" && shared.state !== "ok" && shared.state !== "loading" ? (
           <fieldset className="mt-6 border-0 p-0" style={{ minInlineSize: 0 }}>
-            <legend className="p-0 text-[1.3rem] font-medium">Where shall we begin?</legend>
+            <legend className="p-0 text-[1.3rem] font-medium">Where would you like to begin?</legend>
             <p className="wr-hint mt-1">{BEGIN_SMALL.line}</p>
             <p className="wr-hint">{BEGIN_SMALL.source}</p>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Where shall we begin?">
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Where would you like to begin?">
               {STARTERS.map((st) => {
                 const on = st.id === starterId;
                 return (

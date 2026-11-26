@@ -8,6 +8,7 @@
 
 import { itemName } from "@shared/wedding/geometry";
 import { ROLE_KIND, type Item, type Plan, type Point } from "@shared/wedding/types";
+import { namingKind } from "@shared/wedding/terms";
 
 /** The value of the "whole design" entry. A thought about it is pinned in the middle of the land. */
 export const WHOLE_DESIGN = "whole";
@@ -49,7 +50,7 @@ export function aboutGroups(plan: Pick<Plan, "items" | "land"> & Partial<Pick<Pl
   const group = (items: Item[]): AboutOption[] => {
     const byName = new Map<string, Item[]>();
     for (const i of items) {
-      const n = nameOf(i, plan.kind);
+      const n = nameOf(i, namingKind(plan));
       byName.set(n, [...(byName.get(n) ?? []), i]);
     }
     const out: AboutOption[] = [];
@@ -76,7 +77,7 @@ export function aboutGroups(plan: Pick<Plan, "items" | "land"> & Partial<Pick<Pl
   const groups: AboutGroup[] = [{ label: "The whole design", options: [{ value: WHOLE_DESIGN, label: "The whole design" }] }];
   if (places.length) groups.push({ label: "Places", options: group(places) });
   const living = group(plants);
-  if (fences.length) living.push({ value: fences[0].id, label: fences.length === 1 ? nameOf(fences[0], plan.kind) : `The fence rows, ${fences.length.toLocaleString("en-US")} of them` });
+  if (fences.length) living.push({ value: fences[0].id, label: fences.length === 1 ? nameOf(fences[0], namingKind(plan)) : `The fence rows, ${fences.length.toLocaleString("en-US")} of them` });
   if (living.length) groups.push({ label: "Trees and plants", options: living });
   return groups;
 }

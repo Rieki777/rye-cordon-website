@@ -1230,11 +1230,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       </div>
       {dropAsk ? (
         <div className="flex flex-col gap-2 rounded-xl border-[1.5px] border-[var(--wr-gold)] bg-[var(--wr-gold-pale)] px-3 py-2 sm:flex-row sm:items-center" data-drop-line>
-          <p className="m-0 min-w-0 flex-1 text-[15px]">This line is not finished yet. Put it away?</p>
+          <p className="m-0 min-w-0 flex-1 text-[15px]">{tool === "line" ? "This line has only one point. Keep drawing, or let it go?" : "A property line needs at least three corners. Keep drawing, or let it go?"}</p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setDropAsk(false)}>Keep drawing</Button>
             <Button variant="quiet" onClick={endTool}>
-              Put it away
+              Let it go
             </Button>
           </div>
         </div>

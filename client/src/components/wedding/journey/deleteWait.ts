@@ -18,6 +18,8 @@ export interface DeleteWaitWords {
   mine: boolean;
   /** for the other partner: who may cancel it */
   note?: string;
+  /** for the other partner: that a copy can still be downloaded, and where */
+  copy?: string;
 }
 
 /**
@@ -34,5 +36,6 @@ export function deleteWaitWords(ask: { by: Seat; at: string }, me: Seat, asker: 
     line: `${whoAsked} asked to delete this ${what} on ${fmt(at)}. It will be deleted on ${fmt(when)}.`,
     mine,
     note: mine ? undefined : "Only the one who asked can cancel it.",
+    copy: mine ? undefined : "Until then, you can download a copy of everything in Settings.",
   };
 }

@@ -21,7 +21,7 @@ export function landByYear(notes: Journal[]): { year: number; notes: Journal[] }
     .map(([year, list]) => ({ year, notes: list.slice().reverse() }));
 }
 
-export function LandYears({ notes, land }: { notes: Journal[]; land: boolean }) {
+export function LandYears({ notes, land, partner = true }: { notes: Journal[]; land: boolean; partner?: boolean }) {
   const years = landByYear(notes);
   return (
     <section aria-labelledby="live-years">
@@ -30,7 +30,7 @@ export function LandYears({ notes, land }: { notes: Journal[]; land: boolean }) 
       </h2>
       {years.length === 0 ? (
         <p className="m-0">
-          No photo of the whole {land ? "land" : "place"} yet. Before anything is planted is a fine time for the first one, and one a year after that tells the story. Add it from Notes for the whole land.
+          No photo of the whole {land ? "land" : "place"} yet. Before anything is planted is a fine time for the first one, and one a year after that tells the story.{partner ? " Add it from Notes for the whole land." : ""}
         </p>
       ) : (
         <div className="flex flex-col gap-5">

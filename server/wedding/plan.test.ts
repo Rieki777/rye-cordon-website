@@ -2442,7 +2442,7 @@ describe("curvy thinking in the tools", () => {
     expect(html).toMatch(/aria-pressed="true">Draw my line as a flowing curve/);
     expect(t).not.toMatch(/rectangle/i);
     // the one place the word square belongs is its own card, which says it keeps true corners
-    expect(t.replace(/Square For land that is one\. A square keeps its true corners\./, "")).not.toMatch(/square/i);
+    expect(t.replace(/Square For square land\. It keeps its true corners\./, "")).not.toMatch(/square/i);
     const bare = skyDocs();
     const noLine = text(drawFor(h(LandPanel, { plan: bare.plan, running: null, wide: true, onStart() {}, onFadePreview() {}, onCleared() {} }), bare));
     expect(noLine).not.toContain("flowing curve");
@@ -2472,7 +2472,7 @@ describe("the shape of the land", () => {
       expect(t).toContain("The shape of your land");
       for (const name of ["Wandering coast", "Oblong", "Oval", "Bean", "Square", "Draw my own"]) expect(t).toContain(name);
       expect(t).toContain("How it began");
-      expect(t).toContain("A square keeps its true corners");
+      expect(t).toContain("For square land. It keeps its true corners.");
       expect(t).not.toMatch(/rectangle/i);
     }
     expect(wordsFor("land").shapeLead).not.toBe(wordsFor("wedding").shapeLead);

@@ -178,7 +178,7 @@ export default function Registry({ id }: { id?: string }) {
       ) : null}
 
       <p className="mt-10 text-center" style={{ color: "var(--wr-soft)" }}>
-        {w.land ? "Only trees, tools and helping hands are brought here." : "No money moves here. Only trees, tools and hands."}
+        {w.land ? "Only trees, tools and helping hands are brought here." : "Nothing here is bought or sold. Only trees, tools and hands."}
       </p>
     </Page>
   );
@@ -195,6 +195,15 @@ export default function Registry({ id }: { id?: string }) {
 function FoldSection({ id, title, brought, open, startOpen, children }: { id: string; title: string; brought: number; open: number; startOpen: boolean; children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(startOpen);
   const [seen, setSeen] = useState(startOpen);
+  // a filter turned on later opens the groups that hold a match, not only on the first draw
+  const [was, setWas] = useState(startOpen);
+  if (startOpen !== was) {
+    setWas(startOpen);
+    if (startOpen) {
+      setIsOpen(true);
+      setSeen(true);
+    }
+  }
   return (
     <details
       className="wr-card"

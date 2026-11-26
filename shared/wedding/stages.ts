@@ -64,6 +64,12 @@ const LAND_TITLES: Partial<Record<StageId, string>> = {
   living: "Living on it",
 };
 
+/** the same stages for one person designing alone, in their own voice */
+const LAND_ALONE_TITLES: Partial<Record<StageId, string>> = { visiting: "Who I ask" };
+
+/** A couple already together marries a land, not each other: their day is "The day" (`together`, from plan.couple.together). */
+const TOGETHER_TITLES: Partial<Record<StageId, string>> = { day: "The day" };
+
 const landHas = (id: StageId, role: Role, plantingDay: boolean) =>
   plantingDay ? LAND_STAGES.includes(id) || PLANTING_DAY_STAGES.includes(id) : LAND_STAGES.includes(id) && (!LAND_PARTNER_ONLY.includes(id) || role === "partner");
 
@@ -71,11 +77,17 @@ const landHas = (id: StageId, role: Role, plantingDay: boolean) =>
  * The stages a person sees. A wedding walks them all. A land design has six
  * (living on it for its partners only), and five more once it has called a
  * planting day (`plantingDay`): who we ask, the invitation, the circle,
- * gatherings and the planting day.
+ * gatherings and the planting day. One person designing a land on their own
+ * (`alone`, from `designingAlone(plan)`) is never "we": their stage is "Who I ask".
+ * A couple already together (`together`) has "The day", never "The wedding day".
  */
-export const stagesFor = (role: Role, kind: PlanKind = "wedding", plantingDay = false) =>
+export const stagesFor = (role: Role, kind: PlanKind = "wedding", plantingDay = false, alone = false, together = false) =>
   STAGES.filter((s) => s.roles.includes(role) && (kind === "wedding" || landHas(s.id, role, plantingDay))).map((s) =>
-    kind === "land" && LAND_TITLES[s.id] ? { ...s, title: LAND_TITLES[s.id]! } : s,
+    kind === "land" && LAND_TITLES[s.id]
+      ? { ...s, title: alone && LAND_ALONE_TITLES[s.id] ? LAND_ALONE_TITLES[s.id]! : LAND_TITLES[s.id]! }
+      : kind !== "land" && together && TOGETHER_TITLES[s.id]
+        ? { ...s, title: TOGETHER_TITLES[s.id]! }
+        : s,
   );
 export const homeStage = (role: Role): StageId => (role === "partner" ? "design" : role === "elder" ? "elders" : "invitation");
 export const isStage = (id: string): id is StageId => STAGES.some((s) => s.id === id);

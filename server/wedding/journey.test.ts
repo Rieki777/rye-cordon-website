@@ -892,10 +892,10 @@ describe("the story prompts", () => {
 describe("the new page offers the starters and a shared design", () => {
   const land = (search: string) => renderToStaticMarkup(h(Router, { ssrPath: "/w/new", ssrSearch: search } as never, h(New)));
 
-  it("asks Where shall we begin after the land's name, with all five starters, and the books' line about one tree", () => {
+  it("asks Where would you like to begin after the land's name, with all five starters, and the books' line about one tree", () => {
     const html = land("way=land");
-    expect(html).toContain("Where shall we begin?");
-    expect(html.indexOf("What do you call this land?")).toBeLessThan(html.indexOf("Where shall we begin?"));
+    expect(html).toContain("Where would you like to begin?");
+    expect(html.indexOf("What do you call this land?")).toBeLessThan(html.indexOf("Where would you like to begin?"));
     for (const s of STARTERS) {
       expect(html).toContain(s.name);
       // the pot's card says plainly that the smallest map is five meters across
@@ -918,8 +918,8 @@ describe("the new page offers the starters and a shared design", () => {
   });
 
   it("does not offer starters to a wedding or a couple who are already together", () => {
-    expect(land("")).not.toContain("Where shall we begin?");
-    expect(land("way=together")).not.toContain("Where shall we begin?");
+    expect(land("")).not.toContain("Where would you like to begin?");
+    expect(land("way=together")).not.toContain("Where would you like to begin?");
     expect(land("from=abcdefghijkl")).not.toContain("Starting from");
   });
 
@@ -935,7 +935,7 @@ describe("the new page offers the starters and a shared design", () => {
   it("holds the form while a shared design is being found, and does not show starters over it", () => {
     const html = land("way=land&from=abcdefghijkl");
     expect(html).toContain("Looking for that shared design");
-    expect(html).not.toContain("Where shall we begin?");
+    expect(html).not.toContain("Where would you like to begin?");
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Beginning|<button[^>]*disabled/);
   });
 });

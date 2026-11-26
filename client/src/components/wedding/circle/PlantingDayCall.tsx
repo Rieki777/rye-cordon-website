@@ -16,6 +16,7 @@ import { Button, Card, Notice } from "@/components/wedding/kit";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { PLANTING_CALL, callOffBlocked } from "@shared/wedding/dayWords";
+import { designingAlone } from "@shared/wedding/terms";
 import { AskFirst, useTry } from "./ui";
 
 export default function PlantingDayCall({ className }: { className?: string }) {
@@ -27,6 +28,8 @@ export default function PlantingDayCall({ className }: { className?: string }) {
   const called = !!view.plan.plantingDay;
   // anyone bringing a plant keeps the day in place: the step refuses, and we say so before it comes to that
   const held = callOffBlocked(view.circle.claims);
+  // one person designing alone is never "we"
+  const alone = designingAlone(view.plan);
 
   return (
     <Card as="section" tone={called ? "selected" : "gold"} className={className} aria-labelledby="planting-call-h" data-planting-call={called ? "called" : "open"}>
@@ -45,7 +48,7 @@ export default function PlantingDayCall({ className }: { className?: string }) {
           <p className="wr-hint" style={{ margin: "6px 0 0" }}>
             {PLANTING_CALL.source}
           </p>
-          <p className="m-0 mt-2">{PLANTING_CALL.opens}</p>
+          <p className="m-0 mt-2">{alone ? PLANTING_CALL.opensAlone : PLANTING_CALL.opens}</p>
         </>
       )}
       {called && held && !refused && !why ? (
@@ -63,7 +66,13 @@ export default function PlantingDayCall({ className }: { className?: string }) {
       <div className="wr-btnrow">
         {called ? (
           <>
-            <Button href={href("visiting")}>{PLANTING_CALL.go}</Button>
+            <Button href={href("visiting")}>{alone ? PLANTING_CALL.goAlone : PLANTING_CALL.go}</Button>
+            {/* while people are bringing plants the day cannot be called off: no yes that goes nowhere, but the way to the circle, where each choice can be let go */}
+            {held ? (
+              <Button variant="outline" href={href("circle")}>
+                {PLANTING_CALL.toCircle}
+              </Button>
+            ) : (
             <AskFirst
               label={PLANTING_CALL.off}
               yes={PLANTING_CALL.offYes}
@@ -78,6 +87,7 @@ export default function PlantingDayCall({ className }: { className?: string }) {
                 await run({ step: "plan.plantingDay", on: false });
               }}
             />
+            )}
           </>
         ) : (
           <Button size="large" disabled={busy} onClick={() => void run({ step: "plan.plantingDay", on: true })}>

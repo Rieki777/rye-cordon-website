@@ -10,9 +10,9 @@ import Shell, { Fallback } from "@/components/wedding/journey/Shell";
 import { useStage } from "@/components/wedding/nav";
 import { ErrorBoundary, useTitle } from "@/components/wedding/kit";
 import { firstViews, keyFromHash, useWedding, WeddingProvider } from "@/components/wedding/store";
-import { rememberStage } from "@/components/wedding/journey/linkMemory";
+import { pageCircle, rememberPage, rememberStage, shutByCalledOff } from "@/components/wedding/journey/linkMemory";
 import { stagesFor, STAGES } from "@shared/wedding/stages";
-import { designTitle } from "@shared/wedding/terms";
+import { designTitle, designingAlone } from "@shared/wedding/terms";
 import { preloadStage, STAGE_VIEW } from "./registry";
 import "@/styles/wedding.css";
 
@@ -24,7 +24,7 @@ import "@/styles/wedding.css";
 function useStageTitle() {
   const { view, sample } = useWedding();
   const { stage, id } = useStage();
-  const named = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay).find((s) => s.id === stage) ?? STAGES.find((s) => s.id === stage);
+  const named = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay, designingAlone(view.plan), !!view.plan.couple.together).find((s) => s.id === stage) ?? STAGES.find((s) => s.id === stage);
   const part = named?.title ?? "Space of Love";
   const whose = sample ? "The sample wedding, Space of Love" : view.role !== "partner" ? "Space of Love" : designTitle(view.plan);
   // the page of one thing (a tree in Living on it, one thing on the circle) says which thing, so every tab is told apart
@@ -43,6 +43,11 @@ export function StageHost() {
   useEffect(() => {
     if (!sample && view.role === "partner") rememberStage(view.plan.id, stage);
   }, [sample, view.role, view.plan.id, stage]);
+  // someone in the circle: this phone remembers it, so a reload after their link closes gets the kind closed page
+  const { sid = "" } = useParams<{ sid: string }>();
+  useEffect(() => {
+    if (!sample && sid) rememberPage(sid, view.role, view.plan.kind === "land");
+  }, [sample, sid, view.role, view.plan.kind]);
   // once this stage is up, fetch the ones most likely to come next, when the phone is idle
   useEffect(() => {
     const list = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay).map((s) => s.id);
@@ -81,7 +86,15 @@ export function useWeddingChrome() {
 function isCircle(sid: string): boolean {
   const seen = firstViews.get(sid)?.role;
   if (seen) return seen !== "partner";
-  return !!keyFromHash(window.location.hash);
+  // a reload or a move between stages can leave the key out of the address: this phone remembers whose page it was
+  return !!keyFromHash(window.location.hash) || !!pageCircle(sid);
+}
+
+/** A planting day's household or guest page, shut because the day was called off. */
+function calledOff(sid: string): boolean {
+  const seen = firstViews.get(sid);
+  if (seen) return seen.plan.kind === "land" && (seen.role === "household" || seen.role === "guest");
+  return shutByCalledOff(pageCircle(sid));
 }
 
 export default function Wedding() {
@@ -94,7 +107,7 @@ export default function Wedding() {
         key={sid}
         sid={sid}
         first={firstViews.get(sid)}
-        fallback={(status) => <Fallback status={status} circle={isCircle(sid)} />}
+        fallback={(status) => <Fallback status={status} circle={isCircle(sid)} calledOff={calledOff(sid)} />}
         onMoved={(next) => navigate(location.replace(`/w/${sid}`, `/w/${next}`), { replace: true })}
       >
         <StageHost />

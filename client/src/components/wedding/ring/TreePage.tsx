@@ -21,7 +21,7 @@ import { REMEMBRANCE } from "@shared/wedding/copy";
 import { isRemembrance, readRemembrance, remembranceText } from "@shared/wedding/remembrance";
 import { itemName } from "@shared/wedding/geometry";
 import { dayWords as wordsFor } from "@shared/wedding/dayWords";
-import { designingAlone } from "@shared/wedding/terms";
+import { designingAlone, namingKind } from "@shared/wedding/terms";
 import { LIMITS, ROLE_KIND, type Item, type Journal } from "@shared/wedding/types";
 import { joinNames, longDate, scrub } from "../day/logic";
 import { NamesHere } from "./NamesHere";
@@ -46,8 +46,8 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
   // the words kept for a remembrance tree have their own card, so they are not listed twice
   const remembered = item.remembrance && partner ? all.filter(isRemembrance) : [];
   const notes = remembered.length ? all.filter((n) => !isRemembrance(n)) : all;
-  const name = scrub(item.label) || itemName(item, plan.kind);
-  const kindName = itemName(item, plan.kind);
+  const name = scrub(item.label) || itemName(item, namingKind(plan));
+  const kindName = itemName(item, namingKind(plan));
   const isPlant = ROLE_KIND[item.role] === "plant";
   // a land design that has called no one: no bringers, no day
   const alone = w.land && !plan.plantingDay;

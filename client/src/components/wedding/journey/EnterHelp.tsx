@@ -59,15 +59,31 @@ export const CIRCLE_CLOSED = {
   lead: "The link you opened was closed or replaced, so it no longer opens.",
   body: "That is nothing you did. Ask the person who sent it to you for a new link, and open the new one on this phone.",
   back: "Go to Space of Love",
+  /** for a visitor this phone has never seen: it may be the person who began the design */
+  began: "If you began this design and gave an email, I can send you a new way in.",
+  /** a planting day's link, shut because the day was called off */
+  calledOff: "The planting day was called off, so this link is shut for now.",
+  calledOffBody: "That is nothing you did. If a planting day is called again, this same link opens again.",
 } as const;
 
-/** A closed link for an elder, a household or a guest: kind words, ask for a new link, and a way back. */
-export function CircleClosed() {
+/**
+ * A closed link: kind words, ask for a new link, and a way back. An elder, a
+ * household or a guest this phone knows gets only that. A visitor this phone
+ * has never seen (`signIn`) may be the one who began the design, so they also
+ * get the sign-in form, below the same words.
+ */
+export function CircleClosed({ signIn = false, calledOff = false }: { signIn?: boolean; calledOff?: boolean }) {
   useTitle("This link has closed · Space of Love");
   return (
     <div className="pt-16" data-circle-closed>
-      <Page title={CIRCLE_CLOSED.title} lead={CIRCLE_CLOSED.lead}>
-        <p className="mt-2 text-[var(--wr-soft)]">{CIRCLE_CLOSED.body}</p>
+      <Page title={CIRCLE_CLOSED.title} lead={calledOff ? CIRCLE_CLOSED.calledOff : CIRCLE_CLOSED.lead}>
+        <p className="mt-2 text-[var(--wr-soft)]">{calledOff ? CIRCLE_CLOSED.calledOffBody : CIRCLE_CLOSED.body}</p>
+        {signIn ? (
+          <>
+            <p className="mb-0 mt-6 text-[var(--wr-soft)]">{CIRCLE_CLOSED.began}</p>
+            <SignInForm />
+          </>
+        ) : null}
         <ButtonRow className="mt-6">
           <Button href="/space" variant="outline">
             {CIRCLE_CLOSED.back}

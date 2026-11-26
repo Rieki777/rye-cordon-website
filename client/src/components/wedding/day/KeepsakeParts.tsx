@@ -9,6 +9,7 @@
 
 import { itemName } from "@shared/wedding/geometry";
 import { dayWords } from "@shared/wedding/dayWords";
+import { noteBy, namingKind } from "@shared/wedding/terms";
 import { ROLE_KIND, VOW_PARTS, type Journal, type Seat, type View, type VowPart } from "@shared/wedding/types";
 import { clockTime, longDate, printName, scrub } from "./logic";
 
@@ -89,7 +90,7 @@ export function keepsakeData(view: View, leftOut: readonly string[] = []): Keeps
     const key = hh ? hh.id : c.byCouple ? "couple" : "others";
     const title = hh ? printName(hh.name) : c.byCouple ? clean(w.host) || "Us" : "Friends and family";
     const g = groups.get(key) ?? { key, title, rows: [] };
-    g.rows.push({ name: printName(c.name), what: clean(item.label) || itemName(item, plan.kind) });
+    g.rows.push({ name: printName(c.name), what: clean(item.label) || itemName(item, namingKind(plan)) });
     groups.set(key, g);
   }
   const order = (k: string) => (k === "couple" ? 0 : k === "others" ? 2 : 1);
@@ -103,8 +104,8 @@ export function keepsakeData(view: View, leftOut: readonly string[] = []): Keeps
     const item = j.itemId ? items.get(j.itemId) : undefined;
     return {
       id: j.id,
-      name: printName(j.name),
-      about: item ? clean(item.label) || itemName(item, plan.kind) : "The whole land",
+      name: j.by === "partner" && plan.kind === "land" ? scrub(noteBy(plan, j)) : printName(j.name),
+      about: item ? clean(item.label) || itemName(item, namingKind(plan)) : "The whole land",
       when: day(j.createdAt),
       text: clean(j.text),
       ...(j.photo ? { photo: { ...j.photo } } : {}),
