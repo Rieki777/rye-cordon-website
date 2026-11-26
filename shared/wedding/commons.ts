@@ -12,9 +12,9 @@
  */
 
 import { stripUrls } from "./apply";
-import { areaWords, landArea } from "./geometry";
-import { layerOf } from "./land";
-import { GARDEN_STYLES, LIMITS, ROLE_KIND, type Circle, type Climate, type Compass, type Docs, type GardenStyle, type Growing, type Item, type ItemRole, type Layer, type Plan, type Point, type Private, type Shared, type After } from "./types";
+import { areaWords, inPoly, landArea } from "./geometry";
+import { defaultGate, layerOf } from "./land";
+import { GARDEN_STYLES, LIMITS, ROLE_KIND, type Circle, type Climate, type Compass, type Docs, type GardenStyle, type Growing, type Item, type ItemRole, type Land, type Layer, type Plan, type Point, type Private, type Shared, type After } from "./types";
 
 /** The public id of a design: twelve characters. Checked before any store is touched. */
 export const COMMONS_ID = /^[A-Za-z0-9_-]{12}$/;
@@ -53,6 +53,8 @@ export interface PublicLand {
   boundary?: Point[];
   /** the line is a soft, dreamed shape, drawn as one flowing curve */
   boundarySoft?: boolean;
+  /** where the walk begins: a point on the land, not private. Older copies lack it. */
+  gate?: Point;
   ecoregion?: string;
   /** only when the picture was ticked. No stored id: the public copy has its own picture. */
   image?: { pxW: number; pxH: number; at: Point; mPerPx: number; fade: number };
@@ -229,6 +231,8 @@ export function publicCopy(docs: Source, shared: Shared): PublicDesign {
     pl.boundary = land.boundary.slice(0, LIMITS.boundaryCorners).map(pt);
     if (land.boundarySoft) pl.boundarySoft = true;
   }
+  // where the walk begins is not private, and without it every path would run from the map's corner
+  pl.gate = pt(gateOnLand(land));
   const eco = cleanText(land.ecoregion, LIMITS.name);
   if (eco) pl.ecoregion = eco;
   const picture = !!shared.picture && !!land.image;
@@ -282,6 +286,27 @@ export function indexEntry(d: PublicDesign): IndexEntry {
   return e;
 }
 
+const nearSegment = (p: Point, a: Point, b: Point): number => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = dx || dy ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy))) : 0;
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+};
+
+/** Is this point on or inside the land: its line when it has one (within half a meter), else its rectangle? */
+export function onOrInside(land: Pick<Land, "widthM" | "depthM" | "boundary">, p: Point | undefined): boolean {
+  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
+  const line = land.boundary && land.boundary.length >= 3 ? land.boundary : null;
+  if (!line) return p.x >= 0 && p.x <= land.widthM && p.y >= 0 && p.y <= land.depthM;
+  if (inPoly(p, line)) return true;
+  return line.some((a, i) => nearSegment(p, a, line[(i + 1) % line.length]) <= 0.5);
+}
+
+/** The land's own gate when it is on or inside the land, else the point on the line nearest the bottom middle. */
+function gateOnLand(land: Land): Point {
+  return onOrInside(land, land.gate) ? land.gate : defaultGate(land);
+}
+
 /** The public record as a plan the map can draw. It has no people in it. */
 export function planOfPublic(d: PublicDesign): Plan {
   const items: Item[] = d.items.map((p, i) => ({
@@ -305,15 +330,7 @@ export function planOfPublic(d: PublicDesign): Plan {
     touchedAt: d.renewedAt,
   }));
   const seat = { word: "God" as const, joined: true };
-  return {
-    v: 1,
-    id: d.id,
-    kind: d.kind,
-    name: d.title,
-    createdAt: d.sharedAt,
-    updatedAt: d.renewedAt,
-    couple: { seats: { a: { ...seat }, b: { ...seat, word: "Goddess" as const } } },
-    land: {
+  const land: Land = {
       mode: "dream",
       widthM: d.land.widthM,
       depthM: d.land.depthM,
@@ -324,12 +341,23 @@ export function planOfPublic(d: PublicDesign): Plan {
       ...(d.land.slopeFaces ? { slopeFaces: d.land.slopeFaces } : {}),
       ...(d.land.waterRunsTo ? { waterRunsTo: d.land.waterRunsTo } : {}),
       ...(d.land.windFrom ? { windFrom: d.land.windFrom } : {}),
-      gate: { x: 0, y: 0 },
+      gate: { x: 0, y: 0 }, // set just below
       places: [],
       ...(d.land.boundary ? { boundary: d.land.boundary, ...(d.land.boundarySoft ? { boundarySoft: true } : {}) } : {}),
       ...(d.land.ecoregion ? { ecoregion: d.land.ecoregion } : {}),
       ...(d.land.image ? { image: { id: "public", ...d.land.image, scaled: true } } : {}),
-    },
+  };
+  // a copy shared before the gate was carried: the gate goes on the line, nearest the bottom middle
+  land.gate = gateOnLand({ ...land, gate: d.land.gate ?? { x: Number.NaN, y: Number.NaN } });
+  return {
+    v: 1,
+    id: d.id,
+    kind: d.kind,
+    name: d.title,
+    createdAt: d.sharedAt,
+    updatedAt: d.renewedAt,
+    couple: { seats: { a: { ...seat }, b: { ...seat, word: "Goddess" as const } } },
+    land,
     items,
     notes: [],
     elders: { suggestions: [] },
@@ -344,7 +372,7 @@ export const sizeLine = (e: Pick<IndexEntry, "counts" | "climate">) => `${areaWo
 
 /** Names of fields that must never appear anywhere in a public record. */
 const FORBIDDEN_FIELDS = new Set([
-  "lat", "lon", "facts", "gate", "places", "gift", "claims", "claim", "touchedBy", "touchedAt", "childName", "variety", "households",
+  "lat", "lon", "facts", "places", "gift", "claims", "claim", "touchedBy", "touchedAt", "childName", "variety", "households",
   "couple", "seats", "emails", "email", "notes", "elders", "journal", "kin", "vows", "reflections", "priv", "circle", "day", "after",
   "findIt", "partnerOf", "companionOf", "round",
 ]);

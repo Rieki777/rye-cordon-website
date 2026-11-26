@@ -56,7 +56,7 @@ describe("a public copy", () => {
     for (const secret of ["John", "Sarah", "Rosa", "Tunde", "Larsen", "Okafor", "example.com", "guest.example", "private couple note", "an elder idea", "my private answer", "First leaves", "Roses are red", "kettle", "Bartholomew", "back field", "orchard sale", docs.plan.id, "picturepicture01"]) {
       expect(text, secret).not.toContain(secret);
     }
-    for (const key of ['"lat"', '"lon"', '"facts"', '"gate"', '"places"', '"gift"', '"claims"', '"touchedBy"', '"touchedAt"', '"childName"', '"variety"', '"image"']) {
+    for (const key of ['"lat"', '"lon"', '"facts"', '"places"', '"gift"', '"claims"', '"touchedBy"', '"touchedAt"', '"childName"', '"variety"', '"image"']) {
       expect(text, key).not.toContain(key);
     }
   });
@@ -75,7 +75,7 @@ describe("a public copy", () => {
     const allowed = new Set(["role", "plantId", "custom", "label", "at", "row", "area", "path", "layer", "style", "mix", "growing", "qty"]);
     for (const it of pub.items) for (const k of Object.keys(it)) expect(allowed.has(k), k).toBe(true);
     expect(Object.keys(pub.land).sort()).toEqual(expect.arrayContaining(["widthM", "depthM", "hemisphere", "climate", "upIs"]));
-    expect(Object.keys(pub.land).every((k) => ["widthM", "depthM", "hemisphere", "climate", "zone", "upIs", "slopeFaces", "waterRunsTo", "windFrom", "boundary", "boundarySoft", "ecoregion", "image"].includes(k))).toBe(true);
+    expect(Object.keys(pub.land).every((k) => ["widthM", "depthM", "hemisphere", "climate", "zone", "upIs", "slopeFaces", "waterRunsTo", "windFrom", "boundary", "boundarySoft", "gate", "ecoregion", "image"].includes(k))).toBe(true);
   });
 
   it("cleans links and emails out of labels and words, and caps them", () => {
@@ -180,8 +180,8 @@ describe("leaks", () => {
     pub.about = "my link is Abcdefghij0123456789xyz1 and a@b.org";
     const found = leaks(pub, docs, ["Abcdefghij0123456789xyz1"]);
     expect(found).toEqual(expect.arrayContaining(["Abcdefghij0123456789xyz1", "a@b.org"]));
-    const bad = { ...pub, land: { ...pub.land, lat: 1, gate: { x: 1, y: 1 } } } as unknown as PublicDesign;
-    expect(leaks(bad, docs)).toEqual(expect.arrayContaining(["field: lat", "field: gate"]));
+    const bad = { ...pub, land: { ...pub.land, lat: 1, places: [] } } as unknown as PublicDesign;
+    expect(leaks(bad, docs)).toEqual(expect.arrayContaining(["field: lat", "field: places"]));
   });
 
   it("does not trip on words that only contain a short name", () => {

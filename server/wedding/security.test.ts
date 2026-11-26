@@ -14,7 +14,7 @@ import express from "express";
 import { jwtVerify, SignJWT } from "jose";
 import type { AddressInfo } from "net";
 import { afterAll, describe, expect, it } from "vitest";
-import { cleanText, leaks, publicCopy } from "../../shared/wedding/commons";
+import { cleanText, leaks, onOrInside, planOfPublic, publicCopy } from "../../shared/wedding/commons";
 import { stepSchema } from "../../shared/wedding/steps";
 import { LIMITS, type Docs, type Links, type Shared } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
@@ -683,6 +683,44 @@ describe("11. nothing private slips into a public copy by a trick of writing", (
     for (const title of ["\u200b\u200b\u200b\u200b", "\u202e\u202e\u202e", "1234", "!!!!"]) {
       expect((await b.raw("POST", "/api/w/share", { sid: made.body.sid, json: { title } })).status, JSON.stringify(title)).toBe(400);
     }
+  });
+});
+
+/* ---------------- the gate of a public copy (found by two other reviewers) ---------------- */
+
+describe("a shared design's walking paths start on its land", () => {
+  const shareOf = (d: Docs) => publicCopy(d, { id: "abcdefghijkl", title: "A land", picture: false, at: "t", renewedAt: "t" });
+
+  it("carries the gate in the public copy, and every walking path starts on or inside the land's line", () => {
+    const shapes: Docs[] = [];
+    const plain = structuredClone(seededWedding().docs);
+    plain.plan.land.boundary = [{ x: 10, y: 10 }, { x: 90, y: 12 }, { x: 95, y: 80 }, { x: 50, y: 95 }, { x: 8, y: 70 }];
+    plain.plan.land.gate = { x: 50, y: 95 };
+    shapes.push(plain);
+    const off = structuredClone(plain);
+    off.plan.land.gate = { x: 0, y: 0 }; // a gate outside the line is put back on it
+    shapes.push(off);
+    shapes.push(structuredClone(seededWedding().docs)); // no line: the rectangle
+    for (const d of shapes) {
+      const copy = shareOf(d);
+      expect(copy.land.gate).toBeDefined();
+      expect(leaks(copy, d)).toEqual([]);
+      const plan = planOfPublic(copy);
+      // the map draws every walking path from plan.land.gate
+      expect(onOrInside(plan.land, plan.land.gate), JSON.stringify(plan.land.gate)).toBe(true);
+      expect(plan.land.gate).not.toEqual({ x: 0, y: 0 });
+    }
+    expect(shareOf(plain).land.gate).toEqual({ x: 50, y: 95 });
+  });
+
+  it("puts the gate on the line, nearest the bottom middle, for an older copy that has none", () => {
+    const d = structuredClone(seededWedding().docs);
+    d.plan.land.boundary = [{ x: 10, y: 10 }, { x: 90, y: 12 }, { x: 95, y: 80 }, { x: 50, y: 95 }, { x: 8, y: 70 }];
+    const old = shareOf(d);
+    delete old.land.gate;
+    const plan = planOfPublic(old);
+    expect(onOrInside(plan.land, plan.land.gate)).toBe(true);
+    expect(plan.land.gate.y).toBeGreaterThan(80);
   });
 });
 
