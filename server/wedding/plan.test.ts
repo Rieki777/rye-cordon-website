@@ -756,7 +756,8 @@ describe("a land design's screens", () => {
       expect(t, id).not.toContain("As a gift");
       expect(t, id).not.toContain("Guests can bring this");
       expect(t, id).toContain("Its name");
-      expect(t, id).toContain("In the first planting");
+      // the mound is no plant: it is there from the start, and only the plants are "in the first planting"
+      expect(t, id).toContain(id === "mound1" ? "From the start" : "In the first planting");
       expect(t, id).toContain("In a later season");
     }
     const tree = tx(drawFor(panelFor(docs, "pear1"), docs));
