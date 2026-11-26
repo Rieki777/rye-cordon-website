@@ -210,6 +210,8 @@ export async function createWedding(page, { a, b, nameA, nameB, way = "wedding" 
   await page.getByLabel("Their name, if you like").fill(nameB);
   await press(page, begin);
   await page.getByRole("heading", { name: "You have begun." }).waitFor();
+  // the page goes to the top and the heading "You have begun" takes the focus
+  await until(() => page.evaluate(() => window.scrollY < 5 && /You have begun/.test(document.activeElement?.textContent ?? "")), 4000, "the page to be at the top with the focus on You have begun");
   must(!/page has closed|something went wrong/i.test(await text(page)), "the page after Begin says it has closed or that something went wrong");
   const mine = await page.getByLabel("Your private link", { exact: true }).inputValue();
   const invite = await page.getByLabel("Invitation for your beloved", { exact: true }).inputValue();

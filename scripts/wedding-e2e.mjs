@@ -426,7 +426,7 @@ async function weddingX() {
     await until(() => keepNight.isChecked(), 8000, "the first night to be kept");
     // remembrance, with its line about the law
     await press(pa, pa.getByRole("button", { name: /^Remembering those who have gone/ }));
-    must(/law|council|local/i.test(await pa.locator("#more-remembrance").innerText()), "remembrance has no word of local law");
+    must(/allowed where you live|law/i.test(await pa.locator("#more-remembrance").innerText()), "remembrance has no word of what the place allows");
     const keepRem = pa.locator("#more-remembrance").getByRole("checkbox", { name: "Keep this with our wedding" });
     await keepRem.click();
     await until(() => keepRem.isChecked(), 8000, "remembrance to be kept");
@@ -669,7 +669,7 @@ async function weddingX() {
     must(!names.some((n) => /Marta/.test(n)), "a household that chose nothing is listed");
     must(names.some((n) => n === GUEST_NAME), `the open-link guest is not listed: ${JSON.stringify(names)}`);
     for (const b of ["Send their page", "Copy their link"]) must((await lind.getByRole("button", { name: b, exact: true }).count()) === 1, `"${b}" is missing for the household`);
-    await sheet.getByRole("switch", { name: "Let people see their own dot on the map" }).waitFor();
+    await sheet.getByRole("switch", { name: "Show each person their own dot" }).waitFor();
     await press(pa, lind.getByRole("button", { name: "Copy their link", exact: true }));
     await waitText(pa, "Copied. Paste it into a message.", 4000);
     const copied = await pa.evaluate(() => navigator.clipboard.readText());
@@ -722,10 +722,11 @@ async function weddingX() {
     if ((await list.first().getAttribute("open")) === null) await press(pa, list.first().locator("summary"));
     const ticks = list.first().locator("ul").first().locator("[data-mark]");
     const total = await ticks.count();
+    const every = await list.first().locator("[data-mark]").count(); // the count line also counts the places to raise or build
     must(total > 3, `the list to untick holds only ${total} plants`);
     must((await ticks.evaluateAll((bs) => bs.filter((b) => b.getAttribute("aria-pressed") === "true").length)) === total, "not every plant shows as planted after marking all");
     await press(pa, ticks.nth(1));
-    await until(async () => new RegExp(`^${total - 1} of ${total} plants are marked as planted\\.`, "m").test(await mark.innerText()), 8000, `${total - 1} of ${total} plants marked`);
+    await until(async () => new RegExp(`^${every - 1} of ${every} plantings are marked as in the ground\\.`, "m").test(await mark.innerText()), 8000, `${every - 1} of ${every} plantings marked`);
     const states = await ticks.evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-pressed")));
     must(states.filter((s) => s === "false").length === 1 && states[1] === "false", `unticking one left ${states.filter((s) => s === "false").length} unplanted (${states.join(",")})`);
     await axeScan(pa, "X /living (what went in the ground)", 1280);
@@ -1061,7 +1062,8 @@ async function weddingZ() {
     await goStage(pa, "living");
     const mark = pa.locator("[data-mark-planted]");
     await mark.waitFor();
-    await press(pa, mark.getByRole("button", { name: "Mark everything from the day as planted", exact: true }));
+    // a phone's button carries the shorter words
+    await press(pa, mark.getByRole("button", { name: pa.__phone ? "Mark the day's plants as planted" : "Mark everything from the day as planted", exact: true }));
     await until(async () => /Everything from the day is marked as planted\./.test(await mark.innerText()), 8000, "everything marked as planted");
     const list = mark.locator("details").first();
     if ((await list.getAttribute("open")) === null) await press(pa, list.locator("summary"));
@@ -1166,7 +1168,8 @@ async function landDesigner(opts, label) {
   await check("a new design's first screen carries This is your private link, only I have kept it closes it, and a reload does not bring it back", pg, async () => {
     const card = pg.locator("[data-first-link]");
     await card.waitFor({ timeout: 15000 });
-    await card.getByRole("heading", { name: "This is your private link" }).waitFor();
+    // the card's title is a named region, not a heading: it stands above the stage's own h1
+    await card.getByRole("region", { name: "This is your private link" }).waitFor();
     const link = await card.locator("input").first().inputValue();
     must(/\/w#[A-Za-z0-9_-]{20,}$/.test(link), `the card's link looks wrong: ${link}`);
     if (phone) await noSideways(pg);
@@ -1522,7 +1525,16 @@ async function landDesigner(opts, label) {
       const names = pg.getByRole("checkbox", { name: /^Names/ });
       if ((await names.count()) && (await names.first().isChecked())) await names.first().uncheck();
       await pg.waitForTimeout(400);
-      await mapSvg(pg).locator(`[data-hit="${one.id}"]`).click();
+      // the shape ring around a small thing on a slow machine can keep the pointer-click check "not stable" for a while: wait for it to stand still, then press it where it is
+      const hit = mapSvg(pg).locator(`[data-hit="${one.id}"]`);
+      await hit.scrollIntoViewIfNeeded();
+      await until(async () => {
+        const a = await hit.boundingBox();
+        await pg.waitForTimeout(250);
+        const b = await hit.boundingBox();
+        return !!a && !!b && Math.abs(a.x - b.x) < 0.6 && Math.abs(a.y - b.y) < 0.6 && Math.abs(a.width - b.width) < 0.6;
+      }, 5000, "the shrub to stand still on the map").catch(() => {});
+      await hit.click({ force: true });
       const details = pg.getByRole("tablist", { name: "Beside the map" }).getByRole("tab", { name: "Details", exact: true });
       await until(async () => (await details.getAttribute("aria-selected")) === "true", 4000, "the Details tab to come forward by itself");
       must(/Moonberry/i.test(await pg.locator('[role=tabpanel]:not([hidden])').innerText()), "the Details tab does not show the selected item");
@@ -1683,10 +1695,15 @@ async function landDesigner(opts, label) {
       must((await mine.count()) === 1, `the list holds ${await mine.count()} entries for Willow Bend`);
       must((await mine.getByRole("link", { name: /^Open Willow Bend/ }).count()) === 1, "the entry has no Open");
       await axeScan(pg, "/space with a design on this device", width);
+      const keyBefore = (await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json()).me;
+      must(keyBefore, "no private link to try after forgetting");
       await press(pg, mine.getByRole("button", { name: /^Forget on this device/ }));
-      await waitText(pg, "Forgotten on this device", 4000);
+      await waitText(pg, "Forgotten on this device, and this browser is signed out of it", 4000);
       must((await sec.locator("[data-device-design]").filter({ hasText: "Willow Bend" }).count()) === 0, "the design is still listed after it was forgotten");
-      must((await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } })).ok(), "forgetting on this device took the design away");
+      // this browser is signed out of it (going back in its history no longer opens it); the design itself is untouched: its private link still opens it
+      must(!(await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } })).ok(), "this browser is still signed in to the design it forgot");
+      const again = await ctx.request.post(`${BASE}/api/w/open`, { data: { key: keyBefore } });
+      must(again.ok(), `the design's private link no longer opens it after forgetting (status ${again.status()})`);
     });
   }
   await ctx.close();
