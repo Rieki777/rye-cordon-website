@@ -53,6 +53,10 @@ export interface LandMapProps {
   /** drawn last, in meters (an editor's drag handles) */
   /** the light the land is seen in: plain day, or the dusk of the evening before (lanterns, fireflies). Day when left out. */
   mood?: "day" | "dusk";
+  /** show only the land around one point (a tree's own page): the map is cut to a square of this radius, in meters */
+  focus?: { at: Point; radiusM: number };
+  /** draw the gate (true when left out). A small picture made from a design's outline alone does not know where the gate is. */
+  showGate?: boolean;
   /**
    * A tap on a plant, a place, a spot or a pin shows a small card with its name. On by default on every map that is
    * not an editing tool (a map given `onLand` or `children`, its drag handles, is taken to be one). Pass true or false to say otherwise.
@@ -162,7 +166,7 @@ const LINE_ORDER: string[] = ["path", "swale", "creek"];
 function signature(items: Item[], years: Years, w: number, d: number): string {
   let s = `${years}|${w}x${d}`;
   for (const i of items) {
-    s += `|${i.id}:${i.role}:${i.plantId ?? ""}:${i.custom?.crownM ?? ""}:${i.qty}:${i.at?.x},${i.at?.y}:${i.row?.x},${i.row?.y}:${i.area?.w},${i.area?.h}:${i.layer ?? ""}:${i.when}:${i.label}`;
+    s += `|${i.id}:${i.role}:${i.plantId ?? ""}:${i.custom?.crownM ?? ""}:${i.qty}:${i.at?.x},${i.at?.y}:${i.row?.x},${i.row?.y}:${i.area?.w},${i.area?.h}:${i.layer ?? ""}:${i.when}:${i.label}:${i.style ?? ""}:${i.look ?? ""}:${i.size ?? ""}`;
     if (i.path) for (const p of i.path) s += `;${p.x},${p.y}`;
   }
   return s;
@@ -312,31 +316,43 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   }, [model, spots, claimed, planted, pins, zf, R, nameSize, w, d, u, highlight, ink, spotStyle, seen, px, zq]);
 
   /* the short name of each plant and place, set beside it where there is room */
-  const labelSize = nameSize * 0.56;
+  // never smaller than about 9.5 px on the glass, however small the map is on the screen
+  const labelSize = Math.max(nameSize * 0.56, 9.5 / ((px / w) * zq));
   const labels = useMemo(() => {
     if (!showLabels) return null;
-    const reqs: LabelRequest[] = [];
+    const reqs: (LabelRequest & { lines: string[] })[] = [];
     const seen = new Set<string>();
     const add = (it: Item) => {
       const f = model.byId.get(it.id);
       if (!f || seen.has(it.id)) return;
       seen.add(it.id);
       const say = it.label.trim();
-      // what the person called it always wins; a long name is cut short, never swapped for a generic one
-      const raw = say ? clip(say, 26) : itemName(it, plan.kind);
-      const text = raw.charAt(0).toUpperCase() + raw.slice(1);
+      // what the person called it always wins; a long name wraps to a second line before it is ever cut
+      const raw = say || itemName(it, plan.kind);
+      const full = raw.charAt(0).toUpperCase() + raw.slice(1);
+      const lines = full.length > 20 ? wrapWords(full, Math.max(13, Math.min(22, Math.ceil(full.length / 2) + 2)), 2) : [full];
+      const text = lines.reduce((x, y) => (y.length > x.length ? y : x), "");
       if (isLine(it.role) && it.path && it.path.length >= 2) {
         const m = midOfLine(it.path);
-        reqs.push({ id: it.id, text, x: m.x, y: m.y, clear: 1.2 * u });
+        reqs.push({ id: it.id, text, lines, rows: lines.length, x: m.x, y: m.y, clear: 1.2 * u });
       } else {
         const single = f.shape === "circle" || f.shape === "ellipse";
-        reqs.push({ id: it.id, text, x: f.cx, y: f.cy, clear: single ? Math.max(f.rx, f.ry) : f.ry });
+        reqs.push({ id: it.id, text, lines, rows: lines.length, x: f.cx, y: f.cy, clear: single ? Math.max(f.rx, f.ry) : f.ry });
       }
     };
-    [...model.symbols, ...model.ground, ...model.lines, ...model.singles, ...model.rows, ...model.plantAreas, ...model.zones].forEach(add);
+    // who is named first, and so wins the room: places and water, the family tree and the great trees, areas and lines.
+    // The rest of the plants are named as the person zooms in: the larger crowns first, the rows and patches last.
+    const great = (it: Item) => it.role === "family-tree" || it.role === "great-tree" || it.role === "child-tree" || (model.byId.get(it.id)?.crown ?? 0) >= 7 * u;
+    const first = [...model.symbols, ...model.ground, ...model.zones, ...model.singles.filter(great), ...model.lines];
+    const second = [...model.singles.filter((it) => !great(it) && (model.byId.get(it.id)?.crown ?? 0) >= 2.4 * u), ...model.plantAreas];
+    const third = [...model.singles, ...model.rows];
+    first.forEach(add);
+    if (zq >= 1.5 || model.order.length <= 40) second.forEach(add);
+    if (zq >= 3 || model.order.length <= 24) third.forEach(add);
+    // a name is written only where it covers nothing already written: one that would lie over a name that came before it is left out
     const at = placeLabels(reqs, labelSize, overlay.blocks, { w, d }, { drop: true });
-    return reqs.filter((r) => at.has(r.id)).map((r): Name => ({ id: r.id, text: r.text, spot: at.get(r.id)!, mine: false }));
-  }, [showLabels, model, overlay.blocks, labelSize, w, d, u, plan.kind]);
+    return reqs.filter((r) => at.has(r.id)).map((r): Name => ({ id: r.id, text: r.lines[0], lines: r.lines, spot: at.get(r.id)!, mine: false }));
+  }, [showLabels, model, overlay.blocks, labelSize, w, d, u, plan.kind, zq]);
 
   // the picture under the map, only when there is both an address and a picture on the plan
   const img = plan.land.image;
@@ -352,13 +368,15 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   const duskSpots = useMemo<DuskSpots | null>(() => {
     if (!dusk) return null;
     const lit = new Set(["house", "mound", "gazebo", "bath", "sleep-shelter", "building"]);
-    const out: DuskSpots = { lanterns: [{ x: gate.x, y: gate.y, r: 4 * u }], ponds: [], groves: [] };
+    const out: DuskSpots = { lanterns: [{ x: gate.x, y: gate.y, r: 4 * u }], ponds: [], groves: [], hedges: [], greats: [] };
     for (const f of model.feet) {
       const it = model.itemById.get(f.id);
       if (!it) continue;
       if (lit.has(it.role)) out.lanterns.push({ x: f.cx, y: f.cy, r: Math.max(f.rx, f.ry) + (it.role === "house" || it.role === "mound" ? 6 : 3.5) * u });
       else if (it.role === "pond") out.ponds.push(f);
       else if (f.kind === "plant" && f.shape === "box") out.groves.push(f);
+      else if (f.kind === "plant" && f.shape === "capsule") out.hedges!.push(f);
+      else if (f.kind === "plant" && (it.role === "family-tree" || it.role === "great-tree" || f.rx >= 3.5 * u)) out.greats!.push(f);
     }
     return out;
   }, [dusk, model, gate.x, gate.y, u]);
@@ -472,14 +490,16 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   const fall = plan.land.slopeFaces ? bearing(plan.land.slopeFaces, plan.land.upIs) : null;
   const env = { season, ink, w, d, art, dry, edge, pole, fall };
   const feetOf = (it: Item) => model.byId.get(it.id)!;
+  // nothing is planted along the line yet: the boundary shows the faint shape of the hedge that could be
+  const bareEdge = !model.rows.some((it) => it.role === "fence-tree" || it.role === "fence-shrub");
 
   return (
     <svg
       ref={setRef}
       className={["wr-map", className].filter(Boolean).join(" ")}
-      viewBox={`0 0 ${w} ${d}`}
+      viewBox={props.focus ? `${n(props.focus.at.x - props.focus.radiusM)} ${n(props.focus.at.y - props.focus.radiusM)} ${n(props.focus.radiusM * 2)} ${n(props.focus.radiusM * 2)}` : `0 0 ${w} ${d}`}
       preserveAspectRatio="xMidYMid meet"
-      style={{ aspectRatio: `${w} / ${d}` }}
+      style={{ aspectRatio: props.focus ? "1 / 1" : `${w} / ${d}` }}
       role={grouped ? "group" : "img"}
       aria-label={label}
       data-ink={ink ? "true" : undefined}
@@ -498,7 +518,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       {interactive && <SkipLink size={nameSize} onSkip={skip} />}
       <Ground {...env} pic={pic} fade={!corners} />
       {dusk && <DuskShadows feet={model.feet} u={u} />}
-      {corners && <Boundary corners={corners} w={w} d={d} ink={ink} soft={!!plan.land.boundarySoft} />}
+      {corners && <Boundary corners={corners} w={w} d={d} ink={ink} soft={!!plan.land.boundarySoft} suggest={bareEdge} />}
       {model.zones.length > 0 && (
         <g className="wr-layer-zones">
           {model.zones.map((it) => (
@@ -538,7 +558,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
           <PlaceSymbol key={it.id} item={it} foot={feetOf(it)} {...env} />
         ))}
       </g>
-      <Gate gate={gate} w={w} d={d} ink={ink} art={art} />
+      {props.showGate !== false && <Gate gate={gate} w={w} d={d} ink={ink} art={art} />}
       {dusk && duskSpots && <DuskLayer w={w} d={d} u={u} spots={duskSpots} />}
       {claimed && <RingLayer feet={model.feet} claimed={claimed} u={u} ink={ink} />}
       {planted && planted.length > 0 && <PlantedLayer dots={overlay.dots} r={0.62 * u} u={u} />}

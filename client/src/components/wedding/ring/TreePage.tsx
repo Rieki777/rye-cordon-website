@@ -15,6 +15,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { Card, Button, ButtonRow, Empty, Field, TextArea } from "@/components/wedding/kit";
 import { useStage } from "@/components/wedding/nav";
+import LandMap, { CrownIcon } from "@/components/wedding/map";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { REMEMBRANCE } from "@shared/wedding/copy";
 import { isRemembrance, readRemembrance, remembranceText } from "@shared/wedding/remembrance";
@@ -94,6 +95,20 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
           {item.qty > 1 ? `, ${item.qty} of them` : ""}
         </p>
         {item.childName ? <p className="wr-hand">A tree for {scrub(item.childName)}.</p> : null}
+        {/* the picture: where it stands on the land, painted by the map itself */}
+        {item.at ? (
+          <div className="mt-4 w-[200px] max-w-full overflow-hidden rounded-2xl border-[1.5px] border-[var(--wr-line-strong)]" data-tree-map>
+            <LandMap
+              plan={plan}
+              season="summer"
+              years={now?.years ?? 5}
+              highlight={[item.id]}
+              focus={{ at: item.at, radiusM: Math.max(9, (full?.crownM ?? 4) * 1.6, Math.max(plan.land.widthM, plan.land.depthM) * 0.14) }}
+              callout={false}
+              label={`The land around ${name}, seen from above.`}
+            />
+          </div>
+        ) : null}
       </header>
 
       <div className="flex flex-col gap-10">
@@ -169,7 +184,10 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
                 const here = now?.years === g.years;
                 return (
                   <li key={g.years} className="flex w-[64px] flex-col items-center gap-1 text-center" data-crown={g.years}>
-                    <span aria-hidden="true" style={{ width: px, height: px, borderRadius: "50%", background: here ? "#2F5236" : "#4F7A3A", opacity: here ? 1 : 0.55 }} />
+                    {/* the tree's own crown at this age, painted as the map paints it; the age it is now stands in a soft gold ring */}
+                    <span aria-hidden="true" className="flex items-center justify-center rounded-full" style={{ width: 64, height: 64, boxShadow: here ? "0 0 0 2px #c99a3b" : undefined, background: here ? "#fbf3dc" : undefined, opacity: here ? 1 : 0.86 }}>
+                      <CrownIcon plantId={item.plantId} layer={item.layer} size={60} fill={px / 72} seed={`tree:${item.id}`} />
+                    </span>
                     <span className="wr-hint">{g.years === 0 ? "Planted" : yearsWords(g.years)}</span>
                     <span className="text-sm">{meters(g.crownM)}</span>
                   </li>

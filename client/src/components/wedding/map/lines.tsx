@@ -94,6 +94,42 @@ function band(c: Step[], half: (st: Step, i: number) => number, shift = 0): stri
   return `${out}${back}Z`;
 }
 
+/** A ribbon along a course between two sideways offsets that may differ at every step: an edge that is wider here, thinner there. */
+function ribbon(c: Step[], lo: (st: Step, i: number) => number, hi: (st: Step, i: number) => number): string {
+  let out = "";
+  let back = "";
+  c.forEach((st, i) => {
+    const a = hi(st, i);
+    const b = lo(st, i);
+    out += `${i ? "L" : "M"}${n2(st.x + st.nx * a)} ${n2(st.y + st.ny * a)}`;
+    back = `L${n2(st.x + st.nx * b)} ${n2(st.y + st.ny * b)}${back}`;
+  });
+  return `${out}${back}Z`;
+}
+
+/** Which way the course is turning at a step: positive when it bends toward its own right-hand side. */
+function bend(c: Step[], i: number): number {
+  const a = c[Math.max(0, i - 3)];
+  const b = c[i];
+  const e = c[Math.min(c.length - 1, i + 3)];
+  return (b.x - a.x) * (e.y - b.y) - (b.y - a.y) * (e.x - b.x);
+}
+
+/** A few short glints of light lying along the water, each its own length, never a ruled dash. */
+function glints(c: Step[], rnd: () => number, reach: (st: Step) => number, every: number): string {
+  let d = "";
+  for (let i = 2 + Math.floor(rnd() * every); i < c.length - 3; i += every + Math.floor(rnd() * every)) {
+    const len = 1 + Math.floor(rnd() * 3);
+    const off = (rnd() - 0.5) * 1.1;
+    for (let k = 0; k <= len && i + k < c.length; k++) {
+      const st = c[i + k];
+      const h = reach(st) * off;
+      d += `${k ? "L" : "M"}${n2(st.x + st.nx * h)} ${n2(st.y + st.ny * h)}`;
+    }
+  }
+  return d;
+}
+
 /** The middle of a course, moved sideways by `shift`, as an open line. */
 const thread = (c: Step[], shift = 0) => c.map((st, i) => `${i ? "L" : "M"}${n2(st.x + st.nx * shift)} ${n2(st.y + st.ny * shift)}`).join("");
 
@@ -113,7 +149,12 @@ export const LineMarks = memo(
       const c = course(pts, 0.9 * u, 1.3 * u, `creek:${item.id}`);
       const ph = rnd() * 6.28;
       // pools and riffles: the water is never one width for long
-      const wide = (st: Step) => u * (0.78 + 0.3 * Math.sin(st.s / (5.5 * u) + ph) + 0.34 * Math.max(0, Math.sin(st.s / (13 * u) + ph * 2)) ** 3);
+      // (between about 70 and 130 percent of itself, with a wider pool now and then)
+      const wide = (st: Step) => u * 0.86 * (1 + 0.2 * Math.sin(st.s / (4.6 * u) + ph) + 0.1 * Math.sin(st.s / (1.9 * u) + ph * 3) + 0.36 * Math.max(0, Math.sin(st.s / (13 * u) + ph * 2)) ** 3);
+      // the green of the bank is never one width either, and never the same on both sides
+      const p2 = rnd() * 6.28;
+      const mossL = (st: Step) => u * (0.75 + 0.5 * Math.sin(st.s / (3.4 * u) + p2) + 0.3 * Math.sin(st.s / (1.3 * u) + p2 * 2));
+      const mossR = (st: Step) => u * (0.75 + 0.5 * Math.sin(st.s / (3.9 * u) + p2 * 1.7) + 0.3 * Math.sin(st.s / (1.5 * u) + ph));
       const stones: Point[] = [];
       const riffles: string[] = [];
       c.forEach((st, i) => {
@@ -129,7 +170,7 @@ export const LineMarks = memo(
         body = (
           <>
             <path d={band(c, wide)} fill="#ffffff" stroke={INK} strokeWidth={n2(0.2 * u)} strokeLinejoin="round" />
-            <path d={thread(c)} stroke={INK} strokeWidth={n2(0.13 * u)} strokeDasharray={`${n2(1.2 * u)} ${n2(0.9 * u)} ${n2(0.4 * u)} ${n2(0.9 * u)}`} strokeOpacity={0.7} {...round} />
+            <path d={glints(c, rnd, (st) => wide(st) * 0.6, 4)} stroke={INK} strokeWidth={n2(0.12 * u)} strokeOpacity={0.7} {...round} />
             <path d={dotsPath(stones)} stroke={INK} strokeWidth={n2(0.3 * u)} {...round} />
           </>
         );
@@ -140,9 +181,12 @@ export const LineMarks = memo(
         let tufts = "";
         c.forEach((st, i) => {
           if (i % 2) return;
+          // reeds and rushes crowd the inside of a bend, where the water slows; the outside bank is cut cleaner
+          const turn = bend(c, i);
+          const inner = Math.abs(turn) > 0.4 * u * u ? Math.sign(turn) : 0;
           for (const side of [-1, 1]) {
-            if (rnd() < 0.3) continue;
-            const far = wide(st) + (0.35 + rnd() * 0.7) * u;
+            if (rnd() < (inner === side ? 0.04 : inner === -side ? 0.62 : 0.34)) continue;
+            const far = wide(st) + (inner === side ? 0.15 + rnd() * 0.5 : 0.35 + rnd() * 0.7) * u;
             const x = st.x + st.nx * side * far;
             const y = st.y + st.ny * side * far;
             if (painting) bank.push(painted(art!, anyOf(art, edgeKind, rnd) as string, x, y, { size: (1.5 + rnd() * 1.1) * u }, `b${i}${side}`));
@@ -161,12 +205,15 @@ export const LineMarks = memo(
         }
         body = (
           <>
-            <path d={band(c, (st) => wide(st) + 1.05 * u)} fill={winter ? "#d5dccb" : season === "autumn" ? "#a9ad62" : "#8fb062"} fillOpacity={0.62} />
-            <path d={band(c, (st) => wide(st) + 0.3 * u)} fill={winter ? "#a9c8cf" : LINE.creekEdge} fillOpacity={0.9} />
+            {/* a mossy bank of uneven width, soft at its outer edge, then the wet margin, the water and its lighter heart */}
+            <path d={ribbon(c, (st) => -(wide(st) + mossL(st) + 0.5 * u), (st) => wide(st) + mossR(st) + 0.5 * u)} fill={winter ? "#d5dccb" : season === "autumn" ? "#a9ad62" : "#8fb062"} fillOpacity={0.3} />
+            <path d={ribbon(c, (st) => -(wide(st) + mossL(st)), (st) => wide(st) + mossR(st))} fill={winter ? "#d5dccb" : season === "autumn" ? "#a9ad62" : "#8fb062"} fillOpacity={0.5} />
+            <path d={band(c, (st) => wide(st) + 0.22 * u)} fill={winter ? "#a9c8cf" : LINE.creekEdge} fillOpacity={0.8} />
             <path d={band(c, wide)} fill={winter ? WATER.ice : LINE.creek} />
-            <path d={band(c, (st) => wide(st) * 0.46, 0.08 * u)} fill={winter ? "#eef5f6" : LINE.creekLight} fillOpacity={0.85} />
-            {!winter && <path d={thread(c, 0.12 * u)} stroke="#ffffff" strokeWidth={n2(0.14 * u)} strokeDasharray={`${n2(0.9 * u)} ${n2(2.2 * u)}`} strokeOpacity={0.85} {...round} />}
-            {!winter && riffles.length > 0 && <path d={riffles.join("")} stroke="#ffffff" strokeWidth={n2(0.16 * u)} strokeOpacity={0.9} {...round} />}
+            <path d={band(c, (st) => wide(st) * 0.5, 0.08 * u)} fill={winter ? "#eef5f6" : LINE.creekLight} fillOpacity={0.8} />
+            {/* light on the water: a few short glints of their own lengths, never a ruled dash down the middle */}
+            {!winter && <path className="wr-glints" d={glints(c, rnd, (st) => wide(st) * 0.6, 7)} stroke="#e9f4f2" strokeWidth={n2(0.16 * u)} strokeOpacity={0.75} {...round} />}
+            {!winter && riffles.length > 0 && <path d={riffles.join("")} stroke="#ffffff" strokeWidth={n2(0.13 * u)} strokeOpacity={0.6} {...round} />}
             <path d={dotsPath(stones)} stroke="#9a9484" strokeWidth={n2(0.55 * u)} {...round} />
             <path d={dotsPath(stones.map((p) => ({ x: p.x - 0.08 * u, y: p.y - 0.1 * u })))} stroke="#cfcabb" strokeWidth={n2(0.26 * u)} {...round} />
             {tufts && <path d={tufts} fill="#6f9a4a" fillOpacity={0.8} stroke="#5f8a45" strokeWidth={n2(0.12 * u)} strokeLinecap="round" />}
@@ -187,13 +234,14 @@ export const LineMarks = memo(
       const sills: string[] = [];
       const hachure: string[] = [];
       c.forEach((st, i) => {
-        if (i % 9 === 5) sills.push(`M${n2(st.x - st.nx * 0.9 * u)} ${n2(st.y - st.ny * 0.9 * u)}L${n2(st.x + st.nx * 0.9 * u)} ${n2(st.y + st.ny * 0.9 * u)}`);
+        if (i % 9 === 5) sills.push(`M${n2(st.x - st.nx * 0.55 * u)} ${n2(st.y - st.ny * 0.55 * u)}L${n2(st.x + st.nx * 0.55 * u)} ${n2(st.y + st.ny * 0.55 * u)}`);
         hachure.push(`M${n2(st.x + st.nx * (reach + 0.5 * u * side))} ${n2(st.y + st.ny * (reach + 0.5 * u * side))}l${n2(st.nx * 0.9 * u * side)} ${n2(st.ny * 0.9 * u * side)}`);
       });
       if (ink) {
         body = (
           <>
-            <path d={thread(c)} stroke={INK} strokeWidth={n2(0.45 * u)} strokeDasharray={`${n2(1.8 * u)} ${n2(1 * u)}`} {...round} />
+            <path d={thread(c, -0.6 * u * side)} stroke={INK} strokeWidth={n2(0.2 * u)} {...round} />
+            <path d={thread(c, 0.6 * u * side)} stroke={INK} strokeWidth={n2(0.12 * u)} strokeOpacity={0.6} {...round} />
             <path d={thread(c, reach)} stroke={INK} strokeWidth={n2(0.22 * u)} {...round} />
             <path d={hachure.join("")} stroke={INK} strokeWidth={n2(0.14 * u)} {...round} />
           </>
@@ -211,16 +259,21 @@ export const LineMarks = memo(
           if (art && name) planted.push(painted(art, name, x, y, { size: (i % 2 ? 2.1 : 3.3) * u * (0.85 + rnd() * 0.3), turn: Math.floor(rnd() * 4) }, i));
           else herbs += dab(x, y, (0.9 + rnd() * 0.5) * u, (0.8 + rnd() * 0.5) * u, rnd, 7, 0.22);
         }
+        // an earthwork has no cut ends: the trough and its mound thin away to nothing where they stop
+        const total = c[c.length - 1].s || 1;
+        const taper = (st: Step) => Math.min(1, Math.sqrt(Math.min(st.s, total - st.s) / (2.2 * u)));
         body = (
           <>
             {/* faint lines of level ground on each side: a swale lies on contour */}
-            <path d={thread(c, -4.2 * u * side) + thread(c, reach + 4.4 * u * side)} stroke={SEPIA} strokeWidth={n2(0.12 * u)} strokeOpacity={0.22} strokeDasharray={`${n2(0.2 * u)} ${n2(1.1 * u)}`} {...round} />
-            <path d={band(c, () => 1.05 * u, reach)} fill={LINE.berm} fillOpacity={0.6} />
-            <path d={band(c, () => 0.5 * u, reach - 0.2 * u * side)} fill="#c9b386" fillOpacity={0.6} />
-            <path d={band(c, () => 1.0 * u)} fill={winter ? "#b9c2b0" : "#7f9a5e"} fillOpacity={0.7} />
-            <path d={band(c, () => 0.48 * u)} fill={winter ? "#a9b8ae" : "#5f8058"} fillOpacity={0.62} />
-            <path d={thread(c)} stroke={winter ? "#eef5f6" : "#bfe0e8"} strokeWidth={n2(0.24 * u)} strokeDasharray={`${n2(1.5 * u)} ${n2(2.4 * u)}`} strokeOpacity={0.85} {...round} />
-            <path d={sills.join("")} stroke="#8a7a5a" strokeWidth={n2(0.3 * u)} {...round} />
+            <path d={thread(c, -4.2 * u * side) + thread(c, reach + 4.4 * u * side)} stroke={SEPIA} strokeWidth={n2(0.12 * u)} strokeOpacity={0.2} strokeDasharray={`${n2(0.2 * u)} ${n2(1.1 * u)}`} {...round} />
+            {/* the mound on the downhill side: pale turned earth, soft at its edges */}
+            <path d={band(c, (st) => 1.3 * u * taper(st), reach)} fill={LINE.berm} fillOpacity={0.2} />
+            <path d={band(c, (st) => 0.95 * u * taper(st), reach)} fill="#e6d9b4" fillOpacity={winter ? 0.6 : 0.8} />
+            {/* the trough: a soft hollow of damp, darker green that holds the rain */}
+            <path d={band(c, (st) => 1.25 * u * taper(st))} fill={winter ? "#aab8a8" : "#5d7a4a"} fillOpacity={0.26} />
+            <path d={band(c, (st) => 0.72 * u * taper(st))} fill={winter ? "#9fb0a6" : "#5d7a4a"} fillOpacity={0.5} />
+            <path className="wr-glints" d={glints(c, rnd, () => 0.3 * u, 9)} stroke={winter ? "#eef5f6" : "#cfe6e4"} strokeWidth={n2(0.2 * u)} strokeOpacity={0.6} {...round} />
+            <path d={sills.join("")} stroke="#8a7a5a" strokeWidth={n2(0.22 * u)} strokeOpacity={0.45} {...round} />
             {herbs && <path d={herbs} fill={winter ? "#b9b48a" : "#6f9a4a"} fillOpacity={0.8} />}
             {planted}
           </>

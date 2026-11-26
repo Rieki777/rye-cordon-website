@@ -11,6 +11,8 @@ export const PAPER = "#FBF6EA";
 export const CREAM = "#FFFDF6";
 export const GOLD = "#B8741A";
 export const GOLD_LIGHT = "#E9B54E";
+/** The gold of a ring drawn on the painting: softer than the border gold, so it belongs to the paint. */
+export const RING_GOLD = "#c99a3b";
 export const RIVER = "#2C6464";
 export const RIVER_DEEP = "#1F4A4A";
 /** Bark, from the site's forest palette: elders' pins and care marks. */

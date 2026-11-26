@@ -106,7 +106,7 @@ const ROOF_A = "#b9744a";
 const ROOF_B = "#a8643d";
 
 /** How many paintings there are of each look, so two homes of one look can differ. */
-const HOMES: Record<BuildingLook, number> = { "ceramic-dome": 4, "dome-cluster": 4, earthship: 3, "cob-round": 4, bamboo: 2, timber: 2, pitched: 3 };
+const HOMES: Record<BuildingLook, number> = { "ceramic-dome": 4, "dome-cluster": 4, earthship: 3, "cob-round": 4, bamboo: 2, timber: 2, pitched: 2 };
 
 /**
  * The plants of a water's edge: moss, reeds, rushes, ferns, marsh flowers and
@@ -161,6 +161,7 @@ function paintingFor(item: Item, rnd: () => number): { name: string; grow: numbe
       const look = lookOf(item) as BuildingLook;
       // the key always shows the first painting of a look; on the land a home is one of several, the same one every time
       const pick = item.id.startsWith("key-") ? 0 : Math.floor(rnd() * HOMES[look]);
+      // (a pitched roof is tile or shake: the sod-roofed painting read as a block of hedge, and a living roof is the cob house's)
       if (look === "pitched") return item.role === "house" ? { name: `house.${pick}`, grow: 1.22 } : { name: /workshop|studio|kitchen/.test(label) ? "workshop.0" : "barn.0", grow: 1.16 };
       return { name: `home.${look}.${pick}`, grow: look === "ceramic-dome" ? 1.34 : look === "dome-cluster" ? 1.28 : 1.2 };
     }
@@ -171,7 +172,7 @@ function paintingFor(item: Item, rnd: () => number): { name: string; grow: numbe
     case "gazebo":
       return { name: "gazebo.0", grow: 1.14 };
     case "mound":
-      return { name: "mound.0", grow: 1.1 };
+      return { name: `mound.${Math.floor(rnd() * 2)}`, grow: 1.16 };
     case "well":
       return { name: "well.0", grow: 1.5 };
     case "tank":
@@ -659,8 +660,8 @@ export const Gate = memo(function Gate({ gate, w, d, ink, art }: { gate: Point; 
       <g pointerEvents="none">
         {/* the trodden threshold, so the way in can be found at a glance */}
         <ellipse cx={n2(gate.x)} cy={n2(gate.y)} rx={n2(3.6 * u)} ry={n2(1.7 * u)} fill="#ead9b0" fillOpacity={0.85} />
-        {painted(art, "gate.0", gate.x, gate.y, { size: 7.2 * u })}
-        <path d={`M${n2(gate.x - 3.4 * u)} ${n2(gate.y)}h0M${n2(gate.x + 3.4 * u)} ${n2(gate.y)}h0`} stroke="#6b4a2b" strokeWidth={n2(1.1 * u)} strokeLinecap="round" fill="none" />
+        {/* two posts with a living arch between them */}
+        {painted(art, "gate.0", gate.x, gate.y, { size: 7.4 * u })}
       </g>
     );
   }
@@ -677,26 +678,43 @@ export const Gate = memo(function Gate({ gate, w, d, ink, art }: { gate: Point; 
   );
 });
 
-/** Dotted earth paths from the gate to the mound and to the house, a little uneven underfoot. */
+/**
+ * Earth paths from the gate to the mound and to the house: each bends one way
+ * and then the other, as a path worn by walking does, and is laid with
+ * stepping stones of uneven size, never a ruled chain of dots.
+ */
 export const Paths = memo(function Paths({ gate, targets, w, d, ink }: { gate: Point; targets: { x: number; y: number; stop: number }[]; w: number; d: number; ink: boolean }) {
   const u = larger(w, d) / 100;
-  const paths = targets.map((t, i) => {
+  const rnd = rng(`paths:${n2(gate.x)},${n2(gate.y)}`);
+  let dd = "";
+  let stones = "";
+  targets.forEach((t, i) => {
     const dx = t.x - gate.x;
     const dy = t.y - gate.y;
     const len = Math.hypot(dx, dy) || 1;
     const ex = t.x - (dx / len) * t.stop;
     const ey = t.y - (dy / len) * t.stop;
-    const bend = (i % 2 ? -1 : 1) * len * 0.09;
-    const qx = (gate.x + ex) / 2 - (dy / len) * bend;
-    const qy = (gate.y + ey) / 2 + (dx / len) * bend;
-    return `M${n2(gate.x)} ${n2(gate.y)}Q${n2(qx)} ${n2(qy)} ${n2(ex)} ${n2(ey)}`;
+    const sway = (i % 2 ? -1 : 1) * Math.min(len * 0.13, 7 * u);
+    const nx = -dy / len;
+    const ny = dx / len;
+    // a slight S: out to one side, back across to the other
+    const c1 = { x: gate.x + (ex - gate.x) * 0.3 + nx * sway, y: gate.y + (ey - gate.y) * 0.3 + ny * sway };
+    const c2 = { x: gate.x + (ex - gate.x) * 0.7 - nx * sway * 0.8, y: gate.y + (ey - gate.y) * 0.7 - ny * sway * 0.8 };
+    dd += `M${n2(gate.x)} ${n2(gate.y)}C${n2(c1.x)} ${n2(c1.y)} ${n2(c2.x)} ${n2(c2.y)} ${n2(ex)} ${n2(ey)}`;
+    const steps = Math.max(3, Math.round(len / (1.7 * u)));
+    for (let k = 1; k < steps; k++) {
+      const q = (k + (rnd() - 0.5) * 0.36) / steps;
+      const m = 1 - q;
+      const x = m * m * m * gate.x + 3 * m * m * q * c1.x + 3 * m * q * q * c2.x + q * q * q * ex + (rnd() - 0.5) * 0.36 * u;
+      const y = m * m * m * gate.y + 3 * m * m * q * c1.y + 3 * m * q * q * c2.y + q * q * q * ey + (rnd() - 0.5) * 0.36 * u;
+      const size = (0.34 + rnd() * 0.3) * u;
+      stones += dab(x, y, size, size * (0.7 + rnd() * 0.3), rnd, 6, 0.2);
+    }
   });
-  const dd = paths.join("");
   return (
-    <g pointerEvents="none" fill="none" strokeLinecap="round">
-      {!ink && <path d={dd} stroke="#e9dcb4" strokeWidth={n2(1.5 * u)} strokeOpacity={0.5} />}
-      <path d={dd} stroke={ink ? INK : "#a3855a"} strokeWidth={n2((ink ? 0.5 : 0.72) * u)} strokeDasharray={`${n2(0.1 * u)} ${n2(1.5 * u)}`} strokeOpacity={ink ? 0.85 : 0.95} />
-      {!ink && <path d={dd} stroke="#8a6d3b" strokeWidth={n2(0.36 * u)} strokeDasharray={`${n2(0.1 * u)} ${n2(1.5 * u)}`} strokeDashoffset={n2(0.75 * u)} strokeOpacity={0.6} />}
+    <g pointerEvents="none" className="wr-paths" strokeLinecap="round">
+      {!ink && <path d={dd} fill="none" stroke="#e9dcb4" strokeWidth={n2(1.7 * u)} strokeOpacity={0.5} />}
+      <path d={stones} fill={ink ? "#ffffff" : "#cbbd9c"} stroke={ink ? INK : "#7a6540"} strokeOpacity={ink ? 0.9 : 0.7} strokeWidth={n2((ink ? 0.12 : 0.09) * u)} strokeLinejoin="round" />
     </g>
   );
 });

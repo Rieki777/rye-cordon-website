@@ -54,7 +54,15 @@ function spots(x0: number, y0: number, gw: number, gh: number, step: number, mos
   const cw = gw / cols;
   const ch = gh / rows;
   const pts: Pt[] = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) pts.push({ x: x0 + (c + 0.5 + (rnd() - 0.5) * 2 * jitter) * cw, y: y0 + (r + 0.5 + (rnd() - 0.5) * 2 * jitter) * ch });
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const p = { x: x0 + (c + 0.5 + (rnd() - 0.5) * 2 * jitter) * cw, y: y0 + (r + 0.5 + (rnd() - 0.5) * 2 * jitter) * ch };
+      // a garden is a grown shape with no corners: a piece that would stand out in a corner is drawn in toward the middle
+      const nx = (p.x - (x0 + gw / 2)) / (gw / 2);
+      const ny = (p.y - (y0 + gh / 2)) / (gh / 2);
+      const far = Math.pow(Math.pow(Math.abs(nx), 2.4) + Math.pow(Math.abs(ny), 2.4), 1 / 2.4);
+      pts.push(far > 0.86 ? { x: x0 + gw / 2 + ((nx * 0.86) / far) * (gw / 2), y: y0 + gh / 2 + ((ny * 0.86) / far) * (gh / 2) } : p);
+    }
   return { pts, cell: Math.min(cw, ch) };
 }
 
@@ -66,7 +74,7 @@ function windingPath(x0: number, y0: number, gw: number, gh: number, rnd: Rnd): 
   const n = Math.max(3, Math.min(6, Math.round(len / (across * 0.8)) + 2));
   const at = (t: number, v: number): Pt => (wide ? { x: x0 + t * gw, y: y0 + v * gh } : { x: x0 + v * gw, y: y0 + t * gh });
   const pts: Pt[] = [];
-  for (let i = 0; i < n; i++) pts.push(at(0.04 + (i / (n - 1)) * 0.92, 0.5 + (i % 2 ? 1 : -1) * (0.12 + rnd() * 0.16)));
+  for (let i = 0; i < n; i++) pts.push(at(0.07 + (i / (n - 1)) * 0.86 + (rnd() - 0.5) * 0.05, 0.5 + (i % 2 ? 1 : -1) * (0.17 + rnd() * 0.15)));
   let d = `M${n2(pts[0].x)} ${n2(pts[0].y)}`;
   for (let i = 1; i < n - 1; i++) d += `Q${n2(pts[i].x)} ${n2(pts[i].y)} ${n2((pts[i].x + pts[i + 1].x) / 2)} ${n2((pts[i].y + pts[i + 1].y) / 2)}`;
   d += `L${n2(pts[n - 1].x)} ${n2(pts[n - 1].y)}`;
@@ -139,7 +147,7 @@ export const Garden = memo(function Garden({ item, foot, season, ink, w, d, art,
   /* ---------------- a mixed polyculture ---------------- */
 
   function polyculture(): ReactNode {
-    const edge = livingEdge(cx, cy, foot.rx * 1.02, foot.ry * 1.03, rnd, Math.max(10, Math.min(22, Math.round((gw + gh) / (2.4 * u)))), 0.07);
+    const edge = livingEdge(cx, cy, foot.rx * 1.02, foot.ry * 1.03, rnd, Math.max(11, Math.min(22, Math.round((gw + gh) / (2.4 * u)))), 0.12, 0.8);
     const path = windingPath(x0, y0, gw, gh, rnd);
     if (ink) {
       const n = Math.max(8, Math.min(70, Math.round(area / (5 * u * u))));
@@ -199,7 +207,7 @@ export const Garden = memo(function Garden({ item, foot, season, ink, w, d, art,
 
   function youngForest(): ReactNode {
     const youngNow = years <= 5;
-    const edge = livingEdge(cx, cy, foot.rx * 1.02, foot.ry * 1.03, rnd, Math.max(10, Math.min(22, Math.round((gw + gh) / (2.4 * u)))), 0.06);
+    const edge = livingEdge(cx, cy, foot.rx * 1.02, foot.ry * 1.03, rnd, Math.max(11, Math.min(22, Math.round((gw + gh) / (2.4 * u)))), 0.11, 0.8);
     // the trees stand where they were planted, whatever the year
     const grid = spots(x0 + gw * 0.06, y0 + gh * 0.06, gw * 0.88, gh * 0.88, Math.max(5.2, 3.6 * u) * coarse, 20, rnd, 0.2);
     const across = Math.max(Math.min(GROWN[years], grid.cell * 1.36), youngNow ? 1.3 * u : 2 * u);

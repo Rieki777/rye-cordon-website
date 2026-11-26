@@ -10,7 +10,8 @@ import type { Point } from "@shared/wedding/types";
 import type { ClaimInfo, Foot, LabelSpot } from "./model";
 import { BARK, rng } from "./palette";
 import { clip } from "./model";
-import { CREAM, GOLD, GOLD_LIGHT, INK, RIVER, SUGGEST, n2 } from "./palette";
+import { CREAM, GOLD_LIGHT, INK, RING_GOLD, RIVER, SUGGEST, n2 } from "./palette";
+import { grownEdge } from "./paint";
 
 export interface Pin {
   id: string;
@@ -49,6 +50,11 @@ export function FootShape({ foot, pad = 0, corner, grown, ...rest }: { foot: Foo
 
 /* ---------------- glows and rings ---------------- */
 
+/** The outline of a grove or a patch as a hand would draw it round the plants: a loop that wavers, never a ruled box. */
+function handLoop(f: Foot, pad: number): string {
+  return grownEdge(f.cx, f.cy, f.rx + pad, f.ry + pad, rng(`loop:${f.id}`), 16, 0.035, 0.4);
+}
+
 export const GlowLayer = memo(function GlowLayer({ feet, claimed, u }: { feet: Foot[]; claimed: Record<string, ClaimInfo>; u: number }) {
   // one warm light, shared by every claimed plant: bright at the heart, gone at the rim
   const glow = `wrgl${useId().replace(/\W/g, "")}`;
@@ -61,8 +67,12 @@ export const GlowLayer = memo(function GlowLayer({ feet, claimed, u }: { feet: F
       // a grove or a row: a soft gold outline and a faint wash, so the plants stay clear
       const pad = Math.max(1 * u, f.crown * 0.5);
       out.push(
-        <g key={f.id} fill={GOLD_LIGHT} stroke={GOLD_LIGHT}>
-          <FootShape grown foot={f} pad={pad} fillOpacity={0.09 * k} strokeOpacity={0.75} strokeWidth={n2(0.6 * u * k)} strokeLinejoin="round" />
+        <g key={f.id} fill={GOLD_LIGHT} stroke={RING_GOLD}>
+          {f.shape === "box" ? (
+            <path d={handLoop(f, pad)} fillOpacity={0.09 * k} strokeOpacity={0.7} strokeWidth={n2(0.42 * u * k)} strokeLinejoin="round" />
+          ) : (
+            <FootShape grown foot={f} pad={pad} fillOpacity={0.09 * k} strokeOpacity={0.7} strokeWidth={n2(0.42 * u * k)} strokeLinejoin="round" />
+          )}
         </g>,
       );
       continue;
@@ -91,10 +101,15 @@ export const RingLayer = memo(function RingLayer({ feet, claimed, u, ink }: { fe
     const c = claimed[f.id];
     if (!c || (c.full && !c.mine)) continue;
     const pad = Math.max(0.9 * u, f.crown * 0.3);
-    const stroke = ink ? INK : GOLD;
+    const stroke = ink ? INK : RING_GOLD;
+    if (!ink && f.shape === "box") {
+      // a grove or a patch with room still in it: a quiet hand-drawn loop of gold dashes, no cream casing
+      out.push(<path key={f.id} d={handLoop(f, pad)} fill="none" stroke={stroke} strokeOpacity={0.8} strokeWidth={n2((c.mine ? 0.5 : 0.3) * u)} strokeDasharray={c.full ? undefined : `${n2(1.1 * u)} ${n2(0.9 * u)}`} strokeLinecap="round" strokeLinejoin="round" />);
+      continue;
+    }
     out.push(
       <g key={f.id} fill="none">
-        {!ink && <FootShape grown foot={f} pad={pad} stroke={CREAM} strokeWidth={n2((c.mine ? 1.1 : 0.8) * u)} opacity={0.8} />}
+        {!ink && <FootShape grown foot={f} pad={pad} stroke={CREAM} strokeWidth={n2((c.mine ? 0.9 : 0.6) * u)} opacity={0.6} />}
         <FootShape
           foot={f}
           pad={pad}
@@ -207,7 +222,8 @@ export const SpotsLayer = memo(function SpotsLayer({ discs, r, font, u, ink, dot
         }
         // a little smaller than the room it was given, and never larger than the thing it marks
         const rr = Math.min(r * S.scale, sp.cap ?? Infinity) * (digits > 2 ? 1.2 : 1);
-        const fs = (font / r) * rr * (digits > 2 ? 0.78 : 0.97);
+        // (never under about nine pixels when the whole land is on a phone)
+        const fs = (font / r) * rr * (digits > 2 ? 0.88 : 1.08);
         const open = sp.dashed && !sp.first;
         return (
           <g key={sp.id} className={sp.first ? "wr-spot wr-spot-first" : "wr-spot"}>
@@ -219,7 +235,7 @@ export const SpotsLayer = memo(function SpotsLayer({ discs, r, font, u, ink, dot
               r={n2(rr)}
               fill={sp.first ? "#fff0c0" : open ? S.paper : S.brought}
               fillOpacity={sp.first ? 0.97 : open ? S.open : S.fill}
-              stroke={sp.first ? GOLD : S.ring}
+              stroke={sp.first ? RING_GOLD : S.ring}
               strokeOpacity={sp.first ? 1 : open ? S.dashOpacity : S.ringOpacity}
               strokeWidth={n2((sp.first ? 0.3 : open ? S.dashWidth : S.ringWidth) * u)}
               strokeDasharray={open ? `${n2(0.5 * u)} ${n2(0.5 * u)}` : undefined}
@@ -240,6 +256,8 @@ export interface Name {
   text: string;
   spot: LabelSpot;
   mine: boolean;
+  /** the name on two lines, when it was too long for one */
+  lines?: string[];
 }
 
 export const NamesLayer = memo(function NamesLayer({ names, size, ink }: { names: Name[]; size: number; ink: boolean }) {
@@ -258,7 +276,13 @@ export const NamesLayer = memo(function NamesLayer({ names, size, ink }: { names
           strokeLinejoin="round"
           paintOrder="stroke"
         >
-          {clip(n.text, 24)}
+          {n.lines && n.lines.length > 1
+            ? n.lines.map((line, i) => (
+                <tspan key={i} x={n2(n.spot.x)} dy={i ? n2(size * 1.02) : undefined}>
+                  {clip(line, 24)}
+                </tspan>
+              ))
+            : clip(n.text, 24)}
         </text>
       ))}
     </g>
@@ -290,7 +314,7 @@ export const HighlightLayer = memo(function HighlightLayer({ feet, ids, u, ink }
             <g key={f.id} className="wr-highlight">
               {!ink && <FootShape grown foot={f} pad={pad + 0.5 * u} fill="none" stroke={GOLD_LIGHT} strokeWidth={n2(2.6 * u)} strokeOpacity={0.3} />}
               <FootShape grown foot={f} pad={pad} fill={ink ? "none" : GOLD_LIGHT} fillOpacity={0.12} stroke="#ffffff" strokeWidth={n2(1.5 * u)} strokeOpacity={0.9} />
-              <FootShape grown foot={f} pad={pad} stroke={ink ? INK : GOLD} strokeWidth={n2((ink ? 0.7 : 0.75) * u)} />
+              <FootShape grown foot={f} pad={pad} stroke={ink ? INK : RING_GOLD} strokeWidth={n2((ink ? 0.7 : 0.6) * u)} />
             </g>
           );
         })}
@@ -359,6 +383,10 @@ export interface DuskSpots {
   lanterns: { x: number; y: number; r: number }[];
   ponds: Foot[];
   groves: Foot[];
+  /** the rows of the living fence: mushrooms glow along its foot */
+  hedges?: Foot[];
+  /** the great trees standing alone: mushrooms glow under them */
+  greats?: Foot[];
 }
 
 /**
@@ -378,20 +406,39 @@ export const DuskLayer = memo(function DuskLayer({ w, d, u, spots, glow = 1 }: {
   const groups: Point[][] = [[], [], [], [], [], []];
   for (let i = 0; i < many; i++) groups[i % 6].push({ x: rnd() * w, y: rnd() * d });
   for (const p of spots.ponds) for (let i = 0; i < 14 * glow; i++) groups[i % 6].push({ x: p.cx + (rnd() - 0.5) * p.rx * 2.8, y: p.cy + (rnd() - 0.5) * p.ry * 2.8 });
+  // glowing mushrooms: little troops of two or three caps, under the groves and the great trees and along the foot of the hedge
   const caps: Point[] = [];
+  const small: Point[] = [];
+  const troop = (x: number, y: number) => {
+    caps.push({ x, y });
+    const n = 1 + Math.floor(rnd() * 2);
+    for (let k = 0; k < n; k++) small.push({ x: x + (rnd() - 0.5) * 1.5 * u, y: y + (rnd() - 0.5) * 1.5 * u });
+  };
   for (const g of spots.groves) {
-    const n = Math.max(3, Math.min(12, Math.round((g.rx * g.ry) / (30 * u * u))));
-    for (let i = 0; i < n; i++) caps.push({ x: g.cx + (rnd() - 0.5) * g.rx * 1.7, y: g.cy + (rnd() - 0.5) * g.ry * 1.7 });
+    const n = Math.max(2, Math.min(7, Math.round((g.rx * g.ry) / (55 * u * u))));
+    for (let i = 0; i < n; i++) troop(g.cx + (rnd() - 0.5) * g.rx * 1.7, g.cy + (rnd() - 0.5) * g.ry * 1.7);
   }
+  for (const g of (spots.greats ?? []).slice(0, 14)) troop(g.cx + (rnd() - 0.5) * g.rx * 1.2, g.cy + (0.3 + rnd() * 0.5) * g.ry);
+  const hedges = spots.hedges ?? [];
+  const perHedge = Math.max(1, Math.min(3, Math.round(18 / Math.max(1, hedges.length))));
+  hedges.forEach((h, i) => {
+    if (hedges.length > 18 && i % Math.ceil(hedges.length / 18)) return;
+    const a = (h.angle * Math.PI) / 180;
+    for (let k = 0; k < perHedge; k++) {
+      const t = (rnd() - 0.5) * 1.7 * Math.max(0, h.rx - h.ry);
+      const side = (rnd() < 0.5 ? -1 : 1) * (h.ry + 0.7 * u);
+      troop(h.cx + Math.cos(a) * t - Math.sin(a) * side, h.cy + Math.sin(a) * t + Math.cos(a) * side);
+    }
+  });
   const stars: Point[] = [];
   for (const p of spots.ponds) for (let i = 0; i < 6; i++) stars.push({ x: p.cx + (rnd() - 0.5) * p.rx * 1.1, y: p.cy + (rnd() - 0.5) * p.ry * 1.0 });
   return (
     <g pointerEvents="none" className="wr-dusk">
       <defs>
         <linearGradient id={`${id}v`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#2e3470" stopOpacity={0.5} />
-          <stop offset="0.5" stopColor="#5d477c" stopOpacity={0.4} />
-          <stop offset="1" stopColor="#c47a58" stopOpacity={0.32} />
+          <stop offset="0" stopColor="#3b3560" stopOpacity={0.46} />
+          <stop offset="0.5" stopColor="#5a3f72" stopOpacity={0.36} />
+          <stop offset="1" stopColor="#a8644e" stopOpacity={0.34} />
         </linearGradient>
         <radialGradient id={`${id}s`} cx="0" cy="0.8" r="0.95">
           <stop offset="0" stopColor="#ffb46e" stopOpacity={0.42} />
@@ -408,7 +455,8 @@ export const DuskLayer = memo(function DuskLayer({ w, d, u, spots, glow = 1 }: {
           <stop offset="1" stopColor="#9fc4e8" stopOpacity={0} />
         </radialGradient>
       </defs>
-      <rect className="wr-dusk-veil" width={w} height={d} fill={`url(#${id}v)`} />
+      {/* the evening is laid over the painting as a tint that darkens it: the greens stay green, the hedge keeps its crowns */}
+      <rect className="wr-dusk-veil" width={w} height={d} fill={`url(#${id}v)`} style={{ mixBlendMode: "multiply" }} />
       {/* the last of the sun, low in the west */}
       <rect width={w} height={d} fill={`url(#${id}s)`} />
       {spots.ponds.map((p) => (
@@ -417,8 +465,11 @@ export const DuskLayer = memo(function DuskLayer({ w, d, u, spots, glow = 1 }: {
       <path d={dots(stars)} stroke="#ffffff" strokeWidth={n2(0.28 * u)} strokeLinecap="round" fill="none" strokeOpacity={0.9} />
       {/* glowing mushrooms under the trees: a soft halo and a bright cap */}
       <g className="wr-glowcaps" fill="none" strokeLinecap="round">
-        <path d={dots(caps)} stroke="#7ff0c8" strokeWidth={n2(2.2 * u)} strokeOpacity={Math.min(0.5, 0.22 * glow)} />
-        <path d={dots(caps)} stroke="#d6fff0" strokeWidth={n2(0.5 * u)} />
+        <path d={dots(caps)} stroke="#9fd3c7" strokeWidth={n2(2.6 * u)} strokeOpacity={Math.min(0.5, 0.24 * glow)} />
+        <path d={dots([...caps, ...small])} stroke="#9fd3c7" strokeWidth={n2(1.1 * u)} strokeOpacity={0.5} />
+        <path d={dots(caps)} stroke="#f6e7b0" strokeWidth={n2(0.72 * u)} />
+        <path d={dots(small)} stroke="#f6e7b0" strokeWidth={n2(0.44 * u)} />
+        <path d={dots(caps)} stroke="#fffdf0" strokeWidth={n2(0.26 * u)} />
       </g>
       {spots.lanterns.map((l, i) => (
         <g key={i} className="wr-lantern">
@@ -463,6 +514,10 @@ export function wrapWords(text: string, most: number, lines = 5): string[] {
  * elsewhere. It is announced politely to a screen reader, keeps inside the
  * map, and sits above the thing unless there is no room there.
  */
+/** The page's own body serif, so a card on the map is set in the same face as the words around the map. */
+const SERIF = { fontFamily: "var(--wr-serif, Newsreader, Georgia, serif)" };
+const PAPER = "#fbf6ea";
+
 export interface CalloutAction {
   label: string;
   run: () => void;
@@ -492,12 +547,14 @@ export function Callout({ x, y, clear, lines, size, w, d, action }: { x: number;
   return (
     <g className="wr-callout-wrap">
     <g className="wr-callout" role="status" aria-live="polite" pointerEvents="none">
-      <path d={`M${n2(tipX - size * 0.45)} ${n2(tipY)}L${n2(tipX)} ${n2(tipY + (above ? 1 : -1) * size * 0.55)}L${n2(tipX + size * 0.45)} ${n2(tipY)}Z`} fill={CREAM} stroke={BARK} strokeOpacity={0.7} strokeWidth={n2(size * 0.055)} strokeLinejoin="round" />
-      <rect x={n2(x0 + size * 0.06)} y={n2(y0 + size * 0.1)} width={n2(wide)} height={n2(tall)} rx={n2(size * 0.4)} fill="#3a2f22" fillOpacity={0.12} />
-      <rect x={n2(x0)} y={n2(y0)} width={n2(wide)} height={n2(tall)} rx={n2(size * 0.4)} fill={CREAM} stroke={BARK} strokeOpacity={0.7} strokeWidth={n2(size * 0.055)} />
-      <path d={`M${n2(tipX - size * 0.38)} ${n2(tipY)}H${n2(tipX + size * 0.38)}`} stroke={CREAM} strokeWidth={n2(size * 0.12)} />
+      {/* a card of warm paper with a soft shadow under it, not a box of interface over the painting */}
+      <rect x={n2(x0 - size * 0.12)} y={n2(y0 + size * 0.2)} width={n2(wide + size * 0.24)} height={n2(tall + size * 0.2)} rx={n2(size * 1.05)} fill="#3c2814" fillOpacity={0.07} />
+      <rect x={n2(x0)} y={n2(y0 + size * 0.14)} width={n2(wide)} height={n2(tall)} rx={n2(size * 0.95)} fill="#3c2814" fillOpacity={0.11} />
+      <path d={`M${n2(tipX - size * 0.45)} ${n2(tipY)}L${n2(tipX)} ${n2(tipY + (above ? 1 : -1) * size * 0.55)}L${n2(tipX + size * 0.45)} ${n2(tipY)}Z`} fill={PAPER} stroke={BARK} strokeOpacity={0.45} strokeWidth={n2(size * 0.045)} strokeLinejoin="round" />
+      <rect x={n2(x0)} y={n2(y0)} width={n2(wide)} height={n2(tall)} rx={n2(size * 0.95)} fill={PAPER} stroke={BARK} strokeOpacity={0.45} strokeWidth={n2(size * 0.045)} />
+      <path d={`M${n2(tipX - size * 0.38)} ${n2(tipY)}H${n2(tipX + size * 0.38)}`} stroke={PAPER} strokeWidth={n2(size * 0.12)} />
       {lines.map((line, i) => (
-        <text key={i} x={n2(x0 + pad)} y={n2(y0 + pad * 0.6 + step * (i + 0.78))} fontFamily="Newsreader, Georgia, serif" fontSize={n2(size * (i ? 0.82 : 0.96))} fontWeight={i ? 400 : 600} fill={SPOT.ink}>
+        <text key={i} x={n2(x0 + pad)} y={n2(y0 + pad * 0.6 + step * (i + 0.78))} style={SERIF} fontSize={n2(size * (i ? 0.82 : 0.96))} fontWeight={i ? 400 : 600} fill={SPOT.ink}>
           {line}
         </text>
       ))}
@@ -526,8 +583,8 @@ export function Callout({ x, y, clear, lines, size, w, d, action }: { x: number;
           }
         }}
       >
-        <rect x={n2(bx)} y={n2(by)} width={n2(Math.min(btnW, wide - pad * 2))} height={n2(btnH)} rx={n2(btnH / 2)} fill={SPOT.ink} />
-        <text x={n2(bx + Math.min(btnW, wide - pad * 2) / 2)} y={n2(by + btnH / 2 + btnFont * 0.35)} textAnchor="middle" fontFamily="Newsreader, Georgia, serif" fontSize={n2(btnFont)} fontWeight={600} fill={CREAM}>
+        <rect x={n2(bx)} y={n2(by)} width={n2(Math.min(btnW, wide - pad * 2))} height={n2(btnH)} rx={n2(btnH / 2)} fill="#2f5236" />
+        <text x={n2(bx + Math.min(btnW, wide - pad * 2) / 2)} y={n2(by + btnH / 2 + btnFont * 0.35)} textAnchor="middle" style={SERIF} fontSize={n2(btnFont)} fontWeight={600} fill={PAPER}>
           {action.label}
         </text>
       </g>

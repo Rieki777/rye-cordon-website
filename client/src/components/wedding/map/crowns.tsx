@@ -58,6 +58,8 @@ export interface CrownProps {
   soft?: boolean;
   /** part of a larger painting (a tree inside a garden), not a plant of its own: leave off the plant's mark */
   plain?: boolean;
+  /** a young tree standing alone: where there is a painting of a sapling on its disc of turned earth, use it */
+  sapling?: boolean;
   /** one more mark drawn on top, inside the crown's own group */
   extra?: ReactNode;
 }
@@ -87,8 +89,27 @@ const SHAPES_MOST = 40000;
 function plainShapes(cx: number, cy: number, r: number, rnd: () => number, level: 0 | 1 | 2 | 3, lobes: number, conifer: boolean, shrub: boolean, later: boolean): PlainShapes {
   // in the order they were always drawn, so a crown keeps the shape it had
   const outline = conifer ? starPath(cx, cy, r * 1.03, rnd, [7, 9, 12, 15][level]) : leafyPath(cx, cy, r, rnd, lobes, level >= 2);
-  const shadow = level >= 2 && !later ? dabs(cx + r * 0.14, cy + r * 0.17, r, rnd, 1, 0.92, 0) : "";
+  const shadow = (level >= 2 || (conifer && level >= 1)) && !later ? dabs(cx + r * 0.14, cy + r * 0.17, r, rnd, 1, 0.92, 0) : "";
   if (conifer) return { shadow, outline, inner1: starPath(cx, cy, r * 0.62, rnd, [5, 7, 8, 10][level], 0.5), inner2: level >= 1 ? starPath(cx, cy, r * 0.3, rnd, 5, 0.45) : "" };
+  if (level === 0 && !shrub) {
+    // a sapling is a few leaves round a stem, never a blob: three leaves, each its own length
+    const a0 = rnd() * 6.28;
+    let leaves = "";
+    let veins = "";
+    for (let k = 0; k < 3; k++) {
+      const a = a0 + (k / 3) * 6.28 + (rnd() - 0.5) * 0.5;
+      const len = r * (0.95 + rnd() * 0.35);
+      const ex = cx + Math.cos(a) * len;
+      const ey = cy + Math.sin(a) * len;
+      const nx = -Math.sin(a) * len * 0.34;
+      const ny = Math.cos(a) * len * 0.34;
+      const mx = (cx + ex) / 2;
+      const my = (cy + ey) / 2;
+      leaves += `M${n2(cx)} ${n2(cy)}Q${n2(mx + nx)} ${n2(my + ny)} ${n2(ex)} ${n2(ey)}Q${n2(mx - nx)} ${n2(my - ny)} ${n2(cx)} ${n2(cy)}Z`;
+      veins += `M${n2(cx)} ${n2(cy)}L${n2(cx + Math.cos(a) * len * 0.7)} ${n2(cy + Math.sin(a) * len * 0.7)}`;
+    }
+    return { shadow, outline: leaves, inner1: veins, inner2: "" };
+  }
   if (level === 0) return { shadow, outline, inner1: dabs(cx, cy, r, rnd, 1, 0.42, 0.2, -0.14), inner2: "" };
   return { shadow, outline, inner1: dabs(cx, cy, r, rnd, [0, 3, 5, 7][level], shrub ? 0.3 : 0.25, 0.6, 0.07), inner2: dabs(cx, cy, r, rnd, [0, 3, 5, 8][level], shrub ? 0.3 : 0.24, 0.58, -0.1) };
 }
@@ -157,6 +178,20 @@ export function crown(p: CrownProps, key?: string | number): ReactNode {
   const laterRing = later ? <circle cx={n2(cx)} cy={n2(cy)} r={n2(r)} fill="none" stroke={SEPIA} strokeOpacity={0.8} strokeWidth={n2(Math.max(0.1 * u, r * 0.05))} strokeDasharray={dash} /> : null;
   const turn = Math.floor(rnd() * 4);
 
+  /* ---- a young tree on its own: the painted sapling ---- */
+  if (art && p.sapling && size <= 1 && leaf !== null && !conifer) {
+    const name = anyOf(art, "sapling", paint);
+    if (name) {
+      return (
+        <g key={key} {...mark}>
+          {painted(art, name, cx, cy, { size: Math.max(r * 3.2, 2.3 * u), turn, opacity: later ? 0.6 : undefined })}
+          {laterRing}
+          {p.extra}
+        </g>
+      );
+    }
+  }
+
   /* ---- painted from the atlas ---- */
   if (art && size >= 1) {
     let name: string | null = null;
@@ -197,7 +232,8 @@ export function crown(p: CrownProps, key?: string | number): ReactNode {
     if (limbsTo) limbsTo(b.limbs, b.twigs, later);
     return (
       <g key={key} {...mark} opacity={later ? 0.6 : undefined}>
-        <path d={leafyPath(cx, cy, r, rnd, lobes)} fill={BARE} fillOpacity={0.13} stroke={BARE} strokeOpacity={0.4} strokeWidth={n2(0.1 * u)} strokeDasharray={dash} />
+        {/* no grey disc behind a bare tree: only the faintest breath of its crown, and nothing at all for the smallest */}
+        <path d={leafyPath(cx, cy, r, rnd, lobes)} fill={BARE} fillOpacity={size ? 0.05 : 0} stroke={BARE} strokeOpacity={size ? 0.14 : 0} strokeWidth={n2(0.1 * u)} strokeDasharray={dash} />
         {!limbsTo && <path d={b.limbs} fill="none" stroke="#8f8470" strokeWidth={n2(wide)} strokeLinecap="round" strokeOpacity={0.9} />}
         {!limbsTo && b.twigs && <path d={b.twigs} fill="none" stroke="#8f8470" strokeWidth={n2(wide * 0.6)} strokeLinecap="round" strokeOpacity={0.8} />}
         {blossomDabs}
@@ -207,7 +243,8 @@ export function crown(p: CrownProps, key?: string | number): ReactNode {
   }
 
   /* ---- painted in plain shapes ---- */
-  const main = tone(leaf, paint);
+  // a needle tree is a soft dark green, never a black star
+  const main = conifer ? mix(tone(leaf, paint), "#4f7a55", 0.45) : tone(leaf, paint);
   const edge = mix(shade(main, -0.34), SEPIA, 0.35);
   // the outline does not depend on the season: worked out once for each crown that has a name for its shape
   let shapes: PlainShapes | undefined;
@@ -235,9 +272,11 @@ export function crown(p: CrownProps, key?: string | number): ReactNode {
       {body}
       {conifer ? (
         <>
-          <path d={shapes.inner1} fill={shade(main, -0.24)} fillOpacity={later ? 0.3 : 0.55} />
+          <path d={shapes.inner1} fill={shade(main, -0.2)} fillOpacity={later ? 0.2 : 0.34} />
           {shapes.inner2 && <path d={shapes.inner2} fill={shade(main, 0.26)} fillOpacity={later ? 0.4 : 0.75} />}
         </>
+      ) : level === 0 && !shrub ? (
+        <path d={shapes.inner1} fill="none" stroke={edge} strokeOpacity={0.5} strokeWidth={n2(0.07 * u)} strokeLinecap="round" />
       ) : level === 0 ? (
         <path d={shapes.inner1} fill={shade(main, 0.28)} fillOpacity={later ? 0.3 : 0.55} />
       ) : (

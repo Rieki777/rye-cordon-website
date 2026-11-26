@@ -327,6 +327,8 @@ export interface LabelRequest {
   y: number;
   /** how far from that point the name must stay clear */
   clear: number;
+  /** how many lines the name is written on (one when left out); `text` is then its longest line */
+  rows?: number;
 }
 
 export interface LabelSpot {
@@ -360,7 +362,8 @@ export function placeLabels(
   const h = size * 1.05;
   const gap = size * 0.25;
   for (const r of reqs) {
-    const wide = r.text.length * size * 0.4;
+    // (a hand-lettered name runs a little wider than it looks: measured generously, so two names never touch)
+    const wide = r.text.length * size * 0.46 + size * 0.3;
     const cands: LabelSpot[] = [
       { x: r.x, y: r.y + r.clear + gap + h * 0.8, anchor: "middle" },
       { x: r.x, y: r.y - r.clear - gap, anchor: "middle" },
@@ -371,7 +374,7 @@ export function placeLabels(
     const boxOf = (c: LabelSpot): Box => {
       let x0 = c.anchor === "middle" ? c.x - wide / 2 : c.anchor === "start" ? c.x : c.x - wide;
       x0 = Math.max(0.4, Math.min(bounds.w - wide - 0.4, x0));
-      return { x0, y0: c.y - h * 0.8, x1: x0 + wide, y1: c.y + h * 0.25 };
+      return { x0, y0: c.y - h * 0.8, x1: x0 + wide, y1: c.y + h * 0.25 + ((r.rows ?? 1) - 1) * h };
     };
     let pick = cands[0];
     let pickBox = boxOf(pick);

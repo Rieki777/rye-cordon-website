@@ -179,6 +179,25 @@ def recolor(spr, target, keep_light=0.0):
     return np.dstack([rgb, spr[..., 3]])
 
 
+def soften(spr, edge="#6f9a72", shadow=0.2):
+    """A needle tree that sits in the painting: a lighter, feathered edge to its branches and a soft shadow cast under it."""
+    h, w = spr.shape[:2]
+    pad = max(8, w // 14)
+    big = np.zeros((h + pad * 2, w + pad * 2, 4), np.float32)
+    big[pad:pad + h, pad:pad + w] = spr
+    a = big[..., 3]
+    # how near each painted pixel is to the outside: 1 at the very edge, 0 well inside
+    inner = ndi.gaussian_filter((a > 0.5).astype(np.float32), w / 16)
+    rim = np.clip((1 - inner) * 2.2, 0, 1) * (a > 0.05)
+    rgb = big[..., :3] * (1 - 0.55 * rim[..., None]) + np.array(hexrgb(edge), np.float32) * (0.55 * rim[..., None])
+    # the shadow falls a little down and to the right, as under the leafy crowns of a hedge row
+    sh = ndi.gaussian_filter(np.roll(np.roll(a, pad // 2, axis=0), pad // 2, axis=1), w / 30) * shadow
+    out_a = a + sh * (1 - a)
+    k = np.where(out_a > 0, a / np.maximum(out_a, 1e-4), 0)[..., None]
+    out_rgb = rgb * k + np.array(hexrgb("#2f3a26"), np.float32) * (1 - k)
+    return np.dstack([out_rgb, out_a])
+
+
 def lift(spr, gain, green):
     """Brighten a dark painting a little and lean it toward leaf green, without turning its hues."""
     rgb = np.clip(spr[..., :3] ** (1 / gain), 0, 1)
@@ -260,7 +279,7 @@ leaf.build(catalog)
 # evergreen: conifers, and the dark and gray-green broadleaf trees that keep their leaves
 ever = Atlas("evergreen")
 for j in range(6):
-    ever.add(f"conifer.{j}", fit(lift(conifers[j * 3 % len(conifers)], 1.2 if j % 2 else 1.3, 0.36), BIG), "conifer")
+    ever.add(f"conifer.{j}", fit(soften(lift(conifers[j * 3 % len(conifers)], 1.42 if j % 2 else 1.52, 0.46)), BIG), "conifer")
 for tone, col in {"forest": "#3f6a40", "olive": "#7c9662"}.items():
     for j in range(3):
         ever.add(f"broad.{tone}.{j}", fit(recolor(crowns[(16 + j * 5 + (3 if tone == "olive" else 0)) % len(crowns)], col), BIG), "broad")
@@ -308,7 +327,10 @@ aut.build(catalog)
 # winter: bare limbs
 win = Atlas("winter", quality=70)
 for j in range(6):
-    win.add(f"bare.{j}", fit(bare[j * 2 % len(bare)], BIG), "bare")
+    # only the limbs and twigs: the pale wash that was painted behind them showed as a grey disc on a winter ground
+    limbs = bare[j * 2 % len(bare)].copy()
+    limbs[..., 3] = np.clip((limbs[..., 3] - 0.34) / 0.62, 0, 1)
+    win.add(f"bare.{j}", fit(limbs, BIG), "bare")
 water0 = cut("water", 3, 2, keep={0, 1, 2})
 for j in range(3):
     if water0[j] is None:
@@ -328,7 +350,7 @@ for j, spr in enumerate(edge_cut):
 win.build(catalog)
 
 # homes: seven looks, each painted from straight above, and the small buildings in the same hand
-homes = Atlas("homes", quality=78)
+homes = Atlas("homes", quality=72)
 dm = cut("homes-domes", 4, 2, grow=16)
 assert len(dm) == 8, len(dm)
 for j in range(4):
@@ -349,6 +371,11 @@ sb[0] = ring2[0]
 assert len(sb) == 8, len(sb)
 for nm, spr, size in zip(["gazebo.0", "bath.0", "sleep.0", "henhouse.1", "goatshed.1", "shed.0", "workshop.0", "greenhouse.0"], sb, [200, 168, 184, 160, 176, 168, 232, 184]):
     homes.add(nm, fit(spr, size), nm.split(".")[0])
+ex = cut("extras", 4, 3, thin=6, grow=14)
+assert len(ex) == 12, len(ex)
+EX = [("mound.0", 200), ("mound.1", 200), ("gate.0", 216), ("gate.1", 216), ("pot.0", 120), ("pot.1", 132), ("sapling.0", 112), ("sapling.1", 112), ("sapling.2", 112), ("stones.0", 132), ("stones.1", 132), ("stones.2", 132)]
+for (nm, size), spr in zip(EX, ex):
+    homes.add(nm, fit(spr, size), nm.split(".")[0])
 homes.build(catalog)
 
 # things: the places
@@ -365,6 +392,8 @@ BN = ["house.0", "house.1", "house.2", "shed.0", "barn.0", "greenhouse.0", "bath
 REPAINTED = {"well.0", "tank.0", "loghive.0", "loghives.0", "nestbox.0", "gate.0", "henhouse.0", "goatshed.0", "bench.0", "skep.0", "compostheap.0", "stump.0"}
 # and the small buildings were painted again, woven, earthen and living-roofed (the small-buildings sheet, in the homes atlas)
 REPAINTED |= {"gazebo.0", "bath.0", "sleep.0", "shed.0", "greenhouse.0"}
+# and the mound and the gate again, with the pot, the saplings and the stepping stones (the extras sheet, in the homes atlas)
+REPAINTED |= {"mound.0"}
 for j, nm in enumerate(BN):
     if nm in REPAINTED:
         continue
@@ -381,10 +410,10 @@ for j, nm in enumerate(FN):
 for j, spr in enumerate(edge_cut):
     things.add(f"edge.{['moss', 'reed', 'stone'][j // 6] if j < 15 else 'flower'}.{j % 6}", fit(spr, 96), "edge")
 top = cut("topdown", 4, 3, thin=14, grow=16, least=0.015)
-TOP = [("well.0", 124), ("tank.0", 124), ("loghive.0", 96), ("loghives.0", 176), ("nestbox.0", 96), ("gate.0", 208), ("henhouse.0", 160), ("goatshed.0", 176), ("bench.0", 120), ("skep.0", 110), ("compostheap.0", 132), ("stump.0", 120)]
+TOP = [("well.0", 124), ("tank.0", 124), ("loghive.0", 96), ("loghives.0", 176), ("nestbox.0", 96), ("gate.old", 0), ("henhouse.0", 160), ("goatshed.0", 176), ("bench.0", 120), ("skep.0", 110), ("compostheap.0", 132), ("stump.0", 120)]
 assert len(top) == 12, len(top)
 for (nm, size), spr in zip(TOP, top):
-    if spr is not None:
+    if spr is not None and size:
         things.add(nm, fit(spr, size), nm.split(".")[0])
 things.build(catalog)
 

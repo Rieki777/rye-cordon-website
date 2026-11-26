@@ -11,4 +11,6 @@ export { default as MapKey } from "./MapKey";
 export type { MapKeyProps } from "./MapKey";
 export { clientToLand } from "./view";
 export { keyFacts, scaleNote } from "./model";
+export { CrownIcon, MapThumb, planFromThumb } from "./icons";
+export type { CrownIconProps } from "./icons";
 export type { KeyFacts } from "./model";

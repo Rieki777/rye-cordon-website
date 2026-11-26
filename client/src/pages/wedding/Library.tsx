@@ -18,6 +18,7 @@ import { guildFor, STRENGTH_NOTE } from "@shared/wedding/guilds";
 import { LIBRARY_CREDIT } from "@shared/wedding/library";
 import { NEIGHBOR_LICENSE, NEIGHBORS, REALM_WORDS, REALMS, type Neighbor, type NeighborGroup, type Realm } from "@shared/wedding/neighbors";
 import { PLANTS, plantById, type Plant, type PlantJob } from "@shared/wedding/plants";
+import { CrownIcon, MapThumb } from "@/components/wedding/map";
 import { LAYERS, type Climate, type Item, type Land, type Layer } from "@shared/wedding/types";
 import { listDesigns, type DesignList } from "./commonsApi";
 import "@/styles/wedding.css";
@@ -62,25 +63,11 @@ function softLoop(pts: [number, number][]): string {
 
 export function Thumbnail({ thumb }: { thumb: Thumb | null }) {
   if (!thumb) return <div aria-hidden className="h-full w-full bg-[var(--wr-sage)]" />;
-  const min = Math.max(thumb.w, thumb.d) * 0.012;
-  const path = thumb.boundary ? softLoop(thumb.boundary) : `M0,0H${thumb.w}V${thumb.d}H0Z`;
+  // the design painted small by the map itself: the same hand as the shared page it opens
   return (
-    <svg viewBox={`0 0 ${thumb.w} ${thumb.d}`} preserveAspectRatio="xMidYMid meet" aria-hidden focusable="false" className="block h-full w-full" style={{ background: "#dfe8c0" }}>
-      <path d={path} fill="#e9f0cf" stroke="#9aa86a" strokeWidth={min * 1.6} strokeLinejoin="round" />
-      {thumb.lines.map((l, i) => (
-        <polyline key={i} points={l.pts.map(([x, y]) => `${x},${y}`).join(" ")} fill="none" stroke={l.k === "creek" ? WATER : l.k === "swale" ? "#2f8a84" : "#d9c08b"} strokeWidth={min * (l.k === "creek" ? 1.4 : 0.9)} strokeLinecap="round" strokeLinejoin="round" />
-      ))}
-      {thumb.marks.map(([x, y, r, k], i) => {
-        const rr = Math.max(r, min * 1.1);
-        const fill = k <= 9 ? LAYER_LEAF[k as Layer] : k === 10 ? WATER : k === 11 ? BUILT : AREA;
-        return (
-          <g key={i}>
-            {k <= 9 ? <circle cx={x + rr * 0.18} cy={y + rr * 0.22} r={rr} fill="#2b2419" fillOpacity={0.13} /> : null}
-            <circle cx={x} cy={y} r={rr} fill={fill} fillOpacity={k === 12 ? 0.45 : 0.88} stroke={k <= 9 ? "#fbf6ea" : "none"} strokeOpacity={0.55} strokeWidth={min * 0.35} />
-          </g>
-        );
-      })}
-    </svg>
+    <div aria-hidden className="pointer-events-none flex h-full w-full items-center justify-center overflow-hidden" style={{ background: "#e6edcc" }}>
+      <MapThumb thumb={thumb} />
+    </div>
   );
 }
 
@@ -242,9 +229,12 @@ function PlantRow({ p }: { p: Plant }) {
   return (
     <li className="rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="m-0 text-[1.1rem] font-semibold leading-tight">{cap(p.name)}</h3>
-          {p.latin ? <p className="m-0 text-[0.95rem] italic text-[var(--wr-soft)]">{p.latin}</p> : null}
+        <div className="flex items-center gap-3">
+          <CrownIcon plantId={p.id} size={36} />
+          <div>
+            <h3 className="m-0 text-[1.1rem] font-semibold leading-tight">{cap(p.name)}</h3>
+            {p.latin ? <p className="m-0 text-[0.95rem] italic text-[var(--wr-soft)]">{p.latin}</p> : null}
+          </div>
         </div>
         <span className="flex-none text-[0.8rem] text-[var(--wr-label)]" style={{ fontFamily: "var(--wr-mono)" }}>
           {layer?.name}
@@ -348,7 +338,10 @@ function Guilds() {
       <ul className="mt-3 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2">
         {guilds.map(({ plant, guild }) => (
           <li key={plant.id} className="rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
-            <h3 className="m-0 text-[1.2rem] font-semibold leading-tight">The {guild.centerName} guild</h3>
+            <h3 className="m-0 flex items-center gap-3 text-[1.2rem] font-semibold leading-tight">
+              <CrownIcon plantId={plant.id} size={40} />
+              <span>The {guild.centerName} guild</span>
+            </h3>
             <p className="mt-1 text-[0.95rem] text-[var(--wr-soft)]">
               Helpers within about {Math.round(guild.radiusM * 10) / 10} m of the trunk.
             </p>
