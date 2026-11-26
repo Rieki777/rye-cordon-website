@@ -8,6 +8,7 @@
  */
 
 import { forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { namingKind } from "@shared/wedding/terms";
 import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
 import { layerOf } from "@shared/wedding/land";
 import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
@@ -333,7 +334,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       seen.add(it.id);
       const say = it.label.trim();
       // what the person called it always wins; a long name wraps to a second line before it is ever cut
-      const raw = say || itemName(it, plan.kind);
+      const raw = say || itemName(it, namingKind(plan));
       const full = raw.charAt(0).toUpperCase() + raw.slice(1);
       const lines = full.length > 20 ? wrapWords(full, Math.max(13, Math.min(22, Math.ceil(full.length / 2) + 2)), 2) : [full];
       const text = lines.reduce((x, y) => (y.length > x.length ? y : x), "");
@@ -473,7 +474,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     const it = model.itemById.get(open.id);
     const f = model.byId.get(open.id);
     if (!it || !f) return null;
-    const kind = itemName(it, plan.kind);
+    const kind = itemName(it, namingKind(plan));
     const say = it.label.trim();
     const title = (say || kind).charAt(0).toUpperCase() + (say || kind).slice(1);
     const more: string[] = [];
@@ -633,7 +634,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
                   claim: claimed?.[it.id],
                   planted: planted?.includes(it.id),
                   unclaimed: claimed !== undefined && !claimed[it.id],
-                  kind: plan.kind,
+                  kind: namingKind(plan),
                 })}
                 onClick={(e) => {
                   e.stopPropagation();
