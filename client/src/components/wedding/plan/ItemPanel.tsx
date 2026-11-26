@@ -26,6 +26,7 @@ import { hasWindowsRole, isRound, reshape, treeShadeLine } from "./nature";
 import HomeLook, { LOOK_WORDS } from "./HomeLook";
 import { useDesignAct } from "./undo";
 import { namingKind } from "@shared/wedding/terms";
+import { PlantRulingChip, useRulingTags } from "./ruling";
 
 const SIZES = [
   { value: "bare-root", label: "Bare root" },
@@ -59,6 +60,7 @@ export interface ItemPanelProps {
 
 export default function ItemPanel({ item, plan, seat, years, notes, taken, onGone, onSelect, onStamp, onGuild, onMarks, bare = false, wide = false }: ItemPanelProps) {
   const { error } = useWedding();
+  const [rulingOn] = useRulingTags(plan.kind);
   const act = useDesignAct();
   const now = useNow(15000);
   const [confirm, setConfirm] = useState(false);
@@ -184,6 +186,11 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
         {item.size ? `, ${SIZES.find((s) => s.value === item.size)?.label.toLowerCase()}` : ""}.
         {crown ? ` ${crown}` : ""}
       </p>
+      {kind === "plant" && rulingOn && plantById(item.plantId)?.ruling ? (
+        <p className="m-0 mt-1.5 text-[13px] text-[var(--wr-soft)]">
+          <PlantRulingChip plantId={item.plantId} on />
+        </p>
+      ) : null}
       {shade ? <p className="m-0 mt-1 text-[15px] text-[var(--wr-river-deep)]">{shade}</p> : null}
       {fromLibrary(item) ? (
         <p className="m-0 mt-1 text-[13px] text-[var(--wr-soft)]">

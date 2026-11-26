@@ -33,6 +33,7 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { Undo2 } from "lucide-react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useStage } from "@/components/wedding/nav";
+import { shouldPin } from "./pin";
 import { Button, Card, Notice, Page, Segmented, Sheet } from "@/components/wedding/kit";
 import { footOf } from "@/components/wedding/map/model";
 import { TROUBLE, usePace, useWedding } from "@/components/wedding/store";
@@ -62,6 +63,8 @@ import SunPanel, { type MapMarks } from "./SunPanel";
 import WhatIsIt from "./WhatIsIt";
 import GuildSheet, { GuildOffer } from "./GuildSheet";
 import Wholeness from "./Wholeness";
+import { TodayCard, takeTodayGo } from "@/components/wedding/today/TodayCard";
+import type { NudgeGo } from "@shared/wedding/today";
 import NeighborsPanel from "./NeighborsPanel";
 import PlantingDayCall from "@/components/wedding/circle/PlantingDayCall";
 import type { Neighbor } from "@shared/wedding/neighbors";
@@ -74,6 +77,8 @@ import DetailSheet, { type SheetHeight } from "./DetailSheet";
 import { PHONE_TABS, SIDE_TABS, TabBar, TabPanels, usePhoneTab, useSideTab, type PhoneTab, type SideTab } from "./StageTabs";
 import ToolPicker, { TOOL_NAMES } from "./ToolPicker";
 import ViewControls, { Popover } from "./ViewControls";
+import { useRulingTags } from "./ruling";
+import AroundHome from "./AroundHome";
 import { DesignActContext, UNDOABLE, isEmptyPlan, landBack, runUndo, saidFor, undoPlanFor, type DesignAct, type UndoPlan } from "./undo";
 import {
   addPoint,
@@ -112,6 +117,7 @@ import {
   rememberLandBefore,
   scaleStep,
   placeItem,
+  groveChoiceItem,
   placeArea,
   remembranceChoice,
   areaDefault,
@@ -349,6 +355,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const [naming, setNaming] = useState<string | null>(null);
   const [fade, setFade] = useState<number | null>(null);
   const [labels, setLabels] = useState(false);
+  const [rulingOn, setRulingOn] = useRulingTags(plan.kind);
   const [hiddenSaved, setHiddenSaved] = useHiddenLayers(plan.id);
   const mapTop = useRef<HTMLDivElement>(null);
   const paletteTop = useRef<HTMLDivElement>(null);
@@ -516,7 +523,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
 
   const design = kindOf(plan);
   const words = wordsFor(design);
-  const groups = useMemo(() => paletteFor(plan.land, design), [plan.land, design]);
+  const hasGrove = plan.items.some((i) => i.role === "zone" && i.grove);
+  const groups = useMemo(() => paletteFor(plan.land, design, { hasGrove }), [plan.land, design, hasGrove]);
   // the slow, whole-design work reads a deferred copy: it catches up a moment after the map has already changed
   const slow = useDeferredValue(plan);
   const notes = useMemo<LandNote[]>(
@@ -588,9 +596,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       // the whole block as it would be pinned: the map and its line, and the tabs (inside it, or on their own)
       const tabs = pinRef.current ? 0 : (tabsOnly.current?.getBoundingClientRect().height ?? 0) + 8;
       const block = el.getBoundingClientRect().height + tabs;
-      const left = h - bar() - block;
       // a little give either way, so a line under the map that comes and goes never flips it back and forth
-      const should = h >= PIN_MIN_H && left >= h * (pinRef.current ? PIN_LEFT - 0.02 : PIN_LEFT + 0.02);
+      const should = shouldPin(h, bar(), block, pinRef.current, { minH: PIN_MIN_H, left: PIN_LEFT });
       if (should !== pinRef.current) {
         pinRef.current = should;
         setPin(should);
@@ -740,9 +747,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     async (c: Choice, at: Point, p: Plan): Promise<boolean> => {
       if (c.kind === "gift" || c.kind === "line") return false;
       if (c.kind === "layer") {
-        const item = layerPlantItem(c.layer, at);
+        const named = c.plantId ? plantById(c.plantId) : undefined;
+        const item = named ? { ...layerPlantItem(c.layer, at, named.name), plantId: named.id } : layerPlantItem(c.layer, at);
         const r = await addItem(item);
-        if (r?.id) {
+        if (r?.id && named) setSaid(`Placed ${named.name.toLowerCase()}. Tap the land again for another, or press Done.`);
+        else if (r?.id) {
           // "What is it?" asks once for a run of the same layer; the next ones wait to be named in their details
           if (asked.current !== c.layer) {
             asked.current = c.layer;
@@ -752,13 +761,20 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         }
         return !!r;
       }
-      const item = c.kind === "place" ? placeItem(c.role, at, p, c.label) : singleItem(c, at, p);
+      const item = c.kind === "place" ? (c.grove ? groveChoiceItem(at, p) : placeItem(c.role, at, p, c.label)) : singleItem(c, at, p);
       const r = await addItem(item);
       // a remembrance tree is placed once: the palette lets it go, and the tree stays selected
       if (r && c.kind === "plant" && c.remembrance) {
         setChoice(null);
         setTool("select");
         setSaid(p.kind === "land" ? REMEMBRANCE.doneLand : REMEMBRANCE.done);
+        return true;
+      }
+      // lane GROVE: a design has one family grove, so the palette lets it go once it is placed
+      if (r && c.kind === "place" && c.grove) {
+        setChoice(null);
+        setTool("select");
+        setSaid("Placed the family grove.");
         return true;
       }
       if (r) setSaid(`Placed ${(item?.label ?? "it").replace(/^A(n?) /, "a$1 ")}. Tap the land again for another, or press Done.`);
@@ -919,7 +935,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setChoice(c);
     clearDrawing();
     if (c.kind === "line") setTool("line");
-    else if (c.kind === "place" && c.role === "zone") setTool("area");
+    else if (c.kind === "place" && c.role === "zone" && !c.grove) setTool("area");
     else if (tool === "select" || tool === "talk" || tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp" || tool === "corner") setTool("place");
     else if ((tool === "row" || tool === "area" || tool === "child") && !isPlantChoice(c)) setTool("place");
     setSaid("");
@@ -1147,6 +1163,20 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const onPickCorner = useEvent(pickCornerSpot);
   const onOpenDetails = useEvent(openDetails);
   const onGrowAnnuals = useEvent(() => void growAnnuals());
+  // lane NUDGE: a Today nudge about this design opens what it names right here
+  const onToday = useEvent((g: NudgeGo) => {
+    if (g.stage !== "design") return false;
+    if (g.gauge) goTo(g.gauge);
+    else if (g.id && plan.items.some((i) => i.id === g.id)) openDetails(g.id);
+    else if (g.panel === "land") (wide ? setSideTab("land") : setPhoneTab("land"));
+    return true;
+  });
+  // a gauge or order nudge chosen on Living on it (or the returning card) is done here once the design has opened
+  useEffect(() => {
+    const g = takeTodayGo(plan.id);
+    if (g) window.setTimeout(() => onToday(g), 60);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const onStartNote = useEvent(() => setDraft({ at: { x: live.current.plan.land.widthM / 2, y: live.current.plan.land.depthM / 2 } }));
   const onShowNote = useEvent(showNote);
   const onStartLandTool = useEvent(startLandTool);
@@ -1477,8 +1507,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
 
   const growPanel = (
     <div className="flex flex-col gap-3">
+      {/* lane NUDGE: one thing to consider today; what it points to on this screen opens here */}
+      <TodayCard here={onToday} />
       <MemoWholeness plan={slow} onGo={onGo} />
       <MemoSun plan={slow} onMarks={setMarks} show={sunShow} />
+      <AroundHome plan={slow} />
       <MemoNeighbors plan={slow} onPlace={onPlaceHome} />
       <MemoCorner plan={slow} onPickSpot={onPickCorner} onHand={setHandTo} onSelect={selectQuietly} onEdit={onOpenDetails} />
       <MemoLandNotes notes={notes} counts={counts} kind={design} onSelect={onOpenDetails} onGrowAnnuals={onGrowAnnuals} />
@@ -1603,6 +1636,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     yearsLabel: words.years,
     labels,
     onLabels: setLabels,
+    ruling: rulingOn,
+    onRuling: setRulingOn,
     layers,
     hidden: hideLayers,
     onToggle: onToggleLayer,
@@ -1615,7 +1650,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   if (wide) {
     const palette = (
       <div ref={paletteTop}>
-        <MemoPalette groups={groups} choice={choice} onChoose={onChoose} onGift={onGift} layout="column" kind={design} show={showGroup} />
+        <MemoPalette groups={groups} choice={choice} onChoose={onChoose} onGift={onGift} layout="column" kind={design} show={showGroup} ruling={rulingOn} land={plan.land} />
       </div>
     );
     // the rails stay under the site's bar while the page moves, each with its own scroll and a soft fade at its foot
@@ -1686,7 +1721,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       {toolPicker}
       {tool === "select" ? <p className="m-0 text-sm text-[var(--wr-soft)]">{hint}</p> : null}
       <div ref={paletteTop} className="scroll-mt-20">
-        <MemoPalette groups={groups} choice={choice} onChoose={onChoose} onGift={onGift} layout="strip" kind={design} show={showGroup} />
+        <MemoPalette groups={groups} choice={choice} onChoose={onChoose} onGift={onGift} layout="strip" kind={design} show={showGroup} ruling={rulingOn} land={plan.land} />
       </div>
     </div>
   );

@@ -1,15 +1,19 @@
 /*
- * The wedding day's small pure rules: who reads which line, whose turn it is,
- * how long is left, how a date reads, and which guest cards to print. Kept
- * apart from the screens so they can be tested without a browser. No em dashes.
+ * The wedding day's small pure rules: how a date reads, the speech's lines and
+ * counts, and which guest cards to print. Kept apart from the screens so they
+ * can be tested without a browser. (Whose turn it is and how long is left went
+ * with the phones in hand, 2026-11-26: the speech is read from paper.)
+ * No em dashes.
  */
 
 import { num } from "@/components/wedding/kit/num";
 import { itemName } from "@shared/wedding/geometry";
 import { plantById, plantShort } from "@shared/wedding/plants";
-import { layerOf, rowShares, speechLines, speechMinutes, spotNumbers, walkTo, type ClaimLike, type SpeechLine } from "@shared/wedding/land";
-import { laterRounds, roundName, seedCardLine, seedKind } from "@shared/wedding/dayWords";
+import { layerOf, rowShares, speechLines, spotNumbers, type ClaimLike, type SpeechLine } from "@shared/wedding/land";
+import { seedCardLine, seedKind } from "@shared/wedding/dayWords";
 import { who, namingKind } from "@shared/wedding/terms";
+import { onePerPerson } from "@shared/wedding/claimants";
+import { landmarkWalk, mergeStretches, metersWalk } from "@shared/wedding/whereGo";
 import type { Day, Item, ItemRole, Layer, Plan, Season, Seat } from "@shared/wedding/types";
 import { ROLE_KIND, layerInfo } from "@shared/wedding/types";
 
@@ -48,27 +52,6 @@ export function seasonOf(ymd: string | undefined, hemisphere: "N" | "S"): Season
   if (hemisphere === "N") return north;
   return ({ spring: "autumn", summer: "winter", autumn: "spring", winter: "summer" } as const)[north];
 }
-
-/** Who reads line `index`: the speakers take turns. `shift` lets the reader pass the turn by hand. */
-export function speakerFor(speakers: Seat[], index: number, shift = 0): Seat {
-  const list: Seat[] = speakers.length ? speakers : ["a"];
-  return list[(((index + shift) % list.length) + list.length) % list.length];
-}
-
-/** Whole minutes of speech left from line `at` to the end, counting the line being read. */
-export function minutesLeft(lines: SpeechLine[], at: number): number {
-  if (at >= lines.length) return 0;
-  return speechMinutes(lines.slice(Math.max(0, at)));
-}
-
-/** The claim ids of this person on a line who are not yet standing on their spot. */
-export function claimsToArrive(line: SpeechLine | undefined, mine: string[], arrived: string[]): string[] {
-  if (!line) return [];
-  return line.claimIds.filter((id) => mine.includes(id) && !arrived.includes(id));
-}
-
-/** Is the line being read one of this person's, and have they not arrived? */
-export const isMyTurn = (line: SpeechLine | undefined, mine: string[], arrived: string[]) => claimsToArrive(line, mine, arrived).length > 0;
 
 /** Swap line `index` with its neighbor in the order. Returns the new order of item ids. */
 export function moveLine(order: string[], index: number, by: -1 | 1): string[] {
@@ -126,30 +109,24 @@ export function stretchText(item: Item, claims: ClaimLike[], claimId: string): s
   return s.from === s.to ? `Your plant is number ${s.from} of ${num(item.qty)} in the row.` : `Your stretch is plants ${s.from} to ${s.to} of ${num(item.qty)} in the row.`;
 }
 
+/** The stretches of a row one person plants with more than one claim, joined where they touch, in words. */
+export function stretchesText(item: Item, claims: ClaimLike[], claimIds: string[]): string {
+  if (!item.row) return "";
+  const parts = mergeStretches(rowShares(item, claims).filter((r) => claimIds.includes(r.claimId)).map((r) => ({ from: r.from, to: r.to })));
+  if (!parts.length) return "";
+  if (parts.length === 1) {
+    const s = parts[0];
+    if (s.from === 1 && s.to === item.qty) return `You plant the whole row, ${num(item.qty)} plants.`;
+    return s.from === s.to ? `Your plant is number ${s.from} of ${num(item.qty)} in the row.` : `Your stretch is plants ${s.from} to ${s.to} of ${num(item.qty)} in the row.`;
+  }
+  const say = parts.map((s) => (s.from === s.to ? `plant ${s.from}` : `plants ${s.from} to ${s.to}`));
+  return `Your stretches are ${say.slice(0, -1).join(", ")} and ${say[say.length - 1]}, of ${num(item.qty)} in the row.`;
+}
+
 /** The short seed line for a printed card, or "" when the item is not a seed or a bare root plant. */
 export function seedLineFor(item: Pick<Item, "role" | "size" | "plantId">): string {
   const kind = seedKind(item);
   return kind ? seedCardLine(kind) : "";
-}
-
-/**
- * The speech lines of one later round, numbered from 1 on their own. The
- * round's plants are set down as if they were planted on a day of their own,
- * so the same walk order and the same words serve a second planting day. The
- * model has no field for which round a reader is on, so this reading is local
- * to a phone and nothing about it is saved.
- */
-export function roundLines(plan: Plan, day: Day, claims: ClaimLike[], round: string): { lines: SpeechLine[]; items: Item[] } {
-  const items = plan.items.filter((i) => ROLE_KIND[i.role] === "plant" && i.when === "later" && roundName(i) === round);
-  const asDay: Plan = { ...plan, items: items.map((i) => ({ ...i, when: "day" as const })) };
-  const own: Day = { ...day, order: [], spots: undefined };
-  return { lines: speechLines(asDay, own, claims), items };
-}
-
-/** The round named by the last part of a day address ("r2" is the second round), or undefined. */
-export function roundFromId(items: Item[], id: string | undefined): string | undefined {
-  const m = /^r(\d{1,3})$/.exec(id ?? "");
-  return m ? laterRounds(items)[Number(m[1]) - 1]?.name : undefined;
 }
 
 export interface GuestCard {
@@ -159,7 +136,10 @@ export interface GuestCard {
   spot?: number;
   name: string;
   label: string;
+  /** the walk from the gate in landmark words, the same words as the person's own page */
   walk: string;
+  /** and in meters, second */
+  meters: string;
   care: string;
   /** the books' seed line for a seed or a bare root plant, or "" for anything else */
   seed: string;
@@ -167,28 +147,36 @@ export interface GuestCard {
 }
 
 /**
- * One card for each live claim on a wedding day item. A claim that is
- * waiting for the couple's yes, or has been released, never gets one.
- * Cards come in stake order.
+ * One card for each person on each wedding day item: two claims of one
+ * person on one row (the same `who`) are one card with both stretches. A
+ * claim that is waiting for the couple's yes, or has been released, never
+ * gets one. Cards come in stake order.
  */
-export function guestCards(plan: Plan, day: Day, claims: (ClaimLike & { pending?: boolean; releasedAt?: string })[]): GuestCard[] {
+export function guestCards(plan: Plan, day: Day, claims: (ClaimLike & { pending?: boolean; releasedAt?: string; who?: string })[]): GuestCard[] {
   const spots = spotNumbers(plan, day);
   const byId = new Map(plan.items.map((i) => [i.id, i]));
   const cards: GuestCard[] = [];
+  const done = new Set<string>();
   for (const c of claims) {
     if (c.pending || c.releasedAt) continue;
     const item = byId.get(c.itemId);
     if (!item || item.when !== "day") continue;
+    if (c.who) {
+      if (done.has(`${c.who}|${item.id}`)) continue;
+      done.add(`${c.who}|${item.id}`);
+    }
+    const same = c.who ? claims.filter((o) => o.who === c.who && o.itemId === item.id && !o.pending && !o.releasedAt).map((o) => o.id) : [c.id];
     cards.push({
       claimId: c.id,
       itemId: item.id,
       spot: spots[item.id],
       name: printName(c.name),
       label: scrub(item.label) || itemName(item, namingKind(plan)),
-      walk: walkTo(item, plan),
+      walk: landmarkWalk(item, plan),
+      meters: metersWalk(item, plan.land),
       care: careLine(item),
       seed: seedLineFor(item),
-      stretch: stretchText(item, claims, c.id),
+      stretch: same.length > 1 ? stretchesText(item, claims, same) : stretchText(item, claims, c.id),
     });
   }
   return cards.sort((a, b) => (a.spot ?? 1e6) - (b.spot ?? 1e6) || (a.claimId < b.claimId ? -1 : 1));
@@ -298,7 +286,8 @@ export function plantList(plan: Plan, day: Day, claims: (ClaimLike & { pending?:
       name: item.variety ? `${name}, ${scrub(item.variety)}` : name,
       qty: item.qty,
       form: item.size ? FORM_WORD[item.size] : "",
-      bringers: mine.map((c) => printName(c.name)),
+      // lane TRUST: one person who brings two stretches is one name on the list
+      bringers: onePerPerson(mine).map((p) => printName(p.name)),
       open: Math.max(0, item.qty - taken),
     };
   };

@@ -17,6 +17,7 @@ import { GAMES, LAND_COPY, STAGE_COPY, WELCOME } from "@shared/wedding/copy";
 import { who, unwed } from "@shared/wedding/terms";
 import { LIMITS, type Gathering } from "@shared/wedding/types";
 import { GatheringForm, type GatheringValues } from "./GatheringForm";
+import { WelcomeGrows } from "./Grove";
 import { addedLine, dayWords, readName, safeUrl, timeWords, writeName } from "./helpers";
 
 /** The forty-day welcome of a child belongs with the teaching of a tree for each child. */
@@ -322,6 +323,10 @@ function Gatherings({
               {WELCOME.button}
             </Button>
           </ButtonRow>
+          {/* lane GROVE: saplings for the child's orchard, and a place for the child's name */}
+          <div className="mt-4">
+            <WelcomeGrows />
+          </div>
           <div className="mt-3">
             <CanonPanel panel={WELCOME_PANEL} />
           </div>

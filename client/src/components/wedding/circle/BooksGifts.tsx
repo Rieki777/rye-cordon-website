@@ -177,7 +177,6 @@ function CareOffer() {
 
 export function RoundsCard() {
   const { view, items } = useCircleData();
-  const { href } = useStage();
   const rounds = laterRounds(items);
   if (!rounds.length) return null;
   return (
@@ -191,7 +190,7 @@ export function RoundsCard() {
       <ul className="m-0 mt-3 flex list-none flex-col gap-4 p-0">
         {rounds.map((r, k) => (
           <li key={r.name} className="border-t pt-3" style={{ borderColor: "var(--wr-line)" }}>
-            <RoundCall name={r.name} count={r.items.reduce((n, i) => n + i.qty, 0)} gatherings={view.circle.gatherings} readHref={href("day", `r${k + 1}`)} />
+            <RoundCall name={r.name} count={r.items.reduce((n, i) => n + i.qty, 0)} gatherings={view.circle.gatherings} />
           </li>
         ))}
       </ul>
@@ -199,7 +198,7 @@ export function RoundsCard() {
   );
 }
 
-function RoundCall({ name, count, gatherings, readHref }: { name: string; count: number; gatherings: ReturnType<typeof useCircleData>["view"]["circle"]["gatherings"]; readHref: string }) {
+function RoundCall({ name, count, gatherings }: { name: string; count: number; gatherings: ReturnType<typeof useCircleData>["view"]["circle"]["gatherings"] }) {
   const { view } = useCircleData();
   const { run, busy, why } = useTry();
   const g = roundGathering(gatherings, name);
@@ -244,9 +243,6 @@ function RoundCall({ name, count, gatherings, readHref }: { name: string; count:
               {ROUNDS.clear}
             </Button>
           ) : null}
-          <Button variant="outline" href={readHref}>
-            {ROUNDS.read}
-          </Button>
         </div>
       </form>
     </div>

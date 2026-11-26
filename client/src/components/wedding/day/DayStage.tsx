@@ -1,17 +1,17 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * The "day" stage of the wedding rite: the speech from the mound, the words
- * and the crowning, and the planting. The couple get the reader. Households
- * and guests get a calm phone that turns gold when it is their turn. The
- * phone refreshes every few seconds; the printed pack is the plan.
+ * The "day" stage. Nobody holds a phone through the day: the speech is read
+ * from paper. The people putting it on get a calm page with Share locations
+ * and the print pack; each household and guest gets "Where your things go",
+ * their own spots on the map and the walk from the gate. The page follows
+ * the design at the store's ordinary pace; nothing here asks faster.
  */
 
-import { usePace, useWedding } from "@/components/wedding/store";
-import GuestDay from "./GuestDay";
+import { useWedding } from "@/components/wedding/store";
 import PartnerDay from "./PartnerDay";
+import WhereThingsGo from "./WhereThingsGo";
 
 export default function DayStage() {
   const { view } = useWedding();
-  usePace(2500);
-  return view.role === "partner" ? <PartnerDay /> : <GuestDay />;
+  return view.role === "partner" ? <PartnerDay /> : <WhereThingsGo />;
 }

@@ -13,6 +13,8 @@ import { Button, ButtonRow, TextArea } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { WHO_MEET } from "@shared/wedding/copy";
 import { LIMITS } from "@shared/wedding/types";
+import { LazyCharts } from "@/components/wedding/love/LazyCharts";
+import { designingAlone } from "@shared/wedding/terms";
 import { Fold, From } from "./Fold";
 
 /** the teaching, the one text, and its two buttons */
@@ -63,6 +65,8 @@ export function WhoIHopeToMeetBody() {
           </p>
         ) : null}
       </form>
+      {/* lane LOVE: one's own Human Design and Gene Keys, for a person designing alone */}
+      {designingAlone(view.plan) ? <LazyCharts solo /> : null}
     </div>
   );
 }

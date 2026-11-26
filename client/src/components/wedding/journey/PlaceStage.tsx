@@ -1084,8 +1084,8 @@ export default function PlaceStage() {
           <Segmented
             label="Size"
             options={[
-              ...sizes.map((z) => ({ value: z.value as string, label: z.label, sub: `About ${Math.round(z.w)} by ${Math.round(z.d)} m${z.ideal ? ". The books' ideal" : ""}` })),
-              { value: "own", label: isLand ? "My own size" : "Our own size", sub: `${Math.round(land.widthM)} by ${Math.round(land.depthM)} m` },
+              ...sizes.map((z) => ({ value: z.value as string, label: z.label, sub: `About ${Math.round(z.w).toLocaleString("en-US")} by ${Math.round(z.d).toLocaleString("en-US")} m${z.ideal ? ". The books' ideal" : ""}` })),
+              { value: "own", label: isLand ? "My own size" : "Our own size", sub: `${Math.round(land.widthM).toLocaleString("en-US")} by ${Math.round(land.depthM).toLocaleString("en-US")} m` },
             ]}
             value={own ? "own" : preset}
             onChange={(v) => {

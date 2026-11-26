@@ -15,11 +15,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Button, ButtonRow, Card, Check, Field, Notice, Page, Segmented, Select, TextArea } from "@/components/wedding/kit";
+import { RestDayCard } from "@/components/wedding/today/RestDayField";
 import PlantingDayCall from "@/components/wedding/circle/PlantingDayCall";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
+import { forgetDesign, touchDesign } from "@/components/wedding/journey/linkMemory";
 import { useStage } from "@/components/wedding/nav";
 import { ForWhom } from "@/components/wedding/ring/KinSection";
 import { WhoIHopeToMeet } from "@/components/wedding/ring/WhoIHopeToMeet";
+import { LandLoveStory } from "@/components/wedding/love/LandLoveStory";
+import SettlementCard from "@/components/wedding/settlement/SettlementCard";
 import { linkFor, useWedding } from "@/components/wedding/store";
 import { LAND_COPY, PRIVACY_NOTE, SETTINGS_MORE, STAGE_COPY, TAKEN_DOWN, TAKEN_DOWN_BEFORE } from "@shared/wedding/copy";
 import { COMMONS_LIMITS, leaks, publicCopy } from "@shared/wedding/commons";
@@ -226,7 +230,10 @@ export default function SettingsStage() {
     if (sample) return;
     let alive = true;
     void links().then((l) => {
-      if (alive) setAll(l);
+      if (!alive) return;
+      setAll(l);
+      // lane TRUST: a replaced link is the one this browser remembers from now on
+      if (l?.me) touchDesign(plan.id, me, { key: l.me });
     });
     return () => {
       alive = false;
@@ -268,13 +275,15 @@ export default function SettingsStage() {
     setExporting("working");
     try {
       const sid = base.split("/")[2] ?? "";
-      const res = await fetch("/api/w/export", { headers: { "X-Wedding": sid }, credentials: "same-origin" });
-      if (!res.ok) throw new Error("export");
+      // lane TRUST: one zip with the design, the picture under the map, every photo and a README
+      const res = await fetch("/api/w/download", { headers: { "X-Wedding": sid }, credentials: "same-origin" });
+      if (!res.ok) throw new Error("download");
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${isLand ? "my-design" : "our-wedding"}-${new Date().toISOString().slice(0, 10)}.json`;
+      const named = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
+      a.download = named ?? `${isLand ? "my-design" : plan.couple.together ? "our-space-of-love" : "our-wedding"}-${new Date().toISOString().slice(0, 10)}.zip`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -287,7 +296,11 @@ export default function SettingsStage() {
 
   async function deleteAsk() {
     const r = await act({ step: "delete.ask" });
-    if (r?.deleted) setGoodbye(true);
+    if (r?.deleted) {
+      // lane TRUST: a deleted design leaves this browser's list of designs
+      forgetDesign(plan.id);
+      setGoodbye(true);
+    }
     setTyped("");
   }
 
@@ -335,15 +348,16 @@ export default function SettingsStage() {
       )}
 
       {alone ? (
-        <details className="mt-4 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
-          <summary className="min-h-[44px] cursor-pointer py-2 text-[1rem] font-medium">
-            <span>Who I hope to meet, if I want to say it</span>
-          </summary>
-          <div className="mt-2">
-            <WhoIHopeToMeet />
-          </div>
-        </details>
-      ) : null}
+        // one fold, not two inside each other: a single tap opens it
+        <div className="mt-4">
+          <WhoIHopeToMeet />
+        </div>
+      ) : (
+        <LandLoveStory />
+      )}
+
+      {/* lane NUDGE: the weekly rest day */}
+      <RestDayCard />
 
       {isLand ? null : (
       <>
@@ -468,11 +482,13 @@ export default function SettingsStage() {
       </Card>
 
       <ShareCard />
+      {/* lane SETTLE: begin, open or join a settlement of many domains */}
+      <SettlementCard />
 
       {!sample ? (
         <Card className="mt-4">
           <h2 className="m-0 text-[1.3rem] font-medium">Download everything</h2>
-          <p className="wr-hint">{isLand ? LAND_COPY.downloadHint : unwed(plan, "One file with the whole wedding in it: the design, the circle and your notes. Keep it somewhere safe.")}</p>
+          <p className="wr-hint">{isLand ? LAND_COPY.downloadHint : unwed(plan, "One zip file with the whole wedding in it: the design, the circle, your notes, the picture under the map and every photo, with a note inside saying what each file is. Keep it somewhere safe.")}</p>
           <ButtonRow className="mt-2">
             <Button variant="outline" onClick={() => void download()} disabled={exporting === "working"}>
               {exporting === "working" ? "Preparing" : "Download everything"}

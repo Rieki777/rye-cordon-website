@@ -85,6 +85,142 @@ export function pageCircle(sid: string, store: Store | null = storage()): { role
 /** A planting day's household or guest link shuts while the day is called off: the closed page says so. */
 export const shutByCalledOff = (who: { role: CircleRole; land: boolean } | null) => !!who && who.land && who.role !== "elder";
 
+/* ---------------- lane TRUST: designs on this device ---------------- */
+
+/*
+ * The designs a partner has opened in this browser, so a person who closed
+ * the tab (on a phone, with no email given) can find their way back. Unlike
+ * everything above, a record here holds the private link itself: that is its
+ * whole purpose. It lives in this browser only, the list says so plainly, and
+ * each design has an obvious "Forget on this device". Only a partner's design
+ * is ever remembered here; an elder, a household or a guest keeps nothing but
+ * the role memory above.
+ */
+
+export type DeviceKind = "wedding" | "together" | "land";
+
+export interface DeviceDesign {
+  /** the design's plan id */
+  id: string;
+  seat: "a" | "b";
+  /** the page address part: /w/<sid> */
+  sid: string;
+  title: string;
+  kind: DeviceKind;
+  /** ISO time it was last opened here */
+  lastOpened: string;
+  /** the private link's key: /w#<key> */
+  key: string;
+  /** the person pressed "I have kept it" on the first-link card, or saw the link when the design was made */
+  kept?: boolean;
+}
+
+export const DEVICE_KEY = "wr-designs";
+/** more than this and the oldest are let go */
+export const DEVICE_MAX = 30;
+
+const isRecord = (r: unknown): r is DeviceDesign => {
+  if (!r || typeof r !== "object") return false;
+  const d = r as Record<string, unknown>;
+  return (
+    typeof d.id === "string" &&
+    (d.seat === "a" || d.seat === "b") &&
+    typeof d.sid === "string" &&
+    typeof d.title === "string" &&
+    (d.kind === "wedding" || d.kind === "together" || d.kind === "land") &&
+    typeof d.lastOpened === "string" &&
+    typeof d.key === "string" &&
+    /^[A-Za-z0-9_-]{16,64}$/.test(d.key)
+  );
+};
+
+function readAll(store: Store | null): DeviceDesign[] {
+  try {
+    const raw = store?.getItem(DEVICE_KEY);
+    if (!raw) return [];
+    const list = JSON.parse(raw) as unknown;
+    return Array.isArray(list) ? list.filter(isRecord) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeAll(list: DeviceDesign[], store: Store | null) {
+  try {
+    store?.setItem(DEVICE_KEY, JSON.stringify(list.slice(0, DEVICE_MAX)));
+  } catch {
+    /* storage can be blocked or full */
+  }
+}
+
+const newestFirst = (a: DeviceDesign, b: DeviceDesign) => b.lastOpened.localeCompare(a.lastOpened);
+
+/** The designs remembered in this browser, the last opened first. */
+export function deviceDesigns(store: Store | null = storage()): DeviceDesign[] {
+  return readAll(store).sort(newestFirst);
+}
+
+/** One design as this browser remembers it, for this seat. */
+export function deviceDesign(id: string, seat: "a" | "b", store: Store | null = storage()): DeviceDesign | null {
+  return readAll(store).find((d) => d.id === id && d.seat === seat) ?? null;
+}
+
+/** Remember a design, or bring what is remembered up to date. `kept` once true stays true. */
+export function rememberDesign(rec: Omit<DeviceDesign, "kept"> & { kept?: boolean }, store: Store | null = storage()) {
+  const all = readAll(store);
+  const old = all.find((d) => d.id === rec.id && d.seat === rec.seat);
+  const next: DeviceDesign = { ...old, ...rec, kept: !!(old?.kept || rec.kept) };
+  if (!next.kept) delete next.kept;
+  writeAll([next, ...all.filter((d) => d !== old)].sort(newestFirst), store);
+}
+
+/** Change what is remembered of a design that is already remembered; nothing when it is not. */
+export function touchDesign(id: string, seat: "a" | "b", patch: Partial<Omit<DeviceDesign, "id" | "seat">>, store: Store | null = storage()): boolean {
+  const all = readAll(store);
+  const old = all.find((d) => d.id === id && d.seat === seat);
+  if (!old) return false;
+  const next = { ...old, ...patch, kept: !!(old.kept || patch.kept) } as DeviceDesign;
+  if (!next.kept) delete next.kept;
+  writeAll(all.map((d) => (d === old ? next : d)), store);
+  return true;
+}
+
+/** Forget a design in this browser (every seat of it, or one). The design itself is not touched. */
+export function forgetDesign(id: string, seat?: "a" | "b", store: Store | null = storage()) {
+  writeAll(readAll(store).filter((d) => !(d.id === id && (!seat || d.seat === seat))), store);
+}
+
+/**
+ * lane SEC3: end this browser's sessions for these pages. The server clears
+ * their cookies, so a design forgotten here no longer opens from the
+ * browser's history. True when the server said so.
+ */
+export async function signOutHere(sids: string[]): Promise<boolean> {
+  const list = Array.from(new Set(sids.filter((s) => /^[A-Za-z0-9_-]{10}$/.test(s))));
+  if (!list.length) return true;
+  try {
+    const res = await fetch("/api/w/leave", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sids: list }) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Forget whatever was remembered under this page address (a design that is gone). */
+export function forgetBySid(sid: string, store: Store | null = storage()) {
+  if (!sid) return;
+  writeAll(readAll(store).filter((d) => d.sid !== sid), store);
+}
+
+/** Forget whatever was remembered with this key (a link that no longer opens anything). */
+export function forgetByKey(key: string, store: Store | null = storage()) {
+  if (!key) return;
+  writeAll(readAll(store).filter((d) => d.key !== key), store);
+}
+
+/** The kind of a design, as the list names it. */
+export const deviceKind = (plan: { kind?: string; couple: { together?: boolean } }): DeviceKind => (plan.kind === "land" ? "land" : plan.couple.together ? "together" : "wedding");
+
 /** Remember the stage a partner is on, for the next time they open their link. */
 export function rememberStage(planId: string, stage: StageId, store: Store | null = storage()) {
   try {

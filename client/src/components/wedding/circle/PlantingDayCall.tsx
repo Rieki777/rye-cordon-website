@@ -18,12 +18,14 @@ import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { PLANTING_CALL, callOffBlocked } from "@shared/wedding/dayWords";
 import { designingAlone } from "@shared/wedding/terms";
 import { AskFirst, useTry } from "./ui";
+import { WhatTheyWillSee } from "./WhatTheyWillSee";
 
 export default function PlantingDayCall({ className }: { className?: string }) {
   const { view } = useWedding();
   const { href } = useStage();
   const { run, busy, why } = useTry();
   const [refused, setRefused] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   if (view.role !== "partner" || view.plan.kind !== "land") return null;
   const called = !!view.plan.plantingDay;
   // anyone bringing a plant keeps the day in place: the step refuses, and we say so before it comes to that
@@ -89,12 +91,22 @@ export default function PlantingDayCall({ className }: { className?: string }) {
             />
             )}
           </>
-        ) : (
-          <Button size="large" disabled={busy} onClick={() => void run({ step: "plan.plantingDay", on: true })}>
+        ) : reviewing ? null : (
+          // lane TRUST: before anyone is asked in, the step that lists what they will see
+          <Button size="large" disabled={busy} onClick={() => setReviewing(true)}>
             {PLANTING_CALL.call}
           </Button>
         )}
       </div>
+      {!called && reviewing ? (
+        <WhatTheyWillSee
+          goLabel={PLANTING_CALL.call}
+          go={async () => {
+            if (await run({ step: "plan.plantingDay", on: true })) setReviewing(false);
+          }}
+          back={() => setReviewing(false)}
+        />
+      ) : null}
     </Card>
   );
 }

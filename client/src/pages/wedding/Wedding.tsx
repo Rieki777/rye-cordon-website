@@ -14,6 +14,7 @@ import { pageCircle, rememberPage, rememberStage, shutByCalledOff } from "@/comp
 import { stagesFor, STAGES } from "@shared/wedding/stages";
 import { designTitle, designingAlone } from "@shared/wedding/terms";
 import { preloadStage, STAGE_VIEW } from "./registry";
+import { TodayReturn } from "@/components/wedding/today/TodayReturn";
 import "@/styles/wedding.css";
 
 /**
@@ -62,6 +63,8 @@ export function StageHost() {
   }, [stage, view.role, view.plan.kind, view.plan.plantingDay]);
   return (
     <Shell>
+      {/* lane NUDGE: a partner back after a day or more away meets Today above the stage, never in front of it */}
+      <TodayReturn />
       <ErrorBoundary resetKey={stage}>
         <Suspense fallback={<div className="min-h-[60vh]" />}>
           <View />

@@ -1,10 +1,20 @@
 # Space of Love: what to build next
 
-Rye's answers of 2026-11-26 to the open rows of the canon list (`space-of-love-canon-gaps.md`). This is the build list for after the end-to-end walk is done. Nothing here is built yet. Numbers in brackets are the rows of the canon list.
+Rye's answers of 2026-11-26 to the open rows of the canon list (`space-of-love-canon-gaps.md`). Numbers in brackets are the rows of the canon list.
+
+## Where it stands (2026-11-26, after the second build)
+
+Built, and seen working in the running app by three reviews: Share locations and each person's "Where your things go" page; the kept fit with each person's own dot and "Open in Google Maps" (the light way, no key); the family grove with a tree for a birth and a tree in remembrance, the welcome-place pins, speaking with those who have gone and the names written at the family tree (A); the Today card with one thing to consider, the hour of silence, picturing the land, and the weekly rest day (B); a settlement of many domains, with work parties, open days and common gatherings (C); the love story with Human Design and Gene Keys (D); ruling bodies as a tag on each plant (E). Each section below says the same.
+
+Still to do:
+- **Google's satellite layer** under the painted map (the full way below). It needs Rye's Google Cloud key and billing, and his decision.
+- **Dawn and dusk**, and **"Who this land is for" on paper**: both waiting on Rye (see "Waiting on Rye").
+- **Offline use.**
+- **Spanish.**
 
 Rules that still hold for all of it: private by default; the books' teachings are told as the books' telling, never as our own claim; no health advice in our own voice; a line to check local law wherever the law may differ by place; vegetarian; a person alone is never "we"; Rye's first person; no em or en dashes; American spelling.
 
-## First: the day, with no phones in hand
+## First: the day, with no phones in hand (built, apart from the satellite layer)
 
 Rye's words, 2026-11-26: "we won't do the speech live and have people using their phones. Instead there should be a 'Share Locations' button that sends each person (depending on what they claimed) to where in the plan they need to bring their things and show them on the map. Let's plan for a google integration so that they can see their own dot on the map where they're at and where the plant/animal/etc they have needs to go."
 
@@ -22,7 +32,7 @@ How the dot can work, and where Google comes in:
 
 Suggested order: Share locations with each person's page (no location needed), then the kept fit with the dot and "Open in Google Maps", then decide on the satellite layer.
 
-## A. The family grove: birth, death and the family tree
+## A. The family grove: birth, death and the family tree (built)
 
 Rye's words: a "birth and death" celebration where we plant trees with placentas and ashes (or bodies where permitted), an ancestors grove and a "family tree".
 
@@ -39,36 +49,36 @@ To build:
 
 One decision recorded: the books' advice about hospitals and what to refuse stays out, and so do health claims about the placenta. Planting a tree with it, as a celebration, is in.
 
-## B. The day's nudge
+## B. The day's nudge (built)
 
 - **A daily nudge that stores nothing**, for the hour of silent thought and for thinking the domain. [27, 31]
 - **What to consider today.** Once a design is begun, each day offers one small thing to think about that moves the design along: the next missing piece from "How whole is it?" and "Design in this order", a plant ready to go into the ground, a holiday coming, a note waiting for an answer. Rye asked for this.
 - **The weekly rest-day gathering** as something a person can call, offered by the same nudge. [26]
 
-## C. A settlement of many domains
+## C. A settlement of many domains (built)
 
 - Designs that sit side by side on one shared map, around a common clearing with a common house and school. [33]
 - A work party for a neighbor's unfinished land, and an open day after it. [34]
 
-## D. The love story
+## D. The love story (built)
 
 Rye's words: have the "love story" section where they get to put all this, including all their human design.
 
 - A **Love story** section that holds how the two met: dates, the hour they first talked, what each one's hands made, and the three-day visit. [6]
 - **Human Design and Gene Keys** for each person, shown side by side. Rye asked to copy over the tooling from village-os. It is at `C:\Users\taren\village-os` (GitHub `ReGen-Civics/village-os`); the Gene Keys pieces are under `client/src/components/geneKeys/` (CircleGlyph, CircleLines, GeneKeysLines, GeneKeysComplements, GeneKeysMoon and their tests), with more under `companionWelcome/`, `characters/` and `badges/`. Before copying: check that repo's license against this one's (AGPL-3.0-or-later), and keep birth data private to the two people.
 
-## E. Plants
+## E. Plants (built)
 
 - **Ruling bodies as a tag on each plant** in the library and in the design (sun, moon, Venus, Mars, Mercury), told as the books' teaching. Today there is one card that lists them. [4]
 
-## Waiting on Rye
+## Waiting on Rye (not built)
 
 - **Dawn and dusk.** [29] He asked what this is. In the books, a person greets the day: speaks with God at sunrise, and keeps a silence at the day's start and its end. Today there is one "Greeting the day" card. What is open: a matching card for dusk, and a tie from both to the "to God" part of Our words, so the dawn card can show the words each person wrote to God.
 - **"Who this land is for" on paper.** [23] He asked what this is. It is the line where a person says who the land is for (in the books, the land is kept for the children). Today it is kept on the living map and in Settings. What is open: printing it, in the keepsake book and at the top of the land's print.
 
 ## Also still open, smaller
 
-- Offline use.
-- Spanish.
+- Offline use (not built).
+- Spanish (not built).
 - From the last look review: the creek's width could vary more; conifers still read as stars; the fall hedge is a ring of round crowns.
-- Site-wide, outside the app: `html { scroll-behavior: smooth }` has no reduced-motion guard; the fonts' stylesheet blocks first paint; a full `script-src` policy.
+- Site-wide, outside the app: done in the site's own work of 2026-11-26 (a reduced-motion guard on smooth scrolling, and a `script-src` policy). How the fonts load: not checked here.

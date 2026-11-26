@@ -17,8 +17,10 @@ import { LIMITS, ROLE_KIND, type ClaimView, type Household, type Item, type Item
 import BooksGifts, { FirstNightLine } from "./BooksGifts";
 import { useCircleData } from "./data";
 import { bringersLine, comingWords, dateWords, giftLists, isComing, offerState, placeLists } from "./helpers";
-import { isFirstNight } from "@shared/wedding/dayWords";
+import { DAY_PAGE, SHARE_LOC, isFirstNight } from "@shared/wedding/dayWords";
+import ShareSheet from "../day/ShareSheet";
 import { AskFirst, MiniBar, Plain, Stepper, useTry } from "./ui";
+import { onePerPerson } from "@shared/wedding/claimants";
 
 type Filter = "all" | "open" | "coming" | "mine" | "waiting" | "offers";
 
@@ -38,12 +40,17 @@ export default function Registry({ id }: { id?: string }) {
   const { href } = useStage();
   const c = STAGE_COPY.circle;
   const [filter, setFilter] = useState<Filter>("all");
+  // lane LOC: Share locations, offered again here
+  const [sharing, setSharing] = useState(false);
   const households = view.circle.households;
   const offers = view.circle.offers;
 
   const gifts = items.filter((i) => i.gift.open);
   // the plants of the first planting that nobody can choose yet: a land design begins with all of them closed
   const firstClosed = items.filter((i) => firstPlantingClosed(i)).length;
+  // no plant of the first planting is open (care visits or saplings may be): the one step that opens them is offered
+  const noPlantOpen = !gifts.some((i) => ROLE_KIND[i.role] === "plant" && i.when === "day");
+  const offerFirst = view.role === "partner" && noPlantOpen && firstClosed > 0;
   const opening = useTry();
   // a gift the couple closed after people chose it stays here, so those claims can still be answered
   const closedWithClaims = items.filter((i) => !i.gift.open && claims.some((cl) => cl.itemId === i.id));
@@ -87,6 +94,17 @@ export default function Registry({ id }: { id?: string }) {
   return (
     <Page eyebrow={`The circle · ${couple}`} title="The circle" lead={comingList.length === 0 ? (w.land ? "Nobody is bringing anything yet" : "Nobody is bringing a gift yet") : `${comingList.length} of ${gifts.length} ${w.land ? "" : gifts.length === 1 ? "gift " : "gifts "}${comingList.length === 1 ? "has" : "have"} someone bringing ${comingList.length === 1 ? "it" : "them"}`} hand={c.hand} wide>
       <Progress label={`${w.land ? "Things" : "Gifts"} with someone bringing them`} value={comingList.length} max={Math.max(1, gifts.length)} valueText={`${comingList.length} of ${gifts.length}`} />
+      {comingList.length > 0 ? (
+        <div className="wr-btnrow" data-circle-share>
+          <Button variant="outline" onClick={() => setSharing(true)}>
+            {SHARE_LOC.title}
+          </Button>
+          <span className="self-center text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
+            {DAY_PAGE.shareLead}
+          </span>
+        </div>
+      ) : null}
+      <ShareSheet open={sharing} onClose={() => setSharing(false)} />
 
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Show">
         <Chip onClick={() => setFilter("all")} pressed={filter === "all"} tone={filter === "all" ? "forest" : "plain"}>
@@ -157,6 +175,16 @@ export default function Registry({ id }: { id?: string }) {
           <h2 id="gifts-h" className="m-0 mb-1 text-2xl font-medium">
             {`${w.land ? "What to bring" : "The gifts"}, by where they stand`}
           </h2>
+          {offerFirst && groups.length > 0 ? (
+            <Notice tone="ask" title={false} className="mt-3" data-open-first-notice>
+              <p className="m-0">{openFirstWords(firstClosed)}</p>
+              <div className="wr-btnrow !mt-2">
+                <Button disabled={opening.busy} onClick={() => void opening.run({ step: "gifts.openFirst" })} data-open-first>
+                  {OPEN_FIRST.button}
+                </Button>
+              </div>
+            </Notice>
+          ) : null}
           {groups.length === 0 ? (
             <div className="mt-3">
               <Empty
@@ -295,11 +323,31 @@ function GiftBlock({ item, households, spots, startOpen }: { item: Item; househo
 
       {live.length > 0 ? (
         <ul className="m-0 mt-3 flex list-none flex-col gap-3 p-0">
-          {live.map((cl) => (
-            <li key={cl.id} className="border-t pt-2" style={{ borderColor: "var(--wr-line)" }}>
-              <ClaimLine claim={cl} item={item} household={hhName(cl.householdId)} />
-            </li>
-          ))}
+          {/* lane TRUST: one person, one entry: a person who brings two stretches is named once, with a way to release each stretch */}
+          {onePerPerson(live).map((p) =>
+            p.claims.length === 1 ? (
+              <li key={p.claims[0].id} className="border-t pt-2" style={{ borderColor: "var(--wr-line)" }}>
+                <ClaimLine claim={p.claims[0]} item={item} household={hhName(p.claims[0].householdId)} />
+              </li>
+            ) : (
+              <li key={p.key} className="border-t pt-2" style={{ borderColor: "var(--wr-line)" }} data-one-person>
+                <p className="m-0 font-medium">
+                  {p.name ?? "Someone"}
+                  <span style={{ fontWeight: 400, color: "var(--wr-soft)" }}>
+                    {` brings ${p.qty}, in ${p.claims.length} stretches`}
+                    {hhName(p.claims[0].householdId) ? `, for ${hhName(p.claims[0].householdId)}` : ""}
+                  </span>
+                </p>
+                <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0 pl-3">
+                  {p.claims.map((cl) => (
+                    <li key={cl.id}>
+                      <ClaimLine claim={cl} item={item} stretch />
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ),
+          )}
         </ul>
       ) : null}
       {asked.map((cl) => (
@@ -335,14 +383,16 @@ function GiftBlock({ item, households, spots, startOpen }: { item: Item; househo
   );
 }
 
-function ClaimLine({ claim, item, household }: { claim: ClaimView; item: Item; household?: string }) {
+function ClaimLine({ claim, item, household, stretch = false }: { claim: ClaimView; item: Item; household?: string; stretch?: boolean }) {
   const { run, busy, why } = useTry();
+  // lane TRUST: one stretch of a person already named above says only its size
+  const releaseWhat = stretch ? `this stretch of ${claim.qty}` : claim.name ? `${claim.name}'s choice` : "this choice";
   return (
     <div>
       <p className="m-0 font-medium">
-        {claim.name ?? "Someone"}
+        {stretch ? `A stretch of ${claim.qty}` : (claim.name ?? "Someone")}
         <span style={{ fontWeight: 400, color: "var(--wr-soft)" }}>
-          {item.qty > 1 ? ` brings ${claim.qty}` : " brings it"}
+          {stretch ? "" : item.qty > 1 ? ` brings ${claim.qty}` : " brings it"}
           {household ? `, for ${household}` : ""}
           {claim.byCouple ? ", entered by you" : ""}
         </span>
@@ -367,9 +417,9 @@ function ClaimLine({ claim, item, household }: { claim: ClaimView; item: Item; h
       ) : null}
       <div className="wr-btnrow" style={{ marginTop: 8 }}>
         <AskFirst
-          label={`Release ${claim.name ? `${claim.name}'s` : "this"} choice`}
+          label={`Release ${releaseWhat}`}
           yes="Yes, release it"
-          question={`Release ${claim.name ? `${claim.name}'s` : "this"} choice of ${item.label}? ${item.qty > 1 ? `Their ${claim.qty} go` : "It goes"} back to open. They are not told, so you may want to tell them yourself.`}
+          question={`Release ${stretch && claim.name ? `${claim.name}'s stretch of ${claim.qty}` : releaseWhat} of ${item.label}? ${item.qty > 1 ? `Their ${claim.qty} go` : "It goes"} back to open. They are not told, so you may want to tell them yourself.`}
           disabled={busy}
           onYes={async () => {
             await run({ step: "claim.release", id: claim.id });

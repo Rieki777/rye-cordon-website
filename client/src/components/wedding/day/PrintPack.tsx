@@ -10,6 +10,7 @@
 
 import { useMemo } from "react";
 import LandMap from "@/components/wedding/map/LandMap";
+import { GateName } from "@/components/wedding/map/where";
 import { useWedding } from "@/components/wedding/store";
 import { num } from "@/components/wedding/kit/num";
 import { cap } from "@/components/wedding/kit/cap";
@@ -50,6 +51,8 @@ export function hasWords(view: View): boolean {
 export const PLANTING_PARTS: { id: PartId; title: string; hint: string }[] = [
   { id: "map", title: "The planting day map", hint: "The land in ink, every spot numbered, and who stands where." },
   { id: "plants", title: PLANT_LIST.title, hint: PLANT_LIST.hint },
+  // lane LOC: nobody reads the naming from a phone any more, so it is on paper
+  { id: "speech", title: "The naming", hint: "In large type, to read aloud at the mound or the gate, then everyone plants at once." },
   { id: "layers", title: "The plants, by layer", hint: "The design's plants in the nine layers of a food forest." },
   { id: "cards", title: "Cards for each person", hint: "Eight to a page, with dashed lines to cut along." },
   { id: "stakes", title: "Stake labels", hint: "Up to twenty-four to a page, to tie to each stake." },
@@ -151,7 +154,8 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
               claimed={claimed}
               ink
               ground={isLand ? ground : undefined}
-              label={isLand ? "The land in ink line from above, every spot marked with its number" : "The land in ink line from above, every gift spot marked with its number"}
+              over={<GateName gate={land.gate} unit={Math.max(land.widthM, land.depthM) / 100} ink />}
+              label={isLand ? "The land in ink line from above, every spot marked with its number, and the gate named" : "The land in ink line from above, every gift spot marked with its number, and the gate named"}
             />
           </div>
           {/* the map's own arrow shows north, and the scale line under it gives the size */}
@@ -161,7 +165,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
                 <b>Up is {WORD[land.upIs]}</b> ·{" "}
               </>
             ) : null}
-            The gate is where the walk begins
+            The gate is named on the map. Every walk begins there.
           </p>
           <ScaleLine plan={plan} />
           <MapKey ink plan={plan} ground={isLand ? ground : undefined} show={{ spots: true }} className="wp-key" />
@@ -245,6 +249,33 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
         </RunSheet>
       ) : null}
 
+      {parts.speech && isLand ? (
+        <RunSheet head={`${title} · The naming`} labelledBy="wp-speech-h">
+          <h2 id="wp-speech-h" className="wp-h1">
+            The naming
+          </h2>
+          <p>{w.reader.intro}</p>
+          {lines.length ? (
+            <ol className="wp-speech" data-naming>
+              {lines.map((l) => (
+                <li key={l.itemId}>
+                  <span className="wp-speech-n">{l.spot}</span>
+                  <span className="wp-speech-t">
+                    {scrub(l.text)}
+                    <small>{l.bringers.length ? l.bringers.map(printName).join(", ") : isPlace(items.get(l.itemId)) ? "" : "No one yet"}</small>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p>Nothing has a place on the land yet.</p>
+          )}
+          <p className="wp-h2" data-plant-at-once>
+            Then everyone plants at once.
+          </p>
+        </RunSheet>
+      ) : null}
+
       {parts.speech && !isLand ? (
         <RunSheet head={`${title} · The speech`} labelledBy="wp-speech-h">
           <h2 id="wp-speech-h" className="wp-h1">
@@ -285,6 +316,10 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
             <p className="wp-words-line wp-crown">
               <small>The crowning</small>
               {scrub(crownLine(plan))}
+            </p>
+            <p className="wp-words-line" data-plant-at-once>
+              <small>Then</small>
+              Everyone plants at once.
             </p>
           </div>
         </RunSheet>
@@ -356,6 +391,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
                       </div>
                       <div className="wp-card-body">
                         <p>{c.walk}</p>
+                        {c.meters ? <p>{c.meters}</p> : null}
                         {c.stretch ? <p className="wp-card-strong">{c.stretch}</p> : null}
                         {c.care ? <p>{c.care}</p> : null}
                         {c.seed ? (

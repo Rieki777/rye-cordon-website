@@ -11,6 +11,7 @@ import { Link } from "wouter";
 import { Button, Card, Chip, Empty, Field, Notice, Page, TextArea } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
+import { WHERE } from "@shared/wedding/dayWords";
 import { LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
 import { leftToClaim, rowShares } from "@shared/wedding/land";
 import { LIMITS, type Item, type Offer } from "@shared/wedding/types";
@@ -53,6 +54,10 @@ export default function GuestCircle() {
           <h2 id="your-gifts" className="m-0 mb-3 text-2xl font-medium">
             {w.bring.yours}
           </h2>
+          {/* lane LOC: one page with all of them on the map, and the walk from the gate */}
+          <div className="mb-3" data-where-link>
+            <Button href={href("day")}>{WHERE.title}</Button>
+          </div>
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
             {mine.map((cl) => {
               const it = byId.get(cl.itemId);

@@ -16,6 +16,7 @@ import { grownPoint, larger, minCrown, nearestOn, smoothPath } from "./model";
 import { AUTUMN_DEFAULTS, GROUND, GROUND_DRY, INK, RING_GOLD, LAYER_LEAF, ROLE_LEAF, SEPIA, UNDERSTORY, mix, n2, rng, shade } from "./palette";
 import { dab, dotsPath, grownEdge, tuft } from "./paint";
 import { crown } from "./crowns";
+import { TroddenRound } from "./grove";
 import { layerGlyph } from "./glyphs";
 import { anyOf, painted, type Art } from "./sprites";
 
@@ -270,6 +271,8 @@ const Meadow = memo(function Meadow({ season, ink, w, d, pic, art, dry, fade }: 
 interface PlantProps extends Env {
   item: Item;
   years: Years;
+  /** the family tree stands in its grove: it is marked by the trodden ground under it, not by a ring */
+  trodden?: boolean;
 }
 
 /** The leaf color for one plant this season, or null when a deciduous plant stands bare. */
@@ -299,7 +302,7 @@ export const CONIFER = /cedar|pine(?!apple)|spruce|(^|[\s-])fir($|[\s-])|larch|j
 const SHRUB_ROLES = new Set(["fence-shrub", "berry", "groundcover", "companion"]);
 
 export const PlantMarks = memo(
-  function PlantMarks({ item, season, years, ink, w, d, art, edge, ringed }: PlantProps) {
+  function PlantMarks({ item, season, years, ink, w, d, art, edge, ringed, trodden }: PlantProps) {
     const L = larger(w, d);
     const u = L / 100;
     const plant = plantById(item.plantId);
@@ -316,7 +319,18 @@ export const PlantMarks = memo(
       const off = Math.sin(t) * Math.min(short * 0.85, long * 0.07);
       return wideX ? { x: q.x, y: q.y + off } : { x: q.x + off, y: q.y };
     };
-    const pts = item.area ? plantPoints(item).map((p) => (strip ? sway(p) : grownPoint(item, p))) : plantPoints(item);
+    // a patch of low plants (ground cover, berries, herbs) grows in lobes, further out here and less there: its edge is never a clean oval.
+    // The same lobes shape its plants and the bed under them.
+    const low = !!item.area && !!item.at && !strip && item.qty > 1 && item.role !== "layer-plant" && (SHRUB_ROLES.has(item.role) || (plantById(item.plantId)?.layer ?? 1) >= 3);
+    const lr = rng(`${item.id}:lobes`);
+    const lobes = [lr() * 6.28, lr() * 6.28, lr() * 6.28];
+    const lobe = (a: number) => 0.9 * (1 + 0.15 * Math.sin(2 * a + lobes[0]) + 0.11 * Math.sin(3 * a + lobes[1]) + 0.06 * Math.sin(5 * a + lobes[2]));
+    const lobed = (q: Point): Point => {
+      if (!low || !item.at) return q;
+      const k = lobe(Math.atan2(q.y - item.at.y, q.x - item.at.x));
+      return { x: item.at.x + (q.x - item.at.x) * k, y: item.at.y + (q.y - item.at.y) * k };
+    };
+    const pts = item.area ? plantPoints(item).map((p) => (strip ? sway(p) : lobed(grownPoint(item, p)))) : plantPoints(item);
     const nominal = Math.max(crownAt(item, years), minCrown(item, L));
     const isLayer = item.role === "layer-plant" && !!item.layer;
     const leaf = plant?.colors.leaf ?? (isLayer ? LAYER_LEAF[item.layer!] : undefined) ?? ROLE_LEAF[item.role] ?? "#5f8a45";
@@ -536,7 +550,20 @@ export const PlantMarks = memo(
         // a strip's bed follows its plants along the S
         <path d={smoothPath(Array.from({ length: 13 }, (_, k) => sway(item.area!.w >= item.area!.h ? { x: item.at!.x + (k / 12 - 0.5) * item.area!.w, y: item.at!.y } : { x: item.at!.x, y: item.at!.y + (k / 12 - 0.5) * item.area!.h })))} fill="none" stroke={shade(tint, 0.2)} strokeOpacity={later ? 0.2 : 0.4} strokeWidth={n2(Math.min(item.area.w, item.area.h) * 1.1)} strokeLinecap="round" strokeLinejoin="round" />
       ) : (
-        <path d={grownEdge(item.at.x, item.at.y, item.area.w * 0.53, item.area.h * 0.53, rng(`${item.id}:bed`), 16, 0.05, 0.77)} fill={shade(tint, 0.22)} fillOpacity={later ? 0.18 : 0.4} />
+        <path
+          d={smoothPath(
+            Array.from({ length: 36 }, (_, k) => {
+              const a = (k / 36) * 6.283;
+              // (a rounded plot, a little past its plants, in the same lobes)
+              const c = Math.cos(a);
+              const sn = Math.sin(a);
+              const far = lobe(a) * 0.55;
+              return { x: item.at!.x + Math.sign(c) * Math.abs(c) ** 0.8 * item.area!.w * far, y: item.at!.y + Math.sign(sn) * Math.abs(sn) ** 0.8 * item.area!.h * far };
+            }),
+          ) + "Z"}
+          fill={shade(tint, 0.22)}
+          fillOpacity={later ? 0.18 : 0.4}
+        />
       );
     }
 
@@ -544,7 +571,10 @@ export const PlantMarks = memo(
       <g pointerEvents="none" data-item={item.id}>
         {wash}
         {/* the family tree stands in one soft halo of gold, under its crown, never a ruled ring over it */}
-        {!ink && item.role === "family-tree" && item.at && !many && (
+        {!ink && item.role === "family-tree" && item.at && !many && trodden && (
+          <TroddenRound x={item.at.x} y={item.at.y} r={Math.max(nominal * 0.72, 2.3 * u)} seed={item.id} faint={later} />
+        )}
+        {!ink && item.role === "family-tree" && item.at && !many && !trodden && (
           <circle className="wr-family" cx={n2(item.at.x)} cy={n2(item.at.y)} r={n2(Math.max(nominal * 0.64, 1.3 * u))} fill={RING_GOLD} fillOpacity={0.08} stroke={RING_GOLD} strokeOpacity={later ? 0.25 : 0.48} strokeWidth={n2(0.7 * u)} />
         )}
         {bed}
@@ -569,5 +599,5 @@ export const PlantMarks = memo(
       </g>
     );
   },
-  (a, b) => sameItem(a.item, b.item) && a.season === b.season && a.years === b.years && a.ink === b.ink && a.w === b.w && a.d === b.d && a.art === b.art && a.edge === b.edge && a.ringed === b.ringed,
+  (a, b) => sameItem(a.item, b.item) && a.season === b.season && a.years === b.years && a.ink === b.ink && a.w === b.w && a.d === b.d && a.art === b.art && a.edge === b.edge && a.ringed === b.ringed && a.trodden === b.trodden,
 );

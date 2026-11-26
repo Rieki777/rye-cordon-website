@@ -8,8 +8,11 @@
  * (planForOthers), so a private field added later is never sent by default.
  */
 
-import { firstName } from "./terms";
-import type { Actor, After, Circle, CircleView, ClaimView, Day, Docs, Item, Land, Offer, Plan, Rhyme, Settings, View } from "./types";
+import { blurChild, isPlantWord } from "./commons";
+import { firstName, unwedItem } from "./terms";
+import { claimantKey } from "./claimants";
+import { clockFromLon } from "./year";
+import type { Actor, After, CircleView, ClaimView, Day, Docs, Gathering, Household, Item, Journal, Land, LandFit, LandImage, Offer, Plan, Rhyme, Settings, Song, Suggestion, View } from "./types";
 
 const live = <T extends { releasedAt?: string }>(list: T[]) => list.filter((c) => !c.releasedAt);
 
@@ -40,14 +43,48 @@ function pick<T extends object, K extends keyof T>(src: T, keys: readonly K[]): 
 const ITEM_FIELDS = [
   "id", "role", "plantId", "custom", "label", "at", "row", "area", "path", "layer", "windows", "growing", "style", "mix",
   "qty", "when", "round", "variety", "size", "partnerOf", "companionOf", "childName", "gift", "touchedBy", "touchedAt",
+  // lane GROVE: the family grove is an ordinary named place
+  "grove",
 ] as const satisfies readonly (keyof Item)[];
 const GIFT_FIELDS = ["open", "talkFirst", "findIt", "date", "note"] as const satisfies readonly (keyof Item["gift"])[];
 /** the land as the map draws it. Never the places they visited, nor what the place lookup found beyond the climate, zone and ecoregion kept on the land itself. */
-const LAND_FIELDS = ["mode", "widthM", "depthM", "hemisphere", "climate", "zone", "upIs", "slopeFaces", "waterRunsTo", "windFrom", "gate", "boundary", "boundarySoft", "image", "ecoregion"] as const satisfies readonly (keyof Land)[];
+const LAND_FIELDS = ["mode", "widthM", "depthM", "hemisphere", "climate", "zone", "upIs", "slopeFaces", "waterRunsTo", "windFrom", "gate", "boundary", "boundarySoft", "image", "ecoregion",
+  // lane LOC: where exactly the land is, present only while its people chose to keep it, for the dot on each person's page
+  "fit"] as const satisfies readonly (keyof Land)[];
 /** never who the land is for */
 const SETTINGS_FIELDS = ["showNames", "speakers", "crowning", "familyDay", "holidays"] as const satisfies readonly (keyof Settings)[];
 /** a seat's word, name and whether they joined: never their opening words or their part of our words */
 const SEAT_FIELDS = ["word", "name", "joined"] as const;
+
+/*
+ * lane SEC3: every nested record a non-partner receives is named field by
+ * field too, so a field added later to any of them is never sent by default.
+ */
+const CUSTOM_FIELDS = ["name", "crownM", "heightM"] as const satisfies readonly (keyof NonNullable<Item["custom"]>)[];
+const IMAGE_FIELDS = ["id", "pxW", "pxH", "at", "mPerPx", "fade", "scaled"] as const satisfies readonly (keyof LandImage)[];
+const FIT_FIELDS = ["v", "lat0", "lon0", "mx", "my", "k", "theta", "sepM", "accM", "at"] as const satisfies readonly (keyof LandFit)[];
+const SUGGESTION_FIELDS = ["id", "at", "itemId", "name", "text", "createdAt", "decided"] as const satisfies readonly (keyof Suggestion)[];
+const HOUSEHOLD_FIELDS = ["id", "name", "praise", "wishItemId", "openedAt"] as const satisfies readonly (keyof Household)[];
+const OFFER_FIELDS = ["id", "guestId", "householdId", "name", "text", "createdAt", "placedItemId", "declinedAt"] as const satisfies readonly (keyof Offer)[];
+/** a rhyme's guest id is blanked unless it is the reader's own */
+const RHYME_FIELDS = ["id", "name", "text", "createdAt"] as const satisfies readonly (keyof Rhyme)[];
+const SONG_FIELDS = ["id", "title", "url"] as const satisfies readonly (keyof Song)[];
+const GATHERING_FIELDS = ["id", "date", "time", "title", "where", "note"] as const satisfies readonly (keyof Gathering)[];
+/** the day as the circle follows it: never the eve checklist */
+const DAY_FIELDS = ["v", "date", "time", "placeName", "order", "spots", "phase", "at", "arrived", "planted"] as const satisfies readonly (keyof Day)[];
+/** a shared note: never that it is private (only shared ones are sent), never its pin, and the writer's guest id only to that guest */
+const JOURNAL_FIELDS = ["id", "itemId", "name", "by", "seat", "text", "createdAt", "photo"] as const satisfies readonly (keyof Journal)[];
+const PHOTO_FIELDS = ["id", "w", "h"] as const satisfies readonly (keyof NonNullable<Journal["photo"]>)[];
+
+/** the children's names in a design, each hidden from an elder wherever it stands (a name that is also a plant's only on that child's own things) */
+const childNames = (p: Plan) => p.items.map((i) => i.childName ?? "").filter((n) => n.trim().length >= 2);
+function forElder(it: Item, kids: string[]): Item {
+  const hide = [...kids.filter((k) => !isPlantWord(k)), ...(it.childName ? [it.childName] : [])];
+  const out = { ...it, label: blurChild(it.label, hide) };
+  if (out.custom) out.custom = { ...out.custom, name: blurChild(out.custom.name, hide) };
+  delete out.childName;
+  return out;
+}
 
 /**
  * The plan for anyone who is not a partner, built field by field. A new
@@ -55,28 +92,36 @@ const SEAT_FIELDS = ["word", "name", "joined"] as const;
  */
 function planForOthers(p: Plan, role: Actor["role"]): Plan {
   const seat = (s: Plan["couple"]["seats"]["a"]) => pick(s, SEAT_FIELDS);
+  const kids = role === "elder" ? childNames(p) : [];
   const items = p.items.map((it) => {
     const out = { ...pick(it, ITEM_FIELDS), gift: pick(it.gift, GIFT_FIELDS) } as Item;
-    // an elder brings no gift: a child's name is for the circle that brings the trees
-    if (role === "elder") delete out.childName;
-    return out;
+    if (it.custom) out.custom = pick(it.custom, CUSTOM_FIELDS) as NonNullable<Item["custom"]>;
+    // an elder brings no gift: a child's name is for the circle that brings the trees, and (lane SEC3) it is
+    // blurred in every label for an elder too ("the tree for a child"), the way the public copy blurs it
+    return role === "elder" ? forElder(out, kids) : out;
   });
+  const land = { ...pick(p.land, LAND_FIELDS), places: [] } as Land;
+  if (p.land.image) land.image = pick(p.land.image, IMAGE_FIELDS) as LandImage;
+  if (p.land.fit) land.fit = pick(p.land.fit, FIT_FIELDS) as LandFit;
   const plan: Plan = {
     ...pick(p, ["v", "id", "kind", "name", "plantingDay", "createdAt", "updatedAt"] as const),
     couple: {
       seats: { a: seat(p.couple.seats.a), b: seat(p.couple.seats.b) },
       ...(p.couple.together ? { together: true } : {}),
     },
-    land: { ...pick(p.land, LAND_FIELDS), places: [] } as Land,
+    land,
     items,
     notes: [],
-    elders: { suggestions: role === "elder" ? structuredClone(p.elders.suggestions) : [], ...(p.elders.blessedAt ? { blessedAt: p.elders.blessedAt } : {}) },
+    elders: {
+      suggestions: role === "elder" ? p.elders.suggestions.map((s) => pick(s, SUGGESTION_FIELDS) as Suggestion) : [],
+      ...(p.elders.blessedAt ? { blessedAt: p.elders.blessedAt } : {}),
+    },
     settings: pick(p.settings, SETTINGS_FIELDS) as Settings,
   };
   return plan;
 }
 
-export function viewFor(docs: Docs, actor: Actor): View {
+function baseView(docs: Docs, actor: Actor): View {
   const base = {
     role: actor.role,
     ...(actor.seat ? { seat: actor.seat } : {}),
@@ -141,6 +186,7 @@ export function viewFor(docs: Docs, actor: Actor): View {
     if (d.time) day.time = d.time;
     if (d.placeName) day.placeName = d.placeName;
     const after: After = { v: docs.after.v, journal: [] };
+    // lane SEC3: an elder is sent no gathering at all, so a birth's gathering ("A tree for <name>") never reaches one
     return { ...base, plan, circle: emptyCircle(), day, after };
   }
 
@@ -162,25 +208,27 @@ export function viewFor(docs: Docs, actor: Actor): View {
     claims.push(v);
   }
 
-  const households =
+  const households: Household[] =
     actor.role === "household" && actor.householdId
-      ? structuredClone(docs.circle.households.filter((h) => h.id === actor.householdId))
+      ? docs.circle.households.filter((h) => h.id === actor.householdId).map((h) => pick(h, HOUSEHOLD_FIELDS) as Household)
       : [];
-  const offers: Offer[] = docs.circle.offers.filter(isMine).map((o) => ({ ...o }));
+  const offers: Offer[] = docs.circle.offers.filter(isMine).map((o) => pick(o, OFFER_FIELDS) as Offer);
   const rhymes: Rhyme[] = docs.circle.rhymes
     .filter((r) => !r.hidden)
-    .map((r) => ({ ...r, guestId: r.guestId === actor.guestId ? r.guestId : "" }));
-  const circle: Circle = docs.circle;
+    .map((r) => ({ ...(pick(r, RHYME_FIELDS) as Rhyme), guestId: r.guestId === actor.guestId ? r.guestId : "" }));
 
-  const day: Day = { ...structuredClone(docs.day), eve: {} };
+  const day = { ...pick(docs.day, DAY_FIELDS), eve: {} } as Day;
   const after: After = {
     v: docs.after.v,
     // a note between the two partners never leaves them
     journal: docs.after.journal
       .filter((j) => !j.private)
       .map((j) => {
-        const { guestId, ...rest } = j;
-        return guestId === actor.guestId ? { ...rest, guestId } : rest;
+        // lane GROVE: a pin rides only on a private note, and never leaves the partners
+        const out = pick(j, JOURNAL_FIELDS) as Journal;
+        if (j.photo) out.photo = pick(j.photo, PHOTO_FIELDS) as NonNullable<Journal["photo"]>;
+        if (j.guestId && j.guestId === actor.guestId) out.guestId = j.guestId;
+        return out;
       }),
   };
   const planOut: Plan = plan;
@@ -193,10 +241,36 @@ export function viewFor(docs: Docs, actor: Actor): View {
       claims,
       offers,
       rhymes,
-      songs: structuredClone(circle.songs),
-      gatherings: structuredClone(circle.gatherings),
+      songs: docs.circle.songs.map((s) => pick(s, SONG_FIELDS) as Song),
+      gatherings: docs.circle.gatherings.map((g) => pick(g, GATHERING_FIELDS) as Gathering),
     },
     day,
     after,
   };
+}
+
+/* ---- lane TRUST: what every view adds on top of the role's own copy ---- */
+
+/**
+ * What each role is sent. On top of the role's own copy (baseView):
+ *  - the land's clock, for every role, from the land's longitude rounded to
+ *    the quarter hour, never the pin;
+ *  - for a couple already together, the names of things laid out before the
+ *    "together" fix read without wedding words (nothing stored is rewritten);
+ *  - for the partners, each claim's person as a one-way key, so a person who
+ *    brings two stretches of one row is named once.
+ */
+export function viewFor(docs: Docs, actor: Actor): View {
+  const view = baseView(docs, actor);
+  const clock = clockFromLon(docs.plan.land.facts?.lon);
+  if (clock) view.clock = clock;
+  if (view.plan.couple.together && view.plan.kind !== "land") view.plan.items = view.plan.items.map((it) => unwedItem(view.plan, it));
+  if (actor.role === "partner") {
+    const byId = new Map(docs.circle.claims.map((c) => [c.id, c]));
+    for (const c of view.circle.claims) {
+      const src = byId.get(c.id);
+      if (src) c.who = claimantKey(docs.plan.id, src);
+    }
+  }
+  return view;
 }

@@ -37,6 +37,8 @@ import { cornersOf, isCorner, possessive, standingIn } from "./corner";
 import { growingAtHome, growingLabel } from "./growing";
 import { groupByLayer, mixRows, styleOf } from "./garden";
 import { gardenWords } from "@shared/wedding/polyculture";
+import { PlantRulingChip, useRulingTags } from "./ruling";
+import { isGrove } from "@shared/wedding/grove";
 
 const GROUPS: { id: string; title: string; roles: ItemRole[] }[] = [
   { id: "family", title: "The family tree", roles: ["family-tree"] },
@@ -56,6 +58,9 @@ const GROUPS: { id: string; title: string; roles: ItemRole[] }[] = [
 ];
 
 /** What an item is, in a few plain words: "Pear, low tree layer", "Creek, 34 m long, 5 points". */
+/** The family grove is a clearing, not a thing anyone plants or brings: the list says what it is. */
+const GROVE_LINE = "A clearing around the family tree, with room for a tree for each birth and for each one remembered.";
+
 function kindWords(it: Item, design: DesignKind): string {
   // a couple already together names their things as a land design does: "The mound"
   const kind = design === "together" ? "land" : design;
@@ -92,6 +97,7 @@ export interface ListViewProps {
 export default function ListView({ plan, claims, selectedId, onEdit }: ListViewProps) {
   const kind = kindOf(plan);
   const words = wordsFor(kind);
+  const [rulingOn] = useRulingTags(plan.kind);
   const [homeOnly, setHomeOnly] = useState(false);
   // a homestead has no gifts: its list has no gift group and no gift status
   const groups = listGroups(words.land, words.smallGroup);
@@ -108,7 +114,13 @@ export default function ListView({ plan, claims, selectedId, onEdit }: ListViewP
     <li key={it.id}>
       <Card tone={it.id === selectedId ? "selected" : "plain"} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 !p-3">
         <div className="min-w-0 flex-1">
-          <p className="m-0 font-semibold">{it.label}</p>
+          <p className="m-0 font-semibold">
+            {it.label}
+            <PlantRulingChip plantId={ROLE_KIND[it.role] === "plant" ? it.plantId : undefined} on={rulingOn} className="ml-2 font-normal" />
+          </p>
+          {isGrove(it) ? (
+            <p className="m-0 text-[15px] text-[var(--wr-soft)]">{GROVE_LINE}</p>
+          ) : (
           <p className="m-0 text-[15px] text-[var(--wr-soft)]">
             {kindWords(it, kind)}
             {isLine(it.role) || it.role === "garden" ? "" : `, ${ROLE_KIND[it.role] === "plant" ? `${it.qty} ${it.qty === 1 ? "plant" : "plants"}` : it.qty > 1 ? `${it.qty} of them` : "one"}`}
@@ -118,6 +130,7 @@ export default function ListView({ plan, claims, selectedId, onEdit }: ListViewP
             {words.land ? "" : ` ${giftStatus(it, claims)}.`}
             {it.growing ? ` ${growingLabel(it.growing)}.` : ""}
           </p>
+          )}
           {it.role === "garden" && it.mix?.length ? <MixFold item={it} plan={plan} /> : null}
         </div>
         <Button variant="outline" onClick={() => onEdit(it.id)} aria-label={`Edit ${it.label}`}>

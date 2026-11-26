@@ -336,7 +336,8 @@ describe("booksLayout", () => {
     const p = hectarePlan();
     for (const i of p.items) {
       expect(i.label.length).toBeGreaterThan(3);
-      if (["house", "garden", "mound"].includes(i.role)) expect(i.gift.open, i.role).toBe(false);
+      // the family grove (lane GROVE) is a named place nobody brings, like the house
+      if (["house", "garden", "mound"].includes(i.role) || (i.role === "zone" && i.grove)) expect(i.gift.open, i.role).toBe(false);
       else expect(i.gift.open, i.label).toBe(true);
       if (["hens", "goats", "hives"].includes(i.role)) expect(i.gift.talkFirst, i.role).toBe(true);
     }
@@ -695,7 +696,8 @@ describe("walkOrder, speechOrder and spotNumbers", () => {
   const order = walkOrder(p);
 
   it("lists only wedding day items with a place, each once", () => {
-    const expected = p.items.filter((i) => i.when === "day" && i.at).map((i) => i.id);
+    // the family grove (lane GROVE) is a named area, never a spot to plant on the day
+    const expected = p.items.filter((i) => i.when === "day" && i.at && !(i.role === "zone" && i.grove)).map((i) => i.id);
     expect([...order].sort()).toEqual([...expected].sort());
     expect(new Set(order).size).toBe(order.length);
     expect(order).not.toContain(by(p, "feast")[0].id);
@@ -1890,17 +1892,31 @@ describe("no line: the old layout is unchanged, to the byte", () => {
       "70x70": "b263839d62cea5d9",
       "100x100": "ec057827e6b129c6",
     };
+    // lane GROVE: every layout now ends with the family grove around the family tree. With the grove taken off the end,
+    // each layout is the same to the byte as before (the digests above); the layout with it has the digests below.
+    const WITH_GROVE: Record<string, string> = {
+      "10x15": "ee36ca982d5e0b87",
+      "30x40": "3aeaffcddc7cd114",
+      "70x70": "b16db58102d7469b",
+      "100x100": "b15f899de628dbf5",
+    };
     for (const [w, d] of SIZES) {
       const all: string[] = [];
+      const whole: string[] = [];
       for (const climate of CLIMATES) {
         for (const hemisphere of ["N", "S"] as const) {
           for (const upIs of ["N", "E", "SW"] as Compass[]) {
             const land = landOf({ widthM: w, depthM: d, climate, hemisphere, upIs, waterRunsTo: "SE", windFrom: "W", slopeFaces: hemisphere === "N" ? "S" : "N" });
-            all.push(JSON.stringify([booksLayout(land), defaultGate(land)]));
+            const layout = booksLayout(land);
+            const last = layout[layout.length - 1];
+            expect(last.role === "zone" && last.grove, `${w}x${d}: the grove comes last`).toBe(true);
+            all.push(JSON.stringify([layout.slice(0, -1), defaultGate(land)]));
+            whole.push(JSON.stringify([layout, defaultGate(land)]));
           }
         }
       }
       expect(createHash("sha1").update(all.join("|")).digest("hex").slice(0, 16), `${w}x${d}`).toBe(DIGESTS[`${w}x${d}`]);
+      expect(createHash("sha1").update(whole.join("|")).digest("hex").slice(0, 16), `${w}x${d} with the grove`).toBe(WITH_GROVE[`${w}x${d}`]);
     }
   });
 });

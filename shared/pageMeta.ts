@@ -9,10 +9,14 @@ export const SITE = "https://multiplayer.earth";
 
 /** Paths the app actually serves. Anything else is a 404 (served in the night style). */
 export const KNOWN_ROUTES =
-  /^\/(?:space(?:\/library|\/d\/[A-Za-z0-9_-]{12})?|games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles|sources)?\/?$/;
+  /^\/(?:space(?:\/library|\/d\/[A-Za-z0-9_-]{12}|\/settlement\/new|\/s(?:\/[A-Za-z0-9_-]{12})?)?|games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles|sources)?\/?$/;
 
 /** A private wedding page: /w and everything under it. Never indexed. */
-export const isWeddingPage = (pathname: string) => pathname === "/w" || pathname.startsWith("/w/");
+/** A private settlement (lane SETTLE): one opened by its link, and the page that begins one. Never indexed, like a wedding. */
+export const isPrivateSettlementPage = (pathname: string) => /^\/space\/(?:s|settlement\/new)\/?$/.test(pathname);
+export const isWeddingPage = (pathname: string) => pathname === "/w" || pathname.startsWith("/w/") || isPrivateSettlementPage(pathname);
+/** A settlement its keepers chose to list in the shared library (lane SETTLE). Public. */
+export const LISTED_SETTLEMENT = /^\/space\/s\/([A-Za-z0-9_-]{12})\/?$/;
 
 /** Space of Love, the app's public home. */
 export const isSpaceHome = (pathname: string) => pathname === "/space";
@@ -41,6 +45,7 @@ export const isNightRoute = (pathname: string) =>
   isSpaceHome(pathname) ||
   isLibraryPage(pathname) ||
   isSharedDesignPage(pathname) ||
+  LISTED_SETTLEMENT.test(pathname) ||
   isWeddingDoor(pathname) ||
   isWeddingPage(pathname) ||
   pathname === "/contact" ||
@@ -164,6 +169,15 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
       title: "A private Space of Love · multiplayer.earth",
       description: "A private Space of Love on multiplayer.earth. Only people who were sent the link can see it.",
       canonical: `${SITE}/space`,
+    };
+  }
+
+  // lane SETTLE: a listed settlement, by its public id. Its name is its keepers' own, so the head says only what it is.
+  if (LISTED_SETTLEMENT.test(path)) {
+    return {
+      title: "A settlement · Space of Love",
+      description: "A settlement of family domains around a common clearing, listed by its keepers in the shared library of Space of Love on multiplayer.earth.",
+      canonical,
     };
   }
 

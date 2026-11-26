@@ -15,7 +15,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { firstViews, keyFromHash, weddingApi, type Trouble } from "@/components/wedding/api";
-import { linkRole, rememberLink, rememberPage } from "@/components/wedding/journey/linkMemory";
+import { forgetByKey, linkRole, rememberLink, rememberPage } from "@/components/wedding/journey/linkMemory";
 import { landingStage } from "@/components/wedding/journey/welcome";
 import { Page } from "@/components/wedding/kit/Page";
 import { useTitle } from "@/components/wedding/kit/useTitle";
@@ -71,6 +71,8 @@ export default function Enter() {
         else if ("key" in how && r.error === "not-found" && linkRole(how.key)) setCircle(true);
         // any other key of the right shape that opens nothing has closed too: a new visitor gets the same kind page, never "open your link"
         else if ("key" in how && r.error === "not-found") setShut(true);
+        // lane TRUST: a key that opens nothing any more leaves this browser's list of designs
+        if ("key" in how && r.error === "not-found") forgetByKey(how.key);
         setTrouble(r.error);
         return;
       }
@@ -78,7 +80,9 @@ export default function Enter() {
       if ("key" in how) rememberLink(how.key, view.role);
       rememberPage(sid, view.role, view.plan.kind === "land");
       firstViews.set(sid, view);
-      const stage = landingStage(view);
+      // a link sent from Share locations (/w?to=day#<key>) opens a household's or a guest's own "Where your things go"
+      const toDay = (view.role === "household" || view.role === "guest") && new URLSearchParams(window.location.search).get("to") === "day";
+      const stage = toDay ? "day" : landingStage(view);
       preloadStage(stage);
       const to = `/w/${sid}/${stage}`;
       // partners get a clean address; guests and elders keep their key after the #

@@ -8,6 +8,7 @@
  */
 
 import { defaultLand, spotNumbers } from "./land";
+import { applyLove, LoveRefusal } from "./love/story";
 import { circleOpen } from "./stages";
 import { STEP_ROLES, StepError, type ItemIn, type Step } from "./steps";
 import { who } from "./terms";
@@ -332,6 +333,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     if (src.remembrance && ROLE_KIND[src.role] === "plant") it.remembrance = true;
     if (src.partnerOf && ids.has(src.partnerOf)) it.partnerOf = src.partnerOf;
     if (src.companionOf && ids.has(src.companionOf)) it.companionOf = src.companionOf;
+    // lane GROVE: only a named area can be the family grove
+    if (src.grove && src.role === "zone") it.grove = true;
     return it;
   }
 
@@ -426,6 +429,16 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         it.gift = cleanGift({ ...it.gift, open: true });
         it.touchedBy = seat();
         it.touchedAt = ctx.now;
+      }
+      break;
+    }
+    /* ---- lane LOC: the kept fit ---- */
+    case "land.fit": {
+      const plan = mut("plan");
+      if (step.fit === null) delete plan.land.fit;
+      else {
+        const f = step.fit;
+        plan.land.fit = { v: 1, lat0: f.lat0, lon0: f.lon0, mx: f.mx, my: f.my, k: f.k, theta: f.theta, sepM: f.sepM, ...(f.accM !== undefined ? { accM: f.accM } : {}), at: ctx.now };
       }
       break;
     }
@@ -602,6 +615,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (layer !== undefined && it.role === "layer-plant") it.layer = layer as Layer;
       // a remembrance is kept only as true, and only on a plant
       if (!it.remembrance || ROLE_KIND[it.role] !== "plant") delete it.remembrance;
+      // lane GROVE: the grove mark is kept only as true, and only on a named area
+      if (!it.grove || it.role !== "zone") delete it.grove;
       if (it.style && it.role !== "garden") delete it.style;
       if (it.mix) {
         it.mix = Array.from(new Set(it.mix));
@@ -738,6 +753,11 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (step.forWhom !== undefined) {
         if (step.forWhom?.trim()) s.forWhom = step.forWhom.trim();
         else delete s.forWhom;
+      }
+      // lane NUDGE: the weekly rest day
+      if (step.restDay !== undefined) {
+        if (step.restDay === null) delete s.restDay;
+        else s.restDay = step.restDay;
       }
       break;
     }
@@ -1052,6 +1072,11 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       // a photo goes on one note only: borrowing another note's photo (a private one, say) would show it to whoever reads the new note
       if (step.photo && after.journal.some((j) => j.photo?.id === step.photo!.id)) throw new StepError("taken", "photo");
       if (step.itemId) itemOrThrow(step.itemId);
+      // lane SEC3: a land design keeps a partner's notes to itself until the person says otherwise (an explicit false);
+      // a wedding's notes are shared unless asked, as before
+      const keep = isPartner && (step.private ?? docs.plan.kind === "land");
+      // lane GROVE: a pin belongs only on a partner's private note
+      if (step.at && (!isPartner || !keep)) throw new StepError(isPartner ? "bad" : "not-allowed", "a pin is for a private note");
       id = ctx.id();
       if (isPartner) {
         const s = seat();
@@ -1063,8 +1088,9 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           seat: s,
           text: step.text,
           createdAt: ctx.now,
-          ...(step.private ? { private: true } : {}),
+          ...(keep ? { private: true } : {}),
           ...(step.photo ? { photo: { ...step.photo } } : {}),
+          ...(step.at && keep ? { at: point(step.at) } : {}),
         });
       } else {
         // only a partner keeps a note to themselves; say so rather than dropping it without a word
@@ -1087,10 +1113,33 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       }
       break;
     }
+    /* lane GROVE: a private note's pin moves, or comes off */
+    case "journal.pin": {
+      const j = docs.after.journal.find((x) => x.id === step.id);
+      if (!j) throw new StepError("not-found", "journal");
+      if (!j.private) throw new StepError("bad", "a pin is for a private note");
+      const n = mut("after").journal.find((x) => x.id === step.id)!;
+      if (step.at) n.at = point(step.at);
+      else delete n.at;
+      break;
+    }
     case "journal.remove": {
       if (!docs.after.journal.some((j) => j.id === step.id)) throw new StepError("not-found", "journal");
       const a = mut("after");
       a.journal = a.journal.filter((j) => j.id !== step.id);
+      break;
+    }
+    // lane TRUST: "just for me" on a partner's own note and its photo. A note a household or guest wrote,
+    // and a note Rye left, are not the partners' to hide or show.
+    case "journal.private": {
+      const note = docs.after.journal.find((j) => j.id === step.id);
+      if (!note) throw new StepError("not-found", "journal");
+      // lane SEC3: only the partner who wrote it, never the other one
+      if (note.by !== "partner" || !note.seat || note.seat !== seat()) throw new StepError("not-allowed", "only a partner's own note");
+      const a = mut("after");
+      const j = a.journal.find((x) => x.id === step.id)!;
+      if (step.private) j.private = true;
+      else delete j.private;
       break;
     }
 
@@ -1164,6 +1213,17 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (!ask) break;
       if (ask.by !== seat()) throw new StepError("not-allowed", "only the one who asked");
       delete mut("priv").deleteAsk;
+      break;
+    }
+    // lane LOVE: the love story, and each partner's own birth details (shared/wedding/love/story.ts)
+    case "love.set":
+    case "love.birth": {
+      try {
+        applyLove(mut("plan").couple, step, seat(), ctx.now.slice(0, 10));
+      } catch (e) {
+        if (e instanceof LoveRefusal) throw new StepError(e.code, e.message);
+        throw e;
+      }
       break;
     }
     default: {

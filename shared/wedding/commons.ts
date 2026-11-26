@@ -14,6 +14,7 @@
 import { stripUrls } from "./apply";
 import { TAKEN_DOWN } from "./copy";
 import { isRemembrance, readRemembrance } from "./remembrance";
+import { isNamesNote, readNames } from "./grove";
 import { INVISIBLE, stripHidden } from "./text";
 import { areaWords, inPoly, landArea } from "./geometry";
 import { defaultGate, layerOf } from "./land";
@@ -46,6 +47,8 @@ export interface PublicItem {
   /** how a plant comes: bare-root, in a pot, a seed, a cutting. The pot starter needs it to draw its pot. */
   size?: PlantSize;
   qty: number;
+  /** lane GROVE: this named area is the family grove, drawn as a clearing. A mark, never text. */
+  grove?: true;
 }
 
 export interface PublicLand {
@@ -187,8 +190,8 @@ const PLANT_WORDS: Set<string> = new Set(
  */
 export const isPlantWord = (name: string): boolean => PLANT_WORDS.has(name.trim().toLowerCase());
 
-/** A child's name in a label becomes "a child": children are never named in public. */
-function blurChild(label: string, names: string[]): string {
+/** A child's name in a label becomes "a child": children are never named in public (nor to an elder, lane SEC3). */
+export function blurChild(label: string, names: string[]): string {
   let out = label;
   for (const raw of names) {
     const n = raw.trim();
@@ -222,6 +225,8 @@ function publicItem(it: Item, kids: string[]): PublicItem | null {
   // a home's look and a plant's size are words from fixed lists
   if (it.look && BUILDING_LOOKS.includes(it.look)) out.look = it.look;
   if (it.size && PLANT_SIZES.includes(it.size)) out.size = it.size;
+  // lane GROVE: the family grove is an ordinary named place, and its mark is only a yes
+  if (it.role === "zone" && it.grove === true) out.grove = true;
   return out;
 }
 
@@ -351,6 +356,7 @@ export function planOfPublic(d: PublicDesign): Plan {
     ...(p.growing ? { growing: p.growing } : {}),
     ...(p.look ? { look: p.look } : {}),
     ...(p.size ? { size: p.size } : {}),
+    ...(p.grove === true && p.role === "zone" ? { grove: true } : {}),
     qty: p.qty,
     when: "day" as const,
     gift: { open: false },
@@ -403,6 +409,8 @@ const FORBIDDEN_FIELDS = new Set([
   "lat", "lon", "facts", "places", "gift", "claims", "claim", "touchedBy", "touchedAt", "childName", "variety", "households",
   "couple", "seats", "emails", "email", "notes", "elders", "journal", "kin", "vows", "reflections", "priv", "circle", "day", "after",
   "findIt", "partnerOf", "companionOf", "round", "remembrance",
+  // lane LOC: the kept tie between the map and the earth says exactly where the land is
+  "fit", "lat0", "lon0",
 ]);
 
 function strings(v: unknown, out: string[], keys: string[], path = ""): void {
@@ -523,7 +531,10 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
     // a signer's own name stays free wherever else it is written (their journal line, their own gift)
     if (free(t, what)) return void freed.add(t);
     seen.add(t);
-    out.push({ text: t, shown: raw.trim(), what, ...(typed ? { typed: true } : {}) });
+    // A person named for a plant (Rowan, Hazel, Rose) cannot be told from the plant by the word alone, and a design
+    // that grows rowans must still be shareable. Such a name is looked for only in the words typed for the share.
+    const plantNamed = /name/.test(what) && isPlantWord(t);
+    out.push({ text: t, shown: raw.trim(), what, ...(typed || plantNamed ? { typed: true } : {}) });
   };
   /** the telling words of a private text, looked for in the share's own words */
   const addWords = (raw: unknown, what: string) => {
@@ -546,6 +557,25 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
     for (const v of Object.values(s.vows ?? {})) add(v, "our words");
   }
   add(plan.couple.howWeMet, "how we met");
+  // lane LOVE: the love story and the birth details never reach a shared copy
+  {
+    const love = plan.couple.love ?? {};
+    add(love.metPlace, "how we met");
+    add(love.hour, "how we met");
+    add(love.daysWords, "how we met");
+    for (const h of Object.values(love.hands ?? {})) add(h, "how we met");
+    // a birth town is a common word (Orange, Victoria) and is never copied anyway; the date is looked for
+    for (const b of Object.values(love.birth ?? {})) {
+      if (!b) continue;
+      add(b.date, "a birth date", 8);
+      // lane SEC3: and as people write it: "November 2, 1993", "2 Nov 1993", "11/02/1993", "2.11.1993"
+      for (const f of dateForms(b.date)) add(f, "a birth date", 8);
+      // the town only where the couple types words of their own (a title, a few words), where it would be theirs to give
+      add(b.place, "a birth town", 4, true);
+    }
+    // lane SEC3: the day they met, and the three days, written out
+    for (const t of [love.metOn, love.daysFrom, love.daysTo]) for (const f of dateForms(t)) add(f, "how we met", 8);
+  }
   add(plan.settings.forWhom, "who the land is for");
   for (const p of plan.land.places) {
     add(p.name, "a place we visited");
@@ -597,6 +627,12 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
       }
     }
   }
+  // lane GROVE: the names written at the family tree, each one, wherever it would stand
+  for (const j of src.after?.journal ?? []) {
+    if (!isNamesNote(j)) continue;
+    const { own, children } = readNames(j.text);
+    for (const n of `${own},${children}`.split(/,|and|&/i)) add(n.trim(), "a name spoken at the family tree", 2);
+  }
   for (const k of src.after?.kin ?? []) {
     add(k.name, "a family name", 2);
     add(k.note, "a family note");
@@ -604,6 +640,8 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
   // the telling words of the most private words, looked for in what the couple types for the share
   for (const seat of ["a", "b"] as const) for (const v of Object.values(plan.couple.seats[seat]?.vows ?? {})) addWords(v, "a word from our vows");
   addWords(plan.couple.howWeMet, "a word from how we met");
+  // lane LOVE
+  for (const t of [plan.couple.love?.metPlace, plan.couple.love?.hour, plan.couple.love?.daysWords, ...Object.values(plan.couple.love?.hands ?? {})]) addWords(t, "a word from our love story");
   addWords(plan.settings.forWhom, "a word from who the land is for");
   for (const j of src.after?.journal ?? []) {
     // the app's own note about a takedown is not the couple's words
@@ -615,6 +653,57 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
   add(plan.id, "the design's id", 8);
   if (plan.land.image?.id) add(plan.land.image.id, "the picture's id", 8);
   return out;
+}
+
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const nth = (d: number) => (d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th");
+
+/** lane SEC3: the usual ways to write one full date (YYYY-MM-DD), normalized as `norm` would; nothing for a looser date. */
+export function dateForms(raw: unknown): string[] {
+  const m = typeof raw === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim()) : null;
+  if (!m) return [];
+  const [y, mm, dd] = [m[1], m[2], m[3]];
+  const mo = Number(mm);
+  const d = Number(dd);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return [];
+  const long = MONTHS[mo - 1];
+  const out = new Set<string>();
+  for (const name of [long, long.slice(0, 3)]) {
+    for (const day of [String(d), `${d}${nth(d)}`]) {
+      out.add(`${name} ${day}, ${y}`);
+      out.add(`${name} ${day} ${y}`);
+      out.add(`${day} ${name} ${y}`);
+      out.add(`${day} of ${name} ${y}`);
+    }
+  }
+  for (const sep of ["/", ".", "-"]) {
+    for (const [a, b] of [[String(mo), String(d)], [mm, dd]]) {
+      out.add(`${a}${sep}${b}${sep}${y}`);
+      out.add(`${b}${sep}${a}${sep}${y}`);
+    }
+  }
+  return Array.from(out);
+}
+
+/**
+ * lane SEC3: the private strings of a design that stand in words its people
+ * type for somewhere other than the design (a settlement: the name a domain
+ * goes by, a gathering's words). The same list the library's share is
+ * checked against, and any email. The partners' own names are theirs to give
+ * their neighbors, so those alone pass. Empty means clean.
+ */
+export function privateInWords(words: string[], docs: Source): string[] {
+  const text = words.filter((w) => typeof w === "string").join("\n");
+  const hay = norm(text);
+  if (!hay) return [];
+  const squashed = squash(hay);
+  const found: string[] = [];
+  for (const p of privateStrings(docs)) {
+    if (p.what === "a partner's name") continue;
+    if (stands(hay, p.text) || stands(squashed, p.text)) found.push(p.shown);
+  }
+  for (const m of text.match(EMAIL) ?? []) found.push(m);
+  return Array.from(new Set(found));
 }
 
 /**
@@ -710,6 +799,8 @@ export interface ThumbItem {
   m?: string[];
   /** it stands in a pot */
   z?: 1;
+  /** this named area is the family grove (a mark, never text) */
+  g?: 1;
 }
 
 const WATER: ItemRole[] = ["pond", "well", "tank", "greywater"];
@@ -731,6 +822,7 @@ export function thumbOf(d: PublicDesign): Thumb {
     if (it.style) o.s = it.style;
     if (it.mix && it.mix.length) o.m = it.mix.slice(0, 16);
     if (it.growing === "pot") o.z = 1;
+    if (it.role === "zone" && it.grove === true) o.g = 1;
     if (it.area) o.a = [r1(it.area.w), r1(it.area.h)];
     if (it.row) {
       o.to = [r1(it.row.x), r1(it.row.y)];

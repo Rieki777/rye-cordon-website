@@ -12,11 +12,13 @@ import { Button, ButtonRow, Card, Chip, Check, Empty, Field, Hand, Notice, Page,
 import { useStage } from "@/components/wedding/nav";
 import { linkFor, useWedding } from "@/components/wedding/store";
 import { dayWords, visitingNotice } from "@shared/wedding/dayWords";
+import { landNoon } from "@shared/wedding/year";
 import { leftToClaim, spotNumbers } from "@shared/wedding/land";
 
 import { LIMITS, type Household } from "@shared/wedding/types";
 import { giftLists, householdStatus, visitingCounts, wishable } from "./helpers";
 import { AskFirst, LinkActions, Plain, useTry } from "./ui";
+import { WhatTheyWillSee } from "./WhatTheyWillSee";
 
 export default function VisitingStage() {
   const { view } = useWedding();
@@ -27,6 +29,9 @@ export default function VisitingStage() {
   const counts = visitingCounts(households, claims);
   const [saved, setSaved] = useState<{ id: string; name: string; isNew: boolean } | null>(null);
   const editing = id === "new" ? "new" : households.find((h) => h.id === id);
+  // lane TRUST: before a wedding asks in its first household, it sees what every household will see
+  const [reviewed, setReviewed] = useState(false);
+  const firstDoor = view.plan.kind !== "land" && households.length === 0 && !reviewed;
 
   if (view.role !== "partner") {
     return (
@@ -50,7 +55,9 @@ export default function VisitingStage() {
         </Card>
       </section>
 
-      {editing ? (
+      {editing === "new" && firstDoor ? (
+        <WhatTheyWillSee goLabel="Go on to the first household" go={() => setReviewed(true)} back={() => go("visiting")} />
+      ) : editing ? (
         <HouseholdEditor
           key={editing === "new" ? "new" : editing.id}
           household={editing === "new" ? undefined : editing}
@@ -90,7 +97,8 @@ function HouseholdList({ saved, onAdd, onOpen }: { saved: { id: string; name: st
   const { households, claims } = view.circle;
   const items = view.plan.items;
   // how long is left until the day, and the books' note about telling every house six weeks before
-  const now = new Date();
+  // lane TRUST: counted on the land's own clock
+  const now = landNoon(view.clock);
   const notice = (h: Household) => visitingNotice(view.plan, view.day.date, !!h.openedAt, now);
   return (
     <section className="mt-8" aria-labelledby="hh-list">

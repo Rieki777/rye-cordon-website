@@ -6,7 +6,8 @@
  */
 
 import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
-import { forLandDesign, forTogether, booksLayout, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
+import { GROVE } from "@shared/wedding/copy";
+import { forLandDesign, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
 import { PLANTS, layerHint, plantById, plantPlural, plantWord, suitsHere, withZone, type Plant } from "@shared/wedding/plants";
@@ -389,9 +390,10 @@ export type Choice =
   | { kind: "plant"; role: ItemRole; plantId: string; remembrance?: boolean }
   | { kind: "custom"; role: ItemRole; custom: { name: string; crownM: number; heightM: number } }
   /** a place on the land; `label` is what to call it on the map, for a home made for one wild neighbor */
-  | { kind: "place"; role: ItemRole; label?: string }
+  | { kind: "place"; role: ItemRole; label?: string; /** lane GROVE: the family grove, placed by one tap around the family tree */ grove?: boolean }
   /** a food forest layer: the plant is named after it is placed */
-  | { kind: "layer"; role: "layer-plant"; layer: Layer }
+  /** `plantId`: a plant the "By ruling body" filter offers, placed already named */
+  | { kind: "layer"; role: "layer-plant"; layer: Layer; plantId?: string }
   /** a creek, swale or path: drawn point by point */
   | { kind: "line"; role: ItemRole }
   | { kind: "gift"; role: ItemRole };
@@ -505,7 +507,7 @@ function plantEntries(role: ItemRole, land: Land, seen: Set<string>): PaletteEnt
 }
 
 /** The palette for this land: plants by role (best for the climate first), then places, then gifts. */
-export function paletteFor(land: Land, kind?: DesignKind): PaletteGroup[] {
+export function paletteFor(land: Land, kind?: DesignKind, opts: { hasGrove?: boolean } = {}): PaletteGroup[] {
   const homestead = kind === "land";
   const groups: PaletteGroup[] = [];
   const add = (id: string, entries: PaletteEntry[]) => entries.length && groups.push({ id, title: ROLE_TITLE[id], entries });
@@ -524,7 +526,9 @@ export function paletteFor(land: Land, kind?: DesignKind): PaletteGroup[] {
   add("water", [...WATER_PLACES.map(place), line("creek"), line("swale")]);
   add("soil", SOIL_PLACES.map(place));
   const shelter = SHELTER_PLACES.filter((r) => !(homestead && r === "mound"));
-  add("shelter", [...shelter.slice(0, 2).map(place), line("path"), ...shelter.slice(2).map(place)]);
+  // lane GROVE: a design with no family grove is offered one
+  const grove: PaletteEntry[] = opts.hasGrove ? [] : [{ key: "place:grove", name: GROVE.name, color: "#A9C97A", hint: GROVE.paletteHint, choice: { kind: "place", role: "zone", label: GROVE.label, grove: true } }];
+  add("shelter", [...shelter.slice(0, 2).map(place), line("path"), ...shelter.slice(2).map(place), ...grove]);
   add("wild", [{ ...place("habitat"), hint: "Say whose home it is: an owl box, a brush pile for hedgehogs." }]);
   // a homestead on its own has no guests to bring gifts, and begins with the food forest
   if (homestead) return [...groups.filter((g) => g.id === "forest"), ...groups.filter((g) => g.id !== "forest")];
@@ -545,7 +549,7 @@ const LINE_HINT: Partial<Record<ItemRole, string>> = {
 };
 
 export function choiceName(c: Choice, kind?: DesignKind): string {
-  if (c.kind === "layer") return layerInfo(c.layer)?.name ?? "food forest plant";
+  if (c.kind === "layer") return (c.plantId && plantById(c.plantId)?.name) || layerInfo(c.layer)?.name || "food forest plant";
   if (c.kind === "plant") return plantById(c.plantId)?.name ?? "plant";
   if (c.kind === "custom") return c.custom.name;
   if (c.kind === "place" && c.label) return c.label;
@@ -740,6 +744,14 @@ export function placeItem(role: ItemRole, at: Point, plan: Pick<Plan, "items" | 
     // a new garden is a mixed polyculture, the way food grows like a forest
     ...(role === "garden" ? { style: DEFAULT_GARDEN_STYLE } : {}),
   };
+}
+
+/** lane GROVE: the family grove placed by a tap. It centers on the family tree when the tap is near one. */
+export function groveChoiceItem(at: Point, plan: Pick<Plan, "items" | "land">): ItemIn {
+  const room = groveRoomFor(plan.land);
+  const reach = Math.max(room.w, room.h) * 0.75;
+  const tree = plan.items.filter((i) => i.role === "family-tree" && i.at).sort((a, b) => dist(a.at!, at) - dist(b.at!, at))[0];
+  return groveItem(tree?.at && dist(tree.at, at) <= reach ? tree.at : at, room);
 }
 
 /** A gift with no spot on the land. */
@@ -1072,7 +1084,7 @@ export function pickPlan(plan: Pick<Plan, "id" | "items" | "land">, shape: LandS
 
 /** "100 by 100 meters", without the long tails a scaled picture leaves. */
 export function sizeWords(land: Pick<Land, "widthM" | "depthM">): string {
-  return `${Math.round(land.widthM)} by ${Math.round(land.depthM)} meters`;
+  return `${Math.round(land.widthM).toLocaleString("en-US")} by ${Math.round(land.depthM).toLocaleString("en-US")} meters`;
 }
 
 /** The size as a summary says it: the smallest map, square and with no line, is the one tree in a pot, so it says so. */

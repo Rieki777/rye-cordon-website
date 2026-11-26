@@ -10,6 +10,7 @@
 import { itemName } from "@shared/wedding/geometry";
 import { dayWords } from "@shared/wedding/dayWords";
 import { noteBy, namingKind } from "@shared/wedding/terms";
+import { loveTelling } from "@shared/wedding/love/story";
 import { ROLE_KIND, VOW_PARTS, type Journal, type Seat, type View, type VowPart } from "@shared/wedding/types";
 import { clockTime, longDate, printName, scrub } from "./logic";
 
@@ -73,7 +74,7 @@ export function keepsakeData(view: View, leftOut: readonly string[] = []): Keeps
   const items = new Map(plan.items.map((i) => [i.id, i]));
   const household = new Map(circle.households.map((h) => [h.id, h]));
 
-  const met = w.land ? "" : clean(plan.couple.howWeMet);
+  const met = w.land ? "" : clean(loveTelling(plan));
 
   const households = circle.households
     .filter((h) => !leftOut.includes(h.id))
@@ -82,8 +83,13 @@ export function keepsakeData(view: View, leftOut: readonly string[] = []): Keeps
 
   // who brought which plant, grouped by household
   const groups = new Map<string, { key: string; title: string; rows: { name: string; what: string }[] }>();
+  // lane TRUST: one person who brings two stretches of one row is one line
+  const named = new Set<string>();
   for (const c of circle.claims) {
     if (c.pending) continue;
+    const once = `${c.who ?? c.id}|${c.itemId}`;
+    if (named.has(once)) continue;
+    named.add(once);
     const item = items.get(c.itemId);
     if (!item || ROLE_KIND[item.role] !== "plant") continue;
     const hh = c.householdId ? household.get(c.householdId) : undefined;

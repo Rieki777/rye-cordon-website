@@ -5,7 +5,12 @@
  * iPhone 13, and checks the Space of Love home, the land designer (picture, scale,
  * property line, food forest layers, lines of water and ways, the plant list), our
  * words, the print pack, the privacy of the picture, the isolation between
- * designs, the headers, the sample wedding and accessibility. Part two, the land
+ * designs, the headers, the sample wedding and accessibility. The day has no live
+ * speech: the partners have a calm page with Share locations, each household and
+ * guest has "Where your things go" (opened from `/w?to=day#<key>`), and what was
+ * planted is marked on the living map after the day. Also here: the love story and
+ * its chart, the private link card on a new design's first screen, and "Your
+ * designs on this device". Part two, the land
  * designer's later rounds (starters, gardens, guilds, the commons, photos and the
  * rest), is scripts/space-e2e.mjs, and the helpers both share are in
  * scripts/e2e-kit.mjs.
@@ -32,8 +37,8 @@
  */
 
 import {
-  ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
-  mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, readerTo, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
+  noCspRefusal, ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
+  mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, keepLink, openShare, closeShare, fromMapFit, KNOWN_FIT, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
   viewOf, waitNoText, waitText, pickApple,
 } from "./e2e-kit.mjs";
 
@@ -163,6 +168,8 @@ async function weddingX() {
     await waitText(pb, "You are here as Ben", 8000);
     await waitText(pb, "Ben, you are inside your wedding now.", 4000);
     must(!pb.url().includes("#"), "the partner's address kept the key");
+    // a beloved who joined through the invitation was never shown their own link: the first screen offers it, and only I have kept it closes it
+    must(await keepLink(pb, 15000), "the invited partner is not shown their private link on the first screen");
     const cookies = await B.ctx.cookies();
     must(cookies.some((c) => c.name === `mpe_w_${sidOf(pb)}`), "no session cookie for this wedding");
   });
@@ -419,7 +426,7 @@ async function weddingX() {
     await until(() => keepNight.isChecked(), 8000, "the first night to be kept");
     // remembrance, with its line about the law
     await press(pa, pa.getByRole("button", { name: /^Remembering those who have gone/ }));
-    must(/law|council|local/i.test(await pa.locator("#more-remembrance").innerText()), "remembrance has no word of local law");
+    must(/allowed where you live|law/i.test(await pa.locator("#more-remembrance").innerText()), "remembrance has no word of what the place allows");
     const keepRem = pa.locator("#more-remembrance").getByRole("checkbox", { name: "Keep this with our wedding" });
     await keepRem.click();
     await until(() => keepRem.isChecked(), 8000, "remembrance to be kept");
@@ -476,6 +483,79 @@ async function weddingX() {
     await press(pa, kin.getByRole("button", { name: "Add to our kin", exact: true }));
     await until(async () => ((await mine(pa)).after.kin ?? []).some((k) => k.name === KIN_NAME), 8000, "the kin");
   });
+  // 5d. the love story: "Choosing each other" is now "Our love story", and "Human Design and Gene Keys" is its own card
+  const HANDS = { a: "A little spoon carved from cedar, still smelling of the wood.", b: "A pressed bunch of lilac, tied with red thread." };
+  await check("the love story: its six parts are there, and a second card holds Human Design and Gene Keys", pa, async () => {
+    await goStage(pa, "story");
+    const card = pa.locator("[data-love-story]");
+    await card.waitFor();
+    await card.getByRole("heading", { name: "Our love story", level: 2 }).waitFor();
+    for (const h of ["Our story, in time", "How we met", "What our hands made", "The three days", "The day we both knew", "Our story in our own words"]) {
+      await card.getByRole("heading", { name: h, exact: true }).waitFor({ timeout: 4000 }).catch(() => { throw new Error(`the love story has no heading "${h}"`); });
+    }
+    must((await card.getByLabel("In a few lines, if you like", { exact: true }).count()) === 1, 'the field "In a few lines, if you like" moved');
+    await pa.locator("[data-love-charts]").getByRole("heading", { name: "Human Design and Gene Keys", level: 2 }).waitFor();
+  });
+  for (const seat of ["a", "b"]) {
+    await check(`the love story: ${seatName[seat]} writes what their hands made, and the other partner reads it`, seatPage[seat], async () => {
+      const pg = seatPage[seat];
+      await goStage(pg, "story");
+      await pg.getByLabel("What my hands made for you", { exact: true }).fill(HANDS[seat]);
+      await until(async () => (await viewOf(seatCtx[seat], sidOf(pg))).plan.couple.love?.hands?.[seat] === HANDS[seat], 8000, "the line to be kept as it is typed");
+    });
+  }
+  for (const seat of ["a", "b"]) {
+    const them = seat === "a" ? "b" : "a";
+    await check(`the love story: ${seatName[seat]} reads what ${seatName[them]}'s hands made, and cannot edit it`, seatPage[seat], async () => {
+      const pg = seatPage[seat];
+      await goStage(pg, "story");
+      const card = pg.locator("[data-love-story]");
+      await card.waitFor();
+      await until(async () => (await card.innerText()).includes(HANDS[them]), 10000, `${HANDS[them]} to show`);
+      const boxes = await card.getByRole("textbox").evaluateAll((els) => els.map((e) => e.value));
+      must(!boxes.includes(HANDS[them]), "the other partner's line sits in a box you can type in");
+      must(boxes.includes(HANDS[seat]), "your own line did not come back after the reload");
+      await until(async () => (await card.locator("[data-love-timeline]").innerText()).includes(HANDS[them]) && (await card.locator("[data-love-timeline]").innerText()).includes(HANDS[seat]), 8000, "the timeline to hold both lines");
+    });
+  }
+  await check("the love story: one partner keeps birth details (the bundled town search), and a chart shows; Change and Remove are there", pa, async () => {
+    await goStage(pa, "story");
+    const charts = pa.locator("[data-love-charts]");
+    await charts.waitFor();
+    const form = charts.locator("[data-birth-form]");
+    await form.waitFor({ timeout: 15000 }); // the chart's own chunk loads on its own
+    await form.getByLabel("Birth date", { exact: true }).fill("1984-03-12");
+    await form.getByLabel("Birth time", { exact: true }).fill("07:30");
+    const town = form.getByLabel("Birth town or city", { exact: true });
+    await town.waitFor();
+    await until(async () => (await town.getAttribute("placeholder")) === "Start typing, like Boulder", 15000, "the town list to load");
+    await town.fill("Boulder");
+    const first = form.getByRole("list", { name: "Matching towns" }).getByRole("button").first();
+    await first.waitFor({ timeout: 8000 });
+    await press(pa, first);
+    await press(pa, form.getByRole("button", { name: "Keep my birth details", exact: true }));
+    // a time close to a change of line asks which window it was: take the first one
+    const chart = charts.locator("[data-chart]").first();
+    const choose = charts.locator("[data-birth-choose]");
+    await chart.or(choose).first().waitFor({ timeout: 20000 });
+    if (await choose.count()) await press(pa, choose.getByRole("button").first());
+    await chart.waitFor({ timeout: 20000 });
+    const said = await charts.innerText();
+    must(/Gene Keys/.test(said) && /Human Design/.test(said), "the chart does not name Human Design and the Gene Keys");
+    for (const b of ["Change my birth details", "Remove my birth details"]) await charts.getByRole("button", { name: b, exact: true }).waitFor();
+    const v = await mine(pa);
+    must(v.plan.couple.love?.birth?.a?.date === "1984-03-12" && v.plan.couple.love.birth.a.zone, "the server does not hold the birth details of the first partner");
+    must(!v.plan.couple.love.birth.b, "the other partner's birth details were set by the first partner");
+  });
+  await check("the love story: the first partner is told the beloved has not added a birth date, and the beloved has only a form for their own", pb, async () => {
+    await goStage(pa, "story");
+    await until(async () => /Ben has not added a birth date/.test(await pa.locator("[data-love-charts]").innerText()), 15000, "the line that Ben has not added a birth date");
+    await goStage(pb, "story");
+    const charts = pb.locator("[data-love-charts]");
+    await charts.waitFor();
+    await charts.locator("[data-birth-form]").waitFor({ timeout: 15000 });
+    must((await charts.locator("[data-birth-form]").count()) === 1, "the beloved is offered a form for more than their own details");
+  });
   await check("the other partner reads the couple's private notes, and a household, a guest and an elder never do (API and pages)", pb, async () => {
     // an open guest link, made as the settings screen does it
     await goStage(pa, "settings");
@@ -499,7 +579,7 @@ async function weddingX() {
     ];
     for (const [who, body] of bodies) {
       for (const secret of [MET, KIN_NAME, "Zofia", LINE, CHILD_LINE, "under the mulberry"]) must(!body.includes(secret), `"${secret}" is in ${who}'s view`);
-      must(!body.includes('"howWeMet"') && !body.includes('"vows"') && !body.includes('"kin"'), `${who}'s view carries a private field`);
+      must(!/"(howWeMet|vows|kin|love|birth)"\s*:/.test(body), `${who}'s view carries a private field: ${body.match(/.{20}"(howWeMet|vows|kin|love|birth)"\s*:.{20}/)?.[0]}`);
       must(!body.includes('"emails"'), `${who}'s view carries emails`);
     }
     // the other partner sees what is kept for the two of them
@@ -533,59 +613,123 @@ async function weddingX() {
     must((await pb.locator("[data-delete-waiting]").count()) === 0, "the banner stays after the delete was cancelled");
   });
 
-  // 6. ceremony
-  await check("ceremony: the couple sets a date and begins the speech", pa, async () => {
-    await h1.goto(`${BASE}/w/${sidOf(h1)}/day${new URL(links.h1).hash}`);
-    await ready(h1);
+  // 6. the day: nobody follows a reader on a phone any more. The partners have a calm page, and each person has "Where your things go".
+  await check("the day: the partners set a date, and their page is a calm one (when and where, what the day holds, Share locations, Print the pack, who reads, the order, after the day)", pa, async () => {
     await goStage(pa, "day");
     await pa.getByLabel("The day", { exact: true }).fill("2027-05-14");
     await waitText(pa, "May", 4000);
-    await press(pa, pa.getByRole("button", { name: "Begin the speech", exact: true }));
-    await pa.getByRole("region", { name: "The speech" }).waitFor();
-    await check("axe: " + `X /day (the speech)`, pa, () => axeScan(pa, `X /day (the speech)`, 1280));
+    for (const h of ["When and where", "What the day holds", "Share locations", "After the day"]) await pa.getByRole("heading", { name: h, exact: true }).waitFor({ timeout: 5000 });
+    must(await pa.getByRole("button", { name: "Share locations", exact: true }).isVisible(), "no Share locations button on the partners' day page");
+    must(await pa.getByRole("link", { name: "Print the pack", exact: true }).isVisible(), "no Print the pack link on the partners' day page");
+    await pa.locator("summary", { hasText: "The order of the speech" }).waitFor();
+    await pa.getByRole("button", { name: "Close the day", exact: true }).waitFor();
+    await pa.getByRole("link", { name: "Mark what was planted", exact: true }).waitFor();
+    must(/Everyone plants at once\./.test(await pa.locator("[data-day-holds]").innerText()), "What the day holds does not end with everyone planting at once");
+    const t = await mainText(pa);
+    for (const gone of ["Begin the speech", "Now our words", "Everyone plants now", "The land is planted", "Read this round", "Your turn"]) must(!t.includes(gone), `the partners' day page still says "${gone}"`);
+    must((await pa.getByRole("region", { name: "The speech" }).count()) === 0, "a speech reader is on the partners' day page");
+    await axeScan(pa, "X /day (the partners' page)", 1280);
   });
-  await check("ceremony: stepping the reader to household one's gift makes their phone say Your turn within 6 seconds", h1, async () => {
-    must((await h1.getByRole("heading", { name: /^Your turn/ }).count()) === 0, "the phone said Your turn before the reader got there");
-    await readerTo(pa, "Rosa Lindqvist is walking to spot");
-    await h1.getByRole("heading", { name: /^Your turn/ }).waitFor({ timeout: 6000 });
-    must(/Walk to spot \d+/i.test(await text(h1)), "the guest page does not say which spot to walk to");
-    must((await h2.getByRole("heading", { name: /^Your turn/ }).count()) === 0, "household two was told it was their turn");
-    await check("axe: " + "X household /day (your turn)", h1, () => axeScan(h1, "X household /day (your turn)", 1280));
+  // an open-link guest chooses one thing, through the API as the circle's own button would: setup for the checks below
+  let guestSid = null;
+  let G = null;
+  const GUEST_NAME = "Ama Openlink";
+  await check("an open-link guest chooses a thing, and their own day page shows only that: Where your things go, nobody else's", pa, async () => {
+    const links = await (await A.ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json();
+    must(links.guest, "no guest link: the earlier check switches it on");
+    G = await person(DESK, "X-guest-page");
+    await G.page.goto(`${BASE}/w#${links.guest}`);
+    await G.page.waitForURL(/\/w\/[^/]+\/[a-z]+/);
+    await ready(G.page);
+    guestSid = sidOf(G.page);
+    const v = await viewOf(G.ctx, guestSid);
+    const free = v.plan.items.find((i) => i.gift.open && i.when === "day" && i.at && !i.row && !v.circle.claims.some((c) => c.itemId === i.id));
+    must(free, "no open gift is left for the guest to choose");
+    const r = await G.ctx.request.post(`${BASE}/api/w/do`, { data: { step: "claim.add", itemId: free.id, qty: 1, name: GUEST_NAME }, headers: { "X-Wedding": guestSid } });
+    must(r.ok(), `the guest's claim answered ${r.status()}`);
+    await goStage(G.page, "day");
+    await G.page.getByRole("heading", { name: "Where your things go", level: 1 }).waitFor();
+    must((await G.page.locator("[data-where-row]").count()) === 1, `the guest's page lists ${await G.page.locator("[data-where-row]").count()} things, not their one`);
+    const shown = await text(G.page);
+    must(!/Lindqvist|Rosa|Marta/.test(shown), "the guest's page names a household");
+    const view = await (await G.ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": guestSid } })).text();
+    must(!/rosa\.lindqvist|@example\.org/i.test(view), "the guest's view carries a household's email");
   });
-  await check("ceremony: pressing the arrive button shows them as standing on the reader within 6 seconds", h1, async () => {
-    await press(h1, h1.getByRole("button", { name: "I am on my spot" }));
-    await waitText(pa, "Rosa Lindqvist is standing on the spot.", 6000);
+  await check("Share locations: the hosts see each person once, with how many things, a page to send and a link to copy, and the choice to let people see their own dot", pa, async () => {
+    await A.ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(BASE).origin }).catch(() => {});
+    await goStage(pa, "day");
+    const sheet = await openShare(pa);
+    const rows = sheet.locator("[data-person]");
+    await rows.first().waitFor();
+    const names = await rows.evaluateAll((rs) => rs.map((r) => (r.querySelector("p")?.innerText ?? "").split("·")[0].trim()));
+    must(new Set(names).size === names.length, `a person is listed twice: ${JSON.stringify(names)}`);
+    const lind = rows.filter({ hasText: "The Lindqvist family" });
+    must((await lind.count()) === 1, `the Lindqvist family is listed ${await lind.count()} times: ${JSON.stringify(names)}`);
+    must(/\b2 things\b/.test(await lind.innerText()), `the household that chose an apple and a row says "${(await lind.innerText()).replace(/\s+/g, " ")}"`);
+    must(!names.some((n) => /Marta/.test(n)), "a household that chose nothing is listed");
+    must(names.some((n) => n === GUEST_NAME), `the open-link guest is not listed: ${JSON.stringify(names)}`);
+    for (const b of ["Send their page", "Copy their link"]) must((await lind.getByRole("button", { name: b, exact: true }).count()) === 1, `"${b}" is missing for the household`);
+    await sheet.getByRole("switch", { name: "Show each person their own dot" }).waitFor();
+    await press(pa, lind.getByRole("button", { name: "Copy their link", exact: true }));
+    await waitText(pa, "Copied. Paste it into a message.", 4000);
+    const copied = await pa.evaluate(() => navigator.clipboard.readText());
+    const m = copied.match(/https?:\/\/\S+\/w\?to=day#[A-Za-z0-9_-]+/);
+    must(m && m[0].split("#")[1] === links.h1.split("#")[1], `the copied link is "${copied}", not the household's own link with ?to=day`);
+    await axeScan(pa, "X /day (Share locations open)", 1280);
+    await closeShare(pa);
   });
-  await check("ceremony: finish the speech, then the words name the chosen God and Goddess", pa, async () => {
-    for (let i = 0; i < 120; i++) {
-      const b = pa.getByRole("button", { name: "Now our words", exact: true });
-      if (await b.count()) {
-        await press(pa, b);
-        break;
-      }
-      const label = pa.locator("p", { hasText: /speaks · \d+ of \d+/ }).first();
-      const before = await label.innerText();
-      await press(pa, pa.getByRole("button", { name: /^Next( plant)?$/ }));
-      await until(async () => (await label.innerText()) !== before, 6000, "the reader to move on");
+  await check("a household's link with ?to=day opens straight on Where your things go: their spots numbered, the gate named, the walk in landmark words then meters", h1, async () => {
+    await h1.goto(links.h1.replace("/w#", "/w?to=day#"));
+    await h1.waitForURL(/\/w\/[^/]+\/day/);
+    await ready(h1);
+    await h1.getByRole("heading", { name: "Where your things go", level: 1 }).waitFor();
+    const rows = h1.locator("[data-where-row]");
+    await rows.first().waitFor();
+    must((await rows.count()) === 2, `the household chose two things and its page lists ${await rows.count()}`);
+    for (const r of await rows.all()) {
+      const said = await r.innerText();
+      must(/^\s*\d+\s*\n?\s*Spot \d+/.test(said) || /Spot \d+/.test(said), `a row does not say "Spot N": "${said.slice(0, 80)}"`);
+      must((await r.locator("[data-walk]").count()) === 1 && (await r.locator("[data-meters]").innerText()).length > 3, "a row has no walk in words and then meters");
     }
-    await pa.getByRole("heading", { name: "Your words and the crowning" }).waitFor();
-    const t = await text(pa);
-    must(t.includes("my beloved Goddess, Ben"), `Asha's closing words should name "my beloved Goddess, Ben"`);
-    must(t.includes("my beloved God, Asha"), `Ben's closing words should name "my beloved God, Asha"`);
-    // Our words: what each partner wrote shows to the couple in the words phase, in order
-    must((await pa.locator("[data-own-words]").count()) === 2, "the words phase should show both partners' own words");
-    for (const w of [...Object.values(OUR.a), ...Object.values(OUR.b)]) must(t.includes(w), `the words phase does not show "${w}"`);
-    await check("axe: " + "X /day (the words)", pa, () => axeScan(pa, "X /day (the words)", 1280));
+    must((await h1.locator("[data-my-spot]").count()) >= 1, "no numbered gold spot is drawn on the map");
+    must((await h1.locator("[data-gate-name]").count()) >= 1, "the gate is not named on the map");
+    must(/Every walk begins at the gate\./.test(await mainText(h1)), "the page does not say that every walk begins at the gate");
+    must(!/Grandma Marta|warm bread/.test((await text(h1)) + (await h1.content())), "the other household is on this household's page");
+    await axeScan(h1, "X household /day (Where your things go)", 1280);
   });
-  await check("ceremony: the planting, and the land is planted", pa, async () => {
-    await press(pa, pa.getByRole("button", { name: "Everyone plants now", exact: true }));
-    await pa.getByRole("heading", { name: /Plant|plant/ }).first().waitFor();
-    await check("axe: " + "X /day (the planting)", pa, () => axeScan(pa, "X /day (the planting)", 1280));
-    await press(pa, pa.getByRole("button", { name: "Mark everything planted" }));
-    await until(async () => /\bPlanted\b/.test(await text(pa)) && !/\bNot yet\b/.test(await text(pa)), 8000, "everything marked planted");
-    await press(pa, pa.getByRole("button", { name: "The land is planted" }));
-    await pa.getByRole("heading", { name: "The land is planted" }).waitFor();
-    await check("axe: " + "X /day (done)", pa, () => axeScan(pa, "X /day (done)", 1280));
+  await check("a household that chose nothing yet: Where your things go says so, and links to the gifts", h2, async () => {
+    await h2.goto(links.h2.replace("/w#", "/w?to=day#"));
+    await h2.waitForURL(/\/w\/[^/]+\/day/);
+    await ready(h2);
+    await h2.getByRole("heading", { name: "Where your things go", level: 1 }).waitFor();
+    must(/You have not chosen anything to bring yet/.test(await mainText(h2)), "the empty page does not say nothing is chosen yet");
+    must((await h2.getByRole("link", { name: "See the gifts", exact: true }).count()) === 1, "the empty page does not link to the gifts");
+    must((await h2.locator("[data-where-row]").count()) === 0, "the empty page lists a thing");
+    await axeScan(h2, "X household /day (nothing chosen yet)", 1280);
+  });
+  await check("after the day: the partners close it, and on the living map Mark everything from the day as planted, then unticking one leaves exactly that one", pa, async () => {
+    await goStage(pa, "day");
+    await press(pa, pa.getByRole("button", { name: "Close the day", exact: true }));
+    await waitText(pa, "The day is closed.", 6000);
+    await press(pa, pa.getByRole("link", { name: "Mark what was planted", exact: true }));
+    await pa.waitForURL(/\/living/);
+    await ready(pa);
+    const mark = pa.locator("[data-mark-planted]");
+    await mark.waitFor();
+    await press(pa, mark.getByRole("button", { name: "Mark everything from the day as planted", exact: true }));
+    await until(async () => /Everything from the day is marked as planted\./.test(await mark.innerText()), 8000, "everything marked as planted");
+    const list = mark.locator("details");
+    if ((await list.first().getAttribute("open")) === null) await press(pa, list.first().locator("summary"));
+    const ticks = list.first().locator("ul").first().locator("[data-mark]");
+    const total = await ticks.count();
+    const every = await list.first().locator("[data-mark]").count(); // the count line also counts the places to raise or build
+    must(total > 3, `the list to untick holds only ${total} plants`);
+    must((await ticks.evaluateAll((bs) => bs.filter((b) => b.getAttribute("aria-pressed") === "true").length)) === total, "not every plant shows as planted after marking all");
+    await press(pa, ticks.nth(1));
+    await until(async () => new RegExp(`^${every - 1} of ${every} plantings are marked as in the ground\\.`, "m").test(await mark.innerText()), 8000, `${every - 1} of ${every} plantings marked`);
+    const states = await ticks.evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-pressed")));
+    must(states.filter((s) => s === "false").length === 1 && states[1] === "false", `unticking one left ${states.filter((s) => s === "false").length} unplanted (${states.join(",")})`);
+    await axeScan(pa, "X /living (what went in the ground)", 1280);
   });
 
   // 7. print
@@ -620,6 +764,13 @@ async function weddingX() {
     must(/Asha and Ben, Space of Love design/.test(heading), `the print heading should name them and their design, it says "${heading}"`);
     const cards = await pa.locator("#wp-cards-h").locator("xpath=ancestor::section[1]").innerText();
     must(/Rosa/.test(cards), "household one's name is not on a guest card");
+    // the speech: no phone follows it, the words after the last plant name the chosen God and Goddess, and everyone plants at once
+    const speech = await pa.locator("#wp-speech-h").locator("xpath=ancestor::section[1]").innerText();
+    must(speech.includes("my beloved Goddess, Ben") && speech.includes("my beloved God, Asha"), "the printed speech does not name the chosen God and Goddess in the closing words");
+    must(/Then\s+Everyone plants at once\.\s*$/i.test(speech.trim()), `the speech does not end with "Then / Everyone plants at once.": "...${speech.trim().slice(-80).replace(/\s+/g, " ")}"`);
+    // the map names the gate
+    const mapPart = await pa.locator("#wp-map-h").locator("xpath=ancestor::section[1]").evaluate((e) => e.textContent ?? "");
+    must(/\bgate\b/i.test(mapPart), "the printed map does not name the gate");
     await pa.emulateMedia({ media: "screen" });
   });
 
@@ -642,6 +793,11 @@ async function weddingX() {
     await goStage(h1, "day");
     await h1.waitForTimeout(350);
     await axeScan(h1, "X household /day", 1280);
+  });
+  await check("no Refused to execute on the day page, Where your things go, the love story with its chart", pa, async () => {
+    noCspRefusal(pa, "the partners' pages");
+    noCspRefusal(h1, "the household's pages");
+    noCspRefusal(h2, "the household's pages");
   });
   await check("axe: X elder /elders", pe, async () => {
     await pe.reload();
@@ -690,18 +846,16 @@ async function weddingY() {
     }
     must(!hits.length, hits.join("\n"));
   });
-  await check("Y: the speech's closing words use Goddess for both, and the print heading too", pa, async () => {
-    await goStage(pa, "day");
-    await press(pa, pa.getByRole("button", { name: "Begin the speech", exact: true }));
-    await press(pa, pa.getByRole("button", { name: "Now our words", exact: true }));
-    await pa.getByRole("heading", { name: "Your words and the crowning" }).waitFor();
-    const t = await text(pa);
-    must(t.includes("my beloved Goddess, Noor") && t.includes("my beloved Goddess, Maya"), "the closing words do not both say Goddess");
-    must(!/my beloved God\b(?!dess)/.test(t), "a closing line says God");
-    must(!FORBID.test(t), `a forbidden word is on the words page: ${t.match(FORBID)?.[0]}`);
+  await check("Y: the printed speech's closing words use Goddess for both and end with everyone planting at once, and the print heading too", pa, async () => {
     await pa.goto(`${BASE}/w/${made.sid}/print`);
     await ready(pa);
     await pa.emulateMedia({ media: "print" });
+    await pa.locator("#wp-speech-h").waitFor();
+    const speech = await pa.locator("#wp-speech-h").locator("xpath=ancestor::section[1]").innerText();
+    must(speech.includes("my beloved Goddess, Noor") && speech.includes("my beloved Goddess, Maya"), "the closing words do not both say Goddess");
+    must(!/my beloved God\b(?!dess)/.test(speech), "a closing line says God");
+    must(!FORBID.test(speech), `a forbidden word is in the speech: ${speech.match(FORBID)?.[0]}`);
+    must(/Then\s+Everyone plants at once\.\s*$/i.test(speech.trim()), `the speech does not end with "Then / Everyone plants at once.": "...${speech.trim().slice(-80).replace(/\s+/g, " ")}"`);
     const heading = await pa.locator("#wp-map-h").innerText();
     must(/Maya and Noor, Space of Love design/.test(heading), `the print heading says "${heading}"`);
     must(!FORBID.test(await text(pa)), "a forbidden word is in the print pack");
@@ -866,52 +1020,58 @@ async function weddingZ() {
     await claim(ph, zApple, { name: "Ama Mensah", many: 1 });
     await noSideways(ph);
   });
-  await check("Z: the couple begin the speech by tap (date left open)", pa, async () => {
+  await check("Z: the partners' day page opens by tap, calm, with Share locations, and no sideways scroll", pa, async () => {
     await ph.goto(`${BASE}/w/${sidOf(ph)}/day${new URL(hlink.h).hash}`);
     await ready(ph);
-    await noSideways(ph);
     await goStage(pa, "day");
     await noSideways(pa);
-    await press(pa, pa.getByRole("button", { name: "Begin the speech", exact: true }));
-    await pa.getByRole("region", { name: "The speech" }).waitFor();
+    await pa.getByRole("heading", { name: "What the day holds", exact: true }).waitFor();
+    must((await pa.getByRole("button", { name: "Begin the speech", exact: true }).count()) === 0, "the day page still offers to begin the speech");
+    const sheet = await openShare(pa);
+    await sheet.locator("[data-person]").first().waitFor();
+    must((await sheet.locator("[data-person]").filter({ hasText: "The Mensah family" }).count()) === 1, "the household is not listed once in Share locations");
     await noSideways(pa);
-    await check("axe: " + "Z /day (the speech)", pa, () => axeScan(pa, "Z /day (the speech)", 390));
+    await check("axe: " + "Z /day (Share locations open)", pa, () => axeScan(pa, "Z /day (Share locations open)", 390));
+    await closeShare(pa);
   });
-  await check("Z: the guest phone reaches Your turn within 6 seconds of the reader getting there", ph, async () => {
-    await readerTo(pa, "Ama Mensah is walking to spot");
-    await ph.getByRole("heading", { name: /^Your turn/ }).waitFor({ timeout: 6000 });
+  await check("Z: the household's ?to=day link, on a 390 px phone, opens Where your things go: spot numbered, the gate named, the map pinned over the list", ph, async () => {
+    await ph.goto(hlink.h.replace("/w#", "/w?to=day#"));
+    await ph.waitForURL(/\/w\/[^/]+\/day/);
+    await ready(ph);
+    await ph.getByRole("heading", { name: "Where your things go", level: 1 }).waitFor();
+    const rows = ph.locator("[data-where-row]");
+    await rows.first().waitFor();
+    must((await rows.count()) === 1, `one thing was chosen and the page lists ${await rows.count()}`);
+    must(/Spot \d+/.test(await rows.first().innerText()), `the row does not say Spot N: "${(await rows.first().innerText()).slice(0, 80)}"`);
+    must((await ph.locator("[data-my-spot]").count()) === 1, "the one spot is not drawn gold and numbered on the map");
+    must((await ph.locator("[data-gate-name]").count()) >= 1 && /Every walk begins at the gate\./.test(await mainText(ph)), "the gate is not named");
     await noSideways(ph);
-    await check("axe: " + "Z household /day (your turn)", ph, () => axeScan(ph, "Z household /day (your turn)", 390));
+    // a real tap on the gold spot finds its row in the list
+    const spot = await ph.locator("[data-my-spot]").first().evaluate((g) => {
+      const r = (g.querySelector("circle, ellipse, rect, path") ?? g).getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await ph.touchscreen.tap(spot.x, spot.y);
+    await until(async () => (await rows.first().evaluate((e) => e === document.activeElement || e.contains(document.activeElement))) || (await rows.first().locator("button[aria-pressed=true]").count()) > 0, 4000, "the tapped spot to find its row");
+    await check("axe: " + "Z household /day (Where your things go)", ph, () => axeScan(ph, "Z household /day (Where your things go)", 390));
   });
-  await check("Z: pressing arrive by tap shows them standing on the reader within 6 seconds", ph, async () => {
-    await press(ph, ph.getByRole("button", { name: "I am on my spot" }));
-    await waitText(pa, "Ama Mensah is standing on the spot.", 6000);
-  });
-  await check("Z: finish the speech, the words (God and God) and the planting", pa, async () => {
-    for (let i = 0; i < 120; i++) {
-      const b = pa.getByRole("button", { name: "Now our words", exact: true });
-      if (await b.count()) {
-        await press(pa, b);
-        break;
-      }
-      const label = pa.locator("p", { hasText: /speaks · \d+ of \d+/ }).first();
-      const before = await label.innerText();
-      await press(pa, pa.getByRole("button", { name: /^Next( plant)?$/ }));
-      await until(async () => (await label.innerText()) !== before, 6000, "the reader to move on");
-    }
-    await pa.getByRole("heading", { name: "Your words and the crowning" }).waitFor();
-    await noSideways(pa);
-    const t = await text(pa);
-    must(t.includes("my beloved God, Leo") && t.includes("my beloved God, Kofi"), "the closing words do not name God for both");
-    must(!/my beloved Goddess/.test(t), "a closing line says Goddess");
-    await check("axe: " + "Z /day (the words)", pa, () => axeScan(pa, "Z /day (the words)", 390));
-    await press(pa, pa.getByRole("button", { name: "Everyone plants now", exact: true }));
-    await pa.getByRole("button", { name: "Mark everything planted" }).waitFor();
-    await noSideways(pa);
-    await check("axe: " + "Z /day (the planting)", pa, () => axeScan(pa, "Z /day (the planting)", 390));
-    await press(pa, pa.getByRole("button", { name: "Mark everything planted" }));
-    await press(pa, pa.getByRole("button", { name: "The land is planted" }));
-    await pa.getByRole("heading", { name: "The land is planted" }).waitFor();
+  await check("Z: after the day, the partners mark everything planted by tap, and untick one", pa, async () => {
+    await goStage(pa, "day");
+    await press(pa, pa.getByRole("button", { name: "Close the day", exact: true }));
+    await waitText(pa, "The day is closed.", 6000);
+    await goStage(pa, "living");
+    const mark = pa.locator("[data-mark-planted]");
+    await mark.waitFor();
+    // a phone's button carries the shorter words
+    await press(pa, mark.getByRole("button", { name: pa.__phone ? "Mark the day's plants as planted" : "Mark everything from the day as planted", exact: true }));
+    await until(async () => /Everything from the day is marked as planted\./.test(await mark.innerText()), 8000, "everything marked as planted");
+    const list = mark.locator("details").first();
+    if ((await list.getAttribute("open")) === null) await press(pa, list.locator("summary"));
+    const ticks = list.locator("ul").first().locator("[data-mark]");
+    const total = await ticks.count();
+    must(total >= 1, "no plant to untick");
+    await press(pa, ticks.first());
+    await until(async () => (await ticks.evaluateAll((bs) => bs.filter((b) => b.getAttribute("aria-pressed") === "false").length)) === 1, 8000, "exactly one unplanted");
     await noSideways(pa);
   });
   await check("Z: the print stage opens by tap, with six parts (the plant list too, and no Our words until some are written), and no sideways scroll", pa, async () => {
@@ -925,6 +1085,10 @@ async function weddingZ() {
     must(/The plant list/.test(await pa.locator("#wp-plants-h").innerText()), "the print has no plant list page");
     must((await pa.locator("#wp-ourwords-h").count()) === 0, "an Our words page is printed though nothing is written");
     must(/Kofi/.test(await pa.locator("#wp-map-h").innerText()) && /Space of Love design/.test(await pa.locator("#wp-map-h").innerText()), "the print heading does not name them and their design");
+    const speech = await pa.locator("#wp-speech-h").locator("xpath=ancestor::section[1]").evaluate((e) => e.textContent ?? "");
+    must(speech.includes("my beloved God, Leo") && speech.includes("my beloved God, Kofi"), "the closing words do not name God for both");
+    must(!/my beloved Goddess/.test(speech), "a closing line says Goddess");
+    must(/Everyone plants at once\.\s*$/.test(speech.trim()), "the speech does not end with everyone planting at once");
   });
   await sweep(pa, COUPLE_STAGES, "Z couple", { sideways: true });
   await check("axe and sideways scroll: Z household /invitation, /circle, a gift page and /day", ph, async () => {
@@ -1000,6 +1164,25 @@ async function landDesigner(opts, label) {
     must((await viewOf(ctx, sid)).plan.name === (phone ? "Heron Field" : "Willow Bend"), "the design does not hold the name it was given");
   }).then((ok) => ok || me.reject(new Error("the land design was not created")));
   if (!sid) return;
+
+  await check("a new design's first screen carries This is your private link, only I have kept it closes it, and a reload does not bring it back", pg, async () => {
+    const card = pg.locator("[data-first-link]");
+    await card.waitFor({ timeout: 15000 });
+    // the card's title is a named region, not a heading: it stands above the stage's own h1
+    await card.getByRole("region", { name: "This is your private link" }).waitFor();
+    const link = await card.locator("input").first().inputValue();
+    must(/\/w#[A-Za-z0-9_-]{20,}$/.test(link), `the card's link looks wrong: ${link}`);
+    if (phone) await noSideways(pg);
+    await axeScan(pg, `land ${label} /place with the private link card`, width);
+    await pg.reload(); // a reload alone does not close it
+    await ready(pg);
+    await card.waitFor({ timeout: 15000 });
+    await keepLink(pg);
+    await pg.reload();
+    await ready(pg);
+    await pg.waitForTimeout(1500);
+    must((await card.count()) === 0, "the private link card came back after I have kept it");
+  });
 
   await check("its stages are exactly The land, The design, Other eyes, Print, Living on it and Settings, and the frame never says wedding", pg, async () => {
     const nav = pg.getByRole("navigation", { name: "Parts of this design" }).first();
@@ -1342,7 +1525,16 @@ async function landDesigner(opts, label) {
       const names = pg.getByRole("checkbox", { name: /^Names/ });
       if ((await names.count()) && (await names.first().isChecked())) await names.first().uncheck();
       await pg.waitForTimeout(400);
-      await mapSvg(pg).locator(`[data-hit="${one.id}"]`).click();
+      // the shape ring around a small thing on a slow machine can keep the pointer-click check "not stable" for a while: wait for it to stand still, then press it where it is
+      const hit = mapSvg(pg).locator(`[data-hit="${one.id}"]`);
+      await hit.scrollIntoViewIfNeeded();
+      await until(async () => {
+        const a = await hit.boundingBox();
+        await pg.waitForTimeout(250);
+        const b = await hit.boundingBox();
+        return !!a && !!b && Math.abs(a.x - b.x) < 0.6 && Math.abs(a.y - b.y) < 0.6 && Math.abs(a.width - b.width) < 0.6;
+      }, 5000, "the shrub to stand still on the map").catch(() => {});
+      await hit.click({ force: true });
       const details = pg.getByRole("tablist", { name: "Beside the map" }).getByRole("tab", { name: "Details", exact: true });
       await until(async () => (await details.getAttribute("aria-selected")) === "true", 4000, "the Details tab to come forward by itself");
       must(/Moonberry/i.test(await pg.locator('[role=tabpanel]:not([hidden])').innerText()), "the Details tab does not show the selected item");
@@ -1493,6 +1685,27 @@ async function landDesigner(opts, label) {
     });
   }
   if (!phone) LAND.privacyDone.resolve(true);
+  // last, because forgetting a design here makes this browser meet it as new again
+  if (!phone) {
+    await check("/space lists the design under Your designs on this device, and Forget on this device removes it (the design itself stays)", pg, async () => {
+      await pg.goto(`${BASE}/space`);
+      const sec = pg.locator("[data-on-this-device]");
+      await sec.getByRole("heading", { name: "Your designs on this device" }).waitFor({ timeout: 10000 });
+      const mine = sec.locator("[data-device-design]").filter({ hasText: "Willow Bend" });
+      must((await mine.count()) === 1, `the list holds ${await mine.count()} entries for Willow Bend`);
+      must((await mine.getByRole("link", { name: /^Open Willow Bend/ }).count()) === 1, "the entry has no Open");
+      await axeScan(pg, "/space with a design on this device", width);
+      const keyBefore = (await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json()).me;
+      must(keyBefore, "no private link to try after forgetting");
+      await press(pg, mine.getByRole("button", { name: /^Forget on this device/ }));
+      await waitText(pg, "Forgotten on this device, and this browser is signed out of it", 4000);
+      must((await sec.locator("[data-device-design]").filter({ hasText: "Willow Bend" }).count()) === 0, "the design is still listed after it was forgotten");
+      // this browser is signed out of it (going back in its history no longer opens it); the design itself is untouched: its private link still opens it
+      must(!(await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } })).ok(), "this browser is still signed in to the design it forgot");
+      const again = await ctx.request.post(`${BASE}/api/w/open`, { data: { key: keyBefore } });
+      must(again.ok(), `the design's private link no longer opens it after forgetting (status ${again.status()})`);
+    });
+  }
   await ctx.close();
 }
 

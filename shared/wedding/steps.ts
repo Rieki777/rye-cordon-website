@@ -7,6 +7,7 @@
  */
 
 import { z } from "zod";
+import { LOVE_STEPS } from "./love/story";
 import { stripHidden } from "./text";
 import { COMPASS, LIMITS, type Role } from "./types";
 
@@ -69,6 +70,8 @@ export const itemIn = z.object({
   /** a tree in remembrance of someone who has gone: partners only */
   remembrance: z.boolean().optional(),
   gift,
+  /** lane GROVE: this named area is the family grove */
+  grove: z.boolean().optional(),
 });
 export type ItemIn = z.infer<typeof itemIn>;
 
@@ -161,6 +164,8 @@ export const stepSchema = z.discriminatedUnion("step", [
     familyDay: z.string().regex(/^\d{2}-\d{2}$/).optional(),
     holidays: z.boolean().optional(),
     forWhom: softText(LIMITS.note).nullable().optional(),
+    /** lane NUDGE: the weekly rest day, 0 (Sunday) to 6, or null to clear it */
+    restDay: z.number().int().min(0).max(6).nullable().optional(),
   }),
   // the visiting and the circle
   s("household.add", { name: text(LIMITS.name), praise: text(LIMITS.praise), wishItemId: id.optional() }),
@@ -208,7 +213,11 @@ export const stepSchema = z.discriminatedUnion("step", [
     private: z.boolean().optional(),
     /** a photo already sent with POST /api/w/photo, by the id that call answered with */
     photo: z.object({ id, w: z.number().int().min(16).max(LIMITS.imagePx), h: z.number().int().min(16).max(LIMITS.imagePx) }).optional(),
+    /** lane GROVE: a pin on the map, for a private note by a partner only */
+    at: point.optional(),
   }),
+  /** lane GROVE: move a private note's pin, or take it off with null. Partners only, private notes only. */
+  s("journal.pin", { id, at: point.nullable() }),
   s("journal.remove", { id }),
   /** kin remembered by name */
   s("kin.add", { name: text(LIMITS.name), note: softText(LIMITS.note).optional() }),
@@ -223,6 +232,30 @@ export const stepSchema = z.discriminatedUnion("step", [
   s("guestLink.set", { on: z.boolean() }),
   s("delete.ask", {}),
   s("delete.cancel", {}),
+  // lane LOVE: the love story and each partner's own birth details (shared/wedding/love/story.ts)
+  ...LOVE_STEPS,
+  // lane TRUST: a partner's own note or photo, kept just for the partners or shared with the circle
+  s("journal.private", { id, private: z.boolean() }),
+  /* ---- lane LOC ---- */
+  /**
+   * Keep the tie between the map and the earth with the design, so the people
+   * who come can see their own dot, or send null to take it away again.
+   */
+  s("land.fit", {
+    fit: z
+      .object({
+        v: z.literal(1),
+        lat0: z.number().finite().min(-90).max(90),
+        lon0: z.number().finite().min(-180).max(180),
+        mx: z.number().finite().min(-LIMITS.landMaxM).max(2 * LIMITS.landMaxM),
+        my: z.number().finite().min(-LIMITS.landMaxM).max(2 * LIMITS.landMaxM),
+        k: z.number().finite().min(0.75).max(1.25),
+        theta: z.number().finite().min(-4).max(4),
+        sepM: z.number().finite().min(1).max(10000),
+        accM: z.number().finite().min(0).max(10000).optional(),
+      })
+      .nullable(),
+  }),
 ]);
 
 export type Step = z.infer<typeof stepSchema>;
@@ -247,9 +280,15 @@ export const STEP_ROLES: Record<StepName, Role[]> = {
   "gathering.add": P, "gathering.update": P, "gathering.remove": P,
   "day.set": P, "day.freeze": P, "eve.check": P, "day.phase": P, "day.at": P,
   "day.arrive": CIRCLE, "item.planted": CIRCLE, "day.plantAll": P,
-  "journal.add": CIRCLE, "journal.remove": P, "kin.add": P, "kin.remove": P,
+  "journal.add": CIRCLE, "journal.remove": P, "journal.pin": P, "kin.add": P, "kin.remove": P,
   "addon.set": P, "reflect.share": P, "reflect.unshare": P, "email.set": P,
   "link.rotate": P, "guestLink.set": P, "delete.ask": P, "delete.cancel": P,
+  // lane LOVE
+  "love.set": P, "love.birth": P,
+  // lane TRUST
+  "journal.private": P,
+  // lane LOC
+  "land.fit": P,
 };
 
 /** Why a step was refused. The client turns these into kind words. */

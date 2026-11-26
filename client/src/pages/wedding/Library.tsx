@@ -17,18 +17,23 @@ import { areaWords } from "@shared/wedding/geometry";
 import { guildFor, STRENGTH_NOTE } from "@shared/wedding/guilds";
 import { LIBRARY_CREDIT } from "@shared/wedding/library";
 import { NEIGHBOR_LICENSE, NEIGHBORS, REALM_WORDS, REALMS, type Neighbor, type NeighborGroup, type Realm } from "@shared/wedding/neighbors";
-import { PLANTS, plantById, type Plant, type PlantJob } from "@shared/wedding/plants";
+import { PLANTS, plantById, type Plant, type PlantJob, type RulingId } from "@shared/wedding/plants";
+import { RulingChip, RulingFilter, useRulingTagsInLibrary } from "@/components/wedding/plan/ruling";
+import { RULING_TAG } from "@shared/wedding/ruling";
 import { CrownIcon, MapThumb } from "@/components/wedding/map";
 import { LAYERS, type Climate, type Item, type Land, type Layer } from "@shared/wedding/types";
 import { listDesigns, type DesignList } from "./commonsApi";
+import { SettlementsTab } from "@/components/wedding/settlement/LibraryTab";
 import "@/styles/wedding.css";
 
-type Tab = "designs" | "plants" | "guilds" | "wild";
+type Tab = "designs" | "plants" | "guilds" | "wild" | "settlements";
 const TABS: { id: Tab; label: string }[] = [
   { id: "designs", label: "Designs" },
   { id: "plants", label: "Plants" },
   { id: "guilds", label: "Guilds" },
   { id: "wild", label: "Wild neighbors" },
+  // lane SETTLE: settlements their keepers chose to list
+  { id: "settlements", label: "Settlements" },
 ];
 
 const CLIMATES: { value: Climate; label: string }[] = [
@@ -224,7 +229,7 @@ const JOB_WORD: Record<PlantJob, string> = {
 /** The seasons as the page says them: fall, never autumn. */
 const SEASON_WORD: Record<string, string> = { autumn: "fall" };
 
-function PlantRow({ p }: { p: Plant }) {
+function PlantRow({ p, tags }: { p: Plant; tags: boolean }) {
   const layer = LAYERS.find((l) => l.id === p.layer);
   return (
     <li className="rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
@@ -252,6 +257,7 @@ function PlantRow({ p }: { p: Plant }) {
         ))}
         {p.harvest.length ? <Chip tone="gold">{`Harvest: ${p.harvest.map((s) => SEASON_WORD[s] ?? s).join(", ")}`}</Chip> : null}
         {p.keeps ? <Chip tone="forest">Keeps through winter</Chip> : null}
+        {tags && p.ruling ? <RulingChip id={p.ruling} /> : null}
       </div>
     </li>
   );
@@ -260,9 +266,11 @@ function PlantRow({ p }: { p: Plant }) {
 function Plants() {
   const [layer, setLayer] = useState<"" | `${Layer}`>("");
   const [climate, setClimate] = useState<Climate | "">("");
+  const [body, setBody] = useState<RulingId | null>(null);
+  const tags = useRulingTagsInLibrary();
   const list = useMemo(
-    () => PLANTS.filter((p) => (!layer || p.layer === Number(layer)) && (!climate || p.climates.includes(climate))).sort((a, b) => a.layer - b.layer || a.name.localeCompare(b.name)),
-    [layer, climate],
+    () => PLANTS.filter((p) => (!layer || p.layer === Number(layer)) && (!climate || p.climates.includes(climate)) && (!body || p.ruling === body)).sort((a, b) => a.layer - b.layer || a.name.localeCompare(b.name)),
+    [layer, climate, body],
   );
   return (
     <div>
@@ -276,12 +284,17 @@ function Plants() {
         <Select label="Layer" value={layer} onChange={(e) => setLayer(e.target.value as "" | `${Layer}`)} options={[{ value: "", label: "Every layer" }, ...LAYERS.map((l) => ({ value: String(l.id), label: l.name }))]} />
         <Select label="Climate" value={climate} onChange={(e) => setClimate(e.target.value as Climate | "")} options={[{ value: "", label: "Any climate" }, ...CLIMATES]} />
       </div>
+      <div className="mt-4 flex flex-col gap-2">
+        <p className="wr-label m-0">{RULING_TAG.filter}</p>
+        <p className="m-0 text-[0.95rem] text-[var(--wr-soft)]">{RULING_TAG.filterHint}</p>
+        <RulingFilter value={body} onChange={setBody} />
+      </div>
       <h2 className="mt-6 text-[1.2rem] font-medium" aria-live="polite">
         {list.length} {list.length === 1 ? "plant" : "plants"}
       </h2>
       <ul className="mt-3 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2" aria-label="Plants in the library">
         {list.map((p) => (
-          <PlantRow key={p.id} p={p} />
+          <PlantRow key={p.id} p={p} tags={tags} />
         ))}
       </ul>
     </div>
@@ -457,6 +470,37 @@ export default function Library() {
   }, [search]);
   const pick = useCallback((t: Tab) => navigate(`${location}${t === "designs" ? "" : `?tab=${t}`}`, { replace: true }), [location, navigate]);
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  // on a phone the tabs scroll sideways: the chosen one is always brought fully into view, and a soft fade marks
+  // an edge with more tabs past it, so no tab is ever cut off mid-word with nothing to say so
+  const row = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const readEdges = useCallback(() => {
+    const r = row.current;
+    if (!r) return;
+    setEdges({ left: r.scrollLeft > 2, right: r.scrollLeft + r.clientWidth < r.scrollWidth - 2 });
+  }, []);
+  const placeTabs = useCallback(() => {
+    const r = row.current;
+    const el = refs.current[tab];
+    if (r && el && r.scrollWidth > r.clientWidth + 2) {
+      // the first tab left in view begins whole, never cut mid-word: the chosen one, or a whole tab before it
+      const least = el.offsetLeft + el.offsetWidth + 32 - r.clientWidth;
+      const whole = Object.values(refs.current).find((t) => !!t && t.offsetLeft >= least);
+      r.scrollLeft = el.offsetLeft - 8 < r.scrollLeft || least <= 0 ? Math.max(0, Math.min(el.offsetLeft - 8, r.scrollLeft)) : whole && whole.offsetLeft <= el.offsetLeft ? whole.offsetLeft : least;
+    }
+    readEdges();
+  }, [tab, readEdges]);
+  useEffect(() => {
+    placeTabs();
+    // the web fonts can widen the tabs a moment later: place them again once they are in
+    let alive = true;
+    void document.fonts?.ready.then(() => alive && placeTabs());
+    window.addEventListener("resize", placeTabs);
+    return () => {
+      alive = false;
+      window.removeEventListener("resize", placeTabs);
+    };
+  }, [placeTabs]);
 
   const onKey = (e: KeyboardEvent, i: number) => {
     const to = e.key === "ArrowRight" ? (i + 1) % TABS.length : e.key === "ArrowLeft" ? (i + TABS.length - 1) % TABS.length : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1;
@@ -480,7 +524,8 @@ export default function Library() {
           </p>
         </header>
 
-        <div role="tablist" aria-label="The shared library" className="mt-6 flex gap-1 overflow-x-auto border-b border-[var(--wr-line-strong)] pb-0">
+        <div className="relative mt-6">
+        <div ref={row} onScroll={readEdges} role="tablist" aria-label="The shared library" className="relative flex gap-1 overflow-x-auto border-b border-[var(--wr-line-strong)] pb-0 [scrollbar-width:none]">
           {TABS.map((t, i) => (
             <button
               key={t.id}
@@ -501,8 +546,11 @@ export default function Library() {
             </button>
           ))}
         </div>
+        {edges.left ? <div aria-hidden className="pointer-events-none absolute bottom-[1.5px] left-0 top-0 w-12 bg-gradient-to-r from-[var(--wr-paper)] from-40% to-transparent" /> : null}
+        {edges.right ? <div aria-hidden className="pointer-events-none absolute bottom-[1.5px] right-0 top-0 w-8 bg-gradient-to-l from-[var(--wr-paper)] to-transparent" /> : null}
+        </div>
         <div role="tabpanel" id={`lib-panel-${tab}`} aria-labelledby={`lib-tab-${tab}`} tabIndex={0} className="outline-none">
-          {tab === "designs" ? <Designs /> : tab === "plants" ? <Plants /> : tab === "guilds" ? <Guilds /> : <Wild />}
+          {tab === "designs" ? <Designs /> : tab === "plants" ? <Plants /> : tab === "guilds" ? <Guilds /> : tab === "settlements" ? <SettlementsTab /> : <Wild />}
         </div>
       </div>
     </div>

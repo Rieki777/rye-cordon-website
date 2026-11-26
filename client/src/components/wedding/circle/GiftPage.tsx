@@ -11,7 +11,7 @@ import { Link } from "wouter";
 import { Button, Card, Empty, Eyebrow, Field, Notice, TextArea } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
-import { isCare, isFirstNight, roundName, seedKind } from "@shared/wedding/dayWords";
+import { WHERE, isCare, isFirstNight, roundName, seedKind } from "@shared/wedding/dayWords";
 import { leftToClaim, rowShares, walkTo } from "@shared/wedding/land";
 import { LIMITS, ROLE_KIND, type ClaimView, type Item } from "@shared/wedding/types";
 import { useCircleData } from "./data";
@@ -224,6 +224,7 @@ export const laterPlanting = (item: Pick<Item, "when" | "round" | "role" | "gift
 
 function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
   const { view, claims, spots, w } = useCircleData();
+  const { href } = useStage();
   const { run, busy, why } = useTry();
   const spot = spots[item.id];
   const share = rowShares(item, claims).find((s) => s.claimId === claim.id);
@@ -233,7 +234,7 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
       {claim.pending ? (
         <p className="m-0 mt-1">
           {w.bring.asked}
-          {spot !== undefined ? ` If they say yes, ${w.dawn} you will stand on spot ${spot}, holding it.` : ""}
+          {spot !== undefined ? (item.row && share ? ` If they say yes, ${w.dawn} you will stand along your own stretch of row ${spot}.` : ` If they say yes, ${w.dawn} you will stand on spot ${spot}, holding it.`) : ""}
         </p>
       ) : laterPlanting(item) ? (
         <>
@@ -242,10 +243,22 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
         </>
       ) : (
         <p className="m-0 mt-1">
-          {spot !== undefined ? `${cap(w.dawn)} you will stand on spot ${spot}, holding it.` : `${cap(w.dawn)}, bring it to the gate.`}
+          {spot !== undefined
+            ? item.row && share
+              ? `${cap(w.dawn)} you will stand along your own stretch of row ${spot}, the plants written above, holding them.`
+              : `${cap(w.dawn)} you will stand on spot ${spot}, holding it.`
+            : `${cap(w.dawn)}, bring it to the gate.`}
         </p>
       )}
       {item.at ? <p className="m-0 mt-2">{walkTo(item, view.plan)}</p> : null}
+      {/* lane LOC: all of this person's spots on one page */}
+      {!claim.pending ? (
+        <div className="wr-btnrow" style={{ marginTop: 8 }}>
+          <Button variant="outline" href={href("day")}>
+            {WHERE.title}
+          </Button>
+        </div>
+      ) : null}
       {claim.note ? (
         <p className="m-0 mt-2 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
           Your note: <Plain>{claim.note}</Plain>

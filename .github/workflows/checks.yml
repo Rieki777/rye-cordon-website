@@ -10,7 +10,7 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -34,7 +34,7 @@ jobs:
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
       - name: Accessibility
-        timeout-minutes: 8
+        timeout-minutes: 13
         run: node scripts/a11y.mjs http://localhost:3000
       # The server lets one address make 5 new designs an hour, so the two end to end
       # scripts each get a fresh server start (the wedding one makes 5, the other 4).
@@ -47,7 +47,7 @@ jobs:
           echo $! > server.pid
           for i in $(seq 1 30); do curl -sf http://localhost:3000/health && break; sleep 1; done
       - name: The wedding rite, end to end (desktop and an emulated iPhone 13)
-        timeout-minutes: 8
+        timeout-minutes: 13
         run: node scripts/wedding-e2e.mjs http://localhost:3000
       - name: Phone tap map (every tap plants, launches or rests as it should)
         timeout-minutes: 5
@@ -60,7 +60,7 @@ jobs:
           echo $! > server.pid
           for i in $(seq 1 30); do curl -sf http://localhost:3000/health && break; sleep 1; done
       - name: The land designer, end to end (starters, gardens, guilds, the planting day, the library, photos, privacy)
-        timeout-minutes: 8
+        timeout-minutes: 13
         run: node scripts/space-e2e.mjs http://localhost:3000
       - name: Keep the failure screenshots
         if: failure()

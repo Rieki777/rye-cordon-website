@@ -12,11 +12,14 @@
  * for a stage it does not have lands on the design instead of on an error.
  */
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Redirect } from "wouter";
 import { Button, ButtonRow, Notice, Page, StageNav, Sheet, TextArea, useTitle } from "@/components/wedding/kit";
 import { CircleClosed, SignInForm } from "@/components/wedding/journey/EnterHelp";
 import { deleteWaitWords } from "@/components/wedding/journey/deleteWait";
+import { FirstLinkCard, RememberHere } from "@/components/wedding/journey/FirstLink";
+import { OnThisDevice } from "@/components/wedding/journey/OnThisDevice";
+import { forgetBySid } from "@/components/wedding/journey/linkMemory";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding, weddingApi, type Trouble } from "@/components/wedding/store";
 import { homeStage, stagesFor, type StageId } from "@shared/wedding/stages";
@@ -91,6 +94,9 @@ export default function Shell({ children }: { children: ReactNode }) {
         </div>
       ) : null}
       {stage !== "settings" ? <DeleteWaiting /> : null}
+      {/* lane TRUST: the private link, once, on the first screen of a new design; and this browser remembers the design */}
+      {!quiet && !sample ? <FirstLinkCard /> : null}
+      {!sample ? <RememberHere /> : null}
       <div>{children}</div>
       <Footer quiet={quiet} design={stage === "design"} />
     </div>
@@ -237,6 +243,12 @@ function FallbackPage({ status }: { status: FallbackStatus }) {
             ? "This Space of Love is gone"
             : "No signal just now · Space of Love",
   );
+  // lane TRUST: a design that is gone leaves this browser's list of designs too
+  useEffect(() => {
+    if (status !== "gone" || typeof window === "undefined") return;
+    const m = /^\/w\/([^/]+)/.exec(window.location.pathname);
+    if (m) forgetBySid(m[1]);
+  }, [status]);
   if (status === "loading") {
     body = <Page title={GONE.opening} lead="One moment." />;
   } else if (status === "closed") {
@@ -244,6 +256,7 @@ function FallbackPage({ status }: { status: FallbackStatus }) {
       <Page title="This page has closed">
         <p className="mt-2 text-[var(--wr-soft)]">Open the link you were sent again, on this phone. If it was replaced, ask the person who sent it to you for a new one. If you began this design and gave an email, I can send you a new way in.</p>
         <SignInForm />
+        <OnThisDevice className="mt-8" />
         <ButtonRow className="mt-6">
           <Button href="/space" variant="outline">
             {GONE.back}

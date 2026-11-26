@@ -20,3 +20,22 @@ contents of private designs and weddings, and the names "multiplayer.earth" and
 The Ringing Cedars books by Vladimir Megre are their publishers' copyright.
 This project paraphrases their teachings with citations and reproduces no
 long passages.
+
+Code from village-os. The Human Design and Gene Keys calculation and drawing
+in shared/wedding/love/ (geneKeys.ts, sky.ts, places.ts, towns.ts),
+client/src/components/wedding/love/Charts.tsx and the test vectors in
+server/wedding/loveGeneKeys.test.ts are copied or adapted from village-os
+(https://github.com/ReGen-Civics/village-os, commit 04e7309e), Copyright (c)
+2026 ReGen Civics and the Village OS contributors, licensed under
+AGPL-3.0-or-later like this repository. Each file names its origin at the top.
+The Gene Keys are the work of Richard Rudd (genekeys.com); Human Design is the
+system of Ra Uru Hu. Their names and the line words are used as village-os
+uses them, with their credit; no description of either is reproduced.
+
+Birth town names in shared/wedding/love/towns.ts come from GeoNames
+(https://www.geonames.org), licensed under Creative Commons Attribution 4.0
+(CC BY 4.0), by way of village-os.
+
+astronomy-engine 2.1.19 (https://github.com/cosinekitty/astronomy), Copyright
+(c) 2019-2023 Don Cross, is used under the MIT License. It loads only with the
+love story's charts.

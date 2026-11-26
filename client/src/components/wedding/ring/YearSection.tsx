@@ -14,14 +14,16 @@ import { Button, ButtonRow, Card, CanonPanel, Notice, Sheet } from "@/components
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { HOLIDAYS_PANEL } from "@shared/wedding/canon";
 import { YEAR_COPY } from "@shared/wedding/copy";
-import { awayWords, daysBetween, nextHoliday, roundFrom, type RoundEntry } from "@shared/wedding/year";
+import { awayWords, daysBetween, landToday, nextHoliday, roundFrom, type RoundEntry } from "@shared/wedding/year";
 import { GatheringForm } from "./GatheringForm";
-import { dayWords, dayYear, gatheringFromHoliday, todayYmd } from "./helpers";
+import { dayWords, dayYear, gatheringFromHoliday } from "./helpers";
 
 const plain = { color: "var(--wr-soft)" } as const;
 
-export function YearSection({ today = todayYmd() }: { today?: string }) {
+export function YearSection({ today: given }: { today?: string }) {
   const { view, act, busy, error } = useWedding();
+  // lane TRUST: everyone in the circle counts the year on the land's own clock, wherever their phone is
+  const today = given ?? landToday(view.clock);
   const plan = view.plan;
   const partner = view.role === "partner";
   // a gathering is for a circle: a land design has one only once it has called a planting day
@@ -47,7 +49,7 @@ export function YearSection({ today = todayYmd() }: { today?: string }) {
   }
 
   const hemisphere = plan.land.hemisphere;
-  const lon = plan.land.facts?.lon;
+  const lon = view.clock ?? plan.land.facts?.lon;
   const next = nextHoliday(today, hemisphere, lon);
   const round = roundFrom(today, hemisphere, { familyDay: plan.settings.familyDay, lon });
   const gatherings = [...view.circle.gatherings].filter((g) => g.date >= today).sort((a, b) => a.date.localeCompare(b.date));

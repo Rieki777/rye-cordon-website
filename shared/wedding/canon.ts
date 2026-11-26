@@ -7,9 +7,16 @@
  * "The Vedruss" is the books' name for the ancient people. It may appear in
  * these panels and nowhere else on the site.
  * Left out on purpose: the animal breeding stories, any talk of resemblance
- * or skin color, the chapter's advice about hospitals and what to refuse, the
- * placenta, every claim about how children develop, and the claim that a past
- * union shapes children born later. A test checks this.
+ * or skin color, the chapter's advice about hospitals and what to refuse,
+ * every health claim about the placenta, every claim about how children
+ * develop, and the claim that a past union shapes children born later. A test
+ * checks this.
+ * One exception, by Rye's yes of 2026-11-26: planting a child's tree with the
+ * placenta is in, as a celebration and the family's own choice. The word may
+ * stand in two strings of the birth celebration and nowhere else: the line
+ * shown in the flow (copy.GROVE.birth.placenta) and the line a family may tick
+ * to add to the gathering's note (copy.GROVE.birth.placentaNote). Never as
+ * advice, and with no claim about health. A test checks that too.
  * No em-dashes.
  */
 
@@ -156,6 +163,9 @@ export const SOURCES = {
   names: "Book 4, Co-Creation: What Man was made for",
   childCedar: "Book 4, Co-Creation: On the raising of children",
   games: DEEP,
+  /** lane GROVE: speaking with those who have gone, and the tree over one laid to rest */
+  speaking: RECONCILING,
+  restingTree: GRANDFATHER,
 };
 
 /** The eight holidays of the year, and the weekly gathering on the rest day. */
@@ -299,4 +309,27 @@ export const RULING_PANEL: CanonPanel = {
     "This is the books' teaching, told as the books tell it. It is not offered here as science.",
   ],
   source: [CHILD_SOURCES.ruling],
+};
+
+/*
+ * A settlement of many domains (lane SETTLE): the common clearing, the
+ * common house and school, the work party for a neighbor's unfinished land,
+ * and the open day. Told as the books tell it. Left out on purpose: what the
+ * domains cost and who paid for what, the trade at the open day, and every
+ * health claim in the same chapters.
+ */
+export const SETTLEMENT_PANEL: CanonPanel = {
+  paraphrase: [
+    "The books tell of family domains, each about a hectare, gathered side by side into settlements. Between them lies a common clearing, where the families of every domain meet on the holidays, with music and dancing in the evening.",
+    "In the books' telling of the first settlements, a school and a common house stand among the things the settlement shares.",
+    "The books tell the story of Svetlana, who had worked her domain alone for years and could not finish it, and on her family's holiday no one came. Then a friend from her school days arrived with thirty-two others, tools and a camp kitchen, and in two days they raised her house, widened her pond and planted her trees, a great cedar among them.",
+    "In the same story, one of the settlers proposes an open day, and the regional officials and the local press are invited to come and see the domains, with a concert and a round table.",
+    "The books say love opens out from one's own hectare to the neighbors' hectares and the common clearing, and from there to the whole Earth.",
+  ],
+  source: [
+    "Book 1, Anastasia: My Family Day",
+    "Book 1, Anastasia: The story of Svetlana and Ivan",
+    "Book 4, Co-Creation: Take back your motherland, the full teaching",
+    "Book 5, Who Are We? (the chapter where she shows him the country of the future)",
+  ],
 };

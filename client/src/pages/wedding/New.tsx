@@ -24,7 +24,8 @@ import type { PublicDesign } from "@shared/wedding/commons";
 import type { Step } from "@shared/wedding/steps";
 import { starterById, starterLandFields, STARTERS, type Starter, type StarterId } from "@shared/wedding/starters";
 import { softPath } from "@shared/wedding/geometry";
-import { booksWords } from "@shared/wedding/terms";
+import { booksWords, designTitle } from "@shared/wedding/terms";
+import { deviceKind, rememberDesign } from "@/components/wedding/journey/linkMemory";
 import { LIMITS, type Climate, type Links, type Word } from "@shared/wedding/types";
 import { getDesign } from "./commonsApi";
 import "@/styles/wedding.css";
@@ -218,6 +219,16 @@ function NewInner() {
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | "unkept" | null>(null);
   const [made, setMade] = useState<Made | null>(null);
+  // once begun, a phone is taken to the top, where the private link is, and the heading takes the focus
+  useEffect(() => {
+    if (!made) return;
+    window.scrollTo({ top: 0 });
+    const h = document.querySelector<HTMLElement>(".wr-page h1");
+    if (h) {
+      h.setAttribute("tabindex", "-1");
+      h.focus({ preventScroll: true });
+    }
+  }, [made]);
   const [starterId, setStarterId] = useState<StarterId | null>(() => (way === "land" ? startParam(search) : null));
   const [climate, setClimate] = useState<Climate>("temperate");
   const [shared, setShared] = useState<{ state: "none" } | { state: "loading" } | { state: "gone" } | { state: "ok"; design: PublicDesign }>({ state: fromId ? "loading" : "none" });
@@ -302,6 +313,18 @@ function NewInner() {
       return;
     }
     firstViews.set(r.data.sid, r.data.view);
+    // lane TRUST: this browser remembers the new design, with its link. A wedding shows both links on the next
+    // screen, so its link counts as shown; a land design opens straight on the land, so its first screen shows it once.
+    rememberDesign({
+      id: r.data.view.plan.id,
+      seat: "a",
+      sid: r.data.sid,
+      title: designTitle(r.data.view.plan),
+      kind: deviceKind(r.data.view.plan),
+      lastOpened: new Date().toISOString(),
+      key: r.data.links.me,
+      kept: way !== "land",
+    });
     if (way === "land") {
       // a design on its own has no beloved to invite. One that begins with a starter or a shared design opens on the design; any other opens on the land
       const steps = from ? fromSteps(from) : starter ? starterSteps(starter, climate) : null;

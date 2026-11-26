@@ -29,6 +29,8 @@ import type { Request } from "express";
 
 export type Bucket =
   | "create"
+  // lane TRUST: the zip of a whole design
+  | "download"
   | "give"
   | "giveAddr"
   | "image"
@@ -53,6 +55,8 @@ export type Bucket =
 
 export const DEFAULT_LIMITS: Record<Bucket, number> = {
   create: 5,
+  /** lane TRUST: zips of a whole design, per design: each reads every picture it holds */
+  download: 12,
   /** claims, offers and rhymes from one person (a session) */
   give: 60,
   /** claims, offers and rhymes from one address: a gathering of 150 on one Wi-Fi, each giving a few, fits */

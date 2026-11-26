@@ -851,7 +851,8 @@ describe("a planting day can happen again: the later rounds", () => {
     expect(html).toContain("The next planting days");
     expect(html).toContain("The second spring");
     expect(html).toContain("Call this planting day");
-    expect(html).toContain("Read this round");
+    // the phone reader for a round went with the phones in hand: a round is read from paper
+    expect(html).not.toContain("Read this round");
     expect(said(html)).not.toMatch(NOT_A_PLANTING_DAY);
     // calling it is a gathering the circle can see: the step the screen takes is a valid one
     const step = { step: "gathering.add" as const, date: "2027-04-10", title: roundGatheringTitle("The second spring") };

@@ -332,6 +332,16 @@ export function ruledPlants(items: Item[]): Record<RulingBody["id"], RuledPlant[
     const name = it.label?.trim() || it.custom?.name?.trim() || p?.name || "";
     const text = [p?.name, p?.latin, it.label, it.custom?.name].filter(Boolean).join(" | ").toLowerCase();
     if (!text) continue;
+    // a plant of our library carries its body itself (the same data as the tags); only a plant from elsewhere is read by its names
+    if (p) {
+      if (p.ruling) {
+        const list = out[p.ruling];
+        const got = list.find((r) => r.name === name);
+        if (got) got.qty += it.qty;
+        else list.push({ name, qty: it.qty, as: RULING_BODIES.find((b) => b.id === p.ruling)?.plants.find((x) => x.match.some((w) => hasWord(p.name.toLowerCase(), w)))?.name ?? p.name });
+      }
+      continue;
+    }
     let found = false;
     for (const body of RULING_BODIES) {
       if (found) break;

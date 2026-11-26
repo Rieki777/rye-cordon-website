@@ -89,6 +89,7 @@ export function planFromThumb(thumb: Thumb): Plan {
       ...(t.s ? { style: t.s } : {}),
       ...(t.m ? { mix: t.m } : {}),
       ...(t.z ? { growing: "pot" } : {}),
+      ...(t.g ? { grove: true } : {}),
       ...(t.to ? { row: { x: t.to[0], y: t.to[1] } } : {}),
       ...(t.a ? { area: { w: t.a[0], h: t.a[1] } } : {}),
       ...(t.path ? { path: t.path.map(([x, y]) => ({ x, y })) } : {}),

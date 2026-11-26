@@ -16,6 +16,8 @@ import { Callout, DuskLayer, DuskShadows, PrintFurniture, SkipLink, wrapWords, t
 import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, hedgeRuns, pickAt, potLand, planSpots, scaleBar, stepFocus, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { Boundary } from "./boundary";
+import { GrovePatch } from "./grove";
+import { inGrove } from "@shared/wedding/grove";
 import { LineMarks } from "./lines";
 import { Ground, HedgeBand, PlantMarks, type GroundPic } from "./plants";
 import { GroundContext, MapViewContext, clientToLand, zoomStep } from "./view";
@@ -72,7 +74,14 @@ export interface LandMapProps {
    * How stake numbers are shown. "auto": small quiet dots when the whole land is on a small screen (your own spots and
    * the highlighted one stay full discs), discs wherever they fit otherwise. "dots" and "discs" force one or the other.
    */
-  spotStyle?: "auto" | "dots" | "discs";
+  spotStyle?: "auto" | "dots" | "discs" | "faint";
+  /** painted on the ground, under everything that stands on the land (a clearing's meadow, say) */
+  under?: ReactNode;
+  /* lane LOC */
+  /** show only this part of the land, in meters (a person's own spots and the gate): the map opens closed in on it */
+  box?: { x: number; y: number; w: number; h: number };
+  /** drawn over the numbers and names and under the tap targets, in meters (the gate's name, a person's own spots, their dot) */
+  over?: ReactNode;
   children?: ReactNode;
 }
 
@@ -164,6 +173,8 @@ function buildModel(items: Item[], years: Years, w: number, d: number): Model {
 /** A pond is drawn with reeds and moss past its water: this much wider than its own size. */
 const POND_EDGE = 1.18;
 const LINE_ORDER: string[] = ["path", "swale", "creek"];
+/** What a printed map writes on itself, so the way in and the grove can be found with the sheet in hand. */
+export const PRINT_NAMES = { gate: "The gate", grove: "The family grove" } as const;
 
 /** A signature of everything that decides where things stand, so the model is rebuilt only when it must be. */
 function signature(items: Item[], years: Years, w: number, d: number): string {
@@ -190,7 +201,9 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   const { widthM: w, depthM: d, gate } = plan.land;
   const L = larger(w, d);
   const u = L / 100;
-  const { zoom } = useContext(MapViewContext);
+  const { zoom: frameZoom } = useContext(MapViewContext);
+  // a map shown closed in on a box (lane LOC) sizes its numbers and tap targets as if zoomed that far
+  const zoom = frameZoom * (props.box && props.box.w > 0 ? Math.max(1, w / props.box.w) : 1);
   const zq = zoomStep(zoom);
   const zf = Math.sqrt(zq);
 
@@ -246,13 +259,16 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   const R = (L * (ink ? 0.018 : 0.021)) / zf;
   const font = (L * (ink ? 0.0225 : 0.026)) / zf;
   const nameSize = (L * 0.034) / zf;
+  // the names a printed map carries of its own (the gate, the family grove): a little smaller than a person's name
+  const printSize = nameSize * 0.86;
   const overlay = useMemo(() => {
     // your own spots and the one being pointed at come first: they are always full numbered discs
     const firsts = new Set<string>(highlight ?? []);
     for (const [id, c] of Object.entries(claimed ?? {})) if (c.mine) firsts.add(id);
     const wanted = model.feet.filter((f) => spots && spots[f.id] !== undefined).map((f) => ({ id: f.id, x: f.first.x, y: f.first.y, first: firsts.has(f.id) }));
     // a whole land on a phone is quiet: dots, and a tap for the name. Zoomed in or on a wide screen, discs wherever they fit. Print moves a number aside on a leader line.
-    const quiet = !ink && (spotStyle === "dots" || (spotStyle === "auto" && seen && px * zq < 560));
+    // ("faint": the same dots, drawn as small plain points, for a map where only some other mark should be read)
+    const quiet = !ink && (spotStyle === "dots" || spotStyle === "faint" || (spotStyle === "auto" && seen && px * zq < 560));
     const placed = planSpots(wanted, R, ink ? "print" : quiet ? "quiet" : "fit", { w, d });
     // zoomed in, a disc is never larger than the thing it marks, though never too small to read (about 11 px across its radius)
     const capOf = (id: string) => {
@@ -534,6 +550,50 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   }, [model, corners, plan.land.boundarySoft, gate.x, gate.y, u, w, d]);
   const env = { season, ink, w, d, art, dry, edge, pole, fall };
   const feetOf = (it: Item) => model.byId.get(it.id)!;
+  // a family tree that stands in a family grove is marked by the trodden ground under it
+  const inGroves = useMemo(() => {
+    const groves = model.zones.filter((z) => z.grove);
+    return new Set(groves.length ? model.singles.filter((it) => it.role === "family-tree" && groves.some((g) => inGrove(g, it.at))).map((it) => it.id) : []);
+  }, [model]);
+  // on paper the gate and the family grove are named on the map itself, in the hand the names are written in:
+  // a person walking the land with the sheet must find the way in
+  const printNames = useMemo((): Name[] => {
+    if (!ink || props.focus || potLand(plan)) return [];
+    // (never over a numbered disc, a person's name, or the scale and the north arrow in the corner)
+    const taken: Box[] = [...overlay.blocks, { x0: 0, y0: d - 7.2 * u, x1: scaleBar(w) + 11 * u, y1: d }];
+    const out: Name[] = [];
+    const high = printSize * 1.05;
+    const say = (id: string, text: string, x: number, y: number, clear: number) => {
+      const wide = text.length * printSize * 0.46 + printSize * 0.3;
+      let best: { spot: Name["spot"]; box: Box; cost: number } | null = null;
+      // nearest first: under it, over it, to each side, then the corners, then the same a little further out
+      for (let k = 0; k < 4 && !(best && best.cost === 0); k++) {
+        const far = clear + printSize * 0.25 + k * high * 1.1;
+        for (const [ax, ay] of [[0, 1], [0, -1], [1, 0], [-1, 0], [0.8, -0.8], [-0.8, -0.8], [0.8, 0.8], [-0.8, 0.8]] as const) {
+          const mx = x + ax * (far + (ax ? wide / 2 : 0));
+          const base = y + ay * far + (ay > 0 ? high * 0.8 : ay < 0 ? -high * 0.25 : high * 0.3);
+          const x0 = Math.max(0.4, Math.min(w - wide - 0.4, mx - wide / 2));
+          const box: Box = { x0, y0: base - high * 0.8, x1: x0 + wide, y1: base + high * 0.25 };
+          if (box.y0 < 0.3 || box.y1 > d - 0.3) continue;
+          const cost = taken.reduce((sum, t) => sum + Math.max(0, Math.min(box.x1, t.x1) - Math.max(box.x0, t.x0)) * Math.max(0, Math.min(box.y1, t.y1) - Math.max(box.y0, t.y0)), 0);
+          if (!best || cost < best.cost) best = { spot: { x: x0 + wide / 2, y: base, anchor: "middle" }, box, cost };
+          if (cost === 0) break;
+        }
+      }
+      if (!best) return;
+      taken.push(best.box);
+      out.push({ id, text, lines: [text], spot: best.spot, mine: false });
+    };
+    // (a map that is handed an overlay of its own, as the pack's is, has its gate named by that overlay)
+    if (props.showGate !== false && !props.over) say("print:gate", PRINT_NAMES.gate, gate.x, gate.y, 2.4 * u);
+    for (const g of model.zones.filter((z) => z.grove && z.at)) {
+      const f = model.byId.get(g.id);
+      const own = g.label.trim();
+      if (f) say(`print:${g.id}`, own ? own.charAt(0).toUpperCase() + own.slice(1) : PRINT_NAMES.grove, f.cx, f.cy, f.ry * 0.5);
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ink, model, overlay.blocks, gate.x, gate.y, w, d, u, sig, props.showGate, props.focus]);
   // the pot's small land is a paved round: no meadow, no gate, no paths to walk
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const paved = useMemo(() => potLand(plan), [sig, w, d, corners]);
@@ -544,11 +604,13 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     <svg
       ref={setRef}
       className={["wr-map", className].filter(Boolean).join(" ")}
-      viewBox={props.focus ? `${n(props.focus.at.x - props.focus.radiusM)} ${n(props.focus.at.y - props.focus.radiusM)} ${n(props.focus.radiusM * 2)} ${n(props.focus.radiusM * 2)}` : `0 0 ${w} ${d}`}
+      viewBox={props.focus ? `${n(props.focus.at.x - props.focus.radiusM)} ${n(props.focus.at.y - props.focus.radiusM)} ${n(props.focus.radiusM * 2)} ${n(props.focus.radiusM * 2)}` : props.box ? `${n(props.box.x)} ${n(props.box.y)} ${n(props.box.w)} ${n(props.box.h)}` : `0 0 ${w} ${d}`}
       preserveAspectRatio="xMidYMid meet"
-      style={{ aspectRatio: props.focus ? "1 / 1" : `${w} / ${d}` }}
-      role={grouped ? "group" : "img"}
-      aria-label={label}
+      style={{ aspectRatio: props.focus ? "1 / 1" : props.box ? `${n(props.box.w)} / ${n(props.box.h)}` : `${w} / ${d}` }}
+      // a picture with no words of its own (a small one inside a card or a button that is itself named) is kept from a screen reader: never an unnamed image
+      role={grouped ? "group" : label ? "img" : undefined}
+      aria-label={label || undefined}
+      aria-hidden={!grouped && !label ? true : undefined}
       data-ink={ink ? "true" : undefined}
       data-season={season}
       data-mood={dusk ? "dusk" : undefined}
@@ -564,12 +626,13 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     >
       {interactive && <SkipLink size={nameSize} onSkip={skip} />}
       <Ground {...env} pic={pic} fade={!corners} paved={paved} />
+      {props.under ? <g className="wr-map-under">{props.under}</g> : null}
       {dusk && <DuskShadows feet={model.feet} u={u} />}
       {corners && <Boundary corners={corners} w={w} d={d} ink={ink} soft={!!plan.land.boundarySoft} suggest={bareEdge} />}
       {model.zones.length > 0 && (
         <g className="wr-layer-zones">
           {model.zones.map((it) => (
-            <ZonePatch key={it.id} item={it} foot={feetOf(it)} {...env} />
+            it.grove ? <GrovePatch key={it.id} item={it} foot={feetOf(it)} {...env} /> : <ZonePatch key={it.id} item={it} foot={feetOf(it)} {...env} />
           ))}
         </g>
       )}
@@ -598,7 +661,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       </g>
       <g className="wr-layer-plants">
         {model.singles.map((it) => (
-          <PlantMarks key={it.id} item={it} years={years} {...env} ringed={!!hedge && hedge.held.has(it.id)} />
+          <PlantMarks key={it.id} item={it} years={years} {...env} ringed={!!hedge && hedge.held.has(it.id)} trodden={inGroves.has(it.id)} />
         ))}
       </g>
       <g className="wr-layer-places">
@@ -612,9 +675,15 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       {planted && planted.length > 0 && <PlantedLayer dots={overlay.dots} r={0.62 * u} u={u} />}
       {highlight && highlight.length > 0 && <HighlightLayer feet={model.feet} ids={highlight} u={u} ink={ink} ringed={model.singles.filter((it) => it.role === "family-tree").map((it) => it.id)} />}
       {labels && labels.length > 0 && <NamesLayer names={labels} size={labelSize} ink={ink} />}
-      {overlay.discs.length > 0 && <SpotsLayer discs={overlay.discs} r={R} font={font} u={u} ink={ink} dotR={Math.max(R * 0.3, 3 / ((px / w) * zq))} />}
+      {overlay.discs.length > 0 && <SpotsLayer discs={overlay.discs} r={R} font={font} u={u} ink={ink} dotR={Math.max(R * 0.3, 3 / ((px / w) * zq))} faint={spotStyle === "faint" && !ink ? 3 / ((px / w) * zq) : undefined} />}
       {overlay.names.length > 0 && <NamesLayer names={overlay.names} size={nameSize} ink={ink} />}
       {pins && pins.length > 0 && <PinsLayer pins={pins} s={u / zf} size={nameSize} w={w} />}
+      {props.over ? (
+        <g className="wr-layer-over" pointerEvents="none">
+          {props.over}
+        </g>
+      ) : null}
+      {printNames.length > 0 && <NamesLayer names={printNames} size={printSize} ink />}
       {ink && <PrintFurniture w={w} d={d} u={u} bar={scaleBar(w)} north={bearing("N", plan.land.upIs)} />}
       {interactive && (
         <g className="wr-layer-hits">

@@ -85,6 +85,38 @@ export function unwed(plan: { kind?: Plan["kind"]; couple?: { together?: boolean
   return UNWED.reduce((t, [re, to]) => t.replace(re, to), text);
 }
 
+/* ---- lane TRUST: the names a design laid out before the "together" fix still holds ---- */
+
+/** The names a thing was given by the books' layout, as a couple already together says them. Whole names first, then the sentences. */
+const UNWED_THING: [RegExp, string][] = [
+  [/\bthe wedding feast\b/g, "the feast"],
+  [/\bThe wedding feast\b/g, "The feast"],
+  [/\bwedding feast\b/g, "feast"],
+  [/\bthe wedding mound\b/g, "the mound"],
+  [/\bThe wedding mound\b/g, "The mound"],
+];
+const UNWED_ROUND: [RegExp, string][] = [
+  [/^\s*First anniversary\s*$/i, "A year on"],
+  [/\bfirst anniversary\b/g, "a year on"],
+  [/\bFirst anniversary\b/g, "A year on"],
+];
+
+/**
+ * A thing's label, later round and gift note as a couple already together
+ * reads them, on screen and on paper. A design laid out before this was fixed
+ * keeps "the wedding mound", "the wedding feast" and "First anniversary" in
+ * its stored data; nothing stored is rewritten, the words are mended where
+ * they are read (shared/wedding/view.ts). Every other design is returned as it is.
+ */
+export function unwedItem<T extends { label: string; round?: string; gift?: { note?: string } }>(plan: { kind?: Plan["kind"]; couple?: { together?: boolean } }, item: T): T {
+  if (plan.kind === "land" || !plan.couple?.together) return item;
+  const thing = (t: string) => unwed(plan, UNWED_THING.reduce((s, [re, to]) => s.replace(re, to), t));
+  const out = { ...item, label: thing(item.label) };
+  if (item.round !== undefined) out.round = UNWED_ROUND.reduce((s, [re, to]) => s.replace(re, to), thing(item.round));
+  if (item.gift?.note !== undefined) out.gift = { ...item.gift, note: thing(item.gift.note) };
+  return out;
+}
+
 /**
  * Who signed a note, as the reader sees it. A wedding signs with the partner's
  * name or their word ("the Goddess"). A land design never shows a seat word:

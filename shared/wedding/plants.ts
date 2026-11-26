@@ -79,7 +79,12 @@ export interface Plant {
   light: "sun" | "part";
   /** it spreads by its roots or seed hard enough to take over a small patch, so a mixed garden leaves it out */
   spreads?: boolean;
+  /** the heavenly body the books say rules it. Filled only for the plants the books name (see RULED_BY); never from astrology tradition. */
+  ruling?: RulingId;
 }
+
+/** The five bodies the books name for plants. */
+export type RulingId = "sun" | "moon" | "venus" | "mars" | "mercury";
 
 export type Life = "annual" | "biennial" | "perennial";
 
@@ -629,6 +634,36 @@ function familyOf(id: string, latin: string | undefined): string {
   return family;
 }
 
+/**
+ * The plants the books name for a ruling body, by plant id. Source: Book 4,
+ * Co-Creation, the chapter "A secret science" (the plants of the Sun are
+ * sunflowers, dandelions, calendula and St. John's wort; of the Moon, lilies,
+ * lily of the valley, watermelon, cucumber and cabbage; of Venus, roses,
+ * peonies and hibiscus; of Mars, onions, garlic, horseradish, peppers and
+ * cayenne; of Mercury, mints, parsley, dill and basil). Only plants the books
+ * name are listed: this library has no lily, rose, peony, horseradish or
+ * St. John's wort, and a plant that merely shares a family (bunching onion,
+ * garlic chives, black pepper) is left untagged. Roselle is a hibiscus.
+ */
+export const RULING_SOURCE = "Book 4, Co-Creation: A secret science";
+export const RULED_BY: Record<string, RulingId> = {
+  sunflower: "sun",
+  dandelion: "sun",
+  calendula: "sun",
+  watermelon: "moon",
+  cucumber: "moon",
+  cabbage: "moon",
+  roselle: "venus",
+  onion: "mars",
+  garlic: "mars",
+  pepper: "mars",
+  mint: "mercury",
+  parsley: "mercury",
+  dill: "mercury",
+  "sweet-basil": "mercury",
+  "holy-basil": "mercury",
+};
+
 /** The whole library: the first plants of each climate, then the food forest additions, then the annuals. */
 export const PLANTS: Plant[] = [
   ...CORE.map((p): Plant => {
@@ -647,6 +682,7 @@ export const PLANTS: Plant[] = [
     family: familyOf(p.id, p.latin),
     light: PART_SHADE.has(p.id) ? "part" : "sun",
     ...(SPREADS.has(p.id) ? { spreads: true } : {}),
+    ...(RULED_BY[p.id] ? { ruling: RULED_BY[p.id] } : {}),
   };
 });
 

@@ -245,6 +245,13 @@ export interface Item {
   gift: Gift;
   touchedBy: Seat;
   touchedAt: string;
+  /* ---- lane GROVE: the family grove ---- */
+  /**
+   * This named area (role "zone") is the family grove: the clearing around the
+   * family tree where trees for births and for those remembered stand. It is an
+   * ordinary named place: everyone with a link is sent it, and so is a shared copy.
+   */
+  grove?: boolean;
 }
 
 export interface Place {
@@ -373,6 +380,36 @@ export interface Land {
   ecoregion?: string;
   /** what the open data says about this place, when they asked for it */
   facts?: PlaceFacts;
+  /* ---- lane LOC: where exactly the land is, kept by choice ---- */
+  /**
+   * How the map is tied to the earth, kept with the design only when the
+   * people designing it chose to ("Let people see their own dot on the map").
+   * It holds exactly where the land is. Sent to the people who hold a link to
+   * this design while it is on; never in a shared copy or the library.
+   */
+  fit?: LandFit;
+}
+
+/* ---- lane LOC: the kept fit ---- */
+/**
+ * The tie between the map and the earth from "Walk the land" (the same sums as
+ * `Fit` in walk.ts): the first reading is the origin, and a spot `east` and
+ * `north` meters from it lands on the map at `(mx, my) + k * R(theta) * (east, -north)`.
+ */
+export interface LandFit {
+  v: 1;
+  lat0: number;
+  lon0: number;
+  mx: number;
+  my: number;
+  k: number;
+  theta: number;
+  /** how far apart the two tied spots stood on the ground, in meters */
+  sepM: number;
+  /** the rougher of the two readings, in meters, when the phone said */
+  accM?: number;
+  /** when it was kept, ISO */
+  at: string;
 }
 
 export interface Settings {
@@ -455,12 +492,52 @@ export interface Plan {
     together?: boolean;
     howWeMet?: string;
     children?: boolean;
+    /** lane LOVE: the love story and each partner's own birth details. Partners only. */
+    love?: LoveStory;
   };
   land: Land;
   items: Item[];
   notes: Note[];
   elders: { suggestions: Suggestion[]; blessedAt?: string };
   settings: Settings;
+}
+
+/* ---------------- lane LOVE: the love story ---------------- */
+
+/** A date as exact or as loose as a couple likes: "2019", "2019-spring", "2019-06", "2019-06-14". */
+export type LooseDate = string;
+
+/**
+ * One partner's own birth details, as they typed them. Nothing derived from
+ * them is ever stored: the chart is worked out in the browser each time.
+ */
+export interface Birth {
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:MM, local time where they were born, when known or chosen */
+  time?: string;
+  /** with no time: roughly when in the day */
+  about?: "morning" | "afternoon" | "evening" | "night" | "unknown";
+  /** the time was chosen from a window of the day, not read off a record */
+  chosen?: boolean;
+  /** the IANA time zone the time is read in */
+  zone: string;
+  /** the birth town as picked from the list, if one was */
+  place?: string;
+}
+
+/** The love story (shared/wedding/love/story.ts). Every part optional, every part private to the two partners. */
+export interface LoveStory {
+  metPlace?: string;
+  metOn?: LooseDate;
+  hour?: string;
+  /** what each one's hands made for the other; each writes their own */
+  hands?: Partial<Record<Seat, string>>;
+  daysFrom?: LooseDate;
+  daysTo?: LooseDate;
+  daysWords?: string;
+  /** each partner's own; only they may set or remove it */
+  birth?: Partial<Record<Seat, Birth>>;
 }
 
 /* ---------------- the circle ---------------- */
@@ -574,6 +651,13 @@ export interface Journal {
   private?: boolean;
   /** a photo kept with this note: GET /api/w/photo/<id>. Its size in pixels. */
   photo?: { id: string; w: number; h: number };
+  /* ---- lane GROVE: a private pin ---- */
+  /**
+   * A private note's pin on the map, in meters (a child's welcome place, the
+   * place of birth). Only a private note by a partner carries one, so nobody
+   * but the partners is ever sent it, and a shared copy never holds it.
+   */
+  at?: Point;
 }
 
 /** One of the family's kin, remembered by name. Only the two partners see the list. */
@@ -742,3 +826,37 @@ export const LIMITS = {
   imageBytes: 5_000_000,
   imagePx: 4000,
 } as const;
+
+/* ---------------- lane TRUST: so nobody is lost or surprised ---------------- */
+// Declared again here so these additions stay in one block; TypeScript merges them into the interfaces above.
+
+export interface ClaimView {
+  /**
+   * Partners only: a short opaque key for the person who made this claim, so
+   * two stretches of one row by one person are named once
+   * (shared/wedding/claimants.ts). Made one-way from the household or guest
+   * id; never the id itself.
+   */
+  who?: string;
+}
+
+export interface View {
+  /**
+   * The land's own clock, for every role: minutes ahead of UTC, from the
+   * land's longitude rounded to the quarter hour (never the pin). Absent when
+   * the design has no place. Dates, holidays and "days to go" count on it.
+   */
+  clock?: { offsetMin: number };
+}
+
+/* ---------------- lane NUDGE: the weekly rest day ---------------- */
+// Declared again here so this addition stays in one block; TypeScript merges it into Settings above.
+
+export interface Settings {
+  /**
+   * The day of the week the people designing this land rest, 0 for Sunday to
+   * 6 for Saturday, when they chose one. On that day the Today card offers the
+   * books' weekly rest-day gathering. Partners only: never sent to anyone else.
+   */
+  restDay?: number;
+}

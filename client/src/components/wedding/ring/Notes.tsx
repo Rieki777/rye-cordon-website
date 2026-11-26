@@ -7,9 +7,10 @@
  */
 
 import { useState, type FormEvent } from "react";
-import { Button, ButtonRow, Field, TextArea } from "@/components/wedding/kit";
+import { Button, ButtonRow, Check, Field, TextArea } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
-import { noteBy } from "@shared/wedding/terms";
+import { designingAlone, noteBy } from "@shared/wedding/terms";
+import { keepByDefault, keepLabel, noteReaders } from "@shared/wedding/seeFirst";
 import { LIMITS, type Journal } from "@shared/wedding/types";
 import { NotePhoto, PhotoPicker } from "./Photo";
 import { readName, writeName } from "./helpers";
@@ -36,6 +37,16 @@ export function NoteEntry({ note, tree }: { note: Journal; tree?: string }) {
         <div className="mt-2">
           <NotePhoto photo={note.photo} alt={`A photo${what}${from}, ${stampWords(note.createdAt)}`} />
         </div>
+      ) : null}
+      {partner && note.by === "partner" && note.seat ? (
+        // lane TRUST: a partner's own note and its photo can be kept just for the partners, or shared, at any time
+        <Check
+          className="mt-1"
+          label={keepLabel(alone)}
+          checked={!!note.private}
+          disabled={busy}
+          onChange={(e) => void act({ step: "journal.private", id: note.id, private: e.target.checked })}
+        />
       ) : null}
       {partner ? (
         <Button variant="quiet" disabled={busy} aria-label={`Remove the note${from}, ${stampWords(note.createdAt)}`} onClick={() => void act({ step: "journal.remove", id: note.id })}>
@@ -72,6 +83,9 @@ export function NoteForm({ itemId, guest, id }: { itemId?: string; guest: boolea
   const [name, setName] = useState(() => (guest ? readName(planId) : ""));
   const [text, setText] = useState("");
   const [photo, setPhoto] = useState<{ id: string; w: number; h: number } | null>(null);
+  // lane TRUST: "just for me" on every note a partner writes; a land design keeps its notes to itself until the person says otherwise
+  const [kept, setKept] = useState(() => keepByDefault(view.plan));
+  const alone = designingAlone(view.plan);
   // changing this key clears the picker once a note has gone in
   const [round, setRound] = useState(0);
 
@@ -87,6 +101,8 @@ export function NoteForm({ itemId, guest, id }: { itemId?: string; guest: boolea
       ...(itemId ? { itemId } : {}),
       ...(guest ? { name: name.trim() } : {}),
       ...(photo ? { photo } : {}),
+      // lane SEC3: said both ways, since a land design keeps a note to itself unless told otherwise
+      ...(!guest ? { private: kept } : {}),
     });
     if (done) {
       setText("");
@@ -100,7 +116,12 @@ export function NoteForm({ itemId, guest, id }: { itemId?: string; guest: boolea
       {guest ? <Field label="Your name" value={name} maxLength={LIMITS.name} autoComplete="name" onChange={(e) => setName(e.target.value)} required /> : null}
       <TextArea label="Add a note" rows={3} maxLength={LIMITS.note} value={text} onChange={(e) => setText(e.target.value)} required />
       <PhotoPicker key={round} value={photo} onChange={setPhoto} land={land} />
-      {guest ? null : <p className="wr-hint m-0">{READERS_NOTE[land ? "land" : "wedding"]}</p>}
+      {guest ? null : <Check label={keepLabel(alone)} checked={kept} onChange={(e) => setKept(e.target.checked)} />}
+      {guest ? null : (
+        <p className="wr-hint m-0" data-note-readers>
+          {noteReaders({ land, alone, kept })}
+        </p>
+      )}
       <ButtonRow>
         <Button type="submit" disabled={busy || !ready}>
           Add the note

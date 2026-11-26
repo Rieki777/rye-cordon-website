@@ -17,7 +17,9 @@ import { Card, Button, ButtonRow, Empty, Field, TextArea, cap } from "@/componen
 import { useStage } from "@/components/wedding/nav";
 import LandMap, { CrownIcon } from "@/components/wedding/map";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
-import { REMEMBRANCE } from "@shared/wedding/copy";
+import { CHILD, REMEMBRANCE } from "@shared/wedding/copy";
+import { isChildTree, isNamesNote } from "@shared/wedding/grove";
+import { ChildPins, InTheGrove, NamesWritten } from "./Grove";
 import { isRemembrance, readRemembrance, remembranceText } from "@shared/wedding/remembrance";
 import { itemName } from "@shared/wedding/geometry";
 import { dayWords as wordsFor } from "@shared/wedding/dayWords";
@@ -52,7 +54,8 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
   const all = notesOf(view.after.journal, item.id);
   // the words kept for a remembrance tree have their own card, so they are not listed twice
   const remembered = item.remembrance && partner ? all.filter(isRemembrance) : [];
-  const notes = remembered.length ? all.filter((n) => !isRemembrance(n)) : all;
+  // lane GROVE: the names written at the family tree and a child's pins have their own cards, so they are not listed twice
+  const notes = all.filter((n) => !(remembered.length && isRemembrance(n)) && !isNamesNote(n) && !(n.private && n.at));
   const name = scrub(item.label) || itemName(item, namingKind(plan));
   const kindName = itemName(item, namingKind(plan));
   const isPlant = ROLE_KIND[item.role] === "plant";
@@ -109,6 +112,7 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
           {item.qty > 1 ? `, ${item.qty} of them` : ""}
         </p>
         {item.childName ? <p className="wr-hand">A tree for {scrub(item.childName)}.</p> : null}
+        <InTheGrove item={item} />
         {/* the picture: where it stands on the land, painted by the map itself */}
         {item.at ? (
           <div className="mt-4 w-[200px] max-w-full overflow-hidden rounded-2xl border-[1.5px] border-[var(--wr-line-strong)]" data-tree-map>
@@ -135,12 +139,15 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
             {alone ? null : <p className="m-0 text-lg">{who}</p>}
             {when ? <p className={alone ? "m-0 text-lg" : "m-0 mt-1"}>{when}</p> : null}
             {canMark ? <GroundMark item={item} inGround={inGround} /> : null}
-            {partner && isPlant && !item.remembrance ? <MarkRemembrance item={item} /> : null}
+            {/* never offered beside a tree planted for a child, or on the family tree itself */}
+            {partner && isPlant && !item.remembrance && !isChildTree(item) && item.role !== "family-tree" ? <MarkRemembrance item={item} /> : null}
           </Card>
         </section>
         )}
 
         {item.remembrance && partner ? <RemembranceCard item={item} notes={remembered} /> : null}
+
+        {partner && isChildTree(item) ? <ChildPins item={item} prefixes={{ cot: CHILD.places.cotPrefix, play: CHILD.places.playPrefix, birth: CHILD.birth.prefix }} /> : null}
 
         <section aria-labelledby="tree-years">
           <h2 id="tree-years" className={heading}>
@@ -221,6 +228,9 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
           {partner && item.role === "family-tree" ? (
             <div className="mb-4">
               <NamesHere itemId={item.id} notes={notes} />
+              <div className="mt-3">
+                <NamesWritten itemId={item.id} />
+              </div>
             </div>
           ) : null}
           {notes.length === 0 ? <Empty>No notes yet. {canWrite ? "The first one can be as short as a line." : ""}</Empty> : <NoteList notes={notes} tree={name} />}

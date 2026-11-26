@@ -24,9 +24,12 @@ import { addNeighborRoutes, createNeighbors, type NeighborsClient } from "./neig
 import { addPlaceRoutes, createPlace, type PlaceClient } from "./place";
 import { mountCommons } from "./commons";
 import { mountPhotos, photoIds } from "./photos";
+import { mountDownload } from "./download";
+import { mountSettlements, type SettleHandle, type SettleOptions } from "./settlement";
 import { magicMail, originOf, reportMail, resendMailer, type Mailer } from "./mail";
 import { WeddingRepo, type MutateResult } from "./repo";
 import {
+  clearSessionCookie,
   cookieName,
   heldSession,
   readCookie,
@@ -71,6 +74,8 @@ export interface WeddingHandle {
   settled(): Promise<void>;
   /** can the wedding store be used? /health reports this */
   health(): StoreHealth;
+  /** lane SEC3: the settlements, for tests (a settlement's record as kept) */
+  settlements: SettleHandle;
 }
 
 type ErrCode = StepError["code"] | "closed" | "slow-down";
@@ -468,6 +473,23 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     }),
   );
 
+  /*
+   * ---- lane SEC3: "Forget on this device" ends this browser's sessions ----
+   * It only clears this browser's own cookies for the pages named, so it asks
+   * for no session: a design forgotten here no longer opens from the
+   * browser's history. Its private link still opens it, anywhere.
+   */
+  router.post(
+    "/leave",
+    route(async (req, res) => {
+      const raw = (req.body as { sids?: unknown } | undefined)?.sids;
+      const sids = Array.isArray(raw) ? Array.from(new Set(raw.filter(isSid))).slice(0, 40) : [];
+      if (!sids.length) return fail(res, "bad");
+      for (const sid of sids) clearSessionCookie(req, res, sid);
+      res.json({ left: sids.length });
+    }),
+  );
+
   /* ---- change ---- */
   router.post(
     "/do",
@@ -524,6 +546,9 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       res.json(body);
     }),
   );
+
+  /* ---- lane TRUST: "Download everything" as one zip, with the pictures ---- */
+  mountDownload({ router, store, limiter, now, route, fail, auth });
 
   /* ---- photos kept with journal notes ---- */
   const photos = mountPhotos({ router, store, now, limiter, route, fail, auth });
@@ -586,7 +611,9 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       if (!/^[A-Za-z0-9_-]{8,40}$/.test(id) || docs.plan.land.image?.id !== id) return fail(res, "not-found");
       const got = await repo.getGround(sess.wid, id);
       if (!got) return fail(res, "not-found");
-      res.set("Cache-Control", "private, max-age=31536000, immutable");
+      // lane SEC3: asked again on every look (an unchanged picture costs a 304), so a removed one stops at once
+      res.set("Cache-Control", "private, no-cache");
+      res.set("ETag", `"g-${id}"`);
       res.set("X-Content-Type-Options", "nosniff");
       res.type(got.contentType).send(Buffer.from(got.body));
     }),
@@ -681,6 +708,8 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       if (!out) return void switchPage(res, 404, "<p>That wedding is gone.</p>");
       // a resting design's public copy stops being served, and is listed again when it wakes
       await commons.rest(s.wid, to === "off");
+      // lane SEC3: a design Rye switched off leaves every settlement at once (waking it does not join it again)
+      if (to === "off") await settlements.forgetDesign(s.wid);
       switchPage(res, 200, to === "off" ? "<p>This wedding is now resting.</p>" : "<p>This wedding is awake again.</p>");
     }),
   );
@@ -731,6 +760,9 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     over: (wid) => limiter.over("neighbors", wid),
   });
 
+  /* ---- settlements of many domains (lane SETTLE): their own routes, /api/w/settle and /api/space/settlements, mounted before the commons' catch-all ---- */
+  const settlements = mountSettlements({ app, repo, store, mailer, now, ctx: ctxNow, auth, pending, ...(opts as { settle?: SettleOptions }).settle });
+
   /* ---- the commons: share a design with everyone, and the public library under /api/space ---- */
   const commons = mountCommons({
     app, router, repo, store, mailer, limiter, now, ctx: ctxNow, route, fail, auth, check,
@@ -766,6 +798,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
 
   return {
     repo,
+    settlements,
     health: () => ({ ok: health.ok, store: health.store, ...(health.error ? { error: health.error } : {}) }),
     sweep: async () => {
       const gone = await repo.sweep();
