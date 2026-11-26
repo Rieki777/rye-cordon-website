@@ -1,19 +1,21 @@
 /*
  * The forest remembers you. What you planted, the airships you met and the
  * village you built are kept in localStorage under one versioned key per
- * painting (each land has its own meadows), so the land looks the same when
- * you come back. What you've found and the airships you've met are one
- * collection across every land. Every read and write is wrapped: private
- * windows and blocked storage just mean a fresh forest.
+ * garden (every painted page is its own garden), so the land looks the same
+ * when you come back. What you've found and the airships you've met are one
+ * collection across every garden: 27 plants and 7 airships, found once,
+ * anywhere. Every read and write is wrapped: private windows and blocked
+ * storage just mean a fresh forest.
  */
 
+import { GARDENS } from "@shared/gardens";
 import { BUILDINGS, PLANTS, SHIPS } from "./forest";
 
 export const FOREST_KEY = "mpe-forest-v1";
-/** every painting a garden can grow on */
-export const LANDS = ["coastal", "golden", "cascadia"] as const;
-/** the home page's coastal land keeps the original key, so old gardens come back */
-export const forestKey = (land = "coastal") => (land === "coastal" ? FOREST_KEY : `${FOREST_KEY}-${land}`);
+/** every garden, plus the two shared painting gardens of an earlier version (read and cleared, never written) */
+export const LANDS = [...GARDENS, "golden", "cascadia"] as const;
+/** the home page keeps the original key, so old gardens come back */
+export const forestKey = (garden = "home") => (garden === "home" ? FOREST_KEY : `${FOREST_KEY}-${garden}`);
 
 /** s = size (screen scale baked in), f = flipped */
 export type SavedPlant = { id: string; u: number; v: number; s: number; f: boolean };
@@ -75,8 +77,8 @@ const read = (land: string) => {
   }
 };
 
-/** one land's plants and village, with what you've found and met on every land */
-export function loadForest(land = "coastal"): ForestSave {
+/** one garden's plants and village, with what you've found and met in every garden */
+export function loadForest(land = "home"): ForestSave {
   const s = read(land);
   const found = new Set(s.found);
   const ships = new Set(s.ships);
@@ -91,7 +93,7 @@ export function loadForest(land = "coastal"): ForestSave {
   return s;
 }
 
-export function saveForest(s: ForestSave, land = "coastal") {
+export function saveForest(s: ForestSave, land = "home") {
   try {
     const key = forestKey(land);
     if (!s.plants.length && !s.found.length && !s.ships.length && !s.village.length) localStorage.removeItem(key);
@@ -101,13 +103,32 @@ export function saveForest(s: ForestSave, land = "coastal") {
   }
 }
 
-/** back to the soil on every land: the collection is one forest */
+/** back to the soil in every garden: the collection is one forest */
 export function clearForest() {
   try {
     for (const land of LANDS) localStorage.removeItem(forestKey(land));
   } catch {
     /* storage blocked */
   }
+}
+
+/**
+ * The whole forest, every garden added up: plants growing and buildings
+ * standing, and how many gardens have something in them. `except` leaves one
+ * garden out, for the page that's counting its own live.
+ */
+export function forestTally(except?: string) {
+  let plants = 0;
+  let buildings = 0;
+  let gardens = 0;
+  for (const land of LANDS) {
+    if (land === except) continue;
+    const s = read(land);
+    plants += s.plants.length;
+    buildings += s.village.length;
+    if (s.plants.length || s.village.length) gardens++;
+  }
+  return { plants, buildings, gardens };
 }
 
 /** The counts the field guide and the base camp score card show. */
