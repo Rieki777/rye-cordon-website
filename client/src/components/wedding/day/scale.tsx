@@ -1,32 +1,30 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * The one line of scale text that sits under every printed map. The map
- * module is adding a scale bar and a `scaleNote` function; when that function
- * is there, its words are used. Until then the line says how big the land is,
- * in whole meters, so a printed map is never left with no scale at all.
+ * The one line of scale text that sits under every printed map: the land's
+ * size in whole meters, and what a centimeter on the page stands for. The ink
+ * map itself carries a scale bar and a north arrow.
  */
 
-import * as MapModule from "@/components/wedding/map";
+import { scaleNote } from "@/components/wedding/map";
 import type { Plan } from "@shared/wedding/types";
 
-type Note = (land: Plan["land"]) => string;
+/** The width a printed map is laid out at, in centimeters (the print box is 150 mm wide). */
+const PRINTED_CM = 15;
 
-/** The scale line for a land: the map module's own words when it has them, else the land's size in meters. */
+/** The scale line for a land. */
 export function scaleLine(plan: Pick<Plan, "land">): string {
-  const note = (MapModule as unknown as { scaleNote?: Note }).scaleNote;
-  if (typeof note === "function") {
-    try {
-      const said = note(plan.land);
-      if (typeof said === "string" && said.trim()) return said.trim();
-    } catch {
-      /* fall back to the size */
-    }
-  }
   const { widthM, depthM } = plan.land;
-  return `The land is ${Math.round(widthM)} by ${Math.round(depthM)} meters`;
+  const size = `The land is ${Math.round(widthM)} by ${Math.round(depthM)} meters`;
+  let note = "";
+  try {
+    note = scaleNote(widthM, PRINTED_CM).trim();
+  } catch {
+    /* the size alone is enough */
+  }
+  return note ? `${size}. ${note.replace(/\.$/, "")}.` : size;
 }
 
-/** Under a printed map: a marked place for one line of scale. */
+/** Under a printed map: one line of scale. */
 export function ScaleLine({ plan }: { plan: Pick<Plan, "land"> }) {
   return (
     <p className="wp-scale" data-scale-note>
