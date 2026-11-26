@@ -719,12 +719,15 @@ function regionName(c: Point, land: Land, center: Point): string {
  */
 export function forLandDesign(items: ItemIn[]): ItemIn[] {
   return items
-    .filter((i) => !(i.role === "craft" && i.label === "the crown"))
+    // the crown and the embroidered clothes belong to a wedding day alone
+    .filter((i) => i.role !== "craft")
     .map((i) => {
       const label = i.role === "mound" ? "the mound" : i.role === "feast" ? "the feast" : i.label;
+      // a note written for a wedding's circle is not carried into a land design
+      const gift = { open: false as const };
       // a later planting is named by its season, never by an anniversary, and carries no note for a circle that does not exist yet
       const round = i.round === "First anniversary" ? "A year on" : i.round;
-      return { ...i, label, ...(round ? { round } : {}), gift: { open: false } };
+      return { ...i, label, ...(round ? { round } : {}), gift };
     });
 }
 

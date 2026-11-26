@@ -1293,7 +1293,9 @@ describe("the books' layout as a land design holds it", () => {
     expect(text).not.toMatch(/wedding|crown\b/);
     expect(items.some((i) => i.gift.open)).toBe(false);
     expect(items.some((i) => i.role === "mound" && i.label === "the mound")).toBe(true);
-    expect(items.length).toBe(booksLayout(land).length - 1);
+    // the crown and the embroidered clothes stay with a wedding
+    expect(items.some((i) => i.role === "craft")).toBe(false);
+    expect(items.length).toBe(booksLayout(land).filter((i) => i.role !== "craft").length);
   });
 });
 

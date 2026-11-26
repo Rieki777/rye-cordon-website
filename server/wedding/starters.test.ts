@@ -267,12 +267,13 @@ describe("what a new design sends when it begins from a shared design", () => {
     expect(fromParam("")).toBeNull();
   });
 
-  it("maps a public item to one that is closed, for later, and valid", () => {
+  it("maps a public item to one that is closed, drawn in full, with no word of where the other design's plant stands, and valid", () => {
     expect(pub.items.length).toBeGreaterThan(5);
     for (const p of pub.items) {
       const it = itemFromPublic(p);
       expect(it.gift).toEqual({ open: false });
-      expect(it.when).toBe("later");
+      expect(it.when).toBe("day");
+      expect(it.growing).toBeUndefined();
       expect(itemIn.safeParse(it).success, p.label).toBe(true);
     }
   });
@@ -300,7 +301,7 @@ describe("what a new design sends when it begins from a shared design", () => {
     expect(made.plan.land.boundary?.length).toBe(4);
     expect(made.plan.land.ecoregion).toBe("Western European broadleaf forests");
     expect(made.plan.items.length).toBe(pub.items.length);
-    expect(made.plan.items.every((i) => !i.gift.open && i.when === "later")).toBe(true);
+    expect(made.plan.items.every((i) => !i.gift.open && i.when === "day" && !i.growing)).toBe(true);
     // nothing private came along
     expect(JSON.stringify(made.plan)).not.toMatch(/Hollis|Rosa|Sarah|John/);
   });
