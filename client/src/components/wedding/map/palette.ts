@@ -13,7 +13,9 @@ export const GOLD = "#B8741A";
 export const GOLD_LIGHT = "#E9B54E";
 export const RIVER = "#2C6464";
 export const RIVER_DEEP = "#1F4A4A";
-export const SUGGEST = "#C4572F";
+/** Bark, from the site's forest palette: elders' pins and care marks. */
+export const BARK = "#7a5230";
+export const SUGGEST = BARK;
 
 /** The meadow under everything, one pair per season: a ground and a darker wash. */
 export const GROUND: Record<Season, { base: string; wash: string; light: string; fleck: string }> = {

@@ -11,8 +11,8 @@ import { forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useSta
 import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
 import { layerOf } from "@shared/wedding/land";
 import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
-import { DuskLayer, DuskShadows, type DuskSpots, pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
-import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeDiscs, placeLabels, smoothPath, softPoints, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
+import { Callout, DuskLayer, DuskShadows, PrintFurniture, SkipLink, wrapWords, type DuskSpots, pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
+import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, pickAt, planSpots, scaleBar, stepFocus, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { Boundary } from "./boundary";
 import { LineMarks } from "./lines";
@@ -53,6 +53,16 @@ export interface LandMapProps {
   /** drawn last, in meters (an editor's drag handles) */
   /** the light the land is seen in: plain day, or the dusk of the evening before (lanterns, fireflies). Day when left out. */
   mood?: "day" | "dusk";
+  /**
+   * A tap on a plant, a place, a spot or a pin shows a small card with its name. On by default on every map that is
+   * not an editing tool (a map given `onLand` or `children`, its drag handles, is taken to be one). Pass true or false to say otherwise.
+   */
+  callout?: boolean;
+  /**
+   * How stake numbers are shown. "auto": small quiet dots when the whole land is on a small screen (your own spots and
+   * the highlighted one stay full discs), discs wherever they fit otherwise. "dots" and "discs" force one or the other.
+   */
+  spotStyle?: "auto" | "dots" | "discs";
   children?: ReactNode;
 }
 
@@ -156,7 +166,7 @@ function signature(items: Item[], years: Years, w: number, d: number): string {
 /* ---------------- the map ---------------- */
 
 const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, ref) {
-  const { plan, season, years, ink = false, onItem, onLand, label = "Map of the land, seen from above", className, children, showLabels = false, hideLayers, mood = "day" } = props;
+  const { plan, season, years, ink = false, onItem, onLand, label = "Map of the land, seen from above", className, children, showLabels = false, hideLayers, mood = "day", spotStyle = "auto" } = props;
   const shared = useContext(GroundContext);
   const ground = props.ground !== undefined ? props.ground : shared;
   const spots = useStable(props.spots, sameSpots);
@@ -175,6 +185,11 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // how big the map is on screen, so tap targets can be 44 px whatever the land size
   const inner = useRef<SVGSVGElement | null>(null);
   const [px, setPx] = useState(390);
+  // true once the map has really been measured on a screen (never on a page rendered to a string)
+  const [seen, setSeen] = useState(false);
+  // the thing whose name card is open, and the one thing that holds the map's place in the tab order
+  const [open, setOpen] = useState<{ kind: "item" | "pin"; id: string } | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const setRef = useCallback(
     (el: SVGSVGElement | null) => {
       inner.current = el;
@@ -188,7 +203,10 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     if (!el || typeof ResizeObserver === "undefined") return;
     const read = () => {
       const width = el.clientWidth;
-      if (width > 0) setPx(Math.round(width / 20) * 20 || 20);
+      if (width > 0) {
+        setPx(Math.round(width / 20) * 20 || 20);
+        setSeen(true);
+      }
     };
     read();
     const ro = new ResizeObserver(read);
@@ -211,21 +229,29 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   const model = useMemo(() => buildModel(shownItems, years, w, d), [sig]);
 
   /* overlays: stake numbers, names, planted dots */
-  const R = (L * 0.021) / zf;
-  const font = (L * 0.026) / zf;
+  // on paper a number can be a little smaller than on a screen, and the drawing under it shows more
+  const R = (L * (ink ? 0.018 : 0.021)) / zf;
+  const font = (L * (ink ? 0.0225 : 0.026)) / zf;
   const nameSize = (L * 0.034) / zf;
   const overlay = useMemo(() => {
-    const wanted = model.feet.filter((f) => spots && spots[f.id] !== undefined).map((f) => ({ id: f.id, x: f.first.x, y: f.first.y }));
-    const placed = placeDiscs(wanted, R);
-    const discs: Disc[] = wanted.map((s) => {
-      const p = placed.get(s.id) ?? s;
-      return { id: s.id, n: spots![s.id], x: p.x, y: p.y, dashed: claimed !== undefined && !claimed[s.id] };
+    // your own spots and the one being pointed at come first: they are always full numbered discs
+    const firsts = new Set<string>(highlight ?? []);
+    for (const [id, c] of Object.entries(claimed ?? {})) if (c.mine) firsts.add(id);
+    const wanted = model.feet.filter((f) => spots && spots[f.id] !== undefined).map((f) => ({ id: f.id, x: f.first.x, y: f.first.y, first: firsts.has(f.id) }));
+    // a whole land on a phone is quiet: dots, and a tap for the name. Zoomed in or on a wide screen, discs wherever they fit. Print moves a number aside on a leader line.
+    const quiet = !ink && (spotStyle === "dots" || (spotStyle === "auto" && seen && px * zq < 560));
+    const placed = planSpots(wanted, R, ink ? "print" : quiet ? "quiet" : "fit", { w, d });
+    const discs: Disc[] = wanted.map((sp) => {
+      const at = placed.get(sp.id)!;
+      return { id: sp.id, n: spots![sp.id], x: at.x, y: at.y, dashed: claimed !== undefined && !claimed[sp.id], dot: at.as === "dot", from: at.from };
     });
+    const full = discs.filter((sp) => !sp.dot);
     const reqs = Object.entries(claimed ?? {})
-      .filter(([id, c]) => c.label && model.byId.has(id))
+      .filter(([id, c]) => c.label && model.byId.has(id) && (!quiet || firsts.has(id)))
       .map(([id, c]) => {
         const f = model.byId.get(id)!;
-        const disc = placed.get(id);
+        const at = placed.get(id);
+        const disc = at && at.as === "disc" ? at : undefined;
         const x = disc?.x ?? f.first.x;
         const y = disc?.y ?? f.first.y;
         const single = f.shape === "circle" || f.shape === "ellipse";
@@ -235,23 +261,25 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     // pin labels and stake discs are in the way of names, so names move aside
     const pinBoxes = (pins ?? []).flatMap((p) => {
       const s = u / zf;
-      const wide = Math.min(p.label?.length ?? 0, 30) * nameSize * 0.4;
+      const wide = Math.min(p.label?.length ?? 0, 20) * nameSize * 0.4;
       const left = pinOnLeft(p, s, nameSize, w);
       const tip = { x0: p.at.x - 2 * s, y0: p.at.y - 6 * s, x1: p.at.x + 2 * s, y1: p.at.y };
       if (!p.label) return [tip];
       const x0 = left ? p.at.x - 2.2 * s - wide : p.at.x + 2.2 * s;
       return [tip, { x0, y0: p.at.y - 3.6 * s - nameSize * 0.8, x1: x0 + wide, y1: p.at.y - 3.6 * s + nameSize * 0.25 }];
     });
+    // a name is written only where it covers no disc, no pin and no other name; the rest wait for a tap or a closer look
     const spotsAt = placeLabels(
-      reqs,
+      [...reqs].sort((x, y) => Number(firsts.has(y.id)) - Number(firsts.has(x.id))),
       nameSize,
-      [...discs.map((s) => ({ x0: s.x - R, y0: s.y - R, x1: s.x + R, y1: s.y + R })), ...pinBoxes],
+      [...full.map((sp) => ({ x0: sp.x - R, y0: sp.y - R, x1: sp.x + R, y1: sp.y + R })), ...pinBoxes],
       { w, d },
+      { drop: true },
     );
-    const names: Name[] = reqs.map((r) => ({ id: r.id, text: r.text, spot: spotsAt.get(r.id)!, mine: !!claimed?.[r.id]?.mine }));
+    const names: Name[] = reqs.filter((r) => spotsAt.has(r.id)).map((r) => ({ id: r.id, text: r.text, spot: spotsAt.get(r.id)!, mine: !!claimed?.[r.id]?.mine }));
     // everything already written on the map, so plant and place labels keep clear of it
     const blocks: Box[] = [
-      ...discs.map((s) => ({ x0: s.x - R, y0: s.y - R, x1: s.x + R, y1: s.y + R })),
+      ...full.map((sp) => ({ x0: sp.x - R, y0: sp.y - R, x1: sp.x + R, y1: sp.y + R })),
       ...pinBoxes,
       ...names.map((nm) => {
         const wide = Math.min(nm.text.length, 24) * nameSize * 0.4;
@@ -259,19 +287,19 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
         return { x0, y0: nm.spot.y - nameSize * 0.85, x1: x0 + wide, y1: nm.spot.y + nameSize * 0.3 };
       }),
     ];
-    const discAt = new Map(discs.map((s) => [s.id, s]));
+    const discAt = new Map(full.map((sp) => [sp.id, sp]));
     const dots: Point[] = [];
     for (const id of planted ?? []) {
       const it = model.itemById.get(id);
       const f = model.byId.get(id);
       if (!it || !f) continue;
-      const pts = ROLE_KIND[it.role] === "plant" && (it.row || it.area) ? plantPoints(it) : [{ x: f.cx, y: f.cy }];
+      const pts = ROLE_KIND[it.role] === "plant" && (it.row || it.area) ? plantPoints(it).map((q) => grownPoint(it, q)) : [{ x: f.cx, y: f.cy }];
       const disc = discAt.get(id);
       if (pts.length === 1) dots.push(disc ? { x: disc.x + R * 0.78, y: disc.y + R * 0.78 } : { x: pts[0].x + Math.min(f.rx, 1.2 * u) * 0.3, y: pts[0].y + Math.min(f.ry, 1.2 * u) * 0.3 });
       else dots.push(...pts);
     }
     return { discs, names, dots, blocks };
-  }, [model, spots, claimed, planted, pins, zf, R, nameSize, w, d, u]);
+  }, [model, spots, claimed, planted, pins, zf, R, nameSize, w, d, u, highlight, ink, spotStyle, seen, px, zq]);
 
   /* the short name of each plant and place, set beside it where there is room */
   const labelSize = nameSize * 0.56;
@@ -324,17 +352,91 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     }
     return out;
   }, [dusk, model, gate.x, gate.y, u]);
-  const interactive = !!onItem;
+  // a tap shows a name card on every map that is not an editing tool, and still reaches onItem when there is one
+  // (a map that takes taps on bare land, or carries an editor's handles, is a tool: there a tap must keep meaning what the tool says)
+  const calloutOn = !ink && (props.callout ?? (!children && !onLand));
+  const interactive = !!onItem || calloutOn;
   const grouped = interactive || !!onLand;
   const hitM = 44 / ((px / w) * zq);
+  // the largest tap targets are laid down first, so the smallest end up on top
+  const hitOrder = useMemo(() => [...model.order].sort((x, y) => footSize(model.byId.get(y.id)!) - footSize(model.byId.get(x.id)!)), [model]);
+  // pins take part in the arrow keys too, as small things at their own place
+  const navFeet = useMemo(
+    () => [...model.feet, ...(calloutOn ? (pins ?? []) : []).map((pn): Foot => ({ id: `pin:${pn.id}`, shape: "circle", cx: pn.at.x, cy: pn.at.y, rx: u, ry: u, angle: 0, first: pn.at, crown: 0, kind: "place" }))],
+    [model, pins, calloutOn, u],
+  );
+  // one thing on the map holds its place in the tab order; the arrow keys move from there
+  const tabId = focusId && navFeet.some((f) => f.id === focusId) ? focusId : (model.order[0]?.id ?? null);
 
+  const choose = (id: string) => {
+    if (id.startsWith("pin:")) {
+      setOpen({ kind: "pin", id: id.slice(4) });
+      return;
+    }
+    if (calloutOn) setOpen({ kind: "item", id });
+    onItem?.(id);
+  };
+  const focusOn = (id: string | null) => {
+    if (!id) return;
+    setFocusId(id);
+    inner.current?.querySelector<SVGGElement>(`[data-hit="${id.replace(/["\\]/g, "\\$&")}"]`)?.focus();
+  };
+  const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   const onKey = (e: KeyboardEvent<SVGGElement>, id: string) => {
     if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
       e.preventDefault();
       e.stopPropagation();
-      onItem?.(id);
+      choose(id);
+    } else if (ARROWS[e.key]) {
+      e.preventDefault();
+      focusOn(stepFocus(id, ARROWS[e.key][0], ARROWS[e.key][1], navFeet));
+    } else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      focusOn(e.key === "Home" ? (model.order[0]?.id ?? null) : (model.order[model.order.length - 1]?.id ?? null));
+    } else if (e.key === "Escape" && open) {
+      e.preventDefault();
+      setOpen(null);
     }
   };
+  /** Leave the map for whatever comes after it on the page. */
+  const skip = () => {
+    const svg = inner.current;
+    if (!svg) return;
+    const next = Array.from(document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')).find(
+      (el) => !svg.contains(el) && !!(svg.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) && el.offsetParent !== null,
+    );
+    next?.focus();
+  };
+
+  // the name card: what the thing is called, what it is, its spot and who is bringing it
+  const card = useMemo(() => {
+    if (!open || !calloutOn) return null;
+    const size = nameSize * 0.95;
+    if (open.kind === "pin") {
+      const pn = (pins ?? []).find((q) => q.id === open.id);
+      if (!pn || !pn.label) return null;
+      return { x: pn.at.x, y: pn.at.y - 3.4 * (u / zf), clear: 3.2 * (u / zf), lines: wrapWords(pn.label, 30), size };
+    }
+    const it = model.itemById.get(open.id);
+    const f = model.byId.get(open.id);
+    if (!it || !f) return null;
+    const kind = itemName(it, plan.kind);
+    const say = it.label.trim();
+    const title = (say || kind).charAt(0).toUpperCase() + (say || kind).slice(1);
+    const more: string[] = [];
+    if (spots?.[it.id] !== undefined) more.push(`Spot ${spots[it.id]}`);
+    const c = claimed?.[it.id];
+    if (c) more.push(c.mine ? "you are bringing it" : c.label ? `brought by ${c.label}` : "claimed");
+    else if (claimed) more.push("not claimed yet");
+    if (planted?.includes(it.id)) more.push("planted");
+    const lines = [...wrapWords(title, 26, 2)];
+    if (say && say.toLowerCase() !== kind.toLowerCase()) lines.push(...wrapWords(kind, 34, 1));
+    if (more.length) lines.push(...wrapWords(more.join(", "), 34, 2));
+    const at = isLine(it.role) && it.path && it.path.length >= 2 ? midOfLine(it.path) : { x: f.cx, y: f.cy };
+    const single = f.shape === "circle" || f.shape === "ellipse";
+    return { x: at.x, y: at.y, clear: isLine(it.role) ? 1.5 * u : single ? Math.max(f.rx, f.ry) : Math.min(f.ry, 4 * u), lines, size };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, calloutOn, model, pins, spots, claimed, planted, nameSize, u, zf, plan.kind]);
 
   // the painted art, asked for once the map is on a screen; until it arrives the map is drawn in plain shapes
   // dry country grows golden grass and scattered crowns: a savanna more than a meadow
@@ -343,7 +445,10 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // a row planted along a soft boundary follows its curve
   const softEdge = plan.land.boundarySoft ? plan.land.boundary : undefined;
   const edge = useMemo(() => (softEdge && softEdge.length >= 3 ? softPoints(softEdge) : null), [softEdge]);
-  const env = { season, ink, w, d, art, dry, edge };
+  // which way the pole lies and which way the land falls, as turns from the top of the map: an earthship banks its earth to the pole, a swale's mound sits downhill
+  const pole = bearing(plan.land.hemisphere === "S" ? "S" : "N", plan.land.upIs);
+  const fall = plan.land.slopeFaces ? bearing(plan.land.slopeFaces, plan.land.upIs) : null;
+  const env = { season, ink, w, d, art, dry, edge, pole, fall };
   const feetOf = (it: Item) => model.byId.get(it.id)!;
 
   return (
@@ -358,8 +463,16 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       data-ink={ink ? "true" : undefined}
       data-season={season}
       data-mood={dusk ? "dusk" : undefined}
-      onClick={onLand ? (e) => onLand(clientToLand(e.currentTarget, e.clientX, e.clientY)) : undefined}
+      onClick={
+        onLand || calloutOn
+          ? (e) => {
+              if (open) setOpen(null);
+              onLand?.(clientToLand(e.currentTarget, e.clientX, e.clientY));
+            }
+          : undefined
+      }
     >
+      {interactive && <SkipLink size={nameSize} onSkip={skip} />}
       <Ground {...env} pic={pic} fade={!corners} />
       {dusk && <DuskShadows feet={model.feet} u={u} />}
       {corners && <Boundary corners={corners} w={w} d={d} ink={ink} soft={!!plan.land.boundarySoft} />}
@@ -408,12 +521,13 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       {planted && planted.length > 0 && <PlantedLayer dots={overlay.dots} r={0.62 * u} u={u} />}
       {highlight && highlight.length > 0 && <HighlightLayer feet={model.feet} ids={highlight} u={u} ink={ink} />}
       {labels && labels.length > 0 && <NamesLayer names={labels} size={labelSize} ink={ink} />}
-      {overlay.discs.length > 0 && <SpotsLayer discs={overlay.discs} r={R} font={font} u={u} ink={ink} />}
+      {overlay.discs.length > 0 && <SpotsLayer discs={overlay.discs} r={R} font={font} u={u} ink={ink} dotR={Math.max(R * 0.3, 3 / ((px / w) * zq))} />}
       {overlay.names.length > 0 && <NamesLayer names={overlay.names} size={nameSize} ink={ink} />}
       {pins && pins.length > 0 && <PinsLayer pins={pins} s={u / zf} size={nameSize} w={w} />}
+      {ink && <PrintFurniture w={w} d={d} u={u} bar={scaleBar(w)} north={bearing("N", plan.land.upIs)} />}
       {interactive && (
         <g className="wr-layer-hits">
-          {model.order.map((it) => {
+          {hitOrder.map((it) => {
             const f = model.byId.get(it.id)!;
             const need = Math.max(0, hitM / 2 - Math.min(f.rx, f.ry));
             return (
@@ -421,7 +535,9 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
                 key={it.id}
                 className="wr-hit"
                 role="button"
-                tabIndex={0}
+                data-hit={it.id}
+                tabIndex={it.id === tabId ? 0 : -1}
+                onFocus={() => setFocusId(it.id)}
                 aria-label={itemAria(it, {
                   spot: spots?.[it.id],
                   claim: claimed?.[it.id],
@@ -431,7 +547,10 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
                 })}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onItem?.(it.id);
+                  // the finger means the smallest thing it is truly on, not whichever target happens to lie on top
+                  const svg = e.currentTarget.ownerSVGElement;
+                  const at = svg ? clientToLand(svg, e.clientX, e.clientY) : null;
+                  choose((at && pickAt(at, model.feet, model.itemById, hitM / 2, u)) ?? it.id);
                 }}
                 onKeyDown={(e) => onKey(e, it.id)}
               >
@@ -460,8 +579,29 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
               </g>
             );
           })}
+          {calloutOn &&
+            (pins ?? []).map((pn) => (
+              <g
+                key={`pin:${pn.id}`}
+                className="wr-hit"
+                role="button"
+                data-hit={`pin:${pn.id}`}
+                tabIndex={`pin:${pn.id}` === tabId ? 0 : -1}
+                onFocus={() => setFocusId(`pin:${pn.id}`)}
+                aria-label={`${pn.kind === "note" ? "A note" : "A thought from an elder"}${pn.label ? `: ${pn.label}` : ""}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  choose(`pin:${pn.id}`);
+                }}
+                onKeyDown={(e) => onKey(e, `pin:${pn.id}`)}
+              >
+                <circle cx={n(pn.at.x)} cy={n(pn.at.y - (3.4 * u) / zf)} r={n(Math.max(hitM / 2, (2.6 * u) / zf))} fill="transparent" pointerEvents="all" />
+                <circle className="wr-ring" cx={n(pn.at.x)} cy={n(pn.at.y - (3.4 * u) / zf)} r={n((3.4 * u) / zf)} fill="none" stroke="#1F4A4A" strokeWidth={n(0.7 * u)} strokeDasharray={`${n(1.4 * u)} ${n(0.8 * u)}`} />
+              </g>
+            ))}
         </g>
       )}
+      {card && <Callout {...card} w={w} d={d} />}
       {children && <g className="wr-map-children">{children}</g>}
     </svg>
   );

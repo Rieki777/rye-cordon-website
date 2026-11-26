@@ -12,7 +12,7 @@ import { memo, useId, type ReactNode } from "react";
 import { crownAt, matureCrown, plantPoints } from "@shared/wedding/geometry";
 import { plantById } from "@shared/wedding/plants";
 import type { Item, Point, Season, Years } from "@shared/wedding/types";
-import { larger, minCrown, nearestOn, smoothPath } from "./model";
+import { grownPoint, larger, minCrown, nearestOn, smoothPath } from "./model";
 import { AUTUMN_DEFAULTS, GROUND, GROUND_DRY, INK, LAYER_LEAF, ROLE_LEAF, SEPIA, UNDERSTORY, mix, n2, rng, shade } from "./palette";
 import { dab, dotsPath, grownEdge, tuft } from "./paint";
 import { crown } from "./crowns";
@@ -30,6 +30,10 @@ export interface Env {
   dry?: boolean;
   /** points along the land's soft boundary, when it has one: a row planted beside it follows its curve */
   edge?: Point[] | null;
+  /** how far to turn from the top of the map to face the pole, in degrees clockwise */
+  pole?: number;
+  /** how far to turn from the top of the map to face downhill, when the land's slope is known */
+  fall?: number | null;
 }
 
 /** Two items are the same drawing when everything that changes the picture matches. */
@@ -194,7 +198,8 @@ export const PlantMarks = memo(
     const L = larger(w, d);
     const u = L / 100;
     const plant = plantById(item.plantId);
-    const pts = plantPoints(item);
+    // a grove or a patch is a grown shape: every plant of it is drawn, pulled in from the corners of its plot
+    const pts = item.area ? plantPoints(item).map((p) => grownPoint(item, p)) : plantPoints(item);
     const nominal = Math.max(crownAt(item, years), minCrown(item, L));
     const isLayer = item.role === "layer-plant" && !!item.layer;
     const leaf = plant?.colors.leaf ?? (isLayer ? LAYER_LEAF[item.layer!] : undefined) ?? ROLE_LEAF[item.role] ?? "#5f8a45";
@@ -223,7 +228,7 @@ export const PlantMarks = memo(
     const along = item.row && item.at ? Math.atan2(item.row.y - item.at.y, item.row.x - item.at.x) + Math.PI / 2 : 0;
     // and a row never runs ruler-straight: it wanders a little, and beside a soft boundary it bows to follow the curve
     const wr = rng(`${item.id}:wander`);
-    const wave = { phase: wr() * 6.28, turns: 1.2 + wr() * 1.6, reach: Math.min(nominal * 0.3, 0.9 * u) };
+    const wave = { phase: wr() * 6.28, turns: 1.2 + wr() * 1.6, reach: Math.min(nominal * 0.42, 1.25 * u) };
     let bow: Point = { x: 0, y: 0 };
     if (edge && edge.length && item.row && item.at && many) {
       const a = nearestOn(edge, item.at);
@@ -365,9 +370,17 @@ export const PlantMarks = memo(
       }
     }
 
+    // low plants grown close (ground cover, berries, herbs) share one soft bed of their own leaf, so the patch reads as a patch
+    let bed: ReactNode = null;
+    if (!ink && item.area && item.at && many && shrub && !isLayer) {
+      const tint = leafFor(leaf, evergreen, plant?.colors.autumn, small, season, rng(item.id)) ?? "#b9ad8f";
+      bed = <path d={grownEdge(item.at.x, item.at.y, item.area.w * 0.53, item.area.h * 0.53, rng(`${item.id}:bed`), 16, 0.05, 0.77)} fill={shade(tint, 0.16)} fillOpacity={later ? 0.18 : 0.34} />;
+    }
+
     return (
       <g pointerEvents="none" data-item={item.id}>
         {wash}
+        {bed}
         {floor}
         {band}
         {young && !(inRow && later) && <path d={dotsPath(drawn)} fill="none" stroke={season === "winter" ? "#d9d2c2" : "#b99a6a"} strokeOpacity={later ? 0.3 : inRow ? 0.4 : 0.55} strokeWidth={n2(inRow ? Math.max(nominal * 1.2, 1.2 * u) : Math.max(nominal * 1.7, 1.9 * u))} strokeLinecap="round" />}

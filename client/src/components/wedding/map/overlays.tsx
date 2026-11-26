@@ -8,7 +8,7 @@
 import { memo, useId, type ReactNode, type SVGAttributes } from "react";
 import type { Point } from "@shared/wedding/types";
 import type { ClaimInfo, Foot, LabelSpot } from "./model";
-import { rng } from "./palette";
+import { BARK, rng } from "./palette";
 import { clip } from "./model";
 import { CREAM, GOLD, GOLD_LIGHT, INK, RIVER, SUGGEST, n2 } from "./palette";
 
@@ -21,7 +21,7 @@ export interface Pin {
 
 /** Which side of its pin a label goes on: the side with room for it. */
 export function pinOnLeft(p: Pin, s: number, size: number, w: number): boolean {
-  const wide = Math.min(p.label?.length ?? 0, 30) * size * 0.4;
+  const wide = Math.min(p.label?.length ?? 0, 20) * size * 0.4;
   return p.at.x + 2.2 * s + wide > w - 0.3 && p.at.x - 2.2 * s - wide > 0.3 ? true : p.at.x > w * 0.8;
 }
 
@@ -117,12 +117,27 @@ export interface Disc {
   x: number;
   y: number;
   dashed: boolean;
+  /** a small quiet dot in place of the numbered disc, where a disc would crowd the map */
+  dot?: boolean;
+  /** where the stake really is, when the disc was moved aside in print */
+  from?: Point;
 }
 
-export const SpotsLayer = memo(function SpotsLayer({ discs, r, font, u, ink }: { discs: Disc[]; r: number; font: number; u: number; ink: boolean }) {
+export const SpotsLayer = memo(function SpotsLayer({ discs, r, font, u, ink, dotR = r * 0.36 }: { discs: Disc[]; r: number; font: number; u: number; ink: boolean; dotR?: number }) {
   return (
     <g pointerEvents="none" fontFamily="Newsreader, Georgia, serif" fontWeight={700} textAnchor="middle">
-      {discs.map((s) => {
+      {/* leader lines first, so every disc sits on top of them */}
+      {discs.some((s) => s.from) && (
+        <path d={discs.filter((s) => s.from).map((s) => `M${n2(s.from!.x)} ${n2(s.from!.y)}L${n2(s.x)} ${n2(s.y)}`).join("")} className="wr-leader" fill="none" stroke={INK} strokeWidth={n2(0.14 * u)} />
+      )}
+      {discs.some((s) => s.dot) && (
+        <g className="wr-spot-dots">
+          <path d={discs.filter((s) => s.dot).map((s) => `M${n2(s.x)} ${n2(s.y)}h0`).join("")} fill="none" stroke={INK} strokeWidth={n2(dotR * 2 + 0.3 * u)} strokeLinecap="round" strokeOpacity={0.75} />
+          <path d={discs.filter((s) => s.dot && !s.dashed).map((s) => `M${n2(s.x)} ${n2(s.y)}h0`).join("")} fill="none" stroke={CREAM} strokeWidth={n2(dotR * 2 - 0.1 * u)} strokeLinecap="round" />
+          <path d={discs.filter((s) => s.dot && s.dashed).map((s) => `M${n2(s.x)} ${n2(s.y)}h0`).join("")} fill="none" stroke="#e9dfc4" strokeWidth={n2(dotR * 2 - 0.1 * u)} strokeLinecap="round" />
+        </g>
+      )}
+      {discs.filter((s) => !s.dot).map((s) => {
         const digits = String(s.n).length;
         const rr = digits > 2 ? r * 1.22 : r;
         const fs = digits > 2 ? font * 0.84 : font;
@@ -206,7 +221,7 @@ export const PinsLayer = memo(function PinsLayer({ pins, s, size, w }: { pins: P
   return (
     <g pointerEvents="none">
       {pins.map((p) => {
-        const color = p.kind === "note" ? RIVER : SUGGEST;
+        const color = p.kind === "note" ? RIVER : BARK;
         const left = pinOnLeft(p, s, size, w);
         return (
           <g key={p.id} className={`wr-pin wr-pin-${p.kind}`}>
@@ -222,13 +237,13 @@ export const PinsLayer = memo(function PinsLayer({ pins, s, size, w }: { pins: P
                 fontFamily="Caveat, 'Segoe Print', cursive"
                 fontSize={n2(size)}
                 fontWeight={600}
-                fill={p.kind === "note" ? "#1F4A4A" : "#8a3419"}
+                fill={p.kind === "note" ? "#1F4A4A" : "#5c3d22"}
                 stroke={CREAM}
                 strokeWidth={n2(size * 0.3)}
                 strokeLinejoin="round"
                 paintOrder="stroke"
               >
-                {clip(p.label, 30)}
+                {clip(p.label, 20)}
               </text>
             )}
           </g>
@@ -339,3 +354,103 @@ export const DuskLayer = memo(function DuskLayer({ w, d, u, spots, glow = 1 }: {
     </g>
   );
 });
+
+/* ---------------- a name, when asked for ---------------- */
+
+/** Break a sentence into lines of about `most` letters, at spaces. */
+export function wrapWords(text: string, most: number, lines = 5): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const word of text.trim().split(/\s+/)) {
+    if (cur && (cur + " " + word).length > most) {
+      out.push(cur);
+      cur = word;
+    } else cur = cur ? `${cur} ${word}` : word;
+  }
+  if (cur) out.push(cur);
+  if (out.length > lines) {
+    const kept = out.slice(0, lines);
+    kept[lines - 1] = `${kept[lines - 1].slice(0, most - 3)}...`;
+    return kept;
+  }
+  return out;
+}
+
+/**
+ * A small card pinned to a thing on the map, saying what it is: shown when
+ * someone taps a plant, a place, a spot or a pin, and put away when they tap
+ * elsewhere. It is announced politely to a screen reader, keeps inside the
+ * map, and sits above the thing unless there is no room there.
+ */
+export const Callout = memo(function Callout({ x, y, clear, lines, size, w, d }: { x: number; y: number; clear: number; lines: string[]; size: number; w: number; d: number }) {
+  const pad = size * 0.5;
+  const step = size * 1.2;
+  const wide = Math.min(w - size, Math.max(...lines.map((l, i) => l.length * size * (i ? 0.47 : 0.6))) + pad * 2);
+  const tall = lines.length * step + pad * 1.4;
+  const above = y - clear - tall - size * 0.7 > 0;
+  const x0 = Math.max(size * 0.3, Math.min(w - wide - size * 0.3, x - wide / 2));
+  const y0 = above ? y - clear - tall - size * 0.6 : Math.min(d - tall - size * 0.3, y + clear + size * 0.6);
+  const tipY = above ? y0 + tall : y0;
+  const tipX = Math.max(x0 + size * 0.6, Math.min(x0 + wide - size * 0.6, x));
+  return (
+    <g className="wr-callout" role="status" aria-live="polite" pointerEvents="none">
+      <path d={`M${n2(tipX - size * 0.45)} ${n2(tipY)}L${n2(tipX)} ${n2(tipY + (above ? 1 : -1) * size * 0.55)}L${n2(tipX + size * 0.45)} ${n2(tipY)}Z`} fill={CREAM} stroke={INK} strokeWidth={n2(size * 0.07)} strokeLinejoin="round" />
+      <rect x={n2(x0)} y={n2(y0)} width={n2(wide)} height={n2(tall)} rx={n2(size * 0.4)} fill={CREAM} stroke={INK} strokeWidth={n2(size * 0.07)} />
+      <path d={`M${n2(tipX - size * 0.38)} ${n2(tipY)}H${n2(tipX + size * 0.38)}`} stroke={CREAM} strokeWidth={n2(size * 0.12)} />
+      {lines.map((line, i) => (
+        <text key={i} x={n2(x0 + pad)} y={n2(y0 + pad * 0.6 + step * (i + 0.78))} fontFamily="Newsreader, Georgia, serif" fontSize={n2(size * (i ? 0.82 : 0.96))} fontWeight={i ? 400 : 600} fill={INK}>
+          {line}
+        </text>
+      ))}
+    </g>
+  );
+});
+
+/* ---------------- what a printed map carries ---------------- */
+
+/** A scale bar in round meters and a north arrow, drawn inside an ink map, so every printed map has them. */
+export const PrintFurniture = memo(function PrintFurniture({ w, d, u, bar, north }: { w: number; d: number; u: number; bar: number; north: number }) {
+  const x = 2.2 * u;
+  const y = d - 2.6 * u;
+  const ax = x + bar + 5.4 * u;
+  const ay = y - 1.6 * u;
+  return (
+    <g className="wr-print-furniture" pointerEvents="none" data-scale={bar}>
+      <rect x={n2(x - 1.2 * u)} y={n2(y - 4.4 * u)} width={n2(bar + 9.6 * u)} height={n2(6.2 * u)} rx={n2(0.6 * u)} fill="#ffffff" stroke={INK} strokeWidth={n2(0.18 * u)} />
+      <path d={`M${n2(x)} ${n2(y - 0.9 * u)}V${n2(y)}H${n2(x + bar)}V${n2(y - 0.9 * u)}M${n2(x + bar / 2)} ${n2(y - 0.5 * u)}V${n2(y)}`} fill="none" stroke={INK} strokeWidth={n2(0.28 * u)} strokeLinejoin="round" />
+      <text x={n2(x + bar / 2)} y={n2(y - 1.5 * u)} textAnchor="middle" fontFamily="'IBM Plex Mono', monospace" fontSize={n2(1.9 * u)} fontWeight={500} fill={INK}>
+        {bar} m
+      </text>
+      <g transform={`rotate(${north} ${n2(ax)} ${n2(ay)})`}>
+        <path d={`M${n2(ax)} ${n2(ay - 2.2 * u)}L${n2(ax + 1.1 * u)} ${n2(ay + 1.5 * u)}L${n2(ax)} ${n2(ay + 0.8 * u)}L${n2(ax - 1.1 * u)} ${n2(ay + 1.5 * u)}Z`} fill={INK} />
+      </g>
+      <text x={n2(ax + 2.2 * u)} y={n2(ay + 0.7 * u)} textAnchor="middle" fontFamily="'IBM Plex Mono', monospace" fontSize={n2(1.9 * u)} fontWeight={500} fill={INK}>
+        N
+      </text>
+    </g>
+  );
+});
+
+/**
+ * The way past the map for someone using a keyboard: the first thing the Tab
+ * key reaches, hidden until it has the focus.
+ */
+export function SkipLink({ size, onSkip }: { size: number; onSkip: () => void }) {
+  return (
+    <a
+      className="wr-skip"
+      href="#after-the-map"
+      aria-label="Skip the map"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onSkip();
+      }}
+    >
+      <rect x={n2(size * 0.4)} y={n2(size * 0.4)} width={n2(size * 7.6)} height={n2(size * 1.9)} rx={n2(size * 0.4)} fill={CREAM} stroke={INK} strokeWidth={n2(size * 0.1)} />
+      <text x={n2(size * 0.95)} y={n2(size * 1.72)} fontFamily="Newsreader, Georgia, serif" fontSize={n2(size)} fontWeight={600} fill={INK}>
+        Skip the map
+      </text>
+    </a>
+  );
+}

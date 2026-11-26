@@ -12,13 +12,14 @@ import LandMap, { MapFrame, MapKey, itemAria } from "../../client/src/components
 import { organicBoundary, plantPoints } from "../../shared/wedding/geometry";
 import { layerOf } from "../../shared/wedding/land";
 import { BUILDING_LOOKS, ROLE_KIND, SEASONS, YEARS, type Item } from "../../shared/wedding/types";
-import { footOf, lookOf, minCrown } from "../../client/src/components/wedding/map/model";
+import { footOf, grownPoint, lookOf, minCrown, pickAt, planSpots, scaleBar, scaleNote, stepFocus } from "../../client/src/components/wedding/map/model";
+import { Callout, wrapWords } from "../../client/src/components/wedding/map/overlays";
 import { ATLASES, SPRITES } from "../../client/src/components/wedding/map/atlas";
 import { designerItems, designerPlan, fixtureItems, fixturePlan } from "./map.fixture";
 
 const { plan, spots, claimed, planted, pins } = fixturePlan();
 const render = (props: Record<string, unknown> = {}, p = plan) =>
-  renderToStaticMarkup(h(LandMap, { plan: p, season: "summer", years: 20, ...props } as never));
+  renderToStaticMarkup(h(LandMap, { plan: p, season: "summer", years: 20, callout: false, ...props } as never));
 const count = (html: string, needle: string | RegExp) => (html.match(typeof needle === "string" ? new RegExp(needle, "g") : needle) ?? []).length;
 
 describe("LandMap drawing", () => {
@@ -46,7 +47,7 @@ describe("LandMap drawing", () => {
     expect(html).toContain("wr-highlight");
     expect(html).toContain("wr-pin-note");
     expect(html).toContain("wr-pin-suggestion");
-    expect(html).toContain("Where will the bees live?");
+    expect(html).toContain("Where will the bees");
     const bare = render();
     expect(bare).not.toContain("wr-highlight");
     expect(bare).not.toContain("wr-pin");
@@ -107,7 +108,9 @@ describe("LandMap accessibility", () => {
     const html = render({ onItem: () => {}, spots, claimed, label: "Pick a plant" });
     expect(html).toContain('role="group"');
     expect(count(html, 'role="button"')).toBe(plan.items.length);
-    expect(count(html, 'tabindex="0"')).toBe(plan.items.length);
+    // one thing holds the map's place in the tab order; the rest are reached with the arrow keys
+    expect(count(html, 'tabindex="0"')).toBe(1);
+    expect(count(html, 'tabindex="-1"')).toBe(plan.items.length - 1);
     expect(html).toContain('aria-label="Pear, the pear by the pond, spot 16, you are bringing it"');
     expect(html).toContain("not claimed yet");
   });
@@ -145,8 +148,8 @@ describe("MapFrame and MapKey", () => {
     const html = renderToStaticMarkup(h(MapKey, { show: { claims: true, pins: true } }));
     expect(html).toContain("numbered spot");
     expect(html).toContain("gold glow");
-    expect(html).toContain("red pin");
-    expect(renderToStaticMarkup(h(MapKey, {}))).not.toContain("red pin");
+    expect(html).toContain("brown pin");
+    expect(renderToStaticMarkup(h(MapKey, {}))).not.toContain("brown pin");
   });
 });
 
@@ -225,8 +228,10 @@ describe("the property line", () => {
     const html = render({ ink: true }, designer);
     expect(html).toContain("wr-property-line");
     expect(html).toContain("<pattern");
-    expect(html).not.toContain("#B8741A");
-    expect(render({}, designer)).toContain("#B8741A");
+    expect(html).not.toContain("#7a5230");
+    // the line is bark, from the site's forest palette, not orange
+    expect(render({}, designer)).toContain('class="wr-property-line"');
+    expect(render({}, designer).match(/class="wr-property-line"[^>]*stroke="(#[0-9a-fA-F]{6})"/)![1]).toBe("#7a5230");
   });
 });
 
@@ -871,5 +876,236 @@ describe("the dusk of the evening before", () => {
     const labels = (html: string) => [...html.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
     expect(labels(dusk)).toEqual(labels(day));
     expect(count(dusk, 'role="button"')).toBe(count(day, 'role="button"'));
+  });
+});
+
+/* ---------------- the map as people use it ---------------- */
+
+describe("spots: quiet dots, discs where they fit, and never one on another", () => {
+  const apart = (m: Map<string, { x: number; y: number; as: string }>, r: number) => {
+    const d = [...m.values()].filter((v) => v.as === "disc");
+    for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++) if (Math.hypot(d[i].x - d[j].x, d[i].y - d[j].y) < r * 2) return false;
+    return true;
+  };
+  const crowd = Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, x: 50 + (i % 4) * 1.2, y: 50 + Math.floor(i / 4) * 1.2, first: i === 5 }));
+
+  it("shows only your own and the highlighted spot as discs when the whole land is on a small screen", () => {
+    const m = planSpots(crowd, 2, "quiet", { w: 100, d: 100 });
+    expect([...m.entries()].filter(([, v]) => v.as === "disc").map(([id]) => id)).toEqual(["s5"]);
+    const html = render({ spots, claimed, highlight: ["family"], spotStyle: "dots" });
+    expect(html).toContain("wr-spot-dots");
+    expect(html).toContain(">16<"); // the pear is mine
+    expect(html).toContain(`>${spots.family}<`);
+    expect(html).not.toContain(">28<");
+    // and only their names are written: the rest wait for a tap
+    expect(html).toContain("Maria");
+    expect(html).not.toContain("Rosa");
+  });
+
+  it("gives a disc wherever one fits and a dot where it would cover another", () => {
+    const m = planSpots(crowd, 2, "fit", { w: 100, d: 100 });
+    expect(apart(m, 2)).toBe(true);
+    expect([...m.values()].some((v) => v.as === "dot")).toBe(true);
+    expect(m.get("s5")!.as).toBe("disc");
+    const roomy = planSpots(crowd.map((c, i) => ({ ...c, x: 10 + i * 7, y: 20 })), 2, "fit", { w: 100, d: 100 });
+    expect([...roomy.values()].every((v) => v.as === "disc")).toBe(true);
+    expect(apart(planSpots(fixtureItems().map((it, i) => ({ id: it.id, x: it.at!.x, y: it.at!.y, first: i === 3 })), 2.1, "fit", { w: 100, d: 100 }), 2.1)).toBe(true);
+  });
+
+  it("prints every number, moving one aside on a leader line before it would cover another", () => {
+    const m = planSpots(crowd, 2, "print", { w: 100, d: 100 });
+    expect([...m.values()].every((v) => v.as === "disc")).toBe(true);
+    expect(apart(m, 2)).toBe(true);
+    expect([...m.values()].filter((v) => v.from).length).toBeGreaterThan(5);
+    const items = crowd.map((c) => ({ ...fixtureItems().find((i) => i.id === "apple1")!, id: c.id, at: { x: c.x, y: c.y } }));
+    const html = render({ ink: true, spots: Object.fromEntries(crowd.map((c, i) => [c.id, i + 1])) }, { ...plan, items });
+    expect(html).toContain("wr-leader");
+    for (let n = 1; n <= 12; n++) expect(html).toContain(`>${n}<`);
+    expect(render({ ink: true, spots, claimed })).not.toContain("wr-spot-dots");
+  });
+
+  it("never writes a name over a disc or another name", () => {
+    const html = render({ spots, claimed });
+    const names = [...html.matchAll(/<text[^>]*x="([\d.]+)" y="([\d.]+)"[^>]*text-anchor="(\w+)"[^>]*>([^<]+)<\/text>/g)].filter((m) => /[a-z]/.test(m[4]));
+    expect(names.length).toBeGreaterThan(3);
+    const boxes = names.map((m) => {
+      const wide = m[4].length * 3.4 * 0.4;
+      const x0 = m[3] === "middle" ? Number(m[1]) - wide / 2 : m[3] === "start" ? Number(m[1]) : Number(m[1]) - wide;
+      return { x0, x1: x0 + wide, y0: Number(m[2]) - 2.7, y1: Number(m[2]) + 0.8 };
+    });
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(boxes[i].x0 < boxes[j].x1 && boxes[i].x1 > boxes[j].x0 && boxes[i].y0 < boxes[j].y1 && boxes[i].y1 > boxes[j].y0, `${names[i][4]} and ${names[j][4]}`).toBe(false);
+  });
+});
+
+describe("a tap shows a name", () => {
+  it("makes every thing on a map tappable for its name, unless the map is an editing tool, is ink, or was told not to", () => {
+    const on = render({ callout: true, spots, claimed });
+    expect(on).toContain('role="group"');
+    expect(count(on, 'role="button"')).toBe(plan.items.length);
+    expect(count(render({ callout: undefined }), 'role="button"')).toBe(plan.items.length);
+    expect(render({ callout: false })).not.toContain('role="button"');
+    expect(render({ callout: true, ink: true })).not.toContain('role="button"');
+    expect(renderToStaticMarkup(h(LandMap, { plan, season: "summer", years: 20 } as never, h("g", { id: "handles" })))).not.toContain('role="button"');
+    // a map that takes taps on bare land is a tool: a tap on a tree there must still reach the land
+    expect(render({ callout: undefined, onLand: () => {} })).not.toContain('role="button"');
+    expect(count(render({ callout: true, onLand: () => {} }), 'role="button"')).toBe(plan.items.length);
+    // with onItem the buttons are there either way
+    expect(count(render({ callout: false, onItem: () => {} }), 'role="button"')).toBe(plan.items.length);
+  });
+
+  it("gives a pin a short label, and a button that says all of it", () => {
+    const long = [{ id: "p9", at: { x: 40, y: 40 }, kind: "note" as const, label: "Should the pond be larger? The books make it wide enough to swim a few strokes." }];
+    const html = render({ callout: true, pins: long });
+    expect(html).toContain("Should the pond be...");
+    expect(html).toContain('aria-label="A note: Should the pond be larger? The books make it wide enough to swim a few strokes."');
+    expect(count(html, 'data-hit="pin:p9"')).toBe(1);
+    expect(render({ pins: long })).not.toContain("data-hit");
+  });
+
+  it("draws the card inside the map, with what it is called first, and tells a screen reader", () => {
+    const card = (props: Record<string, unknown>) => renderToStaticMarkup(h("svg", null, h(Callout, { x: 50, y: 50, clear: 3, lines: ["The pear by the pond", "Pear", "Spot 16, brought by Maria"], size: 3, w: 100, d: 100, ...props } as never)));
+    const html = card({});
+    expect(html).toContain('role="status"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html.indexOf("The pear by the pond")).toBeLessThan(html.indexOf("Spot 16"));
+    const box = (m: string) => { const r = m.match(/<rect x="([\d.\-]+)" y="([\d.\-]+)" width="([\d.]+)" height="([\d.]+)"/)!; return { x: Number(r[1]), y: Number(r[2]), w: Number(r[3]), h: Number(r[4]) }; };
+    for (const at of [{ x: 1, y: 1 }, { x: 99, y: 2 }, { x: 99, y: 99 }, { x: 2, y: 98 }]) {
+      const b = box(card(at));
+      expect(b.x >= 0 && b.y >= 0 && b.x + b.w <= 100 && b.y + b.h <= 100, JSON.stringify(at)).toBe(true);
+    }
+    expect(wrapWords("Should the pond be larger? The books make it wide enough to swim a few strokes.", 30).every((l) => l.length <= 30)).toBe(true);
+    expect(wrapWords("one two three", 30)).toEqual(["one two three"]);
+  });
+});
+
+describe("what a finger means", () => {
+  const fx = fixtureItems();
+  const pick = (items: Item[], at: { x: number; y: number }, reach = 5) => {
+    const feet = items.map((i) => footOf(i, 20, 100, 100)!);
+    return pickAt(at, feet, new Map(items.map((i) => [i.id, i])), reach, 1);
+  };
+  const garden = { ...fx.find((i) => i.id === "garden")!, at: { x: 50, y: 50 }, area: { w: 30, h: 20 } };
+  const row = { ...fx.find((i) => i.id === "fence-e")!, at: { x: 30, y: 50 }, row: { x: 70, y: 50 }, qty: 14 };
+  const tree = { ...fx.find((i) => i.id === "apple1")!, at: { x: 58, y: 44 } };
+
+  it("chooses the garden in its open middle, and the row only near the row", () => {
+    expect(pick([garden, row], { x: 50, y: 43 })).toBe("garden");
+    expect(pick([garden, row], { x: 50, y: 57 })).toBe("garden");
+    expect(pick([garden, row], { x: 50, y: 50.4 })).toBe("fence-e");
+    expect(pick([row, garden], { x: 50, y: 43 })).toBe("garden");
+  });
+
+  it("chooses the smallest thing under the finger", () => {
+    expect(pick([garden, row, tree], { x: 58, y: 44 })).toBe("apple1");
+    expect(pick([tree, garden], { x: 58.5, y: 44.4 })).toBe("apple1");
+    expect(pick([garden, tree], { x: 40, y: 55 })).toBe("garden");
+  });
+
+  it("gives a small thing a full tap target, and chooses nothing far from everything", () => {
+    expect(pick([tree], { x: 62.5, y: 44 })).toBe("apple1");
+    expect(pick([tree], { x: 80, y: 80 })).toBeNull();
+    const creek = designerItems().find((i) => i.id === "creek1")!;
+    const zone = designerItems().find((i) => i.id === "zone-veg")!;
+    const feet = [creek, zone].map((i) => footOf(i, 20, 80, 60)!);
+    const items = new Map([creek, zone].map((i) => [i.id, i]));
+    expect(pickAt({ x: 22, y: 42 }, feet, items, 4, 0.8)).toBe("zone-veg");
+    expect(pickAt({ x: 14, y: 20.3 }, feet, items, 4, 0.8)).toBe("creek1");
+    expect(pickAt({ x: 60, y: 50 }, feet, items, 4, 0.8)).toBeNull();
+  });
+
+  it("lays the largest tap targets down first, so the smallest are on top", () => {
+    const html = render({ onItem: () => {} });
+    expect(html.indexOf('data-hit="oaks"')).toBeLessThan(html.indexOf('data-hit="apple1"'));
+    expect(html.indexOf('data-hit="garden"')).toBeLessThan(html.indexOf('data-hit="mound"'));
+  });
+});
+
+describe("one tab stop, and the arrow keys", () => {
+  it("has a way past the map first, then one thing in the tab order", () => {
+    const html = render({ onItem: () => {}, pins });
+    expect(html).toContain("Skip the map");
+    expect(html.indexOf("wr-skip")).toBeLessThan(html.indexOf("wr-layer-hits"));
+    expect(count(html, 'tabindex="0"')).toBe(1);
+    expect(render({ callout: false })).not.toContain("Skip the map");
+    expect(render({ ink: true, callout: true })).not.toContain("Skip the map");
+    // the names a screen reader hears are as they were
+    expect(html).toContain(`aria-label="${itemAria(plan.items.find((i) => i.id === "pear1")!)}"`);
+  });
+
+  it("moves to the nearest thing in the direction of the arrow, and stays put at the edge", () => {
+    const feet = ["apple1", "pear1", "apple2", "pear2"].map((id) => footOf(fixtureItems().find((i) => i.id === id)!, 20, 100, 100)!);
+    expect(stepFocus("apple1", 1, 0, feet)).toBe("pear1");
+    expect(stepFocus("pear1", -1, 0, feet)).toBe("apple1");
+    expect(stepFocus("apple1", 0, 1, feet)).toBe("apple2");
+    expect(stepFocus("pear2", 1, 0, feet)).toBeNull();
+    expect(stepFocus("apple2", 0, 1, feet)).toBeNull();
+  });
+});
+
+describe("a map on paper", () => {
+  it("carries a scale bar in round meters and a north arrow inside every ink map, and none on screen", () => {
+    const html = render({ ink: true });
+    expect(html).toContain("wr-print-furniture");
+    expect(html).toContain('data-scale="25"');
+    expect(html).toMatch(/>25(<!-- -->)? m</);
+    expect(html).toMatch(/>\s*N\s*</);
+    expect(render()).not.toContain("wr-print-furniture");
+    // the arrow turns with the land
+    const east = render({ ink: true }, { ...plan, land: { ...plan.land, upIs: "E" } });
+    expect(east).toContain("rotate(270 ");
+    for (const [w, bar] of [[10, 2], [30, 5], [80, 20], [100, 25], [400, 100], [2000, 500]]) expect(scaleBar(w)).toBe(bar);
+  });
+
+  it("says the scale in plain words for a print page", () => {
+    expect(scaleNote(100, 12.5)).toBe("1 cm is about 8 m");
+    expect(scaleNote(100, 15)).toBe("1 cm is about 6.5 m");
+    expect(scaleNote(30, 15)).toBe("1 cm is about 2 m");
+    expect(scaleNote(1000, 15)).toBe("1 cm is about 67 m");
+  });
+});
+
+describe("the last squares, the palette, and true directions", () => {
+  it("pulls a patch in from the corners of its plot and still draws every plant", () => {
+    const patch = fixtureItems().find((i) => i.id === "comfrey")!;
+    const corner = grownPoint(patch, { x: patch.at!.x + patch.area!.w / 2, y: patch.at!.y + patch.area!.h / 2 });
+    expect(Math.hypot(corner.x - patch.at!.x, corner.y - patch.at!.y)).toBeLessThan(Math.hypot(patch.area!.w / 2, patch.area!.h / 2) * 0.93);
+    const side = grownPoint(patch, { x: patch.at!.x + patch.area!.w / 2, y: patch.at!.y });
+    expect(Math.abs(side.x - patch.at!.x)).toBeGreaterThan((patch.area!.w / 2) * 0.85);
+    expect(grownPoint(patch, patch.at!)).toEqual(patch.at);
+    expect(count(render({}, { ...plan, items: [patch] }), 'class="wr-mark"')).toBe(12);
+    expect(grownPoint(fixtureItems().find((i) => i.id === "apple1")!, { x: 1, y: 2 })).toEqual({ x: 1, y: 2 });
+  });
+
+  it("keeps to the forest palette: bark for an elder's pin, river for a note, no rust or red", () => {
+    for (const file of readdirSync(MAP_DIR)) {
+      const src = readFileSync(new URL(file, MAP_DIR), "utf8").toLowerCase();
+      for (const c of ["#c4572f", "#8a3419"]) expect(src, `${file} ${c}`).not.toContain(c);
+    }
+    const html = render({ pins });
+    expect(html).toContain('fill="#7a5230"');
+    expect(html).toContain('fill="#2C6464"');
+  });
+
+  it("counts hives as hives, never as plants, and says what greywater is", () => {
+    const hives = fixtureItems().find((i) => i.id === "hives")!;
+    expect(itemAria(hives)).toBe("Log hives, the hives, 3 hives");
+    expect(itemAria({ ...hives, role: "hens", qty: 4 })).not.toContain("plants");
+    expect(itemAria(fixtureItems().find((i) => i.id === "fence-n")!)).toContain("60 plants");
+    expect(renderToStaticMarkup(h(MapKey, { plan: designer }))).toContain("A reed bed for greywater, the used water from sinks and showers");
+  });
+
+  it("turns an earthship's earth to the pole, and puts a swale's mound downhill when the slope is known", () => {
+    const ship = { ...fixtureItems().find((i) => i.id === "house")!, look: "earthship", area: { w: 12, h: 6 } } as Item;
+    const north = render({}, { ...plan, items: [ship] });
+    const south = render({}, { ...plan, land: { ...plan.land, hemisphere: "S" }, items: [ship] });
+    expect(north).not.toContain("rotate(180");
+    expect(south).toContain("rotate(180");
+    expect(render({}, { ...plan, land: { ...plan.land, upIs: "S" }, items: [ship] })).toContain("rotate(180");
+    const swale = designerItems().find((i) => i.id === "swale1")!;
+    const flat = render({}, { ...designer, items: [swale] });
+    const down = render({}, { ...designer, land: { ...designer.land, slopeFaces: "S" }, items: [swale] });
+    const up = render({}, { ...designer, land: { ...designer.land, slopeFaces: "N" }, items: [swale] });
+    expect(down).not.toBe(up);
+    expect([down, up]).toContain(flat);
   });
 });

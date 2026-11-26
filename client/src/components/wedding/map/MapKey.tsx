@@ -13,7 +13,7 @@ import { layerGlyph } from "./glyphs";
 import { LineMarks } from "./lines";
 import { keyFacts, type Foot } from "./model";
 import { Garden, PlaceSymbol, Pond, ZonePatch } from "./places";
-import { CREAM, GOLD, GOLD_LIGHT, INK, LAYER_LEAF, RIVER, SEPIA, SUGGEST, rng } from "./palette";
+import { BARK, CREAM, GOLD, GOLD_LIGHT, INK, LAYER_LEAF, RIVER, SEPIA, SUGGEST, rng } from "./palette";
 import { useArt } from "./sprites";
 
 export interface MapKeyProps {
@@ -56,7 +56,7 @@ const LINE_TEXT: Record<string, string> = { creek: "A creek", swale: "A swale, w
 const PLACE_TEXT: Record<string, string> = {
   well: "A spring or well",
   tank: "A water tank",
-  greywater: "A reed bed for greywater",
+  greywater: "A reed bed for greywater, the used water from sinks and showers",
   blackwater: "A compost toilet or septic",
   compost: "Compost",
   habitat: "A home for wildlife",
@@ -197,7 +197,7 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
       text: "The property line",
       icon: (
         <Swatch>
-          <path d="M2 4 L22 3 L21 15 L3 14 Z" fill="none" stroke={ink ? INK : GOLD} strokeWidth="1.6" strokeDasharray="4 2.4" strokeLinejoin="round" />
+          <path d="M2 4 L22 3 L21 15 L3 14 Z" fill="none" stroke={ink ? INK : BARK} strokeWidth="1.6" strokeDasharray="4 2.4" strokeLinejoin="round" />
         </Swatch>
       ),
     });
@@ -278,7 +278,7 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
     });
     rows.push({
       key: "suggestion",
-      text: "A red pin: a thought from an elder",
+      text: "A brown pin: a thought from an elder",
       icon: (
         <Swatch>
           <path d="M12 16 l-4 -8 a4.4 4.4 0 1 1 8 0 z" fill={SUGGEST} stroke="#fffaf0" />

@@ -98,7 +98,7 @@ function band(c: Step[], half: (st: Step, i: number) => number, shift = 0): stri
 const thread = (c: Step[], shift = 0) => c.map((st, i) => `${i ? "L" : "M"}${n2(st.x + st.nx * shift)} ${n2(st.y + st.ny * shift)}`).join("");
 
 export const LineMarks = memo(
-  function LineMarks({ item, season, ink, w, d, art }: LineProps) {
+  function LineMarks({ item, season, ink, w, d, art, fall }: LineProps) {
     const pts = item.path;
     if (!pts || pts.length < 2) return null;
     const u = larger(w, d) / 100;
@@ -177,12 +177,18 @@ export const LineMarks = memo(
       }
     } else if (item.role === "swale") {
       const c = course(pts, 1.4 * u, 0.5 * u, `swale:${item.id}`);
-      const reach = 1.9 * u;
+      // the mound belongs on the downhill side: when the land's slope is known it is put there, and otherwise it stays to the right of the way the line was drawn
+      let side = 1;
+      if (fall !== null && fall !== undefined) {
+        const m = c[Math.floor(c.length / 2)];
+        if (m.nx * Math.sin((fall * Math.PI) / 180) - m.ny * Math.cos((fall * Math.PI) / 180) < 0) side = -1;
+      }
+      const reach = 1.9 * u * side;
       const sills: string[] = [];
       const hachure: string[] = [];
       c.forEach((st, i) => {
         if (i % 9 === 5) sills.push(`M${n2(st.x - st.nx * 0.9 * u)} ${n2(st.y - st.ny * 0.9 * u)}L${n2(st.x + st.nx * 0.9 * u)} ${n2(st.y + st.ny * 0.9 * u)}`);
-        hachure.push(`M${n2(st.x + st.nx * (reach + 0.5 * u))} ${n2(st.y + st.ny * (reach + 0.5 * u))}l${n2(st.nx * 0.9 * u)} ${n2(st.ny * 0.9 * u)}`);
+        hachure.push(`M${n2(st.x + st.nx * (reach + 0.5 * u * side))} ${n2(st.y + st.ny * (reach + 0.5 * u * side))}l${n2(st.nx * 0.9 * u * side)} ${n2(st.ny * 0.9 * u * side)}`);
       });
       if (ink) {
         body = (
@@ -208,9 +214,9 @@ export const LineMarks = memo(
         body = (
           <>
             {/* faint lines of level ground on each side: a swale lies on contour */}
-            <path d={thread(c, -4.2 * u) + thread(c, reach + 4.4 * u)} stroke={SEPIA} strokeWidth={n2(0.12 * u)} strokeOpacity={0.22} strokeDasharray={`${n2(0.2 * u)} ${n2(1.1 * u)}`} {...round} />
+            <path d={thread(c, -4.2 * u * side) + thread(c, reach + 4.4 * u * side)} stroke={SEPIA} strokeWidth={n2(0.12 * u)} strokeOpacity={0.22} strokeDasharray={`${n2(0.2 * u)} ${n2(1.1 * u)}`} {...round} />
             <path d={band(c, () => 1.05 * u, reach)} fill={LINE.berm} fillOpacity={0.6} />
-            <path d={band(c, () => 0.5 * u, reach - 0.2 * u)} fill="#c9b386" fillOpacity={0.6} />
+            <path d={band(c, () => 0.5 * u, reach - 0.2 * u * side)} fill="#c9b386" fillOpacity={0.6} />
             <path d={band(c, () => 1.0 * u)} fill={winter ? "#b9c2b0" : "#7f9a5e"} fillOpacity={0.7} />
             <path d={band(c, () => 0.48 * u)} fill={winter ? "#a9b8ae" : "#5f8058"} fillOpacity={0.62} />
             <path d={thread(c)} stroke={winter ? "#eef5f6" : "#bfe0e8"} strokeWidth={n2(0.24 * u)} strokeDasharray={`${n2(1.5 * u)} ${n2(2.4 * u)}`} strokeOpacity={0.85} {...round} />
@@ -244,5 +250,5 @@ export const LineMarks = memo(
       </g>
     );
   },
-  (a, b) => sameItem(a.item, b.item) && a.season === b.season && a.ink === b.ink && a.w === b.w && a.d === b.d && a.art === b.art,
+  (a, b) => sameItem(a.item, b.item) && a.season === b.season && a.ink === b.ink && a.w === b.w && a.d === b.d && a.art === b.art && a.fall === b.fall,
 );

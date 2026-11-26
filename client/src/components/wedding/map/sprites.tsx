@@ -65,7 +65,7 @@ function cutOne(im: HTMLImageElement, s: Sprite, k: number, turn: number): Promi
   else if (turn === 2) pen.setTransform(-1, 0, 0, -1, sw, sh);
   else if (turn === 3) pen.setTransform(-1, 0, 0, 1, sw, 0);
   pen.drawImage(im, x * k, y * k, w * k, h * k, 0, 0, sw, sh);
-  // WebP at full quality is packed off the main thread where the browser can; one that cannot falls back to PNG by itself.
+  // WebP is packed off the main thread where the browser can; one that cannot falls back to PNG by itself. A little under full quality keeps each picture small.
   // The picture is handed on as a data address, not a blob address: a thousand crowns changing their picture
   // at once (a new season) is far quicker that way, because the browser has nothing to fetch.
   return new Promise((ok, bad) =>
@@ -78,7 +78,7 @@ function cutOne(im: HTMLImageElement, s: Sprite, k: number, turn: number): Promi
         reader.readAsDataURL(blob);
       },
       "image/webp",
-      1,
+      0.9,
     ),
   );
 }

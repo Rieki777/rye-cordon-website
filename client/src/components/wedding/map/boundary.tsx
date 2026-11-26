@@ -9,7 +9,7 @@
 import { memo, useId } from "react";
 import { softPath } from "@shared/wedding/geometry";
 import type { Point } from "@shared/wedding/types";
-import { CREAM, GOLD, INK, n2 } from "./palette";
+import { BARK, CREAM, INK, n2 } from "./palette";
 import { larger } from "./model";
 
 interface Props {
@@ -46,7 +46,7 @@ export const Boundary = memo(function Boundary({ corners, w, d, ink, soft }: Pro
         className="wr-property-line"
         d={line}
         fill="none"
-        stroke={ink ? INK : GOLD}
+        stroke={ink ? INK : BARK}
         strokeWidth={n2((ink ? 0.45 : 0.6) * u)}
         strokeDasharray={`${n2(2.2 * u)} ${n2(1.2 * u)}`}
         strokeLinejoin="round"

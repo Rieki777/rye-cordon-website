@@ -782,6 +782,16 @@ textarea.wr-input {
     animation: none;
   }
 }
+/* the way past the map for a keyboard: unseen until the Tab key lands on it */
+.wr-map .wr-skip {
+  opacity: 0;
+  pointer-events: none;
+}
+.wr-map .wr-skip:focus,
+.wr-map .wr-skip:focus-visible {
+  opacity: 1;
+  outline: none;
+}
 .wr-map .wr-hit {
   cursor: pointer;
   outline: none;

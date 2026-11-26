@@ -40,7 +40,9 @@ export function itemAria(item: Pick<Item, "role" | "plantId" | "custom" | "label
   }
   const label = item.label.trim();
   if (label && label.toLowerCase() !== name.toLowerCase()) parts.push(label);
-  if (item.qty > 1) parts.push(`${item.qty} plants`);
+  // only plants are counted as plants: three log hives are three hives, and any other place keeps its number to itself
+  if (item.qty > 1 && ROLE_KIND[item.role] === "plant") parts.push(`${item.qty} plants`);
+  else if (item.qty > 1 && item.role === "hives") parts.push(`${item.qty} hives`);
   if (extras.spot !== undefined) parts.push(`spot ${extras.spot}`);
   const c = extras.claim;
   if (c) {
@@ -260,7 +262,7 @@ export function footOf(item: Item, years: Years, w: number, d: number): Foot | n
         rx: item.area.w / 2,
         ry: item.area.h / 2,
         angle: 0,
-        first: plantPoints(item)[0] ?? at,
+        first: grownPoint(item, plantPoints(item)[0] ?? at),
         crown,
         kind,
       };
@@ -522,4 +524,198 @@ export function nearestOn(points: Point[], p: Point): { at: Point; far: number }
     }
   }
   return { at, far };
+}
+
+/* ---------------- patches that are grown, not ruled ---------------- */
+
+/**
+ * Where a plant of a grove or a patch is drawn. The plan places them on a
+ * loose grid inside a rectangle; the map pulls that rectangle into a rounded,
+ * slightly uneven shape (its own for each item), so no patch has corners.
+ * Every plant is still drawn: only its place on the paper moves, by a little.
+ */
+export function grownPoint(item: Pick<Item, "id" | "at" | "area">, p: Point): Point {
+  if (!item.at || !item.area) return p;
+  const hx = item.area.w / 2;
+  const hy = item.area.h / 2;
+  const nx = (p.x - item.at.x) / hx;
+  const ny = (p.y - item.at.y) / hy;
+  const r = Math.hypot(nx, ny);
+  if (r < 0.001) return p;
+  const c = Math.abs(nx / r);
+  const s = Math.abs(ny / r);
+  // how far the edge is this way: on the square, and on the rounded shape the patch grows into
+  const square = 1 / Math.max(c, s);
+  const round = Math.pow(Math.pow(c, 2.6) + Math.pow(s, 2.6), -1 / 2.6);
+  let h = 2166136261;
+  for (let i = 0; i < item.id.length; i++) h = Math.imul(h ^ item.id.charCodeAt(i), 16777619);
+  const a = Math.atan2(ny, nx);
+  const uneven = 1 + 0.07 * Math.sin(3 * a + (h % 628) / 100) + 0.04 * Math.sin(5 * a + ((h >>> 8) % 628) / 100);
+  const k = (round / square) * uneven;
+  return { x: item.at.x + nx * k * hx, y: item.at.y + ny * k * hy };
+}
+
+/* ---------------- numbered spots that never sit on each other ---------------- */
+
+export interface SpotWish {
+  id: string;
+  x: number;
+  y: number;
+  /** yours, or the one being pointed at: it is always a full numbered disc */
+  first?: boolean;
+}
+export interface SpotPlace {
+  x: number;
+  y: number;
+  /** a full numbered disc, or a small quiet dot */
+  as: "disc" | "dot";
+  /** where the stake really is, when the disc had to move aside (print draws a leader line back to it) */
+  from?: Point;
+}
+
+/**
+ * Decide how each stake is shown so that no disc ever covers another.
+ * `quiet`: only the first ones are discs, the rest are dots (a whole land on a phone).
+ * `fit`: a disc where there is room, a dot where there is not (zoomed in, or a large screen).
+ * `print`: every stake is a disc; one that would cover another moves to the nearest free place.
+ */
+export function planSpots(wishes: SpotWish[], r: number, mode: "quiet" | "fit" | "print", bounds: { w: number; d: number }): Map<string, SpotPlace> {
+  const out = new Map<string, SpotPlace>();
+  const discs: Point[] = [];
+  const free = (p: Point) => discs.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= r * 2.08);
+  const ordered = [...wishes].sort((a, b) => Number(!!b.first) - Number(!!a.first));
+  for (const s of ordered) {
+    const here = { x: s.x, y: s.y };
+    if (mode === "quiet" && !s.first) {
+      out.set(s.id, { ...here, as: "dot" });
+      continue;
+    }
+    if (free(here)) {
+      discs.push(here);
+      out.set(s.id, { ...here, as: "disc" });
+      continue;
+    }
+    if (mode !== "print") {
+      out.set(s.id, { ...here, as: "dot" });
+      continue;
+    }
+    // print: walk outward in rings until the number has a place of its own
+    let found: Point | null = null;
+    for (let ring = 1; ring <= 9 && !found; ring++) {
+      const far = r * (1.1 + ring * 1.15);
+      const turns = 8 + ring * 4;
+      for (let k = 0; k < turns && !found; k++) {
+        const a = (k / turns) * Math.PI * 2 + ring * 0.4;
+        const c = { x: s.x + Math.cos(a) * far, y: s.y + Math.sin(a) * far };
+        if (c.x > r && c.y > r && c.x < bounds.w - r && c.y < bounds.d - r && free(c)) found = c;
+      }
+    }
+    const at = found ?? here;
+    discs.push(at);
+    out.set(s.id, { ...at, as: "disc", from: found ? here : undefined });
+  }
+  return out;
+}
+
+/* ---------------- what a finger means ---------------- */
+
+/** How far a point is outside an item's true footprint, in meters: 0 when it is on it. */
+function outside(f: Foot, p: Point, path: Point[] | undefined, thin: number): number {
+  if (path && path.length >= 2) {
+    let best = Infinity;
+    for (let i = 1; i < path.length; i++) best = Math.min(best, toSegment(p, path[i - 1], path[i]));
+    return Math.max(0, best - thin);
+  }
+  const rad = (-f.angle * Math.PI) / 180;
+  const dx = p.x - f.cx;
+  const dy = p.y - f.cy;
+  const x = dx * Math.cos(rad) - dy * Math.sin(rad);
+  const y = dx * Math.sin(rad) + dy * Math.cos(rad);
+  if (f.shape === "circle" || f.shape === "ellipse") {
+    const k = Math.hypot(x / f.rx, y / f.ry);
+    return k <= 1 ? 0 : (k - 1) * Math.min(f.rx, f.ry);
+  }
+  if (f.shape === "capsule") {
+    const half = Math.max(0, f.rx - f.ry);
+    return Math.max(0, Math.hypot(Math.max(0, Math.abs(x) - half), y) - f.ry);
+  }
+  return Math.hypot(Math.max(0, Math.abs(x) - f.rx), Math.max(0, Math.abs(y) - f.ry));
+}
+function toSegment(p: Point, a: Point, b: Point): number {
+  const vx = b.x - a.x;
+  const vy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
+  return Math.hypot(p.x - (a.x + vx * t), p.y - (a.y + vy * t));
+}
+
+/**
+ * The thing a tap means. Of everything the finger is truly on, the smallest
+ * wins: a tree in a garden, not the garden; the open middle of a garden, not
+ * the fence row that crosses it (a row or a line counts only close to the
+ * row or the line itself). When the finger is on nothing, the nearest thing
+ * within `reach` meters wins, so small things keep a full tap target.
+ */
+export function pickAt(p: Point, feet: Foot[], items: Map<string, Pick<Item, "role" | "path">>, reach: number, u: number): string | null {
+  let on: { id: string; size: number } | null = null;
+  let near: { id: string; far: number; size: number } | null = null;
+  for (const f of feet) {
+    const it = items.get(f.id);
+    const path = it && isLine(it.role) ? it.path : undefined;
+    const far = outside(f, p, path, 1.2 * u);
+    const size = path ? pathLength(path) * 2.4 * u : f.shape === "capsule" ? f.rx * f.ry * 4 * 0.5 : f.shape === "box" ? f.rx * f.ry * 4 : Math.PI * f.rx * f.ry;
+    if (far === 0) {
+      if (!on || size < on.size) on = { id: f.id, size };
+    } else if (far <= reach && (!near || far < near.far - 0.01 || (Math.abs(far - near.far) <= 0.01 && size < near.size))) near = { id: f.id, far, size };
+  }
+  return on?.id ?? near?.id ?? null;
+}
+
+/** The size of an item's footprint, so the largest tap targets can be laid down first and the smallest end up on top. */
+export const footSize = (f: Foot) => f.rx * f.ry;
+
+/**
+ * Where the arrow keys go: from one thing to the nearest thing in that
+ * direction, staying close to the line of travel. Null when there is nothing
+ * further that way.
+ */
+export function stepFocus(from: string, dx: number, dy: number, feet: Foot[]): string | null {
+  const cur = feet.find((f) => f.id === from);
+  if (!cur) return feet[0]?.id ?? null;
+  let best: { id: string; score: number } | null = null;
+  for (const f of feet) {
+    if (f.id === from) continue;
+    const along = (f.cx - cur.cx) * dx + (f.cy - cur.cy) * dy;
+    if (along <= 0.01) continue;
+    const across = Math.abs((f.cx - cur.cx) * dy - (f.cy - cur.cy) * dx);
+    if (across > along * 2.5) continue;
+    const score = along + across * 2;
+    if (!best || score < best.score) best = { id: f.id, score };
+  }
+  return best?.id ?? null;
+}
+
+/* ---------------- a map on paper ---------------- */
+
+const ROUND_M = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
+/** A length in round meters for a scale bar: about a fifth of the land's width. */
+export function scaleBar(widthM: number): number {
+  let pick = ROUND_M[0];
+  for (const m of ROUND_M) if (m <= widthM * 0.26) pick = m;
+  return pick;
+}
+
+/**
+ * The scale of a printed map in plain words: "1 cm is about 8 m". Give it the
+ * land's width in meters and the width the map is printed at, in centimeters.
+ */
+export function scaleNote(widthM: number, printedCm: number): string {
+  const m = widthM / Math.max(0.1, printedCm);
+  const round = m >= 10 ? Math.round(m) : m >= 2 ? Math.round(m * 2) / 2 : Math.round(m * 10) / 10;
+  return `1 cm is about ${round} m`;
+}
+
+/** How far to turn from the top of the map to face a compass direction, in degrees clockwise, when the top of the map is `upIs`. */
+export function bearing(to: string, upIs: string): number {
+  const A: Record<string, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
+  return (((A[to] ?? 0) - (A[upIs] ?? 0)) % 360 + 360) % 360;
 }

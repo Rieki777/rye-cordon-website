@@ -24,7 +24,7 @@ interface PlaceProps extends Env {
 }
 
 const samePlace = (a: PlaceProps, b: PlaceProps) =>
-  sameItem(a.item, b.item) && a.season === b.season && a.ink === b.ink && a.w === b.w && a.d === b.d && a.foot.rx === b.foot.rx && a.foot.ry === b.foot.ry && a.art === b.art;
+  sameItem(a.item, b.item) && a.season === b.season && a.ink === b.ink && a.w === b.w && a.d === b.d && a.foot.rx === b.foot.rx && a.foot.ry === b.foot.ry && a.art === b.art && a.pole === b.pole;
 
 /** The pen line of a place: sepia over paint, plain ink for print. */
 const pen = (ink: boolean) => (ink ? INK : SEPIA);
@@ -189,7 +189,7 @@ function paintingFor(item: Item, rnd: () => number): { name: string; grow: numbe
   }
 }
 
-export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, w, d, art }: PlaceProps) {
+export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, w, d, art, pole = 0 }: PlaceProps) {
   const u = larger(w, d) / 100;
   const { cx, cy, rx, ry } = foot;
   const sw = n2((ink ? 0.25 : 0.2) * u);
@@ -200,6 +200,15 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
   const x0 = cx - rx;
   const y0 = cy - ry;
   let body: ReactNode = null;
+  // an earthship banks its earth toward the pole and opens its glass to the sun: along its long side, whichever way that lies
+  const shipLook = lookOf(item);
+  const upright = ry > rx * 1.05;
+  const poleX = Math.sin((pole * Math.PI) / 180);
+  const poleY = -Math.cos((pole * Math.PI) / 180);
+  const shipTurn = shipLook !== "earthship" ? 0 : upright ? (poleX < 0 ? 270 : 90) : poleY > 0.01 ? 180 : 0;
+  const turned = (node: ReactNode) => (shipTurn ? <g transform={`rotate(${shipTurn} ${n2(cx)} ${n2(cy)})`}>{node}</g> : node);
+  // a living roof is green in summer, fresh in spring, golden in autumn
+  const roofTint = !ink && (shipLook === "cob-round" || shipLook === "earthship") ? (season === "autumn" ? "#c9a04a" : season === "spring" ? "#d6e88a" : null) : null;
 
   /* ---- painted from the atlas ---- */
   if (!ink && art) {
@@ -210,11 +219,18 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
       else {
         // keep the painting's own shape, as large as the footprint allows
         const a = aspectOf(p.name);
-        const wide = Math.min(rx * 2, ry * 2 * a) * p.grow;
+        // a painting that will be turned on its side is fitted to the plot the other way round
+        const [bx, by] = shipTurn === 90 || shipTurn === 270 ? [ry, rx] : [rx, ry];
+        const wide = Math.min(bx * 2, by * 2 * a) * p.grow;
         out = (
           <>
-            <ellipse cx={n2(cx + rx * 0.08)} cy={n2(cy + ry * 0.12)} rx={n2((wide / 2) * 0.96)} ry={n2((wide / a / 2) * 0.96)} fill="#3a3a22" fillOpacity={0.14} />
-            {painted(art, p.name, cx, cy, { w: wide, h: wide / a })}
+            {turned(
+              <>
+                <ellipse cx={n2(cx + rx * 0.08)} cy={n2(cy + ry * 0.12)} rx={n2((wide / 2) * 0.96)} ry={n2((wide / a / 2) * 0.96)} fill="#3a3a22" fillOpacity={0.14} />
+                {painted(art, p.name, cx, cy, { w: wide, h: wide / a })}
+              </>,
+            )}
+            {roofTint && <path d={dab(cx, cy, Math.min(rx, ry) * 0.62, Math.min(rx, ry) * 0.56, rnd, 9, 0.14)} fill={roofTint} fillOpacity={season === "autumn" ? 0.34 : 0.2} />}
           </>
         );
       }
@@ -235,7 +251,7 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
         <>
           {painted(art, "pen.0", cx, cy, { size: rx * 2.16 })}
           {has(art, house) && painted(art, house, cx - rx * 0.12, cy - rx * 0.14, { size: rx * 0.86 })}
-          <path d={dotsPath(scatter(cx + rx * 0.2, cy + rx * 0.3, rx * 0.5, rnd, item.role === "hens" ? 4 : 2, 0.8))} stroke={item.role === "hens" ? "#b8562f" : "#f3ede0"} strokeWidth={n2(rx * (item.role === "hens" ? 0.13 : 0.2))} strokeLinecap="round" fill="none" />
+          <path d={dotsPath(scatter(cx + rx * 0.2, cy + rx * 0.3, rx * 0.5, rnd, item.role === "hens" ? 4 : 2, 0.8))} stroke={item.role === "hens" ? "#7a5230" : "#f3ede0"} strokeWidth={n2(rx * (item.role === "hens" ? 0.13 : 0.2))} strokeLinecap="round" fill="none" />
         </>
       );
     }
@@ -350,6 +366,7 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
         </>
       );
     }
+    if (shipLook === "earthship" && shipTurn === 180) body = turned(body);
     if (!ink && season === "winter") body = <>{body}<path d={dab(cx - rx * 0.12, cy - ry * 0.16, Math.min(rx, ry) * 0.62, Math.min(rx, ry) * 0.5, rnd, 8, 0.2)} fill="#f8fafa" fillOpacity={0.6} /></>;
   } else
   switch (item.role) {
@@ -472,8 +489,8 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
               <ellipse key={i} cx={n2(hx)} cy={n2(hy)} rx={n2(rx * 0.1)} ry={n2(rx * 0.06)} fill={ink ? "#ffffff" : "#f1ece0"} stroke={ln} strokeWidth={n2(sw * 0.6)} />
             ) : (
               <g key={i}>
-                <ellipse cx={n2(hx)} cy={n2(hy)} rx={n2(rx * 0.07)} ry={n2(rx * 0.05)} fill={ink ? "#ffffff" : "#c4572f"} stroke={ln} strokeWidth={n2(sw * 0.5)} />
-                <circle cx={n2(hx + rx * 0.06)} cy={n2(hy - rx * 0.03)} r={n2(rx * 0.03)} fill={ink ? "#ffffff" : "#c4572f"} stroke={ln} strokeWidth={n2(sw * 0.5)} />
+                <ellipse cx={n2(hx)} cy={n2(hy)} rx={n2(rx * 0.07)} ry={n2(rx * 0.05)} fill={ink ? "#ffffff" : "#7a5230"} stroke={ln} strokeWidth={n2(sw * 0.5)} />
+                <circle cx={n2(hx + rx * 0.06)} cy={n2(hy - rx * 0.03)} r={n2(rx * 0.03)} fill={ink ? "#ffffff" : "#7a5230"} stroke={ln} strokeWidth={n2(sw * 0.5)} />
               </g>
             );
           })}

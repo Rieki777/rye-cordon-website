@@ -10,5 +10,5 @@ export type { MapFrameProps } from "./MapFrame";
 export { default as MapKey } from "./MapKey";
 export type { MapKeyProps } from "./MapKey";
 export { clientToLand } from "./view";
-export { keyFacts } from "./model";
+export { keyFacts, scaleNote } from "./model";
 export type { KeyFacts } from "./model";
