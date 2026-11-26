@@ -1880,11 +1880,15 @@ const forLandDesignOf = (layout: ItemIn[]) => forLandDesignFn(layout);
 describe("no line: the old layout is unchanged, to the byte", () => {
   it("gives the same layouts and gates as before for four sizes, six climates, both hemispheres and three turns", () => {
     const DIGESTS: Record<string, string> = {
-      "10x15": "4187c3452050cad1",
-      "30x40": "62fdd87860c11715",
+      // these lands all say zone 6. Eggplant, okra, mung bean, sesame, melon and watermelon now begin at zone 7, so they left the
+      // gardens' mixes in every climate but cold (whose layouts are unchanged to the byte). On the small lands a size limited pick
+      // now keeps to the zone first, so a zone 6 Mediterranean, subtropical or arid yard no longer gets an olive or a macadamia
+      // that zone 6 cannot hold. The cold, temperate and tropical trees did not move.
+      "10x15": "ea67a3d7ef6edcb0",
+      "30x40": "bf182b7c41ec7d10",
       // the small layouts name their pond "the wild pond"; the 70 by 70 and 100 by 100 layouts' words changed (the shrubs between the fence trees, and the first fall); nothing else did
-      "70x70": "7c278facae10c19d",
-      "100x100": "68e61b808a76904c",
+      "70x70": "b263839d62cea5d9",
+      "100x100": "ec057827e6b129c6",
     };
     for (const [w, d] of SIZES) {
       const all: string[] = [];

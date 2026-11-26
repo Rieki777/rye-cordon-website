@@ -86,6 +86,23 @@ export type Life = "annual" | "biennial" | "perennial";
 /** Where a land's zone is unknown, the zone to guess from its climate. */
 export const DEFAULT_ZONE: Record<Climate, number> = { cold: 4, temperate: 6, mediterranean: 9, subtropical: 9, tropical: 12, arid: 9 };
 
+/** The land's own zone, or the one its climate suggests when it has none. */
+export const zoneHere = (land: { climate: Climate; zone?: number }): number => land.zone ?? DEFAULT_ZONE[land.climate];
+
+/**
+ * Whether a plant suits this land: its climate is one of the plant's, and the
+ * land's zone (or its climate's usual zone, when the land has none) is inside
+ * the plant's zones. The one test every suggestion uses, so a temperate land
+ * with no zone is not offered tea or malabar spinach, which want zone 7 and up.
+ */
+export function suitsHere(p: Pick<Plant, "climates" | "zones">, land: { climate: Climate; zone?: number }): boolean {
+  const z = zoneHere(land);
+  return p.climates.includes(land.climate) && p.zones[0] <= z && z <= p.zones[1];
+}
+
+/** The land with its zone filled in from its climate when it has none, for helpers that only check a zone they are given. */
+export const withZone = <L extends { climate: Climate; zone?: number }>(land: L): L => (land.zone != null ? land : { ...land, zone: DEFAULT_ZONE[land.climate] });
+
 /** How a plant lives where this land is: a tender perennial is an annual in a zone colder than its own. */
 export function lifeAt(p: Pick<Plant, "life" | "annualBelowZone">, land: { climate: Climate; zone?: number }): Life {
   if (p.life === "perennial" && p.annualBelowZone != null && (land.zone ?? DEFAULT_ZONE[land.climate]) < p.annualBelowZone) return "annual";
@@ -175,7 +192,7 @@ const CORE: CorePlant[] = [
   { id: "southern-live-oak", name: "Southern live oak", latin: "Quercus virginiana", roles: ["family-tree", "great-tree"], climates: ["subtropical"], zones: [8, 10], heightM: 18, crownM: 25, growth: "slow", spacingM: 15, needsPartner: false, companions: ["perennial-peanut", "lemongrass"], bareRoot: false, evergreen: true, colors: { leaf: "#3f5a3a" }, care: POT }, // unsure: the crown can reach 30 m or more; 25 m is the cautious middle
   { id: "pecan", name: "Pecan", latin: "Carya illinoinensis", roles: ["great-tree", "family-tree", "orchard"], climates: ["subtropical"], zones: [6, 9], heightM: 25, crownM: 20, growth: "medium", spacingM: 15, needsPartner: true, partnerGroup: "pecan", companions: ["perennial-peanut"], bareRoot: true, evergreen: false, colors: { leaf: "#5f8a42", autumn: "#d9b446", fruit: "#8a6a3a", fruitSeason: "autumn" }, care: "Plant two kinds that flower at different times, so they can pollinate each other. Keep the roots damp until planting." }, // unsure: most lists give zones 5 to 9, but nuts ripen reliably only from zone 6 up, so 6 to 9 is the cautious middle
   { id: "macadamia", name: "Macadamia", latin: "Macadamia integrifolia", roles: ["great-tree", "family-tree", "orchard"], climates: ["subtropical", "tropical"], zones: [9, 11], heightM: 12, crownM: 10, growth: "medium", spacingM: 8, needsPartner: false, companions: ["perennial-peanut", "lemongrass"], bareRoot: false, evergreen: true, colors: { leaf: "#3f6a40", blossom: "#f0ece0", blossomSeason: "spring", fruit: "#7a5a3a", fruitSeason: "autumn" }, care: POT },
-  { id: "avocado", name: "Avocado", latin: "Persea americana", roles: ["orchard", "great-tree"], climates: ["subtropical", "tropical", "mediterranean"], zones: [9, 11], heightM: 10, crownM: 8, growth: "medium", spacingM: 7, needsPartner: true, partnerGroup: "avocado", companions: ["pigeon-pea", "lemongrass"], bareRoot: false, evergreen: true, colors: { leaf: "#3f6a40", blossom: "#e8e0a8", blossomSeason: "spring", fruit: "#3a4a2a", fruitSeason: "autumn" }, care: "Bring one of each flowering type, called A and B, so both can fruit. Ask the nursery which is which." },
+  { id: "avocado", name: "Avocado", latin: "Persea americana", roles: ["orchard", "great-tree"], climates: ["subtropical", "tropical", "mediterranean"], zones: [9, 12], heightM: 10, crownM: 8, growth: "medium", spacingM: 7, needsPartner: true, partnerGroup: "avocado", companions: ["pigeon-pea", "lemongrass"], bareRoot: false, evergreen: true, colors: { leaf: "#3f6a40", blossom: "#e8e0a8", blossomSeason: "spring", fruit: "#3a4a2a", fruitSeason: "autumn" }, care: "Bring one of each flowering type, called A and B, so both can fruit. Ask the nursery which is which." }, // zones run to 12: it is grown across the lowland tropics, where the default tropical zone is 12
   { id: "orange", name: "Orange", latin: "Citrus sinensis", roles: ["orchard"], climates: ["subtropical", "mediterranean"], zones: [9, 11], heightM: 6, crownM: 5, growth: "medium", spacingM: 5, needsPartner: false, companions: ["lemongrass", "perennial-peanut", "rosemary"], bareRoot: false, evergreen: true, colors: { leaf: "#3f6a40", blossom: "#fbf6ea", blossomSeason: "spring", fruit: "#e0872a", fruitSeason: "winter" }, care: "Plant it with its soil, high so water drains away. Keep it watered through its first two summers and protect it from frost." },
   { id: "lemon", name: "Lemon", latin: "Citrus limon", roles: ["orchard"], climates: ["subtropical", "mediterranean"], zones: [9, 11], heightM: 4, crownM: 4, growth: "medium", spacingM: 4, needsPartner: false, companions: ["lemongrass", "perennial-peanut", "rosemary"], bareRoot: false, evergreen: true, colors: { leaf: "#3f6a40", blossom: "#fbf6ea", blossomSeason: "spring", fruit: "#e0c43a", fruitSeason: "winter" }, care: "Plant it with its soil, high so water drains away. Keep it watered through its first two summers and protect it from frost." },
   { id: "loquat", name: "Loquat", latin: "Eriobotrya japonica", roles: ["orchard", "fence-tree"], climates: ["subtropical", "mediterranean"], zones: [8, 10], heightM: 7, crownM: 6, growth: "medium", spacingM: 5, needsPartner: false, companions: ["lemongrass", "perennial-peanut"], bareRoot: false, evergreen: true, colors: { leaf: "#3f6a40", blossom: "#f3ecd8", blossomSeason: "autumn", fruit: "#e0a63a", fruitSeason: "spring" }, care: POT },
@@ -183,11 +200,11 @@ const CORE: CorePlant[] = [
   { id: "rabbiteye-blueberry", name: "Rabbiteye blueberry", latin: "Vaccinium virgatum", roles: ["berry", "fence-shrub"], climates: ["subtropical"], zones: [7, 9], heightM: 3, crownM: 2.5, growth: "medium", spacingM: 2, needsPartner: true, partnerGroup: "rabbiteye-blueberry", companions: [], bareRoot: false, evergreen: false, colors: { leaf: "#5a8340", autumn: "#b8402f", blossom: "#f5ece8", blossomSeason: "spring", fruit: "#3f4a7a", fruitSeason: "summer" }, care: "It wants acid soil. Bring a different variety than its neighbor so both can fruit." },
   { id: "pigeon-pea", name: "Pigeon pea", latin: "Cajanus cajan", roles: ["fence-shrub", "companion"], climates: ["subtropical", "tropical"], zones: [10, 12], heightM: 3, crownM: 2, growth: "fast", spacingM: 1, needsPartner: false, companions: [], bareRoot: false, evergreen: false, colors: { leaf: "#6a8f4a", blossom: "#e8c43a", blossomSeason: "summer" }, care: "Sow the seeds where they will grow, once the soil is warm. It feeds the soil around it." }, // unsure: a short lived perennial in frost free zones 10 and up, an annual crop elsewhere
   { id: "perennial-peanut", name: "Perennial peanut", latin: "Arachis glabrata", roles: ["groundcover", "companion"], climates: ["subtropical", "tropical"], zones: [9, 11], heightM: 0.3, crownM: 0.6, growth: "medium", spacingM: 0.5, needsPartner: false, companions: [], bareRoot: false, evergreen: true, colors: { leaf: "#5f8a42", blossom: "#e8c43a", blossomSeason: "summer" }, care: "Plant pieces of root or sprigs in damp soil and water until they spread. It feeds the soil." }, // unsure: zones 8b to 11 in some lists; 9 to 11 is the cautious middle
-  { id: "sweet-potato", name: "Sweet potato", latin: "Ipomoea batatas", roles: ["groundcover"], climates: ["subtropical", "tropical"], zones: [9, 11], heightM: 0.3, crownM: 1, growth: "fast", spacingM: 0.5, needsPartner: false, companions: [], bareRoot: false, evergreen: false, colors: { leaf: "#5f8a42", blossom: "#c9a0c0", blossomSeason: "summer" }, care: "Plant rooted cuttings of the vine in warm, loose soil and water them in." },
+  { id: "sweet-potato", name: "Sweet potato", latin: "Ipomoea batatas", roles: ["groundcover"], climates: ["subtropical", "tropical"], zones: [9, 12], heightM: 0.3, crownM: 1, growth: "fast", spacingM: 0.5, needsPartner: false, companions: [], bareRoot: false, evergreen: false, colors: { leaf: "#5f8a42", blossom: "#c9a0c0", blossomSeason: "summer" }, care: "Plant rooted cuttings of the vine in warm, loose soil and water them in." }, // zones run to 12: it is grown across the lowland tropics, where the default tropical zone is 12
   { id: "lemongrass", name: "Lemongrass", latin: "Cymbopogon citratus", roles: ["companion"], climates: ["subtropical", "tropical"], zones: [10, 12], heightM: 1.2, crownM: 1, growth: "fast", spacingM: 0.8, needsPartner: false, companions: [], bareRoot: false, evergreen: true, colors: { leaf: "#7a9a50" }, care: "Plant a clump with its roots in warm soil. It can be divided later." }, // unsure: some lists say zone 9 with winter cover; 10 to 12 is the cautious middle
   { id: "banana", name: "Banana", latin: "Musa acuminata", roles: ["companion", "orchard"], climates: ["subtropical", "tropical"], zones: [10, 12], heightM: 4, crownM: 3, growth: "fast", spacingM: 3, needsPartner: false, companions: [], bareRoot: false, evergreen: true, colors: { leaf: "#5a8f40", blossom: "#8a3a4a", blossomSeason: "summer", fruit: "#d9c43a", fruitSeason: "summer" }, care: "Plant a young shoot with some roots in rich soil and water it often." }, // unsure: roots survive in zone 9 but fruit needs frost free months
   { id: "papaya", name: "Papaya", latin: "Carica papaya", roles: ["orchard", "berry"], climates: ["subtropical", "tropical"], zones: [10, 12], heightM: 5, crownM: 3, growth: "fast", spacingM: 2.5, needsPartner: false, companions: ["lemongrass"], bareRoot: false, evergreen: true, colors: { leaf: "#5a8f40", blossom: "#f0ecd0", blossomSeason: "summer", fruit: "#e0963a", fruitSeason: "autumn" }, care: "Plant two or three together, since not every seedling fruits. Protect them from frost." },
-  { id: "passion-fruit", name: "Passion fruit", latin: "Passiflora edulis", roles: ["berry", "fence-shrub"], climates: ["subtropical", "tropical"], zones: [9, 11], heightM: 4, crownM: 3, growth: "fast", spacingM: 3, needsPartner: false, companions: [], bareRoot: false, evergreen: true, colors: { leaf: "#4f7a40", blossom: "#c9b0d0", blossomSeason: "summer", fruit: "#6a3a5a", fruitSeason: "autumn" }, care: "Plant it by a fence or trellis so it can climb, and water it often." },
+  { id: "passion-fruit", name: "Passion fruit", latin: "Passiflora edulis", roles: ["berry", "fence-shrub"], climates: ["subtropical", "tropical"], zones: [9, 12], heightM: 4, crownM: 3, growth: "fast", spacingM: 3, needsPartner: false, companions: [], bareRoot: false, evergreen: true, colors: { leaf: "#4f7a40", blossom: "#c9b0d0", blossomSeason: "summer", fruit: "#6a3a5a", fruitSeason: "autumn" }, care: "Plant it by a fence or trellis so it can climb, and water it often." }, // zones run to 12: it is grown across the lowland tropics, where the default tropical zone is 12
 
   /* ---- the tropics ---- */
   { id: "mango", name: "Mango", latin: "Mangifera indica", roles: ["family-tree", "great-tree", "orchard"], climates: ["tropical", "subtropical"], zones: [10, 12], heightM: 18, crownM: 15, growth: "medium", spacingM: 10, needsPartner: false, companions: ["pigeon-pea", "lemongrass"], bareRoot: false, evergreen: true, colors: { leaf: "#3f6a40", blossom: "#e8d8a8", blossomSeason: "winter", fruit: "#e09a3a", fruitSeason: "summer" }, care: POT }, // unsure: wild trees reach 30 m or more; 18 m is for a grafted tree
@@ -304,7 +321,7 @@ const FOREST: Record<string, Pick<Plant, "layer" | "jobs" | "harvest" | "keeps">
 
 /** A plant that fills a layer and no older role: the library's forest additions. */
 type MorePlant = Omit<Plant, "roles" | "needsPartner" | "companions" | "bareRoot" | "evergreen" | "partnerGroup" | "life" | "annualBelowZone" | "family" | "light" | "spreads"> &
-  Partial<Pick<Plant, "needsPartner" | "partnerGroup" | "companions" | "bareRoot" | "evergreen" | "life" | "annualBelowZone">>;
+  Partial<Pick<Plant, "roles" | "needsPartner" | "partnerGroup" | "companions" | "bareRoot" | "evergreen" | "life" | "annualBelowZone">>;
 const lp = (p: MorePlant): Plant => ({ roles: ["layer-plant"], needsPartner: false, companions: [], bareRoot: false, evergreen: false, life: "perennial", family: "", light: "sun", ...p });
 
 const SUN = "Plant it in a sunny spot where the soil drains well.";
@@ -351,7 +368,7 @@ const MORE: Plant[] = [
   lp({ id: "lingonberry", name: "Lingonberry", latin: "Vaccinium vitis-idaea", climates: ["cold"], zones: [2, 6], heightM: 0.25, crownM: 0.5, growth: "slow", spacingM: 0.4, evergreen: true, colors: { leaf: "#3f6a40", blossom: "#f5e8e8", blossomSeason: "spring", fruit: "#b02a30", fruitSeason: "autumn" }, care: "It wants acid soil. Plant it with its soil and keep it damp.", ...f(5, "food ground wildlife", "summer autumn", false) }), // unsure: zones 2 to 7 in some lists, 2 to 6 is the cautious middle
   lp({ id: "roman-chamomile", name: "Roman chamomile", latin: "Chamaemelum nobile", climates: ["cold", "temperate", "mediterranean"], zones: [4, 9], heightM: 0.2, crownM: 0.5, growth: "medium", spacingM: 0.3, evergreen: true, colors: { leaf: "#7aa04f", blossom: "#f5f2ea", blossomSeason: "summer" }, care: "Plant it with its soil in sun. It makes a soft mat that can be walked on lightly.", ...f(5, "ground pollinators scent food", "summer", true) }),
   lp({ id: "sweet-violet", name: "Sweet violet", latin: "Viola odorata", climates: ["cold", "temperate", "mediterranean"], zones: [4, 9], heightM: 0.15, crownM: 0.3, growth: "medium", spacingM: 0.3, evergreen: true, colors: { leaf: "#4f7a3a", blossom: "#7a5a9a", blossomSeason: "spring" }, care: `Plant it with its soil in light shade. It spreads by runners and seed, so ${ASK}`, ...f(5, "ground scent pollinators food", "spring", false) }),
-  lp({ id: "creeping-rosemary", name: "Creeping rosemary", latin: "Salvia rosmarinus", climates: ["mediterranean", "arid", "subtropical"], zones: [8, 10], heightM: 0.4, crownM: 1, growth: "medium", spacingM: 0.8, evergreen: true, colors: { leaf: "#5a7a50", blossom: "#9fb4d0", blossomSeason: "spring" }, care: SUN, ...f(5, "ground scent pollinators food", ALL_YEAR, true) }),
+  lp({ id: "creeping-rosemary", name: "Creeping rosemary", latin: "Salvia rosmarinus", roles: ["groundcover", "layer-plant"], climates: ["mediterranean", "arid", "subtropical"], zones: [8, 10], heightM: 0.4, crownM: 1, growth: "medium", spacingM: 0.8, evergreen: true, colors: { leaf: "#5a7a50", blossom: "#9fb4d0", blossomSeason: "spring" }, care: SUN, ...f(5, "ground scent pollinators food", ALL_YEAR, true) }),
   lp({ id: "winter-savory", name: "Winter savory", latin: "Satureja montana", climates: ["temperate", "mediterranean", "arid"], zones: [5, 9], heightM: 0.4, crownM: 0.4, growth: "medium", spacingM: 0.3, evergreen: true, colors: { leaf: "#6a8a50", blossom: "#f0e6f0", blossomSeason: "summer" }, care: SUN, ...f(5, "food pollinators pest ground", "spring summer autumn", true) }),
   lp({ id: "purslane", name: "Purslane", latin: "Portulaca oleracea", climates: ["temperate", "mediterranean", "subtropical", "tropical", "arid"], zones: [3, 11], heightM: 0.15, crownM: 0.4, growth: "fast", spacingM: 0.3, colors: { leaf: "#6a9a50", blossom: "#e8d03a", blossomSeason: "summer" }, care: "Scatter the seeds on bare soil in warm weather. It sows itself freely, so pick it before it seeds if you want less.", ...f(5, "food ground", "summer autumn", false) }),
   lp({ id: "winter-squash", name: "Winter squash", latin: "Cucurbita maxima", climates: ["cold", "temperate", "mediterranean"], zones: [3, 10], heightM: 0.5, crownM: 3, growth: "fast", spacingM: 1.5, colors: { leaf: "#4f7a3a", blossom: "#e8b03a", blossomSeason: "summer", fruit: "#d9822a", fruitSeason: "autumn" }, care: "Sow the seeds on a mound of compost once the soil is warm, and give it room to sprawl.", ...f(5, "food ground pollinators", "autumn", true) }), // unsure: an annual, so the zones are the range where the summer is long enough
@@ -449,6 +466,8 @@ const yr = (
   annualBelowZone?: number,
 ): Plant => lp({ id, name, latin, life, climates: cl(climates), zones, heightM, crownM, spacingM, growth, colors, care, ...(annualBelowZone != null ? { annualBelowZone } : {}), ...f(layer, jobs, harvest, keeps) });
 
+// Eggplant, okra, mung bean, sesame, melon and watermelon want a long, hot summer, so their zones begin at 7:
+// a summer annual in a warm temperate garden, never a default for a cold zone 3 to 6 one.
 const YEARLY: Plant[] = [
   /* ---- layer 4: herbs and tall annuals ---- */
   yr("kale", "Kale", "Brassica oleracea", "biennial", 4, "ctmsa", [2, 10], 0.8, 0.6, 0.45, "fast", { leaf: "#4f7a5a" }, "food", "spring autumn winter", false, "Sow the seeds in spring or late summer. Pick the outer leaves and the center keeps growing."), // unsure: winter picking needs a winter that does not stay frozen, about zone 6 and warmer
@@ -456,9 +475,9 @@ const YEARLY: Plant[] = [
   yr("cabbage", "Cabbage", "Brassica oleracea", "biennial", 4, "ctmsar", [2, 11], 0.4, 0.6, 0.45, "medium", { leaf: "#7aa87a" }, "food", "summer autumn", true, "Set seedlings out in spring for summer heads, or in midsummer for autumn heads. Late heads keep for months in a cold cellar."), // unsure: late storage cabbage keeps best in a cool, damp cellar
   yr("tomato", "Tomato", "Solanum lycopersicum", "perennial", 4, "ctmsra", [3, 12], 1.5, 0.8, 0.6, "fast", { leaf: "#5f8a42", blossom: "#e8d03a", blossomSeason: "summer", fruit: "#c43d2a", fruitSeason: "summer" }, "food", "summer autumn", false, `${START} Give each one a stake or a cage.`, 10), // a perennial only where it never freezes, zone 10 and warmer; grown as an annual everywhere else
   yr("pepper", "Pepper", "Capsicum annuum", "perennial", 4, "tmsra", [4, 12], 0.8, 0.6, 0.45, "medium", { leaf: "#5f8a42", blossom: "#f5f2ea", blossomSeason: "summer", fruit: "#d9482f", fruitSeason: "summer" }, "food", "summer autumn", false, `${START} Keep the soil damp while the fruit sets.`, 10), // perennial only where it never freezes, zone 10 and warmer; an annual elsewhere
-  yr("eggplant", "Eggplant", "Solanum melongena", "perennial", 4, "tmsra", [5, 12], 0.9, 0.8, 0.6, "medium", { leaf: "#6a8a50", blossom: "#b49ac9", blossomSeason: "summer", fruit: "#4a2a5a", fruitSeason: "summer" }, "food pollinators", "summer autumn", false, `${START} It wants a long, warm summer.`, 10), // perennial only where it never freezes, zone 10 and warmer; an annual elsewhere
+  yr("eggplant", "Eggplant", "Solanum melongena", "perennial", 4, "tmsra", [7, 12], 0.9, 0.8, 0.6, "medium", { leaf: "#6a8a50", blossom: "#b49ac9", blossomSeason: "summer", fruit: "#4a2a5a", fruitSeason: "summer" }, "food pollinators", "summer autumn", false, `${START} It wants a long, warm summer.`, 10), // perennial only where it never freezes, zone 10 and warmer; an annual elsewhere
   yr("tomatillo", "Tomatillo", "Physalis philadelphica", "annual", 4, "tmsa", [4, 11], 1, 1, 0.8, "fast", { leaf: "#6a9a50", blossom: "#e8d03a", blossomSeason: "summer" }, "food pollinators", "summer autumn", false, `${START} Plant a few together, since they set fruit better in company.`),
-  yr("okra", "Okra", "Abelmoschus esculentus", "annual", 4, "tmsra", [5, 12], 1.8, 0.7, 0.45, "fast", { leaf: "#5f8a42", blossom: "#f0e6a8", blossomSeason: "summer" }, "food pollinators", "summer autumn", false, `${SOW} It loves heat. Pick the pods small, every day or two.`),
+  yr("okra", "Okra", "Abelmoschus esculentus", "annual", 4, "tmsra", [7, 12], 1.8, 0.7, 0.45, "fast", { leaf: "#5f8a42", blossom: "#f0e6a8", blossomSeason: "summer" }, "food pollinators", "summer autumn", false, `${SOW} It loves heat. Pick the pods small, every day or two.`),
   yr("corn", "Corn", "Zea mays", "annual", 4, "ctmsra", [3, 12], 2.4, 0.6, 0.3, "fast", { leaf: "#6a9a48" }, "food mulch", "summer autumn", true, "Sow the seeds in a block, not one long row, once the soil is warm, so the wind can carry the pollen between plants."), // unsure: 1.8 to 3 m by kind; 2.4 is the cautious middle. Dried corn keeps through winter
   yr("sunflower", "Sunflower", "Helianthus annuus", "annual", 4, "ctmsra", [2, 12], 2.4, 0.6, 0.5, "fast", { leaf: "#5f8a42", blossom: "#e8c43a", blossomSeason: "summer" }, "food pollinators wildlife deep-roots mulch", "autumn", true, `${SOW} Leave a few seed heads for the birds.`), // unsure: 1.5 to 3.5 m by kind; 2.4 is the cautious middle
   yr("amaranth-grain", "Grain amaranth", "Amaranthus cruentus", "annual", 4, "ctmsra", [3, 12], 1.8, 0.6, 0.4, "fast", { leaf: "#7a5a6a", blossom: "#a03a4a", blossomSeason: "summer" }, "food pollinators wildlife", "autumn", true, "Scatter the tiny seeds on bare soil once it is warm and press them in. Cut the seed heads when the first seeds begin to fall."),
@@ -474,9 +493,9 @@ const YEARLY: Plant[] = [
   yr("lentil", "Lentil", "Lens culinaris", "annual", 4, "ctma", [3, 10], 0.4, 0.2, 0.1, "medium", { leaf: "#7aa060" }, "food nitrogen", "summer", true, `${COOL} ${COOKED}`),
   yr("soybean", "Soybean", "Glycine max", "annual", 4, "tmsr", [4, 12], 0.8, 0.4, 0.1, "medium", { leaf: "#5f8a42" }, "food nitrogen", "summer autumn", true, `${SOW} Pick the green pods to eat fresh, or let them dry on the plant. ${COOKED}`),
   yr("bush-bean", "Bush bean", "Phaseolus vulgaris", "annual", 4, "ctmsra", [3, 12], 0.5, 0.4, 0.1, "fast", { leaf: "#5f8a42", blossom: "#f5f2ea", blossomSeason: "summer" }, "food nitrogen", "summer autumn", true, `${SOW} ${COOKED}`),
-  yr("mung-bean", "Mung bean", "Vigna radiata", "annual", 4, "tmsra", [5, 12], 0.6, 0.4, 0.15, "fast", { leaf: "#5f8a42", blossom: "#e8d03a", blossomSeason: "summer" }, "food nitrogen pollinators", "summer autumn", true, `${SOW} ${COOKED}`),
+  yr("mung-bean", "Mung bean", "Vigna radiata", "annual", 4, "tmsra", [7, 12], 0.6, 0.4, 0.15, "fast", { leaf: "#5f8a42", blossom: "#e8d03a", blossomSeason: "summer" }, "food nitrogen pollinators", "summer autumn", true, `${SOW} ${COOKED}`),
   yr("tepary-bean", "Tepary bean", "Phaseolus acutifolius", "annual", 4, "asm", [7, 12], 0.4, 0.5, 0.15, "fast", { leaf: "#6a9a50" }, "food nitrogen", "summer autumn", true, `Sow the seeds after the last frost. It grows well in heat and needs little water once settled. ${COOKED}`),
-  yr("sesame", "Sesame", "Sesamum indicum", "annual", 4, "tmsra", [6, 12], 1.5, 0.4, 0.2, "fast", { leaf: "#6a9a50", blossom: "#f0e0f0", blossomSeason: "summer" }, "food pollinators", "autumn", true, "Sow the seeds once the soil is hot. It handles dry weather well. Cut the stalks when the lower pods turn brown and let them dry."),
+  yr("sesame", "Sesame", "Sesamum indicum", "annual", 4, "tmsra", [7, 12], 1.5, 0.4, 0.2, "fast", { leaf: "#6a9a50", blossom: "#f0e0f0", blossomSeason: "summer" }, "food pollinators", "autumn", true, "Sow the seeds once the soil is hot. It handles dry weather well. Cut the stalks when the lower pods turn brown and let them dry."),
   yr("dill", "Dill", "Anethum graveolens", "annual", 4, "ctmsa", [2, 11], 1, 0.4, 0.25, "fast", { leaf: "#7aa860", blossom: "#d9d070", blossomSeason: "summer" }, "food pollinators wildlife", "spring summer autumn", false, "Sow the seeds where they will grow, since it dislikes being moved. Let some flower for the bees. It sows itself."),
   yr("coriander", "Coriander", "Coriandrum sativum", "annual", 4, "ctmsa", [2, 11], 0.5, 0.3, 0.15, "fast", { leaf: "#6f9a48", blossom: "#f5f2ea", blossomSeason: "summer" }, "food pollinators", "spring autumn", false, "Sow the seeds where they will grow in cool weather. It bolts in heat, so sow a little every few weeks."),
   yr("parsley", "Parsley", "Petroselinum crispum", "biennial", 4, "ctmsa", [3, 10], 0.4, 0.3, 0.2, "medium", { leaf: "#4f8a40" }, "food pollinators wildlife", ALL_YEAR, false, "Soak the seeds overnight and sow them where they will grow. It is slow to sprout, so be patient."),
@@ -503,8 +522,8 @@ const YEARLY: Plant[] = [
   yr("bok-choy", "Bok choy", "Brassica rapa", "annual", 5, "ctmsra", [3, 12], 0.3, 0.3, 0.2, "fast", { leaf: "#5f9a50" }, "food", "spring autumn", false, "Sow the seeds in cool weather, or in the cooler months where it is warm. Cut the whole head or the outer leaves."),
   yr("kohlrabi", "Kohlrabi", "Brassica oleracea", "annual", 5, "ctm", [2, 10], 0.3, 0.3, 0.2, "medium", { leaf: "#6a9a70" }, "food", "spring autumn", false, "Sow the seeds in cool weather and pick the round stems when they are as big as a fist."),
   yr("summer-squash", "Summer squash", "Cucurbita pepo", "annual", 5, "ctmsra", [3, 12], 0.6, 1.2, 0.9, "fast", { leaf: "#4f7a3a", blossom: "#e8b03a", blossomSeason: "summer", fruit: "#6a8a3a", fruitSeason: "summer" }, "food ground pollinators", "summer autumn", false, "Sow the seeds on a mound of compost once the soil is warm. Pick the fruit young and often."),
-  yr("watermelon", "Watermelon", "Citrullus lanatus", "annual", 5, "tmsra", [5, 12], 0.3, 3, 1.5, "fast", { leaf: "#5f8a42", blossom: "#e8d03a", blossomSeason: "summer" }, "food ground pollinators", "summer", false, "Sow the seeds on a mound of compost once the soil is hot, and give it room to sprawl."),
-  yr("melon", "Melon", "Cucumis melo", "annual", 5, "tmsra", [5, 12], 0.3, 2.5, 1.2, "fast", { leaf: "#5f8a42", blossom: "#e8d03a", blossomSeason: "summer" }, "food ground pollinators", "summer autumn", false, "Sow the seeds on a mound of compost once the soil is hot, and give it room to sprawl."),
+  yr("watermelon", "Watermelon", "Citrullus lanatus", "annual", 5, "tmsra", [7, 12], 0.3, 3, 1.5, "fast", { leaf: "#5f8a42", blossom: "#e8d03a", blossomSeason: "summer" }, "food ground pollinators", "summer", false, "Sow the seeds on a mound of compost once the soil is hot, and give it room to sprawl."),
+  yr("melon", "Melon", "Cucumis melo", "annual", 5, "tmsra", [7, 12], 0.3, 2.5, 1.2, "fast", { leaf: "#5f8a42", blossom: "#e8d03a", blossomSeason: "summer" }, "food ground pollinators", "summer autumn", false, "Sow the seeds on a mound of compost once the soil is hot, and give it room to sprawl."),
   yr("nasturtium", "Nasturtium", "Tropaeolum majus", "perennial", 5, "ctmsa", [2, 12], 0.3, 0.6, 0.4, "fast", { leaf: "#5f8a42", blossom: "#e8802a", blossomSeason: "summer" }, "food pollinators pest ground", "summer autumn", false, "Sow the large seeds where they will grow. The leaves and flowers are edible and it trails along the ground.", 10), // a perennial only where it never freezes; an annual elsewhere
   yr("marigold", "Marigold", "Tagetes tenuifolia", "annual", 5, "ctmsra", [2, 12], 0.3, 0.3, 0.25, "fast", { leaf: "#5f8a42", blossom: "#e8a02a", blossomSeason: "summer" }, "food pollinators pest", "summer autumn", false, "Sow the seeds or set seedlings out once frost has passed. Growers plant it among vegetables for its strong scent."), // unsure: only some marigolds are grown to eat, so the seed packet should say it is a culinary kind
   yr("heartsease", "Heartsease", "Viola tricolor", "biennial", 5, "ctma", [3, 9], 0.2, 0.25, 0.2, "fast", { leaf: "#5f8a42", blossom: "#8a6ab0", blossomSeason: "spring" }, "food pollinators ground", "spring summer", false, "Scatter the seeds in autumn or spring. The small flowers are edible and it sows itself gently."),
@@ -788,3 +807,109 @@ export function plantShort(plant: Pick<Plant, "name">): string {
 
 const BY_ID = new Map(PLANTS.map((p) => [p.id, p]));
 export const plantById = (id: string | undefined): Plant | undefined => (id ? BY_ID.get(id) : undefined);
+
+/* ---------------------------------------------------------------------- */
+/* a few plants of each layer, for this land                                */
+/* ---------------------------------------------------------------------- */
+
+/**
+ * The plants each climate names first for a layer, the familiar ones before
+ * the rare. Only the plants of a layer that suit the land are shown, so a long
+ * list is fine. In the cold and temperate climates the food that stores
+ * through winter comes early.
+ */
+const HINT_FIRST: Record<Climate, string[]> = {
+  cold: [
+    "oak", "linden", "maple", "siberian-cedar",
+    "apple", "pear", "sour-cherry", "european-plum",
+    "currant", "gooseberry", "hazel", "sea-buckthorn",
+    "comfrey", "rhubarb", "lovage", "chives",
+    "wild-strawberry", "white-clover", "thyme", "lingonberry",
+    "garlic", "potato", "carrot", "parsnip",
+    "hardy-kiwi", "runner-bean", "pea", "pole-bean",
+    "shiitake", "oyster-mushroom", "wine-cap",
+    "cattail", "watercress", "wild-rice", "cranberry",
+  ],
+  temperate: [
+    "walnut", "sweet-chestnut", "oak", "linden",
+    "apple", "pear", "sour-cherry", "european-plum",
+    "currant", "blueberry", "hazel", "elderberry",
+    "comfrey", "rhubarb", "mint", "sage",
+    "wild-strawberry", "white-clover", "thyme", "oregano",
+    "garlic", "potato", "carrot", "parsnip",
+    "grape", "hardy-kiwi", "pole-bean", "runner-bean",
+    "shiitake", "wine-cap", "oyster-mushroom",
+    "watercress", "cattail", "arrowhead", "wild-rice",
+  ],
+  mediterranean: [
+    "walnut", "holm-oak", "carob", "stone-pine",
+    "olive", "fig", "almond", "orange",
+    "pomegranate", "rosemary", "myrtle", "caper",
+    "sage", "chives", "comfrey", "mint",
+    "thyme", "oregano", "wild-strawberry", "winter-savory",
+    "garlic", "onion", "carrot", "potato",
+    "grape", "kiwifruit", "pole-bean", "pea",
+    "oyster-mushroom", "king-oyster", "shiitake",
+    "watercress", "cattail", "arrowhead", "lotus",
+  ],
+  subtropical: [
+    "pecan", "macadamia", "southern-live-oak", "carob",
+    "avocado", "orange", "lemon", "loquat", "fig",
+    "rabbiteye-blueberry", "pomegranate", "feijoa", "acerola",
+    "holy-basil", "mint", "tomato", "aloe-vera",
+    "perennial-peanut", "white-clover", "tropical-pumpkin", "purslane",
+    "sweet-potato", "ginger", "turmeric", "carrot",
+    "passion-fruit", "kiwifruit", "chayote", "pole-bean",
+    "shiitake", "wine-cap", "wood-ear",
+    "taro", "water-chestnut", "lotus", "watercress",
+  ],
+  tropical: [
+    "mango", "breadfruit", "tamarind", "ceiba",
+    "papaya", "banana", "cacao", "moringa",
+    "coffee", "pigeon-pea", "acerola", "chaya",
+    "lemongrass", "pineapple", "holy-basil", "culantro",
+    "tropical-pumpkin", "gotu-kola", "cowpea", "mustard-greens",
+    "sweet-potato", "ginger", "cassava", "turmeric", "arrowroot",
+    "passion-fruit", "black-pepper", "dragon-fruit", "chayote",
+    "pink-oyster", "straw-mushroom", "summer-oyster", "wood-ear",
+    "taro", "water-chestnut", "rice",
+  ],
+  arid: [
+    "date-palm", "carob", "italian-cypress",
+    "olive", "fig", "pistachio", "jujube", "almond",
+    "pomegranate", "goji", "caper", "rosemary",
+    "yarrow", "aloe-vera", "agave", "tepary-bean",
+    "thyme", "oregano", "winter-savory", "purslane",
+    "garlic", "onion", "carrot", "beet",
+    "grape", "pole-bean", "hyacinth-bean", "cucumber",
+    "king-oyster", "wine-cap", "summer-oyster",
+    "cattail", "watercress", "arrowhead", "lotus",
+  ],
+};
+
+/** A plant's name as a layer hint says it: a mushroom without the word "mushroom". */
+const hintWord = (p: Plant) => plantWord(p).replace(/ mushroom$/, "");
+
+/**
+ * The plants of one food forest layer to name for this land, best known first:
+ * the climate's own hint list, then its other first choices, then the rest of
+ * the library, keeping only plants that suit the land's climate and zone.
+ * Never empty: where nothing of a layer suits the zone, the climate's plants
+ * of that layer stand in.
+ */
+export function layerHintPlants(layer: Layer, land: { climate: Climate; zone?: number }, count = 4): Plant[] {
+  const order = [...HINT_FIRST[land.climate], ...CLIMATE_FIRST[land.climate]];
+  const rank = (p: Plant) => {
+    const i = order.indexOf(p.id);
+    return i < 0 ? 1000 + PLANTS.indexOf(p) : i;
+  };
+  const ofLayer = PLANTS.filter((p) => p.layer === layer && p.climates.includes(land.climate)).sort((a, b) => rank(a) - rank(b));
+  const fit = ofLayer.filter((p) => suitsHere(p, land));
+  return (fit.length ? fit : ofLayer).slice(0, count);
+}
+
+/** A few plants of this layer that suit the land, as the palette and the naming sheet say them: "Walnut, sweet chestnut, oak, linden". */
+export function layerHint(layer: Layer, land: { climate: Climate; zone?: number }): string {
+  const text = layerHintPlants(layer, land).map(hintWord).join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

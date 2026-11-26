@@ -9,7 +9,7 @@ import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type La
 import { forLandDesign, booksLayout, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
-import { PLANTS, plantById, plantPlural, plantWord, type Plant } from "@shared/wedding/plants";
+import { PLANTS, layerHint, plantById, plantPlural, plantWord, suitsHere, withZone, type Plant } from "@shared/wedding/plants";
 import type { ItemIn, Step } from "@shared/wedding/steps";
 import { who } from "@shared/wedding/terms";
 import { COMPASS, DEFAULT_GARDEN_STYLE, LAYERS, LIMITS, ROLE_KIND, isLine, layerInfo, type Compass, type Item, type ItemRole, type Land, type LandImage, type Layer, type Plan, type Point, type Seat, type Years } from "@shared/wedding/types";
@@ -107,7 +107,7 @@ export function notesFor(plan: Plan): LandNote[] {
 
 /** The books' hectare as a starting point. In a land design its mound is just a mound. */
 export function startLayout(land: Land, kind?: DesignKind): ItemIn[] {
-  const items = booksLayout(land);
+  const items = booksLayout(withZone(land));
   // a land design starts with no planting day, so nothing in its layout is a gift
   return kind === "land" ? withoutGifts({ kind: "land" }, forLandDesign(items)) : items;
 }
@@ -491,7 +491,7 @@ export function roleLabel(role: ItemRole, kind?: DesignKind): string {
 
 function plantEntries(role: ItemRole, land: Land, seen: Set<string>): PaletteEntry[] {
   const out: PaletteEntry[] = [];
-  for (const p of plantsFor(role, land)) {
+  for (const p of plantsFor(role, withZone(land)).filter((q) => suitsHere(q, land))) {
     if (seen.has(p.id)) continue;
     seen.add(p.id);
     out.push({ key: `${role}:${p.id}`, name: p.name, color: p.colors.leaf, choice: { kind: "plant", role, plantId: p.id } });
@@ -514,7 +514,7 @@ export function paletteFor(land: Land, kind?: DesignKind): PaletteGroup[] {
   const line = (role: ItemRole): PaletteEntry => ({ key: `line:${role}`, name: roleLabel(role), color: PLACE_COLOR[role] ?? "#B9A77F", hint: LINE_HINT[role], choice: { kind: "line", role } });
   add(
     "forest",
-    LAYERS.map((l) => ({ key: `layer:${l.id}`, name: l.name, color: LAYER_COLOR[l.id], hint: l.hint, choice: { kind: "layer", role: "layer-plant", layer: l.id } as Choice })),
+    LAYERS.map((l) => ({ key: `layer:${l.id}`, name: l.name, color: LAYER_COLOR[l.id], hint: layerHint(l.id, land), choice: { kind: "layer", role: "layer-plant", layer: l.id } as Choice })),
   );
   add("water", [...WATER_PLACES.map(place), line("creek"), line("swale")]);
   add("soil", SOIL_PLACES.map(place));
@@ -755,7 +755,7 @@ export function crownSentence(item: Pick<Item, "role" | "plantId" | "custom">, y
 
 /** The plant a select can offer in place of this item's plant. */
 export function swapChoices(item: Pick<Item, "role" | "plantId">, land: Land): Plant[] {
-  return plantsFor(item.role, land);
+  return plantsFor(item.role, withZone(land)).filter((p) => suitsHere(p, land));
 }
 
 
@@ -796,7 +796,7 @@ export function layerGuess(p: Pick<Plant, "name" | "heightM" | "roles">): Layer 
 
 /** Plants of our own library that suit this land's climate and a layer, best fits first. */
 export function plantsForLayerHere(layer: Layer, land: Land): Plant[] {
-  return plantsForLayer(layer, land).slice(0, 12);
+  return plantsForLayer(layer, withZone(land)).slice(0, 12);
 }
 
 /**

@@ -16,7 +16,7 @@
  */
 
 import { plantPoints } from "./geometry";
-import { CLIMATE_FIRST, PLANTS, lifeAt, plantById, plantWord, type Plant } from "./plants";
+import { CLIMATE_FIRST, PLANTS, layerHint, layerHintPlants, lifeAt, plantById, plantWord, suitsHere, type Plant } from "./plants";
 import { compassVector, harvestBySeason, layerCounts, layerOf } from "./land";
 import { SCALE_OF_PERMANENCE, type ScaleStep } from "./keyline";
 import { coldWind, windShelter } from "./scent";
@@ -51,6 +51,8 @@ export interface Gauge {
   ring: { share: number; text: string };
   /** the gauge read aloud in one plain phrase: "6 of 9 layers", "70 percent of the food grows like a forest" */
   said: string;
+  /** the library plants the next step names, each one suited to the land */
+  suggests?: string[];
 }
 
 type Raw = Omit<Gauge, "ring" | "said"> & { ring?: Gauge["ring"]; said?: string };
@@ -74,7 +76,7 @@ const num = (n: number) => NUM[n] ?? String(n);
 const list = (words: string[]) => (words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const suits = (p: Plant, land: Land) => p.climates.includes(land.climate) && (land.zone == null || (p.zones[0] <= land.zone && land.zone <= p.zones[1]));
+const suits = (p: Plant, land: Land) => suitsHere(p, land);
 
 /** Plants of our library that suit the land and pass a test, the climate's own first choices first. */
 function suggest(land: Land, ok: (p: Plant) => boolean, n = 2): Plant[] {
@@ -101,6 +103,12 @@ export function wholeness(plan: Plan): Gauge[] {
   const plants = plan.items.filter((i) => ROLE_KIND[i.role] === "plant");
   const roles = new Set(plan.items.map((i) => i.role));
   const count = (pred: (i: Plan["items"][number]) => boolean) => plan.items.filter(pred).reduce((n, i) => n + i.qty, 0);
+  // the plants each gauge names, so a check can see every suggestion suits the land
+  const offered = new Map<GaugeId, string[]>();
+  const offer = (id: GaugeId, ps: Plant[]): Plant[] => {
+    offered.set(id, [...(offered.get(id) ?? []), ...ps.map((p) => p.id)]);
+    return ps;
+  };
 
   /* ---- layers ---- */
   const counts = layerCounts(plan);
@@ -112,6 +120,7 @@ export function wholeness(plan: Plan): Gauge[] {
     // a gentle order to suggest: the small and quick layers first, the tall trees last
     const ORDER: Layer[] = [4, 5, 3, 6, 7, 2, 8, 1, 9];
     const pick = ORDER.map((id) => empty.find((l) => l.id === id)).find(Boolean);
+    if (pick) offer("layers", layerHintPlants(pick.id, land));
     return {
       id: "layers",
       title: "Layers",
@@ -123,7 +132,7 @@ export function wholeness(plan: Plan): Gauge[] {
         : whole
           ? "All nine layers have something growing."
           : `${cap(num(value))} of the nine layers ${value === 1 ? "has" : "have"} something growing. Still open: ${list(empty.map((l) => l.name.toLowerCase()))}.`,
-      next: pick ? `Try a ${pick.name.toLowerCase()}: ${pick.hint}.` : "Nothing to add. Watch how the layers fill in.",
+      next: pick ? `Try a ${pick.name.toLowerCase()}: ${layerHint(pick.id, land)}.` : "Nothing to add. Watch how the layers fill in.",
       ...(pick ? { go: { label: `Place a ${pick.name.toLowerCase()}`, group: "forest", layer: pick.id } } : {}),
       whole,
     };
@@ -149,11 +158,11 @@ export function wholeness(plan: Plan): Gauge[] {
     let go: GaugeGo | undefined;
     if (bare.length) {
       const s = bare[0];
-      const picks = suggest(land, (p) => p.harvest.includes(s) && p.id !== "culantro");
+      const picks = offer("harvest", suggest(land, (p) => p.harvest.includes(s) && p.id !== "culantro"));
       next = picks.length ? `For ${SEASON_NAME[s]}, try ${names(picks)}.` : `Look for a plant that gives food in ${SEASON_NAME[s]}.`;
       if (picks.length) go = { label: `Place a ${LAYERS[picks[0].layer - 1].name.toLowerCase()}`, group: "forest", layer: picks[0].layer };
     } else if (needsKeeper) {
-      const picks = suggest(land, (p) => p.keeps && p.harvest.includes("autumn"));
+      const picks = offer("harvest", suggest(land, (p) => p.keeps && p.harvest.includes("autumn")));
       next = picks.length ? `Add something that keeps without a freezer, such as ${names(picks)}.` : "Add something that keeps without a freezer: nuts, apples, squash or garlic.";
       if (picks.length) go = { label: `Place a ${LAYERS[picks[0].layer - 1].name.toLowerCase()}`, group: "forest", layer: picks[0].layer };
     } else {
@@ -197,7 +206,7 @@ export function wholeness(plan: Plan): Gauge[] {
       next = "Start with a few fruit trees and a mixed patch of annuals and perennials, the way a meadow grows.";
       go = { label: "Open trees", group: "fruit" };
     } else if (rows && !whole) {
-      const picks = suggest(land, (p) => lifeAt(p, land) === "perennial" && p.harvest.length > 0 && p.layer >= 2 && p.layer <= 3 && !p.spreads && !p.needsPartner);
+      const picks = offer("forest", suggest(land, (p) => lifeAt(p, land) === "perennial" && p.harvest.length > 0 && p.layer >= 2 && p.layer <= 3 && !p.spreads && !p.needsPartner));
       next = `A mixed patch can grow beside your rows, or in place of one, whenever you like.${picks.length ? ` A few perennials such as ${names(picks)} would add food that comes back each year.` : ""} Rows are a fine choice too.`;
       go = { label: "Open trees", group: "fruit" };
     } else {
@@ -280,8 +289,9 @@ export function wholeness(plan: Plan): Gauge[] {
     let go: GaugeGo | undefined;
     if (!whole) {
       const fix = suggest(land, (p) => p.jobs.includes("nitrogen") && p.layer >= 3 && p.layer <= 5, 1);
-      const mulch = suggest(land, (p) => p.jobs.includes("mulch") && p.layer >= 3 && p.layer <= 4, 1);
-      const both = [...fix, ...mulch];
+      // a plant that does both jobs is named once
+      const mulch = suggest(land, (p) => p.jobs.includes("mulch") && p.layer >= 3 && p.layer <= 4 && !fix.includes(p), 1);
+      const both = offer("soil", [...fix, ...mulch]);
       next = both.length ? `Add a helper: ${names(both)}. A tree's guild, the small group of helper plants around it, is a quick way to do it.` : "Add a plant that feeds the soil or makes mulch.";
       if (both.length) go = { label: `Place a ${LAYERS[both[0].layer - 1].name.toLowerCase()}`, group: "forest", layer: both[0].layer };
     }
@@ -324,7 +334,7 @@ export function wholeness(plan: Plan): Gauge[] {
     let go: GaugeGo | undefined;
     if (!whole) {
       const s = bare[0];
-      const picks = suggest(land, (p) => p.colors.blossomSeason === s && p.layer <= 5);
+      const picks = offer("bloom", suggest(land, (p) => p.colors.blossomSeason === s && p.layer <= 5));
       next = picks.length ? `For blossom in ${SEASON_NAME[s]}, try ${names(picks)}.` : `Look for a plant that blossoms in ${SEASON_NAME[s]}.`;
       if (picks.length) go = { label: `Place a ${LAYERS[picks[0].layer - 1].name.toLowerCase()}`, group: "forest", layer: picks[0].layer };
     }
@@ -388,14 +398,14 @@ export function wholeness(plan: Plan): Gauge[] {
     }
     const target = 5;
     const side = COMPASS_WORD[from];
-    const picks = suggest(land, (p) => p.jobs.includes("windbreak") && p.layer <= 3 && p.crownM <= 8);
+    const picks = offer("wind", suggest(land, (p) => p.jobs.includes("windbreak") && p.layer <= 3 && p.crownM <= 8));
     const shelter = windShelter(plan).suggestions[0];
     const next = (() => {
       if (value >= target) return "Nothing to add. A row takes a few years to give real shelter.";
       const plain = `Plant a row along the ${side} edge. ${picks.length ? `${cap(names(picks))} do this well.` : ""}`.trim();
       if (!shelter) return plain;
       if (shelter.line && shelter.clearOfWinterSun) {
-        const plants = shelter.plantIds.map((id) => plantById(id)).filter((p): p is Plant => !!p).slice(0, 2);
+        const plants = offer("wind", shelter.plantIds.map((id) => plantById(id)).filter((p): p is Plant => !!p).slice(0, 2));
         return `A gentle line of ${names(plants)} across the wind has a place on your land that leaves the winter sun on ${shelter.label}.`;
       }
       return `I could not find a place for a tall windbreak that leaves the winter sun, so a low hedge on the ${side} side would shelter without taking the light.`;
@@ -413,7 +423,7 @@ export function wholeness(plan: Plan): Gauge[] {
     };
   })();
 
-  return [layers, harvest, forest, water, soil, bloom, habitat, wind].map(finish);
+  return [layers, harvest, forest, water, soil, bloom, habitat, wind].map(finish).map((g) => (offered.has(g.id) ? { ...g, suggests: offered.get(g.id) } : g));
 }
 
 /** The one line the panel shows while it is closed: "6 of 9 layers, food in 3 seasons". */

@@ -16,7 +16,7 @@ import { useWedding } from "@/components/wedding/store";
 import { useDesignAct } from "./undo";
 import type { LibraryPlant } from "@shared/wedding/library";
 import { layerInfo, type Item, type Land } from "@shared/wedding/types";
-import { PLANTS, plantWord } from "@shared/wedding/plants";
+import { PLANTS, layerHint, plantWord } from "@shared/wedding/plants";
 import { clipLabel, libraryPatch, plantsForLayerHere } from "./helpers";
 
 const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
@@ -85,7 +85,7 @@ export default function WhatIsIt({ item, land, onDone }: WhatIsItProps) {
   return (
     <div className="flex flex-col gap-3">
       <p className="m-0 text-[15px] text-[var(--wr-soft)]">
-        You placed a {layer ? layer.name.toLowerCase() : "plant"}. {layer ? `Plants of this layer: ${layer.hint}.` : ""}
+        You placed a {layer ? layer.name.toLowerCase() : "plant"}. {layer ? `Plants of this layer: ${layerHint(layer.id, land)}.` : ""}
       </p>
       {suggestions.length ? (
         <div role="group" aria-label="Plants that suit your land" className="flex flex-wrap gap-2">

@@ -331,6 +331,7 @@ export function plantsFor(role: ItemRole, land: Land, opts: { maxCrownM?: number
   } else {
     list = ranked(role, land);
   }
+  if (opts.maxCrownM != null && list.some((p) => suitsLand(p, land))) list = list.filter((p) => suitsLand(p, land)); // the zone first, so a small land in a warm zone is not given a cold tree because it is small
   if (opts.maxCrownM != null && list.length) {
     const max = opts.maxCrownM;
     const small = list.filter((p) => p.crownM <= max);

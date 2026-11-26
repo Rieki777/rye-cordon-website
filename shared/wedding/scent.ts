@@ -17,7 +17,7 @@
 
 import { compassVector } from "./land";
 import { onTheLand } from "./geometry";
-import { plantById, plantWord, PLANTS, type Plant } from "./plants";
+import { plantById, plantWord, PLANTS, suitsHere, type Plant } from "./plants";
 import { sunLatitude, winterShade } from "./sun";
 import { COMPASS, type Compass, type Item, type Land, type Point } from "./types";
 
@@ -123,8 +123,8 @@ export function bloomWords(p: Plant): string {
  */
 export function scentPlants(land: Pick<Land, "climate" | "zone">, count = 4): Plant[] {
   const ofClimate = PLANTS.filter((p) => p.jobs.includes("scent") && p.climates.includes(land.climate));
-  const zoned = land.zone === undefined ? ofClimate : ofClimate.filter((p) => land.zone! >= p.zones[0] && land.zone! <= p.zones[1]);
-  const pool = zoned.length >= 2 ? zoned : ofClimate;
+  const zoned = ofClimate.filter((p) => suitsHere(p, land));
+  const pool = zoned.length ? zoned : ofClimate;
   const chosen: Plant[] = [];
   const left = [...pool];
   const take = (p: Plant) => {
@@ -360,7 +360,7 @@ const SHELTER_HONEST = "A windbreak takes years to reach its height, and the she
 /** windbreak plants for this land, evergreens first, and the ones nearest a good 15 meters tall */
 export function windbreakPlants(land: Pick<Land, "climate" | "zone">): Plant[] {
   const all = PLANTS.filter((p) => p.jobs.includes("windbreak") && p.climates.includes(land.climate) && (p.layer === 1 || p.layer === 2 || p.layer === 3));
-  const zoned = land.zone === undefined ? all : all.filter((p) => land.zone! >= p.zones[0] && land.zone! <= p.zones[1]);
+  const zoned = all.filter((p) => suitsHere(p, land));
   const pool = zoned.length ? zoned : all;
   return [...pool].sort((a, b) => Number(b.evergreen) - Number(a.evergreen) || Math.abs(a.heightM - 15) - Math.abs(b.heightM - 15));
 }

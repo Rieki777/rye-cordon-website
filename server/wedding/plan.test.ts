@@ -296,12 +296,13 @@ describe("the palette", () => {
     expect(groups.map((g) => g.title)).toContain("Shelter and ways");
   });
 
-  it("offers the nine layers, each with its name and hint", () => {
-    const g = paletteFor(plan().land).find((x) => x.title === "Food forest")!;
+  it("offers the nine layers, each with its name and a hint of plants that suit this land", () => {
+    const land = plan().land;
+    const g = paletteFor(land).find((x) => x.title === "Food forest")!;
     expect(g.entries.map((e) => e.name)).toEqual(LAYERS.map((l) => l.name));
     expect(g.entries).toHaveLength(9);
     for (const [i, e] of g.entries.entries()) {
-      expect(e.hint).toBe(LAYERS[i].hint);
+      expect(e.hint).toBe(layerHint(LAYERS[i].id, land));
       expect(e.choice).toEqual({ kind: "layer", role: "layer-plant", layer: LAYERS[i].id });
     }
   });
@@ -2618,7 +2619,7 @@ describe("a land design never reads wedding in the new cards", () => {
 });
 
 import { onTheLand as onTheLandOf } from "../../shared/wedding/geometry";
-import { plantById } from "../../shared/wedding/plants";
+import { layerHint, plantById } from "../../shared/wedding/plants";
 import type { Compass } from "../../shared/wedding/types";
 
 import { PHONE_TABS, SIDE_TABS, rememberKeys } from "../../client/src/components/wedding/plan/StageTabs";

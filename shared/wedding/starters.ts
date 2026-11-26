@@ -12,7 +12,7 @@
 import type { ItemIn } from "./steps";
 import { booksLayout, forLandDesign, organicLand, plantsForLayer, type OrganicLand } from "./land";
 import { onTheLand } from "./geometry";
-import { plantById, plantPlural, type Plant } from "./plants";
+import { plantById, plantPlural, withZone, type Plant } from "./plants";
 import { youngForestMix } from "./polyculture";
 import type { Climate, Land, Layer, Point } from "./types";
 
@@ -91,8 +91,8 @@ export function footPlantFor(land: Land): Plant {
 const closed = { open: false } as const;
 
 function onePot(land: Land): ItemIn[] {
-  const tree = potTreeFor(land);
-  const foot = footPlantFor(land);
+  const tree = potTreeFor(withZone(land));
+  const foot = footPlantFor(withZone(land));
   const c = land.widthM / 2;
   const d = land.depthM / 2;
   return [
@@ -167,8 +167,8 @@ function withYoungGarden(land: Land, items: ItemIn[]): ItemIn[] {
   return items;
 }
 
-/** The books' layout as a land design holds it, with a young forest garden between the young fruit trees where there is room. */
-const books = (land: Land): ItemIn[] => withYoungGarden(land, forLandDesign(booksLayout(land)));
+/** The books' layout as a land design holds it, with a young forest garden between the young fruit trees where there is room. A land with no zone yet is planted for its climate's usual zone. */
+const books = (land: Land): ItemIn[] => withYoungGarden(land, forLandDesign(booksLayout(withZone(land))));
 
 /** The frame of an organic starter's own shape. */
 const frameOf = (id: string, areaM2: number, aspect: number) => {

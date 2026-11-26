@@ -21,7 +21,7 @@
 
 import { crownAt, matureCrown, plantPoints } from "./geometry";
 import type { Strength } from "./guilds";
-import { DEFAULT_ZONE, PLANTS, lifeAt, plantById, plantWord, type Plant } from "./plants";
+import { DEFAULT_ZONE, PLANTS, lifeAt, plantById, plantWord, suitsHere, type Plant } from "./plants";
 import { LIMITS, ROLE_KIND, SEASONS, type Climate, type GardenStyle, type Item, type Land, type Layer, type Point, type Season, type Years } from "./types";
 
 /* ---------------- what a mix is made of ---------------- */
@@ -102,7 +102,7 @@ const numWord = (n: number) => NUM_WORD[n] ?? String(n);
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const list = (words: string[]) => (words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
 
-const suits = (p: Plant, land: Land) => p.climates.includes(land.climate) && (land.zone == null || (p.zones[0] <= land.zone && land.zone <= p.zones[1]));
+const suits = (p: Plant, land: Land) => suitsHere(p, land);
 
 /** A small repeatable number between 0 and 1 for a string, so ties break the same way every time. */
 function unit(s: string): number {

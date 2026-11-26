@@ -16,7 +16,7 @@
 
 import { dist, itemName, matureCrown, onTheLand } from "./geometry";
 import { compassVector, layerOf } from "./land";
-import { CLIMATE_FIRST, PLANTS, lifeAt, plantById, plantWord, type Plant, type PlantJob } from "./plants";
+import { CLIMATE_FIRST, PLANTS, lifeAt, plantById, plantWord, suitsHere, type Plant, type PlantJob } from "./plants";
 import type { ItemIn } from "./steps";
 import { ROLE_KIND, type Item, type Land, type Layer, type Plan, type Point } from "./types";
 
@@ -221,7 +221,7 @@ export function isGuildCenter(item: Item): boolean {
 /** A plant from the open library (Permapeople.org). Our guild rules only know our own plants. */
 export const isOpenLibrary = (item: Pick<Item, "plantId">) => !!item.plantId?.startsWith("pp-");
 
-const suits = (p: Plant, land: Land) => p.climates.includes(land.climate) && (land.zone == null || (p.zones[0] <= land.zone && land.zone <= p.zones[1]));
+const suits = (p: Plant, land: Land) => suitsHere(p, land);
 
 /** The tree's drip line: half its mature crown, in meters. */
 const dripRadius = (center: Item) => Math.max(0.3, matureCrown(center) / 2);
