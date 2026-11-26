@@ -121,32 +121,112 @@ export interface Disc {
   dot?: boolean;
   /** where the stake really is, when the disc was moved aside in print */
   from?: Point;
+  /** yours, or the one being pointed at: the strongest disc on the map, by gold and glow */
+  first?: boolean;
+  /** the largest this disc may be drawn, so it is never larger than the thing it marks */
+  cap?: number;
 }
 
+/**
+ * How a spot sits on the painting: a small disc of warm paper the land shows
+ * through a little, a thin bark ring, a feathered edge, a number in warm
+ * ink. An open spot is paler with a fine dash; a brought one is warmer; your
+ * own or the highlighted one is the strongest, by gold and glow. Print keeps
+ * its own crisp black on white.
+ */
+export const SPOT = {
+  /** how large a disc is drawn against the room it was given */
+  scale: 0.86,
+  paper: "#fbf3dc",
+  brought: "#fff0c6",
+  /** how solid the disc is: the rest is the painting under it */
+  fill: 0.86,
+  open: 0.72,
+  ring: BARK,
+  ringOpacity: 0.6,
+  ringWidth: 0.15,
+  dashWidth: 0.11,
+  dashOpacity: 0.5,
+  /** the number: warm dark ink, a little lighter in weight */
+  ink: "#3b2a17",
+  weight: 600,
+  /** the feathered edge round a disc */
+  halo: 0.55,
+  /** the old hard drop shadow, gone */
+  shadow: 0,
+  /** the pale edge round a written name, as a share of its size */
+  nameHalo: 0.2,
+  nameHaloOpacity: 0.82,
+};
+
 export const SpotsLayer = memo(function SpotsLayer({ discs, r, font, u, ink, dotR = r * 0.36 }: { discs: Disc[]; r: number; font: number; u: number; ink: boolean; dotR?: number }) {
+  const S = SPOT;
+  const id = `wrsp${useId().replace(/\W/g, "")}`;
+  const at = (list: Disc[]) => list.map((sp) => `M${n2(sp.x)} ${n2(sp.y)}h0`).join("");
+  const dots = discs.filter((sp) => sp.dot);
   return (
-    <g pointerEvents="none" fontFamily="Newsreader, Georgia, serif" fontWeight={700} textAnchor="middle">
-      {/* leader lines first, so every disc sits on top of them */}
-      {discs.some((s) => s.from) && (
-        <path d={discs.filter((s) => s.from).map((s) => `M${n2(s.from!.x)} ${n2(s.from!.y)}L${n2(s.x)} ${n2(s.y)}`).join("")} className="wr-leader" fill="none" stroke={INK} strokeWidth={n2(0.14 * u)} />
+    <g pointerEvents="none" fontFamily="Newsreader, Georgia, serif" fontWeight={ink ? 700 : S.weight} textAnchor="middle">
+      {!ink && (
+        <defs>
+          <radialGradient id={`${id}h`}>
+            <stop offset="0.55" stopColor={S.paper} stopOpacity={S.halo} />
+            <stop offset="1" stopColor={S.paper} stopOpacity={0} />
+          </radialGradient>
+          <radialGradient id={`${id}g`}>
+            <stop offset="0.5" stopColor="#ffe08a" stopOpacity={0.85} />
+            <stop offset="1" stopColor={GOLD_LIGHT} stopOpacity={0} />
+          </radialGradient>
+        </defs>
       )}
-      {discs.some((s) => s.dot) && (
-        <g className="wr-spot-dots">
-          <path d={discs.filter((s) => s.dot).map((s) => `M${n2(s.x)} ${n2(s.y)}h0`).join("")} fill="none" stroke={INK} strokeWidth={n2(dotR * 2 + 0.3 * u)} strokeLinecap="round" strokeOpacity={0.75} />
-          <path d={discs.filter((s) => s.dot && !s.dashed).map((s) => `M${n2(s.x)} ${n2(s.y)}h0`).join("")} fill="none" stroke={CREAM} strokeWidth={n2(dotR * 2 - 0.1 * u)} strokeLinecap="round" />
-          <path d={discs.filter((s) => s.dot && s.dashed).map((s) => `M${n2(s.x)} ${n2(s.y)}h0`).join("")} fill="none" stroke="#e9dfc4" strokeWidth={n2(dotR * 2 - 0.1 * u)} strokeLinecap="round" />
+      {/* leader lines first, so every disc sits on top of them */}
+      {discs.some((sp) => sp.from) && (
+        <path d={discs.filter((sp) => sp.from).map((sp) => `M${n2(sp.from!.x)} ${n2(sp.from!.y)}L${n2(sp.x)} ${n2(sp.y)}`).join("")} className="wr-leader" fill="none" stroke={INK} strokeWidth={n2(0.14 * u)} />
+      )}
+      {dots.length > 0 && (
+        <g className="wr-spot-dots" fill="none" strokeLinecap="round">
+          {/* a soft pale edge, a thin bark rim, and a drop of paper: warmer for a brought spot, paler for an open one */}
+          <path d={at(dots)} stroke={S.paper} strokeWidth={n2(dotR * 2 + 0.9 * u)} strokeOpacity={S.halo * 0.5} />
+          <path d={at(dots)} stroke={S.ring} strokeWidth={n2(dotR * 2 + 0.2 * u)} strokeOpacity={S.ringOpacity * 0.85} />
+          <path d={at(dots.filter((sp) => !sp.dashed))} stroke={S.brought} strokeWidth={n2(dotR * 2 - 0.06 * u)} />
+          <path d={at(dots.filter((sp) => sp.dashed))} stroke={S.paper} strokeWidth={n2(dotR * 2 - 0.06 * u)} strokeOpacity={0.92} />
         </g>
       )}
-      {discs.filter((s) => !s.dot).map((s) => {
-        const digits = String(s.n).length;
-        const rr = digits > 2 ? r * 1.22 : r;
-        const fs = digits > 2 ? font * 0.84 : font;
+      {discs.filter((sp) => !sp.dot).map((sp) => {
+        const digits = String(sp.n).length;
+        if (ink) {
+          const rr = digits > 2 ? r * 1.22 : r;
+          const fs = digits > 2 ? font * 0.84 : font;
+          return (
+            <g key={sp.id}>
+              <circle cx={n2(sp.x)} cy={n2(sp.y)} r={n2(rr)} fill="#ffffff" stroke={INK} strokeWidth={n2(0.3 * u)} />
+              <text x={n2(sp.x)} y={n2(sp.y + fs * 0.34)} fontSize={n2(fs)} fill={INK}>
+                {sp.n}
+              </text>
+            </g>
+          );
+        }
+        // a little smaller than the room it was given, and never larger than the thing it marks
+        const rr = Math.min(r * S.scale, sp.cap ?? Infinity) * (digits > 2 ? 1.2 : 1);
+        const fs = (font / r) * rr * (digits > 2 ? 0.78 : 0.97);
+        const open = sp.dashed && !sp.first;
         return (
-          <g key={s.id}>
-            {!ink && !s.dashed && <circle cx={n2(s.x + rr * 0.1)} cy={n2(s.y + rr * 0.16)} r={n2(rr * 1.04)} fill="#3a2f22" fillOpacity={0.22} />}
-            <circle cx={n2(s.x)} cy={n2(s.y)} r={n2(rr)} fill={ink ? "#ffffff" : CREAM} fillOpacity={s.dashed && !ink ? 0.88 : 1} stroke={INK} strokeWidth={n2((ink ? 0.3 : s.dashed ? 0.2 : 0.28) * u)} strokeDasharray={s.dashed && !ink ? `${n2(0.7 * u)} ${n2(0.5 * u)}` : undefined} />
-            <text x={n2(s.x)} y={n2(s.y + fs * 0.34)} fontSize={n2(fs)} fill={INK}>
-              {s.n}
+          <g key={sp.id} className={sp.first ? "wr-spot wr-spot-first" : "wr-spot"}>
+            {S.shadow > 0 && !open && <circle cx={n2(sp.x + rr * 0.1)} cy={n2(sp.y + rr * 0.16)} r={n2(rr * 1.04)} fill="#3a2f22" fillOpacity={S.shadow} />}
+            <circle cx={n2(sp.x)} cy={n2(sp.y)} r={n2(rr * (sp.first ? 1.9 : 1.5))} fill={`url(#${id}${sp.first ? "g" : "h"})`} />
+            <circle
+              cx={n2(sp.x)}
+              cy={n2(sp.y)}
+              r={n2(rr)}
+              fill={sp.first ? "#fff0c0" : open ? S.paper : S.brought}
+              fillOpacity={sp.first ? 0.97 : open ? S.open : S.fill}
+              stroke={sp.first ? GOLD : S.ring}
+              strokeOpacity={sp.first ? 1 : open ? S.dashOpacity : S.ringOpacity}
+              strokeWidth={n2((sp.first ? 0.3 : open ? S.dashWidth : S.ringWidth) * u)}
+              strokeDasharray={open ? `${n2(0.5 * u)} ${n2(0.5 * u)}` : undefined}
+              strokeLinecap="round"
+            />
+            <text x={n2(sp.x)} y={n2(sp.y + fs * 0.34)} fontSize={n2(fs)} fill={S.ink} fontWeight={sp.first ? 700 : undefined}>
+              {sp.n}
             </text>
           </g>
         );
@@ -171,9 +251,10 @@ export const NamesLayer = memo(function NamesLayer({ names, size, ink }: { names
           x={n2(n.spot.x)}
           y={n2(n.spot.y)}
           textAnchor={n.spot.anchor}
-          fill={ink ? INK : "#3a2f22"}
-          stroke={CREAM}
-          strokeWidth={n2(size * 0.3)}
+          fill={ink ? INK : SPOT.ink}
+          stroke={ink ? CREAM : SPOT.paper}
+          strokeOpacity={ink ? undefined : SPOT.nameHaloOpacity}
+          strokeWidth={n2(size * (ink ? 0.3 : SPOT.nameHalo))}
           strokeLinejoin="round"
           paintOrder="stroke"
         >
@@ -394,11 +475,12 @@ export const Callout = memo(function Callout({ x, y, clear, lines, size, w, d }:
   const tipX = Math.max(x0 + size * 0.6, Math.min(x0 + wide - size * 0.6, x));
   return (
     <g className="wr-callout" role="status" aria-live="polite" pointerEvents="none">
-      <path d={`M${n2(tipX - size * 0.45)} ${n2(tipY)}L${n2(tipX)} ${n2(tipY + (above ? 1 : -1) * size * 0.55)}L${n2(tipX + size * 0.45)} ${n2(tipY)}Z`} fill={CREAM} stroke={INK} strokeWidth={n2(size * 0.07)} strokeLinejoin="round" />
-      <rect x={n2(x0)} y={n2(y0)} width={n2(wide)} height={n2(tall)} rx={n2(size * 0.4)} fill={CREAM} stroke={INK} strokeWidth={n2(size * 0.07)} />
+      <path d={`M${n2(tipX - size * 0.45)} ${n2(tipY)}L${n2(tipX)} ${n2(tipY + (above ? 1 : -1) * size * 0.55)}L${n2(tipX + size * 0.45)} ${n2(tipY)}Z`} fill={CREAM} stroke={BARK} strokeOpacity={0.7} strokeWidth={n2(size * 0.055)} strokeLinejoin="round" />
+      <rect x={n2(x0 + size * 0.06)} y={n2(y0 + size * 0.1)} width={n2(wide)} height={n2(tall)} rx={n2(size * 0.4)} fill="#3a2f22" fillOpacity={0.12} />
+      <rect x={n2(x0)} y={n2(y0)} width={n2(wide)} height={n2(tall)} rx={n2(size * 0.4)} fill={CREAM} stroke={BARK} strokeOpacity={0.7} strokeWidth={n2(size * 0.055)} />
       <path d={`M${n2(tipX - size * 0.38)} ${n2(tipY)}H${n2(tipX + size * 0.38)}`} stroke={CREAM} strokeWidth={n2(size * 0.12)} />
       {lines.map((line, i) => (
-        <text key={i} x={n2(x0 + pad)} y={n2(y0 + pad * 0.6 + step * (i + 0.78))} fontFamily="Newsreader, Georgia, serif" fontSize={n2(size * (i ? 0.82 : 0.96))} fontWeight={i ? 400 : 600} fill={INK}>
+        <text key={i} x={n2(x0 + pad)} y={n2(y0 + pad * 0.6 + step * (i + 0.78))} fontFamily="Newsreader, Georgia, serif" fontSize={n2(size * (i ? 0.82 : 0.96))} fontWeight={i ? 400 : 600} fill={SPOT.ink}>
           {line}
         </text>
       ))}

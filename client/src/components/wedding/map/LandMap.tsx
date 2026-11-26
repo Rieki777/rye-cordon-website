@@ -241,9 +241,14 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     // a whole land on a phone is quiet: dots, and a tap for the name. Zoomed in or on a wide screen, discs wherever they fit. Print moves a number aside on a leader line.
     const quiet = !ink && (spotStyle === "dots" || (spotStyle === "auto" && seen && px * zq < 560));
     const placed = planSpots(wanted, R, ink ? "print" : quiet ? "quiet" : "fit", { w, d });
+    // zoomed in, a disc is never larger than the thing it marks, though never too small to read (about 11 px across its radius)
+    const capOf = (id: string) => {
+      const f = model.byId.get(id);
+      return zq > 1 && f ? Math.max(Math.min(f.rx, f.ry), 11 / ((px / w) * zq)) : undefined;
+    };
     const discs: Disc[] = wanted.map((sp) => {
       const at = placed.get(sp.id)!;
-      return { id: sp.id, n: spots![sp.id], x: at.x, y: at.y, dashed: claimed !== undefined && !claimed[sp.id], dot: at.as === "dot", from: at.from };
+      return { id: sp.id, n: spots![sp.id], x: at.x, y: at.y, dashed: claimed !== undefined && !claimed[sp.id], dot: at.as === "dot", from: at.from, first: sp.first, cap: capOf(sp.id) };
     });
     const full = discs.filter((sp) => !sp.dot);
     const reqs = Object.entries(claimed ?? {})

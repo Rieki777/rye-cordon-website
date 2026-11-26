@@ -13,7 +13,7 @@ import { organicBoundary, plantPoints } from "../../shared/wedding/geometry";
 import { layerOf } from "../../shared/wedding/land";
 import { BUILDING_LOOKS, ROLE_KIND, SEASONS, YEARS, type Item } from "../../shared/wedding/types";
 import { footOf, grownPoint, lookOf, minCrown, pickAt, planSpots, scaleBar, scaleNote, stepFocus } from "../../client/src/components/wedding/map/model";
-import { Callout, wrapWords } from "../../client/src/components/wedding/map/overlays";
+import { Callout, SPOT, wrapWords } from "../../client/src/components/wedding/map/overlays";
 import { ATLASES, SPRITES } from "../../client/src/components/wedding/map/atlas";
 import { designerItems, designerPlan, fixtureItems, fixturePlan } from "./map.fixture";
 
@@ -1107,5 +1107,49 @@ describe("the last squares, the palette, and true directions", () => {
     const up = render({}, { ...designer, land: { ...designer.land, slopeFaces: "N" }, items: [swale] });
     expect(down).not.toBe(up);
     expect([down, up]).toContain(flat);
+  });
+});
+
+/* ---------------- gentle spots ---------------- */
+
+describe("spots that belong to the painting", () => {
+  const lum = (hex: string) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const over = (top: string, under: string, a: number) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(top.slice(i, i + 2), 16) * a + parseInt(under.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, "0")).join("");
+  const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+
+  it("keeps the number at least 4.5 to 1 against its disc on the darkest ground of any season, and at dusk", () => {
+    // the disc lets the painting through, so the test is the palest disc over the darkest things it can sit on
+    for (const ground of ["#1f3a2a", "#2f5236", "#3a2f22", "#2e3470", "#8f8470", "#e2e6d8", "#cfe0a8"]) {
+      expect(contrast(SPOT.ink, over(SPOT.paper, ground, SPOT.open)), ground).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(SPOT.ink, over(SPOT.brought, ground, SPOT.fill)), ground).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(SPOT.ink, "#fff0c0")).toBeGreaterThan(7);
+  });
+
+  it("draws a painted spot with a thin bark ring and warm ink, never a near-black ring, and yours as the strongest by gold", () => {
+    const html = render({ spots, claimed, highlight: ["family"], spotStyle: "discs" });
+    const group = html.match(/<g pointer-events="none" font-family="Newsreader[\s\S]*?<\/g><\/g>/)![0];
+    expect(group).not.toMatch(/stroke="#2B2419"/);
+    expect(group).toContain('stroke="#7a5230"');
+    expect(group).toContain(`fill="${SPOT.ink}"`);
+    expect(count(group, 'class="wr-spot wr-spot-first"')).toBe(2); // the pear is mine, the family tree is highlighted
+    expect(group).toContain('stroke="#B8741A"');
+    expect(SPOT.ringWidth).toBeLessThan(0.2);
+    expect(SPOT.scale).toBeLessThan(1);
+    // an open spot is told by a fine quiet dash, a brought one by warmth
+    expect(group).toContain("stroke-dasharray");
+    expect(group).toContain(`fill="${SPOT.brought}"`);
+  });
+
+  it("leaves print as it was: black on white", () => {
+    const ink = render({ ink: true, spots, claimed });
+    const group = ink.match(/<g pointer-events="none" font-family="Newsreader[\s\S]*?<\/g><\/g>/)![0];
+    expect(group).toContain('stroke="#2B2419"');
+    expect(group).not.toContain("#7a5230");
+    expect(group).not.toContain("radialGradient");
+    expect(group).toContain('font-weight="700"');
   });
 });
