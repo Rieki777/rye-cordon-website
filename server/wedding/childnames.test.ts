@@ -73,3 +73,15 @@ describe("a child named for a plant", () => {
     expect(pub.items.find((i) => i.label === "another")?.look).toBeUndefined();
   });
 });
+
+describe("a grown person named for a plant", () => {
+  it("does not block a share of a design that grows that plant, and is still caught in the words typed for the share", () => {
+    let docs = newDocs("wplantname02", { a: { word: "Goddess", name: "Rowan" }, b: { word: "God" } }, ctx() as never, { kind: "land" } as never);
+    docs = applyStep(docs, { step: "items.replace", items: [] } as never, actor as never, ctx() as never).docs;
+    const at = { x: docs.plan.land.widthM / 2, y: docs.plan.land.depthM / 2 };
+    docs.plan.items.push({ id: "r1", role: "fence-tree", plantId: "rowan", label: "the rowans along the south fence", at, qty: 6, when: "day", gift: { open: false }, touchedBy: "a", touchedAt: "2026-11-25T10:00:00.000Z" } as never);
+    expect(isPlantWord("Rowan")).toBe(true);
+    expect(leaks(publicCopy(docs, shared()), docs)).toEqual([]);
+    expect(leaks(publicCopy(docs, shared({ about: "Rowan's first homestead" })), docs)).toContain("Rowan");
+  });
+});

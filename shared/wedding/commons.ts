@@ -531,7 +531,10 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
     // a signer's own name stays free wherever else it is written (their journal line, their own gift)
     if (free(t, what)) return void freed.add(t);
     seen.add(t);
-    out.push({ text: t, shown: raw.trim(), what, ...(typed ? { typed: true } : {}) });
+    // A person named for a plant (Rowan, Hazel, Rose) cannot be told from the plant by the word alone, and a design
+    // that grows rowans must still be shareable. Such a name is looked for only in the words typed for the share.
+    const plantNamed = /name/.test(what) && isPlantWord(t);
+    out.push({ text: t, shown: raw.trim(), what, ...(typed || plantNamed ? { typed: true } : {}) });
   };
   /** the telling words of a private text, looked for in the share's own words */
   const addWords = (raw: unknown, what: string) => {
