@@ -41,7 +41,7 @@ export function cat(...parts: Uint8Array[]): Uint8Array {
 
 /* ---------------- PNG ---------------- */
 
-function chunk(type: string, data: Uint8Array): Uint8Array {
+export function chunk(type: string, data: Uint8Array): Uint8Array {
   const td = cat(txt(type), data);
   return cat(be32(data.length), td, be32(crc32(td)));
 }
@@ -104,7 +104,7 @@ export function jpegOf(w: number, h: number, hidden = false): Uint8Array {
 
 /* ---------------- WebP ---------------- */
 
-function riffChunk(fourcc: string, data: Uint8Array): Uint8Array {
+export function riffChunk(fourcc: string, data: Uint8Array): Uint8Array {
   return cat(txt(fourcc), le32(data.length), data, data.length & 1 ? new Uint8Array(1) : new Uint8Array(0));
 }
 

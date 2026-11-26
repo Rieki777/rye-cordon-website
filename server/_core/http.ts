@@ -13,7 +13,7 @@ export const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "X-Frame-Options": "SAMEORIGIN",
-  "Content-Security-Policy": "frame-ancestors 'self'",
+  "Content-Security-Policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
   // the voice quest and the narration studio use the mic; Space of Love may ask where your land is, and only when you tap for it
   "Permissions-Policy": "camera=(), geolocation=(self), payment=(), usb=(), microphone=(self)",
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",

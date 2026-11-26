@@ -99,7 +99,13 @@ function cleanJpeg(b: Uint8Array): CleanImage | null {
 /* ---------------- PNG ---------------- */
 
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const PNG_DROP = new Set(["eXIf", "tEXt", "zTXt", "iTXt", "tIME"]);
+/**
+ * The chunks a still PNG needs to look right, and nothing else. Anything an
+ * app hid in a chunk of its own (C2PA's caBX with the device and the place,
+ * text, times, private chunks) is not on the list, so it goes. Animation
+ * chunks (acTL, fcTL, fdAT) are not kept either: the first frame stays.
+ */
+const PNG_KEEP = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "iCCP", "sBIT", "pHYs"]);
 
 function cleanPng(b: Uint8Array): CleanImage | null {
   if (b.length < 8 + 25 || !PNG_SIG.every((x, n) => b[n] === x)) return null;
@@ -120,7 +126,7 @@ function cleanPng(b: Uint8Array): CleanImage | null {
       h = u32(b, i + 12);
       first = false;
     }
-    if (!PNG_DROP.has(type)) parts.push(b.subarray(i, end));
+    if (PNG_KEEP.has(type)) parts.push(b.subarray(i, end));
     i = end;
     if (type === "IEND") {
       ended = true;
@@ -133,7 +139,10 @@ function cleanPng(b: Uint8Array): CleanImage | null {
 
 /* ---------------- WebP ---------------- */
 
-const WEBP_DROP = new Set(["EXIF", "XMP "]);
+/** The chunks a still WebP needs, and nothing else (EXIF, XMP and any chunk of an app's own go). */
+const WEBP_KEEP = new Set(["VP8X", "VP8 ", "VP8L", "ALPH", "ICCP"]);
+/** an animated WebP keeps its pictures in these; with them gone nothing would be left, so it is refused */
+const WEBP_MOVING = new Set(["ANIM", "ANMF"]);
 
 function cleanWebp(b: Uint8Array): CleanImage | null {
   if (b.length < 20 || ascii(b, 0, 4) !== "RIFF" || ascii(b, 8, 4) !== "WEBP") return null;
@@ -144,8 +153,11 @@ function cleanWebp(b: Uint8Array): CleanImage | null {
   let w = 0;
   let h = 0;
   let vp8x: Uint8Array | null = null;
+  let picture = false;
   while (i + 8 <= riffEnd) {
     const fourcc = ascii(b, i, 4);
+    if (WEBP_MOVING.has(fourcc)) return null;
+    if (fourcc === "VP8 " || fourcc === "VP8L") picture = true;
     const size = le32(b, i + 4);
     const end = i + 8 + size + (size & 1);
     if (i + 8 + size > riffEnd) return null;
@@ -164,16 +176,16 @@ function cleanWebp(b: Uint8Array): CleanImage | null {
       w = (bits & 0x3fff) + 1;
       h = ((bits >>> 14) & 0x3fff) + 1;
     }
-    if (!WEBP_DROP.has(fourcc)) {
+    if (WEBP_KEEP.has(fourcc)) {
       const chunk = Uint8Array.from(b.subarray(i, Math.min(end, riffEnd)));
       if (fourcc === "VP8X") vp8x = chunk;
       chunks.push(chunk);
     }
     i = end;
   }
-  if (!w || !h) return null;
-  // the VP8X flags must no longer promise what was taken out: EXIF is bit 3, XMP bit 2
-  if (vp8x) vp8x[8] &= ~(0x08 | 0x04);
+  if (!w || !h || !picture) return null;
+  // the VP8X flags must no longer promise what was taken out: EXIF is bit 3, XMP bit 2, animation bit 1
+  if (vp8x) vp8x[8] &= ~(0x08 | 0x04 | 0x02);
   const body = join([Uint8Array.from(b.subarray(0, 12)), ...chunks]);
   const n = body.length - 8;
   body[4] = n & 255;

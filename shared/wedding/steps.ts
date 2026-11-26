@@ -7,10 +7,12 @@
  */
 
 import { z } from "zod";
+import { stripHidden } from "./text";
 import { COMPASS, LIMITS, type Role } from "./types";
 
-const text = (max: number) => z.string().trim().min(1).max(max);
-const softText = (max: number) => z.string().trim().max(max);
+// control characters, direction overrides and the invisible go before anything else (shared/wedding/text.ts)
+const text = (max: number) => z.string().overwrite(stripHidden).trim().min(1).max(max);
+const softText = (max: number) => z.string().overwrite(stripHidden).trim().max(max);
 const id = z.string().regex(/^[A-Za-z0-9_-]{4,24}$/);
 const seat = z.enum(["a", "b"]);
 const compass = z.enum(COMPASS as [string, ...string[]]);

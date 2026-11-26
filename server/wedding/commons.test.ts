@@ -689,6 +689,8 @@ describe("taking a reported design down", () => {
 
   it("never sends that note to an elder, a guest or a household", async () => {
     const r = await reported("a pear");
+    // a land design has a circle only once it calls a planting day
+    await r.b.do(r.sid, { step: "plan.plantingDay", on: true });
     await r.b.do(r.sid, { step: "guestLink.set", on: true });
     const hh = await r.b.do(r.sid, { step: "household.add", name: "The Larsens", praise: "They share." });
     const links = (await r.b.raw("GET", "/api/w/links", { sid: r.sid })).body;

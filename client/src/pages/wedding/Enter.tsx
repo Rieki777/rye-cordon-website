@@ -4,7 +4,8 @@
  * once for a session cookie (POST /api/w/open), and moves on to the wedding.
  * A partner's key is then dropped from the address bar. A guest or an elder
  * keeps theirs, so the same link opened again in another browser still works.
- * With no key at all, lane F's EnterHelp shows how to get back in.
+ * With no key at all, lane F's EnterHelp shows how to get back in. A key
+ * the server says is shut for now ("closed") gets the closed page.
  */
 
 import { useEffect, useState } from "react";
@@ -50,5 +51,7 @@ export default function Enter() {
   }, [navigate]);
 
   if (trouble === null) return <Fallback status="loading" />;
+  // a link that is shut for now (a land design's planting day was called off) gets the kind closed page, with the way back
+  if (trouble === "closed") return <Fallback status="closed" />;
   return <EnterHelp trouble={trouble === "none" ? null : trouble} />;
 }

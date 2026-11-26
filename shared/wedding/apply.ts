@@ -8,6 +8,7 @@
  */
 
 import { defaultLand, spotNumbers } from "./land";
+import { circleOpen } from "./stages";
 import { STEP_ROLES, StepError, type ItemIn, type Step } from "./steps";
 import { who } from "./terms";
 import {
@@ -731,6 +732,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
 
     /* ---- households ---- */
     case "household.add": {
+      // a land design asks its households only once it has called a planting day
+      if (!circleOpen(docs.plan)) throw new StepError("not-allowed", "a land design asks its households for a planting day");
       if (docs.circle.households.length >= LIMITS.households) throw new StepError("full", "households");
       id = ctx.id();
       const h: Docs["circle"]["households"][number] = { id, name: step.name, praise: step.praise };
@@ -1052,6 +1055,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           ...(step.photo ? { photo: { ...step.photo } } : {}),
         });
       } else {
+        // only a partner keeps a note to themselves; say so rather than dropping it without a word
+        if (step.private) throw new StepError("not-allowed", "only a partner keeps a private note");
         if (!step.itemId || !step.name) throw new StepError("bad", "a guest names the tree and themselves");
         const held = docs.circle.claims.some((c) => c.itemId === step.itemId && isLive(c) && holds(c));
         if (!held) throw new StepError("not-yours", "item");
@@ -1123,6 +1128,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       break;
     }
     case "guestLink.set": {
+      // turning it off is always fine; turning it on needs a circle to open
+      if (step.on && !circleOpen(docs.plan)) throw new StepError("not-allowed", "a land design opens its guest link for a planting day");
       const gens = mut("priv").gens;
       const old = gens.guest;
       if (step.on) {

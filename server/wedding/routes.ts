@@ -14,6 +14,7 @@ import { applyStep, joinSeatB, newDocs, withLandImage, type ApplyCtx } from "../
 import { StepError, stepSchema, type Step } from "../../shared/wedding/steps";
 import { LIMITS, type Actor, type Docs, type Links, type Seat } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
+import { circleOpen } from "../../shared/wedding/stages";
 import { isTooFast } from "../questReply";
 import { deriveKey, isKeyShape, isSid, liveKeys, sha256hex, sidOf, type KeyKind } from "./keys";
 import { addressOf, createLimiter, type Bucket } from "./limits";
@@ -119,10 +120,12 @@ function sessionOk(docs: Docs, s: Session): boolean {
       return g[s.kind] === s.gen && (s.kind === "a" || docs.plan.couple.seats.b.joined);
     case "elder":
       return g.elder === s.gen;
+    // a land design with no planting day has no circle: its guest and household links stay shut,
+    // and they open again, the very same links, when a planting day is called
     case "guest":
-      return g.guest > 0 && g.guest === s.gen;
+      return circleOpen(docs.plan) && g.guest > 0 && g.guest === s.gen;
     case "hh":
-      return !!s.hid && Object.prototype.hasOwnProperty.call(g.households, s.hid) && g.households[s.hid] === s.gen;
+      return circleOpen(docs.plan) && !!s.hid && Object.prototype.hasOwnProperty.call(g.households, s.hid) && g.households[s.hid] === s.gen;
   }
 }
 
@@ -343,13 +346,24 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
 
       const key = p.data.key;
       if (!isKeyShape(key)) return fail(res, "not-found");
-      if (limiter.over("open", addressOf(req))) return fail(res, "slow-down");
+      // A whole gathering may open one printed guest link on one Wi-Fi, so the address alone gets a high
+      // ceiling. A browser that already holds this link's cookie is counted as itself. Keys that open
+      // nothing are what guessing looks like, so those have a budget of their own per address.
+      const ip = addressOf(req);
+      if (limiter.full("openMiss", ip)) return fail(res, "slow-down");
+      if (limiter.over("openAddr", ip)) return fail(res, "slow-down");
+      const held = await heldSession(req, sidOf(key));
+      if (held && limiter.over("open", `${held.wid}|${held.gid}`)) return fail(res, "slow-down");
+      const miss = () => {
+        limiter.count("openMiss", ip);
+        fail(res, "not-found");
+      };
       const rec = await repo.keyRecord(key);
-      if (!rec) return fail(res, "not-found");
+      if (!rec) return miss();
       let docs = await repo.load(rec.wid);
       // the lookup must still be a live key of this very wedding
       if (!docs || !liveKeys(docs).has(key) || deriveKey(rec.wid, rec.kind as KeyKind, rec.id ?? "", rec.gen) !== key) {
-        return fail(res, "not-found");
+        return miss();
       }
       if (docs.priv.disabled) return fail(res, "resting");
 
@@ -368,9 +382,13 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       } else if (kind === "a" || kind === "b") {
         if (kind === "b" && !docs.plan.couple.seats.b.joined) return fail(res, "not-found");
         sessKind = kind;
-      } else if (kind === "elder" || kind === "guest") {
+      } else if (kind === "elder") {
+        sessKind = kind;
+      } else if (kind === "guest") {
+        if (!circleOpen(docs.plan)) return fail(res, "closed");
         sessKind = kind;
       } else if (kind === "hh") {
+        if (!circleOpen(docs.plan)) return fail(res, "closed");
         hid = rec.id;
         if (!hid) return fail(res, "not-found");
         sessKind = "hh";
@@ -455,12 +473,15 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       const { sess, actor } = await auth(req);
       const partner = actor.role === "partner";
       // per session and per address first, before the step is even read, so junk costs only its sender
-      if (limiter.over(partner ? "stepsPartner" : "stepsGuest", `${sess.wid}|${sess.sid}|${sess.gid}`)) return fail(res, "slow-down");
-      if (limiter.over("stepsAddr", addressOf(req))) return fail(res, "slow-down");
+      const person = `${sess.wid}|${sess.sid}|${sess.gid}`;
+      if (limiter.over(partner ? "stepsPartner" : "stepsGuest", person)) return fail(res, "slow-down");
+      // a whole gathering may share one Wi-Fi, so the address is only a high backstop, and never for a partner
+      if (!partner && limiter.over("stepsAddr", addressOf(req))) return fail(res, "slow-down");
       const p = stepSchema.safeParse(req.body);
       if (!p.success) return fail(res, "bad");
       const step: Step = p.data;
-      if (GIVING.has(step.step) && limiter.over("give", addressOf(req))) return fail(res, "slow-down");
+      // gifts and rhymes: counted for each person, with the address as a backstop far above one person's share
+      if (GIVING.has(step.step) && (limiter.over("give", person) || limiter.over("giveAddr", addressOf(req)))) return fail(res, "slow-down");
       // the design's own budget holds the circle back, never the partners, and counts only steps that applied
       if (!partner && limiter.full("steps", sess.wid)) return fail(res, "slow-down");
       // a note may carry only a photo this very browser sent to this design

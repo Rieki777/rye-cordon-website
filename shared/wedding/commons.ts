@@ -12,6 +12,9 @@
  */
 
 import { stripUrls } from "./apply";
+import { TAKEN_DOWN } from "./copy";
+import { isRemembrance, readRemembrance } from "./remembrance";
+import { INVISIBLE, stripHidden } from "./text";
 import { areaWords, inPoly, landArea } from "./geometry";
 import { defaultGate, layerOf } from "./land";
 import { GARDEN_STYLES, LIMITS, ROLE_KIND, type Circle, type Climate, type Compass, type Docs, type GardenStyle, type Growing, type Item, type ItemRole, type Land, type Layer, type Plan, type Point, type Private, type Shared, type After } from "./types";
@@ -127,8 +130,6 @@ const STREET_AFTER = new RegExp(
   "giu",
 );
 
-/** characters a person cannot see: zero widths, joiners, direction overrides, soft hyphens and the like */
-const INVISIBLE = new RegExp(String.raw`[\p{Cf}\u034f\u115f\u1160\u3164\uffa0]`, "gu");
 const MARKS = new RegExp(String.raw`\p{M}`, "gu");
 const LETTER = new RegExp(String.raw`\p{L}`, "u");
 
@@ -136,11 +137,7 @@ const LETTER = new RegExp(String.raw`\p{L}`, "u");
 export function cleanText(text: unknown, max: number): string {
   if (typeof text !== "string") return "";
   // the invisible go first, so they cannot hide a name or a link from what follows
-  const visible = text
-    .normalize("NFC")
-    .replace(INVISIBLE, "")
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029]/g, " ");
+  const visible = stripHidden(text);
   return stripUrls(visible)
     .replace(EMAIL, " ")
     .replace(DOMAIN, " ")
@@ -415,19 +412,91 @@ function stands(hay: string, needle: string): boolean {
   return new RegExp(`(?<![\\p{L}\\p{N}])${esc(needle)}(?![\\p{L}\\p{N}])`, "u").test(hay);
 }
 
+/**
+ * Words too common to give anything away, so a share that uses them is never
+ * stopped: small words, the words for family, God and Goddess, the months
+ * and the days. Lower case.
+ */
+const COMMON_WORDS = new Set(
+  (
+    "the and for with from that this these those our ours your yours their theirs his her hers its you she they them him " +
+    "who whom what when where which while why how all any are was were been being have has had not but nor yet can will " +
+    "would could should shall may might must into onto upon over under about after before again here there then than " +
+    "very just also only even ever every each both some such more most much many one two three four five six seven " +
+    "eight nine ten first last little dear old new love loved loving always forever together day days year years " +
+    "promise promised promises vow vowed vows " +
+    "mother father mom mum dad mama papa nana grandma grandpa grandmother grandfather granny gran aunt auntie uncle " +
+    "brother sister son daughter baby child children family friend friends partner " +
+    "god goddess lord earth land tree trees garden home " +
+    "january february march april may june july august september october november december " +
+    "monday tuesday wednesday thursday friday saturday sunday spring summer autumn fall winter"
+  ).split(" "),
+);
+
+/** a word of letters (with an apostrophe or a hyphen inside), as it is typed */
+const WORD = new RegExp(String.raw`\p{L}[\p{L}\p{M}'’-]*`, "gu");
+const UPPER = new RegExp(String.raw`^\p{Lu}`, "u");
+
+/** a word as it is compared: its possessive ending gone ("Ottoline's" is Ottoline) */
+const bare = (w: string) => w.replace(/['’]s$/i, "").replace(/['’-]+$/, "");
+const telling = (w: string) => w.length >= 3 && !COMMON_WORDS.has(norm(w));
+
+/**
+ * The telling words of a private text: names and other capitalized words of
+ * three letters or more that do not begin a sentence and are not common
+ * words, and every run of three words in a row that holds at least two
+ * telling words ("the willow walk"). A common word alone never counts, so
+ * a share that says "garden" or "the trees" is never stopped by it.
+ */
+export function tellingWords(text: string): { words: string[]; phrases: string[] } {
+  const words: string[] = [];
+  const all: string[] = [];
+  for (const m of Array.from(text.matchAll(WORD))) {
+    const w = bare(m[0]);
+    all.push(w);
+    if (!UPPER.test(w) || !telling(w)) continue;
+    // the first word of a line or a sentence is capitalized anyway, so it says nothing
+    const before = text.slice(0, m.index).replace(/[\s"'“‘([]+$/, "");
+    if (!before || /[.!?:;\n]$/.test(before)) continue;
+    words.push(w);
+  }
+  const phrases: string[] = [];
+  for (let i = 0; i + 3 <= all.length; i++) {
+    const run = all.slice(i, i + 3);
+    const phrase = run.join(" ");
+    if (run.filter(telling).length >= 2 && phrase.length >= 12) phrases.push(phrase);
+  }
+  return { words, phrases };
+}
+
+/** One private string the share guard looks for. `typed` ones are looked for only in the words the couple types for the share. */
+export interface PrivateString {
+  text: string;
+  shown: string;
+  what: string;
+  typed?: boolean;
+}
+
 /** Every private string of a design, with a note of what it is. The signature the couple chose frees the names it holds. */
-export function privateStrings(src: Source, signature = ""): { text: string; shown: string; what: string }[] {
-  const out: { text: string; shown: string; what: string }[] = [];
+export function privateStrings(src: Source, signature = ""): PrivateString[] {
+  const out: PrivateString[] = [];
   const seen = new Set<string>();
   const sig = norm(signature);
   // a signature the couple chose frees whatever it holds
   const free = (name: string) => !!sig && (sig === name || stands(sig, name));
-  const add = (raw: unknown, what: string, min = 3) => {
+  const add = (raw: unknown, what: string, min = 3, typed = false) => {
     if (typeof raw !== "string") return;
     const t = norm(raw);
     if (t.length < min || seen.has(t) || free(t)) return;
     seen.add(t);
-    out.push({ text: t, shown: raw.trim(), what });
+    out.push({ text: t, shown: raw.trim(), what, ...(typed ? { typed: true } : {}) });
+  };
+  /** the telling words of a private text, looked for in the share's own words */
+  const addWords = (raw: unknown, what: string) => {
+    if (typeof raw !== "string") return;
+    const { words, phrases } = tellingWords(raw);
+    for (const w of words) add(w, what, 3, true);
+    for (const p of phrases) add(p, what, 12, true);
   };
   const plan = src.plan;
 
@@ -483,10 +552,28 @@ export function privateStrings(src: Source, signature = ""): { text: string; sho
   for (const j of src.after?.journal ?? []) {
     add(j.name, "a journal name", 2);
     add(j.text, "the journal");
+    // the name kept on a remembrance tree, whole and word by word, wherever it would stand
+    if (isRemembrance(j)) {
+      const { name } = readRemembrance(j.text);
+      add(name, "the name of someone we remember", 2);
+      for (const m of Array.from(name.matchAll(WORD))) {
+        const w = bare(m[0]);
+        if (telling(w)) add(w, "the name of someone we remember");
+      }
+    }
   }
   for (const k of src.after?.kin ?? []) {
     add(k.name, "a family name", 2);
     add(k.note, "a family note");
+  }
+  // the telling words of the most private words, looked for in what the couple types for the share
+  for (const seat of ["a", "b"] as const) for (const v of Object.values(plan.couple.seats[seat]?.vows ?? {})) addWords(v, "a word from our vows");
+  addWords(plan.couple.howWeMet, "a word from how we met");
+  addWords(plan.settings.forWhom, "a word from who the land is for");
+  for (const j of src.after?.journal ?? []) {
+    // the app's own note about a takedown is not the couple's words
+    if (!j.private || j.text === TAKEN_DOWN) continue;
+    addWords(isRemembrance(j) ? readRemembrance(j.text).words : j.text, isRemembrance(j) ? "a word kept on a remembrance tree" : "a word from a private note");
   }
   for (const e of Object.values(src.priv?.emails ?? {})) add(e, "an email", 5);
   for (const e of Object.values(src.priv?.guestEmails ?? {})) add(e, "an email", 5);
@@ -509,8 +596,14 @@ export function leaks(pub: PublicDesign, docs: Source, extra: string[] = []): st
   strings(pub, texts, keys);
   const hay = norm(texts.join("\n"));
   const squashed = squash(hay);
+  // the words the couple types for the share themselves: the title, the few words and the signature
+  const typedHay = norm([pub.title, pub.about ?? "", pub.by ?? ""].join("\n"));
+  const typedSquashed = squash(typedHay);
   const found: string[] = [];
-  for (const p of privateStrings(docs, pub.by ?? "")) if (stands(hay, p.text) || stands(squashed, p.text)) found.push(p.shown);
+  for (const p of privateStrings(docs, pub.by ?? "")) {
+    const [h, sq] = p.typed ? [typedHay, typedSquashed] : [hay, squashed];
+    if (stands(h, p.text) || stands(sq, p.text)) found.push(p.shown);
+  }
   for (const x of extra) {
     const t = norm(x);
     if (t.length >= 8 && hay.includes(t)) found.push(x);

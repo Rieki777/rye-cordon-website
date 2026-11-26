@@ -17,6 +17,7 @@ import { Card, Button, ButtonRow, Empty, Field, TextArea } from "@/components/we
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { REMEMBRANCE } from "@shared/wedding/copy";
+import { isRemembrance, readRemembrance, remembranceText } from "@shared/wedding/remembrance";
 import { itemName } from "@shared/wedding/geometry";
 import { dayWords as wordsFor } from "@shared/wedding/dayWords";
 import { LIMITS, ROLE_KIND, type Item, type Journal } from "@shared/wedding/types";
@@ -234,20 +235,8 @@ function GroundMark({ item, inGround }: { item: Item; inGround: boolean }) {
 
 /* ---------------- a remembrance tree ---------------- */
 
-/** A note kept on a remembrance tree's card: private, and starting with the card's own words. */
-export const isRemembrance = (n: Pick<Journal, "private" | "text">) => !!n.private && n.text.startsWith(REMEMBRANCE.prefix);
-
-/** The note the card keeps: "In remembrance of <name>." and, on the next line, the few words. */
-export function remembranceText(name: string, words: string): string {
-  const head = `${REMEMBRANCE.prefix} ${name.trim().replace(/[.\s]+$/, "")}.`;
-  return words.trim() ? `${head}\n${words.trim()}` : head;
-}
-
-/** The name and the words back out of a kept note. */
-export function readRemembrance(text: string): { name: string; words: string } {
-  const [first, ...rest] = text.split("\n");
-  return { name: first.slice(REMEMBRANCE.prefix.length).trim().replace(/\.$/, ""), words: rest.join("\n").trim() };
-}
+// the note's shape lives in shared code, so the share guard reads the name the same way
+export { isRemembrance, readRemembrance, remembranceText };
 
 function RemembranceCard({ item, notes }: { item: Item; notes: Journal[] }) {
   const { act, busy, error } = useWedding();

@@ -8,23 +8,27 @@
  * addresses (12), each partner's own words (13), ids that index plain
  * objects (14), a broken cookie (15), the report mails (16), the public
  * caches (17) and bad bodies and the sign-in link's single use (18).
+ * The second review's findings follow as C1 to C7 (C8 is the dependency
+ * bump, guarded by the whole suite).
  */
 
 import express from "express";
 import { jwtVerify, SignJWT } from "jose";
 import type { AddressInfo } from "net";
 import { afterAll, describe, expect, it } from "vitest";
-import { cleanText, leaks, onOrInside, planOfPublic, publicCopy } from "../../shared/wedding/commons";
+import { cleanText, leaks, onOrInside, planOfPublic, publicCopy, tellingWords } from "../../shared/wedding/commons";
+import { remembranceText } from "../../shared/wedding/remembrance";
+import { stripHidden } from "../../shared/wedding/text";
 import { stepSchema } from "../../shared/wedding/steps";
 import { LIMITS, type Docs, type Links, type Shared } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
-import { healthAnswer, ownsItsBody } from "../_core/http";
+import { healthAnswer, ownsItsBody, SECURITY_HEADERS } from "../_core/http";
 import { readTakedown } from "./commons";
 import { acceptImage, cleanImage } from "./imagefile";
-import { holdsSecret, jpegOf, pngOf, SECRET_GPS, webpOf } from "./imagefixtures";
+import { cat, chunk, holdsSecret, jpegOf, pngOf, riffChunk, SECRET_GPS, webpOf } from "./imagefixtures";
 import { registerWeddingRoutes, type WeddingHandle, type WeddingOptions } from "./index";
 import { createLibrary } from "./library";
-import { addressOf, createLimiter } from "./limits";
+import { addressOf, createLimiter, DEFAULT_LIMITS } from "./limits";
 import { quoted, type Mail } from "./mail";
 import { createNeighbors } from "./neighbors";
 import { createOutbound } from "./outbound";
@@ -33,7 +37,7 @@ import { createPlace } from "./place";
 import { readCookie } from "./session";
 import { signingSecret } from "./secret";
 import { checkStore, memoryStore, pickStore, watchStore, type WeddingStore } from "./store";
-import { ELDER, GUEST, hh, PA, PB, run, seededWedding } from "./testkit";
+import { ELDER, freshWedding, GUEST, hh, PA, PB, run, seededWedding } from "./testkit";
 
 const T0 = Date.parse("2026-11-25T10:00:00.000Z");
 const code = (fn: () => unknown): string | undefined => {
@@ -891,5 +895,319 @@ describe("18. bad bodies get the usual JSON answer, and a used sign-in link stay
     // and the claim the token carries is still a good signature: only the store's record refuses it
     const { payload } = await jwtVerify(token, new TextEncoder().encode(signingSecret()));
     expect(payload.purpose).toBe("magic");
+  });
+});
+
+/* ---------------- C1. a land design's circle opens only with a planting day ---------------- */
+
+describe("C1. a land design without a planting day has no working household or guest link", () => {
+  const land = () => {
+    const d = freshWedding();
+    d.plan.kind = "land";
+    return d;
+  };
+
+  it("refuses household.add and turning the guest link on in the reducer, and allows both once a planting day is called", () => {
+    const d = land();
+    expect(code(() => run(d, { step: "household.add", name: "The Larsens", praise: "Kind." }, PA))).toBe("not-allowed");
+    expect(code(() => run(d, { step: "guestLink.set", on: true }, PA))).toBe("not-allowed");
+    // turning it off is always fine
+    expect(code(() => run(d, { step: "guestLink.set", on: false }, PA))).toBeUndefined();
+    const called = run(d, { step: "plan.plantingDay", on: true }, PA).docs;
+    expect(code(() => run(called, { step: "household.add", name: "The Larsens", praise: "Kind." }, PA))).toBeUndefined();
+    expect(code(() => run(called, { step: "guestLink.set", on: true }, PA))).toBeUndefined();
+    // a wedding is as it always was
+    expect(code(() => run(freshWedding(), { step: "household.add", name: "The Larsens", praise: "Kind." }, PA))).toBeUndefined();
+  });
+
+  it("refuses the same over HTTP before any planting day, while the elders' link works", async () => {
+    const S = await serve();
+    const a = S.b();
+    const made = await a.create({ kind: "land", name: "Our private homestead" });
+    const sid = made.body.sid as string;
+    expect((await a.do(sid, { step: "household.add", name: "The Larsens", praise: "Kind." })).status).toBe(403);
+    expect((await a.do(sid, { step: "guestLink.set", on: true })).status).toBe(403);
+    const links: Links = (await a.raw("GET", "/api/w/links", { sid })).body;
+    expect(links.guest).toBeUndefined();
+    expect(links.households).toEqual({});
+    const elder = S.b();
+    const es = await elder.open(links.elder);
+    expect(es.status).toBe(200);
+    expect((await elder.raw("GET", "/api/w/me", { sid: es.body.sid })).status).toBe(200);
+  });
+
+  it("closes the links when the planting day is called off, and opens the very same links again when it is called on", async () => {
+    const S = await serve();
+    const a = S.b();
+    const made = await a.create({ kind: "land", name: "Our private homestead" });
+    const sid = made.body.sid as string;
+    const item = (await a.do(sid, { step: "item.add", item: { role: "orchard", label: "the pear", at: { x: 10, y: 10 }, qty: 9, when: "day", gift: { open: true } } })).body.id as string;
+    expect((await a.do(sid, { step: "plan.plantingDay", on: true })).status).toBe(200);
+    const hid = (await a.do(sid, { step: "household.add", name: "The Larsens", praise: "Kind." })).body.id as string;
+    expect((await a.do(sid, { step: "guestLink.set", on: true })).status).toBe(200);
+    const links: Links = (await a.raw("GET", "/api/w/links", { sid })).body;
+    const house = S.b();
+    const hs = (await house.open(links.households[hid])).body.sid as string;
+    const guest = S.b();
+    const gs = (await guest.open(links.guest!)).body.sid as string;
+    const elder = S.b();
+    const es = (await elder.open(links.elder)).body.sid as string;
+    expect((await house.raw("GET", "/api/w/me", { sid: hs })).status).toBe(200);
+    expect((await guest.raw("GET", "/api/w/me", { sid: gs })).status).toBe(200);
+
+    expect((await a.do(sid, { step: "plan.plantingDay", on: false })).status).toBe(200);
+    // reading, writing and opening again are all shut, with the kind "closed" answer
+    for (const [x, s] of [[house, hs], [guest, gs]] as const) {
+      const me = await x.raw("GET", "/api/w/me", { sid: s });
+      expect(me.status).toBe(401);
+      expect(me.body).toEqual({ error: "closed" });
+      expect(me.text).not.toContain("Our private homestead");
+      expect((await x.do(s, { step: "claim.add", itemId: item, qty: 1, name: "Ana" })).status).toBe(401);
+      expect((await x.do(s, { step: "rhyme.add", name: "Ana", text: "A pear for the bear" })).status).toBe(401);
+    }
+    for (const key of [links.households[hid], links.guest!]) {
+      const fresh = await S.b().open(key);
+      expect(fresh.status).toBe(401);
+      expect(fresh.body).toEqual({ error: "closed" });
+    }
+    // the elders and the partners go on as before
+    expect((await elder.raw("GET", "/api/w/me", { sid: es })).status).toBe(200);
+    expect((await a.raw("GET", "/api/w/me", { sid })).status).toBe(200);
+    expect((await a.do(sid, { step: "plan.name", name: "Still ours" })).status).toBe(200);
+    // the links themselves are not replaced
+    expect((await a.raw("GET", "/api/w/links", { sid })).body).toEqual(links);
+
+    expect((await a.do(sid, { step: "plan.plantingDay", on: true })).status).toBe(200);
+    expect((await house.raw("GET", "/api/w/me", { sid: hs })).status).toBe(200);
+    expect((await guest.raw("GET", "/api/w/me", { sid: gs })).status).toBe(200);
+    expect((await S.b().open(links.guest!)).status).toBe(200);
+    expect((await S.b().open(links.households[hid])).status).toBe(200);
+  });
+});
+
+/* ---------------- C2. the content security policy ---------------- */
+
+describe("C2. every page says no plugins and no other base address, and still allows the site's own embeds", () => {
+  it("adds object-src and base-uri beside frame-ancestors, and nothing that would block a script", () => {
+    const csp = SECURITY_HEADERS["Content-Security-Policy"];
+    expect(csp).toContain("frame-ancestors 'self'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("base-uri 'self'");
+    expect(csp).not.toMatch(/script-src|default-src/);
+  });
+});
+
+/* ---------------- C3. pictures keep only the chunks a still picture needs ---------------- */
+
+describe("C3. a PNG or a WebP keeps only what a still picture needs", () => {
+  const te = (x: string) => new TextEncoder().encode(x);
+  const has = (b: Uint8Array, x: string) => Buffer.from(b).includes(x);
+
+  it("drops a PNG's private chunks, content credentials, animation and trailer, and keeps what draws it", () => {
+    const plain = pngOf(64, 64);
+    const iend = plain.length - 12;
+    const extra = cat(
+      chunk("prVt", te("PRIVATE-CHUNK-SECRET")),
+      chunk("caBX", te(`c2pa device ${SECRET_GPS}`)),
+      chunk("acTL", Uint8Array.from([0, 0, 0, 2, 0, 0, 0, 0])),
+      chunk("bKGD", Uint8Array.from([0, 0])),
+      chunk("pHYs", Uint8Array.from([0, 0, 11, 19, 0, 0, 11, 19, 1])),
+    );
+    // after IHDR (8 + 25 bytes), before the image data
+    const dirty = cat(plain.subarray(0, 33), extra, plain.subarray(33, iend), plain.subarray(iend), te("TRAILER-SECRET"));
+    const c = cleanImage(dirty)!;
+    expect(c).toMatchObject({ type: "image/png", w: 64, h: 64 });
+    for (const gone of ["PRIVATE-CHUNK-SECRET", "caBX", SECRET_GPS, "acTL", "bKGD", "TRAILER-SECRET"]) expect(has(c.body, gone), gone).toBe(false);
+    for (const kept of ["IHDR", "IDAT", "IEND", "pHYs"]) expect(has(c.body, kept), kept).toBe(true);
+    // and a plain picture is the same picture after
+    expect(Buffer.from(cleanImage(plain)!.body).equals(Buffer.from(plain))).toBe(true);
+  });
+
+  it("drops a WebP's chunks of an app's own, and refuses a moving WebP", () => {
+    const plain = webpOf(64, 64);
+    const le = (n: number) => Uint8Array.from([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]);
+    const riff = (b: Uint8Array) => cat(te("RIFF"), le(b.length + 4), te("WEBP"), b);
+    const c = cleanImage(riff(cat(plain.subarray(12), riffChunk("prVt", te("PRIVATE-CHUNK-SECRET")), riffChunk("c2pa", te(SECRET_GPS)))))!;
+    expect(c).toMatchObject({ type: "image/webp", w: 64, h: 64 });
+    expect(has(c.body, "PRIVATE-CHUNK-SECRET")).toBe(false);
+    expect(has(c.body, SECRET_GPS)).toBe(false);
+    expect(has(c.body, "VP8L")).toBe(true);
+    // the RIFF size is right after the cut
+    expect(c.body.length - 8).toBe(c.body[4] | (c.body[5] << 8) | (c.body[6] << 16) | (c.body[7] << 24));
+    const moving = riff(cat(plain.subarray(12), riffChunk("ANIM", new Uint8Array(6)), riffChunk("ANMF", new Uint8Array(16))));
+    expect(cleanImage(moving)).toBeNull();
+  });
+});
+
+/* ---------------- C4. the share guard knows the most private words ---------------- */
+
+describe("C4. a share is stopped by the name of someone remembered and the telling words of the vows, how we met and who the land is for", () => {
+  const src = () => {
+    const d = freshWedding();
+    d.plan.kind = "land";
+    d.after.journal.push({ id: "jr1", name: "John", by: "partner", seat: "a", text: remembranceText("Ottoline Fairweather", "She kept bees."), createdAt: "t", private: true });
+    d.after.journal.push({ id: "jr2", name: "John", by: "partner", seat: "a", text: "Our private line about the Marchbanks farm", createdAt: "t", private: true });
+    d.plan.couple.seats.a.vows = { you: "I promise the willow walk, under the Oak we wait." } as never;
+    d.plan.couple.howWeMet = "we met at the Lindqvist bakery";
+    d.plan.settings.forWhom = "for little Peregrine";
+    d.plan.items.push({ id: "it1", role: "great-tree", label: "Oak", at: { x: 5, y: 5 }, qty: 1, when: "day", gift: { open: false } } as never);
+    return d;
+  };
+  const found = (about: string, title = "A quiet land") => leaks(publicCopy(src(), { id: "abcdefghijkl", title, about, picture: false, at: "t", renewedAt: "t" }), src());
+
+  it("finds each of them as a word, and says what it found", () => {
+    const cases: [string, string][] = [
+      ["In memory of Ottoline under the apple", "Ottoline"],
+      ["The Fairweather orchard", "Fairweather"],
+      ["Near the Marchbanks farm", "Marchbanks"],
+      ["A garden for Peregrine", "Peregrine"],
+      ["We walk the willow walk", "the willow walk"],
+      ["since the Lindqvist bakery", "Lindqvist"],
+    ];
+    for (const [about, word] of cases) expect(found(about), about).toContain(word);
+    expect(found("x", "Ottoline's orchard")).toContain("Ottoline");
+  });
+
+  it("never stops a share over common words, or over a plant the vows happen to name", () => {
+    for (const about of [
+      "A garden for the family under the apple trees",
+      "We planted it in May with friends and our children",
+      "A walk under the willow, by the pond",
+      "A pear at the gate, for everyone",
+      "Our land, our love, our home",
+    ]) {
+      expect(found(about), about).toEqual([]);
+    }
+  });
+
+  it("reads names and capitalized words that do not begin a sentence, and runs of three telling words", () => {
+    const t = tellingWords("Lindqvist was there. We met at the Lindqvist bakery with Ana and May.");
+    expect(t.words).toEqual(["Lindqvist", "Ana"]);
+    expect(t.phrases).toContain("the Lindqvist bakery");
+    for (const plain of ["I promise to walk with you", "We will plant a tree in the garden"]) expect(tellingWords(plain).phrases, plain).toEqual([]);
+  });
+
+  it("refuses such a share over HTTP with what it found", async () => {
+    const S = await serve({ limits: { shareAddr: 1000 } });
+    const a = S.b();
+    const made = await a.create({ kind: "land", name: "Quiet" });
+    const sid = made.body.sid as string;
+    expect((await a.do(sid, { step: "settings.set", forWhom: "for little Peregrine" })).status).toBe(200);
+    const r = await a.raw("POST", "/api/w/share", { sid, json: { title: "A quiet land", about: "A garden for Peregrine" } });
+    expect(r.status).toBe(422);
+    expect(r.body.found).toContain("Peregrine");
+    expect((await a.raw("POST", "/api/w/share", { sid, json: { title: "A quiet land", about: "A garden for the family" } })).status).toBe(200);
+  });
+});
+
+/* ---------------- C5. a gathering on one Wi-Fi ---------------- */
+
+describe("C5. a real gathering of 150 people on one Wi-Fi is never locked out", () => {
+  it("lets 150 guests from one address open the link, claim, write a rhyme, arrive and plant within the hour", async () => {
+    const S = await serve();
+    const W = await wedding(S);
+    const tree = (await W.a.do(W.sid, { step: "item.add", item: { role: "orchard", label: "the orchard", at: { x: 20, y: 20 }, qty: 400, when: "day", gift: { open: true } } })).body.id as string;
+    const statuses: number[] = [];
+    const wifi = "192.168.7.1";
+    for (let n = 0; n < 150; n++) {
+      const g = S.b();
+      g.ip = wifi;
+      const opened = await g.open(W.links.guest!);
+      statuses.push(opened.status);
+      const s = opened.body.sid as string;
+      const claim = await g.do(s, { step: "claim.add", itemId: tree, qty: 1, name: `Guest ${n}` });
+      statuses.push(claim.status);
+      statuses.push((await g.do(s, { step: "rhyme.add", name: `Guest ${n}`, text: `A tree for the two of you, number ${n}` })).status);
+      statuses.push((await g.do(s, { step: "day.arrive", claimId: claim.body.id, here: true })).status);
+      statuses.push((await g.do(s, { step: "item.planted", itemId: tree, planted: true })).status);
+    }
+    expect(statuses.length).toBe(750);
+    expect(statuses.filter((x) => x !== 200)).toEqual([]);
+    // the couple, on the same Wi-Fi, still work
+    W.a.ip = wifi;
+    expect((await W.a.do(W.sid, { step: "day.at", at: 3 })).status).toBe(200);
+  }, 60_000);
+
+  it("still holds one person to their own share of gifts and rhymes, and guessing at keys to its own budget", async () => {
+    const S = await serve({ limits: { give: 3, openMiss: 4 } });
+    const W = await wedding(S);
+    const g = await W.as(W.links.guest!);
+    const codes = [];
+    for (let n = 0; n < 5; n++) codes.push((await g.x.do(g.s, { step: "rhyme.add", name: "Ana", text: `rhyme ${n}` })).status);
+    expect(codes).toEqual([200, 200, 200, 429, 429]);
+    // another guest is not held back by the first
+    const g2 = await W.as(W.links.guest!);
+    expect((await g2.x.do(g2.s, { step: "rhyme.add", name: "Bo", text: "mine" })).status).toBe(200);
+    const guesser = S.b();
+    const misses = [];
+    for (let n = 0; n < 6; n++) misses.push((await guesser.open(W.links.guest!.slice(0, -2) + `z${n}`)).status);
+    expect(misses.slice(0, 4)).toEqual([404, 404, 404, 404]);
+    expect(misses.slice(4)).toEqual([429, 429]);
+  });
+
+  it("keeps the address backstops far above one person's share", () => {
+    expect(DEFAULT_LIMITS.giveAddr).toBeGreaterThanOrEqual(150 * 3);
+    expect(DEFAULT_LIMITS.openAddr).toBeGreaterThanOrEqual(150 * 4);
+    expect(DEFAULT_LIMITS.steps).toBeGreaterThanOrEqual(150 * 6);
+    expect(DEFAULT_LIMITS.give).toBeLessThan(DEFAULT_LIMITS.giveAddr);
+    expect(DEFAULT_LIMITS.openMiss).toBeLessThan(DEFAULT_LIMITS.openAddr);
+  });
+});
+
+/* ---------------- C6. a private note is a partner's ---------------- */
+
+describe("C6. only a partner keeps a private journal note", () => {
+  it("refuses journal.add with private from a household or a guest, over HTTP, and keeps it for a partner", async () => {
+    const S = await serve();
+    const W = await wedding(S);
+    const h = await W.as(W.links.households[W.h1]);
+    expect((await h.x.do(h.s, { step: "claim.add", itemId: W.item, qty: 1, name: "Hanna" })).status).toBe(200);
+    const note = { step: "journal.add", itemId: W.item, name: "Hanna", text: "Our secret" };
+    const refused = await h.x.do(h.s, { ...note, private: true });
+    expect(refused.status).toBe(403);
+    expect(refused.body).toEqual({ error: "not-allowed" });
+    expect((await h.x.do(h.s, note)).status).toBe(200);
+    const mine = await W.a.do(W.sid, { step: "journal.add", text: "Ours alone", private: true });
+    expect(mine.status).toBe(200);
+    expect(mine.body.view.after.journal.find((j: any) => j.text === "Ours alone")).toMatchObject({ private: true });
+  });
+});
+
+/* ---------------- C7. text with nothing hidden in it ---------------- */
+
+describe("C7. every text a step carries loses its control and direction characters, and keeps every script and emoji", () => {
+  const U = (...cp: number[]) => String.fromCodePoint(...cp);
+  const ZWJ = U(0x200d);
+  const RLO = U(0x202e);
+  const ZWSP = U(0x200b);
+  const said = (text: string) => {
+    const r = stepSchema.safeParse({ step: "rhyme.add", name: "Ana", text });
+    return r.success ? (r.data as { text: string }).text : null;
+  };
+
+  it("takes out a direction override, a zero width space and control characters", () => {
+    expect(said(`a${U(0)}b${RLO}c${ZWSP}d`)).toBe("a bcd");
+    expect(said(`abc${U(0x2066)}def${U(0x2069)}${U(0x200f)}`)).toBe("abcdef");
+    expect(said(`${RLO}${ZWSP}`)).toBeNull();
+    const house = stepSchema.safeParse({ step: "household.add", name: `The ${RLO}Larsens`, praise: `Kind${U(7)}` });
+    expect(house.success && (house.data as { name: string; praise: string })).toEqual(expect.objectContaining({ name: "The Larsens", praise: "Kind" }));
+  });
+
+  it("keeps Hebrew, Arabic, Japanese, an emoji family joined with zero width joiners, and a newline", () => {
+    const family = `${U(0x1f468)}${ZWJ}${U(0x1f469)}${ZWJ}${U(0x1f467)}`;
+    const farmer = `${U(0x1f469, 0x1f3fd)}${ZWJ}${U(0x1f33e)} in the field`;
+    const persian = `${U(0x645, 0x6cc)}${U(0x200c)}${U(0x62e, 0x648, 0x627, 0x647, 0x645)}`;
+    for (const t of ["שלום עליכם", "مرحبا بكم", "木を植える日", family, farmer, "first line\nsecond line", persian]) {
+      expect(said(t), t).toBe(t);
+    }
+    // a joiner between letters is not kept
+    expect(said(`Jo${ZWJ}hn`)).toBe("John");
+    expect(stripHidden("a\r\nb")).toBe("a\nb");
+  });
+
+  it("is the same cleaning the public copy uses", () => {
+    expect(cleanText(`abc${U(0)}${U(7)}def${RLO} ghi${ZWJ}`, 80)).toBe("abc def ghi");
+    const family = `${U(0x1f468)}${ZWJ}${U(0x1f469)}${ZWJ}${U(0x1f467)}`;
+    expect(cleanText(`${family} garden`, 80)).toBe(`${family} garden`);
   });
 });

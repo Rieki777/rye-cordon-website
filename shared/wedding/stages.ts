@@ -79,3 +79,11 @@ export const stagesFor = (role: Role, kind: PlanKind = "wedding", plantingDay = 
   );
 export const homeStage = (role: Role): StageId => (role === "partner" ? "design" : role === "elder" ? "elders" : "invitation");
 export const isStage = (id: string): id is StageId => STAGES.some((s) => s.id === id);
+
+/**
+ * Is the circle (households and guests) open for this design? A wedding
+ * always has one. A land design has one only while it has called a planting
+ * day: before that, and after it is called off, its household and guest
+ * links open nothing. Elders ("Other eyes") are not part of this.
+ */
+export const circleOpen = (plan: { kind?: PlanKind; plantingDay?: boolean }): boolean => plan.kind !== "land" || !!plan.plantingDay;
