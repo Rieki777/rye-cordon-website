@@ -1185,7 +1185,16 @@ export function booksLayout(land: Land): ItemIn[] {
   if (famItem?.at) {
     const under = result.find((i) => i.role === "groundcover" && i.area && i.at && i.at.x === famItem.at!.x && i.at.y === famItem.at!.y);
     const room = under?.area ?? fr.toArea({ w: clW, h: clH });
-    result.push(groveItem(famItem.at, room));
+    // the grove reaches a little past the ground cover under the family tree, so its ring of room for the trees to come shows round it,
+    // as far as the land's line allows
+    const c = famItem.at;
+    const fitsAt = (k: number) =>
+      Array.from({ length: 24 }, (_, i) => (i / 24) * Math.PI * 2).every((t) => {
+        const p = { x: c.x + ((room.w * k) / 2 + 0.6) * Math.cos(t), y: c.y + ((room.h * k) / 2 + 0.6) * Math.sin(t) };
+        return p.x >= 0 && p.y >= 0 && p.x <= W && p.y <= D && onTheLand(land, p);
+      });
+    const k = [1.45, 1.3, 1.15].find(fitsAt) ?? 1;
+    result.push(groveItem(c, { w: room.w * k, h: room.h * k }));
   }
   return result;
 }

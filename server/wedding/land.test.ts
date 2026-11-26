@@ -1895,10 +1895,10 @@ describe("no line: the old layout is unchanged, to the byte", () => {
     // lane GROVE: every layout now ends with the family grove around the family tree. With the grove taken off the end,
     // each layout is the same to the byte as before (the digests above); the layout with it has the digests below.
     const WITH_GROVE: Record<string, string> = {
-      "10x15": "b5f584bb9d719044",
-      "30x40": "a4b497dc40b5c6a3",
-      "70x70": "32f6d7c6dae61a10",
-      "100x100": "e04842d604bcb52d",
+      "10x15": "ee36ca982d5e0b87",
+      "30x40": "3aeaffcddc7cd114",
+      "70x70": "b16db58102d7469b",
+      "100x100": "b15f899de628dbf5",
     };
     for (const [w, d] of SIZES) {
       const all: string[] = [];

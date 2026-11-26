@@ -54,8 +54,8 @@ export const groveGap = (grove: Pick<Item, "area">): number => {
  */
 export function groveRing(grove: Pick<Item, "at" | "area">): Point[] {
   if (!grove.at || !grove.area) return [];
-  const a = (grove.area.w / 2) * 0.66;
-  const b = (grove.area.h / 2) * 0.66;
+  const a = (grove.area.w / 2) * 0.82;
+  const b = (grove.area.h / 2) * 0.82;
   const around = 2 * Math.PI * Math.sqrt((a * a + b * b) / 2);
   const n = Math.max(3, Math.min(12, Math.round(around / groveGap(grove))));
   const out: Point[] = [];

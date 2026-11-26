@@ -13,7 +13,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "wouter";
 import { Button, ButtonRow, Card, Check, Empty, Field, Segmented, Select, Sheet, TextArea, cap } from "@/components/wedding/kit";
-import LandMap from "@/components/wedding/map";
+import LandMap, { MapFrame } from "@/components/wedding/map";
 import { SpotRing } from "@/components/wedding/map/grove";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
@@ -25,7 +25,6 @@ import {
   birthTreeItem,
   birthTreeLabel,
   familyTreeOf,
-  groveGap,
   groveOf,
   groveTrees,
   inGrove,
@@ -54,14 +53,13 @@ const box = "overflow-hidden rounded-2xl border-[1.5px] border-[var(--wr-line-st
 const hasCircle = (plan: Pick<Plan, "kind" | "plantingDay">) => !(plan.kind === "land" && !plan.plantingDay);
 
 /** The size of a spot's gold ring on this land, in meters. */
-const ringSize = (plan: Pick<Plan, "land">) => Math.max(0.5, (Math.max(plan.land.widthM, plan.land.depthM) / 100) * 1.8);
+const ringSize = (plan: Pick<Plan, "land">) => Math.max(0.5, (Math.max(plan.land.widthM, plan.land.depthM) / 100) * 1.1);
 
 /* ---------------- the spot picker ---------------- */
 
 /** The land from above with a gold ring on a spot. Given `onPick`, a tap on the map moves the ring there. */
 export function SpotMap({ plan, at, onPick, focus, label, pins, extra }: { plan: Plan; at: Point | null; onPick?: (p: Point) => void; focus?: { at: Point; radiusM: number }; label: string; pins?: { id: string; at: Point; label?: string }[]; extra?: ReactNode }) {
-  return (
-    <div className={box} data-spot-map>
+  const map = (
       <LandMap
         plan={plan}
         season="summer"
@@ -75,6 +73,11 @@ export function SpotMap({ plan, at, onPick, focus, label, pins, extra }: { plan:
         {extra}
         {at ? <SpotRing x={at.x} y={at.y} r={ringSize(plan)} /> : null}
       </LandMap>
+  );
+  // a map to tap on can be zoomed, so a spot on a hectare can be found with a finger
+  return (
+    <div className={box} data-spot-map>
+      {onPick && !focus ? <MapFrame plan={plan}>{map}</MapFrame> : map}
     </div>
   );
 }
@@ -366,11 +369,10 @@ export function GrovePage({ item }: { item: Item }) {
               season="summer"
               years={5}
               focus={groveFocus(item)}
-              highlight={heart ? [heart.id] : undefined}
               calloutAction={(id) => (id === item.id ? null : { label: GROVE.page.open, run: () => go("living", id) })}
               label={GROVE.page.map}
             >
-              {next ? <SpotRing x={next.x} y={next.y} r={ringSize(plan)} /> : null}
+              {partner && next ? <SpotRing x={next.x} y={next.y} r={ringSize(plan)} /> : null}
             </LandMap>
           </div>
         </div>
@@ -633,7 +635,6 @@ export function ChildPins({ item, prefixes }: { item: Item; prefixes: { cot: str
   const pins = pinsFor(view.after.journal, item.id);
   if (!pins.length) return null;
   const plan = view.plan;
-  const span = Math.max(...pins.map((p) => Math.hypot(p.at!.x - (item.at?.x ?? 0), p.at!.y - (item.at?.y ?? 0))));
   return (
     <section aria-labelledby="tree-pins" data-child-pins>
       <h2 id="tree-pins" className={heading}>
@@ -645,8 +646,7 @@ export function ChildPins({ item, prefixes }: { item: Item; prefixes: { cot: str
       <div className="max-w-[520px]">
         <SpotMap
           plan={plan}
-          at={null}
-          focus={item.at ? { at: item.at, radiusM: Math.max(8, span * 1.3, groveGap({ area: { w: 8, h: 8 } })) } : undefined}
+          at={item.at ?? null}
           pins={pins.map((p) => ({ id: p.id, at: p.at!, label: pinWord(p, prefixes) }))}
           label={`${GROVE.pins.title}. ${pins.map((p) => pinWord(p, prefixes)).filter(Boolean).join(", ")}.`}
         />
