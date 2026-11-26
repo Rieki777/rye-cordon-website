@@ -6,6 +6,7 @@
 
 import type { NextFunction, Request, Response } from "express";
 import { KNOWN_ROUTES, isWeddingPage, type MetaLookups } from "../../shared/pageMeta";
+import { createHash } from "crypto";
 
 /** Headers every response carries. */
 export const SECURITY_HEADERS: Record<string, string> = {
@@ -42,6 +43,24 @@ export function healthAnswer(store: { ok: boolean | null; store: string; error?:
     status: ok ? 200 : 503,
     body: { ok, store: store?.store ?? "starting", ...(store?.ok === null ? { checking: true } : {}), ...(store?.error ? { error: store.error } : {}) },
   };
+}
+
+/**
+ * The script policy for the app's pages: scripts only from this site, plus
+ * the exact inline scripts and inline handlers the built index.html carries
+ * (by hash, worked out from the file itself, so a rebuild can't drift from
+ * it). An injected script anywhere else does not run. Everything else the
+ * page loads (images, styles, fonts, YouTube frames) is left as it was.
+ */
+export function pagePolicy(html: string): string {
+  // browsers read CRLF as LF before they hash an inline script, so hash what they see
+  const sha = (code: string) => `'sha256-${createHash("sha256").update(code.replace(/\r\n?/g, "\n"), "utf8").digest("base64")}'`;
+  const inline = Array.from(html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g))
+    .filter((m) => !/type="application\/ld\+json"/.test(m[0]))
+    .map((m) => sha(m[1]));
+  const handlers = Array.from(html.matchAll(/\son[a-z]+="([^"]*)"/g)).map((m) => sha(m[1].replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&")));
+  const script = ["'self'", ...Array.from(new Set(inline)), ...(handlers.length ? ["'unsafe-hashes'", ...Array.from(new Set(handlers))] : [])].join(" ");
+  return `script-src ${script}; object-src 'none'; base-uri 'self'; frame-ancestors 'self'`;
 }
 
 export function securityHeaders(_req: Request, res: Response, next: NextFunction) {

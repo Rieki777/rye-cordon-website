@@ -104,7 +104,7 @@ function DownloadGate() {
         The whole book is free to read right here, no email needed. If you want
         the PDFs to keep or print, drop your address and they are yours.
       </p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <div className="relative flex-1">
           <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/40" />
           <input

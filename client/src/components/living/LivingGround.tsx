@@ -66,6 +66,10 @@ export type ForestApi = {
   /** the building a tap will place, or null */
   pickBuilding: (id: string | null) => void;
   undoBuilding: () => boolean;
+  /** keyboard: place the picked building on open land on screen */
+  placeSomewhere: () => boolean;
+  /** keyboard: select the next building on screen, opening its remove button */
+  pickNextBuilding: () => boolean;
   /** how many plants and buildings are on screen right now */
   visible: () => number;
   removeBuilding: (key: number) => void;
@@ -1466,6 +1470,32 @@ export default function LivingGround({
         if (hutSel) pickHut(null);
         loadVillage();
       },
+      placeSomewhere: () => {
+        if (!picked) return false;
+        for (let i = 0; i < 160; i++) {
+          const x = W * (0.06 + Math.random() * 0.88);
+          const y = H * (0.2 + Math.random() * 0.72);
+          if (landAt(x, y)) {
+            place(x, y, picked);
+            return true;
+          }
+        }
+        return false;
+      },
+      pickNextBuilding: () => {
+        const seen = village
+          .filter((h) => !h.dying)
+          .filter((h) => {
+            const x = sx(h.u);
+            const y = sy(h.v);
+            return x > -20 && x < W + 20 && y > 80 && y < H + 20;
+          })
+          .sort((a, b) => sx(a.u) - sx(b.u));
+        if (!seen.length) return false;
+        const at = seen.findIndex((h) => h.key === hutSel);
+        pickHut(seen[(at + 1) % seen.length]);
+        return true;
+      },
       undoBuilding: () => {
         const last = history.pop();
         if (!last) return false;
@@ -1833,6 +1863,14 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   const undo = () => {
     if (!api.current?.undoBuilding()) setBuildMsg("Nothing to undo yet.");
   };
+  // the same building, placed and chosen without a pointer
+  const placeForMe = () => {
+    if (!pick) return setBuildMsg("Pick a building first.");
+    if (!api.current?.placeSomewhere()) setBuildMsg("No open ground on screen right now. Scroll to some open land and try again.");
+  };
+  const selectNext = () => {
+    if (!api.current?.pickNextBuilding()) setBuildMsg("No buildings on screen right now. Scroll to where you built.");
+  };
   // focus follows you: into the bar, into the palette, and back to the button
   useEffect(() => {
     if (view === "see") buildBtn.current?.focus({ preventScroll: true });
@@ -2131,6 +2169,12 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
               </p>
             </div>
             <div className="lg-build-actions">
+              <button type="button" className="lg-btn" onClick={placeForMe} disabled={!pick}>
+                Place it for me
+              </button>
+              <button type="button" className="lg-btn" onClick={selectNext} disabled={!village}>
+                Select a building
+              </button>
               <button type="button" className="lg-btn" onClick={undo} disabled={!village}>
                 Undo
               </button>

@@ -170,3 +170,46 @@ describe("the commons' public pages", () => {
     for (const p of ["/", "/games", "/spaceship", "/w", "/blog/x", "/games/weddingx"]) expect(isAppRoute(p), p).toBe(false);
   });
 });
+
+
+describe("the page without JavaScript", () => {
+  it("says what each page is, not the home page's introduction", async () => {
+    const { injectMeta, metaFor } = await import("../shared/pageMeta");
+    const { readFileSync } = await import("fs");
+    const { join } = await import("path");
+    const html = readFileSync(join(__dirname, "../client/index.html"), "utf8");
+    const roles = injectMeta(html, metaFor("/roles"));
+    const ns = roles.slice(roles.indexOf("<main style"), roles.indexOf("</noscript>", roles.indexOf("<main")));
+    expect(ns).not.toContain("Earth is a multiplayer game.</h1>");
+    expect(ns).toContain(metaFor("/roles").description.slice(0, 40).replace(/&/g, "&amp;"));
+    const home = injectMeta(html, metaFor("/"));
+    expect(home).toContain("<h1>Earth is a multiplayer game.</h1>");
+  });
+});
+
+describe("the script policy", () => {
+  it("allows only this site's scripts and the page's own inline code, by hash", async () => {
+    const { pagePolicy } = await import("../server/_core/http");
+    const { createHash } = await import("crypto");
+    const html = `<head><script>document.documentElement.classList.add("x")</script><link rel="preload" onload="this.rel='stylesheet'" /><script type="application/ld+json">{"a":1}</script><script type="module" src="/assets/a.js"></script></head>`;
+    const p = pagePolicy(html);
+    const h = (s: string) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
+    expect(p).toContain("script-src 'self'");
+    expect(p).toContain(h('document.documentElement.classList.add("x")'));
+    expect(p).toContain("'unsafe-hashes'");
+    expect(p).toContain(h("this.rel='stylesheet'"));
+    expect(p).not.toContain("unsafe-inline");
+    expect(p).toContain("object-src 'none'");
+  });
+});
+
+describe("the script policy and line endings", () => {
+  it("hashes an inline script the way the browser reads it (CRLF as LF), and skips src scripts", async () => {
+    const { pagePolicy } = await import("../server/_core/http");
+    const { createHash } = await import("crypto");
+    const p = pagePolicy(`<script>\r\n  a()\r\n</script><script type="module" crossorigin src="/x.js"></script>`);
+    const h = (s: string) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
+    expect(p).toContain(h("\n  a()\n"));
+    expect(p).not.toContain(h(""));
+  });
+});

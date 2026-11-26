@@ -793,7 +793,7 @@ async function isolation(X, Y) {
       const r = await Y.ya.post("/api/w/do", step, ySid);
       must(r.status() >= 400 && r.status() < 500, `${step.step} with an id of X answered ${r.status()}`);
     }
-    const guestCtx = await browser.newContext();
+    const guestCtx = await browser.newContext({ bypassCSP: true });
     opened.push(guestCtx);
     const o = await guestCtx.request.post(`${BASE}/api/w/open`, { data: { key: Y.hhKey } });
     const gs = (await o.json()).sid;
@@ -1381,7 +1381,7 @@ async function landDesigner(opts, label) {
       must(/^image\/(jpeg|png|webp)/.test(mine.headers()["content-type"] ?? ""), `content type ${mine.headers()["content-type"]}`);
       must((mine.headers()["x-content-type-options"] ?? "") === "nosniff", "no nosniff on the picture");
       must(/private/.test(mine.headers()["cache-control"] ?? ""), `Cache-Control is "${mine.headers()["cache-control"]}", not private`);
-      const noCookie = await browser.newContext();
+      const noCookie = await browser.newContext({ bypassCSP: true });
       opened.push(noCookie);
       const tries = [
         ["another design's session", await other.ctx.request.get(url(replaced.id), { headers: { "X-Wedding": other.sid } })],

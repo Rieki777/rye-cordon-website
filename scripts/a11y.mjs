@@ -51,7 +51,7 @@ async function scan(page, label) {
  */
 async function designTabs(width) {
   const phone = width < 1024;
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce", bypassCSP: true });
   const page = await ctx.newPage();
   try {
     await page.goto(`${BASE}/w/new?way=land`, { waitUntil: "load", timeout: 60000 });
@@ -75,7 +75,7 @@ async function designTabs(width) {
 }
 
 for (const width of [1280, 390]) {
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce", bypassCSP: true });
   const page = await ctx.newPage();
   for (const route of ROUTES) {
     await page.goto(BASE + route, { waitUntil: "load", timeout: 60000 });

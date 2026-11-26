@@ -215,6 +215,17 @@ const esc = (s: string) =>
 export function injectMeta(html: string, meta: PageMeta): string {
   const t = esc(meta.title);
   const d = esc(meta.description);
+  // without JavaScript (and for link previews that read the page), every page
+  // says what it is, not the home page's introduction
+  if (meta.canonical !== `${SITE}/`) {
+    const name = esc(meta.title.replace(/\s*[|·]\s*(multiplayer\.earth|Space of Love)\s*$/, ""));
+    html = html.replace(
+      /(<noscript>\s*<main[^>]*>\s*)<h1>[^<]*<\/h1>\s*<p>[\s\S]*?<\/p>/,
+      `$1<h1>${name}</h1>
+        <p>${d}</p>
+        <p>From <a href="/">multiplayer.earth</a>, Rye Cordon's field journal: Earth is a multiplayer game.</p>`,
+    );
+  }
   const img = meta.image ?? OG_IMAGE;
   const alt = esc(meta.imageAlt ?? "multiplayer.earth: Earth is a multiplayer game, by Rye Cordon");
   return html
