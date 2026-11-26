@@ -14,6 +14,7 @@ import { getEdition } from "@/data/books";
 import { focusNew } from "@/lib/focusNew";
 import { metaFor } from "@shared/pageMeta";
 import { daypartForHour } from "@/hooks/useDaypart";
+import { bookSrcSet } from "@/lib/bookImage";
 
 /* Tint per daypart, matching the site's Day Arc. */
 const TINTS: Record<string, { sky: string; ground: string; strength: number }> = {
@@ -238,6 +239,8 @@ export default function BookReader() {
             {spread.image && (
               <img
                 src={spread.image}
+                srcSet={bookSrcSet(spread.image)}
+                sizes="(max-width: 860px) 94vw, 820px"
                 alt={spread.title}
                 className="w-full h-auto rounded-2xl shadow-2xl mb-8"
                 loading={page === 0 ? "eager" : "lazy"}

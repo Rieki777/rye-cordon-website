@@ -10,7 +10,7 @@ import { Link } from "wouter";
 import { ArrowUpRight, Play, Share2, ChevronUp, ChevronDown } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
 import { useReel, isVideo, when, PINNED, type ReelEntry } from "@/components/reel/useReel";
-import { LITE } from "@/lib/lite";
+import { LITE, SLOW } from "@/lib/lite";
 
 type Filter = "all" | "video" | "writing";
 const FILTERS: Array<[Filter, string, string]> = [
@@ -25,8 +25,8 @@ function Media({ item, active, reduce, eager }: { item: ReelEntry; active: boole
   useEffect(() => {
     if (!active) setPlay(false);
   }, [active]);
-  // light mode and reduced motion wait for a tap before loading the player
-  const live = active && (play || (!reduce && !LITE));
+  // light mode, reduced motion and slow connections wait for a tap before loading the player
+  const live = active && (play || (!reduce && !LITE && !SLOW));
   const thumb = item.thumbnail;
   const load = eager ? "eager" : "lazy";
   if (item.youtubeId) {

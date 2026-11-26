@@ -23,6 +23,7 @@ import GlassCard from "@/components/GlassCard";
 import NeighborGoodMap from "@/components/NeighborGoodMap";
 import { editions, readingMinutes } from "@/data/books";
 import { trpc } from "@/lib/trpc";
+import { bookSrcSet } from "@/lib/bookImage";
 
 const ASSETS = "/storage/multiplayer/legacy";
 const BG = "/images/bg/book.webp";
@@ -188,6 +189,8 @@ export default function Book() {
                   <div className="relative">
                     <img
                       src={edition.cover}
+                      srcSet={bookSrcSet(edition.cover)}
+                      sizes="(max-width: 767px) 92vw, 420px"
                       alt={edition.title}
                       className={`w-full h-48 md:h-56 object-cover ${
                         readable ? "" : "grayscale-[35%] opacity-80"
