@@ -135,7 +135,7 @@ export function demoDocs(): Docs {
       at: pond.at as Point,
       itemId: pond.id,
       by: "a" as const,
-      text: "Should the pond be larger? The books make it wide enough to swim a few strokes.",
+      text: "Should the pond be larger? The books make it wide enough to bathe in.",
       createdAt: T("2026-11-09", "08:20"),
       replies: [
         { by: "b" as const, text: "Larger means more digging. Could we start at sixteen meters and widen it next spring?", at: T("2026-11-09", "12:05") },
@@ -164,7 +164,7 @@ export function demoDocs(): Docs {
 
   /* ---- the circle ---- */
   const households: Household[] = [
-    { id: "h001", name: "The Lindqvist family", praise: "Their old apple tree by the gate was the first welcome we ever had here. Every autumn they leave a basket of apples on our step.", wishItemId: apple?.id, openedAt: T("2026-11-15", "18:02") },
+    { id: "h001", name: "The Lindqvist family", praise: "Their old apple tree by the gate was the first welcome we ever had here. Every fall they leave a basket of apples on our step.", wishItemId: apple?.id, openedAt: T("2026-11-15", "18:02") },
     { id: "h002", name: "The Okafor family", praise: "They keep bees, and they taught us to stand still among them. Their honey is on our table all winter.", wishItemId: byRole("hives")[0]?.id, openedAt: T("2026-11-15", "19:47") },
     { id: "h003", name: "Grandma Rosa", praise: "She planted the first orchard in this valley with her own hands, and she still knows every tree by name.", openedAt: T("2026-11-14", "08:15") },
     { id: "h004", name: "The Hollis family", praise: "They gave us the south meadow and never once asked what we planned to do with it.", openedAt: T("2026-11-14", "09:30") },

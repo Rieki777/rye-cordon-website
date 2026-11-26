@@ -18,7 +18,7 @@ export default function WeddingFeature() {
           <h2 className="mpe-display text-4xl sm:text-5xl max-w-3xl">{SPACE.title}</h2>
           <p className="mpe-soft text-lg leading-relaxed mt-5 max-w-2xl">
             Design the land you will love for life, and marry it. Plan a wedding that ends with everyone you love planting it at dawn, marry a
-            land with the person you already love, or begin a homestead design on your own. I built it from the books I love most.
+            land with the person you already love, or design a piece of land on your own. I built it from the books I love most.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link href="/space" className="mpe-btn mpe-btn-gold whitespace-nowrap">

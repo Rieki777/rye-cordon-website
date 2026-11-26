@@ -1174,7 +1174,7 @@ function capDay(drafts: Draft[], land: Land): void {
     if (count() <= LIMIT) break;
     const later = Math.floor(d.it.qty / 3);
     d.it.qty -= later;
-    drafts.push({ ...d, it: { ...d.it, qty: later, when: "later", round: "First autumn", label: `${d.it.label}, the autumn planting` } });
+    drafts.push({ ...d, it: { ...d.it, qty: later, when: "later", round: "First autumn", label: `${d.it.label}, the fall planting` } });
   }
   const pole = mul(sunVec(land), -1);
   const centre = landCenter(land);
