@@ -12,7 +12,7 @@
 import { GROVE } from "./copy";
 import { onTheLand } from "./geometry";
 import { plantsFor } from "./land";
-import { withZone } from "./plants";
+import { plantWord, withZone } from "./plants";
 import type { ItemIn } from "./steps";
 import { ROLE_KIND, type Gathering, type Item, type Journal, type Land, type Plan, type Point } from "./types";
 
@@ -125,7 +125,7 @@ export function birthTreeItem(plan: Pick<Plan, "items" | "land">, at: Point, nam
 export function remembranceTreeItem(plan: Pick<Plan, "items" | "land">, at: Point): ItemIn {
   const grove = groveOf(plan);
   const p = groveTree("great-tree", plan.land, grove);
-  const word = p ? p.name.toLowerCase() : "young tree";
+  const word = p ? plantWord(p) : "young tree";
   const here = grove && inGrove(grove, at) ? " in the family grove" : "";
   return {
     role: "great-tree",

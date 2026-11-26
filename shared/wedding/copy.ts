@@ -416,7 +416,7 @@ export const DAYS = {
   lead: "The books do not end at the planting. They ask for small things every day. Open any card that calls to you. Nothing here is a task, and nothing is counted.",
   silence: {
     title: "An hour of silent thought",
-    text: "In the books, Anastasia asks for one hour a day, alone and in silence, with nothing in your hands and nothing in your ears, outside if you can. She says the thoughts that come first are borrowed from the day's noise, and that your own come later. Listen to them, and do not hurry to act.",
+    text: "In the books, Anastasia asks for one hour a day, alone and in silence, with nothing in your hands and nothing in your ears, outside if you can. She says the thoughts that come first are borrowed from the day's noise, and that your own come later. She says to listen to them, and not to hurry to act.",
   },
   beloved: {
     title: "Seeing my beloved as God or Goddess",
@@ -565,7 +565,7 @@ export const FIRST_NIGHT = {
 
 /** What to say beside the remembrance teaching. */
 export const REMEMBRANCE = {
-  law: "Rules about burial on private land differ from place to place. Check what the law allows where you live before you plan anything.",
+  law: "Rules about burial on private land differ from place to place, so it is worth asking what is allowed where you live.",
   card: "Remembering those who have gone",
   /** the card on the living map hands a tree to the design */
   place: "Place a remembrance tree",
@@ -665,7 +665,7 @@ export const NEW_WAY = {
     eyebrow: "Already together, marrying a land",
     title: "Two people who chose each other",
     lead: "You chose each other a long time ago. Now you are choosing a place to love for life. Each of you picks the word you are called by here, and every page after this will use it.",
-    hand: "You do not need a wedding to marry a land.",
+    hand: "The years you already share are reason enough to marry a land.",
     madeTitle: "You have begun.",
     madeLead: "Your Space of Love now exists, and it is private. Two links belong to it. Keep the first one safe, and send the second to your beloved.",
     begin: "Begin, and invite my beloved",
@@ -944,7 +944,7 @@ export const TAKEN_DOWN_BEFORE = "This design is no longer shared. Write to Rye 
 export const RULING = {
   title: "Plants and their ruling bodies",
   chip: "Care",
-  text: "In the books, every plant belongs to the Sun, the Moon, Venus, Mars or Mercury, and arranging them around the home is a way of calling the heavens onto the land. These are the plants the books name, and the ones in your design.",
+  text: "The books name plants of the Sun, the Moon, Venus, Mars and Mercury, and tell of arranging them around the home as a way of calling the heavens onto the land. These are the plants the books name, and the ones in your design.",
   care: "This is the books' teaching, told as the books tell it. It is a matter of belief, and I make no claim about plants or about anyone's body.",
   namedHead: "The books name",
   yoursHead: "In your design",
@@ -984,7 +984,7 @@ export const GROVE = {
     gatherings: "Gatherings held here",
     noGatherings: "No gathering has been held here yet.",
     kin: "Kin remembered by name",
-    kinNone: "No names yet. They are kept in Kin, further down Living on it.",
+    kinNone: (section: string, stage: string) => `No names yet. They are kept in ${section}, on ${stage}.`,
     open: "Open its page",
     map: "The family grove, seen from above. The gold ring marks the next free spot.",
     noFamilyTree: "No family tree stands at its heart yet. Choose one in the design.",
@@ -1000,9 +1000,13 @@ export const GROVE = {
   spot: {
     label: "Where it stands",
     inGrove: "Stand it in the family grove",
-    inGroveHint: "The gold ring on the map is the next free spot in the grove.",
+    inGroveHint: "The gold ring on the map is the next free spot in the grove. It needs no tap: the tree goes there.",
     elsewhere: "Stand it somewhere else",
     elsewhereHint: "Tap the map where it should stand.",
+    /** under any map that takes a spot: the keyboard's way */
+    keys: "With a keyboard: Tab to the map, move the dark ring with the arrow keys (hold Shift for bigger steps), and press Enter to place the spot there.",
+    center: "Place it at the center of the view",
+    placed: "Placed. The spot is marked with a gold ring.",
     full: "Every spot in the grove has a tree. Tap the map where this one should stand.",
     noGrove: "This design has no family grove yet. Tap the map where the tree should stand.",
     picked: "The spot is marked with a gold ring.",
@@ -1031,11 +1035,11 @@ export const GROVE = {
   remember: {
     button: "A tree in remembrance",
     title: "A tree in remembrance",
-    lead: "A tree planted over ashes, or over a body where the law of the place permits it. It stands in the family grove unless another spot is chosen.",
+    lead: "A tree for someone you love who has gone. It can stand over their ashes, or, where the law allows, over their body. It stands in the family grove unless another spot is chosen.",
     gentle: "There is no hurry in this. It can wait until the family is ready.",
     books: "In the books, there is no headstone: a young tree is planted over the place, and the tree is the remembrance.",
     source: [SOURCES.restingTree],
-    nameHint: "The name and the words stay with the tree, and only the people designing this land see them. To everyone else it is an ordinary tree.",
+    nameHint: "The name and the words stay with the tree, and only the people designing this land see them. Everyone else simply sees a tree.",
     make: "Stand the tree",
     made: "The remembrance tree stands in the design.",
     gatheringTitle: "A tree in remembrance",

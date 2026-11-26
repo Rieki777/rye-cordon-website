@@ -7,16 +7,21 @@
  * from the named gate to each), and under it their list: each thing with its
  * number, what it is, the walk from the gate in landmark words and then in
  * meters, its planting day, and for part of a row their own stretch. On a
- * phone the map stays pinned while the list scrolls. A tap on a row rings
- * its spot; a tap on a spot scrolls to its row.
+ * phone the map stays pinned while the list scrolls, no taller than about 42
+ * percent of the screen; on a short screen (a phone turned sideways, or a page
+ * zoomed to 200 percent) it scrolls with the page instead, by the same rule
+ * the design stage uses (plan/pin.ts). A tap on a row rings its spot; a tap on
+ * a spot scrolls to its row, which stops just under the pinned map.
  *
  * When the design keeps its fit, "Show where I am" draws the person's own
  * dot. The location is asked for only while it is on, and it never leaves
  * the phone.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Button, Check, Empty, Notice, Page } from "@/components/wedding/kit";
+import { useTitleOver } from "@/components/wedding/kit/useTitle";
+import { shouldPin } from "@/components/wedding/plan/pin";
 import LandMap from "@/components/wedding/map/LandMap";
 import { WhereOverlay, type MySpot } from "@/components/wedding/map/where";
 import { useStage } from "@/components/wedding/nav";
@@ -32,6 +37,41 @@ import { askCompass, hereWords, useHeading, useHere } from "./geo";
 import { OfflineLine } from "./bits";
 import { useOnline } from "./hooks";
 import { careLine, scrub, seasonOf, whenText } from "./logic";
+
+/** "Where your things go" pins its map only on a window at least this tall, and only while the list keeps this share of it. */
+export const WHERE_PIN = { minH: 500, left: 0.45 };
+
+/** Whether the map is pinned, and how far down the screen the pinned part reaches (rows scroll to just under it). */
+function usePinnedMap(el: RefObject<HTMLDivElement | null>, active: boolean) {
+  const [pin, setPin] = useState(true);
+  const [stuck, setStuck] = useState(0);
+  const was = useRef(true);
+  useEffect(() => {
+    const node = el.current;
+    if (!active || !node || typeof window === "undefined") return;
+    const read = () => {
+      const wide = !!window.matchMedia?.("(min-width: 768px)").matches;
+      const bar = wide ? 96 : 64;
+      const block = node.getBoundingClientRect().height;
+      const should = wide || shouldPin(window.innerHeight, bar, block, was.current, WHERE_PIN);
+      if (should !== was.current) {
+        was.current = should;
+        setPin(should);
+      }
+      setStuck(should ? Math.round(block + bar + 8) : 72);
+    };
+    read();
+    window.addEventListener("resize", read);
+    if (typeof ResizeObserver === "undefined") return () => window.removeEventListener("resize", read);
+    const ro = new ResizeObserver(read);
+    ro.observe(node);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", read);
+    };
+  }, [el, active]);
+  return { pin, stuck };
+}
 
 const reduced = () => {
   try {
@@ -89,12 +129,15 @@ export default function WhereThingsGo() {
   const shownBox = whole ? { x: 0, y: 0, w: land.widthM, h: land.depthM } : box;
   const unit = Math.max(shownBox.w, shownBox.h * 1.3) / 100;
 
+  useTitleOver(`${WHERE.title} · Space of Love`);
   const listRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const { pin, stuck } = usePinnedMap(mapRef, all.length > 0);
   const goToRow = (id: string) => {
     if (!ownIds.has(id)) return;
     setRinged(id);
     const el = typeof document !== "undefined" ? document.getElementById(`where-${id}`) : null;
-    el?.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+    el?.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" });
     el?.focus({ preventScroll: true });
   };
 
@@ -115,10 +158,18 @@ export default function WhereThingsGo() {
   return (
     <Page title={WHERE.title} lead={lead} hand={WHERE.hand} wide>
       {error === "offline" || !online ? <OfflineLine /> : null}
-      <div className="wr-where mt-4 md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:items-start md:gap-6">
-        <div className="wr-where-map sticky top-16 z-10 -mx-4 bg-[#FBF6EA] px-4 pb-1 pt-2 md:top-24 md:mx-0 md:px-0">
-          <div className="max-h-[44vh] overflow-hidden rounded-[18px] border-2 border-[#B8741A] bg-[#FFFDF6] md:max-h-none">
+      <div
+        className="wr-where mt-4 md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:items-start md:gap-6"
+        style={{ ["--where-stuck" as string]: `${stuck || 72}px` }}
+      >
+        <div
+          ref={mapRef}
+          data-where-pinned={pin ? "" : undefined}
+          className={`wr-where-map ${pin ? "sticky top-16 z-10 md:top-24" : "relative"} -mx-4 bg-[#FBF6EA] px-4 pb-1 pt-2 md:mx-0 md:px-0`}
+        >
+          <div className="overflow-hidden rounded-[18px] border-2 border-[#B8741A] bg-[#FFFDF6]">
             <LandMap
+              className="max-h-[33vh] md:max-h-none"
               plan={plan}
               season={seasonOf(day.date, land.hemisphere)}
               years={0}
@@ -135,7 +186,7 @@ export default function WhereThingsGo() {
           <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
             <p className="m-0 text-[0.95rem] text-[#4A3F30]">{WHERE.underMap}</p>
             {box.w < land.widthM - 0.5 || box.h < land.depthM - 0.5 ? (
-              <Button variant="quiet" onClick={() => setWhole((v) => !v)} aria-pressed={whole}>
+              <Button variant="quiet" onClick={() => setWhole((v) => !v)}>
                 {whole ? WHERE.closeIn : WHERE.wholeLand}
               </Button>
             ) : null}
@@ -235,7 +286,7 @@ function Row({ t, ringed, onRing, toward, maps }: { t: MyThing; ringed: boolean;
   const care = careLine(t.item);
   const seed = seedKind(t.item);
   return (
-    <li id={`where-${t.item.id}`} tabIndex={-1} data-where-row={t.item.id} className="scroll-mt-[56vh] rounded-2xl outline-none focus-visible:outline-[3px] focus-visible:outline-[#1F4A4A] md:scroll-mt-28">
+    <li id={`where-${t.item.id}`} tabIndex={-1} data-where-row={t.item.id} className="scroll-mt-[var(--where-stuck)] rounded-2xl outline-none focus-visible:outline-[3px] focus-visible:outline-[#1F4A4A]">
       <article className={`rounded-2xl border-[1.5px] px-3 py-3 ${ringed ? "border-[#1F4A4A] bg-[#FFF9E3]" : "border-[#B9A77F] bg-[#FFFDF6]"}`}>
         <button type="button" onClick={onRing} aria-pressed={ringed} className="flex min-h-[44px] w-full cursor-pointer items-start gap-3 border-0 bg-transparent p-0 text-left focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#1F4A4A]">
           <span aria-hidden className={`flex h-12 min-w-12 flex-none items-center justify-center rounded-full border-2 border-[#7A4A0E] px-1 text-[1.3rem] font-semibold ${t.spot !== undefined ? "bg-[#F2C14E]" : "bg-[#FFF4C9] text-[0.9rem]"}`}>
@@ -274,7 +325,14 @@ function Row({ t, ringed, onRing, toward, maps }: { t: MyThing; ringed: boolean;
         {seed ? <SeedNote kind={seed} className="mt-2 text-[1rem] text-[#4A3F30]" /> : null}
         {maps ? (
           <p className="m-0 mt-2">
-            <a className="inline-flex min-h-[44px] items-center font-medium text-[#1F4A4A] underline underline-offset-4" href={maps} target="_blank" rel="noopener noreferrer" data-maps-link={t.item.id}>
+            <a
+              className="inline-flex min-h-[44px] items-center font-medium text-[#1F4A4A] underline underline-offset-4"
+              href={maps}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-maps-link={t.item.id}
+              aria-label={WHERE.mapsFor(t.spot, t.title)}
+            >
               {WHERE.maps}
             </a>
           </p>

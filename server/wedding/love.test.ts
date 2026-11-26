@@ -410,8 +410,12 @@ describe("the charts", () => {
 
   it("speak as Human Design and the Gene Keys, never as the site's own claim, and give no health word", () => {
     const html = render(viewFor(lovedDocs(), PA), h(Charts));
-    expect(html).toContain(CHARTS.hdSays.replace("'", "&#x27;"));
+    expect(html).toContain("In Human Design, ");
     expect(html).not.toMatch(/health|healing|prosperity|money|whom to marry/i);
+    // never a verdict on a body, sexuality, fertility or worth
+    expect(html).not.toMatch(/Sterility|Fertility|Lust|Promiscuity|Frigidity|Entrapment|Sensuality|Shame|Humour|Repression|Guilt|Meanness|Aggression|Self-sabotage|Apathy|Disrespect|Alienation/);
+    // and no gift on anyone's chart
+    expect(html).not.toMatch(/gift/i);
     expect(CHARTS.intro).toMatch(/not my claim/);
   });
 });

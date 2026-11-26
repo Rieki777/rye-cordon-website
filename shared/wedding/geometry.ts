@@ -299,7 +299,7 @@ export const onTheLand = (land: Pick<Land, "widthM" | "depthM" | "boundary">, p:
 
 /** An area in plain words: "640 m²", "1.2 hectares (3 acres)". */
 export function areaWords(m2: number): string {
-  if (m2 < 2000) return `${Math.round(m2)} m²`;
+  if (m2 < 2000) return `${Math.round(m2).toLocaleString("en-US")} m²`;
   const ha = m2 / 10000;
   const ac = m2 / 4046.86;
   // two decimals under ten, so 0.95 and 1.05 hectares do not both read as "1 hectare"

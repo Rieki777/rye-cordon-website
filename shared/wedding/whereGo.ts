@@ -137,11 +137,11 @@ export function metersWalk(item: Pick<Item, "at">, land: Pick<Land, "gate" | "up
   const n = dot(v, compassVector("N", land.upIs));
   const e = dot(v, compassVector("E", land.upIs));
   const parts: string[] = [];
-  if (roundM(Math.abs(n)) >= 2) parts.push(`${roundM(Math.abs(n))} m ${n >= 0 ? "north" : "south"}`);
-  if (roundM(Math.abs(e)) >= 2) parts.push(`${roundM(Math.abs(e))} m ${e >= 0 ? "east" : "west"}`);
+  if (roundM(Math.abs(n)) >= 2) parts.push(`${roundM(Math.abs(n)).toLocaleString("en-US")} m ${n >= 0 ? "north" : "south"}`);
+  if (roundM(Math.abs(e)) >= 2) parts.push(`${roundM(Math.abs(e)).toLocaleString("en-US")} m ${e >= 0 ? "east" : "west"}`);
   const total = roundM(len(v));
   if (total < 2) return "At the gate.";
-  return `About ${total} m from the gate${parts.length ? `: ${parts.join(" and ")}` : ""}.`;
+  return `About ${total.toLocaleString("en-US")} m from the gate${parts.length ? `: ${parts.join(" and ")}` : ""}.`;
 }
 
 /* ---------------- one person's things ---------------- */
@@ -348,13 +348,13 @@ export function towardWords(from: Point, to: Point, land: Pick<Land, "upIs">, he
   if (d <= Math.max(3, accuracyM)) return "You are about there.";
   const m = roundM(d);
   const b = bearingOf(v, land);
-  if (headingDeg === null || !Number.isFinite(headingDeg)) return `About ${m} m to the ${compassWord(b)}.`;
+  if (headingDeg === null || !Number.isFinite(headingDeg)) return `About ${m.toLocaleString("en-US")} m to the ${compassWord(b)}.`;
   let rel = (((b - headingDeg) % 360) + 360) % 360;
   if (rel > 180) rel -= 360;
   const side = rel < 0 ? "left" : "right";
   const a = Math.abs(rel);
   const way = a <= 25 ? "straight ahead" : a <= 70 ? `ahead and to your ${side}` : a <= 110 ? `to your ${side}` : a <= 155 ? `behind you, to your ${side}` : "behind you";
-  return `About ${m} m, ${way}.`;
+  return `About ${m.toLocaleString("en-US")} m, ${way}.`;
 }
 
 /** Land too small for a phone's location to find one spot: then the numbered stakes are the surer guide. */
@@ -367,6 +367,15 @@ export function shareMessage(plan: Pick<Plan, "kind" | "couple">, url: string, n
   const day = plan.kind === "land" ? "the planting day" : "the day";
   const hi = name?.trim() ? `${name.trim().split(/\s+/)[0]}, here` : "Here";
   return `${hi} is where your things go on ${day}: ${url}`;
+}
+
+/**
+ * The open link, sent to every guest who chose from it at once. A guest has no link of their own: the page that
+ * shows their things opens only on the phone they chose with, so the message says so and promises no page of their own.
+ */
+export function openLinkMessage(plan: Pick<Plan, "kind" | "couple">, url: string): string {
+  const day = plan.kind === "land" ? "the planting day" : "the day";
+  return `The link for ${day}: ${url} Open it on the same phone you chose your things with, and it shows where they go on the land.`;
 }
 
 /** A person's page, from their own link: `/w?to=day#<key>` opens straight on "Where your things go". */

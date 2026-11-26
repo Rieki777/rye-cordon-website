@@ -14,7 +14,7 @@ const PRINTED_CM = 15;
 /** The scale line for a land. */
 export function scaleLine(plan: Pick<Plan, "land">): string {
   const { widthM, depthM } = plan.land;
-  const size = `The land is ${Math.round(widthM)} by ${Math.round(depthM)} meters`;
+  const size = `The land is ${Math.round(widthM).toLocaleString("en-US")} by ${Math.round(depthM).toLocaleString("en-US")} meters`;
   let note = "";
   try {
     note = scaleNote(widthM, PRINTED_CM).trim();

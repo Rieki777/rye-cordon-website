@@ -21,6 +21,8 @@ import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
 import "@/styles/wedding.css";
 
 const SID = /^[A-Za-z0-9_-]{10}$/;
+/** how long the form rests after it appears: longer than the server's own wait for a person */
+export const SETTLE_REST_MS = 4000;
 
 export default function SettlementNew() {
   useTitle("Begin a settlement · Space of Love");
@@ -38,8 +40,15 @@ export default function SettlementNew() {
   const [trouble, setTrouble] = useState("");
   const [made, setMade] = useState<{ ssid: string; view: SettleView; links: Links } | null>(null);
   useEffect(() => setSid((s) => s || from), [from]);
+  // the form rests a moment after it appears, as the design form does, so a real person is never taken for a robot
+  // (a begin that comes too quickly is not kept, and its links would open nothing)
+  const [rested, setRested] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setRested(true), Math.max(0, startedAt + SETTLE_REST_MS - Date.now()));
+    return () => window.clearTimeout(t);
+  }, [startedAt]);
 
-  const ready = !!sid && name.trim().length >= SETTLE_LIMITS.nameMin && !busy;
+  const ready = rested && !!sid && name.trim().length >= SETTLE_LIMITS.nameMin && !busy;
 
   async function begin() {
     setBusy(true);
@@ -47,7 +56,7 @@ export default function SettlementNew() {
     const r = await settleApi.begin(sid, { name: name.trim(), ...(words.trim() ? { words: words.trim() } : {}), ...(company ? { company } : {}), startedAt });
     setBusy(false);
     if (r.ok) {
-      rememberSettlement({ ssid: r.data.ssid, id: r.data.view.id, name: r.data.view.name, kind: "keeper" });
+      rememberSettlement({ ssid: r.data.ssid, id: r.data.view.id, name: r.data.view.name, kind: "keeper", from: sid });
       setMade(r.data);
       window.scrollTo({ top: 0 });
       return;
@@ -94,7 +103,7 @@ export default function SettlementNew() {
                 {SETTLE_COPY.newTitle}
               </h2>
               <p className="wr-hint mt-1">{SETTLE_COPY.fromDesignHint}</p>
-              <DesignPicker value={sid} onChange={setSid} legend={SETTLE_COPY.fromDesign} />
+              <DesignPicker value={sid} onChange={setSid} legend={SETTLE_COPY.fromDesign} prefer={from || null} />
               <form
                 className="mt-4"
                 onSubmit={(e) => {
@@ -113,10 +122,13 @@ export default function SettlementNew() {
                 </div>
                 <ButtonRow className="mt-3">
                   <Button type="submit" size="large" disabled={!ready}>
-                    {busy ? "Beginning" : SETTLE_COPY.begin}
+                    {!rested ? "Getting ready" : busy ? "Beginning" : SETTLE_COPY.begin}
                   </Button>
                 </ButtonRow>
                 {!sid ? <p className="wr-hint mt-1">Choose a design first.</p> : name.trim().length < SETTLE_LIMITS.nameMin ? <p className="wr-hint mt-1">Give it a name first.</p> : null}
+                <p className="wr-hint mt-1" role="status">
+                  {rested ? "" : "I am getting this ready. The button opens in a few seconds."}
+                </p>
                 {trouble ? (
                   <p className="wr-error mt-2" role="alert">
                     {trouble}

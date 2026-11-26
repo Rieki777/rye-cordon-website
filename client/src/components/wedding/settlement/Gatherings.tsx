@@ -11,7 +11,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { Button, ButtonRow, Card, Chip, Field, Select, TextArea } from "@/components/wedding/kit";
 import { GatheringForm } from "@/components/wedding/ring/GatheringForm";
-import { dayYear, todayYmd } from "@/components/wedding/ring/helpers";
+import { dayYear, timeWords, todayYmd } from "@/components/wedding/ring/helpers";
 import { comingTotal, comingWords, gatheringTitle, SETTLE_LIMITS, type GatheringKind, type SettleGathering, type SettleStep, type SettleView } from "@shared/wedding/settlement";
 import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
 
@@ -124,7 +124,7 @@ function GatheringCard({ g, view, busy, act, designBase }: { g: SettleGathering;
       <h3 className="m-0 mt-1 text-[1.2rem] font-medium">{gatheringTitle(g, domains)}</h3>
       <p className="m-0 mt-1 font-medium">
         {dayYear(g.date)}
-        {g.time ? `, ${g.time}` : ""}
+        {g.time ? `, ${timeWords(g.time)}` : ""}
       </p>
       {g.where ? <p className="m-0 mt-1">Where: {g.where}</p> : null}
       {g.bring ? (
@@ -200,10 +200,10 @@ export function Gatherings({ view, busy, act, designBase, today = todayYmd() }: 
       ) : null}
       {member && !atCap ? (
         <ButtonRow className="mt-3">
-          <Button variant={calling === "work-party" ? "solid" : "outline"} aria-expanded={calling === "work-party"} onClick={() => setCalling((c) => (c === "work-party" ? "" : "work-party"))}>
+          <Button variant="outline" aria-expanded={calling === "work-party"} onClick={() => setCalling((c) => (c === "work-party" ? "" : "work-party"))}>
             {SETTLE_COPY.callWorkParty}
           </Button>
-          <Button variant={calling === "common" ? "solid" : "outline"} sentence aria-expanded={calling === "common"} onClick={() => setCalling((c) => (c === "common" ? "" : "common"))}>
+          <Button variant="outline" aria-expanded={calling === "common"} onClick={() => setCalling((c) => (c === "common" ? "" : "common"))}>
             {SETTLE_COPY.callCommon}
           </Button>
         </ButtonRow>

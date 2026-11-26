@@ -470,6 +470,29 @@ export default function Library() {
   }, [search]);
   const pick = useCallback((t: Tab) => navigate(`${location}${t === "designs" ? "" : `?tab=${t}`}`, { replace: true }), [location, navigate]);
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  // on a phone the tabs scroll sideways: the chosen one is always brought fully into view, and a soft fade marks
+  // an edge with more tabs past it, so no tab is ever cut off mid-word with nothing to say so
+  const row = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const readEdges = useCallback(() => {
+    const r = row.current;
+    if (!r) return;
+    setEdges({ left: r.scrollLeft > 2, right: r.scrollLeft + r.clientWidth < r.scrollWidth - 2 });
+  }, []);
+  useEffect(() => {
+    const r = row.current;
+    const el = refs.current[tab];
+    if (r && el) {
+      const pad = 32;
+      if (el.offsetLeft - pad < r.scrollLeft) r.scrollLeft = Math.max(0, el.offsetLeft - pad);
+      else if (el.offsetLeft + el.offsetWidth + pad > r.scrollLeft + r.clientWidth) r.scrollLeft = el.offsetLeft + el.offsetWidth + pad - r.clientWidth;
+    }
+    readEdges();
+  }, [tab, readEdges]);
+  useEffect(() => {
+    window.addEventListener("resize", readEdges);
+    return () => window.removeEventListener("resize", readEdges);
+  }, [readEdges]);
 
   const onKey = (e: KeyboardEvent, i: number) => {
     const to = e.key === "ArrowRight" ? (i + 1) % TABS.length : e.key === "ArrowLeft" ? (i + TABS.length - 1) % TABS.length : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1;
@@ -493,7 +516,8 @@ export default function Library() {
           </p>
         </header>
 
-        <div role="tablist" aria-label="The shared library" className="mt-6 flex gap-1 overflow-x-auto border-b border-[var(--wr-line-strong)] pb-0">
+        <div className="relative mt-6">
+        <div ref={row} onScroll={readEdges} role="tablist" aria-label="The shared library" className="relative flex gap-1 overflow-x-auto border-b border-[var(--wr-line-strong)] pb-0 [scrollbar-width:none]">
           {TABS.map((t, i) => (
             <button
               key={t.id}
@@ -513,6 +537,9 @@ export default function Library() {
               {t.label}
             </button>
           ))}
+        </div>
+        {edges.left ? <div aria-hidden className="pointer-events-none absolute bottom-[1.5px] left-0 top-0 w-8 bg-gradient-to-r from-[var(--wr-paper)] to-transparent" /> : null}
+        {edges.right ? <div aria-hidden className="pointer-events-none absolute bottom-[1.5px] right-0 top-0 w-8 bg-gradient-to-l from-[var(--wr-paper)] to-transparent" /> : null}
         </div>
         <div role="tabpanel" id={`lib-panel-${tab}`} aria-labelledby={`lib-tab-${tab}`} tabIndex={0} className="outline-none">
           {tab === "designs" ? <Designs /> : tab === "plants" ? <Plants /> : tab === "guilds" ? <Guilds /> : tab === "settlements" ? <SettlementsTab /> : <Wild />}

@@ -8,18 +8,35 @@
  * direction. It stores nothing.
  */
 
+import { useId } from "react";
+import { ChevronDown } from "lucide-react";
 import { Card } from "@/components/wedding/kit";
 import { AROUND, aroundTheHome } from "@shared/wedding/ruling";
 import type { Plan } from "@shared/wedding/types";
+import { useFold } from "./hooks";
 import { RulingChip } from "./ruling";
 
-export default function AroundHome({ plan }: { plan: Plan }) {
+/** The same fold head as its siblings on the Grow tab ("How whole is it?", "Sun, wind and water"): closed until opened. */
+export default function AroundHome({ plan, defaultOpen = false }: { plan: Plan; defaultOpen?: boolean }) {
   const { groups, house } = aroundTheHome(plan.items, plan.land.upIs);
+  const [open, setOpen] = useFold("around", plan.id, defaultOpen);
+  const id = useId();
   return (
-    <Card as="section" aria-labelledby="around-head" className="flex flex-col gap-2 !p-3.5">
-      <h3 id="around-head" className="m-0 text-[1.05rem] font-medium leading-snug">
-        {AROUND.title}
-      </h3>
+    <Card as="section" aria-label={AROUND.title} className="flex flex-col gap-2">
+      <h2 className="m-0 font-normal">
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center justify-between gap-3 bg-transparent p-0 text-left text-[var(--wr-ink)]">
+          <span className="min-w-0">
+            <span className="wr-eyebrow block">{AROUND.title}</span>
+            <span className="block text-[15px] font-normal text-[var(--wr-soft)] [font-family:var(--wr-serif)]">
+              <span className="sr-only">: </span>
+              {AROUND.line}
+            </span>
+          </span>
+          <ChevronDown aria-hidden size={20} className={`flex-none transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+      </h2>
+      {open ? (
+      <div id={id} className="flex flex-col gap-2 border-t border-[var(--wr-line)] pt-3">
       <p className="m-0 text-[15px] text-[var(--wr-soft)]">{AROUND.lead}</p>
       {groups.length === 0 ? (
         <p className="m-0 text-[15px]">{AROUND.none}</p>
@@ -47,6 +64,8 @@ export default function AroundHome({ plan }: { plan: Plan }) {
         </>
       )}
       <p className="m-0 text-[13px] text-[var(--wr-soft)]">From the books: {AROUND.source[0]}.</p>
+      </div>
+      ) : null}
     </Card>
   );
 }

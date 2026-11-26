@@ -13,9 +13,10 @@
  * checks this.
  * One exception, by Rye's yes of 2026-11-26: planting a child's tree with the
  * placenta is in, as a celebration and the family's own choice. The word may
- * stand in that one line of the birth celebration (copy.GROVE.birth.placenta)
- * and nowhere else, never as advice, and with no claim about health. A test
- * checks that too.
+ * stand in two strings of the birth celebration and nowhere else: the line
+ * shown in the flow (copy.GROVE.birth.placenta) and the line a family may tick
+ * to add to the gathering's note (copy.GROVE.birth.placentaNote). Never as
+ * advice, and with no claim about health. A test checks that too.
  * No em-dashes.
  */
 
@@ -320,9 +321,9 @@ export const RULING_PANEL: CanonPanel = {
 export const SETTLEMENT_PANEL: CanonPanel = {
   paraphrase: [
     "The books tell of family domains, each about a hectare, gathered side by side into settlements. Between them lies a common clearing, where the families of every domain meet on the holidays, with music and dancing in the evening.",
-    "In the books' telling of the first settlements, the families raise together what they share: among other things a school and a common house.",
+    "In the books' telling of the first settlements, a school and a common house stand among the things the settlement shares.",
     "The books tell the story of Svetlana, who had worked her domain alone for years and could not finish it, and on her family's holiday no one came. Then a friend from her school days arrived with thirty-two others, tools and a camp kitchen, and in two days they raised her house, widened her pond and planted her trees, a great cedar among them.",
-    "In the same story, the people of the settlement decide to hold an open day, inviting the region and its neighbors to come and see the domains, with a concert and a round table.",
+    "In the same story, one of the settlers proposes an open day, and the regional officials and the local press are invited to come and see the domains, with a concert and a round table.",
     "The books say love opens out from one's own hectare to the neighbors' hectares and the common clearing, and from there to the whole Earth.",
   ],
   source: [

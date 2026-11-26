@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  BODIES, HIDDEN_TAGLINES, LINE_WORDS, PROFILES, SPHERES, SPHERE_WORDS, analyse, chartProblems, gateLine, lineWord, oppositeGate, pairOf, profileOf, sphereOf, viewOf,
+  AUTHORITY_WORDS, BODIES, HIDDEN_LINE_WORDS, HIDDEN_TAGLINES, LINE_WORDS, STRATEGY_WORDS, PROFILES, SPHERES, SPHERE_WORDS, analyse, chartProblems, gateLine, lineWord, oppositeGate, pairOf, profileOf, sphereOf, viewOf,
   type Chart,
 } from "../../shared/wedding/love/geneKeys";
 import { chartAt, resultsAcross, zonedToUtc } from "../../shared/wedding/love/sky";
@@ -114,7 +114,30 @@ describe("Love and Prosperity match genekeys.com", () => {
     }
     const v = viewOf(chartAt(new Date("1975-12-04T12:00:00Z")));
     expect([v.spheres.length, v.love.length, v.prosperity.length]).toEqual([4, 5, 2]);
-    expect(v.love[0]).toMatchObject({ name: "Attraction", keyLine: "46.2", word: "Lust / Passion" });
+    // the Attraction line words are never shown: the line number alone
+    expect(v.love[0]).toMatchObject({ name: "Attraction", keyLine: "46.2", line: 2, word: "" });
+  });
+
+  it("never shows a line word that reads as a verdict on a body, sexuality, fertility, health or worth", () => {
+    expect(Array.from(HIDDEN_LINE_WORDS).sort()).toEqual(["attraction", "core", "eq"]);
+    const verdicts = /Sterility|Fertility|Lust|Promiscuity|Frigidity|Entrapment|Sensuality|Disappointment|Shame|Humour|Repression|Denial|Rejection|Guilt|Isolation|Self-sabotage|Aggression|Apathy|Meanness|Disrespect|Alienation/;
+    // a day at a time across two years walks every gate and line of every sphere
+    for (let day = 0; day < 730; day += 1) {
+      const v = viewOf(chartAt(new Date(Date.UTC(1980, 0, 1 + day, (day * 7) % 24))));
+      for (const s of [...v.spheres, ...v.love]) {
+        expect(s.word).not.toMatch(verdicts);
+        if (HIDDEN_LINE_WORDS.has(s.sphere)) expect(s.word).toBe("");
+      }
+    }
+  });
+
+  it("tells Human Design in the third person, never as a command, never with a gift", () => {
+    const lines = [...Object.values(STRATEGY_WORDS).map((w) => w.line), ...Object.values(AUTHORITY_WORDS).map((w) => w.line)];
+    for (const line of lines) {
+      expect(line).toMatch(/^In Human Design, /);
+      expect(line).not.toMatch(/^(Trust|Sleep on|Go with|Wait|Follow|Let|Start|Give|Take|Talk|Listen)/);
+      expect(line).not.toMatch(/(you|your|gift)/i);
+    }
   });
 });
 

@@ -25,8 +25,17 @@
  * The words: the line words are the ones genekeys.com shows; the Gene Keys are
  * the work of Richard Rudd (genekeys.com), and village-os notes that Richard
  * Rudd agreed to Amora using Gene Keys naming. Human Design is the system of Ra
- * Uru Hu (Jovian Archive). The strategy and authority lines are village-os's own
- * plain words, never presented as either author's.
+ * Uru Hu (Jovian Archive). The strategy and authority lines began as
+ * village-os's plain words; here they are retold in the third person, as what
+ * Human Design says ("In Human Design, a Projector is said to..."), never as a
+ * command in this site's voice and never as advice on whom to love. A test
+ * (loveGeneKeys.test.ts) keeps imperative openers out of every one.
+ *
+ * Line words that can read as a verdict on a person's body, sexuality,
+ * fertility, health or worth are never shown (`HIDDEN_LINE_WORDS`): the
+ * Attraction and Core words ("Sterility", "Promiscuity", "Frigidity", "Shame")
+ * and the EQ words ("Self-sabotage", "Meanness", "Aggression"). Those spheres
+ * show their name and line number only.
  */
 
 export const GENE_KEYS_CALC_VERSION = 1;
@@ -260,7 +269,7 @@ export const SPHERE_WORDS: Record<Sphere, { name: string; tagline: string | null
   lifesWork: { name: "Life's Work", tagline: "what I'm here to do" },
   evolution: { name: "Evolution", tagline: "what I'm here to learn" },
   radiance: { name: "Radiance", tagline: "what keeps me healthy" },
-  purpose: { name: "Purpose", tagline: "what deeply fulfils me" },
+  purpose: { name: "Purpose", tagline: "what deeply fulfills me" },
   attraction: { name: "Attraction", tagline: "who and what I draw to me" },
   iq: { name: "IQ", tagline: "how my mind works best" },
   eq: { name: "EQ", tagline: "how I meet other people's feelings" },
@@ -271,24 +280,31 @@ export const SPHERE_WORDS: Record<Sphere, { name: string; tagline: string | null
 };
 /** Taglines the love story does not print: they speak of health, healing or prosperity. */
 export const HIDDEN_TAGLINES: ReadonlySet<Sphere> = new Set<Sphere>(["radiance", "core", "pearl"]);
+/**
+ * Spheres whose line words are never shown, only the line number: beside a
+ * partner's name they read as a verdict on a person's body, sexuality,
+ * fertility or worth ("Promiscuity", "Frigidity", "Sterility / Fertility",
+ * "Shame", "Meanness", "Self-sabotage").
+ */
+export const HIDDEN_LINE_WORDS: ReadonlySet<Sphere> = new Set<Sphere>(["attraction", "core", "eq"]);
 
 export const STRATEGY_WORDS: Record<HdType, { strategy: string; line: string }> = {
-  Generator: { strategy: "Respond", line: "Let life bring you things, then follow what lights you up." },
-  "Manifesting Generator": { strategy: "Respond, then inform", line: "Follow what lights you up, then tell people what you are starting." },
-  Projector: { strategy: "Wait for the invitation", line: "Your gift lands best when someone asks for it." },
-  Manifestor: { strategy: "Inform", line: "Start things, and tell people first so they can make room." },
-  Reflector: { strategy: "Wait a moon", line: "Give big choices a full moon cycle." },
+  Generator: { strategy: "Respond", line: "In Human Design, a Generator is said to do best by responding to what life brings, and to know by what lights them up." },
+  "Manifesting Generator": { strategy: "Respond, then inform", line: "In Human Design, a Manifesting Generator is said to respond first, then let people know what they are starting." },
+  Projector: { strategy: "Wait for the invitation", line: "In Human Design, a Projector is said to be best received when invited." },
+  Manifestor: { strategy: "Inform", line: "In Human Design, a Manifestor is said to start things, and to let people know first so they can make room." },
+  Reflector: { strategy: "Wait a moon", line: "In Human Design, a Reflector is said to give big choices a full cycle of the moon." },
 };
 
 export const AUTHORITY_WORDS: Record<Authority, { name: string; line: string }> = {
-  Emotional: { name: "Emotional", line: "Sleep on it. Clarity comes with time." },
-  Sacral: { name: "Sacral", line: "Trust your gut yes or no, right now." },
-  Splenic: { name: "Splenic", line: "Trust the first quiet hunch." },
-  "Ego Manifested": { name: "Ego", line: "Go with what your heart truly wants." },
-  "Ego Projected": { name: "Ego", line: "Go with what your heart truly wants." },
-  "Self-Projected": { name: "Self", line: "Talk it out and listen to what you say." },
-  Mental: { name: "Outer", line: "Talk it over with people you trust, somewhere that feels right." },
-  Lunar: { name: "Lunar", line: "Take a full moon cycle before you choose." },
+  Emotional: { name: "Emotional", line: "In Human Design, an Emotional authority is said to find clarity over time, not in the moment." },
+  Sacral: { name: "Sacral", line: "In Human Design, a Sacral authority is said to answer with the gut's yes or no, in the moment." },
+  Splenic: { name: "Splenic", line: "In Human Design, a Splenic authority is said to know by a quiet first hunch." },
+  "Ego Manifested": { name: "Ego", line: "In Human Design, an Ego authority is said to know by what the heart truly wants." },
+  "Ego Projected": { name: "Ego", line: "In Human Design, an Ego authority is said to know by what the heart truly wants." },
+  "Self-Projected": { name: "Self", line: "In Human Design, a Self authority is said to find clarity by hearing themselves speak." },
+  Mental: { name: "Outer", line: "In Human Design, an Outer authority is said to find clarity by talking things over with trusted people, somewhere that feels right." },
+  Lunar: { name: "Lunar", line: "In Human Design, a Lunar authority is said to take a full cycle of the moon before choosing." },
 };
 
 /** Richard Rudd's own site, where village-os sends a person to go deeper. */
@@ -309,7 +325,7 @@ export interface SphereView {
   keyLine: string;
   gate: number;
   line: number;
-  /** the word genekeys.com shows for this line in this sphere */
+  /** the word genekeys.com shows for this line in this sphere, or "" where it is never shown (`HIDDEN_LINE_WORDS`) */
   word: string;
 }
 
@@ -351,7 +367,7 @@ function sphereView(chart: Chart, sphere: Sphere): SphereView {
     keyLine: `${act.gate}.${act.line}`,
     gate: act.gate,
     line: act.line,
-    word: LINE_WORDS[sphere][act.line - 1] ?? "",
+    word: HIDDEN_LINE_WORDS.has(sphere) ? "" : (LINE_WORDS[sphere][act.line - 1] ?? ""),
   };
 }
 

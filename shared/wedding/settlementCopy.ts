@@ -57,7 +57,7 @@ export const SETTLE_COPY = {
   ],
   never: "What it never holds",
   neverList: [
-    "The names in your design, your notes, vows, kin and emails",
+    "The names in your design, your notes, the words you wrote, your kin and emails",
     "Your circle, and who is bringing what",
     "Where exactly your land is",
     "The picture under your map, unless you tick it",
@@ -158,7 +158,7 @@ export const SETTLE_COPY = {
   /* the library */
   libLead: "Settlements whose keepers chose to list them: each one's name and its map, with no names of the people. A land is drawn only when its people said yes.",
   libNone: "No settlement is listed yet.",
-  libCount: (shown: number, all: number) => (shown === all ? `${all} ${all === 1 ? "domain" : "domains"}` : `${all} domains, ${shown} drawn`),
+  libCount: (shown: number, all: number) => `${all} ${all === 1 ? "domain" : "domains"}${shown === all ? "" : `, ${shown} drawn`}`,
   publicEyebrow: "A settlement, listed by its keepers",
   publicLead: "Its name and its map, as its keepers chose to share them. The lands are drawn small around the common clearing, with no names, and only where their people said yes.",
   report: "Report this settlement",

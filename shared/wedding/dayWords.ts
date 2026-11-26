@@ -625,11 +625,15 @@ export const callOffBlocked = (claims: readonly unknown[]) => claims.length > 0;
 export function dayHolds(plan: WordsPlan, count: string, minutes: number): string[] {
   const w = dayWords(plan);
   const read = `about ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  // before the design has anything in it, nothing is counted: "0 plants, about 1 minute" says nothing true
+  const none = /^(0|no)\b/i.test(count.trim());
   if (w.land) {
     const where = plan.items?.some((i) => i.role === "mound") ? "the mound" : "the gate";
     return [
       `Everyone gathers at the gate. Each person finds their numbered stakes from the map on their own page, or from their printed card.`,
-      `The naming is read from paper at ${where}: ${count}, one by one in the walking order, ${read}. As each one is named, the person bringing it stands at its stake.`,
+      none
+        ? `The naming is read from paper at ${where}, one by one in the walking order, once the design has plantings in it. As each one is named, the person bringing it stands at its stake.`
+        : `The naming is read from paper at ${where}: ${count}, one by one in the walking order, ${read}. As each one is named, the person bringing it stands at its stake.`,
       "Everyone plants at once.",
       "Afterward, mark what went in the ground on Living on it.",
     ];
@@ -637,7 +641,9 @@ export function dayHolds(plan: WordsPlan, count: string, minutes: number): strin
   return [
     `Everyone gathers at the gate ${w.dawn}. Each person finds their numbered stakes from the map on their own page, or from their printed card.`,
     "From the mound, you each say the opening words.",
-    `The speech is read from paper: ${count}, one by one in the walking order, ${read}. As each one is named, the person bringing it stands at its stake.`,
+    none
+      ? "The speech is read from paper, one by one in the walking order, once the design has plantings in it. As each one is named, the person bringing it stands at its stake."
+      : `The speech is read from paper: ${count}, one by one in the walking order, ${read}. As each one is named, the person bringing it stands at its stake.`,
     "You say your words to each other, and then the crowning.",
     "Everyone plants at once.",
     `Afterward, mark what went in the ground on the living map.`,
@@ -676,10 +682,12 @@ export const WHERE = {
   gateLine: "Every walk begins at the gate.",
   mapsGate: "Open the gate in Google Maps",
   maps: "Open in Google Maps",
+  /** the link's full name for a screen reader, so every spot's link is told apart */
+  mapsFor: (spot: number | undefined, title: string) => `Open ${spot !== undefined ? `spot ${spot}, ` : ""}${title}, in Google Maps`,
   onDay: (dayName: string) => `On ${dayName.charAt(0).toLowerCase()}${dayName.slice(1)}`,
   laterTitle: "For a later season",
   laterLead: "These wait for their own planting day. Each has a number on that day's own list.",
-  ringIt: "Tap to ring it on the map.",
+  ringIt: "Show it on the map.",
   toGate: "Bring it to the gate.",
   pending: "Waiting for an answer before it is settled.",
   meTitle: "Where I am",
@@ -697,16 +705,22 @@ export const SHARE_LOC = {
   none: "Nobody has chosen anything yet. When they do, they show here.",
   households: "Households",
   guests: "Guests from the open link",
+  /** a land design's planting day never says "guest" */
+  guestsLand: "People from the open link",
   byHand: "People you entered by hand",
   byHandLead: "They chose through you, so they have no page of their own. Their printed card has their spots and the walk from the gate.",
-  guestLinkLead: "Guests who chose from the open link see their own page when they open that link again on the same phone. Send it to all of them at once:",
+  guestLinkLead: "Guests who chose from the open link have no link of their own. Each one's page opens on the phone they chose from, when they open the open link there again. Send it to all of them at once:",
+  guestLinkLeadLand: "People who chose from the open link have no link of their own. Each one's page opens on the phone they chose from, when they open the open link there again. Send it to all of them at once:",
   noGuestLink: "The open link is off, so guests have no page to open. You can turn it on in Settings.",
+  noGuestLinkLand: "The open link is off, so the people who came by it have no page to open. You can turn it on in Settings.",
   send: "Send their page",
   sendAll: "Send the open link",
   copy: "Copy their link",
   copyAll: "Copy the open link",
   mail: "Email it",
   sent: "Sent from this phone",
+  /** after a copy, nothing was sent yet */
+  copiedHere: "Copied on this phone",
   things: (n: number) => `${n} ${n === 1 ? "thing" : "things"}`,
   copied: "Copied. Paste it into a message.",
   copyFailed: "Your browser would not copy it. Press and hold the link to copy it.",
@@ -718,6 +732,9 @@ export const KEEP_FIT = {
   title: "Let people see their own dot on the map",
   body: "This keeps exactly where the land is with this design, so each person's phone can show them their own dot beside their spots, and each spot gets a link to open it in Google Maps. Only people who hold a link to this design can use it. It never goes into the shared library or a public copy. You can turn it off again, and that removes it.",
   on: "People can see their own dot",
+  /** the switch's own label while it is off: it does not repeat the heading */
+  offLabel: "Show each person their own dot",
+  kept: "Kept. People can now see their own dot on the map.",
   keepThis: "Keep the fit from this phone",
   keepLead: "This phone has tied the map to the land in Walk the land.",
   needWalk: "To turn this on, tie the map to the land first: open Walk the land in the design, stand at two spots you can find on the map, and tap each one.",

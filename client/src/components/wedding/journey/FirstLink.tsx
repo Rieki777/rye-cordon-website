@@ -20,7 +20,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, ButtonRow, Card, Field } from "@/components/wedding/kit";
 import { linkFor, useWedding } from "@/components/wedding/store";
-import { designTitle, designingAlone } from "@shared/wedding/terms";
+import { designTitle } from "@shared/wedding/terms";
 import { LinkBox } from "./parts";
 import { deviceDesign, deviceKind, rememberDesign, touchDesign } from "./linkMemory";
 
@@ -31,6 +31,10 @@ export const FIRST_LINK = {
   title: "This is your private link",
   lead: "Keep it like a house key. Anyone who has it can open this design as you, and it is the only way back in unless you give an email.",
   send: "Send it to yourself: Share opens your phone's own list, so you can mail it to yourself or keep it in your notes. Or copy it somewhere safe.",
+  /** where the browser has no share list, only Copy shows */
+  sendCopy: "Copy it, and keep it somewhere safe: mail it to yourself, or keep it in your notes.",
+  /** the box's own label, under the card's title */
+  box: "Link",
   device: "This browser will also remember it, under Your designs on this device on the Space of Love page, until you forget it there.",
   emailLabel: "Your email, if you like",
   emailHint: "So I can send you a new way in if this link is ever lost. Only you ever see it.",
@@ -106,7 +110,15 @@ export function FirstLinkCard() {
     // the record may not be written yet on a very quick tap: write it whole
     rememberDesign({ id: plan.id, seat, sid: sidOf(base), title: designTitle(plan), kind: deviceKind(plan), lastOpened: new Date().toISOString(), key, kept: true });
     setKept(true);
+    // the card goes: focus moves to the page's own heading, never the page body
+    window.setTimeout(() => {
+      const h = document.querySelector<HTMLElement>(".wr-shell h1");
+      if (!h) return;
+      if (!h.hasAttribute("tabindex")) h.setAttribute("tabindex", "-1");
+      h.focus();
+    }, 0);
   };
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   const saveEmail = async (e: FormEvent) => {
     e.preventDefault();
     const v = email.trim();
@@ -114,16 +126,16 @@ export function FirstLinkCard() {
     if (await act({ step: "email.set", email: v })) setSaved(true);
   };
   const hasEmail = !!view.couple?.email;
-  const alone = designingAlone(plan);
 
+  // the card stands above the stage's own h1, so its title is not a heading: the section is a named region instead
   return (
     <div className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 pt-2 lg:max-w-[72rem]" data-first-link>
       <Card tone="gold" as="section" aria-labelledby="first-link-h" className="max-w-[44rem]">
-        <h2 id="first-link-h" className="m-0 text-[1.3rem] font-medium">
+        <p id="first-link-h" className="m-0 text-[1.3rem] font-medium">
           {FIRST_LINK.title}
-        </h2>
+        </p>
         <p className="m-0 mt-1">{FIRST_LINK.lead}</p>
-        <LinkBox title={alone || plan.kind === "land" ? "My private link" : "Your private link"} note={FIRST_LINK.send} url={linkFor(key)} shareText={FIRST_LINK.shareText} />
+        <LinkBox title={FIRST_LINK.box} note={canShare ? FIRST_LINK.send : FIRST_LINK.sendCopy} url={linkFor(key)} shareText={FIRST_LINK.shareText} />
         <p className="wr-hint mt-2">{FIRST_LINK.device}</p>
         {!hasEmail || saved ? (
           <form onSubmit={(e) => void saveEmail(e)} className="mt-3" noValidate>

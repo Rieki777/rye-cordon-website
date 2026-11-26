@@ -178,7 +178,7 @@ describe("the rite's words", () => {
     }
     // the law is said once, beside the teaching, and not again in its practice
     expect(copy.ADDONS.remembrance!.practice).not.toContain("the law");
-    expect(copy.REMEMBRANCE.law).toContain("what the law allows where you live");
+    expect(copy.REMEMBRANCE.law).toContain("what is allowed where you live");
     const cedar = copy.ADDONS["child-tree"]!;
     expect(cedar.ours).toContain("conceived or even before");
     expect(cedar.practice).toContain("first hoped for");

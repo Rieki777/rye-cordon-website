@@ -61,6 +61,8 @@ export interface NudgeGo {
   panel?: "land" | "grow";
   /** a palette group and layer of the design, as "How whole is it?" opens them */
   gauge?: GaugeGo;
+  /** a part of the stage's own page to bring into view (an element's id), when the nudge points at a section */
+  anchor?: string;
 }
 
 export interface Nudge {
@@ -247,14 +249,14 @@ export function todayNudges(v: TodayView, today: string): Nudge[] {
   /* ---- 7: the long things ---- */
   const grove = groveOf(plan);
   if (!grove && plan.items.length > 0) add(7, { id: "grove-none", kind: "grove-none", ...said(NUDGE.groveNone), go: { stage: "design" } });
-  if (living && !(v.after.kin ?? []).length) add(7, { id: "kin", kind: "kin", text: NUDGE.kin.text, why: NUDGE.kin.why, label: lgo, go: { stage: "living" } });
-  if (living && !plan.settings.forWhom?.trim()) add(7, { id: "for-whom", kind: "for-whom", text: NUDGE.forWhom.text, why: NUDGE.forWhom.why, label: lgo, go: { stage: "living" } });
+  if (living && !(v.after.kin ?? []).length) add(7, { id: "kin", kind: "kin", text: NUDGE.kin.text, why: NUDGE.kin.why, label: lgo, go: { stage: "living", anchor: "kin-title" } });
+  if (living && !plan.settings.forWhom?.trim()) add(7, { id: "for-whom", kind: "for-whom", text: NUDGE.forWhom.text, why: NUDGE.forWhom.why, label: lgo, go: { stage: "living", anchor: "forwhom" } });
 
   /* ---- 8: gentle things ---- */
   if (plan.items.length > 0) add(8, { id: "walk", kind: "walk", ...said(NUDGE.walk), go: { stage: "design", panel: "land" } });
-  if (living) add(8, { id: "journal", kind: "journal", text: NUDGE.journal.text, why: NUDGE.journal.why, label: lgo, go: { stage: "living" } });
+  if (living) add(8, { id: "journal", kind: "journal", text: NUDGE.journal.text, why: NUDGE.journal.why, label: lgo, go: { stage: "living", anchor: "live-journal" } });
   if (grove && living) add(8, { id: "grove", kind: "grove", ...said(NUDGE.grove), go: { stage: "living", id: grove.id } });
-  if (living && plan.items.length > 0) add(8, { id: "years", kind: "years", text: NUDGE.years.text, why: NUDGE.years.why, label: lgo, go: { stage: "living" } });
+  if (living && plan.items.length > 0) add(8, { id: "years", kind: "years", text: NUDGE.years.text, why: NUDGE.years.why, label: lgo, go: { stage: "living", anchor: "live-years" } });
 
   // only stages this person has, and each nudge once
   const seen = new Set<string>();

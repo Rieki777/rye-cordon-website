@@ -48,6 +48,9 @@ export default function Registry({ id }: { id?: string }) {
   const gifts = items.filter((i) => i.gift.open);
   // the plants of the first planting that nobody can choose yet: a land design begins with all of them closed
   const firstClosed = items.filter((i) => firstPlantingClosed(i)).length;
+  // no plant of the first planting is open (care visits or saplings may be): the one step that opens them is offered
+  const noPlantOpen = !gifts.some((i) => ROLE_KIND[i.role] === "plant" && i.when === "day");
+  const offerFirst = view.role === "partner" && noPlantOpen && firstClosed > 0;
   const opening = useTry();
   // a gift the couple closed after people chose it stays here, so those claims can still be answered
   const closedWithClaims = items.filter((i) => !i.gift.open && claims.some((cl) => cl.itemId === i.id));
@@ -172,6 +175,16 @@ export default function Registry({ id }: { id?: string }) {
           <h2 id="gifts-h" className="m-0 mb-1 text-2xl font-medium">
             {`${w.land ? "What to bring" : "The gifts"}, by where they stand`}
           </h2>
+          {offerFirst && groups.length > 0 ? (
+            <Notice tone="ask" title={false} className="mt-3" data-open-first-notice>
+              <p className="m-0">{openFirstWords(firstClosed)}</p>
+              <div className="wr-btnrow !mt-2">
+                <Button disabled={opening.busy} onClick={() => void opening.run({ step: "gifts.openFirst" })} data-open-first>
+                  {OPEN_FIRST.button}
+                </Button>
+              </div>
+            </Notice>
+          ) : null}
           {groups.length === 0 ? (
             <div className="mt-3">
               <Empty

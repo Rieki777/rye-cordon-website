@@ -20,7 +20,7 @@ import { useWedding } from "@/components/wedding/store";
 import { readFit } from "@/components/wedding/plan/WalkTool";
 import { KEEP_FIT, SHARE_LOC } from "@shared/wedding/dayWords";
 import { fitOfLand, fitQuality, fitToKeep, type Fit } from "@shared/wedding/walk";
-import { onePerPerson, pageLink, shareMessage } from "@shared/wedding/whereGo";
+import { onePerPerson, openLinkMessage, pageLink, shareMessage } from "@shared/wedding/whereGo";
 import type { ClaimView, Household, Links } from "@shared/wedding/types";
 
 /* ---------------- who has chosen what ---------------- */
@@ -112,9 +112,10 @@ export default function ShareSheet({ open, onClose }: { open: boolean; onClose: 
   };
   const guestUrl = keys?.guest ? pageLink(origin, keys.guest) : sample ? pageLink(origin, "sample-guest-link") : null;
 
+  // a copy is marked "c:<time>", so the mark can say "Copied", never "Sent", for something that was only copied
   const mark = useCallback(
-    (key: string) => {
-      const all = { ...readSent(plan.id), [key]: new Date().toISOString() };
+    (key: string, how: "sent" | "copied" = "sent") => {
+      const all = { ...readSent(plan.id), [key]: `${how === "copied" ? "c:" : ""}${new Date().toISOString()}` };
       writeSent(plan.id, all);
       setSent(all);
     },
@@ -122,8 +123,8 @@ export default function ShareSheet({ open, onClose }: { open: boolean; onClose: 
   );
   const say = (key: string, text: string) => setSaid((s) => ({ ...s, [key]: text }));
 
-  const share = async (key: string, url: string, name?: string) => {
-    const text = shareMessage(plan, url, name);
+  const share = async (key: string, url: string, name?: string, message?: string) => {
+    const text = message ?? shareMessage(plan, url, name);
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
         await navigator.share({ title: SHARE_LOC.subject, text });
@@ -136,18 +137,19 @@ export default function ShareSheet({ open, onClose }: { open: boolean; onClose: 
     }
     const ok = await copyText(text);
     say(key, ok ? SHARE_LOC.copied : SHARE_LOC.copyFailed);
-    if (ok) mark(key);
+    if (ok) mark(key, "copied");
   };
-  const copy = async (key: string, url: string, name?: string) => {
-    const ok = await copyText(shareMessage(plan, url, name));
+  const copy = async (key: string, url: string, name?: string, message?: string) => {
+    const ok = await copyText(message ?? shareMessage(plan, url, name));
     say(key, ok ? SHARE_LOC.copied : SHARE_LOC.copyFailed);
-    if (ok) mark(key);
+    if (ok) mark(key, "copied");
   };
+  const land = plan.kind === "land";
   const mailHref = (email: string, url: string, name?: string) => `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(SHARE_LOC.subject)}&body=${encodeURIComponent(shareMessage(plan, url, name))}`;
 
   const groups: { kind: Person["kind"]; title: string }[] = [
     { kind: "household", title: SHARE_LOC.households },
-    { kind: "guest", title: SHARE_LOC.guests },
+    { kind: "guest", title: land ? SHARE_LOC.guestsLand : SHARE_LOC.guests },
     { kind: "byHand", title: SHARE_LOC.byHand },
   ];
 
@@ -166,34 +168,35 @@ export default function ShareSheet({ open, onClose }: { open: boolean; onClose: 
               </h3>
               {g.kind === "guest" ? (
                 guestUrl ? (
-                  <div className="mt-2 rounded-xl border-[1.5px] border-[var(--wr-line)] bg-[#FFFDF6] px-3 py-2" data-open-link>
-                    <p className="m-0 text-[0.95rem]">{SHARE_LOC.guestLinkLead}</p>
-                    <div className="wr-btnrow">
-                      <Button variant="outline" onClick={() => void share("guest-link", guestUrl)}>
+                  <div className="mt-2 rounded-xl border-[1.5px] border-[var(--wr-line)] bg-[#FFFDF6] p-3" data-open-link>
+                    <p className="m-0 text-[0.95rem]">{land ? SHARE_LOC.guestLinkLeadLand : SHARE_LOC.guestLinkLead}</p>
+                    <div className="wr-btnrow !mt-2">
+                      <Button variant="outline" onClick={() => void share("guest-link", guestUrl, undefined, openLinkMessage(plan, guestUrl))}>
                         {SHARE_LOC.sendAll}
                       </Button>
-                      <Button variant="quiet" onClick={() => void copy("guest-link", guestUrl)}>
+                      <Button variant="quiet" onClick={() => void copy("guest-link", guestUrl, undefined, openLinkMessage(plan, guestUrl))}>
                         {SHARE_LOC.copyAll}
                       </Button>
                     </div>
                     <Status said={said["guest-link"]} sent={sent["guest-link"]} />
                   </div>
                 ) : (
-                  <p className="m-0 mt-2 text-[0.95rem] text-[var(--wr-soft)]">{keys ? SHARE_LOC.noGuestLink : ""}</p>
+                  <p className="m-0 mt-2 text-[0.95rem] text-[var(--wr-soft)]">{keys ? (land ? SHARE_LOC.noGuestLinkLand : SHARE_LOC.noGuestLink) : ""}</p>
                 )
               ) : g.kind === "byHand" ? (
                 <p className="m-0 mt-1 text-[0.95rem] text-[var(--wr-soft)]">{SHARE_LOC.byHandLead}</p>
               ) : null}
               <ul className="m-0 mt-2 flex list-none flex-col gap-3 p-0">
                 {list.map((p) => {
-                  const url = urlFor(p);
+                  // an open-link guest has no page of their own to send: the group's one action is the open link
+                  const url = p.kind === "guest" ? null : urlFor(p);
                   return (
-                    <li key={p.key} className="rounded-xl border-[1.5px] border-[var(--wr-line)] bg-white px-3 py-2" data-person={p.kind}>
+                    <li key={p.key} className="rounded-xl border-[1.5px] border-[var(--wr-line)] bg-white p-3" data-person={p.kind}>
                       <p className="m-0 font-medium">
                         {p.name} <span className="font-normal text-[var(--wr-soft)]">· {SHARE_LOC.things(p.things)}</span>
                       </p>
                       {url ? (
-                        <div className="wr-btnrow">
+                        <div className="wr-btnrow !mt-2">
                           <Button variant="outline" onClick={() => void share(p.key, url, p.kind === "household" ? undefined : p.name)}>
                             {SHARE_LOC.send}
                           </Button>
@@ -207,7 +210,7 @@ export default function ShareSheet({ open, onClose }: { open: boolean; onClose: 
                           ) : null}
                         </div>
                       ) : null}
-                      <Status said={said[p.key]} sent={sent[p.key]} />
+                      {p.kind === "guest" ? null : <Status said={said[p.key]} sent={sent[p.key]} />}
                     </li>
                   );
                 })}
@@ -222,13 +225,14 @@ export default function ShareSheet({ open, onClose }: { open: boolean; onClose: 
 }
 
 function Status({ said, sent }: { said?: string; sent?: string }) {
+  // the live region is always there, but takes no room until it has something to say
   return (
-    <p className="wr-hint m-0 mt-1 min-h-[1.4em]" role="status">
+    <p className={`wr-hint m-0 ${said || sent ? "mt-2" : ""}`} role="status">
       {said ? `${said} ` : ""}
       {sent ? (
         <span data-sent>
           <span aria-hidden>✓ </span>
-          {SHARE_LOC.sent}
+          {sent.startsWith("c:") ? SHARE_LOC.copiedHere : SHARE_LOC.sent}
         </span>
       ) : null}
     </p>
@@ -276,7 +280,7 @@ export function KeepFit() {
             if (r) setSaid(KEEP_FIT.removed);
           }
         }}
-        label={on ? KEEP_FIT.on : KEEP_FIT.title}
+        label={on ? KEEP_FIT.on : KEEP_FIT.offLabel}
       />
       {on && q ? (
         <Notice tone={q.warn ? "care" : "good"} title={false} className="mt-2">
@@ -293,7 +297,16 @@ export function KeepFit() {
               </Notice>
             ) : null}
             <div className="wr-btnrow">
-              <Button disabled={busy} onClick={() => void act({ step: "land.fit", fit: fitToKeep(local) })}>
+              <Button
+                disabled={busy}
+                onClick={async () => {
+                  const r = await act({ step: "land.fit", fit: fitToKeep(local) });
+                  if (r) {
+                    setWant(false);
+                    setSaid(KEEP_FIT.kept);
+                  }
+                }}
+              >
                 {KEEP_FIT.keepThis}
               </Button>
             </div>

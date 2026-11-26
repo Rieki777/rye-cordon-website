@@ -15,7 +15,7 @@ import { settleApi } from "./api";
 import { DesignPicker } from "./DesignPicker";
 import { forgetDesign } from "./memory";
 
-export function JoinPanel({ id, ssid, initialSid, title = SETTLE_COPY.joinTitle, onJoined }: { id: string; ssid: string; initialSid?: string; title?: string; onJoined: (view: SettleView, sid: string) => void }) {
+export function JoinPanel({ id, ssid, initialSid, prefer, title = SETTLE_COPY.joinTitle, onJoined }: { id: string; ssid: string; initialSid?: string; prefer?: string | null; title?: string; onJoined: (view: SettleView, sid: string) => void }) {
   const [sid, setSid] = useState(initialSid ?? "");
   const [goesBy, setGoesBy] = useState("");
   const [picture, setPicture] = useState(false);
@@ -67,7 +67,7 @@ export function JoinPanel({ id, ssid, initialSid, title = SETTLE_COPY.joinTitle,
           </ul>
         </div>
       </div>
-      <DesignPicker value={sid} onChange={setSid} />
+      <DesignPicker value={sid} onChange={setSid} prefer={prefer} />
       <form
         className="mt-3"
         onSubmit={(e) => {

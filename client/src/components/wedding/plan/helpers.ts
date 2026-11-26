@@ -1084,7 +1084,7 @@ export function pickPlan(plan: Pick<Plan, "id" | "items" | "land">, shape: LandS
 
 /** "100 by 100 meters", without the long tails a scaled picture leaves. */
 export function sizeWords(land: Pick<Land, "widthM" | "depthM">): string {
-  return `${Math.round(land.widthM)} by ${Math.round(land.depthM)} meters`;
+  return `${Math.round(land.widthM).toLocaleString("en-US")} by ${Math.round(land.depthM).toLocaleString("en-US")} meters`;
 }
 
 /** The size as a summary says it: the smallest map, square and with no line, is the one tree in a pot, so it says so. */

@@ -19,9 +19,13 @@ export const MARK = {
   title: "What went in the ground",
   lead: "Mark everything from the day at once, then untick the few that are still waiting.",
   all: "Mark everything from the day as planted",
+  /** the same button on a phone, where the long label would run to the pill's ends */
+  allShort: "Mark the day's plants as planted",
   allDone: "Everything from the day is marked as planted.",
   places: "Places to raise or build",
-  count: (n: number, of: number) => `${n} of ${of} plants are marked as planted.`,
+  untick: "Untick what is still waiting",
+  /** the same count, in the same word, as the headline over the living map ("54 plantings wait for the day") */
+  count: (n: number, of: number) => `${n} of ${of} ${of === 1 ? "planting is" : "plantings are"} marked as in the ground.`,
 } as const;
 
 function Tick({ item, spot, on, inDay, yes }: { item: Item; spot?: number; on: boolean; inDay: boolean; yes: string }) {
@@ -56,7 +60,8 @@ export default function MarkPlanted() {
   const ground = useMemo(() => new Set(inGroundIds(plan, day.planted)), [plan, day.planted]);
   if (view.role !== "partner" || (!plants.length && !places.length)) return null;
   const done = plants.filter((r) => ground.has(r.item.id)).length;
-  const whole = done >= plants.length && places.every((r) => day.planted.includes(r.item.id));
+  const placesDone = places.filter((r) => day.planted.includes(r.item.id)).length;
+  const whole = done >= plants.length && placesDone >= places.length;
   return (
     <section aria-labelledby="mark-planted-h" data-mark-planted>
       <h2 id="mark-planted-h" className="m-0 text-[1.5rem] font-medium">
@@ -66,18 +71,24 @@ export default function MarkPlanted() {
         {MARK.lead}
       </p>
       <p className="m-0 mt-2 font-medium" role="status">
-        {whole ? MARK.allDone : MARK.count(done, plants.length)}
+        {whole ? MARK.allDone : MARK.count(done + placesDone, plants.length + places.length)}
       </p>
       {!whole ? (
         <div className="wr-btnrow">
           <Button disabled={busy} onClick={() => void act({ step: "day.plantAll" })}>
-            {MARK.all}
+            <span className="sm:hidden">
+              {MARK.allShort}
+            </span>
+            <span className="hidden sm:inline">
+              {MARK.all}
+            </span>
           </Button>
         </div>
       ) : null}
-      <details className="mt-3 rounded-xl border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] px-3 py-1" open={done > 0 && !whole}>
-        <summary className="flex min-h-[44px] cursor-pointer items-center font-medium">Untick what is still waiting</summary>
-        <ul className="m-0 list-none p-0">
+      <details className="group mt-4" open={done > 0 && !whole}>
+        {/* the one outlined secondary pill: it opens the list under it */}
+        <summary className="wr-btn wr-btn-outline list-none [&::-webkit-details-marker]:hidden">{MARK.untick}</summary>
+        <ul className="m-0 mt-3 list-none rounded-xl border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] px-3 py-1">
           {plants.map(({ item, spot }) => (
             <Tick key={item.id} item={item} spot={spot} on={ground.has(item.id)} inDay={day.planted.includes(item.id)} yes="Planted" />
           ))}
@@ -85,7 +96,7 @@ export default function MarkPlanted() {
         {places.length ? (
           <>
             <h3 className="m-0 mt-4 text-[1.1rem] font-medium">{MARK.places}</h3>
-            <ul className="m-0 list-none p-0">
+            <ul className="m-0 mt-2 list-none rounded-xl border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] px-3 py-1">
               {places.map(({ item, spot }) => (
                 <Tick key={item.id} item={item} spot={spot} on={day.planted.includes(item.id)} inDay={day.planted.includes(item.id)} yes="Done" />
               ))}

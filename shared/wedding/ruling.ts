@@ -38,7 +38,9 @@ export const RULING_TAG = {
 
 export const AROUND = {
   title: "Around the home, as the books tell it",
-  lead: "The books say every plant belongs to one of the heavenly bodies, and that planting a family's land with care is arranging those bodies around the home. The books do not say which side of the home each body's plants belong on, so I do not say it either.",
+  /** under the fold's head, while it is closed */
+  line: "The plants the books name for the Sun, the Moon, Venus, Mars and Mercury",
+  lead: "The books name plants of the Sun, the Moon, Venus, Mars and Mercury, and tell of planting a family's land with care as arranging those bodies around the home. The books do not say which side of the home each body's plants belong on, so I do not say it either.",
   none: "None of the plants in this design is one the books name yet. Nothing needs to be.",
   noHouse: "Place the house on the map, and I will say which side of it each plant the books name stands on, as you drew it.",
   sideHead: "Where each plant the books name stands in your design, from the house:",

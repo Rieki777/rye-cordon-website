@@ -219,6 +219,16 @@ function NewInner() {
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | "unkept" | null>(null);
   const [made, setMade] = useState<Made | null>(null);
+  // once begun, a phone is taken to the top, where the private link is, and the heading takes the focus
+  useEffect(() => {
+    if (!made) return;
+    window.scrollTo({ top: 0 });
+    const h = document.querySelector<HTMLElement>(".wr-page h1");
+    if (h) {
+      h.setAttribute("tabindex", "-1");
+      h.focus({ preventScroll: true });
+    }
+  }, [made]);
   const [starterId, setStarterId] = useState<StarterId | null>(() => (way === "land" ? startParam(search) : null));
   const [climate, setClimate] = useState<Climate>("temperate");
   const [shared, setShared] = useState<{ state: "none" } | { state: "loading" } | { state: "gone" } | { state: "ok"; design: PublicDesign }>({ state: fromId ? "loading" : "none" });

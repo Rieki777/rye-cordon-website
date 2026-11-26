@@ -10,10 +10,18 @@
  */
 
 import { Button, ButtonRow, Card, Check } from "@/components/wedding/kit";
+import { useTitleOver } from "@/components/wedding/kit/useTitle";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { stampLong } from "@/components/wedding/ring/photos";
 import { designingAlone } from "@shared/wedding/terms";
 import { keepLabel, partnerNotes, seeWords } from "@shared/wedding/seeFirst";
+import { ROLE_KIND } from "@shared/wedding/types";
+
+export const SEE_OPEN = {
+  none: "Nothing is open to bring yet.",
+  button: "Open every plant of the first planting",
+  close: "Each thing can be closed again in its own details in the design.",
+} as const;
 
 export function WhatTheyWillSee({ go, goLabel, back, backLabel = "Not yet" }: { go: () => void | Promise<unknown>; goLabel: string; back: () => void; backLabel?: string }) {
   const { view, act, busy, error } = useWedding();
@@ -21,7 +29,9 @@ export function WhatTheyWillSee({ go, goLabel, back, backLabel = "Not yet" }: { 
   const alone = designingAlone(plan);
   const notes = partnerNotes(view.after.journal);
   const open = plan.items.filter((i) => i.gift.open).length;
+  const firstClosed = plan.items.filter((i) => ROLE_KIND[i.role] === "plant" && i.when === "day" && !i.gift.open).length;
   const w = seeWords({ land: plan.kind === "land", alone, open, notes, clock: !!view.clock });
+  useTitleOver(`${w.title} · Space of Love`);
 
   return (
     <Card as="section" tone="river" className="mt-4" aria-labelledby="see-first-h" data-see-first>
@@ -34,6 +44,18 @@ export function WhatTheyWillSee({ go, goLabel, back, backLabel = "Not yet" }: { 
         <li>{w.open}</li>
         <li data-see-living>{w.living}</li>
       </ul>
+      {/* nothing is open to bring: the one step that opens every plant of the first planting, right here */}
+      {!open && firstClosed > 0 ? (
+        <div className="mt-3 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-3" data-see-open-first>
+          <p className="m-0 font-medium">{SEE_OPEN.none}</p>
+          <ButtonRow className="!mt-2">
+            <Button variant="outline" disabled={busy} onClick={() => void act({ step: "gifts.openFirst" })}>
+              {SEE_OPEN.button}
+            </Button>
+          </ButtonRow>
+          <p className="wr-hint m-0 mt-2">{SEE_OPEN.close}</p>
+        </div>
+      ) : null}
       {notes.length ? (
         <ul className="m-0 mt-3 flex list-none flex-col gap-3 p-0" aria-label={w.listLabel}>
           {notes.map((n) => (

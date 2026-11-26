@@ -373,8 +373,8 @@ describe("the copy rules", () => {
   });
 
   it("says plainly that reminding stores nothing on the server and sends nothing", () => {
-    expect(TODAY.remindHint).toMatch(/Nothing is stored on the server/);
-    expect(TODAY.remindHint).toMatch(/no notifications, no email/);
+    expect(TODAY.remindHint).toMatch(/this device only/);
+    expect(TODAY.remindHint).toMatch(/Nothing is sent/);
   });
 
   it("never counts what is left: no number of nudges in any line", () => {

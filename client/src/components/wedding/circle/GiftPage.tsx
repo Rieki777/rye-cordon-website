@@ -234,7 +234,7 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
       {claim.pending ? (
         <p className="m-0 mt-1">
           {w.bring.asked}
-          {spot !== undefined ? ` If they say yes, ${w.dawn} you will stand on spot ${spot}, holding it.` : ""}
+          {spot !== undefined ? (item.row && share ? ` If they say yes, ${w.dawn} you will stand along your own stretch of row ${spot}.` : ` If they say yes, ${w.dawn} you will stand on spot ${spot}, holding it.`) : ""}
         </p>
       ) : laterPlanting(item) ? (
         <>
@@ -243,7 +243,11 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
         </>
       ) : (
         <p className="m-0 mt-1">
-          {spot !== undefined ? `${cap(w.dawn)} you will stand on spot ${spot}, holding it.` : `${cap(w.dawn)}, bring it to the gate.`}
+          {spot !== undefined
+            ? item.row && share
+              ? `${cap(w.dawn)} you will stand along your own stretch of row ${spot}, the plants written above, holding them.`
+              : `${cap(w.dawn)} you will stand on spot ${spot}, holding it.`
+            : `${cap(w.dawn)}, bring it to the gate.`}
         </p>
       )}
       {item.at ? <p className="m-0 mt-2">{walkTo(item, view.plan)}</p> : null}

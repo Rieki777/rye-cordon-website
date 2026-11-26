@@ -70,7 +70,7 @@ export function DomainCopy({ settlementId, domain, who }: { settlementId: string
         {SETTLE_COPY.lastSent} {sentWords(domain.sentAt)}
       </p>
       <div className="mt-2 flex flex-wrap gap-2" aria-label="About this land">
-        <Chip tone="forest">{`${land.climate} climate`}</Chip>
+        <Chip>{`${land.climate} climate`}</Chip>
         {land.zone !== undefined ? <Chip>{`Hardiness zone ${land.zone}`}</Chip> : null}
         {land.ecoregion ? <Chip>{land.ecoregion}</Chip> : null}
         <Chip>{areaWords(copy.counts.areaM2)}</Chip>

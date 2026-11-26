@@ -25,12 +25,12 @@ export const TODAY = {
   /** when the list has gone round */
   roundAgain: "That is all for today. Here is the first one again.",
   remind: "Remind me here each day",
-  remindHint: "This only makes the Today card open first on this device, each new day. Nothing is stored on the server, and nothing is sent: no notifications, no email.",
+  remindHint: "Kept on this device only. Nothing is sent.",
   closeLanding: "Close",
   landingLabel: "Today, for this design",
   companions: "Every day",
   silence: "An hour of silent thought, as the books tell it",
-  domain: "Think the domain: every plant, every season, every child",
+  domain: "Picture the land: each plant, each season, everyone it will hold",
   restChoose: "Choose a rest day for the week",
   restIs: (day: string) => `Your rest day: ${day}`,
   sheetClose: "Close",
@@ -51,8 +51,12 @@ export const REST_PANEL: CanonPanel = {
 export const REST = {
   title: "Your rest day",
   lead: "The books tell of a small gathering each week, on the day a settlement rests. Choose the day of the week that is yours, if one calls to you. It is kept with this design and seen only by the people designing it.",
+  leadAlone: "The books tell of a small gathering each week, on the day a settlement rests. Choose the day of the week that is yours, if one calls to you. It is kept with this design and seen only by you.",
   field: "Rest day",
   none: "No rest day",
+  /** said once the choice is kept */
+  kept: (day: string) => `Kept: your rest day is ${day}.`,
+  keptNone: "Kept: no rest day.",
   /** the nudge itself, on that day */
   today: "It is your rest day",
   whyTwo: "The books tell of a small gathering each week on the rest day. Call one, or simply rest.",
@@ -66,6 +70,9 @@ export const REST = {
   sheetTitle: "A gathering for the rest day",
   sheetLead: "Change anything you like before it goes on the calendar.",
   added: (title: string) => `${title} is on the calendar.`,
+  /** the rest day, once a gathering is on the calendar for today */
+  onCalendar: (title: string) => `${title} is on your calendar for today.`,
+  seeIt: "See it",
   save: "Add to the calendar",
 };
 
@@ -102,7 +109,7 @@ export const NUDGE = {
     why: "A pond, a tank or a swale is hard to move later, so water comes early in a design.",
     go: "Open water",
   },
-  order: (title: string) => ({ text: `Consider the next in the order of design: ${title.toLowerCase()}.` }),
+  order: (title: string) => ({ text: `Next in the order of design: ${title.toLowerCase()}.` }),
   /** a gauge of "How whole is it?" with a next step */
   gauge: (title: string) => ({ why: `From "How whole is it?": ${title.toLowerCase()}.` }),
   quietNote: { why: "A quiet note on the design, worth a second look." },
@@ -132,7 +139,7 @@ export const NUDGE = {
     go: "Open the circle",
   },
   nobody: (label: string) => ({
-    text: `Nobody is bringing ${label} yet.`,
+    text: `${label.charAt(0).toUpperCase()}${label.slice(1)} is still open for someone to bring.`,
     why: "Someone in the circle may be glad to, if they are asked.",
     go: "Open the circle",
   }),
@@ -158,7 +165,7 @@ export const NUDGE = {
   },
   kin: {
     text: "Write down the name of someone in your family.",
-    why: "The books ask that kin be remembered by name, back to the seventh generation.",
+    why: "The books tell of peoples who remember their kin by name, back to the seventh generation.",
     go: "Open kin",
   },
   forWhom: {
@@ -188,7 +195,7 @@ export const NUDGE = {
   },
   festivities: {
     text: "Think about the days of games before the day.",
-    why: "In the books, two weeks of games and songs come first, so nothing is left unsaid.",
+    why: "In the books, ten days of games and songs begin two weeks before the day, so nothing is left unsaid.",
     go: "Open the festivities",
   },
   words: {
@@ -197,7 +204,7 @@ export const NUDGE = {
     go: "Open the words",
   },
   visit: {
-    text: "Some households have not opened their invitation yet.",
+    text: "A household or two may still be glad of a knock on the door.",
     why: "In the books, every house is visited in the weeks before the day. A visit may be welcome.",
     go: "Open the visiting",
   },
@@ -228,6 +235,6 @@ export const NUDGE = {
   },
   years: {
     text: "Look at your land fifty years from now.",
-    why: "The living map can show the trees grown, the way your grandchildren will see them.",
+    why: "The living map can show the trees grown, the way those who come after you will see them.",
   },
 };

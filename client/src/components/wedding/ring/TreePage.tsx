@@ -139,7 +139,8 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
             {alone ? null : <p className="m-0 text-lg">{who}</p>}
             {when ? <p className={alone ? "m-0 text-lg" : "m-0 mt-1"}>{when}</p> : null}
             {canMark ? <GroundMark item={item} inGround={inGround} /> : null}
-            {partner && isPlant && !item.remembrance ? <MarkRemembrance item={item} /> : null}
+            {/* never offered beside a tree planted for a child, or on the family tree itself */}
+            {partner && isPlant && !item.remembrance && !isChildTree(item) && item.role !== "family-tree" ? <MarkRemembrance item={item} /> : null}
           </Card>
         </section>
         )}

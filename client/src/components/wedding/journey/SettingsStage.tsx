@@ -348,14 +348,10 @@ export default function SettingsStage() {
       )}
 
       {alone ? (
-        <details className="mt-4 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
-          <summary className="min-h-[44px] cursor-pointer py-2 text-[1rem] font-medium">
-            <span>Who I hope to meet, if I want to say it</span>
-          </summary>
-          <div className="mt-2">
-            <WhoIHopeToMeet />
-          </div>
-        </details>
+        // one fold, not two inside each other: a single tap opens it
+        <div className="mt-4">
+          <WhoIHopeToMeet />
+        </div>
       ) : (
         <LandLoveStory />
       )}

@@ -57,18 +57,18 @@ export function seeWords(o: { land: boolean; alone: boolean; open: number; notes
     open: o.open
       ? `What is open to bring: ${count(o.open, "thing", "things")}, each with its spot on the map.`
       : o.land
-        ? "What is open to bring. Nothing is open yet: you choose that on The circle."
+        ? "What is open to bring. Nothing is open yet: you can open every plant of the first planting below, or one at a time in each plant's details in the design."
         : "What is open to bring. Nothing is open yet.",
     living: shared.length
-      ? `Living on it, with these ${count(shared.length, "note", "notes")} and ${count(photos, "photo", "photos")}. Switch any of them to just for ${mine}:`
+      ? `Living on it, with ${shared.length === 1 ? "this note" : `these ${count(shared.length, "note", "notes")}`} and ${count(photos, "photo", "photos")}. Switch any of them to just for ${mine}:`
       : o.notes.length
         ? `Living on it, with no notes or photos: every note below is just for ${mine}.`
         : "Living on it, with no notes or photos yet.",
     listLabel: "Notes and photos",
     withPhoto: "with a photo",
     never: o.land
-      ? `They never see your email, your links, the place you looked up, or a note kept just for ${mine}.${o.clock ? " They do get the land's time zone, so everyone counts the same days." : ""}`
-      : `They never see your email, your links, Our words, the seven conditions, or a note kept just for the two of you.${o.clock ? " They do get the land's time zone, so everyone counts the same days." : ""}`,
+      ? `They never see your email, your links, the place you looked up, ${o.alone ? "your birth details" : "your love story and birth details"}, or a note kept just for ${mine}.${o.clock ? " They do get the land's time zone, so everyone counts the same days." : ""}`
+      : `They never see your email, your links, the words you will say to each other, the seven conditions, your love story and birth details, or a note kept just for the two of you.${o.clock ? " They do get the land's time zone, so everyone counts the same days." : ""}`,
     later: "Anything here can be changed later, from the note itself in Living on it.",
   };
 }

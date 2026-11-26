@@ -389,7 +389,7 @@ describe("the grove's page", () => {
     expect(t).toContain(copy.GROVE.spot.inGrove);
     const r = text(render(docs, PARTNER, () => h(TreeFlow, { kind: "remember", onDone: () => {} })));
     expect(r).toContain(copy.REMEMBRANCE.law);
-    expect(r).toContain("over a body where the law of the place permits it");
+    expect(r).toContain("where the law allows, over their body");
     expect(r).not.toMatch(/placenta/i);
   });
 });
@@ -468,7 +468,7 @@ describe("the words", () => {
   it("keeps a death's words gentle: a check of local law, and no claim about what comes after", () => {
     const g = all.filter((s) => s.path.startsWith("copy.GROVE."));
     expect(g.length).toBeGreaterThan(60);
-    expect(copy.GROVE.remember.lead).toContain("where the law of the place permits it");
+    expect(copy.GROVE.remember.lead).toContain("where the law allows, over their body");
     for (const s of g) expect(s.text, s.path).not.toMatch(/\b(afterlife|heaven|spirit lives|soul|lives on|reincarnat|still with us|watching over)\b/i);
     for (const s of g) expect(s.text, s.path).not.toMatch(/[–—]|\bwedding\b/i);
   });

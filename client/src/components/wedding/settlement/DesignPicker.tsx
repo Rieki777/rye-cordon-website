@@ -1,23 +1,34 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * Which of my designs? (lane SETTLE). The designs this phone has opened as
- * their partner are offered by name; any other can be opened here with its
- * private link, the way "Open my design" opens one, and is remembered on this
- * phone from then on. A link that opens a design for someone else (an elder,
- * a guest) is refused: only a design's own partners act for it.
+ * Which of my designs? (lane SETTLE). The designs this phone holds as their
+ * partner, the same list as "Your designs on this device" on /space, are
+ * offered by name; any other can be opened here with its private link, the
+ * way "Open my design" opens one, and joins that same list from then on. A
+ * link that opens a design for someone else (an elder, a guest) is refused:
+ * only a design's own partners act for it. When nothing is chosen yet, the
+ * design the settlement was begun from (`prefer`), or the only design there
+ * is, is chosen already.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, ButtonRow, Field } from "@/components/wedding/kit";
 import { keyFromHash, weddingApi } from "@/components/wedding/api";
+import { deviceKind, rememberDesign } from "@/components/wedding/journey/linkMemory";
 import { designTitle } from "@shared/wedding/terms";
 import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
-import { designsHere, rememberDesign, type DesignHere } from "./memory";
+import { designsHere, type DesignHere } from "./memory";
 
-export function DesignPicker({ value, onChange, legend = SETTLE_COPY.chooseDesign }: { value: string; onChange: (sid: string) => void; legend?: string }) {
+export function DesignPicker({ value, onChange, legend = SETTLE_COPY.chooseDesign, prefer }: { value: string; onChange: (sid: string) => void; legend?: string; prefer?: string | null }) {
   const [list, setList] = useState<DesignHere[]>(() => designsHere());
   const [link, setLink] = useState("");
   const [state, setState] = useState<"" | "opening" | "not-yours" | "no">("");
+
+  // nothing chosen yet: the design it was begun from, or the only one there is
+  useEffect(() => {
+    if (value) return;
+    const pick = prefer && list.some((d) => d.sid === prefer) ? prefer : list.length === 1 ? list[0].sid : "";
+    if (pick) onChange(pick);
+  }, [value, prefer, list, onChange]);
 
   async function open() {
     const raw = link.trim();
@@ -27,13 +38,15 @@ export function DesignPicker({ value, onChange, legend = SETTLE_COPY.chooseDesig
     setState("opening");
     const r = await weddingApi.open(how);
     if (!r.ok) return setState("no");
-    if (r.data.view.role !== "partner") return setState("not-yours");
-    const d = { sid: r.data.sid, title: designTitle(r.data.view.plan) };
-    rememberDesign(d);
-    setList(designsHere());
+    const v = r.data.view;
+    if (v.role !== "partner" || !v.seat) return setState("not-yours");
+    // the one list of designs on this device: a magic sign-in link carries no key, so only a key is kept there
+    if ("key" in how) rememberDesign({ id: v.plan.id, seat: v.seat, sid: r.data.sid, title: designTitle(v.plan), kind: deviceKind(v.plan), lastOpened: new Date().toISOString(), key: how.key });
+    const opened = designsHere();
+    setList(opened.some((d) => d.sid === r.data.sid) ? opened : [{ sid: r.data.sid, title: designTitle(v.plan) }, ...opened]);
     setLink("");
     setState("");
-    onChange(d.sid);
+    onChange(r.data.sid);
   }
 
   return (

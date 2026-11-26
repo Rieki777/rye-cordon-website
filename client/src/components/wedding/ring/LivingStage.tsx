@@ -41,6 +41,7 @@ import { dayPlantings, groupLater, inGroundIds, monthDay } from "./helpers";
 import { unwed } from "@shared/wedding/terms";
 import MarkPlanted from "../day/MarkPlanted";
 import { TodayCard } from "@/components/wedding/today/TodayCard";
+import { OnCalendar } from "./OnCalendar";
 
 const SEASONS: { value: Season; label: string }[] = [
   { value: "spring", label: "Spring" },
@@ -117,7 +118,9 @@ function LivingMap() {
     <Page wide title={c.title} lead={land && !partner ? LAND_COPY.living.leadCircle : unwed(plan, c.lead)} hand={c.hand}>
       <div className="flex flex-col gap-10">
         {/* lane NUDGE: one thing to consider today, partners only */}
-        <TodayCard />
+        <TodayCard companions={false} />
+        {/* lane FINAL2: a land design with no Gatherings stage yet keeps its gatherings here, to see, change or remove */}
+        <OnCalendar />
         <section aria-labelledby="live-map">
           <h2 id="live-map" className="sr-only">
             The map
@@ -127,7 +130,7 @@ function LivingMap() {
             <p className="m-0 mt-2" style={{ color: "var(--wr-soft)" }}>
               {LAND_COPY.livingAlone.now}
             </p>
-          ) : before ? (
+          ) : before && inGround === 0 ? (
             <p className="m-0 mt-2" style={{ color: "var(--wr-soft)" }}>
               This map comes alive after the planting. Until then it shows the land as it is designed.
             </p>

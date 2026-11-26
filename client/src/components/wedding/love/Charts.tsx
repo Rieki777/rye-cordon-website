@@ -19,7 +19,8 @@
  * the chart is worked out here, every time, and never sent anywhere.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { Button, ButtonRow, Card, Check, Chip, Field, Select } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
 import { CHARTS } from "@shared/wedding/love/copy";
@@ -137,7 +138,7 @@ export function ChartView({ view, note }: { view: GeneKeysView; note?: string })
               {CHARTS.strategy}: {view.strategy}
             </dt>
             <dd className="m-0 text-[var(--wr-soft)]">
-              {CHARTS.hdSays}: {view.strategyLine}
+              {view.strategyLine}
             </dd>
           </div>
           <div>
@@ -145,13 +146,13 @@ export function ChartView({ view, note }: { view: GeneKeysView; note?: string })
               {CHARTS.authority}: {view.authorityName}
             </dt>
             <dd className="m-0 text-[var(--wr-soft)]">
-              {CHARTS.hdSays}: {view.authorityLine}
+              {view.authorityLine}
             </dd>
           </div>
           <div>
             <dt className="font-medium">{CHARTS.profile}</dt>
             <dd className="m-0 text-[var(--wr-soft)]">
-              {view.profile}, {view.names.replace(" · ", " and ")}
+              {view.profile}
             </dd>
           </div>
           <div>
@@ -174,8 +175,11 @@ export function ChartView({ view, note }: { view: GeneKeysView; note?: string })
         </div>
       </div>
 
-      <details className="rounded-[16px_20px_16px_18px] border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-card)] px-3.5 py-1">
-        <summary className="flex min-h-[44px] cursor-pointer items-center font-medium">{CHARTS.venus}</summary>
+      <details className="wr-venus group rounded-[16px_20px_16px_18px] border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-card)] px-3.5 py-1">
+        <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 font-medium [&::-webkit-details-marker]:hidden">
+          <span>{CHARTS.venus}</span>
+          <ChevronDown aria-hidden size={20} className="flex-none transition-transform group-open:rotate-180" />
+        </summary>
         <div className="mt-2 mb-3 grid grid-cols-2 gap-2">
           {view.love.map((s) => (
             <SphereTile key={s.sphere} s={s} moonNote={MOON_SPHERES.has(s.sphere)} />
@@ -492,11 +496,21 @@ function Mine({ birth, solo }: { birth: Birth | undefined; solo: boolean }) {
   const [editing, setEditing] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const chart = useMemo(() => (birth ? chartOfBirth(birth) : null), [birth]);
+  // once the details are kept, focus moves to the chart's first control, never the page body
+  const after = useRef<HTMLButtonElement>(null);
+  const [focusAfter, setFocusAfter] = useState(false);
+  useEffect(() => {
+    if (focusAfter && !editing && birth) {
+      after.current?.focus();
+      setFocusAfter(false);
+    }
+  }, [focusAfter, editing, birth]);
   const keep = async (b: Birth) => {
     const ok = await act({ step: "love.birth", seat: me, birth: b });
     if (ok) {
       setEditing(false);
       setSaid(null);
+      setFocusAfter(true);
     }
   };
   if (!birth || editing) {
@@ -515,7 +529,7 @@ function Mine({ birth, solo }: { birth: Birth | undefined; solo: boolean }) {
     <div className="flex flex-col gap-3">
       {chart ? <ChartView view={chart} note={noteOf(birth)} /> : <p className="wr-error m-0">{CHARTS.badDate}</p>}
       <ButtonRow>
-        <Button variant="outline" onClick={() => setEditing(true)}>
+        <Button variant="outline" ref={after} onClick={() => setEditing(true)}>
           {CHARTS.edit}
         </Button>
         <Button
@@ -555,7 +569,8 @@ export default function Charts({ solo = false }: { solo?: boolean }) {
   const theirName = callOf(plan, them);
   return (
     <div className="mt-4">
-      <div className="grid gap-5 md:grid-cols-2">
+      {/* one chart runs the card's whole width; two sit side by side once both are there */}
+      <div className={`grid gap-5 ${births[me] && births[them] ? "md:grid-cols-2" : ""}`}>
         <section aria-labelledby="love-chart-me" className="min-w-0">
           <h3 id="love-chart-me" className="m-0 text-[1.2rem] font-medium">
             {myName}

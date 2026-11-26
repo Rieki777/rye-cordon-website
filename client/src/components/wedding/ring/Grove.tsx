@@ -10,14 +10,15 @@
  * and what the forty-day welcome grows.
  */
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "wouter";
 import { Button, ButtonRow, Card, Check, Empty, Field, Segmented, Select, Sheet, TextArea, cap } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { SpotRing } from "@/components/wedding/map/grove";
+import { clientToLand } from "@/components/wedding/map/view";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
-import { GROVE, REMEMBRANCE } from "@shared/wedding/copy";
+import { GROVE, KINFOLK, REMEMBRANCE } from "@shared/wedding/copy";
 import {
   atGrove,
   birthGatheringNote,
@@ -57,8 +58,55 @@ const ringSize = (plan: Pick<Plan, "land">) => Math.max(0.5, (Math.max(plan.land
 
 /* ---------------- the spot picker ---------------- */
 
-/** The land from above with a gold ring on a spot. Given `onPick`, a tap on the map moves the ring there. */
+/**
+ * The land from above with a gold ring on a spot. Given `onPick`, a tap on the map moves the ring there, and so
+ * does the keyboard: the map takes the focus, the arrow keys move a dark ring (Shift for bigger steps), and Enter
+ * places the spot there. "Place it at the center of the view" places it where the zoomed map is looking.
+ */
 export function SpotMap({ plan, at, onPick, focus, label, pins, extra }: { plan: Plan; at: Point | null; onPick?: (p: Point) => void; focus?: { at: Point; radiusM: number }; label: string; pins?: { id: string; at: Point; label?: string }[]; extra?: ReactNode }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const hintId = `spot-keys-${useId().replace(/:/g, "")}`;
+  const [cursor, setCursor] = useState<Point | null>(null);
+  const [keyed, setKeyed] = useState(false);
+  const [said, setSaid] = useState("");
+  const W = plan.land.widthM;
+  const D = plan.land.depthM;
+  const inLand = (p: Point): Point => ({ x: Math.min(W, Math.max(0, p.x)), y: Math.min(D, Math.max(0, p.y)) });
+  /** the land under the middle of what the map shows now, zoomed or not */
+  const viewCenter = (): Point => {
+    const el = wrap.current;
+    const svg = el?.querySelector<SVGSVGElement>("svg.wr-map");
+    if (!el || !svg) return { x: W / 2, y: D / 2 };
+    const r = el.getBoundingClientRect();
+    return inLand(clientToLand(svg, r.left + r.width / 2, r.top + r.height / 2));
+  };
+  // a new spot from a tap moves the keyboard's ring along with it
+  useEffect(() => {
+    if (at) setCursor(at);
+  }, [at]);
+  const place = (p: Point) => {
+    onPick?.(p);
+    setSaid(GROVE.spot.placed);
+  };
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!onPick || e.target !== e.currentTarget) return;
+    const step = Math.max(0.5, Math.max(W, D) / 50) * (e.shiftKey ? 5 : 1);
+    const from = cursor ?? at ?? viewCenter();
+    const move: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (move[e.key]) {
+      e.preventDefault();
+      const [dx, dy] = move[e.key];
+      setCursor(inLand({ x: from.x + dx * step, y: from.y + dy * step }));
+      setKeyed(true);
+      return;
+    }
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      place(from);
+      setCursor(from);
+    }
+  };
+  const r = ringSize(plan);
   const map = (
       <LandMap
         plan={plan}
@@ -71,13 +119,54 @@ export function SpotMap({ plan, at, onPick, focus, label, pins, extra }: { plan:
         label={label}
       >
         {extra}
-        {at ? <SpotRing x={at.x} y={at.y} r={ringSize(plan)} /> : null}
+        {at ? <SpotRing x={at.x} y={at.y} r={r} /> : null}
+        {onPick && keyed && cursor ? (
+          <g pointerEvents="none" data-key-ring>
+            <circle cx={cursor.x} cy={cursor.y} r={r * 1.5} fill="none" stroke="#fffaf0" strokeWidth={r * 0.55} strokeOpacity={0.85} />
+            <circle cx={cursor.x} cy={cursor.y} r={r * 1.5} fill="none" stroke="#1F4A4A" strokeWidth={r * 0.28} />
+          </g>
+        ) : null}
       </LandMap>
   );
+  if (!onPick) {
+    return (
+      <div className={box} data-spot-map>
+        {map}
+      </div>
+    );
+  }
   // a map to tap on can be zoomed, so a spot on a hectare can be found with a finger
   return (
-    <div className={box} data-spot-map>
-      {onPick && !focus ? <MapFrame plan={plan}>{map}</MapFrame> : map}
+    <div className="flex flex-col gap-2">
+      <div
+        ref={wrap}
+        className={`${box} focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#1F4A4A]`}
+        data-spot-map
+        tabIndex={0}
+        role="group"
+        aria-label={label}
+        aria-describedby={hintId}
+        onKeyDown={onKey}
+        onFocus={(e) => {
+          if (e.target === e.currentTarget && !cursor) setCursor(at ?? viewCenter());
+        }}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKeyed(false);
+        }}
+      >
+        {focus ? map : <MapFrame plan={plan}>{map}</MapFrame>}
+      </div>
+      <p id={hintId} className="wr-hint m-0">
+        {GROVE.spot.keys}
+      </p>
+      <div>
+        <Button variant="quiet" onClick={() => place(viewCenter())}>
+          {GROVE.spot.center}
+        </Button>
+      </div>
+      <p className="wr-hint m-0" role="status">
+        {said}
+      </p>
     </div>
   );
 }
@@ -131,9 +220,15 @@ export function TreeFlow({ kind, onDone }: { kind: "birth" | "remember"; onDone:
     setMade({ id: r.id, name: kind === "birth" ? name.trim() : "" });
   }
 
+  // once the tree stands, focus moves to the new state's first control, never the page body
+  const madeBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (made) madeBox.current?.querySelector<HTMLElement>("a, button")?.focus();
+  }, [made]);
+
   if (made) {
     return (
-      <div className="flex flex-col gap-3" data-tree-flow={kind} data-made={made.id}>
+      <div className="flex flex-col gap-3" data-tree-flow={kind} data-made={made.id} ref={madeBox}>
         <p className="m-0 font-medium" role="status">
           {c.made}
         </p>
@@ -208,8 +303,8 @@ export function TreeFlow({ kind, onDone }: { kind: "birth" | "remember"; onDone:
       <p className="m-0">{c.lead}</p>
       {kind === "remember" ? (
         <>
-          <p className="m-0 font-medium">{REMEMBRANCE.law}</p>
           <p className="m-0">{GROVE.remember.gentle}</p>
+          <p className="m-0 font-medium">{REMEMBRANCE.law}</p>
         </>
       ) : null}
       <p className="m-0" style={soft}>
@@ -459,7 +554,7 @@ export function GrovePage({ item }: { item: Item }) {
               </ul>
             ) : (
               <p className="m-0" style={soft}>
-                {GROVE.page.kinNone}
+                {GROVE.page.kinNone(designingAlone(plan) ? KINFOLK.alone.title : KINFOLK.title, land ? "Living on it" : "The living map")}
               </p>
             )}
           </section>

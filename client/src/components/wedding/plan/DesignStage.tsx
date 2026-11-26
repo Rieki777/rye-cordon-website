@@ -33,6 +33,7 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { Undo2 } from "lucide-react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useStage } from "@/components/wedding/nav";
+import { shouldPin } from "./pin";
 import { Button, Card, Notice, Page, Segmented, Sheet } from "@/components/wedding/kit";
 import { footOf } from "@/components/wedding/map/model";
 import { TROUBLE, usePace, useWedding } from "@/components/wedding/store";
@@ -62,7 +63,7 @@ import SunPanel, { type MapMarks } from "./SunPanel";
 import WhatIsIt from "./WhatIsIt";
 import GuildSheet, { GuildOffer } from "./GuildSheet";
 import Wholeness from "./Wholeness";
-import { TodayCard } from "@/components/wedding/today/TodayCard";
+import { TodayCard, takeTodayGo } from "@/components/wedding/today/TodayCard";
 import type { NudgeGo } from "@shared/wedding/today";
 import NeighborsPanel from "./NeighborsPanel";
 import PlantingDayCall from "@/components/wedding/circle/PlantingDayCall";
@@ -595,9 +596,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       // the whole block as it would be pinned: the map and its line, and the tabs (inside it, or on their own)
       const tabs = pinRef.current ? 0 : (tabsOnly.current?.getBoundingClientRect().height ?? 0) + 8;
       const block = el.getBoundingClientRect().height + tabs;
-      const left = h - bar() - block;
       // a little give either way, so a line under the map that comes and goes never flips it back and forth
-      const should = h >= PIN_MIN_H && left >= h * (pinRef.current ? PIN_LEFT - 0.02 : PIN_LEFT + 0.02);
+      const should = shouldPin(h, bar(), block, pinRef.current, { minH: PIN_MIN_H, left: PIN_LEFT });
       if (should !== pinRef.current) {
         pinRef.current = should;
         setPin(should);
@@ -1171,6 +1171,12 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     else if (g.panel === "land") (wide ? setSideTab("land") : setPhoneTab("land"));
     return true;
   });
+  // a gauge or order nudge chosen on Living on it (or the returning card) is done here once the design has opened
+  useEffect(() => {
+    const g = takeTodayGo(plan.id);
+    if (g) window.setTimeout(() => onToday(g), 60);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const onStartNote = useEvent(() => setDraft({ at: { x: live.current.plan.land.widthM / 2, y: live.current.plan.land.depthM / 2 } }));
   const onShowNote = useEvent(showNote);
   const onStartLandTool = useEvent(startLandTool);

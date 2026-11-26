@@ -135,7 +135,7 @@ describe("around the home, as the books tell it", () => {
 
   it("renders for a design with tagged plants, in the books' words, with no direction the books did not give", () => {
     const p = { ...plan, items: [item({ id: "h", role: "house", label: "House" }), item({ id: "a", plantId: "mint", label: "Mint", at: { x: 70, y: 20 } })] };
-    const t = text(renderToStaticMarkup(h(AroundHome, { plan: p })));
+    const t = text(renderToStaticMarkup(h(AroundHome, { defaultOpen: true, plan: p })));
     expect(t).toContain(AROUND.title);
     expect(t).toContain("The books do not say which side of the home");
     expect(t).toContain("Mint");
@@ -144,10 +144,10 @@ describe("around the home, as the books tell it", () => {
   });
 
   it("renders for a design with none, and for one with plants but no house", () => {
-    const none = text(renderToStaticMarkup(h(AroundHome, { plan: { ...plan, items: [item({ plantId: "rosemary", label: "Rosemary" })] } })));
+    const none = text(renderToStaticMarkup(h(AroundHome, { defaultOpen: true, plan: { ...plan, items: [item({ plantId: "rosemary", label: "Rosemary" })] } })));
     expect(none).toContain(AROUND.none);
     expect(none).not.toContain(AROUND.sideHead);
-    const noHouse = text(renderToStaticMarkup(h(AroundHome, { plan: { ...plan, items: [item({ plantId: "mint", label: "Mint" })] } })));
+    const noHouse = text(renderToStaticMarkup(h(AroundHome, { defaultOpen: true, plan: { ...plan, items: [item({ plantId: "mint", label: "Mint" })] } })));
     expect(noHouse).toContain(AROUND.noHouse);
   });
 });

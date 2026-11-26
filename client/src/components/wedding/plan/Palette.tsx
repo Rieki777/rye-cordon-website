@@ -11,7 +11,7 @@ import { Button, Chip, Field, Select } from "@/components/wedding/kit";
 import { LAYERS, type ItemRole, type Land } from "@shared/wedding/types";
 import { type Choice, type DesignKind, type PaletteEntry, type PaletteGroup } from "./helpers";
 import Glyph from "./Glyph";
-import { PlantRulingChip, RulingFilter } from "./ruling";
+import { PlantRulingChip, RulingFilter, RulingGlyph } from "./ruling";
 import { PLANTS, plantById, suitsHere, type RulingId } from "@shared/wedding/plants";
 import { RULING_TAG, rulingLabel, rulingName } from "@shared/wedding/ruling";
 
@@ -112,13 +112,23 @@ export default function Palette({ groups: allGroups, choice, onChoose, onGift, l
       <section aria-labelledby="pal-head" className="flex flex-col gap-2">
         <h2 id="pal-head" className="sr-only">What to place</h2>
         {filter}
-        <div className="-mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1 [scrollbar-width:thin]" role="group" aria-label="Kinds of things to place">
-          {groups.map((g) => (
-            <Chip key={g.id} onClick={() => setTab(g.id)} pressed={tab === g.id} className="flex-none min-h-11!">
-              {shortTitle(g)}
-            </Chip>
-          ))}
-        </div>
+        {body ? (
+          // one body's plants: its name is a label, not a tab to press
+          groups.length ? (
+            <p className="m-0 flex items-center gap-1.5 text-sm text-[var(--wr-soft)]" data-ruled-label>
+              <RulingGlyph id={body} />
+              {groups[0].title}
+            </p>
+          ) : null
+        ) : (
+          <div className="-mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1 [scrollbar-width:thin]" role="group" aria-label="Kinds of things to place">
+            {groups.map((g) => (
+              <Chip key={g.id} onClick={() => setTab(g.id)} pressed={tab === g.id} className="flex-none min-h-11!">
+                {shortTitle(g)}
+              </Chip>
+            ))}
+          </div>
+        )}
         {group ? (
           // the row swipes sideways: the next tile always peeks in at the edge, under a soft fade, so it is plain there is more
           <div className="relative">
@@ -133,7 +143,7 @@ export default function Palette({ groups: allGroups, choice, onChoose, onGift, l
               >
                 <Glyph choice={e.choice} color={e.color} size={36} painted />
                 <span className="[overflow-wrap:anywhere]">{e.name}</span>
-                <PlantRulingChip plantId={plantIdOf(e.choice)} on={ruling} className="!px-1.5" />
+                <PlantRulingChip plantId={plantIdOf(e.choice)} on={ruling} compact />
               </button>
             ))}
           </div>

@@ -19,7 +19,7 @@ import { DomainCopy } from "@/components/wedding/settlement/DomainCopy";
 import { Gatherings } from "@/components/wedding/settlement/Gatherings";
 import { JoinPanel } from "@/components/wedding/settlement/JoinPanel";
 import { KeeperTools } from "@/components/wedding/settlement/KeeperTools";
-import { forgetSettlement, rememberSettlement } from "@/components/wedding/settlement/memory";
+import { begunFrom, designsHere, forgetSettlement, joinedWith, rememberJoined, rememberSettlement } from "@/components/wedding/settlement/memory";
 import { MyDomain } from "@/components/wedding/settlement/MyDomain";
 import { SettlementMap, type MapDomain } from "@/components/wedding/settlement/SettlementMap";
 import { SETTLEMENT_PANEL } from "@shared/wedding/canon";
@@ -48,6 +48,20 @@ function addressFor(id: string, ssid?: string | null, sid?: string | null) {
   return `/space/s?${p.toString()}`;
 }
 
+/**
+ * Which design on this phone is already one of this settlement's domains? First the one this phone joined it with;
+ * then the server is asked, through each design's own session, which settlements that design is in.
+ */
+async function memberHere(id: string): Promise<string | null> {
+  const known = joinedWith(id);
+  if (known) return known;
+  for (const d of designsHere().slice(0, 8)) {
+    const r = await settleApi.mine(d.sid);
+    if (r.ok && r.data.settlements.some((s) => s.id === id)) return d.sid;
+  }
+  return null;
+}
+
 const shell = (children: ReactNode) => (
   <div className="wr min-h-screen pt-24 md:pt-28">
     <div className="mx-auto w-full max-w-[52rem] px-4 pb-16">{children}</div>
@@ -66,6 +80,8 @@ export default function SettlementPage() {
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  // said once a design has joined, in the joined view's own live line
+  const [joinedNow, setJoinedNow] = useState(false);
 
   useTitle(got.state === "ok" ? `${got.view.name} · A settlement · Space of Love` : "A settlement · Space of Love");
 
@@ -74,7 +90,7 @@ export default function SettlementPage() {
     const key = window.location.hash.replace(/^#/, "").trim();
     if (!KEY.test(key)) return;
     let alive = true;
-    void settleApi.open(key).then((r) => {
+    void settleApi.open(key).then(async (r) => {
       if (!alive) return;
       if (!r.ok) {
         window.history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -82,8 +98,12 @@ export default function SettlementPage() {
         return;
       }
       rememberSettlement({ ssid: r.data.ssid, id: r.data.id, name: r.data.view.name, kind: r.data.view.who.keeper ? "keeper" : "invite" });
-      setGot({ state: "ok", view: r.data.view });
-      navigate(addressFor(r.data.id, r.data.ssid, who.sid), { replace: true });
+      // a neighbor who joined comes back to their joined view: the design this phone joined with, or one the server
+      // can tell is a member from its own session, acts for the page; then the page loads as that domain
+      const w = who.sid ?? (await memberHere(r.data.id));
+      if (!alive) return;
+      if (!w) setGot({ state: "ok", view: r.data.view });
+      navigate(addressFor(r.data.id, r.data.ssid, w), { replace: true });
     });
     return () => {
       alive = false;
@@ -98,11 +118,25 @@ export default function SettlementPage() {
       return;
     }
     const r = await settleApi.get(id, who);
-    if (r.ok) setGot({ state: "ok", view: r.data });
-    else {
+    if (r.ok) {
+      const v = r.data;
+      // no design named in the address (an older /space link, a keeper's own link): find the one that joined here
+      if (!who.sid && !v.who.domainId) {
+        const w = await memberHere(id);
+        if (w) {
+          navigate(addressFor(id, who.ssid, w), { replace: true });
+          return;
+        }
+      }
+      if (v.who.domainId && who.sid) {
+        rememberSettlement({ ssid: who.ssid ?? "", id: v.id, name: v.name, kind: v.who.keeper ? "keeper" : who.ssid ? "invite" : "member", w: who.sid });
+      }
+      setGot({ state: "ok", view: v });
+    } else {
       if (r.error === "not-found" && who.ssid) forgetSettlement(id);
       setGot({ state: r.error === "offline" ? "offline" : "gone" });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, who]);
   useEffect(() => {
     void load();
@@ -163,8 +197,12 @@ export default function SettlementPage() {
   const mapDomains: MapDomain[] = domains.filter((d) => view.thumbs?.[d.id]).map((d) => ({ id: d.id, name: d.goesBy, thumb: view.thumbs![d.id], areaM2: d.areaM2, mine: d.id === view.who.domainId }));
   const opened = domains.find((d) => d.id === open) ?? null;
   const joined = (v: SettleView, designSid: string) => {
+    rememberSettlement({ ssid: who.ssid ?? "", id: v.id, name: v.name, kind: v.who.keeper ? "keeper" : "invite", w: designSid });
+    setJoinedNow(true);
     setGot({ state: "ok", view: v });
     navigate(addressFor(v.id, who.ssid, designSid), { replace: true });
+    // the joined view's first heading takes the focus, so the next Tab starts there
+    window.setTimeout(() => document.getElementById("st-map")?.focus(), 50);
   };
 
   const head = (
@@ -188,7 +226,7 @@ export default function SettlementPage() {
       <>
         {head}
         <p className="mt-4">{SETTLE_COPY.invitedLead}</p>
-        {who.ssid ? <JoinPanel id={view.id} ssid={who.ssid} initialSid={who.sid ?? undefined} onJoined={joined} /> : null}
+        {who.ssid ? <JoinPanel id={view.id} ssid={who.ssid} initialSid={who.sid ?? undefined} prefer={begunFrom(view.id)} onJoined={joined} /> : null}
       </>,
     );
   }
@@ -196,6 +234,9 @@ export default function SettlementPage() {
   return shell(
     <>
       {head}
+      <p className="wr-hint mt-3" role="status">
+        {joinedNow ? "Your design has joined. Your domain is on the map below." : ""}
+      </p>
       {trouble ? (
         <Notice tone="care" title={false} className="mt-4">
           <p className="m-0" role="alert">
@@ -205,7 +246,7 @@ export default function SettlementPage() {
       ) : null}
 
       <section aria-labelledby="st-map" className="mt-8">
-        <h2 id="st-map" className="m-0 text-[1.4rem] font-medium">
+        <h2 id="st-map" tabIndex={-1} className="m-0 text-[1.4rem] font-medium outline-offset-4">
           {SETTLE_COPY.mapTitle}
         </h2>
         <p className="wr-hint mt-1">{mapDomains.length ? SETTLE_COPY.mapHint : SETTLE_COPY.mapEmpty}</p>
@@ -245,12 +286,25 @@ export default function SettlementPage() {
         </section>
       ) : null}
 
-      {me ? <MyDomain view={view} me={me} who={who} busy={busy} act={act} onView={(v) => setGot({ state: "ok", view: v })} onLeft={() => setGot({ state: "left" })} /> : null}
+      {me ? (
+        <MyDomain
+          view={view}
+          me={me}
+          who={who}
+          busy={busy}
+          act={act}
+          onView={(v) => setGot({ state: "ok", view: v })}
+          onLeft={() => {
+            rememberJoined(view.id, null);
+            setGot({ state: "left" });
+          }}
+        />
+      ) : null}
 
       {view.who.keeper && !me && who.ssid ? (
         <details className="mt-6">
           <summary className="min-h-[44px] cursor-pointer py-2 text-[1.1rem] font-medium">{SETTLE_COPY.joinWithMine}</summary>
-          <JoinPanel id={view.id} ssid={who.ssid} initialSid={who.sid ?? undefined} title={SETTLE_COPY.joinWithMine} onJoined={joined} />
+          <JoinPanel id={view.id} ssid={who.ssid} initialSid={who.sid ?? undefined} prefer={begunFrom(view.id)} title={SETTLE_COPY.joinWithMine} onJoined={joined} />
         </details>
       ) : null}
 

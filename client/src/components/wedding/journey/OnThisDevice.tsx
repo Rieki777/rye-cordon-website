@@ -46,6 +46,8 @@ export function OnThisDevice({ className, level = 2 }: { className?: string; lev
     for (const x of gone) forgetDesign(x.id, x.seat);
     setList(deviceDesigns());
     setSaid(DEVICE_COPY.forgetting);
+    // the forgotten row is gone: focus moves to the list's own heading, never the page body
+    window.setTimeout(() => document.getElementById("on-this-device")?.focus(), 0);
     const ok = await signOutHere(gone.map((x) => x.sid));
     setSaid(ok ? DEVICE_COPY.forgot : DEVICE_COPY.forgotOffline);
   };
@@ -54,7 +56,7 @@ export function OnThisDevice({ className, level = 2 }: { className?: string; lev
   const H = level === 2 ? "h2" : "h3";
   return (
     <section aria-labelledby="on-this-device" className={`rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4 ${className ?? ""}`} data-on-this-device>
-      <H id="on-this-device" className="m-0 text-[1.3rem] font-medium">
+      <H id="on-this-device" tabIndex={-1} className="m-0 text-[1.3rem] font-medium outline-offset-4">
         {DEVICE_COPY.title}
       </H>
       {list.length ? (

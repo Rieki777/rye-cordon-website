@@ -48,26 +48,29 @@ export function RulingGlyph({ id, size = 14 }: { id: RulingId; size?: number }) 
   );
 }
 
-/** The chip. Quiet on purpose: no fill louder than the paper, small type, the glyph and one word. */
-export function RulingChip({ id, className = "" }: { id: RulingId; className?: string }) {
+/**
+ * The chip. Quiet on purpose: no fill louder than the paper, small type, the glyph and one word. `compact` (a
+ * palette tile on a phone) is the glyph alone in a small ring, with its words in its name and title.
+ */
+export function RulingChip({ id, className = "", compact = false }: { id: RulingId; className?: string; compact?: boolean }) {
   return (
     <span
       role="img"
       aria-label={rulingLabel(id)}
       title={rulingLabel(id)}
       data-ruling={id}
-      className={`inline-flex items-center gap-1 rounded-full border border-[var(--wr-line)] bg-transparent px-2 py-0.5 align-middle text-[12.5px] leading-tight text-[var(--wr-soft)] ${className}`}
+      className={`inline-flex max-w-full items-center rounded-full border border-[var(--wr-line)] bg-transparent align-middle text-[12.5px] leading-tight text-[var(--wr-soft)] ${compact ? "p-[3px]" : "gap-1 px-2 py-0.5"} ${className}`}
     >
       <RulingGlyph id={id} />
-      <span aria-hidden>{RULING_SHORT[id]}</span>
+      {compact ? null : <span aria-hidden>{RULING_SHORT[id]}</span>}
     </span>
   );
 }
 
 /** The chip of a plant in the library, or nothing when the books do not name it or the tags are off. */
-export function PlantRulingChip({ plantId, on, className }: { plantId: string | undefined; on: boolean; className?: string }) {
+export function PlantRulingChip({ plantId, on, className, compact }: { plantId: string | undefined; on: boolean; className?: string; compact?: boolean }) {
   const id = on ? plantById(plantId)?.ruling : undefined;
-  return id ? <RulingChip id={id} className={className} /> : null;
+  return id ? <RulingChip id={id} className={className} compact={compact} /> : null;
 }
 
 /* ---------------- whether the tags show: one choice, kept for this browser ---------------- */

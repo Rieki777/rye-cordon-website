@@ -121,8 +121,10 @@ export function KeeperTools({ view, who, busy, act, onClosed }: { view: SettleVi
               </Button>
             }
           />
+          {/* the hint is plain words; only the news of a new link is announced */}
+          {renewed ? null : <p className="wr-hint mt-1">{SETTLE_COPY.newInviteHint}</p>}
           <p className="wr-hint mt-1" role="status">
-            {renewed ? "A new invitation link is made. The old one no longer opens anything." : SETTLE_COPY.newInviteHint}
+            {renewed ? "A new invitation link is made. The old one no longer opens anything." : ""}
           </p>
         </>
       ) : null}
@@ -164,9 +166,11 @@ export function KeeperTools({ view, who, busy, act, onClosed }: { view: SettleVi
           </Notice>
         ) : null}
         <LiveCheck label={SETTLE_COPY.listOn} hint={SETTLE_COPY.listHint} checked={!!listed} disabled={busy} onSet={(on) => act({ step: "listed.set", on })} />
+        <p className="m-0 mt-1" role="status">
+          {listed ? SETTLE_COPY.listedNow : ""}
+        </p>
         {listed ? (
-          <div className="mt-1">
-            <p className="m-0">{SETTLE_COPY.listedNow}</p>
+          <div>
             <ButtonRow className="!mt-1">
               <Button variant="quiet" href={pubUrl}>
                 {SETTLE_COPY.listedLink}

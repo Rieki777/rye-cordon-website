@@ -10,7 +10,7 @@ import { useWedding } from "@/components/wedding/store";
 import { designTitle } from "@shared/wedding/terms";
 import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
 import { settleApi } from "./api";
-import { rememberDesign, settlementsHere, type SettlementHere } from "./memory";
+import { settlementsHere, type SettlementHere } from "./memory";
 
 /* ---------------- a design's Settings ---------------- */
 
@@ -26,8 +26,7 @@ export function SettlementCard() {
   const partner = view.role === "partner";
   useEffect(() => {
     if (sample || !partner || !sid) return;
-    // this phone now knows this design, so an invitation opened here can offer it
-    rememberDesign({ sid, title });
+    // this design is in "Your designs on this device" already (RememberHere), so an invitation opened here offers it
     setHere(settlementsHere());
     let alive = true;
     void settleApi.mine(sid).then((r) => {
@@ -36,7 +35,7 @@ export function SettlementCard() {
     return () => {
       alive = false;
     };
-  }, [sample, partner, sid, title]);
+  }, [sample, partner, sid]);
   if (sample || !partner || !sid) return null;
   const inIds = new Set((mine ?? []).map((m) => m.id));
   const waiting = here.filter((h) => h.kind === "invite" && !inIds.has(h.id));
@@ -67,7 +66,7 @@ export function SettlementCard() {
           <ul className="m-0 mt-1 flex list-none flex-col gap-2 p-0">
             {[...waiting, ...kept].map((h) => (
               <li key={h.id}>
-                <Button variant="outline" sentence href={`/space/s?id=${encodeURIComponent(h.id)}&s=${encodeURIComponent(h.ssid)}&w=${encodeURIComponent(sid)}`}>
+                <Button variant="outline" sentence href={`/space/s?id=${encodeURIComponent(h.id)}${h.ssid ? `&s=${encodeURIComponent(h.ssid)}` : ""}&w=${encodeURIComponent(h.w ?? sid)}`}>
                   {h.kind === "invite" ? `${SETTLE_COPY.joinTitle}: ${h.name}` : h.name}
                 </Button>
               </li>

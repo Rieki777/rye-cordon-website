@@ -71,7 +71,7 @@
   border-bottom: 2px solid #000;
 }
 .wp-when {
-  text-align: right;
+  text-align: left; /* the date and the place line up under each other wherever the head wraps */
   font-size: 12pt;
   line-height: 1.3;
 }
