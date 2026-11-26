@@ -9,7 +9,7 @@
  * No em-dashes.
  */
 
-import { BOOKS_CREDIT, CHILD_SOURCES, PANELS, type CanonPanel } from "./canon";
+import { BOOKS_CREDIT, CHILD_SOURCES, PANELS, SOURCES, type CanonPanel } from "./canon";
 import type { StageId } from "./stages";
 import type { AddonId } from "./types";
 
@@ -951,4 +951,165 @@ export const RULING = {
   none: "None yet.",
   anyNone: "Nothing in your design is a plant the books name yet. Nothing needs to be.",
   source: [CHILD_SOURCES.ruling],
+};
+
+/* ---------------- lane GROVE: the family grove, a birth and a death ---------------- */
+
+/**
+ * The family grove: the clearing at the heart of the land, around the family
+ * tree, where a tree for each birth and a tree for each one remembered stand.
+ * The books' teaching is told as the books tell it. Nothing here is advice
+ * about health, and the placenta is named in one line only, as the family's
+ * own choice (see the note at the top of canon.ts).
+ */
+export const GROVE = {
+  /** the place's own label on the map */
+  label: "the family grove",
+  name: "The family grove",
+  /** a gathering held there says so in its "where" */
+  where: "The family grove",
+  /** the map key's line */
+  key: "The family grove, with room for the trees to come",
+  paletteHint: "A clearing around the family tree, with room for a tree for each birth and for each one remembered. Tap where it should be.",
+  page: {
+    lead: "The family tree stands at the heart, and the ground around it is held for the trees to come: a tree for each child, and a tree for each one remembered.",
+    books: "In the books, the family tree is planted at the heart of the land, in soil that has heard the names of the family, and it stands as the witness of the line.",
+    source: [SOURCES.names],
+    center: "At its heart",
+    trees: "The trees that stand here",
+    none: "No other tree stands here yet. The gold ring on the map is room for the next one.",
+    forChild: "A tree for",
+    forAChild: "A tree for a child",
+    inRemembrance: "In remembrance",
+    gatherings: "Gatherings held here",
+    noGatherings: "No gathering has been held here yet.",
+    kin: "Kin remembered by name",
+    kinNone: "No names yet. They are kept in Kin, further down Living on it.",
+    open: "Open its page",
+    map: "The family grove, seen from above. The gold ring marks the next free spot.",
+    noFamilyTree: "No family tree stands at its heart yet. Choose one in the design.",
+  },
+  /** the card on Living on it that leads to the grove's page */
+  link: {
+    text: "The family tree at the heart, and the trees around it for births and for those remembered.",
+    open: "Open the family grove",
+    none: "This design has no family grove yet. In the design, the palette holds The family grove under Shelter and ways: place it around the family tree.",
+    openDesign: "Open the design",
+  },
+  /** where a new tree for a birth or a remembrance stands */
+  spot: {
+    label: "Where it stands",
+    inGrove: "Stand it in the family grove",
+    inGroveHint: "The gold ring on the map is the next free spot in the grove.",
+    elsewhere: "Stand it somewhere else",
+    elsewhereHint: "Tap the map where it should stand.",
+    full: "Every spot in the grove has a tree. Tap the map where this one should stand.",
+    noGrove: "This design has no family grove yet. Tap the map where the tree should stand.",
+    picked: "The spot is marked with a gold ring.",
+    map: "The land from above. Tap where the tree should stand.",
+  },
+  birth: {
+    button: "A tree for a birth",
+    title: "A tree for a birth",
+    lead: "A tree planted for a child who has come, or who is on the way. It stands in the family grove unless another spot is chosen, and the circle can be asked to gather for the planting.",
+    books: "In the books, each child has a tree of their own, planted for them, and the child grows up beside it.",
+    source: [SOURCES.childCedar],
+    which: "Which tree",
+    newTree: "A new tree",
+    nameLabel: "The child's name, if there is one yet",
+    nameHint: "Everyone who holds a link to this design can read the name on the tree. Leave it empty and it is a tree for a child.",
+    placenta: "If the family wishes, the tree can be planted with the placenta. That is the family's own choice.",
+    placentaLabel: "Add that line to the gathering's note",
+    placentaNote: "The tree is planted with the placenta, as the family wishes.",
+    care: "This is a celebration, not advice. Ask your midwife or doctor about anything to do with health.",
+    make: "Stand the tree",
+    made: "The tree stands in the design.",
+    titleFor: "A tree for",
+    titleNone: "A tree for a child",
+    note: "Come and plant the child's tree with the family. Bring a song, a blessing, or a sapling for the child's orchard.",
+  },
+  remember: {
+    button: "A tree in remembrance",
+    title: "A tree in remembrance",
+    lead: "A tree planted over ashes, or over a body where the law of the place permits it. It stands in the family grove unless another spot is chosen.",
+    gentle: "There is no hurry in this. It can wait until the family is ready.",
+    books: "In the books, there is no headstone: a young tree is planted over the place, and the tree is the remembrance.",
+    source: [SOURCES.restingTree],
+    nameHint: "The name and the words stay with the tree, and only the people designing this land see them. To everyone else it is an ordinary tree.",
+    make: "Stand the tree",
+    made: "The remembrance tree stands in the design.",
+    gatheringTitle: "A tree in remembrance",
+    note: "Come to the family grove to plant the tree, to tell stories, and to give thanks.",
+    titleHint: "Everyone you ask can read the gathering's name. It carries no one's name unless you type it in.",
+  },
+  gathering: {
+    ask: "Ask the circle to gather",
+    askHint: "Everyone you ask in can read the gathering: its day, its name, where it is and its note.",
+    add: "Add the gathering",
+    skip: "Not now",
+    noCircle: "Once you call people to the land, you can ask them to gather here.",
+    added: "is on the calendar.",
+  },
+  speak: {
+    title: "Speaking with those who have gone",
+    text: "The books tell of speaking with those who have gone, aloud and simply, at home or by their tree, and of saying their names to the children.",
+    source: [SOURCES.speaking],
+    kin: "Names from your kin, to say aloud",
+    noKin: "Their names can be said here without writing anything down.",
+    nothing: "Nothing on this card is kept. It is a practice, not a record.",
+  },
+  /** the names spoken at the family tree, written down if the family wishes. Private to the partners. */
+  names: {
+    title: "Write the names down, if you wish",
+    hint: "Kept with the family tree, and only the two of you see them.",
+    ownLabel: "Our own names",
+    childrenLabel: "The names of the children we hope for",
+    keep: "Keep the names here",
+    kept: "Kept with the family tree. Only the two of you see them.",
+    change: "Change",
+    remove: "Remove",
+    own: "Our names",
+    children: "Children hoped for",
+    /** every kept line starts with this, so the card finds its own note again */
+    prefix: "The names spoken at the family tree:",
+    childrenMark: "Children hoped for:",
+    alone: {
+      hint: "Kept with the family tree, and only you see them.",
+      ownLabel: "My own name",
+      childrenLabel: "The names of the children I hope for",
+      kept: "Kept with the family tree. Only you see them.",
+      own: "My name",
+    },
+  },
+  /** the child's welcome places and the place of birth, as private pins on the map */
+  pins: {
+    mark: "Mark the spot on the map",
+    move: "Move the pin",
+    clear: "Take the pin off",
+    pinned: "Marked on the map",
+    pick: "Tap the map where it is. Only the people designing this land see the pin.",
+    tree: "For which child's tree",
+    noTree: "No child's tree yet",
+    title: "Welcome places on the map",
+    private: "Only the people designing this land see these pins. Nobody else is ever sent them.",
+    cot: "Cot",
+    play: "Play place",
+    birth: "Birth place",
+    done: "Done",
+  },
+  /** what the forty-day welcome grows */
+  welcome: {
+    saplings: "Open saplings for the child's orchard",
+    saplingsHint: "Four young fruit trees beside the family grove, open for the circle to bring. They can be moved in the design.",
+    saplingLabel: "a sapling for the child's orchard",
+    saplingsDone: "The saplings are open for the circle to bring.",
+    round: "The forty-day welcome",
+    name: "A place for the child's name",
+    nameBooks: "The books tell that after the forty days the child is given the family name and a name of their own, often a word from nature, such as birch or sun.",
+    source: [CHILD_SOURCES.birthPlace],
+    nameLabel: "The child's name",
+    nameSave: "Keep the name on the child's tree",
+    nameKept: "The name is on the child's tree.",
+    noTree: "There is no tree for a child yet. A tree for a birth stands one in the family grove.",
+  },
 };

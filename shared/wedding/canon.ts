@@ -7,9 +7,15 @@
  * "The Vedruss" is the books' name for the ancient people. It may appear in
  * these panels and nowhere else on the site.
  * Left out on purpose: the animal breeding stories, any talk of resemblance
- * or skin color, the chapter's advice about hospitals and what to refuse, the
- * placenta, every claim about how children develop, and the claim that a past
- * union shapes children born later. A test checks this.
+ * or skin color, the chapter's advice about hospitals and what to refuse,
+ * every health claim about the placenta, every claim about how children
+ * develop, and the claim that a past union shapes children born later. A test
+ * checks this.
+ * One exception, by Rye's yes of 2026-11-26: planting a child's tree with the
+ * placenta is in, as a celebration and the family's own choice. The word may
+ * stand in that one line of the birth celebration (copy.GROVE.birth.placenta)
+ * and nowhere else, never as advice, and with no claim about health. A test
+ * checks that too.
  * No em-dashes.
  */
 
@@ -156,6 +162,9 @@ export const SOURCES = {
   names: "Book 4, Co-Creation: What Man was made for",
   childCedar: "Book 4, Co-Creation: On the raising of children",
   games: DEEP,
+  /** lane GROVE: speaking with those who have gone, and the tree over one laid to rest */
+  speaking: RECONCILING,
+  restingTree: GRANDFATHER,
 };
 
 /** The eight holidays of the year, and the weekly gathering on the rest day. */

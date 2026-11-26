@@ -467,6 +467,8 @@ export interface KeyFacts {
   looks: BuildingLook[];
   /** which of the plain marks are really on this map, so the key lists nothing that is not drawn */
   has: { tree: boolean; row: boolean; grove: boolean; pond: boolean; places: boolean; pot: boolean };
+  /** lane GROVE: the plan has a family grove (listed on its own line, not as a named area) */
+  familyGrove?: boolean;
 }
 
 /** The pot's small land: a few meters across, no line round it, a plant in a pot on it. It is drawn as a paved round, with no gate. */
@@ -482,8 +484,11 @@ export function keyFacts(plan: Pick<Plan, "items" | "land">, ground?: string | n
   const roles = new Set<ItemRole>();
   const gardens = new Set<GardenStyle>();
   const looks = new Set<BuildingLook>();
+  let familyGrove = false;
   for (const it of plan.items) {
-    if (it.role === "layer-plant" && it.layer && layerInfo(it.layer)) layers.add(it.layer);
+    // lane GROVE: the family grove has its own line in the key; it is not counted as a named area
+    if (it.role === "zone" && it.grove) familyGrove = true;
+    else if (it.role === "layer-plant" && it.layer && layerInfo(it.layer)) layers.add(it.layer);
     else roles.add(it.role);
     const grown = gardenStyle(it);
     if (grown) gardens.add(grown);
@@ -506,6 +511,7 @@ export function keyFacts(plan: Pick<Plan, "items" | "land">, ground?: string | n
       places: (["mound", "gazebo", "sleep-shelter", "bath", "hives", "hens", "goats"] as ItemRole[]).some((r) => roles.has(r)),
       pot: potLand(plan),
     },
+    ...(familyGrove ? { familyGrove: true } : {}),
   };
 }
 

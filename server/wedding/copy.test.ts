@@ -106,6 +106,15 @@ describe("the rite's words", () => {
     expect(copy.ADDONS["child-tree"]?.ours).toContain("Your midwife or doctor is the one to talk with about the birth itself.");
   });
 
+  // Rye said yes on 2026-11-26 to planting a child's tree with the placenta, as a celebration. Not to any health advice.
+  it("names the placenta only in the birth celebration's one line (and the gathering note it adds), never as advice", () => {
+    const at = ALL.filter((s) => /placenta/i.test(s.text)).map((s) => s.path).sort();
+    expect(at).toEqual(["copy.GROVE.birth.placenta", "copy.GROVE.birth.placentaNote"]);
+    for (const p of at) expect(hits(ALL.filter((s) => s.path === p), ["heal", "health", "nourish", "benefit", "protect", "should", "must", "hospital", "refuse", "bury", "handl"])).toEqual([]);
+    expect(copy.GROVE.birth.placenta).toContain("the family's own choice");
+    expect(copy.GROVE.birth.care).toContain("Ask your midwife or doctor about anything to do with health.");
+  });
+
   it("has all seven conditions, in order, with the two considerations attached", () => {
     expect(copy.CONDITIONS.map((c) => c.id)).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
     for (const c of copy.CONDITIONS) {

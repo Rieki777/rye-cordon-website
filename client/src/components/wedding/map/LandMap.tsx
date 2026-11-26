@@ -16,6 +16,7 @@ import { Callout, DuskLayer, DuskShadows, PrintFurniture, SkipLink, wrapWords, t
 import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, hedgeRuns, pickAt, potLand, planSpots, scaleBar, stepFocus, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { Boundary } from "./boundary";
+import { GrovePatch } from "./grove";
 import { LineMarks } from "./lines";
 import { Ground, HedgeBand, PlantMarks, type GroundPic } from "./plants";
 import { GroundContext, MapViewContext, clientToLand, zoomStep } from "./view";
@@ -569,7 +570,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       {model.zones.length > 0 && (
         <g className="wr-layer-zones">
           {model.zones.map((it) => (
-            <ZonePatch key={it.id} item={it} foot={feetOf(it)} {...env} />
+            it.grove ? <GrovePatch key={it.id} item={it} foot={feetOf(it)} {...env} /> : <ZonePatch key={it.id} item={it} foot={feetOf(it)} {...env} />
           ))}
         </g>
       )}

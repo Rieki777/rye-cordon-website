@@ -18,6 +18,7 @@ import { LIMITS } from "@shared/wedding/types";
 import { designingAlone } from "@shared/wedding/terms";
 import { AddonBlock } from "./AddonBlock";
 import { Fold, From } from "./Fold";
+import { TreeFlowButton } from "./Grove";
 
 /** The kin's names, for the top of My Family Day. Partners only: others have no list. */
 export function KinNames() {
@@ -181,7 +182,9 @@ export function Remembrance({ keepLabel }: { keepLabel: string }) {
           {REMEMBRANCE.placeHint}
         </p>
         <ButtonRow className="!mt-2">
-          <Button variant="outline" href={`${href("design")}?${PLACE_REMEMBRANCE}`}>
+          {/* lane GROVE: a tree in remembrance stands in the family grove by default, with a gathering after */}
+          <TreeFlowButton kind="remember" />
+          <Button variant="quiet" href={`${href("design")}?${PLACE_REMEMBRANCE}`}>
             {REMEMBRANCE.place}
           </Button>
         </ButtonRow>

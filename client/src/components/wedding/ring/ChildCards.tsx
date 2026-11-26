@@ -20,7 +20,10 @@ import { CHILD, LEARN } from "@shared/wedding/copy";
 import { itemName } from "@shared/wedding/geometry";
 import { designingAlone, namingKind } from "@shared/wedding/terms";
 import { landToday, seasonOn } from "@shared/wedding/year";
-import type { Item } from "@shared/wedding/types";
+import type { Item, Journal, Point } from "@shared/wedding/types";
+import { GROVE } from "@shared/wedding/copy";
+import { isChildTree } from "@shared/wedding/grove";
+import { PinSheet, TreeFlowButton } from "./Grove";
 import { Fold, From } from "./Fold";
 import { afterPrefix, childCardsOn, dayYear, keepStep, keptNotes, noteTargets, showFirst, treeName } from "./helpers";
 
@@ -43,8 +46,9 @@ function useWords() {
 function useKeep() {
   const { act, busy, error } = useWedding();
   const [said, setSaid] = useState(false);
-  async function keep(prefix: string, body: string, itemId?: string): Promise<boolean> {
-    const done = await act(keepStep(prefix, body, itemId));
+  async function keep(prefix: string, body: string, itemId?: string, at?: Point | null): Promise<boolean> {
+    // lane GROVE: a welcome place or the place of birth may carry a private pin on the map
+    const done = await act({ ...keepStep(prefix, body, itemId), ...(at ? { at } : {}) });
     setSaid(!!done);
     return !!done;
   }
@@ -52,15 +56,17 @@ function useKeep() {
 }
 
 /** the notes already kept under a card's words, each with a way to take it out */
-function Kept({ prefix, label }: { prefix: string; label: string }) {
+function Kept({ prefix, label, pins }: { prefix: string; label: string; pins?: boolean }) {
   const { view, act, busy } = useWedding();
   const notes = keptNotes(view.after.journal, prefix);
+  const [pinning, setPinning] = useState<Journal | null>(null);
   if (!notes.length) return null;
   const onWhat = (id?: string) => {
     const it = id ? view.plan.items.find((i) => i.id === id) : undefined;
     return it ? ` ${CHILD.onWhat} ${it.label?.trim() || itemName(it, namingKind(view.plan))}.` : "";
   };
   return (
+    <>
     <ul aria-label={label} className="m-0 flex list-none flex-col gap-2 p-0">
       {notes.map((n) => (
         <li key={n.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border p-3" style={{ borderColor: "var(--wr-line-strong)", background: "var(--wr-card)" }}>
@@ -71,9 +77,65 @@ function Kept({ prefix, label }: { prefix: string; label: string }) {
           <Button variant="quiet" disabled={busy} aria-label={`${CHILD.remove}: ${afterPrefix(n, prefix).slice(0, 40)}`} onClick={() => void act({ step: "journal.remove", id: n.id })}>
             {CHILD.remove}
           </Button>
+          {pins ? (
+            <span className="flex w-full flex-wrap items-center gap-2" data-pin-of={n.id}>
+              {n.at ? <span className="wr-hint">{GROVE.pins.pinned}</span> : null}
+              <Button variant="quiet" disabled={busy} aria-label={`${n.at ? GROVE.pins.move : GROVE.pins.mark}: ${afterPrefix(n, prefix).slice(0, 40)}`} onClick={() => setPinning(n)}>
+                {n.at ? GROVE.pins.move : GROVE.pins.mark}
+              </Button>
+              {n.at ? (
+                <Button variant="quiet" disabled={busy} aria-label={`${GROVE.pins.clear}: ${afterPrefix(n, prefix).slice(0, 40)}`} onClick={() => void act({ step: "journal.pin", id: n.id, at: null })}>
+                  {GROVE.pins.clear}
+                </Button>
+              ) : null}
+            </span>
+          ) : null}
         </li>
       ))}
     </ul>
+      {pins ? (
+        <PinSheet
+          open={pinning !== null}
+          title={label}
+          at={pinning ? (notes.find((x) => x.id === pinning.id)?.at ?? null) : null}
+          onPick={(p) => pinning && void act({ step: "journal.pin", id: pinning.id, at: p })}
+          onClose={() => setPinning(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** lane GROVE: which child's tree a place belongs to, or the whole land */
+function ChildTreeSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { view } = useWedding();
+  const trees = view.plan.items.filter((i) => isChildTree(i) && i.at);
+  return (
+    <Select
+      label={GROVE.pins.tree}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      options={[{ value: WHOLE, label: trees.length ? CHILD.wholeLand : GROVE.pins.noTree }, ...trees.map((t) => ({ value: t.id, label: treeName(t, namingKind(view.plan)) }))]}
+    />
+  );
+}
+
+/** lane GROVE: a spot on the map for a new note, picked in a sheet */
+function PinField({ at, onChange, title }: { at: Point | null; onChange: (p: Point | null) => void; title: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-pin-field>
+      {at ? <span className="wr-hint">{GROVE.pins.pinned}</span> : null}
+      <Button variant="quiet" onClick={() => setOpen(true)}>
+        {at ? GROVE.pins.move : GROVE.pins.mark}
+      </Button>
+      {at ? (
+        <Button variant="quiet" onClick={() => onChange(null)}>
+          {GROVE.pins.clear}
+        </Button>
+      ) : null}
+      <PinSheet open={open} title={title} at={at} onPick={(p) => onChange(p)} onClose={() => setOpen(false)} />
+    </div>
   );
 }
 
@@ -149,18 +211,23 @@ function WelcomePlaces({ open }: { open?: boolean }) {
   const [which, setWhich] = useState<"cot" | "play">("cot");
   const [where, setWhere] = useState(WHOLE);
   const [note, setNote] = useState("");
+  const [at, setAt] = useState<Point | null>(null);
+  const hasTrees = view.plan.items.some((i) => isChildTree(i) && i.at);
   const prefix = which === "cot" ? c.cotPrefix : c.playPrefix;
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!note.trim()) return;
-    if (await keep(prefix, note.trim(), where || undefined)) setNote("");
+    if (await keep(prefix, note.trim(), where || undefined, at)) {
+      setNote("");
+      setAt(null);
+    }
   }
   return (
     <Fold title={c.title} startOpen={open}>
       <p className="m-0">{c.text}</p>
       {lines(c.source)}
-      <Kept prefix={c.cotPrefix} label={c.cot} />
-      <Kept prefix={c.playPrefix} label={c.play} />
+      <Kept prefix={c.cotPrefix} label={c.cot} pins />
+      <Kept prefix={c.playPrefix} label={c.play} pins />
       <form onSubmit={submit} onChange={forget} className="flex flex-col gap-1" data-card="welcome-places">
         <Segmented
           label={c.which}
@@ -174,7 +241,8 @@ function WelcomePlaces({ open }: { open?: boolean }) {
             forget();
           }}
         />
-        <WhereSelect label={c.where} value={where} onChange={setWhere} items={targets} />
+        {hasTrees ? <ChildTreeSelect value={where} onChange={setWhere} /> : <WhereSelect label={c.where} value={where} onChange={setWhere} items={targets} />}
+        <PinField at={at} onChange={(p) => (setAt(p), forget())} title={which === "cot" ? c.cot : c.play} />
         <TextArea label={c.noteLabel} rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
         <ButtonRow>
           <Button type="submit" variant="outline" disabled={busy || !note.trim()}>
@@ -195,15 +263,19 @@ function BirthPlace({ open }: { open?: boolean }) {
   const targets = noteTargets(view.plan.items, namingKind(view.plan));
   const [where, setWhere] = useState(WHOLE);
   const [who, setWho] = useState("");
-  const ready = !!where || !!who.trim();
+  const [at, setAt] = useState<Point | null>(null);
+  const hasTrees = view.plan.items.some((i) => isChildTree(i) && i.at);
+  const ready = !!where || !!who.trim() || !!at;
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!ready) return;
-    const place = targets.find((t) => t.id === where);
+    // with child trees the choice is the child's tree, and the pin says where; without, the old "where on the land"
+    const place = hasTrees ? undefined : targets.find((t) => t.id === where);
     const body = [place ? `At ${place.name}` : "", who.trim() ? `${c.with} ${who.trim()}` : ""].filter(Boolean).join(". ");
-    if (await keep(c.prefix, body, where || undefined)) {
+    if (await keep(c.prefix, body, where || undefined, at)) {
       setWho("");
       setWhere(WHOLE);
+      setAt(null);
     }
   }
   return (
@@ -211,9 +283,10 @@ function BirthPlace({ open }: { open?: boolean }) {
       <p className="m-0">{c.text}</p>
       <p className="m-0 font-medium">{c.care}</p>
       {lines(c.source)}
-      <Kept prefix={c.prefix} label={c.title} />
+      <Kept prefix={c.prefix} label={c.title} pins />
       <form onSubmit={submit} onChange={forget} className="flex flex-col gap-1" data-card="birth-place">
-        <WhereSelect label={c.where} value={where} onChange={setWhere} items={targets} />
+        {hasTrees ? <ChildTreeSelect value={where} onChange={setWhere} /> : <WhereSelect label={c.where} value={where} onChange={setWhere} items={targets} />}
+        <PinField at={at} onChange={(p) => (setAt(p), forget())} title={c.title} />
         <Field label={c.whoLabel} maxLength={200} value={who} onChange={(e) => setWho(e.target.value)} />
         <ButtonRow>
           <Button type="submit" variant="outline" disabled={busy || !ready}>
@@ -386,6 +459,10 @@ export function ChildCards({ open }: { open?: boolean } = {}) {
         <Chip tone="river">{CHILD.chip}</Chip>
       </div>
       <p className="m-0 mb-3 mt-1">{cw.lead}</p>
+      {/* lane GROVE: a tree for a birth, in the family grove, with a gathering */}
+      <ButtonRow className="!mt-0 mb-3">
+        <TreeFlowButton kind="birth" />
+      </ButtonRow>
       <div className="flex flex-col gap-2.5">
         <FirstDay open={open} />
         <WelcomePlaces open={open} />

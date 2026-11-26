@@ -333,6 +333,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     if (src.remembrance && ROLE_KIND[src.role] === "plant") it.remembrance = true;
     if (src.partnerOf && ids.has(src.partnerOf)) it.partnerOf = src.partnerOf;
     if (src.companionOf && ids.has(src.companionOf)) it.companionOf = src.companionOf;
+    // lane GROVE: only a named area can be the family grove
+    if (src.grove && src.role === "zone") it.grove = true;
     return it;
   }
 
@@ -603,6 +605,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (layer !== undefined && it.role === "layer-plant") it.layer = layer as Layer;
       // a remembrance is kept only as true, and only on a plant
       if (!it.remembrance || ROLE_KIND[it.role] !== "plant") delete it.remembrance;
+      // lane GROVE: the grove mark is kept only as true, and only on a named area
+      if (!it.grove || it.role !== "zone") delete it.grove;
       if (it.style && it.role !== "garden") delete it.style;
       if (it.mix) {
         it.mix = Array.from(new Set(it.mix));
@@ -1053,6 +1057,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       // a photo goes on one note only: borrowing another note's photo (a private one, say) would show it to whoever reads the new note
       if (step.photo && after.journal.some((j) => j.photo?.id === step.photo!.id)) throw new StepError("taken", "photo");
       if (step.itemId) itemOrThrow(step.itemId);
+      // lane GROVE: a pin belongs only on a partner's private note
+      if (step.at && (!isPartner || !step.private)) throw new StepError(isPartner ? "bad" : "not-allowed", "a pin is for a private note");
       id = ctx.id();
       if (isPartner) {
         const s = seat();
@@ -1066,6 +1072,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           createdAt: ctx.now,
           ...(step.private ? { private: true } : {}),
           ...(step.photo ? { photo: { ...step.photo } } : {}),
+          ...(step.at && step.private ? { at: point(step.at) } : {}),
         });
       } else {
         // only a partner keeps a note to themselves; say so rather than dropping it without a word
@@ -1086,6 +1093,16 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           ...(step.photo ? { photo: { ...step.photo } } : {}),
         });
       }
+      break;
+    }
+    /* lane GROVE: a private note's pin moves, or comes off */
+    case "journal.pin": {
+      const j = docs.after.journal.find((x) => x.id === step.id);
+      if (!j) throw new StepError("not-found", "journal");
+      if (!j.private) throw new StepError("bad", "a pin is for a private note");
+      const n = mut("after").journal.find((x) => x.id === step.id)!;
+      if (step.at) n.at = point(step.at);
+      else delete n.at;
       break;
     }
     case "journal.remove": {

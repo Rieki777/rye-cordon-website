@@ -114,6 +114,7 @@ import {
   rememberLandBefore,
   scaleStep,
   placeItem,
+  groveChoiceItem,
   placeArea,
   remembranceChoice,
   areaDefault,
@@ -519,7 +520,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
 
   const design = kindOf(plan);
   const words = wordsFor(design);
-  const groups = useMemo(() => paletteFor(plan.land, design), [plan.land, design]);
+  const hasGrove = plan.items.some((i) => i.role === "zone" && i.grove);
+  const groups = useMemo(() => paletteFor(plan.land, design, { hasGrove }), [plan.land, design, hasGrove]);
   // the slow, whole-design work reads a deferred copy: it catches up a moment after the map has already changed
   const slow = useDeferredValue(plan);
   const notes = useMemo<LandNote[]>(
@@ -757,13 +759,20 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         }
         return !!r;
       }
-      const item = c.kind === "place" ? placeItem(c.role, at, p, c.label) : singleItem(c, at, p);
+      const item = c.kind === "place" ? (c.grove ? groveChoiceItem(at, p) : placeItem(c.role, at, p, c.label)) : singleItem(c, at, p);
       const r = await addItem(item);
       // a remembrance tree is placed once: the palette lets it go, and the tree stays selected
       if (r && c.kind === "plant" && c.remembrance) {
         setChoice(null);
         setTool("select");
         setSaid(p.kind === "land" ? REMEMBRANCE.doneLand : REMEMBRANCE.done);
+        return true;
+      }
+      // lane GROVE: a design has one family grove, so the palette lets it go once it is placed
+      if (r && c.kind === "place" && c.grove) {
+        setChoice(null);
+        setTool("select");
+        setSaid("Placed the family grove.");
         return true;
       }
       if (r) setSaid(`Placed ${(item?.label ?? "it").replace(/^A(n?) /, "a$1 ")}. Tap the land again for another, or press Done.`);
@@ -924,7 +933,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setChoice(c);
     clearDrawing();
     if (c.kind === "line") setTool("line");
-    else if (c.kind === "place" && c.role === "zone") setTool("area");
+    else if (c.kind === "place" && c.role === "zone" && !c.grove) setTool("area");
     else if (tool === "select" || tool === "talk" || tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp" || tool === "corner") setTool("place");
     else if ((tool === "row" || tool === "area" || tool === "child") && !isPlantChoice(c)) setTool("place");
     setSaid("");

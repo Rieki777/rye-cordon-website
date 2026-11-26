@@ -42,6 +42,8 @@ function pick<T extends object, K extends keyof T>(src: T, keys: readonly K[]): 
 const ITEM_FIELDS = [
   "id", "role", "plantId", "custom", "label", "at", "row", "area", "path", "layer", "windows", "growing", "style", "mix",
   "qty", "when", "round", "variety", "size", "partnerOf", "companionOf", "childName", "gift", "touchedBy", "touchedAt",
+  // lane GROVE: the family grove is an ordinary named place
+  "grove",
 ] as const satisfies readonly (keyof Item)[];
 const GIFT_FIELDS = ["open", "talkFirst", "findIt", "date", "note"] as const satisfies readonly (keyof Item["gift"])[];
 /** the land as the map draws it. Never the places they visited, nor what the place lookup found beyond the climate, zone and ecoregion kept on the land itself. */
@@ -181,7 +183,8 @@ function baseView(docs: Docs, actor: Actor): View {
     journal: docs.after.journal
       .filter((j) => !j.private)
       .map((j) => {
-        const { guestId, ...rest } = j;
+        // lane GROVE: a pin rides only on a private note, and never leaves the partners
+        const { guestId, at: _pin, ...rest } = j;
         return guestId === actor.guestId ? { ...rest, guestId } : rest;
       }),
   };

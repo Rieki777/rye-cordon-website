@@ -35,6 +35,7 @@ import { LandYears } from "./LandYears";
 import { landNotes } from "./photos";
 import { NoteForm, NoteList } from "./Notes";
 import TreePage from "./TreePage";
+import { GroveLink, GrovePage } from "./Grove";
 import { YearSection } from "./YearSection";
 import { dayPlantings, groupLater, inGroundIds, monthDay } from "./helpers";
 import { unwed } from "@shared/wedding/terms";
@@ -61,7 +62,8 @@ export default function LivingStage() {
   const { view } = useWedding();
   const { id } = useStage();
   const item = id ? view.plan.items.find((i) => i.id === id) : undefined;
-  return item ? <TreePage item={item} /> : <LivingMap />;
+  // lane GROVE: the family grove has a page of its own
+  return item ? item.role === "zone" && item.grove ? <GrovePage item={item} /> : <TreePage item={item} /> : <LivingMap />;
 }
 
 function LivingMap() {
@@ -173,6 +175,8 @@ function LivingMap() {
             </ButtonRow>
           ) : null}
         </section>
+
+        <GroveLink />
 
         <LandYears notes={view.after.journal} land={land} partner={partner} />
 

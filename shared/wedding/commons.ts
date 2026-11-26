@@ -14,6 +14,7 @@
 import { stripUrls } from "./apply";
 import { TAKEN_DOWN } from "./copy";
 import { isRemembrance, readRemembrance } from "./remembrance";
+import { isNamesNote, readNames } from "./grove";
 import { INVISIBLE, stripHidden } from "./text";
 import { areaWords, inPoly, landArea } from "./geometry";
 import { defaultGate, layerOf } from "./land";
@@ -46,6 +47,8 @@ export interface PublicItem {
   /** how a plant comes: bare-root, in a pot, a seed, a cutting. The pot starter needs it to draw its pot. */
   size?: PlantSize;
   qty: number;
+  /** lane GROVE: this named area is the family grove, drawn as a clearing. A mark, never text. */
+  grove?: true;
 }
 
 export interface PublicLand {
@@ -222,6 +225,8 @@ function publicItem(it: Item, kids: string[]): PublicItem | null {
   // a home's look and a plant's size are words from fixed lists
   if (it.look && BUILDING_LOOKS.includes(it.look)) out.look = it.look;
   if (it.size && PLANT_SIZES.includes(it.size)) out.size = it.size;
+  // lane GROVE: the family grove is an ordinary named place, and its mark is only a yes
+  if (it.role === "zone" && it.grove === true) out.grove = true;
   return out;
 }
 
@@ -351,6 +356,7 @@ export function planOfPublic(d: PublicDesign): Plan {
     ...(p.growing ? { growing: p.growing } : {}),
     ...(p.look ? { look: p.look } : {}),
     ...(p.size ? { size: p.size } : {}),
+    ...(p.grove === true && p.role === "zone" ? { grove: true } : {}),
     qty: p.qty,
     when: "day" as const,
     gift: { open: false },
@@ -606,6 +612,12 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
         if (telling(w)) add(w, "the name of someone we remember");
       }
     }
+  }
+  // lane GROVE: the names written at the family tree, each one, wherever it would stand
+  for (const j of src.after?.journal ?? []) {
+    if (!isNamesNote(j)) continue;
+    const { own, children } = readNames(j.text);
+    for (const n of `${own},${children}`.split(/,|and|&/i)) add(n.trim(), "a name spoken at the family tree", 2);
   }
   for (const k of src.after?.kin ?? []) {
     add(k.name, "a family name", 2);

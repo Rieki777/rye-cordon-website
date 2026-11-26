@@ -1167,7 +1167,7 @@ export function booksLayout(land: Land): ItemIn[] {
   const keyIndex = new Map<string, number>();
   numbered.forEach(({ d, i }) => d.key && keyIndex.set(d.key, i));
   const seen = new Map<string, number>();
-  return numbered.map(({ d }) => {
+  const result = numbered.map(({ d }) => {
     const it = { ...d.it };
     if (it.at) it.at = { x: r1(it.at.x), y: r1(it.at.y) };
     if (it.row) it.row = { x: r1(it.row.x), y: r1(it.row.y) };
@@ -1179,6 +1179,36 @@ export function booksLayout(land: Land): ItemIn[] {
     if (it.label.length > 120) it.label = it.label.slice(0, 120).trim();
     return it;
   });
+
+  /* --- lane GROVE: the family grove, the clearing around the family tree, last so no other item's place in the list moves --- */
+  const famItem = result.find((i) => i.role === "family-tree" && i.at);
+  if (famItem?.at) {
+    const under = result.find((i) => i.role === "groundcover" && i.area && i.at && i.at.x === famItem.at!.x && i.at.y === famItem.at!.y);
+    const room = under?.area ?? fr.toArea({ w: clW, h: clH });
+    result.push(groveItem(famItem.at, room));
+  }
+  return result;
+}
+
+/* ---------------- lane GROVE: the family grove ---------------- */
+
+/** The family grove's own label, and the room a grove placed by hand begins with before a small land scales it. */
+export const GROVE_LABEL = "the family grove";
+const GROVE_ROOM: [number, number] = [18, 13];
+
+/**
+ * The family grove as an item: a named area marked as the grove, centered on
+ * the family tree (or where it is placed by hand), a soft clearing with room
+ * for the trees to come. It is never a gift.
+ */
+export function groveItem(at: Point, room: { w: number; h: number }): ItemIn {
+  return { role: "zone", grove: true, label: GROVE_LABEL, at: { x: r1(at.x), y: r1(at.y) }, area: { w: Math.max(1.5, r1(room.w)), h: Math.max(1.5, r1(room.h)) }, qty: 1, when: "day", gift: { open: false } };
+}
+
+/** The grove a person places from the palette: a clearing scaled to the land, a little longer than wide. */
+export function groveRoomFor(land: Pick<Land, "widthM" | "depthM">): { w: number; h: number } {
+  const k = Math.min(1, Math.max(0.2, Math.min(land.widthM, land.depthM) / 70));
+  return { w: Math.max(3, r1(GROVE_ROOM[0] * k)), h: Math.max(2.2, r1(GROVE_ROOM[1] * k)) };
 }
 
 function plain(it: ItemIn): Draft {

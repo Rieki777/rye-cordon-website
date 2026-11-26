@@ -70,6 +70,8 @@ export const itemIn = z.object({
   /** a tree in remembrance of someone who has gone: partners only */
   remembrance: z.boolean().optional(),
   gift,
+  /** lane GROVE: this named area is the family grove */
+  grove: z.boolean().optional(),
 });
 export type ItemIn = z.infer<typeof itemIn>;
 
@@ -209,7 +211,11 @@ export const stepSchema = z.discriminatedUnion("step", [
     private: z.boolean().optional(),
     /** a photo already sent with POST /api/w/photo, by the id that call answered with */
     photo: z.object({ id, w: z.number().int().min(16).max(LIMITS.imagePx), h: z.number().int().min(16).max(LIMITS.imagePx) }).optional(),
+    /** lane GROVE: a pin on the map, for a private note by a partner only */
+    at: point.optional(),
   }),
+  /** lane GROVE: move a private note's pin, or take it off with null. Partners only, private notes only. */
+  s("journal.pin", { id, at: point.nullable() }),
   s("journal.remove", { id }),
   /** kin remembered by name */
   s("kin.add", { name: text(LIMITS.name), note: softText(LIMITS.note).optional() }),
@@ -252,7 +258,7 @@ export const STEP_ROLES: Record<StepName, Role[]> = {
   "gathering.add": P, "gathering.update": P, "gathering.remove": P,
   "day.set": P, "day.freeze": P, "eve.check": P, "day.phase": P, "day.at": P,
   "day.arrive": CIRCLE, "item.planted": CIRCLE, "day.plantAll": P,
-  "journal.add": CIRCLE, "journal.remove": P, "kin.add": P, "kin.remove": P,
+  "journal.add": CIRCLE, "journal.remove": P, "journal.pin": P, "kin.add": P, "kin.remove": P,
   "addon.set": P, "reflect.share": P, "reflect.unshare": P, "email.set": P,
   "link.rotate": P, "guestLink.set": P, "delete.ask": P, "delete.cancel": P,
   // lane LOVE

@@ -245,6 +245,13 @@ export interface Item {
   gift: Gift;
   touchedBy: Seat;
   touchedAt: string;
+  /* ---- lane GROVE: the family grove ---- */
+  /**
+   * This named area (role "zone") is the family grove: the clearing around the
+   * family tree where trees for births and for those remembered stand. It is an
+   * ordinary named place: everyone with a link is sent it, and so is a shared copy.
+   */
+  grove?: boolean;
 }
 
 export interface Place {
@@ -614,6 +621,13 @@ export interface Journal {
   private?: boolean;
   /** a photo kept with this note: GET /api/w/photo/<id>. Its size in pixels. */
   photo?: { id: string; w: number; h: number };
+  /* ---- lane GROVE: a private pin ---- */
+  /**
+   * A private note's pin on the map, in meters (a child's welcome place, the
+   * place of birth). Only a private note by a partner carries one, so nobody
+   * but the partners is ever sent it, and a shared copy never holds it.
+   */
+  at?: Point;
 }
 
 /** One of the family's kin, remembered by name. Only the two partners see the list. */
