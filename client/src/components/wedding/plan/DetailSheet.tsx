@@ -9,6 +9,9 @@
  * It is not modal: nothing behind it is locked, Escape closes it, and its
  * Close button sits in the same place every time. It is a labeled region,
  * placed in the page right after the map, so Tab reaches it next.
+ * Escape closes it from inside it, and from the map spot or the button that
+ * opened it. Once it closes, focus goes back to that spot or button, so a
+ * keyboard never lands on the bare page.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -28,6 +31,15 @@ export interface DetailSheetProps {
   children?: ReactNode;
 }
 
+type Focusable = Element & { focus: (o?: FocusOptions) => void };
+
+/** The element to give focus back to: the one that opened the sheet, or the same map spot drawn again since. */
+export function openerNow(el: Focusable | null, hit: string | null, doc: Document = document): Focusable | null {
+  if (el && el.isConnected) return el;
+  if (hit) return doc.querySelector<SVGGElement>(`[data-hit="${hit.replace(/["\\]/g, "\\$&")}"]`);
+  return null;
+}
+
 /** Where the half sheet's top edge sits: where the tabs begin, but never higher than a third of the screen nor lower than two thirds. */
 export function halfTop(anchorTop: number, viewH: number): number {
   return Math.round(Math.min(viewH * 0.67, Math.max(viewH * 0.33, anchorTop)));
@@ -37,6 +49,47 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
   const [top, setTop] = useState<number | null>(null);
   const drag = useRef<{ y: number; moved: boolean } | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  const self = useRef<HTMLElement>(null);
+  const opener = useRef<Focusable | null>(null);
+  const openerHit = useRef<string | null>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+
+  // remember what opened the sheet (a map spot, or a list row's Edit button), and what it moves to while open
+  useEffect(() => {
+    if (!open) return;
+    const a = document.activeElement;
+    if (a && a !== document.body && !self.current?.contains(a) && "focus" in a) {
+      opener.current = a as Focusable;
+      openerHit.current = a.getAttribute("data-hit");
+    }
+  }, [open, title]);
+
+  // once it closes, focus goes back to what opened it, unless it already moved somewhere on purpose
+  useEffect(() => {
+    if (open) return;
+    const back = openerNow(opener.current, openerHit.current);
+    opener.current = null;
+    openerHit.current = null;
+    const a = document.activeElement;
+    if (back && (!a || a === document.body)) back.focus({ preventScroll: true });
+  }, [open]);
+
+  // Escape on the map spot or the button that opened it closes the sheet too; a map that closed its own name card first keeps the sheet
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const t = e.target instanceof Element ? e.target : null;
+      if (!t || self.current?.contains(t)) return;
+      if (t === opener.current || t.closest("[data-hit]")) {
+        e.preventDefault();
+        close.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   // follow the tabs as the page scrolls and the screen turns
   useEffect(() => {
@@ -72,6 +125,7 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
 
   return (
     <section
+      ref={self}
       role="region"
       aria-label={title}
       className="wr-noprint fixed inset-x-0 bottom-0 z-40 flex flex-col rounded-t-2xl border-t-[1.5px] border-[var(--wr-line-strong)] bg-[var(--wr-card)] shadow-[0_-10px_30px_rgba(43,36,25,0.22)]"

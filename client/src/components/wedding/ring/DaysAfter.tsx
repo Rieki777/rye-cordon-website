@@ -153,7 +153,7 @@ function OneLine({ alone, noCircle }: { alone: boolean; noCircle: boolean }) {
           setKept(false);
         }}
       />
-      <p className="wr-hint m-0">{noCircle ? DAYS.beloved.warnLand : DAYS.beloved.warn}</p>
+      <p className="wr-hint m-0">{alone ? DAYS.beloved.warnAlone : noCircle ? DAYS.beloved.warnLand : DAYS.beloved.warn}</p>
       <ButtonRow>
         <Button type="submit" variant="outline" disabled={busy || !text.trim()}>
           {alone ? DAYS.beloved.keepAlone : DAYS.beloved.keep}

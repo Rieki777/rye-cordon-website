@@ -112,7 +112,7 @@ describe("LandMap accessibility", () => {
     expect(count(html, 'tabindex="0"')).toBe(1);
     expect(count(html, 'tabindex="-1"')).toBe(plan.items.length - 1);
     expect(html).toContain('aria-label="Pear, the pear by the pond, spot 16, you are bringing it"');
-    expect(html).toContain("not claimed yet");
+    expect(html).toContain("not chosen yet");
   });
 
   it("is a group when only the land can be tapped", () => {
@@ -123,8 +123,8 @@ describe("LandMap accessibility", () => {
     const pear = plan.items.find((i) => i.id === "pear1")!;
     expect(itemAria(pear)).toBe("Pear, the pear by the pond");
     expect(itemAria(pear, { spot: 14, claim: { label: "Maria", full: true }, planted: true })).toBe("Pear, the pear by the pond, spot 14, brought by Maria, planted");
-    expect(itemAria(pear, { claim: { full: false } })).toContain("claimed, some still open");
-    expect(itemAria(pear, { unclaimed: true })).toContain("not claimed yet");
+    expect(itemAria(pear, { claim: { full: false } })).toContain("chosen, some still open");
+    expect(itemAria(pear, { unclaimed: true })).toContain("not chosen yet");
     const later = plan.items.find((i) => i.id === "pear3")!;
     expect(itemAria(later)).toContain("planted later, First anniversary");
     const row = plan.items.find((i) => i.id === "fence-n")!;
@@ -627,10 +627,10 @@ describe("the three gardens", () => {
     expect(itemAria(garden("rows"))).toBe("Garden, in rows, the garden");
     const key = (items: Item[]) => renderToStaticMarkup(h(MapKey, { plan: { ...plan, items } }));
     const all = key([garden(), garden("young-forest", { id: "g2" }), garden("rows", { id: "g3" })]);
-    for (const t of ["A mixed polyculture garden", "A young forest garden", "A garden in rows"]) expect(all).toContain(t);
+    for (const t of ["A mixed garden, many plants grown together", "A young forest garden", "A garden in rows"]) expect(all).toContain(t);
     expect(key([garden("rows")])).not.toContain("polyculture");
     expect(key([])).not.toContain("garden");
-    expect(renderToStaticMarkup(h(MapKey, {}))).toContain("A mixed polyculture garden");
+    expect(renderToStaticMarkup(h(MapKey, {}))).toContain("A mixed garden, many plants grown together");
     expect(renderToStaticMarkup(h(MapKey, {}))).not.toContain("A garden in rows");
   });
 });

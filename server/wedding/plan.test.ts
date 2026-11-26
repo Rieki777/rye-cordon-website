@@ -294,7 +294,7 @@ describe("the palette", () => {
   it("offers water, soil and waste, shelter and ways, and wildlife", () => {
     const groups = paletteFor(plan().land);
     const names = (title: string) => groups.find((g) => g.title === title)?.entries.map((e) => e.name) ?? [];
-    expect(names("Water")).toEqual(["Pond", "Spring or well", "Water tank", "Greywater reed bed", "Creek", "Swale"]);
+    expect(names("Water")).toEqual(["Pond", "Spring or well", "Water tank", "Reed bed for used water", "Creek", "Swale"]);
     expect(names("Soil and waste")).toEqual(["Compost", "Compost toilet or septic"]);
     expect(names("Shelter and ways")).toEqual(expect.arrayContaining(["House", "Building", "Path", "A named area", "Garden"]));
     expect(names("Wild neighbors")).toEqual(["A home for wild neighbors"]);
@@ -544,7 +544,7 @@ describe("the design stage", () => {
     expect(t).toContain("Your bioregion or ecoregion, if you know it");
     expect(t).toContain("Names");
     for (const l of LAYERS) expect(t).toContain(l.name);
-    for (const w of ["Food forest", "Soil and waste", "Shelter and ways", "Wild neighbors", "Spring or well", "Greywater reed bed", "Compost toilet or septic", "Creek", "Swale", "A home for wild neighbors"]) expect(t).toContain(w);
+    for (const w of ["Food forest", "Soil and waste", "Shelter and ways", "Wild neighbors", "Spring or well", "Reed bed for used water", "Compost toilet or septic", "Creek", "Swale", "A home for wild neighbors"]) expect(t).toContain(w);
   });
 
   it("opens the item panel on a layer plant, with its layer and a way to copy it", () => {
@@ -739,7 +739,7 @@ describe("a land design's screens", () => {
       expect(t, id).not.toMatch(NO_WEDDING);
       expect(t, id).not.toContain("As a gift");
       expect(t, id).not.toContain("Guests can bring this");
-      expect(t, id).toContain("What we call it");
+      expect(t, id).toContain("Its name");
       expect(t, id).toContain("In the first planting");
       expect(t, id).toContain("In a later season");
     }
@@ -850,7 +850,7 @@ describe("the guild in the editor", () => {
     const pp = { ...appleOf(docs), plantId: "pp-1234", custom: { name: "Quince", crownM: 4, heightM: 5 } } as Item;
     const t = tx(sampleRender(panel(docs, pp)));
     expect(t).not.toContain("guild?");
-    expect(t).toContain("Guild suggestions come from our own library for now");
+    expect(t).toContain("Guild suggestions come from my own library for now");
   });
 
   it("lists the helpers a guild planted, apart from the small gifts", () => {
@@ -881,7 +881,7 @@ describe("the guild in the editor", () => {
     expect(t).toContain("Comfrey");
     expect(t).toContain("Plant this guild");
     expect(t).toContain("Save this guild as a stamp");
-    expect(t).toContain("Guild suggestions come from our own library");
+    expect(t).toContain("Guild suggestions come from my own library");
     const html = sampleRender(sheet(docs, appleOf(docs)));
     expect(html).toContain('role="img"');
     expect(html).toContain("A drawing of the apple in the middle");

@@ -20,6 +20,7 @@ import { REMEMBRANCE } from "@shared/wedding/copy";
 import { isRemembrance, readRemembrance, remembranceText } from "@shared/wedding/remembrance";
 import { itemName } from "@shared/wedding/geometry";
 import { dayWords as wordsFor } from "@shared/wedding/dayWords";
+import { designingAlone } from "@shared/wedding/terms";
 import { LIMITS, ROLE_KIND, type Item, type Journal } from "@shared/wedding/types";
 import { joinNames, longDate, scrub } from "../day/logic";
 import { NamesHere } from "./NamesHere";
@@ -61,16 +62,16 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
   const now = age !== undefined ? grew.find((g) => g.years === stopFor(age)) : undefined;
   const full = grew.length ? grew[grew.length - 1] : undefined;
 
-  const who = names.length ? `Brought by ${joinNames(names)}.` : count > 0 ? "A friend is bringing this one." : isPlant ? "Brought by us." : "This is ours.";
+  const who = names.length ? `Brought by ${joinNames(names)}.` : count > 0 ? "A friend is bringing this one." : isPlant ? (designingAlone(plan) ? "Brought by me." : "Brought by us.") : designingAlone(plan) ? "This is mine." : "This is ours.";
   const when = inGround
     ? view.day.date
       ? `In the ground since ${longDate(view.day.date)}${age !== undefined && age > 0 ? `, ${yearsWords(age)} ago` : ""}.`
       : "In the ground."
     : item.when === "later"
-      ? `Planned for ${item.round?.trim() || "a later season"}.`
+      ? `To be planted in ${item.round?.trim() || "a later season"}.`
       : alone
         ? "In the design, and not in the ground yet."
-        : `Planned for the ${w.land ? "planting day" : "wedding day"}.`;
+        : `To be planted on the ${w.land ? "planting day" : "wedding day"}.`;
 
   const toForm = () => {
     const f = document.getElementById("tree-add");
@@ -104,6 +105,7 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
             {alone ? null : <p className="m-0 text-lg">{who}</p>}
             <p className={alone ? "m-0 text-lg" : "m-0 mt-1"}>{when}</p>
             {canMark ? <GroundMark item={item} inGround={inGround} /> : null}
+            {partner && isPlant && !item.remembrance ? <MarkRemembrance item={item} /> : null}
           </Card>
         </section>
 
@@ -237,6 +239,21 @@ function GroundMark({ item, inGround }: { item: Item; inGround: boolean }) {
 
 // the note's shape lives in shared code, so the share guard reads the name the same way
 export { isRemembrance, readRemembrance, remembranceText };
+
+/** Marks this plant as a remembrance tree from its own page, so it never needs a tap on the map. Partners only. */
+function MarkRemembrance({ item }: { item: Item }) {
+  const { act, busy } = useWedding();
+  return (
+    <div className="mt-3">
+      <p className="wr-hint m-0">{REMEMBRANCE.markHint}</p>
+      <ButtonRow className="!mt-2">
+        <Button variant="quiet" disabled={busy} onClick={() => void act({ step: "item.update", id: item.id, patch: { remembrance: true } })}>
+          {REMEMBRANCE.mark}
+        </Button>
+      </ButtonRow>
+    </div>
+  );
+}
 
 function RemembranceCard({ item, notes }: { item: Item; notes: Journal[] }) {
   const { act, busy, error } = useWedding();

@@ -38,7 +38,7 @@ function Swatch({ children }: { children: ReactNode }) {
 
 /** A garden is named by how it is grown. With no plan to read, the key shows the default: a mixed polyculture. */
 const GARDEN_TEXT: Record<GardenStyle, string> = {
-  polyculture: "A mixed polyculture garden",
+  polyculture: "A mixed garden, many plants grown together",
   "young-forest": "A young forest garden",
   rows: "A garden in rows",
 };

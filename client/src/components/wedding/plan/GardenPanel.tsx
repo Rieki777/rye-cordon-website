@@ -225,7 +225,7 @@ export default function GardenPanel({ item, plan, years }: GardenPanelProps) {
         {rows.length ? <p className="m-0 text-[13px] text-[var(--wr-soft)]">Each time I ask, the mix comes out a little different, so no two gardens need be the same.</p> : null}
         {options.length && !sizeNote ? (
           <div className="flex flex-col gap-2">
-            <Select label="Add a plant" hint="From our library, for your climate." value={adding} onChange={(e) => setAdding(e.target.value)}>
+            <Select label="Add a plant" hint="From my library, for your climate." value={adding} onChange={(e) => setAdding(e.target.value)}>
               <option value="">Choose a plant</option>
               {[2, 3, 4, 5, 6, 7, 8].map((layer) => {
                 const here = options.filter((p) => p.layer === layer);

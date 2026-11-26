@@ -156,7 +156,7 @@ export function groupLater(items: Item[]): Round[] {
   const groups = new Map<string, Round>();
   for (const it of items) {
     if (it.when !== "later") continue;
-    const name = it.round?.trim() || "Later";
+    const name = it.round?.trim() || "A later season";
     let g = groups.get(name);
     if (!g) groups.set(name, (g = { round: name, items: [], plants: 0 }));
     g.items.push(it);

@@ -1882,8 +1882,9 @@ describe("no line: the old layout is unchanged, to the byte", () => {
     const DIGESTS: Record<string, string> = {
       "10x15": "c126abb54d9d7af1",
       "30x40": "7fb411ea02339fb5",
-      "70x70": "88a2e57eb7f94484",
-      "100x100": "bd92681c793b5521",
+      // the 70 by 70 and 100 by 100 layouts' words changed (the shrubs between the fence trees, and the first fall), and nothing else did
+      "70x70": "7c278facae10c19d",
+      "100x100": "68e61b808a76904c",
     };
     for (const [w, d] of SIZES) {
       const all: string[] = [];

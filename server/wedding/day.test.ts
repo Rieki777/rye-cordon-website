@@ -602,6 +602,7 @@ describe("a planting day, for the designer: each phase", () => {
     expect(text).toContain("The planting day");
     expect(text).toContain("begin it from the mound");
     expect(text).toContain("Stand at the mound and say where each plant will go. Then everyone plants at once.");
+    expect(text).not.toMatch(/wedding mound/i);
     expect(text).toContain("The naming");
     expect(text).toContain("Begin the naming");
     expect(text).toContain("Who reads");
@@ -684,7 +685,7 @@ describe("a planting day, in a guest's hand", () => {
   it("tells a household its gifts and when its turn will come", () => {
     const text = textOf(guestAt("before"));
     expect(text).toContain("The planting day");
-    expect(text).toContain("Your gift");
+    expect(text).toContain("What you are bringing");
     expect(text).toContain("On the day, this page will tell you when it is your turn.");
     expect(text).toContain("Paper still works when a phone does not.");
     expect(text).not.toContain("On the morning");

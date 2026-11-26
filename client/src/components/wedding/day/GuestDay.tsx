@@ -78,7 +78,7 @@ function Before({ f }: { f: Facts }) {
       {f.offline ? <OfflineLine /> : null}
       <section aria-labelledby="yg">
         <h2 id="yg" className="m-0 mt-4 text-[1.5rem] font-medium">
-          {f.gifts.length > 1 ? "Your gifts" : "Your gift"}
+          {f.gifts.length > 1 ? f.w.bring.dayMany : f.w.bring.dayOne}
         </h2>
         {f.gifts.length ? (
           f.gifts.map((g) => <Gift key={g.claim.id} f={f} g={g} />)
@@ -171,7 +171,7 @@ function Calm({ f }: { f: Facts }) {
       ) : null}
       <section aria-labelledby="mg">
         <h2 id="mg" className="m-0 mt-6 text-[1.5rem] font-medium">
-          {gifts.length > 1 ? "Your gifts" : "Your gift"}
+          {gifts.length > 1 ? f.w.bring.dayMany : f.w.bring.dayOne}
         </h2>
         {gifts.length ? (
           gifts.map((g) => {

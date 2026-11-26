@@ -50,7 +50,7 @@ const YEAR_OPTIONS: { value: string; label: string }[] = [
   { value: "150", label: "150 years" },
 ];
 
-const plantings = (n: number) => `${n} ${n === 1 ? "planting" : "plantings"}`;
+const plantings = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "planting" : "plantings"}`;
 const sectionHead = "m-0 mb-3 text-2xl font-medium";
 
 /** The living map, or, at <base>/living/<itemId>, the page of that one tree or place. */
@@ -96,13 +96,14 @@ function LivingMap() {
   const headline = alone
     ? `${plantings(total.length)} in the design. ${inGround === 0 ? "None is in the ground yet." : `${inGround} ${inGround === 1 ? "is" : "are"} in the ground.`}`
     : before && inGround === 0
-      ? `${plantings(total.length)} are planned for the ${dayWord}.`
+      ? `${plantings(total.length)} wait for the ${dayWord}.`
       : `${plantings(total.length)} on the ${dayWord}. ${inGround} ${inGround === 1 ? "is" : "are"} in the ground.`;
 
   // the first night and the two nights apart are the books' wedding rite, so a land design never shows them
   const twoNights = partner && !land && view.couple?.addons["two-nights"] ? ADDONS["two-nights"] : undefined;
   const firstNight = partner && !land && view.couple?.addons["first-night"] ? ADDONS["first-night"] : undefined;
-  const keepLabel = land ? "Keep this with our design" : "Keep this with our wedding";
+  // one person designing alone keeps it with "my" design
+  const keepLabel = land ? (plan.couple.seats.b.joined ? "Keep this with our design" : "Keep this with my design") : "Keep this with our wedding";
 
   return (
     <Page wide title={c.title} lead={c.lead} hand={c.hand}>
@@ -118,7 +119,7 @@ function LivingMap() {
             </p>
           ) : before ? (
             <p className="m-0 mt-2" style={{ color: "var(--wr-soft)" }}>
-              This map comes alive after the planting. Until then it shows the land as it is planned.
+              This map comes alive after the planting. Until then it shows the land as it is designed.
             </p>
           ) : null}
           <div className="mt-4 flex flex-col gap-3">
@@ -150,7 +151,7 @@ function LivingMap() {
           {!partner && myItems.length > 0 ? (
             <div className="mt-5">
               <h3 className="m-0 mb-2 text-lg font-medium">What you brought</h3>
-              <ItemButtons items={myItems} counts={noteCounts} hrefOf={(i) => href("living", i.id)} label="Your gifts" />
+              <ItemButtons items={myItems} counts={noteCounts} hrefOf={(i) => href("living", i.id)} label={land ? "What you brought" : "Your gifts"} />
             </div>
           ) : null}
           {partner ? (
@@ -207,9 +208,9 @@ function LivingMap() {
                       <p className="m-0 font-medium">
                         {g.round}
                         <span className="wr-hint">
-                          {" "}
+                          {": "}
                           {plantings(g.items.length)}
-                          {g.plants > 0 ? `, ${g.plants} ${g.plants === 1 ? "plant" : "plants"}` : ""}
+                          {g.plants > 0 ? `, ${g.plants.toLocaleString("en-US")} ${g.plants === 1 ? "plant" : "plants"}` : ""}
                         </span>
                       </p>
                       <ul className="m-0 list-disc pl-5">

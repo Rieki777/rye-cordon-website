@@ -228,7 +228,7 @@ describe("eve stage", () => {
 describe("living stage", () => {
   it("states the plain count and the first two summers", () => {
     const html = render(stages.living, "partner");
-    expect(html).toMatch(/\d+ plantings are planned for the wedding day/);
+    expect(html).toMatch(/\d+ plantings wait for the wedding day/);
     expect(html).toContain("This map comes alive after the planting");
     expect(html).toContain("The first two summers");
     expect(html).toContain("August 29");
@@ -762,7 +762,7 @@ describe("a land design on the living map", () => {
 
   it("says planting day, and has no first night or two nights apart", () => {
     const t = all("partner");
-    expect(t).toMatch(/plantings are planned for the planting day|plantings on the planting day/);
+    expect(t).toMatch(/plantings wait for the planting day|plantings on the planting day/);
     expect(t).not.toContain(ADDONS["first-night"]!.title);
     expect(t).not.toContain(ADDONS["two-nights"]!.title);
     expect(t).toContain(ADDONS.remembrance!.title);
@@ -793,7 +793,7 @@ describe("later plantings by round", () => {
     expect(groups.map((g) => [g.round, g.items.length, g.plants])).toEqual([
       ["First autumn", 2, 5],
       ["First spring", 1, 1],
-      ["Later", 1, 0],
+      ["A later season", 1, 0],
     ]);
   });
 });
@@ -1035,7 +1035,7 @@ describe("the page for each tree", () => {
       d.plan.items = d.plan.items.map((i) => ({ ...i, label: i.label.replace(/wedding\s+/gi, "") }));
       d.plan.items.find((i) => i.id === "i010")!.when = "day";
     });
-    expect(textOfHtml(html)).toContain("Planned for the planting day.");
+    expect(textOfHtml(html)).toContain("To be planted on the planting day.");
     expect(html).not.toMatch(/wedding/i);
   });
 });

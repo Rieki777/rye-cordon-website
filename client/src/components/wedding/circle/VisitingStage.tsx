@@ -46,7 +46,7 @@ export default function VisitingStage() {
           <Stat label="Opened" value={counts.opened} hint="their invitation" />
         </Card>
         <Card className="!p-3">
-          <Stat label="Bringing" value={counts.bringing} hint="a gift" />
+          <Stat label="Bringing" value={counts.bringing} hint={w.land ? "something" : "a gift"} />
         </Card>
       </section>
 
@@ -172,6 +172,7 @@ function HouseholdEditor({
   onNext: () => void;
 }) {
   const { view } = useWedding();
+  const w = dayWords(view.plan);
   const { run, busy, why } = useTry();
   const [name, setName] = useState(household?.name ?? "");
   const [praise, setPraise] = useState(household?.praise ?? "");
@@ -228,7 +229,7 @@ function HouseholdEditor({
           autoComplete="off"
         />
         <TextArea
-          label="What we admire in what you grow, make or tend"
+          label={`What ${w.voice.we} admire in what you grow, make or tend`}
           hint={`This opens their invitation, in your words. Name a real thing: a tree, a loaf, a way they greet people. ${praise.length} of ${LIMITS.praise}.`}
           value={praise}
           rows={5}
@@ -236,9 +237,9 @@ function HouseholdEditor({
           onChange={(e) => setPraise(e.target.value)}
           error={empty && !praise.trim() ? "Write what you admire. It is the first thing they read." : undefined}
         />
-        <Hand>In the books, this praise is what moves each family to choose its gift.</Hand>
+        <Hand>{w.land ? "In the books, this praise is what moves each family to choose what to bring." : "In the books, this praise is what moves each family to choose its gift."}</Hand>
         <Select
-          label="A gift we quietly hope for (optional)"
+          label={w.land ? `Something ${w.voice.we} quietly hope for (optional)` : "A gift we quietly hope for (optional)"}
           hint="They will see it as a wish. They can still bring anything."
           value={wish}
           onChange={(e) => setWish(e.target.value)}
@@ -276,7 +277,7 @@ function HouseholdEditor({
             <AskFirst
               label="Remove this household"
               yes="Yes, remove them"
-              question={`Remove ${household.name}? Their link stops working, and any gift they are bringing goes back to open.`}
+              question={`Remove ${household.name}? Their link stops working, and ${w.land ? "anything" : "any gift"} they are bringing goes back to open.`}
               disabled={busy}
               onYes={async () => {
                 const r = await run({ step: "household.remove", id: household.id });
@@ -327,7 +328,7 @@ function HouseholdLink({ household }: { household: Household }) {
           This is the sample wedding, so this link goes nowhere. In a real wedding every household gets a link that works.
         </p>
       ) : null}
-      {url ? <LinkActions url={url} label="link" shareTitle={w.visiting.shareTitle(couple)} shareText={`${household.name}, we wrote this invitation for you.`} /> : null}
+      {url ? <LinkActions url={url} label="link" shareTitle={w.visiting.shareTitle(couple)} shareText={`${household.name}, ${w.voice.we} wrote this invitation for you.`} /> : null}
       <p className="m-0 mt-2" style={{ color: "var(--wr-soft)" }}>
         Best of all, knock on their door and show them.
       </p>
@@ -385,11 +386,11 @@ function GuestLinkBox() {
         One link for a group chat
       </h2>
       <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
-        An open link lets anyone who has it see the land and choose a gift, with no praise and no wish of their own. Households are warmer. Use this one when a chat is easier.
+        {`An open link lets anyone who has it see the land and choose ${w.land ? "something to bring" : "a gift"}, with no praise and no wish of their own. Households are warmer. Use this one when a chat is easier.`}
       </p>
       <div className="mt-3">
         <Check
-          label="The open guest link is on"
+          label={w.land ? "The open link is on" : "The open guest link is on"}
           checked={on}
           disabled={busy}
           onChange={(e) => void run({ step: "guestLink.set", on: e.target.checked })}

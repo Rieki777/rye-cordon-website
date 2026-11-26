@@ -17,7 +17,7 @@ import { isPicture, shrinkPicture } from "@/components/wedding/picture";
 import { areaWords, landArea } from "@shared/wedding/geometry";
 import type { Plan } from "@shared/wedding/types";
 import { DraftField } from "./fields";
-import { forgetLandBefore, landBackStep, readLandBefore, sizeWords, type LandBefore } from "./helpers";
+import { forgetLandBefore, landBackStep, readLandBefore, sizeWords, summarySize, type LandBefore } from "./helpers";
 import { useDesignAct } from "./undo";
 import ShapePicker from "./ShapePicker";
 
@@ -79,7 +79,7 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
   }, [imageId]);
 
   // a drawn line gives the land its own shape, so its size is said as room, not as a box
-  const summary = land.boundary ? areaWords(landArea(land)) : `${sizeWords(land)}, ${areaWords(landArea(land))}`;
+  const summary = summarySize(land) ?? (land.boundary ? areaWords(landArea(land)) : `${sizeWords(land)}, ${areaWords(landArea(land))}`);
 
   const pick = async (f: File | undefined) => {
     if (file.current) file.current.value = "";

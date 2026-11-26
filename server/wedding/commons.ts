@@ -47,7 +47,7 @@ import {
   type PublicDesign,
   type Thumb,
 } from "../../shared/wedding/commons";
-import { TAKEN_DOWN } from "../../shared/wedding/copy";
+import { TAKEN_DOWN, TAKEN_DOWN_BEFORE } from "../../shared/wedding/copy";
 import { LIMITS, type Actor, type After, type Climate, type Docs, type Journal } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
 import { ENV } from "../_core/env";
@@ -92,7 +92,7 @@ export async function readTakedown(token: string): Promise<{ id: string } | null
 }
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
-const isTakenNote = (j: Journal) => !!j.private && j.text === TAKEN_DOWN;
+const isTakenNote = (j: Journal) => !!j.private && (j.text === TAKEN_DOWN || j.text === TAKEN_DOWN_BEFORE);
 
 export interface CommonsDeps {
   app: Express;

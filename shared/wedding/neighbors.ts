@@ -1000,7 +1000,7 @@ export const NEIGHBORS: Neighbor[] = [
     jobs: ["pollination"],
     job: "Visit flowers even in cool, damp weather, and buzz the pollen loose from tomato and berry flowers.",
     strength: "well shown",
-    home: "A patch of long tussock grass, an old mouse hole or a sunny, sheltered bank left alone, with flowers from early spring to fall. Bought boxes are rarely used.",
+    home: "A patch of long tussock grass, an old mouse hole or a sunny, sheltered bank left alone, with flowers from early spring to fall. A box put out for them is rarely used.",
     homeLabel: "A tussock patch for bumblebees",
     minLandM2: 100,
     needs: ["flowers from spring to fall", "tussock grass", "undisturbed banks", "no insect sprays"],

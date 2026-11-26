@@ -18,7 +18,7 @@ export function NamesHere({ itemId, notes }: { itemId: string; notes: Journal[] 
   const said = alone ? KINFOLK.names.doneAlone : KINFOLK.names.done;
   const done = notes.some((n) => n.text === said);
   return (
-    <Card tone="gold" as="section" aria-label="Speaking our names here">
+    <Card tone="gold" as="section" aria-label={alone ? "Speaking my name here" : "Speaking our names here"}>
       <p className="m-0">{KINFOLK.names.text}</p>
       <div className="mt-2">
         <From lines={[SOURCES.names]} />

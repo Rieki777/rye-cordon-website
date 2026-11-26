@@ -21,7 +21,7 @@ import { useStage } from "@/components/wedding/nav";
 import { ForWhom } from "@/components/wedding/ring/KinSection";
 import { WhoIHopeToMeet } from "@/components/wedding/ring/WhoIHopeToMeet";
 import { linkFor, useWedding } from "@/components/wedding/store";
-import { LAND_COPY, PRIVACY_NOTE, SETTINGS_MORE, STAGE_COPY, TAKEN_DOWN } from "@shared/wedding/copy";
+import { LAND_COPY, PRIVACY_NOTE, SETTINGS_MORE, STAGE_COPY, TAKEN_DOWN, TAKEN_DOWN_BEFORE } from "@shared/wedding/copy";
 import { COMMONS_LIMITS, leaks, publicCopy } from "@shared/wedding/commons";
 import { stagesFor } from "@shared/wedding/stages";
 import { crownLine, who } from "@shared/wedding/terms";
@@ -77,7 +77,7 @@ function ShareCard() {
   }, [plan, view.circle, view.after, view.couple?.email, view.seat, title, about, by, picture, hasPicture]);
 
   const ready = title.trim().length >= COMMONS_LIMITS.titleMin && !found.length && !sample && !busy;
-  const takenDown = !shared && view.after.journal.some((j) => j.private && j.text === TAKEN_DOWN);
+  const takenDown = !shared && view.after.journal.some((j) => j.private && (j.text === TAKEN_DOWN || j.text === TAKEN_DOWN_BEFORE));
   const url = shared ? `${typeof window === "undefined" ? "https://multiplayer.earth" : window.location.origin}/space/d/${shared.id}` : "";
 
   async function send() {
@@ -293,7 +293,7 @@ export default function SettingsStage() {
 
   if (goodbye) {
     return (
-      <Page title="Goodbye" lead="Everything has been deleted. Thank you for walking this with us.">
+      <Page title="Goodbye" lead="Everything has been deleted. Thank you for walking this with me.">
         <ButtonRow className="mt-4">
           <Button href="/space">Go to Space of Love</Button>
         </ButtonRow>
@@ -336,7 +336,9 @@ export default function SettingsStage() {
 
       {alone ? (
         <details className="mt-4 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
-          <summary className="flex min-h-[44px] cursor-pointer items-center text-[1rem] font-medium">If I would like to say who I hope to meet</summary>
+          <summary className="min-h-[44px] cursor-pointer py-2 text-[1rem] font-medium">
+            <span>Who I hope to meet, if I want to say it</span>
+          </summary>
           <div className="mt-2">
             <WhoIHopeToMeet />
           </div>
@@ -379,7 +381,7 @@ export default function SettingsStage() {
 
       <Card className="mt-4">
         <h2 className="m-0 text-[1.3rem] font-medium">My Family Day</h2>
-        <p className="wr-hint">One day a year, everyone who belongs to this land comes back. The books set it on the twenty-ninth of August. Choose your own.</p>
+        <p className="wr-hint">One day a year, everyone who belongs to this land comes back. The books name the twenty-ninth of August. Choose your own.</p>
         <div className="grid grid-cols-2 gap-3">
           <Select label="Month" value={String(month)} onChange={(e) => setFamilyDay(Number(e.target.value), day)} options={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))} />
           <Select
@@ -470,7 +472,7 @@ export default function SettingsStage() {
       {!sample ? (
         <Card className="mt-4">
           <h2 className="m-0 text-[1.3rem] font-medium">Download everything</h2>
-          <p className="wr-hint">{isLand ? LAND_COPY.downloadHint : "One file with the whole wedding in it: the plan, the circle and your notes. Keep it somewhere safe."}</p>
+          <p className="wr-hint">{isLand ? LAND_COPY.downloadHint : "One file with the whole wedding in it: the design, the circle and your notes. Keep it somewhere safe."}</p>
           <ButtonRow className="mt-2">
             <Button variant="outline" onClick={() => void download()} disabled={exporting === "working"}>
               {exporting === "working" ? "Preparing" : "Download everything"}
@@ -511,7 +513,7 @@ export default function SettingsStage() {
         ) : (
           <>
             <p className="wr-hint">
-              {isLand ? LAND_COPY.deleteHint : "This removes the plan, the circle and every link, for good."}{" "}
+              {isLand ? LAND_COPY.deleteHint : "This removes the design, the circle and every link, for good."}{" "}
               {isLand
                 ? bJoined
                   ? LAND_COPY.deleteWaits

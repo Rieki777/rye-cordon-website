@@ -26,6 +26,13 @@ export function who(plan: Couple, seat: Seat): Who {
   return { word: s.word, name, call: name ?? `the ${s.word}`, full: name ?? s.word };
 }
 
+/**
+ * One person designing a land on their own: nobody has joined them yet. Every
+ * screen asks this before it says "the two of you", "us" or "our". A wedding
+ * is always two people, even before the second one opens the link.
+ */
+export const designingAlone = (plan: Pick<Plan, "couple" | "kind">): boolean => plan.kind === "land" && !plan.couple.seats.b.joined;
+
 /** "Sarah and John", "Sarah and a God", or "A Goddess and a God" */
 export function coupleTitle(plan: Couple): string {
   const a = who(plan, "a");

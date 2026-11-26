@@ -678,7 +678,7 @@ describe("taking a reported design down", () => {
     const notes = after.after.journal.filter((j: any) => j.text === TAKEN_DOWN);
     expect(notes).toHaveLength(1);
     expect(notes[0].private).toBe(true);
-    expect(TAKEN_DOWN).toBe("This design is no longer shared. Write to Rye if you wonder why.");
+    expect(TAKEN_DOWN).toBe("This design is no longer shared. If you wonder why, write to me, Rye.");
 
     // pressing it again is kind, and adds nothing
     const again = await new Browser(ctx.base).raw("POST", r.path);

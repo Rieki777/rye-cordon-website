@@ -155,7 +155,7 @@ export const STAGE_COPY: Record<StageId, StageCopy> = {
   },
   print: {
     title: "Print",
-    lead: "Print what you need to carry to the land: the map, the speech, a card for each guest and a label for each stake. Paper works when there is no signal.",
+    lead: "Print what you need to carry to the land: the map, the speech, a card for each guest and a label for each stake. Paper still works when a phone does not.",
   },
   living: {
     title: "The living map",
@@ -286,14 +286,14 @@ export const ADDONS: Partial<Record<AddonId, AddonCopy>> = {
     title: "Remembering those who have gone",
     ours: "In the books, a person who has lived on their land is laid to rest in it, under a young tree and with no headstone. The family gathers briefly and gladly, eats together, tells the stories of the one who has gone, and says their names to the children. This is only something to think about, and nothing here asks you to decide.",
     practice:
-      "Say the names of those you miss aloud, to your children or to the trees, perhaps on My Family Day. Before you plan anything more, check what the law allows where you live.",
+      "Say the names of those you miss aloud, to your children or to the trees, perhaps on My Family Day.",
     canon: PANELS.remembrance,
   },
 };
 
 /** The words of the kin rite, written for any partner and any child. */
 export const KIN_WORDS = {
-  toChild: "I take you into my Kin. From this day you are my child. My land is yours and my ancestors are yours.",
+  toChild: "I take you into my Kin. From this day you are my child, and all I have to pass on, the land and those who came before, is yours as well.",
   fromChild: "I take you into my Kin. From this day you are my parent.",
 };
 
@@ -307,7 +307,7 @@ export const ELDER_PROMPTS: string[] = [
 
 /** Who can see what, where it is kept, and how to delete it. Short paragraphs. */
 export const PRIVACY_NOTE: string[] = [
-  "Every wedding here is private. Only the two of you, and the people you send a link to, can see it. Each link shows a person only what is meant for them. A guest never sees another household's words, and nobody but you sees an email address.",
+  "Every wedding here is private. Only the two of you, and the people you send a link to, can see it. Each link shows a person only what is meant for them. Nobody in your circle sees another household's words, and nobody but you sees an email address.",
   "Your private reflections stay on your phone until you share them with your beloved. Nobody else reads them.",
   "Your wedding is kept on multiplayer.earth's private storage. It is private, but it is not end to end encrypted. Search engines are told not to list it.",
   "You can download everything as one file, or delete everything, at any time from Settings. If your beloved has joined, a delete waits three days, so they can save a copy first. This is for adults planning their own wedding.",
@@ -339,13 +339,13 @@ export const LIVING = {
     "Once a year, everyone who belongs to this land comes back. They come for no wedding or funeral, only because they are kin. Tell each other how you are living, and help with the work. In the books the evening brings music and dancing with the neighbors. The books name the twenty-ninth of August, and your family can choose any day.",
   /** the same, for a land design: the books' words have no wedding in them here */
   familyDayLand:
-    "Once a year, everyone who belongs to this land comes back, for no occasion but that they are kin. Tell each other how you are living, and help with the work. In the books the evening brings music and dancing with the neighbors. The books name the twenty-ninth of August, and your family can choose any day.",
+    "Once a year, everyone who belongs to this land comes back, for no occasion but that they are kin. They tell how they are living, and help with the work. In the books the evening brings music and dancing with the neighbors. The books name the twenty-ninth of August, and your family can choose any day.",
   holidays: [
     {
       id: "planting",
       name: "The planting",
       when: "the spring equinox",
-      text: "In the books, planting begins. Each family says what it will plant this year, the couples who will marry are named, and the babies born over the winter are carried around the great fire and given their names before everyone.",
+      text: "In the books, planting begins. Each family says what it will plant this year, those who will marry are named, and the babies born over the winter are carried around the great fire and given their names before everyone.",
     },
     {
       id: "bees",
@@ -357,7 +357,7 @@ export const LIVING = {
       id: "long-fire",
       name: "The long fire",
       when: "the summer solstice",
-      text: "In the books, a great fire burns all night on the longest day. Young people leap over it in pairs, holding hands. Couples who are considering each other make their choice known on either side of the flame, and the elders tell stories.",
+      text: "In the books, a great fire burns all night on the longest day. Young people leap over it in pairs, holding hands. Those choosing a partner make their choice known on either side of the flame, and the elders tell stories.",
     },
     {
       id: "races",
@@ -431,6 +431,8 @@ export const DAYS = {
     keptAlone: "Kept. It stays private to this design.",
     /** a land design with no one called yet has no circle to keep it from */
     warnLand: "A line you keep here stays private to the people designing this land.",
+    /** one person designing alone */
+    warnAlone: "A line you keep here stays private to you, and is never shown to anyone you ask to the land.",
   },
   domain: {
     title: "Thinking the domain every day",
@@ -469,10 +471,19 @@ export const DAYS = {
 /** Names remembered, and who the land is for. */
 export const KINFOLK = {
   title: "Our kin, remembered by name",
-  lead: "In the books, Anastasia speaks of peoples who remember their kin back seven generations, and of a domain made in memory of the ancestors. Write the names you know. This list is seen by the two of you only.",
+  lead: "In the books, other peoples are said to remember their kin to the seventh knee, and Anastasia speaks of a domain made in memory of the ancestors. Write the names you know. This list is seen by the two of you only.",
   nameLabel: "A name",
   noteLabel: "Who they were to us, if you like",
   add: "Add to our kin",
+  remove: "from our kin",
+  /** the same card for one person designing a land on their own */
+  alone: {
+    title: "My kin, remembered by name",
+    lead: "In the books, other peoples are said to remember their kin to the seventh knee, and Anastasia speaks of a domain made in memory of the ancestors. Write the names you know. Only you see this list.",
+    noteLabel: "Who they were to me, if you like",
+    add: "Add to my kin",
+    remove: "from my kin",
+  },
   empty: "No names yet. Begin with the ones you know.",
   onDay: "Remembered on My Family Day",
   forWhom: {
@@ -508,7 +519,7 @@ export const GAMES = {
     {
       id: "rhymes",
       name: "Rhymes",
-      how: "The chastushki are the witty rhymes the young people make up about each other. The rhyme wall above is where they can be written, and an evening can be given to saying them aloud.",
+      how: "The chastushki are the witty rhymes the young people make up about one another. The rhyme wall above is where they can be written, and an evening can be given to saying them aloud.",
       title: "An evening of rhymes",
     },
     {
@@ -556,12 +567,13 @@ export const REMEMBRANCE = {
   card: "Remembering those who have gone",
   /** the card on the living map hands a tree to the design */
   place: "Place a remembrance tree",
-  placeHint: "This opens the design with a tree chosen. Tap the map where it should stand. Only the people designing this land see that it is a remembrance tree.",
+  placeHint: "This opens the design with a tree chosen. Tap the map where it should stand. With no pointer, open any tree's page in Living on it and mark it there. Only the people designing this land see that it is a remembrance tree.",
   placed: "Remembrance trees in this design",
   open: "Open its page",
   /** what the design says once the tree is chosen, and once it is placed */
   tap: "A tree is chosen. Tap the map where the remembrance tree should stand.",
-  done: "Placed the remembrance tree. Open its page on the living map to keep a name and a few words with it.",
+  done: "The remembrance tree is in. Open its page on the living map to keep a name and a few words with it.",
+  doneLand: "The remembrance tree is in. Open its page in Living on it to keep a name and a few words with it.",
   /** on the tree's own page, partners only */
   treeTitle: "A remembrance tree",
   treeLine: "This tree stands in remembrance. To anyone else who sees this design it is an ordinary tree.",
@@ -574,6 +586,9 @@ export const REMEMBRANCE = {
   /** every kept line starts with this, so the card can find its own notes again */
   prefix: "In remembrance of",
   unmark: "This is not a remembrance tree",
+  /** on any tree's page, so a remembrance tree can be made without a pointer */
+  mark: "Make this a remembrance tree",
+  markHint: "Only the people designing this land see the mark. To anyone else it stays an ordinary tree.",
 };
 
 /* ---------------- Space of Love, the app ---------------- */
@@ -681,8 +696,8 @@ export const TOGETHER_STORY = {
 export const LAND_COPY = {
   place: {
     title: "The land",
-    lead: "Walk the places that call to you, and let one of them be yours. If you have no land yet, that is fine. Design the place you are dreaming of, and carry the design there when you find it.",
-    hand: "Give the land a chance to call you.",
+    lead: "Walk your land, and write down what it tells you: where the water runs, where the wind comes from, where the sun stays longest. If you have no land yet, that is fine. Design the place you are dreaming of, and carry the design there when you find it.",
+    hand: "Let the land tell you what it needs.",
   },
   elders: {
     title: "Other eyes",
@@ -700,6 +715,12 @@ export const LAND_COPY = {
     pages: "Each plant has a page of its own: a photo for each year, and its notes. Tap one to open it.",
     every: "Every planting, to mark it in the ground or write a first note",
   },
+  /** the circle as a household or a guest of a land design reads it */
+  circle: {
+    title: "The circle",
+    lead: "Anything in the design can be brought by someone: a tree, a tool, a day of work. Choose what is yours, and your spot on the map lights up with your name.",
+    hand: "Let people choose by their own hearts.",
+  },
   /** the festivities, for a land design that has called its people: gatherings the land can hold through the year */
   festivities: {
     title: "Gatherings",
@@ -715,7 +736,7 @@ export const LAND_COPY = {
   hiddenChip: "Hidden from the circle",
   modes: { have: "I have land", borrowed: "Borrowed land", looking: "Still looking", dream: "My dream place" },
   walked: "The places I have walked",
-  walkedHand: "give the land a chance to call you",
+  walkedHand: "write what each one tells you",
   felt: "What I felt there",
   dreamHint: "The design works on a place you are still dreaming of. Design it now as if you were standing on it, and carry it to the land when you find it.",
   noPlaces: "No places yet. Add the first one you walk, and write what you felt there.",
@@ -730,7 +751,7 @@ export const LAND_COPY = {
   pinNote: "Summer, twenty years from now. Each pin is a thought someone has left.",
   prompts: [
     "Is there anything here that cannot be seen from the house?",
-    "Is there a place where the water, the wind or the frost might surprise us?",
+    "Is there a place where the water, the wind or the frost might bring a surprise?",
     "Which plant would you place somewhere else, and why?",
     "What does this land need in its first three years that has not been thought of?",
   ] as string[],
@@ -789,6 +810,13 @@ export const CHILD = {
   },
   keep: "Keep a note, just for the two of us",
   kept: "Kept. Only the two of you will ever see it.",
+  /** the same cards for one person designing a land on their own */
+  alone: {
+    lead: "I put these cards here because the books speak of welcoming a child on the land. They show only while that teaching is on, and only you ever see what you keep.",
+    hint: "Off unless you turn it on. Only you see them, and you can turn them off again. Your notes stay.",
+    keep: "Keep a note, just for me",
+    kept: "Kept. Only you will ever see it.",
+  },
   empty: "Nothing kept here yet.",
   remove: "Remove",
   wholeLand: "The whole land",
@@ -850,6 +878,13 @@ export const LEARN = {
     teachersHead: "People who might teach",
     add: "Add it to our list",
     list: "A free list, kept just for the two of us. Nothing is counted and nothing is expected.",
+    /** for one person designing a land on their own */
+    alone: {
+      skillLabel: "A skill I hope to share",
+      skillsHead: "Skills I hope to share",
+      add: "Add it to my list",
+      list: "A free list, kept just for me. Nothing is counted and nothing is expected.",
+    },
   },
   show: {
     title: "Plants to show first",
@@ -892,7 +927,9 @@ export const SETTINGS_MORE = {
 };
 
 /** What a design's people see when its public copy has been taken down. Kept as a private note, so this exact line is how it is found. */
-export const TAKEN_DOWN = "This design is no longer shared. Write to Rye if you wonder why.";
+export const TAKEN_DOWN = "This design is no longer shared. If you wonder why, write to me, Rye.";
+/** the same note as it was first worded, so a design taken down before the change still finds it */
+export const TAKEN_DOWN_BEFORE = "This design is no longer shared. Write to Rye if you wonder why.";
 
 /** The ruling bodies of plants: a care card under the days after. Optional, and the books' teaching only. */
 export const RULING = {

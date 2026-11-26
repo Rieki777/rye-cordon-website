@@ -11,7 +11,7 @@ import { Link } from "wouter";
 import { Button, Card, Chip, Empty, Field, Notice, Page, TextArea } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
-import { STAGE_COPY } from "@shared/wedding/copy";
+import { LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
 import { leftToClaim, rowShares } from "@shared/wedding/land";
 import { LIMITS, type Item, type Offer } from "@shared/wedding/types";
 import { useCircleData } from "./data";
@@ -22,7 +22,7 @@ import { Plain, useRememberedName, useTry } from "./ui";
 export default function GuestCircle() {
   const { view, items, claims, spots, claimed, mine, byId, couple, w } = useCircleData();
   const { href, go } = useStage();
-  const c = STAGE_COPY.circle;
+  const c = w.land ? LAND_COPY.circle : STAGE_COPY.circle;
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [said, setSaid] = useState("");
   const elseRef = useRef<HTMLElement>(null);
@@ -51,7 +51,7 @@ export default function GuestCircle() {
       {mine.length > 0 ? (
         <section aria-labelledby="your-gifts" className="mb-8">
           <h2 id="your-gifts" className="m-0 mb-3 text-2xl font-medium">
-            Your gifts
+            {w.bring.yours}
           </h2>
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
             {mine.map((cl) => {
@@ -66,12 +66,12 @@ export default function GuestCircle() {
                       {spots[it.id] !== undefined ? <SpotDisc n={spots[it.id]} small /> : null}
                     </p>
                     <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
-                      {cl.pending ? `Waiting for ${couple} to answer.` : spots[it.id] !== undefined ? `${cap(w.dawn)} you will stand on spot ${spots[it.id]}.` : `Bring it to the gate ${w.dawn}.`}
+                      {cl.pending ? w.bring.waitingAnswer : spots[it.id] !== undefined ? `${cap(w.dawn)} you will stand on spot ${spots[it.id]}.` : `Bring it to the gate ${w.dawn}.`}
                       {it.row && share ? ` Your stretch is plants ${share.from} to ${share.to}.` : ""}
                     </p>
                     <div className="wr-btnrow" style={{ marginTop: 10 }}>
                       <Button variant="outline" href={href("circle", it.id)}>
-                        Open this gift
+                        {w.bring.open}
                       </Button>
                     </div>
                   </Card>
@@ -96,20 +96,20 @@ export default function GuestCircle() {
               claimed={claimed}
               onItem={(id) => {
                 const it = byId.get(id);
-                setSaid(it?.gift.open ? "" : `${it?.label ?? "That"} is part of the land, not a gift.`);
+                setSaid(it?.gift.open ? "" : w.bring.notOpen(it?.label ?? "That"));
               }}
-              calloutAction={(id) => (byId.get(id)?.gift.open ? { label: "Open this gift", run: () => go("circle", id) } : null)}
-              label="Map of the land. Lit spots are gifts someone is bringing. Press one to open it."
+              calloutAction={(id) => (byId.get(id)?.gift.open ? { label: w.bring.open, run: () => go("circle", id) } : null)}
+              label={w.bring.mapLabel}
             />
           </MapFrame>
           <p className="wr-hint" role="status" style={{ margin: "6px 0 0", minHeight: "1.4em" }}>
-            {said || "Tap a spot to open that gift. A lit spot has someone bringing it."}
+            {said || w.bring.mapHint}
           </p>
         </section>
 
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="m-0 text-2xl font-medium">The gifts</h2>
+            <h2 className="m-0 text-2xl font-medium">{w.bring.all}</h2>
             <div className="flex gap-2">
               <Chip onClick={() => setOnlyOpen(false)} pressed={!onlyOpen}>
                 All · {total}
@@ -121,7 +121,7 @@ export default function GuestCircle() {
           </div>
           {groups.length === 0 ? (
             <div className="mt-4">
-              <Empty>{total === 0 ? "No gifts are open yet. Come back soon." : "Every gift has someone bringing it. Thank you. You can still offer something else, below."}</Empty>
+              <Empty>{total === 0 ? w.bring.noneOpen : w.bring.allTaken}</Empty>
             </div>
           ) : (
             groups.map((g) => (
@@ -152,7 +152,7 @@ export default function GuestCircle() {
         <OfferBox />
       </section>
       <p className="mt-8 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
-        No money moves through this page. Gifts are trees, tools and helping hands.
+        {w.bring.noMoney}
       </p>
     </Page>
   );
@@ -203,7 +203,7 @@ function GiftRow({ item }: { item: Item }) {
 /* ---------------- something else ---------------- */
 
 function OfferBox() {
-  const { view, couple } = useCircleData();
+  const { view, w } = useCircleData();
   const { run, busy, why } = useTry();
   const [name, setName] = useRememberedName();
   const [text, setText] = useState("");
@@ -230,7 +230,7 @@ function OfferBox() {
       <h2 id="else-h" className="m-0 text-2xl font-medium">
         Something else
       </h2>
-      <p className="m-0 mt-1">If your heart says something that is not on the list, tell {couple}. A song, a seedling from your own tree, a loaf, a day of work.</p>
+      <p className="m-0 mt-1">{w.bring.offerLead}</p>
       {!open && offers.length === 0 ? (
         <div className="wr-btnrow">
           <Button onClick={() => setOpen(true)}>Offer something from the heart</Button>
@@ -264,7 +264,7 @@ function OfferBox() {
           ) : null}
           <div className="wr-btnrow" style={{ marginTop: 0 }}>
             <Button type="submit" disabled={busy}>
-              Send it to {couple}
+              {w.bring.offerSend}
             </Button>
             {sent ? (
               <span role="status" style={{ color: "var(--wr-forest)", textDecoration: "underline" }}>
@@ -302,11 +302,11 @@ function OfferLine({ offer }: { offer: Offer }) {
         <Plain>{offer.text}</Plain>
       </p>
       <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
-        {state === "waiting" ? `Waiting for ${couple} to read it.` : null}
+        {state === "waiting" ? w.bring.waitingRead : null}
         {state === "declined" ? w.declined(couple) : null}
         {state === "placed" ? (
           <>
-            {couple} placed it on the map{placed ? <>: <a href={href("circle", placed.id)} style={{ color: "var(--wr-forest)", textDecoration: "underline" }}>{placed.label}</a></> : ""}. Thank you.
+            {w.bring.placed}{placed ? <>: <a href={href("circle", placed.id)} style={{ color: "var(--wr-forest)", textDecoration: "underline" }}>{placed.label}</a></> : ""}. Thank you.
           </>
         ) : null}
       </p>

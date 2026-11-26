@@ -38,7 +38,7 @@ import type { Step } from "../../shared/wedding/steps";
 import { NEIGHBORS, NEIGHBOR_LICENSE, REALMS } from "../../shared/wedding/neighbors";
 import { STARTERS } from "../../shared/wedding/starters";
 import { LIMITS } from "../../shared/wedding/types";
-import { DOOR, ELDER_PROMPTS, KINFOLK, LAND_COPY, SETTINGS_MORE, SPACE, TAKEN_DOWN, TOGETHER_STORY, WHO_MEET } from "../../shared/wedding/copy";
+import { DOOR, ELDER_PROMPTS, KINFOLK, LAND_COPY, SETTINGS_MORE, SPACE, TAKEN_DOWN, TAKEN_DOWN_BEFORE, TOGETHER_STORY, WHO_MEET } from "../../shared/wedding/copy";
 import { PLANTING_CALL } from "../../shared/wedding/dayWords";
 import { WhoIHopeToMeetBody } from "../../client/src/components/wedding/ring/WhoIHopeToMeet";
 
@@ -996,7 +996,9 @@ describe("the settings a land design and a wedding gain", () => {
 
   it("shows the note a taken down design leaves, to the partners, only while it is not shared", () => {
     const down = held_(withNote(landView()), "settings", h(SettingsStage));
-    expect(down).toContain("This design is no longer shared. Write to Rye if you wonder why.");
+    expect(down).toContain("This design is no longer shared. If you wonder why, write to me, Rye.");
+    // a note left before the line was reworded is still found, and reads in the new words
+    expect(held_(withNote(landView(), { text: TAKEN_DOWN_BEFORE }), "settings", h(SettingsStage))).toContain(TAKEN_DOWN);
     expect(held_(landView(), "settings", h(SettingsStage))).not.toContain("no longer shared");
     // a public note by that name is not the private one
     expect(held_(withNote(landView(), { private: false }), "settings", h(SettingsStage))).not.toContain("no longer shared");

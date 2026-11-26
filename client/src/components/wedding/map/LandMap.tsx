@@ -448,8 +448,8 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     const more: string[] = [];
     if (spots?.[it.id] !== undefined) more.push(`Spot ${spots[it.id]}`);
     const c = claimed?.[it.id];
-    if (c) more.push(c.mine ? "you are bringing it" : c.label ? `brought by ${c.label}` : "claimed");
-    else if (claimed) more.push("not claimed yet");
+    if (c) more.push(c.mine ? "you are bringing it" : c.label ? `brought by ${c.label}` : "chosen");
+    else if (claimed) more.push("not chosen yet");
     if (planted?.includes(it.id)) more.push("planted");
     const lines = [...wrapWords(title, 26, 2)];
     if (say && say.toLowerCase() !== kind.toLowerCase()) lines.push(...wrapWords(kind, 34, 1));

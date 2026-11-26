@@ -22,12 +22,15 @@ import "@/styles/wedding.css";
  */
 function useStageTitle() {
   const { view, sample } = useWedding();
-  const { stage } = useStage();
+  const { stage, id } = useStage();
   const named = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay).find((s) => s.id === stage) ?? STAGES.find((s) => s.id === stage);
   const part = named?.title ?? "Space of Love";
   const whose = sample ? "The sample wedding, Space of Love" : view.role !== "partner" ? "Space of Love" : designTitle(view.plan);
+  // the page of one thing (a tree in Living on it, one thing on the circle) says which thing, so every tab is told apart
+  const one = id && (stage === "living" || stage === "circle") ? view.plan.items.find((i) => i.id === id)?.label.trim() : undefined;
+  const thing = one ? `${one.charAt(0).toUpperCase()}${one.slice(1)} · ` : "";
   // a wedding's own title already ends with "Space of Love design"
-  useTitle(`${part} · ${whose}`);
+  useTitle(`${thing}${part} · ${whose}`);
 }
 
 export function StageHost() {

@@ -80,6 +80,7 @@ import {
   lineItem,
   roleLabel,
   sizeWords,
+  summarySize,
   undoPoint,
   editedLineStep,
   softShapeStep,
@@ -133,7 +134,7 @@ const MemoPlantingDay = memo(PlantingDayCall);
 const CLIMATE_WORD: Record<Land["climate"], string> = { cold: "cold north", temperate: "temperate", mediterranean: "Mediterranean", subtropical: "subtropical", tropical: "tropical", arid: "dry" };
 
 function landSummary(land: Land): string {
-  const size = land.widthM === 100 && land.depthM === 100 && !land.boundary ? "one hectare" : land.boundary ? areaWords(landArea(land)) : sizeWords(land);
+  const size = summarySize(land) ?? (land.widthM === 100 && land.depthM === 100 && !land.boundary ? "one hectare" : land.boundary ? areaWords(landArea(land)) : sizeWords(land));
   return `${size}, ${CLIMATE_WORD[land.climate]}${land.zone ? `, zone ${land.zone}` : ""}`;
 }
 
@@ -678,7 +679,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       if (r && c.kind === "plant" && c.remembrance) {
         setChoice(null);
         setTool("select");
-        setSaid(REMEMBRANCE.done);
+        setSaid(p.kind === "land" ? REMEMBRANCE.doneLand : REMEMBRANCE.done);
         return true;
       }
       if (r) setSaid(`Placed ${(item?.label ?? "it").replace(/^A(n?) /, "a$1 ")}. Tap the land again for another, or press Done.`);

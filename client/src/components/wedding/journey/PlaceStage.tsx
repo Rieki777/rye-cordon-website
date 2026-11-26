@@ -32,11 +32,18 @@ import { COMPASS, LIMITS, type Climate, type Compass, type Land, type LandMode, 
 
 /** How the books tell the finding of a place. Close paraphrase, with book and chapter. */
 export const courtingCanon = (isLand: boolean): CanonData => ({
-  paraphrase: [
-    "In the books, two people who want to make a Space of Love walk the land around their two villages and wait to see which hectare calls to them. When they find one they sit there together, sleep there under the stars, and go back the next day and the next, sometimes for months. They court the land as much as each other.",
-    "In the telling of one couple, they walked onto a meadow on a south-facing slope between two villages. They stopped at the same moment, looked at each other, and knew.",
-    "It is told as a story, never as a rule. Go back as often as you like, or as often as life lets you.",
-  ],
+  // a land design may be one person's: its telling stays on the land and leaves the courtship to the wedding
+  paraphrase: isLand
+    ? [
+        "In the books, the people who want to make a Space of Love walk the land around their villages and wait to see which hectare calls to them. When they find one they sit there, sleep there under the stars, and go back the next day and the next, sometimes for months. They court the land.",
+        "In one telling, two people walked onto a meadow on a south-facing slope between two villages. They stopped at the same moment, and knew it was the place.",
+        "It is told as a story, never as a rule. Go back as often as you like, or as often as life lets you.",
+      ]
+    : [
+        "In the books, two people who want to make a Space of Love walk the land around their two villages and wait to see which hectare calls to them. When they find one they sit there together, sleep there under the stars, and go back the next day and the next, sometimes for months. They court the land as much as each other.",
+        "In the telling of one couple, they walked onto a meadow on a south-facing slope between two villages. They stopped at the same moment, looked at each other, and knew.",
+        "It is told as a story, never as a rule. Go back as often as you like, or as often as life lets you.",
+      ],
   // a land design never reads "wedding", so its sources give the chapters without that word
   source: isLand
     ? ["Book 6, The Book of Kin: A union of two", "Book 8 part 2, Rites of Love: the deep teaching"]
@@ -46,7 +53,7 @@ export const courtingCanon = (isLand: boolean): CanonData => ({
 /** How the books tell the marking of the design on the ground. */
 export const walkingCanon = (isLand: boolean): CanonData => ({
   paraphrase: [
-    "In the books' telling of one couple, they go back to the chosen meadow all through the spring and summer, sometimes for hours and sometimes for days. They mark imaginary boundaries with stones. They walk along the imaginary fence and decide which trees go where. They sit in the place where the house will be and picture its rooms, and the design is fully held in their thoughts before anything is planted.",
+    `In the books' telling of ${isLand ? "two people" : "one couple"}, they go back to the chosen meadow all through the spring and summer, sometimes for hours and sometimes for days. They mark imaginary boundaries with stones. They walk along the imaginary fence and decide which trees go where. They sit in the place where the house will be and picture its rooms, and the design is fully held in their thoughts before anything is planted.`,
   ],
   source: [isLand ? "Book 8 part 2, Rites of Love: the deep teaching" : "Book 8 part 2, Rites of Love: Wedding rites, the deep teaching"],
 });
@@ -727,7 +734,7 @@ function WhereIsYourLand({ isLand }: { isLand: boolean }) {
         Where is your land?
       </h2>
       <p className="mt-1 mb-0 text-[1.02rem] leading-snug">
-        If you tell {isLand ? "me" : "us"} roughly where it is, the open data can say what grows and blows there: the ecoregion, climate, rain, frost and wind. Then the plants and advice fit the place. You do not have to.
+        If you tell me roughly where it is, the open data can say what grows and blows there: the ecoregion, climate, rain, frost and wind. Then the plants and advice fit the place. You do not have to.
       </p>
       <p className="wr-hint mt-2" id="where-privacy">
         Only a rounded spot, about ten kilometers wide, is kept. The exact spot is never saved.

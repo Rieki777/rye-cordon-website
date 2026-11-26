@@ -104,7 +104,7 @@ export const PANELS: Record<AddonId, CanonPanel> = {
       "In the books, each child has a tree of their own. Anastasia says it is usually a young cedar planted early, even before the child arrives, and that the child and the tree grow up side by side.",
       "She also pictures the birth on the family's land. The mother goes to a place she has chosen, often under a tree, or to the warm bath house in winter. Her own mother and grandmother come to her, and the other parent waits nearby until called.",
       "She moves as her body asks, walking, kneeling or leaning on the tree. The child is placed in the mother's arms, and is held for a moment against the other parent's chest.",
-      "After forty days the village comes. Each family brings a small gift, usually a sapling for the child's future orchard, and a blessing. The child is given a name, often a word from nature.",
+      "After forty days the village comes. Each family brings something small, usually a sapling for the child's future orchard, and a blessing. The child is given a name, often a word from nature.",
     ],
     source: ["Book 8 part 2, Rites of Love: The Vedruss birth"],
   },
@@ -126,10 +126,10 @@ export const PANELS: Record<AddonId, CanonPanel> = {
 export const WORDS_PANEL: CanonPanel = {
   paraphrase: [
     "In the books there are no vows, no rings and no priest. The couple have spent a year or more designing their land. On the wedding day the people of both villages come carrying saplings, seeds and young bushes, and the young man stands on the mound and names, one by one, where every plant will go.",
-    "When the last plant is named, he turns to everyone gathered and says that he did not create this Space of Love alone, and that she created it with him. She says the same of him. Then everyone plants at once, with song and play. The planting is the vow, and the trees are the witness.",
+    "When the last plant is named, he turns to everyone gathered and says that he did not create this Space of Love alone, and that she created it with him. She says the same of him. Then everyone plants quickly, all at once. The planting is the vow, and the trees are the witness.",
     "In the second telling of the rite, she crowns him, and it is said that no priest does it. The words are few. The land they designed and planted together does the rest.",
   ],
-  source: [UNION, "Book 8 part 2, Rites of Love: Wedding rites"],
+  source: [UNION, DEEP],
 };
 
 /* ---------------- the year, the days and the kin ---------------- */
@@ -162,8 +162,8 @@ export const SOURCES = {
 export const HOLIDAYS_PANEL: CanonPanel = {
   paraphrase: [
     "In the books, Anastasia says the Vedruss kept eight great holidays a year. Four follow the sun: the spring equinox, the summer solstice, the fall equinox and the winter solstice. Four come halfway between. Each one matched a stage of the year's work on the family's land.",
-    "At the spring equinox the planting began. Each family said what it would plant that year, the couples who would marry were named, and the babies born over the winter were carried by their fathers around the great fire and named before everyone.",
-    "At the summer solstice a great fire burned all night. Young people leaped over it in pairs, holding hands, and couples considering each other made their choice known on either side of the flame, while the elders told stories.",
+    "At the spring equinox the planting began. Each family said what it would plant that year, those who would marry were named, and the babies born over the winter were carried by their fathers around the great fire and named before everyone.",
+    "At the summer solstice a great fire burned all night. Young people leaped over it in pairs, holding hands, and those choosing a partner made their choice known on either side of the flame, while the elders told stories.",
     "At the fall equinox every family brought what it had grown, and the settlement ate together for three days, the old and the children served first. At the winter solstice the people sat in silence by the fire, each one thinking over the year closing and the year opening, and the elders spoke briefly at midnight.",
     "Of the four between, the early spring day was for weaving wreaths, the late spring day for the bees and for planting trees, the late summer day for the children's races, and the late fall day for the ancestors, when families gathered at the trees of their dead and ate with them.",
     "She adds smaller gatherings each week on the rest day, and the household's own birthdays and name days.",
@@ -175,7 +175,7 @@ export const HOLIDAYS_PANEL: CanonPanel = {
 export const WELCOME_PANEL: CanonPanel = {
   paraphrase: [
     "In the books, the mother and child stay together for the first forty days, and the household carries everything else so she can rest and look at her child.",
-    "After the forty days the village comes. Each family brings a small gift, usually a sapling for the child's future orchard, and says a small blessing over the child. The child is given the family name and a personal name, often a word from nature, and the name stays for life.",
+    "After the forty days the village comes. Each family brings something small, usually a sapling for the child's future orchard, and says a small blessing over the child. The child is given the family name and a personal name, often a word from nature, and the name stays for life.",
   ],
   source: ["Book 8 part 2, Rites of Love: The Vedruss birth"],
 };

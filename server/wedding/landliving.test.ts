@@ -139,7 +139,7 @@ describe("living on a land design with no planting day", () => {
 
   it("still gives the journal, the days after, the year, kin, who the land is for and remembrance", () => {
     const t = text(page(undefined, (d) => (alone(d), (d.priv.addons = { "child-tree": true }))));
-    for (const s of ["The trees and their journals", "Notes for the whole land", DAYS.title, DAYS.silence.title, DAYS.beloved.alone, DAYS.ripe.title, DAYS.tending.title, "The next holiday", "Our kin, remembered by name", "Who this land is for", REMEMBRANCE.card, "Welcoming a child"])
+    for (const s of ["The trees and their journals", "Notes for the whole land", DAYS.title, DAYS.silence.title, DAYS.beloved.alone, DAYS.ripe.title, DAYS.tending.title, "The next holiday", "My kin, remembered by name", "Who this land is for", REMEMBRANCE.card, "Welcoming a child"])
       expect(t, s).toContain(s);
     // the first night and the two nights apart are a wedding's
     expect(t).not.toContain("first night");
@@ -159,7 +159,7 @@ describe("living on a land design with no planting day", () => {
   });
 
   it("keeps the planting day wording once one is called", () => {
-    expect(text(page("partner", called))).toMatch(/plantings are planned for the planting day/);
+    expect(text(page("partner", called))).toMatch(/plantings wait for the planting day/);
   });
 
   it("counts in the ground for a land design from both the day and the mark, and for a wedding from the day only", () => {

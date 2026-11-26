@@ -1178,7 +1178,7 @@ function capDay(drafts: Draft[], land: Land): void {
     if (count() <= LIMIT) break;
     const later = Math.floor(d.it.qty / 3);
     d.it.qty -= later;
-    drafts.push({ ...d, it: { ...d.it, qty: later, when: "later", round: "First autumn", label: `${d.it.label}, the fall planting` } });
+    drafts.push({ ...d, it: { ...d.it, qty: later, when: "later", round: "First fall", label: `${d.it.label}, the fall planting` } });
   }
   const pole = mul(sunVec(land), -1);
   const centre = landCenter(land);
@@ -1188,7 +1188,7 @@ function capDay(drafts: Draft[], land: Land): void {
   for (const d of rows) {
     if (count() <= LIMIT) break;
     d.it.when = "later";
-    d.it.round = "First autumn";
+    d.it.round = "First fall";
   }
 }
 
@@ -1424,7 +1424,7 @@ function fenceDrafts(land: Land, tier: Tier, inset: number, gate: Point): Draft[
       const sq = q - 1;
       out.push({
         canon: false,
-        it: plantItem("fence-shrub", sp, `the ${plantPlural(sp)} between them along the ${dirWord} fence${endNote}`, sq, "later", {
+        it: plantItem("fence-shrub", sp, `the ${plantPlural(sp)} between the ${plantPlural(tp)} along the ${dirWord} fence${endNote}`, sq, "later", {
           at: along(s, a + g / 2),
           ...(sq > 1 ? { row: along(s, end - g / 2) } : {}),
           round: "First anniversary",
@@ -2180,6 +2180,6 @@ export function eveList(plan: Plan): { key: string; text: string }[] {
   if (plan.items.some((i) => i.role === "mound")) out.push({ key: "mound", text: "Shape the mound." });
   const bare = plan.items.some((i) => ROLE_KIND[i.role] === "plant" && i.when === "day" && (i.size ? i.size === "bare-root" : !!plantById(i.plantId)?.bareRoot));
   if (bare) out.push({ key: "soak", text: "Soak the bare root trees in water overnight." });
-  out.push({ key: "print", text: "Print the pack: the map, the guest cards, the speech and the stake labels." });
+  out.push({ key: "print", text: "Print the pack: the map, a card for each person bringing something, the speech and the stake labels." });
   return out;
 }

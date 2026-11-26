@@ -48,10 +48,10 @@ export function itemAria(item: Pick<Item, "role" | "plantId" | "custom" | "label
   if (c) {
     if (c.mine) parts.push("you are bringing it");
     else if (c.label) parts.push(`brought by ${c.label}`);
-    else parts.push("claimed");
+    else parts.push("chosen");
     if (!c.full) parts.push("some still open");
   } else if (extras.unclaimed) {
-    parts.push("not claimed yet");
+    parts.push("not chosen yet");
   }
   if (extras.planted) parts.push("planted");
   if (item.when === "later") {

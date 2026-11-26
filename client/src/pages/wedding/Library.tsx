@@ -3,7 +3,7 @@
  * /space/library: the shared library of Space of Love, in four tabs. It is
  * public and indexable, and needs no design and no sign in. Designs: what
  * people chose to share, each drawn small from its public copy. Plants: our
- * own library by layer and climate. Guilds: the helpers our own rules suggest
+ * own library by layer and climate. Guilds: the helpers my own rules suggest
  * for a dozen well-known trees. Wild neighbors: who can live beside you, by climate and part of the world. The tab lives in the
  * address (?tab=plants) so a link goes straight to it.
  */
@@ -102,7 +102,7 @@ function DesignCard({ d }: { d: IndexEntry & { thumb: Thumb | null } }) {
           </p>
           {d.ecoregion ? <p className="m-0 text-[0.98rem] text-[var(--wr-soft)]">{d.ecoregion}</p> : null}
           <p className="mt-2 text-[0.95rem]">
-            {d.counts.plants} {d.counts.plants === 1 ? "plant" : "plants"} in {d.counts.layers} of 9 layers
+            {d.counts.plants.toLocaleString("en-US")} {d.counts.plants === 1 ? "plant" : "plants"} in {d.counts.layers} of 9 layers
             {d.kind === "wedding" ? ", from a wedding's land" : ""}
           </p>
         </div>
@@ -227,13 +227,15 @@ const JOB_WORD: Record<PlantJob, string> = {
   mulch: "mulch",
   pollinators: "pollinators",
   ground: "covers the ground",
-  pest: "confuses pests",
+  pest: "against pests",
   "deep-roots": "deep roots",
   medicine: "herbs",
   scent: "scent",
   windbreak: "windbreak",
-  wildlife: "wildlife",
+  wildlife: "wild neighbors",
 };
+/** The seasons as the page says them: fall, never autumn. */
+const SEASON_WORD: Record<string, string> = { autumn: "fall" };
 
 function PlantRow({ p }: { p: Plant }) {
   const layer = LAYERS.find((l) => l.id === p.layer);
@@ -257,7 +259,7 @@ function PlantRow({ p }: { p: Plant }) {
             {JOB_WORD[j]}
           </Chip>
         ))}
-        {p.harvest.length ? <Chip tone="gold">{`Harvest: ${p.harvest.join(", ")}`}</Chip> : null}
+        {p.harvest.length ? <Chip tone="gold">{`Harvest: ${p.harvest.map((s) => SEASON_WORD[s] ?? s).join(", ")}`}</Chip> : null}
         {p.keeps ? <Chip tone="forest">Keeps through winter</Chip> : null}
       </div>
     </li>
@@ -274,7 +276,7 @@ function Plants() {
   return (
     <div>
       <p className="mt-3 text-[1.02rem] text-[var(--wr-soft)]">
-        Our own library: every layer of a food forest, in every climate. Each plant says what work it does on the land, when it gives food, and whether that food keeps through a winter.
+        My own library: every layer of a food forest, in every climate. Each plant says what work it does on the land, when it gives food, and whether that food keeps through a winter.
       </p>
       <p className="mt-2 text-[1.02rem] text-[var(--wr-soft)]">
         Thousands more plants come from Permapeople.org when you search inside a design. {LIBRARY_CREDIT}.
@@ -328,7 +330,7 @@ function Guilds() {
   return (
     <div>
       <p className="mt-3 text-[1.02rem] text-[var(--wr-soft)]">
-        A guild is a tree with a ring of helpers at its foot, each with one job. These are the guilds our own rules suggest, built from what each plant does. They are a place to begin, never a promise of a harvest.
+        A guild is a tree with a ring of helpers at its foot, each with one job. These are the guilds I suggest, built from what each plant does. They are a place to begin, never a promise of a harvest.
       </p>
       <div className="mt-4">
         <Select label="For a land that is" value={climate} onChange={(e) => setClimate(e.target.value as Climate)} options={GUILD_CLIMATES.map((c) => ({ value: c.value, label: c.label }))} />

@@ -18,12 +18,26 @@ import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { SCHOOL_PANEL } from "@shared/wedding/canon";
 import { CHILD, LEARN } from "@shared/wedding/copy";
 import { itemName } from "@shared/wedding/geometry";
+import { designingAlone } from "@shared/wedding/terms";
 import { seasonOn } from "@shared/wedding/year";
 import type { Item } from "@shared/wedding/types";
 import { Fold, From } from "./Fold";
 import { afterPrefix, childCardsOn, dayYear, keepStep, keptNotes, noteTargets, showFirst, todayYmd, treeName } from "./helpers";
 
 const WHOLE = "";
+
+/** The cards' own words: "the two of us", or "me" for one person designing a land alone. */
+function useWords() {
+  const { view } = useWedding();
+  const alone = designingAlone(view.plan);
+  return {
+    lead: alone ? CHILD.alone.lead : CHILD.lead,
+    hint: alone ? CHILD.alone.hint : CHILD.turnOn.hint,
+    keep: alone ? CHILD.alone.keep : CHILD.keep,
+    kept: alone ? CHILD.alone.kept : CHILD.kept,
+    skills: alone ? { ...LEARN.skills, ...LEARN.skills.alone } : LEARN.skills,
+  };
+}
 
 /** keeping a note: sends it private, and says so once it is kept */
 function useKeep() {
@@ -65,10 +79,11 @@ function Kept({ prefix, label }: { prefix: string; label: string }) {
 
 /** the line under a form: kept, or what went wrong */
 function Said({ said, error }: { said: boolean; error: ReturnType<typeof useWedding>["error"] }) {
+  const cw = useWords();
   if (error) return <p className="wr-error m-0">{TROUBLE[error]}</p>;
   return said ? (
     <p className="m-0" role="status">
-      {CHILD.kept}
+      {cw.kept}
     </p>
   ) : null;
 }
@@ -92,6 +107,7 @@ const lines = (list: string[]) => <From lines={list} />;
 function FirstDay({ open }: { open?: boolean }) {
   const c = CHILD.first;
   const { keep, busy, error, said, forget } = useKeep();
+  const cw = useWords();
   const [date, setDate] = useState("");
   const [note, setNote] = useState("");
   const ready = !!date || !!note.trim();
@@ -115,7 +131,7 @@ function FirstDay({ open }: { open?: boolean }) {
         <TextArea label={c.noteLabel} rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
         <ButtonRow>
           <Button type="submit" variant="outline" disabled={busy || !ready}>
-            {CHILD.keep}
+            {cw.keep}
           </Button>
         </ButtonRow>
         <Said said={said} error={error} />
@@ -128,6 +144,7 @@ function WelcomePlaces({ open }: { open?: boolean }) {
   const { view } = useWedding();
   const c = CHILD.places;
   const { keep, busy, error, said, forget } = useKeep();
+  const cw = useWords();
   const targets = noteTargets(view.plan.items, view.plan.kind);
   const [which, setWhich] = useState<"cot" | "play">("cot");
   const [where, setWhere] = useState(WHOLE);
@@ -161,7 +178,7 @@ function WelcomePlaces({ open }: { open?: boolean }) {
         <TextArea label={c.noteLabel} rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
         <ButtonRow>
           <Button type="submit" variant="outline" disabled={busy || !note.trim()}>
-            {CHILD.keep}
+            {cw.keep}
           </Button>
         </ButtonRow>
         <Said said={said} error={error} />
@@ -174,6 +191,7 @@ function BirthPlace({ open }: { open?: boolean }) {
   const { view } = useWedding();
   const c = CHILD.birth;
   const { keep, busy, error, said, forget } = useKeep();
+  const cw = useWords();
   const targets = noteTargets(view.plan.items, view.plan.kind);
   const [where, setWhere] = useState(WHOLE);
   const [who, setWho] = useState("");
@@ -199,7 +217,7 @@ function BirthPlace({ open }: { open?: boolean }) {
         <Field label={c.whoLabel} maxLength={200} value={who} onChange={(e) => setWho(e.target.value)} />
         <ButtonRow>
           <Button type="submit" variant="outline" disabled={busy || !ready}>
-            {CHILD.keep}
+            {cw.keep}
           </Button>
         </ButtonRow>
         <Said said={said} error={error} />
@@ -212,6 +230,7 @@ function FirstWalk({ open }: { open?: boolean }) {
   const { view } = useWedding();
   const c = CHILD.walk;
   const { keep, busy, error, said, forget } = useKeep();
+  const cw = useWords();
   const trees = view.plan.items.filter((i) => i.role === "child-tree" || !!i.childName);
   const [tree, setTree] = useState(WHOLE);
   const [note, setNote] = useState("");
@@ -234,7 +253,7 @@ function FirstWalk({ open }: { open?: boolean }) {
         <TextArea label={c.noteLabel} rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
         <ButtonRow>
           <Button type="submit" variant="outline" disabled={busy || !note.trim()}>
-            {CHILD.keep}
+            {cw.keep}
           </Button>
         </ButtonRow>
         <Said said={said} error={error} />
@@ -248,6 +267,7 @@ function FirstWalk({ open }: { open?: boolean }) {
 /** one free list the partners keep: a line to add, and the lines already kept */
 function FreeList({ prefix, label, head }: { prefix: string; label: string; head: string }) {
   const { keep, busy, error, said, forget } = useKeep();
+  const cw = useWords();
   const [text, setText] = useState("");
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -262,7 +282,7 @@ function FreeList({ prefix, label, head }: { prefix: string; label: string; head
         <Field label={label} maxLength={160} value={text} onChange={(e) => setText(e.target.value)} />
         <ButtonRow>
           <Button type="submit" variant="outline" disabled={busy || !text.trim()}>
-            {LEARN.skills.add}
+            {cw.skills.add}
           </Button>
         </ButtonRow>
         <Said said={said} error={error} />
@@ -272,7 +292,7 @@ function FreeList({ prefix, label, head }: { prefix: string; label: string; head
 }
 
 function Skills({ open }: { open?: boolean }) {
-  const c = LEARN.skills;
+  const c = useWords().skills;
   return (
     <Fold title={c.title} chip={LEARN.chip} startOpen={open}>
       <p className="m-0">{c.text}</p>
@@ -334,6 +354,7 @@ function ShowFirst({ open }: { open?: boolean }) {
 /** `open` starts every card open: a test reads the cards' own words that way, and nothing else needs it */
 export function ChildCards({ open }: { open?: boolean } = {}) {
   const { view, act, busy } = useWedding();
+  const cw = useWords();
   if (view.role !== "partner") return null;
   const land = view.plan.kind === "land";
   const on = childCardsOn(view.couple?.addons);
@@ -342,7 +363,7 @@ export function ChildCards({ open }: { open?: boolean } = {}) {
   const toggle = (
     <Check
       label={CHILD.turnOn.label}
-      hint={CHILD.turnOn.hint}
+      hint={cw.hint}
       checked={on}
       disabled={busy}
       onChange={(e) => void act({ step: "addon.set", id: "child-tree", on: e.target.checked })}
@@ -363,7 +384,7 @@ export function ChildCards({ open }: { open?: boolean } = {}) {
         </h2>
         <Chip tone="river">{CHILD.chip}</Chip>
       </div>
-      <p className="m-0 mb-3 mt-1">{CHILD.lead}</p>
+      <p className="m-0 mb-3 mt-1">{cw.lead}</p>
       <div className="flex flex-col gap-2.5">
         <FirstDay open={open} />
         <WelcomePlaces open={open} />

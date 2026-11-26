@@ -63,7 +63,7 @@ export default function InvitationStage() {
         {hh ? (
           <>
             <p className="m-0" style={{ fontFamily: "var(--wr-hand)", fontSize: "1.9rem", lineHeight: 1.18, color: "var(--wr-ink)" }}>
-              <span>{INVITE.cameToTell} </span>
+              <span>{w.invite.cameToTell} </span>
               <Plain>{hh.praise}</Plain>
             </p>
             <p className="m-0 text-right" style={{ fontFamily: "var(--wr-hand)", fontSize: "1.5rem", lineHeight: 1.1, color: "var(--wr-river-deep)" }}>
@@ -72,7 +72,7 @@ export default function InvitationStage() {
           </>
         ) : (
           <p className="m-0" style={{ fontFamily: "var(--wr-hand)", fontSize: "1.8rem", lineHeight: 1.2 }}>
-            {INVITE.welcome}
+            {w.invite.welcome}
           </p>
         )}
 
@@ -84,13 +84,13 @@ export default function InvitationStage() {
             <b>{date}</b>
             {time ? `, at ${time}` : ""}
             {view.day.placeName ? <span className="block">{view.day.placeName}</span> : null}
-            <span className="block">We welcome you to come.</span>
+            <span className="block">{w.invite.comeOn}</span>
           </p>
         ) : (
           <p className="m-0">
             <b>The day is not set yet.</b>
             {view.day.placeName ? <span className="block">{view.day.placeName}</span> : null}
-            <span className="block">We will tell you as soon as it is.</span>
+            <span className="block">{w.invite.tellYou}</span>
           </p>
         )}
 
@@ -118,7 +118,7 @@ export default function InvitationStage() {
             </div>
           </Card>
         ) : mineOfWish && wish ? (
-          <Notice tone="good" title="Your gift is chosen">
+          <Notice tone="good" title={w.bring.chosen}>
             You are bringing {wish.label}
             {spots[wish.id] !== undefined ? `, and ${w.dawn} you will stand on spot ${spots[wish.id]}` : ""}. Thank you.{" "}
             <a href={href("circle", wish.id)} style={{ color: "var(--wr-forest)", textDecoration: "underline" }}>
@@ -146,7 +146,7 @@ export default function InvitationStage() {
         </section>
 
         <p className="m-0 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
-          {INVITE.noMoney}
+          {w.bring.noMoney}
         </p>
       </div>
     </div>

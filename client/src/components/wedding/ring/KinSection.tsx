@@ -15,6 +15,7 @@ import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { SOURCES } from "@shared/wedding/canon";
 import { ADDONS, KINFOLK, REMEMBRANCE } from "@shared/wedding/copy";
 import { LIMITS } from "@shared/wedding/types";
+import { designingAlone } from "@shared/wedding/terms";
 import { AddonBlock } from "./AddonBlock";
 import { Fold, From } from "./Fold";
 
@@ -42,6 +43,8 @@ export function KinCard() {
   const kin = view.after.kin ?? [];
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
+  // one person designing alone keeps "my kin"
+  const k = designingAlone(view.plan) ? { ...KINFOLK, ...KINFOLK.alone } : KINFOLK;
 
   async function add(e: FormEvent) {
     e.preventDefault();
@@ -56,22 +59,22 @@ export function KinCard() {
   return (
     <Card as="section" aria-labelledby="kin-title">
       <h3 id="kin-title" className="m-0 text-lg font-medium">
-        {KINFOLK.title}
+        {k.title}
       </h3>
-      <p className="m-0 mt-1">{KINFOLK.lead}</p>
+      <p className="m-0 mt-1">{k.lead}</p>
       {kin.length === 0 ? (
         <p className="m-0 mt-2" style={{ color: "var(--wr-soft)" }}>
           {KINFOLK.empty}
         </p>
       ) : (
-        <ul aria-label={KINFOLK.title} className="m-0 mt-3 flex list-none flex-col gap-1 p-0">
-          {kin.map((k) => (
-            <li key={k.id} className="flex flex-wrap items-center justify-between gap-2">
+        <ul aria-label={k.title} className="m-0 mt-3 flex list-none flex-col gap-1 p-0">
+          {kin.map((one) => (
+            <li key={one.id} className="flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0">
-                <span className="font-medium">{k.name}</span>
-                {k.note ? <span className="wr-hint">{`, ${k.note}`}</span> : null}
+                <span className="font-medium">{one.name}</span>
+                {one.note ? <span className="wr-hint">{`, ${one.note}`}</span> : null}
               </span>
-              <Button variant="quiet" disabled={busy} aria-label={`Remove ${k.name} from our kin`} onClick={() => void act({ step: "kin.remove", id: k.id })}>
+              <Button variant="quiet" disabled={busy} aria-label={`Remove ${one.name} ${k.remove}`} onClick={() => void act({ step: "kin.remove", id: one.id })}>
                 Remove
               </Button>
             </li>
@@ -80,10 +83,10 @@ export function KinCard() {
       )}
       <form onSubmit={add} className="mt-3">
         <Field label={KINFOLK.nameLabel} value={name} maxLength={LIMITS.name} onChange={(e) => setName(e.target.value)} required />
-        <Field label={KINFOLK.noteLabel} value={note} maxLength={LIMITS.name} onChange={(e) => setNote(e.target.value)} />
+        <Field label={k.noteLabel} value={note} maxLength={LIMITS.name} onChange={(e) => setNote(e.target.value)} />
         <ButtonRow>
           <Button type="submit" variant="outline" disabled={busy || !name.trim()}>
-            {KINFOLK.add}
+            {k.add}
           </Button>
         </ButtonRow>
         {error ? <p className="wr-error m-0">{TROUBLE[error]}</p> : null}

@@ -26,7 +26,7 @@ export type PartId = "map" | "plants" | "cards" | "speech" | "words" | "stakes" 
 export const PARTS: { id: PartId; title: string; hint: string }[] = [
   { id: "map", title: "The wedding day map", hint: "The land in ink, every spot numbered, and who stands where." },
   { id: "plants", title: PLANT_LIST.title, hint: PLANT_LIST.hint },
-  { id: "cards", title: "Guest cards", hint: "Eight to a page, with dashed lines to cut along." },
+  { id: "cards", title: "Cards for each person", hint: "Eight to a page, with dashed lines to cut along." },
   { id: "speech", title: "The speech", hint: "In large type, with the words after the last plant and the crowning." },
   { id: "words", title: WORDS_PRINT.title, hint: WORDS_PRINT.hint },
   { id: "stakes", title: "Stake labels", hint: "Twenty-four to a page, to tie to each stake." },
@@ -146,7 +146,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
               claimed={claimed}
               ink
               ground={isLand ? ground : undefined}
-              label="The land in ink line from above, every gift spot marked with its number"
+              label={isLand ? "The land in ink line from above, every spot marked with its number" : "The land in ink line from above, every gift spot marked with its number"}
             />
           </div>
           <p className="wp-mapcap">
@@ -185,7 +185,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
           {plants.length ? (
             <>
               <p className="wp-plants-sum">
-                {plants.reduce((n, g) => n + g.total, 0)} plants in all
+                {plants.reduce((n, g) => n + g.total, 0).toLocaleString("en-US")} plants in all
               </p>
               {plants.map((g) => (
                 <div key={g.key} className="wp-plantgroup" data-plant-group={g.key}>
@@ -233,7 +233,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
         <section className="wp-part" aria-labelledby="wp-cards-h">
           <div className="wp-sheet wp-sheet-cards">
             <p className="wp-eyebrow" id="wp-cards-h">
-              Guest cards · cut along the dashes · 8 to a page · {cards.length} {cards.length === 1 ? "card" : "cards"}
+              Cards for each person · cut along the dashes · 8 to a page · {cards.length} {cards.length === 1 ? "card" : "cards"}
             </p>
             {cards.length ? (
               cardPages(cards).map((page, k) => (
@@ -262,7 +262,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
                 </div>
               ))
             ) : (
-              <p>No one has chosen a gift for the day yet, so there are no cards to print.</p>
+              <p>{isLand ? "No one has chosen anything to bring yet, so there are no cards to print." : "No one has chosen a gift for the day yet, so there are no cards to print."}</p>
             )}
           </div>
         </section>

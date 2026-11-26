@@ -171,7 +171,7 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
   return (
     <Frame bare={bare} label={cap(item.label)}>
       {bare ? null : <h2 className="m-0 text-xl font-semibold leading-tight">{cap(item.label)}</h2>}
-      <RequiredField label="What we call it" hint={words.nameHint} value={item.label} maxLength={120} onSave={(label) => void patch({ label })} />
+      <RequiredField label={words.land ? "Its name" : "What we call it"} hint={words.nameHint} value={item.label} maxLength={120} onSave={(label) => void patch({ label })} />
       <p className="m-0 mt-2 text-[15px] text-[var(--wr-soft)]">
         {itemName(item, kindName)}
         {item.variety ? `, ${item.variety}` : ""}
@@ -207,7 +207,7 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
           <p className="m-0 text-[13px] text-[var(--wr-soft)]">A ring of helpers for it, each with a job. You choose them.</p>
         </div>
       ) : guild === "library" ? (
-        <p className="m-0 mt-3 text-[13px] text-[var(--wr-soft)]">Guild suggestions come from our own library for now, so I have none for a plant from the open library.</p>
+        <p className="m-0 mt-3 text-[13px] text-[var(--wr-soft)]">Guild suggestions come from my own library for now, so I have none for a plant from the open library.</p>
       ) : null}
 
       {mine.map((n) => (

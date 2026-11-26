@@ -44,15 +44,15 @@ export default function Registry({ id }: { id?: string }) {
   const one = id ? items.find((i) => i.id === id) : undefined;
   if (id) {
     return (
-      <Page eyebrow={`The circle · ${couple}`} title={one ? one.label : "That gift is not here"}>
+      <Page eyebrow={`The circle · ${couple}`} title={one ? one.label : w.land ? "That one is not here" : "That gift is not here"}>
         {one ? (
           <GiftBlock item={one} households={households} spots={spots} startOpen />
         ) : (
-          <Empty>That gift is no longer in the design.</Empty>
+          <Empty>{w.land ? "That one is no longer in the design." : "That gift is no longer in the design."}</Empty>
         )}
         <div className="wr-btnrow">
           <Button variant="outline" href={href("circle")}>
-            All the gifts
+            {w.bring.back}
           </Button>
           {one ? (
             <Button variant="quiet" href={href("design")}>
@@ -73,7 +73,7 @@ export default function Registry({ id }: { id?: string }) {
   const showOffers = filter === "all" || filter === "offers";
 
   return (
-    <Page eyebrow={`The circle · ${couple}`} title="The circle" lead={`${comingList.length} of ${gifts.length} ${w.land ? "things" : "gifts"} have someone bringing them`} hand={c.hand} wide>
+    <Page eyebrow={`The circle · ${couple}`} title="The circle" lead={comingList.length === 0 ? (w.land ? "Nobody is bringing anything yet" : "Nobody is bringing a gift yet") : `${comingList.length} of ${gifts.length} ${w.land ? "" : gifts.length === 1 ? "gift " : "gifts "}${comingList.length === 1 ? "has" : "have"} someone bringing ${comingList.length === 1 ? "it" : "them"}`} hand={c.hand} wide>
       <Progress label={`${w.land ? "Things" : "Gifts"} with someone bringing them`} value={comingList.length} max={Math.max(1, gifts.length)} valueText={`${comingList.length} of ${gifts.length}`} />
 
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Show">
@@ -90,7 +90,7 @@ export default function Registry({ id }: { id?: string }) {
           Mine · {mineList.length}
         </Chip>
         <Chip onClick={() => setFilter("waiting")} pressed={filter === "waiting"} tone={filter === "waiting" ? "forest" : "plain"}>
-          Waiting for our answer · {waiting.length}
+          Waiting for {w.voice.our} answer · {waiting.length}
         </Chip>
         <Chip onClick={() => setFilter("offers")} pressed={filter === "offers"} tone={filter === "offers" ? "forest" : "plain"}>
           Offers · {undecided.length}
@@ -102,10 +102,10 @@ export default function Registry({ id }: { id?: string }) {
       {showWaiting && (waiting.length > 0 || filter === "waiting") ? (
         <section aria-labelledby="waiting-h" className="mt-8">
           <h2 id="waiting-h" className="m-0 mb-1 text-2xl font-medium">
-            Waiting for our answer
+            Waiting for {w.voice.our} answer
           </h2>
           <p className="m-0 mb-3" style={{ color: "var(--wr-soft)" }}>
-            These are gifts that last a long time, so you wanted to talk first. Answer when you have talked.
+            {w.land ? "These last a long time, so you wanted to talk first. Answer when you have talked." : "These are gifts that last a long time, so you wanted to talk first. Answer when you have talked."}
           </p>
           {waiting.length === 0 ? (
             <Empty>Nothing is waiting for you.</Empty>
@@ -127,7 +127,7 @@ export default function Registry({ id }: { id?: string }) {
             Offers from the heart
           </h2>
           {offers.length === 0 ? (
-            <Empty>No offers yet. When a guest offers something that is not on the list, it shows up here.</Empty>
+            <Empty>{w.land ? "No offers yet. When someone offers something that is not on the list, it shows up here." : "No offers yet. When a guest offers something that is not on the list, it shows up here."}</Empty>
           ) : (
             <ul className="m-0 flex list-none flex-col gap-3 p-0">
               {[...offers].sort((a, b) => Number(offerState(a) !== "waiting") - Number(offerState(b) !== "waiting")).map((o) => (
@@ -148,7 +148,7 @@ export default function Registry({ id }: { id?: string }) {
           {groups.length === 0 ? (
             <div className="mt-3">
               <Empty action={<Button href={href("design")}>Open the design</Button>}>
-                {gifts.length === 0 ? "Nothing is open to bring yet. Open one in the design and it appears here." : filter === "open" ? "Everything has someone bringing it." : filter === "mine" ? "You are not bringing anything yet." : "Nobody has chosen a gift yet."}
+                {gifts.length === 0 ? "Nothing is open to bring yet. Open one in the design and it appears here." : filter === "open" ? "Everything has someone bringing it." : filter === "mine" ? "You are not bringing anything yet." : w.land ? "Nobody has chosen anything yet." : "Nobody has chosen a gift yet."}
               </Empty>
             </div>
           ) : (
@@ -178,7 +178,7 @@ export default function Registry({ id }: { id?: string }) {
       ) : null}
 
       <p className="mt-10 text-center" style={{ color: "var(--wr-soft)" }}>
-        No money moves here. Only trees, tools and hands.
+        {w.land ? "Only trees, tools and helping hands are brought here." : "No money moves here. Only trees, tools and hands."}
       </p>
     </Page>
   );
@@ -396,14 +396,14 @@ function EmailControl({ claim }: { claim: ClaimView }) {
 /* ---------------- waiting for an answer ---------------- */
 
 function PendingCard({ claim, households }: { claim: ClaimView; households: Household[] }) {
-  const { byId } = useCircleData();
+  const { byId, w } = useCircleData();
   const { run, busy, why } = useTry();
   const item = byId.get(claim.itemId);
   const hh = households.find((h) => h.id === claim.householdId);
   return (
     <Card tone="gold" as="article" aria-labelledby={`pend-${claim.id}`}>
       <h3 id={`pend-${claim.id}`} className="m-0 text-lg font-semibold">
-        {item?.label ?? "A gift"}
+        {item?.label ?? (w.land ? "Something" : "A gift")}
       </h3>
       <p className="m-0 mt-1">
         {claim.name ?? "Someone"}
@@ -537,13 +537,13 @@ function PlaceOffer({ offer, onDone }: { offer: Offer; onDone: () => void }) {
           setEmpty(false);
         }}
         options={[
-          { value: "existing", label: "With a gift on the list" },
-          { value: "new", label: "As a new gift" },
+          { value: "existing", label: w.land ? "With something on the list" : "With a gift on the list" },
+          { value: "new", label: w.land ? "As something new" : "As a new gift" },
         ]}
       />
       {how === "existing" ? (
-        <Select label="Which gift" value={itemId} onChange={(e) => setItemId(e.target.value)} error={empty && !itemId ? "Choose a gift." : undefined}>
-          <option value="">Choose a gift</option>
+        <Select label={w.land ? "Which one" : "Which gift"} value={itemId} onChange={(e) => setItemId(e.target.value)} error={empty && !itemId ? (w.land ? "Choose one." : "Choose a gift.") : undefined}>
+          <option value="">{w.land ? "Choose one" : "Choose a gift"}</option>
           {groups.map((g) => (
             <optgroup key={g.key} label={g.label}>
               {g.items.map((i) => (
@@ -558,7 +558,7 @@ function PlaceOffer({ offer, onDone }: { offer: Offer; onDone: () => void }) {
       ) : (
         <>
           <Field label="What to call it" hint={`For example: a walnut seedling from ${offer.name}'s father's tree.`} value={label} maxLength={LIMITS.label} onChange={(e) => setLabel(e.target.value)} error={empty && !label.trim() ? "Give it a name." : undefined} />
-          <Select label="What kind of gift is it" value={role} onChange={(e) => setRole(e.target.value as ItemRole)} options={NEW_KINDS.map((k) => ({ value: k, label: ROLE_NAME[k] }))} />
+          <Select label={w.land ? "What kind of thing is it" : "What kind of gift is it"} value={role} onChange={(e) => setRole(e.target.value as ItemRole)} options={NEW_KINDS.map((k) => ({ value: k, label: ROLE_NAME[k] }))} />
         </>
       )}
       {why ? (
@@ -658,17 +658,17 @@ function QuickEdit({ item }: { item: Item }) {
       }}
     >
       <p className="m-0 text-base font-semibold">{w.land ? "Change this one" : "Change this gift"}</p>
-      <Check label="Open for guests to choose" checked={open} onChange={(e) => { setOpen(e.target.checked); touch(); }} />
-      <Check label="Talk with us first" hint="A choice waits for your answer. Use it for hens, goats or bees, and anything that lasts for years." checked={talk} onChange={(e) => { setTalk(e.target.checked); touch(); }} />
+      <Check label={w.land ? "Open for people to choose" : "Open for guests to choose"} checked={open} onChange={(e) => { setOpen(e.target.checked); touch(); }} />
+      <Check label={w.bring.talkFirst} hint="A choice waits for your answer. Use it for hens, goats or bees, and anything that lasts for years." checked={talk} onChange={(e) => { setTalk(e.target.checked); touch(); }} />
       <TextArea
-        label="Where we suggest finding it"
+        label={`Where ${w.voice.we} suggest finding it`}
         hint="Plain words. A web address in here becomes a link."
         rows={2}
         value={find}
         maxLength={LIMITS.findIt}
         onChange={(e) => { setFind(e.target.value); touch(); }}
       />
-      <Field label="The date, for a work party or the feast" type="date" value={date} onChange={(e) => { setDate(e.target.value); touch(); }} hint="Leave it empty for a gift with no set day." />
+      <Field label={w.land ? "The date, for a work party or a meal" : "The date, for a work party or the feast"} type="date" value={date} onChange={(e) => { setDate(e.target.value); touch(); }} hint={w.land ? "Leave it empty if it has no set day." : "Leave it empty for a gift with no set day."} />
       {why ? (
         <Notice tone="care" title={false}>
           {why}

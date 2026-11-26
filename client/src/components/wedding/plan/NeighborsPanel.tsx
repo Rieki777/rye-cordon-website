@@ -135,7 +135,7 @@ export default function NeighborsPanel({ plan, onPlace, defaultOpen = false, def
             </div>
           ) : null}
           {recorded ? <p className="m-0 text-sm text-[var(--wr-soft)]">{answer?.credit}</p> : null}
-          <p className="m-0 text-sm text-[var(--wr-soft)]">Animal homes and their sizes are our own notes, shared under CC BY-SA 4.0. Local rules differ, so check them before putting up a box for a protected animal.</p>
+          <p className="m-0 text-sm text-[var(--wr-soft)]">Animal homes and their sizes are my own notes, shared under CC BY-SA 4.0. Local rules differ, so check them before putting up a box for a protected animal.</p>
         </div>
       ) : null}
     </Card>

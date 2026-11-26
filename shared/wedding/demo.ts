@@ -275,7 +275,7 @@ export function demoDocs(): Docs {
   const elder = nearSpot({ x: gateAt.x - 14, y: gateAt.y - 8 }, 2.5);
   q("layer-plant", "the elderberry by the gate, for the bees and for syrup", elder, "First anniversary", "2026-11-22", { layer: 3, plantId: "elderberry", qty: 2, size: "bare-root" });
   layerPlant(4, "rhubarb", "the rhubarb by the kitchen door", { x: hx.x - 7, y: hx.y + 1 }, 1.2, 3, "First anniversary", "2026-11-22", undefined, (p) => !inSun(p));
-  layerPlant(6, "garlic", "the garlic bed, planted on the shortest day", { x: gx.x - gw / 2 - 6, y: gx.y + gh / 2 + 3 }, 3, 40, "First autumn", "2026-11-23", { w: 3, h: 1.5 });
+  layerPlant(6, "garlic", "the garlic bed, planted on the shortest day", { x: gx.x - gw / 2 - 6, y: gx.y + gh / 2 + 3 }, 3, 40, "First fall", "2026-11-23", { w: 3, h: 1.5 });
   // the vine climbs the sunny side of the house, in the gap between the house and the garden
   const houseBottom = hx.y + (house.area?.h ?? 7) / 2;
   const gardenTop = gx.y - gh / 2;

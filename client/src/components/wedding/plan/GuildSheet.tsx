@@ -246,7 +246,7 @@ function Body({ item, plan, guild, onClose, onPlanted }: { item: Item; plan: Pla
         })}
       </ol>
 
-      <p className="m-0 text-[13px] text-[var(--wr-soft)]">Guild suggestions come from our own library of plants for now, chosen for your climate and zone. Wild native animals visit these plants too, for their own reasons.</p>
+      <p className="m-0 text-[13px] text-[var(--wr-soft)]">Guild suggestions come from my own library of plants for now, chosen for your climate and zone. Wild native animals visit these plants too, for their own reasons.</p>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" disabled={!count} onClick={() => setSaved(writeStamp(guild.plantId, stampOf(guild, picks)) ? "kept" : "none")}>

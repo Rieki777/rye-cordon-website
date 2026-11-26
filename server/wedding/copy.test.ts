@@ -167,7 +167,8 @@ describe("the rite's words", () => {
       expect(a.ours).toMatch(/invited|only something to think about/);
       expect(a.practice.length).toBeGreaterThan(40);
     }
-    expect(copy.ADDONS.remembrance!.practice).toContain("check what the law allows where you live");
+    // the law is said once, beside the teaching, and not again in its practice
+    expect(copy.ADDONS.remembrance!.practice).not.toContain("the law");
     expect(copy.REMEMBRANCE.law).toContain("what the law allows where you live");
     const cedar = copy.ADDONS["child-tree"]!;
     expect(cedar.ours).toContain("conceived or even before");
@@ -270,7 +271,8 @@ describe("welcoming a child, learning, who I hope to meet and the ruling bodies"
     for (const p of [copy.CHILD.first.prefix, copy.CHILD.places.cotPrefix, copy.CHILD.places.playPrefix, copy.CHILD.birth.prefix, copy.CHILD.walk.prefix, copy.LEARN.skills.skillPrefix, copy.LEARN.skills.teacherPrefix]) {
       expect(p.endsWith(":")).toBe(true);
     }
-    expect(copy.TAKEN_DOWN).toBe("This design is no longer shared. Write to Rye if you wonder why.");
+    expect(copy.TAKEN_DOWN).toBe("This design is no longer shared. If you wonder why, write to me, Rye.");
+    expect(copy.TAKEN_DOWN_BEFORE).toBe("This design is no longer shared. Write to Rye if you wonder why.");
     expect(copy.SETTINGS_MORE.report).toContain("report");
     expect(copy.SETTINGS_MORE.report).toContain("I read each report");
   });

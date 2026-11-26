@@ -444,7 +444,7 @@ export function roleLabel(role: ItemRole, kind?: DesignKind): string {
     "layer-plant": "Food forest plant",
     well: "Spring or well",
     tank: "Water tank",
-    greywater: "Greywater reed bed",
+    greywater: "Reed bed for used water",
     blackwater: "Compost toilet or septic",
     compost: "Compost",
     habitat: "A home for wild neighbors",
@@ -1037,6 +1037,11 @@ export function pickPlan(plan: Pick<Plan, "id" | "items" | "land">, shape: LandS
 /** "100 by 100 meters", without the long tails a scaled picture leaves. */
 export function sizeWords(land: Pick<Land, "widthM" | "depthM">): string {
   return `${Math.round(land.widthM)} by ${Math.round(land.depthM)} meters`;
+}
+
+/** The size as a summary says it: the smallest map, square and with no line, is the one tree in a pot, so it says so. */
+export function summarySize(land: Pick<Land, "widthM" | "depthM" | "boundary">): string | null {
+  return !land.boundary && land.widthM === 5 && land.depthM === 5 ? "a pot on a step or a windowsill" : null;
 }
 
 /** The point halfway along a line: where its grip sits. */

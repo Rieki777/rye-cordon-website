@@ -273,8 +273,11 @@
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.page-enter {
-  animation: page-enter 0.5s ease-out;
+/* only for people who have not asked their device for less motion */
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter {
+    animation: page-enter 0.5s ease-out;
+  }
 }
 
 /* Smooth scrolling */

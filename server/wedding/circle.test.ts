@@ -320,7 +320,7 @@ describe("what each role sees", () => {
     expect(html).toContain("Bring a different variety than the apple by the garden, so both can fruit.");
     expect(html).toContain("Ask a local nursery what does well near you.");
     expect(html).toContain("Your name");
-    expect(html).toContain("only Sarah and John see this");
+    expect(html).toContain("Only Sarah and John see it.");
   });
 
   it("shows the small gifts at the foot of a tree", () => {
@@ -512,7 +512,7 @@ describe("a planting day: every screen of the circle speaks of a planting day", 
     // the registry for the designer
     const reg = draw(partner, at("circle"), "circle", docs);
     expect(reg).toContain("The circle · Hill Farm");
-    expect(reg).toContain("things have someone bringing them");
+    expect(reg).toMatch(/\d+ of \d+ have someone bringing them|Nobody is bringing anything yet/);
     expect(reg).toContain("What to bring, by where they stand");
     expect(reg).toContain("Who we ask");
     // the guest's list and a single gift
@@ -677,7 +677,7 @@ describe("gifts of care for after a birth", () => {
     expect(on).toContain(CARE.open);
     expect(on).toContain("Book 8 part 2, Rites of Love (the chapter on the birth)");
     expect(on).not.toContain("Vedruss");
-    expect(on).toContain("Nobody sees them until you do.");
+    expect(on).toContain("Nobody sees it until you open it.");
     // an invitation, never a rule, and no claim about health
     expect(said(on)).not.toMatch(/\b(heal|heals|healing|cure|cures|medicine|prevent|prevents)\b/i);
     const land = draw(partner, at("circle"), "circle", withTeaching(landDocs()));
@@ -714,7 +714,7 @@ describe("gifts of care for after a birth", () => {
     let n = 0;
     const opened = applyStep(docs, { step: "item.addMany", items: careItems("2027-05-01", ["meals", "company"]) }, { role: "partner", seat: "a", guestId: "p" }, { now: "2026-11-25T10:00:00.000Z", id: () => `cr${String(++n).padStart(4, "0")}` });
     const html = draw(guest, at("circle"), "circle", opened.docs);
-    expect(html).toContain("Gifts of care for after a birth");
+    expect(html).toContain("Care for after a birth");
     expect(html).toContain("A meal for the house");
     expect(html).toContain("An afternoon of company");
     expect(html).toContain("Saturday, May 1");

@@ -147,7 +147,7 @@ function CareOffer() {
         >
           <Field label={CARE.firstDay} type="date" value={first} hint={CARE.firstHint} onChange={(e) => setFirst(e.target.value)} error={empty === "date" ? CARE.noDate : undefined} />
           <fieldset className="m-0 min-w-0 border-0 p-0">
-            <legend className="wr-label mb-1 p-0">Which gifts</legend>
+            <legend className="wr-label mb-1 p-0">Which kinds of care</legend>
             {CARE.kinds.map((k) => (
               <Check key={k.key} label={k.choice} hint={k.label} checked={!!kinds[k.key]} onChange={(e) => setKinds((s) => ({ ...s, [k.key]: e.target.checked }))} />
             ))}
