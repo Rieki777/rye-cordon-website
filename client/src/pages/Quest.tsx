@@ -12,6 +12,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ClipboardList, Languages, L
 import { characters, characterById, type PathId } from "@/components/quest/questData";
 import { GAMES, ROLES } from "@/data/roles";
 import VoiceAnswer, { type AnswerValue } from "@/components/quest/VoiceAnswer";
+import { focusNew } from "@/lib/focusNew";
 import QuickBookingForm from "@/components/quest/QuickBookingForm";
 import { EMPTY_QUICK, quickAnswers, type QuickBooking } from "@/components/quest/quickBooking";
 import { Eyebrow } from "@/components/games/GameSections";
@@ -137,7 +138,7 @@ export default function Quest() {
     if (step === "choose") return;
     topRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
     // move focus to the new step's heading
-    window.setTimeout(() => document.querySelector<HTMLElement>("[data-step-title]")?.focus({ preventScroll: true }), 60);
+    focusNew("[data-step-title]");
   }, [step, reduce]);
 
   const pick = (id: PathId) => {

@@ -1434,6 +1434,8 @@ export default function LivingGround({
         // the land goes back to the soil, and so does its memory; only the
         // airships you met stay in the sky
         clearTimeout(saveT);
+        // the plants a phone keeps saved but doesn't draw go back to the soil too
+        held = [];
         clearForest();
         writeSave();
         kick();

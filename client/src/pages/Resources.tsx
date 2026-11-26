@@ -4,7 +4,7 @@
  * Rye's voice. No em-dashes.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Download, BookOpen, Heart, Leaf, FileText, Sprout, Users, Star, X, Sparkles, BookMarked, ExternalLink, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -172,6 +172,41 @@ const resources: ResourceGroup[] = [
 
 export default function Resources() {
   const [showBookModal, setShowBookModal] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  // the edition picker is a real dialog: focus goes in, Tab stays in, Escape closes, focus comes back
+  useEffect(() => {
+    if (!showBookModal) return;
+    openerRef.current = document.activeElement as HTMLElement | null;
+    const t = window.setTimeout(() => panelRef.current?.querySelector<HTMLElement>("button, a[href]")?.focus(), 30);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setShowBookModal(false);
+        return;
+      }
+      if (e.key !== "Tab" || !panelRef.current) return;
+      const items = Array.from(panelRef.current.querySelectorAll<HTMLElement>("button, a[href]"));
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = panelRef.current.contains(document.activeElement);
+      if (e.shiftKey && (document.activeElement === first || !inside)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      window.clearTimeout(t);
+      document.removeEventListener("keydown", onKey);
+      openerRef.current?.focus({ preventScroll: true });
+    };
+  }, [showBookModal]);
 
   return (
     <>
@@ -409,19 +444,26 @@ export default function Resources() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
             transition={{ duration: 0.3, ease: "easeOut" }}
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="book-modal-title"
             className="relative bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl max-w-lg w-full p-6 md:p-8"
             onClick={(e) => e.stopPropagation()}
           >
             <button
+              type="button"
+              aria-label="Close"
               onClick={() => setShowBookModal(false)}
-              className="absolute top-4 right-4 text-foreground/40 hover:text-foreground/70 transition-colors"
+              className="absolute top-3 right-3 p-2 rounded-full text-foreground/60 hover:text-foreground/80 transition-colors"
             >
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5" aria-hidden="true" />
             </button>
 
             <div className="text-center mb-6">
               <BookOpen className="w-10 h-10 text-gold-warm mx-auto mb-3" />
               <h3
+                id="book-modal-title"
                 className="text-2xl md:text-3xl text-emerald-deep mb-2"
                 style={{ fontFamily: "'DM Serif Display', serif" }}
               >

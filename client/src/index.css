@@ -636,6 +636,8 @@ html {
   transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease, color 0.25s ease, border-color 0.25s ease;
 }
 .mpe-btn:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
+/* High contrast drops backgrounds and shadows, so a filled button would read as plain text: give every button a border */
+@media (forced-colors: active) { .mpe-btn { border: 2px solid ButtonText; } }
 .mpe-btn-gold {
   background: linear-gradient(180deg, #f3d595, #e0b462);
   color: #1d1406;
@@ -1016,8 +1018,9 @@ html.mpe-night body { background: transparent; }
 }
 .lg-slot { overflow-wrap: normal; hyphens: manual; }
 @media (max-width: 767px) {
-  .lg-chip.is-hint { width: auto; padding: 0 14px 0 12px; border-radius: 999px; }
-  .lg-chip.is-hint .lg-chip-t { position: static; width: auto; height: auto; clip: auto; }
+  .lg-chip.is-hint { width: auto; max-width: 100%; height: auto; min-height: 48px; padding: 6px 14px 6px 12px; border-radius: 999px; }
+  /* the hint wraps on a narrow phone rather than running under the back-to-top button */
+  .lg-chip.is-hint .lg-chip-t { position: static; width: auto; height: auto; clip: auto; white-space: normal; text-align: left; line-height: 1.25; }
   .lg-chip.is-hint .lg-chip-n { display: none; }
 }
 
@@ -1568,6 +1571,8 @@ html.lg-building body { cursor: crosshair; }
 /* the Build button beside the chip, once all nine layers are alive */
 .lg-build-chip { position: absolute; left: calc(100% + 10px); bottom: 0; gap: 6px; padding: 9px 14px 9px 11px; width: auto !important; border-radius: 999px !important; white-space: nowrap; }
 .lg-build-chip span { position: static !important; width: auto !important; height: auto !important; clip: auto !important; }
+/* on a phone the chip is a 48px circle: sit beside it, not beside the guide, which widens while a note shows */
+@media (max-width: 767px) { .lg-build-chip { left: 58px; } }
 .lg-trail { color: #2c6464; }
 /* the hello card's "New here?" box */
 .ex-new-box { max-width: 34rem; padding: 12px 14px; border: 1.5px solid rgba(44,100,100,.45); border-radius: 10px; background: rgba(248,242,227,.85); }

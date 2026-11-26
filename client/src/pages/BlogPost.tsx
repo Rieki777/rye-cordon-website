@@ -9,6 +9,7 @@ import { motion } from "framer-motion";
 import { ArrowLeft, ExternalLink, Calendar, Tag, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getBlogPostBySlug, blogPosts, getReadingTime } from "@/data/blogPosts";
+import { metaFor } from "@shared/pageMeta";
 import { coverSrcSet } from "@/data/covers";
 import ParallaxPage from "@/components/ParallaxPage";
 import GlassCard from "@/components/GlassCard";
@@ -239,6 +240,11 @@ export default function BlogPost() {
   const params = useParams<{ slug: string }>();
   const [, setLocation] = useLocation();
   const post = getBlogPostBySlug(params.slug || "");
+
+  // in-app arrivals get the post's own title (a direct load gets it from the server)
+  useEffect(() => {
+    document.title = metaFor(post ? `/blog/${params.slug}` : "/__not-found__", { blogPost: getBlogPostBySlug }).title;
+  }, [post, params.slug]);
 
   if (!post) {
     return (

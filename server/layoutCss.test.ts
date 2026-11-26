@@ -9,7 +9,8 @@ import { readFileSync } from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 
-const CSS = readFileSync(path.resolve(import.meta.dirname, "../client/src/index.css"), "utf8");
+// comments out, so a note above a rule never hides it from the checks below
+const CSS = readFileSync(path.resolve(import.meta.dirname, "../client/src/index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** every declaration block whose selector list is exactly `selector` */
 const blocks = (selector: string) =>
@@ -23,6 +24,16 @@ describe("index.css", () => {
       expect(b).not.toMatch(/(^|[;\s])padding\s*:/);
       expect(b).not.toMatch(/padding-(top|bottom|block)/);
     }
+  });
+
+  it("on a phone the Build chip sits beside the round chip, not beside the guide (which widens while a note shows)", () => {
+    expect(CSS).toMatch(/@media \(max-width: 767px\) \{ \.lg-build-chip \{ left: 58px; \} \}/);
+  });
+
+  it("the phone hint chip wraps inside the guide instead of running under the back-to-top button", () => {
+    const hint = blocks(".lg-chip.is-hint .lg-chip-t").join(" ");
+    expect(hint).toMatch(/white-space: normal/);
+    expect(blocks(".lg-chip.is-hint").join(" ")).toMatch(/max-width: 100%/);
   });
 
   it("the reel keeps a heading on phones, where its side card is hidden", () => {
