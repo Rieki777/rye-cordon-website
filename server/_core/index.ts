@@ -103,6 +103,13 @@ async function startServer() {
   });
 }
 
+// A request handler that fails after an await rejects a promise Express 4
+// never sees. Log it and keep serving: by default Node would exit, and one
+// bad request would take the site down.
+process.on("unhandledRejection", (reason: unknown) => {
+  console.error("[Server] unhandled rejection:", reason instanceof Error ? reason.stack ?? reason.message : reason);
+});
+
 // A server that cannot start safely (no signing secret, no usable store
 // setting) says why in one line and stops, rather than running half set up.
 startServer().catch((e: unknown) => {

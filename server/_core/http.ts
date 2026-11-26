@@ -90,6 +90,13 @@ export function wwwRedirect(req: Request, res: Response, next: NextFunction) {
 }
 
 /** Cache-Control for a file served from the built client folder. */
+/** Types the static server's mime table doesn't know (it sends AVIF as octet-stream). */
+export function staticContentType(filePath: string): string | undefined {
+  if (/\.avif$/i.test(filePath)) return "image/avif";
+  if (/\.webmanifest$/i.test(filePath)) return "application/manifest+json";
+  return undefined;
+}
+
 export function staticCacheControl(filePath: string): string {
   const p = filePath.replace(/\\/g, "/");
   if (/\.html?$/i.test(p)) return "no-cache";

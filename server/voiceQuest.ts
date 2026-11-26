@@ -149,11 +149,17 @@ async function isInboxToken(token: string | undefined) {
   }
 }
 
-function readCookie(req: Request, name: string) {
+/** A cookie's value, or undefined. A malformed escape reads as no cookie, never a throw. */
+export function readCookie(req: Pick<Request, "headers">, name: string) {
   const raw = req.headers.cookie ?? "";
   for (const part of raw.split(";")) {
     const [k, ...v] = part.trim().split("=");
-    if (k === name) return decodeURIComponent(v.join("="));
+    if (k !== name) continue;
+    try {
+      return decodeURIComponent(v.join("="));
+    } catch {
+      return undefined;
+    }
   }
   return undefined;
 }

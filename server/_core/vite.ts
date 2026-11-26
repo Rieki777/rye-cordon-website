@@ -6,7 +6,7 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 import { injectMeta, metaFor } from "../../shared/pageMeta";
-import { isRealPage, isWeddingPage, notFoundHead, staticCacheControl, WEDDING_PAGE_HEADERS, weddingHead } from "./http";
+import { isRealPage, isWeddingPage, notFoundHead, staticCacheControl, staticContentType, WEDDING_PAGE_HEADERS, weddingHead } from "./http";
 import { getBlogPostBySlug } from "../../client/src/data/blogPosts";
 import { getEdition } from "../../client/src/data/books";
 
@@ -64,6 +64,9 @@ export function serveStatic(app: Express) {
     );
   }
 
+  // the raw template is not a page: send /index.html home
+  app.get("/index.html", (_req, res) => res.redirect(301, "/"));
+
   // index: false so "/" also goes through the meta-writing fallback below.
   // Fingerprinted /assets live a year; other files a week; HTML always revalidates.
   app.use(
@@ -71,6 +74,9 @@ export function serveStatic(app: Express) {
       index: false,
       setHeaders: (res, filePath) => {
         res.setHeader("Cache-Control", staticCacheControl(filePath));
+        // set here, before send() picks a type, so it wins
+        const type = staticContentType(filePath);
+        if (type) res.setHeader("Content-Type", type);
       },
     })
   );
