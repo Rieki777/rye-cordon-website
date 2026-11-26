@@ -7,9 +7,9 @@
  * The eight gauges are the nine layers, the harvest year, how much of the food
  * grows like a forest, water, soil
  * builders, bloom for the bees, homes for wild neighbors and shelter from the
- * wind. After them comes "Design in this order": water, ways, shelter and
- * buildings, areas, trees, the smaller layers and soil, with a tick for each
- * kind of thing the design already holds.
+ * wind. After them comes "Design in this order", Yeomans' scale of permanence
+ * (climate, the shape of the land, water, ways in, trees, buildings, fences and
+ * soil), with a tick for each kind of thing the design already holds.
  *
  * Pure functions with no React and no network. The wording works for a wedding
  * and for a land design alike, so it never names a wedding.
@@ -18,6 +18,8 @@
 import { plantPoints } from "./geometry";
 import { CLIMATE_FIRST, PLANTS, lifeAt, plantById, plantWord, type Plant } from "./plants";
 import { compassVector, harvestBySeason, layerCounts, layerOf } from "./land";
+import { SCALE_OF_PERMANENCE, type ScaleStep } from "./keyline";
+import { coldWind, windShelter } from "./scent";
 import { LAYERS, ROLE_KIND, SEASONS, gardenStyle, type Compass, type Land, type Layer, type Plan, type Season } from "./types";
 
 /** Where a next step can take the person: a palette group, and a layer to choose in it. */
@@ -311,7 +313,8 @@ export function wholeness(plan: Plan): Gauge[] {
 
   /* ---- shelter from the wind ---- */
   const wind: Gauge = (() => {
-    const from = land.windFrom;
+    // the cold season's wind is the one a windbreak is for: the open data's cooler months, else the land's own
+    const from = coldWind(land)?.from;
     if (!from) {
       return {
         id: "wind",
@@ -339,6 +342,17 @@ export function wholeness(plan: Plan): Gauge[] {
     const target = 5;
     const side = COMPASS_WORD[from];
     const picks = suggest(land, (p) => p.jobs.includes("windbreak") && p.layer <= 3 && p.crownM <= 8);
+    const shelter = windShelter(plan).suggestions[0];
+    const next = (() => {
+      if (value >= target) return "Nothing to add. A row takes a few years to give real shelter.";
+      const plain = `Plant a row along the ${side} edge. ${picks.length ? `${cap(names(picks))} do this well.` : ""}`.trim();
+      if (!shelter) return plain;
+      if (shelter.line && shelter.clearOfWinterSun) {
+        const plants = shelter.plantIds.map((id) => plantById(id)).filter((p): p is Plant => !!p).slice(0, 2);
+        return `A gentle line of ${names(plants)} across the wind has a place on your land that leaves the winter sun on ${shelter.label}.`;
+      }
+      return `I could not find a place for a tall windbreak that leaves the winter sun, so a low hedge on the ${side} side would shelter without taking the light.`;
+    })();
     return {
       id: "wind",
       title: "Shelter from wind",
@@ -346,7 +360,7 @@ export function wholeness(plan: Plan): Gauge[] {
       target,
       unit: "windbreak plants on the windward side",
       sentence: value ? `${value.toLocaleString("en-US")} windbreak ${value === 1 ? "plant stands" : "plants stand"} on the ${side} side, where the wind comes from.` : `Nothing shelters the ${side} side yet, where the wind comes from.`,
-      next: value >= target ? "Nothing to add. A row takes a few years to give real shelter." : `Plant a row along the ${side} edge. ${picks.length ? `${cap(names(picks))} do this well.` : ""}`.trim(),
+      next,
       ...(value < target ? { go: { label: "Open the living fence", group: "fence" } } : {}),
       whole: value >= target,
     };
@@ -370,12 +384,12 @@ export const wholeCount = (gauges: Gauge[]) => gauges.filter((g) => g.whole).len
 /* ---------------- design in this order ---------------- */
 
 export interface OrderStep {
-  id: "water" | "ways" | "shelter" | "areas" | "trees" | "smaller" | "soil";
+  id: ScaleStep["id"];
   title: string;
   why: string;
   /** the design already holds something of this kind */
   done: boolean;
-  /** the palette group that holds it */
+  /** the palette group that holds it, or "sun" for the Sun, wind and water panel */
   group: string;
   button: string;
 }
@@ -384,22 +398,37 @@ export interface OrderStep {
 export const ORDER_SOURCE =
   "The order follows P. A. Yeomans' Keyline scale of permanence, from what is hardest to change to what is easiest, woven with what the Ringing Cedars books ask of a family's land.";
 
+/** what each step of the scale has for a button, and where it opens */
+const ORDER_BUTTONS: Record<ScaleStep["id"], { group: string; button: string }> = {
+  climate: { group: "sun", button: "See the sun and wind" },
+  "land-shape": { group: "sun", button: "See how the land lies" },
+  water: { group: "water", button: "Open water" },
+  ways: { group: "shelter", button: "Open paths" },
+  trees: { group: "fruit", button: "Open trees" },
+  buildings: { group: "shelter", button: "Open buildings" },
+  fences: { group: "fence", button: "Open the living fence" },
+  soil: { group: "soil", button: "Open soil" },
+};
+
+/** The steps are Yeomans' scale of permanence, in his order, with his reasons put plainly. */
 export function designOrder(plan: Plan): OrderStep[] {
   const roles = new Set(plan.items.map((i) => i.role));
   const any = (...r: string[]) => r.some((x) => roles.has(x as never));
   const counts = layerCounts(plan);
-  const small = ([3, 4, 5, 6, 7, 8, 9] as Layer[]).reduce((n, l) => n + counts[l], 0);
+  const land = plan.land;
   const helpers = plan.items.some((i) => {
     const p = plantById(i.plantId);
     return !!p && (p.jobs.includes("nitrogen") || p.jobs.includes("mulch"));
   });
-  return [
-    { id: "water", title: "Water", why: "It decides where everything else can go, so I look at it first.", done: any("pond", "tank", "well", "creek", "swale", "greywater"), group: "water", button: "Open water" },
-    { id: "ways", title: "Ways", why: "Paths and cart tracks are hard to move later, and everything is planted around them.", done: any("path"), group: "shelter", button: "Open paths" },
-    { id: "shelter", title: "Shelter and buildings", why: "Where the house and sheds stand shapes the wind, the shade and the walk to the garden.", done: any("house", "building", "sleep-shelter", "bath", "gazebo", "hens", "goats", "hives"), group: "shelter", button: "Open buildings" },
-    { id: "areas", title: "Areas", why: "Name the garden, the pasture and the wild corner so each has room before the trees fill in.", done: any("zone", "garden"), group: "shelter", button: "Open areas" },
-    { id: "trees", title: "Trees", why: "Trees take the longest to grow and the longest to move, so they go in early.", done: counts[1] + counts[2] > 0, group: "fruit", button: "Open trees" },
-    { id: "smaller", title: "The smaller layers", why: "Shrubs, herbs, roots, vines and mushrooms fill in beneath the trees.", done: small > 0, group: "forest", button: "Open the layers" },
-    { id: "soil", title: "Soil", why: "Compost and soil helpers keep everything else fed, and they can grow along the way.", done: any("compost", "blackwater") || helpers, group: "soil", button: "Open soil" },
-  ];
+  const done: Record<ScaleStep["id"], boolean> = {
+    climate: !!land.facts || land.zone != null,
+    "land-shape": !!(land.slopeFaces ?? land.facts?.slopeFaces),
+    water: any("pond", "tank", "well", "creek", "swale", "greywater"),
+    ways: any("path"),
+    trees: counts[1] + counts[2] > 0,
+    buildings: any("house", "building", "sleep-shelter", "bath", "gazebo", "hens", "goats", "hives"),
+    fences: any("fence-tree", "fence-shrub", "zone"),
+    soil: any("compost", "blackwater") || helpers,
+  };
+  return SCALE_OF_PERMANENCE.map((s) => ({ id: s.id, title: s.name, why: s.why, done: done[s.id], ...ORDER_BUTTONS[s.id] }));
 }

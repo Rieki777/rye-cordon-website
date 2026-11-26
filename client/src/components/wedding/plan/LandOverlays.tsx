@@ -14,6 +14,8 @@ import { useContext, useEffect, useRef, useState, type KeyboardEvent, type Point
 import { MapViewContext, clientToLand, zoomStep } from "@/components/wedding/map/view";
 import type { Land, Point } from "@shared/wedding/types";
 import { cornerMove, keyStep, onLand, r1, sideMiddle } from "./helpers";
+import { ovalPath, smoothThrough } from "./nature";
+import type { MapMarks } from "./SunPanel";
 
 const INK = "#1F4A4A";
 const GOLD = "#FFF4C9";
@@ -75,13 +77,15 @@ export interface DraftLineProps {
   onFirst?: () => void;
   /** names the first point's button */
   firstLabel?: string;
+  /** draw the line as one smooth curve through the points, the way a creek, a swale or a path lies */
+  smooth?: boolean;
 }
 
-export function DraftLine({ points, landW, closing, onFirst, firstLabel }: DraftLineProps) {
+export function DraftLine({ points, landW, closing, onFirst, firstLabel, smooth }: DraftLineProps) {
   const ref = useRef<SVGGElement>(null);
   const u = useMetersPerPx(ref, landW);
   if (points.length === 0) return <g ref={ref} />;
-  const d = points.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ");
+  const d = smooth ? smoothThrough(points) : points.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ");
   const first = points[0];
   return (
     <g ref={ref}>
@@ -291,6 +295,50 @@ export function BoundaryEditor({ corners, land, selected, onSelect, onCommit, on
           </g>
         );
       })}
+    </g>
+  );
+}
+
+/* ---------------- the places a card suggests ---------------- */
+
+/** The places an open card marks on the map: numbered gold dots, a plain dot for a window, and dashed lines. */
+export function SuggestionMarks({ marks, landW }: { marks: MapMarks[]; landW: number }) {
+  const ref = useRef<SVGGElement>(null);
+  const u = useMetersPerPx(ref, landW);
+  return (
+    <g ref={ref} pointerEvents="none">
+      {marks.flatMap((m, k) =>
+        m.lines.map((l, i) => (
+          <g key={`l${k}-${i}`}>
+            <path d={smoothThrough(l)} fill="none" stroke="#FFFFFF" strokeWidth={6 * u} strokeLinecap="round" strokeLinejoin="round" />
+            <path d={smoothThrough(l)} fill="none" stroke={INK} strokeWidth={3 * u} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={`${8 * u} ${6 * u}`} />
+          </g>
+        )),
+      )}
+      {marks.flatMap((m, k) =>
+        m.dots.map((d, i) =>
+          d.n ? (
+            <Dot key={`d${k}-${i}`} at={d.at} n={d.n} u={u} tone="gold" />
+          ) : (
+            <circle key={`d${k}-${i}`} cx={d.at.x} cy={d.at.y} r={d.tone === "ink" ? 6 * u : 10 * u} fill={d.tone === "ink" ? INK : "#F2C94C"} stroke="#FFFFFF" strokeWidth={2 * u} />
+          ),
+        ),
+      )}
+    </g>
+  );
+}
+
+/* ---------------- the oval an area will be, before it is placed ---------------- */
+
+/** A rounded, dashed oval where a new area would go, so what you see while placing is as soft as what you get. */
+export function AreaGhost({ at, w, h, landW }: { at: Point; w: number; h: number; landW: number }) {
+  const ref = useRef<SVGGElement>(null);
+  const u = useMetersPerPx(ref, landW);
+  return (
+    <g ref={ref} pointerEvents="none">
+      <path d={ovalPath(at, w, h)} fill={GOLD} fillOpacity={0.35} stroke="#FFFFFF" strokeWidth={5 * u} />
+      <path d={ovalPath(at, w, h)} fill="none" stroke={INK} strokeWidth={2.5 * u} strokeDasharray={`${8 * u} ${6 * u}`} />
+      <circle cx={at.x} cy={at.y} r={4 * u} fill={INK} stroke="#FFFFFF" strokeWidth={1.5 * u} />
     </g>
   );
 }

@@ -20,6 +20,9 @@ import { areaQty, autoLabel, crownSentence, duplicateOf, fromLibrary, kindOf, la
 import { useNow } from "./hooks";
 import { GROWING_SOURCE, GROWING_STEPS, sizeForGrowing, type Growing } from "./growing";
 import GardenPanel from "./GardenPanel";
+import WindowsField from "./Windows";
+import { ScentCard, type OnMarks } from "./SunPanel";
+import { hasWindowsRole, isRound, reshape, treeShadeLine } from "./nature";
 
 const SIZES = [
   { value: "bare-root", label: "Bare root" },
@@ -43,9 +46,11 @@ export interface ItemPanelProps {
   onStamp: (item: Item) => void;
   /** open the guild sheet for this tree */
   onGuild?: (item: Item) => void;
+  /** a card in this panel marks its places on the map while it is open */
+  onMarks?: OnMarks;
 }
 
-export default function ItemPanel({ item, plan, seat, years, notes, taken, onGone, onSelect, onStamp, onGuild }: ItemPanelProps) {
+export default function ItemPanel({ item, plan, seat, years, notes, taken, onGone, onSelect, onStamp, onGuild, onMarks }: ItemPanelProps) {
   const { act, error } = useWedding();
   const now = useNow(15000);
   const [confirm, setConfirm] = useState(false);
@@ -65,6 +70,8 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
     void patch({ growing: g, ...(size && size !== item.size ? { size } : {}) });
   };
   const crown = crownSentence(item, years);
+  // a grown tree that would take the winter sun from the house or the garden: one calm sentence, or nothing
+  const shade = treeShadeLine(plan, item);
   const tied = plan.items.filter((i) => i.companionOf === item.id);
   // the small plants and materials at a tree's foot, and the helpers a guild planted around it
   const small = tied.filter((i) => i.role !== "layer-plant");
@@ -164,6 +171,8 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
         {item.size ? `, ${SIZES.find((s) => s.value === item.size)?.label.toLowerCase()}` : ""}.
         {crown ? ` ${crown}` : ""}
       </p>
+      {shade ? <p className="m-0 mt-1 text-[15px] text-[var(--wr-river-deep)]">{shade}</p> : null}
+      {shade ? <p className="m-0 mt-1 text-[15px] text-[var(--wr-river-deep)]">{shade}</p> : null}
       {fromLibrary(item) ? (
         <p className="m-0 mt-1 text-[13px] text-[var(--wr-soft)]">
           Plant data from{" "}
@@ -265,6 +274,23 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
         onSave={(qty) => void patch({ qty: Math.round(qty) })}
         hint={item.row ? `The row is ${r1(item.at && item.row ? lengthOf(item.at, item.row) : 0)} m long.` : undefined}
       />}
+
+      {hasWindowsRole(item) && item.at ? (
+        <>
+          <div className="mt-3 flex flex-col gap-1">
+            <div>
+              <Button variant="outline" onClick={() => void patch({ area: reshape(item) })}>
+                {isRound(item) ? "Make it long" : "Make it round"}
+              </Button>
+            </div>
+            <p className="m-0 text-[13px] text-[var(--wr-soft)]">{isRound(item) ? "It is round to begin with, the way a house grows out of the land." : "It is long now. Make it round again any time."}</p>
+          </div>
+          <WindowsField item={item} upIs={land.upIs} onChange={(windows) => void patch({ windows })} />
+          <div className="mt-3">
+            <ScentCard plan={plan} itemId={item.id} onMarks={onMarks} />
+          </div>
+        </>
+      ) : null}
 
       {item.at ? (
         <>

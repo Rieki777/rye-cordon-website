@@ -1838,3 +1838,53 @@ describe("no line: the old layout is unchanged, to the byte", () => {
     }
   });
 });
+
+describe("the winter shade and the scent notes", () => {
+  const seen = { touchedBy: "a" as const, touchedAt: "2026-11-02T10:00:00.000Z" };
+  const home = (windows?: Compass[]): Item => ({ id: "h1", role: "house", label: "the house", at: { x: 50, y: 60 }, area: { w: 6, h: 6 }, qty: 1, when: "day", gift: { open: false }, ...(windows ? { windows } : {}), ...seen }) as Item;
+  const oak = (at: Point): Item => ({ id: "o1", role: "great-tree", plantId: "oak", label: "the oak", at, qty: 1, when: "day", gift: { open: false }, ...seen }) as Item;
+  const world = (items: Item[], over: Partial<Land> = {}): Plan => ({ ...plan(landOf({ windFrom: "W", facts: { lat: 45, lon: 2, credit: "x", at: "2026-11-02T10:00:00.000Z" }, ...over }), []), items });
+
+  it("says once, gently, that a grown tree would shade the house in winter, with the tree to look at", () => {
+    const notes = landNotes(world([home(), oak({ x: 50, y: 75 })]));
+    const n = notes.find((x) => x.id === "shade:o1")!;
+    expect(n.itemId).toBe("o1");
+    expect(n.tone).toBe("ask");
+    expect(n.text).toMatch(/the oak would shade the house for .* on the shortest day/);
+    expect(n.text).toMatch(/a spot a little farther away/);
+    expect(notes.filter((x) => x.id.startsWith("shade:"))).toHaveLength(1);
+  });
+
+  it("says nothing when the tree's shadow falls away from the house", () => {
+    expect(landNotes(world([home(), oak({ x: 50, y: 20 })])).some((x) => x.id.startsWith("shade:"))).toBe(false);
+  });
+
+  it("says a house with windows has nothing fragrant upwind, with the house to look at, and not when it has", () => {
+    const notes = landNotes(world([home(["W"])]));
+    const n = notes.find((x) => x.id === "scent:h1")!;
+    expect(n.itemId).toBe("h1");
+    expect(n.tone).toBe("ask");
+    expect(n.text).toMatch(/breeze here comes from the west, and nothing fragrant stands upwind of the windows of the house/);
+    expect(n.text).toMatch(/Sun, wind and water/);
+    // no windows, no note
+    expect(landNotes(world([home()])).some((x) => x.id.startsWith("scent:"))).toBe(false);
+    // a lavender upwind of the window answers it
+    const lavender = { id: "l1", role: "layer-plant", layer: 3, plantId: "lavender", label: "lavender", at: { x: 40, y: 60 }, qty: 1, when: "day", gift: { open: false }, ...seen } as Item;
+    expect(landNotes(world([home(["W"]), lavender])).some((x) => x.id.startsWith("scent:"))).toBe(false);
+    // and no wind to read, no note
+    expect(landNotes(world([home(["W"])], { windFrom: undefined, facts: undefined })).some((x) => x.id.startsWith("scent:"))).toBe(false);
+  });
+
+  it("stays inside the cap of eight, in a calm voice, with at most two of the new notes", () => {
+    const crowd: Item[] = [home(["W"]), oak({ x: 50, y: 75 }), oak({ x: 52, y: 78 }), ...Array.from({ length: 6 }, (_, k) => ({ ...oak({ x: 10 + k * 5, y: 10 }), id: `o${k + 5}`, plantId: "walnut" }) as Item)];
+    for (const items of [crowd, [home(["W"]), oak({ x: 50, y: 75 })], []]) {
+      const notes = landNotes(world(items));
+      expect(notes.length).toBeLessThanOrEqual(8);
+      expect(notes.filter((x) => x.id.startsWith("shade:") || x.id.startsWith("scent:")).length).toBeLessThanOrEqual(2);
+      for (const x of notes.filter((n) => n.id.startsWith("shade:") || n.id.startsWith("scent:"))) {
+        expect(x.text).not.toMatch(/[–—!]/);
+        expect(x.text).not.toMatch(/wedding|bride|groom/i);
+      }
+    }
+  });
+});

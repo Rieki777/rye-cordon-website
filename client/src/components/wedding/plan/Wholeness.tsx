@@ -4,7 +4,7 @@
  * design stands, each with a plain sentence and one small next step, and a
  * button that takes you to the right place in the palette. Closed, it is one
  * line on a phone ("6 of 9 layers, food in 3 seasons"). Under it sits a second
- * small fold, "Design in this order". There is nothing to win here, and no red.
+ * small fold, "Design in this order", Yeomans' scale of permanence. There is nothing to win here, and no red.
  */
 
 import { useId, useState } from "react";
@@ -14,11 +14,6 @@ import { ORDER_SOURCE, designOrder, wholeCount, wholeness, wholenessLine, type G
 import type { Plan } from "@shared/wedding/types";
 import { kindOf, wordsFor } from "./helpers";
 
-/** Where the order speaks of food, it speaks of a forest, a meadow or a savanna, not of beds. */
-const ORDER_WORDS: Record<string, string> = {
-  areas: "Name the garden as a mixed meadow of food, and the pasture and the wild corner, so each has room before the trees fill in.",
-  smaller: "Shrubs, herbs, roots, vines and mushrooms fill in beneath the trees, the way a forest, a meadow or a savanna holds its food.",
-};
 const ORDER_LEAN = "I lean toward food that grows like a forest, a meadow or a savanna: many kinds together, and few straight rows.";
 
 /** A small ring, filled as far as the gauge has come. The words beside it say the same thing. */
@@ -127,7 +122,7 @@ export default function Wholeness({ plan, onGo, defaultOpen = false, defaultOrde
                       {i + 1}. {s.title}
                       <span className="sr-only">{s.done ? ", something is there" : ", nothing yet"}</span>
                     </h3>
-                    <p className="m-0 text-[15px]">{ORDER_WORDS[s.id] ?? s.why}</p>
+                    <p className="m-0 text-[15px]">{s.why}</p>
                     <div>
                       <Button variant="outline" onClick={() => onGo({ label: s.button, group: s.group })}>
                         {s.button}

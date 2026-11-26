@@ -12,6 +12,7 @@ import { demoDocs } from "../../shared/wedding/demo";
 import { PLANTS, plantById } from "../../shared/wedding/plants";
 import { polycultureFor } from "../../shared/wedding/polyculture";
 import { LAYERS, type Climate, type Item, type Plan } from "../../shared/wedding/types";
+import { SCALE_OF_PERMANENCE } from "../../shared/wedding/keyline";
 import { ORDER_SOURCE, designOrder, wholeCount, wholeness, wholenessLine, type Gauge, type GaugeId } from "../../shared/wedding/wholeness";
 
 const sample = () => demoDocs().plan;
@@ -245,6 +246,23 @@ describe("water, soil, homes and wind, one at a time", () => {
     expect(unknown.go).toBeUndefined();
   });
 
+  it("wind: reads the cold season's wind and the windbreak the land can hold, and says so when a tall one would take the light", () => {
+    const west = mk({ role: "fence-tree", plantId: "italian-cypress", layer: undefined, label: "the cypresses", at: { x: 3, y: 10 }, row: { x: 3, y: 60 }, qty: 8 });
+    const house = mk({ role: "house", label: "the house", at: { x: 50, y: 50 }, area: { w: 6, h: 6 } });
+    // the cooler months' wind is the one the gauge looks to, not the year's
+    const facts = { lat: 45, lon: 2, credit: "x", at: "2026-11-25T10:00:00.000Z", windFrom: "W" as const, winterWindFrom: "N" as const };
+    const cold = by(wholeness(withLand(sample(), { windFrom: "W", facts, upIs: "N" }, [house])), "wind");
+    expect(cold.sentence).toBe("Nothing shelters the north side yet, where the wind comes from.");
+    expect(cold.next).toMatch(/gentle line of .* across the wind has a place on your land that leaves the winter sun on the house/);
+    expect(cold.go).toMatchObject({ group: "fence" });
+    // no room for a tall windbreak: say so, and offer the low hedge
+    const small = withLand(sample(), { widthM: 24, depthM: 24, windFrom: "S", facts: { ...facts, winterWindFrom: "S" }, upIs: "N" }, [{ ...house, at: { x: 12, y: 12 } }]);
+    expect(by(wholeness(small), "wind").next).toMatch(/low hedge on the south side would shelter without taking the light/);
+    // a plan with no house or garden keeps the old plain next step
+    expect(by(wholeness(withLand(sample(), { windFrom: "W", upIs: "N" }, [west])), "wind").whole).toBe(true);
+    expect(by(wholeness(withLand(sample(), { windFrom: "W", facts: undefined, upIs: "N" }, [])), "wind").next).toMatch(/^Plant a row along the west edge/);
+  });
+
   it("bloom: a cold land is whole with three seasons", () => {
     const g = by(wholeness(withLand(sample(), { climate: "cold", zone: 4 }, [plantItem("apple"), plantItem("linden"), plantItem("hazel")])), "bloom");
     expect(g.target).toBe(3);
@@ -254,17 +272,21 @@ describe("water, soil, homes and wind, one at a time", () => {
 });
 
 describe("design in this order", () => {
-  it("lists water, ways, shelter and buildings, areas, trees, the smaller layers and soil, with a tick for what is there", () => {
+  it("lists Yeomans' scale of permanence in his order, with a tick for what is there", () => {
     const empty = designOrder(bare());
-    expect(empty.map((s) => s.id)).toEqual(["water", "ways", "shelter", "areas", "trees", "smaller", "soil"]);
-    expect(empty.every((s) => !s.done)).toBe(true);
+    expect(empty.map((s) => s.id)).toEqual(SCALE_OF_PERMANENCE.map((s) => s.id));
+    expect(empty.map((s) => s.title)).toEqual(SCALE_OF_PERMANENCE.map((s) => s.name));
+    expect(empty.map((s) => s.why)).toEqual(SCALE_OF_PERMANENCE.map((s) => s.why));
+    // nothing is placed, so only the steps read from the place itself can be ticked
+    expect(empty.filter((s) => s.done).every((s) => s.group === "sun")).toBe(true);
     const full = designOrder(sample());
     expect(full.find((s) => s.id === "water")!.done).toBe(true);
     expect(full.find((s) => s.id === "ways")!.done).toBe(false);
     expect(full.find((s) => s.id === "trees")!.done).toBe(true);
-    expect(full.find((s) => s.id === "smaller")!.done).toBe(true);
+    expect(full.find((s) => s.id === "buildings")!.done).toBe(true);
     for (const s of full) {
-      expect(groupsOf(sample()), s.id).toContain(s.group);
+      // the first two steps are read from the sky and the ground, in the sun, wind and water panel
+      expect(s.group === "sun" ? new Set(["sun"]) : groupsOf(sample()), s.id).toContain(s.group);
       expect(s.why.split(/[.!?]\s/).length).toBe(1);
       expect(s.button.length).toBeGreaterThan(3);
     }

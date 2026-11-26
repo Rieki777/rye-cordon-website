@@ -32,7 +32,8 @@ import { LandNotes, NoteComposer, Talking } from "./Notes";
 import Palette from "./Palette";
 import LandPanel from "./LandPanel";
 import { BoundaryControls, LineControls, ScaleControls, StampControls } from "./LandTools";
-import { BoundaryEditor, DraftLine, MeasurePins } from "./LandOverlays";
+import { AreaGhost, BoundaryEditor, DraftLine, MeasurePins, SuggestionMarks } from "./LandOverlays";
+import SunPanel, { type MapMarks } from "./SunPanel";
 import WhatIsIt from "./WhatIsIt";
 import GuildSheet, { GuildOffer } from "./GuildSheet";
 import Wholeness from "./Wholeness";
@@ -54,8 +55,10 @@ import {
   lineItem,
   roleLabel,
   sizeWords,
-  startRectangle,
   undoPoint,
+  editedLineStep,
+  softShapeStep,
+  tracedLineStep,
   type ScaleResult,
   areaItem,
   childItem,
@@ -70,6 +73,8 @@ import {
   onLand as clampPoint,
   paletteFor,
   placeItem,
+  placeArea,
+  areaDefault,
   rowItem,
   singleItem,
   whoIsHere,
@@ -223,6 +228,22 @@ export default function DesignStage() {
   const [showGroup, setShowGroup] = useState<{ id: string; n: number } | null>(null);
   // "What grows here?": the garden just placed, until its mix is planted or put off
   const [growsHere, setGrowsHere] = useState<string | null>(null);
+  // an open sun, wind or Keyline card marks its places on the map while it is open
+  const [marks, setMarksState] = useState<Record<string, MapMarks>>({});
+  const setMarks = useCallback((key: string, m: MapMarks | null) => {
+    setMarksState((prev) => {
+      if (!m) {
+        if (!(key in prev)) return prev;
+        const { [key]: _gone, ...rest } = prev;
+        return rest;
+      }
+      return { ...prev, [key]: m };
+    });
+  }, []);
+  // "See the sun and wind" asks for the sun panel
+  const [sunShow, setSunShow] = useState<{ n: number } | null>(null);
+  // an area about to be placed: a rounded oval shows where, and a tap elsewhere moves it
+  const [areaAt, setAreaAt] = useState<Point | null>(null);
 
   // a "where it is now" choice an earlier version kept in this browser moves onto its plant, once, then is cleared
   const movedFor = useRef<string | null>(null);
@@ -431,10 +452,8 @@ export default function DesignStage() {
         return;
       }
       if (t === "area" && c.kind === "place" && c.role === "zone") {
-        const item = placeItem("zone", at, p);
-        const r = await addItem(item);
-        if (r?.id) setSaid("Placed. Give it a name in its details, and set its size.");
-        return;
+        setAreaAt(at);
+        return setSaid("The oval shows where it would sit. Tap again to move it, or place it here.");
       }
       if (!isPlantChoice(c)) return setSaid("Rows and areas are for plants. Choose a plant first.");
       if (t === "row") {
@@ -447,8 +466,8 @@ export default function DesignStage() {
         return;
       }
       if (t === "area") {
-        await addItem(areaItem(c, at, p));
-        return;
+        setAreaAt(at);
+        return setSaid("The oval shows where it would sit. Tap again to move it, or place it here.");
       }
       if (t === "child") {
         const tree = c.kind === "plant" && plantsFor("child-tree", p.land).some((x) => x.id === c.plantId) ? c : { kind: "plant" as const, role: "child-tree" as ItemRole, plantId: plantsFor("child-tree", p.land)[0]?.id ?? "" };
@@ -480,6 +499,7 @@ export default function DesignStage() {
     setStamp(null);
     setStamped(0);
     setRowStart(null);
+    setAreaAt(null);
   };
   const chooseTool = (t: Tool) => {
     setTool(t);
@@ -517,6 +537,8 @@ export default function DesignStage() {
   /** a next step from the gauges: open the right palette group, and choose the layer when it names one */
   const goTo = (go: GaugeGo) => {
     setMode("map");
+    // the first two steps of the scale of permanence are read from the sky and the ground, not from the palette
+    if (go.group === "sun") return setSunShow({ n: Date.now() });
     setShowGroup({ id: go.group, n: Date.now() });
     if (go.layer) {
       choose({ kind: "layer", role: "layer-plant", layer: go.layer });
@@ -545,6 +567,18 @@ export default function DesignStage() {
     setMode("map");
     setSaid("");
     mapTop.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+
+  /** "Place it here": the area the soft oval showed, with its size set, a little longer than wide */
+  const putArea = async () => {
+    const { choice: c, plan: p } = live.current;
+    if (!c || !areaAt) return;
+    const item = c.kind === "place" && c.role === "zone" ? placeItem("zone", areaAt, p) : isPlantChoice(c) ? areaItem(c, areaAt, p) : null;
+    const r = await addItem(item);
+    if (r) {
+      setAreaAt(null);
+      setSaid("Placed. Its details are beside the map, and you can change its size there.");
+    }
   };
 
   /** "Put it here": what the palette holds, at the dot */
@@ -584,11 +618,12 @@ export default function DesignStage() {
       setSaid(`The scale is set. Your land is now ${sizeWords(r)}.`);
     }
   };
-  const saveBoundary = (corners: Point[]) => act({ step: "land.set", boundary: corners });
+  // a line that was dreamed as a flowing shape stays one while its corners are moved: a plain boundary step would make it a traced line
+  const saveBoundary = (corners: Point[]) => act(editedLineStep(plan.land, corners));
   const closeBoundary = async () => {
     const pts = live.current.draw;
     if (pts.length < 3) return;
-    const r = await act({ step: "land.set", boundary: pts });
+    const r = await act(tracedLineStep(pts));
     if (r) {
       setDraw([]);
       setSaid("The property line is set. Its corners are handles now: drag one to move it.");
@@ -608,7 +643,7 @@ export default function DesignStage() {
   };
   const changeBoundary = async (next: Point[] | null, select: number | null) => {
     if (!next) return;
-    const r = await act({ step: "land.set", boundary: next });
+    const r = await act(editedLineStep(plan.land, next));
     if (r) setCorner(select);
   };
   const gift = async (role: ItemRole) => {
@@ -685,8 +720,8 @@ export default function DesignStage() {
                 : `Tap where the row of ${what} starts.`
               : tool === "area"
                 ? choice?.kind === "place" && choice.role === "zone"
-                  ? "Tap the middle of the area. Name it and set its size after."
-                  : `Tap the middle of the area of ${what}. You can set its size after.`
+                  ? "Tap the land where the area goes. A soft oval shows its place, and you name it and set its size after."
+                  : `Tap the land where the area of ${what} goes. A soft oval shows its place, and you can set its size after.`
                 : `Tap the land to plant a tree for a child.`;
 
   /* ---------- the pieces ---------- */
@@ -733,6 +768,14 @@ export default function DesignStage() {
           ) : null}
         </>
       ) : null}
+      {tool === "area" && areaAt ? (
+        <div className="wr-btnrow">
+          <Button onClick={() => void putArea()}>Place it here</Button>
+          <Button variant="quiet" onClick={() => setAreaAt(null)}>
+            Not there
+          </Button>
+        </div>
+      ) : null}
       {rowStart ? (
         <div>
           <Button variant="quiet" onClick={() => setRowStart(null)}>
@@ -751,7 +794,7 @@ export default function DesignStage() {
           corner={corner}
           onClose={() => void closeBoundary()}
           onUndo={() => setDraw(undoPoint(draw))}
-          onRectangle={() => void act({ step: "land.set", boundary: startRectangle(plan.land) })}
+          onSoftShape={() => void act(softShapeStep(plan.land, plan.id))}
           onRemoveCorner={() => corner !== null && plan.land.boundary && void changeBoundary(cornerRemove(plan.land.boundary, corner), null)}
           onAddAfter={() => corner !== null && plan.land.boundary && void changeBoundary(cornerInsert(plan.land.boundary, corner), corner + 1)}
           onClear={async () => {
@@ -790,7 +833,7 @@ export default function DesignStage() {
 
   const w = plan.land.widthM;
   const editingLine = tool === "boundary" && !!plan.land.boundary;
-  const overlay =
+  const toolOverlay =
     tool === "scale" ? (
       <MeasurePins pins={scalePins} landW={w} />
     ) : tool === "boundary" ? (
@@ -808,9 +851,19 @@ export default function DesignStage() {
         <DraftLine points={draw} landW={w} closing onFirst={() => void closeBoundary()} firstLabel="Close the line at the first corner" />
       )
     ) : tool === "line" ? (
-      <DraftLine points={draw} landW={w} />
+      <DraftLine points={draw} landW={w} smooth />
     ) : tool === "walk" ? (
       walk.overlay
+    ) : undefined;
+  const shownMarks = Object.values(marks);
+  const ghost = tool === "area" && areaAt && choice ? (choice.kind === "place" && choice.role === "zone" ? placeArea("zone", plan.land) : isPlantChoice(choice) ? areaDefault(choice.role, plan.land) : null) : null;
+  const overlay =
+    toolOverlay || shownMarks.length || (ghost && areaAt) ? (
+      <>
+        {toolOverlay}
+        {ghost && areaAt ? <AreaGhost at={areaAt} w={ghost.w} h={ghost.h} landW={w} /> : null}
+        {shownMarks.length ? <SuggestionMarks marks={shownMarks} landW={w} /> : null}
+      </>
     ) : undefined;
 
   const map = (
@@ -852,6 +905,7 @@ export default function DesignStage() {
       onSelect={(id) => setSelectedId(id)}
       onStamp={startStamp}
       onGuild={openGuild}
+      onMarks={setMarks}
     />
   ) : (
     <Card as="section" aria-labelledby="sel-empty">
@@ -865,6 +919,7 @@ export default function DesignStage() {
   const wholePanel = (
     <>
       <Wholeness plan={plan} onGo={goTo} />
+      <SunPanel plan={plan} onMarks={setMarks} show={sunShow} />
       <NeighborsPanel plan={plan} onPlace={placeHome} />
       <CornerPanel plan={plan} onPickSpot={pickCornerSpot} onHand={(id) => setHandTo(id)} onSelect={(id) => setSelectedId(id)} onEdit={(id) => openDetails(id)} />
       <PlantingDayCall className="mt-3" />
@@ -1062,6 +1117,7 @@ export default function DesignStage() {
             onSelect={(id) => setSelectedId(id)}
             onStamp={startStamp}
             onGuild={openGuild}
+            onMarks={setMarks}
           />
         ) : null}
       </Sheet>

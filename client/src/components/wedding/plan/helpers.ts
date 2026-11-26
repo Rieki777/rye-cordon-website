@@ -5,12 +5,12 @@
  * tests can reach all of it.
  */
 
-import { crownAt, dist, pathLength } from "@shared/wedding/geometry";
+import { crownAt, dist, organicBoundary, pathLength } from "@shared/wedding/geometry";
 import { forLandDesign, booksLayout, landNotes, plantCounts, plantsFor, plantsForLayer, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
 import { PLANTS, plantById, plantPlural, plantWord, type Plant } from "@shared/wedding/plants";
-import type { ItemIn } from "@shared/wedding/steps";
+import type { ItemIn, Step } from "@shared/wedding/steps";
 import { who } from "@shared/wedding/terms";
 import { COMPASS, DEFAULT_GARDEN_STYLE, LAYERS, LIMITS, ROLE_KIND, isLine, layerInfo, type Compass, type Item, type ItemRole, type Land, type LandImage, type Layer, type Plan, type Point, type Seat, type Years } from "@shared/wedding/types";
 
@@ -525,7 +525,7 @@ const sizeFor = (info: PlantInfo): "bare-root" | "potted" => (info.bareRoot ? "b
 /** Default room for each place, in meters, before the land's size scales it. */
 const PLACE_AREA: Partial<Record<ItemRole, [number, number]>> = {
   pond: [16, 13],
-  house: [6, 5],
+  house: [6, 6],
   garden: [12, 9],
   mound: [5, 5],
   gazebo: [4, 4],
@@ -540,7 +540,7 @@ const PLACE_AREA: Partial<Record<ItemRole, [number, number]>> = {
   blackwater: [3, 3],
   compost: [3, 2],
   habitat: [2, 2],
-  building: [8, 6],
+  building: [7, 7],
   zone: [24, 18],
 };
 const PLACE_GIFT: Partial<Record<ItemRole, ItemIn["gift"]>> = {
@@ -581,7 +581,10 @@ export function areaDefault(role: ItemRole, land: Pick<Land, "widthM" | "depthM"
     "child-tree": [12, 10],
   };
   const [w, h] = base[role] ?? [10, 8];
-  return { w: r1(Math.min(w, land.widthM * 0.6)), h: r1(Math.min(h, land.depthM * 0.6)) };
+  const wide = Math.min(w, land.widthM * 0.6);
+  // an area is a little longer than wide, the way a grown patch lies, never a square
+  const deep = Math.min(h, land.depthM * 0.6, wide / 1.2);
+  return { w: r1(wide), h: r1(deep) };
 }
 
 export function singleItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, at: Point, plan: Pick<Plan, "items" | "land">): ItemIn | null {
@@ -904,6 +907,15 @@ export function startRectangle(land: Pick<Land, "widthM" | "depthM">): Point[] {
   const y = r1(land.depthM * 0.1);
   return [{ x, y }, { x: r1(land.widthM - x), y }, { x: r1(land.widthM - x), y: r1(land.depthM - y) }, { x, y: r1(land.depthM - y) }];
 }
+
+/** "Start from a soft shape": a flowing, oblong outline for this land's size, kept as a dreamed line that draws as one curve. */
+export const softShapeStep = (land: Pick<Land, "widthM" | "depthM">, seed: string): Step => ({ step: "land.set", boundary: organicBoundary(land.widthM, land.depthM, seed), boundarySoft: true });
+
+/** A line tapped corner by corner is a traced one: it keeps its true corners, so no flag is sent. */
+export const tracedLineStep = (corners: Point[]): Step => ({ step: "land.set", boundary: corners });
+
+/** Moving a corner of a flowing line keeps it flowing, and moving a corner of a traced line keeps its corners. */
+export const editedLineStep = (land: Pick<Land, "boundarySoft">, corners: Point[]): Step => ({ step: "land.set", boundary: corners, ...(land.boundarySoft ? { boundarySoft: true } : {}) });
 
 /** "100 by 100 meters", without the long tails a scaled picture leaves. */
 export function sizeWords(land: Pick<Land, "widthM" | "depthM">): string {

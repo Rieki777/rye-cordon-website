@@ -132,6 +132,17 @@ import { demoDocs } from "../../shared/wedding/demo";
 import { itemName, roleName } from "../../shared/wedding/geometry";
 import { defaultPicks, guildFor, guildItems } from "../../shared/wedding/guilds";
 import { landNotes, layerCounts } from "../../shared/wedding/land";
+import { KEYLINE_CAUTION, KEYPOINT_WORDS, SCALE_OF_PERMANENCE, keylineGuide } from "../../shared/wedding/keyline";
+import { scentPlan, windShelter } from "../../shared/wedding/scent";
+import { sunHere } from "../../shared/wedding/sun";
+import { organicBoundary } from "../../shared/wedding/geometry";
+import SunPanel, { KeylineCard, ScentCard, SunCard, WindbreakCard } from "../../client/src/components/wedding/plan/SunPanel";
+import WindowsField, { WINDOWS_WHY } from "../../client/src/components/wedding/plan/Windows";
+import { AreaGhost } from "../../client/src/components/wedding/plan/LandOverlays";
+import LandPanel from "../../client/src/components/wedding/plan/LandPanel";
+import { BoundaryControls } from "../../client/src/components/wedding/plan/LandTools";
+import { hedgeItem, isRound, pondItem, reshape, sideCell, smoothThrough, spotItem, swaleItem, toggleSide, treeShadeLine, windbreakItem } from "../../client/src/components/wedding/plan/nature";
+import { areaDefault, editedLineStep, softShapeStep, tracedLineStep } from "../../client/src/components/wedding/plan/helpers";
 import { ORDER_SOURCE, wholeness, wholenessLine } from "../../shared/wedding/wholeness";
 import { itemIn as itemSchema, stepSchema } from "../../shared/wedding/steps";
 import { GARDEN_STYLES, LAYERS, LIMITS, gardenStyle, layerInfo, type Actor, type Docs, type Item, type Plan, type View } from "../../shared/wedding/types";
@@ -1001,7 +1012,10 @@ describe("How whole is it?", () => {
     const html = sampleRender(h(Wholeness, { plan: plan(), onGo: () => {}, defaultOrder: true }));
     const t = tx(html);
     expect(t).toContain(ORDER_SOURCE);
-    for (const w of ["1. Water", "2. Ways", "3. Shelter and buildings", "4. Areas", "5. Trees", "6. The smaller layers", "7. Soil"]) expect(t).toContain(w);
+    for (const w of ["1. Climate", "2. The shape of the land", "3. Water", "4. Ways in", "5. Trees", "6. Buildings", "7. Fences and divisions", "8. Soil"]) expect(t).toContain(w);
+    // each reason is the scale of permanence's own
+    for (const s of SCALE_OF_PERMANENCE) expect(t).toContain(s.why);
+    expect(t).toContain("See the sun and wind");
     expect(t).toContain("Open water");
     expect(t).toContain("Open paths");
     expect(t).toContain("something is there");
@@ -2020,7 +2034,6 @@ describe("gardens that grow like a forest", () => {
     const d = landDocs();
     const order = tx(drawFor(h(Wholeness, { plan: d.plan, onGo: () => {}, defaultOrder: true }), d));
     expect(order).toContain("I lean toward food that grows like a forest, a meadow or a savanna");
-    expect(order).toContain("a mixed meadow of food");
     expect(order).not.toMatch(/\bbeds?\b/i);
     const gauges = tx(drawFor(h(Wholeness, { plan: d.plan, onGo: () => {}, defaultOpen: true }), d));
     expect(gauges).toContain("Grows like a forest");
@@ -2047,3 +2060,398 @@ describe("gardens that grow like a forest", () => {
     }
   });
 });
+
+/* ---------------- round 3: the sun, the wind, scent and Keyline ---------------- */
+
+/** a homestead with a house at the middle and the land's wind and slope set as the test says */
+function skyDocs(over: { windows?: Compass[]; windFrom?: Compass | null; slopeFaces?: Compass | null; lat?: number; extra?: Item[]; size?: number } = {}): Docs {
+  const d = landDocs("none");
+  const size = over.size ?? 100;
+  d.plan.land = {
+    ...d.plan.land,
+    widthM: size,
+    depthM: size,
+    boundary: undefined,
+    boundarySoft: undefined,
+    facts: over.lat === undefined ? undefined : { lat: over.lat, lon: 2.4, credit: "x", at: "2026-11-25T10:00:00.000Z" },
+    windFrom: over.windFrom === null ? undefined : (over.windFrom ?? "W"),
+    slopeFaces: over.slopeFaces === null ? undefined : (over.slopeFaces ?? undefined),
+    upIs: "N",
+  };
+  const house = { id: "home1", role: "house", label: "the house", at: { x: size / 2, y: size * 0.6 }, area: { w: 6, h: 6 }, qty: 1, when: "day", gift: { open: false }, touchedBy: "a", touchedAt: "2026-11-25T10:00:00.000Z", ...(over.windows ? { windows: over.windows } : {}) } as Item;
+  d.plan.items = [house, ...(over.extra ?? [])];
+  return d;
+}
+
+type El = React.ReactElement<{ children?: React.ReactNode; onClick?: () => void; "aria-pressed"?: boolean; "aria-label"?: string }>;
+/** every real button in an element tree a plain component returned, so a test can press it */
+function buttonsIn(node: React.ReactNode, out: El[] = []): El[] {
+  if (!node || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (const n of node) buttonsIn(n, out);
+    return out;
+  }
+  const el = node as El;
+  if (el.type === "button") out.push(el);
+  buttonsIn(el.props?.children, out);
+  return out;
+}
+
+describe("windows on a house", () => {
+  it("switches sides on and off, in compass order", () => {
+    expect(toggleSide(undefined, "S", true)).toEqual(["S"]);
+    expect(toggleSide(["S"], "E", true)).toEqual(["E", "S"]);
+    expect(toggleSide(["E", "S"], "S", false)).toEqual(["E"]);
+    expect(toggleSide(["E"], "E", true)).toEqual(["E"]);
+  });
+
+  it("puts each side where it lies on the map, turned with the map", () => {
+    expect(sideCell("N", "N")).toEqual({ col: 1, row: 0 });
+    expect(sideCell("SE", "N")).toEqual({ col: 2, row: 2 });
+    expect(sideCell("W", "N")).toEqual({ col: 0, row: 1 });
+    // with east at the top of the map, the east side is at the top
+    expect(sideCell("E", "E")).toEqual({ col: 1, row: 0 });
+  });
+
+  it("shows eight toggles around the drawing, and each press sends the sides as item.update windows", () => {
+    const docs = skyDocs({ windows: ["S"] });
+    const house = docs.plan.items[0];
+    const sent: Compass[][] = [];
+    const buttons = buttonsIn(WindowsField({ item: house, upIs: "N", onChange: (s) => sent.push(s) }));
+    expect(buttons).toHaveLength(8);
+    expect(buttons.filter((b) => b.props["aria-pressed"]).map((b) => b.props["aria-label"])).toEqual(["south side"]);
+    buttons.find((b) => b.props["aria-label"] === "east side")!.props.onClick!();
+    buttons.find((b) => b.props["aria-label"] === "south side")!.props.onClick!();
+    expect(sent).toEqual([["E", "S"], []]);
+    // the step the panel sends is one small item.update, and the plan keeps it
+    const step = stepSchema.parse({ step: "item.update", id: house.id, patch: { windows: sent[0] } });
+    expect(run(docs, step, PA).docs.plan.items.find((i) => i.id === house.id)!.windows).toEqual(["E", "S"]);
+    const cleared = stepSchema.parse({ step: "item.update", id: house.id, patch: { windows: sent[1] } });
+    expect(run(docs, cleared, PA).docs.plan.items.find((i) => i.id === house.id)!.windows).toEqual([]);
+  });
+
+  it("asks in a house's panel, with one line on why, and not in a tree's", () => {
+    const pear = { id: "pear9", role: "orchard", plantId: "pear", label: "a pear", at: { x: 20, y: 20 }, qty: 1, when: "day", gift: { open: false }, touchedBy: "a", touchedAt: "2026-11-25T10:00:00.000Z" } as Item;
+    const docs = skyDocs({ windows: ["S", "W"], extra: [pear] });
+    const t = tx(drawFor(panelFor(docs, "home1"), docs));
+    expect(t).toContain("Which sides have windows that open?");
+    expect(t).toContain(WINDOWS_WHY);
+    expect(t).toContain("Windows open on the south and west sides.");
+    expect(t).toContain("Make it long");
+    expect(t).not.toMatch(NO_WEDDING);
+    const tree = tx(drawFor(panelFor(docs, "pear9"), docs));
+    expect(tree).not.toContain("Which sides have windows that open?");
+    expect(tree).not.toContain("Scent on the breeze");
+  });
+
+  it("makes a new building round, and long when asked, and round again", () => {
+    const p = skyDocs().plan;
+    for (const role of ["house", "building"] as const) {
+      const it = placeItem(role, { x: 40, y: 40 }, p);
+      expect(isRound(it)).toBe(true);
+    }
+    const long = reshape({ role: "house", area: { w: 6, h: 6 } });
+    expect(long.w).toBeGreaterThan(long.h * 1.4);
+    expect(long.w * long.h).toBeCloseTo(36, 0);
+    expect(isRound({ area: long })).toBe(false);
+    const back = reshape({ role: "house", area: long });
+    expect(isRound({ area: back })).toBe(true);
+  });
+});
+
+describe("scent on the breeze", () => {
+  it("invites when there are no windows, in a house's panel and in the Sun, wind and water panel", () => {
+    const docs = skyDocs();
+    const house = tx(drawFor(panelFor(docs, "home1"), docs));
+    expect(house).toContain("Scent on the breeze");
+    expect(house).toContain("Tell me which sides of this house have windows that open");
+    const panel = tx(drawFor(h(SunPanel, { plan: docs.plan, defaultOpen: true, defaultCards: true }), docs));
+    expect(panel).toContain(scentPlan(docs.plan).invite!);
+    expect(panel).not.toContain("Plant it here");
+  });
+
+  it("invites when the wind is not known, and says nothing else", () => {
+    const docs = skyDocs({ windows: ["S"], windFrom: null });
+    const t = tx(drawFor(h(ScentCard, { plan: docs.plan, defaultOpen: true }), docs));
+    expect(t).toContain("I need to know which way the wind usually blows");
+    expect(t).not.toContain("Plant it here");
+  });
+
+  it("reads the function's own sentence and honest line, with a Plant it here for each spot", () => {
+    const docs = skyDocs({ windows: ["S", "W"] });
+    const s = scentPlan(docs.plan).suggestions[0];
+    expect(s.spots.length).toBeGreaterThan(1);
+    const t = tx(drawFor(h(ScentCard, { plan: docs.plan, defaultOpen: true }), docs));
+    expect(t).toContain(s.sentence);
+    expect(t).toContain(s.honest);
+    expect(t.match(/Plant it here/g)).toHaveLength(s.spots.length);
+    for (const spot of s.spots) expect(t).toContain(spot.when);
+    expect(t).not.toMatch(NO_WEDDING);
+    expect(t).not.toMatch(/[–—]/);
+  });
+
+  it("is one quiet line while closed", () => {
+    const docs = skyDocs({ windows: ["W"] });
+    const t = tx(drawFor(h(ScentCard, { plan: docs.plan, itemId: "home1" }), docs));
+    expect(t).toContain("The breeze comes through the west windows");
+    expect(t).not.toContain("Plant it here");
+  });
+
+  it("Plant it here adds one layer plant of that plant at that spot, on the land", () => {
+    const docs = skyDocs({ windows: ["W"] });
+    const s = scentPlan(docs.plan).suggestions[0];
+    for (const spot of s.spots) {
+      const item = spotItem(spot)!;
+      expect(item.role).toBe("layer-plant");
+      expect(item.plantId).toBe(spot.plantId);
+      expect(item.at).toEqual(spot.at);
+      const step = stepSchema.parse({ step: "item.add", item });
+      const done = run(docs, step, PA);
+      const made = done.docs.plan.items.find((i) => i.id === done.id)!;
+      expect(made.layer).toBe(plantById(spot.plantId)!.layer);
+      expect(made.at).toEqual(spot.at);
+      expect(onTheLandOf(docs.plan.land, made.at!)).toBe(true);
+    }
+    // once a scented plant stands upwind, the plan says so
+    const planted = run(docs, stepSchema.parse({ step: "item.add", item: spotItem(s.spots[0]) }), PA).docs;
+    expect(scentPlan(planted.plan).suggestions[0].existing.length).toBeGreaterThan(0);
+  });
+});
+
+describe("shelter from the cold wind, in the editor", () => {
+  it("says what the function says, and Draw this windbreak adds one row of its tallest plant along the line", () => {
+    const docs = skyDocs({ lat: 45, windFrom: "N" });
+    const s = windShelter(docs.plan).suggestions[0];
+    expect(s.line).toBeTruthy();
+    const t = tx(drawFor(h(WindbreakCard, { plan: docs.plan, defaultOpen: true }), docs));
+    expect(t).toContain(s.sentence);
+    expect(t).toContain(s.honest);
+    expect(t).toContain("Draw this windbreak");
+    expect(t).not.toContain("low hedge instead");
+    const item = windbreakItem(s, docs.plan)!;
+    expect(item.at).toEqual(s.line![0]);
+    expect(item.row).toEqual(s.line![s.line!.length - 1]);
+    expect(item.plantId).toBe(s.plantIds[0]);
+    const done = run(docs, stepSchema.parse({ step: "item.add", item }), PA);
+    const made = done.docs.plan.items.find((i) => i.id === done.id)!;
+    expect(["fence-tree", "fence-shrub"]).toContain(made.role);
+    expect(made.qty).toBeGreaterThan(1);
+    expect(onTheLandOf(docs.plan.land, made.at!)).toBe(true);
+    expect(onTheLandOf(docs.plan.land, made.row!)).toBe(true);
+  });
+
+  it("says plainly when no place clears the winter sun, and offers the low hedge instead", () => {
+    const docs = skyDocs({ lat: 45, windFrom: "S", size: 24 });
+    docs.plan.items[0].at = { x: 12, y: 12 };
+    docs.plan.items[0].area = { w: 8, h: 6 };
+    const s = windShelter(docs.plan).suggestions[0];
+    expect(s.line).toBeUndefined();
+    const t = tx(drawFor(h(WindbreakCard, { plan: docs.plan, defaultOpen: true }), docs));
+    expect(t).toContain(s.sentence);
+    expect(t).toMatch(/could not find a spot/);
+    expect(t).toContain("Draw a low hedge instead");
+    expect(t).not.toContain("Draw this windbreak");
+    const hedge = hedgeItem(s, docs.plan)!;
+    expect(hedge.role).toBe("fence-shrub");
+    const done = run(docs, stepSchema.parse({ step: "item.add", item: hedge }), PA);
+    const made = done.docs.plan.items.find((i) => i.id === done.id)!;
+    expect(onTheLandOf(docs.plan.land, made.at!)).toBe(true);
+    expect(onTheLandOf(docs.plan.land, made.row!)).toBe(true);
+    // the hedge lies between the wind and the house: south of it, since the wind is from the south
+    expect(made.at!.y).toBeGreaterThan(12);
+  });
+
+  it("invites when there is no wind to work from, and offers no button", () => {
+    const docs = skyDocs({ windFrom: null });
+    const t = tx(drawFor(h(WindbreakCard, { plan: docs.plan, defaultOpen: true }), docs));
+    expect(t).toContain("I need to know which way the cold wind blows");
+    expect(t).not.toContain("Draw this windbreak");
+  });
+});
+
+describe("the sun, in the editor", () => {
+  it("reads the function's lines and draws a small compass", () => {
+    const docs = skyDocs({ lat: 45 });
+    const here = sunHere(docs.plan.land);
+    const html = drawFor(h(SunCard, { land: docs.plan.land }), docs);
+    const t = tx(html);
+    for (const line of here.lines) expect(t).toContain(line);
+    expect(html).toContain('role="img"');
+    expect(t).toContain("Midsummer");
+    expect(t).toContain("Midwinter");
+  });
+
+  it("has its own panel, folded to one line, that opens to the sun and the three cards", () => {
+    const docs = skyDocs({ lat: 45, windows: ["S"], slopeFaces: "S" });
+    const closed = tx(drawFor(h(SunPanel, { plan: docs.plan }), docs));
+    expect(closed).toContain("Sun, wind and water");
+    expect(closed).not.toContain("Midsummer");
+    const open = tx(drawFor(h(SunPanel, { plan: docs.plan, defaultOpen: true }), docs));
+    for (const w of ["The sun", "Shelter from the cold wind", "Scent on the breeze", "How the land lies"]) expect(open).toContain(w);
+    expect(tx(sampleRender(h(DesignStage)))).toContain("Sun, wind and water");
+  });
+
+  it("says in a tree's panel that it would shade the house at noon on the shortest day, only when the function says so", () => {
+    const tree = (at: { x: number; y: number }): Item => ({ id: "oak1", role: "great-tree", plantId: "oak", label: "the oak", at, qty: 1, when: "day", gift: { open: false }, touchedBy: "a", touchedAt: "2026-11-25T10:00:00.000Z" }) as Item;
+    // south of the house, the winter sun throws the oak's shadow north, across it
+    const shaded = skyDocs({ lat: 45, extra: [tree({ x: 50, y: 75 })] });
+    const line = treeShadeLine(shaded.plan, shaded.plan.items[1]);
+    expect(line).toMatch(/the oak would shade the house for .* on the shortest day/);
+    const t = tx(drawFor(panelFor(shaded, "oak1"), shaded));
+    expect(t).toContain(line!);
+    expect(t).not.toMatch(/[–—!]/);
+    // north of the house, its shadow falls away from it
+    const clear = skyDocs({ lat: 45, extra: [tree({ x: 50, y: 20 })] });
+    expect(treeShadeLine(clear.plan, clear.plan.items[1])).toBeNull();
+    expect(tx(drawFor(panelFor(clear, "oak1"), clear))).not.toContain("on the shortest day");
+    // a small plant throws no shadow that matters
+    const herb = skyDocs({ lat: 45, extra: [{ ...tree({ x: 50, y: 62 }), id: "herb1", role: "layer-plant", plantId: undefined, layer: 4, label: "the comfrey" } as Item] });
+    expect(treeShadeLine(herb.plan, herb.plan.items[1])).toBeNull();
+  });
+});
+
+describe("Keyline in the editor", () => {
+  it("invites the person to say which way the ground falls, and shows nothing else, when the slope is unknown", () => {
+    const docs = skyDocs();
+    const guide = keylineGuide(docs.plan.land);
+    expect(guide.falls).toBeUndefined();
+    const t = tx(drawFor(h(KeylineCard, { plan: docs.plan, defaultOpen: true }), docs));
+    expect(t).toContain(guide.invite!);
+    expect(t).toContain("The place step has a field for which way the ground falls.");
+    for (const w of ["Draw the first swale", "Place a pond where water gathers", KEYPOINT_WORDS]) expect(t).not.toContain(w);
+  });
+
+  it("shows how the land lies, the keypoint and its caution, and two buttons", () => {
+    const docs = skyDocs({ slopeFaces: "SE" });
+    const guide = keylineGuide(docs.plan.land);
+    expect(guide.ok).toBe(true);
+    const t = tx(drawFor(h(KeylineCard, { plan: docs.plan, defaultOpen: true }), docs));
+    expect(t).toContain(guide.lieSentence!);
+    expect(t).toContain(guide.contourWords!);
+    expect(t).toContain(KEYPOINT_WORDS);
+    expect(t).toContain(KEYLINE_CAUTION);
+    expect(t).toContain("ask a local builder or your council");
+    expect(t).toContain("Draw the first swale");
+    expect(t).toContain("Place a pond where water gathers");
+    expect(t).not.toMatch(NO_WEDDING);
+    expect(t).not.toMatch(/[–—]/);
+  });
+
+  it("Draw the first swale adds the guide's path as a swale, and the pond is placed from its spot", () => {
+    const docs = skyDocs({ slopeFaces: "SE" });
+    const guide = keylineGuide(docs.plan.land);
+    const swale = swaleItem(guide, docs.plan)!;
+    expect(swale.role).toBe("swale");
+    expect(swale.path).toEqual(guide.swale!.path);
+    expect(swale.at).toEqual(guide.swale!.path[0]);
+    const sd = run(docs, stepSchema.parse({ step: "item.add", item: swale }), PA);
+    expect(sd.docs.plan.items.find((i) => i.id === sd.id)!.path).toEqual(guide.swale!.path);
+    const pond = pondItem(guide, docs.plan)!;
+    expect(pond.role).toBe("pond");
+    expect(pond.at).toEqual(guide.pond!.at);
+    expect(pond.area).toEqual(guide.pond!.area);
+    const pd = run(docs, stepSchema.parse({ step: "item.add", item: pond }), PA);
+    expect(pd.docs.plan.items.find((i) => i.id === pd.id)!.role).toBe("pond");
+    expect(swaleItem({ ...guide, swale: undefined }, docs.plan)).toBeNull();
+    expect(pondItem({ ...guide, pond: undefined }, docs.plan)).toBeNull();
+  });
+});
+
+describe("curvy thinking in the tools", () => {
+  it("draws a line as one smooth curve through the tapped points", () => {
+    const pts = [{ x: 10, y: 10 }, { x: 30, y: 20 }, { x: 50, y: 10 }, { x: 70, y: 25 }];
+    const d = smoothThrough(pts);
+    expect(d.startsWith("M10 10")).toBe(true);
+    expect(d.match(/C/g)).toHaveLength(3);
+    expect(d.endsWith("70 25")).toBe(true);
+    expect(d).not.toContain("L");
+    expect(smoothThrough(pts.slice(0, 2))).toBe("M10 10L30 20");
+  });
+
+  it("draws the soft oval while an area is placed, and sizes new areas a little longer than wide", () => {
+    const html = renderToStaticMarkup(h("svg", null, h(AreaGhost, { at: { x: 40, y: 40 }, w: 24, h: 18, landW: 100 })));
+    expect(html).toContain("A12 9");
+    for (const role of ["great-tree", "orchard", "berry", "groundcover", "child-tree", "hazel"] as const) {
+      for (const land of [{ widthM: 100, depthM: 100 }, { widthM: 40, depthM: 90 }, { widthM: 30, depthM: 20 }]) {
+        const a = areaDefault(role as never, land);
+        expect(a.w, `${role} ${land.widthM}x${land.depthM}`).toBeGreaterThanOrEqual(a.h * 1.19);
+      }
+    }
+  });
+
+  it("starts the property line from a soft shape that is sent as flowing, and a tapped line is sent as traced", () => {
+    const docs = skyDocs();
+    const soft = softShapeStep(docs.plan.land, docs.plan.id);
+    expect(soft).toMatchObject({ step: "land.set", boundarySoft: true });
+    expect((soft as { boundary: unknown[] }).boundary).toEqual(organicBoundary(100, 100, docs.plan.id));
+    const afterSoft = run(docs, stepSchema.parse(soft), PA).docs.plan.land;
+    expect(afterSoft.boundarySoft).toBe(true);
+    expect(afterSoft.boundary!.length).toBeGreaterThan(8);
+    // the button says so, and sends the soft step
+    let pressed = 0;
+    const controls = BoundaryControls({ drawn: 0, editing: false, corners: 0, corner: null, onClose() {}, onUndo() {}, onSoftShape: () => pressed++, onRemoveCorner() {}, onAddAfter() {}, onClear() {}, onDone() {} });
+    const html = renderToStaticMarkup(controls as React.ReactElement);
+    expect(text(html)).toContain("Start from a soft shape");
+    expect(text(html)).not.toMatch(/rectangle/i);
+    const start = findElement(controls as React.ReactNode, (e) => e.props.children === "Start from a soft shape");
+    start!.props.onClick!();
+    expect(pressed).toBe(1);
+    // a line tapped corner by corner keeps its true corners, even over a soft one
+    const tapped = tracedLineStep([{ x: 10, y: 10 }, { x: 60, y: 12 }, { x: 55, y: 70 }]);
+    expect(tapped).toEqual({ step: "land.set", boundary: [{ x: 10, y: 10 }, { x: 60, y: 12 }, { x: 55, y: 70 }] });
+    expect(run(run(docs, stepSchema.parse(soft), PA).docs, stepSchema.parse(tapped), PA).docs.plan.land.boundarySoft).toBeUndefined();
+    // moving a corner of a soft line keeps it soft, and of a traced one keeps it traced
+    const moved = editedLineStep(afterSoft, afterSoft.boundary!);
+    expect(moved).toMatchObject({ boundarySoft: true });
+    expect(editedLineStep({}, afterSoft.boundary!)).not.toHaveProperty("boundarySoft");
+  });
+
+  it("lets the land panel choose between a flowing curve and true corners, and never speaks of a rectangle", () => {
+    const docs = skyDocs();
+    docs.plan.land.boundary = organicBoundary(100, 100, "x");
+    docs.plan.land.boundarySoft = true;
+    const html = drawFor(h(LandPanel, { plan: docs.plan, running: null, wide: true, onStart() {}, onFadePreview() {}, onCleared() {} }), docs);
+    const t = text(html);
+    expect(t).toContain("Draw my line as a flowing curve");
+    expect(t).toContain("Draw my line with its true corners");
+    expect(html).toMatch(/aria-pressed="true">Draw my line as a flowing curve/);
+    expect(t).not.toMatch(/rectangle|square/i);
+    const bare = skyDocs();
+    const noLine = text(drawFor(h(LandPanel, { plan: bare.plan, running: null, wide: true, onStart() {}, onFadePreview() {}, onCleared() {} }), bare));
+    expect(noLine).not.toContain("flowing curve");
+  });
+});
+
+/** the first element in a tree that the test picks out, for a component the test cannot call */
+function findElement(node: React.ReactNode, pick: (e: El) => boolean): El | undefined {
+  if (!node || typeof node !== "object") return undefined;
+  if (Array.isArray(node)) {
+    for (const n of node) {
+      const f = findElement(n, pick);
+      if (f) return f;
+    }
+    return undefined;
+  }
+  const el = node as El;
+  if (pick(el)) return el;
+  return findElement(el.props?.children, pick);
+}
+
+describe("a land design never reads wedding in the new cards", () => {
+  it("passes through the panel, the house panel, the cards and the stage", () => {
+    const docs = skyDocs({ lat: 45, windows: ["S", "W"], slopeFaces: "SE", windFrom: "N" });
+    const seen = [
+      tx(drawFor(h(SunPanel, { plan: docs.plan, defaultOpen: true, defaultCards: true }), docs)),
+      tx(drawFor(panelFor(docs, "home1"), docs)),
+      tx(drawFor(h(DesignStage), docs)),
+    ].join(" | ");
+    expect(seen).not.toMatch(NO_WEDDING);
+    expect(seen).not.toMatch(/[–—]/);
+    // no engineering claims in our own voice: earthworks are always something to consider
+    expect(seen).toMatch(/something to consider/i);
+  });
+});
+
+import { onTheLand as onTheLandOf } from "../../shared/wedding/geometry";
+import { plantById } from "../../shared/wedding/plants";
+import type { Compass } from "../../shared/wedding/types";

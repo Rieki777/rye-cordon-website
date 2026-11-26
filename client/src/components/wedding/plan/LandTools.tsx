@@ -104,7 +104,7 @@ export interface BoundaryControlsProps {
   corner: number | null;
   onClose: () => void;
   onUndo: () => void;
-  onRectangle: () => void;
+  onSoftShape: () => void;
   onRemoveCorner: () => void;
   onAddAfter: () => void;
   onClear: () => void;
@@ -147,7 +147,7 @@ export function BoundaryControls(p: BoundaryControlsProps) {
     <div className="flex flex-col gap-2">
       <p className="m-0 font-semibold">Draw the property line</p>
       <p className="m-0 text-[15px] text-[var(--wr-soft)]">
-        {p.drawn === 0 ? "Tap each corner of your land in turn." : p.drawn < 3 ? `${p.drawn} ${p.drawn === 1 ? "corner" : "corners"} so far. Keep tapping.` : `${p.drawn} corners so far. Tap the first corner, or the button, to close the line.`}
+        {p.drawn === 0 ? "Tap each corner of your land in turn, and each stays a true corner. Or start from a soft shape and move it into place." : p.drawn < 3 ? `${p.drawn} ${p.drawn === 1 ? "corner" : "corners"} so far. Keep tapping.` : `${p.drawn} corners so far. Tap the first corner, or the button, to close the line.`}
       </p>
       <div className="wr-btnrow">
         {p.drawn >= 3 ? <Button onClick={p.onClose}>Close the line</Button> : null}
@@ -157,8 +157,8 @@ export function BoundaryControls(p: BoundaryControlsProps) {
           </Button>
         ) : null}
         {p.drawn === 0 ? (
-          <Button variant="outline" onClick={p.onRectangle}>
-            Start from a rectangle
+          <Button variant="outline" onClick={p.onSoftShape}>
+            Start from a soft shape
           </Button>
         ) : null}
         {p.walk ? (

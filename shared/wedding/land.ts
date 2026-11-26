@@ -11,6 +11,8 @@ import type { ItemIn } from "./steps";
 import { CLIMATE_FIRST, NITROGEN_FIXERS, ORCHARD_FIRST, PLANTS, plantById, plantPlural, plantShort, plantWord, type Plant } from "./plants";
 import { dist, inPoly, matureCrown, onTheLand, organicBoundary, plantPoints, polyArea } from "./geometry";
 import { polycultureFor, sunWindow } from "./polyculture";
+import { scentPlan } from "./scent";
+import { sunLatitude, winterShade, type WinterShade } from "./sun";
 import {
   COMPASS,
   ROLE_KIND,
@@ -1574,6 +1576,70 @@ function samplePoints(it: Item, max = 14): Point[] {
   return Array.from({ length: max }, (_, k) => pts[Math.floor(k * step)]);
 }
 
+/* ---------------- winter shade from a grown tree, and scent upwind ---------------- */
+
+/** a tree tall enough to throw a shadow that matters on the shortest day */
+const SHADING_M = 5;
+
+/** how tall a plant item grows: from the library, its own measure, or its layer's usual height */
+function treeHeightOf(it: Item): number {
+  return plantById(it.plantId)?.heightM ?? it.custom?.heightM ?? (it.role === "layer-plant" ? layerInfo(it.layer)?.heightM : undefined) ?? 0;
+}
+
+export interface ShadedPlace {
+  /** the house or garden that would lose the winter sun */
+  target: Item;
+  shade: WinterShade;
+  heightM: number;
+}
+
+/**
+ * Whether one grown tree would shade a house or a garden at midday on the
+ * shortest day, by `winterShade`, for each house and garden within reach.
+ * Only a tree tall enough to matter, with a place, is asked. A first look,
+ * never a survey.
+ */
+export function winterShadeOf(plan: Pick<Plan, "land" | "items">, tree: Item): ShadedPlace[] {
+  const heightM = treeHeightOf(tree);
+  if (!tree.at || ROLE_KIND[tree.role] !== "plant" || heightM < SHADING_M) return [];
+  const { lat } = sunLatitude(plan.land);
+  const crownM = matureCrown(tree) || heightM / 4;
+  const evergreen = plantById(tree.plantId)?.evergreen;
+  const trunks = samplePoints(tree, 6);
+  const out: ShadedPlace[] = [];
+  for (const target of plan.items) {
+    if (!target.at || target.id === tree.id || (target.role !== "house" && target.role !== "building" && target.role !== "garden")) continue;
+    if (dist(tree.at, target.at) > heightM * 5 + 30) continue;
+    const { w, h } = target.area ?? { w: 6, h: 6 };
+    const spots: Point[] = [target.at, { x: target.at.x - w / 2, y: target.at.y }, { x: target.at.x + w / 2, y: target.at.y }, { x: target.at.x, y: target.at.y - h / 2 }, { x: target.at.x, y: target.at.y + h / 2 }];
+    let best: WinterShade | null = null;
+    for (const at of trunks) {
+      for (const spot of spots) {
+        const s = winterShade({ at, heightM, crownM, ...(evergreen === undefined ? {} : { evergreen }) }, spot, lat, plan.land.upIs);
+        if (s.shades && (!best || s.hours > best.hours)) best = s;
+      }
+    }
+    if (best) out.push({ target, shade: best, heightM });
+  }
+  return out;
+}
+
+/** the hours of winter shade in plain words */
+export function shadeHoursWords(hours: number): string {
+  if (hours <= 0.5) return "a short while around noon";
+  const n = Math.round(hours);
+  return `about ${n === 1 ? "an hour" : `${n} hours`} around noon`;
+}
+
+/** one calm sentence on what a grown tree would do to the winter sun at a house or garden */
+export function winterShadeSentence(treeLabel: string, s: ShadedPlace): string {
+  const name = s.target.label || (s.target.role === "garden" ? "the garden" : "the house");
+  const bare = s.shade.evergreen ? "" : " It drops its leaves in winter, so some light would still come through.";
+  return `Grown to about ${Math.round(s.heightM)} meters, ${treeLabel} would shade ${name} for ${shadeHoursWords(s.shade.hours)} on the shortest day.${bare} If you want that winter sun, a spot a little farther away would leave it.`;
+}
+
+const SIDE_WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
+
 /** The quiet notes for the side list, most useful first. */
 export function landNotes(plan: Plan): LandNote[] {
   const { land, items } = plan;
@@ -1821,6 +1887,26 @@ export function landNotes(plan: Plan): LandNote[] {
         });
       }
     }
+  }
+
+  // a grown tree that would shade a house or the garden in winter: one gentle note, for the first that does
+  for (const it of items) {
+    if (!it.at || ROLE_KIND[it.role] !== "plant") continue;
+    const hit = winterShadeOf(plan, it)[0];
+    if (!hit) continue;
+    add2(10, { id: `shade:${it.id}`, tone: "ask", itemId: it.id, text: winterShadeSentence(it.label, hit) });
+    break;
+  }
+
+  // a house with windows that open and nothing fragrant upwind of them
+  const scent = scentPlan(plan).suggestions.find((s) => s.spots.length > 0 && s.existing.length === 0);
+  if (scent) {
+    add2(10.5, {
+      id: `scent:${scent.itemId}`,
+      tone: "ask",
+      itemId: scent.itemId,
+      text: `The breeze here comes from the ${SIDE_WORD[scent.windFrom]}, and nothing fragrant stands upwind of the windows of ${scent.label} yet. The Sun, wind and water panel has a few places to start.`,
+    });
   }
 
   return notes

@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { Button, Card } from "@/components/wedding/kit";
+import { Button, Card, Segmented } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
 import { isPicture, shrinkPicture } from "@/components/wedding/picture";
 import { areaWords, landArea } from "@shared/wedding/geometry";
@@ -58,7 +58,8 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
     setProblem("");
   }, [imageId]);
 
-  const summary = `${sizeWords(land)}, ${areaWords(landArea(land))}`;
+  // a drawn line gives the land its own shape, so its size is said as room, not as a box
+  const summary = land.boundary ? areaWords(landArea(land)) : `${sizeWords(land)}, ${areaWords(landArea(land))}`;
 
   const pick = async (f: File | undefined) => {
     if (file.current) file.current.value = "";
@@ -161,6 +162,17 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
             <p className="m-0 text-[15px] text-[var(--wr-soft)]">
               {land.boundary ? `Your land is ${areaWords(landArea(land))} inside the line.` : "Tap each corner of your land in turn, and the map will know its size."}
             </p>
+            {land.boundary ? (
+              <Segmented
+                label="How the line is drawn"
+                value={land.boundarySoft ? "soft" : "true"}
+                onChange={(v) => void act({ step: "land.set", boundarySoft: v === "soft" })}
+                options={[
+                  { value: "soft", label: "Draw my line as a flowing curve" },
+                  { value: "true", label: "Draw my line with its true corners" },
+                ]}
+              />
+            ) : null}
             <div className="wr-btnrow">
               <Button variant={land.boundary ? "outline" : "solid"} aria-pressed={running === "boundary"} onClick={() => onStart("boundary")}>
                 {land.boundary ? "Edit the line" : "Draw the property line"}
