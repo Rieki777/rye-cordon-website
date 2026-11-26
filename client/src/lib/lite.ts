@@ -4,7 +4,7 @@
  * The trail, the planting and everything you read stay the same.
  */
 
-type Nav = Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
+type Nav = Navigator & { connection?: { saveData?: boolean; effectiveType?: string }; deviceMemory?: number };
 
 function detect() {
   if (typeof window === "undefined") return false;
@@ -20,4 +20,14 @@ function detect() {
 }
 
 export const LITE = detect();
+
+/** a slow connection right now (2G or 3G): videos wait for a tap instead of starting on their own */
+export const SLOW = (() => {
+  if (typeof navigator === "undefined") return false;
+  try {
+    return /(^|-)(2g|3g)$/.test((navigator as Nav).connection?.effectiveType ?? "");
+  } catch {
+    return false;
+  }
+})();
 if (LITE && typeof document !== "undefined") document.documentElement.classList.add("lite");

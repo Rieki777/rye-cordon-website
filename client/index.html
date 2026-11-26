@@ -36,6 +36,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400;1,600&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=DM+Serif+Display&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&family=Work+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap" rel="stylesheet" />
+    <noscript><style>.boot{display:none}</style></noscript>
   </head>
 
   <body>
@@ -43,7 +44,7 @@
       // keep in step with KNOWN_ROUTES and isNightRoute in shared/pageMeta.ts
       if (!/^\/(?:games|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking|inbox|reel|roles)?\/?$/.test(location.pathname) || ["/", "/games", "/contact", "/inbox", "/reel", "/roles", "/work-with-me"].includes(location.pathname)) document.documentElement.classList.add("mpe-night");
     </script>
-    <div id="root"></div>
+    <div id="root"><div class="boot" aria-hidden="true" style="min-height:100vh;background:linear-gradient(180deg,#4b3b84 0%,#8f74ad 38%,#e7b893 70%,#f8f2e3 100%)"><div style="height:64px;display:flex;align-items:center;gap:10px;padding:0 16px;background:rgba(248,242,227,.88)"><img src="/images/brand/worlds/lake-96.webp?v=1" width="38" height="38" alt="" style="border-radius:50%" /><span style="font:600 1.3rem/1 Newsreader,Georgia,serif;letter-spacing:-.02em;color:#24261d">multiplayer<em style="font-weight:500;color:#44702f">.earth</em></span></div></div></div>
     <noscript>
       <main style="font-family:system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;line-height:1.6">
         <h1>Earth is a multiplayer game.</h1>
