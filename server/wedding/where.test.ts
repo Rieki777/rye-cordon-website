@@ -526,14 +526,14 @@ describe("the print pack keeps the speech, and the cards and map gain the gate",
   });
 });
 
-describe("one line per person (the local stand-in for claimants.onePerPerson)", () => {
+describe("one line per person (claimants.onePerPerson, as the day pages use it)", () => {
   it("merges by who, sums quantities, keeps first-seen order, and lets a page key its own claims", () => {
     const cs = [
       { id: "1", qty: 2, name: "A", who: "x" },
       { id: "2", qty: 1, name: "B" },
       { id: "3", qty: 3, name: "A", who: "x" },
     ];
-    expect(onePerPerson(cs).map((l) => [l.key, l.qty, l.claims.length])).toEqual([["x", 5, 2], ["2", 1, 1]]);
+    expect(onePerPerson(cs).map((l) => [l.key, l.qty, l.claims.length])).toEqual([["w:x", 5, 2], ["c:2", 1, 1]]);
     const mine = onePerPerson([{ id: "a", qty: 1, mine: true }, { id: "b", qty: 2, mine: true }], (c) => (c.mine ? "me" : c.id));
     expect(mine.map((l) => [l.key, l.qty])).toEqual([["me", 3]]);
   });

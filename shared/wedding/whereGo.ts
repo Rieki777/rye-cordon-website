@@ -375,26 +375,10 @@ export const pageLink = (origin: string, key: string) => `${origin.replace(/\/$/
 /* ---------------- one line per person ---------------- */
 
 /**
- * lane LOC, a local stand-in for `onePerPerson` in `shared/wedding/claimants.ts`
+ * One line per person: the one shared helper, `onePerPerson` in `shared/wedding/claimants.ts`
  * (lane TRUST), with the same signature, so the lead can point callers at the
  * shared one on merge. One line per person, in the order each first appears,
  * with their quantities summed. By default it merges only by the partners'
  * `who` key; a claim with none stands alone.
  */
-export interface PersonLine<T> {
-  key: string;
-  name?: string;
-  qty: number;
-  claims: T[];
-}
-export function onePerPerson<T extends { id: string; qty: number; name?: string; who?: string }>(claims: readonly T[], keyOf: (c: T) => string = (c) => c.who ?? c.id): PersonLine<T>[] {
-  const out = new Map<string, PersonLine<T>>();
-  for (const c of claims) {
-    const key = keyOf(c);
-    const line = out.get(key) ?? { key, ...(c.name ? { name: c.name } : {}), qty: 0, claims: [] };
-    line.qty += c.qty;
-    line.claims.push(c);
-    out.set(key, line);
-  }
-  return Array.from(out.values());
-}
+export { onePerPerson, type PersonLine } from "./claimants";
