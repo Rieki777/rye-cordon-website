@@ -38,7 +38,7 @@
  */
 
 import {
-  BASE, DESK, PHONE, addHousehold, axeScan, browser, check, claim, defer, finish, goStage, lane, makeJpeg, mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup,
+  BASE, beginReady, closeDetails, detailSheet, layersGroup, openDetails, openTab, showTabOf, DESK, PHONE, addHousehold, axeScan, browser, check, claim, defer, finish, goStage, lane, makeJpeg, mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup,
   person, press, ready, sidOf, tapMap, text, until, viewOf, waitText, waitNoText,
 } from "./e2e-kit.mjs";
 
@@ -83,7 +83,7 @@ async function beginLand(page, { name, nameA, starter }) {
   await page.getByLabel(/call this land/i).fill(name);
   await page.getByLabel("Your name, if you like", { exact: true }).fill(nameA);
   if (starter) await press(page, page.getByRole("radio", { name: starter }));
-  await page.waitForTimeout(6200); // a form sent within 5 seconds of appearing is treated as a bot
+  await beginReady(page, /^Begin my design/); // the Begin button rests for 6 seconds (a form sent sooner is treated as a bot)
   await press(page, page.getByRole("button", { name: /^Begin my design/ }));
   await page.waitForURL(/\/w\/[^/]+\/(design|place)/, { timeout: 30000 });
   await ready(page);
@@ -95,17 +95,12 @@ const itemsOf = async (ctx, sid) => (await viewOf(ctx, sid)).plan.items;
 const landOf = async (ctx, sid) => (await viewOf(ctx, sid)).plan.land;
 
 /** The details of the selected item: on a phone they rise in a sheet. */
-async function openDetails(page) {
-  if (page.__phone) await press(page, page.getByRole("button", { name: "Details", exact: true }));
-}
-async function closeDetails(page) {
-  if (!page.__phone) return;
-  const dlg = page.getByRole("dialog");
-  if (await dlg.count()) await press(page, dlg.getByRole("button", { name: /^(Close|Done)/ }).first()).catch(() => {});
-}
 
 /** Open a folding card by the name of its button. */
 async function unfold(page, name, root = page) {
+  // the cards live in a tab (Grow or Land): bring it forward first
+  // (a card's name is in its heading, not always in the button, so the panel is found by the words, with a leading ^ dropped)
+  if (root === page) await showTabOf(page, page.getByText(name instanceof RegExp ? new RegExp(name.source.replace(/^\^/, ""), name.flags) : name));
   const b = root.getByRole("button", { name, exact: false }).first();
   await b.waitFor();
   if ((await b.getAttribute("aria-expanded")) !== "true") await press(page, b);
@@ -149,6 +144,52 @@ function freeSpot(land, items, margin = 5) {
   }
   must(best, "there is no free spot on the land to tap");
   return best;
+}
+
+/**
+ * A place inside the line, in meters, where the map has nothing under a finger: no plant, place or line answers there
+ * (a crown or a tap pad that reaches it would take the tap and select the thing instead).
+ */
+async function bareSpot(page, land, margin = 2) {
+  const svg = mapSvg(page);
+  await svg.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  const poly = land.boundary?.length >= 3 ? land.boundary : [{ x: 0, y: 0 }, { x: land.widthM, y: 0 }, { x: land.widthM, y: land.depthM }, { x: 0, y: land.depthM }];
+  const spot = await svg.evaluate(
+    (e, { poly, margin }) => {
+      const vb = e.viewBox.baseVal;
+      const r = e.getBoundingClientRect();
+      const inside = (p) => {
+        let c = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          if (poly[i].y > p.y !== poly[j].y > p.y && p.x < ((poly[j].x - poly[i].x) * (p.y - poly[i].y)) / (poly[j].y - poly[i].y) + poly[i].x) c = !c;
+        }
+        return c;
+      };
+      const edge = (p) => Math.min(...poly.map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
+      const xs = poly.map((q) => q.x);
+      const ys = poly.map((q) => q.y);
+      const step = Math.max(0.2, Math.max(...xs, ...ys) / 80);
+      let best = null;
+      for (let x = Math.min(...xs); x <= Math.max(...xs); x += step) {
+        for (let y = Math.min(...ys); y <= Math.max(...ys); y += step) {
+          const p = { x, y };
+          if (!inside(p) || edge(p) < margin) continue;
+          const cx = r.left + (x / vb.width) * r.width;
+          const cy = r.top + (y / vb.height) * r.height;
+          // the place must be on the screen (a zoomed map is cut by its frame) and the top thing there must be the map itself
+          const top = document.elementFromPoint(cx, cy);
+          if (!top || !e.contains(top)) continue;
+          // the finger is about 12 px wide: nothing may answer within that
+          const bare = [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]].every(([dx, dy]) => !document.elementsFromPoint(cx + dx, cy + dy).some((el) => el.closest("[data-hit]")));
+          if (bare && (!best || edge(p) > best.e)) best = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, e: edge(p) };
+        }
+      }
+      return best;
+    },
+    { poly, margin },
+  );
+  must(spot, "the map has no bare place left to tap");
+  return spot;
 }
 
 /** Tap the map at a place in meters. */
@@ -347,7 +388,7 @@ async function hectare() {
     const panel = pg.locator('section[aria-label="Wild neighbors"]');
     const names = await panel.locator("ul > li h3").allInnerTexts();
     must(names.length >= 3, `${names.length} wild neighbors listed`);
-    must(/Its work:/.test(await panel.innerText()) && /Its home:/.test(await panel.innerText()), "a neighbor does not say its work and its home");
+    must(/How it lives:/.test(await panel.innerText()) && /Its home:/.test(await panel.innerText()), "a neighbor does not say how it lives and its home");
     await scan(pg, "hectare wild neighbors");
     const before = await items();
     const place = panel.getByRole("button", { name: /^Place its home:/ }).first();
@@ -385,7 +426,7 @@ async function hectare() {
       const w = (await items()).find((i) => i.id === house.id)?.windows ?? [];
       return w.includes("S") && w.includes("W");
     }, 8000, "the windows to be kept on the house");
-    must(/Windows open on the south and west sides/i.test(await text(pg)), "the house does not say which sides have windows");
+    await waitText(pg, "Windows open on the south and west sides", 5000); // the house says which sides have windows
     await scan(pg, "hectare windows");
   });
   await check("Sun, wind and water: the sun's path, a windbreak, scent on the breeze, the first swale and a pond", pg, async () => {
@@ -439,7 +480,7 @@ async function hectare() {
     must(layers.size === 9, `the design holds layers ${[...layers].sort().join(",")}`);
   });
   await check("Layers: each layer can be turned off for looking and back on, and Show all brings them all back", pg, async () => {
-    const group = pg.getByRole("group", { name: "Layers", exact: true });
+    const group = await layersGroup(pg);
     const buttons = group.getByRole("button", { name: /^Show .*, \d+ plants?$/ });
     must((await buttons.count()) === 9, `${await buttons.count()} layer buttons`);
     const first = buttons.first();
@@ -453,7 +494,8 @@ async function hectare() {
     await until(async () => (await group.locator("button[aria-pressed=false]").count()) === 0, 4000, "every layer to come back");
   });
   await check("Names: the plants are named on the map, and off again", pg, async () => {
-    const names = pg.getByRole("checkbox", { name: "Names", exact: true });
+    if (pg.__phone) await openTab(pg, "View");
+    const names = pg.getByRole("checkbox", { name: /^Names/ });
     if (!(await names.isChecked())) await names.check();
     const some = (await items()).find((i) => i.role === "layer-plant" && i.plantId)?.label ?? (await items()).find((i) => i.label)?.label;
     const written = () => mapSvg(pg).locator("text").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
@@ -547,6 +589,7 @@ async function hectare() {
   let hh = null; // { ctx, page, sid, link }
   let claimed = null;
   await check("call a planting day: five more parts open, and nothing in them says wedding", pg, async () => {
+    await showTabOf(pg, pg.locator("[data-planting-call]"));
     const card = pg.locator("[data-planting-call]");
     await card.waitFor();
     must((await card.getAttribute("data-planting-call")) === "open", "the planting day is already called");
@@ -575,6 +618,15 @@ async function hectare() {
     await waitText(H.page, "quince tree you keep for the whole street", 8000);
     must(!/wedding|bride|groom/i.test(await mainText(H.page)), "the household's invitation says wedding");
     await scan(H.page, "hectare household invitation");
+  });
+  await check("once the planting day is called, a tree placed on the land is offered as a gift (the ones the starter laid before are not)", pg, async () => {
+    await goStage(pg, "design");
+    const before = await items();
+    must(before.every((i) => !i.gift.open), "the starter's trees were offered as gifts before the planting day");
+    const placed = await placeFromPalette(pg, ctx, sid, "Fruit", /./);
+    must(placed.item.gift.open === true, `a ${placed.item.role} placed after the planting day is not offered as a gift`);
+    // the details panel of a land design has no "As a gift" switch of its own
+    must((await pg.getByRole("checkbox", { name: "Guests can bring this" }).count()) === 0, "a land design shows the wedding's gift switch");
   });
   await check("the household claims a plant from the circle, and the design's circle shows the name", pg, async () => {
     const seen = (await viewOf(hh.ctx, hh.sid)).plan.items.filter((i) => i.gift.open && i.when === "day" && i.at && !i.row && i.role !== "gift" && /^[A-Za-z' ]+$/.test(i.label));
@@ -607,7 +659,7 @@ async function hectare() {
       if ((await text(pg)).includes("Rosa Mensah is walking to spot")) break;
       const was = await label.innerText();
       if (/Now we plant/.test(await text(pg))) throw new Error("the reader finished without reaching the household's plant");
-      await press(pg, pg.getByRole("button", { name: "Next plant", exact: true }));
+      await press(pg, pg.getByRole("button", { name: /^Next( plant)?$/ }));
       await until(async () => (await label.innerText()) !== was, 6000, "the reader to move on");
     }
     await hh.page.getByRole("heading", { name: /^Your turn/ }).waitFor({ timeout: 8000 });
@@ -617,7 +669,7 @@ async function hectare() {
       const b = pg.getByRole("button", { name: "Now we plant", exact: true });
       if (await b.count()) break;
       const was = await label.innerText();
-      await press(pg, pg.getByRole("button", { name: "Next plant", exact: true }));
+      await press(pg, pg.getByRole("button", { name: /^Next( plant)?$/ }));
       await until(async () => (await label.innerText()) !== was, 6000, "the reader to move on");
     }
     await press(pg, pg.getByRole("button", { name: "Now we plant", exact: true }));
@@ -690,9 +742,10 @@ async function hectare() {
     await who.getByLabel("This land is for", { exact: true }).fill(FOR_WHOM);
     await press(pg, who.getByRole("button", { name: "Save", exact: true }));
     await until(async () => (await viewOf(ctx, sid)).plan.settings.forWhom === FOR_WHOM, 8000, "who the land is for to be kept");
-    // who the land is for is written to be read by the circle; the kin are not
+    // who the land is for stays with the two partners, and so do the kin
     const theirs = await raw(hh.ctx, hh.sid);
-    must(theirs.includes("children of our children"), "the household cannot read who the land is for");
+    // the server never sends who the land is for to a household (shared/wedding/view.ts, and its test in ring.test.ts), the partners' own words
+    must(!theirs.includes("children of our children"), "the household is sent who the land is for");
     await scan(pg, "hectare kin and who the land is for");
   });
   await check("Welcoming a child stays hidden until its switch is on, then keeps a note only the partners ever see", pg, async () => {
@@ -758,6 +811,8 @@ async function hectare() {
     await form.getByLabel("Add a note", { exact: true }).fill("The bark is warm on the south side.");
     await press(pg, form.getByRole("button", { name: "Add the note", exact: true }));
     await until(async () => (await viewOf(ctx, sid)).after.journal.some((j) => j.text === "The bark is warm on the south side." && !j.photo), 8000, "a note of words alone to be kept");
+    // the form empties itself once the first note is kept: wait for that, or it would wipe what is typed next
+    await until(async () => (await form.getByLabel("Add a note", { exact: true }).inputValue()) === "", 6000, "the note's field to empty after the note was kept");
     await form.getByLabel("Add a note", { exact: true }).fill("The first leaves came this week.");
     const jpeg = await makeJpeg(pg, 800, 800, 20);
     await form.locator("input[data-photo-library]").setInputFiles({ name: "leaf.jpg", mimeType: "image/jpeg", buffer: jpeg });
@@ -885,7 +940,7 @@ async function hectare() {
     await p.waitForURL(/\/w\/new\?way=land&from=/, { timeout: 10000 });
     await p.getByText(/Starting from Willow Hectare food forest/).waitFor();
     await p.getByLabel(/call this land/i).fill("My own hectare");
-    await p.waitForTimeout(6200);
+    await beginReady(p, /^Begin my design/);
     await press(p, p.getByRole("button", { name: /^Begin my design/ }));
     await p.waitForURL(/\/w\/[^/]+\/design/, { timeout: 30000 });
     await ready(p);
@@ -957,11 +1012,11 @@ const opened_ = (c) => opened.push(c);
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 async function showListOf(page) {
-  await press(page, page.getByRole("group", { name: "See the plan as" }).getByRole("button", { name: "List", exact: true }));
+  await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
   await page.getByRole("button", { name: /^Edit / }).first().waitFor();
 }
 async function showMap(page) {
-  await press(page, page.getByRole("group", { name: "See the plan as" }).getByRole("button", { name: "Map", exact: true }));
+  await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "Map", exact: true }));
   await mapSvg(page).waitFor();
 }
 
@@ -1150,23 +1205,31 @@ async function yard() {
     await until(async () => (await pg.locator("[aria-pressed=true]").count()) > 0, 5000, "a next step to choose something");
   });
   await check("a wild neighbor's home by touch: Place its home, then a tap on the map", pg, async () => {
+    await closeDetails(pg); // the half sheet of the selected tree covers the lower map: put it away before choosing where
+    // the yard is small and crowded, and a tap on a tree's crown selects the tree: look at it as it is Now (young trees are small)
+    await openTab(pg, "View");
+    await press(pg, pg.getByRole("button", { name: /^Now/ }));
     await unfold(pg, /^Wild neighbors/);
     const panel = pg.locator('section[aria-label="Wild neighbors"]');
     await scan(pg, "yard wild neighbors");
     const before = await items();
     await press(pg, panel.getByRole("button", { name: /^Place its home:/ }).first());
-    const at = freeSpot(await land(), before, 3);
+    // a small yard on a phone is covered by the tap areas of what stands on it: zoom in on the map, as a person would, and ask the map itself for a place with nothing under the finger
+    for (let k = 0; k < 2; k++) await press(pg, pg.getByRole("button", { name: "Zoom in", exact: true }));
+    await pg.waitForTimeout(400);
+    const at = await bareSpot(pg, await land(), 2);
     await tapAt(pg, at.x, at.y);
-    await until(async () => (await items()).some((i) => i.role === "habitat" && !before.some((b) => b.id === i.id)), 8000, "a home for wildlife");
+    await until(async () => (await items()).some((i) => i.role === "habitat" && !before.some((b) => b.id === i.id)), 8000, "a home for wild neighbors on the map");
   });
   await check("Layers and Names on a phone, and nothing runs sideways", pg, async () => {
-    const group = pg.getByRole("group", { name: "Layers", exact: true });
+    const group = await layersGroup(pg);
     const buttons = group.getByRole("button", { name: /^Show .*, \d+ plants?$/ });
     must((await buttons.count()) >= 3, `${await buttons.count()} layers`);
     await press(pg, buttons.first());
     await until(async () => (await buttons.first().getAttribute("aria-pressed")) === "false", 4000, "a layer to turn off");
     await press(pg, group.getByRole("button", { name: "Show all", exact: true }));
-    const names = pg.getByRole("checkbox", { name: "Names", exact: true });
+    await openTab(pg, "View"); // the names are under the View tab on a phone
+    const names = pg.getByRole("checkbox", { name: /^Names/ });
     await names.check();
     await noSideways(pg);
     await names.uncheck();

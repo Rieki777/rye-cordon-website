@@ -122,7 +122,7 @@ export async function noSideways(page) {
 }
 
 export async function axeScan(page, label, width) {
-  await page.waitForTimeout(500); // let a screen that has just opened settle (fades, the reader opening)
+  await page.waitForTimeout(1000); // let a screen that has just opened settle (fades, the reader opening): a fade caught half way fails the contrast check
   await page.addScriptTag({ content: AXE });
   const res = await page.evaluate(async () =>
     // @ts-ignore axe is injected above
@@ -193,15 +193,16 @@ export const sidOf = (page) => page.url().match(/\/w\/([^/#?]+)/)?.[1];
 /** The new-wedding form: pick words, give names, wait out the bot timer, submit. `way` is "wedding" or "together". */
 export async function createWedding(page, { a, b, nameA, nameB, way = "wedding" }) {
   await page.goto(`${BASE}/w/new?way=${way}`);
+  // the button rests for its first seconds ("Getting ready"): its Begin name only shows once it works
   const begin = page.getByRole("button", { name: /Begin, and invite my beloved/ });
-  await begin.waitFor();
+  await restThenBegin(page, "Getting ready", /^Begin, and invite/);
   if (a) await press(page, page.getByRole("group", { name: "You are" }).getByRole("button", { name: a, exact: true }));
   if (b) await press(page, page.getByRole("group", { name: "Your beloved is" }).getByRole("button", { name: b, exact: true }));
   await page.getByLabel("Your name, if you like").fill(nameA);
   await page.getByLabel("Their name, if you like").fill(nameB);
-  await page.waitForTimeout(6200); // a wedding sent within 5 seconds of the form appearing is treated as a bot
   await press(page, begin);
   await page.getByRole("heading", { name: "You have begun." }).waitFor();
+  must(!/page has closed|something went wrong/i.test(await text(page)), "the page after Begin says it has closed or that something went wrong");
   const mine = await page.getByLabel("Your private link", { exact: true }).inputValue();
   const invite = await page.getByLabel("Invitation for your beloved", { exact: true }).inputValue();
   const next = page.getByRole("link", { name: /On to finding the place/ });
@@ -215,19 +216,34 @@ export async function createWedding(page, { a, b, nameA, nameB, way = "wedding" 
 
 export async function startFromBooks(page) {
   await press(page, page.getByRole("button", { name: "Start from the layout in the books" }));
-  await page.getByRole("group", { name: "See the plan as" }).waitFor();
+  await page.getByRole("group", { name: "See the design as" }).waitFor();
 }
 
 export async function showList(page) {
-  await press(page, page.getByRole("group", { name: "See the plan as" }).getByRole("button", { name: "List", exact: true }));
+  await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
   await page.getByRole("button", { name: /^Edit / }).first().waitFor();
+}
+
+/**
+ * Bring a tab of the design stage forward: on a phone one of Plant, View, Land or Grow under the map;
+ * on a wide screen one of Details, Land or Grow in the right rail. Returns the panel.
+ */
+export async function openTab(page, name) {
+  const tabs = page.getByRole("tablist", { name: page.__phone ? "The design" : "Beside the map" });
+  const tab = tabs.getByRole("tab", { name, exact: true });
+  await tab.waitFor();
+  if ((await tab.getAttribute("aria-selected")) !== "true") await press(page, tab);
+  await until(async () => (await tab.getAttribute("aria-selected")) === "true", 4000, `the ${name} tab to open`);
+  const panel = page.locator(`[role=tabpanel][aria-labelledby="${await tab.getAttribute("id")}"]`);
+  await panel.waitFor();
+  return panel;
 }
 
 export const LINK_RE = /https?:\/\/[^\s]+\/w#[A-Za-z0-9_-]+/;
 
 /** Visiting stage: add one household with praise, and read the private link it shows. */
 export async function addHousehold(page, name, praise, first) {
-  // after "On to the next door" the blank form is already open
+  // after a save the list shows, with the new household and its link: "Add a household" opens the blank form
   const add = page.getByRole("button", { name: first ? "Add the first household" : "Add a household" }).first();
   const field = page.getByLabel("Household", { exact: true });
   await field.or(add).first().waitFor();
@@ -248,7 +264,7 @@ export async function readerTo(page, needle) {
   for (let i = 0; i < 120; i++) {
     if ((await text(page)).includes(needle)) return;
     const before = await label.innerText();
-    await press(page, page.getByRole("button", { name: "Next plant", exact: true }));
+    await press(page, page.getByRole("button", { name: /^Next( plant)?$/ }));
     await until(async () => (await label.innerText()) !== before, 6000, "the reader to move on");
   }
   throw new Error(`the reader never reached "${needle}"`);
@@ -342,17 +358,20 @@ export async function viewOf(ctx, sid) {
   return r.json();
 }
 
-/** Open the "Your land" panel if it is folded (a phone folds it once the land has a picture or a line). */
+/** Open the "Your land" panel: bring the Land tab forward, and unfold the panel if it is folded. */
 export async function openLandPanel(page) {
+  // in the Land tab the panel is simply open; a fold button only shows where the panel sits folded
+  await openTab(page, "Land");
   const toggle = page.locator("button[aria-controls=land-body]");
-  await toggle.waitFor();
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await press(page, toggle);
+  if ((await toggle.count()) && (await toggle.getAttribute("aria-expanded")) !== "true") await press(page, toggle);
   await page.locator("#land-body").waitFor();
 }
 
 /** Show a group of the palette: a phone has tabs for them, a desktop lists them all. */
 export async function paletteGroup(page, name) {
   if (page.__phone) {
+    await closeDetails(page); // the half sheet of what is selected would cover the lower map
+    await openTab(page, "Plant");
     const tabs = page.getByRole("group", { name: "Kinds of things to place" });
     await press(page, tabs.getByRole("button", { name, exact: true }));
   }
@@ -363,10 +382,77 @@ export async function paletteGroup(page, name) {
 
 /** The numbers in "100 by 75 meters, 0.8 hectares ..." (the land's size line in the panel). */
 export async function landSize(page) {
-  const t = await page.locator("#land-sum").innerText();
+  const t = await (await openTab(page, "Land")).innerText();
   const m = t.match(/(\d+(?:\.\d+)?) by (\d+(?:\.\d+)?) meters/);
   must(m, `the land's size line does not read "W by D meters": "${t}"`);
   return { w: Number(m[1]), d: Number(m[2]), line: t.replace(/\s+/g, " ").trim() };
+}
+
+/**
+ * Bring forward the tab whose panel holds `inner` (a locator written from the page): every panel stays in the page, only one is shown.
+ * Returns false when no panel holds it.
+ */
+export async function showTabOf(page, inner, prefer = ["grow", "land", "view", "plant", "details"]) {
+  // the Plant tab's palette also says "Wild neighbors", so the panels are tried in this order, Grow first
+  for (const t of prefer) {
+    const panel = page.locator(`[role=tabpanel][id$="-panel-${t}"]`).filter({ has: inner });
+    if (await panel.count()) {
+      await openTab(page, t[0].toUpperCase() + t.slice(1));
+      return true;
+    }
+  }
+  return false;
+}
+
+/** The layer buttons: under the View tab on a phone, in the "Layers and key" popover above the map on a wide screen. */
+export async function layersGroup(page) {
+  const group = page.getByRole("group", { name: "Layers", exact: true });
+  if (page.__phone) await openTab(page, "View");
+  else if (!(await group.count())) await press(page, page.getByRole("button", { name: /^Layers and key/ }));
+  await group.waitFor();
+  return group;
+}
+
+/** The sheet that rises over a phone's map with what is selected (a region named for the item, with a Close button). */
+export const detailSheet = (page) => page.getByRole("region").filter({ has: page.getByRole("button", { name: /^Show (more of the details|the map again)$/ }) });
+
+/**
+ * The details of what is selected, in reach: a phone's sheet opens by itself at half height (there is no Details button),
+ * a wide screen brings the Details tab forward by itself. Returns the place they are in.
+ */
+export async function openDetails(page) {
+  if (page.__phone) {
+    const sheet = detailSheet(page);
+    await sheet.waitFor();
+    return sheet;
+  }
+  return openTab(page, "Details");
+}
+export async function closeDetails(page) {
+  if (!page.__phone) return;
+  const sheet = detailSheet(page);
+  if (await sheet.count()) await press(page, sheet.getByRole("button", { name: "Close", exact: true }));
+  await sheet.waitFor({ state: "hidden" });
+}
+
+/**
+ * The new-design form's button rests for its first seconds (named `resting`, disabled), then takes its Begin name and works.
+ * Checks both halves and returns once it works.
+ */
+export async function restThenBegin(page, resting, beginRe) {
+  const rest = page.getByRole("button", { name: resting, exact: true });
+  await rest.waitFor({ timeout: 5000 });
+  must(await rest.isDisabled(), `the "${resting}" button is not disabled while it rests`);
+  await beginReady(page, beginRe);
+}
+
+/** Wait until a Begin button (named by `name`) is there and works: it rests for its first 6 seconds, which a form sent sooner would be taken for a bot's. */
+export async function beginReady(page, name) {
+  await page.waitForFunction(
+    (src) => [...document.querySelectorAll("button")].some((b) => new RegExp(src).test((b.textContent ?? "").trim()) && !b.disabled),
+    name.source,
+    { timeout: 20000, polling: 150 },
+  );
 }
 
 /** Run `fn` as a named lane: the lines it prints carry the name. */
