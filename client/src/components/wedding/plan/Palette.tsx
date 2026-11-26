@@ -79,19 +79,23 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, show
           ))}
         </div>
         {group ? (
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2" role="group" aria-label={group.title}>
+          // the row swipes sideways: the next tile always peeks in at the edge, under a soft fade, so it is plain there is more
+          <div className="relative">
+          <div className="-mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-2" role="group" aria-label={group.title}>
             {group.entries.map((e) => (
               <button
                 key={e.key}
                 type="button"
                 aria-pressed={e.choice.kind === "gift" ? undefined : same(choice, e.choice)}
                 onClick={() => pick(e)}
-                className="flex min-h-[68px] w-[84px] flex-none flex-col items-center justify-start gap-1 rounded-xl border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-card)] px-1 py-2 text-center text-xs leading-tight text-[var(--wr-ink)] aria-pressed:border-[var(--wr-forest)] aria-pressed:bg-[var(--wr-sage)]"
+                className="flex min-h-[76px] w-[78px] flex-none flex-col items-center justify-start gap-1 rounded-xl border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-card)] px-1 py-2 text-center text-xs leading-tight text-[var(--wr-ink)] aria-pressed:border-[var(--wr-forest)] aria-pressed:bg-[var(--wr-sage)]"
               >
-                <Glyph choice={e.choice} color={e.color} size={28} />
+                <Glyph choice={e.choice} color={e.color} size={36} painted />
                 <span className="[overflow-wrap:anywhere]">{e.name}</span>
               </button>
             ))}
+          </div>
+          {group.entries.length > 3 ? <div aria-hidden className="pointer-events-none absolute -right-4 bottom-2 top-0 w-10 bg-gradient-to-l from-[var(--wr-paper)] to-transparent" /> : null}
           </div>
         ) : null}
         {chosenHint ? <p className="m-0 text-sm text-[var(--wr-soft)]">{chosenHint}</p> : null}
@@ -118,7 +122,7 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, show
               onClick={() => pick(e)}
               className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-[15px] text-[var(--wr-ink)] hover:bg-[var(--wr-sage)] aria-pressed:bg-[var(--wr-sage)] aria-pressed:font-semibold [@media(pointer:coarse)]:min-h-11"
             >
-              <Glyph choice={e.choice} color={e.color} />
+              <Glyph choice={e.choice} color={e.color} size={28} painted />
               <span className="min-w-0">
                 {e.name}
                 {e.hint ? <span className="block text-xs font-normal leading-snug text-[var(--wr-soft)]">{e.hint}</span> : null}

@@ -10,6 +10,7 @@
 import type { ReactNode } from "react";
 import type { ItemRole, Layer } from "@shared/wedding/types";
 import type { Choice } from "./helpers";
+import { spriteFor, thumbStyle } from "@/components/wedding/map/thumb";
 
 const INK = "#2B2419";
 
@@ -175,7 +176,44 @@ function draw(shape: Shape, color: string): ReactNode {
 }
 
 /** One choice's small drawing, in the color the map paints it. */
-export default function Glyph({ choice, color, size = 20 }: { choice: Choice; color: string; size?: number }) {
+/** Which painted sprite of the map stands for a choice, when the map has one. Lines and gifts keep their drawing. */
+const SPRITE_BY_SHAPE: Partial<Record<Shape, string>> = { tall: "broad", low: "broad", shrub: "shrub", herb: "herb", ground: "cover", root: "root", vine: "vine", mushroom: "mushroom", water: "wet", pond: "pond", drop: "well", heap: "compostheap", nest: "nestbox", hive: "skep", mound: "mound", hens: "roundhen" };
+const SPRITE_BY_ROLE: Partial<Record<ItemRole, string>> = {
+  house: "home-ceramic-dome",
+  building: "workshop",
+  "sleep-shelter": "sleep",
+  bath: "bath",
+  gazebo: "gazebo",
+  tank: "tank",
+  blackwater: "outhouse",
+  greywater: "reedbed",
+  goats: "goatshed",
+  garden: "garden",
+  zone: "floor-green",
+};
+
+/** The sprite kind for a choice, or null where the small drawing stays. */
+export function spriteKindOf(c: Choice): string | null {
+  if (c.kind === "line" || c.kind === "gift") return null;
+  if (c.kind !== "layer" && SPRITE_BY_ROLE[c.role]) return SPRITE_BY_ROLE[c.role]!;
+  return SPRITE_BY_SHAPE[shapeOf(c)] ?? null;
+}
+
+/**
+ * The tile's picture. With `painted`, a small crop of the map's own painting
+ * (the crown nearest the plant's color); the drawing otherwise, and wherever
+ * the map has no painting for it.
+ */
+export default function Glyph({ choice, color, size = 20, painted = false }: { choice: Choice; color: string; size?: number; painted?: boolean }) {
+  const kind = painted ? spriteKindOf(choice) : null;
+  const name = kind ? spriteFor(kind, kind === "broad" || kind === "shrub" ? color : undefined) : null;
+  const style = name ? thumbStyle(name, size) : null;
+  if (style)
+    return (
+      <span aria-hidden className="inline-flex flex-none items-center justify-center" style={{ width: size, height: size }} data-sprite={name ?? undefined}>
+        <span className="block" style={style} />
+      </span>
+    );
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden focusable="false" className="flex-none">
       {draw(shapeOf(choice), color)}

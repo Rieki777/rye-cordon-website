@@ -90,7 +90,7 @@ export default function Shell({ children }: { children: ReactNode }) {
       ) : null}
       {stage !== "settings" ? <DeleteWaiting /> : null}
       <div>{children}</div>
-      <Footer quiet={quiet} />
+      <Footer quiet={quiet} design={stage === "design"} />
     </div>
   );
 }
@@ -128,7 +128,7 @@ function DeleteWaiting() {
   );
 }
 
-function Footer({ quiet }: { quiet: boolean }) {
+function Footer({ quiet, design = false }: { quiet: boolean; design?: boolean }) {
   const { view, base, sample } = useWedding();
   const { href } = useStage();
   const [open, setOpen] = useState(false);
@@ -159,6 +159,8 @@ function Footer({ quiet }: { quiet: boolean }) {
   };
 
   if (view.role === "partner") {
+    // on the design the way to settings sits in its More menu, so nothing stray hangs under the map
+    if (design) return null;
     return (
       <footer className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 lg:max-w-[72rem] pb-10 pt-2 text-[0.95rem] text-[var(--wr-soft)]">
         <Link className="inline-flex min-h-[44px] items-center underline underline-offset-4" href={href("settings")}>

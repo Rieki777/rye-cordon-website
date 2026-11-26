@@ -214,7 +214,8 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
               <Button variant={land.boundary ? "outline" : "solid"} aria-pressed={running === "boundary"} onClick={() => onStart("boundary")}>
                 {land.boundary ? "Edit the line" : "Draw the property line"}
               </Button>
-              {land.boundary ? (
+              {/* while the line is being edited its own tool has Clear the line, right under the map */}
+              {land.boundary && running !== "boundary" ? (
                 <Button
                   variant="quiet"
                   onClick={async () => {

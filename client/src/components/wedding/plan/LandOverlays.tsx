@@ -13,6 +13,7 @@
 import { useContext, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointer, type RefObject } from "react";
 import { MapViewContext, clientToLand, zoomStep } from "@/components/wedding/map/view";
 import type { Land, Point } from "@shared/wedding/types";
+import { softPath } from "@shared/wedding/geometry";
 import { cornerMove, keyStep, onLand, r1, sideMiddle } from "./helpers";
 import { ovalPath, smoothThrough } from "./nature";
 import type { MapMarks } from "./SunPanel";
@@ -128,7 +129,7 @@ export function DraftLine({ points, landW, closing, onFirst, firstLabel, smooth 
 
 export interface BoundaryEditorProps {
   corners: Point[];
-  land: Pick<Land, "widthM" | "depthM">;
+  land: Pick<Land, "widthM" | "depthM" | "boundarySoft">;
   selected: number | null;
   onSelect: (i: number | null) => void;
   /** save the corners; resolves when the plan has them */
@@ -171,7 +172,8 @@ export function BoundaryEditor({ corners, land, selected, onSelect, onCommit, on
   );
 
   const shown = preview ?? corners;
-  const d = shown.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ") + " Z";
+  // a dreamed, flowing line stays a flowing curve while its corners move; a traced line keeps its true corners
+  const d = land.boundarySoft && shown.length >= 3 ? softPath(shown) : shown.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ") + " Z";
   // on a large land seen whole, corners crowd together: their handles shrink so each can still be told apart and grabbed (zoom in for full size)
   const sides = shown.map((a, i) => Math.hypot(shown[(i + 1) % shown.length].x - a.x, shown[(i + 1) % shown.length].y - a.y) / u);
   const k = Math.max(0.55, Math.min(1, Math.min(...sides) / 52));
@@ -293,7 +295,8 @@ export function BoundaryEditor({ corners, land, selected, onSelect, onCommit, on
             onBlur={() => setFocused((f) => (f === name ? null : f))}
             onKeyDown={(e) => key(e, i)}
           >
-            <circle cx={c.x} cy={c.y} r={24 * u * k} fill="transparent" />
+            {/* the dot may shrink where corners crowd, but the place a finger can take hold of is never under 44 px across */}
+            <circle cx={c.x} cy={c.y} r={Math.max(22, 24 * k) * u} fill="transparent" />
             <Dot at={c} n={i + 1} u={u} k={k} tone={selected === i ? "gold" : "plain"} />
             {focused === name || selected === i ? <circle cx={c.x} cy={c.y} r={16 * u * k} fill="none" stroke={INK} strokeWidth={2 * u} strokeDasharray={focused === name ? undefined : `${4 * u} ${3 * u}`} /> : null}
           </g>
@@ -370,8 +373,10 @@ export function Welcome({ at, r, landW }: { at: Point; r: number; landW: number 
     <g ref={ref} pointerEvents="none" aria-hidden>
       <style>{WELCOME_CSS}</style>
       <g className="wr-welcome">
-        <circle cx={at.x} cy={at.y} r={radius} fill="#FFF4C9" fillOpacity={0.35} stroke="#B8741A" strokeWidth={4 * u} />
-        <circle cx={at.x} cy={at.y} r={radius + 5 * u} fill="none" stroke="#FFFDF6" strokeWidth={2 * u} strokeOpacity={0.9} />
+        {/* a ring only, so the new thing is seen whole while it is greeted */}
+        <circle cx={at.x} cy={at.y} r={radius} fill="none" stroke="#f3e2b3" strokeOpacity={0.8} strokeWidth={6 * u} />
+        <circle cx={at.x} cy={at.y} r={radius} fill="none" stroke="#c99a3b" strokeWidth={2 * u} />
+        <circle cx={at.x} cy={at.y} r={radius + 5 * u} fill="none" stroke="#FFFDF6" strokeWidth={1.5 * u} strokeOpacity={0.8} />
       </g>
     </g>
   );

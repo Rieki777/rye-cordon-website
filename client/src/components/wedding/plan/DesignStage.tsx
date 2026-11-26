@@ -3,18 +3,21 @@
  * The design: the painted map where people design their land, on a phone or
  * a wide screen.
  *
- * On a phone the map is pinned at the top and never leaves the screen. Under
- * it one bar of four tabs: Plant (the tools and what to place), View (the
- * season, the years, the names, the layers and the key), Land (the shape, the
- * picture, the line, walking it) and Grow (how whole it is, the sun and wind,
- * wild neighbors, a child's corner, the quiet notes, talking it over, and
- * calling a planting day). The selected thing's details rise in a half sheet
- * over the tabs, so the map stays in view above it.
+ * On a phone the map and, under it, one bar of four tabs are pinned (sticky)
+ * under the site's bar, and never leave the screen: Plant (the tools and what
+ * to place), View (the season, the years, the names, the layers and the key),
+ * Land (the shape, the picture, the line, walking it) and Grow (how whole it
+ * is, the sun and wind, wild neighbors, a child's corner, the quiet notes,
+ * talking it over, and calling a planting day). The open tab's panel flows in
+ * the page under them, with no box of its own; a running tool's buttons stay
+ * right under the tabs. The selected thing's details rise in a half sheet
+ * under the tabs, so the map and its zoom buttons stay in view above it.
  *
  * On a wide screen there are three columns: the tools and the palette on the
- * left, one slim bar of ways to look above the map, and on the right three
- * tabs, Details, Land and Grow. Details comes forward by itself when
- * something is selected or placed.
+ * left, one slim bar of ways to look above a map as tall as the window
+ * allows, and on the right three tabs, Details, Land and Grow. Both rails stay
+ * under the site's bar with their own scroll and a soft fade at the foot.
+ * Details comes forward by itself when something is selected or placed.
  *
  * One tool is on at a time, and a running tool says its name under the map
  * with a Done beside it, in the same place every time. Every change to what
@@ -28,7 +31,8 @@
 
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Undo2 } from "lucide-react";
-import { useLocation, useSearch } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
+import { useStage } from "@/components/wedding/nav";
 import { Button, Card, Notice, Page, Segmented, Sheet } from "@/components/wedding/kit";
 import { footOf } from "@/components/wedding/map/model";
 import { TROUBLE, usePace, useWedding } from "@/components/wedding/store";
@@ -42,6 +46,7 @@ import type { Step } from "@shared/wedding/steps";
 import type { GaugeGo } from "@shared/wedding/wholeness";
 import { LINE_ROLES, type Item, type ItemRole, type Land, type Layer, type Note, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import EditorMap, { type Tool } from "./EditorMap";
+import { ScrollFade } from "./Rail";
 import GrowsHere from "./GrowsHere";
 import ItemPanel from "./ItemPanel";
 import { growAnnualsStep } from "./garden";
@@ -76,6 +81,7 @@ import {
   cornerAdd,
   cornerInsert,
   cornerRemove,
+  doneMeans,
   layerPlantItem,
   lineItem,
   roleLabel,
@@ -369,6 +375,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const [undoFresh, setUndoFresh] = useState(false);
   const [pastLine, setPastLine] = useState<{ run: () => Promise<unknown> } | null>(null);
   const [welcome, setWelcome] = useState<{ id: string; n: number } | null>(null);
+  // "Done" on a line that is too short to keep asks before it goes
+  const [dropAsk, setDropAsk] = useState(false);
 
   // the freshest values, so the map's handlers can stay the same function between renders
   const walk = useWalk(plan.id, plan.land);
@@ -544,24 +552,40 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     }
   };
 
-  // on a phone, the stage comes up under the site's bar once, so the map and its tabs are on the screen together
-  const placed = useRef(false);
+  // On a phone the map and the tab bar are pinned under the site's bar (sticky), and the open tab's panel flows in the
+  // page under them. Nothing scrolls the page when it loads: the stage's heading and its stage pills stay where they are.
+  // How tall the pinned part is, so the panel below can always be brought to its own top without the page running short.
+  const [stuck, setStuck] = useState(0);
   useEffect(() => {
-    if (placed.current || wide || mode !== "map" || !stage.current) return;
-    placed.current = true;
-    const top = stage.current.getBoundingClientRect().top;
-    if (top > 90) stage.current.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  });
+    const el = stage.current;
+    if (wide || mode !== "map" || !el) return;
+    // where the pinned part ends on the screen once it has come to rest under the site's bar (64 px, 80 from md up)
+    const read = () => setStuck(Math.round(el.getBoundingClientRect().height + (window.matchMedia?.("(min-width: 768px)").matches ? 80 : 64)));
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [wide, mode]);
+  /** on a phone: when the panel's top has gone up under the pinned map, bring it back to just under it. The map never moves. */
+  const panelToTop = useCallback(() => {
+    const el = content.current;
+    const pin = stage.current;
+    if (!el || !pin || live.current.wide) return;
+    const under = pin.getBoundingClientRect().bottom;
+    const top = el.getBoundingClientRect().top;
+    if (top < under - 1) window.scrollBy({ top: top - under, behavior: "auto" });
+  }, []);
 
   // the right rail's tab opens at its own top
   useEffect(() => {
     railBody.current?.scrollTo?.({ top: 0 });
   }, [sideTab]);
 
-  // a tool that starts shows its own buttons at the top of the tab's area, never scrolled out of sight
+  // a tool that starts shows its own buttons at the top of the panel, never scrolled out of sight
   useEffect(() => {
-    if (tool !== "select" && tool !== "place") content.current?.scrollTo?.({ top: 0 });
-  }, [tool]);
+    if (tool !== "select" && tool !== "place") panelToTop();
+  }, [tool, panelToTop]);
 
   /* ---------- selecting: the details come where the person can see them ---------- */
 
@@ -594,10 +618,12 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const setPhoneTab = useCallback(
     (t: PhoneTab) => {
       setPhoneTabRaw(t);
-      // a tab opens at its own top
-      window.requestAnimationFrame(() => content.current?.scrollTo?.({ top: 0 }));
+      // a tab tapped while a thing's sheet is open means the tab: the sheet steps aside, the thing stays selected
+      setDetails(false);
+      // a tab opens at its own top, just under the pinned map; the map itself never moves
+      window.requestAnimationFrame(panelToTop);
     },
-    [setPhoneTabRaw],
+    [setPhoneTabRaw, panelToTop],
   );
 
   // "What is it?" closing offers the tree's guild, quietly and once. The plan may arrive a moment after the sheet closes, so it waits a little.
@@ -694,6 +720,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       const { tool: t, choice: c, plan: p, rowStart: rs, scalePins: pins2, draw: pts, stamp: st } = live.current;
       const at = clampPoint(raw, p.land);
       setPastLine(null);
+      setDropAsk(false);
       if (t === "select") {
         setCorner(null);
         setDetails(false);
@@ -831,6 +858,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setTool("select");
     clearDrawing();
     setSaid("");
+    setDropAsk(false);
   };
   const choose = (c: Choice) => {
     asked.current = null;
@@ -886,6 +914,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
 
   /** "Place a remembrance tree" on the living map opens this stage with ?place=remembrance: choose a tree for this land, marked as a remembrance, once */
   const search = useSearch();
+  const { href: stageHref } = useStage();
   const [here, navigate] = useLocation();
   const handed = useRef(false);
   useEffect(() => {
@@ -1005,6 +1034,15 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       setTool("select");
       setSaid(`Added ${item.label}. Drag its grip on the map to move all of it.`);
     }
+  };
+  /** "Done": a line with enough points is kept, a property line with enough corners is closed, and one too short to keep is asked about, never thrown away silently */
+  const doneTool = () => {
+    const { tool: t, draw: pts, plan: p } = live.current;
+    const means = doneMeans(t, pts.length, !!p.land.boundary);
+    if (means === "finish") return void finishLine();
+    if (means === "close") return void closeBoundary().then(() => setTool("select"));
+    if (means === "ask") return setDropAsk(true);
+    endTool();
   };
   const gift = async (role: ItemRole) => {
     const r = await designAct({ step: "item.add", item: giftItem(role) });
@@ -1179,8 +1217,19 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
             Undo
           </Button>
         ) : null}
-        {tool !== "select" ? <Button onClick={endTool}>Done</Button> : null}
+        {tool !== "select" ? <Button onClick={doneTool}>Done</Button> : null}
       </div>
+      {dropAsk ? (
+        <div className="flex flex-col gap-2 rounded-xl border-[1.5px] border-[var(--wr-gold)] bg-[var(--wr-gold-pale)] px-3 py-2 sm:flex-row sm:items-center" data-drop-line>
+          <p className="m-0 min-w-0 flex-1 text-[15px]">This line is not finished yet. Put it away?</p>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setDropAsk(false)}>Keep drawing</Button>
+            <Button variant="quiet" onClick={endTool}>
+              Put it away
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <Here />
     </div>
   );
@@ -1191,6 +1240,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   if (tool === "child") toolControls.push(<ChildName key={`child-${childKey}`} into={childName} />);
   if (tool === "line" && choice?.kind === "line")
     toolControls.push(
+      <LineControls key="line" name={roleLabel(choice.role).toLowerCase()} points={draw.length} onFinish={() => void finishLine()} onUndo={() => setDraw(undoPoint(draw))} onCancel={endTool} />,
       <Segmented
         key="line-kind"
         label="What kind of line"
@@ -1198,7 +1248,6 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         onChange={(role) => setChoice({ kind: "line", role: role as ItemRole })}
         options={LINE_ROLES.map((r) => ({ value: r, label: roleLabel(r) }))}
       />,
-      <LineControls key="line" name={roleLabel(choice.role).toLowerCase()} points={draw.length} onFinish={() => void finishLine()} onUndo={() => setDraw(undoPoint(draw))} onCancel={endTool} />,
     );
   if (tool === "walk")
     toolControls.push(
@@ -1242,7 +1291,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
           const r = await designAct({ step: "land.set", boundary: null });
           if (r) clearDrawing();
         }}
-        onDone={endTool}
+        onDone={doneTool}
+        onCancel={endTool}
         walk={walk.fit ? { onAdd: () => void addStandingCorner(), busy: cornerBusy, said: cornerSaid } : undefined}
       />,
     );
@@ -1269,9 +1319,12 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   /* ---------- the pieces ---------- */
 
   const mapRatio = plan.land.widthM / Math.max(1, plan.land.depthM);
+  // The map is as large as the room allows: on a phone the whole pinned block (picture and its zoom bar) is about
+  // min(46dvh, 390px) tall; on a wide screen about the window's height less the site's bar and the bar above the map.
+  // The zoom bar under the picture is about 60 px, so the picture's width follows from the height left and its shape.
   const map = (
-    <div ref={mapTop} className="scroll-mt-20">
-      <div className="mx-auto w-full" style={wide ? undefined : { maxWidth: `calc((55dvh - 58px) * ${mapRatio.toFixed(3)})` }}>
+    <div ref={mapTop} className="scroll-mt-28" data-design-map>
+      <div className="mx-auto w-full" style={{ maxWidth: wide ? `max(320px, calc((100dvh - 220px - 60px) * ${mapRatio.toFixed(3)}))` : `calc((min(46dvh, 390px) - 60px) * ${mapRatio.toFixed(3)})` }}>
         <EditorMap
           plan={shownPlan}
           ground={ground}
@@ -1384,19 +1437,36 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         <Button variant="quiet" className="w-full !justify-start" onClick={() => setAsking(true)}>
           Start this design over
         </Button>
+        {view.role === "partner" ? (
+          <Link className="inline-flex min-h-11 items-center px-3 text-[15px] underline underline-offset-4" href={stageHref("settings")}>
+            Settings, links and your privacy
+          </Link>
+        ) : null}
       </div>
     </Popover>
   );
 
-  const header = (
+  const seeAs = (
+    <div className="flex flex-none items-center gap-2">
+      <Segmented label="See the design as" hideLabel value={mode} onChange={setMode} options={[{ value: "map", label: "Map" }, { value: "list", label: "List" }]} className="flex-none [&_.wr-seg-btn]:!min-h-11" />
+      {wide || mode === "list" ? more : null}
+    </div>
+  );
+  const header = wide ? (
     <header className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
       <div className="min-w-0">
         <p className="wr-eyebrow m-0">{landSummary(plan.land)}</p>
         <h1 className="wr-title m-0">{STAGE_COPY.design.title}</h1>
       </div>
-      <div className="flex items-center gap-2">
-        <Segmented label="See the design as" hideLabel value={mode} onChange={setMode} options={[{ value: "map", label: "Map" }, { value: "list", label: "List" }]} className="[&_.wr-seg-btn]:!min-h-11" />
-        {wide || mode === "list" ? more : null}
+      {seeAs}
+    </header>
+  ) : (
+    // on a phone the title and Map or List share one short row, so the map and its tabs come on the screen sooner
+    <header className="mb-2 flex flex-col gap-0.5">
+      <p className="wr-eyebrow m-0 text-[11px] leading-tight">{landSummary(plan.land)}</p>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="wr-title m-0 min-w-0 !text-[1.75rem] !leading-tight">{STAGE_COPY.design.title}</h1>
+        {seeAs}
       </div>
     </header>
   );
@@ -1476,25 +1546,31 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         <MemoPalette groups={groups} choice={choice} onChoose={onChoose} onGift={onGift} layout="column" kind={design} show={showGroup} />
       </div>
     );
+    // the rails stay under the site's bar while the page moves, each with its own scroll and a soft fade at its foot
     const rail = (
-      <div className="sticky top-24 flex max-h-[calc(100dvh-7rem)] flex-col gap-3">
+      <div className="sticky top-24 flex h-[calc(100dvh-7rem)] flex-col gap-3" data-design-rail="right">
         {/* the tabs stay put; only what is under them scrolls */}
         <TabBar tabs={SIDE_TABS} value={sideTab} onChange={setSideTab} label="Beside the map" look="rail" idBase="side" className="flex-none" />
-        <div ref={railBody} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pr-1">
+        <ScrollFade bodyRef={railBody} className="pb-6 pr-1">
           <TabPanels tabs={SIDE_TABS} value={sideTab} idBase="side" panels={{ details: detailsPanel, land: landPanel, grow: growPanel }} />
-        </div>
+        </ScrollFade>
       </div>
     );
+    const cols = "lg:grid-cols-[208px_minmax(0,1fr)_296px] xl:grid-cols-[236px_minmax(0,1fr)_330px]";
     return (
       <DesignActContext.Provider value={designAct}>
-        <div className="wr mx-auto w-full max-w-[1280px] px-4 pb-14 pt-4">
+        <div className="wr mx-auto w-full max-w-[1680px] px-4 pb-14 pt-4 xl:px-6">
           {header}
           {startOverAsk ? <div className="mb-3">{startOverAsk}</div> : null}
           {mode === "map" ? (
-            <div className="grid grid-cols-[236px_minmax(0,1fr)_330px] items-start gap-5">
-              <div className="sticky top-24 grid max-h-[calc(100dvh-7rem)] content-start gap-3 overflow-y-auto pr-1">
-                {toolPicker}
-                {palette}
+            <div className={`grid grid-cols-[236px_minmax(0,1fr)_330px] ${cols} items-start gap-4 xl:gap-5`}>
+              <div className="sticky top-24 flex h-[calc(100dvh-7rem)] flex-col" data-design-rail="left">
+                <ScrollFade className="pb-6 pr-1">
+                  <div className="flex flex-col gap-3">
+                    {toolPicker}
+                    {palette}
+                  </div>
+                </ScrollFade>
               </div>
               <div className="flex min-w-0 flex-col gap-3">
                 <MemoView {...viewProps} look="bar" />
@@ -1506,7 +1582,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               {rail}
             </div>
           ) : (
-            <div className="grid grid-cols-[minmax(0,1fr)_330px] items-start gap-5">
+            <div className="grid grid-cols-[minmax(0,1fr)_330px] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_296px] xl:grid-cols-[minmax(0,1fr)_330px] xl:gap-5">
               <div className="min-w-0">
                 <ListView plan={plan} claims={claimsLike} selectedId={selected?.id ?? null} onEdit={openDetails} />
               </div>
@@ -1549,14 +1625,15 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         {header}
         {mode === "map" ? (
           <>
-            {/* one screen tall, under the site's bar: the map and the tabs stay, and only the tab's own area scrolls */}
-            <div ref={stage} className="-mx-4 flex h-[calc(100dvh-4rem)] scroll-mt-16 flex-col px-4 md:h-[calc(100dvh-5rem)] md:scroll-mt-20">
-            <div className="flex flex-none flex-col gap-2 pb-2 pt-1">
+            {/* pinned under the site's bar: the map, the line that says what is happening, and the tabs. The page scrolls under them. */}
+            <div ref={stage} data-design-pinned className="sticky top-16 z-20 -mx-4 flex flex-col gap-2 bg-[var(--wr-paper)] px-4 pb-2 pt-1 md:top-20">
               {map}
               {statusRow}
               <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} />
+              <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-3 bg-gradient-to-b from-[var(--wr-paper)] to-transparent" />
             </div>
             <DetailSheet
+              floor={mapTop}
               open={details && !!selected}
               title={selected ? cap(selected.label) : "Details"}
               height={sheetHeight}
@@ -1574,11 +1651,23 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
                 </div>
               ) : null}
             </DetailSheet>
-            <div ref={content} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain pb-24 pt-2 [&>*]:shrink-0">
+            {/* the open tab's panel simply flows in the page: no box of its own, nothing cut off. It is always at least tall
+                enough to be brought to its own top under the pinned map, so switching tabs never moves the map. */}
+            {/* anything brought into view here (by a tap, by the keyboard) stops below the pinned map, never under it */}
+            <div
+              ref={content}
+              data-design-panels
+              className="flex min-w-0 flex-col gap-3 pb-24 pt-3 [&_*]:[scroll-margin-top:var(--wr-pin)]"
+              style={{ minHeight: `calc(100dvh - ${stuck}px)`, ["--wr-pin" as string]: `${stuck + 12}px` }}
+            >
               {startOverAsk}
-              {toolBox}
+              {/* a running tool's own buttons (Close the line, Finish the line, Use this distance...) stay right under the tabs */}
+              {toolBox ? (
+                <div data-design-toolbox className={tool !== "select" && tool !== "place" ? "sticky z-10 -mx-4 bg-[var(--wr-paper)] px-4 pb-2 pt-1 shadow-[0_8px_12px_-10px_rgba(43,36,25,0.35)]" : ""} style={tool !== "select" && tool !== "place" ? { top: stuck } : undefined}>
+                  {toolBox}
+                </div>
+              ) : null}
               <TabPanels tabs={PHONE_TABS} value={phoneTab} idBase="phone" panels={{ plant: plantPanel, view: <MemoView {...viewProps} look="panel" />, land: landPanel, grow: growPanel }} />
-            </div>
             </div>
           </>
         ) : (

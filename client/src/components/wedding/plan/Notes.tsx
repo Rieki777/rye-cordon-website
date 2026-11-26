@@ -130,7 +130,7 @@ export function Talking({
   const { href } = useStage();
   const waiting = plan.elders.suggestions.filter((s) => !s.decided);
   return (
-    <section aria-labelledby="talking" className="flex flex-col gap-3">
+    <Card as="section" aria-labelledby="talking" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <h2 id="talking" className="wr-eyebrow m-0">
           Talking it over
@@ -156,7 +156,7 @@ export function Talking({
           </Button>
         </Card>
       ) : null}
-    </section>
+    </Card>
   );
 }
 

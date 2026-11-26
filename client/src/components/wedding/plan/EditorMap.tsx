@@ -13,10 +13,12 @@ import { FootShape } from "@/components/wedding/map/overlays";
 import { footOf } from "@/components/wedding/map/model";
 import { MapViewContext, clientToLand, zoomStep } from "@/components/wedding/map/view";
 import type { Item, Layer, Plan, Point, Season, Years } from "@shared/wedding/types";
+import { organicBoundary, softPath } from "@shared/wedding/geometry";
 import type { ReactNode } from "react";
 import type { Pin } from "@/components/wedding/map";
 import { cornerRect, cornersOf } from "./corner";
-import { keyStep, movedBy, pathMiddle, r1, withMoved } from "./helpers";
+import { keyStep, movedBy, pathMiddle, r1, tapOnItemPlaces, withMoved } from "./helpers";
+import { SelectionHalo, EDITOR_MAP_CSS } from "./Halo";
 
 /** The land tools (scale, boundary, line, walk) and stamping, and the tap that places a child's corner, are started from the land panel, the palette and the item panel, not from the toolbar. */
 export type Tool = "select" | "place" | "row" | "area" | "child" | "talk" | "scale" | "boundary" | "line" | "stamp" | "walk" | "corner";
@@ -125,20 +127,22 @@ function EditorMapBase(props: EditorMapProps) {
 
   // where the last tap went down, so a tap on a wide area while placing can still place at that spot
   const wrap = useRef<HTMLDivElement>(null);
-  const lastDown = useRef<{ x: number; y: number } | null>(null);
+  const lastDown = useRef<{ x: number; y: number; t: number } | null>(null);
   const toolRef = useRef(tool);
   toolRef.current = tool;
   const itemTap = useCallback(
     (id: string) => {
       const t = toolRef.current;
-      if (t === "select" || t === "talk") return onItem(id);
-      const item = planRef.current.items.find((i) => i.id === id);
-      // an area, a row or a line is ground to place on; a lone tree, a plant or a place is a thing, and a tap on it selects it
-      // the land tools draw over everything: a tap on a tree while drawing a line is a point of the line
-      const drawing = t === "scale" || t === "boundary" || t === "line" || t === "walk" || t === "corner";
-      const ground = drawing || !!item && (!!item.area || !!item.row || !!item.path || item.role === "pond" || item.role === "garden" || item.role === "zone");
+      if (!tapOnItemPlaces(t)) return onItem(id);
+      // With something chosen to place, or a line being drawn, a tap is always a tap on the land at that spot, even on
+      // top of something already there: a shrub goes under a canopy tree. The tool stays on for the next one.
       const svg = wrap.current?.querySelector("svg.wr-map") as SVGSVGElement | null;
-      if (ground && svg && lastDown.current) return onLand(clientToLand(svg, lastDown.current.x, lastDown.current.y));
+      const down = lastDown.current;
+      if (svg && down && Date.now() - down.t < 1500) return onLand(clientToLand(svg, down.x, down.y));
+      // from the keyboard (Enter on a focused thing): place at that thing's own spot
+      const item = planRef.current.items.find((i) => i.id === id);
+      const at = item?.at ?? item?.path?.[0];
+      if (at) return onLand(at);
       onItem(id);
     },
     [onItem, onLand],
@@ -149,11 +153,12 @@ function EditorMapBase(props: EditorMapProps) {
       ref={wrap}
       onKeyDown={onKeyDown}
       onPointerDownCapture={(e) => {
-        lastDown.current = { x: e.clientX, y: e.clientY };
+        lastDown.current = { x: e.clientX, y: e.clientY, t: Date.now() };
       }}
       tabIndex={-1}
       className="wr-editor-map outline-none"
     >
+      <style>{EDITOR_MAP_CSS}</style>
       <MapFrame plan={shown}>
         <LandMap
           plan={shown}
@@ -169,6 +174,7 @@ function EditorMapBase(props: EditorMapProps) {
           showLabels={showLabels}
           hideLayers={hideLayers}
         >
+          {shownSelected ? <SelectionHalo item={shownSelected} plan={shown} years={years} /> : null}
           {canMove && shownSelected ? <MoveHandle item={shownSelected} plan={shown} years={years} onShift={put} onEnd={commit} shiftRef={shiftRef} /> : null}
           <CornerOutlines plan={shown} />
           {rowStart ? <Marker at={rowStart} /> : null}
@@ -196,10 +202,14 @@ function CornerOutlines({ plan }: { plan: Plan }) {
     <g pointerEvents="none">
       {corners.map((c) => {
         const r = cornerRect(c);
+        if (r.w <= 0 || r.h <= 0) return null;
+        // a soft, uneven oval inside the corner's room, the way a corner of a garden really looks: no ruled box
+        const d = softPath(organicBoundary(r.w, r.h, c.id, 12).map((p) => ({ x: p.x + r.x0, y: p.y + r.y0 })));
         return (
           <g key={c.id}>
-            <rect x={r.x0} y={r.y0} width={r.w} height={r.h} fill="#FFF4C9" fillOpacity={0.18} stroke="#B8741A" strokeWidth={unit * 0.5} strokeDasharray={`${unit * 2} ${unit * 1.2}`} />
-            <text x={r.x0 + unit} y={r.y0 + unit * 3} fontSize={unit * 3} fontFamily="Caveat, cursive" fontWeight={700} fill="#7A4A0C" stroke="#FFFDF6" strokeWidth={unit * 0.6} paintOrder="stroke">
+            <path d={d} fill="#f3e2b3" fillOpacity={0.22} stroke="#c99a3b" strokeOpacity={0.8} strokeWidth={unit * 0.45} strokeLinejoin="round" />
+            {/* the name sits above the shape, clear of its edge */}
+            <text x={r.x0 + r.w / 2} y={r.y0 - unit * 1.2} textAnchor="middle" fontSize={unit * 3} fontFamily="Caveat, cursive" fontWeight={700} fill="#7A4A0C" stroke="#FFFDF6" strokeWidth={unit * 0.6} paintOrder="stroke">
               {c.label}
             </text>
           </g>
@@ -240,6 +250,7 @@ function MoveHandle({
   const { zoom } = useContext(MapViewContext);
   const ref = useRef<SVGGElement>(null);
   const [px, setPx] = useState(390);
+  const [dragging, setDragging] = useState(false);
   const drag = useRef<{ id: string; start: Point; x0: number; y0: number; base: { dx: number; dy: number }; moved: boolean; frame: number | null } | null>(null);
 
   useEffect(() => {
@@ -285,6 +296,7 @@ function MoveHandle({
     const svg = e.currentTarget.ownerSVGElement;
     if (!dr || !svg) return;
     if (!dr.moved && Math.hypot(e.clientX - dr.x0, e.clientY - dr.y0) < 5) return;
+    if (!dr.moved) setDragging(true);
     dr.moved = true;
     e.stopPropagation();
     const p = clientToLand(svg, e.clientX, e.clientY);
@@ -301,6 +313,7 @@ function MoveHandle({
   const up = (e: ReactPointer<SVGGElement>) => {
     const dr = drag.current;
     drag.current = null;
+    setDragging(false);
     if (!dr) return;
     e.stopPropagation();
     if (dr.frame !== null) cancelAnimationFrame(dr.frame);
@@ -310,34 +323,28 @@ function MoveHandle({
     }
   };
 
+  // the grip is there to take hold of all the time, but it only shows itself while it is moving something
   return (
     <g
       ref={ref}
       className="wr-move-handle"
-      style={{ touchAction: "none", cursor: "grab" }}
+      data-dragging={dragging ? "" : undefined}
+      style={{ touchAction: "none", cursor: dragging ? "grabbing" : "grab" }}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
       onPointerCancel={up}
       onClick={(e) => e.stopPropagation()}
     >
-      {line ? <path d={line.d} fill="none" stroke="#1F4A4A" strokeWidth={r * 0.1} strokeDasharray={`${r * 0.35} ${r * 0.25}`} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" /> : null}
-      {single ? (
-        <circle cx={place.cx} cy={place.cy} r={r} fill="transparent" />
-      ) : (
-        <>
-          <circle cx={place.cx} cy={place.cy} r={r} fill="#FFFDF6" fillOpacity={0.55} stroke="#1F4A4A" strokeWidth={r * 0.1} strokeDasharray={`${r * 0.35} ${r * 0.25}`} />
-          <path
-            d={`M ${place.cx - r * 0.5} ${place.cy} H ${place.cx + r * 0.5} M ${place.cx} ${place.cy - r * 0.5} V ${place.cy + r * 0.5}`}
-            stroke="#1F4A4A"
-            strokeWidth={r * 0.12}
-            strokeLinecap="round"
-            fill="none"
-          />
-        </>
+      <circle cx={place.cx} cy={place.cy} r={r} fill="transparent" />
+      {single ? null : (
+        <g className="wr-grip-look" pointerEvents="none">
+          {line ? <path d={line.d} fill="none" stroke="#8a6416" strokeWidth={r * 0.1} strokeDasharray={`${r * 0.35} ${r * 0.25}`} strokeLinecap="round" strokeLinejoin="round" /> : null}
+          <circle cx={place.cx} cy={place.cy} r={r * 0.55} fill="#fffdf6" fillOpacity={0.8} stroke="#8a6416" strokeWidth={r * 0.08} />
+          {/* an area or a pond is a big shape: its outline shows what the grip moves */}
+          {foot && foot.shape !== "capsule" ? <FootShape foot={foot} fill="none" stroke="#8a6416" strokeWidth={r * 0.06} strokeDasharray={`${r * 0.2} ${r * 0.2}`} /> : null}
+        </g>
       )}
-      {/* an area or a pond is a big shape: its outline shows what the grip moves */}
-      {!single && foot && foot.shape !== "capsule" && <FootShape foot={foot} fill="none" stroke="#1F4A4A" strokeWidth={r * 0.06} strokeDasharray={`${r * 0.2} ${r * 0.2}`} pointerEvents="none" />}
     </g>
   );
 }

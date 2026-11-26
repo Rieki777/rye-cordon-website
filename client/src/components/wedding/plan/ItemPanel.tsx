@@ -6,7 +6,7 @@
  * small `item.update`, so the other partner's changes are never overwritten.
  */
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Card, Check, Notice, Segmented, Select } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { itemName, pathLength } from "@shared/wedding/geometry";
@@ -62,6 +62,11 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
   const now = useNow(15000);
   const [confirm, setConfirm] = useState(false);
   const [refused, setRefused] = useState(false);
+  // the question before removing comes into view by itself, in the rail or the sheet it is in
+  const confirmRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (confirm) confirmRef.current?.scrollIntoView?.({ block: "nearest", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [confirm]);
   const kind = ROLE_KIND[item.role];
   const info = plantInfo(item);
   const land = plan.land;
@@ -334,19 +339,20 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
       />
       {item.when === "later" ? <DraftField label="A name for that planting" hint={words.roundHint} value={item.round ?? ""} maxLength={80} onSave={(round) => void patch({ round })} /> : null}
 
-      {words.land ? null : (
+      {/* a land design offers its things to the circle only once a planting day is called, and never says gift or wedding */}
+      {words.land && !plan.plantingDay ? null : (
         <>
-      <h3 className="wr-eyebrow mb-0 mt-4">As a gift</h3>
-      <Check label="Guests can bring this" checked={item.gift.open} onChange={(e) => void patch({ gift: { ...item.gift, open: e.target.checked } })} className="mt-2" />
+      <h3 className="wr-eyebrow mb-0 mt-4">{words.land ? "For the planting day" : "As a gift"}</h3>
+      <Check label={words.land ? "Open to the circle: a household can bring this" : "Guests can bring this"} checked={item.gift.open} onChange={(e) => void patch({ gift: { ...item.gift, open: e.target.checked } })} className="mt-2" />
       <Check
-        label="Talk with us first"
-        hint="For animals, and anything that lasts a lifetime. Anyone who offers to bring it waits for your yes."
+        label={words.land ? "Talk it over first" : "Talk with us first"}
+        hint={words.land ? "For anything that lasts a lifetime. Anyone who offers to bring it waits for your yes." : "For animals, and anything that lasts a lifetime. Anyone who offers to bring it waits for your yes."}
         checked={!!item.gift.talkFirst}
         onChange={(e) => void patch({ gift: { ...item.gift, talkFirst: e.target.checked } })}
         className="mt-2"
       />
       <DraftField label="Where to find it" hint="Your own plain note, such as a nursery you trust. A web address is fine here." value={item.gift.findIt ?? ""} maxLength={300} onSave={(findIt) => void patch({ gift: { ...item.gift, findIt } })} />
-      {kind === "gift" ? (
+      {kind === "gift" && !words.land ? (
         <DraftField label="The day, if it has one" hint="Year, month, day, like 2027-05-14." value={item.gift.date ?? ""} maxLength={10} placeholder="2027-05-14" onSave={(date) => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? void patch({ gift: { ...item.gift, date } }) : undefined)} />
       ) : null}
       <DraftArea label="A line for whoever brings it" value={item.gift.note ?? ""} maxLength={600} rows={2} onSave={(note) => void patch({ gift: { ...item.gift, note } })} />
@@ -402,7 +408,7 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
           </Notice>
         ) : null}
         {confirm ? (
-          <div className="flex flex-col gap-2">
+          <div ref={confirmRef} className="flex scroll-my-6 flex-col gap-2" data-remove-ask>
             <p className="m-0">Remove {item.label}?</p>
             <div className="wr-btnrow">
               <Button onClick={() => void remove()}>Yes, remove it</Button>

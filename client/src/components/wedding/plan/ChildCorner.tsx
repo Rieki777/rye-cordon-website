@@ -202,9 +202,9 @@ export default function ChildCorner({ plan, corner: first, onDone }: ChildCorner
             type="button"
             onClick={() => void undo()}
             disabled={!placed.length && !from}
-            className="flex min-h-[56px] items-center justify-center gap-2 rounded-xl border-2 border-[var(--wr-forest)] bg-transparent px-3 text-[17px] text-[var(--wr-forest)] disabled:opacity-50"
+            className="flex min-h-[56px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-[var(--wr-forest)] bg-transparent px-2 text-[16px] text-[var(--wr-forest)] disabled:opacity-50"
           >
-            <Undo2 aria-hidden size={22} />
+            <Undo2 aria-hidden size={20} className="flex-none max-[389px]:hidden" />
             Undo the last one
           </button>
           <HoldToLeave label="I am done" onDone={onDone} />

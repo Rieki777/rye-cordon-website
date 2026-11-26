@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * The selected thing's sheet on a phone. It rises over the tabs, at half the
- * screen, and stops where the tabs begin, so the map above stays in view and
+ * The selected thing's sheet on a phone. It rises under the tabs, at about half
+ * the screen, so the map and the tabs above stay in view and
  * a thumb can still drag the thing it is reading about. A tap on the grip (or
  * a drag up) gives it the whole screen; a drag down gives the map back, and a
  * second drag down closes it.
@@ -26,8 +26,10 @@ export interface DetailSheetProps {
   height: SheetHeight;
   onHeight: (h: SheetHeight) => void;
   onClose: () => void;
-  /** the element whose top the half sheet stops at (the tab bar) */
+  /** the element under which the half sheet starts (the tab bar) */
   anchor: React.RefObject<HTMLElement | null>;
+  /** the map above: the half sheet never rises over its foot, where its zoom buttons are */
+  floor?: React.RefObject<HTMLElement | null>;
   children?: ReactNode;
 }
 
@@ -45,7 +47,13 @@ export function halfTop(anchorTop: number, viewH: number): number {
   return Math.round(Math.min(viewH * 0.67, Math.max(viewH * 0.33, anchorTop)));
 }
 
-export default function DetailSheet({ open, title, height, onHeight, onClose, anchor, children }: DetailSheetProps) {
+/** The half sheet's top, kept below the map's foot (its zoom buttons) when there is one. */
+export function sheetTop(anchorTop: number, viewH: number, floorBottom?: number): number {
+  const t = halfTop(anchorTop, viewH);
+  return floorBottom === undefined ? t : Math.round(Math.max(t, Math.min(floorBottom, viewH - 120)));
+}
+
+export default function DetailSheet({ open, title, height, onHeight, onClose, anchor, floor, children }: DetailSheetProps) {
   const [top, setTop] = useState<number | null>(null);
   const drag = useRef<{ y: number; moved: boolean } | null>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -98,7 +106,9 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     const read = () => {
       frame = 0;
       const a = anchor.current?.getBoundingClientRect();
-      if (a) setTop(halfTop(a.top, window.innerHeight));
+      const f = floor?.current?.getBoundingClientRect();
+      // the half sheet starts under the tabs, so a tab can still be tapped (and the map's zoom buttons stay clear)
+      if (a) setTop(sheetTop(a.bottom, window.innerHeight, f && f.height > 0 ? f.bottom : undefined));
     };
     const ask = () => {
       if (!frame) frame = requestAnimationFrame(read);
@@ -111,7 +121,7 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
       window.removeEventListener("scroll", ask);
       window.removeEventListener("resize", ask);
     };
-  }, [open, anchor]);
+  }, [open, anchor, floor]);
 
   // a new thing starts at the top of its sheet
   useEffect(() => {

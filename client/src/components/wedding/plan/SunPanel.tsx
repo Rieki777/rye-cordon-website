@@ -317,8 +317,8 @@ export default function SunPanel({ plan, onMarks, show, defaultOpen = false, def
     window.setTimeout(() => top.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
   }, [show?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Card as="section" aria-label="Sun, wind and water" className="flex flex-col gap-2 !p-3">
-      <div ref={top} className="scroll-mt-20" />
+    <Card as="section" aria-label="Sun, wind and water" className="flex flex-col gap-2">
+      <div ref={top} className="-mb-2 scroll-mt-28" />
       <h2 className="m-0 font-normal">
         <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center justify-between gap-3 bg-transparent p-0 text-left text-[var(--wr-ink)]">
           <span className="min-w-0">

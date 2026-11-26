@@ -79,6 +79,7 @@ export default function Wholeness({ plan, onGo, defaultOpen = false, defaultOrde
   const mine = words.land ? "your" : "our";
 
   return (
+    <>
     <Card as="section" aria-label="How whole is it?" className="flex flex-col gap-2">
       <Fold id={gaugesId} open={open} onToggle={() => setOpen(!open)} title="How whole is it?" line={wholenessLine(gauges)} />
       {open ? (
@@ -114,8 +115,11 @@ export default function Wholeness({ plan, onGo, defaultOpen = false, defaultOrde
           </ul>
         </div>
       ) : null}
+    </Card>
 
-      <div className="border-t border-[var(--wr-line)] pt-2">
+    {/* one card per section, the same as every other card in Grow */}
+    <Card as="section" aria-label="Design in this order" className="flex flex-col gap-2">
+      <div>
         <Fold id={orderId} open={order} onToggle={() => setOrder(!order)} title="Design in this order" line={`${steps.filter((s) => s.done).length} of ${steps.length} have something`} />
         {order ? (
           <div id={orderId} className="mt-2 flex flex-col gap-3">
@@ -146,5 +150,6 @@ export default function Wholeness({ plan, onGo, defaultOpen = false, defaultOrde
         ) : null}
       </div>
     </Card>
+    </>
   );
 }

@@ -5,10 +5,11 @@
  * and is the one a home has until someone picks another. Picking sends one
  * `item.update` with `look`; the map paints the home that way.
  *
- * The drawings here are small stand-ins of my own. The map draws the real ones.
+ * Each card shows a small crop of the map's own painting of that home; the small drawings stand in where the map has none.
  */
 
 import type { ReactNode } from "react";
+import { spriteFor, thumbStyle } from "@/components/wedding/map/thumb";
 import { BUILDING_LOOKS, buildingLook, type BuildingLook, type Item } from "@shared/wedding/types";
 
 /** Each look's name, one warm line, and how a sentence says it ("The house is now an earthship."). */
@@ -103,6 +104,18 @@ export function LookDrawing({ look }: { look: BuildingLook }) {
   );
 }
 
+/** The map's own painting of a look, seen from above as the map shows it: a small crop of its sprite. The drawing stands in where there is none. */
+export function LookPicture({ look }: { look: BuildingLook }) {
+  const name = spriteFor(look === "pitched" ? "house" : `home-${look}`);
+  const style = name ? thumbStyle(name, 64) : null;
+  if (!style) return <LookDrawing look={look} />;
+  return (
+    <span aria-hidden className="flex h-16 w-full items-center justify-center" data-sprite={name ?? undefined}>
+      <span className="block" style={style} />
+    </span>
+  );
+}
+
 export interface HomeLookProps {
   item: Pick<Item, "id" | "role" | "look">;
   onPick: (look: BuildingLook) => void;
@@ -133,7 +146,7 @@ export default function HomeLook({ item, onPick, wide = false }: HomeLookProps) 
               onClick={() => (chosen ? undefined : onPick(look))}
               className={`wr-card flex min-h-11 flex-col gap-1 !p-2 text-left ${wide ? "" : "w-40 flex-none snap-start"} ${chosen ? "wr-card-selected" : ""}`}
             >
-              <LookDrawing look={look} />
+              <LookPicture look={look} />
               <span className="text-[15px] font-semibold">{w.name}</span>
               <span className="text-[13px] leading-snug text-[var(--wr-soft)]">{w.line}</span>
               {chosen ? <span className="text-[13px] font-semibold">This home now</span> : null}

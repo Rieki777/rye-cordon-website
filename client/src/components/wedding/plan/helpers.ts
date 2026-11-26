@@ -305,19 +305,33 @@ export function onLand(p: Point, land: Pick<Land, "widthM" | "depthM">): Point {
 
 /* ---------------- who is here ---------------- */
 
-export const HERE_MS = 30_000;
+export const HERE_MS = 8_000;
 
-/** "John is changing the hazels", when the other partner touched something in the last 30 seconds. */
+/**
+ * "John is changing the hazels", when the other partner touched one thing in
+ * the last few seconds. A change that stamped several things at the same
+ * moment (starting a layout, a guild, starting over) is not someone editing
+ * one of them, so it never counts; and it only ever names one thing.
+ */
 export function whoIsHere(plan: Plan, seat: Seat, nowMs: number): string | null {
   const them: Seat = seat === "a" ? "b" : "a";
-  let latest: Item | null = null;
-  let at = 0;
+  const byStamp = new Map<string, Item[]>();
   for (const it of plan.items) {
-    if (it.touchedBy !== them) continue;
+    if (it.touchedBy !== them || !it.touchedAt) continue;
     const t = Date.parse(it.touchedAt);
     if (Number.isNaN(t) || nowMs - t > HERE_MS || t - nowMs > HERE_MS) continue;
+    const list = byStamp.get(it.touchedAt) ?? [];
+    list.push(it);
+    byStamp.set(it.touchedAt, list);
+  }
+  let latest: Item | null = null;
+  let at = 0;
+  for (const [stamp, list] of Array.from(byStamp)) {
+    // many things at one moment is a change to the whole design, not one thing being edited
+    if (list.length > 1) continue;
+    const t = Date.parse(stamp);
     if (t >= at) {
-      latest = it;
+      latest = list[0];
       at = t;
     }
   }
@@ -1156,4 +1170,29 @@ export function forgetLandBefore(planId: string): void {
 /** The step that puts the land back to the size and line it had before. */
 export function landBackStep(b: LandBefore): Step {
   return { step: "land.set", widthM: b.widthM, depthM: b.depthM, boundary: b.boundary ?? null, ...(b.boundary && b.boundarySoft ? { boundarySoft: true } : {}), ...(b.gate ? { gate: b.gate } : {}) };
+}
+
+/* ---------------- what a tap and a Done mean while a tool is on ---------------- */
+
+/**
+ * A tap on something already on the map, while a tool is on: with Select it
+ * selects the thing and with Talk it pins a note to it; with anything chosen
+ * to place (or a line being drawn) it is a tap on the land at that spot, so a
+ * shrub can go under a canopy tree. Designers stack layers.
+ */
+export function tapOnItemPlaces(tool: string): boolean {
+  return tool !== "select" && tool !== "talk";
+}
+
+/**
+ * What "Done" does with a line being drawn: a path, creek or swale with two
+ * points or more is kept ("finish"), a new property line with three corners or
+ * more is closed ("close"), one too short to keep is asked about ("ask"), and
+ * anything else simply ends the tool ("end"). Nothing drawn is thrown away
+ * without a word.
+ */
+export function doneMeans(tool: string, points: number, hasBoundary: boolean): "finish" | "close" | "ask" | "end" {
+  if (tool === "line") return points >= 2 ? "finish" : points === 1 ? "ask" : "end";
+  if (tool === "boundary" && !hasBoundary) return points >= 3 ? "close" : points > 0 ? "ask" : "end";
+  return "end";
 }

@@ -63,23 +63,28 @@ export default function CornerPanel({ plan, onPickSpot, onHand, onSelect, onEdit
   };
 
   return (
-    <Card as="section" aria-labelledby="corner-head" className="flex flex-col gap-2 !p-3">
-      <h2 id="corner-head" className="wr-eyebrow m-0">
-        A corner for a child
+    <Card as="section" aria-labelledby="corner-head" className="flex flex-col gap-2">
+      {/* the same header as every other card in Grow: the eyebrow and its one line inside the fold button */}
+      <h2 className="m-0 font-normal">
+        <button
+          type="button"
+          className="flex min-h-11 w-full items-center justify-between gap-3 bg-transparent p-0 text-left text-[var(--wr-ink)]"
+          aria-expanded={open}
+          aria-controls="corner-body"
+          onClick={() => setOpen(!open)}
+        >
+          <span className="min-w-0">
+            <span id="corner-head" className="wr-eyebrow block">
+              A corner for a child
+            </span>
+            <span id="corner-sum" className="block text-[15px] font-normal text-[var(--wr-soft)] [font-family:var(--wr-serif)]">
+              <span className="sr-only">: </span>
+              {summary}
+            </span>
+          </span>
+          <ChevronDown aria-hidden size={20} className={`flex-none transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
       </h2>
-      <button
-        type="button"
-        className="flex min-h-11 w-full items-center justify-between gap-2 text-left"
-        aria-expanded={open}
-        aria-controls="corner-body"
-        aria-labelledby="corner-head corner-sum"
-        onClick={() => setOpen(!open)}
-      >
-        <span id="corner-sum" className="min-w-0 text-[15px] text-[var(--wr-soft)]">
-          {summary}
-        </span>
-        <ChevronDown aria-hidden className={`h-5 w-5 flex-none transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
 
       {open ? (
         <div id="corner-body" className="mt-1 flex flex-col gap-3">

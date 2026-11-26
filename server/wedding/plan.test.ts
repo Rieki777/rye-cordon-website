@@ -248,15 +248,30 @@ describe("moving", () => {
 });
 
 describe("who is here", () => {
-  it("names the other partner and what they are changing, for 30 seconds", () => {
+  it("names the other partner and what they are changing, for a few seconds", () => {
     const p = plan();
     const now = Date.parse("2026-12-01T10:00:00.000Z");
+    for (const i of p.items) i.touchedBy = "a";
     const it = p.items[0];
     it.touchedBy = "b";
-    it.touchedAt = new Date(now - 10_000).toISOString();
+    it.touchedAt = new Date(now - 5_000).toISOString();
     expect(whoIsHere(p, "a", now)).toBe(`John is changing ${it.label}`);
     expect(whoIsHere(p, "b", now)).toBeNull();
-    expect(whoIsHere(p, "a", now + 60_000)).toBeNull();
+    expect(whoIsHere(p, "a", now + 10_000)).toBeNull();
+  });
+  it("says nothing after a change that stamped many things at once, like starting a layout", () => {
+    const p = plan();
+    const now = Date.parse("2026-12-01T10:00:00.000Z");
+    const stamp = new Date(now - 2_000).toISOString();
+    for (const i of p.items) {
+      i.touchedBy = "b";
+      i.touchedAt = stamp;
+    }
+    expect(whoIsHere(p, "a", now)).toBeNull();
+    // one thing changed after the layout is named, and only that one
+    const one = p.items[3];
+    one.touchedAt = new Date(now - 1_000).toISOString();
+    expect(whoIsHere(p, "a", now)).toBe(`John is changing ${one.label}`);
   });
   it("says how long ago in plain words", () => {
     const now = Date.parse("2026-12-01T10:00:00.000Z");
@@ -2905,5 +2920,157 @@ describe("nothing is a gift in a land design with no planting day", () => {
     expect(rowItem(tree, { x: 10, y: 10 }, { x: 40, y: 10 }, called)!.gift.open).toBe(true);
     expect(giftFor(called, { open: true })).toEqual({ open: true });
     expect(withoutGifts({ kind: "land" }, [{ gift: { open: true, note: "x" } }])).toEqual([{ gift: { open: false } }]);
+  });
+});
+
+/* ---------------- the design stage, pass 2: pinned map, halo, placing, Done, sprite tiles ---------------- */
+
+import { doneMeans, tapOnItemPlaces } from "../../client/src/components/wedding/plan/helpers";
+import { halfTop, sheetTop } from "../../client/src/components/wedding/plan/DetailSheet";
+import { moreBelow } from "../../client/src/components/wedding/plan/Rail";
+import { EDITOR_MAP_CSS, FOCUS_GOLD, HALO_FILL, HALO_STROKE, haloPad } from "../../client/src/components/wedding/plan/Halo";
+import { spriteFor, thumbStyle } from "../../client/src/components/wedding/map/thumb";
+import { spriteKindOf } from "../../client/src/components/wedding/plan/Glyph";
+import { LookPicture } from "../../client/src/components/wedding/plan/HomeLook";
+
+describe("a tap on something already on the map", () => {
+  it("selects it with Select and pins a note to it with Talk", () => {
+    expect(tapOnItemPlaces("select")).toBe(false);
+    expect(tapOnItemPlaces("talk")).toBe(false);
+  });
+  it("places on top of it with anything chosen to place, so a shrub can go under a canopy tree", () => {
+    for (const t of ["place", "row", "area", "child", "stamp", "corner", "line", "boundary", "scale", "walk"]) expect(tapOnItemPlaces(t), t).toBe(true);
+  });
+});
+
+describe("Done while a line is being drawn", () => {
+  it("keeps a path, creek or swale of two points or more, and asks about one of a single point", () => {
+    expect(doneMeans("line", 4, true)).toBe("finish");
+    expect(doneMeans("line", 2, true)).toBe("finish");
+    expect(doneMeans("line", 1, true)).toBe("ask");
+    expect(doneMeans("line", 0, true)).toBe("end");
+  });
+  it("closes a new property line of three corners or more, and asks about a shorter one", () => {
+    expect(doneMeans("boundary", 3, false)).toBe("close");
+    expect(doneMeans("boundary", 2, false)).toBe("ask");
+    expect(doneMeans("boundary", 0, false)).toBe("end");
+    // a line being edited is already kept: Done simply ends the tool
+    expect(doneMeans("boundary", 0, true)).toBe("end");
+  });
+  it("just ends any other tool", () => {
+    for (const t of ["place", "scale", "walk", "stamp"]) expect(doneMeans(t, 5, false), t).toBe("end");
+  });
+});
+
+describe("the phone's half sheet", () => {
+  it("never rises over the foot of the map, where the zoom buttons are", () => {
+    expect(halfTop(300, 800)).toBe(300);
+    // the tabs sit at 300 but the map ends at 380: the sheet starts under the map
+    expect(sheetTop(300, 800, 380)).toBe(380);
+    // a map that ends higher than the tabs changes nothing
+    expect(sheetTop(420, 800, 380)).toBe(420);
+    // and the sheet always keeps some room for itself
+    expect(sheetTop(300, 664, 640)).toBe(544);
+    expect(sheetTop(300, 800)).toBe(300);
+  });
+});
+
+describe("the rails beside the wide map", () => {
+  it("fade at the foot only while there is more below", () => {
+    expect(moreBelow({ scrollHeight: 1200, scrollTop: 0, clientHeight: 700 })).toBe(true);
+    expect(moreBelow({ scrollHeight: 1200, scrollTop: 500, clientHeight: 700 })).toBe(false);
+    expect(moreBelow({ scrollHeight: 600, scrollTop: 0, clientHeight: 700 })).toBe(false);
+  });
+});
+
+describe("the selection on the editing map", () => {
+  it("is a soft gold halo, and the map's own ring that covered the thing is put away on this map", () => {
+    expect(HALO_FILL).toBe("#f3e2b3");
+    expect(HALO_STROKE).toBe("#c99a3b");
+    expect(EDITOR_MAP_CSS).toContain(".wr-editor-map .wr-highlight { display: none; }");
+    // the keyboard's focus ring turns a gold deep enough to see, and the move grip shows only while it drags
+    expect(EDITOR_MAP_CSS).toContain(FOCUS_GOLD);
+    expect(EDITOR_MAP_CSS).toContain("[data-dragging] .wr-grip-look { opacity: 1; }");
+    expect(EDITOR_MAP_CSS).toContain("prefers-reduced-motion");
+  });
+  it("reaches about six screen pixels past the thing, more for a big crown", () => {
+    expect(haloPad(0.1, 2)).toBeCloseTo(0.6);
+    expect(haloPad(0.1, 20)).toBeCloseTo(2.4);
+  });
+});
+
+describe("the design stage's layout", () => {
+  it("pins the map and the tabs on a phone, and lets the panel flow in the page", () => {
+    const html = drawFor(h(DesignStage, { layout: "phone" }), landDocs());
+    expect(html).toMatch(/data-design-pinned="true" class="sticky top-16/);
+    expect(html).toContain("data-design-panels");
+    // no inner scroll box and no fixed height for the panels
+    expect(html).not.toContain("h-[calc(100dvh-4rem)]");
+    expect(html).not.toMatch(/data-design-panels[^>]*overflow-y-auto/);
+    // the map is sized to about min(46dvh, 390px), and the map's editing rules are on the page
+    expect(html).toContain("min(46dvh, 390px)");
+    expect(html).toContain(".wr-editor-map .wr-highlight");
+  });
+  it("gives a wide screen three columns, a tall map, rails that stay with a fade, and the way to settings in More", () => {
+    const html = drawFor(h(DesignStage, { layout: "wide" }), landDocs());
+    expect(html).toContain("grid-cols-[236px_minmax(0,1fr)_330px]");
+    expect(html).toContain("100dvh - 220px");
+    expect(html).toMatch(/data-design-rail="left"/);
+    expect(html).toMatch(/data-design-rail="right"/);
+    expect(html).toContain("data-rail-fade");
+    expect(html).toContain("Settings, links and your privacy");
+    expect(html).toContain('href="/w/test/settings"');
+  });
+});
+
+describe("a land design's things and the circle", () => {
+  it("offers nothing to the circle before a planting day is called", () => {
+    const docs = landDocs();
+    const t = text(drawFor(panelFor(docs, "pear1"), docs));
+    expect(t).not.toContain("Open to the circle");
+    expect(t).not.toContain("For the planting day");
+  });
+  it("offers what a household can bring once a planting day is called, and never says gift or wedding", () => {
+    const docs = landDocs();
+    docs.plan.plantingDay = true;
+    const t = text(drawFor(panelFor(docs, "pear1"), docs));
+    expect(t).toContain("For the planting day");
+    expect(t).toContain("Open to the circle: a household can bring this");
+    expect(t).toContain("Talk it over first");
+    expect(t).not.toMatch(NO_WEDDING);
+  });
+  it("keeps the wedding's own words in a wedding", () => {
+    const d = demoDocs();
+    const item = d.plan.items.find((i) => i.role === "orchard")!;
+    const t = text(drawFor(h(ItemPanel, { item, plan: d.plan, seat: "a", years: 20, notes: [], taken: 0, onGone: () => {}, onSelect: () => {}, onStamp: () => {} }), d));
+    expect(t).toContain("As a gift");
+    expect(t).toContain("Guests can bring this");
+  });
+});
+
+describe("tiles from the map's own painting", () => {
+  it("finds a painted sprite of a kind, the one nearest a color when given", () => {
+    expect(spriteFor("shrub")).toMatch(/^shrub\./);
+    expect(spriteFor("no-such-kind")).toBeNull();
+    const near = spriteFor("broad", "#4c7a3b")!;
+    const far = spriteFor("broad", "#8ab359")!;
+    expect(near).not.toBe(far);
+  });
+  it("crops one sprite whole, its longer side the size asked, from the half-size atlas", () => {
+    const name = spriteFor("home-earthship")!;
+    const st = thumbStyle(name, 64)!;
+    expect(st.backgroundImage).toMatch(/\/images\/space\/homes-sm\.webp/);
+    expect(Math.max(parseFloat(st.width), parseFloat(st.height))).toBeCloseTo(64, 0);
+    expect(thumbStyle("nothing", 64)).toBeNull();
+  });
+  it("gives plants and places a sprite, and keeps the small drawing for lines and gifts", () => {
+    expect(spriteKindOf({ kind: "layer", role: "layer-plant", layer: 3 })).toBe("shrub");
+    expect(spriteKindOf({ kind: "place", role: "pond" })).toBe("pond");
+    expect(spriteKindOf({ kind: "place", role: "house" })).toBe("home-ceramic-dome");
+    expect(spriteKindOf({ kind: "line", role: "creek" })).toBeNull();
+    expect(spriteKindOf({ kind: "gift", role: "orchard" })).toBeNull();
+  });
+  it("shows each home look as the map paints it", () => {
+    for (const look of BUILDING_LOOKS) expect(renderToStaticMarkup(h(LookPicture, { look })), look).toContain("data-sprite=");
   });
 });
