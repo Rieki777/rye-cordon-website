@@ -1888,3 +1888,33 @@ describe("the winter shade and the scent notes", () => {
     }
   });
 });
+
+describe("the shapes a person can pick for their land", () => {
+  it("gives five different outlines that stay on the land, each the same for the same seed", async () => {
+    const { LAND_SHAPES, landOutline, polyArea, shapeIsSoft, organicBoundary } = await import("../../shared/wedding/geometry");
+    const seen = new Set<string>();
+    for (const shape of LAND_SHAPES) {
+      const a = landOutline(shape, 160, 117, "pick");
+      expect(a).toEqual(landOutline(shape, 160, 117, "pick"));
+      for (const p of a) {
+        expect(p.x).toBeGreaterThanOrEqual(0);
+        expect(p.x).toBeLessThanOrEqual(160);
+        expect(p.y).toBeGreaterThanOrEqual(0);
+        expect(p.y).toBeLessThanOrEqual(117);
+      }
+      seen.add(JSON.stringify(a));
+      const share = polyArea(a) / (160 * 117);
+      if (shape === "square") expect(share).toBe(1);
+      else expect(share).toBeGreaterThan(0.4);
+      expect(shapeIsSoft(shape)).toBe(shape !== "square");
+    }
+    expect(seen.size).toBe(5);
+    expect(landOutline("oblong", 160, 117, "pick")).toEqual(organicBoundary(160, 117, "pick"));
+    // an oval is calmer than a coast: its corners keep closer to one distance from the middle
+    const spread = (pts: { x: number; y: number }[]) => {
+      const r = pts.map((p) => Math.hypot((p.x - 80) / 80, (p.y - 58.5) / 58.5));
+      return Math.max(...r) - Math.min(...r);
+    };
+    expect(spread(landOutline("oval", 160, 117, "pick"))).toBeLessThan(spread(landOutline("coast", 160, 117, "pick")));
+  });
+});

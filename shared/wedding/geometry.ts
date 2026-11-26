@@ -178,6 +178,62 @@ export function organicBoundary(widthM: number, depthM: number, seed: string, co
   return out;
 }
 
+/** The shapes a person can pick for their land before they have a line of their own. */
+export type LandShape = "oblong" | "oval" | "bean" | "coast" | "square";
+export const LAND_SHAPES: LandShape[] = ["oblong", "oval", "bean", "coast", "square"];
+
+/**
+ * The outline of a land of a chosen shape inside a rectangle. "oblong" is the
+ * shape every new design begins with. "oval" is calm, "bean" has one sheltered
+ * bay, "coast" wanders the most, and "square" is the plain rectangle with true
+ * corners, for people whose land is one. All but the square are soft: the map
+ * draws them as one flowing curve.
+ */
+export function landOutline(shape: LandShape, widthM: number, depthM: number, seed: string, corners = 16): Point[] {
+  if (shape === "oblong") return organicBoundary(widthM, depthM, seed, corners);
+  if (shape === "square") {
+    return [
+      { x: 0, y: 0 },
+      { x: widthM, y: 0 },
+      { x: widthM, y: depthM },
+      { x: 0, y: depthM },
+    ];
+  }
+  const rnd = seeded(`shape:${shape}:${seed}`);
+  const cx = widthM / 2;
+  const cy = depthM / 2;
+  const rx = (widthM / 2) * 0.97;
+  const ry = (depthM / 2) * 0.97;
+  const turn = rnd() * Math.PI * 2;
+  // the bay of a bean sits on a long side, a little off its middle
+  const bayAt = (rnd() < 0.5 ? Math.PI / 2 : -Math.PI / 2) + (rnd() - 0.5) * 0.9;
+  const waves =
+    shape === "oval"
+      ? [0.015, 0.012, 0.006]
+      : shape === "bean"
+        ? [0.03, 0.02, 0.01]
+        : [0.09 + rnd() * 0.04, 0.07 + rnd() * 0.03, 0.04 + rnd() * 0.02];
+  const most = waves[0] + waves[1] + waves[2];
+  const out: Point[] = [];
+  for (let i = 0; i < corners; i++) {
+    const t = (i / corners) * Math.PI * 2;
+    let k = 1 - most + waves[0] * Math.cos(2 * t + turn) + waves[1] * Math.cos(3 * t + turn * 1.7) + waves[2] * Math.cos(5 * t + turn * 2.3);
+    if (shape === "bean") {
+      let dt = t - bayAt;
+      while (dt > Math.PI) dt -= Math.PI * 2;
+      while (dt < -Math.PI) dt += Math.PI * 2;
+      k -= 0.26 * Math.exp(-(dt * dt) / (2 * 0.42 * 0.42));
+    }
+    const x = Math.min(widthM, Math.max(0, cx + rx * k * Math.cos(t)));
+    const y = Math.min(depthM, Math.max(0, cy + ry * k * Math.sin(t)));
+    out.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
+  }
+  return out;
+}
+
+/** Whether a chosen shape is drawn as one flowing curve. Only the square keeps true corners. */
+export const shapeIsSoft = (shape: LandShape) => shape !== "square";
+
 /**
  * A closed line through the corners as one flowing curve (Catmull-Rom turned
  * into cubic curves), as an SVG path in meters. For a soft, dreamed boundary
