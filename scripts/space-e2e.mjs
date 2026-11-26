@@ -79,7 +79,7 @@ const raw = async (ctx, sid) => JSON.stringify(await viewOf(ctx, sid));
 /** The new-design form for a land design, with a starter chosen by its name on the page. */
 async function beginLand(page, { name, nameA, starter }) {
   await page.goto(`${BASE}/w/new?way=land`);
-  await page.getByRole("radiogroup", { name: "Where shall we begin?" }).waitFor();
+  await page.getByRole("radiogroup", { name: "Where would you like to begin?" }).waitFor();
   await page.getByLabel(/call this land/i).fill(name);
   await page.getByLabel("Your name, if you like", { exact: true }).fill(nameA);
   if (starter) await press(page, page.getByRole("radio", { name: starter }));
@@ -429,6 +429,24 @@ async function hectare() {
     await waitText(pg, "Windows open on the south and west sides", 5000); // the house says which sides have windows
     await scan(pg, "hectare windows");
   });
+  await check("a different home look in the house's details changes the painted house on the map at once, with no reload", pg, async () => {
+    const sheet = await openDetails(pg);
+    const group = sheet.getByRole("group", { name: "What kind of home?" });
+    await group.waitFor();
+    const painted = () => mapSvg(pg).locator(`[data-item="${house.id}"][data-look]`).first().getAttribute("data-look");
+    const was = await until(async () => painted(), 6000, "the house to be painted with a look");
+    const other = group.locator('button[data-look][aria-pressed="false"]').first();
+    const want = await other.getAttribute("data-look");
+    must(want && want !== was, `no other look to choose (painted "${was}", offered "${want}")`);
+    const loads = [];
+    const onNav = (f) => { if (f === pg.mainFrame()) loads.push(f.url()); };
+    pg.on("framenavigated", onNav);
+    await press(pg, other);
+    await until(async () => (await painted()) === want, 5000, `the painted house to change from "${was}" to "${want}"`);
+    pg.off("framenavigated", onNav);
+    must(!loads.length, "the page reloaded to show the new look");
+    must((await items()).find((i) => i.id === house.id)?.look === want, "the server did not keep the look");
+  });
   await check("Sun, wind and water: the sun's path, a windbreak, scent on the breeze, the first swale and a pond", pg, async () => {
     await unfold(pg, /^Sun, wind and water/);
     const panel = pg.locator('section[aria-label="Sun, wind and water"]');
@@ -607,14 +625,14 @@ async function hectare() {
     await card.locator("[data-planting-call=called]").or(pg.locator("[data-planting-call=called]")).waitFor();
     const nav = pg.getByRole("navigation", { name: "Parts of this design" }).first();
     const titles = (await nav.getByRole("link").allTextContents()).map((t) => t.trim()).filter(Boolean);
-    for (const t of ["The land", "The design", "Who we ask", "The circle", "Gatherings", "The planting day", "Living on it", "Other eyes", "Print", "Settings"]) must(titles.includes(t), `"${t}" is not in the parts: ${JSON.stringify(titles)}`);
+    for (const t of ["The land", "The design", "Who I ask", "The circle", "Gatherings", "The planting day", "Living on it", "Other eyes", "Print", "Settings"]) must(titles.includes(t), `"${t}" is not in the parts: ${JSON.stringify(titles)}`);
   });
-  await check("Who we ask: a household is added, with its private link", pg, async () => {
+  await check("Who I ask: a household is added, with its private link", pg, async () => {
     await goStage(pg, "visiting");
     const link = await addHousehold(pg, HOUSEHOLD, PRAISE, true);
     must(/\/w#/.test(link), `the link is ${link}`);
     hh = { link };
-    must(!/wedding/i.test(await mainText(pg)), "Who we ask says wedding");
+    must(!/wedding/i.test(await mainText(pg)), "Who I ask says wedding");
     await scan(pg, "hectare who we ask");
   });
   await check("the household opens its link on a second browser and reads its own praise", pg, async () => {
@@ -663,7 +681,7 @@ async function hectare() {
     await goStage(hh.page, "day");
     await goStage(pg, "day");
     await pg.getByRole("region", { name: "The naming" }).waitFor({ timeout: 10000 });
-    const label = pg.locator("p", { hasText: /reads · \d+ of \d+/ }).first();
+    const label = pg.locator("p", { hasText: /(reads|You read) · \d+ of \d+/ }).first();
     for (let i = 0; i < 200; i++) {
       if ((await text(pg)).includes("Rosa Mensah is walking to spot")) break;
       const was = await label.innerText();
@@ -1059,7 +1077,7 @@ async function pot() {
 
   await check("the starters on /w/new?way=land: five ways to begin, the smallest first, with the books' line about one tree", pg, async () => {
     await pg.goto(`${BASE}/w/new?way=land`);
-    const group = pg.getByRole("radiogroup", { name: "Where shall we begin?" });
+    const group = pg.getByRole("radiogroup", { name: "Where would you like to begin?" });
     await group.waitFor();
     const names = await group.getByRole("radio").evaluateAll((rs) => rs.map((r) => r.closest("label")?.querySelector("span.font-semibold, span[class*=font-semibold]")?.textContent?.trim()));
     must(JSON.stringify(names) === JSON.stringify(["One tree in a pot", "A small yard", "A quarter acre", "A full hectare", "Bare land"]), `the starters are ${JSON.stringify(names)}`);
@@ -1301,6 +1319,43 @@ async function yard() {
     await pg.mouse.up();
     await dlg.waitFor({ state: "hidden", timeout: 5000 });
   });
+  await check("a corner for a child named Rose (a plant's name) can still be shared, and the public copy says \"a child\", never \"Rose's\"", pg, async () => {
+    await unfold(pg, /^A corner for a child/);
+    await pg.getByLabel("Their name, or a pet name", { exact: true }).fill("Rose");
+    await press(pg, pg.getByRole("button", { name: "Add it without the map", exact: true }));
+    const corner = await until(async () => (await items()).find((i) => i.childName === "Rose" && i.area), 8000, "Rose's corner on the map");
+    await unfold(pg, /^A corner for a child/);
+    await press(pg, pg.getByRole("button", { name: "Hand the map to Rose", exact: true }));
+    const dlg = pg.getByRole("dialog");
+    await dlg.getByRole("heading", { name: "Rose's corner" }).waitFor();
+    const before = (await items()).length;
+    const small = dlg.getByRole("group", { name: /corner\. \d+ things in view/ });
+    const box = await small.boundingBox();
+    await press(pg, dlg.getByRole("button", { name: "A berry bush", exact: true }));
+    await small.tap({ position: { x: Math.round(box.width * 0.4), y: Math.round(box.height * 0.4) } });
+    await until(async () => (await items()).length === before + 1, 6000, "the child's own thing");
+    const own = (await items()).filter((i) => i.childName === "Rose" && i.id !== corner.id);
+    must(own.length === 1, `${own.length} things tagged with Rose`);
+    const held = dlg.getByRole("button", { name: /^(I am done|Keep holding)/ });
+    const b = await held.boundingBox();
+    await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await pg.mouse.down();
+    await pg.waitForTimeout(2500);
+    await pg.mouse.up();
+    await dlg.waitFor({ state: "hidden", timeout: 5000 });
+    await goStage(pg, "settings");
+    const form = pg.locator("section[aria-labelledby=share-title]");
+    await form.getByLabel("A title for it", { exact: true }).fill("A yard with a child's corner");
+    await press(pg, form.getByRole("button", { name: "Share this design with everyone", exact: true }));
+    await pg.getByRole("heading", { name: "Shared with everyone" }).waitFor({ timeout: 10000 });
+    const id = (await viewOf(ctx, sid)).plan.shared?.id;
+    must(id, "the design could not be shared with a child named Rose");
+    const body = await (await pg.context().request.get(`${BASE}/api/space/designs/${id}`)).text();
+    must(!/Rose['’]s/i.test(body), `the public copy says Rose's: ${body.match(/.{30}Rose['’]s.{20}/i)?.[0]}`);
+    must(body.includes("a child"), "the public copy does not say \"a child\" where the child's own thing was named");
+    await press(pg, pg.getByRole("button", { name: "Make it private again", exact: true }));
+    await pg.getByText("Private again", { exact: true }).waitFor({ timeout: 8000 });
+  });
   await check("the print stage names the garden's style in its key, and a garden in rows is a garden in rows", pg, async () => {
     await goStage(pg, "print");
     await pg.locator(".wp-part").first().waitFor();
@@ -1350,6 +1405,37 @@ async function yard() {
       await pg.waitForTimeout(400);
       await scan(pg, `library ${tab} on a phone`);
     }
+  });
+  await check("the design stage on a short screen: the map's buttons are inside a 390 wide phone, and a 568 by 320 landscape phone keeps half its height for content", pg, async () => {
+    const pinned = () =>
+      pg.evaluate(() => {
+        const el = document.querySelector("[data-design-pinned]") ?? document.querySelector("[data-design-tabs-pinned]");
+        return el ? el.getBoundingClientRect().bottom : null;
+      });
+    const buttons = ["Zoom in", "Zoom out", "See the whole land"];
+    const inside = async (width) => {
+      for (const name of buttons) {
+        const b = await pg.getByRole("button", { name, exact: true }).first().boundingBox();
+        must(b, `no "${name}" button at ${width} wide`);
+        must(b.x >= 0 && b.x + b.width <= width, `"${name}" spans ${Math.round(b.x)} to ${Math.round(b.x + b.width)}, outside the ${width} px screen`);
+      }
+    };
+    await pg.setViewportSize({ width: 390, height: 664 });
+    await pg.goto(`${BASE}/w/${sid}/design`);
+    await ready(pg);
+    await mapSvg(pg).waitFor();
+    await inside(390);
+    await pg.setViewportSize({ width: 568, height: 320 });
+    await pg.waitForTimeout(500);
+    await mapSvg(pg).waitFor();
+    await inside(568);
+    // scroll into the panels, so that whatever is pinned has settled where it stays
+    await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await pg.waitForTimeout(400);
+    const bottom = await pinned();
+    must(bottom !== null, "nothing is pinned on the design stage of a landscape phone");
+    must(320 - bottom >= 160, `the pinned part reaches down to ${Math.round(bottom)} px of a 320 px screen, leaving ${Math.round(320 - bottom)} px (under half) for content`);
+    await pg.setViewportSize({ width: 390, height: 664 });
   });
 }
 

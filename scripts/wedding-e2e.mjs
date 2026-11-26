@@ -1261,14 +1261,14 @@ async function landDesigner(opts, label) {
     const shrub = (await items()).find((i) => i.role === "layer-plant" && i.layer === 3);
     must(shrub && shrub.label === OWN, `the shrub is called "${shrub?.label}"`);
   });
-  await check("Duplicate, and Place more like this", pg, async () => {
+  await check("Duplicate, and More like this", pg, async () => {
     await openDetails(pg);
     const n0 = (await items()).length;
     await press(pg, pg.getByRole("button", { name: "Duplicate", exact: true }));
     await until(async () => (await items()).length === n0 + 1, 8000, "a duplicate to appear");
     // the copy is the selected one now: its details are the ones in reach
     await openDetails(pg);
-    await press(pg, pg.getByRole("button", { name: "Place more like this", exact: true }));
+    await press(pg, pg.getByRole("button", { name: "More like this", exact: true }));
     await pg.getByText("Tap the land to add another", { exact: false }).first().waitFor();
     await tapMap(pg, 0.5, 0.62);
     await until(async () => (await items()).length === n0 + 2, 8000, "a stamped copy to appear");
@@ -1294,10 +1294,12 @@ async function landDesigner(opts, label) {
     const names = pg.getByRole("checkbox", { name: /^Names/ });
     await names.waitFor();
     if (!(await names.isChecked())) await names.check();
+    // a small map (a phone, or a narrow one) names only its places at whole-land zoom, and the plants from the first step closer
+    await press(pg, pg.getByRole("button", { name: "Zoom in", exact: true }));
     const wanted = first.split(/\s+/)[0];
     // an svg text has no innerText, so read its textContent
     const written = () => mapSvg(pg).locator("text").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
-    await until(async () => (await written()).some((t) => t.toLowerCase().includes(wanted.toLowerCase())), 6000, `"${wanted}" written on the map`);
+    await until(async () => (await written()).some((t) => t.toLowerCase().includes(wanted.toLowerCase())), 6000, `"${wanted}" written on the map (texts: ${(await written()).join(" | ").slice(0, 400)}; items ${(await items()).length}; zoom ${await mapSvg(pg).evaluate((e) => e.getBoundingClientRect().width)})`);
     const texts = (await written()).join(" | ");
     must(/Moonberry/i.test(texts), `the second plant's name is not on the map: ${texts.slice(0, 300)}`);
   });
