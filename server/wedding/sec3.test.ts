@@ -874,3 +874,14 @@ describe("every field a non-partner is sent is on the allow-list", () => {
     for (const actor of [ELDER, hh(hhA, "gA"), GUEST] as Actor[]) expect(JSON.stringify(viewFor(d, actor)), actor.role).not.toContain(salt);
   });
 });
+
+describe("a settlement begun too fast", () => {
+  it("is told to slow down, and is never handed links that open nothing", async () => {
+    const src = (await import("node:fs")).readFileSync(new URL("./settlement.ts", import.meta.url), "utf8");
+    // the fast path answers before anything is made up; only the hidden field gets the quiet pretend
+    const fast = src.indexOf('d.now() - p.data.startedAt < 2500) return fail(res, "slow-down")');
+    const pretend = src.indexOf("const bot = !!p.data.company?.trim();");
+    expect(fast).toBeGreaterThan(0);
+    expect(pretend).toBeGreaterThan(fast);
+  });
+});

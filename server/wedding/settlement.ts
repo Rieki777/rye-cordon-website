@@ -485,7 +485,10 @@ export function mountSettlements(d: SettleDeps): SettleHandle {
       if (!design) return fail(res, "not-allowed");
       const name = clean(p.data.name, SETTLE_LIMITS.name);
       if (!nameOk(name, SETTLE_LIMITS.nameMin)) return fail(res, "bad");
-      const bot = !!p.data.company?.trim() || (typeof p.data.startedAt === "number" && d.now() - p.data.startedAt < 2500);
+      // a form sent faster than a person can type is told so honestly: a real person who was quick gets a way to try again,
+      // never two links that open nothing. Only the hidden field, which no person fills, is answered with a quiet pretend.
+      if (!p.data.company?.trim() && typeof p.data.startedAt === "number" && d.now() - p.data.startedAt < 2500) return fail(res, "slow-down");
+      const bot = !!p.data.company?.trim();
       if (!bot && over("new", addressOf(req))) return fail(res, "slow-down");
       const id = nanoid(14);
       const doc = newSettlement(id, { name, words: p.data.words }, ctx());
