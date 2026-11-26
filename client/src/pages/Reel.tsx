@@ -199,6 +199,8 @@ export default function Reel() {
     <>
       <ScrollPainting painting="golden" />
       <div className="mpe reel-wrap">
+        {/* phones hide the side card, so the page keeps its heading here */}
+        <h1 className="sr-only reel-h1-phone">Videos and writings</h1>
         <aside className="reel-side">
           <p className="mpe-mono text-[0.68rem]" style={{ color: "var(--teal)" }}>
             Fresh from the studio

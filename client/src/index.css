@@ -808,8 +808,9 @@ html.mpe-night body { background: transparent; }
  * Expedition Map (v4). The home page is a trail: a dotted rust path winds
  * down the painting through numbered waypoint cards (see expedition/Trail).
  * ===================================================================== */
-.ex-wrap { position: relative; max-width: 1240px; margin: 0 auto; padding: 0 14px; }
-@media (min-width: 640px) { .ex-wrap { padding: 0 28px; } }
+/* side padding only: a page's own pt-/pb- utilities set the top and bottom (a padding shorthand here would wipe them) */
+.ex-wrap { position: relative; max-width: 1240px; margin: 0 auto; padding-left: 14px; padding-right: 14px; }
+@media (min-width: 640px) { .ex-wrap { padding-left: 28px; padding-right: 28px; } }
 .ex-trail { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; overflow: visible; }
 .ex-card {
   position: relative;
@@ -1077,6 +1078,7 @@ html.lg-soil body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.
 @media (min-width: 1024px) { .reel-wrap { grid-template-columns: 300px minmax(0, 520px); justify-content: center; gap: 48px; } }
 .reel-side { display: none; }
 @media (min-width: 1024px) {
+  .reel-h1-phone { display: none; }
   .reel-side { display: block; align-self: start; position: sticky; top: 120px; background: rgba(248,242,227,.96); border: 1.5px solid var(--ink); border-radius: 10px; box-shadow: 8px 10px 0 rgba(201,184,143,.95); padding: 22px; }
 }
 .reel-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }

@@ -1,0 +1,32 @@
+/*
+ * Layout rules in index.css that pages lean on.
+ * index.css is plain CSS outside Tailwind's layers, so a `padding` shorthand
+ * there beats a page's pt-/pb- utilities. .ex-wrap lost its top padding that
+ * way once, and /roles and /sources slid under the fixed header.
+ */
+
+import { readFileSync } from "fs";
+import path from "path";
+import { describe, expect, it } from "vitest";
+
+const CSS = readFileSync(path.resolve(import.meta.dirname, "../client/src/index.css"), "utf8");
+
+/** every declaration block whose selector list is exactly `selector` */
+const blocks = (selector: string) =>
+  [...CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].trim() === selector).map((m) => m[2]);
+
+describe("index.css", () => {
+  it(".ex-wrap sets only side padding, so a page's own top and bottom padding stays", () => {
+    const found = blocks(".ex-wrap");
+    expect(found.length).toBeGreaterThan(0);
+    for (const b of found) {
+      expect(b).not.toMatch(/(^|[;\s])padding\s*:/);
+      expect(b).not.toMatch(/padding-(top|bottom|block)/);
+    }
+  });
+
+  it("the reel keeps a heading on phones, where its side card is hidden", () => {
+    expect(CSS).toMatch(/\.reel-side \{ display: none; \}/);
+    expect(CSS).toMatch(/@media \(min-width: 1024px\) \{\s*\.reel-h1-phone \{ display: none; \}/);
+  });
+});

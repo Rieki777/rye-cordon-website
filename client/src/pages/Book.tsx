@@ -217,7 +217,7 @@ export default function Book() {
                       {edition.title}
                     </h2>
                     <p
-                      className="text-gold-warm mb-3"
+                      className="text-earth mb-3"
                       style={{
                         fontFamily: "'Cormorant Garamond', serif",
                         fontStyle: "italic",
