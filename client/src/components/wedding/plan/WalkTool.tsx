@@ -9,14 +9,20 @@
  * it, is held in memory while the tool is open, and is dropped when it
  * closes. It is never stored or sent. The one thing kept is the fit between
  * the map and the land, in this browser, for this design: a convenience for
- * this phone, not part of the design.
+ * this phone. When the people designing it choose "Let people see their own
+ * dot on the map" (Share locations), the fit is also kept with the design,
+ * and a phone that has none of its own uses that one.
+ * The dot carries a soft ring for how sure the phone is and, where the
+ * browser says which way the phone faces, a small pointer (lane LOC).
  */
 
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Notice } from "@/components/wedding/kit";
 import { MapViewContext, zoomStep } from "@/components/wedding/map/view";
-import { PHONE_LINE, accuracyOnMap, accuracyWords, fitFromPairs, fitKey, parseFit, placeAtReading, toMap, tooCoarse, type Fit, type Pair, type Reading } from "@shared/wedding/walk";
-import type { Land, Point } from "@shared/wedding/types";
+import { PHONE_LINE, accuracyOnMap, accuracyWords, fitFromPairs, fitKey, fitOfLand, headingOnMap, parseFit, placeAtReading, toMap, tooCoarse, type Fit, type Pair, type Reading } from "@shared/wedding/walk";
+import type { Compass, Land, Point } from "@shared/wedding/types";
+import { Dot } from "@/components/wedding/map/where";
+import { askCompass, useHeading } from "@/components/wedding/day/geo";
 import { withThe } from "./helpers";
 
 /* ---------------- keeping the fit on this phone ---------------- */
@@ -85,7 +91,7 @@ export interface WalkApi {
  * `readOnce` is called by a tap, and the watch ends with `stop` or when the
  * screen goes away.
  */
-export function useWalk(planId: string, land: Pick<Land, "widthM" | "depthM">): WalkApi {
+export function useWalk(planId: string, land: Pick<Land, "widthM" | "depthM"> & { fit?: Land["fit"]; upIs?: Compass }): WalkApi {
   const [fit, setFit] = useState<Fit | null>(null);
   const [status, setStatus] = useState<LocStatus>("off");
   const [reading, setReading] = useState<Reading | null>(null);
@@ -96,9 +102,12 @@ export function useWalk(planId: string, land: Pick<Land, "widthM" | "depthM">): 
   const tieRef = useRef<TieState | null>(null);
   tieRef.current = tie;
 
+  // this phone's own fit first; else the one the design keeps, when its people chose to keep it
+  const keptKey = land.fit ? `${land.fit.lat0},${land.fit.lon0},${land.fit.mx},${land.fit.my},${land.fit.k},${land.fit.theta}` : "";
   useEffect(() => {
-    setFit(readFit(planId));
-  }, [planId]);
+    setFit(readFit(planId) ?? fitOfLand(land.fit));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planId, keptKey]);
 
   const stop = useCallback(() => {
     if (watch.current !== null && typeof navigator !== "undefined" && navigator.geolocation) navigator.geolocation.clearWatch(watch.current);
@@ -114,6 +123,8 @@ export function useWalk(planId: string, land: Pick<Land, "widthM" | "depthM">): 
 
   const start = useCallback(() => {
     if (watch.current !== null) return;
+    // some phones ask before they share the compass, and only from a tap
+    void askCompass();
     if (typeof navigator === "undefined" || !navigator.geolocation) return setStatus("unavailable");
     setStatus("asking");
     watch.current = navigator.geolocation.watchPosition(
@@ -202,13 +213,16 @@ export function useWalk(planId: string, land: Pick<Land, "widthM" | "depthM">): 
 
   const forget = useCallback(() => {
     writeFit(planId, null);
-    setFit(null);
+    setFit(fitOfLand(land.fit));
     setTie(null);
     setMessage("I forgot how the map lines up with the land on this phone.");
-  }, [planId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planId, keptKey]);
 
+  const heading = useHeading(status === "on");
   const marks = tie ? tie.pairs.map((p) => p.map) : [];
-  const overlay = <WalkOverlay fit={fit} reading={reading} marks={marks} landW={land.widthM} />;
+  const facing = heading !== null ? headingOnMap(heading, land.upIs ?? "N") : null;
+  const overlay = <WalkOverlay fit={fit} reading={reading} marks={marks} landW={land.widthM} facing={facing} />;
 
   return { fit, status, reading, tie, message, start, stop, startTie, cancelTie, standHere, onTap, forget, readOnce, overlay };
 }
@@ -216,7 +230,7 @@ export function useWalk(planId: string, land: Pick<Land, "widthM" | "depthM">): 
 /* ---------------- what the map shows ---------------- */
 
 /** The dot where you stand, its ring for the reading's accuracy, and the spots already tied. */
-function WalkOverlay({ fit, reading, marks, landW }: { fit: Fit | null; reading: Reading | null; marks: Point[]; landW: number }) {
+function WalkOverlay({ fit, reading, marks, landW, facing }: { fit: Fit | null; reading: Reading | null; marks: Point[]; landW: number; facing: number | null }) {
   const { zoom } = useContext(MapViewContext);
   const unit = (landW * 0.022) / zoomStep(zoom);
   const dot = fit && reading ? toMap(fit, reading) : null;
@@ -231,12 +245,7 @@ function WalkOverlay({ fit, reading, marks, landW }: { fit: Fit | null; reading:
           </text>
         </g>
       ))}
-      {dot ? (
-        <g>
-          {ring > unit ? <circle cx={dot.x} cy={dot.y} r={ring} fill="#2C6464" fillOpacity={0.14} stroke="#2C6464" strokeWidth={unit * 0.15} strokeDasharray={`${unit * 0.6} ${unit * 0.4}`} /> : null}
-          <circle cx={dot.x} cy={dot.y} r={unit * 1.1} fill="#2C6464" stroke="#FFFDF6" strokeWidth={unit * 0.35} />
-        </g>
-      ) : null}
+      {dot ? <Dot at={dot} ring={ring} facing={facing} unit={unit * 0.7} /> : null}
     </g>
   );
 }
@@ -324,7 +333,7 @@ export function WalkControls({ walk, land, chosen, onPut, onDone }: WalkControls
               Cancel
             </Button>
           </div>
-          <p className="m-0 text-[13px] text-[var(--wr-soft)]">I keep how the map lines up with the land on this phone only, for this design. It is not saved into the design.</p>
+          <p className="m-0 text-[13px] text-[var(--wr-soft)]">I keep how the map lines up with the land on this phone, for this design. It goes into the design only if you choose to let people see their own dot, in Share locations.</p>
         </>
       ) : null}
 

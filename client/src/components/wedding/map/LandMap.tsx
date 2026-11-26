@@ -74,6 +74,11 @@ export interface LandMapProps {
    * the highlighted one stay full discs), discs wherever they fit otherwise. "dots" and "discs" force one or the other.
    */
   spotStyle?: "auto" | "dots" | "discs";
+  /* lane LOC */
+  /** show only this part of the land, in meters (a person's own spots and the gate): the map opens closed in on it */
+  box?: { x: number; y: number; w: number; h: number };
+  /** drawn over the numbers and names and under the tap targets, in meters (the gate's name, a person's own spots, their dot) */
+  over?: ReactNode;
   children?: ReactNode;
 }
 
@@ -191,7 +196,9 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   const { widthM: w, depthM: d, gate } = plan.land;
   const L = larger(w, d);
   const u = L / 100;
-  const { zoom } = useContext(MapViewContext);
+  const { zoom: frameZoom } = useContext(MapViewContext);
+  // a map shown closed in on a box (lane LOC) sizes its numbers and tap targets as if zoomed that far
+  const zoom = frameZoom * (props.box && props.box.w > 0 ? Math.max(1, w / props.box.w) : 1);
   const zq = zoomStep(zoom);
   const zf = Math.sqrt(zq);
 
@@ -545,9 +552,9 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     <svg
       ref={setRef}
       className={["wr-map", className].filter(Boolean).join(" ")}
-      viewBox={props.focus ? `${n(props.focus.at.x - props.focus.radiusM)} ${n(props.focus.at.y - props.focus.radiusM)} ${n(props.focus.radiusM * 2)} ${n(props.focus.radiusM * 2)}` : `0 0 ${w} ${d}`}
+      viewBox={props.focus ? `${n(props.focus.at.x - props.focus.radiusM)} ${n(props.focus.at.y - props.focus.radiusM)} ${n(props.focus.radiusM * 2)} ${n(props.focus.radiusM * 2)}` : props.box ? `${n(props.box.x)} ${n(props.box.y)} ${n(props.box.w)} ${n(props.box.h)}` : `0 0 ${w} ${d}`}
       preserveAspectRatio="xMidYMid meet"
-      style={{ aspectRatio: props.focus ? "1 / 1" : `${w} / ${d}` }}
+      style={{ aspectRatio: props.focus ? "1 / 1" : props.box ? `${n(props.box.w)} / ${n(props.box.h)}` : `${w} / ${d}` }}
       role={grouped ? "group" : "img"}
       aria-label={label}
       data-ink={ink ? "true" : undefined}
@@ -616,6 +623,11 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       {overlay.discs.length > 0 && <SpotsLayer discs={overlay.discs} r={R} font={font} u={u} ink={ink} dotR={Math.max(R * 0.3, 3 / ((px / w) * zq))} />}
       {overlay.names.length > 0 && <NamesLayer names={overlay.names} size={nameSize} ink={ink} />}
       {pins && pins.length > 0 && <PinsLayer pins={pins} s={u / zf} size={nameSize} w={w} />}
+      {props.over ? (
+        <g className="wr-layer-over" pointerEvents="none">
+          {props.over}
+        </g>
+      ) : null}
       {ink && <PrintFurniture w={w} d={d} u={u} bar={scaleBar(w)} north={bearing("N", plan.land.upIs)} />}
       {interactive && (
         <g className="wr-layer-hits">

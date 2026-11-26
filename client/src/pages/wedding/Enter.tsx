@@ -80,7 +80,9 @@ export default function Enter() {
       if ("key" in how) rememberLink(how.key, view.role);
       rememberPage(sid, view.role, view.plan.kind === "land");
       firstViews.set(sid, view);
-      const stage = landingStage(view);
+      // a link sent from Share locations (/w?to=day#<key>) opens a household's or a guest's own "Where your things go"
+      const toDay = (view.role === "household" || view.role === "guest") && new URLSearchParams(window.location.search).get("to") === "day";
+      const stage = toDay ? "day" : landingStage(view);
       preloadStage(stage);
       const to = `/w/${sid}/${stage}`;
       // partners get a clean address; guests and elders keep their key after the #

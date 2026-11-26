@@ -1,0 +1,285 @@
+/** @jsxRuntime automatic @jsxImportSource react */
+/*
+ * lane LOC. "Where your things go": each household's and each guest's own
+ * page for the day, in place of the phone that used to turn gold on their
+ * turn. One screen: the painted map, opened closed in on the gate and this
+ * person's spots (theirs large and gold with their numbers, a faint line
+ * from the named gate to each), and under it their list: each thing with its
+ * number, what it is, the walk from the gate in landmark words and then in
+ * meters, its planting day, and for part of a row their own stretch. On a
+ * phone the map stays pinned while the list scrolls. A tap on a row rings
+ * its spot; a tap on a spot scrolls to its row.
+ *
+ * When the design keeps its fit, "Show where I am" draws the person's own
+ * dot. The location is asked for only while it is on, and it never leaves
+ * the phone.
+ */
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, Check, Empty, Notice, Page } from "@/components/wedding/kit";
+import LandMap from "@/components/wedding/map/LandMap";
+import { WhereOverlay, type MySpot } from "@/components/wedding/map/where";
+import { useStage } from "@/components/wedding/nav";
+import { useWedding } from "@/components/wedding/store";
+import { SeedNote } from "@/components/wedding/circle/ui";
+import { WHERE, dayWords, seedKind } from "@shared/wedding/dayWords";
+import { spotNumbers } from "@shared/wedding/land";
+
+import { accuracyOnMap, fitOfLand, headingOnMap, mapsLinkAt, toMap } from "@shared/wedding/walk";
+import { boxAround, myThings, smallLand, towardWords, type MyThing } from "@shared/wedding/whereGo";
+import type { Point } from "@shared/wedding/types";
+import { askCompass, hereWords, useHeading, useHere } from "./geo";
+import { OfflineLine } from "./bits";
+import { useOnline } from "./hooks";
+import { careLine, scrub, seasonOf, whenText } from "./logic";
+
+const reduced = () => {
+  try {
+    return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+};
+
+export default function WhereThingsGo() {
+  const { view, error } = useWedding();
+  const { href } = useStage();
+  const online = useOnline();
+  const { plan, day } = view;
+  const w = dayWords(plan);
+  const mine = useMemo(() => view.circle.claims.filter((c) => c.mine), [view.circle.claims]);
+  const things = useMemo(() => myThings(plan, day, mine, view.circle.claims), [plan, day, mine, view.circle.claims]);
+  const all = useMemo(() => [...things.day, ...things.later.flatMap((r) => r.things)], [things]);
+  const [ringed, setRinged] = useState<string | null>(null);
+  const [whole, setWhole] = useState(false);
+  const [showMe, setShowMe] = useState(false);
+  const fit = useMemo(() => fitOfLand(plan.land.fit), [plan.land.fit]);
+  // the switch goes off by itself if the people designing it take the fit away
+  useEffect(() => {
+    if (!fit) setShowMe(false);
+  }, [fit]);
+  const here = useHere(showMe && !!fit);
+  const compass = useHeading(showMe && !!fit);
+  const heading = compass ?? here.moving;
+  const dot = fit && here.reading ? toMap(fit, here.reading) : null;
+  const ring = fit && here.reading?.accuracyM !== undefined ? accuracyOnMap(fit, here.reading.accuracyM) : 0;
+
+  // the day's spots of everyone else are quiet dots; mine are drawn large and gold over them
+  const ownIds = useMemo(() => new Set(all.map((t) => t.item.id)), [all]);
+  const otherSpots = useMemo(() => {
+    const s = spotNumbers(plan, day);
+    const out: Record<string, number> = {};
+    for (const [id, n] of Object.entries(s)) if (!ownIds.has(id)) out[id] = n;
+    return out;
+  }, [plan, day, ownIds]);
+  // later things show on the map only while their row is tapped: their numbers are their own round's
+  const shown = things.day.filter((t) => t.item.at);
+  const ringedLater = all.find((t) => t.item.id === ringed && t.round !== null && t.item.at);
+  const spots: MySpot[] = [...shown, ...(ringedLater ? [ringedLater] : [])].map((t) => ({ id: t.item.id, n: t.spot, at: t.item.at as Point }));
+  const stretches = [...shown, ...(ringedLater ? [ringedLater] : [])]
+    .filter((t) => t.stretchPts.length)
+    .map((t) => ({ id: t.item.id, pts: t.stretchPts, start: t.start, end: t.item.row }));
+  const land = plan.land;
+  const box = useMemo(() => {
+    const pts: Point[] = [land.gate, ...spots.map((s) => s.at), ...stretches.flatMap((s) => s.pts)];
+    if (dot && dot.x > -20 && dot.y > -20 && dot.x < land.widthM + 20 && dot.y < land.depthM + 20) pts.push(dot);
+    return boxAround(pts, land, 1.3);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [land, JSON.stringify(spots), JSON.stringify(stretches.map((s) => s.pts)), dot && Math.round(dot.x / 4), dot && Math.round(dot.y / 4)]);
+  const shownBox = whole ? { x: 0, y: 0, w: land.widthM, h: land.depthM } : box;
+  const unit = Math.max(shownBox.w, shownBox.h * 1.3) / 100;
+
+  const listRef = useRef<HTMLDivElement>(null);
+  const goToRow = (id: string) => {
+    if (!ownIds.has(id)) return;
+    setRinged(id);
+    const el = typeof document !== "undefined" ? document.getElementById(`where-${id}`) : null;
+    el?.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+    el?.focus({ preventScroll: true });
+  };
+
+  const lead = whenText(day) ? `${w.dayName}: ${whenText(day)}${day.placeName ? `, ${scrub(day.placeName)}` : ""}.` : w.day.notSet;
+  const small = smallLand(land, here.reading?.accuracyM);
+
+  if (!all.length) {
+    return (
+      <Page title={WHERE.title} lead={lead}>
+        {error === "offline" || !online ? <OfflineLine /> : null}
+        <Empty action={<Button href={href("circle")}>{w.land ? WHERE.seeWhat : WHERE.seeGifts}</Button>}>{WHERE.none}</Empty>
+      </Page>
+    );
+  }
+
+  const gateLink = mapsLinkAt(fit, land.gate);
+
+  return (
+    <Page title={WHERE.title} lead={lead} hand={WHERE.hand} wide>
+      {error === "offline" || !online ? <OfflineLine /> : null}
+      <div className="wr-where mt-4 md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:items-start md:gap-6">
+        <div className="wr-where-map sticky top-16 z-10 -mx-4 bg-[#FBF6EA] px-4 pb-1 pt-2 md:top-24 md:mx-0 md:px-0">
+          <div className="max-h-[44vh] overflow-hidden rounded-[18px] border-2 border-[#B8741A] bg-[#FFFDF6] md:max-h-none">
+            <LandMap
+              plan={plan}
+              season={seasonOf(day.date, land.hemisphere)}
+              years={0}
+              spots={otherSpots}
+              spotStyle="dots"
+              highlight={ringed && ownIds.has(ringed) ? [ringed] : undefined}
+              box={whole ? undefined : box}
+              onItem={goToRow}
+              callout
+              label={WHERE.mapLabel(spots.length)}
+              over={<WhereOverlay unit={unit} gate={land.gate} spots={spots} stretches={stretches} ringed={ringed} dot={showMe && dot ? { at: dot, ring, facing: heading !== null ? headingOnMap(heading, land.upIs) : null } : null} />}
+            />
+          </div>
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
+            <p className="m-0 text-[0.95rem] text-[#4A3F30]">{WHERE.underMap}</p>
+            {box.w < land.widthM - 0.5 || box.h < land.depthM - 0.5 ? (
+              <Button variant="quiet" onClick={() => setWhole((v) => !v)} aria-pressed={whole}>
+                {whole ? WHERE.closeIn : WHERE.wholeLand}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <div ref={listRef} className="mt-2 md:mt-0">
+          {fit ? (
+            <section aria-labelledby="where-me" className="rounded-2xl border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] px-4 py-3" data-show-me>
+              <h2 id="where-me" className="sr-only">
+                {WHERE.meTitle}
+              </h2>
+              <Check
+                role="switch"
+                aria-checked={showMe}
+                checked={showMe}
+                onChange={(e) => {
+                  const on = e.currentTarget.checked;
+                  if (on) void askCompass();
+                  setShowMe(on);
+                }}
+                label={WHERE.meSwitch}
+                hint={WHERE.mePrivate}
+              />
+              {showMe ? (
+                <p className="m-0 mt-2 text-[1rem] text-[#1F4A4A]" role="status" aria-live="polite">
+                  {here.status === "on" && here.reading
+                    ? `${WHERE.sure(Math.round(here.reading.accuracyM ?? 0))}${heading === null ? ` ${WHERE.noHeading}` : ""}`
+                    : hereWords(here.status)}
+                </p>
+              ) : null}
+              {showMe && small ? (
+                <Notice tone="ask" title={false} className="mt-2">
+                  {WHERE.small}
+                </Notice>
+              ) : null}
+            </section>
+          ) : null}
+
+          <p className="m-0 mt-4 text-[1.05rem]">
+            {WHERE.gateLine}
+            {gateLink ? (
+              <>
+                {" "}
+                <a className="inline-flex min-h-[44px] items-center font-medium text-[#1F4A4A] underline underline-offset-4" href={gateLink} target="_blank" rel="noopener noreferrer" data-maps-gate>
+                  {WHERE.mapsGate}
+                </a>
+              </>
+            ) : null}
+          </p>
+
+          {things.day.length ? (
+            <section aria-labelledby="where-day" className="mt-4">
+              <h2 id="where-day" className="m-0 text-[1.5rem] font-medium">
+                {WHERE.onDay(w.dayName)}
+              </h2>
+              <ul className="m-0 mt-2 flex list-none flex-col gap-3 p-0">
+                {things.day.map((t) => (
+                  <Row key={t.item.id} t={t} ringed={ringed === t.item.id} onRing={() => setRinged(t.item.id)} toward={showMe && dot && t.item.at ? towardWords(dot, t.item.at, land, heading, ring) : ""} maps={mapsLinkAt(fit, t.item.at)} />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {things.later.length ? (
+            <section aria-labelledby="where-later" className="mt-8" data-where-later>
+              <h2 id="where-later" className="m-0 text-[1.5rem] font-medium">
+                {WHERE.laterTitle}
+              </h2>
+              <p className="m-0 mt-1 text-[#4A3F30]">{WHERE.laterLead}</p>
+              {things.later.map((r) => (
+                <div key={r.round} className="mt-4">
+                  <h3 className="m-0 text-[1.2rem] font-medium">{r.round}</h3>
+                  <ul className="m-0 mt-2 flex list-none flex-col gap-3 p-0">
+                    {r.things.map((t) => (
+                      <Row key={t.item.id} t={t} ringed={ringed === t.item.id} onRing={() => setRinged(t.item.id)} toward={showMe && dot && t.item.at ? towardWords(dot, t.item.at, land, heading, ring) : ""} maps={mapsLinkAt(fit, t.item.at)} />
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </section>
+          ) : null}
+
+          <p className="mt-6 rounded-lg border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] px-3 py-2 text-[1.05rem]">{w.day.paperFirst}</p>
+          <div className="mt-3">
+            <Button variant="quiet" href={href("circle")}>
+              {w.land ? WHERE.seeWhat : WHERE.seeGifts}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Page>
+  );
+}
+
+function Row({ t, ringed, onRing, toward, maps }: { t: MyThing; ringed: boolean; onRing: () => void; toward: string; maps: string | null }) {
+  const care = careLine(t.item);
+  const seed = seedKind(t.item);
+  return (
+    <li id={`where-${t.item.id}`} tabIndex={-1} data-where-row={t.item.id} className="scroll-mt-[56vh] rounded-2xl outline-none focus-visible:outline-[3px] focus-visible:outline-[#1F4A4A] md:scroll-mt-28">
+      <article className={`rounded-2xl border-[1.5px] px-3 py-3 ${ringed ? "border-[#1F4A4A] bg-[#FFF9E3]" : "border-[#B9A77F] bg-[#FFFDF6]"}`}>
+        <button type="button" onClick={onRing} aria-pressed={ringed} className="flex min-h-[44px] w-full cursor-pointer items-start gap-3 border-0 bg-transparent p-0 text-left focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#1F4A4A]">
+          <span aria-hidden className={`flex h-12 min-w-12 flex-none items-center justify-center rounded-full border-2 border-[#7A4A0E] px-1 text-[1.3rem] font-semibold ${t.spot !== undefined ? "bg-[#F2C14E]" : "bg-[#FFF4C9] text-[0.9rem]"}`}>
+            {t.spot ?? "Gate"}
+          </span>
+          <span className="min-w-0">
+            <span className="block text-[1.25rem] font-semibold leading-tight">{t.title}</span>
+            <span className="mt-1 block text-[0.95rem] text-[#4A3F30]">{t.item.at ? WHERE.ringIt : WHERE.toGate}</span>
+          </span>
+        </button>
+        {t.qty > 1 && !t.item.row ? <p className="m-0 mt-2">You are bringing {t.qty}.</p> : null}
+        {t.pending ? <p className="m-0 mt-2 text-[#7A4A0E]">{WHERE.pending}</p> : null}
+        {t.item.at ? (
+          <>
+            <p className="m-0 mt-2 text-[1.1rem]" data-walk>
+              {t.walk}
+            </p>
+            <p className="m-0 mt-1 text-[1rem] text-[#4A3F30]" data-meters>
+              {t.meters}
+            </p>
+          </>
+        ) : (
+          <p className="m-0 mt-2 text-[1.1rem]">{t.walk}</p>
+        )}
+        {t.stretchWords ? (
+          <p className="m-0 mt-1 text-[1.1rem] font-medium" data-stretch-words>
+            {t.stretchWords}
+          </p>
+        ) : null}
+        {toward ? (
+          <p className="m-0 mt-2 text-[1.1rem] font-medium text-[#1F4A4A]" data-toward>
+            {toward}
+          </p>
+        ) : null}
+        {care ? <p className="m-0 mt-1 text-[1rem] text-[#4A3F30]">{care}</p> : null}
+        {seed ? <SeedNote kind={seed} className="mt-2 text-[1rem] text-[#4A3F30]" /> : null}
+        {maps ? (
+          <p className="m-0 mt-2">
+            <a className="inline-flex min-h-[44px] items-center font-medium text-[#1F4A4A] underline underline-offset-4" href={maps} target="_blank" rel="noopener noreferrer" data-maps-link={t.item.id}>
+              {WHERE.maps}
+            </a>
+          </p>
+        ) : null}
+      </article>
+    </li>
+  );
+}

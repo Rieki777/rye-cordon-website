@@ -17,7 +17,8 @@ import { LIMITS, ROLE_KIND, type ClaimView, type Household, type Item, type Item
 import BooksGifts, { FirstNightLine } from "./BooksGifts";
 import { useCircleData } from "./data";
 import { bringersLine, comingWords, dateWords, giftLists, isComing, offerState, placeLists } from "./helpers";
-import { isFirstNight } from "@shared/wedding/dayWords";
+import { DAY_PAGE, SHARE_LOC, isFirstNight } from "@shared/wedding/dayWords";
+import ShareSheet from "../day/ShareSheet";
 import { AskFirst, MiniBar, Plain, Stepper, useTry } from "./ui";
 import { onePerPerson } from "@shared/wedding/claimants";
 
@@ -39,6 +40,8 @@ export default function Registry({ id }: { id?: string }) {
   const { href } = useStage();
   const c = STAGE_COPY.circle;
   const [filter, setFilter] = useState<Filter>("all");
+  // lane LOC: Share locations, offered again here
+  const [sharing, setSharing] = useState(false);
   const households = view.circle.households;
   const offers = view.circle.offers;
 
@@ -88,6 +91,17 @@ export default function Registry({ id }: { id?: string }) {
   return (
     <Page eyebrow={`The circle · ${couple}`} title="The circle" lead={comingList.length === 0 ? (w.land ? "Nobody is bringing anything yet" : "Nobody is bringing a gift yet") : `${comingList.length} of ${gifts.length} ${w.land ? "" : gifts.length === 1 ? "gift " : "gifts "}${comingList.length === 1 ? "has" : "have"} someone bringing ${comingList.length === 1 ? "it" : "them"}`} hand={c.hand} wide>
       <Progress label={`${w.land ? "Things" : "Gifts"} with someone bringing them`} value={comingList.length} max={Math.max(1, gifts.length)} valueText={`${comingList.length} of ${gifts.length}`} />
+      {comingList.length > 0 ? (
+        <div className="wr-btnrow" data-circle-share>
+          <Button variant="outline" onClick={() => setSharing(true)}>
+            {SHARE_LOC.title}
+          </Button>
+          <span className="self-center text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
+            {DAY_PAGE.shareLead}
+          </span>
+        </div>
+      ) : null}
+      <ShareSheet open={sharing} onClose={() => setSharing(false)} />
 
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Show">
         <Chip onClick={() => setFilter("all")} pressed={filter === "all"} tone={filter === "all" ? "forest" : "plain"}>

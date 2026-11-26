@@ -39,6 +39,7 @@ import { GroveLink, GrovePage } from "./Grove";
 import { YearSection } from "./YearSection";
 import { dayPlantings, groupLater, inGroundIds, monthDay } from "./helpers";
 import { unwed } from "@shared/wedding/terms";
+import MarkPlanted from "../day/MarkPlanted";
 
 const SEASONS: { value: Season; label: string }[] = [
   { value: "spring", label: "Spring" },
@@ -145,6 +146,8 @@ function LivingMap() {
             </MapFrame>
           </div>
         </section>
+
+        {partner && !alone ? <MarkPlanted /> : null}
 
         <section aria-labelledby="live-journal">
           <h2 id="live-journal" className={sectionHead}>

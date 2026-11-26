@@ -11,7 +11,7 @@ import { Link } from "wouter";
 import { Button, Card, Empty, Eyebrow, Field, Notice, TextArea } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
-import { isCare, isFirstNight, roundName, seedKind } from "@shared/wedding/dayWords";
+import { WHERE, isCare, isFirstNight, roundName, seedKind } from "@shared/wedding/dayWords";
 import { leftToClaim, rowShares, walkTo } from "@shared/wedding/land";
 import { LIMITS, ROLE_KIND, type ClaimView, type Item } from "@shared/wedding/types";
 import { useCircleData } from "./data";
@@ -224,6 +224,7 @@ export const laterPlanting = (item: Pick<Item, "when" | "round" | "role" | "gift
 
 function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
   const { view, claims, spots, w } = useCircleData();
+  const { href } = useStage();
   const { run, busy, why } = useTry();
   const spot = spots[item.id];
   const share = rowShares(item, claims).find((s) => s.claimId === claim.id);
@@ -246,6 +247,14 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
         </p>
       )}
       {item.at ? <p className="m-0 mt-2">{walkTo(item, view.plan)}</p> : null}
+      {/* lane LOC: all of this person's spots on one page */}
+      {!claim.pending ? (
+        <div className="wr-btnrow" style={{ marginTop: 8 }}>
+          <Button variant="outline" href={href("day")}>
+            {WHERE.title}
+          </Button>
+        </div>
+      ) : null}
       {claim.note ? (
         <p className="m-0 mt-2 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
           Your note: <Plain>{claim.note}</Plain>
