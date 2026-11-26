@@ -85,7 +85,7 @@ function Cards({ seat, today }: { seat: "a" | "b"; today: string }) {
                     </li>
                   ))}
                 </ul>
-                {ripe.length > 10 ? <p className="wr-hint m-0 mt-1">{`and ${ripe.length - 10} more kinds on your plan`}</p> : null}
+                {ripe.length > 10 ? <p className="wr-hint m-0 mt-1">{`and ${ripe.length - 10} more kinds on your design`}</p> : null}
                 <p className="wr-hint m-0 mt-2">{DAYS.ripe.counts.replace("{n}", String(counts.count)).replace("{k}", String(counts.keeps))}</p>
               </>
             )}

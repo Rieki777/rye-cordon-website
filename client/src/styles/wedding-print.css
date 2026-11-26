@@ -98,15 +98,53 @@
   margin-top: 6mm;
   font-size: 12pt;
 }
+/* one marked line under every printed map for its scale */
+.wp-scale {
+  max-width: 150mm;
+  margin: 1mm auto 0;
+  min-height: 1.3em;
+  font-size: 12pt;
+}
+/* the land design's own map takes the whole width of the page */
+.wp-mapbox-full,
+.wp-mapcap-full {
+  max-width: none;
+}
+.wp-mapbox-full ~ .wp-scale {
+  max-width: none;
+}
 
-/* who stands where: two columns that flow from page to page */
+/* a sheet that runs over pages: its head is a table head, so it prints again on each page */
+.wp-rh {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+.wp-rh > thead {
+  display: table-header-group;
+}
+.wp-rh > tbody > tr {
+  break-inside: auto;
+}
+.wp-rh > tbody > tr > td {
+  padding: 0;
+  vertical-align: top;
+}
+.wp-rh-head {
+  padding: 0 0 2mm;
+  text-align: left;
+  border-bottom: 0.75pt solid #000;
+}
+
+/* who stands where: two columns, balanced, that flow from page to page.
+   (column-fill: auto with no set height left the whole list in the first column.) */
 .wp-who {
   margin: 0;
   padding: 0;
   list-style: none;
   column-count: 2;
   column-gap: 8mm;
-  column-fill: auto;
+  column-fill: balance;
 }
 .wp-who li {
   display: grid;
@@ -538,6 +576,7 @@
 }
 .wk-list li {
   display: block;
+  break-inside: avoid;
   padding: 2.5mm 0;
   border-bottom: 0.75pt solid #000;
   font-size: 13pt;
@@ -626,6 +665,29 @@
 @media print {
   html.wr-on .wk-book.wk-after {
     break-before: page;
+  }
+  /* short sections share pages instead of each taking a whole one; only the cover, the map, the photographs,
+     our words and the closing page start fresh */
+  html.wr-on .wk-book .wp-part + .wp-part {
+    break-before: auto;
+    margin-top: 10mm;
+  }
+  html.wr-on .wk-book .wk-cover + .wp-part,
+  html.wr-on .wk-book [data-keepsake-part="map"],
+  html.wr-on .wk-book [data-keepsake-part="photos"],
+  html.wr-on .wk-book [data-keepsake-part="words"],
+  html.wr-on .wk-book [data-keepsake-part="closing"] {
+    break-before: page;
+    margin-top: 0;
+  }
+  html.wr-on .wk-book .wp-h1,
+  html.wr-on .wk-book .wp-eyebrow {
+    break-after: avoid;
+  }
+  /* guest cards flow from page to page, a card is never cut, and no page is left with a few */
+  html.wr-on .wp-cardpage + .wp-cardpage {
+    break-before: auto;
+    margin-top: 4mm;
   }
   html.wr-on .wk-cover {
     min-height: 185mm;

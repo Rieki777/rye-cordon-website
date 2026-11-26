@@ -15,6 +15,8 @@ import { spotNumbers } from "@shared/wedding/land";
 import { PART_COPY } from "@shared/wedding/wordsCopy";
 import type { View } from "@shared/wedding/types";
 import { keepsakeData, photosNeeded, type KeepsakeEntry, type KeepsakeId } from "./KeepsakeParts";
+import MapKey from "@/components/wedding/map/MapKey";
+import { ScaleLine } from "./scale";
 import { seasonOf, speakerName } from "./logic";
 
 function chunk<T>(list: T[], size: number): T[][] {
@@ -46,6 +48,7 @@ export default function KeepsakeBook({
   on,
   onReady,
   afterPack,
+  leftOut,
 }: {
   view: View;
   on: Record<KeepsakeId, boolean>;
@@ -53,8 +56,10 @@ export default function KeepsakeBook({
   onReady?: (ready: boolean, loaded: number, total: number) => void;
   /** the pack is printing first, so the book starts on a fresh page */
   afterPack?: boolean;
+  /** households the couple took out of the book */
+  leftOut?: string[];
 }) {
-  const data = useMemo(() => keepsakeData(view), [view]);
+  const data = useMemo(() => keepsakeData(view, leftOut ?? []), [view, leftOut]);
   const { plan, day } = view;
   const spots = useMemo(() => spotNumbers(plan, day), [plan, day]);
   const total = photosNeeded(view, on);
@@ -94,6 +99,8 @@ export default function KeepsakeBook({
           <p className="wp-mapcap">
             {plan.land.widthM} m across{plan.land.depthM !== plan.land.widthM ? `, ${plan.land.depthM} m deep` : ""}
           </p>
+          <ScaleLine plan={plan} />
+          <MapKey ink plan={plan} show={{ spots: true }} className="wp-key" />
         </section>
       ) : null}
 
@@ -103,6 +110,7 @@ export default function KeepsakeBook({
           <h2 id="wk-met-h" className="wp-h1">
             How we met
           </h2>
+          <p className="wp-mapcap">As the two of us wrote it.</p>
           <p className="wk-story">{data.met}</p>
         </section>
       ) : null}
@@ -111,13 +119,13 @@ export default function KeepsakeBook({
         <section className="wp-part wp-sheet" aria-labelledby="wk-hh-h" data-keepsake-part="households">
           <p className="wp-eyebrow">{data.heading}</p>
           <h2 id="wk-hh-h" className="wp-h1">
-            The households
+            What we said to each household
           </h2>
           <ul className="wk-list">
             {data.households.map((h) => (
               <li key={h.id}>
-                <b>{h.name}</b>
-                <span>{h.praise}</span>
+                <b>What we said to {h.name}:</b>
+                <span className="wk-quote">{h.praise}</span>
               </li>
             ))}
           </ul>

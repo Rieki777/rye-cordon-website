@@ -35,8 +35,13 @@ export default function FestivitiesStage() {
   const [prefill, setPrefill] = useState<Prefill | null>(null);
   const plan = (values: Partial<GatheringValues>, said: string) => {
     setPrefill((p) => ({ key: (p?.key ?? 0) + 1, values, said }));
-    // let the form mount, then bring it into view
-    setTimeout(() => document.getElementById("fest-add")?.scrollIntoView({ block: "start" }), 0);
+    // let the form fill in, then bring it to the middle of the screen and put the cursor on the day, the one thing it still needs
+    setTimeout(() => {
+      const card = document.getElementById("fest-add");
+      const calm = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      card?.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+      card?.querySelector<HTMLElement>('input[type="date"]')?.focus({ preventScroll: true });
+    }, 60);
   };
   return (
     <Page title={c.title} lead={c.lead} hand={c.hand}>

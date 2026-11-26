@@ -21,7 +21,7 @@ vi.mock("../../client/src/components/wedding/store", async (original) => {
 import DayStage from "../../client/src/components/wedding/day/DayStage";
 import { hasWords, partsFor } from "../../client/src/components/wedding/day/PrintPack";
 import PrintStage from "../../client/src/components/wedding/day/PrintStage";
-import { claimsToArrive, clockTime, guestCards, isMyTurn, longDate, minutesLeft, moveLine, plantList, plantsByLayer, printName, scrub, seasonOf, speakerFor, stretchText, whenText } from "../../client/src/components/wedding/day/logic";
+import { claimsToArrive, clockTime, dayLines, lineCounts, countWords, guestCards, isMyTurn, longDate, minutesLeft, moveLine, plantList, plantsByLayer, printName, scrub, seasonOf, speakerFor, stretchText, whenText } from "../../client/src/components/wedding/day/logic";
 import { SampleProvider, type SampleAs } from "../../client/src/components/wedding/store";
 import { demoDocs } from "../../shared/wedding/demo";
 import { areaWords, landArea } from "../../shared/wedding/geometry";
@@ -36,7 +36,9 @@ import { PART_COPY, PLANT_LIST } from "../../shared/wedding/wordsCopy";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
 const sample = () => demoDocs();
-const lineList = (docs: Docs) => speechLines(docs.plan, docs.day, docs.circle.claims);
+const lineList = (docs: Docs) => dayLines(docs.plan, docs.day, docs.circle.claims);
+/** everything that goes in the ground on the day is in the ground */
+const allPlanted = (d: Docs) => void (d.day.planted = d.plan.items.filter((i) => i.when === "day").map((i) => i.id));
 
 function draw(el: React.ReactElement, as: SampleAs = "partner") {
   return renderToStaticMarkup(h(Router, { ssrPath: "/games/wedding/sample/day" } as never, h(SampleProvider, { as }, el)));
@@ -229,7 +231,7 @@ describe("the day stage in the sample wedding", () => {
     const html = draw(h(DayStage));
     expect(html).toContain("Begin the speech");
     expect(html).toContain("Fix the stake numbers");
-    expect(html).toContain("Back to the walking order");
+    expect(html).toContain("Change the order");
     expect(html).toContain("Open the print pack");
     expect(html).toContain("crown each other");
     for (const l of lineList(sample()).slice(0, 5)) expect(html).toContain(esc(l.text));
@@ -639,14 +641,14 @@ describe("a planting day, for the designer: each phase", () => {
   });
 
   it("ends with thanks that stand witness to the years ahead", () => {
-    const text = textOf(drawLand(h(DayStage), PARTNER_A, landDay({ tweak: (d) => void (d.day.phase = "done") })));
+    const text = textOf(drawLand(h(DayStage), PARTNER_A, landDay({ tweak: (d) => void ((d.day.phase = "done"), allPlanted(d)) })));
     expect(text).toContain("The land is planted");
     expect(text).toContain("The trees will stand witness to the years ahead.");
     expect(text).not.toContain("are the vow");
   });
 
   it("leaves the wedding's reader exactly as it was", () => {
-    const wedding = (phase: Docs["day"]["phase"], at = 0) => drawFor(h(DayStage), PARTNER_A, (d) => void ((d.day.phase = phase), (d.day.at = at)));
+    const wedding = (phase: Docs["day"]["phase"], at = 0) => drawFor(h(DayStage), PARTNER_A, (d) => void ((d.day.phase = phase), (d.day.at = at), phase === "done" ? allPlanted(d) : undefined));
     expect(textOf(wedding("before"))).toContain("Begin the speech");
     expect(textOf(wedding("before"))).toContain("Who speaks and who crowns");
     expect(textOf(wedding("before"))).toContain("Sarah and John take turns reading the speech. Sarah and John crown each other.");
@@ -660,7 +662,7 @@ describe("a planting day, for the designer: each phase", () => {
 
 describe("a planting day, in a guest's hand", () => {
   /** the phase, and which line is being read: line `k` of the walk */
-  const guestAt = (phase: Docs["day"]["phase"], at = 0, actor: Actor = HOUSEHOLD, named = true) => drawLand(h(DayStage), actor, landDay({ named, tweak: (d) => void ((d.day.phase = phase), (d.day.at = at)) }));
+  const guestAt = (phase: Docs["day"]["phase"], at = 0, actor: Actor = HOUSEHOLD, named = true) => drawLand(h(DayStage), actor, landDay({ named, tweak: (d) => void ((d.day.phase = phase), (d.day.at = at), phase === "done" ? allPlanted(d) : undefined) }));
 
   for (const named of [true, false]) {
     it(`never says wedding, beloved, God, Goddess, crown, vow or our words, for a household and an open guest (${named ? "names given" : "no names"})`, () => {
@@ -885,7 +887,7 @@ describe("the day for a later round", () => {
   });
 
   it("offers each later round after the day is done, and tells a household its own plants for it", () => {
-    const docs = landDay({ tweak: (d) => void (d.day.phase = "done") });
+    const docs = landDay({ tweak: (d) => void ((d.day.phase = "done"), allPlanted(d)) });
     withRound(docs);
     const partner = textOf(drawLand(h(DayStage), PARTNER_A, docs));
     expect(partner).toContain("The next planting days");
@@ -975,7 +977,8 @@ describe("the keepsake book: what is offered", () => {
     expect(all.map((s) => s.id)).toContain("words");
     // the partners tick them in: off at first
     expect(all.find((s) => s.id === "words")!.defaultOn).toBe(false);
-    expect(all.filter((s) => s.id !== "words").every((s) => s.defaultOn)).toBe(true);
+    expect(all.filter((s) => s.id !== "words" && s.id !== "met").every((s) => s.defaultOn)).toBe(true);
+    expect(all.find((s) => s.id === "met")!.defaultOn).toBe(false);
   });
 
   it("leaves out a section with nothing in it", () => {
@@ -1004,11 +1007,11 @@ describe("the keepsake book: what is offered", () => {
 describe("the keepsake book: only what is ticked", () => {
   it("holds each section when it is on, and only that", () => {
     const docs = keepsakeDocs((d) => void (d.plan.couple.seats.a.vows = { you: "OURWORDSTEXT" }));
-    const html = bookHtml(docs);
+    const html = bookHtml(docs, { met: true });
     expect(partsIn(html)).toEqual(["cover", "map", "met", "households", "brought", "rhymes", "songs", "journal", "photos", "photos", "closing"]);
     expect(html).not.toContain("OURWORDSTEXT");
     for (const id of ["cover", "map", "met", "households", "brought", "rhymes", "songs", "journal", "closing"] as KeepsakeId[]) {
-      const off = partsIn(bookHtml(docs, { [id]: false }));
+      const off = partsIn(bookHtml(docs, { met: id !== "met", [id]: false }));
       expect(off).toEqual(partsIn(html).filter((p) => p !== id && !(id === "journal" && p === "photos")));
     }
     // the journal switch takes its photo pages with it
@@ -1019,7 +1022,7 @@ describe("the keepsake book: only what is ticked", () => {
   });
 
   it("puts the cover, the map and the story in the right words", () => {
-    const text = textOf(bookHtml(keepsakeDocs()));
+    const text = textOf(bookHtml(keepsakeDocs(), { met: true }));
     expect(text).toContain("Sarah and John, Space of Love design");
     expect(text).toContain("Saturday, March 13, 2027");
     expect(text).toContain("The south meadow, Hollis farm");
@@ -1130,5 +1133,34 @@ describe("the keepsake book: a land design never says wedding", () => {
     expect(textOf(html).replace(/A private promise/g, "")).not.toMatch(/wedding|bride|groom|husband|wife/i);
     expect(partsIn(html)).not.toContain("met");
     expect(keepsakeData(view).land).toBe(true);
+  });
+});
+
+describe("places are not plants", () => {
+  const docs = sample();
+  it("names a house as a place that will stand, and counts plants and places apart", () => {
+    const lines = lineList(docs);
+    const byId = new Map(docs.plan.items.map((i) => [i.id, i]));
+    const places = lines.filter((l) => ROLE_KIND[byId.get(l.itemId)!.role] === "place");
+    expect(places.length).toBeGreaterThan(0);
+    for (const l of places) {
+      expect(l.text).toMatch(/^Here will (stand|be) /);
+      expect(l.text).not.toMatch(/^Here, /);
+    }
+    for (const l of lines.filter((x) => !places.includes(x))) expect(l.text).toMatch(/^Here will grow /);
+    const c = lineCounts(lines, docs.plan);
+    expect(c.places).toBe(places.length);
+    expect(c.plants + c.places).toBe(lines.length);
+    expect(countWords({ plants: 40, places: 16 })).toBe("40 plants and 16 places");
+    expect(countWords({ plants: 1, places: 0 })).toBe("1 plant");
+  });
+  it("does not offer a house to be ticked as planted, and asks before closing a day with nothing planted", () => {
+    const text = textOf(drawFor(h(DayStage), PARTNER_A, (d) => void (d.day.phase = "planting")));
+    expect(text).toContain("Places to raise or build");
+    expect(text).toContain("The land is planted");
+    const closed = textOf(drawFor(h(DayStage), PARTNER_A, (d) => void ((d.day.phase = "done"), (d.day.planted = []))));
+    expect(closed).toContain("is closed");
+    expect(closed).toContain("0 of");
+    expect(closed).not.toContain("The land is planted");
   });
 });

@@ -6,20 +6,38 @@
  * in a planting day, and `w` is every other word that differs between them.
  */
 
-import { useMemo } from "react";
 import { useWedding } from "@/components/wedding/store";
 import { dayWords } from "@shared/wedding/dayWords";
 import { spotNumbers } from "@shared/wedding/land";
 import { claimedForMap } from "./helpers";
 
-export function useCircleData() {
-  const { view } = useWedding();
+import type { View } from "@shared/wedding/types";
+
+/**
+ * Everything worked out from one view. A long list draws a card for each
+ * gift and every card asks for this, so the answer is kept for as long as
+ * the view is the same view: the stake numbers are worked out once for the
+ * whole list, not once for each card.
+ */
+const known = new WeakMap<View, ReturnType<typeof work>>();
+
+function work(view: View) {
   const items = view.plan.items;
   const claims = view.circle.claims;
-  const spots = useMemo(() => spotNumbers(view.plan, view.day), [view.plan, view.day]);
-  const claimed = useMemo(() => claimedForMap(items, claims), [items, claims]);
-  const mine = useMemo(() => claims.filter((c) => c.mine), [claims]);
-  const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  const w = useMemo(() => dayWords(view.plan), [view.plan]);
+  const spots = spotNumbers(view.plan, view.day);
+  const claimed = claimedForMap(items, claims);
+  const mine = claims.filter((c) => c.mine);
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const w = dayWords(view.plan);
   return { view, items, claims, spots, claimed, mine, byId, couple: w.host, w };
+}
+
+export function useCircleData() {
+  const { view } = useWedding();
+  let got = known.get(view);
+  if (!got) {
+    got = work(view);
+    known.set(view, got);
+  }
+  return got;
 }

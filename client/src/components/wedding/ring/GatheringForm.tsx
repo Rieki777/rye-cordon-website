@@ -5,7 +5,7 @@
  * and the person changes anything before it is added.
  */
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Button, ButtonRow, Field, TextArea } from "@/components/wedding/kit";
 import { LIMITS } from "@shared/wedding/types";
 
@@ -34,6 +34,8 @@ export function GatheringForm({
 }) {
   const blank: GatheringValues = { date: initial?.date ?? "", time: initial?.time ?? "", title: initial?.title ?? "", where: initial?.where ?? "", note: initial?.note ?? "" };
   const [v, setV] = useState<GatheringValues>(blank);
+  const mid = useId();
+  const missing = !v.date ? "Choose the day first." : !v.title.trim() ? "Say what is happening." : "";
   const set = (k: keyof GatheringValues) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
 
   async function submit(e: FormEvent) {
@@ -53,7 +55,7 @@ export function GatheringForm({
       <Field label="Where" value={v.where} maxLength={LIMITS.name} onChange={set("where")} />
       <TextArea label="A note" rows={2} value={v.note} maxLength={LIMITS.note} onChange={set("note")} />
       <ButtonRow>
-        <Button type="submit" disabled={busy || !v.date || !v.title.trim()}>
+        <Button type="submit" disabled={busy || !v.date || !v.title.trim()} aria-describedby={missing ? mid : undefined}>
           {submitLabel}
         </Button>
         {onCancel ? (
@@ -62,6 +64,11 @@ export function GatheringForm({
           </Button>
         ) : null}
       </ButtonRow>
+      {missing ? (
+        <p id={mid} className="wr-hint" style={{ margin: "6px 0 0" }}>
+          {missing}
+        </p>
+      ) : null}
     </form>
   );
 }

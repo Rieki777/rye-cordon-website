@@ -7,20 +7,20 @@
  * with no phone, or change a gift's settings.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button, Card, Check, Chip, Empty, Field, Notice, Page, Progress, Segmented, Select, TextArea } from "@/components/wedding/kit";
 import { useStage } from "@/components/wedding/nav";
 import { STAGE_COPY } from "@shared/wedding/copy";
 import { ROLE_NAME } from "@shared/wedding/geometry";
-import { leftToClaim, spotNumbers } from "@shared/wedding/land";
+import { leftToClaim } from "@shared/wedding/land";
 import { LIMITS, type ClaimView, type Household, type Item, type ItemRole, type Offer } from "@shared/wedding/types";
-import BooksGifts, { FirstNightLine, RoundDate } from "./BooksGifts";
+import BooksGifts, { FirstNightLine } from "./BooksGifts";
 import { useCircleData } from "./data";
-import { bringersLine, comingWords, dateWords, giftLists, isComing, offerState, type GiftList } from "./helpers";
+import { bringersLine, comingWords, dateWords, giftLists, isComing, offerState, placeLists } from "./helpers";
 import { isFirstNight } from "@shared/wedding/dayWords";
 import { AskFirst, MiniBar, Plain, Stepper, useTry } from "./ui";
 
-type Filter = "all" | "open" | "coming" | "waiting" | "offers";
+type Filter = "all" | "open" | "coming" | "mine" | "waiting" | "offers";
 
 const NEW_KINDS: ItemRole[] = ["work", "material", "tool", "animal", "feast", "music", "craft"];
 
@@ -64,30 +64,30 @@ export default function Registry({ id }: { id?: string }) {
     );
   }
 
-  const groups: GiftList[] = [];
-  const pick = filter === "open" ? (i: Item) => openList.includes(i) : filter === "coming" ? (i: Item) => comingList.includes(i) : () => true;
-  for (const g of giftLists(shown, w)) {
-    const kept = g.items.filter(pick);
-    if (kept.length) groups.push({ ...g, items: kept });
-  }
+  const mineList = gifts.filter((i) => claims.some((cl) => cl.itemId === i.id && cl.mine && !cl.pending));
+  const pick = filter === "open" ? (i: Item) => openList.includes(i) : filter === "coming" ? (i: Item) => comingList.includes(i) : filter === "mine" ? (i: Item) => mineList.includes(i) : () => true;
+  const groups = placeLists(shown.filter(pick), view.plan, claims);
 
-  const showGifts = filter === "all" || filter === "open" || filter === "coming";
+  const showGifts = filter === "all" || filter === "open" || filter === "coming" || filter === "mine";
   const showWaiting = filter === "all" || filter === "waiting";
   const showOffers = filter === "all" || filter === "offers";
 
   return (
-    <Page eyebrow={`The circle · ${couple}`} title={`${comingList.length} of ${gifts.length} gifts have someone bringing them`} hand={c.hand} wide>
-      <Progress label="Gifts with someone bringing them" value={comingList.length} max={Math.max(1, gifts.length)} valueText={`${comingList.length} of ${gifts.length}`} />
+    <Page eyebrow={`The circle · ${couple}`} title="The circle" lead={`${comingList.length} of ${gifts.length} ${w.land ? "things" : "gifts"} have someone bringing them`} hand={c.hand} wide>
+      <Progress label={`${w.land ? "Things" : "Gifts"} with someone bringing them`} value={comingList.length} max={Math.max(1, gifts.length)} valueText={`${comingList.length} of ${gifts.length}`} />
 
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Show">
         <Chip onClick={() => setFilter("all")} pressed={filter === "all"} tone={filter === "all" ? "forest" : "plain"}>
           Everything
         </Chip>
         <Chip onClick={() => setFilter("open")} pressed={filter === "open"} tone={filter === "open" ? "forest" : "plain"}>
-          Still open · {openList.length}
+          Open · {openList.length}
         </Chip>
         <Chip onClick={() => setFilter("coming")} pressed={filter === "coming"} tone={filter === "coming" ? "forest" : "plain"}>
-          Coming · {comingList.length}
+          Brought · {comingList.length}
+        </Chip>
+        <Chip onClick={() => setFilter("mine")} pressed={filter === "mine"} tone={filter === "mine" ? "forest" : "plain"}>
+          Mine · {mineList.length}
         </Chip>
         <Chip onClick={() => setFilter("waiting")} pressed={filter === "waiting"} tone={filter === "waiting" ? "forest" : "plain"}>
           Waiting for our answer · {waiting.length}
@@ -143,35 +143,28 @@ export default function Registry({ id }: { id?: string }) {
       {showGifts ? (
         <section aria-labelledby="gifts-h" className="mt-8">
           <h2 id="gifts-h" className="m-0 mb-1 text-2xl font-medium">
-            The gifts
+            {`${w.land ? "What to bring" : "The gifts"}, by where they stand`}
           </h2>
           {groups.length === 0 ? (
             <div className="mt-3">
               <Empty action={<Button href={href("design")}>Open the design</Button>}>
-                {gifts.length === 0 ? "No gifts are open yet. Open a gift in the design and it appears here." : filter === "open" ? "Every gift has someone bringing it." : "Nobody has chosen a gift yet."}
+                {gifts.length === 0 ? "Nothing is open to bring yet. Open one in the design and it appears here." : filter === "open" ? "Everything has someone bringing it." : filter === "mine" ? "You are not bringing anything yet." : "Nobody has chosen a gift yet."}
               </Empty>
             </div>
           ) : (
-            groups.map((g) => (
-              <div key={g.key} className="mt-5">
-                {g.round ? (
-                  <>
-                    {g.heading ? <h3 className="m-0 mb-1 text-lg font-semibold">{g.heading}</h3> : null}
-                    {g.title ? <p className="m-0 mb-1 font-medium">{g.title}</p> : null}
-                  </>
-                ) : (
-                  <h3 className="m-0 mb-2 text-lg font-semibold">{g.title}</h3>
-                )}
-                {g.round ? <RoundDate round={g.round} /> : null}
-                <ul className="m-0 flex list-none flex-col gap-3 p-0">
-                  {g.items.map((it) => (
-                    <li key={it.id}>
-                      <GiftBlock item={it} households={households} spots={spots} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))
+            <div className="mt-3 flex flex-col gap-3">
+              {groups.map((g) => (
+                <FoldSection key={g.id} id={g.id} title={g.title} brought={g.brought} open={g.open} startOpen={filter !== "all" || groups.length === 1}>
+                  <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                    {g.items.map((it) => (
+                      <li key={it.id}>
+                        <GiftBlock item={it} households={households} spots={spots} />
+                      </li>
+                    ))}
+                  </ul>
+                </FoldSection>
+              ))}
+            </div>
           )}
           <div className="wr-btnrow">
             <Button variant="outline" href={href("design")}>
@@ -191,10 +184,43 @@ export default function Registry({ id }: { id?: string }) {
   );
 }
 
+/* ---------------- a place on the land that folds ---------------- */
+
+/**
+ * One place on the land, with what is brought and what is open written on
+ * its heading. Its gifts are drawn only once it has been opened (and always
+ * when there is no browser to open it), so a long list never costs a screen
+ * for every card at once.
+ */
+function FoldSection({ id, title, brought, open, startOpen, children }: { id: string; title: string; brought: number; open: number; startOpen: boolean; children: ReactNode }) {
+  const [isOpen, setIsOpen] = useState(startOpen);
+  const [seen, setSeen] = useState(startOpen);
+  return (
+    <details
+      className="wr-card"
+      open={isOpen}
+      onToggle={(e) => {
+        const now = (e.currentTarget as HTMLDetailsElement).open;
+        setIsOpen(now);
+        if (now) setSeen(true);
+      }}
+      data-place={id}
+    >
+      <summary className="flex min-h-[44px] cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h3 className="m-0 text-lg font-semibold">{title}</h3>
+        <span className="text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
+          {brought} brought · {open} open
+        </span>
+      </summary>
+      <div className="mt-3">{seen || typeof document === "undefined" ? children : null}</div>
+    </details>
+  );
+}
+
 /* ---------------- one gift ---------------- */
 
 function GiftBlock({ item, households, spots, startOpen }: { item: Item; households: Household[]; spots: Record<string, number>; startOpen?: boolean }) {
-  const { claims } = useCircleData();
+  const { claims, w } = useCircleData();
   const [open, setOpen] = useState(!!startOpen);
   const spot = spots[item.id];
   const here = claims.filter((cl) => cl.itemId === item.id);
@@ -208,12 +234,12 @@ function GiftBlock({ item, households, spots, startOpen }: { item: Item; househo
   return (
     <Card as="article" aria-labelledby={`gift-${item.id}`}>
       <div className="flex items-start justify-between gap-3">
-        <h4 id={`gift-${item.id}`} className="m-0 text-[1.1rem] font-semibold leading-snug">
+        <p id={`gift-${item.id}`} className="m-0 text-[1.1rem] font-semibold leading-snug">
           {item.label}
           {spot !== undefined ? <span style={{ color: "var(--wr-soft)", fontWeight: 400 }}>{` · spot ${spot}`}</span> : null}
           {date ? <span style={{ color: "var(--wr-soft)", fontWeight: 400 }}>{` · ${dateWords(item.gift.date, { year: false })}`}</span> : null}
-        </h4>
-        {!item.gift.open ? <Chip tone="gold">Closed</Chip> : item.gift.talkFirst ? <Chip tone="river">Talk first</Chip> : null}
+        </p>
+        {!item.gift.open ? <Chip tone="gold">Closed</Chip> : item.gift.talkFirst ? <Chip tone="river">Talk first</Chip> : item.when === "later" ? <Chip tone="gold">{item.round?.trim() || "A later season"}</Chip> : null}
       </div>
       {item.qty > 1 ? (
         <div className="mt-2 flex flex-col gap-1">
@@ -258,8 +284,8 @@ function GiftBlock({ item, households, spots, startOpen }: { item: Item; househo
       {isFirstNight(item) ? <FirstNightLine className="mt-3" /> : null}
 
       <div className="wr-btnrow" style={{ marginTop: 12 }}>
-        <Button variant="outline" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          {open ? "Close" : "Change this gift"}
+        <Button variant="outline" aria-expanded={open} aria-label={`${open ? "Close" : w.land ? "Change this one" : "Change this gift"}: ${item.label}`} onClick={() => setOpen((o) => !o)}>
+          {open ? "Close" : w.land ? "Change this one" : "Change this gift"}
         </Button>
       </div>
       {open ? (
@@ -294,6 +320,7 @@ function ClaimLine({ claim, item, household }: { claim: ClaimView; item: Item; h
           Email: <span style={{ overflowWrap: "anywhere" }}>{claim.email}</span>
         </p>
       ) : null}
+      {!claim.householdId && !claim.byCouple ? <EmailControl claim={claim} /> : null}
       {why ? (
         <div className="mt-2">
           <Notice tone="care" title={false}>
@@ -313,6 +340,56 @@ function ClaimLine({ claim, item, household }: { claim: ClaimView; item: Item; h
         />
       </div>
     </div>
+  );
+}
+
+/** The couple set or correct the email a friend can use to find their choice again on another phone. Only the couple see it. */
+function EmailControl({ claim }: { claim: ClaimView }) {
+  const { run, busy, why } = useTry();
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState(claim.email ?? "");
+  const [saved, setSaved] = useState(false);
+  const who = claim.name ?? "this friend";
+  if (!open) {
+    return (
+      <div className="wr-btnrow" style={{ marginTop: 6 }}>
+        <Button variant="quiet" aria-label={`Set the email for ${who}`} onClick={() => setOpen(true)}>
+          {claim.email ? "Change their email" : "Set their email"}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="mt-2 flex flex-col gap-3"
+      noValidate
+      aria-label={`Email for ${who}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run({ step: "claim.email", id: claim.id, email: email.trim() ? email.trim() : null }).then((r) => {
+          if (r) {
+            setSaved(true);
+            setOpen(false);
+          }
+        });
+      }}
+    >
+      <Field label={`Email for ${who}`} type="email" value={email} autoComplete="off" hint="So they can find their choice again on another phone. Leave it empty to clear it." onChange={(e) => { setEmail(e.target.value); setSaved(false); }} />
+      {why ? (
+        <Notice tone="care" title={false}>
+          {why}
+        </Notice>
+      ) : null}
+      <div className="wr-btnrow" style={{ marginTop: 0 }}>
+        <Button type="submit" disabled={busy}>
+          Save the email
+        </Button>
+        <Button variant="quiet" onClick={() => setOpen(false)}>
+          Not now
+        </Button>
+        {saved ? <span role="status" style={{ color: "var(--wr-forest)" }}>Saved.</span> : null}
+      </div>
+    </form>
   );
 }
 
@@ -515,7 +592,7 @@ function AddClaim({ item, left, households }: { item: Item; left: number; househ
     <form
       noValidate
       className="flex flex-col gap-4"
-      aria-label="Add someone who is bringing this"
+      aria-label={`Add someone who is bringing ${item.label}`}
       onSubmit={(e) => {
         e.preventDefault();
         if (!name.trim()) return setEmpty(true);
@@ -529,7 +606,7 @@ function AddClaim({ item, left, households }: { item: Item; left: number; househ
         });
       }}
     >
-      <h5 className="m-0 text-base font-semibold">Add someone with no phone who is bringing this</h5>
+      <p className="m-0 text-base font-semibold">Add someone with no phone who is bringing this</p>
       <Field label="Their name" value={name} maxLength={LIMITS.name} onChange={(e) => { setName(e.target.value); setDone(false); }} error={empty && !name.trim() ? "Add their name." : undefined} />
       {item.qty > 1 && left > 1 ? <Stepper label="How many they bring" value={many} max={left} onChange={setQty} /> : null}
       {households.length > 0 ? (
@@ -549,7 +626,7 @@ function AddClaim({ item, left, households }: { item: Item; left: number; househ
       ) : null}
       <div className="wr-btnrow" style={{ marginTop: 0 }}>
         <Button type="submit" disabled={busy}>
-          Add their claim
+          Add what they bring
         </Button>
         {done ? <span role="status" style={{ color: "var(--wr-forest)" }}>Added.</span> : null}
       </div>
@@ -558,6 +635,7 @@ function AddClaim({ item, left, households }: { item: Item; left: number; househ
 }
 
 function QuickEdit({ item }: { item: Item }) {
+  const { w } = useCircleData();
   const { run, busy, why } = useTry();
   const [open, setOpen] = useState(item.gift.open);
   const [talk, setTalk] = useState(!!item.gift.talkFirst);
@@ -569,7 +647,7 @@ function QuickEdit({ item }: { item: Item }) {
     <form
       noValidate
       className="flex flex-col gap-4"
-      aria-label="Change this gift"
+      aria-label={`Change ${item.label}`}
       onSubmit={(e) => {
         e.preventDefault();
         void run({
@@ -579,7 +657,7 @@ function QuickEdit({ item }: { item: Item }) {
         }).then((r) => r && setSaved(true));
       }}
     >
-      <h5 className="m-0 text-base font-semibold">Change this gift</h5>
+      <p className="m-0 text-base font-semibold">{w.land ? "Change this one" : "Change this gift"}</p>
       <Check label="Open for guests to choose" checked={open} onChange={(e) => { setOpen(e.target.checked); touch(); }} />
       <Check label="Talk with us first" hint="A choice waits for your answer. Use it for hens, goats or bees, and anything that lasts for years." checked={talk} onChange={(e) => { setTalk(e.target.checked); touch(); }} />
       <TextArea

@@ -15,7 +15,7 @@ import { dayWords, visitingNotice } from "@shared/wedding/dayWords";
 import { leftToClaim, spotNumbers } from "@shared/wedding/land";
 
 import { LIMITS, type Household } from "@shared/wedding/types";
-import { giftLists, householdStatus, visitingCounts } from "./helpers";
+import { giftLists, householdStatus, visitingCounts, wishable } from "./helpers";
 import { AskFirst, LinkActions, Plain, useTry } from "./ui";
 
 export default function VisitingStage() {
@@ -25,7 +25,7 @@ export default function VisitingStage() {
   const c = w.visiting;
   const { households, claims } = view.circle;
   const counts = visitingCounts(households, claims);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ id: string; name: string; isNew: boolean } | null>(null);
   const editing = id === "new" ? "new" : households.find((h) => h.id === id);
 
   if (view.role !== "partner") {
@@ -54,10 +54,10 @@ export default function VisitingStage() {
         <HouseholdEditor
           key={editing === "new" ? "new" : editing.id}
           household={editing === "new" ? undefined : editing}
-          saved={saved}
-          onCreated={(hid, name) => {
-            setSaved(name);
-            go("visiting", hid);
+          onSaved={(hid, name, isNew) => {
+            // back to the list, with the household that was just saved lit and its link beside it
+            setSaved({ id: hid, name, isNew });
+            go("visiting");
           }}
           onClose={() => go("visiting")}
           onNext={() => {
@@ -74,7 +74,7 @@ export default function VisitingStage() {
               </Notice>
             </div>
           ) : null}
-          <HouseholdList onAdd={() => go("visiting", "new")} onOpen={(hid) => go("visiting", hid)} />
+          <HouseholdList saved={saved} onAdd={() => { setSaved(null); go("visiting", "new"); }} onOpen={(hid) => { setSaved(null); go("visiting", hid); }} />
         </>
       )}
 
@@ -85,7 +85,7 @@ export default function VisitingStage() {
 
 /* ---------------- the list ---------------- */
 
-function HouseholdList({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: string) => void }) {
+function HouseholdList({ saved, onAdd, onOpen }: { saved: { id: string; name: string; isNew: boolean } | null; onAdd: () => void; onOpen: (id: string) => void }) {
   const { view } = useWedding();
   const { households, claims } = view.circle;
   const items = view.plan.items;
@@ -103,6 +103,13 @@ function HouseholdList({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: stri
       <p className="wr-hint" style={{ margin: "6px 0 14px" }}>
         Best of all, knock on each door and show them in person. The link is for after.
       </p>
+      {saved ? (
+        <div className="mb-3">
+          <Notice tone="good" title={false}>
+            {saved.isNew ? `${saved.name} is in your circle. Their link is on their card below.` : `${saved.name} is saved.`}
+          </Notice>
+        </div>
+      ) : null}
       {households.length === 0 ? (
         <Empty action={<Button onClick={onAdd}>Add the first household</Button>}>No households yet. Start with the first door you will knock on.</Empty>
       ) : (
@@ -119,9 +126,11 @@ function HouseholdList({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: stri
                     </h3>
                     <Chip tone={st.tone === "bringing" ? "forest" : st.tone === "open" ? "river" : "plain"}>{st.tone === "bringing" ? "Bringing" : st.tone === "open" ? "Opened" : "Not yet opened"}</Chip>
                   </div>
-                  <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
-                    {st.words}
-                  </p>
+                  {st.tone === "bringing" ? (
+                    <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
+                      {st.words}
+                    </p>
+                  ) : null}
                   {notice(h) ? (
                     <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }} data-weeks>
                       <b style={{ color: "var(--wr-ink)", fontWeight: 600 }}>{notice(h)?.weeks}</b>
@@ -134,10 +143,11 @@ function HouseholdList({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: stri
                     </p>
                   ) : null}
                   <ButtonRow>
-                    <Button variant="outline" onClick={() => onOpen(h.id)} aria-label={`Open ${h.name}: praise, wish and link`}>
+                    <Button variant="outline" onClick={() => onOpen(h.id)} aria-label={`Praise, wish and link for ${h.name}`}>
                       Praise, wish and link
                     </Button>
                   </ButtonRow>
+                  {saved?.id === h.id && saved.isNew ? <HouseholdLink household={h} /> : null}
                 </Card>
               </li>
             );
@@ -152,14 +162,12 @@ function HouseholdList({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: stri
 
 function HouseholdEditor({
   household,
-  saved,
-  onCreated,
+  onSaved,
   onClose,
   onNext,
 }: {
   household?: Household;
-  saved: string | null;
-  onCreated: (id: string, name: string) => void;
+  onSaved: (id: string, name: string, isNew: boolean) => void;
   onClose: () => void;
   onNext: () => void;
 }) {
@@ -168,12 +176,12 @@ function HouseholdEditor({
   const [name, setName] = useState(household?.name ?? "");
   const [praise, setPraise] = useState(household?.praise ?? "");
   const [wish, setWish] = useState(household?.wishItemId ?? "");
-  const [justSaved, setJustSaved] = useState(false);
   const [empty, setEmpty] = useState(false);
   const spots = spotNumbers(view.plan, view.day);
   const claims = view.circle.claims;
-  const groups = giftLists(view.plan.items.filter((i) => i.gift.open), dayWords(view.plan))
-    .map((g) => ({ ...g, items: g.items.filter((i) => leftToClaim(i, claims) > 0 || i.id === household?.wishItemId) }))
+  // a wish is a single tree or a gift made by hand, never a row of a fence and never a building: a few to choose from, in groups
+  const groups = giftLists(view.plan.items.filter((i) => (wishable(i) && leftToClaim(i, claims) > 0) || i.id === household?.wishItemId), dayWords(view.plan))
+    .map((g) => ({ ...g, items: g.items.slice(0, 14) }))
     .filter((g) => g.items.length > 0);
 
   const save = async () => {
@@ -184,10 +192,10 @@ function HouseholdEditor({
     setEmpty(false);
     if (household) {
       const r = await run({ step: "household.update", id: household.id, name: name.trim(), praise: praise.trim(), wishItemId: wish || null });
-      if (r) setJustSaved(true);
+      if (r) onSaved(household.id, name.trim(), false);
     } else {
       const r = await run({ step: "household.add", name: name.trim(), praise: praise.trim(), ...(wish ? { wishItemId: wish } : {}) });
-      if (r?.id) onCreated(r.id, name.trim());
+      if (r?.id) onSaved(r.id, name.trim(), true);
     }
   };
 
@@ -202,14 +210,6 @@ function HouseholdEditor({
         </Button>
       </div>
 
-      {saved && household ? (
-        <div className="mt-3">
-          <Notice tone="good" title={false}>
-            {saved} is in your circle. Their link is below. Then on to the next door.
-          </Notice>
-        </div>
-      ) : null}
-
       <form
         className="mt-4 flex flex-col gap-4"
         onSubmit={(e) => {
@@ -223,10 +223,7 @@ function HouseholdEditor({
           hint="The name on their invitation, such as The Lindqvist family or Grandma Rosa."
           value={name}
           maxLength={LIMITS.name}
-          onChange={(e) => {
-            setName(e.target.value);
-            setJustSaved(false);
-          }}
+          onChange={(e) => setName(e.target.value)}
           error={empty && !name.trim() ? "Write who this is for." : undefined}
           autoComplete="off"
         />
@@ -236,10 +233,7 @@ function HouseholdEditor({
           value={praise}
           rows={5}
           maxLength={LIMITS.praise}
-          onChange={(e) => {
-            setPraise(e.target.value);
-            setJustSaved(false);
-          }}
+          onChange={(e) => setPraise(e.target.value)}
           error={empty && !praise.trim() ? "Write what you admire. It is the first thing they read." : undefined}
         />
         <Hand>In the books, this praise is what moves each family to choose its gift.</Hand>
@@ -247,10 +241,7 @@ function HouseholdEditor({
           label="A gift we quietly hope for (optional)"
           hint="They will see it as a wish. They can still bring anything."
           value={wish}
-          onChange={(e) => {
-            setWish(e.target.value);
-            setJustSaved(false);
-          }}
+          onChange={(e) => setWish(e.target.value)}
         >
           <option value="">No wish</option>
           {groups.map((g) => (
@@ -274,11 +265,6 @@ function HouseholdEditor({
           <Button type="submit" size="large" disabled={busy}>
             {household ? "Save changes" : "Save this household"}
           </Button>
-          {justSaved ? (
-            <span role="status" style={{ color: "var(--wr-forest)" }}>
-              Saved.
-            </span>
-          ) : null}
         </div>
       </form>
 

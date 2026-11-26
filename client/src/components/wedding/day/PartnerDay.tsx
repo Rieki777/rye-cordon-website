@@ -11,20 +11,21 @@
  */
 
 import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Check as CheckIcon } from "lucide-react";
+import { Check as CheckIcon } from "lucide-react";
 import { Button, Card, Field, Notice, Page, Progress } from "@/components/wedding/kit";
 import { RoundsCard } from "@/components/wedding/circle/BooksGifts";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { DAY } from "@shared/wedding/copy";
 import { ROUNDS, dayWords, laterRounds, type DayWords } from "@shared/wedding/dayWords";
-import { plantingWindow, speechLines, speechMinutes, type SpeechLine } from "@shared/wedding/land";
+import { plantingWindow, speechMinutes, type SpeechLine } from "@shared/wedding/land";
 import { crownLine, other, togetherWords } from "@shared/wedding/terms";
-import { VOW_PARTS, type DayPhase, type Seat } from "@shared/wedding/types";
+import { VOW_PARTS, type DayPhase, type Item, type Seat } from "@shared/wedding/types";
 import { PART_COPY } from "@shared/wedding/wordsCopy";
 import { Big, Label, OfflineLine, Quiet } from "./bits";
 import { useOnline, useWakeLock } from "./hooks";
-import { bringersText, clockTime, joinNames, longDate, minutesLeft, moveLine, plantingItems, roundFromId, roundLines, scrub, speakerFor, speakerName, whenText } from "./logic";
+import SortableOrder from "./SortableOrder";
+import { bringersText, clockTime, countWords, dayLines, isPlace, joinNames, lineCounts, longDate, minutesLeft, plantingSplit, roundFromId, roundLines, scrub, speakerFor, speakerName, whenText } from "./logic";
 
 function useWords(): DayWords {
   const { view } = useWedding();
@@ -55,16 +56,14 @@ function Before() {
   const { plan, day } = view;
   const w = useWords();
   const [place, setPlace] = useState(day.placeName ?? "");
-  const lines = useMemo(() => speechLines(plan, day, view.circle.claims), [plan, day, view.circle.claims]);
+  const lines = useMemo(() => dayLines(plan, day, view.circle.claims), [plan, day, view.circle.claims]);
   const minutes = speechMinutes(lines);
   const win = day.date ? plantingWindow(plan.land, day.date) : null;
   const tone = win ? ({ fine: "good", soft: "ask", strong: "care" } as const)[win.level] : "good";
   const title = win ? ({ fine: "A good time to plant", soft: "Plant with a little care", strong: "A hard time to plant" } as const)[win.level] : "";
   const speakers = plan.settings.speakers;
-  const order = lines.map((l) => l.itemId);
+  const counts = lineCounts(lines, plan);
   const frozen = !!day.spots;
-
-  const move = (i: number, by: -1 | 1) => void act({ step: "day.set", order: moveLine(order, i, by) });
 
   return (
     <Page title={w.dayName} lead={w.reader.lead} hand="Read slowly. There is time.">
@@ -73,11 +72,12 @@ function Before() {
         <h2 id="wd-when" className="m-0 text-[1.5rem] font-medium">
           When and where
         </h2>
-        <div className="grid gap-x-4 sm:grid-cols-2">
+        <div className="wr-noprint grid gap-x-4 sm:grid-cols-2">
           <Field label="The day" type="date" defaultValue={day.date ?? ""} onChange={(e) => void act({ step: "day.set", date: e.target.value || null })} />
           <Field label="The time" hint="Dawn is usual." type="time" defaultValue={day.time ?? ""} onChange={(e) => void act({ step: "day.set", time: e.target.value || null })} />
         </div>
         <Field
+          className="wr-noprint"
           label="The name of the place"
           value={place}
           maxLength={80}
@@ -105,50 +105,28 @@ function Before() {
         </h2>
         {w.reader.intro ? <p className="mt-1 text-[#4A3F30]">{w.reader.intro}</p> : null}
         <p className="mt-1 text-[#4A3F30]">
-          {lines.length} {lines.length === 1 ? "plant" : "plants"} to name, about {minutes} {minutes === 1 ? "minute" : "minutes"}. Each one is read in this order, and its bringer walks to the numbered spot.
+          {countWords(counts)} to name, about {minutes} {minutes === 1 ? "minute" : "minutes"}. Each one is read in the walking order, and its bringer goes to the numbered spot.
         </p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={!day.order.length} onClick={() => void act({ step: "day.set", order: [] })}>
-            Back to the walking order
-          </Button>
-        </div>
-        <ol className="m-0 mt-4 list-none p-0">
-          {lines.map((l, i) => (
-            <li key={l.itemId} className="flex items-center gap-3 border-b border-[#E2D6BC] py-2">
-              <span className="flex h-11 min-w-11 flex-none items-center justify-center rounded-full border-2 border-[#2B2419] px-1 text-[1.1rem] font-semibold" aria-label={`Spot ${l.spot}`}>
-                {l.spot}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[1.05rem] leading-snug">{l.text}</span>
-                <span className="block text-[0.95rem] text-[#4A3F30]">{l.bringers.length ? joinNames(l.bringers) : "No one yet"}</span>
-              </span>
-              <span className="flex flex-none gap-1">
-                <button
-                  type="button"
-                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] hover:bg-[#E4EDD6] disabled:opacity-40 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#1F4A4A]"
-                  aria-label={`Move spot ${l.spot} earlier`}
-                  disabled={i === 0}
-                  onClick={() => move(i, -1)}
-                >
-                  <ArrowUp aria-hidden size={18} />
-                </button>
-                <button
-                  type="button"
-                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] hover:bg-[#E4EDD6] disabled:opacity-40 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#1F4A4A]"
-                  aria-label={`Move spot ${l.spot} later`}
-                  disabled={i === lines.length - 1}
-                  onClick={() => move(i, 1)}
-                >
-                  <ArrowDown aria-hidden size={18} />
-                </button>
-              </span>
-            </li>
-          ))}
-        </ol>
         {!lines.length ? <p className="text-[#4A3F30]">Nothing has a place on the land yet. Place your plants in the design first.</p> : null}
+        {lines.length ? (
+          <details className="wr-noprint mt-3 rounded-xl border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] px-3 py-1">
+            <summary className="flex min-h-[44px] cursor-pointer items-center text-[1.05rem] font-medium">Change the order</summary>
+            <div className="pb-3">
+              <p className="m-0 mt-1 text-[0.95rem] text-[#4A3F30]">Drag a row by its handle to move it. With a keyboard, focus a handle and press the up or down arrow.</p>
+              {day.order.length ? (
+                <div className="mt-2">
+                  <Button variant="outline" onClick={() => void act({ step: "day.set", order: [] })}>
+                    Back to the walking order
+                  </Button>
+                </div>
+              ) : null}
+              <SortableOrder lines={lines} onOrder={(order) => act({ step: "day.set", order })} />
+            </div>
+          </details>
+        ) : null}
       </section>
 
-      <Card className="mt-8">
+      <Card className="wr-noprint mt-8">
         <h2 className="m-0 text-[1.25rem] font-medium">Fix the stake numbers</h2>
         <p className="mt-1">Once fixed, the cards, the stakes and the map keep these numbers, even if the design changes later.</p>
         <Button variant={frozen ? "outline" : "solid"} onClick={() => void act({ step: "day.freeze", frozen: !frozen })} disabled={busy}>
@@ -161,20 +139,22 @@ function Before() {
         <p className="mt-1">
           {w.reader.whoLine(speakers)}
         </p>
-        <Button variant="quiet" href={href("settings")}>
+        <Button className="wr-noprint" variant="quiet" href={href("settings")}>
           {w.reader.whoHint}
         </Button>
       </Card>
 
       <Notice tone="ask" title="Paper first" className="mt-4">
         <p>{w.day.paperFirst}</p>
-        <Button variant="outline" href={href("print")}>
+        <Button className="wr-noprint" variant="outline" href={href("print")}>
           Open the print pack
         </Button>
       </Notice>
 
-      <div className="mt-8">
-        <Big onClick={() => void act({ step: "day.phase", phase: "speech" })}>{w.reader.begin}</Big>
+      <div className="wr-noprint sticky bottom-0 z-20 -mx-4 mt-8 border-t-[1.5px] border-[#B9A77F] bg-[#FBF6EA] px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:mx-0 sm:rounded-2xl sm:border-[1.5px]" data-day-next>
+        <Big size="large" className="!min-h-[64px] !text-[1.35rem]" onClick={() => void act({ step: "day.phase", phase: "speech" })}>
+          {w.reader.begin}
+        </Big>
       </div>
     </Page>
   );
@@ -187,7 +167,7 @@ function Reader() {
   const { view, act } = useWedding();
   const { plan, day } = view;
   const w = useWords();
-  const lines = useMemo(() => speechLines(plan, day, view.circle.claims), [plan, day, view.circle.claims]);
+  const lines = useMemo(() => dayLines(plan, day, view.circle.claims), [plan, day, view.circle.claims]);
   return (
     <ReaderScreen
       lines={lines}
@@ -240,6 +220,7 @@ function ReaderScreen({ lines, at: rawAt, onAt, onFinish, onExit, exitLabel, rou
   const nameOf = new Map(claims.map((c) => [c.id, c.name ?? "Someone"]));
   const name = round ? `${w.reader.name}: ${round}` : w.reader.name;
 
+  const nextIsPlace = !last && isPlace(plan.items.find((i) => i.id === lines[at + 1]?.itemId));
   const next = () => {
     if (last) onFinish();
     else onAt(at + 1);
@@ -266,7 +247,7 @@ function ReaderScreen({ lines, at: rawAt, onAt, onFinish, onExit, exitLabel, rou
           </button>
         ) : null}
       </div>
-      {n ? <Progress label="Plants named" value={at + 1} max={n} valueText={`${at + 1} of ${n}`} /> : null}
+      {n ? <Progress label="Named so far" value={at + 1} max={n} valueText={`${at + 1} of ${n}`} /> : null}
       {offline}
 
       {line ? (
@@ -301,7 +282,7 @@ function ReaderScreen({ lines, at: rawAt, onAt, onFinish, onExit, exitLabel, rou
         <Big tone="cream" size="huge" className="!text-[1.25rem]" disabled={at === 0} onClick={() => onAt(Math.max(0, at - 1))}>
           Back
         </Big>
-        <Big onClick={next}>{last ? (round ? ROUNDS.finish : w.reader.lastButton) : "Next plant"}</Big>
+        <Big onClick={next}>{last ? (round ? ROUNDS.finish : w.reader.lastButton) : nextIsPlace ? "Next" : "Next plant"}</Big>
       </div>
       <p className="m-0 text-center text-[0.95rem] text-[#4A3F30]">The screen stays awake. The printed pack is in your pocket.</p>
       <div className="-mt-4 text-center">
@@ -359,59 +340,108 @@ function Words() {
 
 /* ---------------- planting ---------------- */
 
+/** One tick row: a plant that goes in the ground, or a place that is raised or built. */
+function TickRow({ item, spot, on, bringers, yes, no }: { item: Item; spot?: number; on: boolean; bringers: string[]; yes: string; no: string }) {
+  const { act } = useWedding();
+  return (
+    <li className="border-b border-[#E2D6BC]">
+      <button
+        type="button"
+        aria-pressed={on}
+        className="flex min-h-[56px] w-full cursor-pointer items-center gap-3 bg-transparent py-2 text-left hover:bg-[#E4EDD6] focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-[#1F4A4A]"
+        onClick={() => void act({ step: "item.planted", itemId: item.id, planted: !on })}
+      >
+        <span aria-hidden className={`flex h-8 w-8 flex-none items-center justify-center rounded-md border-2 border-[#2F5236] ${on ? "bg-[#2F5236] text-white" : "bg-[#FFFDF6]"}`}>
+          {on ? <CheckIcon size={20} /> : null}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[1.1rem] leading-snug">
+            {spot !== undefined ? <b>{spot}. </b> : null}
+            {scrub(item.label)}
+          </span>
+          {bringers.length ? <span className="block text-[0.95rem] text-[#4A3F30]">{joinNames(bringers)}</span> : null}
+        </span>
+        <span className="flex-none text-[0.95rem] text-[#4A3F30]">{on ? yes : no}</span>
+      </button>
+    </li>
+  );
+}
+
 function Planting() {
-  const { view, act, error } = useWedding();
+  const { view, act, error, busy } = useWedding();
   const { plan, day } = view;
   const w = useWords();
-  const rows = useMemo(() => plantingItems(plan, day), [plan, day]);
-  const lines = useMemo(() => speechLines(plan, day, view.circle.claims), [plan, day, view.circle.claims]);
+  const { plants, places } = useMemo(() => plantingSplit(plan, day), [plan, day]);
+  const lines = useMemo(() => dayLines(plan, day, view.circle.claims), [plan, day, view.circle.claims]);
   const byItem = new Map(lines.map((l) => [l.itemId, l]));
-  const done = rows.filter((r) => day.planted.includes(r.item.id)).length;
+  const done = plants.filter((r) => day.planted.includes(r.item.id)).length;
+  const builtDone = places.filter((r) => day.planted.includes(r.item.id)).length;
+  const [asking, setAsking] = useState(false);
+  const all = done >= plants.length;
+  const close = () => (all ? void act({ step: "day.phase", phase: "done" }) : setAsking(true));
   return (
     <div className="wr mx-auto w-full max-w-4xl px-4 pb-10 pt-4 sm:px-8">
       <h1 className="m-0 text-[clamp(2.75rem,8vw,5rem)] font-semibold leading-[1.04] tracking-[-0.015em]">{DAY.plantNow}</h1>
       {useOfflineLine()}
       <div className="mt-4">
-        <Progress label="In the ground" value={done} max={Math.max(1, rows.length)} valueText={`${done} of ${rows.length}`} />
+        <Progress label="In the ground" value={done} max={Math.max(1, plants.length)} valueText={`${done} of ${plants.length} plants`} />
       </div>
       <p className="mt-2 text-[1.05rem] text-[#4A3F30]">People tap "planted" on their own phones. You can also tick one here, or mark the whole land at once.</p>
       <ul className="m-0 mt-3 list-none p-0">
-        {rows.map(({ item, spot }) => {
-          const on = day.planted.includes(item.id);
-          const l = byItem.get(item.id);
-          return (
-            <li key={item.id} className="border-b border-[#E2D6BC]">
-              <button
-                type="button"
-                aria-pressed={on}
-                className="flex min-h-[56px] w-full cursor-pointer items-center gap-3 bg-transparent py-2 text-left hover:bg-[#E4EDD6] focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-[#1F4A4A]"
-                onClick={() => void act({ step: "item.planted", itemId: item.id, planted: !on })}
-              >
-                <span aria-hidden className={`flex h-8 w-8 flex-none items-center justify-center rounded-md border-2 border-[#2F5236] ${on ? "bg-[#2F5236] text-white" : "bg-[#FFFDF6]"}`}>
-                  {on ? <CheckIcon size={20} /> : null}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[1.1rem] leading-snug">
-                    {spot !== undefined ? <b>{spot}. </b> : null}
-                    {scrub(item.label)}
-                  </span>
-                  {l?.bringers.length ? <span className="block text-[0.95rem] text-[#4A3F30]">{joinNames(l.bringers)}</span> : null}
-                </span>
-                <span className="flex-none text-[0.95rem] text-[#4A3F30]">{on ? "Planted" : "Not yet"}</span>
-              </button>
-            </li>
-          );
-        })}
+        {plants.map(({ item, spot }) => (
+          <TickRow key={item.id} item={item} spot={spot} on={day.planted.includes(item.id)} bringers={byItem.get(item.id)?.bringers ?? []} yes="Planted" no="Not yet" />
+        ))}
       </ul>
+      {places.length ? (
+        <section className="mt-8" aria-labelledby="pl-built">
+          <h2 id="pl-built" className="m-0 text-[1.5rem] font-medium">
+            Places to raise or build
+          </h2>
+          <p className="mt-1 text-[#4A3F30]">
+            {builtDone} of {places.length} are done. These are not planted. They are raised or built.
+          </p>
+          <ul className="m-0 mt-2 list-none p-0">
+            {places.map(({ item, spot }) => (
+              <TickRow key={item.id} item={item} spot={spot} on={day.planted.includes(item.id)} bringers={byItem.get(item.id)?.bringers ?? []} yes="Done" no="Not yet" />
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {error && error !== "offline" ? <p className="mt-3 text-[#8A2E12]">{TROUBLE[error]}</p> : null}
-      <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        <Big tone="cream" size="large" onClick={() => void act({ step: "day.plantAll" })}>
-          Mark everything planted
-        </Big>
-        <Big size="large" onClick={() => void act({ step: "day.phase", phase: "done" })}>
-          The land is planted
-        </Big>
-      </div>
+      {asking && !all ? (
+        <Notice tone="ask" title={done === 0 ? "Nothing is marked as planted yet" : "Not every plant is marked"} className="mt-6">
+          <p>
+            {done === 0 ? "Nothing is marked as planted yet. " : `Only ${done} of ${plants.length} are marked as planted. `}Mark the rest, or close the day as it is?
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Big
+              size="large"
+              disabled={busy}
+              onClick={async () => {
+                await act({ step: "day.plantAll" });
+                await act({ step: "day.phase", phase: "done" });
+              }}
+            >
+              Mark the rest as planted
+            </Big>
+            <Big tone="cream" size="large" disabled={busy} onClick={() => void act({ step: "day.phase", phase: "done" })}>
+              Close the day as it is
+            </Big>
+          </div>
+          <div className="mt-2 text-center">
+            <Quiet onClick={() => setAsking(false)}>Keep planting</Quiet>
+          </div>
+        </Notice>
+      ) : (
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          <Big tone="cream" size="large" onClick={() => void act({ step: "day.plantAll" })}>
+            Mark everything planted
+          </Big>
+          <Big size="large" onClick={close}>
+            The land is planted
+          </Big>
+        </div>
+      )}
       <StepBack to={w.reader.backTo}>{w.reader.back}</StepBack>
     </div>
   );
@@ -423,13 +453,14 @@ function Done() {
   const { view } = useWedding();
   const { href } = useStage();
   const w = useWords();
-  const rows = plantingItems(view.plan, view.day);
-  const done = rows.filter((r) => view.day.planted.includes(r.item.id)).length;
+  const { plants } = plantingSplit(view.plan, view.day);
+  const done = plants.filter((r) => view.day.planted.includes(r.item.id)).length;
+  const whole = done >= plants.length;
   return (
-    <Page title="The land is planted" lead={w.day.afterPlanting}>
+    <Page title={whole ? "The land is planted" : `${w.dayName} is closed`} lead={whole ? w.day.afterPlanting : `${done} of ${plants.length} plants are marked as planted. The rest are still to go in.`}>
       {useOfflineLine()}
       <p className="mt-4 text-[1.5rem] font-medium">
-        {done} of {rows.length} are in the ground.
+        {done} of {plants.length} plants are in the ground.
       </p>
       <p className="text-[#4A3F30]">
         {longDate(view.day.date)}
@@ -439,7 +470,7 @@ function Done() {
         Open the living map
       </Button>
       {laterRounds(view.plan.items).length ? <RoundsCard /> : null}
-      <StepBack to="planting">Go back to the planting</StepBack>
+      <StepBack to="planting">{whole ? "Go back to the planting" : "Go back and mark more"}</StepBack>
     </Page>
   );
 }

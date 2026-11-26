@@ -512,8 +512,8 @@ describe("a planting day: every screen of the circle speaks of a planting day", 
     // the registry for the designer
     const reg = draw(partner, at("circle"), "circle", docs);
     expect(reg).toContain("The circle · Hill Farm");
-    expect(reg).toContain("gifts have someone bringing them");
-    expect(reg).toContain("Trees and plants for the planting day");
+    expect(reg).toContain("things have someone bringing them");
+    expect(reg).toContain("What to bring, by where they stand");
     expect(reg).toContain("Who we ask");
     // the guest's list and a single gift
     const list = draw(guest, at("circle"), "circle", docs);
@@ -561,7 +561,7 @@ describe("a wedding keeps its own words", () => {
   it("draws the wedding's circle with its wedding words", () => {
     const docs = docsWithEmails();
     const html = draw(partner, at("circle"), "circle", docs);
-    expect(html).toContain("Trees and plants for the wedding day");
+    expect(html).toContain("The gifts, by where they stand");
     expect(html).toContain("The visiting");
     expect(draw(household(docs.circle.households[0].id), at("invitation"), "invitation", docs)).toContain(INVITE.married);
   });
@@ -869,7 +869,7 @@ describe("calling a planting day, and calling it off", () => {
     expect(html).toContain("A planting day");
     expect(html).toContain("Call a planting day");
     expect(html).toContain('data-planting-call="open"');
-    expect(html).toContain("Who we ask, Your invitation, The circle, The planting day and The living map");
+    expect(html).toContain("Who we ask, The circle, The planting day and The living map");
     expect(html).toContain("Book 3, Put your vision of happiness into practice");
     expect(said(html)).not.toMatch(NOT_A_PLANTING_DAY);
     expect(render(guest, docs)).toBe("");

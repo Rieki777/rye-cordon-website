@@ -43,7 +43,7 @@ function LandPrintStage() {
             Print
           </Button>
         </div>
-        <p className="mt-3 text-[0.95rem] text-[#4A3F30]">Letter or A4 both work. In the print window, turn off headers and footers. The pages print in black on white, so any printer will do.</p>
+        <p className="mt-3 text-[0.95rem] text-[var(--wr-soft)]">Letter or A4 both work. In the print window, turn off headers and footers. The pages print in black on white, so any printer will do.</p>
         <h2 className="mb-2 mt-8 text-[1.25rem] font-medium">The pages, as they will print</h2>
       </div>
       <LandPrint view={view} />
@@ -64,6 +64,8 @@ function PackPrintStage() {
   const bookAvailable = view.role === "partner" && keepsakeSections(view).length > 0;
   const [book, setBook] = useState(false);
   const [choice, setChoice] = useState<Partial<Record<KeepsakeId, boolean>>>({});
+  // households the couple took out of the book
+  const [leftOut, setLeftOut] = useState<string[]>([]);
   const bookOn = keepsakeOn(view, choice);
   const bookHas = book && bookAvailable && Object.values(bookOn).some(Boolean);
   const [photos, setPhotos] = useState({ ready: true, loaded: 0, total: 0 });
@@ -78,7 +80,7 @@ function PackPrintStage() {
           <p className="wr-lead">{w.land ? PLANTING_PRINT.lead : c.lead}</p>
           <p className="wr-hand">{c.hand}</p>
         </header>
-        <p className="mb-4 text-[1.05rem] text-[#4A3F30]">{w.day.paperFirst}</p>
+        <p className="mb-4 text-[1.05rem] text-[var(--wr-soft)]">{w.day.paperFirst}</p>
         <fieldset className="m-0 min-w-0 border-0 p-0">
           <legend className="wr-label mb-1 p-0">What to print</legend>
           {parts.map((p) => (
@@ -88,22 +90,30 @@ function PackPrintStage() {
             <Check label="The keepsake book" hint={w.land ? "A book of the planting day, made from everyone's words and photos, to print or save as a PDF." : "A book of the day, made from everyone's words and photos, to print or save as a PDF."} checked={book} onChange={(e) => setBook(e.target.checked)} />
           ) : null}
         </fieldset>
-        {book && bookAvailable ? <KeepsakeOptions view={view} on={bookOn} onChange={(id, v) => setChoice((c) => ({ ...c, [id]: v }))} /> : null}
+        {book && bookAvailable ? (
+          <KeepsakeOptions
+            view={view}
+            on={bookOn}
+            onChange={(id, v) => setChoice((c) => ({ ...c, [id]: v }))}
+            leftOut={leftOut}
+            onLeaveOut={(id, out) => setLeftOut((l) => (out ? [...l.filter((x) => x !== id), id] : l.filter((x) => x !== id)))}
+          />
+        ) : null}
         <div className="wr-btnrow">
           <Button size="large" disabled={none || waiting} onClick={() => window.print()}>
             <Printer aria-hidden size={18} />
             Print
           </Button>
         </div>
-        <p className="mt-2 min-h-[1.4em] text-[0.95rem] text-[#4A3F30]" role="status" aria-live="polite" data-keepsake-status>
+        <p className="mt-2 min-h-[1.4em] text-[0.95rem] text-[var(--wr-soft)]" role="status" aria-live="polite" data-keepsake-status>
           {waiting ? `Getting the photos ready: ${photos.loaded} of ${photos.total}.` : ""}
         </p>
-        <p className="mt-3 text-[0.95rem] text-[#4A3F30]">Letter or A4 both work. In the print window, turn off headers and footers. The pages print in black on white, so any printer will do.</p>
+        <p className="mt-3 text-[0.95rem] text-[var(--wr-soft)]">Letter or A4 both work. In the print window, turn off headers and footers. The pages print in black on white, so any printer will do.</p>
         <h2 className="mb-2 mt-8 text-[1.25rem] font-medium">The pack, as it will print</h2>
       </div>
       {none ? <p className="wr-noprint">Choose at least one part to see it here.</p> : null}
       {packOn ? <PrintPack view={view} parts={on} /> : null}
-      {bookHas ? <KeepsakeBook view={view} on={bookOn} onReady={onReady} afterPack={packOn} /> : null}
+      {bookHas ? <KeepsakeBook view={view} on={bookOn} onReady={onReady} afterPack={packOn} leftOut={leftOut} /> : null}
     </div>
   );
 }

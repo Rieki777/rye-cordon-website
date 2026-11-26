@@ -105,7 +105,7 @@ const handheld = () => {
  * what was chosen stays on this phone.
  */
 export function PhotoPicker({ value, onChange, land }: { value: Kept | null; onChange: (p: Kept | null) => void; land?: boolean }) {
-  const { addPhoto } = useWedding();
+  const { addPhoto, error } = useWedding();
   const library = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -180,7 +180,7 @@ export function PhotoPicker({ value, onChange, land }: { value: Kept | null; onC
       </p>
       {problem ? (
         <p className="wr-error m-0" role="alert">
-          {problem}
+          {problem === PHOTO.refused && error === "full" ? PHOTO.full : problem}
         </p>
       ) : null}
     </div>

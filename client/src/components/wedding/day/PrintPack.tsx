@@ -11,13 +11,15 @@
 import { useMemo } from "react";
 import LandMap from "@/components/wedding/map/LandMap";
 import { useWedding } from "@/components/wedding/store";
-import { eveList, leftToClaim, speechLines, spotNumbers } from "@shared/wedding/land";
+import { eveList, leftToClaim, spotNumbers } from "@shared/wedding/land";
 import { crownLine, firstName, togetherWords } from "@shared/wedding/terms";
 import { VOW_PARTS, type Compass, type Seat, type View } from "@shared/wedding/types";
 import { PART_COPY, PLANT_LIST, WORDS_PRINT } from "@shared/wedding/wordsCopy";
 import { SEED, dayWords } from "@shared/wedding/dayWords";
-import { LayersSheet } from "./LandPrint";
-import { clockTime, guestCards, longDate, plantList, printName, scrub, seasonOf, speakerName, stakeName } from "./logic";
+import { LayersSheet, RunSheet } from "./LandPrint";
+import MapKey from "@/components/wedding/map/MapKey";
+import { ScaleLine } from "./scale";
+import { clockTime, dayLines, guestCards, longDate, plantList, printName, scrub, seasonOf, speakerName, stakeName } from "./logic";
 
 export type PartId = "map" | "plants" | "cards" | "speech" | "words" | "stakes" | "eve" | "layers";
 
@@ -86,7 +88,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
   const { plan, day } = view;
   // claims the couple sees; pending or released ones never reach a card or a name
   const claims = useMemo(() => view.circle.claims.filter((c) => !c.pending), [view.circle.claims]);
-  const lines = useMemo(() => speechLines(plan, day, claims), [plan, day, claims]);
+  const lines = useMemo(() => dayLines(plan, day, claims), [plan, day, claims]);
   const spots = useMemo(() => spotNumbers(plan, day), [plan, day]);
   const cards = useMemo(() => guestCards(plan, day, claims), [plan, day, claims]);
   const items = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
@@ -150,6 +152,8 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
           <p className="wp-mapcap">
             <b>{land.upIs === "N" ? "N ↑" : `Up is ${WORD[land.upIs]}`}</b> · {land.widthM} m across{land.depthM !== land.widthM ? `, ${land.depthM} m deep` : ""} · The gate is where the walk begins
           </p>
+          <ScaleLine plan={plan} />
+          <MapKey ink plan={plan} ground={isLand ? ground : undefined} show={{ spots: true }} className="wp-key" />
           <h3 className="wp-h2">Who stands where</h3>
           {lines.length ? (
             <ol className="wp-who">
@@ -174,8 +178,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
       ) : null}
 
       {parts.plants ? (
-        <section className="wp-part wp-sheet" aria-labelledby="wp-plants-h">
-          <p className="wp-eyebrow">{title}</p>
+        <RunSheet head={`${title} · ${PLANT_LIST.title}`} labelledBy="wp-plants-h">
           <h2 id="wp-plants-h" className="wp-h1">
             {PLANT_LIST.title}
           </h2>
@@ -223,7 +226,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
           ) : (
             <p>{PLANT_LIST.none}</p>
           )}
-        </section>
+        </RunSheet>
       ) : null}
 
       {parts.cards ? (
@@ -237,7 +240,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
                 <div className="wp-cardpage" key={k}>
                   {page.map((c) => (
                     <article className="wp-card" key={c.claimId} data-card={c.claimId}>
-                      <span className={c.spot === undefined ? "wp-num wp-num-gate" : "wp-num"} aria-label={c.spot !== undefined ? `Spot ${c.spot}` : "No spot"}>
+                      <span role="img" className={c.spot === undefined ? "wp-num wp-num-gate" : "wp-num"} aria-label={c.spot !== undefined ? `Spot ${c.spot}` : "No spot"}>
                         {c.spot ?? "Gate"}
                       </span>
                       <div className="wp-card-top">

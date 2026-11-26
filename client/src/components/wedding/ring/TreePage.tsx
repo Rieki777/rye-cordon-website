@@ -93,14 +93,17 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
             A photo each year
           </h2>
           <p className="m-0 mb-3" style={{ color: "var(--wr-soft)" }}>
-            {inGround ? "One photo a year is enough to watch it grow. The newest photo of each year stands here." : "Before anything is planted is a fine time for the first photo. One a year after that is enough."}
+            {inGround ? "One photo a year is enough to watch it grow. Each photo stands under the year it was added, and the newest of each year is shown." : "Before anything is planted is a fine time for the first photo. One a year after that is enough."}
           </p>
           <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 md:grid-cols-4" aria-label="Photos by year">
             {tiles.map((t) => (
               <li key={t.year} data-year={t.year} className="flex flex-col gap-1">
-                <p className="wr-label m-0">{t.year}</p>
+                <p className="wr-label m-0">
+                  {t.year}
+                  {t.year === year ? " · planted" : ""}
+                </p>
                 {t.note?.photo ? (
-                  <NotePhoto tile photo={t.note.photo} alt={`${name}, ${t.year}. ${t.note.text.slice(0, 80)}`} />
+                  <NotePhoto tile photo={t.note.photo} alt={`${name}, photo added ${stampLong(t.note.createdAt)}. ${t.note.text.slice(0, 80)}`} />
                 ) : canWrite ? (
                   <button
                     type="button"
@@ -117,6 +120,7 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
                     <span className="wr-hint">No photo yet</span>
                   </div>
                 )}
+                {t.note?.photo ? <p className="wr-hint m-0">Photo added {stampLong(t.note.createdAt)}</p> : null}
               </li>
             ))}
           </ul>

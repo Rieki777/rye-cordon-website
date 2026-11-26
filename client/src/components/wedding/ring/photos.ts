@@ -23,6 +23,7 @@ export const PHOTO = {
   sending: "Getting your photo ready",
   notPicture: "That file did not open as a photo. Please try another.",
   refused: "The photo could not be sent just now. You can still add the note without it.",
+  full: "This design holds as many photos as it can. You can still add the note without one, or remove an older photo to make room.",
 };
 
 /** the year a note was written, from its stamp */

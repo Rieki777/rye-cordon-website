@@ -36,7 +36,7 @@ export function LandYears({ notes, land }: { notes: Journal[]; land: boolean }) 
         <div className="flex flex-col gap-5">
           {years.map((y) => (
             <div key={y.year} data-land-year={y.year}>
-              <h3 className="wr-label m-0 mb-2">{y.year}</h3>
+              <h3 className="wr-label m-0 mb-2">Added in {y.year}</h3>
               <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3" aria-label={`Photos from ${y.year}`}>
                 {y.notes.map((n) =>
                   n.photo ? (

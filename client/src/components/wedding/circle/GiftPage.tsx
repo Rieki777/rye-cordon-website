@@ -73,7 +73,7 @@ export default function GiftPage({ id }: { id: string }) {
       <dl className="m-0 mt-4">
         <Fact term="Bring">
           {bringWords(item, view.plan.kind)}
-          {item.qty > 1 ? `. ${leftWords(item, claims)}.` : left === 0 ? ". Someone is bringing this one." : "."}
+          {item.qty > 1 ? `. ${leftWords(item, claims)}.` : left === 0 && held.length === 0 ? ". Someone is bringing this one." : "."}
         </Fact>
         {pair ? <Fact term="Which">{pair}</Fact> : null}
         {item.gift.findIt || plant ? (
@@ -99,7 +99,7 @@ export default function GiftPage({ id }: { id: string }) {
           </Fact>
         ) : null}
         {date ? <Fact term="The date">{date}</Fact> : null}
-        {item.gift.note ? (
+        {item.gift.note && (view.plan.kind !== "land" || view.plan.plantingDay) ? (
           <Fact term="From us">
             <Plain>{item.gift.note}</Plain>
           </Fact>
@@ -162,7 +162,7 @@ export default function GiftPage({ id }: { id: string }) {
       ) : null}
 
       {left > 0 ? (
-        <ClaimForm item={item} left={left} />
+        <ClaimForm item={item} left={left} heldQty={held.reduce((n, c) => n + c.qty, 0)} />
       ) : held.length === 0 ? (
         <div className="mt-6">
           <Notice tone="good" title={false}>
@@ -270,6 +270,7 @@ function OtherClaim({ claim, item }: { claim: ClaimView; item: Item }) {
   const { run, busy, why } = useTry();
   const [asking, setAsking] = useState(false);
   const [name, setName] = useRememberedName();
+  const [email, setEmail] = useState("");
   const [empty, setEmpty] = useState(false);
   return (
     <div className="rounded-lg border px-3 py-2" style={{ borderColor: "var(--wr-line)", background: "var(--wr-card)" }}>
@@ -294,15 +295,16 @@ function OtherClaim({ claim, item }: { claim: ClaimView; item: Item }) {
               setEmpty(true);
               return;
             }
-            void run({ step: "claim.mine", id: claim.id, name: name.trim() }).then((r) => {
+            void run({ step: "claim.mine", id: claim.id, name: name.trim(), ...(email.trim() ? { email: email.trim() } : {}) }).then((r) => {
               if (r) setAsking(false);
             });
           }}
         >
           <Field label="The name you used when you chose it" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.name} error={empty && !name.trim() ? "Type the name you used." : undefined} />
+          <Field label="The email you gave when you chose it (if you gave one)" type="email" value={email} autoComplete="email" onChange={(e) => setEmail(e.target.value)} hint="Only the couple see it. It is how we know it is you." />
           {why ? (
             <Notice tone="care" title={false}>
-              That name did not match this one. Try the name exactly as you typed it, or choose another gift.
+              We could not match that. If you chose this through a link the couple sent you, open that same link on this phone. If you chose it from the open link, type the name and the email exactly as you gave them, or ask the couple to set your email on it.
             </Notice>
           ) : null}
           <div className="wr-btnrow" style={{ marginTop: 0 }}>
@@ -321,7 +323,7 @@ function OtherClaim({ claim, item }: { claim: ClaimView; item: Item }) {
 
 /* ---------------- the claim form ---------------- */
 
-function ClaimForm({ item, left }: { item: Item; left: number }) {
+function ClaimForm({ item, left, heldQty }: { item: Item; left: number; heldQty: number }) {
   const { couple } = useCircleData();
   const { run, busy, why } = useTry();
   const [name, setName] = useRememberedName();
@@ -329,7 +331,7 @@ function ClaimForm({ item, left }: { item: Item; left: number }) {
   const [note, setNote] = useState("");
   const [email, setEmail] = useState("");
   const [empty, setEmpty] = useState(false);
-  const [done, setDone] = useState(false);
+  const [more, setMore] = useState(false);
   const share = item.qty > 1;
   const many = Math.min(qty, left);
 
@@ -348,12 +350,28 @@ function ClaimForm({ item, left }: { item: Item; left: number }) {
       ...(email.trim() ? { email: email.trim() } : {}),
     });
     if (r) {
-      setDone(true);
+      setMore(false);
       setNote("");
       setEmail("");
       setQty(1);
     }
   };
+
+  // someone who already brings part of this is told what is left, and the form waits until they ask for it
+  if (heldQty > 0 && !more) {
+    return (
+      <Card as="section" aria-label="What is still open" className="mt-6">
+        <p className="m-0 text-[1.05rem]">
+          You are bringing {heldQty} of the {item.qty}. {left} {left === 1 ? "is" : "are"} still open.
+        </p>
+        <div className="wr-btnrow">
+          <Button variant="outline" aria-label={`Bring more of ${item.label}`} onClick={() => setMore(true)}>
+            Bring more of this
+          </Button>
+        </div>
+      </Card>
+    );
+  }
 
   return (
     <Card as="section" aria-labelledby="claim-h" className="mt-6">
@@ -400,9 +418,9 @@ function ClaimForm({ item, left }: { item: Item; left: number }) {
             {item.gift.talkFirst ? "Ask to bring it" : share && many > 1 ? `I will bring ${many}` : "I will bring this"}
           </Button>
         </div>
-        {done ? (
-          <p role="status" className="m-0" style={{ color: "var(--wr-forest)" }}>
-            Thank you.{item.gift.talkFirst ? ` We have told ${couple}. They will answer you.` : " It is yours now. The details are above."}
+        {busy ? (
+          <p role="status" className="m-0" style={{ color: "var(--wr-soft)" }}>
+            Saving it now.
           </p>
         ) : null}
       </form>

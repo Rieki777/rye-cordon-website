@@ -197,8 +197,50 @@ export function plantingItems(plan: Plan, day: Day): { item: Item; spot?: number
     .sort((a, b) => (a.spot ?? 1e6) - (b.spot ?? 1e6));
 }
 
-/** The speech as the day stage and the print pack both read it. */
-export const linesFor = (plan: Plan, day: Day, claims: ClaimLike[]) => speechLines(plan, day, claims);
+/** Things that stand, or lie, on the land and are raised or built rather than planted: a house, a pond, a hen house. */
+export const isPlace = (item: Pick<Item, "role"> | undefined): boolean => !!item && ROLE_KIND[item.role] === "place";
+
+/** The roles that are water or ground: they are "here will be", not "here will stand". */
+const LIES = new Set<string>(["pond", "creek", "swale", "path", "garden", "zone", "greywater", "blackwater"]);
+
+/**
+ * The speech as the day stage and the print pack read it. A plant is named
+ * the way it always was ("Here will grow the pear."). A place is not a plant:
+ * "Here will stand the house." and "Here will be the pond.". The words for
+ * places are made here, so a house is never "named" like a tree.
+ */
+export function dayLines(plan: Plan, day: Day, claims: ClaimLike[]): SpeechLine[] {
+  const byId = new Map(plan.items.map((i) => [i.id, i]));
+  return speechLines(plan, day, claims).map((l) => {
+    const item = byId.get(l.itemId);
+    if (!item || !isPlace(item)) return l;
+    return { ...l, text: `Here will ${LIES.has(item.role) ? "be" : "stand"} ${item.label}.` };
+  });
+}
+
+/** "56 plants to name" counted truthfully: the plants and the places in the speech, each counted for what it is. */
+export function lineCounts(lines: SpeechLine[], plan: Plan): { plants: number; places: number } {
+  const byId = new Map(plan.items.map((i) => [i.id, i]));
+  let places = 0;
+  for (const l of lines) if (isPlace(byId.get(l.itemId))) places++;
+  return { plants: lines.length - places, places };
+}
+
+/** "40 plants and 16 places", "12 plants", "3 places". */
+export function countWords(c: { plants: number; places: number }): string {
+  const parts: string[] = [];
+  if (c.plants || !c.places) parts.push(`${c.plants} ${c.plants === 1 ? "plant" : "plants"}`);
+  if (c.places) parts.push(`${c.places} ${c.places === 1 ? "place" : "places"}`);
+  return parts.join(" and ");
+}
+
+/** What the planting day's tick list holds: the plants that go in the ground, and apart from them the places that are raised or built. */
+export function plantingSplit(plan: Plan, day: Day): { plants: { item: Item; spot?: number }[]; places: { item: Item; spot?: number }[] } {
+  const all = plantingItems(plan, day);
+  return { plants: all.filter((r) => !isPlace(r.item)), places: all.filter((r) => isPlace(r.item)) };
+}
+
+export const linesFor = dayLines;
 
 /** "Maria brings it." / "Maria and Theo bring it." / "No one has claimed this one." */
 export function bringersText(names: string[]): string {

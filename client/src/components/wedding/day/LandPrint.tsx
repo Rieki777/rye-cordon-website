@@ -8,7 +8,7 @@
  * (LayersSheet), beside the planting day's own map, plant list and cards.
  */
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import LandMap from "@/components/wedding/map/LandMap";
 import MapKey from "@/components/wedding/map/MapKey";
 import { useWedding } from "@/components/wedding/store";
@@ -16,9 +16,33 @@ import { areaWords, landArea } from "@shared/wedding/geometry";
 import { designTitle } from "@shared/wedding/terms";
 import type { Compass, View } from "@shared/wedding/types";
 import { LAND_PRINT } from "@shared/wedding/wordsCopy";
+import { ScaleLine } from "./scale";
 import { plantsByLayer, scrub } from "./logic";
 
 const WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
+
+
+/** A sheet that can run over several pages. Its head (a table head) is printed again at the top of each page after the first. */
+export function RunSheet({ head, labelledBy, children }: { head: string; labelledBy: string; children: ReactNode }) {
+  return (
+    <section className="wp-part wp-sheet" aria-labelledby={labelledBy}>
+      <table className="wp-rh" role="presentation">
+        <thead role="presentation">
+          <tr role="presentation">
+            <th role="presentation" className="wp-rh-head wp-eyebrow">
+              {head}
+            </th>
+          </tr>
+        </thead>
+        <tbody role="presentation">
+          <tr role="presentation">
+            <td role="presentation">{children}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  );
+}
 
 /** The plants of the design in the nine layers, with counts. One sheet. */
 export function LayersSheet({ view }: { view: View }) {
@@ -29,8 +53,7 @@ export function LayersSheet({ view }: { view: View }) {
   // plants from the open library ask for credit wherever they are listed
   const credit = plan.items.some((i) => i.plantId?.startsWith("pp-"));
   return (
-    <section className="wp-part wp-sheet" aria-labelledby="wp-layers-h">
-      <p className="wp-eyebrow">{title}</p>
+    <RunSheet head={`${title} · ${LAND_PRINT.layers}`} labelledBy="wp-layers-h">
       <h2 id="wp-layers-h" className="wp-h1">
         {LAND_PRINT.layers}
       </h2>
@@ -62,7 +85,7 @@ export function LayersSheet({ view }: { view: View }) {
       ) : (
         <p>{LAND_PRINT.none}</p>
       )}
-    </section>
+    </RunSheet>
   );
 }
 
@@ -81,12 +104,13 @@ export default function LandPrint({ view }: { view: View }) {
           </h2>
           <p className="wp-when">{areaWords(landArea(land))}</p>
         </header>
-        <div className="wp-mapbox">
+        <div className="wp-mapbox wp-mapbox-full">
           <LandMap plan={plan} season="summer" years={0} ink ground={ground} label="The land in ink line from above, with its plants, water and buildings" />
         </div>
-        <p className="wp-mapcap">
+        <p className="wp-mapcap wp-mapcap-full">
           <b>{land.upIs === "N" ? "N ↑" : `Up is ${WORD[land.upIs]}`}</b> · The land is {areaWords(landArea(land))}
         </p>
+        <ScaleLine plan={plan} />
         <MapKey ink plan={plan} ground={ground} show={{ spots: false }} className="wp-key" />
       </section>
 

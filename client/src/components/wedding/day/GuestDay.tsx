@@ -15,12 +15,12 @@ import { DAY } from "@shared/wedding/copy";
 import { ROUNDS, dayWords, laterRounds, roundName, seedKind } from "@shared/wedding/dayWords";
 import { SeedNote } from "@/components/wedding/circle/ui";
 import { itemName } from "@shared/wedding/geometry";
-import { speechLines, spotNumbers, walkTo } from "@shared/wedding/land";
+import { spotNumbers, walkTo } from "@shared/wedding/land";
 import { firstName } from "@shared/wedding/terms";
 import type { Item } from "@shared/wedding/types";
 import { Big, Label, OfflineLine, Quiet } from "./bits";
 import { useBuzzOnTurn, useOnline, useWakeLock } from "./hooks";
-import { careLine, claimsToArrive, roundLines, scrub, seasonOf, speakerFor, stretchText, whenText } from "./logic";
+import { careLine, claimsToArrive, dayLines, plantingSplit, roundLines, scrub, seasonOf, speakerFor, stretchText, whenText } from "./logic";
 
 function useGuestFacts() {
   const { view, error } = useWedding();
@@ -30,7 +30,7 @@ function useGuestFacts() {
   const mine = useMemo(() => claims.filter((c) => c.mine && !c.pending), [claims]);
   const byItem = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
   const spots = useMemo(() => spotNumbers(plan, day), [plan, day]);
-  const lines = useMemo(() => speechLines(plan, day, claims), [plan, day, claims]);
+  const lines = useMemo(() => dayLines(plan, day, claims), [plan, day, claims]);
   // one entry for each of my gifts that goes in on the day
   const gifts = useMemo(
     () =>
@@ -51,7 +51,7 @@ function Gift({ f, g, children }: { f: Facts; g: Facts["gifts"][number]; childre
   return (
     <Card className="mt-3" as="article">
       <div className="flex items-start gap-3">
-        <span className="flex h-14 min-w-14 flex-none items-center justify-center rounded-full border-2 border-[#2B2419] px-1 text-[1.5rem] font-semibold" aria-label={g.spot !== undefined ? `Spot ${g.spot}` : "No spot"}>
+        <span role="img" className="flex h-14 min-w-14 flex-none items-center justify-center rounded-full border-2 border-[#2B2419] px-1 text-[1.5rem] font-semibold" aria-label={g.spot !== undefined ? `Spot ${g.spot}` : "No spot"}>
           {g.spot ?? "Gate"}
         </span>
         <div className="min-w-0">
@@ -166,7 +166,7 @@ function Calm({ f }: { f: Facts }) {
       {f.offline ? <OfflineLine /> : null}
       {n ? (
         <p className="mt-4 text-[1.3rem] font-medium" role="status">
-          {at + 1} of {n} plants named.
+          {at + 1} of {n} named.
         </p>
       ) : null}
       <section aria-labelledby="mg">
@@ -265,8 +265,12 @@ function Planting({ f }: { f: Facts }) {
 
 function Done({ f }: { f: Facts }) {
   const { href } = useStage();
+  // the land is called planted only when it is: a day closed with plants still out of the ground says so
+  const { plants } = plantingSplit(f.plan, f.day);
+  const done = plants.filter((r) => f.day.planted.includes(r.item.id)).length;
+  const whole = done >= plants.length;
   return (
-    <Page title="The land is planted" lead={f.w.day.afterPlanting}>
+    <Page title={whole ? "The land is planted" : `${f.w.dayName} is closed`} lead={whole ? f.w.day.afterPlanting : `${done} of ${plants.length} plants are marked as planted.`}>
       {f.offline ? <OfflineLine /> : null}
       <Button size="large" href={href("living")}>
         Open the living map

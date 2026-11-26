@@ -7,7 +7,7 @@
  */
 
 import { itemName } from "@shared/wedding/geometry";
-import { leftToClaim, type ClaimLike } from "@shared/wedding/land";
+import { compassVector, landCenter, leftToClaim, type ClaimLike } from "@shared/wedding/land";
 import { plantById } from "@shared/wedding/plants";
 import { LATER_NAME, isCare, laterRounds, roundGatheringTitle, type DayWords } from "@shared/wedding/dayWords";
 import { ROLE_KIND, type ClaimView, type Gathering, type Household, type Item, type PlantSize, type Plan } from "@shared/wedding/types";
@@ -334,4 +334,99 @@ export function roundGathering(gatherings: Gathering[], round: string): Gatherin
 export function roundWhen(g: Gathering | undefined): string {
   if (!g) return "";
   return [dateWords(g.date), timeWords(g.time)].filter(Boolean).join(", ");
+}
+
+/* ---------------- the couple's list: gifts by where they stand ---------------- */
+
+export type PlaceId = "fence-n" | "fence-e" | "fence-s" | "fence-w" | "forest" | "orchard" | "garden" | "home" | "water" | "nospot";
+
+export const PLACE_TITLES: Record<PlaceId, string> = {
+  "fence-n": "The living fence, north side",
+  "fence-e": "The living fence, east side",
+  "fence-s": "The living fence, south side",
+  "fence-w": "The living fence, west side",
+  forest: "The forest",
+  orchard: "The orchard and the berries",
+  garden: "The garden",
+  home: "Around the home",
+  water: "Water, paths and other places",
+  nospot: "No spot on the land: hands, tools, food and music",
+};
+
+const PLACE_ORDER: PlaceId[] = ["fence-n", "fence-e", "fence-s", "fence-w", "forest", "orchard", "garden", "home", "water", "nospot"];
+
+const HOME_ROLES = new Set(["house", "building", "gazebo", "sleep-shelter", "bath", "hens", "goats", "hives"]);
+const FOREST_ROLES = new Set(["great-tree", "family-tree", "child-tree", "layer-plant", "mound"]);
+
+/** Which side of the land a point is on, as the four sides of the compass, seen from the middle of the land. */
+function sideOf(plan: Plan, p: { x: number; y: number }): "n" | "e" | "s" | "w" {
+  const c = landCenter(plan.land);
+  const dx = p.x - c.x;
+  const dy = p.y - c.y;
+  let best: "n" | "e" | "s" | "w" = "n";
+  let top = -Infinity;
+  for (const [k, from] of [["n", "N"], ["e", "E"], ["s", "S"], ["w", "W"]] as const) {
+    const v = compassVector(from, plan.land.upIs);
+    const score = dx * v.x + dy * v.y;
+    if (score > top) {
+      top = score;
+      best = k;
+    }
+  }
+  return best;
+}
+
+/** Where on the land a gift stands, in the couple's own words for the land. */
+export function placeOf(item: Item, plan: Plan, byId?: Map<string, Item>): PlaceId {
+  const parent = item.companionOf ? (byId ?? new Map(plan.items.map((i) => [i.id, i]))).get(item.companionOf) : undefined;
+  if (parent && parent.id !== item.id) return placeOf(parent, plan, byId);
+  if (!item.at) return "nospot";
+  if (item.role === "fence-tree" || item.role === "fence-shrub") {
+    const mid = item.row ? { x: (item.at.x + item.row.x) / 2, y: (item.at.y + item.row.y) / 2 } : item.at;
+    return `fence-${sideOf(plan, mid)}` as PlaceId;
+  }
+  if (ROLE_KIND[item.role] === "gift") return "nospot";
+  if (HOME_ROLES.has(item.role)) return "home";
+  if (item.role === "orchard" || item.role === "berry") return "orchard";
+  if (item.role === "garden" || item.role === "groundcover" || item.role === "companion") return "garden";
+  if (FOREST_ROLES.has(item.role)) return "forest";
+  return "water";
+}
+
+export interface PlaceList {
+  id: PlaceId;
+  title: string;
+  items: Item[];
+  /** how many of the things in it are brought, and how many are still open, counting each plant of a row */
+  brought: number;
+  open: number;
+}
+
+/** The gifts sorted by where they stand. Places with nothing in them are left out. */
+export function placeLists(items: Item[], plan: Plan, claims: ClaimLike[]): PlaceList[] {
+  const byId = new Map(plan.items.map((i) => [i.id, i]));
+  const out = new Map<PlaceId, Item[]>();
+  for (const it of items) {
+    const id = placeOf(it, plan, byId);
+    out.set(id, [...(out.get(id) ?? []), it]);
+  }
+  return PLACE_ORDER.filter((id) => out.has(id)).map((id) => {
+    const list = out.get(id)!;
+    const open = list.reduce((n, i) => n + leftToClaim(i, claims), 0);
+    const total = list.reduce((n, i) => n + i.qty, 0);
+    return { id, title: PLACE_TITLES[id], items: list, brought: total - open, open };
+  });
+}
+
+/* ---------------- a household's wish ---------------- */
+
+/**
+ * The gifts worth wishing for: a single tree, shrub or plant, and the few
+ * gifts made by hand. Never a row of a fence, never a lot of many, never a
+ * small gift at the foot of a tree.
+ */
+export function wishable(item: Item): boolean {
+  if (!item.gift.open || item.companionOf) return false;
+  if (ROLE_KIND[item.role] === "plant") return !item.row && item.qty === 1;
+  return item.role === "feast" || item.role === "music" || item.role === "craft";
 }

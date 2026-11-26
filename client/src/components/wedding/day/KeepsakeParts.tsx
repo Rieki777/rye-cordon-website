@@ -46,7 +46,8 @@ export interface KeepsakeData {
   when: string;
   place: string;
   met: string;
-  households: { id: string; name: string; praise: string }[];
+  /** what the couple said to each household, in their words, for the households they chose to keep in */
+  households: { id: string; name: string; praise: string; opened: boolean }[];
   brought: { key: string; title: string; rows: { name: string; what: string }[] }[];
   rhymes: { id: string; name: string; text: string }[];
   songs: { id: string; title: string }[];
@@ -64,7 +65,8 @@ const day = (iso: string) => {
 
 const clean = (s: string | undefined) => scrub(s).trim();
 
-export function keepsakeData(view: View): KeepsakeData {
+/** `leftOut` is the households the couple took out of the book. They stay in "who brought which plant" by the name their friends gave. */
+export function keepsakeData(view: View, leftOut: readonly string[] = []): KeepsakeData {
   const { plan, circle, day: theDay, after } = view;
   const w = dayWords(plan);
   const items = new Map(plan.items.map((i) => [i.id, i]));
@@ -72,7 +74,10 @@ export function keepsakeData(view: View): KeepsakeData {
 
   const met = w.land ? "" : clean(plan.couple.howWeMet);
 
-  const households = circle.households.map((h) => ({ id: h.id, name: printName(h.name), praise: clean(h.praise) })).filter((h) => h.praise);
+  const households = circle.households
+    .filter((h) => !leftOut.includes(h.id))
+    .map((h) => ({ id: h.id, name: printName(h.name), praise: clean(h.praise), opened: !!h.openedAt }))
+    .filter((h) => h.praise);
 
   // who brought which plant, grouped by household
   const groups = new Map<string, { key: string; title: string; rows: { name: string; what: string }[] }>();
@@ -146,8 +151,8 @@ export function keepsakeSections(view: View): KeepsakeSection[] {
   const add = (s: KeepsakeSection, show: boolean) => {
     if (show) out.push(s);
   };
-  add({ id: "met", title: "How we met", hint: "The story you wrote.", defaultOn: true }, !!d.met);
-  add({ id: "households", title: "The households", hint: "What you admired in each one.", count: d.households.length, defaultOn: true }, d.households.length > 0);
+  add({ id: "met", title: "How we met", hint: "The story you wrote for yourselves. It is only here if you tick it, and no one else has been sent it.", defaultOn: false }, !!d.met);
+  add({ id: "households", title: "What we said to each household", hint: "Your words to each household, with its name over them. You can leave any household out.", count: d.households.length, defaultOn: true }, d.households.length > 0);
   add({ id: "brought", title: "Who brought which plant", hint: "Grouped by household.", count: d.brought.reduce((n, g) => n + g.rows.length, 0), defaultOn: true }, d.brought.length > 0);
   add({ id: "rhymes", title: "The rhymes", hint: "The ones guests wrote for the festivities.", count: d.rhymes.length, defaultOn: true }, d.rhymes.length > 0);
   add({ id: "songs", title: "The songs", hint: "The titles, with no links.", count: d.songs.length, defaultOn: true }, d.songs.length > 0);
@@ -167,4 +172,7 @@ export function keepsakeOn(view: View, choice: Partial<Record<KeepsakeId, boolea
 }
 
 /** how many photos the ticked book needs to load before it prints */
+/** the households whose words could go in the book, each with its name and whether it has opened its invitation */
+export const keepsakeHouseholds = (view: View) => keepsakeData(view).households;
+
 export const photosNeeded = (view: View, on: Record<KeepsakeId, boolean>): number => (on.journal ? keepsakeData(view).photos.length : 0);
