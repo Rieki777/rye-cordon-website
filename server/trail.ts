@@ -2,13 +2,14 @@
  * The shared trail: anonymous plantings from every visitor, so the forest on
  * the home page is a little bit multiplayer.
  *
- * POST /api/trail  { plants: [{ id, u, v }], first?: true }
+ * POST /api/trail  { plants: [{ id, u, v }], first?: true, p?: painting }
  *                  A visitor's new plantings (up to 10 per call). No names, no
  *                  cookies, no IPs stored: only which plant and where on the
  *                  painting. `first` marks a visitor's first ever planting, so
  *                  we can count travelers without tracking anyone.
- * GET  /api/trail  { plants, travelers, recent: [{ id, u, v }] }
- *                  Totals plus a sample of recent plantings to draw faintly.
+ * GET  /api/trail?p=golden  { plants, travelers, recent: [{ id, u, v }] }
+ *                  Totals plus a sample of recent plantings on that painting
+ *                  to draw faintly (no p = the home page's coastal land).
  *
  * State lives in memory and is saved to storage (trail/state.json, outside the
  * public /storage prefix) at most every 30 seconds.
@@ -22,33 +23,51 @@ const KEY = "trail/state.json";
 const RECENT = 160;
 
 export type TrailPlant = { id: string; u: number; v: number };
-export type TrailState = { plants: number; travelers: number; recent: TrailPlant[] };
+/** recent = the coastal land (the home page); lands = every other painting */
+export type TrailState = { plants: number; travelers: number; recent: TrailPlant[]; lands: Record<string, TrailPlant[]> };
+export const TRAIL_LANDS = ["coastal", "golden", "cascadia"] as const;
+const landSchema = z.enum(TRAIL_LANDS);
 
 const plantSchema = z.object({
   id: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/),
   u: z.number().min(0).max(1),
   v: z.number().min(0).max(1),
 });
-const postSchema = z.object({ plants: z.array(plantSchema).min(1).max(10), first: z.boolean().optional() });
+const postSchema = z.object({ plants: z.array(plantSchema).min(1).max(10), first: z.boolean().optional(), p: landSchema.optional() });
 
 /** fold new plantings into the state (pure, for tests) */
-export function addPlantings(state: TrailState, plants: TrailPlant[], first: boolean): TrailState {
+export function addPlantings(state: TrailState, plants: TrailPlant[], first: boolean, land = "coastal"): TrailState {
   const round = (n: number) => Math.round(n * 1e4) / 1e4;
-  const recent = [...state.recent, ...plants.map((p) => ({ id: p.id, u: round(p.u), v: round(p.v) }))].slice(-RECENT);
-  return { plants: state.plants + plants.length, travelers: state.travelers + (first ? 1 : 0), recent };
+  const more = (list: TrailPlant[]) => [...list, ...plants.map((p) => ({ id: p.id, u: round(p.u), v: round(p.v) }))].slice(-RECENT);
+  const totals = { plants: state.plants + plants.length, travelers: state.travelers + (first ? 1 : 0) };
+  if (land === "coastal") return { ...state, ...totals, recent: more(state.recent) };
+  return { ...state, ...totals, lands: { ...state.lands, [land]: more(state.lands[land] ?? []) } };
+}
+
+/** the sample of recent plantings on one painting */
+export function recentOn(state: TrailState, land = "coastal"): TrailPlant[] {
+  return land === "coastal" ? state.recent : (state.lands[land] ?? []);
 }
 
 /** keep only well formed state (storage is untrusted) */
 export function cleanTrail(raw: unknown): TrailState {
-  const empty: TrailState = { plants: 0, travelers: 0, recent: [] };
+  const empty: TrailState = { plants: 0, travelers: 0, recent: [], lands: {} };
   if (!raw || typeof raw !== "object") return empty;
   const r = raw as Record<string, unknown>;
   const n = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
-  const recent = Array.isArray(r.recent) ? r.recent.map((p) => plantSchema.safeParse(p)).filter((p) => p.success).map((p) => p.data!) : [];
-  return { plants: n(r.plants), travelers: n(r.travelers), recent: recent.slice(-RECENT) };
+  const list = (x: unknown) =>
+    Array.isArray(x) ? x.map((p) => plantSchema.safeParse(p)).filter((p) => p.success).map((p) => p.data!).slice(-RECENT) : [];
+  const lands: Record<string, TrailPlant[]> = {};
+  const rl = r.lands && typeof r.lands === "object" ? (r.lands as Record<string, unknown>) : {};
+  for (const land of TRAIL_LANDS) {
+    if (land === "coastal") continue;
+    const l = list(rl[land]);
+    if (l.length) lands[land] = l;
+  }
+  return { plants: n(r.plants), travelers: n(r.travelers), recent: list(r.recent), lands };
 }
 
-let state: TrailState = { plants: 0, travelers: 0, recent: [] };
+let state: TrailState = { plants: 0, travelers: 0, recent: [], lands: {} };
 let loaded = false;
 let dirty = false;
 let saveT: NodeJS.Timeout | null = null;
@@ -94,11 +113,12 @@ function limited(ip: string, n: number) {
 }
 
 export function registerTrailRoutes(app: Express) {
-  app.get("/api/trail", async (_req: Request, res: Response) => {
+  app.get("/api/trail", async (req: Request, res: Response) => {
     await load();
+    const land = landSchema.safeParse(req.query.p);
     res.set("Cache-Control", "public, max-age=60");
-    // a sample to draw: the newest 60
-    res.json({ plants: state.plants, travelers: state.travelers, recent: state.recent.slice(-60) });
+    // a sample to draw: the newest 60 on this painting
+    res.json({ plants: state.plants, travelers: state.travelers, recent: recentOn(state, land.success ? land.data : "coastal").slice(-60) });
   });
 
   app.post("/api/trail", async (req: Request, res: Response) => {
@@ -113,7 +133,7 @@ export function registerTrailRoutes(app: Express) {
       return;
     }
     await load();
-    state = addPlantings(state, parsed.data.plants, !!parsed.data.first);
+    state = addPlantings(state, parsed.data.plants, !!parsed.data.first, parsed.data.p ?? "coastal");
     scheduleSave();
     res.json({ ok: true, plants: state.plants, travelers: state.travelers });
   });

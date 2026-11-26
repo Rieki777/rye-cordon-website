@@ -1,13 +1,19 @@
 /*
  * The forest remembers you. What you planted, the airships you met and the
- * village you built are kept in localStorage under one versioned key, so the
- * land looks the same when you come back. Every read and write is wrapped:
- * private windows and blocked storage just mean a fresh forest.
+ * village you built are kept in localStorage under one versioned key per
+ * painting (each land has its own meadows), so the land looks the same when
+ * you come back. What you've found and the airships you've met are one
+ * collection across every land. Every read and write is wrapped: private
+ * windows and blocked storage just mean a fresh forest.
  */
 
 import { BUILDINGS, PLANTS, SHIPS } from "./forest";
 
 export const FOREST_KEY = "mpe-forest-v1";
+/** every painting a garden can grow on */
+export const LANDS = ["coastal", "golden", "cascadia"] as const;
+/** the home page's coastal land keeps the original key, so old gardens come back */
+export const forestKey = (land = "coastal") => (land === "coastal" ? FOREST_KEY : `${FOREST_KEY}-${land}`);
 
 /** s = size (screen scale baked in), f = flipped */
 export type SavedPlant = { id: string; u: number; v: number; s: number; f: boolean };
@@ -61,26 +67,44 @@ export function parseForest(raw: string | null): ForestSave {
   return out;
 }
 
-export function loadForest(): ForestSave {
+const read = (land: string) => {
   try {
-    return parseForest(localStorage.getItem(FOREST_KEY));
+    return parseForest(localStorage.getItem(forestKey(land)));
   } catch {
     return emptyForest();
   }
+};
+
+/** one land's plants and village, with what you've found and met on every land */
+export function loadForest(land = "coastal"): ForestSave {
+  const s = read(land);
+  const found = new Set(s.found);
+  const ships = new Set(s.ships);
+  for (const other of LANDS) {
+    if (other === land) continue;
+    const o = read(other);
+    o.found.forEach((id) => found.add(id));
+    o.ships.forEach((id) => ships.add(id));
+  }
+  s.found = Array.from(found);
+  s.ships = Array.from(ships);
+  return s;
 }
 
-export function saveForest(s: ForestSave) {
+export function saveForest(s: ForestSave, land = "coastal") {
   try {
-    if (!s.plants.length && !s.found.length && !s.ships.length && !s.village.length) localStorage.removeItem(FOREST_KEY);
-    else localStorage.setItem(FOREST_KEY, JSON.stringify(s));
+    const key = forestKey(land);
+    if (!s.plants.length && !s.found.length && !s.ships.length && !s.village.length) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(s));
   } catch {
     /* storage blocked or full */
   }
 }
 
+/** back to the soil on every land: the collection is one forest */
 export function clearForest() {
   try {
-    localStorage.removeItem(FOREST_KEY);
+    for (const land of LANDS) localStorage.removeItem(forestKey(land));
   } catch {
     /* storage blocked */
   }

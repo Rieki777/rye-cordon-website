@@ -24,7 +24,7 @@ export default function Games() {
   return (
     <>
     <ScrollPainting painting="golden" />
-    <div className="mpe">
+    <div className="mpe lg-cards">
       <section className="relative min-h-[80svh] flex items-center pt-28 pb-12">
         <div className="container">
           <motion.div

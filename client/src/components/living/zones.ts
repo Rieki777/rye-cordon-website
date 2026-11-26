@@ -6,7 +6,7 @@
  * Built by `scripts/zones.py`; new paintings can ship a hand-painted mask.
  */
 
-import { PAINT_V } from "@/components/ScrollPainting";
+import { PAINT_V } from "./forest";
 
 export type Zone = "sky" | "meadow" | "water" | "soil" | "blocked";
 

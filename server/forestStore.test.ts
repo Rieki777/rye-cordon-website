@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseForest, forestSummary } from "../client/src/components/living/forestStore";
+import { FOREST_KEY, clearForest, forestKey, forestSummary, loadForest, parseForest, saveForest } from "../client/src/components/living/forestStore";
 
 describe("parseForest", () => {
   it("returns an empty forest for nothing, junk or another version", () => {
@@ -32,5 +32,32 @@ describe("parseForest", () => {
     const sum = forestSummary(s);
     expect(sum).toMatchObject({ n: 2, ships: ["whale"], village: 1 });
     expect(sum.layers).toBe(2);
+  });
+});
+
+describe("a garden on every painting", () => {
+  it("keeps each land's plants apart, and counts what you found on every land", () => {
+    const mem = new Map<string, string>();
+    const ls = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+    const g = globalThis as unknown as { localStorage?: unknown };
+    const was = g.localStorage;
+    g.localStorage = ls;
+    try {
+      saveForest({ v: 1, plants: [{ id: "mango", u: 0.3, v: 0.5, s: 1, f: false }], found: ["mango"], ships: ["whale"], village: [] });
+      saveForest({ v: 1, plants: [{ id: "banana", u: 0.6, v: 0.4, s: 1, f: false }], found: ["banana"], ships: [], village: [] }, "golden");
+      // the home page keeps the original key, so older gardens come back
+      expect(mem.has(FOREST_KEY)).toBe(true);
+      expect(mem.has(forestKey("golden"))).toBe(true);
+      const golden = loadForest("golden");
+      expect(golden.plants.map((p) => p.id)).toEqual(["banana"]);
+      expect(golden.found.sort()).toEqual(["banana", "mango"]);
+      expect(golden.ships).toEqual(["whale"]);
+      expect(loadForest().plants.map((p) => p.id)).toEqual(["mango"]);
+      expect(loadForest("cascadia").plants).toEqual([]);
+      clearForest();
+      expect(mem.size).toBe(0);
+    } finally {
+      g.localStorage = was;
+    }
   });
 });

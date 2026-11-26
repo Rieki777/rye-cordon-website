@@ -10,7 +10,7 @@ export default function NotFound() {
   return (
     <>
     <ScrollPainting painting="golden" />
-    <div className="mpe">
+    <div className="mpe lg-cards">
       <section className="relative min-h-[100svh] flex items-center">
         <div className="relative z-10 fj-page container fj-ruled my-32 pointer-events-none">
           <span className="fj-tape -top-3 left-10 -rotate-3" aria-hidden="true" />
