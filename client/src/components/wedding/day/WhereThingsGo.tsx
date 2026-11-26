@@ -123,7 +123,7 @@ export default function WhereThingsGo() {
               season={seasonOf(day.date, land.hemisphere)}
               years={0}
               spots={otherSpots}
-              spotStyle="dots"
+              spotStyle="faint"
               highlight={ringed && ownIds.has(ringed) ? [ringed] : undefined}
               box={whole ? undefined : box}
               onItem={goToRow}

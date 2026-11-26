@@ -16,7 +16,8 @@ import { grownEdge } from "./paint";
 export interface Pin {
   id: string;
   at: Point;
-  kind: "note" | "suggestion";
+  /** "place": a private place a family keeps on its own map (a cot, a place to play): a small quiet mark drawn by hand, never a map pin */
+  kind: "note" | "suggestion" | "place";
   label?: string;
 }
 
@@ -173,7 +174,7 @@ export const SPOT = {
   nameHaloOpacity: 0.82,
 };
 
-export const SpotsLayer = memo(function SpotsLayer({ discs, r, font, u, ink, dotR = r * 0.36 }: { discs: Disc[]; r: number; font: number; u: number; ink: boolean; dotR?: number }) {
+export const SpotsLayer = memo(function SpotsLayer({ discs, r, font, u, ink, dotR = r * 0.36, faint }: { discs: Disc[]; r: number; font: number; u: number; ink: boolean; dotR?: number; /** draw the dots this wide, plain and quiet, with no rim */ faint?: number }) {
   const S = SPOT;
   const id = `wrsp${useId().replace(/\W/g, "")}`;
   const at = (list: Disc[]) => list.map((sp) => `M${n2(sp.x)} ${n2(sp.y)}h0`).join("");
@@ -196,7 +197,13 @@ export const SpotsLayer = memo(function SpotsLayer({ discs, r, font, u, ink, dot
       {discs.some((sp) => sp.from) && (
         <path d={discs.filter((sp) => sp.from).map((sp) => `M${n2(sp.from!.x)} ${n2(sp.from!.y)}L${n2(sp.x)} ${n2(sp.y)}`).join("")} className="wr-leader" fill="none" stroke={INK} strokeWidth={n2(0.14 * u)} />
       )}
-      {dots.length > 0 && (
+      {dots.length > 0 && faint && (
+        // other people's spots, where only my own should be read: a small quiet dot, with no rim
+        <g className="wr-spot-dots wr-spot-faint" fill="none" strokeLinecap="round">
+          <path d={at(dots)} stroke="#8a7a55" strokeOpacity={0.5} strokeWidth={n2(faint)} />
+        </g>
+      )}
+      {dots.length > 0 && !faint && (
         <g className="wr-spot-dots" fill="none" strokeLinecap="round">
           {/* a soft pale edge, a thin bark rim, and a drop of paper: warmer for a brought spot, paler for an open one */}
           <path d={at(dots)} stroke={S.paper} strokeWidth={n2(dotR * 2 + 0.9 * u)} strokeOpacity={S.halo * 0.5} />
@@ -269,7 +276,7 @@ export const NamesLayer = memo(function NamesLayer({ names, size, ink }: { names
           y={n2(n.spot.y)}
           textAnchor={n.spot.anchor}
           fill={ink ? INK : SPOT.ink}
-          stroke={ink ? CREAM : SPOT.paper}
+          stroke={ink ? "#ffffff" : SPOT.paper}
           strokeOpacity={ink ? undefined : SPOT.nameHaloOpacity}
           strokeWidth={n2(size * (ink ? 0.3 : SPOT.nameHalo))}
           strokeLinejoin="round"
@@ -329,16 +336,26 @@ export const PinsLayer = memo(function PinsLayer({ pins, s, size, w }: { pins: P
       {pins.map((p) => {
         const color = p.kind === "note" ? RIVER : BARK;
         const left = pinOnLeft(p, s, size, w);
+        const place = p.kind === "place";
         return (
           <g key={p.id} className={`wr-pin wr-pin-${p.kind}`}>
-            <g transform={`translate(${n2(p.at.x)} ${n2(p.at.y)}) scale(${n2(s)})`}>
-              <path d="M0 0 l-1.7 -3.8 a2 2 0 1 1 3.4 0 z" fill={color} stroke="#fffaf0" strokeWidth={0.4} strokeLinejoin="round" />
-              <circle cx={0} cy={-4.9} r={0.7} fill="#fffaf0" />
-            </g>
+            {place ? (
+              // a small loop and a dot, as a pencil marks a spot on a map of one's own: warm paper under it, bark over
+              <g transform={`translate(${n2(p.at.x)} ${n2(p.at.y)}) scale(${n2(s)})`} fill="none" strokeLinecap="round" strokeLinejoin="round">
+                <circle r={2.1} fill="#fffaf0" fillOpacity={0.7} />
+                <path d="M-1.35 -0.2 C-1.5 -1.25 -0.45 -1.6 0.3 -1.42 C1.25 -1.2 1.6 -0.3 1.34 0.5 C1.05 1.38 0 1.62 -0.75 1.2 C-1.25 0.92 -1.42 0.4 -1.2 -0.5" stroke={BARK} strokeWidth={0.36} strokeOpacity={0.9} />
+                <circle r={0.42} fill={BARK} />
+              </g>
+            ) : (
+              <g transform={`translate(${n2(p.at.x)} ${n2(p.at.y)}) scale(${n2(s)})`}>
+                <path d="M0 0 l-1.7 -3.8 a2 2 0 1 1 3.4 0 z" fill={color} stroke="#fffaf0" strokeWidth={0.4} strokeLinejoin="round" />
+                <circle cx={0} cy={-4.9} r={0.7} fill="#fffaf0" />
+              </g>
+            )}
             {p.label && (
               <text
-                x={n2(p.at.x + (left ? -2.2 : 2.2) * s)}
-                y={n2(p.at.y - 3.6 * s)}
+                x={n2(p.at.x + (left ? -2.2 : 2.2) * s * (place ? 1.25 : 1))}
+                y={n2(p.at.y - (place ? -0.5 : 3.6) * s)}
                 textAnchor={left ? "end" : "start"}
                 fontFamily="Caveat, 'Segoe Print', cursive"
                 fontSize={n2(size)}

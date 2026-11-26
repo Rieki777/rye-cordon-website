@@ -67,7 +67,7 @@ export function SpotMap({ plan, at, onPick, focus, label, pins, extra }: { plan:
         onLand={onPick}
         focus={focus}
         callout={false}
-        pins={pins?.map((p) => ({ ...p, kind: "note" as const }))}
+        pins={pins?.map((p) => ({ ...p, kind: "place" as const }))}
         label={label}
       >
         {extra}

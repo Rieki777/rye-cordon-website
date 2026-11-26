@@ -12,7 +12,7 @@ import { crown } from "./crowns";
 import { layerGlyph } from "./glyphs";
 import { LineMarks } from "./lines";
 import { keyFacts, type Foot } from "./model";
-import { Garden, PlaceSymbol, Pond, ZonePatch } from "./places";
+import { Garden, Gate, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { GrovePatch } from "./grove";
 import { GROVE } from "@shared/wedding/copy";
 import { BARK, CREAM, GOLD, GOLD_LIGHT, INK, LAYER_LEAF, RIVER, SEPIA, SUGGEST, rng } from "./palette";
@@ -20,7 +20,7 @@ import { useArt } from "./sprites";
 
 export interface MapKeyProps {
   /** which extra marks the map above uses */
-  show?: { spots?: boolean; claims?: boolean; planted?: boolean; later?: boolean; pins?: boolean; layers?: Layer[]; lines?: ItemRole[]; places?: ItemRole[]; boundary?: boolean; picture?: boolean; gardens?: GardenStyle[]; looks?: BuildingLook[]; familyGrove?: boolean };
+  show?: { spots?: boolean; claims?: boolean; planted?: boolean; later?: boolean; pins?: boolean; layers?: Layer[]; lines?: ItemRole[]; places?: ItemRole[]; boundary?: boolean; picture?: boolean; gardens?: GardenStyle[]; looks?: BuildingLook[]; familyGrove?: boolean; gate?: boolean };
   /** the plan the map draws: the key then lists the layers, lines, places, property line and picture it really holds */
   plan?: Pick<Plan, "items" | "land">;
   /** the picture address the map was given (the picture is listed only when the plan also has one) */
@@ -215,8 +215,25 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
   // lane GROVE: the family grove, drawn small the way the map draws it
   if (show.familyGrove ?? facts?.familyGrove ?? false) {
     const item = sample("zone", { id: "key-grove", grove: true, at: { x: 12, y: 9 } });
-    rows.push({ key: "family-grove", text: GROVE.key, icon: <Swatch><GrovePatch item={item} foot={foot("key-grove", "circle", 12, 9, 10.5, 7.5)} {...env} /></Swatch> });
+    rows.push({ key: "family-grove", text: GROVE.key, icon: (
+        <Swatch>
+          {!ink && <ellipse cx={12} cy={9} rx={11.6} ry={8.6} fill="#a9c97a" fillOpacity={0.7} />}
+          <GrovePatch item={item} foot={foot("key-grove", "circle", 12, 9, 9.4, 6.6)} {...env} w={36} d={36} />
+        </Swatch>
+      ),
+    });
   }
+  // the way in: listed wherever the map draws a gate (a land with its line, never the pot's small round)
+  if (show.gate ?? (!!plan && !facts?.has.pot))
+    rows.push({
+      key: "gate",
+      text: "The gate, where the way in begins",
+      icon: (
+        <Swatch>
+          <Gate gate={{ x: 12, y: 9.6 }} w={ink ? 420 : 300} d={ink ? 420 : 300} ink={ink} art={art} />
+        </Swatch>
+      ),
+    });
   if (boundary)
     rows.push({
       key: "boundary",

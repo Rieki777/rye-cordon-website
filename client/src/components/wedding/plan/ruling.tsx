@@ -12,32 +12,36 @@ import { useCallback, useSyncExternalStore } from "react";
 import { plantById, type RulingId } from "@shared/wedding/plants";
 import { RULING_ORDER, RULING_SHORT, RULING_TAG, rulingLabel } from "@shared/wedding/ruling";
 
-/** A tiny drawn glyph for each body, in the chip's own ink. */
+/**
+ * A tiny glyph for each body, in the chip's own ink, drawn as a hand draws it:
+ * each round is one loop that does not quite close on itself, each stroke
+ * bends a little, and every end is round, so it sits with the handwriting.
+ */
 export function RulingGlyph({ id, size = 14 }: { id: RulingId; size?: number }) {
-  const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (
     <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden focusable="false" className="flex-none">
       {id === "sun" ? (
         <g {...common}>
-          <circle cx={8} cy={8} r={2.8} fill="currentColor" />
-          <path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3" />
+          <path d="M5.3 7.7C5.2 6.1 6.6 5.1 8.1 5.2C9.7 5.3 10.9 6.5 10.8 8.1C10.7 9.7 9.4 10.9 7.8 10.8C6.3 10.7 5.4 9.4 5.3 7.7Z" fill="currentColor" strokeWidth={0.6} />
+          <path d="M8 1.4q.2.9 0 1.9M8.1 12.8q-.2.9 0 1.8M1.4 8.1q.9-.2 1.9 0M12.8 7.9q.9.2 1.8 0M3.3 3.5q.8.4 1.3 1.3M11.4 11.3q.4.8 1.3 1.2M12.7 3.3q-.8.5-1.3 1.4M4.7 11.4q-.5.8-1.4 1.2" />
         </g>
       ) : id === "moon" ? (
-        <path d="M11.8 10.6A5.2 5.2 0 0 1 5.4 3.3a5.4 5.4 0 1 0 6.4 7.3z" fill="currentColor" stroke="currentColor" strokeWidth={1} strokeLinejoin="round" />
+        <path d="M11.9 10.4C9.2 10.9 6.3 9.3 5.6 6.6C5.3 5.4 5.4 4.2 5.9 3.2C3.9 3.9 2.6 6 2.9 8.3C3.3 11.3 6 13.4 9 13C10.3 12.8 11.3 12 12.1 10.9C12.2 10.6 12.1 10.4 11.9 10.4Z" fill="currentColor" stroke="currentColor" strokeWidth={0.9} strokeLinejoin="round" />
       ) : id === "venus" ? (
         <g {...common}>
-          <circle cx={8} cy={5.4} r={3} />
-          <path d="M8 8.4v5.6M5.7 11.6h4.6" />
+          <path d="M8.3 2.5C6.5 2.3 5 3.6 5 5.3C5 7.1 6.3 8.4 8 8.4C9.8 8.4 11.1 7 11 5.3C10.9 3.8 9.9 2.8 8.6 2.4" />
+          <path d="M8 8.5Q8.25 11.2 8 14M5.7 11.5Q8 11.95 10.4 11.6" />
         </g>
       ) : id === "mars" ? (
         <g {...common}>
-          <circle cx={6.4} cy={9.6} r={3.2} />
-          <path d="M8.8 7.2l4.4-4.4M9.4 2.8h3.8v3.8" />
+          <path d="M6.7 6.4C4.8 6.2 3.2 7.7 3.2 9.6C3.2 11.5 4.7 12.9 6.5 12.8C8.4 12.7 9.7 11.2 9.6 9.4C9.5 7.9 8.5 6.8 7.1 6.3" />
+          <path d="M8.9 7.2Q10.9 4.8 13.1 2.9M9.5 2.9Q11.4 2.6 13.2 2.8Q13.5 4.7 13.2 6.5" />
         </g>
       ) : (
         <g {...common}>
-          <circle cx={8} cy={7.6} r={2.4} />
-          <path d="M5.6 1.6a2.4 2.4 0 0 0 4.8 0M8 10v4.4M6 12.4h4" />
+          <path d="M8.3 5.2C6.8 5 5.6 6.2 5.6 7.6C5.6 9 6.7 10.1 8.1 10C9.5 9.9 10.5 8.8 10.4 7.4C10.3 6.2 9.5 5.4 8.6 5.1" />
+          <path d="M5.5 1.7C5.6 3.2 6.7 4.1 8 4.1C9.4 4.1 10.4 3.1 10.5 1.6M8 10.1Q8.25 12.2 8 14.4M6 12.5Q8 12.1 10 12.4" />
         </g>
       )}
     </svg>

@@ -15,7 +15,8 @@ import { layerOf } from "../../shared/wedding/land";
 import { BUILDING_LOOKS, ROLE_KIND, SEASONS, YEARS, type Item } from "../../shared/wedding/types";
 import { footOf, grownPoint, hedgeRuns, keyFacts, lookOf, minCrown, pickAt, placeLabels, planSpots, potLand, scaleBar, scaleNote, stepFocus } from "../../client/src/components/wedding/map/model";
 import { STARTERS } from "../../shared/wedding/starters";
-import { Callout, SPOT, wrapWords } from "../../client/src/components/wedding/map/overlays";
+import { Callout, PinsLayer, SPOT, wrapWords } from "../../client/src/components/wedding/map/overlays";
+import { WALK_BARK, WALK_CASING, WhereOverlay } from "../../client/src/components/wedding/map/where";
 import { ATLASES, SPRITES } from "../../client/src/components/wedding/map/atlas";
 import { designerItems, designerPlan, fixtureItems, fixturePlan } from "./map.fixture";
 
@@ -407,7 +408,10 @@ describe("a plan with none of the new things", () => {
       const html = render({ ink, onItem: () => {}, spots, claimed, planted, pins, ground: GROUND, showLabels: false });
       for (const t of ["<image", "data-layer", "wr-property-line", "wr-outside", "wr-layer-zones", "wr-layer-lines", "wr-hit-line", "data-line", "data-zone"]) expect(html, t).not.toContain(t);
     }
-    expect(renderToStaticMarkup(h(MapKey, { plan }))).toBe(renderToStaticMarkup(h(MapKey, {})));
+    // (with a plan to read, the key has one line more than the bare key: the gate)
+    expect(renderToStaticMarkup(h(MapKey, { plan }))).toBe(renderToStaticMarkup(h(MapKey, { show: { gate: true } })));
+    expect(renderToStaticMarkup(h(MapKey, { plan }))).toContain("The gate, where the way in begins");
+    expect(renderToStaticMarkup(h(MapKey, {}))).not.toContain("The gate");
   });
 });
 
@@ -1329,7 +1333,10 @@ describe("small pictures in the map's own hand", () => {
     expect(old.items.length).toBe(thumb.marks.length + thumb.lines.length);
     const html = renderToStaticMarkup(h(MapThumb, { thumb }));
     expect(html).toContain('class="wr-map"');
-    expect(html).toContain('role="img"');
+    // a card's picture has no words of its own (the card names it): it is kept from a screen reader, never an unnamed image
+    expect(html).not.toContain('role="img"');
+    expect(html).toContain('aria-hidden="true"');
+    expect(render({ label: "The land" })).toContain('role="img"');
     expect(html).not.toContain('role="button"');
     expect(html).toContain("wr-property-line");
     expect(html).toContain('data-line="creek"');
@@ -1494,5 +1501,112 @@ describe("the last look review", () => {
     expect(count(color, 'class="wr-mark"')).toBe(plantPoints(patch).length);
     expect(count(ink, 'class="wr-mark"')).toBeLessThanOrEqual(80);
     expect(count(ink, 'class="wr-mark"')).toBeGreaterThan(30);
+  });
+});
+
+describe("art round 8: the family grove, the printed names, quiet marks", () => {
+  const fam = fixtureItems().find((i) => i.role === "family-tree")!;
+  const grove = { ...fixtureItems().find((i) => i.role === "mound")!, id: "grove", role: "zone", label: "the family grove", grove: true, at: fam.at, area: { w: 26, h: 17 } } as Item;
+  const withGrove = { ...plan, items: [...plan.items, grove] };
+  const groveOf = (html: string) => html.match(/<g[^>]*data-grove="true"[\s\S]*?<\/g>/)![0];
+
+  it("paints the grove as a clearing with no line round it, no ring and no dashed circles, in every season", () => {
+    for (const season of SEASONS) {
+      const g = groveOf(render({ season }, withGrove));
+      expect(g, season).not.toContain("<circle");
+      expect(g, season).not.toContain("stroke-dasharray");
+      // every wash is a fill with no stroke; only the grass blades and the flowers are strokes
+      for (const m of g.matchAll(/<path[^>]*fill="#[0-9a-f]{6}"[^>]*>/g)) expect(m[0], season).not.toContain("stroke=");
+      expect(g, season).not.toContain("#B8741A");
+      expect(g, season).not.toContain("#c99a3b");
+    }
+    // the seasons differ, and the edge is the same wandering edge in each
+    expect(groveOf(render({ season: "winter" }, withGrove))).not.toBe(groveOf(render({ season: "summer" }, withGrove)));
+    // an edge that wanders: many curves, far from an ellipse of four arcs
+    expect(count(groveOf(render({}, withGrove)).match(/<path d="([^"]+)"/)![1], "Q|C")).toBeGreaterThan(20);
+  });
+
+  it("stands the family tree on a trodden round in its grove, and keeps the soft gold ring where there is no grove", () => {
+    const html = render({}, withGrove);
+    expect(html).toContain('data-trodden="true"');
+    expect(html).not.toMatch(/<circle class="wr-family"/);
+    expect(html.indexOf('data-grove="true"')).toBeLessThan(html.indexOf('data-trodden="true"'));
+    expect(render()).toMatch(/<circle class="wr-family"/);
+    expect(render()).not.toContain("data-trodden");
+    // a family tree outside the grove keeps its ring
+    const far = { ...plan, items: [...plan.items, { ...grove, at: { x: 12, y: 88 }, area: { w: 8, h: 6 } } as Item] };
+    expect(render({}, far)).toMatch(/<circle class="wr-family"/);
+  });
+
+  it("draws the grove in ink as one fine line and a few grass flicks, with no fill and no circles", () => {
+    const g = groveOf(render({ ink: true }, withGrove));
+    expect(g).toContain('fill="none"');
+    expect(g).toContain('stroke="#2B2419"');
+    expect(g).not.toContain("<circle");
+    expect(count(g, "<path")).toBe(2);
+  });
+
+  it("writes the gate and the family grove on a printed map in the hand, and nowhere else", () => {
+    const ink = render({ ink: true, spots }, withGrove);
+    expect(ink).toMatch(/font-family="Caveat[^"]*"[^>]*>(?:(?!<\/g>)[\s\S])*>The gate</);
+    expect(ink).toContain(">The family grove<");
+    expect(render({ ink: true })).toContain(">The gate<");
+    expect(render({ ink: true })).not.toContain("family grove");
+    // a grove the family named keeps its own name
+    expect(render({ ink: true }, { ...plan, items: [...plan.items, { ...grove, label: "grandmother's clearing" } as Item] })).toContain(">Grandmother&#x27;s clearing<");
+    for (const html of [render({}, withGrove), render({ ink: true, showGate: false }, plan)]) expect(html).not.toContain(">The gate<");
+    // the names lie on no numbered disc
+    const texts = [...ink.matchAll(/<text[^>]*x="([\d.]+)" y="([\d.]+)"[^>]*>The (gate|family grove)</g)];
+    expect(texts).toHaveLength(2);
+  });
+
+  it("lists the gate in the key wherever a map draws one, and shows the grove's swatch as the grove", () => {
+    const key = renderToStaticMarkup(h(MapKey, { plan: withGrove }));
+    expect(key).toContain("The gate, where the way in begins");
+    const row = key.match(/<li[^>]*>(?:(?!<\/li>)[\s\S])*family grove(?:(?!<\/li>)[\s\S])*<\/li>/)![0];
+    expect(count(row, "<path")).toBeGreaterThan(3);
+    expect(row).not.toContain("stroke-dasharray");
+    const inkRow = renderToStaticMarkup(h(MapKey, { plan: withGrove, ink: true })).match(/<li[^>]*>(?:(?!<\/li>)[\s\S])*family grove(?:(?!<\/li>)[\s\S])*<\/li>/)![0];
+    expect(count(inkRow, "<path")).toBe(2);
+  });
+
+  it("draws other people's spots as small plain dots when asked, and a private place as a quiet mark in bark", () => {
+    const faint = render({ spots, spotStyle: "faint" });
+    expect(faint).toContain("wr-spot-faint");
+    const dots = faint.match(/<g class="wr-spot-dots wr-spot-faint"[\s\S]*?<\/g>/)![0];
+    expect(dots).toContain('stroke="#8a7a55"');
+    expect(dots).toContain('stroke-opacity="0.5"');
+    expect(count(dots, "<path")).toBe(1);
+    expect(render({ spots, spotStyle: "dots" })).not.toContain("wr-spot-faint");
+    expect(render({ spots, spotStyle: "faint", ink: true })).not.toContain("wr-spot-faint");
+    const pin = renderToStaticMarkup(h("svg", null, h(PinsLayer, { pins: [{ id: "a", at: { x: 40, y: 40 }, kind: "place", label: "Cot" }], s: 1, size: 3, w: 100 } as never)));
+    expect(pin).toContain("wr-pin-place");
+    expect(pin).toContain('stroke="#7a5230"');
+    expect(pin).not.toContain("a2 2 0 1 1");
+    expect(pin).toContain(">Cot<");
+    const note = renderToStaticMarkup(h("svg", null, h(PinsLayer, { pins: [{ id: "a", at: { x: 40, y: 40 }, kind: "note" }], s: 1, size: 3, w: 100 } as never)));
+    expect(note).toContain("a2 2 0 1 1");
+  });
+
+  it("draws the walk from the gate dark enough to follow over the map's greens, on a casing of paper", () => {
+    const lum = (hex: string) => {
+      const v = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    };
+    const ratio = (x: string, y: string) => (Math.max(lum(x), lum(y)) + 0.05) / (Math.min(lum(x), lum(y)) + 0.05);
+    // the meadow and the leaf greens: the bark itself is 3 to 1 or more
+    for (const green of ["#a9c97a", "#b9d68f", "#5f8a42", "#74a04c", "#8ab45a"]) expect(ratio(WALK_BARK, green), green).toBeGreaterThanOrEqual(3);
+    // the darkest hedge and forest greens: there the paper casing carries the line
+    for (const dark of ["#3f6a40", "#4d7a3c", "#2f5236"]) expect(Math.max(ratio(WALK_BARK, dark), ratio(WALK_CASING, dark)), dark).toBeGreaterThanOrEqual(3);
+    const html = renderToStaticMarkup(h("svg", null, h(WhereOverlay, { unit: 1, gate: { x: 50, y: 99 }, spots: [{ id: "a", n: 4, at: { x: 30, y: 40 } }], ringed: "a" } as never)));
+    const lines = html.match(/<g[^>]*data-gate-lines[\s\S]*?<\/g><\/g>/)![0];
+    expect(lines).toContain(`stroke="${WALK_BARK}"`);
+    expect(lines).toContain('stroke="#fffaf0"');
+    expect(lines).toContain("stroke-dasharray");
+    expect(lines).not.toContain("#B8741A");
+    // the ring round a tapped spot, and my own disc, each lie on paper
+    expect(count(html, 'stroke="#fffaf0"')).toBeGreaterThanOrEqual(3);
+    const ink = renderToStaticMarkup(h("svg", null, h(WhereOverlay, { unit: 1, gate: { x: 50, y: 99 }, spots: [{ id: "a", n: 4, at: { x: 30, y: 40 } }], ringed: "a", ink: true } as never)));
+    expect(ink).not.toContain("#fffaf0");
   });
 });

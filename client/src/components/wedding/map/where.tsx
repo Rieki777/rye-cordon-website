@@ -65,16 +65,29 @@ export function GateName({ gate, unit, name = "The gate", ink = false }: { gate:
   );
 }
 
+/** The walk from the gate: a dark bark (more than 3 to 1 against the map's greens) on warm paper. */
+export const WALK_BARK = "#4a2c12";
+export const WALK_CASING = "#fffaf0";
+
 export function WhereOverlay({ unit, gate, gateName = "The gate", spots, stretches = [], ringed, dot, ink = false }: WhereOverlayProps) {
   const R = unit * 3.1;
   const placed = spots.filter((s) => s.n !== undefined);
   return (
     <g data-where-overlay>
-      {/* a faint line from the gate to each of my spots */}
-      <g fill="none" stroke={ink ? INK : GOLD} strokeOpacity={ink ? 0.6 : 0.7} strokeWidth={r2(unit * 0.45)} strokeDasharray={`${r2(unit * 1.4)} ${r2(unit * 1.1)}`} strokeLinecap="round">
-        {placed.map((s) => (
-          <line key={`l-${s.id}`} x1={r2(gate.x)} y1={r2(gate.y)} x2={r2(s.at.x)} y2={r2(s.at.y)} />
-        ))}
+      {/* a quiet dashed line from the gate to each of my spots: dark bark on a thin casing of paper, so it can be followed over meadow and hedge alike */}
+      <g fill="none" strokeDasharray={`${r2(unit * 1.4)} ${r2(unit * 1.1)}`} strokeLinecap="round" data-gate-lines>
+        {!ink ? (
+          <g stroke={WALK_CASING} strokeOpacity={0.9} strokeWidth={r2(unit * 1.05)}>
+            {placed.map((s) => (
+              <line key={`c-${s.id}`} x1={r2(gate.x)} y1={r2(gate.y)} x2={r2(s.at.x)} y2={r2(s.at.y)} />
+            ))}
+          </g>
+        ) : null}
+        <g stroke={ink ? INK : WALK_BARK} strokeOpacity={ink ? 0.6 : 1} strokeWidth={r2(unit * 0.5)}>
+          {placed.map((s) => (
+            <line key={`l-${s.id}`} x1={r2(gate.x)} y1={r2(gate.y)} x2={r2(s.at.x)} y2={r2(s.at.y)} />
+          ))}
+        </g>
       </g>
       {/* my own stretch of a row, and the end to count from */}
       {stretches.map((st) =>
@@ -113,11 +126,16 @@ export function WhereOverlay({ unit, gate, gateName = "The gate", spots, stretch
       {placed
         .filter((s) => s.id === ringed)
         .map((s) => (
-          <circle key={`r-${s.id}`} data-ringed={s.id} className="wr-where-ring" cx={r2(s.at.x)} cy={r2(s.at.y)} r={r2(R * 1.75)} fill="none" stroke={ink ? INK : "#1F4A4A"} strokeWidth={r2(unit * 0.8)} />
+          <g key={`r-${s.id}`} fill="none">
+            {/* (paper under the ring, so it reads over a dark hedge as well as over meadow) */}
+            {!ink ? <circle cx={r2(s.at.x)} cy={r2(s.at.y)} r={r2(R * 1.75)} stroke={WALK_CASING} strokeOpacity={0.92} strokeWidth={r2(unit * 1.7)} /> : null}
+            <circle data-ringed={s.id} className="wr-where-ring" cx={r2(s.at.x)} cy={r2(s.at.y)} r={r2(R * 1.75)} stroke={ink ? INK : "#1F4A4A"} strokeWidth={r2(unit * 0.8)} />
+          </g>
         ))}
       {/* my spots, large and gold, with their numbers */}
       {placed.map((s) => (
         <g key={`d-${s.id}`} data-my-spot={s.n}>
+          {!ink ? <circle cx={r2(s.at.x)} cy={r2(s.at.y)} r={r2(R + unit * 0.5)} fill="none" stroke={WALK_CASING} strokeOpacity={0.9} strokeWidth={r2(unit * 0.5)} /> : null}
           <circle cx={r2(s.at.x)} cy={r2(s.at.y)} r={r2(R)} fill={ink ? "#ffffff" : "#F2C14E"} stroke={ink ? INK : "#7A4A0E"} strokeWidth={r2(unit * 0.55)} />
           <text x={r2(s.at.x)} y={r2(s.at.y + R * 0.38)} textAnchor="middle" fontSize={r2(R * (String(s.n).length > 2 ? 0.9 : 1.1))} fontWeight={700} fill={INK}>
             {s.n}
