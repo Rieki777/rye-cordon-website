@@ -148,6 +148,25 @@ export default function StoryStage() {
   const seatBlock = (seat: Seat, heading: string) => {
     const s = plan.couple.seats[seat];
     const w = who(plan, seat);
+    // once the other partner has joined, their word and name are theirs to change, on their own phone
+    if (seat !== me && s.joined) {
+      return (
+        <Card className="mt-4" key={seat}>
+          <h2 className="m-0 text-[1.3rem] font-medium">{heading}</h2>
+          <dl className="m-0 mt-2">
+            <dt className="wr-label">{cap(w.call)} is</dt>
+            <dd className="m-0 text-[1.1rem]">{s.word}</dd>
+            {s.name ? (
+              <>
+                <dt className="wr-label mt-3">Name</dt>
+                <dd className="m-0 text-[1.1rem]">{s.name}</dd>
+              </>
+            ) : null}
+          </dl>
+          <p className="wr-hint mt-3">{cap(w.call)} can change their own on their phone.</p>
+        </Card>
+      );
+    }
     return (
       <Card className="mt-4" key={seat}>
         <h2 className="m-0 text-[1.3rem] font-medium">{heading}</h2>
@@ -184,7 +203,7 @@ export default function StoryStage() {
 
       {seatBlock(me, "You")}
       {seatBlock(there, "Your beloved")}
-      <p className="wr-hint mt-3">Any pairing of the two words is at home here. Either of you can change either one.</p>
+      <p className="wr-hint mt-3">{bJoined ? "Any pairing of the two words is at home here. Each of you changes your own." : "Any pairing of the two words is at home here. You can change both until your beloved joins."}</p>
 
       {!bJoined ? (
         <Card tone="gold" className="mt-6">
@@ -292,7 +311,7 @@ export default function StoryStage() {
           <TextArea
             key={`met-${plan.couple.howWeMet ?? ""}`}
             label={together ? TOGETHER_STORY.metLabel : "In a few lines, if you like"}
-            hint={together ? TOGETHER_STORY.metHint : "Your guests will read this on their invitation."}
+            hint={together ? "Where you began, what you have built, and what you now want to plant. Only the two of you see this. You can put it in your keepsake book if you like." : "Only the two of you see this. You can put it in your keepsake book if you like."}
             defaultValue={plan.couple.howWeMet ?? ""}
             maxLength={1200}
             rows={5}

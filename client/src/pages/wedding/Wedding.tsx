@@ -23,10 +23,10 @@ import "@/styles/wedding.css";
 function useStageTitle() {
   const { view, sample } = useWedding();
   const { stage } = useStage();
-  const land = view.plan.kind === "land";
   const named = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay).find((s) => s.id === stage) ?? STAGES.find((s) => s.id === stage);
   const part = named?.title ?? "Space of Love";
-  const whose = sample ? "The sample wedding, Space of Love" : view.role !== "partner" ? "Space of Love" : land ? designTitle(view.plan) : `${designTitle(view.plan)}, Space of Love design`;
+  const whose = sample ? "The sample wedding, Space of Love" : view.role !== "partner" ? "Space of Love" : designTitle(view.plan);
+  // a wedding's own title already ends with "Space of Love design"
   useTitle(`${part} · ${whose}`);
 }
 
