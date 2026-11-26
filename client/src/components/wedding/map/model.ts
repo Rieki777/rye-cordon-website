@@ -26,7 +26,7 @@ export interface ItemAriaExtras {
 }
 
 /** What a screen reader says for an item: its name, its place in the speech, and its state. */
-export function itemAria(item: Pick<Item, "role" | "plantId" | "custom" | "label" | "qty" | "when" | "round"> & Pick<Partial<Item>, "layer" | "path" | "style">, extras: ItemAriaExtras = {}): string {
+export function itemAria(item: Pick<Item, "role" | "plantId" | "custom" | "label" | "qty" | "when" | "round"> & Pick<Partial<Item>, "layer" | "path" | "style" | "gift">, extras: ItemAriaExtras = {}): string {
   const name = itemName(item, extras.kind);
   const parts: string[] = [name];
   // a garden says how it is grown: mixed together, among young trees, or in rows
@@ -50,7 +50,7 @@ export function itemAria(item: Pick<Item, "role" | "plantId" | "custom" | "label
     else if (c.label) parts.push(`brought by ${c.label}`);
     else parts.push("chosen");
     if (!c.full) parts.push("some still open");
-  } else if (extras.unclaimed) {
+  } else if (extras.unclaimed && item.gift?.open !== false) {
     parts.push("not chosen yet");
   }
   if (extras.planted) parts.push("planted");
