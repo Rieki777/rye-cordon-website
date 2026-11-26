@@ -14,7 +14,7 @@
  * which only the partners are ever sent.
  */
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Button, ButtonRow, Card, CanonPanel, Check, Sheet } from "@/components/wedding/kit";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
@@ -62,6 +62,9 @@ function Today({ here, onClose, today: given, seat }: TodayCardProps & { seat: "
   const [said, setSaid] = useState("");
   const headId = `today-${useId().replace(/:/g, "")}`;
 
+  // when the list's head changes (the rest day was chosen, or something was done), the card starts from the top again
+  const head = list[0]?.id ?? "";
+  useEffect(() => setAt(0), [head]);
   const nudge: Nudge | undefined = list[at % Math.max(1, list.length)];
   const restDay = plan.settings.restDay;
 
