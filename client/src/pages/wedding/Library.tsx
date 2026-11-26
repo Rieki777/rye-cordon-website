@@ -232,7 +232,8 @@ function PlantRow({ p }: { p: Plant }) {
         <div className="flex items-center gap-3">
           <CrownIcon plantId={p.id} size={36} />
           <div>
-            <h3 className="m-0 text-[1.1rem] font-semibold leading-tight">{cap(p.name)}</h3>
+            {/* a list item, not a heading: 230 plants are one list under one heading, read one by one */}
+            <p className="m-0 text-[1.1rem] font-semibold leading-tight">{cap(p.name)}</p>
             {p.latin ? <p className="m-0 text-[0.95rem] italic text-[var(--wr-soft)]">{p.latin}</p> : null}
           </div>
         </div>
@@ -278,7 +279,7 @@ function Plants() {
       <h2 className="mt-6 text-[1.2rem] font-medium" aria-live="polite">
         {list.length} {list.length === 1 ? "plant" : "plants"}
       </h2>
-      <ul className="mt-3 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2">
+      <ul className="mt-3 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2" aria-label="Plants in the library">
         {list.map((p) => (
           <PlantRow key={p.id} p={p} />
         ))}

@@ -583,6 +583,9 @@ export const REMEMBRANCE = {
   keep: "Keep this here",
   kept: "Kept with this tree. Only the people designing this land see it.",
   remove: "Remove",
+  /** once a name is kept: the form comes back only for this */
+  change: "Change",
+  keepAsIs: "Keep it as it is",
   /** every kept line starts with this, so the card can find its own notes again */
   prefix: "In remembrance of",
   unmark: "This is not a remembrance tree",

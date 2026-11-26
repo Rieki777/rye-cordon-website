@@ -11,7 +11,7 @@
  * and a few words, as a private journal note nobody else is ever sent.
  */
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type Ref } from "react";
 import { Link } from "wouter";
 import { Card, Button, ButtonRow, Empty, Field, TextArea, cap } from "@/components/wedding/kit";
 import { useStage } from "@/components/wedding/nav";
@@ -186,13 +186,14 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
             ) : (
               <p className="m-0 mb-3">{full ? `Fully grown it will reach about ${meters(full.crownM)} wide. Here is the way it widens.` : ""}</p>
             )}
-            <ul className="m-0 flex list-none flex-wrap items-end gap-4 p-0" aria-label="Crown width by age">
+            {/* one row: on a narrow phone it scrolls sideways rather than leave the last age alone on a line */}
+            <ul className="-mx-4 my-0 flex list-none flex-nowrap items-end gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:gap-4 sm:overflow-visible sm:px-0" aria-label="Crown width by age">
               {grew.map((g) => {
                 const top = full?.crownM || 1;
                 const px = Math.max(10, Math.round((g.crownM / top) * 72));
                 const here = now?.years === g.years;
                 return (
-                  <li key={g.years} className="flex min-w-[72px] flex-col items-center gap-1 text-center" data-crown={g.years}>
+                  <li key={g.years} className="flex min-w-[64px] flex-none flex-col items-center gap-1 text-center sm:min-w-[72px]" data-crown={g.years}>
                     {/* the tree's own crown at this age, painted as the map paints it; the age it is now stands in a soft gold ring */}
                     <span aria-hidden="true" className="flex items-center justify-center rounded-full" style={{ width: 64, height: 64, boxShadow: here ? "0 0 0 2px #c99a3b" : undefined, background: here ? "#fbf3dc" : undefined, opacity: here ? 1 : 0.86 }}>
                       <CrownIcon plantId={item.plantId} layer={item.layer} size={60} fill={px / 72} seed={`tree:${item.id}`} />
@@ -247,17 +248,51 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
 /** The way back once a plant is marked in the ground, worded as something to do, not as how it stands. */
 export const GROUND_UNDO = "Marked too soon? Take it back out of the ground";
 
+/**
+ * Where the keyboard goes after a press that replaces the button it was on: the
+ * new heading or the new button, never the page itself. Set by the press, read
+ * once by what it made appear, so a page that simply loads takes no focus.
+ */
+let focusNext: "ground-undo" | "ground-mark" | "remember" | null = null;
+function useFocusWhen(key: NonNullable<typeof focusNext>, on: boolean) {
+  const ref = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!on || focusNext !== key) return;
+    focusNext = null;
+    ref.current?.focus();
+  }, [key, on]);
+  return ref;
+}
+
 /** A land design's partner says a plant is in the ground, or takes it back to ready to go in. */
 function GroundMark({ item, inGround }: { item: Item; inGround: boolean }) {
   const { act, busy } = useWedding();
+  const undo = useFocusWhen("ground-undo", inGround);
+  const mark = useFocusWhen("ground-mark", !inGround);
   return (
     <ButtonRow className="!mt-2">
       {inGround ? (
-        <Button variant="quiet" disabled={busy} onClick={() => void act({ step: "item.update", id: item.id, patch: { growing: "ready" } })}>
+        <Button
+          ref={undo as Ref<HTMLButtonElement>}
+          variant="quiet"
+          disabled={busy}
+          onClick={() => {
+            focusNext = "ground-mark";
+            void act({ step: "item.update", id: item.id, patch: { growing: "ready" } });
+          }}
+        >
           {GROUND_UNDO}
         </Button>
       ) : (
-        <Button variant="outline" disabled={busy} onClick={() => void act({ step: "item.update", id: item.id, patch: { growing: "ground" } })}>
+        <Button
+          ref={mark as Ref<HTMLButtonElement>}
+          variant="outline"
+          disabled={busy}
+          onClick={() => {
+            focusNext = "ground-undo";
+            void act({ step: "item.update", id: item.id, patch: { growing: "ground" } });
+          }}
+        >
           It is in the ground
         </Button>
       )}
@@ -277,7 +312,14 @@ function MarkRemembrance({ item }: { item: Item }) {
     <div className="mt-3">
       <p className="wr-hint m-0">{REMEMBRANCE.markHint}</p>
       <ButtonRow className="!mt-2">
-        <Button variant="quiet" disabled={busy} onClick={() => void act({ step: "item.update", id: item.id, patch: { remembrance: true } })}>
+        <Button
+          variant="quiet"
+          disabled={busy}
+          onClick={() => {
+            focusNext = "remember";
+            void act({ step: "item.update", id: item.id, patch: { remembrance: true } });
+          }}
+        >
           {REMEMBRANCE.mark}
         </Button>
       </ButtonRow>
@@ -290,21 +332,35 @@ function RemembranceCard({ item, notes }: { item: Item; notes: Journal[] }) {
   const [name, setName] = useState("");
   const [words, setWords] = useState("");
   const [kept, setKept] = useState(false);
+  // once a name is kept the card shows it, with a quiet Change: the form comes back only when asked for
+  const [changing, setChanging] = useState<string | null>(null);
+  const heading = useFocusWhen("remember", true);
+  const form = !notes.length || changing !== null;
 
   async function keep(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
     const done = await act({ step: "journal.add", itemId: item.id, private: true, text: remembranceText(name, words) });
     if (done) {
+      // a change replaces what was kept, so the tree keeps one telling of it
+      if (changing) await act({ step: "journal.remove", id: changing });
       setName("");
       setWords("");
       setKept(true);
+      setChanging(null);
     }
   }
+  const change = (n: Journal) => {
+    const r = readRemembrance(n.text);
+    setName(r.name);
+    setWords(r.words ?? "");
+    setKept(false);
+    setChanging(n.id);
+  };
 
   return (
     <Card tone="gold" as="section" aria-labelledby="tree-remember">
-      <h2 id="tree-remember" className="m-0 text-2xl font-medium">
+      <h2 id="tree-remember" ref={heading as Ref<HTMLHeadingElement>} tabIndex={-1} className="m-0 text-2xl font-medium">
         {REMEMBRANCE.treeTitle}
       </h2>
       <p className="m-0 mt-2">{REMEMBRANCE.treeLine}</p>
@@ -318,29 +374,41 @@ function RemembranceCard({ item, notes }: { item: Item; notes: Journal[] }) {
               <li key={n.id} data-remember={n.id}>
                 <p className="m-0 text-lg font-medium">{r.name}</p>
                 {r.words ? <p className="m-0 whitespace-pre-wrap">{r.words}</p> : null}
-                <Button variant="quiet" disabled={busy} aria-label={`${REMEMBRANCE.remove}: ${r.name}`} onClick={() => void act({ step: "journal.remove", id: n.id })}>
-                  {REMEMBRANCE.remove}
-                </Button>
+                <ButtonRow className="!mt-1">
+                  <Button variant="quiet" disabled={busy || changing === n.id} aria-label={`${REMEMBRANCE.change}: ${r.name}`} onClick={() => change(n)}>
+                    {REMEMBRANCE.change}
+                  </Button>
+                  <Button variant="quiet" disabled={busy} aria-label={`${REMEMBRANCE.remove}: ${r.name}`} onClick={() => void act({ step: "journal.remove", id: n.id })}>
+                    {REMEMBRANCE.remove}
+                  </Button>
+                </ButtonRow>
               </li>
             );
           })}
         </ul>
       ) : null}
-      <form onSubmit={keep} className="mt-3">
-        <Field label={REMEMBRANCE.nameLabel} value={name} maxLength={LIMITS.name} onChange={(e) => (setName(e.target.value), setKept(false))} required />
-        <TextArea label={REMEMBRANCE.wordsLabel} rows={3} maxLength={LIMITS.note - LIMITS.name - 24} value={words} onChange={(e) => (setWords(e.target.value), setKept(false))} />
-        <ButtonRow>
-          <Button type="submit" variant="outline" disabled={busy || !name.trim()}>
-            {REMEMBRANCE.keep}
-          </Button>
-        </ButtonRow>
-        {kept ? (
-          <p className="m-0" role="status">
-            {REMEMBRANCE.kept}
-          </p>
-        ) : null}
-        {error ? <p className="wr-error m-0">{TROUBLE[error]}</p> : null}
-      </form>
+      {kept && !form ? (
+        <p className="m-0 mt-2" role="status">
+          {REMEMBRANCE.kept}
+        </p>
+      ) : null}
+      {form ? (
+        <form onSubmit={keep} className="mt-3">
+          <Field label={REMEMBRANCE.nameLabel} value={name} maxLength={LIMITS.name} onChange={(e) => (setName(e.target.value), setKept(false))} required />
+          <TextArea label={REMEMBRANCE.wordsLabel} rows={3} maxLength={LIMITS.note - LIMITS.name - 24} value={words} onChange={(e) => (setWords(e.target.value), setKept(false))} />
+          <ButtonRow>
+            <Button type="submit" variant="outline" disabled={busy || !name.trim()}>
+              {REMEMBRANCE.keep}
+            </Button>
+            {changing !== null ? (
+              <Button variant="quiet" onClick={() => (setChanging(null), setName(""), setWords(""))}>
+                {REMEMBRANCE.keepAsIs}
+              </Button>
+            ) : null}
+          </ButtonRow>
+          {error ? <p className="wr-error m-0">{TROUBLE[error]}</p> : null}
+        </form>
+      ) : null}
       <ButtonRow className="!mt-3">
         <Button variant="quiet" disabled={busy} onClick={() => void act({ step: "item.update", id: item.id, patch: { remembrance: false } })}>
           {REMEMBRANCE.unmark}

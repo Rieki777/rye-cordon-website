@@ -21,7 +21,7 @@ import { SEED, dayWords } from "@shared/wedding/dayWords";
 import { LayersSheet, RunHead, RunSheet } from "./LandPrint";
 import MapKey from "@/components/wedding/map/MapKey";
 import { ScaleLine } from "./scale";
-import { clockTime, dayLines, guestCards, longDate, plantList, printName, scrub, seasonOf, speakerName, stakeName } from "./logic";
+import { clockTime, dayLines, guestCards, isPlace, longDate, plantList, printName, scrub, seasonOf, speakerName, stakeName } from "./logic";
 
 export type PartId = "map" | "plants" | "cards" | "speech" | "words" | "stakes" | "eve" | "layers";
 
@@ -175,7 +175,8 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
                     <b>{l.spot}</b>
                     <span>
                       {cap(scrub(item?.label) || scrub(l.text))}
-                      <em>{l.bringers.length ? l.bringers.map(printName).join(", ") : "No one yet"}</em>
+                      {/* a place such as the pond or the mound is never brought, so it has no "No one yet" */}
+                      {l.bringers.length || !isPlace(item) ? <em>{l.bringers.length ? l.bringers.map(printName).join(", ") : "No one yet"}</em> : null}
                     </span>
                   </li>
                 );

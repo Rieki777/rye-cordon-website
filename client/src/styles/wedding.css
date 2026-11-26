@@ -215,10 +215,15 @@
   cursor: not-allowed;
   box-shadow: none;
 }
+/* a resting primary pill often carries a message ("Getting your land ready"): it stays readable, 7:1, and looks
+   at rest by its pale fill, dashed edge and missing shadow rather than by fading */
 .wr-btn-solid:disabled,
 .wr-btn-solid[aria-disabled="true"] {
-  background: #5d7a62;
-  border-color: #5d7a62;
+  opacity: 1;
+  background: var(--wr-sage);
+  border-color: var(--wr-forest);
+  border-style: dashed;
+  color: var(--wr-forest);
 }
 .wr-btnrow {
   display: flex;
@@ -358,6 +363,19 @@ button.wr-chip {
   border-color: var(--wr-forest);
   box-shadow: inset 0 0 0 1px var(--wr-forest);
   color: var(--wr-forest-dark);
+  font-weight: 600;
+}
+/* a tool (Select, Place, a row, a line...) is a pill like every other button, mono caps; it shows it is on as a segment does */
+.wr-seg-btn.wr-seg-pill {
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-family: var(--wr-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.wr-seg-btn.wr-seg-pill[aria-pressed="true"] {
   font-weight: 600;
 }
 .wr-seg-sub {
@@ -888,16 +906,19 @@ textarea.wr-input {
 .wr-frame-content {
   transform-origin: 0 0;
 }
+/* the bar under the map wraps on a narrow map, so its zoom buttons are never cut off by the frame's edge */
 .wr-frame-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
   padding: 6px 8px;
   border-top: 1.5px solid var(--wr-line);
   background: var(--wr-card);
 }
 .wr-frame-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-left: auto;
 }
@@ -1026,6 +1047,36 @@ textarea.wr-input {
   }
 }
 
+/*
+ * The design is the one stage that takes the whole screen for its map: on a
+ * wide screen its stage pills and title share its own left edge (16 px, 24
+ * from 1280 up), so the page starts in one line from top to bottom. Every
+ * other stage keeps the 72rem column, text stages reading in 760 px of it.
+ */
+@media (min-width: 1024px) {
+  .wr-shell[data-stage="design"] .wr-shell-head {
+    max-width: 1680px;
+    /* the design's name and who you are here share one line above the pills, so the map starts higher */
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 16px;
+  }
+  .wr-shell[data-stage="design"] .wr-shell-head > .wr-eyebrow,
+  .wr-shell[data-stage="design"] .wr-shell-head > p {
+    margin-bottom: 0;
+  }
+  .wr-shell[data-stage="design"] .wr-shell-head > nav {
+    flex-basis: 100%;
+  }
+}
+@media (min-width: 1280px) {
+  .wr-shell[data-stage="design"] .wr-shell-head {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+
 /* a slim strip above the shell in the sample wedding */
 .wr-sample-bar {
   box-sizing: border-box;
@@ -1037,6 +1088,12 @@ textarea.wr-input {
   .wr-sample-bar {
     padding-top: 80px;
   }
+}
+/* its choice starts on the same left edge as the stage pills under it */
+.wr-sample-bar > * {
+  max-width: calc(72rem - 32px);
+  margin-left: auto;
+  margin-right: auto;
 }
 /* the bar already cleared the header, so the shell must not do it twice */
 .wr-sample-bar + .wr-shell {

@@ -63,7 +63,7 @@ function Row<T extends string | number>({ label, options, value, onChange, unit,
             aria-pressed={o.value === value}
             aria-label={o.ariaLabel}
             onClick={() => onChange(o.value)}
-            className={`wr-seg-btn whitespace-nowrap ${compact ? "!min-h-11 !px-2.5 !text-[15px]" : "!px-3"}`}
+            className={`wr-seg-btn whitespace-nowrap ${compact ? "!min-h-11 !px-2 !text-[15px]" : "!px-3"}`}
           >
             {o.label}
           </button>
@@ -100,11 +100,13 @@ export default function ViewControls(p: ViewControlsProps) {
     );
   }
   return (
-    <div role="group" aria-label="How the map looks" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-card)] px-2 py-1">
+    // one row above the map: the season, the years, the names, and the layers and key at its right end
+    <div role="group" aria-label="How the map looks" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-card)] px-2 py-1">
       <Row label="Season" options={SEASONS} value={p.season} onChange={p.onSeason} compact />
       <Row label={p.yearsLabel} options={YEARS} value={p.years} onChange={p.onYears} unit="years" compact />
       <Check label="Names" checked={p.labels} onChange={(e) => p.onLabels(e.target.checked)} className="!min-h-11 !py-0" />
-      <Popover label={p.hidden.length ? `Layers and key, ${p.hidden.length} hidden` : "Layers and key"}>
+      {/* a short word on the button keeps the bar to one row; its name for a screen reader stays whole */}
+      <Popover label={p.hidden.length ? `Key, ${p.hidden.length} hidden` : "Key"} ariaLabel={p.hidden.length ? `Layers and key, ${p.hidden.length} hidden` : "Layers and key"}>
         <div className="flex flex-col gap-3">
           <LayerToggles layers={p.layers} hidden={p.hidden} onToggle={p.onToggle} onShowAll={p.onShowAll} />
           <div className="flex flex-col gap-2">

@@ -61,7 +61,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   if (!sample && !stageAllowed(stages, stage, view.role, land)) return <Redirect to={href(homeStage(view.role))} replace />;
 
   return (
-    <div className="wr wr-shell">
+    <div className="wr wr-shell" data-stage={stage}>
       <header className="wr-shell-head wr-noprint">
         {quiet ? (
           <p className="wr-eyebrow m-0 flex flex-wrap items-center justify-between gap-x-4">

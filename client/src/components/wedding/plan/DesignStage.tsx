@@ -125,6 +125,16 @@ import { oneOf, readRemembered, useEvent, useMedia, useNow, useRemembered, write
  * only when what they are given changes, so placing, moving and typing never
  * wait for the gauges, the notes or the palette to be worked out again.
  */
+/** Below this height a phone does not pin its map: a phone turned sideways, or a page zoomed to 200 percent. */
+export const PIN_MIN_H = 560;
+/** The share of the screen the panel under a pinned map keeps, at the least. Less than this, and the map scrolls instead. */
+export const PIN_LEFT = 0.42;
+/**
+ * On a wide screen, about what stands above the map on first load: the site's bar, the stage pills, the one-line
+ * head, the bar of ways to look and the line under it. The map is sized so the whole land shows on the first screen.
+ */
+const WIDE_ABOVE = 330;
+
 const MemoWholeness = memo(Wholeness);
 const MemoSun = memo(SunPanel);
 const MemoNeighbors = memo(NeighborsPanel);
@@ -556,21 +566,47 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   // page under them. Nothing scrolls the page when it loads: the stage's heading and its stage pills stay where they are.
   // How tall the pinned part is, so the panel below can always be brought to its own top without the page running short.
   const [stuck, setStuck] = useState(0);
+  // On a short screen (a phone turned sideways, or text made large) the pinned map would leave too little room for the
+  // panel under it: then the map scrolls with the page and only the tab bar stays pinned.
+  const [pin, setPin] = useState(true);
+  const pinRef = useRef(true);
+  const tabsOnly = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = stage.current;
     if (wide || mode !== "map" || !el) return;
-    // where the pinned part ends on the screen once it has come to rest under the site's bar (64 px, 80 from md up)
-    const read = () => setStuck(Math.round(el.getBoundingClientRect().height + (window.matchMedia?.("(min-width: 768px)").matches ? 80 : 64)));
+    const bar = () => (window.matchMedia?.("(min-width: 768px)").matches ? 80 : 64);
+    const read = () => {
+      const h = window.innerHeight;
+      // the whole block as it would be pinned: the map and its line, and the tabs (inside it, or on their own)
+      const tabs = pinRef.current ? 0 : (tabsOnly.current?.getBoundingClientRect().height ?? 0) + 8;
+      const block = el.getBoundingClientRect().height + tabs;
+      const left = h - bar() - block;
+      // a little give either way, so a line under the map that comes and goes never flips it back and forth
+      const should = h >= PIN_MIN_H && left >= h * (pinRef.current ? PIN_LEFT - 0.02 : PIN_LEFT + 0.02);
+      if (should !== pinRef.current) {
+        pinRef.current = should;
+        setPin(should);
+      }
+      // where the pinned part ends on the screen once it has come to rest under the site's bar (64 px, 80 from md up)
+      const pinnedH = should ? block : (tabsOnly.current?.getBoundingClientRect().height ?? 52) + 8;
+      setStuck(Math.round(pinnedH + bar()));
+    };
     read();
-    if (typeof ResizeObserver === "undefined") return;
+    window.addEventListener("resize", read);
+    if (typeof ResizeObserver === "undefined") return () => window.removeEventListener("resize", read);
     const ro = new ResizeObserver(read);
     ro.observe(el);
-    return () => ro.disconnect();
-  }, [wide, mode]);
+    if (tabsOnly.current) ro.observe(tabsOnly.current);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", read);
+    };
+  }, [wide, mode, pin]);
   /** on a phone: when the panel's top has gone up under the pinned map, bring it back to just under it. The map never moves. */
   const panelToTop = useCallback(() => {
     const el = content.current;
-    const pin = stage.current;
+    // what is pinned: the whole block, or on a short screen the tabs alone
+    const pin = pinRef.current ? stage.current : tabsOnly.current;
     if (!el || !pin || live.current.wide) return;
     const under = pin.getBoundingClientRect().bottom;
     const top = el.getBoundingClientRect().top;
@@ -1200,8 +1236,10 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   /* ---------- the line under the map: what just happened, the tool that is on, Undo and Done ---------- */
 
   const line = said || (tool === "select" && !wide ? "" : hint);
+  // on a phone, while a tool is on, the line under the map keeps room for two lines: a longer line after a tap never
+  // makes the pinned block taller, so the map does not move under the finger between taps
   const statusRow = (
-    <div className="flex flex-col gap-2">
+    <div className={`flex flex-col gap-2 ${!wide && tool !== "select" ? "min-h-[46px] justify-center" : ""}`}>
       {pastLine ? (
         <PastLineAsk
           onYes={() => {
@@ -1333,7 +1371,17 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   // The zoom bar under the picture is about 60 px, so the picture's width follows from the height left and its shape.
   const map = (
     <div ref={mapTop} className="scroll-mt-28" data-design-map>
-      <div className="mx-auto w-full" style={{ maxWidth: wide ? `max(320px, calc((100dvh - 220px - 60px) * ${mapRatio.toFixed(3)}))` : `calc((min(46dvh, 390px) - 60px) * ${mapRatio.toFixed(3)})` }}>
+      <div
+        className="mx-auto w-full"
+        style={{
+          // a phone whose map is not pinned (a short screen) lets the map take the page's width, up to most of the screen's height
+          maxWidth: wide
+            ? `max(320px, calc((100dvh - ${WIDE_ABOVE}px - 60px) * ${mapRatio.toFixed(3)}))`
+            : pin
+              ? `calc((min(46dvh, 390px) - 60px) * ${mapRatio.toFixed(3)})`
+              : `max(260px, calc((85dvh - 60px) * ${mapRatio.toFixed(3)}))`,
+        }}
+      >
         <EditorMap
           plan={shownPlan}
           ground={ground}
@@ -1462,17 +1510,18 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     </div>
   );
   const header = wide ? (
-    <header className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-      <div className="min-w-0">
+    // one line: the land in a few words, the stage's name and Map or List, so the map starts high on the page
+    <header className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0">
+        <h1 className="wr-title m-0 !text-[2rem] !leading-tight">{STAGE_COPY.design.title}</h1>
         <p className="wr-eyebrow m-0">{landSummary(plan.land)}</p>
-        <h1 className="wr-title m-0">{STAGE_COPY.design.title}</h1>
       </div>
       {seeAs}
     </header>
   ) : (
     // on a phone the title and Map or List share one short row, so the map and its tabs come on the screen sooner
     <header className="mb-2 flex flex-col gap-0.5">
-      <p className="wr-eyebrow m-0 text-[11px] leading-tight">{landSummary(plan.land)}</p>
+      <p className="wr-eyebrow m-0 text-[12.5px] leading-tight">{landSummary(plan.land)}</p>
       <div className="flex items-center justify-between gap-3">
         <h1 className="wr-title m-0 min-w-0 !text-[1.75rem] !leading-tight">{STAGE_COPY.design.title}</h1>
         {seeAs}
@@ -1568,7 +1617,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     const cols = "lg:grid-cols-[208px_minmax(0,1fr)_296px] xl:grid-cols-[236px_minmax(0,1fr)_330px]";
     return (
       <DesignActContext.Provider value={designAct}>
-        <div className="wr mx-auto w-full max-w-[1680px] px-4 pb-14 pt-4 xl:px-6">
+        <div className="wr wr-design-wide mx-auto w-full max-w-[1680px] px-4 pb-14 pt-2 xl:px-6">
           {header}
           {startOverAsk ? <div className="mb-3">{startOverAsk}</div> : null}
           {mode === "map" ? (
@@ -1635,12 +1684,24 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         {mode === "map" ? (
           <>
             {/* pinned under the site's bar: the map, the line that says what is happening, and the tabs. The page scrolls under them. */}
-            <div ref={stage} data-design-pinned className="sticky top-16 z-20 -mx-4 flex flex-col gap-2 bg-[var(--wr-paper)] px-4 pb-2 pt-1 md:top-20">
+            {/* on a short screen the map and its line scroll with the page, and only the tabs are pinned */}
+            <div
+              ref={stage}
+              data-design-pinned={pin ? "" : undefined}
+              data-design-unpinned={pin ? undefined : ""}
+              className={`${pin ? "sticky top-16 z-20 md:top-20" : "relative"} -mx-4 flex flex-col gap-2 bg-[var(--wr-paper)] px-4 pb-2 pt-1`}
+            >
               {map}
               {statusRow}
-              <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} />
-              <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-3 bg-gradient-to-b from-[var(--wr-paper)] to-transparent" />
+              {pin ? <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} /> : null}
+              {pin ? <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-3 bg-gradient-to-b from-[var(--wr-paper)] to-transparent" /> : null}
             </div>
+            {pin ? null : (
+              <div ref={tabsOnly} data-design-tabs-pinned className="sticky top-16 z-20 -mx-4 bg-[var(--wr-paper)] px-4 pb-2 pt-1 md:top-20">
+                <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} />
+                <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-3 bg-gradient-to-b from-[var(--wr-paper)] to-transparent" />
+              </div>
+            )}
             <DetailSheet
               floor={mapTop}
               open={details && !!selected}

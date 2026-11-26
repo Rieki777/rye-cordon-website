@@ -569,7 +569,7 @@ describe("the design stage", () => {
     expect(t).toContain("Its layer");
     expect(t).toContain("Shrub");
     expect(t).toContain("Duplicate");
-    expect(t).toContain("Place more like this");
+    expect(t).toContain("More like this");
     expect(t).toContain("How many plants");
   });
 
@@ -2624,7 +2624,7 @@ import type { Compass } from "../../shared/wedding/types";
 import { PHONE_TABS, SIDE_TABS, rememberKeys } from "../../client/src/components/wedding/plan/StageTabs";
 import { readRemembered, writeRemembered, oneOf } from "../../client/src/components/wedding/plan/hooks";
 import { asItemIn, landBack, runUndo, saidFor, undoPlanFor } from "../../client/src/components/wedding/plan/undo";
-import { PAST_LINE, PastLineAsk } from "../../client/src/components/wedding/plan/DesignStage";
+import { PAST_LINE, PIN_LEFT, PIN_MIN_H, PastLineAsk } from "../../client/src/components/wedding/plan/DesignStage";
 import HomeLook, { LOOK_WORDS } from "../../client/src/components/wedding/plan/HomeLook";
 import { lookSaid } from "../../client/src/components/wedding/plan/ItemPanel";
 import { GrownUpExit, exitAnswerOk, exitSum } from "../../client/src/components/wedding/plan/ChildCorner";
@@ -2672,7 +2672,8 @@ describe("the design stage's tabs", () => {
     expect(tx(html)).toContain("Nothing chosen yet");
     // the slim bar above the map holds the season, the years, the names and the layers popover
     expect(html).toContain('aria-label="How the map looks"');
-    expect(tx(html)).toContain("Layers and key");
+    // the button says Key, so the bar is one row; its name is whole for a screen reader
+    expect(html).toContain('aria-label="Layers and key"');
   });
 
   it("opens on the tab the test asks for, as a remembered tab would", () => {
@@ -2973,6 +2974,13 @@ describe("the phone's half sheet", () => {
     expect(sheetTop(300, 664, 640)).toBe(544);
     expect(sheetTop(300, 800)).toBe(300);
   });
+  it("starts under the tabs on a short screen too, so they are never covered", () => {
+    // 390 by 664: the tabs end at 453, below two thirds of the screen (445)
+    expect(halfTop(453, 664)).toBe(453);
+    expect(sheetTop(453, 664, 420)).toBe(453);
+    // a tab bar lower still leaves the sheet its room
+    expect(halfTop(560, 664)).toBe(484);
+  });
 });
 
 describe("the rails beside the wide map", () => {
@@ -3002,7 +3010,10 @@ describe("the selection on the editing map", () => {
 describe("the design stage's layout", () => {
   it("pins the map and the tabs on a phone, and lets the panel flow in the page", () => {
     const html = drawFor(h(DesignStage, { layout: "phone" }), landDocs());
-    expect(html).toMatch(/data-design-pinned="true" class="sticky top-16/);
+    expect(html).toMatch(/data-design-pinned="" class="sticky top-16/);
+    // the limits under which a short screen lets the map scroll and pins only the tabs
+    expect(PIN_MIN_H).toBe(560);
+    expect(PIN_LEFT).toBeGreaterThanOrEqual(0.4);
     expect(html).toContain("data-design-panels");
     // no inner scroll box and no fixed height for the panels
     expect(html).not.toContain("h-[calc(100dvh-4rem)]");
@@ -3014,7 +3025,7 @@ describe("the design stage's layout", () => {
   it("gives a wide screen three columns, a tall map, rails that stay with a fade, and the way to settings in More", () => {
     const html = drawFor(h(DesignStage, { layout: "wide" }), landDocs());
     expect(html).toContain("grid-cols-[236px_minmax(0,1fr)_330px]");
-    expect(html).toContain("100dvh - 220px");
+    expect(html).toContain("100dvh - 330px");
     expect(html).toMatch(/data-design-rail="left"/);
     expect(html).toMatch(/data-design-rail="right"/);
     expect(html).toContain("data-rail-fade");

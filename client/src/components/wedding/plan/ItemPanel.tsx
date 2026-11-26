@@ -200,7 +200,7 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
             Duplicate
           </Button>
           <Button variant="outline" className="!px-2" onClick={() => onStamp(item)}>
-            Place more like this
+            More like this
           </Button>
         </div>
       ) : null}

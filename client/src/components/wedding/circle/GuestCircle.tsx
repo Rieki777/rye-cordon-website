@@ -62,7 +62,7 @@ export default function GuestCircle() {
                 <li key={cl.id}>
                   <Card tone="selected" as="article">
                     <p className="m-0 flex items-start justify-between gap-3">
-                      <span className="text-lg font-semibold">{stretchWords(it, share, cl.qty)}</span>
+                      <span className="text-lg font-semibold">{cap(stretchWords(it, share, cl.qty))}</span>
                       {spots[it.id] !== undefined ? <SpotDisc n={spots[it.id]} small /> : null}
                     </p>
                     <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>

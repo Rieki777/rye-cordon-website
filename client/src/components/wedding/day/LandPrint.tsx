@@ -17,7 +17,7 @@ import { designTitle } from "@shared/wedding/terms";
 import type { Compass, View } from "@shared/wedding/types";
 import { LAND_PRINT } from "@shared/wedding/wordsCopy";
 import { ScaleLine } from "./scale";
-import { plantsByLayer, scrub } from "./logic";
+import { cap, plantsByLayer, scrub } from "./logic";
 
 const WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
 
@@ -95,7 +95,7 @@ export function LayersSheet({ view, spots }: { view: View; spots?: Record<string
                         {spots[r.itemId] ?? ""}
                       </b>
                     ) : null}
-                    <span className="wp-plants-what">{r.name}</span>
+                    <span className="wp-plants-what">{cap(r.name)}</span>
                     <span className="wp-plants-qty">
                       {r.qty}
                       <span className="sr-only"> {r.qty === 1 ? "plant" : "plants"}</span>

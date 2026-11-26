@@ -42,10 +42,17 @@ export function openerNow(el: Focusable | null, hit: string | null, doc: Documen
   return null;
 }
 
-/** Where the half sheet's top edge sits: where the tabs begin, but never higher than a third of the screen nor lower than two thirds. */
+/**
+ * Where the half sheet's top edge sits: under the tabs, so a tab can always be
+ * tapped, and never higher than a third of the screen. On a short screen the
+ * tabs can sit lower than two thirds down, and the sheet still starts under
+ * them; it only stops 180 px above the foot, so it keeps room for itself.
+ */
 export function halfTop(anchorTop: number, viewH: number): number {
-  return Math.round(Math.min(viewH * 0.67, Math.max(viewH * 0.33, anchorTop)));
+  return Math.round(Math.min(viewH - SHEET_ROOM, Math.max(viewH * 0.33, anchorTop)));
 }
+/** The least the half sheet keeps for itself at the foot of the screen. */
+export const SHEET_ROOM = 180;
 
 /** The half sheet's top, kept below the map's foot (its zoom buttons) when there is one. */
 export function sheetTop(anchorTop: number, viewH: number, floorBottom?: number): number {
@@ -113,6 +120,10 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     const ask = () => {
       if (!frame) frame = requestAnimationFrame(read);
     };
+    // tabs that sit lower than the sheet can start (a short screen, or a page not yet scrolled) are brought up just
+    // enough to sit above it, so the sheet never covers them and the thing chosen on the map stays in view
+    const a0 = anchor.current?.getBoundingClientRect();
+    if (a0 && height === "half" && a0.bottom > window.innerHeight - SHEET_ROOM) window.scrollBy({ top: a0.bottom - (window.innerHeight - SHEET_ROOM), behavior: "auto" });
     read();
     window.addEventListener("scroll", ask, { passive: true });
     window.addEventListener("resize", ask);

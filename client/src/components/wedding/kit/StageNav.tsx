@@ -48,9 +48,32 @@ export function StageNav({ stages, current, base, className, label = "Stages of 
     return () => window.removeEventListener("resize", measure);
   }, [measure]);
 
+  // On a wide screen the pills wrap onto rows. The rows are kept about even, so no part is left alone on a row of its
+  // own (ten parts at 1440 used to leave Settings by itself): the row is narrowed to what an even split needs.
+  const [even, setEven] = useState<number | null>(null);
+  useEffect(() => {
+    const ol = list.current;
+    const nav = ol?.parentElement;
+    if (!ol || !nav) return;
+    const read = () => {
+      if (!window.matchMedia?.("(min-width: 1024px)").matches) return setEven(null);
+      const items = Array.from(ol.children) as HTMLElement[];
+      const gap = 6;
+      const widths = items.map((li) => li.offsetWidth);
+      const total = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, items.length - 1) + 4;
+      const room = nav.clientWidth;
+      if (!items.length || total <= room) return setEven(null);
+      const rows = Math.ceil(total / room);
+      setEven(Math.min(room, Math.ceil(total / rows + Math.max(...widths))));
+    };
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, [stages]);
+
   return (
     <nav aria-label={label} className={cx("wr-stagenav-wrap", className)} data-more-left={more.left} data-more-right={more.right}>
-      <ol ref={list} className={cx("wr-stagenav")} onScroll={measure}>
+      <ol ref={list} className={cx("wr-stagenav")} onScroll={measure} style={even ? { maxWidth: even } : undefined}>
         {stages.map((s) => (
           <li key={s.id}>
             <Link

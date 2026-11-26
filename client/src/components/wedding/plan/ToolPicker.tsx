@@ -53,11 +53,11 @@ export default function ToolPicker({ tool, onTool, planId, onList }: ToolPickerP
   return (
     <div className="flex flex-col gap-2">
       <div role="group" aria-label="Tools" className="grid grid-cols-2 gap-2">
-        <button type="button" className="wr-seg-btn inline-flex items-center justify-center gap-2 !min-h-12" aria-pressed={tool === "select"} aria-label="Select a thing" onClick={() => onTool("select")}>
+        <button type="button" className="wr-seg-btn wr-seg-pill inline-flex items-center justify-center gap-2 !min-h-12" aria-pressed={tool === "select"} aria-label="Select a thing" onClick={() => onTool("select")}>
           <MousePointer2 aria-hidden size={18} />
           Select
         </button>
-        <button type="button" className="wr-seg-btn inline-flex items-center justify-center gap-2 !min-h-12" aria-pressed={tool === "place"} aria-label="Place a thing" onClick={() => onTool("place")}>
+        <button type="button" className="wr-seg-btn wr-seg-pill inline-flex items-center justify-center gap-2 !min-h-12" aria-pressed={tool === "place"} aria-label="Place a thing" onClick={() => onTool("place")}>
           <Sprout aria-hidden size={18} />
           Place
         </button>
@@ -69,7 +69,7 @@ export default function ToolPicker({ tool, onTool, planId, onList }: ToolPickerP
       <div id={`more-tools-${planId}`} hidden={!open}>
         <div role="group" aria-label="More tools" className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 lg:grid-cols-1">
           {MORE_TOOLS.map((t) => (
-            <button key={t.value} type="button" className="wr-seg-btn !text-[16px] whitespace-nowrap" aria-pressed={tool === t.value} onClick={() => onTool(t.value)}>
+            <button key={t.value} type="button" className="wr-seg-btn wr-seg-pill whitespace-nowrap" aria-pressed={tool === t.value} onClick={() => onTool(t.value)}>
               {t.label}
             </button>
           ))}

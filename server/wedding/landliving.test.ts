@@ -326,7 +326,9 @@ describe("a remembrance tree", () => {
   it("shows its partners a quiet card with the books' telling, the law and the kept words, listed once", () => {
     const html = page("partner");
     const t = text(html);
-    for (const s of [REMEMBRANCE.treeTitle, REMEMBRANCE.treeLine, REMEMBRANCE.treeBooks, REMEMBRANCE.law, REMEMBRANCE.nameLabel, REMEMBRANCE.wordsLabel, REMEMBRANCE.keep, REMEMBRANCE.unmark]) expect(t, s).toContain(s);
+    for (const s of [REMEMBRANCE.treeTitle, REMEMBRANCE.treeLine, REMEMBRANCE.treeBooks, REMEMBRANCE.law, REMEMBRANCE.change, REMEMBRANCE.unmark]) expect(t, s).toContain(s);
+    // once a name is kept the card shows it with a quiet Change, not an empty form under it
+    for (const s of [REMEMBRANCE.nameLabel, REMEMBRANCE.wordsLabel, REMEMBRANCE.keep]) expect(t, s).not.toContain(s);
     expect(t).toContain("Elsbeth");
     expect(t).toContain("She kept bees.");
     // the kept words are on the card, not again in the notes below
