@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FOREST_KEY, clearForest, forestKey, forestSummary, loadForest, parseForest, saveForest } from "../client/src/components/living/forestStore";
+import { FOREST_KEY, clearForest, forestKey, forestSummary, forestTally, loadForest, parseForest, saveForest } from "../client/src/components/living/forestStore";
 
 describe("parseForest", () => {
   it("returns an empty forest for nothing, junk or another version", () => {
@@ -35,8 +35,8 @@ describe("parseForest", () => {
   });
 });
 
-describe("a garden on every painting", () => {
-  it("keeps each land's plants apart, and counts what you found on every land", () => {
+describe("a garden on every page", () => {
+  it("keeps each garden's plants apart, and counts what you found in every garden", () => {
     const mem = new Map<string, string>();
     const ls = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
     const g = globalThis as unknown as { localStorage?: unknown };
@@ -44,16 +44,20 @@ describe("a garden on every painting", () => {
     g.localStorage = ls;
     try {
       saveForest({ v: 1, plants: [{ id: "mango", u: 0.3, v: 0.5, s: 1, f: false }], found: ["mango"], ships: ["whale"], village: [] });
-      saveForest({ v: 1, plants: [{ id: "banana", u: 0.6, v: 0.4, s: 1, f: false }], found: ["banana"], ships: [], village: [] }, "golden");
+      saveForest({ v: 1, plants: [{ id: "banana", u: 0.6, v: 0.4, s: 1, f: false }], found: ["banana"], ships: [], village: [] }, "roles");
+      saveForest({ v: 1, plants: [], found: [], ships: [], village: [{ id: "greenhouse", u: 0.4, v: 0.6, s: 1 }] }, "sources");
       // the home page keeps the original key, so older gardens come back
       expect(mem.has(FOREST_KEY)).toBe(true);
-      expect(mem.has(forestKey("golden"))).toBe(true);
-      const golden = loadForest("golden");
+      expect(mem.has(forestKey("roles"))).toBe(true);
+      const golden = loadForest("roles");
       expect(golden.plants.map((p) => p.id)).toEqual(["banana"]);
       expect(golden.found.sort()).toEqual(["banana", "mango"]);
       expect(golden.ships).toEqual(["whale"]);
       expect(loadForest().plants.map((p) => p.id)).toEqual(["mango"]);
-      expect(loadForest("cascadia").plants).toEqual([]);
+      expect(loadForest("contact").plants).toEqual([]);
+      // the whole forest, and the whole forest but one garden
+      expect(forestTally()).toEqual({ plants: 2, buildings: 1, gardens: 3 });
+      expect(forestTally("roles")).toEqual({ plants: 1, buildings: 1, gardens: 2 });
       clearForest();
       expect(mem.size).toBe(0);
     } finally {

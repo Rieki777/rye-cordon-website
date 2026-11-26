@@ -14,6 +14,8 @@
 import { useEffect, useRef } from "react";
 import { PAINT_V, publishPaint } from "@/components/living/forest";
 import { FieldGuide } from "@/components/living/LivingGround";
+import { gardenFor } from "@shared/gardens";
+import { useLocation } from "wouter";
 
 export { PAINT_V };
 
@@ -33,6 +35,9 @@ export default function ScrollPainting({
   garden?: boolean;
 }) {
   const imgRef = useRef<HTMLImageElement>(null);
+  // every painted page is its own garden
+  const [path] = useLocation();
+  const gardenId = gardenFor(path);
 
   useEffect(() => {
     const img = imgRef.current;
@@ -137,7 +142,7 @@ export default function ScrollPainting({
           />
         </picture>
       </div>
-      {garden && <FieldGuide painting={painting} />}
+      {garden && <FieldGuide key={gardenId} painting={painting} garden={gardenId} />}
     </>
   );
 }

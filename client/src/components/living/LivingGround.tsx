@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BUILDINGS, LAYERS, PLANTS, SHIPS, VILLAGE_SHEET, paint, onPaint, type Building, type Plant, type Ship } from "./forest";
 import { loadZones, nearestOf, zoneOf, type Zone } from "./zones";
-import { clearForest, forestSummary, loadForest, saveForest } from "./forestStore";
+import { clearForest, forestSummary, forestTally, loadForest, saveForest } from "./forestStore";
 import { FILM_COUNT, filmsSeen } from "./VideoZeppelin";
 import { canForestSound, setForestLayers, setForestSound } from "./forestSound";
 import { LITE } from "@/lib/lite";
@@ -85,6 +85,7 @@ export default function LivingGround({
   onPickHut,
   apiRef,
   painting = "coastal",
+  garden = "home",
 }: {
   onFound: (ids: string[], latest: Plant | null, isNew: boolean, quiet?: boolean) => void;
   onShip: (ids: string[], latest: Ship | null, isNew: boolean, quiet?: boolean) => void;
@@ -93,6 +94,8 @@ export default function LivingGround({
   apiRef: React.MutableRefObject<ForestApi | null>;
   /** which scroll painting is behind the page; its zone mask says what a tap does */
   painting?: string;
+  /** which page's garden this is: where it's saved, and whose trail it draws */
+  garden?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const skyRef = useRef<HTMLDivElement>(null);
@@ -170,7 +173,7 @@ export default function LivingGround({
       } catch {
         /* storage blocked: counted as a returning traveler */
       }
-      fetch("/api/trail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plants: batch, first, p: painting }), keepalive: true })
+      fetch("/api/trail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plants: batch, first, p: garden }), keepalive: true })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => d && window.dispatchEvent(new CustomEvent("trail:stats", { detail: { plants: d.plants, travelers: d.travelers } })))
         .catch(() => {});
@@ -178,7 +181,7 @@ export default function LivingGround({
     };
     const loadOthers = () => {
       // the home page asks plainly, so its cached answer is shared with older pages
-      fetch(painting === "coastal" ? "/api/trail" : `/api/trail?p=${painting}`)
+      fetch(garden === "home" ? "/api/trail" : `/api/trail?p=${garden}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((d: { plants: number; travelers: number; recent: Array<{ id: string; u: number; v: number }> } | null) => {
           if (!d) return;
@@ -240,7 +243,7 @@ export default function LivingGround({
         found: Array.from(found),
         ships: Array.from(shipsFound),
         village: village.filter((h) => !h.dying).map((h) => ({ id: h.b.id, u: r5(h.u), v: r5(h.v), s: r5(h.size) })),
-      }, painting);
+      }, garden);
     };
     const persist = () => {
       clearTimeout(saveT);
@@ -1186,7 +1189,7 @@ export default function LivingGround({
     let floatT = 0;
     let restoreT2 = 0;
     const restore = () => {
-      const s = loadForest(painting);
+      const s = loadForest(garden);
       const old = performance.now() - 60000; // long since grown: no bounce, no ripple
       const drawn = W < 760 ? 34 : 72;
       held = s.plants.slice(0, Math.max(0, s.plants.length - drawn)) as typeof held;
@@ -1434,7 +1437,7 @@ export default function LivingGround({
       alive = false;
       delete (window as unknown as { __lg?: object }).__lg;
     };
-  }, [apiRef, painting]);
+  }, [apiRef, painting, garden]);
 
   return (
     <>
@@ -1447,10 +1450,13 @@ export default function LivingGround({
 }
 
 /* The field guide: a small chip that counts what you've grown. */
-export function FieldGuide({ painting = "coastal" }: { painting?: string }) {
+export function FieldGuide({ painting = "coastal", garden = "home" }: { painting?: string; garden?: string }) {
   const api = useRef<ForestApi | null>(null);
   // what you grew last time, so the chip is right from the first paint
-  const [boot] = useState(() => forestSummary(loadForest(painting)));
+  const [boot] = useState(() => forestSummary(loadForest(garden)));
+  // every other page's garden, so the guide counts the whole forest
+  const [elsewhere] = useState(() => forestTally(garden));
+  const [here, setHere] = useState(() => loadForest(garden).plants.length);
   const [found, setFound] = useState<string[]>(boot.ids);
   const [films, setFilms] = useState<string[]>([]);
   const [sound, setSound] = useState(false);
@@ -1466,6 +1472,10 @@ export function FieldGuide({ painting = "coastal" }: { painting?: string }) {
   }, [found]);
   const [ships, setShips] = useState<string[]>(boot.ships);
   const [open, setOpen] = useState(false);
+  // what's growing in this garden, read fresh whenever the guide opens
+  useEffect(() => {
+    if (open) setHere(loadForest(garden).plants.length);
+  }, [open, garden]);
   // see = the cards step aside; build = the village builder is open
   const [view, setView] = useState<ForestMode>("normal");
   const [seeHere, setSeeHere] = useState(0);
@@ -1635,7 +1645,8 @@ export function FieldGuide({ painting = "coastal" }: { painting?: string }) {
   const onVillage = ({ n, b, did }: VillageNews) => {
     setVillage(n);
     if (did === "placed" || did === "removed" || did === "restored" || did === "cleared") {
-      window.dispatchEvent(new CustomEvent("village:change", { detail: { n } }));
+      // base camp counts every garden's buildings
+      window.dispatchEvent(new CustomEvent("village:change", { detail: { n: (did === "cleared" ? 0 : elsewhere.buildings) + n } }));
     }
     const word = n === 1 ? "building" : "buildings";
     if (did === "placed" && b) setBuildMsg(`Placed ${b.a} ${b.name.toLowerCase()}. ${n} ${word}.`);
@@ -1766,12 +1777,18 @@ export function FieldGuide({ painting = "coastal" }: { painting?: string }) {
 
   const n = found.length;
   const layerCount = new Set(found.map((id) => PLANTS.find((p) => p.id === id)!.layer)).size;
+  // the whole forest: this garden live, every other garden as it was saved
+  const cleared = n === 0 && village === 0;
+  const allPlants = (cleared ? 0 : elsewhere.plants) + here;
+  const allBuildings = (cleared ? 0 : elsewhere.buildings) + village;
+  const allGardens = (cleared ? 0 : elsewhere.gardens) + (here || village ? 1 : 0);
+  const plural = (k: number, one: string, many: string) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
   // the builder is open from the start; the chip waits for your first planting so it isn't noise
   const showBuildChip = n > 0 || village > 0;
 
   return (
     <>
-      <LivingGround painting={painting} onFound={onFound} onShip={onShip} onVillage={onVillage} onPickHut={setHutPick} apiRef={api} />
+      <LivingGround painting={painting} garden={garden} onFound={onFound} onShip={onShip} onVillage={onVillage} onPickHut={setHutPick} apiRef={api} />
       {/* the chip comes first, so Tab moves from it straight into the open panel */}
       <div ref={guideRef} className={`lg-guide${atTop && !open ? " is-top" : ""}`} data-no-sprout>
         {showBuildChip && view === "normal" && !open && (
@@ -1818,10 +1835,17 @@ export function FieldGuide({ painting = "coastal" }: { painting?: string }) {
             <p className="text-[0.88rem] leading-snug mt-1.5 mb-3" style={{ color: "rgba(36,38,29,.8)" }}>
               A food forest grows in nine layers, from tall trees down to the fungi. Find all 27 plants.
             </p>
+            {allGardens > 0 && (
+              <p className="text-[0.84rem] leading-snug mb-3" style={{ color: "rgba(36,38,29,.8)" }}>
+                Every painted page is its own garden, and this guide counts them all as one forest:{" "}
+                {plural(allPlants, "plant", "plants")} and {plural(allBuildings, "building", "buildings")} in{" "}
+                {plural(allGardens, "garden", "gardens")}.
+              </p>
+            )}
             {trail && trail.plants > 0 && (
               <p className="lg-trail text-[0.84rem] leading-snug mb-3">
                 The faint plants are other travelers'. {trail.travelers > 1 ? `${trail.travelers.toLocaleString("en-US")} travelers have` : "Travelers have"} planted{" "}
-                {trail.plants.toLocaleString("en-US")} here so far.
+                {trail.plants.toLocaleString("en-US")} across the site so far.
               </p>
             )}
             {LITE && (
@@ -1848,9 +1872,7 @@ export function FieldGuide({ painting = "coastal" }: { painting?: string }) {
               </span>
             </div>
             <div className="lg-sky-row">
-              <span className="lg-layer-name">
-                Village · {village} {village === 1 ? "building" : "buildings"}
-              </span>
+              <span className="lg-layer-name">Village · {plural(allBuildings, "building", "buildings")}</span>
               <span className="text-[0.8rem] leading-snug" style={{ color: "rgba(36,38,29,.75)" }}>
                 {village ? "Your village is growing. See your forest to add more." : "See your forest, then build a village on the open land."}
               </span>
@@ -1950,7 +1972,7 @@ export function FieldGuide({ painting = "coastal" }: { painting?: string }) {
           <div className="lg-build-head">
             <div className="min-w-0">
               <p className="lg-layer-name" style={{ color: "#4b6b3a" }}>
-                Village builder · {village} {village === 1 ? "building" : "buildings"}
+                Village builder · {allBuildings > village ? `${village} here, ${allBuildings} in all` : plural(village, "building", "buildings")}
               </p>
               <p id="lg-build-title" className="mpe-display lg-build-title">
                 Build the village with me
