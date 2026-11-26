@@ -7,10 +7,12 @@
  */
 
 import { Button, ButtonRow, Card, Check, Notice, Page, Progress } from "@/components/wedding/kit";
+import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
 import { STAGE_COPY } from "@shared/wedding/copy";
 import { eveList, plantCounts, plantingWindow } from "@shared/wedding/land";
+import { seasonOn } from "@shared/wedding/year";
 import { countSentence, dayWords } from "./helpers";
 
 export default function EveStage() {
@@ -35,6 +37,20 @@ function Eve() {
   return (
     <Page title={c.title} lead={c.lead} hand={c.hand}>
       <div className="flex flex-col gap-8">
+        <section aria-labelledby="eve-land" className="flex flex-col gap-3">
+          <h2 id="eve-land" className="m-0 text-2xl font-medium">
+            The land this evening
+          </h2>
+          <MapFrame plan={view.plan}>
+            <LandMap
+              plan={view.plan}
+              season={view.day.date ? seasonOn(view.day.date, view.plan.land.hemisphere) : "spring"}
+              years={0}
+              mood="dusk"
+              label="The land from above on the evening before, with lanterns lit at the house and the mound and fireflies over the meadow."
+            />
+          </MapFrame>
+        </section>
         <section aria-labelledby="eve-list">
           <h2 id="eve-list" className="m-0 mb-3 text-2xl font-medium">
             The evening's work

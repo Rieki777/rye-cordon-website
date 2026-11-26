@@ -638,6 +638,68 @@ textarea.wr-input {
   pointer-events: none;
   -webkit-user-drag: none;
 }
+/* dusk: fireflies drift and blink in a few groups, each at its own pace; they hold still for anyone who asks for less motion */
+.wr-map .wr-fireflies {
+  animation: wr-firefly 5.2s ease-in-out infinite;
+}
+.wr-map .wr-ff-1 {
+  animation-duration: 6.8s;
+  animation-delay: -1.4s;
+}
+.wr-map .wr-ff-2 {
+  animation-duration: 4.4s;
+  animation-delay: -2.6s;
+}
+.wr-map .wr-ff-3 {
+  animation-duration: 7.6s;
+  animation-delay: -0.7s;
+}
+.wr-map .wr-ff-4 {
+  animation-duration: 5.9s;
+  animation-delay: -3.3s;
+}
+.wr-map .wr-ff-5 {
+  animation-duration: 8.3s;
+  animation-delay: -4.8s;
+}
+.wr-map .wr-glowcaps {
+  animation: wr-glowcap 6s ease-in-out infinite;
+}
+@keyframes wr-firefly {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: translate(0, 0);
+  }
+  35% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(0.7px, -0.9px);
+  }
+  70% {
+    opacity: 0.35;
+  }
+  85% {
+    opacity: 0.95;
+    transform: translate(-0.5px, 0.4px);
+  }
+}
+@keyframes wr-glowcap {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wr-map .wr-fireflies,
+  .wr-map .wr-glowcaps {
+    animation: none;
+  }
+}
 .wr-map .wr-hit {
   cursor: pointer;
   outline: none;

@@ -8,6 +8,7 @@
 import { memo, useId, type ReactNode, type SVGAttributes } from "react";
 import type { Point } from "@shared/wedding/types";
 import type { ClaimInfo, Foot, LabelSpot } from "./model";
+import { rng } from "./palette";
 import { clip } from "./model";
 import { CREAM, GOLD, GOLD_LIGHT, INK, RIVER, SUGGEST, n2 } from "./palette";
 
@@ -233,6 +234,108 @@ export const PinsLayer = memo(function PinsLayer({ pins, s, size, w }: { pins: P
           </g>
         );
       })}
+    </g>
+  );
+});
+
+/* ---------------- dusk: the evening before ---------------- */
+
+/** Long soft shadows falling east, laid on the ground before anything is planted on it. */
+export const DuskShadows = memo(function DuskShadows({ feet, u }: { feet: Foot[]; u: number }) {
+  let d = "";
+  let n = 0;
+  for (const f of feet) {
+    // only what stands up casts a shadow: trees and buildings, not a pond, a garden or a grove's whole plot
+    if (f.shape !== "circle" || n > 500) continue;
+    n++;
+    const r = Math.min(Math.max(f.rx, f.ry, 0.8 * u), 6 * u);
+    const rx = r * 1.7;
+    const ry = Math.max(f.ry, 0.6 * u) * 0.8;
+    const cx = f.cx + r * 1.2;
+    const cy = f.cy + r * 0.3;
+    d += `M${n2(cx - rx)} ${n2(cy)}a${n2(rx)} ${n2(ry)} 0 1 0 ${n2(rx * 2)} 0a${n2(rx)} ${n2(ry)} 0 1 0 ${n2(-rx * 2)} 0Z`;
+  }
+  return <path className="wr-dusk-shadows" d={d} fill="#2a2a4a" fillOpacity={0.2} pointerEvents="none" />;
+});
+
+/** What stands where at dusk: the places that carry a lantern, the water, the groves. */
+export interface DuskSpots {
+  lanterns: { x: number; y: number; r: number }[];
+  ponds: Foot[];
+  groves: Foot[];
+}
+
+/**
+ * The evening light itself, laid over the painted land: a veil of dusk, warm
+ * lantern light at the house and the mound, a glow on the pond with the
+ * first stars in it, glowing mushrooms under the groves, and fireflies over
+ * the meadow. The fireflies drift in a few groups, so a great many of them
+ * cost almost nothing; they hold still for anyone who asks for less motion.
+ * `glow` turns the lights up or down.
+ */
+export const DuskLayer = memo(function DuskLayer({ w, d, u, spots, glow = 1 }: { w: number; d: number; u: number; spots: DuskSpots; glow?: number }) {
+  const id = `wrdk${useId().replace(/\W/g, "")}`;
+  const rnd = rng(`dusk:${w}x${d}`);
+  const dots = (pts: Point[]) => pts.map((p) => `M${n2(p.x)} ${n2(p.y)}h0`).join("");
+  // fireflies: over the whole land, and thick over the water
+  const many = Math.max(60, Math.min(260, Math.round(((w * d) / (u * u) / 55) * glow)));
+  const groups: Point[][] = [[], [], [], [], [], []];
+  for (let i = 0; i < many; i++) groups[i % 6].push({ x: rnd() * w, y: rnd() * d });
+  for (const p of spots.ponds) for (let i = 0; i < 14 * glow; i++) groups[i % 6].push({ x: p.cx + (rnd() - 0.5) * p.rx * 2.8, y: p.cy + (rnd() - 0.5) * p.ry * 2.8 });
+  const caps: Point[] = [];
+  for (const g of spots.groves) {
+    const n = Math.max(3, Math.min(12, Math.round((g.rx * g.ry) / (30 * u * u))));
+    for (let i = 0; i < n; i++) caps.push({ x: g.cx + (rnd() - 0.5) * g.rx * 1.7, y: g.cy + (rnd() - 0.5) * g.ry * 1.7 });
+  }
+  const stars: Point[] = [];
+  for (const p of spots.ponds) for (let i = 0; i < 6; i++) stars.push({ x: p.cx + (rnd() - 0.5) * p.rx * 1.1, y: p.cy + (rnd() - 0.5) * p.ry * 1.0 });
+  return (
+    <g pointerEvents="none" className="wr-dusk">
+      <defs>
+        <linearGradient id={`${id}v`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#2e3470" stopOpacity={0.5} />
+          <stop offset="0.5" stopColor="#5d477c" stopOpacity={0.4} />
+          <stop offset="1" stopColor="#c47a58" stopOpacity={0.32} />
+        </linearGradient>
+        <radialGradient id={`${id}s`} cx="0" cy="0.8" r="0.95">
+          <stop offset="0" stopColor="#ffb46e" stopOpacity={0.42} />
+          <stop offset="0.5" stopColor="#ff9a6a" stopOpacity={0.14} />
+          <stop offset="1" stopColor="#ff9a6a" stopOpacity={0} />
+        </radialGradient>
+        <radialGradient id={`${id}l`}>
+          <stop offset="0" stopColor="#fff0b8" stopOpacity={0.95} />
+          <stop offset="0.3" stopColor="#ffd27a" stopOpacity={0.6} />
+          <stop offset="1" stopColor="#ffb84a" stopOpacity={0} />
+        </radialGradient>
+        <radialGradient id={`${id}p`}>
+          <stop offset="0" stopColor="#e6f4ff" stopOpacity={0.5} />
+          <stop offset="1" stopColor="#9fc4e8" stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      <rect className="wr-dusk-veil" width={w} height={d} fill={`url(#${id}v)`} />
+      {/* the last of the sun, low in the west */}
+      <rect width={w} height={d} fill={`url(#${id}s)`} />
+      {spots.ponds.map((p) => (
+        <ellipse key={p.id} cx={n2(p.cx)} cy={n2(p.cy)} rx={n2(p.rx * 1.25)} ry={n2(p.ry * 1.25)} fill={`url(#${id}p)`} fillOpacity={Math.min(1, 0.9 * glow)} />
+      ))}
+      <path d={dots(stars)} stroke="#ffffff" strokeWidth={n2(0.28 * u)} strokeLinecap="round" fill="none" strokeOpacity={0.9} />
+      {/* glowing mushrooms under the trees: a soft halo and a bright cap */}
+      <g className="wr-glowcaps" fill="none" strokeLinecap="round">
+        <path d={dots(caps)} stroke="#7ff0c8" strokeWidth={n2(2.2 * u)} strokeOpacity={Math.min(0.5, 0.22 * glow)} />
+        <path d={dots(caps)} stroke="#d6fff0" strokeWidth={n2(0.5 * u)} />
+      </g>
+      {spots.lanterns.map((l, i) => (
+        <g key={i} className="wr-lantern">
+          <circle cx={n2(l.x)} cy={n2(l.y)} r={n2(l.r * (0.8 + 0.3 * glow))} fill={`url(#${id}l)`} />
+          <circle cx={n2(l.x)} cy={n2(l.y)} r={n2(0.45 * u)} fill="#fff6d0" />
+        </g>
+      ))}
+      {groups.map((g, i) => (
+        <g key={i} className={`wr-fireflies wr-ff-${i}`} fill="none" strokeLinecap="round">
+          <path d={dots(g)} stroke="#ffe680" strokeWidth={n2(1.1 * u)} strokeOpacity={0.28} />
+          <path d={dots(g)} stroke="#fffbd0" strokeWidth={n2(0.3 * u)} />
+        </g>
+      ))}
     </g>
   );
 });

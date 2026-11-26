@@ -11,7 +11,7 @@ import { forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useSta
 import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
 import { layerOf } from "@shared/wedding/land";
 import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
-import { pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
+import { DuskLayer, DuskShadows, type DuskSpots, pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
 import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeDiscs, placeLabels, smoothPath, softPoints, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { Boundary } from "./boundary";
@@ -51,6 +51,8 @@ export interface LandMapProps {
   /** plants of these layers are not drawn, cannot be tapped and get no label. A way of looking only: the plan is not changed. */
   hideLayers?: Layer[];
   /** drawn last, in meters (an editor's drag handles) */
+  /** the light the land is seen in: plain day, or the dusk of the evening before (lanterns, fireflies). Day when left out. */
+  mood?: "day" | "dusk";
   children?: ReactNode;
 }
 
@@ -125,6 +127,8 @@ function buildModel(items: Item[], years: Years, w: number, d: number): Model {
   }
   // large crowns first, so small plants stay visible on top of them
   singles.sort((a, b) => (byId.get(b.id)?.crown ?? 0) - (byId.get(a.id)?.crown ?? 0));
+  // the trees of a living fence stand up out of its hedge, so the shrub rows are drawn first
+  rows.sort((a, b) => Number(a.role === "fence-tree") - Number(b.role === "fence-tree"));
   // paths first, then swales, then creeks on top
   lines.sort((a, b) => LINE_ORDER.indexOf(a.role) - LINE_ORDER.indexOf(b.role));
   const order = [...zones, ...lines, ...plantAreas, ...ground, ...rows, ...singles, ...symbols];
@@ -152,7 +156,7 @@ function signature(items: Item[], years: Years, w: number, d: number): string {
 /* ---------------- the map ---------------- */
 
 const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, ref) {
-  const { plan, season, years, ink = false, onItem, onLand, label = "Map of the land, seen from above", className, children, showLabels = false, hideLayers } = props;
+  const { plan, season, years, ink = false, onItem, onLand, label = "Map of the land, seen from above", className, children, showLabels = false, hideLayers, mood = "day" } = props;
   const shared = useContext(GroundContext);
   const ground = props.ground !== undefined ? props.ground : shared;
   const spots = useStable(props.spots, sameSpots);
@@ -305,6 +309,21 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   );
   const corners = plan.land.boundary && plan.land.boundary.length >= 3 ? landCorners(plan.land) : null;
 
+  // the evening before: where the lanterns hang, where the water and the groves are
+  const dusk = mood === "dusk" && !ink;
+  const duskSpots = useMemo<DuskSpots | null>(() => {
+    if (!dusk) return null;
+    const lit = new Set(["house", "mound", "gazebo", "bath", "sleep-shelter", "building"]);
+    const out: DuskSpots = { lanterns: [{ x: gate.x, y: gate.y, r: 4 * u }], ponds: [], groves: [] };
+    for (const f of model.feet) {
+      const it = model.itemById.get(f.id);
+      if (!it) continue;
+      if (lit.has(it.role)) out.lanterns.push({ x: f.cx, y: f.cy, r: Math.max(f.rx, f.ry) + (it.role === "house" || it.role === "mound" ? 6 : 3.5) * u });
+      else if (it.role === "pond") out.ponds.push(f);
+      else if (f.kind === "plant" && f.shape === "box") out.groves.push(f);
+    }
+    return out;
+  }, [dusk, model, gate.x, gate.y, u]);
   const interactive = !!onItem;
   const grouped = interactive || !!onLand;
   const hitM = 44 / ((px / w) * zq);
@@ -338,9 +357,11 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       aria-label={label}
       data-ink={ink ? "true" : undefined}
       data-season={season}
+      data-mood={dusk ? "dusk" : undefined}
       onClick={onLand ? (e) => onLand(clientToLand(e.currentTarget, e.clientX, e.clientY)) : undefined}
     >
       <Ground {...env} pic={pic} fade={!corners} />
+      {dusk && <DuskShadows feet={model.feet} u={u} />}
       {corners && <Boundary corners={corners} w={w} d={d} ink={ink} soft={!!plan.land.boundarySoft} />}
       {model.zones.length > 0 && (
         <g className="wr-layer-zones">
@@ -382,6 +403,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
         ))}
       </g>
       <Gate gate={gate} w={w} d={d} ink={ink} art={art} />
+      {dusk && duskSpots && <DuskLayer w={w} d={d} u={u} spots={duskSpots} />}
       {claimed && <RingLayer feet={model.feet} claimed={claimed} u={u} ink={ink} />}
       {planted && planted.length > 0 && <PlantedLayer dots={overlay.dots} r={0.62 * u} u={u} />}
       {highlight && highlight.length > 0 && <HighlightLayer feet={model.feet} ids={highlight} u={u} ink={ink} />}

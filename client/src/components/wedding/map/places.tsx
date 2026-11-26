@@ -9,12 +9,14 @@
  */
 
 import { memo, type ReactNode } from "react";
-import type { Item, Point, Season } from "@shared/wedding/types";
-import { larger, type Foot } from "./model";
+import type { BuildingLook, Item, Point, Season } from "@shared/wedding/types";
+import { larger, lookOf, type Foot } from "./model";
+
+export { lookOf };
 import { sameItem, type Env } from "./plants";
 import { GOLD, INK, SEPIA, WATER, blobPath, mix, n2, rng, shade } from "./palette";
-import { dab, dotsPath, grownEdge, leafyPath, scatter, shakyLine, tuft, waterHatch, wobblyBox } from "./paint";
-import { aspectOf, has, painted } from "./sprites";
+import { dab, dabs, dotsPath, grownEdge, leafyPath, scatter, shakyLine, tuft, waterHatch, wobblyBox } from "./paint";
+import { anyOf, aspectOf, has, painted, type Art } from "./sprites";
 
 interface PlaceProps extends Env {
   item: Item;
@@ -45,6 +47,7 @@ export const Pond = memo(function Pond({ item, foot, season, ink, w, d, art }: P
     return (
       <g pointerEvents="none" data-item={item.id} opacity={later ? 0.6 : undefined}>
         {painted(art, icy ? frozen : pick, cx, cy, { w: rx * 2.1, h: ry * 2.1 })}
+        {waterEdge(cx, cy, rx, ry, u, item.id, art, season, false)}
         {winter && !icy && <path d={blobPath(cx, cy, rx * 0.5, ry * 0.48, `ice:${item.id}`, 0.12)} fill="#f4f8f8" fillOpacity={0.6} />}
         {later && <ellipse cx={n2(cx)} cy={n2(cy)} rx={n2(rx)} ry={n2(ry)} fill="none" stroke={SEPIA} strokeWidth={n2(0.25 * u)} strokeDasharray={dash} />}
       </g>
@@ -57,6 +60,7 @@ export const Pond = memo(function Pond({ item, foot, season, ink, w, d, art }: P
       <g pointerEvents="none" data-item={item.id}>
         <path d={bank} fill={WATER.ink} stroke={INK} strokeWidth={n2(0.28 * u)} strokeLinejoin="round" strokeDasharray={dash} />
         <path d={blobPath(cx, cy, rx * 0.9, ry * 0.88, `rim:${item.id}`, 0.1, 14)} fill="none" stroke={INK} strokeWidth={n2(0.1 * u)} strokeOpacity={0.5} />
+        {waterEdge(cx, cy, rx, ry, u, item.id, null, season, true)}
         <path d={waterHatch(cx, cy, rx * 0.86, ry * 0.84, rnd, Math.max(3, Math.min(7, Math.round(ry / (1.4 * u)))))} fill="none" stroke={INK} strokeWidth={n2(0.12 * u)} strokeLinecap="round" strokeOpacity={0.65} />
       </g>
     );
@@ -86,6 +90,7 @@ export const Pond = memo(function Pond({ item, foot, season, ink, w, d, art }: P
       <path d={shakyLine(cx - rx * 0.4, cy - ry * 0.3, cx - rx * 0.05, cy - ry * 0.42, rnd, ry * 0.05) + shakyLine(cx + rx * 0.1, cy + ry * 0.3, cx + rx * 0.45, cy + ry * 0.2, rnd, ry * 0.05)} fill="none" stroke="#ffffff" strokeOpacity={0.6} strokeWidth={n2(0.22 * u)} strokeLinecap="round" />
       {!winter && <path d={[0.2, 0.34, 0.5].map((k) => tuft(cx - rx * (0.98 - k * 0.3), cy + ry * k * 0.9, 1.5 * u, rnd, 3, 0.4)).join("")} fill="none" stroke="#6b8a3a" strokeWidth={n2(0.16 * u)} strokeLinecap="round" />}
       {lilies}
+      {waterEdge(cx, cy, rx, ry, u, item.id, art, season, false)}
     </g>
   );
 }, samePlace);
@@ -100,21 +105,65 @@ export { Garden } from "./gardens";
 const ROOF_A = "#b9744a";
 const ROOF_B = "#a8643d";
 
-/** A house or a building is round unless someone made it long: no area at all, or one about as wide as it is deep. */
-export const roundish = (item: Pick<Item, "role" | "area">) =>
-  (item.role === "house" || item.role === "building") && (!item.area || Math.abs(item.area.w - item.area.h) / Math.max(item.area.w, item.area.h) < 0.15);
+/** How many paintings there are of each look, so two homes of one look can differ. */
+const HOMES: Record<BuildingLook, number> = { "ceramic-dome": 4, "dome-cluster": 4, earthship: 3, "cob-round": 4, bamboo: 2, timber: 2, pitched: 3 };
+
+/**
+ * The plants of a water's edge: moss, reeds, rushes, ferns, marsh flowers and
+ * stones, growing out into the meadow unevenly all the way round, thicker on
+ * one side than the other. Frost-rimed in winter, small tufts in ink.
+ */
+export function waterEdge(cx: number, cy: number, rx: number, ry: number, u: number, seed: string, art: Art | null | undefined, season: Season, ink: boolean, amount = 1.3): ReactNode {
+  const rnd = rng(`edge:${seed}`);
+  const n = Math.max(8, Math.min(54, Math.round(((rx + ry) * Math.PI * amount) / (1.45 * u))));
+  const lean = rnd() * 6.28;
+  const kind = season === "winter" ? "edge-winter" : "edge";
+  const painting = !ink && !!art && !!anyOf(art, kind, rng("probe"));
+  const out: ReactNode[] = [];
+  let greens = "";
+  let blades = "";
+  const stones: Point[] = [];
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * 6.28 + (rnd() - 0.5) * 0.3;
+    if (rnd() < 0.14) continue;
+    // further out into the meadow on the side the edge leans to
+    // most of it hugs the bank; some of it has wandered out into the meadow, further on the side the edge leans to
+    const far = (k % 3 === 2 ? 1.14 + rnd() * 0.3 : 0.96 + rnd() * 0.2) + 0.22 * Math.max(0, Math.cos(a - lean)) * rnd();
+    const x = cx + Math.cos(a) * rx * far;
+    const y = cy + Math.sin(a) * ry * far;
+    const size = (1.5 + rnd() * 1.6) * u;
+    if (painting) out.push(painted(art!, anyOf(art, kind, rnd) as string, x, y, { size }, k));
+    else if (ink) blades += tuft(x, y, 0.8 * u, rnd, 3, 0.8, a);
+    else {
+      if (k % 5 === 4) stones.push({ x, y });
+      greens += dab(x, y, size * 0.42, size * 0.36, rnd, 6, 0.3);
+      blades += tuft(x, y, size * 0.6, rnd, 3, 0.9, a);
+    }
+  }
+  if (painting) return out;
+  if (ink) return <path d={blades} fill="none" stroke={INK} strokeWidth={n2(0.12 * u)} strokeLinecap="round" />;
+  return (
+    <>
+      <path d={greens} fill={season === "winter" ? "#c9d2c0" : season === "autumn" ? "#9aa552" : "#6f9a4a"} fillOpacity={0.85} />
+      <path d={blades} fill="none" stroke={season === "winter" ? "#aab5a2" : "#4f7a3a"} strokeWidth={n2(0.14 * u)} strokeLinecap="round" />
+      <path d={dotsPath(stones)} fill="none" stroke="#9a9484" strokeWidth={n2(0.6 * u)} strokeLinecap="round" />
+    </>
+  );
+}
 
 /** Which painting a place uses, and how large it is against the place's footprint. */
 function paintingFor(item: Item, rnd: () => number): { name: string; grow: number; fit?: "box" } | null {
   const label = item.label.toLowerCase();
   switch (item.role) {
     case "house":
-      if (roundish(item)) return { name: /yurt|tent|ger\b/.test(label) ? "yurt.0" : item.id.startsWith("key-") ? "roundhouse.0" : `roundhouse.${Math.floor(rnd() * 3)}`, grow: 1.2 };
-      // the key always shows the tiled roof; on the land a house is one of three, the same one every time
-      return { name: item.id.startsWith("key-") ? "house.0" : `house.${Math.floor(rnd() * 3)}`, grow: 1.22 };
-    case "building":
-      if (roundish(item)) return { name: /green ?house|glass|nursery/.test(label) ? "rounddome.0" : /stone|store|cellar|root/.test(label) ? "roundstore.0" : "roundshed.0", grow: 1.16 };
-      return { name: /green ?house|glass|nursery/.test(label) ? "greenhouse.0" : /barn|stable|hay/.test(label) ? "barn.0" : "shed.0", grow: 1.16 };
+    case "building": {
+      if (item.role === "building" && /green ?house|glass|nursery/.test(label)) return { name: "greenhouse.0", grow: 1.16 };
+      const look = lookOf(item) as BuildingLook;
+      // the key always shows the first painting of a look; on the land a home is one of several, the same one every time
+      const pick = item.id.startsWith("key-") ? 0 : Math.floor(rnd() * HOMES[look]);
+      if (look === "pitched") return item.role === "house" ? { name: `house.${pick}`, grow: 1.22 } : { name: /workshop|studio|kitchen/.test(label) ? "workshop.0" : "barn.0", grow: 1.16 };
+      return { name: `home.${look}.${pick}`, grow: look === "ceramic-dome" ? 1.34 : look === "dome-cluster" ? 1.28 : 1.2 };
+    }
     case "sleep-shelter":
       return { name: "sleep.0", grow: 1.12 };
     case "bath":
@@ -181,7 +230,7 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
         </>
       );
     } else if ((item.role === "hens" || item.role === "goats") && has(art, "pen.0")) {
-      const house = item.role === "hens" ? "henhouse.0" : "goatshed.0";
+      const house = item.role === "hens" ? (has(art, "henhouse.1") ? "henhouse.1" : "henhouse.0") : has(art, "goatshed.1") ? "goatshed.1" : "goatshed.0";
       out = (
         <>
           {painted(art, "pen.0", cx, cy, { size: rx * 2.16 })}
@@ -192,8 +241,9 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
     }
     if (out) {
       return (
-        <g pointerEvents="none" data-item={item.id} opacity={later ? 0.65 : undefined}>
+        <g pointerEvents="none" data-item={item.id} data-look={lookOf(item)} opacity={later ? 0.65 : undefined}>
           {out}
+          {season === "winter" && lookOf(item) && <path d={dab(cx - rx * 0.12, cy - ry * 0.16, Math.min(rx, ry) * 0.6, Math.min(rx, ry) * 0.48, rnd, 8, 0.2)} fill="#f8fafa" fillOpacity={0.55} />}
           {later && <ellipse cx={n2(cx)} cy={n2(cy)} rx={n2(rx * 1.05)} ry={n2(ry * 1.05)} fill="none" stroke={SEPIA} strokeWidth={sw} strokeDasharray={dash} />}
         </g>
       );
@@ -202,27 +252,105 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
 
   /* ---- pen and wash in plain shapes, and ink ---- */
   const shadow = (dd: string) => (ink ? null : <path d={dd} fill="#3a3a22" fillOpacity={0.14} transform={`translate(${n2(0.35 * u)} ${n2(0.45 * u)})`} />);
-  if (roundish(item)) {
-    // a round roof seen from above: rings of thatch or shingle falling away from a small cap
+  const look = lookOf(item);
+  if (look && look !== "pitched") {
     const R = Math.min(rx, ry) * 1.08;
-    const roof = item.role === "house" ? ROOF_A : "#9a8a72";
-    const disc = dab(cx, cy, R, R * 0.98, rnd, 12, 0.025);
-    let spokes = "";
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2 + rnd() * 0.2;
-      spokes += `M${n2(cx + Math.cos(a) * R * 0.16)} ${n2(cy + Math.sin(a) * R * 0.16)}L${n2(cx + Math.cos(a) * R * 0.94)} ${n2(cy + Math.sin(a) * R * 0.94)}`;
+    const white = "#ffffff";
+    const line = { fill: "none", stroke: ln, strokeWidth: n2(sw * 0.5), strokeOpacity: ink ? 0.8 : 0.5 };
+    const glass = ink ? white : "#cfe6ea";
+    const skylight = (x: number, y: number, r: number, k?: number) => <circle key={k} cx={n2(x)} cy={n2(y)} r={n2(r)} fill={glass} stroke={ln} strokeWidth={n2(sw * 0.6)} />;
+    const spiral = (x: number, y: number, r: number, arms: number) => {
+      let dd = "";
+      const a0 = rnd() * 6.28;
+      for (let i = 0; i < arms; i++) {
+        const a = a0 + (i / arms) * 6.28;
+        dd += `M${n2(x + Math.cos(a) * r * 0.2)} ${n2(y + Math.sin(a) * r * 0.2)}Q${n2(x + Math.cos(a + 0.7) * r * 0.62)} ${n2(y + Math.sin(a + 0.7) * r * 0.62)} ${n2(x + Math.cos(a + 1.1) * r * 0.95)} ${n2(y + Math.sin(a + 1.1) * r * 0.95)}`;
+      }
+      return dd;
+    };
+    const living = (x: number, y: number, r: number) => (ink ? null : <path d={dabs(x, y, r, rnd, 6, 0.3, 0.6)} fill={season === "winter" ? "#d9dccb" : season === "autumn" ? "#a9a552" : "#7fae56"} fillOpacity={0.75} />);
+    if (look === "ceramic-dome" || look === "dome-cluster") {
+      // glazed ceramic: a dome with a pattern flowing out from a round skylight; a cluster is two or three, joined
+      const glaze = ink ? white : ["#bfd9c9", "#f0e6c8", "#a9d6d2", "#e3a37c"][Math.floor(rnd() * 4)];
+      const domes = look === "dome-cluster" ? [[cx - R * 0.22, cy - R * 0.1, R * 0.72], [cx + R * 0.52, cy + R * 0.34, R * 0.46], [cx - R * 0.5, cy + R * 0.52, R * 0.36]] : [[cx, cy, R]];
+      body = (
+        <>
+          {domes.map(([x, y, r], i) => (
+            <g key={i}>
+              {shadow(dab(x, y, r, r, rnd, 10, 0.02))}
+              <path d={dab(x, y, r, r * 0.98, rnd, 12, 0.02)} fill={glaze} stroke={ln} strokeWidth={sw} strokeDasharray={dash} />
+              {!ink && <path d={dab(x - r * 0.2, y - r * 0.22, r * 0.5, r * 0.46, rnd, 8, 0.1)} fill="#ffffff" fillOpacity={0.4} />}
+              <path d={spiral(x, y, r, look === "dome-cluster" ? 5 : 8)} {...line} strokeLinecap="round" />
+              {skylight(x, y, r * 0.2)}
+            </g>
+          ))}
+          {look === "ceramic-dome" && <circle cx={n2(cx + R * 1.12)} cy={n2(cy + R * 0.5)} r={n2(R * 0.14)} fill={ink ? white : "#8cc0cd"} stroke={ln} strokeWidth={n2(sw * 0.6)} />}
+        </>
+      );
+    } else if (look === "earthship") {
+      // earth banked up on one long side, a band of glass on the other, a planted roof between
+      const berm = dab(cx, cy - ry * 0.12, rx * 1.08, ry * 1.0, rnd, 12, 0.05);
+      let panes = "";
+      for (let i = 1; i < 9; i++) panes += `M${n2(x0 + (i / 9) * rx * 2)} ${n2(cy + ry * 0.52)}V${n2(cy + ry * 0.92)}`;
+      body = (
+        <>
+          {shadow(berm)}
+          <path d={berm} fill={ink ? white : "#c2b48a"} stroke={ln} strokeWidth={sw} strokeDasharray={dash} />
+          <path d={wobblyBox(x0 + rx * 0.14, y0 + ry * 0.2, rx * 1.72, ry * 1.3, rnd, 0.06 * u, 0.5 * u)} fill={ink ? white : season === "winter" ? "#d9dccb" : "#8fb062"} stroke={ln} strokeWidth={n2(sw * 0.6)} />
+          {living(cx, cy - ry * 0.1, Math.min(rx, ry) * 0.9)}
+          <path d={`M${n2(x0 + rx * 0.06)} ${n2(cy + ry * 0.52)}H${n2(x0 + rx * 1.94)}V${n2(cy + ry * 0.92)}H${n2(x0 + rx * 0.06)}Z`} fill={glass} stroke={ln} strokeWidth={n2(sw * 0.7)} />
+          <path d={panes} {...line} />
+          {skylight(cx - rx * 0.4, cy - ry * 0.2, ry * 0.14, 1)}
+          {skylight(cx + rx * 0.4, cy - ry * 0.2, ry * 0.14, 2)}
+        </>
+      );
+    } else if (look === "cob-round") {
+      const disc = dab(cx, cy, R, R * 0.97, rnd, 11, 0.05);
+      body = (
+        <>
+          {shadow(disc)}
+          <path d={disc} fill={ink ? white : "#c9a77a"} stroke={ln} strokeWidth={sw} strokeDasharray={dash} />
+          <path d={dab(cx, cy, R * 0.84, R * 0.82, rnd, 10, 0.06)} fill={ink ? white : season === "winter" ? "#d9dccb" : season === "autumn" ? "#a9a552" : "#8fb062"} stroke={ln} strokeWidth={n2(sw * 0.5)} strokeOpacity={0.6} />
+          {living(cx, cy, R * 0.8)}
+          {ink && <path d={dotsPath(scatter(cx, cy, R, rnd, 7, 0.7))} stroke={INK} strokeWidth={n2(sw * 1.2)} strokeLinecap="round" fill="none" />}
+          {skylight(cx, cy, R * 0.16)}
+        </>
+      );
+    } else if (look === "bamboo") {
+      // a roof woven of split bamboo: eight sides, a spiral of ribs
+      let oct = "";
+      const a0 = rnd() * 0.8;
+      for (let i = 0; i < 8; i++) oct += `${i ? "L" : "M"}${n2(cx + Math.cos(a0 + (i / 8) * 6.28) * R)} ${n2(cy + Math.sin(a0 + (i / 8) * 6.28) * R)}`;
+      oct += "Z";
+      body = (
+        <>
+          {shadow(oct)}
+          <path d={oct} fill={ink ? white : "#dcbc7c"} stroke={ln} strokeWidth={sw} strokeLinejoin="round" strokeDasharray={dash} />
+          <path d={spiral(cx, cy, R, 8)} fill="none" stroke={ink ? INK : "#6f8f3f"} strokeWidth={n2(sw * 0.8)} strokeLinecap="round" />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(R * 0.62)} {...line} />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(R * 0.12)} fill={ink ? INK : "#5e4329"} />
+        </>
+      );
+    } else {
+      // a timber roundhouse: rings of shakes falling away from a small cap
+      const disc = dab(cx, cy, R, R * 0.98, rnd, 12, 0.025);
+      let spokes = "";
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + rnd() * 0.2;
+        spokes += `M${n2(cx + Math.cos(a) * R * 0.16)} ${n2(cy + Math.sin(a) * R * 0.16)}L${n2(cx + Math.cos(a) * R * 0.94)} ${n2(cy + Math.sin(a) * R * 0.94)}`;
+      }
+      body = (
+        <>
+          {shadow(disc)}
+          <path d={disc} fill={ink ? white : "#b08355"} stroke={ln} strokeWidth={sw} strokeDasharray={dash} />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(R * 0.64)} {...line} />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(R * 0.36)} {...line} />
+          <path d={spokes} {...line} />
+          <circle cx={n2(cx)} cy={n2(cy)} r={n2(R * 0.13)} fill={ink ? INK : "#5e4329"} />
+        </>
+      );
     }
-    body = (
-      <>
-        {shadow(disc)}
-        <path d={disc} fill={ink ? "#ffffff" : roof} stroke={ln} strokeWidth={sw} strokeDasharray={dash} />
-        {!ink && <path d={dab(cx - R * 0.16, cy - R * 0.18, R * 0.6, R * 0.56, rnd, 9, 0.1)} fill={shade(roof, 0.22)} fillOpacity={0.5} />}
-        <circle cx={n2(cx)} cy={n2(cy)} r={n2(R * 0.64)} fill="none" stroke={ln} strokeWidth={n2(sw * 0.5)} strokeOpacity={0.55} />
-        <circle cx={n2(cx)} cy={n2(cy)} r={n2(R * 0.36)} fill="none" stroke={ln} strokeWidth={n2(sw * 0.5)} strokeOpacity={0.55} />
-        <path d={spokes} fill="none" stroke={ln} strokeWidth={n2(sw * 0.4)} strokeOpacity={0.4} />
-        <circle cx={n2(cx)} cy={n2(cy)} r={n2(R * 0.13)} fill={ink ? INK : "#5e4329"} />
-      </>
-    );
+    if (!ink && season === "winter") body = <>{body}<path d={dab(cx - rx * 0.12, cy - ry * 0.16, Math.min(rx, ry) * 0.62, Math.min(rx, ry) * 0.5, rnd, 8, 0.2)} fill="#f8fafa" fillOpacity={0.6} /></>;
   } else
   switch (item.role) {
     case "house": {
@@ -465,7 +593,7 @@ export const PlaceSymbol = memo(function PlaceSymbol({ item, foot, season, ink, 
       body = <rect x={n2(cx - rx * 0.72)} y={n2(cy - rx * 0.72)} width={n2(rx * 1.44)} height={n2(rx * 1.44)} rx={n2(0.3 * u)} transform={`rotate(45 ${n2(cx)} ${n2(cy)})`} fill={ink ? "#ffffff" : "#fff4c9"} stroke={ink ? ln : GOLD} strokeWidth={sw} strokeDasharray={dash} />;
   }
   return (
-    <g pointerEvents="none" data-item={item.id} opacity={later ? 0.7 : undefined}>
+    <g pointerEvents="none" data-item={item.id} data-look={look} opacity={later ? 0.7 : undefined}>
       {body}
     </g>
   );

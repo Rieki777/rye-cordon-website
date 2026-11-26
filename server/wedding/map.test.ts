@@ -11,8 +11,8 @@ import { describe, expect, it } from "vitest";
 import LandMap, { MapFrame, MapKey, itemAria } from "../../client/src/components/wedding/map";
 import { organicBoundary, plantPoints } from "../../shared/wedding/geometry";
 import { layerOf } from "../../shared/wedding/land";
-import { ROLE_KIND, SEASONS, YEARS, type Item } from "../../shared/wedding/types";
-import { footOf, minCrown } from "../../client/src/components/wedding/map/model";
+import { BUILDING_LOOKS, ROLE_KIND, SEASONS, YEARS, type Item } from "../../shared/wedding/types";
+import { footOf, lookOf, minCrown } from "../../client/src/components/wedding/map/model";
 import { ATLASES, SPRITES } from "../../client/src/components/wedding/map/atlas";
 import { designerItems, designerPlan, fixtureItems, fixturePlan } from "./map.fixture";
 
@@ -708,23 +708,15 @@ describe("curvy thinking", () => {
     expect(render({ ground: GROUND }, { ...designer, land: { ...designer.land, boundary: undefined } })).not.toContain('fill="#fbf6ea"');
   });
 
-  it("bends a two point creek, path or swale, so nothing runs ruler-straight", () => {
+  it("lets a two point creek meander, so nothing runs ruler-straight", () => {
     const creek = { ...designerItems().find((i) => i.id === "creek1")!, path: [{ x: 5, y: 20 }, { x: 70, y: 24 }] };
     const html = render({}, { ...designer, items: [creek] });
-    expect(html.match(/data-line="creek"[^>]*><path d="([^"]+)"/)![1]).toContain("Q");
-  });
-
-  it("gives a house or a building a round roof unless it was made long", () => {
-    const house = fixtureItems().find((i) => i.id === "house")!;
-    const round = render({}, { ...plan, items: [house] });
-    const long = render({}, { ...plan, items: [{ ...house, area: { w: 9, h: 5 } }] });
-    const square = render({}, { ...plan, items: [{ ...house, area: { w: 6, h: 6 } }] });
-    expect(count(group(round, "house"), "<circle")).toBeGreaterThan(1);
-    expect(count(group(square, "house"), "<circle")).toBeGreaterThan(1);
-    expect(count(group(long, "house"), "<circle")).toBe(0);
-    expect(group(long, "house")).toContain("<rect");
-    const kinds = new Set(Object.values(SPRITES).map((s) => s.k));
-    for (const k of ["roundhouse", "roundshed", "yurt"]) expect(kinds, k).toContain(k);
+    const water = html.match(/data-line="creek"[^>]*><path d="([^"]+)"/)![1];
+    const pts = [...water.matchAll(/[ML]([\d.]+) ([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    expect(pts.length).toBeGreaterThan(40);
+    // a straight ribbon between the two points would keep within its own width of the line; this one strays further
+    const off = pts.map(([x, y]) => Math.abs(y - (20 + ((x - 5) / 65) * 4)));
+    expect(Math.max(...off)).toBeGreaterThan(2.5);
   });
 
   it("bows a row toward a soft boundary it runs beside, and keeps every plant", () => {
@@ -732,5 +724,152 @@ describe("curvy thinking", () => {
     // beside a soft line the same row is drawn differently: it follows the curve
     expect(render({ ink: true }, { ...soft, items: [row] })).not.toBe(render({ ink: true }, { ...traced, items: [row] }));
     expect(count(render({}, { ...soft, items: [row] }), 'class="wr-mark"')).toBe(60);
+  });
+});
+
+/* ---------------- homes, the hedge, living water, dusk ---------------- */
+
+describe("the look of a home", () => {
+  const house = (over: Partial<Item> = {}) => ({ ...fixtureItems().find((i) => i.id === "house")!, ...over }) as Item;
+  const body = (html: string) => html.match(/<g[^>]*data-look="[^"]+"[\s\S]*$/)![0];
+  const one = (over: Partial<Item> = {}, props: Record<string, unknown> = {}) => render(props, { ...plan, items: [house(over)] });
+
+  it("is a ceramic dome unless someone chose another, and every building says its look", () => {
+    expect(one()).toContain('data-look="ceramic-dome"');
+    for (const look of BUILDING_LOOKS) expect(one({ look }), look).toContain(`data-look="${look}"`);
+    const shed = designerItems().find((i) => i.id === "building1")!;
+    expect(render({}, { ...designer, items: [shed] })).toContain('data-look="ceramic-dome"');
+    expect(render()).toContain('data-look="ceramic-dome"');
+  });
+
+  it("draws each look in its own way, in color and in ink, in every season", () => {
+    for (const ink of [false, true]) {
+      const seen = new Set<string>();
+      for (const look of BUILDING_LOOKS) seen.add(body(one({ look, area: look === "earthship" || look === "pitched" ? { w: 10, h: 6 } : undefined }, { ink })).replace(/[\d.\-]+/g, "#"));
+      expect(seen.size, ink ? "ink" : "color").toBe(BUILDING_LOOKS.length);
+    }
+    for (const look of BUILDING_LOOKS) for (const season of SEASONS) expect(one({ look }, { season })).toContain(`data-look="${look}"`);
+    // snow lies on a roof in winter, and never in ink
+    expect(body(one({}, { season: "winter" }))).toContain("#f8fafa");
+    expect(body(one())).not.toContain("#f8fafa");
+    expect(body(one({}, { season: "winter", ink: true }))).not.toContain("#f8fafa");
+  });
+
+  it("makes a long building an earthship unless it was given a pitched roof", () => {
+    const long = { w: 12, h: 6 };
+    expect(lookOf(house({ area: long }))).toBe("earthship");
+    expect(lookOf(house({ area: long, look: "bamboo" }))).toBe("earthship");
+    expect(lookOf(house({ area: long, look: "pitched" }))).toBe("pitched");
+    expect(lookOf(house({ area: { w: 7, h: 7 }, look: "bamboo" }))).toBe("bamboo");
+    expect(lookOf(house({ look: "timber" }))).toBe("timber");
+    expect(lookOf(fixtureItems().find((i) => i.id === "pond")!)).toBeUndefined();
+    expect(one({ area: long })).toContain('data-look="earthship"');
+  });
+
+  it("has paintings of every look, and names the look in the key", () => {
+    const kinds = new Set(Object.values(SPRITES).map((s) => s.k));
+    for (const look of BUILDING_LOOKS) if (look !== "pitched") expect(kinds, look).toContain(`home-${look}`);
+    for (const k of ["workshop", "greenhouse", "gazebo", "bath", "sleep", "edge", "edge-winter"]) expect(kinds, k).toContain(k);
+    const key = (items: Item[]) => renderToStaticMarkup(h(MapKey, { plan: { ...plan, items } }));
+    expect(key([house()])).toContain("A ceramic dome home");
+    expect(key([house({ look: "bamboo" })])).toContain("A bamboo pavilion");
+    expect(key([house({ look: "bamboo" })])).not.toContain("ceramic");
+    expect(key([house({ area: { w: 12, h: 6 } })])).toContain("An earthship");
+    expect(renderToStaticMarkup(h(MapKey, {}))).toContain("A ceramic dome home");
+  });
+});
+
+describe("the living fence as a hedge", () => {
+  const fx = fixtureItems();
+  const shrubs = fx.find((i) => i.id === "fence-e")!;
+  const trees = fx.find((i) => i.id === "fence-n")!;
+
+  it("paints a row of shrubs as one flowing band with every shrub still on it, and lets trees stand out of it", () => {
+    for (const ink of [false, true]) {
+      const html = render({ ink }, { ...plan, items: [shrubs] });
+      expect(count(html, 'data-hedge="true"')).toBe(1);
+      expect(count(html, 'class="wr-mark"')).toBe(60);
+      expect(render({ ink }, { ...plan, items: [trees] })).not.toContain("data-hedge");
+    }
+    // the trees are drawn after the hedge, whatever order the plan holds them in
+    const both = render({}, { ...plan, items: [trees, shrubs] });
+    expect(both.indexOf('data-item="fence-e"')).toBeLessThan(both.indexOf('data-item="fence-n"'));
+  });
+
+  it("is a polyculture: many greens along it, in flower in spring and in fruit later", () => {
+    const fills = (season: string) => new Set([...render({ season }, { ...plan, items: [shrubs] }).matchAll(/fill="(#[0-9a-f]{6})" fill-opacity="0\.9"/g)].map((m) => m[1]));
+    expect(fills("summer").size).toBeGreaterThan(20);
+    const spring = render({ season: "spring" }, { ...plan, items: [shrubs] });
+    expect(["#f5f2ea", "#f3c9d6", "#e8c43a"].filter((c) => spring.includes(c)).length).toBeGreaterThan(1);
+    expect(render({ season: "autumn" }, { ...plan, items: [shrubs] })).toMatch(/stroke="#(b32d3a|5a3a6a|d1502f|3f4a7a)"/);
+  });
+
+  it("keeps the same tap target and the same name", () => {
+    const html = render({ onItem: () => {} }, { ...plan, items: [shrubs] });
+    expect(count(html, 'role="button"')).toBe(1);
+    expect(html).toContain(`aria-label="${itemAria(shrubs)}"`);
+  });
+});
+
+describe("living water", () => {
+  const pond = fixtureItems().filter((i) => i.id === "pond");
+  const group = (html: string) => html.match(/<g[^>]*data-item="pond"[\s\S]*?<\/g>/)![0];
+
+  it("gives the pond a green edge of moss and reeds in every season, and a sketch of it in ink", () => {
+    for (const season of SEASONS) expect(render({ season }, { ...plan, items: pond })).toMatch(season === "winter" ? /#c9d2c0/ : season === "autumn" ? /#9aa552/ : /#6f9a4a/);
+    const ink = group(render({ ink: true }, { ...plan, items: pond }));
+    for (const c of [...ink.matchAll(/(?:fill|stroke)="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1].toLowerCase())) expect(["#ffffff", "#2b2419", "#e3eff1"], c).toContain(c);
+  });
+
+  it("draws a creek with banks, light, stones and riffles, and a swale as an earthwork with a planted mound", () => {
+    const creek = designerItems().find((i) => i.id === "creek1")!;
+    const swale = designerItems().find((i) => i.id === "swale1")!;
+    const c = render({}, { ...designer, items: [creek] });
+    for (const color of ["#8fb062", "#5c9aab", "#bfe0e8", "#9a9484"]) expect(c, color).toContain(color);
+    const s = render({}, { ...designer, items: [swale] });
+    for (const color of ["#a88b5c", "#7f9a5e", "#8a7a5a"]) expect(s, color).toContain(color);
+    // ink: an earthwork is drawn with ticks down its bank
+    expect(count(render({ ink: true }, { ...designer, items: [swale] }), "<path")).toBeGreaterThan(2);
+  });
+
+  it("keeps the tap target and the name of a redrawn line", () => {
+    for (const id of ["creek1", "swale1", "path1"]) {
+      const it = designerItems().find((i) => i.id === id)!;
+      const html = render({ onItem: () => {} }, { ...designer, items: [it] });
+      expect(count(html, 'role="button"')).toBe(1);
+      expect(html).toContain(`aria-label="${itemAria(it)}"`);
+      expect(Number(html.match(/class="wr-hit-line"[^>]*stroke-width="([\d.]+)"/)![1])).toBeGreaterThanOrEqual(44 / (390 / 80) - 0.01);
+    }
+  });
+});
+
+describe("the dusk of the evening before", () => {
+  it("is day unless asked for, and never in ink", () => {
+    for (const html of [render(), render({ mood: "day" }), render({ mood: "dusk", ink: true })]) {
+      expect(html).not.toContain("wr-dusk");
+      expect(html).not.toContain("data-mood");
+      expect(html).not.toContain("wr-fireflies");
+    }
+    expect(render({ mood: "day" })).toBe(render());
+  });
+
+  it("lays a veil of dusk, lantern light, a glowing pond, glowing mushrooms and fireflies over the land", () => {
+    const html = render({ mood: "dusk" });
+    expect(html).toContain('data-mood="dusk"');
+    expect(html).toContain("wr-dusk-veil");
+    expect(html).toContain("wr-dusk-shadows");
+    expect(count(html, 'class="wr-fireflies wr-ff-')).toBe(6);
+    expect(count(html, 'class="wr-lantern"')).toBeGreaterThan(2);
+    expect(html).toContain("wr-glowcaps");
+    // a great many fireflies, drawn as a handful of paths
+    expect(count(html.match(/class="wr-fireflies wr-ff-0"[\s\S]*?<\/g>/)![0], "h0")).toBeGreaterThan(20);
+  });
+
+  it("changes nothing a person can tap or hear", () => {
+    const day = render({ onItem: () => {}, spots, claimed });
+    const dusk = render({ onItem: () => {}, spots, claimed, mood: "dusk" });
+    const labels = (html: string) => [...html.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
+    expect(labels(dusk)).toEqual(labels(day));
+    expect(count(dusk, 'role="button"')).toBe(count(day, 'role="button"'));
   });
 });

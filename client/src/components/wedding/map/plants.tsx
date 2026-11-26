@@ -12,7 +12,7 @@ import { memo, useId, type ReactNode } from "react";
 import { crownAt, matureCrown, plantPoints } from "@shared/wedding/geometry";
 import { plantById } from "@shared/wedding/plants";
 import type { Item, Point, Season, Years } from "@shared/wedding/types";
-import { larger, minCrown, nearestOn } from "./model";
+import { larger, minCrown, nearestOn, smoothPath } from "./model";
 import { AUTUMN_DEFAULTS, GROUND, GROUND_DRY, INK, LAYER_LEAF, ROLE_LEAF, SEPIA, UNDERSTORY, mix, n2, rng, shade } from "./palette";
 import { dab, dotsPath, grownEdge, tuft } from "./paint";
 import { crown } from "./crowns";
@@ -179,6 +179,12 @@ export function leafFor(leaf: string, evergreen: boolean, autumn: string | undef
   }
 }
 
+/** A living fence is a polyculture too: its shrubs are of many greens, in flower and in fruit by turns. */
+const HEDGE_GREEN = ["#74a04c", "#4d7a3c", "#5f8a42", "#8ab45a", "#6f9a48"];
+const HEDGE_AUTUMN = ["#d9b446", "#c9893a", "#b8562f", "#a89a52", "#c9693a"];
+const HEDGE_BLOSSOM = ["#f5f2ea", "#f3c9d6", "#b49ac9", "#e8c43a"];
+const HEDGE_FRUIT = ["#b32d3a", "#5a3a6a", "#d1502f", "#3f4a7a"];
+
 /** Needle trees get a star of branches instead of a leafy crown. */
 const CONIFER = /cedar|pine(?!apple)|spruce|(^|[\s-])fir($|[\s-])|larch|juniper|yew|cypress|hemlock|redwood|sequoia|thuja/;
 const SHRUB_ROLES = new Set(["fence-shrub", "berry", "groundcover", "companion"]);
@@ -209,6 +215,9 @@ export const PlantMarks = memo(
     const drawn: { x: number; y: number }[] = [];
     // a row planted later keeps its rhythm: each plant a little lighter, and one dashed line for the whole row
     const inRow = many && !!item.row;
+    // a row of shrubs is one flowing hedge; a row of trees stands up out of it
+    const hedge = inRow && shrub && !isLayer;
+    const rowPts: Point[] = [];
 
     // a row is planted by hand: no two plants stand quite on the string
     const along = item.row && item.at ? Math.atan2(item.row.y - item.at.y, item.row.x - item.at.x) + Math.PI / 2 : 0;
@@ -231,7 +240,8 @@ export const PlantMarks = memo(
     pts.forEach((pt, i) => {
       const seed = `${item.id}:${i}`;
       const rnd = rng(seed);
-      const r = (nominal * (many ? 0.84 + rnd() * 0.32 : 1)) / 2;
+      // a hedge is kept a little narrower than its shrubs would grow alone, so the trees of the fence stand clear above it
+      const r = (nominal * (many ? 0.84 + rnd() * 0.32 : 1) * (hedge ? 0.82 : 1)) / 2;
       const base = leafFor(leaf, evergreen, plant?.colors.autumn, small, season, rnd);
       let p = pt;
       if (item.row && many) {
@@ -242,12 +252,24 @@ export const PlantMarks = memo(
       }
 
       if (young) drawn.push(p);
+      if (inRow) rowPts.push(p);
+      // in a hedge no two neighbors are the same shrub: the green, the blossom and the fruit all vary along it
+      let leafHere = base;
+      let blossomP = blossomHere;
+      let fruitP = fruitHere;
+      if (hedge && !ink && base !== null) {
+        const k = Math.floor(rnd() * HEDGE_GREEN.length);
+        leafHere = season === "autumn" ? HEDGE_AUTUMN[k] : season === "spring" ? mix(HEDGE_GREEN[k], "#b8d870", 0.25) : HEDGE_GREEN[k];
+        const turn = rnd();
+        if (season === "spring" && turn < 0.42) blossomP = HEDGE_BLOSSOM[Math.floor(turn * 9.5)];
+        if ((season === "summer" || season === "autumn") && turn < 0.4) fruitP = HEDGE_FRUIT[Math.floor(turn * 10)];
+      }
       if (isLayer) {
         const dot = blossomHere ?? fruitHere ?? (plant ? undefined : season === "spring" ? "#f6d9e4" : season === "summer" || season === "autumn" ? "#d0663f" : undefined);
         marks.push(<g key={i}>{layerGlyph({ layer: item.layer!, cx: p.x, cy: p.y, r, u, ink, later, season, base, dot, rnd, seed, art, conifer, words: `${words} ${item.label.toLowerCase()}`, blossom: blossomHere, fruit: fruitHere })}</g>);
         return;
       }
-      marks.push(crown({ cx: p.x, cy: p.y, r, u, rnd, season, ink, leaf: base, shrub, conifer, blossom: blossomHere, fruit: fruitHere, art, light: inRow, later: later && (ink || !inRow), soft: later && inRow }, i));
+      marks.push(crown({ cx: p.x, cy: p.y, r, u, rnd, season, ink, leaf: leafHere, shrub, conifer, blossom: blossomP, fruit: fruitP, art, light: inRow, later: later && (ink || !inRow), soft: later && inRow }, i));
     });
 
     // a soft wash under a whole grove or patch, so it reads as one place, and the small wild things that grow there
@@ -281,6 +303,28 @@ export const PlantMarks = memo(
       }
     }
 
+    // the hedge itself: one soft band of leaf under its shrubs, so they flow into each other; and under a row of trees, the shade that lifts them above it
+    let band: ReactNode = null;
+    if (inRow && rowPts.length > 1 && !isLayer) {
+      const dd = smoothPath(rowPts);
+      const wide = Math.max(nominal * 0.94, 1.4 * u);
+      if (hedge) {
+        const green = season === "winter" ? "#a39c86" : season === "autumn" ? "#a8964a" : season === "spring" ? "#7fa856" : "#5f8a42";
+        band = ink ? (
+          <g fill="none" strokeLinecap="round" strokeLinejoin="round" data-hedge="true">
+            <path d={dd} stroke={INK} strokeWidth={n2(wide)} />
+            <path d={dd} stroke="#ffffff" strokeWidth={n2(wide - 0.34 * u)} />
+          </g>
+        ) : (
+          <g fill="none" strokeLinecap="round" strokeLinejoin="round" data-hedge="true" opacity={later ? 0.85 : undefined}>
+            <path d={dd} stroke={shade(green, -0.22)} strokeWidth={n2(wide)} strokeOpacity={season === "winter" ? 0.4 : 0.88} />
+            <path d={dd} stroke={shade(green, 0.12)} strokeWidth={n2(wide * 0.6)} strokeOpacity={season === "winter" ? 0.3 : 0.8} />
+          </g>
+        );
+      } else if (!ink && !young) {
+        band = <path d={dotsPath(rowPts.map((p) => ({ x: p.x + nominal * 0.2, y: p.y + nominal * 0.24 })))} fill="none" stroke="#2f3a22" strokeOpacity={0.3} strokeWidth={n2(nominal * 1.04)} strokeLinecap="round" />;
+      }
+    }
     // a young tree is never alone on a lawn: herbs and ground covers are planted round its feet
     let guild: ReactNode = null;
     if (young && !inRow && season !== "winter" && drawn.length) {
@@ -325,6 +369,7 @@ export const PlantMarks = memo(
       <g pointerEvents="none" data-item={item.id}>
         {wash}
         {floor}
+        {band}
         {young && !(inRow && later) && <path d={dotsPath(drawn)} fill="none" stroke={season === "winter" ? "#d9d2c2" : "#b99a6a"} strokeOpacity={later ? 0.3 : inRow ? 0.4 : 0.55} strokeWidth={n2(inRow ? Math.max(nominal * 1.2, 1.2 * u) : Math.max(nominal * 1.7, 1.9 * u))} strokeLinecap="round" />}
         {guild}
         {later && inRow && !ink && item.at && item.row && (

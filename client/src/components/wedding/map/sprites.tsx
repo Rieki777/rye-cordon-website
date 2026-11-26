@@ -129,10 +129,10 @@ function fetchGround(file: string) {
 }
 
 const SEASON_ATLASES: Record<Season, AtlasKey[]> = {
-  spring: ["leaf", "evergreen", "blossom", "things", "plants", "garden-spring"],
-  summer: ["leaf", "evergreen", "things", "plants", "garden-summer"],
-  autumn: ["autumn", "evergreen", "things", "plants", "garden-autumn"],
-  winter: ["winter", "evergreen", "things", "plants", "garden-winter"],
+  spring: ["leaf", "evergreen", "blossom", "things", "plants", "homes", "garden-spring"],
+  summer: ["leaf", "evergreen", "things", "plants", "homes", "garden-summer"],
+  autumn: ["autumn", "evergreen", "things", "plants", "homes", "garden-autumn"],
+  winter: ["winter", "evergreen", "things", "plants", "homes", "garden-winter"],
 };
 
 const canPaint = typeof document !== "undefined" && typeof Image !== "undefined";

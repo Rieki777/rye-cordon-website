@@ -6,7 +6,7 @@
  */
 
 import { crownAt, itemName, pathLength, plantPoints } from "@shared/wedding/geometry";
-import { GARDEN_STYLES, LAYERS, ROLE_KIND, gardenStyle, isLine, layerInfo, type GardenStyle, type Item, type ItemRole, type Layer, type Plan, type Point, type Years } from "@shared/wedding/types";
+import { BUILDING_LOOKS, GARDEN_STYLES, LAYERS, ROLE_KIND, buildingLook, gardenStyle, isLine, layerInfo, type BuildingLook, type GardenStyle, type Item, type ItemRole, type Layer, type Plan, type Point, type Years } from "@shared/wedding/types";
 
 /** Who has claimed an item, as the screens pass it in. */
 export interface ClaimInfo {
@@ -57,6 +57,18 @@ export function itemAria(item: Pick<Item, "role" | "plantId" | "custom" | "label
     parts.push(item.round ? `${word}, ${item.round}` : word);
   }
   return parts.join(", ");
+}
+
+/**
+ * The look a house or a building is drawn in. A long one is an earthship
+ * unless it was given a pitched roof: the round looks are for homes about
+ * as wide as they are deep, or with no size given at all.
+ */
+export function lookOf(item: Pick<Item, "role"> & Pick<Partial<Item>, "area" | "look">): BuildingLook | undefined {
+  const look = buildingLook(item);
+  if (!look) return undefined;
+  const long = !!item.area && Math.max(item.area.w, item.area.h) / Math.min(item.area.w, item.area.h) > 1.3;
+  return long && look !== "pitched" && look !== "earthship" ? "earthship" : look;
 }
 
 /** How a garden is grown, as a screen reader says it after the word "Garden". */
@@ -444,6 +456,8 @@ export interface KeyFacts {
   picture: boolean;
   /** the ways the plan's gardens are grown, in the order the key lists them */
   gardens: GardenStyle[];
+  /** the looks of the plan's houses and buildings, as they are drawn */
+  looks: BuildingLook[];
 }
 
 const KEY_PLACES: ItemRole[] = ["well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone"];
@@ -453,11 +467,14 @@ export function keyFacts(plan: Pick<Plan, "items" | "land">, ground?: string | n
   const layers = new Set<Layer>();
   const roles = new Set<ItemRole>();
   const gardens = new Set<GardenStyle>();
+  const looks = new Set<BuildingLook>();
   for (const it of plan.items) {
     if (it.role === "layer-plant" && it.layer && layerInfo(it.layer)) layers.add(it.layer);
     else roles.add(it.role);
     const grown = gardenStyle(it);
     if (grown) gardens.add(grown);
+    const look = lookOf(it);
+    if (look) looks.add(look);
   }
   return {
     layers: LAYERS.map((l) => l.id).filter((id) => layers.has(id)),
@@ -466,6 +483,7 @@ export function keyFacts(plan: Pick<Plan, "items" | "land">, ground?: string | n
     boundary: !!plan.land.boundary && plan.land.boundary.length >= 3,
     picture: !!ground && !!plan.land.image,
     gardens: GARDEN_STYLES.filter((g) => gardens.has(g)),
+    looks: BUILDING_LOOKS.filter((l) => looks.has(l)),
   };
 }
 

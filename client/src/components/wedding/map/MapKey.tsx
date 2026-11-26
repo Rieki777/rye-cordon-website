@@ -7,7 +7,7 @@
  */
 
 import type { ReactNode } from "react";
-import { DEFAULT_GARDEN_STYLE, LAYERS, type GardenStyle, type Item, type ItemRole, type Layer, type Plan } from "@shared/wedding/types";
+import { DEFAULT_BUILDING_LOOK, DEFAULT_GARDEN_STYLE, LAYERS, type BuildingLook, type GardenStyle, type Item, type ItemRole, type Layer, type Plan } from "@shared/wedding/types";
 import { crown } from "./crowns";
 import { layerGlyph } from "./glyphs";
 import { LineMarks } from "./lines";
@@ -18,7 +18,7 @@ import { useArt } from "./sprites";
 
 export interface MapKeyProps {
   /** which extra marks the map above uses */
-  show?: { spots?: boolean; claims?: boolean; planted?: boolean; later?: boolean; pins?: boolean; layers?: Layer[]; lines?: ItemRole[]; places?: ItemRole[]; boundary?: boolean; picture?: boolean; gardens?: GardenStyle[] };
+  show?: { spots?: boolean; claims?: boolean; planted?: boolean; later?: boolean; pins?: boolean; layers?: Layer[]; lines?: ItemRole[]; places?: ItemRole[]; boundary?: boolean; picture?: boolean; gardens?: GardenStyle[]; looks?: BuildingLook[] };
   /** the plan the map draws: the key then lists the layers, lines, places, property line and picture it really holds */
   plan?: Pick<Plan, "items" | "land">;
   /** the picture address the map was given (the picture is listed only when the plan also has one) */
@@ -41,6 +41,16 @@ const GARDEN_TEXT: Record<GardenStyle, string> = {
   polyculture: "A mixed polyculture garden",
   "young-forest": "A young forest garden",
   rows: "A garden in rows",
+};
+/** A home is named by its look. With no plan to read, the key shows the default: a ceramic dome. */
+const LOOK_TEXT: Record<BuildingLook, string> = {
+  "ceramic-dome": "A ceramic dome home",
+  earthship: "An earthship, banked with earth, glass to the sun",
+  "cob-round": "A round cob house with a living roof",
+  bamboo: "A bamboo pavilion",
+  "dome-cluster": "A cluster of linked domes",
+  timber: "A timber roundhouse",
+  pitched: "A house with a pitched roof",
 };
 const LINE_TEXT: Record<string, string> = { creek: "A creek", swale: "A swale, with its bank on one side", path: "A path" };
 const PLACE_TEXT: Record<string, string> = {
@@ -70,6 +80,7 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
   const boundary = show.boundary ?? facts?.boundary ?? false;
   const picture = show.picture ?? facts?.picture ?? false;
   const gardens = show.gardens ?? facts?.gardens ?? [DEFAULT_GARDEN_STYLE];
+  const looks = show.looks ?? facts?.looks ?? [DEFAULT_BUILDING_LOOK];
   const { spots = true, claims = false, planted = false, later = false, pins = false } = show;
   // the same paintings the map uses in summer, at their small size
   const art = useArt("summer", ink, 0);
@@ -117,11 +128,11 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
     },
     {
       key: "house",
-      text: "The house, the mound and the other places",
+      text: "The mound, the bath house and the other places",
       icon: (
         <Swatch>
-          <PlaceSymbol item={sample("house", { at: { x: 7, y: 9 } })} foot={foot("key-house", "box", 7, 9, 6, 5)} {...env} />
-          <PlaceSymbol item={sample("mound", { at: { x: 19, y: 9 } })} foot={foot("key-mound", "circle", 19, 9, 4.4, 4.4)} {...env} />
+          <PlaceSymbol item={sample("bath", { at: { x: 6.5, y: 9 } })} foot={foot("key-bath", "circle", 6.5, 9, 5, 5)} {...env} />
+          <PlaceSymbol item={sample("mound", { at: { x: 18.5, y: 9 } })} foot={foot("key-mound", "circle", 18.5, 9, 4.6, 4.6)} {...env} />
         </Swatch>
       ),
     },
@@ -133,6 +144,18 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
       icon: (
         <Swatch>
           <Garden item={sample("garden", { id: `key-garden-${grown}`, style: grown, at: { x: 12, y: 9 }, area: { w: 21, h: 15 } })} foot={foot(`key-garden-${grown}`, "box", 12, 9, 10.5, 7.5)} years={5} coarse={2.3} {...env} />
+        </Swatch>
+      ),
+    });
+  }
+  for (const look of looks) {
+    const long = look === "earthship" || look === "pitched";
+    rows.push({
+      key: `look-${look}`,
+      text: LOOK_TEXT[look],
+      icon: (
+        <Swatch>
+          <PlaceSymbol item={sample("house", { id: `key-home-${look}`, look, at: { x: 12, y: 9 }, area: long ? { w: 18, h: 12 } : undefined })} foot={foot(`key-home-${look}`, "box", 12, 9, long ? 9.6 : 7.6, long ? 6.6 : 7.6)} {...env} />
         </Swatch>
       ),
     });

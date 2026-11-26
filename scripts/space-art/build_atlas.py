@@ -317,7 +317,39 @@ for j in range(3):
     g = spr[..., :3].mean(axis=2, keepdims=True)
     ice = np.clip((g + (spr[..., :3] - g) * 0.3) * 0.5 + np.array(hexrgb("#e9f1f2"), np.float32) * 0.56, 0, 1)
     win.add(f"pondice.{j}", fit(np.dstack([ice, spr[..., 3]]), 360), "pondice")
+# the plants of the water's edge under frost
+edge_cut = cut("water-edge", 6, 3, hole=0.3)
+assert len(edge_cut) == 18, len(edge_cut)
+for j, spr in enumerate(edge_cut):
+    cold = spr.copy()
+    gray = cold[..., :3].mean(axis=2, keepdims=True)
+    cold[..., :3] = np.clip((gray + (cold[..., :3] - gray) * 0.4) * 0.66 + np.array(hexrgb("#e9eee9"), np.float32) * 0.38, 0, 1)
+    win.add(f"edge.winter.{j}", fit(cold, 96), "edge-winter")
 win.build(catalog)
+
+# homes: seven looks, each painted from straight above, and the small buildings in the same hand
+homes = Atlas("homes", quality=78)
+dm = cut("homes-domes", 4, 2, grow=16)
+assert len(dm) == 8, len(dm)
+for j in range(4):
+    homes.add(f"home.ceramic-dome.{j}", fit(dm[j], 232), "home-ceramic-dome")
+    homes.add(f"home.dome-cluster.{j}", fit(dm[4 + j], 256), "home-dome-cluster")
+er = cut("homes-earth", 4, 3)
+assert len(er) == 12, len(er)
+for j in range(3):
+    homes.add(f"home.earthship.{j}", fit(er[j], 272), "home-earthship")
+for j in range(4):
+    homes.add(f"home.cob-round.{j}", fit(er[4 + j], 208), "home-cob-round")
+for j in range(2):
+    homes.add(f"home.bamboo.{j}", fit(er[8 + j], 208), "home-bamboo")
+    homes.add(f"home.timber.{j}", fit(er[10 + j], 208), "home-timber")
+sb = cut("small-buildings", 4, 2)
+ring2 = cut("small-buildings", 4, 2, hole=0.0, keep={0})
+sb[0] = ring2[0]
+assert len(sb) == 8, len(sb)
+for nm, spr, size in zip(["gazebo.0", "bath.0", "sleep.0", "henhouse.1", "goatshed.1", "shed.0", "workshop.0", "greenhouse.0"], sb, [200, 168, 184, 160, 176, 168, 232, 184]):
+    homes.add(nm, fit(spr, size), nm.split(".")[0])
+homes.build(catalog)
 
 # things: the places
 things = Atlas("things", quality=74)
@@ -331,6 +363,8 @@ b[11] = ring[11]
 BN = ["house.0", "house.1", "house.2", "shed.0", "barn.0", "greenhouse.0", "bath.0", "sleep.0", "outhouse.0", "henhouse.0", "goatshed.0", "gazebo.0"]
 # the small things first painted in three-quarter view were painted again in strict plan view (the topdown sheet)
 REPAINTED = {"well.0", "tank.0", "loghive.0", "loghives.0", "nestbox.0", "gate.0", "henhouse.0", "goatshed.0", "bench.0", "skep.0", "compostheap.0", "stump.0"}
+# and the small buildings were painted again, woven, earthen and living-roofed (the small-buildings sheet, in the homes atlas)
+REPAINTED |= {"gazebo.0", "bath.0", "sleep.0", "shed.0", "greenhouse.0"}
 for j, nm in enumerate(BN):
     if nm in REPAINTED:
         continue
@@ -344,6 +378,8 @@ for j, nm in enumerate(FN):
         continue
     if f[j] is not None:
         things.add(nm, fit(f[j], 176 if nm in ("mound.0", "pen.0", "loghives.0", "compostbays.0") else SMALL), nm.split(".")[0])
+for j, spr in enumerate(edge_cut):
+    things.add(f"edge.{['moss', 'reed', 'stone'][j // 6] if j < 15 else 'flower'}.{j % 6}", fit(spr, 96), "edge")
 top = cut("topdown", 4, 3, thin=14, grow=16, least=0.015)
 TOP = [("well.0", 124), ("tank.0", 124), ("loghive.0", 96), ("loghives.0", 176), ("nestbox.0", 96), ("gate.0", 208), ("henhouse.0", 160), ("goatshed.0", 176), ("bench.0", 120), ("skep.0", 110), ("compostheap.0", 132), ("stump.0", 120)]
 assert len(top) == 12, len(top)
