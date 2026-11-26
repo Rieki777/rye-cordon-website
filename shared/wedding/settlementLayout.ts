@@ -73,15 +73,23 @@ export const LAYOUT = {
 /** How many lands each ring holds: 6, then 12, then 18, and on. */
 export const ringCapacity = (k: number) => 6 * k;
 
-/** A land's box: its own ratio of width to depth, with a long side that grows with the log of its area. */
-export function boxOf(item: Pick<LayoutInput, "w" | "d" | "areaM2">): { w: number; h: number } {
+/**
+ * The smallest land's long side, by how many lands there are: with a few
+ * neighbors every land is drawn larger, so the picture is lands and not an
+ * empty meadow; from six on it is the usual size.
+ */
+export const minSideFor = (lands: number): number => (lands <= 3 ? 88 : lands <= 5 ? 72 : LAYOUT.minSide);
+
+/** A land's box: its own ratio of width to depth, with a long side that grows with the log of its area. `lands`: how many stand on the map. */
+export function boxOf(item: Pick<LayoutInput, "w" | "d" | "areaM2">, lands = 99): { w: number; h: number } {
   const w = Math.max(1, item.w);
   const d = Math.max(1, item.d);
   const aspect = Math.min(LAYOUT.maxAspect, Math.max(LAYOUT.minAspect, w / d));
   const area = Math.max(1, item.areaM2 || w * d);
   // 100 square meters (a yard) is the smallest; about three hectares and more the largest
   const t = Math.min(1, Math.max(0, (Math.log10(area) - 2) / 2.5));
-  const long = LAYOUT.minSide + (LAYOUT.maxSide - LAYOUT.minSide) * t;
+  const least = minSideFor(lands);
+  const long = least + (LAYOUT.maxSide - least) * t;
   return aspect >= 1 ? { w: long, h: long / aspect } : { w: long * aspect, h: long };
 }
 
@@ -91,7 +99,7 @@ const round = (n: number) => Math.round(n * 100) / 100;
 export function layoutSettlement(items: LayoutInput[]): SettlementLayout {
   const clearingR = LAYOUT.clearingR + LAYOUT.clearingPerDomain * items.length;
   const boxes = items.map((it) => {
-    const b = boxOf(it);
+    const b = boxOf(it, items.length);
     // the circle that holds the land and the name under it
     const r = Math.hypot(b.w, b.h + LAYOUT.label) / 2;
     return { it, b, r };
@@ -190,6 +198,130 @@ export function layoutSettlement(items: LayoutInput[]): SettlementLayout {
   };
 }
 
+/* ---------------- the same picture in a frame of another shape ---------------- */
+
+export interface FrameShape {
+  /** never narrower than this ratio of width to height: the frame on a page keeps one width, whatever the number of lands */
+  min?: number;
+  /** exactly this ratio: a card's picture fills its card */
+  exact?: number;
+  /** let every land grow, all by the same share and up to this many times, while each still stands clear of the others, of the clearing and of the frame */
+  grow?: number;
+}
+
+/**
+ * The same layout fitted to a frame of another shape. A wider frame is
+ * filled by moving the lands apart sideways from the clearing (never closer,
+ * so nothing can come to overlap), not by leaving a band of empty meadow at
+ * each side; a taller one gets meadow above and below. Then, if asked, every
+ * land grows by one common share for as long as there is room, so a
+ * settlement of two or three lands is a picture of lands and not of grass.
+ * Pure: the same layout and shape always give the same answer.
+ */
+export function frameLayout(L: SettlementLayout, shape: FrameShape): SettlementLayout {
+  let width = L.width;
+  let height = L.height;
+  const want = shape.exact ?? (shape.min !== undefined && width / height < shape.min ? shape.min : undefined);
+  if (want !== undefined) {
+    if (width / height < want) width = height * want;
+    else height = width / want;
+  }
+  if (want === undefined && !((shape.grow ?? 1) > 1)) return L;
+  const M = LAYOUT.margin;
+  const { cx: ccx, cy: ccy, r: cr } = L.clearing;
+  // how far the lands move apart sideways: found by halving, until the picture is as wide as the frame
+  const span = (sx: number) => {
+    let x0 = ccx - cr;
+    let x1 = ccx + cr;
+    for (const c of L.cells) {
+      const x = ccx + (c.labelX - ccx) * sx;
+      x0 = Math.min(x0, x - c.r);
+      x1 = Math.max(x1, x + c.r);
+    }
+    return { x0, x1 };
+  };
+  let sx = 1;
+  if (L.cells.length && width - L.width > 0.5) {
+    let lo = 1;
+    let hi = 6;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      const e = span(mid);
+      if (e.x1 - e.x0 <= width - 2 * M) lo = mid;
+      else hi = mid;
+    }
+    sx = lo;
+  }
+  const e = span(sx);
+  const dx = (width - (e.x1 - e.x0)) / 2 - e.x0;
+  const dy = (height - L.height) / 2;
+  const nx = (x: number) => ccx + (x - ccx) * sx + dx;
+  let cells = L.cells.map((c) => {
+    const mx = nx(c.labelX);
+    return { ...c, x: mx - c.w / 2, y: c.y + dy, cx: mx, cy: c.cy + dy, labelX: mx, labelY: c.labelY + dy };
+  });
+  const clearing = { cx: ccx + dx, cy: ccy + dy, r: cr };
+  // growing: every land by the same share, about its own middle, its name still under it
+  const top = shape.grow ?? 1;
+  if (top > 1 && cells.length) {
+    const gap = LAYOUT.gap * 0.55;
+    const boxAt = (c: Cell, f: number) => ({ x0: c.cx - (c.w * f) / 2, x1: c.cx + (c.w * f) / 2, y0: c.cy - (c.h * f) / 2, y1: c.cy + (c.h * f) / 2 + LAYOUT.label });
+    const fits = (f: number) => {
+      const bs = cells.map((c) => boxAt(c, f));
+      for (let i = 0; i < bs.length; i++) {
+        const q = bs[i];
+        if (q.x0 < M * 0.6 || q.y0 < M * 0.6 || q.x1 > width - M * 0.6 || q.y1 > height - M * 0.6) return false;
+        // clear of the clearing: the nearest point of the box to its middle
+        const px = Math.max(q.x0, Math.min(q.x1, clearing.cx));
+        const py = Math.max(q.y0, Math.min(q.y1, clearing.cy));
+        if (Math.hypot(px - clearing.cx, py - clearing.cy) < clearing.r + gap) return false;
+        for (let j = i + 1; j < bs.length; j++) {
+          const o = bs[j];
+          if (q.x0 < o.x1 + gap && o.x0 < q.x1 + gap && q.y0 < o.y1 + gap && o.y0 < q.y1 + gap) return false;
+        }
+      }
+      return true;
+    };
+    let f = 1;
+    if (fits(1)) {
+      let lo = 1;
+      let hi = top;
+      for (let i = 0; i < 24; i++) {
+        const mid = (lo + hi) / 2;
+        if (fits(mid)) lo = mid;
+        else hi = mid;
+      }
+      f = lo;
+    }
+    if (f > 1.001) cells = cells.map((c) => ({ ...c, w: c.w * f, h: c.h * f, x: c.cx - (c.w * f) / 2, y: c.cy - (c.h * f) / 2, labelY: c.cy + (c.h * f) / 2 + 4 }));
+  }
+  // and the clearing itself widens into the room the lands leave round it (never more than double), with its house, school and grove:
+  // with many lands the ring is wide, and a clearing kept small in its middle would be a speck
+  let cg = 1;
+  if (top > 1) {
+    let room = Math.min(clearing.cx, clearing.cy, width - clearing.cx, height - clearing.cy) - M * 0.6;
+    for (const c of cells) {
+      const px = Math.max(c.x, Math.min(c.x + c.w, clearing.cx));
+      const py = Math.max(c.y, Math.min(c.y + c.h + LAYOUT.label, clearing.cy));
+      room = Math.min(room, Math.hypot(px - clearing.cx, py - clearing.cy) - LAYOUT.gap * 0.8);
+    }
+    cg = Math.max(1, Math.min(2, room / cr));
+  }
+  const spot = (q: CommonSpot): CommonSpot => {
+    // (about the clearing's middle, so each stays where it stood within the clearing)
+    const mx = ccx + (q.x + q.w / 2 - ccx) * cg + dx;
+    const my = ccy + (q.y + q.h / 2 - ccy) * cg + dy;
+    return { x: round(mx - (q.w * cg) / 2), y: round(my - (q.h * cg) / 2), w: round(q.w * cg), h: round(q.h * cg) };
+  };
+  return {
+    width: round(width),
+    height: round(height),
+    clearing: { cx: round(clearing.cx), cy: round(clearing.cy), r: round(cr * cg) },
+    common: { house: spot(L.common.house), school: spot(L.common.school), grove: spot(L.common.grove) },
+    cells: cells.map((c) => ({ ...c, x: round(c.x), y: round(c.y), w: round(c.w), h: round(c.h), cx: round(c.cx), cy: round(c.cy), labelX: round(c.labelX), labelY: round(c.labelY) })),
+  };
+}
+
 /* ---------------- names that do not collide ---------------- */
 
 export interface NameBox {
@@ -211,6 +343,67 @@ const overlaps = (a: NameBox, b: NameBox, pad: number) =>
  * shown only when it does not touch one already shown. The rest are left to a
  * tap, which opens the land with its name.
  */
+/** A name with the places it may be written, best first; `must` names are never left out. */
+export interface NameAsk {
+  id: string;
+  w: number;
+  h: number;
+  /** lower goes first */
+  rank: number;
+  /** where it may go: the middle of the top of the name, best first */
+  spots: { x: number; y: number }[];
+  /** a common place's name is always written: if every spot is taken it goes where it covers least */
+  must?: boolean;
+}
+
+const area = (a: NameBox, b: { x: number; y: number; w: number; h: number }) => {
+  // (a name's x is its middle; a thing's box here is given the same way)
+  const ox = Math.max(0, Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2));
+  const oy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  return ox * oy;
+};
+
+/**
+ * Where each name goes. In order of rank and then of the list, a name takes
+ * the first of its spots where it lies inside the frame (moved sideways to
+ * fit), on none of the things given (the common house, school and grove: a
+ * name is beside what it names, never on it) and on no name already written.
+ * A `must` name with no free spot goes where it covers least; any other name
+ * with no free spot is left to a tap. No name is ever cut by the frame.
+ */
+export function seatNames(
+  names: NameAsk[],
+  frame: { w: number; h: number },
+  things: { x: number; y: number; w: number; h: number }[] = [],
+  pad = 2,
+): Map<string, { x: number; y: number }> {
+  const order = names.map((n, i) => ({ n, i })).sort((a, b) => a.n.rank - b.n.rank || a.i - b.i);
+  const shown: NameBox[] = [];
+  const out = new Map<string, { x: number; y: number }>();
+  for (const { n } of order) {
+    if (n.w + 2 * pad > frame.w) continue;
+    let best: { box: NameBox; cost: number } | null = null;
+    for (const s of n.spots) {
+      const x = Math.min(frame.w - pad - n.w / 2, Math.max(pad + n.w / 2, s.x));
+      const y = Math.min(frame.h - pad - n.h, Math.max(pad, s.y));
+      const box: NameBox = { id: n.id, x, y, w: n.w, h: n.h, rank: n.rank };
+      // a thing's box is given by its top left corner
+      const onThings = things.reduce((sum, t) => sum + area(box, { x: t.x + t.w / 2, y: t.y, w: t.w, h: t.h }), 0);
+      const onNames = shown.reduce((sum, o) => sum + (overlaps(o, box, pad) ? area(box, o) + 1 : 0), 0);
+      const cost = onThings + onNames * 4;
+      if (cost === 0) {
+        best = { box, cost };
+        break;
+      }
+      if (n.must && (!best || cost < best.cost)) best = { box, cost };
+    }
+    if (!best) continue;
+    shown.push(best.box);
+    out.set(n.id, { x: round(best.box.x), y: round(best.box.y) });
+  }
+  return out;
+}
+
 export function placeNames(names: NameBox[], pad = 2): Set<string> {
   const order = names.map((n, i) => ({ n, i })).sort((a, b) => a.n.rank - b.n.rank || a.i - b.i);
   const shown: NameBox[] = [];

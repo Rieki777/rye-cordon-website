@@ -17,7 +17,8 @@ import { MapViewContext } from "@/components/wedding/map/view";
 import type { Thumb } from "@shared/wedding/commons";
 import type { CommonPlaces } from "@shared/wedding/settlement";
 import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
-import { layoutSettlement, placeNames, type NameBox, type SettlementLayout } from "@shared/wedding/settlementLayout";
+import { blobPath } from "@/components/wedding/map/palette";
+import { frameLayout, layoutSettlement, seatNames, type NameAsk, type SettlementLayout } from "@shared/wedding/settlementLayout";
 import type { Climate, Plan } from "@shared/wedding/types";
 
 export interface MapDomain {
@@ -44,7 +45,9 @@ export function commonPlan(L: SettlementLayout, common: CommonPlaces, climate: C
   const items: Record<string, unknown>[] = [];
   if (common.grove) {
     const g = mid(L.common.grove);
-    items.push(item("grove", "great-tree", g.x, g.y, { qty: 7, area: { w: L.common.grove.w, h: L.common.grove.h } }));
+    // (never so small against the whole picture that the map would draw a sprout in place of a crown)
+    const crown = Math.max(Math.min(L.common.grove.w, L.common.grove.h) * 0.56, (Math.max(L.width, L.height) / 100) * 2);
+    items.push(item("grove", "great-tree", g.x, g.y, { qty: 7, area: { w: L.common.grove.w, h: L.common.grove.h }, custom: { name: "linden", crownM: crown, heightM: crown * 1.6 } }));
   }
   if (common.house) {
     const h = mid(L.common.house);
@@ -79,33 +82,19 @@ export function commonPlan(L: SettlementLayout, common: CommonPlaces, climate: C
   } as unknown as Plan;
 }
 
-/** A closed, wandering round through `n` points, drawn as one soft curve through the midpoints of its sides. */
-function softRound(cx: number, cy: number, rx: number, ry: number, n: number, seed: number): string {
-  const pts: [number, number][] = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const wob = 1 + 0.055 * Math.sin(i * 2.3 + seed) + 0.035 * Math.cos(i * 3.7 + seed * 1.7);
-    pts.push([cx + Math.cos(a) * rx * wob, cy + Math.sin(a) * ry * wob]);
-  }
-  const mid = (a: [number, number], b: [number, number]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  const f = (v: number) => Math.round(v * 10) / 10;
-  const s = mid(pts[n - 1], pts[0]);
-  let d = `M${f(s[0])},${f(s[1])}`;
-  for (let i = 0; i < n; i++) {
-    const m = mid(pts[i], pts[(i + 1) % n]);
-    d += `Q${f(pts[i][0])},${f(pts[i][1])} ${f(m[0])},${f(m[1])}`;
-  }
-  return `${d}Z`;
-}
-
-/** The common clearing: a warm, trodden round over the meadow, washed in so the house and school still show through. */
+/**
+ * The common clearing, painted as the family grove is: paler meadow whose edge
+ * wanders and fades into the land, a lighter middle, and trodden ochre ground
+ * where people gather. No line round it and no ring.
+ */
 function ClearingWash({ L }: { L: SettlementLayout }) {
   const { cx, cy, r } = L.clearing;
   return (
-    <g pointerEvents="none" style={{ mixBlendMode: "multiply" }}>
-      <path d={softRound(cx, cy, r * 0.98, r * 0.94, 11, 1.3)} fill="#d8c48f" fillOpacity={0.3} />
-      <path d={softRound(cx - r * 0.06, cy + r * 0.04, r * 0.72, r * 0.66, 9, 4.1)} fill="#cdb57a" fillOpacity={0.16} />
-      <path d={softRound(cx, cy, r * 0.98, r * 0.94, 11, 1.3)} fill="none" stroke="#9c8656" strokeOpacity={0.45} strokeWidth={r * 0.012} strokeDasharray={`${r * 0.05} ${r * 0.035}`} strokeLinecap="round" />
+    <g pointerEvents="none">
+      <path d={blobPath(cx, cy, r * 1.1, r * 1.06, "clearing:feather", 0.2, 24)} fill="#d3e6a6" fillOpacity={0.34} />
+      <path d={blobPath(cx, cy, r * 0.98, r * 0.94, "clearing", 0.2, 26)} fill="#dbe8ac" fillOpacity={0.72} />
+      <path d={blobPath(cx - r * 0.04, cy + r * 0.02, r * 0.7, r * 0.64, "clearing:middle", 0.24, 20)} fill="#ece8bf" fillOpacity={0.62} />
+      <path d={blobPath(cx, cy - r * 0.04, r * 0.3, r * 0.24, "clearing:worn", 0.2, 14)} fill="#e6d6a8" fillOpacity={0.6} />
     </g>
   );
 }
@@ -139,34 +128,64 @@ function commonClimate(domains: MapDomain[]): Climate {
   return best;
 }
 
+/** What the picture shows, in words, for someone who cannot see it: the clearing with what stands in it, and how many lands. */
+export function describeMap(lands: number, common: CommonPlaces): string {
+  const names = [common.house ? SETTLE_COPY.house : "", common.school ? SETTLE_COPY.school : "", common.grove ? SETTLE_COPY.grove : ""].filter(Boolean).map((n) => n.charAt(0).toLowerCase() + n.slice(1));
+  const withIts = names.length ? ` with its ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]}` : "";
+  const around = lands === 0 ? "no land drawn around it yet" : lands === 1 ? "one land beside it" : `${lands} lands around it`;
+  return `A painted map: the common clearing${withIts}, and ${around}.`;
+}
+
 const FONT = 13;
 
-/** The names, inside the frame: kept the same size on screen at every zoom, and only where they fit. */
+/**
+ * The names, inside the frame: kept the same size on screen at every zoom.
+ * A common place's name is written beside what it names (under it, or to its
+ * outer side, or over it), never on it and always shown; a land's name goes
+ * under its land, or over it, and is left to a tap when there is no room.
+ * No name is cut by the frame.
+ */
 function Names({ L, domains, common, boxW }: { L: SettlementLayout; domains: MapDomain[]; common: CommonPlaces; boxW: number }) {
   const { zoom } = useContext(MapViewContext);
   const pxPerUnit = boxW / L.width;
   const font = FONT / zoom;
   const placed = useMemo(() => {
+    if (!pxPerUnit) return [];
     const k = pxPerUnit * zoom;
-    const reqs: (NameBox & { text: string; at: { x: number; y: number }; place?: boolean })[] = [];
-    const box = (id: string, text: string, x: number, y: number, rank: number, place = false) => {
-      // in map units: the name's width and height on screen, divided by how many pixels a unit is at this zoom
-      const w = (text.length * FONT * 0.56 + 10) / k;
-      const h = (FONT * 1.45) / k;
-      reqs.push({ id, x, y, w, h, rank, text, at: { x, y }, place });
-    };
+    // in map units: a name's width and height on screen, divided by how many pixels a unit is at this zoom
+    const wide = (text: string) => (text.length * FONT * 0.54 + 16) / k;
+    const h = (FONT * 1.45) / k;
+    const gap = 3 / k;
+    const asks: (NameAsk & { text: string; place?: boolean })[] = [];
     const { cx, cy, r } = L.clearing;
-    if (common.house) box("c:house", SETTLE_COPY.house, L.common.house.x + L.common.house.w / 2, L.common.house.y + L.common.house.h + 1, 0, true);
-    if (common.school) box("c:school", SETTLE_COPY.school, L.common.school.x + L.common.school.w / 2, L.common.school.y + L.common.school.h + 1, 0, true);
-    if (common.grove) box("c:grove", SETTLE_COPY.grove, L.common.grove.x + L.common.grove.w / 2, L.common.grove.y + L.common.grove.h + 1, 0, true);
-    box("c:clearing", SETTLE_COPY.clearing, cx, cy - r * 0.86, 1, true);
+    const things: { x: number; y: number; w: number; h: number }[] = [];
+    const place = (id: string, text: string, s: { x: number; y: number; w: number; h: number }, side: -1 | 0 | 1) => {
+      things.push(s);
+      const w = wide(text);
+      const mx = s.x + s.w / 2;
+      const under = { x: mx, y: s.y + s.h + gap };
+      const over = { x: mx, y: s.y - h - gap };
+      const beside = (dir: -1 | 1) => ({ x: mx + dir * (s.w / 2 + gap + w / 2), y: s.y + s.h / 2 - h / 2 });
+      // the house stands to the left and the school to the right: each name goes to its own outer side before it crosses the clearing
+      const spots = side === 0 ? [under, over, beside(1), beside(-1)] : [under, beside(side), over, { x: mx + side * w * 0.3, y: s.y + s.h + gap }, { x: mx + side * w * 0.3, y: s.y - h - gap }, beside(-side as -1 | 1)];
+      asks.push({ id, text, w, h, rank: 0, spots, must: true, place: true });
+    };
+    if (common.house) place("c:house", SETTLE_COPY.house, L.common.house, -1);
+    if (common.school) place("c:school", SETTLE_COPY.school, L.common.school, 1);
+    if (common.grove) place("c:grove", SETTLE_COPY.grove, L.common.grove, 0);
     const byId = new Map(L.cells.map((c) => [c.id, c]));
+    // no name lies on a land, its own or a neighbor's: a land's name is under it or over it, or is left to a tap
+    for (const c of L.cells) things.push({ x: c.x, y: c.y, w: c.w, h: c.h });
     for (const d of domains) {
       const c = byId.get(d.id);
-      if (c && d.name) box(d.id, d.name, c.labelX, c.labelY, d.mine ? 0 : 2);
+      if (!c || !d.name) continue;
+      asks.push({ id: d.id, text: d.name, w: wide(d.name), h, rank: d.mine ? 1 : 2, spots: [{ x: c.labelX, y: c.labelY }, { x: c.labelX, y: c.y - h - gap }, { x: c.labelX, y: c.labelY + h * 0.6 }] });
     }
-    const shown = placeNames(reqs, 1 / k);
-    return reqs.filter((q) => shown.has(q.id));
+    // the clearing's own name is written only where there is room for it over the clearing: on a small screen the three places say enough
+    const clearing = SETTLE_COPY.clearing;
+    if (r * 2 * k > wide(clearing) * k * 1.5) asks.push({ id: "c:clearing", text: clearing, w: wide(clearing), h, rank: 3, spots: [{ x: cx, y: cy - r * 0.94 }, { x: cx, y: cy - r - h - gap }, { x: cx, y: cy + r + gap }], place: true });
+    const at = seatNames(asks, { w: L.width, h: L.height }, things, 2 / k);
+    return asks.filter((q) => at.has(q.id)).map((q) => ({ ...q, at: at.get(q.id)! }));
   }, [L, domains, common, pxPerUnit, zoom]);
   if (!boxW) return null;
   return (
@@ -174,13 +193,14 @@ function Names({ L, domains, common, boxW }: { L: SettlementLayout; domains: Map
       {placed.map((q) => (
         <span
           key={q.id}
+          data-name={q.id}
           className="absolute whitespace-nowrap rounded-full px-2 leading-[1.45]"
           style={{
             left: `${(q.at.x / L.width) * 100}%`,
             top: `${(q.at.y / L.height) * 100}%`,
             transform: "translateX(-50%)",
             fontSize: font,
-            background: q.place ? "rgba(251,246,234,0.78)" : "rgba(251,246,234,0.92)",
+            background: q.place ? "rgba(251,246,234,0.8)" : "rgba(251,246,234,0.92)",
             color: "var(--wr-ink)",
             fontStyle: q.place ? "italic" : undefined,
             fontWeight: q.place ? undefined : 600,
@@ -192,6 +212,21 @@ function Names({ L, domains, common, boxW }: { L: SettlementLayout; domains: Map
       ))}
     </div>
   );
+}
+
+/** On a wide screen the frame keeps one shape, so the map is as wide with twelve lands as with three. */
+const WIDE_FRAME = 3 / 2;
+function useWideScreen(): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(min-width: 768px)");
+    const read = () => setWide(mq.matches);
+    read();
+    mq.addEventListener("change", read);
+    return () => mq.removeEventListener("change", read);
+  }, []);
+  return wide;
 }
 
 export interface SettlementMapProps {
@@ -206,7 +241,14 @@ export interface SettlementMapProps {
 }
 
 export function SettlementMap({ domains, common, onOpen, still, label }: SettlementMapProps) {
-  const L = useMemo(() => layoutSettlement(domains.map((d) => ({ id: d.id, w: d.thumb.w, d: d.thumb.d, areaM2: d.areaM2 }))), [domains]);
+  const wideScreen = useWideScreen();
+  const L = useMemo(() => {
+    const base = layoutSettlement(domains.map((d) => ({ id: d.id, w: d.thumb.w, d: d.thumb.d, areaM2: d.areaM2 })));
+    // a card's picture fills its card; a page's frame keeps one width on a wide screen
+    // a few lands grow to fill the picture: the meadow between them is never most of it
+    const grow = domains.length <= 5 ? 1.7 : 1.2;
+    return frameLayout(base, still ? { exact: 4 / 3, grow } : wideScreen ? { min: WIDE_FRAME, grow } : { grow });
+  }, [domains, still, wideScreen]);
   const plan = useMemo(() => commonPlan(L, common, commonClimate(domains)), [L, common, domains]);
   const inner = useRef<HTMLDivElement>(null);
   const [boxW, setBoxW] = useState(0);
@@ -219,13 +261,14 @@ export function SettlementMap({ domains, common, onOpen, still, label }: Settlem
     return () => ro.disconnect();
   }, []);
   const byId = new Map(domains.map((d) => [d.id, d]));
+  // every picture has words: the ones it was given, or what is drawn
+  const described = describeMap(domains.length, common);
+  const named = label.trim() || described;
 
   const picture = (
     <div ref={inner} className="relative w-full" style={{ aspectRatio: `${L.width} / ${L.height}` }}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <LandMap plan={plan} season="summer" years={20} callout={false} showGate={false} ground={null} label="">
-          <ClearingWash L={L} />
-        </LandMap>
+        <LandMap plan={plan} season="summer" years={150} callout={false} showGate={false} ground={null} label={described} under={<ClearingWash L={L} />} />
       </div>
       {L.cells.map((c) => {
         const d = byId.get(c.id);
@@ -261,17 +304,16 @@ export function SettlementMap({ domains, common, onOpen, still, label }: Settlem
   );
 
   if (still) {
-    // a card is always 4 by 3: a tall picture stands in its middle, never stretching the card
-    const tall = L.width / L.height < 4 / 3;
+    // a card is always 4 by 3, and its picture is laid out to that shape: meadow to every edge, no pale bands
     return (
-      <div role="img" aria-label={label} className="flex aspect-[4/3] items-center justify-center overflow-hidden" style={{ background: "#dfe8c0" }}>
-        <div style={{ width: tall ? `${((L.width / L.height) / (4 / 3)) * 100}%` : "100%" }}>{picture}</div>
+      <div role="img" aria-label={named} className="aspect-[4/3] overflow-hidden">
+        {picture}
       </div>
     );
   }
   return (
     // on a wide screen a tall picture is kept within the window's height, in the middle
-    <div role="group" aria-label={label} className="mx-auto [&_.wr-north]:hidden [&_.wr-scale]:hidden" style={{ maxWidth: `min(100%, calc(74vh * ${(L.width / L.height).toFixed(3)}))` }}>
+    <div role="group" aria-label={named} className="mx-auto [&_.wr-north]:hidden [&_.wr-scale]:hidden" style={{ maxWidth: `min(100%, calc(74vh * ${(L.width / L.height).toFixed(3)}))` }}>
       <MapFrame land={{ widthM: L.width, depthM: L.height, upIs: "N" }} maxZoom={8}>
         {picture}
       </MapFrame>
