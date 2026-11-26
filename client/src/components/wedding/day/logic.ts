@@ -10,6 +10,7 @@ import { plantById, plantShort } from "@shared/wedding/plants";
 import { layerOf, rowShares, speechLines, speechMinutes, spotNumbers, walkTo, type ClaimLike, type SpeechLine } from "@shared/wedding/land";
 import { laterRounds, roundName, seedCardLine, seedKind } from "@shared/wedding/dayWords";
 import { who, namingKind } from "@shared/wedding/terms";
+import { onePerPerson } from "@shared/wedding/claimants";
 import type { Day, Item, ItemRole, Layer, Plan, Season, Seat } from "@shared/wedding/types";
 import { ROLE_KIND, layerInfo } from "@shared/wedding/types";
 
@@ -298,7 +299,8 @@ export function plantList(plan: Plan, day: Day, claims: (ClaimLike & { pending?:
       name: item.variety ? `${name}, ${scrub(item.variety)}` : name,
       qty: item.qty,
       form: item.size ? FORM_WORD[item.size] : "",
-      bringers: mine.map((c) => printName(c.name)),
+      // lane TRUST: one person who brings two stretches is one name on the list
+      bringers: onePerPerson(mine).map((p) => printName(p.name)),
       open: Math.max(0, item.qty - taken),
     };
   };

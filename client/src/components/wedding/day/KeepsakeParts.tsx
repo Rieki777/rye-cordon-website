@@ -83,8 +83,13 @@ export function keepsakeData(view: View, leftOut: readonly string[] = []): Keeps
 
   // who brought which plant, grouped by household
   const groups = new Map<string, { key: string; title: string; rows: { name: string; what: string }[] }>();
+  // lane TRUST: one person who brings two stretches of one row is one line
+  const named = new Set<string>();
   for (const c of circle.claims) {
     if (c.pending) continue;
+    const once = `${c.who ?? c.id}|${c.itemId}`;
+    if (named.has(once)) continue;
+    named.add(once);
     const item = items.get(c.itemId);
     if (!item || ROLE_KIND[item.role] !== "plant") continue;
     const hh = c.householdId ? household.get(c.householdId) : undefined;

@@ -9,6 +9,7 @@
 import { itemName } from "@shared/wedding/geometry";
 import { compassVector, landCenter, leftToClaim, type ClaimLike } from "@shared/wedding/land";
 import { plantById } from "@shared/wedding/plants";
+import { onePerPerson } from "@shared/wedding/claimants";
 import { LATER_NAME, isCare, laterRounds, roundGatheringTitle, type DayWords } from "@shared/wedding/dayWords";
 import { ROLE_KIND, type ClaimView, type Gathering, type Household, type Item, type PlantSize, type Plan } from "@shared/wedding/types";
 
@@ -234,7 +235,7 @@ export function timeWords(hm: string | undefined): string {
 
 /* ---------------- the couple's side ---------------- */
 
-type Held = Pick<ClaimView, "id" | "itemId" | "qty" | "pending" | "householdId" | "name">;
+type Held = Pick<ClaimView, "id" | "itemId" | "qty" | "pending" | "householdId" | "name" | "who">;
 
 /** "Bringing the pear by the pond and 12 of the hazels", or "Not yet opened", or "Opened". */
 export function householdStatus(h: Household, claims: Held[], items: Item[]): { words: string; tone: "quiet" | "open" | "bringing" } {
@@ -269,7 +270,10 @@ export function visitingCounts(households: Household[], claims: Held[]) {
 /** "Ana brings 12, Theo brings 7". Waiting claims are left out. */
 export function bringersLine(item: Item, claims: Held[]): string {
   const mine = claims.filter((c) => c.itemId === item.id && !c.pending);
-  return mine.map((c) => `${c.name ?? "Someone"} brings ${item.qty === 1 ? "it" : c.qty}`).join(", ");
+  // lane TRUST: one person who brings two stretches is one line, with the counts summed
+  return onePerPerson(mine)
+    .map((p) => `${p.name ?? "Someone"} brings ${item.qty === 1 ? "it" : p.qty}`)
+    .join(", ");
 }
 
 /** Which of the gifts have someone bringing them (not counting claims still waiting for an answer). */

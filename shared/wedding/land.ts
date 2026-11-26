@@ -12,6 +12,7 @@ import { CLIMATE_FIRST, NITROGEN_FIXERS, ORCHARD_FIRST, PLANTS, plantById, plant
 import { dist, inPoly, landOutline, matureCrown, onTheLand, plantPoints, polyArea, shapeIsSoft, type LandShape } from "./geometry";
 import { polycultureFor, sunWindow } from "./polyculture";
 import { scentPlan } from "./scent";
+import { onePerPerson } from "./claimants";
 import { sunLatitude, winterShade, type WinterShade } from "./sun";
 import {
   COMPASS,
@@ -39,6 +40,8 @@ export interface ClaimLike {
   createdAt: string;
   pending?: boolean;
   releasedAt?: string;
+  /** lane TRUST: the partners' one-way key for who made it (shared/wedding/claimants.ts) */
+  who?: string;
 }
 
 /** A quiet note from the land. Never a blocker. */
@@ -2058,7 +2061,8 @@ export function speechLines(plan: Plan, day: Day, claims: ClaimLike[]): SpeechLi
         itemId: id,
         spot: spots[id],
         text: speechText(item),
-        bringers: mine.map((c) => c.name).filter((n): n is string => !!n),
+        // lane TRUST: one person who brings two stretches is named once
+        bringers: onePerPerson(mine).map((p) => p.name).filter((n): n is string => !!n),
         claimIds: mine.map((c) => c.id),
       },
     ];
