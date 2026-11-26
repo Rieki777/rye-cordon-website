@@ -10,6 +10,7 @@
 import { useState, type FormEvent } from "react";
 import { Button, ButtonRow, Field, Notice, Page, useTitle } from "@/components/wedding/kit";
 import { TROUBLE, weddingApi, type Trouble } from "@/components/wedding/store";
+import { OnThisDevice } from "./OnThisDevice";
 
 /** Ask for a sign-in email. The answer never says whether the address is on a wedding. */
 export function SignInForm() {
@@ -103,6 +104,8 @@ export default function EnterHelp({ trouble }: { trouble: Trouble | null }) {
         lead="Your Space of Love opens from a link, like a house key. It looks like multiplayer.earth/w followed by a # and a few letters. Open that link on this phone and you are in."
       >
         {trouble ? <Notice tone="care">{TROUBLE[trouble]}</Notice> : null}
+        {/* lane TRUST: the designs this browser remembers, for the one who began them */}
+        <OnThisDevice className="mt-6" />
         <h2 className="mt-8 text-[1.3rem] font-medium">Lost your link?</h2>
         <p className="mt-2 text-[var(--wr-soft)]">If you began a design and gave an email, I can send you a new way in. If someone sent you the link, ask them for a new one.</p>
         <SignInForm />

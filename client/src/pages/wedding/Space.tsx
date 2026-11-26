@@ -13,6 +13,7 @@ import { Link } from "wouter";
 import { ArrowRight } from "lucide-react";
 import { Button, ButtonRow, Eyebrow } from "@/components/wedding/kit";
 import { SPACE } from "@shared/wedding/copy";
+import { OnThisDevice } from "@/components/wedding/journey/OnThisDevice";
 import "@/styles/wedding.css";
 
 const card =
@@ -101,6 +102,9 @@ export default function Space() {
             </li>
           </ul>
         </section>
+
+        {/* lane TRUST: the designs this browser remembers, with Open and Forget */}
+        <OnThisDevice className="mt-8" />
 
         <section aria-labelledby="space-library" className="mt-8 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
           <h2 id="space-library" className="m-0 text-[1.2rem] font-medium">

@@ -15,7 +15,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { firstViews, keyFromHash, weddingApi, type Trouble } from "@/components/wedding/api";
-import { linkRole, rememberLink, rememberPage } from "@/components/wedding/journey/linkMemory";
+import { forgetByKey, linkRole, rememberLink, rememberPage } from "@/components/wedding/journey/linkMemory";
 import { landingStage } from "@/components/wedding/journey/welcome";
 import { Page } from "@/components/wedding/kit/Page";
 import { useTitle } from "@/components/wedding/kit/useTitle";
@@ -71,6 +71,8 @@ export default function Enter() {
         else if ("key" in how && r.error === "not-found" && linkRole(how.key)) setCircle(true);
         // any other key of the right shape that opens nothing has closed too: a new visitor gets the same kind page, never "open your link"
         else if ("key" in how && r.error === "not-found") setShut(true);
+        // lane TRUST: a key that opens nothing any more leaves this browser's list of designs
+        if ("key" in how && r.error === "not-found") forgetByKey(how.key);
         setTrouble(r.error);
         return;
       }
