@@ -587,7 +587,7 @@ export const NEIGHBORS: Neighbor[] = [
     needs: ["water to drink", "hedges or trees to follow", "dark nights", "no insect sprays"],
     // Vespertilionidae, Molossidae, Rhinolophidae, Emballonuridae, Hipposideridae, Miniopteridae
     gbifTaxa: [9368, 5719, 5449, 9615, 3239753, 7456382],
-    care: "Never handle a bat. If one is on the ground, ask a local wildlife group. Check local rules before putting up a bat box.",
+    care: "Never handle a bat. If one is on the ground, ask a local group that cares for wild animals. Check local rules before putting up a bat box.",
   },
   {
     id: "flying-foxes",
@@ -937,7 +937,7 @@ export const NEIGHBORS: Neighbor[] = [
     needs: ["quiet cover", "warm piles", "no rodent poison"],
     // Pantherophis, Elaphe, Ptyas, Morelia
     gbifTaxa: [2455614, 8870734, 2457336, 2465049],
-    care: "Never handle a snake. Learn which snakes near you are harmful, and ask a local wildlife group.",
+    care: "Never handle a snake. Learn which snakes near you are harmful, and ask a local group that cares for wild animals.",
   },
   // unsure: depends on which snakes live near the land
   {
@@ -955,7 +955,7 @@ export const NEIGHBORS: Neighbor[] = [
     needs: ["a pond", "long grass", "warm heaps", "no poisons"],
     // Natrix, Thamnophis
     gbifTaxa: [8971388, 2457825],
-    care: "Never handle a snake. Learn which snakes near you are harmful, and ask a local wildlife group.",
+    care: "Never handle a snake. Learn which snakes near you are harmful, and ask a local group that cares for wild animals.",
   },
   {
     id: "solitary-bees",

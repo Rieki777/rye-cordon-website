@@ -1,19 +1,19 @@
 # The books in Space of Love: what is held, and what is still open
 
-First written on 2026-11-25 by reading the canon retelling against the code. Checked again the same day, after the build, against the code on `claude/land-designer`. Each item is told as the books' teaching. "Care" marks the ones that touch health, sex, death, religion or children: those are offered as an optional thing to consider, never as our own claim.
+First written on 2026-11-25 by reading the canon retelling against the code. Checked twice more the same day, after the build, against the code and the running app on `claude/land-designer`. Each item is told as the books' teaching. "Care" marks the ones that touch health, sex, death, religion or children: those are offered as an optional thing to consider, never as our own claim.
 
 Held from the first version, so not numbered here: the seven conditions, every stage before the wedding, the visiting and its praise, the speech from the mound, the crowning, the two nights apart, the forty days of letting go, the words of kin, the eve, a tree for each child, My Family Day, and the layout (living fence, forest, pond, bees, hens, goats, bath house, gazebo).
 
 Status key: **built** (a person can find it and use it), **partly** (it is there in words, or in a smaller shape than the books'), **open** (not there).
 
-**The count: 29 built, 7 partly, 1 open.**
+**The count: 28 built, 8 partly, 1 open.**
 
 ## The land and its design
 
 | # | What the books say | Status | Where it is, and what is left |
 | --- | --- | --- | --- |
 | 1 | A seed is held between the lips before planting, so the plant comes to know the one who plants it. | built | On a gift's page, on the guest's phone on the day, and on the printed gift cards, for seeds and bare-root plants. |
-| 2 | At the family tree, you speak your name and the names of your coming children to the soil. | built | The family tree's page has "We spoke our names here", which adds a note to that tree. The names themselves are not written down. |
+| 2 | At the family tree, you speak your name and the names of your coming children to the soil. | built | The family tree's page has "We spoke our names here" (or "I spoke my name here" for a person designing alone), which adds a note to that tree. The names themselves are not written down. |
 | 3 | The garden is a meadow with no cut beds. No digging, weeding or sprays, and mulch comes from your own pruning. | built | "Tending the books' way" on the living map. The default garden is a mixed polyculture, with rows as an option. |
 | 4 | Plants have ruling bodies (sun, moon, Venus, Mars, Mercury) and are arranged around the home by them. Care | built | A care card on the living map lists the books' plants for each body and the ones in your design. Left: a tag on each plant in the library. |
 
@@ -42,7 +42,7 @@ Status key: **built** (a person can find it and use it), **partly** (it is there
 | 13 | The child's cedar is planted at conception or earlier. | built | The wording now says "when a child is first hoped for, or before". |
 | 14 | The child's welcome places are thought through first: the cot, the play place under the apple tree. | partly | A private note tied to the land or to one plant or place. Left: its own pin on the map. |
 | 15 | The place of birth is chosen in advance, on the land. | partly | A private note of where, and who will be with the mother. Left: its own pin on the map. |
-| 16 | For forty days the household carries everything so she can rest. | built | "Gifts of care for the first forty days" in the circle: meals, house work and company on four dates. |
+| 16 | For forty days the household carries everything so she can rest. | built | "Care for the first forty days" in the circle, once the child cards are turned on: meals, house work and company on four dates. |
 | 17 | At forty days each family brings a sapling for the child's orchard and a blessing, and the name is a word from nature. | partly | "Plan the forty-day welcome" starts a gathering. Left: sapling gifts for the child's orchard, and a place for the name. |
 | 18 | The father shows the newborn to every plant and animal. | built | "The first walk", a private note on the child's tree. |
 
@@ -93,7 +93,7 @@ Status key: **built** (a person can find it and use it), **partly** (it is there
 | --- | --- | --- | --- |
 | 35 | The smallest first piece: one tree this weekend, even in a pot. | built | The starter "One tree in a pot". |
 | 36 | A person alone can make a Space of Love and be joined later. | built | A land design has its living map from the first day, can call a planting day to gather a circle, and can hold gatherings after. |
-| 37 | Preparing to meet someone: years, many gatherings, long talk, and a match of what two souls hope for. | built | "If I would like to say who I hope to meet", private, in Settings for a person designing alone. |
+| 37 | Preparing to meet someone: years, many gatherings, long talk, and a match of what two souls hope for. | built | "Who I hope to meet, if I want to say it", private, in Settings for a person designing alone. |
 
 ## Left out on purpose
 

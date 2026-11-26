@@ -309,7 +309,7 @@ describe("the palette", () => {
   it("offers water, soil and waste, shelter and ways, and wildlife", () => {
     const groups = paletteFor(plan().land);
     const names = (title: string) => groups.find((g) => g.title === title)?.entries.map((e) => e.name) ?? [];
-    expect(names("Water")).toEqual(["Pond", "Spring or well", "Water tank", "Reed bed for used water", "Creek", "Swale"]);
+    expect(names("Water")).toEqual(["Pond", "Spring or well", "Water tank", "Greywater reed bed", "Creek", "Swale"]);
     expect(names("Soil and waste")).toEqual(["Compost", "Compost toilet or septic"]);
     expect(names("Shelter and ways")).toEqual(expect.arrayContaining(["House", "Building", "Path", "A named area", "Garden"]));
     expect(names("Wild neighbors")).toEqual(["A home for wild neighbors"]);
@@ -559,7 +559,7 @@ describe("the design stage", () => {
     expect(t).toContain("Your bioregion or ecoregion, if you know it");
     expect(t).toContain("Names");
     for (const l of LAYERS) expect(t).toContain(l.name);
-    for (const w of ["Food forest", "Soil and waste", "Shelter and ways", "Wild neighbors", "Spring or well", "Reed bed for used water", "Compost toilet or septic", "Creek", "Swale", "A home for wild neighbors"]) expect(t).toContain(w);
+    for (const w of ["Food forest", "Soil and waste", "Shelter and ways", "Wild neighbors", "Spring or well", "Greywater reed bed", "Compost toilet or septic", "Creek", "Swale", "A home for wild neighbors"]) expect(t).toContain(w);
   });
 
   it("opens the item panel on a layer plant, with its layer and a way to copy it", () => {

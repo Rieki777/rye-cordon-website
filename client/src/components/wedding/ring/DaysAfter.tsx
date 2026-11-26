@@ -71,7 +71,7 @@ function Cards({ seat, today }: { seat: "a" | "b"; today: string }) {
           <p className={body}>{DAYS.ripe.text}</p>
           <div>
             <p className="wr-label m-0">
-              {DAYS.ripe.seasonLead} {season}
+              {DAYS.ripe.seasonLead} {season === "autumn" ? "fall" : season}
             </p>
             {ripe.length === 0 ? (
               <p className="m-0 mt-1">{DAYS.ripe.none}</p>

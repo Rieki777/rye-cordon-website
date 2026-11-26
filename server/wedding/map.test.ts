@@ -628,10 +628,10 @@ describe("the three gardens", () => {
     expect(itemAria(garden("rows"))).toBe("Garden, in rows, the garden");
     const key = (items: Item[]) => renderToStaticMarkup(h(MapKey, { plan: { ...plan, items } }));
     const all = key([garden(), garden("young-forest", { id: "g2" }), garden("rows", { id: "g3" })]);
-    for (const t of ["A mixed garden, many plants grown together", "A young forest garden", "A garden in rows"]) expect(all).toContain(t);
+    for (const t of ["A mixed polyculture: many plants grown together", "A young forest garden", "A garden in rows"]) expect(all).toContain(t);
     expect(key([garden("rows")])).not.toContain("polyculture");
     expect(key([])).not.toContain("garden");
-    expect(renderToStaticMarkup(h(MapKey, {}))).toContain("A mixed garden, many plants grown together");
+    expect(renderToStaticMarkup(h(MapKey, {}))).toContain("A mixed polyculture: many plants grown together");
     expect(renderToStaticMarkup(h(MapKey, {}))).not.toContain("A garden in rows");
   });
 });

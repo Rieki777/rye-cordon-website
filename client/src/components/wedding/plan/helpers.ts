@@ -458,7 +458,7 @@ export function roleLabel(role: ItemRole, kind?: DesignKind): string {
     "layer-plant": "Food forest plant",
     well: "Spring or well",
     tank: "Water tank",
-    greywater: "Reed bed for used water",
+    greywater: "Greywater reed bed",
     blackwater: "Compost toilet or septic",
     compost: "Compost",
     habitat: "A home for wild neighbors",

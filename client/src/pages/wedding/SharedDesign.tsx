@@ -189,7 +189,7 @@ export default function SharedDesign() {
           {land.zone !== undefined ? <Chip>{`Hardiness zone ${land.zone}`}</Chip> : null}
           {land.ecoregion ? <Chip>{land.ecoregion}</Chip> : null}
           <Chip>{areaWords(design.counts.areaM2)}</Chip>
-          <Chip>{`${design.counts.plants} ${design.counts.plants === 1 ? "plant" : "plants"}`}</Chip>
+          <Chip>{`${design.counts.plants.toLocaleString("en-US")} ${design.counts.plants === 1 ? "plant" : "plants"}`}</Chip>
           <Chip>{`${design.counts.layers.length} of 9 layers`}</Chip>
         </div>
       </header>
@@ -221,7 +221,7 @@ export default function SharedDesign() {
               years={Number(years) as Years}
               ground={ground}
               showLabels={design.items.length <= 40}
-              label={`${design.title}: a map of the land seen from above, with ${design.counts.plants} plants and the places on it`}
+              label={`${design.title}: a map of the land seen from above, with ${design.counts.plants.toLocaleString("en-US")} plants and the places on it`}
             />
           </MapFrame>
         </div>

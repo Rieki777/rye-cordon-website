@@ -26,8 +26,9 @@ export interface AboutGroup {
 const MANY = 3;
 const FENCE: Item["role"][] = ["fence-tree", "fence-shrub"];
 
-const nameOf = (i: Item) => {
-  const n = itemName(i);
+const nameOf = (i: Item, kind?: Plan["kind"]) => {
+  // a land design has "the mound", never "the wedding mound"
+  const n = itemName(i, kind);
   return i.label && i.label.toLowerCase() !== n.toLowerCase() ? `${n}: ${i.label}` : n;
 };
 
@@ -43,12 +44,12 @@ export function whereOnMap(plan: Pick<Plan, "land">, at: Point): string {
 }
 
 /** The menu, grouped. Each value is an item id, or WHOLE_DESIGN. */
-export function aboutGroups(plan: Pick<Plan, "items" | "land">): AboutGroup[] {
+export function aboutGroups(plan: Pick<Plan, "items" | "land"> & Partial<Pick<Plan, "kind">>): AboutGroup[] {
   const placed = plan.items.filter((i) => i.at);
   const group = (items: Item[]): AboutOption[] => {
     const byName = new Map<string, Item[]>();
     for (const i of items) {
-      const n = nameOf(i);
+      const n = nameOf(i, plan.kind);
       byName.set(n, [...(byName.get(n) ?? []), i]);
     }
     const out: AboutOption[] = [];
@@ -75,7 +76,7 @@ export function aboutGroups(plan: Pick<Plan, "items" | "land">): AboutGroup[] {
   const groups: AboutGroup[] = [{ label: "The whole design", options: [{ value: WHOLE_DESIGN, label: "The whole design" }] }];
   if (places.length) groups.push({ label: "Places", options: group(places) });
   const living = group(plants);
-  if (fences.length) living.push({ value: fences[0].id, label: fences.length === 1 ? nameOf(fences[0]) : `The fence rows, ${fences.length.toLocaleString("en-US")} of them` });
+  if (fences.length) living.push({ value: fences[0].id, label: fences.length === 1 ? nameOf(fences[0], plan.kind) : `The fence rows, ${fences.length.toLocaleString("en-US")} of them` });
   if (living.length) groups.push({ label: "Trees and plants", options: living });
   return groups;
 }

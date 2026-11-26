@@ -79,7 +79,7 @@ export function LayersSheet({ view, spots }: { view: View; spots?: Record<string
       {layers.length ? (
         <>
           <p className="wp-plants-sum">
-            {total} {total === 1 ? "plant" : "plants"} in all
+            {total.toLocaleString("en-US")} {total === 1 ? "plant" : "plants"} in all
           </p>
           {layers.map((g) => (
             <div key={g.layer} className="wp-plantgroup" data-layer={g.layer}>
