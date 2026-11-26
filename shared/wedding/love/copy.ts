@@ -147,7 +147,7 @@ export const CHARTS = {
   channelsNone: "None",
   hdCredit: "Type, strategy, authority, centers and channels come from Human Design, the system of Ra Uru Hu. The short lines under them are my own retelling of what Human Design teaches, after the open source village-os project. They are not Ra Uru Hu's words, and not advice.",
   gkCredit: "The Gene Keys are the work of Richard Rudd. The sphere names and line words are as genekeys.com shows them; I leave out the line words of Attraction, Core and EQ. The short line under each sphere was written for the open source village-os project.",
-  deeper: "Explore more in depth on genekeys.com",
+  deeper: "Gene Keys by Richard Rudd. More details at genekeys.com",
   /* the two of us */
   pairTitle: "The two of us",
   pairLead: "Set side by side, two Gene Keys profiles show which of the six lines each of you holds, and what each brings that the other does not carry. That is all I read from them.",
