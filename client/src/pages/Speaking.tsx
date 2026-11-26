@@ -3,7 +3,7 @@
  * Rye's voice. No em-dashes. Mobile-first.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, Mic, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,9 +30,15 @@ const VIDEO = { id: "XkWgO7bLJxA", title: "Co-Creating a Global Renaissance - Ry
 /* The talk loads nothing from YouTube until you press play. */
 function VideoFacade() {
   const [playing, setPlaying] = useState(false);
+  const player = useRef<HTMLIFrameElement>(null);
+  // the play button is gone once pressed: keyboard focus moves to the player that replaced it, once
+  useEffect(() => {
+    if (playing) player.current?.focus();
+  }, [playing]);
   if (playing) {
     return (
       <iframe
+        ref={player}
         src={`https://www.youtube-nocookie.com/embed/${VIDEO.id}?autoplay=1&rel=0`}
         title={VIDEO.title}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"

@@ -5,7 +5,7 @@
  * New Studio videos arrive through /api/reel/publish. Rye's voice. No em-dashes.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import { Link } from "wouter";
 import { ArrowUpRight, Play, Share2, ChevronUp, ChevronDown } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
@@ -186,11 +186,21 @@ export default function Reel() {
     }
   };
 
+  // a new filter starts at the top, once the new list is on the page
+  // (scrolling before it renders left the feed on whatever piece was in view)
+  const picked = useRef(false);
   const pick = (f: Filter) => {
+    picked.current = true;
     setFilter(f);
     target.current = 0;
-    feed.current?.scrollTo({ top: 0 });
   };
+  useLayoutEffect(() => {
+    if (!picked.current) return;
+    picked.current = false;
+    feed.current?.scrollTo({ top: 0 });
+    setActive(0);
+    requestAnimationFrame(() => feed.current?.scrollTo({ top: 0 }));
+  }, [list]);
 
   const videos = items.filter(isVideo).length;
   const now = list[active];

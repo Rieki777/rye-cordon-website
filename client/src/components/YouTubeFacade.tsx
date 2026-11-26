@@ -3,14 +3,20 @@
  * just a thumbnail and a play button, then the privacy-enhanced embed.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Play } from "lucide-react";
 
 export default function YouTubeFacade({ id, title, className = "" }: { id: string; title: string; className?: string }) {
   const [playing, setPlaying] = useState(false);
+  const player = useRef<HTMLIFrameElement>(null);
+  // the play button is gone once pressed: keyboard focus moves to the player that replaced it, once
+  useEffect(() => {
+    if (playing) player.current?.focus();
+  }, [playing]);
   if (playing) {
     return (
       <iframe
+        ref={player}
         src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`}
         title={title}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"

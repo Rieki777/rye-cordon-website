@@ -11,6 +11,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, ArrowRight, BookOpen, List, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getEdition } from "@/data/books";
+import { focusNew } from "@/lib/focusNew";
+import { metaFor } from "@shared/pageMeta";
 import { daypartForHour } from "@/hooks/useDaypart";
 
 /* Tint per daypart, matching the site's Day Arc. */
@@ -81,18 +83,30 @@ export default function BookReader() {
     setShowContents(false);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     topRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-    window.setTimeout(() => document.querySelector<HTMLElement>("[data-spread-title]")?.focus({ preventScroll: true }), 60);
+    focusNew("[data-spread-title]");
   };
+  // the arrow keys turn pages the same way the buttons do: to the top, focus on the new heading
+  const keys = useRef({ go, page });
+  keys.current = { go, page };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight") setPage((p) => Math.min(total - 1, p + 1));
-      if (e.key === "ArrowLeft") setPage((p) => Math.max(0, p - 1));
       if (e.key === "Escape") setShowContents(false);
+      // never while someone is typing (the footer's email box) or using a shortcut
+      const t = e.target as HTMLElement | null;
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (e.key === "ArrowRight") keys.current.go(keys.current.page + 1);
+      if (e.key === "ArrowLeft") keys.current.go(keys.current.page - 1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [total]);
+  }, []);
+
+  // in-app arrivals get the edition's own title (a direct load gets it from the server)
+  useEffect(() => {
+    document.title = metaFor(edition ? `/book/${params.slug}` : "/__not-found__", { bookEdition: getEdition }).title;
+  }, [edition, params.slug]);
 
   if (!edition || edition.status !== "published") {
     return (

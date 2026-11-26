@@ -117,7 +117,7 @@ export default function Layout({ children }: LayoutProps) {
     document.documentElement.classList.toggle("mpe-night", night);
   }, [night]);
 
-  // Blog posts and book editions set their own titles; everything else follows the shared table.
+  // Blog posts and book editions set their own titles (BlogPost, BookReader); everything else follows the shared table.
   useEffect(() => {
     if (/^\/(blog|book)\/./.test(location)) return;
     if (location === "/404") {
