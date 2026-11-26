@@ -23,7 +23,10 @@ export function keepsAlive(path: string, json: string | undefined): boolean {
   return path === "/do" && json !== undefined && json.length < 20_000;
 }
 
-export async function call<T>(method: "GET" | "POST", path: string, sid: string | null, body?: unknown): Promise<Reply<T>> {
+/** `timeoutMs` gives a request up after that long, as if the network were gone. */
+export async function call<T>(method: "GET" | "POST", path: string, sid: string | null, body?: unknown, opts: { timeoutMs?: number } = {}): Promise<Reply<T>> {
+  const stop = opts.timeoutMs && typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = stop ? setTimeout(() => stop.abort(), opts.timeoutMs) : undefined;
   try {
     const json = body !== undefined ? JSON.stringify(body) : undefined;
     const res = await fetch(`/api/w${path}`, {
@@ -36,6 +39,7 @@ export async function call<T>(method: "GET" | "POST", path: string, sid: string 
       body: json,
       // a small step outlives the page, so words kept as a tab closes still arrive
       keepalive: keepsAlive(path, json),
+      ...(stop ? { signal: stop.signal } : {}),
     });
     if (res.status === 204) return { ok: true, data: undefined as T, status: 204 };
     const data = (await res.json().catch(() => ({}))) as { error?: string };
@@ -46,6 +50,8 @@ export async function call<T>(method: "GET" | "POST", path: string, sid: string 
     return { ok: true, data: data as T, status: res.status };
   } catch {
     return { ok: false, error: "offline", status: 0 };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 

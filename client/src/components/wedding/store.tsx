@@ -116,6 +116,7 @@ export function usePace(ms: number) {
 
 // the request helper and the calls before a wedding live in api.ts, light enough for the page that opens a link
 import { call, firstViews, type Trouble } from "./api";
+import { GIVE_UP_MS, isOlder, maySend, nextDelay } from "./poll";
 export { call, firstViews, keepsAlive, keyFromHash, linkFor, weddingApi, type NewWeddingInput, type Trouble } from "./api";
 
 const versions = (v: View["v"]) => [v.plan, v.circle, v.day, v.after, ...(v.couple !== undefined ? [v.couple] : [])].join(".");
@@ -160,41 +161,71 @@ export function WeddingProvider({
   // once a design is deleted it stays deleted on this screen: no later poll may call it "closed"
   const goneRef = useRef(false);
 
-  const refresh = useCallback(async () => {
-    if (goneRef.current) return;
+  // the polls still on their way, by when each was sent
+  const inFlight = useRef<number[]>([]);
+
+  /** Ask for anything newer. True when the answer changed what this screen holds. */
+  const refresh = useCallback(async (): Promise<boolean> => {
+    if (goneRef.current) return false;
     const have = viewRef.current;
-    const r = await call<View>("GET", have ? `/me?v=${versions(have.v)}` : "/me", sid);
+    const sent = Date.now();
+    inFlight.current.push(sent);
+    let r: Awaited<ReturnType<typeof call<View>>>;
+    try {
+      r = await call<View>("GET", have ? `/me?v=${versions(have.v)}` : "/me", sid, undefined, { timeoutMs: GIVE_UP_MS });
+    } finally {
+      const i = inFlight.current.indexOf(sent);
+      if (i >= 0) inFlight.current.splice(i, 1);
+    }
     // an answer that was already on its way when the design was deleted changes nothing
-    if (goneRef.current) return;
+    if (goneRef.current) return false;
     if (r.ok) {
-      if (r.status !== 204) take(r.data);
-      else setStatus("ready");
-      return;
+      if (r.status === 204 || !r.data?.v) {
+        setStatus("ready");
+        return false;
+      }
+      // a slow answer that left the server before the one on screen is dropped, so the screen never steps back
+      if (isOlder(r.data.v, viewRef.current?.v)) return false;
+      const changed = !viewRef.current || versions(r.data.v) !== versions(viewRef.current.v);
+      take(r.data);
+      return changed;
     }
     if (r.error === "offline") {
       // keep showing what we have; a guest at dawn may be out of signal
       if (!have) setStatus("offline");
-      return;
+      return false;
     }
     setStatus(r.error === "closed" ? "closed" : r.error === "resting" ? "resting" : r.status === 404 ? "gone" : have ? "ready" : "closed");
+    return false;
   }, [sid, take]);
 
-  // the first load, then steady polling that rests while the tab is hidden
+  // the first load, then steady polling that rests while the tab is hidden. A poll goes out on time even while
+  // a slow one is still on its way (see poll.ts), and the next look comes sooner after a change.
   useEffect(() => {
-    void refresh();
+    let stopped = false;
     let t: number | undefined;
-    const loop = () => {
-      t = window.setTimeout(async () => {
-        if (!document.hidden) await refresh();
-        loop();
-      }, tick);
+    const schedule = (ms: number) => {
+      window.clearTimeout(t);
+      t = window.setTimeout(beat, ms);
     };
-    loop();
+    const beat = () => {
+      if (stopped) return;
+      if (document.hidden || !maySend(Date.now(), inFlight.current, tick)) return schedule(tick);
+      schedule(tick);
+      void refresh().then(
+        (changed) => {
+          if (!stopped && changed) schedule(nextDelay(tick, true));
+        },
+        () => {},
+      );
+    };
+    beat();
     const onShow = () => {
-      if (!document.hidden) void refresh();
+      if (!document.hidden) beat();
     };
     document.addEventListener("visibilitychange", onShow);
     return () => {
+      stopped = true;
       window.clearTimeout(t);
       document.removeEventListener("visibilitychange", onShow);
     };
@@ -388,7 +419,7 @@ export function WeddingProvider({
   const value = useMemo<WeddingCtx | null>(
     () =>
       view
-        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh, pace, ground, setGround, library, findPlace, share, neighbors, addPhoto, photoUrl, sample: false, base: `/w/${sid}` }
+        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh: async () => void (await refresh()), pace, ground, setGround, library, findPlace, share, neighbors, addPhoto, photoUrl, sample: false, base: `/w/${sid}` }
         : null,
     [view, act, busy, error, links, refresh, pace, ground, setGround, library, findPlace, share, neighbors, addPhoto, photoUrl, sid],
   );
