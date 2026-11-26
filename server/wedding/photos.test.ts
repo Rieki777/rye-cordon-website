@@ -148,7 +148,7 @@ describe("journal photos", () => {
     expect(g.status).toBe(200);
     expect(Array.from(g.bytes)).toEqual(Array.from(big));
     expect(g.headers.get("content-type")).toBe("image/jpeg");
-    expect(g.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+    expect(g.headers.get("cache-control")).toBe("private, no-cache");
     expect(g.headers.get("x-content-type-options")).toBe("nosniff");
   });
 

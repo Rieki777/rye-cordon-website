@@ -275,9 +275,9 @@ function aloneWithNotes() {
     d = r.docs;
     return r.id!;
   };
-  const shared = add({ text: "The swale held the rain." });
+  const shared = add({ text: "The swale held the rain.", private: false });
   const secret = add({ text: "I am afraid this will fail.", private: true });
-  const pic = add({ text: "First frost", photo: { id: "photoAbc12345", w: 800, h: 600 } });
+  const pic = add({ text: "First frost", photo: { id: "photoAbc12345", w: 800, h: 600 }, private: false });
   return { d, shared, secret, pic, ctx };
 }
 

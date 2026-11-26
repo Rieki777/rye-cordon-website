@@ -199,7 +199,7 @@ describe("just for me reaches nobody in the circle, the photo included", () => {
     const note = await a.do(sid, { step: "journal.add", text: "Only mine, the first frost.", photo: { id: photo, w: 320, h: 240 }, private: true });
     expect(note.status).toBe(200);
     const noteId = note.body.id as string;
-    await a.do(sid, { step: "journal.add", text: "The swale held the rain." });
+    await a.do(sid, { step: "journal.add", text: "The swale held the rain.", private: false });
     await a.do(sid, { step: "plan.plantingDay", on: true });
     const hh = await a.do(sid, { step: "household.add", name: "The Larsens", praise: "Kind to all." });
     const links: Links = (await a.raw("GET", "/api/w/links", { sid })).body;

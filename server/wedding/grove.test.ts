@@ -210,13 +210,13 @@ describe("the steps", () => {
     const tree = go(docs, { step: "item.add", item: birthTreeItem(docs.plan, nextGroveSpot(docs.plan)!, "Wren") }, PA);
     const pinned = go(tree.docs, { step: "journal.add", itemId: tree.id, private: true, text: `${copy.CHILD.places.cotPrefix} by the window`, at: { x: 30, y: 20 } }, PA);
     expect(pinned.docs.after.journal.find((j) => j.id === pinned.id)!.at).toEqual({ x: 30, y: 20 });
-    expect(() => go(tree.docs, { step: "journal.add", itemId: tree.id, text: "open note", at: { x: 1, y: 1 } }, PA)).toThrow(/bad/);
+    expect(() => go(tree.docs, { step: "journal.add", itemId: tree.id, text: "open note", private: false, at: { x: 1, y: 1 } }, PA)).toThrow(/bad/);
     const moved = go(pinned.docs, { step: "journal.pin", id: pinned.id, at: { x: 31, y: 22 } }, PA);
     expect(moved.docs.after.journal.find((j) => j.id === pinned.id)!.at).toEqual({ x: 31, y: 22 });
     const off = go(moved.docs, { step: "journal.pin", id: pinned.id, at: null }, PB);
     expect(off.docs.after.journal.find((j) => j.id === pinned.id)!.at).toBeUndefined();
     // an open note cannot take a pin afterwards either
-    const open = go(tree.docs, { step: "journal.add", itemId: tree.id, text: "an open note" }, PA);
+    const open = go(tree.docs, { step: "journal.add", itemId: tree.id, text: "an open note", private: false }, PA);
     expect(() => go(open.docs, { step: "journal.pin", id: open.id, at: { x: 2, y: 2 } }, PA)).toThrow(/bad/);
   });
 
