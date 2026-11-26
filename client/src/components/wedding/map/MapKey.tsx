@@ -59,7 +59,7 @@ const PLACE_TEXT: Record<string, string> = {
   greywater: "A reed bed for greywater, the used water from sinks and showers",
   blackwater: "A compost toilet or septic",
   compost: "Compost",
-  habitat: "A home for wildlife",
+  habitat: "A home for wild neighbors",
   building: "A building",
   zone: "A named area",
 };

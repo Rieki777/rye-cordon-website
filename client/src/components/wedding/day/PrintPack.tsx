@@ -150,7 +150,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
             />
           </div>
           <p className="wp-mapcap">
-            <b>{land.upIs === "N" ? "N ↑" : `Up is ${WORD[land.upIs]}`}</b> · {land.widthM} m across{land.depthM !== land.widthM ? `, ${land.depthM} m deep` : ""} · The gate is where the walk begins
+            <b>{land.upIs === "N" ? "N ↑" : `Up is ${WORD[land.upIs]}`}</b> · {Math.round(land.widthM)} m across{Math.round(land.depthM) !== Math.round(land.widthM) ? `, ${Math.round(land.depthM)} m deep` : ""} · The gate is where the walk begins
           </p>
           <ScaleLine plan={plan} />
           <MapKey ink plan={plan} ground={isLand ? ground : undefined} show={{ spots: true }} className="wp-key" />

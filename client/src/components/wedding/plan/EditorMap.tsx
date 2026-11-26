@@ -163,6 +163,7 @@ function EditorMapBase(props: EditorMapProps) {
           pins={pins}
           onItem={itemTap}
           onLand={onLand}
+          callout={tool === "select" ? "pins" : false}
           label={label}
           ground={ground}
           showLabels={showLabels}

@@ -132,7 +132,7 @@ function LivingMap() {
                 season={season}
                 years={years}
                 planted={planted}
-                onItem={(id) => go("living", id)}
+                calloutAction={(id) => ({ label: "Open its page", run: () => go("living", id) })}
                 label={`The land from above. ${inGround} of ${plantings(total.length)} are in the ground. Tap a tree to open its page.`}
               />
             </MapFrame>

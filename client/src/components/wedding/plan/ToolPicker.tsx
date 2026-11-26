@@ -10,6 +10,7 @@
  */
 
 import { ChevronDown, MousePointer2, Sprout } from "lucide-react";
+import { Button } from "@/components/wedding/kit";
 import type { Tool } from "./EditorMap";
 import { useFold } from "./hooks";
 
@@ -61,10 +62,10 @@ export default function ToolPicker({ tool, onTool, planId, onList }: ToolPickerP
           Place
         </button>
       </div>
-      <button type="button" className="wr-btn wr-btn-quiet w-full !justify-between" aria-expanded={open} aria-controls={`more-tools-${planId}`} onClick={() => setMore(!open)}>
+      <Button variant="quiet" className="w-full !justify-between" aria-expanded={open} aria-controls={`more-tools-${planId}`} onClick={() => setMore(!open)}>
         <span>More tools{moreOn ? <span className="font-normal">: {moreOn.label.toLowerCase()}</span> : null}</span>
         <ChevronDown aria-hidden size={18} className={`transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
+      </Button>
       <div id={`more-tools-${planId}`} hidden={!open}>
         <div role="group" aria-label="More tools" className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 lg:grid-cols-1">
           {MORE_TOOLS.map((t) => (

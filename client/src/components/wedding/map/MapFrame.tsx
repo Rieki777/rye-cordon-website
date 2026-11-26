@@ -10,24 +10,26 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
-import type { Compass } from "@shared/wedding/types";
-import { MapViewContext, zoomStep } from "./view";
+import type { Compass, Point } from "@shared/wedding/types";
+import { MapViewContext, zoomByButton, zoomFocus, zoomStep } from "./view";
 
 const ANGLE: Record<Compass, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
 const WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
 const NICE = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500];
 
 export interface MapFrameProps {
-  /** the land's width in meters and which compass direction is at the top */
-  land?: { widthM: number; upIs: Compass };
+  /** the land's width in meters and which compass direction is at the top (and its depth and property line, where the zoom buttons look) */
+  land?: FrameLand;
   /** or pass the plan itself: only its `land` is read */
-  plan?: { land: { widthM: number; upIs: Compass } };
+  plan?: { land: FrameLand };
   maxZoom?: number;
   /** wheel zoom on a desktop. Scrolling the page still works when the map is whole. */
   wheelZoom?: boolean;
   className?: string;
   children: ReactNode;
 }
+
+type FrameLand = { widthM: number; upIs: Compass; depthM?: number; boundary?: Point[] };
 
 interface View {
   s: number;
@@ -69,7 +71,12 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     [clamp, commit, maxZoom],
   );
 
-  const center = () => ({ x: (box.current?.clientWidth ?? 0) / 2, y: (box.current?.clientHeight ?? 0) / 2 });
+  // the buttons zoom toward the property line's middle, not the middle of the whole rectangle
+  const button = (factor: number) => {
+    const v = viewRef.current;
+    const next = zoomByButton(v, factor, box.current?.clientWidth ?? 0, box.current?.clientHeight ?? 0, zoomFocus(lnd), maxZoom);
+    if (next.s !== v.s) commit(clamp(next));
+  };
 
   useEffect(() => {
     const el = box.current;
@@ -216,10 +223,10 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
         <span aria-hidden="true">{bar} m</span>
       </div>
       <div className="wr-frame-tools" role="group" aria-label="Map zoom">
-        <button type="button" className="wr-tool" aria-label="Zoom in" aria-disabled={view.s >= maxZoom} onClick={() => zoomAt(1.6, center().x, center().y)}>
+        <button type="button" className="wr-tool" aria-label="Zoom in" aria-disabled={view.s >= maxZoom} onClick={() => button(1.6)}>
           <ZoomIn aria-hidden size={20} />
         </button>
-        <button type="button" className="wr-tool" aria-label="Zoom out" aria-disabled={view.s <= 1} onClick={() => zoomAt(1 / 1.6, center().x, center().y)}>
+        <button type="button" className="wr-tool" aria-label="Zoom out" aria-disabled={view.s <= 1} onClick={() => button(1 / 1.6)}>
           <ZoomOut aria-hidden size={20} />
         </button>
         <button type="button" className="wr-tool" aria-label="See the whole land" aria-disabled={!moved} onClick={() => commit(WHOLE)}>

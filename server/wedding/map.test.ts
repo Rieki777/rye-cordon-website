@@ -380,7 +380,7 @@ describe("the key", () => {
     const plain = key({ plan });
     for (const t of ["layer", "creek", "property line", "picture", "water tank", "reed bed"]) expect(plain).not.toContain(t);
     const full = key({ plan: designer, ground: GROUND });
-    for (const t of ["Tall tree, layer 1", "Water plant, layer 9", "A creek", "A swale", "A path", "A spring or well", "A water tank", "A reed bed for greywater", "A compost toilet or septic", "Compost", "A home for wildlife", "A building", "A named area", "The property line", "A picture of the real land"]) expect(full).toContain(t);
+    for (const t of ["Tall tree, layer 1", "Water plant, layer 9", "A creek", "A swale", "A path", "A spring or well", "A water tank", "A reed bed for greywater", "A compost toilet or septic", "Compost", "A home for wild neighbors", "A building", "A named area", "The property line", "A picture of the real land"]) expect(full).toContain(t);
     expect(key({ plan: designer })).not.toContain("A picture of the real land");
     expect(key({ plan: bare(), ground: GROUND })).not.toContain("property line");
   });

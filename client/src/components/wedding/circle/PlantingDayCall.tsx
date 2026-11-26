@@ -12,7 +12,7 @@
  */
 
 import { useState } from "react";
-import { Button, Card, Eyebrow, Notice } from "@/components/wedding/kit";
+import { Button, Card, Notice } from "@/components/wedding/kit";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { PLANTING_CALL, callOffBlocked } from "@shared/wedding/dayWords";
@@ -30,9 +30,10 @@ export default function PlantingDayCall({ className }: { className?: string }) {
 
   return (
     <Card as="section" tone={called ? "selected" : "gold"} className={className} aria-labelledby="planting-call-h" data-planting-call={called ? "called" : "open"}>
-      <Eyebrow className="!m-0">
-        <span id="planting-call-h">{PLANTING_CALL.title}</span>
-      </Eyebrow>
+      {/* a section of its own beside the other h2 panels of the design's Grow tab and of the settings page */}
+      <h2 id="planting-call-h" className="wr-eyebrow !m-0">
+        {PLANTING_CALL.title}
+      </h2>
       {called ? (
         <>
           <p className="m-0 mt-2 text-lg font-semibold">{PLANTING_CALL.called}</p>

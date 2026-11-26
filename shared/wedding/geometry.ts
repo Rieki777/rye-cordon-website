@@ -44,7 +44,7 @@ export const ROLE_NAME: Record<ItemRole, string> = {
   greywater: "Greywater bed",
   blackwater: "Compost toilet or septic",
   compost: "Compost",
-  habitat: "A home for wildlife",
+  habitat: "A home for wild neighbors",
   building: "Building",
   zone: "Area",
   creek: "Creek",

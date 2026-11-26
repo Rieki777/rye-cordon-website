@@ -5,7 +5,7 @@
  * is memoized on its own, so tapping an item redraws only the ring.
  */
 
-import { memo, useId, type ReactNode, type SVGAttributes } from "react";
+import { memo, useId, type ReactNode, type Ref, type SVGAttributes } from "react";
 import type { Point } from "@shared/wedding/types";
 import type { ClaimInfo, Foot, LabelSpot } from "./model";
 import { BARK, rng } from "./palette";
@@ -463,17 +463,34 @@ export function wrapWords(text: string, most: number, lines = 5): string[] {
  * elsewhere. It is announced politely to a screen reader, keeps inside the
  * map, and sits above the thing unless there is no room there.
  */
-export const Callout = memo(function Callout({ x, y, clear, lines, size, w, d }: { x: number; y: number; clear: number; lines: string[]; size: number; w: number; d: number }) {
+export interface CalloutAction {
+  label: string;
+  run: () => void;
+  /** the least height of the button, in meters (a 44 px target on screen) */
+  minH: number;
+  btnRef?: Ref<SVGGElement>;
+  /** Escape on the button: put the card away */
+  onEscape?: () => void;
+}
+
+export function Callout({ x, y, clear, lines, size, w, d, action }: { x: number; y: number; clear: number; lines: string[]; size: number; w: number; d: number; action?: CalloutAction }) {
   const pad = size * 0.5;
   const step = size * 1.2;
-  const wide = Math.min(w - size, Math.max(...lines.map((l, i) => l.length * size * (i ? 0.47 : 0.6))) + pad * 2);
-  const tall = lines.length * step + pad * 1.4;
+  // the button sits under the words, a filled pill as tall as a fingertip
+  const btnH = action ? Math.max(size * 1.9, action.minH) : 0;
+  const btnFont = Math.min(size * 0.9, btnH * 0.5);
+  const btnW = action ? action.label.length * btnFont * 0.56 + btnFont * 2 : 0;
+  const wide = Math.min(w - size, Math.max(btnW, ...lines.map((l, i) => l.length * size * (i ? 0.47 : 0.6))) + pad * 2);
+  const tall = lines.length * step + pad * 1.4 + (action ? btnH + pad * 0.6 : 0);
   const above = y - clear - tall - size * 0.7 > 0;
   const x0 = Math.max(size * 0.3, Math.min(w - wide - size * 0.3, x - wide / 2));
   const y0 = above ? y - clear - tall - size * 0.6 : Math.min(d - tall - size * 0.3, y + clear + size * 0.6);
   const tipY = above ? y0 + tall : y0;
   const tipX = Math.max(x0 + size * 0.6, Math.min(x0 + wide - size * 0.6, x));
+  const bx = x0 + pad;
+  const by = y0 + pad * 0.7 + lines.length * step + pad * 0.3;
   return (
+    <g className="wr-callout-wrap">
     <g className="wr-callout" role="status" aria-live="polite" pointerEvents="none">
       <path d={`M${n2(tipX - size * 0.45)} ${n2(tipY)}L${n2(tipX)} ${n2(tipY + (above ? 1 : -1) * size * 0.55)}L${n2(tipX + size * 0.45)} ${n2(tipY)}Z`} fill={CREAM} stroke={BARK} strokeOpacity={0.7} strokeWidth={n2(size * 0.055)} strokeLinejoin="round" />
       <rect x={n2(x0 + size * 0.06)} y={n2(y0 + size * 0.1)} width={n2(wide)} height={n2(tall)} rx={n2(size * 0.4)} fill="#3a2f22" fillOpacity={0.12} />
@@ -485,8 +502,39 @@ export const Callout = memo(function Callout({ x, y, clear, lines, size, w, d }:
         </text>
       ))}
     </g>
+    {action ? (
+      <g
+        ref={action.btnRef}
+        className="wr-callout-btn"
+        role="button"
+        tabIndex={0}
+        aria-label={action.label}
+        pointerEvents="all"
+        onClick={(e) => {
+          e.stopPropagation();
+          action.run();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+            e.preventDefault();
+            e.stopPropagation();
+            action.run();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            action.onEscape?.();
+          }
+        }}
+      >
+        <rect x={n2(bx)} y={n2(by)} width={n2(Math.min(btnW, wide - pad * 2))} height={n2(btnH)} rx={n2(btnH / 2)} fill={SPOT.ink} />
+        <text x={n2(bx + Math.min(btnW, wide - pad * 2) / 2)} y={n2(by + btnH / 2 + btnFont * 0.35)} textAnchor="middle" fontFamily="Newsreader, Georgia, serif" fontSize={n2(btnFont)} fontWeight={600} fill={CREAM}>
+          {action.label}
+        </text>
+      </g>
+    ) : null}
+    </g>
   );
-});
+}
 
 /* ---------------- what a printed map carries ---------------- */
 

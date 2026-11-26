@@ -30,6 +30,7 @@ import {
   plantsForLayer,
   rowShares,
   speechLines,
+  speechText,
   speechMinutes,
   speechOrder,
   spotNumbers,
@@ -767,7 +768,12 @@ describe("speechLines, speechMinutes, leftToClaim and rowShares", () => {
     expect(lines.length).toBe(walkOrder(p).length);
     const pl = lines.find((l) => l.itemId === pear.id)!;
     expect(pl.text).toBe(`Here will grow ${pear.label}.`);
-    expect(lines.find((l) => l.itemId === pond.id)!.text).toBe(`Here, ${pond.label}.`);
+    expect(lines.find((l) => l.itemId === pond.id)!.text).toBe(`Here will be ${pond.label}.`);
+    // every path says it the same way: no "Here, the house." left anywhere
+    expect(lines.every((l) => !l.text.startsWith("Here, "))).toBe(true);
+    expect(speechText({ role: "house", label: "the house" })).toBe("Here will stand the house.");
+    expect(speechText({ role: "pond", label: "the pond" })).toBe("Here will be the pond.");
+    expect(speechText({ role: "orchard", label: "the pear" })).toBe("Here will grow the pear.");
     expect(lines.map((l) => l.spot)).toEqual(lines.map((_, k) => k + 1));
   });
 

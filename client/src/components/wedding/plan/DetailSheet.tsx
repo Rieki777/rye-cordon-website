@@ -13,6 +13,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { Button } from "@/components/wedding/kit";
 
 export type SheetHeight = "half" | "full";
 
@@ -116,10 +117,10 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
           {grow ? <ChevronUp aria-hidden size={20} /> : <ChevronDown aria-hidden size={20} />}
         </button>
         <h2 className="m-0 line-clamp-2 min-w-0 flex-1 text-lg font-semibold leading-tight">{title}</h2>
-        <button type="button" className="wr-btn wr-btn-quiet" onClick={onClose}>
+        <Button variant="quiet" onClick={onClose}>
           <X aria-hidden size={16} />
           Close
-        </button>
+        </Button>
       </div>
       <div ref={body} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-2">
         {children}

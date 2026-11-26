@@ -9,7 +9,7 @@ import { Menu, X, Leaf, ArrowUp, Mail, CheckCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { trpc } from "@/lib/trpc";
 import { games } from "@/components/games/gamesData";
-import { isNightRoute, metaFor } from "@shared/pageMeta";
+import { isAppRoute, isNightRoute, metaFor } from "@shared/pageMeta";
 import BrandMark from "./BrandMark";
 
 interface LayoutProps {
@@ -464,9 +464,9 @@ export default function Layout({ children }: LayoutProps) {
         </div>
       </footer>
 
-      {/* Back to top */}
+      {/* Back to top, but not in the app, where it would cover a phone's item sheet and tab bar */}
       <AnimatePresence>
-        {showTop && (
+        {showTop && !isAppRoute(location) && (
           <motion.button
             initial={{ opacity: 0, scale: 0.8, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}

@@ -57,7 +57,12 @@ export interface LandMapProps {
    * A tap on a plant, a place, a spot or a pin shows a small card with its name. On by default on every map that is
    * not an editing tool (a map given `onLand` or `children`, its drag handles, is taken to be one). Pass true or false to say otherwise.
    */
-  callout?: boolean;
+  callout?: boolean | "pins";
+  /**
+   * A button inside the name card of an item, for a map where a tap used to go straight to another page (a gift, a tree's
+   * page). The tap opens the card and it stays; the button goes. Return null for an item that has nowhere to go.
+   */
+  calloutAction?: (id: string) => { label: string; run: () => void } | null;
   /**
    * How stake numbers are shown. "auto": small quiet dots when the whole land is on a small screen (your own spots and
    * the highlighted one stay full discs), discs wherever they fit otherwise. "dots" and "discs" force one or the other.
@@ -359,7 +364,9 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   }, [dusk, model, gate.x, gate.y, u]);
   // a tap shows a name card on every map that is not an editing tool, and still reaches onItem when there is one
   // (a map that takes taps on bare land, or carries an editor's handles, is a tool: there a tap must keep meaning what the tool says)
-  const calloutOn = !ink && (props.callout ?? (!children && !onLand));
+  const calloutOn = !ink && !!(props.callout ?? (!children && !onLand));
+  // "pins": only the pins open a card (an editing map, where a tap on an item keeps meaning what the tool says)
+  const itemCards = calloutOn && props.callout !== "pins";
   const interactive = !!onItem || calloutOn;
   const grouped = interactive || !!onLand;
   const hitM = 44 / ((px / w) * zq);
@@ -378,9 +385,17 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       setOpen({ kind: "pin", id: id.slice(4) });
       return;
     }
-    if (calloutOn) setOpen({ kind: "item", id });
+    if (itemCards) setOpen({ kind: "item", id });
     onItem?.(id);
   };
+  // the card's button, when the map was given one, and whether a key opened the card (then the focus goes to the button)
+  const actionBtn = useRef<SVGGElement | null>(null);
+  const [keyOpened, setKeyOpened] = useState(false);
+  const cardAction = open && open.kind === "item" && itemCards && props.calloutAction ? props.calloutAction(open.id) : null;
+  const hasAction = !!cardAction;
+  useEffect(() => {
+    if (keyOpened && open && hasAction) actionBtn.current?.focus();
+  }, [keyOpened, open, hasAction]);
   const focusOn = (id: string | null) => {
     if (!id) return;
     setFocusId(id);
@@ -391,6 +406,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
       e.preventDefault();
       e.stopPropagation();
+      setKeyOpened(true);
       choose(id);
     } else if (ARROWS[e.key]) {
       e.preventDefault();
@@ -420,7 +436,8 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     if (open.kind === "pin") {
       const pn = (pins ?? []).find((q) => q.id === open.id);
       if (!pn || !pn.label) return null;
-      return { x: pn.at.x, y: pn.at.y - 3.4 * (u / zf), clear: 3.2 * (u / zf), lines: wrapWords(pn.label, 30), size };
+      // a pin is a note: its whole text, not only its first words
+      return { x: pn.at.x, y: pn.at.y - 3.4 * (u / zf), clear: 3.2 * (u / zf), lines: wrapWords(pn.label, 30, 14), size };
     }
     const it = model.itemById.get(open.id);
     const f = model.byId.get(open.id);
@@ -472,6 +489,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
         onLand || calloutOn
           ? (e) => {
               if (open) setOpen(null);
+              setKeyOpened(false);
               onLand?.(clientToLand(e.currentTarget, e.clientX, e.clientY));
             }
           : undefined
@@ -552,6 +570,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
                 })}
                 onClick={(e) => {
                   e.stopPropagation();
+                  setKeyOpened(false);
                   // the finger means the smallest thing it is truly on, not whichever target happens to lie on top
                   const svg = e.currentTarget.ownerSVGElement;
                   const at = svg ? clientToLand(svg, e.clientX, e.clientY) : null;
@@ -606,7 +625,28 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
             ))}
         </g>
       )}
-      {card && <Callout {...card} w={w} d={d} />}
+      {card && (
+        <Callout
+          {...card}
+          w={w}
+          d={d}
+          action={
+            cardAction
+              ? {
+                  label: cardAction.label,
+                  run: cardAction.run,
+                  minH: hitM,
+                  btnRef: actionBtn,
+                  onEscape: () => {
+                    const id = open?.id ?? null;
+                    setOpen(null);
+                    focusOn(id);
+                  },
+                }
+              : undefined
+          }
+        />
+      )}
       {children && <g className="wr-map-children">{children}</g>}
     </svg>
   );

@@ -2006,6 +2006,19 @@ export function spotNumbers(plan: Plan, day: Day): Record<string, number> {
 
 const live = (c: ClaimLike) => !c.releasedAt && !c.pending;
 
+/** The roles that are water or ground: they are "here will be", not "here will stand". */
+const LIES = new Set<string>(["pond", "creek", "swale", "path", "garden", "zone", "greywater", "blackwater"]);
+
+/**
+ * One line of the speech. A plant is named the way it always was ("Here will
+ * grow the pear."). A place is not a plant: "Here will stand the house." and
+ * "Here will be the pond.", so a house is never named like a tree.
+ */
+export function speechText(item: Pick<Item, "role" | "label">): string {
+  if (ROLE_KIND[item.role] === "plant") return `Here will grow ${item.label}.`;
+  return `Here will ${LIES.has(item.role) ? "be" : "stand"} ${item.label}.`;
+}
+
 export function speechLines(plan: Plan, day: Day, claims: ClaimLike[]): SpeechLine[] {
   const spots = spotNumbers(plan, day);
   const byId = new Map(plan.items.map((i) => [i.id, i]));
@@ -2021,7 +2034,7 @@ export function speechLines(plan: Plan, day: Day, claims: ClaimLike[]): SpeechLi
       {
         itemId: id,
         spot: spots[id],
-        text: ROLE_KIND[item.role] === "plant" ? `Here will grow ${item.label}.` : `Here, ${item.label}.`,
+        text: speechText(item),
         bringers: mine.map((c) => c.name).filter((n): n is string => !!n),
         claimIds: mine.map((c) => c.id),
       },

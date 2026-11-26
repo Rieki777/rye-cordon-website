@@ -5,7 +5,7 @@
  * is a plain link.
  */
 
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { Link } from "wouter";
 import { cx } from "./cx";
 
@@ -16,7 +16,8 @@ interface Common {
   className?: string;
   children?: ReactNode;
 }
-type AsButton = Common & Omit<ButtonHTMLAttributes<HTMLButtonElement>, keyof Common> & { href?: undefined };
+/** React 19 passes `ref` as a plain prop, so a button that must be focused again (a menu's opener) can still be a kit Button. */
+type AsButton = Common & Omit<ButtonHTMLAttributes<HTMLButtonElement>, keyof Common> & { href?: undefined; ref?: Ref<HTMLButtonElement> };
 type AsLink = Common & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof Common> & { href: string };
 export type ButtonProps = AsButton | AsLink;
 

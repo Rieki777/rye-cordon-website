@@ -200,22 +200,13 @@ export function plantingItems(plan: Plan, day: Day): { item: Item; spot?: number
 /** Things that stand, or lie, on the land and are raised or built rather than planted: a house, a pond, a hen house. */
 export const isPlace = (item: Pick<Item, "role"> | undefined): boolean => !!item && ROLE_KIND[item.role] === "place";
 
-/** The roles that are water or ground: they are "here will be", not "here will stand". */
-const LIES = new Set<string>(["pond", "creek", "swale", "path", "garden", "zone", "greywater", "blackwater"]);
-
 /**
- * The speech as the day stage and the print pack read it. A plant is named
- * the way it always was ("Here will grow the pear."). A place is not a plant:
- * "Here will stand the house." and "Here will be the pond.". The words for
- * places are made here, so a house is never "named" like a tree.
+ * The speech as the day stage and the print pack read it: the same lines as
+ * `speechLines`, which now words a place as a place ("Here will stand the
+ * house.", "Here will be the pond.") on every path.
  */
 export function dayLines(plan: Plan, day: Day, claims: ClaimLike[]): SpeechLine[] {
-  const byId = new Map(plan.items.map((i) => [i.id, i]));
-  return speechLines(plan, day, claims).map((l) => {
-    const item = byId.get(l.itemId);
-    if (!item || !isPlace(item)) return l;
-    return { ...l, text: `Here will ${LIES.has(item.role) ? "be" : "stand"} ${item.label}.` };
-  });
+  return speechLines(plan, day, claims);
 }
 
 /** "56 plants to name" counted truthfully: the plants and the places in the speech, each counted for what it is. */

@@ -11,7 +11,7 @@ import {
 } from "./_core/http";
 import { readFileSync } from "fs";
 import path from "path";
-import { injectMeta, isNightRoute, metaFor } from "../shared/pageMeta";
+import { injectMeta, isAppRoute, isNightRoute, metaFor } from "../shared/pageMeta";
 import { getBlogPostBySlug, blogPosts } from "../client/src/data/blogPosts";
 import { getEdition, editions } from "../client/src/data/books";
 
@@ -163,5 +163,10 @@ describe("the commons' public pages", () => {
     expect(isWeddingPage("/w")).toBe(true);
     expect(isWeddingPage("/w/abc123XY_-/design")).toBe(true);
     expect(metaFor("/w/abc123XY_-/design").title).toBe("A private Space of Love | multiplayer.earth");
+  });
+
+  it("knows the app's pages, where the site's Back to top button stays away", () => {
+    for (const p of ["/w/abc123XY_-/design", "/w/new", "/space", "/space/library", `/space/d/${id}`, "/games/wedding", "/games/wedding/sample/design"]) expect(isAppRoute(p), p).toBe(true);
+    for (const p of ["/", "/games", "/spaceship", "/w", "/blog/x", "/games/weddingx"]) expect(isAppRoute(p), p).toBe(false);
   });
 });

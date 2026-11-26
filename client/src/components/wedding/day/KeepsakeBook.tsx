@@ -97,7 +97,7 @@ export default function KeepsakeBook({
             <LandMap plan={plan} season={seasonOf(day.date, plan.land.hemisphere)} years={0} spots={spots} ink label="The land in ink line from above, every spot marked with its number" />
           </div>
           <p className="wp-mapcap">
-            {plan.land.widthM} m across{plan.land.depthM !== plan.land.widthM ? `, ${plan.land.depthM} m deep` : ""}
+            {Math.round(plan.land.widthM)} m across{Math.round(plan.land.depthM) !== Math.round(plan.land.widthM) ? `, ${Math.round(plan.land.depthM)} m deep` : ""}
           </p>
           <ScaleLine plan={plan} />
           <MapKey ink plan={plan} show={{ spots: true }} className="wp-key" />

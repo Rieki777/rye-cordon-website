@@ -238,13 +238,9 @@ function ReaderScreen({ lines, at: rawAt, onAt, onFinish, onExit, exitLabel, rou
           <p className="m-0 mt-1 text-[0.95rem] text-[#4A3F30]">{n ? `About ${mins} ${mins === 1 ? "minute" : "minutes"} to go` : "No plants to name"}</p>
         </div>
         {speakers.length === 2 ? (
-          <button
-            type="button"
-            className="min-h-[48px] flex-none cursor-pointer rounded-xl border-[1.5px] border-[#2F5236] bg-[#FFFDF6] px-4 text-[1rem] font-semibold text-[#234029] hover:bg-[#E4EDD6] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#1F4A4A]"
-            onClick={() => setShift((s) => s + 1)}
-          >
+          <Button variant="outline" className="flex-none" onClick={() => setShift((s) => s + 1)}>
             Pass to {w.reader.speaker(other(speaker))}
-          </button>
+          </Button>
         ) : null}
       </div>
       {n ? <Progress label="Named so far" value={at + 1} max={n} valueText={`${at + 1} of ${n}`} /> : null}

@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Cherry, Droplets, Flower2, Footprints, Tent, TreeDeciduous, Undo2 } from "lucide-react";
+import { Button } from "@/components/wedding/kit";
 import type { ReactNode } from "react";
 import { LandMap, MapFrame } from "@/components/wedding/map";
 import { useWedding } from "@/components/wedding/store";
@@ -263,12 +264,10 @@ export function GrownUpExit({ onDone, seed }: { onDone: () => void; seed?: numbe
         </p>
       ) : null}
       <div className="wr-btnrow">
-        <button type="submit" className="wr-btn wr-btn-solid">
-          Give the map back
-        </button>
-        <button type="button" className="wr-btn wr-btn-quiet" onClick={() => setOpen(false)}>
+        <Button type="submit">Give the map back</Button>
+        <Button variant="quiet" onClick={() => setOpen(false)}>
           Not now
-        </button>
+        </Button>
       </div>
     </form>
   );

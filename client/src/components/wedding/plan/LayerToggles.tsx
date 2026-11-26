@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
+import { Button } from "@/components/wedding/kit";
 import { LAYERS, type Layer } from "@shared/wedding/types";
 
 export interface LayerToggleInfo {
@@ -72,9 +73,9 @@ export default function LayerToggles({ layers, hidden, onToggle, onShowAll }: La
           Layers
         </p>
         {off > 0 ? (
-          <button type="button" className="wr-btn wr-btn-quiet" onClick={onShowAll}>
+          <Button variant="quiet" onClick={onShowAll}>
             Show all
-          </button>
+          </Button>
         ) : null}
       </div>
       <div className="flex flex-wrap gap-2">

@@ -803,6 +803,15 @@ textarea.wr-input {
 .wr-map .wr-hit:focus-visible .wr-ring {
   opacity: 1;
 }
+/* the button inside a name card: it goes where a tap used to go */
+.wr-map .wr-callout-btn {
+  cursor: pointer;
+  outline: none;
+}
+.wr-map .wr-callout-btn:focus-visible rect {
+  stroke: #b8741a;
+  stroke-width: 0.6%;
+}
 .wr-frame {
   position: relative;
   overflow: hidden;

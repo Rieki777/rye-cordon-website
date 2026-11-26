@@ -8,7 +8,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Layers } from "lucide-react";
-import { Check } from "@/components/wedding/kit";
+import { Button, Check } from "@/components/wedding/kit";
 import { MapKey } from "@/components/wedding/map";
 import type { Layer, Plan, Season, Years } from "@shared/wedding/types";
 import LayerToggles, { type LayerToggleInfo } from "./LayerToggles";
@@ -143,11 +143,11 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
         }
       }}
     >
-      <button ref={btn} type="button" className="wr-btn wr-btn-quiet !min-h-11 whitespace-nowrap" aria-label={ariaLabel} aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
+      <Button ref={btn} variant="quiet" className="!min-h-11 whitespace-nowrap" aria-label={ariaLabel} aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
         {icon ? <Layers aria-hidden size={16} /> : null}
         {label}
         <ChevronDown aria-hidden size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
+      </Button>
       <div
         id={id}
         hidden={!open}

@@ -25,6 +25,15 @@ export const isSharedDesignPage = (pathname: string) => SHARED_DESIGN.test(pathn
 /** The wedding rite's public door and its sample wedding. */
 export const isWeddingDoor = (pathname: string) => pathname === "/games/wedding" || pathname.startsWith("/games/wedding/");
 
+/**
+ * The Space of Love app's pages: a wedding or design (/w/...), the app's home
+ * and library (/space...), and the wedding door and its sample. They carry
+ * their own bars at the bottom of a phone, so the site's round "Back to top"
+ * button is not shown on them.
+ */
+export const isAppRoute = (pathname: string) =>
+  pathname.startsWith("/w/") || pathname === "/space" || pathname.startsWith("/space/") || isWeddingDoor(pathname);
+
 /** Pages drawn in the night world: home, /games, and the 404. */
 export const isNightRoute = (pathname: string) =>
   pathname === "/" ||

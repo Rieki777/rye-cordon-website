@@ -96,11 +96,9 @@ export default function GuestCircle() {
               claimed={claimed}
               onItem={(id) => {
                 const it = byId.get(id);
-                if (it?.gift.open) {
-                  setSaid("");
-                  go("circle", id);
-                } else setSaid(`${it?.label ?? "That"} is part of the land, not a gift.`);
+                setSaid(it?.gift.open ? "" : `${it?.label ?? "That"} is part of the land, not a gift.`);
               }}
+              calloutAction={(id) => (byId.get(id)?.gift.open ? { label: "Open this gift", run: () => go("circle", id) } : null)}
               label="Map of the land. Lit spots are gifts someone is bringing. Press one to open it."
             />
           </MapFrame>
