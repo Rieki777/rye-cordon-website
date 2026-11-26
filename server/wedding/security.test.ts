@@ -406,7 +406,9 @@ describe("6. what each role is sent, by a list of named fields", () => {
 
   it("sends the circle and the elders only the allowed fields of the plan, the land, the settings and the seats", () => {
     for (const [role, v] of Object.entries(views)) {
-      expect(Object.keys(v).sort()).toEqual(["after", "circle", "day", "guestId", "plan", "role", "v", ...(role === "household" ? ["householdId"] : [])].sort());
+      // lane TRUST: every role also gets the land's clock, a time zone offset and never the place
+      expect(Object.keys(v).sort()).toEqual(["after", "circle", "clock", "day", "guestId", "plan", "role", "v", ...(role === "household" ? ["householdId"] : [])].sort());
+      expect(v.clock).toEqual({ offsetMin: 30 });
       within(v.plan, PLAN_FOR_OTHERS);
       within(v.plan.land, LAND_FOR_OTHERS);
       within(v.plan.settings, SETTINGS_FOR_OTHERS);
@@ -428,7 +430,8 @@ describe("6. what each role is sent, by a list of named fields", () => {
     expect(pear(views.guest).childName).toBe("Zed");
     expect(pear(views.household).childName).toBe("Zed");
     expect(pear(views.elder).childName).toBeUndefined();
-    for (const v of Object.values(views)) expect(pear(v)).toMatchObject({ variety: "Conference", round: "First anniversary" });
+    // lane TRUST: this design is "already together", so a round stored as "First anniversary" is read as "A year on"
+    for (const v of Object.values(views)) expect(pear(v)).toMatchObject({ variety: "Conference", round: "A year on" });
   });
 
   it("still sends the partners everything", () => {

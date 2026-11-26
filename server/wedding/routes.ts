@@ -24,6 +24,7 @@ import { addNeighborRoutes, createNeighbors, type NeighborsClient } from "./neig
 import { addPlaceRoutes, createPlace, type PlaceClient } from "./place";
 import { mountCommons } from "./commons";
 import { mountPhotos, photoIds } from "./photos";
+import { mountDownload } from "./download";
 import { magicMail, originOf, reportMail, resendMailer, type Mailer } from "./mail";
 import { WeddingRepo, type MutateResult } from "./repo";
 import {
@@ -524,6 +525,9 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       res.json(body);
     }),
   );
+
+  /* ---- lane TRUST: "Download everything" as one zip, with the pictures ---- */
+  mountDownload({ router, store, limiter, now, route, fail, auth });
 
   /* ---- photos kept with journal notes ---- */
   const photos = mountPhotos({ router, store, now, limiter, route, fail, auth });

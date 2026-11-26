@@ -1094,6 +1094,18 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       a.journal = a.journal.filter((j) => j.id !== step.id);
       break;
     }
+    // lane TRUST: "just for me" on a partner's own note and its photo. A note a household or guest wrote,
+    // and a note Rye left, are not the partners' to hide or show.
+    case "journal.private": {
+      const note = docs.after.journal.find((j) => j.id === step.id);
+      if (!note) throw new StepError("not-found", "journal");
+      if (note.by !== "partner" || !note.seat) throw new StepError("not-allowed", "only a partner's own note");
+      const a = mut("after");
+      const j = a.journal.find((x) => x.id === step.id)!;
+      if (step.private) j.private = true;
+      else delete j.private;
+      break;
+    }
 
     /* ---- private to the couple ---- */
     case "addon.set": {

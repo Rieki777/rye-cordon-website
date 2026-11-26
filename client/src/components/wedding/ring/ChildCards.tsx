@@ -19,10 +19,10 @@ import { SCHOOL_PANEL } from "@shared/wedding/canon";
 import { CHILD, LEARN } from "@shared/wedding/copy";
 import { itemName } from "@shared/wedding/geometry";
 import { designingAlone, namingKind } from "@shared/wedding/terms";
-import { seasonOn } from "@shared/wedding/year";
+import { landToday, seasonOn } from "@shared/wedding/year";
 import type { Item } from "@shared/wedding/types";
 import { Fold, From } from "./Fold";
-import { afterPrefix, childCardsOn, dayYear, keepStep, keptNotes, noteTargets, showFirst, todayYmd, treeName } from "./helpers";
+import { afterPrefix, childCardsOn, dayYear, keepStep, keptNotes, noteTargets, showFirst, treeName } from "./helpers";
 
 const WHOLE = "";
 
@@ -310,7 +310,8 @@ function ShowFirst({ open }: { open?: boolean }) {
   const { href } = useStage();
   const c = LEARN.show;
   const plan = view.plan;
-  const season = seasonOn(todayYmd(), plan.land.hemisphere, plan.land.facts?.lon);
+  // lane TRUST: today on the land's own clock
+  const season = seasonOn(landToday(view.clock), plan.land.hemisphere, view.clock ?? plan.land.facts?.lon);
   const pick = showFirst(plan, season);
   const rows: { key: string; label: string; item?: Item }[] = [
     { key: "family", label: c.familyTree, item: pick.familyTree },

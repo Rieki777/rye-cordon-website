@@ -226,6 +226,8 @@ export const stepSchema = z.discriminatedUnion("step", [
   s("delete.cancel", {}),
   // lane LOVE: the love story and each partner's own birth details (shared/wedding/love/story.ts)
   ...LOVE_STEPS,
+  // lane TRUST: a partner's own note or photo, kept just for the partners or shared with the circle
+  s("journal.private", { id, private: z.boolean() }),
 ]);
 
 export type Step = z.infer<typeof stepSchema>;
@@ -255,6 +257,8 @@ export const STEP_ROLES: Record<StepName, Role[]> = {
   "link.rotate": P, "guestLink.set": P, "delete.ask": P, "delete.cancel": P,
   // lane LOVE
   "love.set": P, "love.birth": P,
+  // lane TRUST
+  "journal.private": P,
 };
 
 /** Why a step was refused. The client turns these into kind words. */

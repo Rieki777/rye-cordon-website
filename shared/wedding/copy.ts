@@ -772,7 +772,7 @@ export const LAND_COPY = {
   deleteHint: "This removes the design and every link, for good.",
   deleteWaits: "Because someone has joined you, it waits three days first, so they can save a copy.",
   deleteNow: "No one has joined you, so it happens at once.",
-  downloadHint: "One file with the whole design in it: the map and your notes. Keep it somewhere safe.",
+  downloadHint: "One zip file with the whole design in it: the map, your notes, the picture under the map and every photo, with a note inside saying what each file is. Keep it somewhere safe.",
   elderYouAre: "You are here as another pair of eyes",
   designerYouAre: "You are here as the designer",
   /** someone who came by the open link to a planting day: never a "guest", the word of a wedding */

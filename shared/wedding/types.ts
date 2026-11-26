@@ -782,3 +782,25 @@ export const LIMITS = {
   imageBytes: 5_000_000,
   imagePx: 4000,
 } as const;
+
+/* ---------------- lane TRUST: so nobody is lost or surprised ---------------- */
+// Declared again here so these additions stay in one block; TypeScript merges them into the interfaces above.
+
+export interface ClaimView {
+  /**
+   * Partners only: a short opaque key for the person who made this claim, so
+   * two stretches of one row by one person are named once
+   * (shared/wedding/claimants.ts). Made one-way from the household or guest
+   * id; never the id itself.
+   */
+  who?: string;
+}
+
+export interface View {
+  /**
+   * The land's own clock, for every role: minutes ahead of UTC, from the
+   * land's longitude rounded to the quarter hour (never the pin). Absent when
+   * the design has no place. Dates, holidays and "days to go" count on it.
+   */
+  clock?: { offsetMin: number };
+}

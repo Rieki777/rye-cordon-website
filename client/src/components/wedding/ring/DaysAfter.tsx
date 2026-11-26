@@ -15,18 +15,19 @@ import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { SOURCES } from "@shared/wedding/canon";
 import { DAYS } from "@shared/wedding/copy";
 import { harvestBySeason } from "@shared/wedding/land";
-import { seasonOn } from "@shared/wedding/year";
+import { landToday, seasonOn } from "@shared/wedding/year";
 import { LIMITS } from "@shared/wedding/types";
 import { Fold, From } from "./Fold";
 import { RulingCard } from "./RulingCard";
-import { careKey, readCare, ripeNow, todayYmd, writeCare } from "./helpers";
+import { careKey, readCare, ripeNow, writeCare } from "./helpers";
 
 const body = "m-0";
 
-export function DaysAfter({ today = todayYmd() }: { today?: string }) {
+export function DaysAfter({ today: given }: { today?: string }) {
   const { view } = useWedding();
   if (view.role !== "partner" || !view.seat) return null;
-  return <Cards seat={view.seat} today={today} />;
+  // lane TRUST: today on the land's own clock
+  return <Cards seat={view.seat} today={given ?? landToday(view.clock)} />;
 }
 
 function Cards({ seat, today }: { seat: "a" | "b"; today: string }) {
@@ -35,7 +36,7 @@ function Cards({ seat, today }: { seat: "a" | "b"; today: string }) {
   const key = careKey(plan.id, seat);
   const [care, setCare] = useState(() => readCare(key));
   const alone = plan.kind === "land" && !plan.couple.seats.b.joined;
-  const season = seasonOn(today, plan.land.hemisphere, plan.land.facts?.lon);
+  const season = seasonOn(today, plan.land.hemisphere, view.clock ?? plan.land.facts?.lon);
   const ripe = ripeNow(plan.items, season);
   const counts = harvestBySeason(plan)[season];
 

@@ -8,7 +8,9 @@
  * (planForOthers), so a private field added later is never sent by default.
  */
 
-import { firstName } from "./terms";
+import { firstName, unwedItem } from "./terms";
+import { claimantKey } from "./claimants";
+import { clockFromLon } from "./year";
 import type { Actor, After, Circle, CircleView, ClaimView, Day, Docs, Item, Land, Offer, Plan, Rhyme, Settings, View } from "./types";
 
 const live = <T extends { releasedAt?: string }>(list: T[]) => list.filter((c) => !c.releasedAt);
@@ -76,7 +78,7 @@ function planForOthers(p: Plan, role: Actor["role"]): Plan {
   return plan;
 }
 
-export function viewFor(docs: Docs, actor: Actor): View {
+function baseView(docs: Docs, actor: Actor): View {
   const base = {
     role: actor.role,
     ...(actor.seat ? { seat: actor.seat } : {}),
@@ -199,4 +201,30 @@ export function viewFor(docs: Docs, actor: Actor): View {
     day,
     after,
   };
+}
+
+/* ---- lane TRUST: what every view adds on top of the role's own copy ---- */
+
+/**
+ * What each role is sent. On top of the role's own copy (baseView):
+ *  - the land's clock, for every role, from the land's longitude rounded to
+ *    the quarter hour, never the pin;
+ *  - for a couple already together, the names of things laid out before the
+ *    "together" fix read without wedding words (nothing stored is rewritten);
+ *  - for the partners, each claim's person as a one-way key, so a person who
+ *    brings two stretches of one row is named once.
+ */
+export function viewFor(docs: Docs, actor: Actor): View {
+  const view = baseView(docs, actor);
+  const clock = clockFromLon(docs.plan.land.facts?.lon);
+  if (clock) view.clock = clock;
+  if (view.plan.couple.together && view.plan.kind !== "land") view.plan.items = view.plan.items.map((it) => unwedItem(view.plan, it));
+  if (actor.role === "partner") {
+    const byId = new Map(docs.circle.claims.map((c) => [c.id, c]));
+    for (const c of view.circle.claims) {
+      const src = byId.get(c.id);
+      if (src) c.who = claimantKey(docs.plan.id, src);
+    }
+  }
+  return view;
 }

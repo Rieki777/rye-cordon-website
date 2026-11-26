@@ -80,15 +80,71 @@ function termMs(year: number, term: Term): number {
 
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
 
-/** The calendar day of a moment, on the land's mean solar clock when a longitude is given. */
-function dayOf(ms: number, lon?: number): string {
-  const shifted = ms + (typeof lon === "number" && Number.isFinite(lon) ? (lon / 15) * 3600000 : 0);
-  const d = new Date(shifted);
+/* ---- lane TRUST: the land's own clock, the same for everyone in its circle ---- */
+
+/**
+ * The land's clock, as every role's view carries it (`View.clock`): how many
+ * minutes the land's day runs ahead of UTC. It comes from the land's own
+ * longitude, rounded to the quarter hour, so it says no more about where the
+ * land is than a time zone does. Absent when the design has no place.
+ */
+export interface LandClock {
+  offsetMin: number;
+}
+
+/** Where a date is counted: a longitude (the land's mean solar clock), the land's clock, or nothing (UTC). */
+export type DayAt = number | LandClock | undefined;
+
+/** The land's clock from its longitude, rounded to the quarter hour; undefined without one. */
+export function clockFromLon(lon: number | undefined): LandClock | undefined {
+  if (typeof lon !== "number" || !Number.isFinite(lon)) return undefined;
+  const q = Math.max(-720, Math.min(840, Math.round((lon * 4) / 15) * 15));
+  // -0 reads oddly in a view
+  return { offsetMin: q === 0 ? 0 : q };
+}
+
+/** Minutes ahead of UTC for a place to count dates at. */
+function shiftOf(at: DayAt): number {
+  if (typeof at === "number") return Number.isFinite(at) ? (at / 15) * 60 : 0;
+  if (at && Number.isFinite(at.offsetMin)) return at.offsetMin;
+  return 0;
+}
+
+/** The calendar day of a moment, on the land's mean solar clock when a longitude is given, or on the land's clock. */
+function dayOf(ms: number, at?: DayAt): string {
+  const d = new Date(ms + shiftOf(at) * 60000);
   return `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
+/**
+ * Today on the land, as YYYY-MM-DD. With the land's clock everyone in the
+ * circle reads the same date wherever their phone is; without one (a design
+ * with no place) it is today on this phone's own calendar, as before.
+ */
+export function landToday(clock: LandClock | undefined, now: Date = new Date()): string {
+  if (clock && Number.isFinite(clock.offsetMin)) return dayOf(now.getTime(), clock);
+  return `${pad(now.getFullYear(), 4)}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/**
+ * A moment whose own calendar day, on this phone, is today on the land: noon
+ * of that day. For older helpers that count from a phone's local date
+ * (`daysUntil` in dayWords.ts), so they count on the land's clock too.
+ */
+export function landNoon(clock: LandClock | undefined, now: Date = new Date()): Date {
+  if (!clock) return now;
+  const [y, m, d] = landToday(clock, now).split("-").map(Number);
+  return new Date(y, m - 1, d, 12);
+}
+
+/** Whole days from today on the land to a YYYY-MM-DD date; null when it is not a date. Negative once it has passed. */
+export function daysToGo(ymd: string | undefined, clock: LandClock | undefined, now: Date = new Date()): number | null {
+  if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
+  return daysBetween(landToday(clock, now), ymd);
+}
+
 /** The four sun days of a year: March, June, September and December, as YYYY-MM-DD. */
-export function sunDays(year: number, lon?: number): Record<Term, string> {
+export function sunDays(year: number, lon?: DayAt): Record<Term, string> {
   return {
     mar: dayOf(termMs(year, "mar"), lon),
     jun: dayOf(termMs(year, "jun"), lon),
@@ -122,7 +178,7 @@ function events(year: number, hemisphere: Hemisphere): Event[] {
 }
 
 /** The eight holidays that fall in a calendar year, in date order. */
-export function holidaysOf(year: number, hemisphere: Hemisphere = "N", lon?: number): YearHoliday[] {
+export function holidaysOf(year: number, hemisphere: Hemisphere = "N", lon?: DayAt): YearHoliday[] {
   const ev = events(year, hemisphere);
   const out: YearHoliday[] = [];
   const copy = LIVING.holidays;
@@ -164,7 +220,7 @@ export function familyDayOn(mmdd: string, year: number): string {
  * The next `count` things in the year's round on or after `today`: the eight
  * holidays and, when `familyDay` is given, My Family Day. Each has its date.
  */
-export function roundFrom(today: string, hemisphere: Hemisphere = "N", opts: { familyDay?: string; lon?: number; count?: number } = {}): RoundEntry[] {
+export function roundFrom(today: string, hemisphere: Hemisphere = "N", opts: { familyDay?: string; lon?: DayAt; count?: number } = {}): RoundEntry[] {
   const year = Number(today.slice(0, 4));
   const all: RoundEntry[] = [];
   for (const y of [year, year + 1]) {
@@ -177,7 +233,7 @@ export function roundFrom(today: string, hemisphere: Hemisphere = "N", opts: { f
 }
 
 /** The next of the eight holidays on or after `today`, and how many days away it is (0 is today). */
-export function nextHoliday(today: string, hemisphere: Hemisphere = "N", lon?: number): { holiday: YearHoliday; daysAway: number } {
+export function nextHoliday(today: string, hemisphere: Hemisphere = "N", lon?: DayAt): { holiday: YearHoliday; daysAway: number } {
   const year = Number(today.slice(0, 4));
   const list = [...holidaysOf(year, hemisphere, lon), ...holidaysOf(year + 1, hemisphere, lon)];
   const holiday = list.find((h) => h.date >= today) ?? list[list.length - 1];
@@ -185,7 +241,7 @@ export function nextHoliday(today: string, hemisphere: Hemisphere = "N", lon?: n
 }
 
 /** The season it is on a day, counted from the sun days, and flipped in the southern hemisphere. */
-export function seasonOn(today: string, hemisphere: Hemisphere = "N", lon?: number): Season {
+export function seasonOn(today: string, hemisphere: Hemisphere = "N", lon?: DayAt): Season {
   const year = Number(today.slice(0, 4));
   const ev = events(year, hemisphere);
   let k = ev[0].k;
