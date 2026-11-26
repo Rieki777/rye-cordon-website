@@ -117,8 +117,8 @@ export function FirstLinkCard() {
   const alone = designingAlone(plan);
 
   return (
-    <div className="wr-noprint mx-auto w-full max-w-[44rem] px-4 pt-2" data-first-link>
-      <Card tone="gold" as="section" aria-labelledby="first-link-h">
+    <div className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 pt-2 lg:max-w-[72rem]" data-first-link>
+      <Card tone="gold" as="section" aria-labelledby="first-link-h" className="max-w-[44rem]">
         <h2 id="first-link-h" className="m-0 text-[1.3rem] font-medium">
           {FIRST_LINK.title}
         </h2>

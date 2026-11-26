@@ -19,6 +19,7 @@ import { useCircleData } from "./data";
 import { bringersLine, comingWords, dateWords, giftLists, isComing, offerState, placeLists } from "./helpers";
 import { isFirstNight } from "@shared/wedding/dayWords";
 import { AskFirst, MiniBar, Plain, Stepper, useTry } from "./ui";
+import { onePerPerson } from "@shared/wedding/claimants";
 
 type Filter = "all" | "open" | "coming" | "mine" | "waiting" | "offers";
 
@@ -295,11 +296,31 @@ function GiftBlock({ item, households, spots, startOpen }: { item: Item; househo
 
       {live.length > 0 ? (
         <ul className="m-0 mt-3 flex list-none flex-col gap-3 p-0">
-          {live.map((cl) => (
-            <li key={cl.id} className="border-t pt-2" style={{ borderColor: "var(--wr-line)" }}>
-              <ClaimLine claim={cl} item={item} household={hhName(cl.householdId)} />
-            </li>
-          ))}
+          {/* lane TRUST: one person, one entry: a person who brings two stretches is named once, with a way to release each stretch */}
+          {onePerPerson(live).map((p) =>
+            p.claims.length === 1 ? (
+              <li key={p.claims[0].id} className="border-t pt-2" style={{ borderColor: "var(--wr-line)" }}>
+                <ClaimLine claim={p.claims[0]} item={item} household={hhName(p.claims[0].householdId)} />
+              </li>
+            ) : (
+              <li key={p.key} className="border-t pt-2" style={{ borderColor: "var(--wr-line)" }} data-one-person>
+                <p className="m-0 font-medium">
+                  {p.name ?? "Someone"}
+                  <span style={{ fontWeight: 400, color: "var(--wr-soft)" }}>
+                    {` brings ${p.qty}, in ${p.claims.length} stretches`}
+                    {hhName(p.claims[0].householdId) ? `, for ${hhName(p.claims[0].householdId)}` : ""}
+                  </span>
+                </p>
+                <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0 pl-3">
+                  {p.claims.map((cl) => (
+                    <li key={cl.id}>
+                      <ClaimLine claim={cl} item={item} stretch />
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ),
+          )}
         </ul>
       ) : null}
       {asked.map((cl) => (
@@ -335,14 +356,16 @@ function GiftBlock({ item, households, spots, startOpen }: { item: Item; househo
   );
 }
 
-function ClaimLine({ claim, item, household }: { claim: ClaimView; item: Item; household?: string }) {
+function ClaimLine({ claim, item, household, stretch = false }: { claim: ClaimView; item: Item; household?: string; stretch?: boolean }) {
   const { run, busy, why } = useTry();
+  // lane TRUST: one stretch of a person already named above says only its size
+  const releaseWhat = stretch ? `this stretch of ${claim.qty}` : claim.name ? `${claim.name}'s choice` : "this choice";
   return (
     <div>
       <p className="m-0 font-medium">
-        {claim.name ?? "Someone"}
+        {stretch ? `A stretch of ${claim.qty}` : (claim.name ?? "Someone")}
         <span style={{ fontWeight: 400, color: "var(--wr-soft)" }}>
-          {item.qty > 1 ? ` brings ${claim.qty}` : " brings it"}
+          {stretch ? "" : item.qty > 1 ? ` brings ${claim.qty}` : " brings it"}
           {household ? `, for ${household}` : ""}
           {claim.byCouple ? ", entered by you" : ""}
         </span>
@@ -367,9 +390,9 @@ function ClaimLine({ claim, item, household }: { claim: ClaimView; item: Item; h
       ) : null}
       <div className="wr-btnrow" style={{ marginTop: 8 }}>
         <AskFirst
-          label={`Release ${claim.name ? `${claim.name}'s` : "this"} choice`}
+          label={`Release ${releaseWhat}`}
           yes="Yes, release it"
-          question={`Release ${claim.name ? `${claim.name}'s` : "this"} choice of ${item.label}? ${item.qty > 1 ? `Their ${claim.qty} go` : "It goes"} back to open. They are not told, so you may want to tell them yourself.`}
+          question={`Release ${stretch && claim.name ? `${claim.name}'s stretch of ${claim.qty}` : releaseWhat} of ${item.label}? ${item.qty > 1 ? `Their ${claim.qty} go` : "It goes"} back to open. They are not told, so you may want to tell them yourself.`}
           disabled={busy}
           onYes={async () => {
             await run({ step: "claim.release", id: claim.id });

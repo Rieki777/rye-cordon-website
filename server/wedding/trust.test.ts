@@ -27,6 +27,7 @@ import { daysUntil } from "../../shared/wedding/dayWords";
 import { bringersLine } from "../../client/src/components/wedding/circle/helpers";
 import { plantList } from "../../client/src/components/wedding/day/logic";
 import { WhatTheyWillSee } from "../../client/src/components/wedding/circle/WhatTheyWillSee";
+import CircleStage from "../../client/src/components/wedding/circle/CircleStage";
 import { WeddingProvider } from "../../client/src/components/wedding/store";
 import { deviceDesign, deviceDesigns, forgetByKey, forgetBySid, forgetDesign, rememberDesign, touchDesign, DEVICE_KEY } from "../../client/src/components/wedding/journey/linkMemory";
 import { makeCtx } from "./testkit";
@@ -115,6 +116,16 @@ describe("1.5 one person, one line", () => {
     const rowOnList = plantList(v.plan, v.day, v.circle.claims).flatMap((g) => g.rows).find((r) => r.itemId === row)!;
     expect(rowOnList.bringers).toEqual(["Karin Lindqvist", "Ana Ruiz"]);
     expect(rowOnList.open).toBe(2);
+
+    // the circle's own page for the row: one entry for Karin, with a release for each stretch
+    const html = renderToStaticMarkup(
+      h(Router, { ssrPath: `/w/abc1234567/circle/${row}` } as never, h(WeddingProvider, { sid: "abc1234567", first: v, fallback: () => null } as never, h(CircleStage))),
+    );
+    const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(text).toContain("Karin Lindqvist brings 7, in 2 stretches");
+    expect(text).not.toContain("Karin Lindqvist brings 5");
+    expect(text).toContain("Release this stretch of 5");
+    expect(text).toContain("Release this stretch of 2");
   });
 });
 
