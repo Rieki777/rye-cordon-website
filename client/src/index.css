@@ -1599,3 +1599,15 @@ html.lg-seeing .lg-guide > *, html.lg-lookout .lg-guide > * { pointer-events: no
 main .inline-flex.whitespace-nowrap { white-space: normal; max-width: 100%; height: auto; min-height: 2.25rem; text-align: center; }
 main .grid > * { min-width: 0; }
 main :is(h1, h2, h3, p, a, li) { overflow-wrap: anywhere; }
+
+/* the mobile menu opens and the back-to-top button arrives in plain CSS (no animation library on every page) */
+.mobile-menu { animation: menu-in .22s ease-out both; transform-origin: top; }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.to-top { animation: to-top-in .3s cubic-bezier(.2,1.3,.4,1) both; }
+.to-top:hover { transform: scale(1.1); box-shadow: 0 0 20px 4px rgba(180,160,80,.3); }
+.to-top:active { transform: scale(.9); }
+@keyframes to-top-in { from { opacity: 0; transform: translateY(20px) scale(.8); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mobile-menu, .to-top { animation: none; } .to-top:hover, .to-top:active { transform: none; } }
+
+/* while a page's code arrives: the same dusk as the painted first frame, so nothing flashes blank */
+.page-wait { background: linear-gradient(180deg, #4b3b84 0%, #8f74ad 38%, #e7b893 70%, #f8f2e3 100%); margin-top: -5rem; }

@@ -20,13 +20,46 @@ const FILTERS: Array<[Filter, string, string]> = [
 ];
 const FILTER_NAME: Record<Filter, string> = { all: "Everything", video: "Videos", writing: "Writings" };
 
+// The feed autoplays once you've engaged with it (any tap, key, wheel or
+// swipe), so someone who only glances at the page never loads a player.
+let engaged = false;
+const engagedListeners = new Set<() => void>();
+function useEngaged() {
+  const [on, setOn] = useState(engaged);
+  useEffect(() => {
+    if (engaged) return setOn(true);
+    const done = () => setOn(true);
+    engagedListeners.add(done);
+    const mark = () => {
+      engaged = true;
+      engagedListeners.forEach((f) => f());
+      engagedListeners.clear();
+      for (const t of ["pointerdown", "keydown", "wheel", "touchmove"] as const) window.removeEventListener(t, mark);
+    };
+    for (const t of ["pointerdown", "keydown", "wheel", "touchmove"] as const) window.addEventListener(t, mark, { passive: true });
+    return () => {
+      engagedListeners.delete(done);
+      for (const t of ["pointerdown", "keydown", "wheel", "touchmove"] as const) window.removeEventListener(t, mark);
+    };
+  }, []);
+  return on;
+}
+
 function Media({ item, active, reduce, eager }: { item: ReelEntry; active: boolean; reduce: boolean; eager: boolean }) {
   const [play, setPlay] = useState(false);
   useEffect(() => {
     if (!active) setPlay(false);
   }, [active]);
+  // a slide that's only swiped past never loads its player: it has to stay a moment
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!active) return setSettled(false);
+    const t = window.setTimeout(() => setSettled(true), 900);
+    return () => clearTimeout(t);
+  }, [active]);
+  const engaged = useEngaged();
   // light mode, reduced motion and slow connections wait for a tap before loading the player
-  const live = active && (play || (!reduce && !LITE && !SLOW));
+  const live = active && (play || (!reduce && !LITE && !SLOW && engaged && settled));
   const thumb = item.thumbnail;
   const load = eager ? "eager" : "lazy";
   if (item.youtubeId) {

@@ -6,7 +6,6 @@
 import { useState, useEffect, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { Menu, X, Leaf, ArrowUp, Mail, CheckCircle } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
 import { trpc } from "@/lib/trpc";
 import { games } from "@/components/games/gamesData";
 import { isAppRoute, isNightRoute, metaFor } from "@shared/pageMeta";
@@ -263,14 +262,10 @@ export default function Layout({ children }: LayoutProps) {
         </nav>
 
         {/* Mobile menu */}
-        <AnimatePresence>
-          {mobileOpen && (
-            <motion.div
+        {mobileOpen && (
+            <div
               id="mobile-menu"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className={`xl:hidden backdrop-blur-xl border-b overflow-y-auto max-h-[calc(100dvh-64px)] ${night ? "bg-[#f8f2e3]/97 border-[#24261d]" : "bg-background/95 border-gold-warm/20"}`}
+              className={`mobile-menu xl:hidden backdrop-blur-xl border-b overflow-y-auto max-h-[calc(100dvh-64px)] ${night ? "bg-[#f8f2e3]/97 border-[#24261d]" : "bg-background/95 border-gold-warm/20"}`}
             >
               <div className="container py-4 flex flex-col gap-1">
                 {navLinks.map((link) => (
@@ -300,9 +295,8 @@ export default function Layout({ children }: LayoutProps) {
                   </Link>
                 </div>
               </div>
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
       </header>
 
       {/* Main content */}
@@ -475,24 +469,17 @@ export default function Layout({ children }: LayoutProps) {
       </footer>
 
       {/* Back to top, but not in the app, where it would cover a phone's item sheet and tab bar */}
-      <AnimatePresence>
         {showTop && !isAppRoute(location) && (
-          <motion.button
-            initial={{ opacity: 0, scale: 0.8, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.8, y: 20 }}
-            whileHover={{ scale: 1.1, boxShadow: "0 0 20px 4px rgba(180,160,80,0.3)" }}
-            whileTap={{ scale: 0.9 }}
+          <button
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            className={`fixed bottom-6 right-6 z-40 w-12 h-12 rounded-full shadow-lg transition-colors flex items-center justify-center ${
+            className={`to-top fixed bottom-6 right-6 z-40 w-12 h-12 rounded-full shadow-lg transition-colors flex items-center justify-center ${
               night ? "bg-[#24261d] text-[#f8f2e3] border-[1.5px] border-[#e2b457] shadow-[0_0_0_3px_rgba(248,242,227,0.25)] hover:bg-[#7a5230]" : "bg-emerald-deep/80 backdrop-blur-sm text-cream hover:bg-emerald-deep"
             }`}
             aria-label="Back to top"
           >
             <ArrowUp className="w-5 h-5" />
-          </motion.button>
+          </button>
         )}
-      </AnimatePresence>
 
 
     </div>
