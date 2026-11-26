@@ -135,14 +135,15 @@ import { landNotes, layerCounts } from "../../shared/wedding/land";
 import { KEYLINE_CAUTION, KEYPOINT_WORDS, SCALE_OF_PERMANENCE, keylineGuide } from "../../shared/wedding/keyline";
 import { scentPlan, windShelter } from "../../shared/wedding/scent";
 import { sunHere } from "../../shared/wedding/sun";
-import { organicBoundary } from "../../shared/wedding/geometry";
+import { LAND_SHAPES, landOutline, organicBoundary, shapeIsSoft } from "../../shared/wedding/geometry";
 import SunPanel, { KeylineCard, ScentCard, SunCard, WindbreakCard } from "../../client/src/components/wedding/plan/SunPanel";
 import WindowsField, { WINDOWS_WHY } from "../../client/src/components/wedding/plan/Windows";
 import { AreaGhost } from "../../client/src/components/wedding/plan/LandOverlays";
 import LandPanel from "../../client/src/components/wedding/plan/LandPanel";
+import { ShapeAsk, ShapeCards } from "../../client/src/components/wedding/plan/ShapePicker";
 import { BoundaryControls } from "../../client/src/components/wedding/plan/LandTools";
 import { hedgeItem, isRound, pondItem, reshape, sideCell, smoothThrough, spotItem, swaleItem, toggleSide, treeShadeLine, windbreakItem } from "../../client/src/components/wedding/plan/nature";
-import { areaDefault, editedLineStep, softShapeStep, tracedLineStep } from "../../client/src/components/wedding/plan/helpers";
+import { areaDefault, editedLineStep, outsideCount, pickPlan, shapeNow, shapeStep, softShapeStep, tracedLineStep, wordsFor } from "../../client/src/components/wedding/plan/helpers";
 import { ORDER_SOURCE, wholeness, wholenessLine } from "../../shared/wedding/wholeness";
 import { itemIn as itemSchema, stepSchema } from "../../shared/wedding/steps";
 import { GARDEN_STYLES, LAYERS, LIMITS, gardenStyle, layerInfo, type Actor, type Docs, type Item, type Plan, type View } from "../../shared/wedding/types";
@@ -2415,10 +2416,150 @@ describe("curvy thinking in the tools", () => {
     expect(t).toContain("Draw my line as a flowing curve");
     expect(t).toContain("Draw my line with its true corners");
     expect(html).toMatch(/aria-pressed="true">Draw my line as a flowing curve/);
-    expect(t).not.toMatch(/rectangle|square/i);
+    expect(t).not.toMatch(/rectangle/i);
+    // the one place the word square belongs is its own card, which says it keeps true corners
+    expect(t.replace(/Square For land that is one\. A square keeps its true corners\./, "")).not.toMatch(/square/i);
     const bare = skyDocs();
     const noLine = text(drawFor(h(LandPanel, { plan: bare.plan, running: null, wide: true, onStart() {}, onFadePreview() {}, onCleared() {} }), bare));
     expect(noLine).not.toContain("flowing curve");
+  });
+});
+
+describe("the shape of the land", () => {
+  const withLine = (shape: (typeof LAND_SHAPES)[number], n = 0) => {
+    const docs = skyDocs();
+    docs.plan.land.widthM = 150;
+    docs.plan.land.depthM = 110;
+    docs.plan.id = "design-a";
+    docs.plan.items = [];
+    docs.plan.land.boundary = landOutline(shape, 150, 110, n ? `design-a~${n}` : "design-a");
+    docs.plan.land.boundarySoft = shapeIsSoft(shape) ? true : undefined;
+    return docs;
+  };
+  const panelHtml = (docs: Docs) => drawFor(h(LandPanel, { plan: docs.plan, running: null, wide: true, onStart() {}, onFadePreview() {}, onCleared() {} }), docs);
+  const panelText = (docs: Docs, kind?: "land") => {
+    docs.plan.kind = kind ?? "wedding";
+    return text(panelHtml(docs));
+  };
+
+  it("shows five shapes and Draw my own, the coast marked as how it began, in a wedding and in a land design", () => {
+    for (const kind of [undefined, "land"] as const) {
+      const t = panelText(withLine("coast"), kind);
+      expect(t).toContain("The shape of your land");
+      for (const name of ["Wandering coast", "Oblong", "Oval", "Bean", "Square", "Draw my own"]) expect(t).toContain(name);
+      expect(t).toContain("How it began");
+      expect(t).toContain("A square keeps its true corners");
+      expect(t).not.toMatch(/rectangle/i);
+    }
+    expect(wordsFor("land").shapeLead).not.toBe(wordsFor("wedding").shapeLead);
+    expect(panelText(withLine("coast"))).toContain("Pick the shape of the land the wedding grows on");
+  });
+
+  it("keeps every existing control and its text", () => {
+    const t = panelText(withLine("oval"));
+    for (const w of ["Your land", "A picture under the map", "The property line", "Edit the line", "Draw my line as a flowing curve", "Draw my line with its true corners", "Clear the line", "Walk the land"]) expect(t).toContain(w);
+    expect(panelText(skyDocs())).toContain("Draw the property line");
+  });
+
+  it("marks the chosen shape, and a line of the person's own as My own line", () => {
+    for (const shape of LAND_SHAPES) {
+      const docs = withLine(shape);
+      expect(shapeNow(docs.plan.land, docs.plan.id)).toEqual({ shape, n: 0 });
+      const html = panelHtml(docs);
+      const pressedCards = html.match(/data-shape="[a-z]+" aria-pressed="true"/g) ?? [];
+      expect(pressedCards, shape).toEqual([`data-shape="${shape}" aria-pressed="true"`]);
+      expect(text(html)).toContain("Your shape now");
+      expect(text(html)).not.toContain("My own line");
+    }
+    const docs = withLine("bean");
+    docs.plan.land.boundary = docs.plan.land.boundary!.map((p, i) => (i === 3 ? { x: p.x + 2, y: p.y } : p));
+    expect(shapeNow(docs.plan.land, docs.plan.id)).toBeNull();
+    const t = panelText(docs);
+    expect(t).toContain("My own line");
+    expect(t).not.toContain("Your shape now");
+    // no line at all is no shape either, and another outline of a shape is known only once this tab has tried it
+    const bare = skyDocs();
+    expect(shapeNow(bare.plan.land, bare.plan.id)).toBeNull();
+    const other = withLine("oval", 2);
+    expect(shapeNow(other.plan.land, other.plan.id)).toBeNull();
+    expect(shapeNow(other.plan.land, other.plan.id, { oval: 2 })).toEqual({ shape: "oval", n: 2 });
+  });
+
+  it("knows the sample's own coast", () => {
+    const sample = demoDocs();
+    expect(shapeNow(sample.plan.land, sample.plan.id)).toEqual({ shape: "coast", n: 0 });
+  });
+
+  it("sends one land.set for a pick: the new line, soft but for the square, the frame kept, the gate on the line", () => {
+    const docs = withLine("coast");
+    for (const shape of LAND_SHAPES) {
+      const { step } = pickPlan(docs.plan, shape);
+      expect(step).toMatchObject({ step: "land.set", boundarySoft: shapeIsSoft(shape) });
+      expect(step).not.toHaveProperty("widthM");
+      expect(step).not.toHaveProperty("depthM");
+      const after = run(docs, stepSchema.parse(step), PA).docs.plan.land;
+      expect(after.widthM).toBe(150);
+      expect(after.depthM).toBe(110);
+      expect(after.boundary).toEqual(landOutline(shape, 150, 110, "design-a"));
+      expect(!!after.boundarySoft).toBe(shapeIsSoft(shape));
+      expect(shapeNow(after, "design-a")?.shape).toBe(shape);
+    }
+    // the same pick again is the same line, and Try another is a different one of the same kind
+    expect(pickPlan(docs.plan, "oval").step).toEqual(pickPlan(docs.plan, "oval").step);
+    const again = shapeStep(docs.plan.land, "design-a", "oval", 1) as { boundary: unknown };
+    expect(again.boundary).not.toEqual((pickPlan(docs.plan, "oval").step as { boundary: unknown }).boundary);
+    expect(again.boundary).toEqual(landOutline("oval", 150, 110, "design-a~1"));
+  });
+
+  it("counts what would end up outside, says so with two choices, and moves nothing", () => {
+    const docs = withLine("coast");
+    const mk = (id: string, at: { x: number; y: number }) => ({ id, role: "garden", label: id, at, qty: 1, when: "day" }) as unknown as Item;
+    // a corner of the frame is outside the oval, and the middle never is
+    docs.plan.items = [mk("c1", { x: 2, y: 2 }), mk("c2", { x: 148, y: 108 }), mk("mid", { x: 75, y: 55 })];
+    expect(outsideCount(docs.plan, landOutline("oval", 150, 110, "design-a"))).toBe(2);
+    expect(pickPlan(docs.plan, "oval").outside).toBe(2);
+    expect(pickPlan(docs.plan, "square").outside).toBe(0);
+    const sent: unknown[] = [];
+    const ask = ShapeAsk({ count: 2, onChange: () => sent.push("change"), onKeep: () => sent.push("keep") });
+    const t = text(renderToStaticMarkup(ask as React.ReactElement));
+    expect(t).toContain("2 things you placed would be outside the new line");
+    expect(t).toContain("They stay where they are");
+    findElement(ask as React.ReactNode, (e) => e.props.children === "Change the shape anyway")!.props.onClick!();
+    findElement(ask as React.ReactNode, (e) => e.props.children === "Keep my shape")!.props.onClick!();
+    expect(sent).toEqual(["change", "keep"]);
+    expect(text(renderToStaticMarkup(ShapeAsk({ count: 1, onChange() {}, onKeep() {} }) as React.ReactElement))).toContain("1 thing you placed would be outside");
+    // after the shape is changed anyway, nothing was moved or deleted
+    const after = run(docs, stepSchema.parse(pickPlan(docs.plan, "oval").step), PA).docs.plan;
+    expect(after.items.length).toBe(3);
+    expect(after.items.map((i) => i.at)).toEqual([{ x: 2, y: 2 }, { x: 148, y: 108 }, { x: 75, y: 55 }]);
+  });
+
+  it("starts the corner tool from Draw my own, and a shape from its card", () => {
+    const docs = withLine("coast");
+    const calls: unknown[] = [];
+    const cards = ShapeCards({ land: docs.plan.land, planId: docs.plan.id, now: { shape: "coast", n: 0 }, own: false, hasPicture: true, wide: false, busy: false, onChoose: (s, n) => calls.push([s, n]), onDrawOwn: () => calls.push("own") });
+    findElement(cards as React.ReactNode, (e) => e.props["data-shape"] === "own")!.props.onClick!();
+    findElement(cards as React.ReactNode, (e) => e.props["data-shape"] === "bean")!.props.onClick!();
+    // the shape that is already chosen is left alone
+    findElement(cards as React.ReactNode, (e) => e.props["data-shape"] === "coast")!.props.onClick!();
+    expect(calls).toEqual(["own", ["bean", 0]]);
+    expect(text(renderToStaticMarkup(cards as React.ReactElement))).toContain("Tracing over your picture is the truest shape of all");
+    const noPic = renderToStaticMarkup(ShapeCards({ land: docs.plan.land, planId: "design-a", now: null, own: false, hasPicture: false, wide: true, busy: false, onChoose() {}, onDrawOwn() {} }) as React.ReactElement);
+    expect(text(noPic)).not.toContain("truest");
+    expect(text(noPic)).toContain("Tap each corner of your land in turn");
+  });
+
+  it("draws each card from the real outline: a curve for the soft shapes, straight sides for the square", () => {
+    const html = panelHtml(withLine("coast"));
+    const paths = html.match(/<path d="[^"]+"/g) ?? [];
+    expect(paths.filter((d) => d.includes("C")).length).toBeGreaterThanOrEqual(4);
+    expect(paths.some((d) => /^<path d="M[\d. ]+(L[\d. ]+){3}Z"$/.test(d))).toBe(true);
+  });
+
+  it("uses no dash and no banned words in what it says", () => {
+    const t = panelText(withLine("coast")) + text(renderToStaticMarkup(ShapeAsk({ count: 3, onChange() {}, onKeep() {} }) as React.ReactElement)) + wordsFor("land").shapeLead + wordsFor("wedding").shapeLead;
+    expect(t).not.toMatch(/[–—]/);
+    for (const w of ["foster", "beacon", "empower", "embark", "robust", "comprehensive", "delve", "tapestry", "journey"]) expect(t.toLowerCase()).not.toContain(w);
   });
 });
 

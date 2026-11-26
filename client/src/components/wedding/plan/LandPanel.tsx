@@ -16,6 +16,7 @@ import { areaWords, landArea } from "@shared/wedding/geometry";
 import type { Plan } from "@shared/wedding/types";
 import { DraftField } from "./fields";
 import { sizeWords } from "./helpers";
+import ShapePicker from "./ShapePicker";
 
 const ACCEPT = "image/jpeg,image/png,image/webp";
 const FADE_REST_MS = 500;
@@ -103,6 +104,9 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
 
       {open ? (
         <div id="land-body" className="mt-1 flex flex-col gap-4">
+          {/* the shape */}
+          <ShapePicker plan={plan} wide={wide} onDrawOwn={() => onStart("boundary")} />
+
           {/* the picture */}
           <div className="flex flex-col gap-2">
             <h3 className="wr-eyebrow m-0">A picture under the map</h3>

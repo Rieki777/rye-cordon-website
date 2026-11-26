@@ -9,7 +9,7 @@
 
 import type { ItemIn } from "./steps";
 import { CLIMATE_FIRST, NITROGEN_FIXERS, ORCHARD_FIRST, PLANTS, plantById, plantPlural, plantShort, plantWord, type Plant } from "./plants";
-import { dist, inPoly, matureCrown, onTheLand, organicBoundary, plantPoints, polyArea } from "./geometry";
+import { dist, inPoly, landOutline, matureCrown, onTheLand, plantPoints, polyArea, shapeIsSoft, type LandShape } from "./geometry";
 import { polycultureFor, sunWindow } from "./polyculture";
 import { scentPlan } from "./scent";
 import { sunLatitude, winterShade, type WinterShade } from "./sun";
@@ -256,7 +256,7 @@ function gateOnLine(widthM: number, depthM: number, boundary: Point[]): Point {
 }
 
 /**
- * The land a new design begins with: an irregular, oblong, softly curved piece
+ * The land a new design begins with: an irregular, wandering-coast, softly curved piece
  * of about a hectare (never a square), with its gate on the line at the south.
  * The frame is adjusted so the land inside the line comes to between 0.9 and
  * 1.1 hectares for any seed. The seed is anything stable about the design, so
@@ -273,25 +273,36 @@ export function organicLand(seed: string, areaM2: number, aspect: number): Organ
   for (let i = 0; i < 6; i++) {
     W = Math.round(W * 10) / 10;
     D = Math.round(D * 10) / 10;
-    const k = Math.sqrt(areaM2 / polyArea(organicBoundary(W, D, seed)));
+    const k = Math.sqrt(areaM2 / polyArea(landOutline("coast", W, D, seed)));
     if (Math.abs(k - 1) < 0.002) break;
     W *= k;
     D *= k;
   }
   W = Math.round(W * 10) / 10;
   D = Math.round(D * 10) / 10;
-  const boundary = organicBoundary(W, D, seed);
+  const boundary = landOutline("coast", W, D, seed);
   return { widthM: W, depthM: D, boundary, boundarySoft: true, gate: gateOnLine(W, D, boundary) };
 }
 
 /**
- * The same organic shape for any frame, for someone who changes the size
- * before they have a line of their own: the line and the gate for this
- * width and depth.
+ * A land of a chosen shape for a frame: the line, whether it is drawn soft, and
+ * the gate moved onto the new line at the point nearest where it was (or at the
+ * south when it was not given). The shape every new design begins with is the
+ * wandering coast, so that is the default. The same shape, frame and seed always
+ * give the same line.
  */
-export function reshape(land: Pick<Land, "widthM" | "depthM">, seed: string): OrganicLand {
-  const boundary = organicBoundary(land.widthM, land.depthM, seed);
-  return { widthM: land.widthM, depthM: land.depthM, boundary, boundarySoft: true, gate: gateOnLine(land.widthM, land.depthM, boundary) };
+export function reshape(land: Pick<Land, "widthM" | "depthM"> & { gate?: Point }, seed: string, shape: LandShape = "coast"): OrganicLand {
+  const { widthM, depthM } = land;
+  const boundary = landOutline(shape, widthM, depthM, seed);
+  const soft = shapeIsSoft(shape);
+  let gate = gateOnLine(widthM, depthM, boundary);
+  if (land.gate) {
+    const g = nearestOnLoop(land.gate, boundary).at;
+    // a true corner is no place for a gate
+    const atCorner = !soft && Math.min(...boundary.map((c) => dist(c, g))) <= 3;
+    if (!atCorner) gate = { x: Math.round(g.x * 10) / 10, y: Math.round(g.y * 10) / 10 };
+  }
+  return { widthM, depthM, boundary, ...(soft ? { boundarySoft: true } : {}), gate };
 }
 
 const isPlantRole = (r: ItemRole) => ROLE_KIND[r] === "plant";

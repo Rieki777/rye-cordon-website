@@ -1526,20 +1526,52 @@ describe("defaultLand: the land a new design begins on", () => {
     expect(Math.max(...h)).toBeLessThan(140);
   });
 
-  it("reshapes the same soft line for any frame, with its gate on the line", () => {
-    for (const [widthM, depthM] of [[40, 30], [120, 80], [300, 150]]) {
-      const r = reshape({ widthM, depthM }, "seed-0");
-      expect(r.widthM).toBe(widthM);
-      expect(r.depthM).toBe(depthM);
-      expect(r.boundarySoft).toBe(true);
-      expect(r.boundary).toEqual(organicBoundary(widthM, depthM, "seed-0"));
-      expect(offLine(r.gate, r.boundary!)).toBeLessThan(0.15);
+  it("begins on the wandering coast, drawn soft", async () => {
+    const { landOutline } = await import("../../shared/wedding/geometry");
+    for (const seed of SEEDS) {
+      const d = defaultLand(seed);
+      expect(d.boundary, seed).toEqual(landOutline("coast", d.widthM, d.depthM, seed));
     }
+  });
+
+  it("reshapes each shape for any frame: the frame kept, the right softness, the gate on the line", async () => {
+    const { LAND_SHAPES, landOutline, shapeIsSoft } = await import("../../shared/wedding/geometry");
+    for (const shape of LAND_SHAPES) {
+      for (const [widthM, depthM] of [[40, 30], [120, 80], [300, 150]]) {
+        const r = reshape({ widthM, depthM }, "seed-0", shape);
+        expect(r.widthM).toBe(widthM);
+        expect(r.depthM).toBe(depthM);
+        expect(r.boundarySoft, shape).toBe(shapeIsSoft(shape) ? true : undefined);
+        expect(r.boundary, shape).toEqual(landOutline(shape, widthM, depthM, "seed-0"));
+        expect(offLine(r.gate, r.boundary!), shape).toBeLessThan(0.15);
+      }
+    }
+    // the default is the coast every design begins on
+    expect(reshape({ widthM: 120, depthM: 80 }, "s").boundary).toEqual(landOutline("coast", 120, 80, "s"));
     // the same shape: its area scales with the frame
-    const a = landArea(reshape({ widthM: 60, depthM: 40 }, "s"));
-    const b = landArea(reshape({ widthM: 120, depthM: 80 }, "s"));
+    const a = landArea(reshape({ widthM: 60, depthM: 40 }, "s", "oval"));
+    const b = landArea(reshape({ widthM: 120, depthM: 80 }, "s", "oval"));
     expect(b / a).toBeGreaterThan(3.9);
     expect(b / a).toBeLessThan(4.1);
+  });
+
+  it("moves the gate to the point of the new line nearest where it was, and never leaves it on a true corner", () => {
+    const old = { widthM: 150, depthM: 110, gate: { x: 20, y: 108 } };
+    for (const shape of ["oblong", "oval", "bean", "coast", "square"] as const) {
+      const r = reshape(old, "seed-2", shape);
+      expect(offLine(r.gate, r.boundary!), shape).toBeLessThan(0.15);
+      expect(Math.hypot(r.gate.x - old.gate.x, r.gate.y - old.gate.y), shape).toBeLessThan(40);
+    }
+    const sq = reshape({ widthM: 100, depthM: 100, gate: { x: 99, y: 99 } }, "s", "square");
+    expect(Math.min(...sq.boundary!.map((c) => Math.hypot(c.x - sq.gate.x, c.y - sq.gate.y)))).toBeGreaterThan(3);
+  });
+
+  it("is the same line again for the same seed, and a different one for another", () => {
+    for (const shape of ["oblong", "oval", "bean", "coast"] as const) {
+      const f = { widthM: 150, depthM: 110 };
+      expect(reshape(f, "a", shape).boundary).toEqual(reshape(f, "a", shape).boundary);
+      expect(reshape(f, "a", shape).boundary).not.toEqual(reshape(f, "a~1", shape).boundary);
+    }
   });
 
   it("makes an organic land of any size, to its area", () => {
@@ -1558,6 +1590,27 @@ describe("booksLayout on a land with a line", () => {
         for (const seed of SEEDS.slice(0, 4)) {
           const land = softLand(seed, { climate, hemisphere, zone: undefined, slopeFaces: hemisphere === "N" ? "S" : "N" });
           expect(problemsOnLine(land, booksLayout(land)), `${climate} ${hemisphere} ${seed}`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it("keeps every item inside the coast, fence rows on the line and the gate open, for six climates and twenty seeds", () => {
+    for (const climate of CLIMATES) {
+      for (const seed of SEEDS) {
+        const land = softLand(seed, { climate, zone: undefined });
+        expect(problemsOnLine(land, booksLayout(land)), `${climate} ${seed}`).toEqual([]);
+      }
+    }
+  });
+
+  it("keeps every item inside any shape a person picks later, with the layout made for it", async () => {
+    const { LAND_SHAPES } = await import("../../shared/wedding/geometry");
+    for (const shape of LAND_SHAPES) {
+      for (const climate of ["cold", "tropical", "arid"] as Climate[]) {
+        for (const seed of SEEDS.slice(0, 6)) {
+          const land = landOf({ ...reshape({ widthM: 150, depthM: 110 }, seed, shape), climate, zone: undefined, waterRunsTo: "SE", windFrom: "W", slopeFaces: "S" });
+          expect(problemsOnLine(land, booksLayout(land)), `${shape} ${climate} ${seed}`).toEqual([]);
         }
       }
     }

@@ -5,8 +5,8 @@
  * tests can reach all of it.
  */
 
-import { crownAt, dist, organicBoundary, pathLength } from "@shared/wedding/geometry";
-import { forLandDesign, booksLayout, landNotes, plantCounts, plantsFor, plantsForLayer, type LandNote } from "@shared/wedding/land";
+import { crownAt, dist, landOutline, onTheLand, organicBoundary, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
+import { forLandDesign, booksLayout, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
 import { PLANTS, plantById, plantPlural, plantWord, type Plant } from "@shared/wedding/plants";
@@ -42,6 +42,8 @@ export interface DesignWords {
   mound: string;
   booksHint: string;
   counts: (c: { day: number; later: number }) => string;
+  /** the lead under "The shape of your land" */
+  shapeLead: string;
 }
 
 const WEDDING_WORDS: DesignWords = {
@@ -58,6 +60,7 @@ const WEDDING_WORDS: DesignWords = {
   mound: "Wedding mound",
   booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a mixed garden that grows like a meadow, the family tree at the heart and the wedding mound. Scaled to your land. Move anything.",
   counts: (c) => countsFor(c, "on the wedding day", "in later seasons"),
+  shapeLead: "Pick the shape of the land the wedding grows on. You can change it whenever you like.",
 };
 const LAND_WORDS: DesignWords = {
   land: true,
@@ -73,6 +76,7 @@ const LAND_WORDS: DesignWords = {
   mound: "Mound",
   booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a mixed garden that grows like a meadow, the family tree at the heart and a mound beside it. Scaled to your land. Move anything.",
   counts: (c) => countsFor(c, "in the first planting", "in later seasons"),
+  shapeLead: "Pick the shape of your land to begin with. You can change it whenever you like.",
 };
 
 /** The words a design uses for itself. Every wedding screen keeps its own; a land design gets a homestead's. */
@@ -916,6 +920,81 @@ export const tracedLineStep = (corners: Point[]): Step => ({ step: "land.set", b
 
 /** Moving a corner of a flowing line keeps it flowing, and moving a corner of a traced line keeps its corners. */
 export const editedLineStep = (land: Pick<Land, "boundarySoft">, corners: Point[]): Step => ({ step: "land.set", boundary: corners, ...(land.boundarySoft ? { boundarySoft: true } : {}) });
+
+/* ---------------- the shape of the land ---------------- */
+
+/** The shape every new design begins with. */
+export const BEGAN_AS: LandShape = "coast";
+
+/** The order the cards come in, and what each says. */
+export const SHAPE_CARDS: { shape: LandShape; name: string; line: string }[] = [
+  { shape: "coast", name: "Wandering coast", line: "A line that wanders, like a shore." },
+  { shape: "oblong", name: "Oblong", line: "Long and softly uneven." },
+  { shape: "oval", name: "Oval", line: "Calm and rounded, with no sharp turns." },
+  { shape: "bean", name: "Bean", line: "Rounded, with one sheltered bay on a long side." },
+  { shape: "square", name: "Square", line: "For land that is one. A square keeps its true corners." },
+];
+
+/** The seed of a shape: the design's own id (the sample uses the one it was made with), and a counter for "Try another". */
+export const landSeed = (planId: string) => (planId === "demo" ? "sample" : planId);
+export const outlineSeed = (planId: string, n: number) => (n > 0 ? `${landSeed(planId)}~${n}` : landSeed(planId));
+
+/** How many other outlines of a shape this tab has tried, kept in this browser tab only. */
+export type ShapeTries = Partial<Record<LandShape, number>>;
+const triesKey = (planId: string) => `wr-shape-tries:${planId}`;
+export function readTries(planId: string): ShapeTries {
+  try {
+    const v = JSON.parse(window.sessionStorage.getItem(triesKey(planId)) ?? "{}") as ShapeTries;
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+export function writeTries(planId: string, tries: ShapeTries): void {
+  try {
+    window.sessionStorage.setItem(triesKey(planId), JSON.stringify(tries));
+  } catch {
+    /* no room, or no storage: the counter starts again, nothing is lost */
+  }
+}
+
+const sameLine = (a: Point[], b: Point[]) => a.length === b.length && a.every((p, i) => Math.abs(p.x - b[i].x) < 0.06 && Math.abs(p.y - b[i].y) < 0.06);
+
+/** Which shape the land's line is, and which outline of it: null for a line someone drew or changed. A land with no line is no shape either. */
+export function shapeNow(land: Pick<Land, "widthM" | "depthM" | "boundary">, planId: string, tries: ShapeTries = {}): { shape: LandShape; n: number } | null {
+  const line = land.boundary;
+  if (!line) return null;
+  for (const { shape } of SHAPE_CARDS) {
+    const most = shape === "square" ? 0 : Math.max(0, Math.min(200, tries[shape] ?? 0));
+    for (let n = 0; n <= most; n++) {
+      if (sameLine(line, landOutline(shape, land.widthM, land.depthM, outlineSeed(planId, n)))) return { shape, n };
+    }
+  }
+  return null;
+}
+
+/** The one step that gives the land a shape: the new line, drawn soft except the square, and the gate moved onto it. */
+export function shapeStep(land: Pick<Land, "widthM" | "depthM" | "gate">, planId: string, shape: LandShape, n = 0): Step {
+  const r = reshape(land, outlineSeed(planId, n), shape);
+  return { step: "land.set", boundary: r.boundary, boundarySoft: shapeIsSoft(shape), gate: r.gate };
+}
+
+/** How many things would end up outside a new line. A line counts if any of its points would. Nothing is moved by counting. */
+export function outsideCount(plan: Pick<Plan, "items" | "land">, boundary: Point[]): number {
+  const frame = { widthM: plan.land.widthM, depthM: plan.land.depthM, boundary };
+  let n = 0;
+  for (const it of plan.items) {
+    const pts = it.path?.length ? it.path : it.at ? [it.at] : [];
+    if (pts.some((p) => !onTheLand(frame, p))) n++;
+  }
+  return n;
+}
+
+/** What picking a shape would do: the one step to send, and how many placed things would end up outside its line. */
+export function pickPlan(plan: Pick<Plan, "id" | "items" | "land">, shape: LandShape, n = 0): { step: Step; outside: number } {
+  const step = shapeStep(plan.land, plan.id, shape, n);
+  return { step, outside: step.step === "land.set" && step.boundary ? outsideCount(plan, step.boundary) : 0 };
+}
 
 /** "100 by 100 meters", without the long tails a scaled picture leaves. */
 export function sizeWords(land: Pick<Land, "widthM" | "depthM">): string {
