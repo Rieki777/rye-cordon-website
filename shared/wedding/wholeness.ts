@@ -49,7 +49,8 @@ export interface Gauge {
   whole: boolean;
 }
 
-const SEASON_NAME: Record<Season, string> = { spring: "spring", summer: "summer", autumn: "autumn", winter: "winter" };
+/** the season as running copy says it: American "fall" for the code's "autumn" */
+const SEASON_NAME: Record<Season, string> = { spring: "spring", summer: "summer", autumn: "fall", winter: "winter" };
 const COMPASS_WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
 const NUM = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 const num = (n: number) => NUM[n] ?? String(n);
@@ -204,10 +205,10 @@ export function wholeness(plan: Plan): Gauge[] {
       next = "Nothing to add. Watch where the rain runs after a storm.";
     } else if (value === 1) {
       sentence = `Water is held (${list(holds.map(word))}), but nothing slows the rain across the land yet.`;
-      next = `A swale or a pond would slow it.${asked}`;
+      next = `A swale or a pond would slow it. A swale is a shallow ditch dug level along the slope, so the rain soaks in instead of running off.${asked}`;
     } else {
       sentence = "Nothing holds or slows water yet.";
-      next = `Start with water: a pond, a tank or a swale along the slope.${asked}`;
+      next = `Start with water: a pond, a tank or a swale, which is a shallow ditch dug level along the slope so the rain soaks in.${asked}`;
     }
     return {
       id: "water",
@@ -242,13 +243,13 @@ export function wholeness(plan: Plan): Gauge[] {
     else if (!helpers) sentence = `None of the ${total.toLocaleString("en-US")} plants feeds the soil or makes mulch yet.`;
     else sentence = `${helpers.toLocaleString("en-US")} of the ${total.toLocaleString("en-US")} plants feed the soil or make mulch.`;
     sentence += fruit ? ` As a rule of thumb, one helper for every two or three fruit trees, and there ${fruit === 1 ? "is" : "are"} ${num(fruit)} here.` : " As a rule of thumb, one helper for every two or three fruit trees.";
-    let next = "Nothing to add. The helpers will do their work over the seasons.";
+    let next = "Nothing to add. The helpers will feed the soil over the seasons.";
     let go: GaugeGo | undefined;
     if (!whole) {
       const fix = suggest(land, (p) => p.jobs.includes("nitrogen") && p.layer >= 3 && p.layer <= 5, 1);
       const mulch = suggest(land, (p) => p.jobs.includes("mulch") && p.layer >= 3 && p.layer <= 4, 1);
       const both = [...fix, ...mulch];
-      next = both.length ? `Add a helper: ${names(both)}. A tree's guild is a quick way to do it.` : "Add a plant that feeds the soil or makes mulch.";
+      next = both.length ? `Add a helper: ${names(both)}. A tree's guild, the small group of helper plants around it, is a quick way to do it.` : "Add a plant that feeds the soil or makes mulch.";
       if (both.length) go = { label: `Place a ${LAYERS[both[0].layer - 1].name.toLowerCase()}`, group: "forest", layer: both[0].layer };
     }
     return { id: "soil", title: "Soil builders", value: helpers, target, unit: "soil helpers", sentence, next, ...(go ? { go } : {}), whole };
@@ -305,8 +306,8 @@ export function wholeness(plan: Plan): Gauge[] {
       target,
       unit: "homes for wild neighbors",
       sentence,
-      next: value >= target ? "Nothing to add. Native animals do real work here, so leave a corner wild." : "Add a home: an owl box, a brush pile, a bat box or a frog corner. Native animals do real work on a homestead: owls for rodents, bats for mosquitoes, frogs for slugs.",
-      ...(value < target ? { go: { label: "Open wildlife", group: "wild" } } : {}),
+      next: value >= target ? "Nothing to add. Leave a corner wild as well, and see who comes." : "Add a home: an owl box, a brush pile, a bat box or a frog corner. Wild animals live their own lives and eat what they eat. A home only makes room for them, and I hope they stay.",
+      ...(value < target ? { go: { label: "Open wild neighbors", group: "wild" } } : {}),
       whole: value >= target,
     };
   })();

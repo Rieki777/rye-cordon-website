@@ -100,7 +100,7 @@ describe("the wedding rite's pages", () => {
     const meta = metaFor("/w/abc123/design");
     expect(meta.title).toBe("A private Space of Love | multiplayer.earth");
     expect(meta.title).not.toMatch(/wedding/i);
-    expect(metaFor("/games/wedding/sample/day").title).toContain("Wedding Rite");
+    expect(metaFor("/games/wedding/sample/day").title).toBe("The wedding rite | Space of Love");
   });
 
   it("gives /space its own title and description, in the night world, and lists it in the sitemap", () => {

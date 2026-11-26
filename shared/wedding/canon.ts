@@ -47,10 +47,12 @@ export const PANELS: Record<AddonId, CanonPanel> = {
   remembrance: {
     paraphrase: [
       "In the books, a person who has lived on their own land is laid to rest in it. There is no headstone. A young tree is planted over the place, and the tree is the remembrance.",
-      "The family gathers briefly and with gladness. They eat together, tell the stories of the one who has gone, and give thanks. Anastasia's grandfather says the land that knew a person goes on greeting their children and grandchildren.",
-      "The books also say one can speak with them at home, aloud and simply, and say their names to the children.",
+      "The family gathers briefly and with gladness. They eat together, tell the stories of the one who has gone, and give thanks.",
+      "When his own father dies, Anastasia's grandfather says his father is still there, in the glade he tended and the trees he planted. The grandchildren, he says, will one day eat the fruit of the tree that grows over him.",
+      "Elsewhere the books say that a Space of Love does not die with the one who made it, and goes on greeting their children and their children's children.",
+      "The books also say one can speak with those who have gone at home, aloud and simply, and say their names to the children.",
     ],
-    source: [GRANDFATHER, RECONCILING],
+    source: [GRANDFATHER, "Book 2: The Space of Love", RECONCILING],
   },
   "slow-beginning": {
     paraphrase: [
@@ -63,16 +65,19 @@ export const PANELS: Record<AddonId, CanonPanel> = {
   conception: {
     paraphrase: [
       "In the books, the wedding rite ends on the land. After the two nights apart, the couple meet at dawn and go into the house prepared for them. Anastasia says a child is sought from that first night, and is born on the same land nine months later.",
-      "She describes conception as a moment of shared awareness. Both partners are awake and present, and both hold the image of the child they have already talked about and pictured together. The child's soul, she says, sees the welcome being prepared and arrives. Afterward one of them marks the moment on the windowsill with a ribbon or a small stone.",
+      "She describes conception as a moment of shared awareness. Both partners are awake and present, and both hold the image of the child they have already talked about and pictured together.",
+      "The child's soul, she says, sees the welcome being prepared and arrives. Afterward one of them marks the moment on the windowsill with a ribbon or a small stone.",
       "Anastasia says the Vedruss conceived only when they were ready, only on their own land, and only with full thought given to the future child. This is the sixth of her seven conditions for love to stay.",
     ],
     source: [DEEP, WHY],
   },
   "forty-days": {
     paraphrase: [
-      "In the books, Anastasia teaches that past unions leave an imprint on a person, and that a person carries it into later ones. She says the old peoples had a rite for clearing it, held by a wise elder, and that the full rite is asleep now.",
-      "For today's reader she gives a practice anyone can do. She tells it first for a woman with earlier partners, and says a man can do the same. For forty days, spend time in silence and reflection. Each morning and each evening, picture each past love leaving and walking away. Ask their forgiveness for any harm done in those unions, and forgive yourself for any harm you did. On the fortieth day, wash in spring water, or river water if there is no spring, and put on clothes you have not worn before.",
-      "Anastasia says that from that day a person may consider the imprint cleared. She calls this less complete than the full rite, and says it is what a person can do today. These are the books' teachings, shared as the books tell them. They are not offered here as science.",
+      "In the books, Anastasia teaches that a past union leaves an imprint on a person, and that the imprint reaches the children born later. She says the old peoples had a rite for clearing it, held by a wise elder, and that the full rite is asleep now.",
+      "For today's reader she gives a practice anyone can do. She tells it first for a woman with earlier partners, and says a man can do the same.",
+      "For forty days, spend time in silence and reflection. Each morning and each evening, picture each past love leaving and walking away. Ask their forgiveness for any harm done in those unions, and forgive yourself for any harm you did.",
+      "On the fortieth day, wash in spring water, or river water if there is no spring, and put on clothes you have not worn before. Anastasia says that from that day a person may consider the imprint cleared. She calls this less complete than the full rite, and the most a person can do today.",
+      "This is the books' teaching, told as the books tell it. It is not my claim, and it is not offered as science.",
     ],
     source: ["Book 8 part 2, Rites of Love: Conception involves more than flesh"],
   },
@@ -80,6 +85,7 @@ export const PANELS: Record<AddonId, CanonPanel> = {
     paraphrase: [
       "In the books, the wedding of the Vedruss has no priest and no rings. The wedding is complete when the planting is done. Anastasia says the trees are the vow.",
       "The trees stand witness to the whole of the marriage. If the marriage falters, she says, the trees will not lie about it, and some of them will wither. If it flourishes, the trees show it in their abundance. The land they planted together is the bond.",
+      "A tree can also fail for plain reasons, such as frost, drought or poor soil, so read this as the books' picture and never as a verdict on anyone.",
       "She says there was no divorce among the Vedruss. The marriage held because the conditions for love had been prepared so carefully, and the Energy of Love made her home in such a place.",
     ],
     source: [UNION],
@@ -95,7 +101,8 @@ export const PANELS: Record<AddonId, CanonPanel> = {
   "child-tree": {
     paraphrase: [
       "In the books, each child has a tree of their own. Anastasia says it is usually a young cedar planted early, even before the child arrives, and that the child and the tree grow up side by side.",
-      "She also pictures the birth on the family's land. The mother goes to a place she has chosen, often under a tree, or to the warm bath house in winter. Her own mother and grandmother come to her, and the other parent waits nearby until called. She moves as her body asks, walking, kneeling or leaning on the tree. The child is placed in the mother's arms, and is held for a moment against the other parent's chest.",
+      "She also pictures the birth on the family's land. The mother goes to a place she has chosen, often under a tree, or to the warm bath house in winter. Her own mother and grandmother come to her, and the other parent waits nearby until called.",
+      "She moves as her body asks, walking, kneeling or leaning on the tree. The child is placed in the mother's arms, and is held for a moment against the other parent's chest.",
       "After forty days the village comes. Each family brings a small gift, usually a sapling for the child's future orchard, and a blessing. The child is given a name, often a word from nature.",
     ],
     source: ["Book 8 part 2, Rites of Love: The Vedruss birth"],
@@ -117,7 +124,7 @@ export const PANELS: Record<AddonId, CanonPanel> = {
  */
 export const WORDS_PANEL: CanonPanel = {
   paraphrase: [
-    "In the books there are no vows, no rings and no priest. The couple have spent a year or more designing their land. On the wedding day each guest brings one plant, and the young man stands on the mound and names, one by one, where every plant will go.",
+    "In the books there are no vows, no rings and no priest. The couple have spent a year or more designing their land. On the wedding day the people of both villages come carrying saplings, seeds and young bushes, and the young man stands on the mound and names, one by one, where every plant will go.",
     "When the last plant is named, he turns to everyone gathered and says that he did not create this Space of Love alone, and that she created it with him. She says the same of him. Then everyone plants at once, with song and play. The planting is the vow, and the trees are the witness.",
     "In the second telling of the rite, she crowns him, and it is said that no priest does it. The words are few. The land they designed and planted together does the rest.",
   ],
@@ -137,7 +144,7 @@ export const SOURCES = {
   beloved: "Book 8 part 2, Rites of Love: Why does love come and go?",
   belovedAlso: "Book 8 part 2, Rites of Love: Millennial encounter, the final teaching",
   domain: "Book 8 part 1, The New Civilization: People power",
-  tending: "Book 4, Co-Creation: On what fertilises",
+  tending: "Book 4, Co-Creation: On what fertilizes",
   tendingAlso: "Book 4, Co-Creation: What Man was made for",
   ripe: "Book 7, The Energy of Life: Divine nutrition",
   dawn: "Book 2: Why nobody can see God",
@@ -153,18 +160,20 @@ export const SOURCES = {
 /** The eight holidays of the year, and the weekly gathering on the rest day. */
 export const HOLIDAYS_PANEL: CanonPanel = {
   paraphrase: [
-    "In the books, Anastasia says the Vedruss kept eight great holidays a year. Four follow the sun: the spring equinox, the summer solstice, the autumn equinox and the winter solstice. Four fall halfway between. Each one matched a stage of the year's work on the family's land.",
-    "At the spring equinox the planting began. Each family said what it would plant that year, the couples who would marry were named, and the babies born over the winter were carried by their fathers around the great fire and named before everyone. At the summer solstice a great fire burned all night. Young people leaped over it in pairs, holding hands, and couples considering each other made their choice known on either side of the flame, while the elders told stories.",
-    "At the autumn equinox every family brought what it had grown, and the settlement ate together for three days, the old and the children served first. At the winter solstice the people sat in silence by the fire, each one thinking over the year closing and the year opening, and the elders spoke briefly at midnight.",
-    "Of the four between, the early spring day was for weaving wreaths, the late spring day for the bees and for planting trees, the late summer day for the children's races, and the late autumn day for the ancestors, when families gathered at the trees of their dead and ate with them. She adds smaller gatherings each week on the rest day, and the household's own birthdays and name days.",
+    "In the books, Anastasia says the Vedruss kept eight great holidays a year. Four follow the sun: the spring equinox, the summer solstice, the fall equinox and the winter solstice. Four come halfway between. Each one matched a stage of the year's work on the family's land.",
+    "At the spring equinox the planting began. Each family said what it would plant that year, the couples who would marry were named, and the babies born over the winter were carried by their fathers around the great fire and named before everyone.",
+    "At the summer solstice a great fire burned all night. Young people leaped over it in pairs, holding hands, and couples considering each other made their choice known on either side of the flame, while the elders told stories.",
+    "At the fall equinox every family brought what it had grown, and the settlement ate together for three days, the old and the children served first. At the winter solstice the people sat in silence by the fire, each one thinking over the year closing and the year opening, and the elders spoke briefly at midnight.",
+    "Of the four between, the early spring day was for weaving wreaths, the late spring day for the bees and for planting trees, the late summer day for the children's races, and the late fall day for the ancestors, when families gathered at the trees of their dead and ate with them.",
+    "She adds smaller gatherings each week on the rest day, and the household's own birthdays and name days.",
   ],
-  source: ["Book 7, The Energy of Life: The marvellous Vedruss holidays"],
+  source: ["Book 7, The Energy of Life: The marvelous Vedruss holidays"],
 };
 
 /** The welcome at forty days, told in the birth chapter. */
 export const WELCOME_PANEL: CanonPanel = {
   paraphrase: [
-    "In the books, the mother and child are kept together for the first forty days, and the household carries everything else so she can rest and look at her child.",
+    "In the books, the mother and child stay together for the first forty days, and the household carries everything else so she can rest and look at her child.",
     "After the forty days the village comes. Each family brings a small gift, usually a sapling for the child's future orchard, and says a small blessing over the child. The child is given the family name and a personal name, often a word from nature, and the name stays for life.",
   ],
   source: ["Book 8 part 2, Rites of Love: The Vedruss birth"],
@@ -180,9 +189,11 @@ export const WELCOME_PANEL: CanonPanel = {
  */
 export const CHILD_SOURCES = {
   thought: "Book 4, Co-Creation: On the raising of children",
+  /** the deep teaching chapter, named without "Wedding rites" so a land design can show it */
   conceptionDay: "Book 8 part 2, Rites of Love: the deep teaching",
   welcomePlaces: "Book 4, Co-Creation: On the raising of children",
-  birthPlace: "Book 8 part 2, Rites of Love: Where should we have our babies?",
+  /** the birth chapter's own title carries the books' name for the ancient people, so a screen names it this way */
+  birthPlace: "Book 8 part 2, Rites of Love (the chapter on the birth)",
   firstWalk: "Book 8 part 1, The New Civilization: I am giving birth to you, my angel",
   watching: "Book 6, The Book of Kin: Who raises our children?",
   school: "Book 8 part 2, Rites of Love (the chapter on the children's school)",
@@ -194,7 +205,7 @@ export const CHILD_SOURCES = {
 /** The children's school, and the wise visitors who came for a week or two. For the "learning on the land" card. */
 export const SCHOOL_PANEL: CanonPanel = {
   paraphrase: [
-    "In the books, the children of the old peoples did not go to a school as we know it. Their school was the village, the land, the festivals and the wise visitors who came and went.",
+    "In the books, the children of the old peoples did not go to school the way most children do today. Their school was the village, the land, the festivals and the wise visitors who came and went.",
     "Each festival needed preparation, and the children made their own songs, dances, costumes and verses for it, sometimes with a grandparent's help. Each visitor had a subject, such as herbs, the stars or songs. They stayed a week or two in a settlement, taught whoever wished to come, and moved on. No child was made to attend.",
   ],
   source: ["Book 8 part 2, Rites of Love: The Vedruss school", CHILD_SOURCES.watching],

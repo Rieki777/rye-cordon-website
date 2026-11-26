@@ -131,7 +131,7 @@ describe("the sample wedding", () => {
     const g = by(gauges, "bloom");
     expect(g.target).toBe(4);
     expect(g.value).toBeLessThan(4);
-    expect(g.sentence).toMatch(/Nothing yet in .*autumn/);
+    expect(g.sentence).toMatch(/Nothing yet in .*fall/);
     expect(g.sentence).toMatch(/plants call pollinators/);
   });
 
@@ -168,7 +168,7 @@ describe("the harvest year in a cold or temperate land", () => {
       const none = by(one(climate, "raspberry"), "harvest");
       expect(none.value).toBe(1);
       expect(none.whole).toBe(false);
-      expect(none.sentence).toMatch(/Food in one of the four seasons\. Nothing yet in spring, autumn and winter\./);
+      expect(none.sentence).toMatch(/Food in one of the four seasons\. Nothing yet in spring, fall and winter\./);
       expect(none.sentence).toMatch(/Nothing here keeps through winter yet, and a land like this leans on what is stored in fall\./);
       const keeps = by(one(climate, "apple"), "harvest");
       expect(keeps.sentence).toMatch(/Some of it keeps through winter\./);
@@ -221,10 +221,11 @@ describe("water, soil, homes and wind, one at a time", () => {
     expect(two.value).toBe(2);
   });
 
-  it("homes: a made home, a pond and a living fence each count, and the next step names the work they do", () => {
+  it("homes: a made home, a pond and a living fence each count, and the next step welcomes them without putting them to work", () => {
     const g = by(wholeness(withLand(sample(), {}, [mk({ role: "habitat", label: "an owl box" })])), "habitat");
     expect(g.value).toBe(1);
-    expect(g.next).toMatch(/owls for rodents, bats for mosquitoes, frogs for slugs/);
+    expect(g.next).toMatch(/live their own lives/);
+    expect(g.next).not.toMatch(/work|rodents|pests?/);
     expect(g.go?.group).toBe("wild");
   });
 

@@ -599,7 +599,7 @@ describe("kin and who the land is for", () => {
     expect(html).toContain("Remove Ivar from our kin");
     expect(html).toContain("Add to our kin");
     expect(html).toContain("Remembered on My Family Day");
-    expect(html.indexOf("Remembered on My Family Day")).toBeLessThan(html.indexOf("The books set it on the twenty-ninth of August"));
+    expect(html.indexOf("Remembered on My Family Day")).toBeLessThan(html.indexOf("The books name the twenty-ninth of August"));
   });
 
   it("never gives the kin to a household or a guest, and the view does not even carry them", () => {

@@ -14,7 +14,7 @@
  * Pure: no React, no browser. No em dashes.
  */
 
-import { PANELS } from "./canon";
+import { CHILD_SOURCES, PANELS } from "./canon";
 import { DAY, INVITE, STAGE_COPY } from "./copy";
 import { plantById } from "./plants";
 import { coupleFull, coupleTitle, crownLine, designTitle, togetherWords, who } from "./terms";
@@ -34,7 +34,7 @@ const WEDDING_GROUPS: Record<GroupKey, string> = {
   small: "Small gifts at the foot of a tree",
   hands: "Helping hands",
   made: "The feast, music and things made by hand",
-  land: "Tools, materials, animals and places",
+  land: "Tools, materials, places and animal homes",
   care: "Gifts of care for after a birth",
   later: "Plantings for later seasons",
 };
@@ -193,13 +193,13 @@ function landWords(plan: WordsPlan): DayWords {
     },
     invitation: {
       heading: "Come and plant with us",
-      mapLabel: "The land from above. Glowing spots carry the names of guests who have already chosen a gift.",
+      mapLabel: "The land from above. Glowing spots carry the names of people who have already chosen what to bring.",
     },
     declined: (h) => `Thank you from ${h}. This one cannot be placed right now.`,
     day: {
       notSet: "The day has not been set yet.",
       onTheMorning: "On the day, this page will tell you when it is your turn.",
-      paperFirst: "Phones are a help on the day, and paper is the plan. Print the map and the cards the night before, and bring them with you.",
+      paperFirst: "Print the map and the cards the night before, and bring them with you. Paper still works when a phone does not.",
       calmTitle: "The naming has begun",
       calmLead: "We are about to begin.",
       afterPlanting: "The trees will stand witness to the years ahead.",
@@ -253,13 +253,13 @@ export function seedKind(item: Pick<Item, "role" | "size" | "plantId">): SeedKin
 
 export const SEED = {
   /** on the gift page and in the planting step */
-  seed: "Before you plant it, hold the seed between your lips. In the books, this is how the plant comes to know the one who plants it.",
+  seed: "In the books, a seed is held between the lips before it is planted, so the plant comes to know the one who plants it. You can do the same, or hold it in your closed hand for a moment.",
   root: "In the books, a seed is held between the lips before it is planted, so the plant comes to know the one who plants it. With a bare root plant, you may hold it close to you for a moment before it goes in.",
   /** on a printed card, where room is short */
-  cardSeed: "Hold the seed between your lips before you plant it. In the books, the plant then comes to know you.",
-  cardRoot: "Hold it close for a moment before it goes in. In the books, a plant comes to know the one who plants it.",
+  cardSeed: "In the books, a seed held between the lips, or in a closed hand, comes to know the one who plants it.",
+  cardRoot: "In the books, a plant comes to know the one who plants it. You might hold it close for a moment before it goes in.",
   title: "The books' teaching",
-  source: "Book 1, What she said about the dachniks. Book 2 and Book 4, The Space of Love.",
+  source: "Book 2, The Space of Love. Book 4, Co-Creation: The Space of Love. Book 1, What she said about the dachniks.",
   cardSource: "Books 1, 2 and 4",
 } as const;
 
@@ -308,8 +308,8 @@ export interface CareKind {
 export const CARE = {
   round: "Care after a birth",
   title: "Gifts of care for the first forty days",
-  lead: "In the books, after a birth the household takes care of the mother for forty days, and everything else is done by others, so that she can rest and nurse and look at her child. If it would help, you may open a few gifts of care to your circle. Nobody sees them until you do.",
-  source: "Book 8 part 2, Rites of Love: The Vedruss birth",
+  lead: "In the books, after a birth the household looks after the mother for forty days, and others do everything else, so she can rest and nurse and look at her child. If it would help, you can open a few gifts of care to your circle. Nobody sees them until you do.",
+  source: CHILD_SOURCES.birthPlace,
   firstDay: "The first day",
   firstHint: "The day you expect to need care, or any day you choose. Four dates follow, ten days apart.",
   kinds: [
@@ -379,8 +379,8 @@ export function visitingNotice(plan: WordsPlan, date: string | undefined, opened
   if (days <= VISITING_WEEKS * 7 && !opened) {
     out.note =
       plan.kind === "land"
-        ? "In the books, the people tell every house six weeks before the day. It is time to knock on this door. (Book 8 part 2, Rites of Love: the deep teaching.)"
-        : "In the books, the couple tell every house six weeks before the day. It is time to knock on this door. (Book 8 part 2, Rites of Love: Wedding rites, the deep teaching.)";
+        ? "In the books, the people visit every house six weeks before the day. This house has not opened its invitation yet, so a visit may be welcome. (Book 8 part 2, Rites of Love: the deep teaching.)"
+        : "In the books, the couple visit every house six weeks before the day. This house has not opened its invitation yet, so a visit may be welcome. (Book 8 part 2, Rites of Love: Wedding rites, the deep teaching.)";
   }
   return out;
 }
@@ -451,7 +451,7 @@ export const PLANTING_CALL = {
   off: "Call it off",
   offQuestion: "Call off the planting day? The circle and the day close, and your design stays as it is.",
   offYes: "Yes, call it off",
-  holds: "People are already bringing plants to this day, so it has to stay for now. If you need to call it off, tell them first, then release their claims in the circle.",
+  holds: "People are already bringing plants to this day, so it has to stay for now. If you need to call it off, tell them first, then let their choices go in the circle.",
   gone: "The planting day is called off. Your design is unchanged.",
   go: "Open who we ask",
 } as const;

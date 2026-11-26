@@ -67,7 +67,7 @@ function Before() {
   const move = (i: number, by: -1 | 1) => void act({ step: "day.set", order: moveLine(order, i, by) });
 
   return (
-    <Page title={w.dayName} lead={w.reader.lead} hand="Phones are a help. The paper is the plan.">
+    <Page title={w.dayName} lead={w.reader.lead} hand="Read slowly. There is time.">
       {useOfflineLine()}
       <section className="mt-6" aria-labelledby="wd-when">
         <h2 id="wd-when" className="m-0 text-[1.5rem] font-medium">
@@ -150,7 +150,7 @@ function Before() {
 
       <Card className="mt-8">
         <h2 className="m-0 text-[1.25rem] font-medium">Fix the stake numbers</h2>
-        <p className="mt-1">Once fixed, the cards, the stakes and the map keep these numbers, even if the plan changes after.</p>
+        <p className="mt-1">Once fixed, the cards, the stakes and the map keep these numbers, even if the design changes later.</p>
         <Button variant={frozen ? "outline" : "solid"} onClick={() => void act({ step: "day.freeze", frozen: !frozen })} disabled={busy}>
           {frozen ? "The numbers are fixed. Let them move again" : "Fix the stake numbers"}
         </Button>

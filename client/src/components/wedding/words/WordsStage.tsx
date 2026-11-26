@@ -137,7 +137,7 @@ function Words({ seat }: { seat: Seat }) {
                 <Button variant="quiet" onClick={() => start(part)}>
                   Start from these words
                 </Button>
-                <p className="wr-hint m-0">{src === "books" ? "The books' own line, spoken after the last plant is named." : "Our own starting line, not the books'. Change it as you like."}</p>
+                <p className="wr-hint m-0">{src === "books" ? "The books' own line, spoken after the last plant is named." : "A starting line of mine, not the books'. Change it as you like."}</p>
               </div>
               {/* a fixed height, so the page below never jumps when this line changes */}
               <p className="wr-hint m-0 mt-1 min-h-[1.6em]" role="status" aria-live="polite">

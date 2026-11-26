@@ -77,7 +77,7 @@ describe("the Our words stage, for a partner", () => {
 
   it("offers a starting line for each part, and says whose it is", () => {
     expect(count(html, "Start from these words")).toBe(4);
-    expect(count(html, esc("Our own starting line, not the books'"))).toBe(3);
+    expect(count(html, esc("A starting line of mine, not the books'"))).toBe(3);
     expect(count(html, esc("The books' own line"))).toBe(1);
     expect(starterSource("you")).toBe("books");
     for (const p of ["land", "life", "god"] as const) expect(starterSource(p)).toBe("ours");

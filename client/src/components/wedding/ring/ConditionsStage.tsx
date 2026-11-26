@@ -93,7 +93,7 @@ function Conditions({ seat }: { seat: Seat }) {
       <p className="m-0 mb-4">{PRIVACY_NOTE[1]}</p>
       {sample ? (
         <p className="m-0 mb-4 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
-          The sample wedding has no answers of its own. Whatever you write here is made up of nothing, and it is gone when you reload.
+          The sample wedding has no answers of its own. Write whatever you like here: nothing is saved, and it is gone when you reload.
         </p>
       ) : null}
 

@@ -72,7 +72,7 @@ describe("grouping gifts", () => {
       "Small gifts at the foot of a tree",
       "Helping hands",
       "The feast, music and things made by hand",
-      "Tools, materials, animals and places",
+      "Tools, materials, places and animal homes",
       "Plantings for later seasons",
     ]);
     expect(groups.flatMap((g) => g.items.map((i) => i.id)).sort()).toEqual(["a", "b", "c", "d", "e", "f"]);
@@ -593,16 +593,17 @@ describe("the seed held between the lips", () => {
       const b = draw(guest, at("circle", root.id), "circle", docs);
       const c = draw(guest, at("circle", pot.id), "circle", docs);
       expect(a).toContain('data-seed-line="seed"');
-      expect(a).toContain("hold the seed between your lips");
+      expect(a).toContain("a seed is held between the lips before it is planted");
+      expect(a).toContain("or hold it in your closed hand");
       expect(a).toContain("the plant comes to know the one who plants it");
       expect(a).toContain("Book 1, What she said about the dachniks");
-      expect(a).toContain("Book 2 and Book 4, The Space of Love");
+      expect(a).toContain("Book 2, The Space of Love. Book 4, Co-Creation: The Space of Love");
       expect(b).toContain('data-seed-line="root"');
       expect(c).not.toContain("data-seed-line");
-      expect(c).not.toContain("between your lips");
+      expect(c).not.toContain("between the lips");
       // a gift that is not a plant never carries it
       const work = docs.plan.items.find((i) => i.role === "work")!;
-      expect(draw(guest, at("circle", work.id), "circle", docs)).not.toContain("between your lips");
+      expect(draw(guest, at("circle", work.id), "circle", docs)).not.toContain("between the lips");
       // told as the books' teaching, and nothing about what it does for anyone's health
       for (const html of [a, b]) expect(said(html)).not.toMatch(/\b(heal|heals|healing|cure|cures|medicine|prevent|prevents|illness|disease)\b/i);
       if (kind === "land") expect(said(a)).not.toMatch(NOT_A_PLANTING_DAY);
@@ -674,7 +675,8 @@ describe("gifts of care for after a birth", () => {
     const on = draw(partner, at("circle"), "circle", withTeaching(docsWithEmails()));
     expect(on).toContain(CARE.title);
     expect(on).toContain(CARE.open);
-    expect(on).toContain("Book 8 part 2, Rites of Love: The Vedruss birth");
+    expect(on).toContain("Book 8 part 2, Rites of Love (the chapter on the birth)");
+    expect(on).not.toContain("Vedruss");
     expect(on).toContain("Nobody sees them until you do.");
     // an invitation, never a rule, and no claim about health
     expect(said(on)).not.toMatch(/\b(heal|heals|healing|cure|cures|medicine|prevent|prevents)\b/i);
@@ -754,12 +756,12 @@ describe("the visiting notice: how many weeks remain", () => {
   it("adds the books' note at six weeks, for a house that has not been told", () => {
     const six = visitingNotice(wedding, "2027-03-13", false, now);
     expect(six?.weeks).toBe("6 weeks to go");
-    expect(six?.note).toContain("tell every house six weeks before the day");
+    expect(six?.note).toContain("visit every house six weeks before the day");
     expect(six?.note).toContain("Book 8 part 2, Rites of Love");
     expect(visitingNotice(wedding, "2027-03-14", false, now)?.note).toBeUndefined();
     expect(visitingNotice(wedding, "2027-03-13", true, now)?.note).toBeUndefined();
     const landNote = visitingNotice(land, "2027-03-13", false, now)?.note ?? "";
-    expect(landNote).toContain("the people tell every house six weeks before the day");
+    expect(landNote).toContain("the people visit every house six weeks before the day");
     expect(landNote).not.toMatch(NOT_A_PLANTING_DAY);
   });
   it("shows on each household card, for a wedding and for a planting day", () => {
@@ -771,7 +773,7 @@ describe("the visiting notice: how many weeks remain", () => {
       expect(count(html, "data-weeks")).toBe(docs.circle.households.length);
       expect(count(html, "6 weeks to go")).toBe(docs.circle.households.length);
       const unopened = docs.circle.households.filter((x) => !x.openedAt).length;
-      expect(count(html, "It is time to knock on this door.")).toBe(unopened);
+      expect(count(html, "This house has not opened its invitation yet")).toBe(unopened);
       expect(unopened).toBeGreaterThan(0);
       if (docs.plan.kind === "land") expect(said(html)).not.toMatch(NOT_A_PLANTING_DAY);
     }
@@ -779,7 +781,7 @@ describe("the visiting notice: how many weeks remain", () => {
     far.day.date = "2027-06-01";
     const html = draw(partner, at("visiting"), "visiting", far);
     expect(html).toContain("17 weeks to go");
-    expect(html).not.toContain("It is time to knock on this door.");
+    expect(html).not.toContain("This house has not opened its invitation yet");
     const none = docsWithEmails();
     delete none.day.date;
     expect(draw(partner, at("visiting"), "visiting", none)).not.toContain("data-weeks");

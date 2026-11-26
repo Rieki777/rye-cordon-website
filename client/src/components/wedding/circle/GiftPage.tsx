@@ -33,7 +33,7 @@ export default function GiftPage({ id }: { id: string }) {
   if (!item || !item.gift.open) {
     return (
       <div className="wr wr-page">
-        <Empty action={<Button href={href("circle")}>See all the gifts</Button>}>That gift is no longer here. The couple may have changed the plan a moment ago.</Empty>
+        <Empty action={<Button href={href("circle")}>See all the gifts</Button>}>That gift is no longer here. The couple may have changed the design a moment ago.</Empty>
       </div>
     );
   }

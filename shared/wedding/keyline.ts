@@ -37,7 +37,7 @@ export const SCALE_OF_PERMANENCE: ScaleStep[] = [
   { id: "ways", name: "Ways in", why: "Roads and paths are hard to move once they are made, and they work best when they follow the water and the land." },
   { id: "trees", name: "Trees", why: "A tree takes years to grow and decades to move, so it is planted with the water and the ways already known." },
   { id: "buildings", name: "Buildings", why: "A house stays where it is built, so it comes after the climate, the water and the trees it will live among." },
-  { id: "fences", name: "Fences and divisions", why: "Fences are cheap to move, so they follow what the land and the buildings have already settled." },
+  { id: "fences", name: "Fences and divisions", why: "Fences are among the easiest things to move, so they follow what the land and the buildings have already settled." },
   { id: "soil", name: "Soil", why: "Soil is the easiest to change and the slowest to build, so it is looked after last and all the time." },
 ];
 
@@ -47,7 +47,7 @@ export const KEYLINE_CAUTION =
   "A swale or a pond is something to consider, not a plan to follow from a phone. The lines here come from coarse open data and a flat guess at the slope, so a real contour will bend where mine does not. Walk your land in the rain, or use a simple level, and ask a local builder or your council what is allowed and safe on your ground.";
 
 export const KEYPOINT_WORDS =
-  "The keypoint is the place in a valley where the steep upper slope eases into a gentler one, often where the valley's floor starts to flatten and a pond could sit. Yeomans worked outward from it: the keyline runs along the contour through that point. Finding the true keypoint takes a walk in the rain, to watch where the water slows, or a level to read the ground. A phone and coarse data cannot replace that.";
+  "Keyline is P. A. Yeomans' way of shaping land so the rain soaks in instead of running off. It starts from the keypoint: the place in a valley where the steep upper slope eases into a gentler one, often where a pond could sit. Finding the true keypoint takes a walk in the rain, to watch where the water slows, or a level to read the ground. A phone and coarse data cannot replace that.";
 
 export interface KeylineGuide {
   /** true when the land's fall is known and steep enough to suggest lines */

@@ -90,7 +90,7 @@ function Eve() {
             <p className="m-0">
               {fixed
                 ? "The stake numbers are fixed, so the cards, the stakes and the map agree."
-                : "The stake numbers are not fixed yet. Fix them once the plan is settled, so the cards, the stakes and the map agree."}
+                : "The stake numbers are not fixed yet. Fix them once the design is settled, so the cards, the stakes and the map agree."}
             </p>
             {fixed ? null : (
               <ButtonRow>

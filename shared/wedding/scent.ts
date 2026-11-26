@@ -107,7 +107,7 @@ export function bloomWords(p: Plant): string {
     case "summer":
       return p.heightM > 3 ? `${name} in early summer` : `${name} through summer`;
     case "autumn":
-      return `${name} into autumn`;
+      return `${name} into the fall`;
     case "winter":
       return `${name} in winter`;
     default:

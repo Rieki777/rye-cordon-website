@@ -865,7 +865,7 @@ describe("the guild in the editor", () => {
     expect(t).toContain("Reaches deep");
     expect(t).toContain("Calls the pollinators");
     expect(t).toContain("Covers the ground");
-    expect(t).toContain("Confuses pests");
+    expect(t).toContain("Hides plants by scent");
     for (const w of ["well shown", "widely practiced", "tradition says"]) expect(t).toContain(w);
     expect(t).toContain("not proven");
     expect(t).toContain("Skip this one");

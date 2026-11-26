@@ -76,17 +76,17 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
   "/space": {
     title: "Space of Love | multiplayer.earth",
     description:
-      "Design the land you will love for life, and marry it. Plan a wedding, marry a land with the person you already love, or design a homestead on your own. Private by default.",
+      "Design the land you will love for life, and marry it. Plan a wedding, marry a land with the person you already love, or design a piece of land on your own. Private by default.",
   },
   "/space/library": {
     title: "The shared library | Space of Love",
     description:
-      "Designs people chose to share, plants for every climate, the guilds our rules suggest and the wild neighbors that do the work. One library, so we all learn from each other.",
+      "Designs people chose to share, plants for every climate, plant guilds, and the wild neighbors who might live beside you. One library, so we can all learn from each other.",
   },
   "/games/wedding": {
-    title: "The Vedic Civilization Wedding Rite | multiplayer.earth",
+    title: "The wedding rite | Space of Love",
     description:
-      "Design your land together, tree by tree. Everyone you love brings a piece of it, and at dawn you all plant at once. A wedding rite drawn from The Ringing Cedars of Russia.",
+      "Design your land together, tree by tree. Everyone you love brings a piece of it, and at dawn you all plant at once. The wedding rite in Space of Love, drawn from The Ringing Cedars of Russia.",
   },
   "/journey": {
     title: "Rye's story | multiplayer.earth",

@@ -36,7 +36,7 @@ import { dayPlantings, groupLater, monthDay } from "./helpers";
 const SEASONS: { value: Season; label: string }[] = [
   { value: "spring", label: "Spring" },
   { value: "summer", label: "Summer" },
-  { value: "autumn", label: "Autumn" },
+  { value: "autumn", label: "Fall" },
   { value: "winter", label: "Winter" },
 ];
 const YEAR_OPTIONS: { value: string; label: string }[] = [

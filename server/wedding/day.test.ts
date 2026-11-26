@@ -222,7 +222,7 @@ describe("the day stage in the sample wedding", () => {
       expect(html).toContain(`aria-label="Spot ${spots[item.id]}"`);
       expect(html).toContain(esc(item.label));
     }
-    expect(html).toContain("Phones are a help at dawn");
+    expect(html).toContain("Paper still works when a phone does not.");
   });
 
   it("shows the couple the setup with the speech, the planting note and the big button", () => {
@@ -604,7 +604,7 @@ describe("a planting day, for the designer: each phase", () => {
     expect(text).toContain("Begin the naming");
     expect(text).toContain("Who reads");
     expect(text).toContain("take turns naming the plants");
-    expect(text).toContain("Phones are a help on the day, and paper is the plan.");
+    expect(text).toContain("Paper still works when a phone does not.");
     expect(text).not.toContain("Begin the speech");
     expect(text).not.toContain("Who speaks and who crowns");
   });
@@ -684,7 +684,7 @@ describe("a planting day, in a guest's hand", () => {
     expect(text).toContain("The planting day");
     expect(text).toContain("Your gift");
     expect(text).toContain("On the day, this page will tell you when it is your turn.");
-    expect(text).toContain("Phones are a help on the day, and paper is the plan.");
+    expect(text).toContain("Paper still works when a phone does not.");
     expect(text).not.toContain("On the morning");
     expect(textOf(guestAt("before", 0, OPEN_GUEST))).toContain("You are not bringing anything yet.");
     const unset = landDay({ tweak: (d) => void (delete d.day.date, delete d.day.time) });
@@ -737,7 +737,7 @@ describe("the seed held between the lips, on the day", () => {
     const seeds = kinds.filter((s) => s === "seed" || s === "bare-root").length;
     expect(seeds).toBeGreaterThan(0);
     expect((html.match(/data-seed-line=/g) ?? []).length).toBe(seeds);
-    expect(textOf(html)).toContain("between your lips");
+    expect(textOf(html)).toContain("between the lips");
     expect(textOf(html)).toContain("Book 1, What she said about the dachniks");
     // the same line sits on the card before the day
     const before = drawLand(h(DayStage), HOUSEHOLD, seededDay("before"));
@@ -755,7 +755,7 @@ describe("the planting day pack", () => {
     const text = textOf(html);
     expect(text).toContain("The planting day map");
     expect(text).toContain(PLANT_LIST.title);
-    expect(text).toContain("Guest cards");
+    expect(text).toContain("Cards for each person");
     expect(text).toContain("Stake labels");
     expect(text).toContain("The plants, by layer");
     expect(text).toContain("Hill Farm");
@@ -772,7 +772,7 @@ describe("the planting day pack", () => {
   it("is not the design's own print when no planting day has been called", () => {
     const docs = landDay({ tweak: (d) => void delete d.plan.plantingDay });
     const text = textOf(drawLand(h(PrintStage), PARTNER_A, docs, "/w/test/print"));
-    expect(text).not.toContain("Guest cards");
+    expect(text).not.toContain("Cards for each person");
     expect(text).toContain("The plants, by layer");
     expect(partsFor(viewFor(docs, PARTNER_A)).length).toBe(5);
   });
@@ -805,7 +805,7 @@ describe("the planting day pack", () => {
     const html = drawLand(h(PrintStage), PARTNER_A, docs, "/w/test/print");
     expect(count(html, "data-card-seed")).toBe(seeded.length);
     expect(textOf(html)).toContain("Books 1, 2 and 4");
-    expect(textOf(html)).toContain("between your lips");
+    expect(textOf(html)).toContain("between the lips");
     // the same line sits on a wedding's card
     const wedding = drawFor(h(PrintStage), PARTNER_A, (d) => {
       const first = d.circle.claims.find((c) => d.plan.items.find((i) => i.id === c.itemId && i.when === "day" && ROLE_KIND[i.role] === "plant"));

@@ -132,8 +132,8 @@ describe("the rite's words", () => {
   it("fills Space of Love's home, the three ways in and the land's own words", () => {
     expect(copy.SPACE.ways.map((w) => w.href)).toEqual(["/w/new?way=wedding", "/w/new?way=together", "/w/new?way=land"]);
     expect(copy.SPACE.marriage.length).toBe(4);
-    expect(copy.SPACE.today.length).toBe(2);
-    expect(copy.SPACE.coming.length).toBe(3);
+    expect(copy.SPACE.today.length).toBe(5);
+    expect(copy.SPACE.coming.length).toBe(0);
     expect(copy.LAND_COPY.prompts.length).toBe(4);
     expect(copy.LAND_COPY.place.title).toBe("The land");
     expect(copy.LAND_COPY.elders.title).toBe("Other eyes");

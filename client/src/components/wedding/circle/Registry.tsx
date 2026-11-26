@@ -48,7 +48,7 @@ export default function Registry({ id }: { id?: string }) {
         {one ? (
           <GiftBlock item={one} households={households} spots={spots} startOpen />
         ) : (
-          <Empty>That gift is no longer in the plan.</Empty>
+          <Empty>That gift is no longer in the design.</Empty>
         )}
         <div className="wr-btnrow">
           <Button variant="outline" href={href("circle")}>
@@ -303,9 +303,9 @@ function ClaimLine({ claim, item, household }: { claim: ClaimView; item: Item; h
       ) : null}
       <div className="wr-btnrow" style={{ marginTop: 8 }}>
         <AskFirst
-          label={`Release ${claim.name ?? "this"} claim`}
+          label={`Release ${claim.name ? `${claim.name}'s` : "this"} choice`}
           yes="Yes, release it"
-          question={`Release ${claim.name ?? "this"} claim on ${item.label}? ${item.qty > 1 ? `Their ${claim.qty} go` : "It goes"} back to open. We do not tell them, so you may want to.`}
+          question={`Release ${claim.name ? `${claim.name}'s` : "this"} choice of ${item.label}? ${item.qty > 1 ? `Their ${claim.qty} go` : "It goes"} back to open. They are not told, so you may want to tell them yourself.`}
           disabled={busy}
           onYes={async () => {
             await run({ step: "claim.release", id: claim.id });
@@ -515,7 +515,7 @@ function AddClaim({ item, left, households }: { item: Item; left: number; househ
     <form
       noValidate
       className="flex flex-col gap-4"
-      aria-label="Add a claim for someone"
+      aria-label="Add someone who is bringing this"
       onSubmit={(e) => {
         e.preventDefault();
         if (!name.trim()) return setEmpty(true);
@@ -529,7 +529,7 @@ function AddClaim({ item, left, households }: { item: Item; left: number; househ
         });
       }}
     >
-      <h5 className="m-0 text-base font-semibold">Add a claim for someone with no phone</h5>
+      <h5 className="m-0 text-base font-semibold">Add someone with no phone who is bringing this</h5>
       <Field label="Their name" value={name} maxLength={LIMITS.name} onChange={(e) => { setName(e.target.value); setDone(false); }} error={empty && !name.trim() ? "Add their name." : undefined} />
       {item.qty > 1 && left > 1 ? <Stepper label="How many they bring" value={many} max={left} onChange={setQty} /> : null}
       {households.length > 0 ? (
@@ -581,7 +581,7 @@ function QuickEdit({ item }: { item: Item }) {
     >
       <h5 className="m-0 text-base font-semibold">Change this gift</h5>
       <Check label="Open for guests to choose" checked={open} onChange={(e) => { setOpen(e.target.checked); touch(); }} />
-      <Check label="Talk with us first" hint="A claim waits for your answer. Use it for animals and anything that lasts for years." checked={talk} onChange={(e) => { setTalk(e.target.checked); touch(); }} />
+      <Check label="Talk with us first" hint="A choice waits for your answer. Use it for hens, goats or bees, and anything that lasts for years." checked={talk} onChange={(e) => { setTalk(e.target.checked); touch(); }} />
       <TextArea
         label="Where we suggest finding it"
         hint="Plain words. A web address in here becomes a link."

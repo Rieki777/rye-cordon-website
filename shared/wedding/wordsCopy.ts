@@ -75,7 +75,7 @@ export const PLANT_LIST = {
   open: "Still open",
   day: "Planted on the day",
   later: "Planted in a later season",
-  none: "No plants are on the plan yet.",
+  none: "No plants are in the design yet.",
 } as const;
 
 /** The print stage for a land design, where nothing speaks of a wedding. */

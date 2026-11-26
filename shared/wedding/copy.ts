@@ -44,8 +44,8 @@ export interface StageCopy {
 }
 
 export const DOOR = {
-  eyebrow: "Under games. A rite to live, with no score to win",
-  title: "The Vedic Civilization Wedding Rite",
+  eyebrow: "Part of Space of Love",
+  title: "The wedding rite",
   lead: "In the books I love most, a wedding takes a year. Two people find their land, design it down to the last apple tree, and at dawn everyone they love plants it with them. The trees are the vow. I built this so any couple can walk that year.",
   begin: "Begin our wedding",
   sample: "Walk through a sample wedding",
@@ -73,7 +73,7 @@ export const DOOR = {
     },
     {
       title: "The circle brings the trees",
-      text: "Each person you love takes on a tree, a tool or a day of work from the plan, and their spot on the map lights up with their name.",
+      text: "Each person you love takes on a tree, a tool or a day of work from the design, and their spot on the map lights up with their name.",
     },
     {
       title: "Dawn",
@@ -81,7 +81,7 @@ export const DOOR = {
     },
   ] as { title: string; text: string }[],
   privacy:
-    "Every wedding here is private. Only people you send a link to can see it. Gifts are trees, tools and helping hands, and no money moves through the page.",
+    "Every wedding here is private. Only people you send a link to can see it. The gifts are trees, tools and helping hands.",
   credit: `This rite comes from ${BOOKS_CREDIT}. The books are Vladimir Megré's, and this page is only a companion to them.`,
   /** a few paragraphs for "where this comes from" */
   source: [
@@ -125,17 +125,17 @@ export const STAGE_COPY: Record<StageId, StageCopy> = {
   },
   invitation: {
     title: "Your invitation",
-    lead: "We wrote this for you. Read it, then look at the plan and see what is calling to you.",
+    lead: "We wrote this for you. Read it, then look at the map and see what calls to you.",
     hand: "Come as you are.",
   },
   circle: {
     title: "The circle",
-    lead: "Everything on the plan becomes a gift someone can take on: a tree, a tool, an animal, a day of work, a dish for the feast. Each person chooses what is theirs, and their spot on the map lights up with their name.",
+    lead: "Everything in the design can become a gift someone brings: a tree, a tool, a day of work, a dish for the feast. Each person chooses what is theirs, and their spot on the map lights up with their name.",
     hand: "Let people choose by their own hearts.",
   },
   festivities: {
     title: "The festivities",
-    lead: "In the two weeks before the wedding, friends make chastushki, witty rhymes about the two of you. Every doubt can come out as laughter. By the end, the air is clear.",
+    lead: "In the two weeks before the wedding, friends make up chastushki: short, teasing rhymes about the two of you, said or sung aloud. The books' games for those days are below.",
     hand: "Let every doubt come out as laughter.",
   },
   words: {
@@ -145,12 +145,12 @@ export const STAGE_COPY: Record<StageId, StageCopy> = {
   },
   eve: {
     title: "The eve",
-    lead: "The evening before, stake every spot with its number, open the holes, cut the fence trench, and set out water and mulch. Then rest.",
+    lead: "The evening before is for readying the land: a numbered stake at every spot, the holes open, the fence trench cut, water and mulch set out. Then you rest.",
     hand: "Sleep well. Dawn comes early.",
   },
   day: {
     title: "The wedding day",
-    lead: "At dawn everyone stands in a circle around the land. Each tree is named, each person walks to their spot, and then all of you plant at once. Phones are a help at dawn, and paper is the plan.",
+    lead: "At dawn everyone stands in a circle around the land. Each tree is named, each person walks to their spot, and then all of you plant at once.",
     hand: "The trees are the vow.",
   },
   print: {
@@ -236,9 +236,9 @@ export const ADDONS: Partial<Record<AddonId, AddonCopy>> = {
   "forty-days": {
     id: "forty-days",
     title: "Forty days of letting go",
-    ours: "The books describe a practice for setting down what you carry from past loves. It is offered to anyone, any partner, whatever their past. It is a way of letting go so that you arrive whole.",
+    ours: "The books describe a practice for setting down what you carry from past loves. It is offered to anyone, any partner, whatever their past. It is a quiet way of setting the past down before you begin.",
     practice:
-      "For forty days, take a quiet few minutes each morning and each evening. Picture each past love walking away in peace. Ask their forgiveness for any harm you did, and give your own for any you received. On the fortieth day, wash in spring or river water and put on clothes you have not worn before.",
+      "For forty days, take a quiet few minutes each morning and each evening. Picture each past love walking away in peace. Ask their forgiveness for any harm done between you, and forgive yourself for any harm you did. On the fortieth day, wash in spring or river water and put on clothes you have not worn before.",
     canon: PANELS["forty-days"],
   },
   "no-divorce": {
@@ -284,7 +284,7 @@ export const ADDONS: Partial<Record<AddonId, AddonCopy>> = {
   remembrance: {
     id: "remembrance",
     title: "Remembering those who have gone",
-    ours: "In the books, a person who has lived on their land is laid to rest in it, with a young tree over the place and no headstone. The family gathers briefly and gladly, eats together and tells the stories of the one who has gone. The books also say you can speak with those who have gone, aloud and simply, and say their names to your children. This is only something to think about, and nothing here asks you to decide.",
+    ours: "In the books, a person who has lived on their land is laid to rest in it, under a young tree and with no headstone. The family gathers briefly and gladly, eats together, tells the stories of the one who has gone, and says their names to the children. This is only something to think about, and nothing here asks you to decide.",
     practice:
       "Say the names of those you miss aloud, to your children or to the trees, perhaps on My Family Day. Before you plan anything more, check what the law allows where you live.",
     canon: PANELS.remembrance,
@@ -318,14 +318,14 @@ export const INVITE = {
   cameToTell: "We came to tell you.",
   married: "We will be married at dawn",
   welcome: "Come as you are, and bring what your hands can carry. We would love to plant this land with you.",
-  how: "Look at the plan. Every tree, tool and helping hand has a place on it. Tap one that calls to you and it becomes yours. You can also offer something that is not on the list.",
+  how: "Look at the map. Every tree, tool and helping hand has a place on it. Tap one that calls to you and it becomes yours. You can also offer something that is not on the list.",
   wish: "A wish, if it feels right to you",
   noMoney: "No money moves through this page. Gifts are trees, tools and helping hands.",
 };
 
 /** The wedding day: words around the speech. */
 export const DAY = {
-  paperFirst: "Phones are a help at dawn, and paper is the plan. Print the map and the cards the night before, and bring them with you.",
+  paperFirst: "Print the map and the cards the night before, and bring them with you. Paper still works when a phone does not.",
   yourTurn: "Your turn",
   plantNow: "Everyone plants now.",
   afterPlanting: "The trees are the vow. They will stand witness to the years you share.",
@@ -336,16 +336,16 @@ export const LIVING = {
   watering:
     "For the first two summers, water each young tree deeply about once a week when it is dry, and keep the mulch topped up.",
   familyDay:
-    "Once a year, everyone who belongs to this land comes back. They come for no wedding or funeral, only because they are kin. Tell each other how you are living, help with the work, and eat together. The books set it on the twenty-ninth of August. Your family can choose any day.",
+    "Once a year, everyone who belongs to this land comes back. They come for no wedding or funeral, only because they are kin. Tell each other how you are living, and help with the work. In the books the evening brings music and dancing with the neighbors. The books name the twenty-ninth of August, and your family can choose any day.",
   /** the same, for a land design: the books' words have no wedding in them here */
   familyDayLand:
-    "Once a year, everyone who belongs to this land comes back, for no occasion but that they are kin. Tell each other how you are living, help with the work, and eat together. The books set it on the twenty-ninth of August. Your family can choose any day.",
+    "Once a year, everyone who belongs to this land comes back, for no occasion but that they are kin. Tell each other how you are living, and help with the work. In the books the evening brings music and dancing with the neighbors. The books name the twenty-ninth of August, and your family can choose any day.",
   holidays: [
     {
       id: "planting",
       name: "The planting",
       when: "the spring equinox",
-      text: "In the books, planting begins. Each family says what it will plant this year, the couples who will marry are named, and the babies born over the winter are carried round the great fire and given their names before everyone.",
+      text: "In the books, planting begins. Each family says what it will plant this year, the couples who will marry are named, and the babies born over the winter are carried around the great fire and given their names before everyone.",
     },
     {
       id: "bees",
@@ -362,19 +362,19 @@ export const LIVING = {
     {
       id: "races",
       name: "The children's races",
-      when: "midway between summer and autumn",
+      when: "midway between summer and fall",
       text: "In the books, a day for the children, with their great races.",
     },
     {
       id: "harvest",
       name: "The harvest",
-      when: "the autumn equinox",
+      when: "the fall equinox",
       text: "In the books, every family brings what it grew and everyone eats together for three days. The old and the children are served first.",
     },
     {
       id: "ancestors",
       name: "The ancestors",
-      when: "midway between autumn and winter",
+      when: "midway between fall and winter",
       text: "In the books, families gather at the trees of their dead and eat with them.",
     },
     {
@@ -399,9 +399,9 @@ export const YEAR_COPY = {
   next: "The next holiday",
   wheel: "The year's wheel, from today",
   callIt: "Call a gathering for this",
-  southern: "Your land is in the southern hemisphere, so the seasons turn the other way round. The planting holiday falls in September, and the long night in June.",
+  southern: "Your land is in the southern hemisphere, so the seasons turn the other way around. The planting holiday falls in September, and the long night in June.",
   dates: "The dates are worked out from the sun, and they can sit a day either way from where you are. If you have placed a pin on the land, the day is counted on its own clock.",
-  weekly: "The books also keep a smaller gathering each week on the rest day. We have not put it on your calendar. If it calls to you, choose the day your family rests and gather then.",
+  weekly: "The books also keep a smaller gathering each week on the rest day. I have not put it on your calendar. If it calls to you, choose the day your family rests and gather then.",
   holidaysOff: "The eight holidays are not on this map. You can show them, and hide them again from Settings.",
   showThem: "Show the eight holidays",
   sheetLead: "This opens a gathering for everyone in your circle to see. Change anything you like before you add it.",
@@ -455,7 +455,7 @@ export const DAYS = {
   },
   sleep: {
     title: "How the books describe sleep",
-    text: "In the books, Anastasia says a person today can sleep on a clean wooden frame with a mattress of straw or wool, in a room without electric wires, with the windows open even in winter and no light showing from the bed. She mentions a few dry herbs scattered in the bed, such as lavender, chamomile or mint, and going to bed when sleepy and waking when rested. This is the books' telling. Ask your doctor before you change how you sleep.",
+    text: "In the books, Anastasia says a person today can sleep on a clean wooden frame with a mattress of straw or wool, in a room with no electric wires, the windows open even in winter. She adds a few dry herbs in the bed, such as lavender or chamomile, and going to bed when sleepy and waking when rested. This is the books' telling. Ask your doctor before you change how you sleep.",
   },
   careChip: "Care",
   sourceLabel: "From the books",
@@ -465,7 +465,7 @@ export const DAYS = {
 /** Names remembered, and who the land is for. */
 export const KINFOLK = {
   title: "Our kin, remembered by name",
-  lead: "In the books, a family remembers its kin by name back to the seventh generation, and the domain is made in their memory. Write the names you know. This list is seen by the two of you only.",
+  lead: "In the books, Anastasia speaks of peoples who remember their kin back seven generations, and of a domain made in memory of the ancestors. Write the names you know. This list is seen by the two of you only.",
   nameLabel: "A name",
   noteLabel: "Who they were to us, if you like",
   add: "Add to our kin",
@@ -473,7 +473,7 @@ export const KINFOLK = {
   onDay: "Remembered on My Family Day",
   forWhom: {
     title: "Who this land is for",
-    lead: "In the books, the most lasting gift a parent can give is a small motherland of one's own, kept for the children. Anastasia asks that it be said plainly to them. Say who this land is for, in your own words. Everyone you share this design with can read it.",
+    lead: "In the books, Anastasia says the most a parent can give a child is a small motherland: a piece of land that is theirs. She asks that it be said to them plainly. Say who this land is for, in your own words. Everyone you share this design with can read it.",
     label: "This land is for",
     save: "Save",
     clear: "Take it out",
@@ -491,14 +491,14 @@ export const KINFOLK = {
 /** The games of the ten days before the wedding. */
 export const GAMES = {
   title: "The games of the ten days",
-  lead: "In the books the games begin two weeks before the wedding and run for ten days. They give every doubt in the couple a way out, and every hidden tension in either village a way to be said as a joke or a song. By the end of the ten days, the air is clear. Here is what the books name. Plan any of them as a gathering.",
+  lead: "In the books the games begin two weeks before the wedding and run for ten days. Any doubt in the couple, and any tension in either village, gets its chance to come out as a joke or a song, so nothing is left unsaid by the day. Here is what the books name. Plan any of them as a gathering.",
   plan: "Plan this",
   planNote: "From the books' ten days of games.",
   items: [
     {
       id: "brook",
       name: "The brook game",
-      how: "The books call it the Rucheyok, the brook, and do not say how it is played. If your family knows a brook game, play that one, or give it a form of your own.",
+      how: "The books call it the Rucheyok, which means the brook, and do not say how it is played. If your family knows a brook game, play that one, or give it a form of your own.",
       title: "The brook game",
     },
     {
@@ -542,7 +542,7 @@ export const FIRST_NIGHT = {
   house: {
     label: "A house and a table",
     text: "In the Book 8 telling, you have spent two nights apart, and you meet at dawn on the land and go into a house the village has built, where a table is laid.",
-    try: "Ask someone to make a small shelter ready, and to lay a table in it before you arrive.",
+    try: "Ask a few people you trust to ready the house, and to lay a table in it before you arrive.",
   },
 };
 
@@ -584,7 +584,7 @@ export const SPACE = {
     },
     {
       id: "land",
-      title: "I am designing a homestead",
+      title: "I am designing a piece of land",
       text: "Just the map: your land, your plants and your water. One person can begin alone, and ask someone to design with you whenever you like.",
       href: "/w/new?way=land",
     },
@@ -597,14 +597,14 @@ export const SPACE = {
   today: [
     "The wedding rite, from the first words to the dawn planting.",
     "The design map, where you place trees, water and buildings on your land.",
-  ] as string[],
-  comingTitle: "What is coming",
-  coming: [
-    "Plant guilds, groups of plants that help each other.",
+    "Plant guilds: small groups of plants set around a tree, each one helping the others.",
     "The wild neighbors of your region, and the homes they need.",
     "A shared library of plants and designs that everyone can learn from.",
   ] as string[],
-  comingNote: "I will not promise dates. I build these as I can, and I will say here when each one is ready.",
+  comingTitle: "What is coming",
+  /** nothing is promised for now, so the list is empty until something new is on its way */
+  coming: [] as string[],
+  comingNote: "I build as I can, and I will say here when something new is ready.",
   privacy: "Everything here is private. Only people you send a link to can see it, and no money moves through any page.",
   began: "Where this began",
   beganText: "Space of Love grew out of the wedding rite I built from the books I love most. The rite is still here, whole.",
@@ -630,7 +630,7 @@ export const NEW_WAY = {
     inviteNote: "It works once. The first person to open it becomes your beloved in this design.",
   },
   land: {
-    eyebrow: "A homestead design, the first page",
+    eyebrow: "A land design, the first page",
     title: "Name this land",
     lead: "Give it a name you will want to say for years. A field, a hillside, a place you only dream of. You can change it any time.",
     hand: "One person is enough to begin.",
@@ -704,7 +704,7 @@ export const LAND_COPY = {
   downloadHint: "One file with the whole design in it: the map and your notes. Keep it somewhere safe.",
   elderYouAre: "You are here as another pair of eyes",
   designerYouAre: "You are here as the designer",
-  reportOff: "If something here is not right, tell Rye in a few words. It goes to Rye, who made this.",
+  reportOff: "If something here is not right, tell me in a few words. It comes straight to me.",
   privateFooter: "This design is private. What you see here was shared with you, so please keep it among friends.",
   privacy: [
     "Every design here is private. Only you, and the people you send a link to, can see it. Nobody but you sees an email address.",
@@ -718,7 +718,7 @@ export const GONE = {
   opening: "Opening your Space of Love",
   restingTitle: "This Space of Love is resting",
   restingLead: "It is resting for now.",
-  restingBody: "Nothing has been lost. Come back to the same link in a little while, or write to Rye if you wonder why.",
+  restingBody: "Nothing has been lost. Come back to the same link in a little while. If you wonder why, write to me, Rye. I made this place.",
   goneTitle: "This Space of Love is gone",
   goneLead: "It has been deleted, and nothing of it is kept. Goodbye, and thank you for walking it. Anything deleted cannot be brought back.",
   closedBody: "Open the link you were sent again, on this phone. If you cannot find it, and you gave an email when you began, ask for a new way in.",
@@ -782,7 +782,7 @@ export const CHILD = {
   },
   walk: {
     title: "The first walk, to show the newborn the plants",
-    text: "In the books, the father carries the newborn out and shows the child to every plant and every animal on the land, and says they greet the child as a relation they were expecting.",
+    text: "In the books, the father carries the newborn out and shows the child to every plant and every animal on the land. The books say the plants and animals greet the child as a relation they were expecting.",
     source: [CHILD_SOURCES.firstWalk],
     prefix: "The first walk to show the newborn the plants:",
     which: "On which tree",

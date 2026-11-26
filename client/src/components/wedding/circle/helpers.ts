@@ -33,7 +33,7 @@ export const GROUP_TITLES: Record<GroupId, string> = {
   small: "Small gifts at the foot of a tree",
   hands: "Helping hands",
   made: "The feast, music and things made by hand",
-  land: "Tools, materials, animals and places",
+  land: "Tools, materials, places and animal homes",
   care: "Gifts of care for after a birth",
   later: "Plantings for later seasons",
 };

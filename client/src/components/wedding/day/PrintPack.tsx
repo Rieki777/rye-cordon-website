@@ -46,7 +46,7 @@ export function hasWords(view: View): boolean {
 export const PLANTING_PARTS: { id: PartId; title: string; hint: string }[] = [
   { id: "map", title: "The planting day map", hint: "The land in ink, every spot numbered, and who stands where." },
   { id: "plants", title: PLANT_LIST.title, hint: PLANT_LIST.hint },
-  { id: "cards", title: "Guest cards", hint: "Eight to a page, with dashed lines to cut along." },
+  { id: "cards", title: "Cards for each person", hint: "Eight to a page, with dashed lines to cut along." },
   { id: "stakes", title: "Stake labels", hint: "Twenty-four to a page, to tie to each stake." },
   { id: "layers", title: "The plants, by layer", hint: "The design's plants in the nine layers of a food forest." },
 ];

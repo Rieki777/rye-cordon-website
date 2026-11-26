@@ -122,7 +122,7 @@ const SPECS: Spec[] = [
   },
   {
     job: "pest",
-    title: "Confuses pests",
+    title: "Hides plants by scent",
     why: "Strong-smelling plants that growers say mask the tree from insects that find it by scent.",
     strength: "tradition says",
     optional: false,

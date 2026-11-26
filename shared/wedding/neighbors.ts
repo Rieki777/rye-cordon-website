@@ -1,6 +1,7 @@
 /*
- * Wild neighbors: the animals a household can welcome to do the work of a
- * homestead, and the home each one needs. Nobody has published an open list
+ * Wild neighbors: the wild animals a household can make room for, and the
+ * home each one needs. They are welcomed, never used: a record says what the
+ * animal eats and does in its own life, never what it does for us. Nobody has published an open list
  * that links wild animals to homes people can build, so this is ours, written
  * from mainstream natural history. Our own records are CC BY-SA 4.0, like the
  * plant library, and the credit is "Space of Love contributors".
@@ -8,7 +9,7 @@
  * A record is a kind of animal at the level a beginner can recognize: a
  * species where one is iconic and widespread (the barn owl), otherwise a group
  * (solitary bees, small insect-eating bats). Each one says where it lives
- * (realm and climate), the work it does, how well that work is backed, the
+ * (realm and climate), how it lives, how well that is known, the
  * home to build or leave, how much land it is fair to suggest it for, and the
  * GBIF backbone keys that count as this neighbor when asking who has been
  * recorded near a place.
@@ -53,7 +54,7 @@ export interface Neighbor {
   climates: Climate[];
   /** the work it does, as tags, for a varied spread */
   jobs: NeighborJob[];
-  /** one plain sentence of the work it does on a homestead */
+  /** one plain sentence of how it lives: what it eats and does in its own life */
   job: string;
   /** how well that work is backed */
   strength: Strength;
@@ -87,7 +88,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Neotropic", "Afrotropic", "Indomalayan", "Australasia", "Oceania"],
     climates: ["temperate", "mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["rodents"],
-    job: "Hunts mice, rats and voles at night over open ground, and a pair takes many in a year.",
+    job: "Hunts mice, voles and rats at night over open ground, and raises its young in a dark, quiet hollow.",
     strength: "well shown",
     home: "A barn owl box about 40 by 40 by 60 cm inside, with an entrance hole about 15 cm across, set 4 to 5 m up inside a barn or on a sturdy post or tree trunk, facing away from the weather, with rough grass beside it.",
     homeLabel: "An owl box",
@@ -105,7 +106,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Neotropic", "Afrotropic", "Indomalayan", "Australasia"],
     climates: ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["rodents", "insects"],
-    job: "Hunt moths, beetles, mice and voles in the dark, close to trees.",
+    job: "Hunt moths, beetles, mice and voles in the dark, and roost by day in old trees.",
     strength: "widely practiced",
     home: "A small owl box with an entrance hole about 8 cm across, 3 to 5 m up on a tree trunk with a clear flight path, or an old hollow tree left standing where it is safe.",
     homeLabel: "A small owl box",
@@ -123,7 +124,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Neotropic", "Afrotropic", "Indomalayan", "Australasia"],
     climates: ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["rodents", "insects"],
-    job: "Hover over open ground and take voles, mice and big insects such as grasshoppers.",
+    job: "Hover over open ground looking for voles, mice and big insects such as grasshoppers.",
     strength: "widely practiced",
     home: "A kestrel box about 30 cm square and 40 cm tall, with a round hole about 8 cm across (or an open front where the local kestrels prefer it), 4 to 6 m up on a post or a barn gable looking over open ground.",
     homeLabel: "A kestrel box",
@@ -140,7 +141,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Neotropic", "Afrotropic", "Indomalayan", "Australasia", "Oceania"],
     climates: ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["mosquitoes", "insects"],
-    job: "Catch flying insects such as midges and flies in the air above fields and water, all day.",
+    job: "Catch midges, flies and other flying insects over fields and water, and build mud nests under eaves.",
     strength: "well shown",
     home: "A ledge or small shelf about 15 cm wide under the eaves or inside an open barn, a muddy puddle edge in spring for nest mud, and old nests left in place.",
     homeLabel: "A nest shelf for swallows",
@@ -158,7 +159,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Neotropic", "Afrotropic", "Indomalayan", "Australasia", "Oceania"],
     climates: ["temperate", "mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["insects", "mosquitoes"],
-    job: "Feed on flying insects high in the air all day and nest under roofs.",
+    job: "Spend nearly their whole lives in the air feeding on flying insects, and come down only to nest under roofs.",
     strength: "tradition says",
     home: "A swift box at least 5 m up under the eaves of a house or barn, with a clear flight path in front of it. Where chimney swifts live, an old open chimney or a tower does the same work.",
     homeLabel: "A swift box",
@@ -175,7 +176,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Afrotropic", "Indomalayan"],
     climates: ["cold", "temperate", "mediterranean", "subtropical"],
     jobs: ["caterpillars", "insects"],
-    job: "Feed their young on caterpillars and small insects, and a pair makes hundreds of trips a day in spring.",
+    job: "Raise their young on caterpillars and small insects, flying back to the nest hundreds of times a day in spring.",
     strength: "well shown",
     home: "A nest box with a round hole about 28 mm across, 1.5 to 4 m up on a tree or wall, out of the afternoon sun and facing away from the wind. Add a small pile of dead leaves and old stems below.",
     homeLabel: "A small nest box",
@@ -261,7 +262,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Indomalayan"],
     climates: ["cold", "temperate", "mediterranean", "subtropical"],
     jobs: ["insects", "seeds"],
-    job: "Pick insects and their eggs out of bark crevices all winter and carry seeds.",
+    job: "Search bark crevices for insects and their eggs all winter, and tuck seeds away to eat later.",
     strength: "widely practiced",
     home: "Old trees with rough bark left standing, a mix of oaks, pines or other large trees, and a nest box with a hole about 32 mm across, 3 to 5 m up on a trunk.",
     homeLabel: "A nuthatch box",
@@ -278,7 +279,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Neotropic", "Afrotropic", "Indomalayan"],
     climates: ["cold", "temperate", "mediterranean", "subtropical", "tropical"],
     jobs: ["insects", "seeds"],
-    job: "Find beetle grubs in dead wood, and the holes they leave become homes for owls, bats and bees later.",
+    job: "Dig beetle grubs out of dead wood, and the old holes they leave become homes for owls, bats and bees.",
     strength: "widely practiced",
     home: "A dead standing tree left where it is safe to fall, or a trunk at least 30 cm across set upright in the ground as a post.",
     homeLabel: "A standing dead tree",
@@ -295,7 +296,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Afrotropic", "Indomalayan", "Australasia"],
     climates: ["mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["pollination", "insects"],
-    job: "Visit tubular flowers, carry pollen from bloom to bloom, and take small insects for their young.",
+    job: "Sip nectar from tubular flowers, carrying pollen from bloom to bloom, and catch small insects for their young.",
     strength: "widely practiced",
     home: "A tangle of unclipped shrubs and flowers with tubular blooms through every season, with a dripping water source close by.",
     homeLabel: "A sunbird flower patch",
@@ -312,7 +313,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Neotropic"],
     climates: ["temperate", "mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["pollination", "insects"],
-    job: "Visit tubular flowers and carry pollen, and take small insects and spiders too.",
+    job: "Sip nectar from tubular flowers, carrying pollen as they go, and catch small insects and spiders too.",
     strength: "widely practiced",
     home: "Tubular flowers through the whole season, a few shrubs or small trees for nests, and a gentle drip or mist of water, all in one sunny spot.",
     homeLabel: "A hummingbird flower patch",
@@ -329,7 +330,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Australasia", "Oceania"],
     climates: ["temperate", "mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["pollination", "insects"],
-    job: "Visit native flowers for nectar, carry pollen, and take insects for their young.",
+    job: "Visit native flowers for nectar, carrying pollen as they go, and catch insects for their young.",
     strength: "widely practiced",
     home: "A thick planting of native nectar shrubs and trees such as grevilleas, banksias and eucalypts, with dense prickly shrubs below for nests.",
     homeLabel: "A honeyeater flower patch",
@@ -347,7 +348,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Afrotropic", "Indomalayan", "Australasia", "Oceania"],
     climates: ["temperate", "mediterranean", "subtropical", "tropical"],
     jobs: ["insects", "pollination"],
-    job: "Work through leaves for small insects such as aphids and scale insects, and visit flowers on the way.",
+    job: "Search through leaves for small insects such as aphids and scale insects, and sip from flowers on the way.",
     strength: "widely practiced",
     home: "A thick hedge or shrub layer of native plants with fruit and flowers, close to a tree or two.",
     homeLabel: "A hedge for white-eyes",
@@ -365,7 +366,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Indomalayan", "Australasia", "Oceania"],
     climates: ["subtropical", "tropical"],
     jobs: ["seeds"],
-    job: "Eat forest fruits whole and carry the seeds far away, so new trees start across the land.",
+    job: "Eat forest fruits whole and drop the seeds far away, where new trees can start.",
     strength: "well shown",
     home: "Native fruiting trees left to grow tall, with a dense canopy and thick shrubs under them. There is no box to build.",
     homeLabel: "Fruit trees for pigeons",
@@ -417,7 +418,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Neotropic", "Afrotropic", "Indomalayan", "Australasia", "Oceania"],
     climates: ["cold", "temperate", "mediterranean", "subtropical", "tropical"],
     jobs: ["caterpillars", "insects"],
-    job: "Glean caterpillars, aphids and small insects off leaves, especially in spring.",
+    job: "Pick caterpillars, aphids and small insects off leaves, especially in spring.",
     strength: "well shown",
     home: "A hedgerow of native shrubs and small trees with tall grass at its foot, left unclipped through the nesting season.",
     homeLabel: "A hedge for warblers",
@@ -578,7 +579,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Neotropic", "Afrotropic", "Indomalayan", "Australasia", "Oceania"],
     climates: ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["mosquitoes", "insects"],
-    job: "Hunt flying insects such as mosquitoes, moths and beetles through the night.",
+    job: "Hunt moths, beetles, mosquitoes and other flying insects through the night, and sleep by day in a crevice or roost.",
     strength: "widely practiced",
     home: "A bat box about 60 cm tall with a rough landing board, facing the morning sun, set 4 to 6 m up on a wall or pole in an open spot, and old hollow trees left standing where it is safe.",
     homeLabel: "A bat box",
@@ -788,7 +789,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Neotropic", "Afrotropic", "Indomalayan", "Australasia"],
     climates: ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["slugs", "mosquitoes", "insects"],
-    job: "Eat slugs, snails and flying insects at night, and the tadpoles clean the water.",
+    job: "Eat slugs, snails and flying insects at night, and their tadpoles graze on algae in the water.",
     strength: "widely practiced",
     home: "A pond with a shallow sloping edge, no fish, a few water plants, and a log pile or stones beside it for damp cover.",
     homeLabel: "A frog pond",
@@ -893,7 +894,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Australasia"],
     climates: ["temperate", "mediterranean", "subtropical", "arid"],
     jobs: ["slugs"],
-    job: "Eat snails and slugs in the garden, and fallen fruit.",
+    job: "Eat snails, slugs and fallen fruit, and bask in the sun close to cover.",
     strength: "widely practiced",
     home: "A log pile and a thick patch of low plants in the sun, with a rock pile or hollow log beside it.",
     homeLabel: "A log pile for skinks",
@@ -963,7 +964,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Neotropic", "Afrotropic", "Indomalayan", "Australasia", "Oceania"],
     climates: ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["pollination"],
-    job: "Visit flowers all season and carry pollen, with each female working on her own.",
+    job: "Visit flowers all season and carry pollen. Each female builds her own nest and lays her eggs alone.",
     strength: "well shown",
     home: "A bee hotel: a block of untreated wood or a bundle of hollow stems, with holes 4 to 8 mm wide and 10 to 15 cm deep, facing the morning sun about 1 m up and kept dry under a roof edge. Hollow stems left standing over winter also work.",
     homeLabel: "A bee hotel",
@@ -997,12 +998,12 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Neotropic", "Indomalayan"],
     climates: ["cold", "temperate", "mediterranean"],
     jobs: ["pollination"],
-    job: "Visit flowers in cool and damp weather and carry pollen, and they shake tomato and berry flowers loose.",
+    job: "Visit flowers even in cool, damp weather, and buzz the pollen loose from tomato and berry flowers.",
     strength: "well shown",
-    home: "A patch of long tussock grass, an old mouse hole or a sunny, sheltered bank left alone, with flowers from early spring to autumn. Bought boxes are rarely used.",
+    home: "A patch of long tussock grass, an old mouse hole or a sunny, sheltered bank left alone, with flowers from early spring to fall. Bought boxes are rarely used.",
     homeLabel: "A tussock patch for bumblebees",
     minLandM2: 100,
-    needs: ["flowers from spring to autumn", "tussock grass", "undisturbed banks", "no insect sprays"],
+    needs: ["flowers from spring to fall", "tussock grass", "undisturbed banks", "no insect sprays"],
     // Bombus
     gbifTaxa: [1340278],
     care: "Do not move bumblebee colonies in from other places.",
@@ -1015,7 +1016,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Neotropic", "Afrotropic", "Indomalayan", "Australasia"],
     climates: ["subtropical", "tropical", "arid"],
     jobs: ["pollination"],
-    job: "Visit many kinds of flowers and carry pollen, and they are gentle bees.",
+    job: "Visit many kinds of flowers and carry pollen, and live together in small, gentle colonies.",
     strength: "widely practiced",
     home: "A log or a hollow wooden box with a small entrance, placed in dappled shade under a roof, near flowers, on a post out of the rain.",
     homeLabel: "A log home for stingless bees",
@@ -1032,7 +1033,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Neotropic", "Afrotropic", "Indomalayan", "Australasia"],
     climates: ["mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["pollination"],
-    job: "Visit big, deep flowers and carry pollen, and shake loose flowers other bees cannot open.",
+    job: "Visit big, deep flowers and carry pollen, and can open flowers smaller bees cannot.",
     strength: "widely practiced",
     home: "A dead standing tree or a post of untreated wood left in the sun, with soft, dry wood where they can dig their nests.",
     homeLabel: "A dead wood post for bees",
@@ -1061,7 +1062,7 @@ export const NEIGHBORS: Neighbor[] = [
   },
   {
     id: "ladybirds",
-    name: "Ladybirds",
+    name: "Ladybugs",
     group: "insect",
     realms: ["Nearctic", "Palearctic", "Neotropic", "Afrotropic", "Indomalayan", "Australasia", "Oceania"],
     climates: ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"],
@@ -1069,12 +1070,12 @@ export const NEIGHBORS: Neighbor[] = [
     job: "Eat aphids and scale insects, both as adults and as young.",
     strength: "well shown",
     home: "Hollow stems and dry seed heads left standing over winter, a pile of dry leaves and a tussock of long grass, with plants that attract aphids.",
-    homeLabel: "Standing stems for ladybirds",
+    homeLabel: "Standing stems for ladybugs",
     minLandM2: 5,
     needs: ["standing stems", "long grass", "aphids to eat", "no insect sprays"],
     // Coccinellidae
     gbifTaxa: [7782],
-    care: "Do not buy ladybirds to release. Welcome the ones already there.",
+    care: "Welcome the ladybugs already living here, rather than bringing new ones in.",
   },
   {
     id: "lacewings",
@@ -1201,7 +1202,7 @@ export const NEIGHBORS: Neighbor[] = [
   // unsure: a gentle helper with little research behind it
   {
     id: "harvestmen",
-    name: "Harvestmen",
+    name: "Harvestmen (daddy longlegs)",
     group: "other",
     realms: ["Nearctic", "Palearctic", "Neotropic", "Indomalayan"],
     climates: ["cold", "temperate", "mediterranean", "subtropical", "tropical"],
@@ -1223,7 +1224,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Neotropic", "Afrotropic", "Indomalayan", "Australasia", "Oceania"],
     climates: ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["soil"],
-    job: "Pull leaves down and open the soil, which carries air and water to roots.",
+    job: "Pull fallen leaves down into their burrows to eat, and the burrows let air and water into the soil.",
     strength: "well shown",
     home: "A deep mulch of leaves and wood chips over the soil, never left bare, and a compost heap on bare ground.",
     homeLabel: "Deep mulch for earthworms",
@@ -1310,7 +1311,7 @@ export const NEIGHBORS: Neighbor[] = [
     realms: ["Nearctic", "Palearctic", "Neotropic", "Afrotropic", "Indomalayan", "Australasia", "Oceania"],
     climates: ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"],
     jobs: ["soil"],
-    job: "Chew dead leaves and wood into small pieces that the soil can use.",
+    job: "Chew dead leaves and rotting wood into small pieces, which become part of the soil.",
     strength: "widely practiced",
     home: "A thick layer of dead leaves and rotting wood left under shrubs, with a log pile in damp shade.",
     homeLabel: "Leaf litter for millipedes",

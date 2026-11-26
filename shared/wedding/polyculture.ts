@@ -72,7 +72,7 @@ export interface MixOptions {
 
 const JOB_TITLE: Record<MixJob, string> = {
   nitrogen: "Feeds the soil",
-  pest: "Confuses pests",
+  pest: "Hides plants by scent",
   "deep-roots": "Reaches deep",
   mulch: "Makes mulch",
   pollinators: "Calls the pollinators",
@@ -537,12 +537,12 @@ export interface GardenWords {
 const WORDS: Record<GardenStyle, GardenWords> = {
   polyculture: {
     name: "Mixed polyculture",
-    line: "Thirty or forty annuals and perennials planted together like a meadow, with no cut beds, so something is always flowering or ready.",
+    line: "Polyculture means many kinds of plants grown together. Here it is thirty or forty annuals and perennials mixed like a meadow, with no cut beds, so something is nearly always in flower or ready to pick.",
     tradeOff: "It looks wild at first, and it takes a season or two to learn where everything is, so picking is more of a stroll than a straight line.",
   },
   "young-forest": {
     name: "Young forest garden",
-    line: "Food plants grown between the young trees, so you eat well while the trees grow and the sun still reaches the ground.",
+    line: "Food plants grown between the young trees, so you can eat well from the land while the trees grow and the sun still reaches the ground.",
     tradeOff: "The light fades as the crowns close, so the plants change every few years, from sun lovers to the ones that like shade.",
   },
   rows: {
