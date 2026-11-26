@@ -11,7 +11,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "wouter";
-import { Button, ButtonRow, Card, Chip, Eyebrow, Notice, Segmented, TextArea } from "@/components/wedding/kit";
+import { Button, ButtonRow, Card, Chip, Eyebrow, Notice, Segmented, TextArea, cap } from "@/components/wedding/kit";
 import LandMap from "@/components/wedding/map/LandMap";
 import MapFrame from "@/components/wedding/map/MapFrame";
 import MapKey from "@/components/wedding/map/MapKey";
@@ -246,7 +246,7 @@ export default function SharedDesign() {
                   <ul className="mb-0 mt-2 list-none space-y-1 p-0 text-[1rem]">
                     {names.map(([name, qty]) => (
                       <li key={name}>
-                        {name}
+                        {cap(name)}
                         {qty > 1 ? <span className="text-[var(--wr-soft)]">{` × ${qty}`}</span> : null}
                       </li>
                     ))}
@@ -270,7 +270,7 @@ export default function SharedDesign() {
             {gardens.map((g) => (
               <Card key={g.key} as="section" aria-label={`${g.label}, ${g.total} plants`}>
                 <h3 className="m-0 text-[1.1rem] font-semibold">
-                  {g.label} <span className="wr-hint">({g.total})</span>
+                  {cap(g.label)} <span className="wr-hint">({g.total})</span>
                 </h3>
                 <p className="wr-hint m-0">{g.style}</p>
                 <ul className="mb-0 mt-2 list-none space-y-1 p-0 text-[1rem]">

@@ -150,7 +150,7 @@ function Before() {
       </Notice>
 
       <div className="wr-noprint sticky bottom-0 z-20 -mx-4 mt-8 border-t-[1.5px] border-[#B9A77F] bg-[#FBF6EA] px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:mx-0 sm:rounded-2xl sm:border-[1.5px]" data-day-next>
-        <Big size="large" className="!min-h-[64px] !text-[1.35rem]" onClick={() => void act({ step: "day.phase", phase: "speech" })}>
+        <Big onClick={() => void act({ step: "day.phase", phase: "speech" })}>
           {w.reader.begin}
         </Big>
       </div>
@@ -247,7 +247,7 @@ function ReaderScreen({ lines, at: rawAt, onAt, onFinish, onExit, exitLabel, rou
       {line ? (
         <>
           <p className="m-0 mt-2 min-h-[1.5em] text-[1.4rem] leading-tight text-[#5F513C]">{at > 0 ? lines[at - 1].text : ""}</p>
-          <p className="m-0 text-[clamp(3rem,8vw,5.75rem)] font-semibold leading-[1.04] tracking-[-0.015em]" aria-live="polite">
+          <p className="m-0 text-[clamp(3rem,8vw,5.75rem)] font-semibold lg:text-[clamp(40px,6vw,76px)] leading-[1.04] tracking-[-0.015em]" aria-live="polite">
             <span className="sr-only">Spot {line.spot}. </span>
             {line.text}
           </p>
@@ -272,8 +272,8 @@ function ReaderScreen({ lines, at: rawAt, onAt, onFinish, onExit, exitLabel, rou
         <p className="text-[1.4rem]">{round ? "Nothing in this round has a place on the land yet, so there is nothing to read." : w.reader.empty}</p>
       )}
 
-      <div className="mt-auto grid grid-cols-[6.5rem_1fr] gap-3 pt-4">
-        <Big tone="cream" size="huge" className="!text-[1.25rem]" disabled={at === 0} onClick={() => onAt(Math.max(0, at - 1))}>
+      <div className="sticky bottom-0 z-10 -mx-4 mt-auto grid grid-cols-[6.5rem_1fr] gap-3 border-t-[1.5px] border-[#E2D6BC] bg-[#FBF6EA] px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:-mx-8 sm:px-8">
+        <Big tone="cream" size="huge" disabled={at === 0} onClick={() => onAt(Math.max(0, at - 1))}>
           Back
         </Big>
         <Big onClick={next}>{last ? (round ? ROUNDS.finish : w.reader.lastButton) : nextIsPlace ? "Next" : "Next plant"}</Big>

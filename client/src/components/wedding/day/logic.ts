@@ -241,7 +241,8 @@ export function bringersText(names: string[]): string {
 }
 
 /** A first letter capital, for a name that starts a sentence: "the Goddess" becomes "The Goddess". */
-export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+import { cap } from "../kit/cap";
+export { cap };
 
 /** How the partner in `seat` is called when they speak: "John", or "The God". */
 export const speakerName = (plan: Plan, seat: Seat) => cap(who(plan, seat).call);

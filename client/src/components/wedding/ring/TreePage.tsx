@@ -13,7 +13,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Link } from "wouter";
-import { Card, Button, ButtonRow, Empty, Field, TextArea } from "@/components/wedding/kit";
+import { Card, Button, ButtonRow, Empty, Field, TextArea, cap } from "@/components/wedding/kit";
 import { useStage } from "@/components/wedding/nav";
 import LandMap, { CrownIcon } from "@/components/wedding/map";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
@@ -95,7 +95,7 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
             {back}
           </Link>
         </p>
-        <h1 className="wr-title">{name}</h1>
+        <h1 className="wr-title">{cap(name)}</h1>
         <p className="wr-lead">
           {kindName}
           {item.variety ? `, ${scrub(item.variety)}` : ""}

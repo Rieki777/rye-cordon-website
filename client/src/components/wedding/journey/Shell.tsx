@@ -77,7 +77,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         )}
       </header>
       {error ? (
-        <div className="wr-noprint mx-auto w-full max-w-[44rem] px-4">
+        <div className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 lg:max-w-[72rem]">
           <Notice tone="care" title={false}>
             <p className="m-0">{TROUBLE[error]}</p>
             <ButtonRow className="mt-2">
@@ -160,7 +160,7 @@ function Footer({ quiet }: { quiet: boolean }) {
 
   if (view.role === "partner") {
     return (
-      <footer className="wr-noprint mx-auto w-full max-w-[44rem] px-4 pb-10 pt-2 text-[0.95rem] text-[var(--wr-soft)]">
+      <footer className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 lg:max-w-[72rem] pb-10 pt-2 text-[0.95rem] text-[var(--wr-soft)]">
         <Link className="inline-flex min-h-[44px] items-center underline underline-offset-4" href={href("settings")}>
           Settings, links and your privacy
         </Link>
@@ -169,7 +169,7 @@ function Footer({ quiet }: { quiet: boolean }) {
   }
   if (quiet) return null;
   return (
-    <footer className="wr-noprint mx-auto w-full max-w-[44rem] px-4 pb-10 pt-2 text-[0.95rem] text-[var(--wr-soft)]">
+    <footer className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 lg:max-w-[72rem] pb-10 pt-2 text-[0.95rem] text-[var(--wr-soft)]">
       <p className="m-0">{land ? LAND_COPY.privateFooter : "This wedding is private. What you see here was meant for you, so please keep it among friends."}</p>
       <ButtonRow className="mt-2">
         <Button variant="quiet" onClick={() => setOpen(true)}>
@@ -229,7 +229,7 @@ function FallbackPage({ status }: { status: FallbackStatus }) {
     body = <Page title={GONE.opening} lead="One moment." />;
   } else if (status === "closed") {
     body = (
-      <Page title="This page has closed" lead={TROUBLE.closed}>
+      <Page title="This page has closed">
         <p className="mt-2 text-[var(--wr-soft)]">Open the link you were sent again, on this phone. If it was replaced, ask the person who sent it to you for a new one. If you began this design and gave an email, I can send you a new way in.</p>
         <SignInForm />
         <ButtonRow className="mt-6">
@@ -276,7 +276,7 @@ function FallbackPage({ status }: { status: FallbackStatus }) {
     );
   }
   return (
-    <div className="wr pt-16" role={status === "loading" ? "status" : undefined}>
+    <div className="wr pt-24 md:pt-28" role={status === "loading" ? "status" : undefined}>
       {body}
     </div>
   );

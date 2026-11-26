@@ -185,7 +185,7 @@ function GiftRow({ item }: { item: Item }) {
       style={{ borderColor: held.length ? "var(--wr-forest)" : "var(--wr-line-strong)", background: held.length ? "var(--wr-sage)" : "var(--wr-card)", color: "var(--wr-ink)" }}
     >
       <span className="min-w-0">
-        <span className="block font-medium">{item.label}</span>
+        <span className="block font-medium">{cap(item.label)}</span>
         <span className="block text-[0.92rem]" style={{ color: "var(--wr-soft)" }}>
           {held.length ? "You are bringing this. " : ""}
           {leftWords(item, claims)}

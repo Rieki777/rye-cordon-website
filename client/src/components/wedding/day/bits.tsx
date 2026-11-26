@@ -1,18 +1,17 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * Pieces the wedding day uses and the kit does not have: a very large button
- * for a thumb at dawn, and a calm one-line message for a lost signal. All
- * styling is Tailwind classes, so nothing in the shared stylesheet changes.
+ * for a thumb at dawn (the kit's pill, made big), and a calm one-line
+ * message for a lost signal.
  */
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
-const RING = "focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#1F4A4A]";
-
+/* the kit's own pills: forest is the primary pill, cream and gold the outline pill */
 const TONES = {
-  forest: "bg-[#2F5236] text-[#FBF6EA] border-[#2F5236] hover:bg-[#234029]",
-  cream: "bg-[#FFFDF6] text-[#234029] border-[#2F5236] hover:bg-[#E4EDD6]",
-  gold: "bg-[#FFF4C9] text-[#2B2419] border-[#B8741A] hover:bg-[#FFEDAA]",
+  forest: "wr-btn-solid",
+  cream: "wr-btn-outline",
+  gold: "wr-btn-outline",
 } as const;
 
 interface BigProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> {
@@ -22,28 +21,19 @@ interface BigProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "classN
   className?: string;
 }
 
-/** A very large button. Always a real <button>. */
+/** A very large button: the kit's pill, full width and thumb tall. Always a real <button>. */
 export function Big({ tone = "forest", size = "huge", className = "", type = "button", children, ...rest }: BigProps) {
-  const sz = size === "huge" ? "min-h-[84px] text-[1.5rem] sm:min-h-[96px] sm:text-[1.75rem] rounded-[20px]" : "min-h-[56px] text-[1.1rem] rounded-[14px]";
   return (
-    <button
-      type={type}
-      className={`flex w-full cursor-pointer items-center justify-center border-2 px-5 py-3 text-center font-semibold leading-tight disabled:cursor-not-allowed disabled:opacity-60 ${sz} ${TONES[tone]} ${RING} ${className}`}
-      {...rest}
-    >
+    <button type={type} className={`wr-btn wr-btn-day ${size === "huge" ? "wr-btn-day-huge" : ""} ${TONES[tone]} ${className}`} {...rest}>
       {children}
     </button>
   );
 }
 
-/** A quiet text button, such as "go back a step". Still 44 px tall. */
+/** A quiet text button, such as "go back a step": the kit's quiet link. Still 44 px tall. */
 export function Quiet({ className = "", type = "button", children, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> & { className?: string; children: ReactNode }) {
   return (
-    <button
-      type={type}
-      className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-md bg-transparent px-3 text-[1rem] text-[#4A3F30] underline decoration-[#B9A77F] underline-offset-4 hover:bg-[#E4EDD6] ${RING} ${className}`}
-      {...rest}
-    >
+    <button type={type} className={`wr-btn wr-btn-quiet ${className}`} {...rest}>
       {children}
     </button>
   );

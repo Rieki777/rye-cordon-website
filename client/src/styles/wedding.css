@@ -113,19 +113,59 @@
   border: 1.5px solid transparent;
   border-radius: 999px;
   font-family: var(--wr-mono);
-  font-size: 0.82rem;
+  font-size: 0.8125rem;
   font-weight: 500;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.12em;
   line-height: 1.2;
   text-transform: uppercase;
   text-decoration: none;
+  /* a mono-caps label never breaks onto a second line; a label too long for a pill uses the quiet link instead */
+  white-space: nowrap;
+  max-width: 100%;
   cursor: pointer;
   transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 .wr-btn-large {
   min-height: 54px;
   padding: 0 28px;
-  font-size: 0.92rem;
+  font-size: 0.875rem;
+}
+/* the wedding day's thumb-sized pills: the same primary and outline pills, full width, 56 px and up */
+.wr-btn-day {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+}
+.wr-btn-day-huge {
+  min-height: 64px;
+  font-size: 0.9375rem;
+}
+/*
+ * A label too long for a mono-caps pill keeps the pill but speaks in sentence
+ * case, in the serif: the guild offer, and two pills side by side in a narrow
+ * column (Duplicate, Place more like this). It may take two lines; caps never do.
+ */
+.wr-btn-sentence,
+.wr-btn-gold,
+.grid-cols-2 > .wr-btn:not(.wr-btn-day):not(.wr-btn-quiet) {
+  font-family: var(--wr-serif);
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+@media (max-width: 520px) {
+  /* a phone: a little less air in and around the letters, so a pill holds its label on one line */
+  .wr-btn:not(.wr-btn-quiet) {
+    padding-left: 14px;
+    padding-right: 14px;
+    letter-spacing: 0.07em;
+  }
 }
 /* the one primary pill: forest, mono caps, a tan offset shadow, as on the main site */
 .wr-btn-solid {
@@ -163,6 +203,7 @@
   text-decoration: underline;
   text-underline-offset: 4px;
   text-decoration-color: var(--wr-line-strong);
+  white-space: normal;
 }
 .wr-btn-quiet:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--wr-sage);
@@ -205,9 +246,10 @@
   border-color: var(--wr-gold);
   background: var(--wr-gold-pale);
 }
+/* a card that holds a note or a question: warm sage with a river edge, never a cool grey */
 .wr-card-river {
   border-color: var(--wr-river);
-  background: #e6f0ee;
+  background: #e4ecd9;
 }
 .wr-chip {
   display: inline-flex;
@@ -966,6 +1008,22 @@ textarea.wr-input {
   max-width: 72rem;
   margin: 0 auto;
   padding: 12px 16px 8px;
+}
+/*
+ * At 1024 px and up every stage starts on the same left edge as the stage
+ * pills. A text stage reads in one 760 px column; a map stage (wide) takes
+ * the whole 72rem.
+ */
+@media (min-width: 1024px) {
+  .wr-shell .wr-page,
+  .wr-shell .wr-shell-col {
+    max-width: 72rem;
+  }
+  .wr-shell .wr-page:not(.wr-page-wide) > *,
+  .wr-shell .wr-shell-col > *,
+  .wr-shell .wr-page-wide > .wr-page-head > * {
+    max-width: 760px;
+  }
 }
 
 /* a slim strip above the shell in the sample wedding */

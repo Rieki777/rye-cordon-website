@@ -60,7 +60,7 @@ export default function GiftPage({ id }: { id: string }) {
       <Eyebrow className="!m-0">{couple}&apos;s circle · {w.bring.one}</Eyebrow>
       <div className="mt-2 flex items-center justify-between gap-3">
         <h1 className="wr-title m-0" style={{ fontSize: "clamp(1.6rem, 6vw, 2.2rem)" }}>
-          {item.label}
+          {cap(item.label)}
         </h1>
         {spot !== undefined ? <SpotDisc n={spot} /> : null}
       </div>
@@ -208,7 +208,7 @@ function SmallRow({ item }: { item: Item }) {
       className="flex min-h-[44px] items-center justify-between gap-3 rounded-[10px] border-[1.5px] px-3 py-2 no-underline"
       style={{ borderColor: "var(--wr-line-strong)", background: "var(--wr-card)", borderStyle: left === 0 ? "dashed" : "solid", color: "var(--wr-ink)" }}
     >
-      <span>{item.label}</span>
+      <span>{cap(item.label)}</span>
       <span className="flex-none text-[0.92rem]" style={{ color: "var(--wr-soft)" }}>
         {left === 0 ? (first ? `${first}'s` : "taken") : item.qty > 1 && left < item.qty ? `${left} left` : "open"}
       </span>

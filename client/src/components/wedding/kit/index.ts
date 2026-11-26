@@ -22,5 +22,6 @@ export { StageNav } from "./StageNav";
 export type { StageNavProps } from "./StageNav";
 export { ErrorBoundary } from "./ErrorBoundary";
 export { useTitle } from "./useTitle";
+export { cap } from "./cap";
 export { Empty, Notice } from "./Notices";
 export type { NoticeProps } from "./Notices";

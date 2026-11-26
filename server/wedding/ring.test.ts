@@ -958,7 +958,7 @@ describe("the page for each tree", () => {
   it("says what it is, who brought it and since when, for the couple", () => {
     const html = tree("i010", "partner", withPhoto);
     const text = textOfHtml(html);
-    expect(text).toContain("the apple by the garden");
+    expect(text).toContain("The apple by the garden");
     expect(text).toContain("Brought by Anders Lindqvist.");
     expect(text).toContain("In the ground since Saturday, March 13, 2027, 3 years ago.");
     expect(text).toContain("Back to the living map");

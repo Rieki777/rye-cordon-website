@@ -8,7 +8,7 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { Button, Card, Check, Chip, Empty, Field, Notice, Page, Progress, Segmented, Select, TextArea } from "@/components/wedding/kit";
+import { Button, Card, Check, Chip, Empty, Field, Notice, Page, Progress, Segmented, Select, TextArea, cap } from "@/components/wedding/kit";
 import { useStage } from "@/components/wedding/nav";
 import { STAGE_COPY } from "@shared/wedding/copy";
 import { ROLE_NAME } from "@shared/wedding/geometry";
@@ -44,7 +44,7 @@ export default function Registry({ id }: { id?: string }) {
   const one = id ? items.find((i) => i.id === id) : undefined;
   if (id) {
     return (
-      <Page eyebrow={`The circle · ${couple}`} title={one ? one.label : w.land ? "That one is not here" : "That gift is not here"}>
+      <Page eyebrow={`The circle · ${couple}`} title={one ? cap(one.label) : w.land ? "That one is not here" : "That gift is not here"}>
         {one ? (
           <GiftBlock item={one} households={households} spots={spots} startOpen />
         ) : (
@@ -235,7 +235,7 @@ function GiftBlock({ item, households, spots, startOpen }: { item: Item; househo
     <Card as="article" aria-labelledby={`gift-${item.id}`}>
       <div className="flex items-start justify-between gap-3">
         <p id={`gift-${item.id}`} className="m-0 text-[1.1rem] font-semibold leading-snug">
-          {item.label}
+          {cap(item.label)}
           {spot !== undefined ? <span style={{ color: "var(--wr-soft)", fontWeight: 400 }}>{` · spot ${spot}`}</span> : null}
           {date ? <span style={{ color: "var(--wr-soft)", fontWeight: 400 }}>{` · ${dateWords(item.gift.date, { year: false })}`}</span> : null}
         </p>
@@ -403,7 +403,7 @@ function PendingCard({ claim, households }: { claim: ClaimView; households: Hous
   return (
     <Card tone="gold" as="article" aria-labelledby={`pend-${claim.id}`}>
       <h3 id={`pend-${claim.id}`} className="m-0 text-lg font-semibold">
-        {item?.label ?? (w.land ? "Something" : "A gift")}
+        {item ? cap(item.label) : w.land ? "Something" : "A gift"}
       </h3>
       <p className="m-0 mt-1">
         {claim.name ?? "Someone"}

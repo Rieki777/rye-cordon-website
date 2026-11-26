@@ -17,7 +17,7 @@ import { crownLine, firstName, togetherWords } from "@shared/wedding/terms";
 import { VOW_PARTS, type Compass, type Seat, type View } from "@shared/wedding/types";
 import { PART_COPY, PLANT_LIST, WORDS_PRINT } from "@shared/wedding/wordsCopy";
 import { SEED, dayWords } from "@shared/wedding/dayWords";
-import { LayersSheet, RunSheet } from "./LandPrint";
+import { LayersSheet, RunHead, RunSheet } from "./LandPrint";
 import MapKey from "@/components/wedding/map/MapKey";
 import { ScaleLine } from "./scale";
 import { clockTime, dayLines, guestCards, longDate, plantList, printName, scrub, seasonOf, speakerName, stakeName } from "./logic";
@@ -150,13 +150,19 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
               label={isLand ? "The land in ink line from above, every spot marked with its number" : "The land in ink line from above, every gift spot marked with its number"}
             />
           </div>
+          {/* the map's own arrow shows north, and the scale line under it gives the size */}
           <p className="wp-mapcap">
-            <b>{land.upIs === "N" ? "N ↑" : `Up is ${WORD[land.upIs]}`}</b> · {Math.round(land.widthM)} m across{Math.round(land.depthM) !== Math.round(land.widthM) ? `, ${Math.round(land.depthM)} m deep` : ""} · The gate is where the walk begins
+            {land.upIs !== "N" ? (
+              <>
+                <b>Up is {WORD[land.upIs]}</b> ·{" "}
+              </>
+            ) : null}
+            The gate is where the walk begins
           </p>
           <ScaleLine plan={plan} />
           <MapKey ink plan={plan} ground={isLand ? ground : undefined} show={{ spots: true }} className="wp-key" />
-          <h3 className="wp-h2">Who stands where</h3>
           {lines.length ? (
+            <RunHead head={<h3 className="wp-h2 wp-rh-h2">Who stands where</h3>}>
             <ol className="wp-who">
               {lines.map((l) => {
                 const item = items.get(l.itemId);
@@ -171,15 +177,19 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
                 );
               })}
             </ol>
+            </RunHead>
           ) : (
-            <p>Nothing has a place on the land yet.</p>
+            <>
+              <h3 className="wp-h2">Who stands where</h3>
+              <p>Nothing has a place on the land yet.</p>
+            </>
           )}
           <p className="wp-foot">No email address or phone number is ever printed.</p>
         </section>
       ) : null}
 
       {parts.plants ? (
-        <RunSheet head={`${title} · ${PLANT_LIST.title}`} labelledBy="wp-plants-h">
+        <RunSheet head={`${title} · ${PLANT_LIST.title}`} labelledBy="wp-plants-h" empty={!plants.length}>
           <h2 id="wp-plants-h" className="wp-h1">
             {PLANT_LIST.title}
           </h2>
@@ -231,7 +241,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
       ) : null}
 
       {parts.cards ? (
-        <section className="wp-part" aria-labelledby="wp-cards-h">
+        <section className={cards.length ? "wp-part" : "wp-part wp-part-empty"} aria-labelledby="wp-cards-h">
           <div className="wp-sheet wp-sheet-cards">
             <p className="wp-eyebrow" id="wp-cards-h">
               Cards for each person · cut along the dashes · 8 to a page · {cards.length} {cards.length === 1 ? "card" : "cards"}
@@ -270,8 +280,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
       ) : null}
 
       {parts.speech && !isLand ? (
-        <section className="wp-part wp-sheet" aria-labelledby="wp-speech-h">
-          <p className="wp-eyebrow">{title}</p>
+        <RunSheet head={`${title} · The speech`} labelledBy="wp-speech-h">
           <h2 id="wp-speech-h" className="wp-h1">
             The speech
           </h2>
@@ -303,7 +312,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
               {scrub(crownLine(plan))}
             </p>
           </div>
-        </section>
+        </RunSheet>
       ) : null}
 
       {parts.words && !isLand && hasWords(view) ? (
@@ -332,7 +341,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
       ) : null}
 
       {parts.stakes ? (
-        <section className="wp-part" aria-labelledby="wp-stakes-h">
+        <section className={lines.length ? "wp-part" : "wp-part wp-part-empty"} aria-labelledby="wp-stakes-h">
           <div className="wp-sheet wp-sheet-stakes">
             <p className="wp-eyebrow" id="wp-stakes-h">
               Stake labels · tie one to each stake on the eve · 24 to a page

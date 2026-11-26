@@ -13,7 +13,7 @@ import { LATER_NAME, isCare, laterRounds, roundGatheringTitle, type DayWords } f
 import { ROLE_KIND, type ClaimView, type Gathering, type Household, type Item, type PlantSize, type Plan } from "@shared/wedding/types";
 
 /** A first letter capital, for the start of a sentence. */
-export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export { cap } from "../kit/cap";
 
 /** Set by the invitation's "Something else" so the circle opens at the place to offer. */
 export const OFFER_FLAG = "wr-circle-offer";

@@ -191,7 +191,7 @@ export const isInGround = (plan: Pick<Plan, "kind">, item: Pick<Item, "id" | "ro
 export const dayPlantings = (items: Item[]): Item[] => items.filter((i) => i.when === "day" && (ROLE_KIND[i.role] === "plant" || ROLE_KIND[i.role] === "place"));
 
 /** A name with its first letter in capitals, for the start of a sentence ("the Goddess" becomes "The Goddess"). */
-export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export { cap } from "../kit/cap";
 
 /** A link is shown only when it is a plain web address. */
 export function safeUrl(url: string | undefined): string | null {

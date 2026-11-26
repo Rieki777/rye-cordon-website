@@ -349,7 +349,7 @@ describe("what each role sees", () => {
     expect(i).toBeGreaterThan(-1);
     const after = html.slice(i, i + 3000);
     expect(after).toContain("Fiona Fraser");
-    expect(after).toContain("the goat pen");
+    expect(after).toContain("The goat pen");
     expect(after).toContain("Yes, with thanks");
     expect(after).toContain("Not this year");
     expect(html).toContain("fiona@mail.example.org");

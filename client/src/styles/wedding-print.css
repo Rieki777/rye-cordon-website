@@ -697,3 +697,26 @@
     print-color-adjust: exact;
   }
 }
+
+/* ---------------- running heads, empty parts, the last labels ---------------- */
+
+/* a head that is a heading of its own (Who stands where) repeats as it is */
+.wp-rh-plain {
+  padding: 0;
+  border-bottom: 0;
+  font-weight: inherit;
+}
+.wp-rh-plain > .wp-rh-h2 {
+  margin-top: 6mm;
+}
+@media print {
+  /* a part with nothing in it says so on screen and is left off the paper */
+  html.wr-on .wp-part-empty {
+    display: none !important;
+  }
+  /* the last page of stake labels follows on without a page of its own forced */
+  html.wr-on .wp-stakepage + .wp-stakepage:last-child {
+    break-before: auto;
+    margin-top: 3mm;
+  }
+}

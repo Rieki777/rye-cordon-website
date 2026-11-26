@@ -28,10 +28,11 @@ export default function Door() {
         </picture>
 
         <header className="mt-6">
-          <Link href="/space" className="wr-btn wr-btn-quiet mb-2 -ml-3">
-            Part of Space of Love
-          </Link>
-          <Eyebrow>{DOOR.eyebrow}</Eyebrow>
+          <Eyebrow>
+            <Link href="/space" className="inline-flex min-h-[44px] items-center text-inherit underline decoration-[var(--wr-line-strong)] underline-offset-4 hover:decoration-[var(--wr-forest)]">
+              {DOOR.eyebrow}
+            </Link>
+          </Eyebrow>
           <h1 className="wr-title">{DOOR.title}</h1>
           <p className="wr-lead">{DOOR.lead}</p>
           <ButtonRow className="mt-6">

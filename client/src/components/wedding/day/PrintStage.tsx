@@ -32,7 +32,7 @@ function LandPrintStage() {
   return (
     <div className="wr wr-page wr-page-wide wp-root">
       <div className="wr-noprint">
-        <header className="wr-page-head">
+        <header className="wr-page-head max-w-[760px]">
           <h1 className="wr-title">{LAND_PRINT.title}</h1>
           <p className="wr-lead">{LAND_PRINT.lead}</p>
           <p className="wr-hand">{LAND_PRINT.hand}</p>
@@ -75,7 +75,7 @@ function PackPrintStage() {
   return (
     <div className="wr wr-page wr-page-wide wp-root">
       <div className="wr-noprint">
-        <header className="wr-page-head">
+        <header className="wr-page-head max-w-[760px]">
           <h1 className="wr-title">{c.title}</h1>
           <p className="wr-lead">{w.land ? PLANTING_PRINT.lead : c.lead}</p>
           <p className="wr-hand">{c.hand}</p>
