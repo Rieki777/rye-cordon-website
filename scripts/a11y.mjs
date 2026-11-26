@@ -19,6 +19,9 @@ const ROUTES = [
   "/games/wedding", "/w/new", "/w",
   // Space of Love: its home, and the two other ways in (a couple already together, a land design)
   "/space", "/w/new?way=land", "/w/new?way=together",
+  // the starters (one with a climate chosen), the form when it is told of a design that is not there, and the shared library in each of its four tabs
+  "/w/new?way=land&start=pot", "/w/new?way=land&start=yard", "/w/new?way=land&start=hectare", "/w/new?way=land&from=aaaaaaaaaaaa",
+  "/space/library", "/space/library?tab=plants", "/space/library?tab=guilds", "/space/library?tab=wild", "/space/d/aaaaaaaaaaaa",
   "/games/wedding/sample/story", "/games/wedding/sample/conditions", "/games/wedding/sample/place", "/games/wedding/sample/design",
   "/games/wedding/sample/elders", "/games/wedding/sample/visiting", "/games/wedding/sample/circle", "/games/wedding/sample/festivities", "/games/wedding/sample/words",
   "/games/wedding/sample/eve", "/games/wedding/sample/day", "/games/wedding/sample/print", "/games/wedding/sample/living",

@@ -14,6 +14,7 @@
  * POST /api/inbox/:id/heard  marks a message as listened to.
  */
 
+import { secretBytes } from "./wedding/secret";
 import {
   GetObjectCommand,
   ListObjectsV2Command,
@@ -127,7 +128,8 @@ const metaKey = (id: string) => `inbox/${id}/meta.json`;
 
 /* ---------------- auth for Rye's inbox ---------------- */
 
-const secret = () => new TextEncoder().encode(ENV.cookieSecret || "dev-only-not-secret");
+// the one signing secret of the site: it refuses to run in production without a real one
+const secret = () => secretBytes();
 
 export async function makeInboxToken(days = INBOX_DAYS) {
   return new SignJWT({ scope: "inbox" })
@@ -257,7 +259,8 @@ function rateLimited(ip: string) {
    45 MB bodies get read. */
 export function questGate(req: Request, res: Response, next: () => void) {
   if (req.method !== "POST") return next();
-  const ip = (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() || req.ip || "?";
+  // the address the one trusted proxy saw: a header a visitor sends is never believed
+  const ip = req.ip || "?";
   if (rateLimited(ip)) {
     res.status(429).json({ error: "Too many messages from here in the last hour. Please email rieki@pm.me." });
     return;

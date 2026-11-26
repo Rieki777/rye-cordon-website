@@ -10,7 +10,7 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -29,15 +29,33 @@ jobs:
         # the server refuses to start without a signing secret: this run makes a throwaway one
         run: |
           JWT_SECRET="$(openssl rand -hex 32)" WEDDING_STORE=memory NODE_ENV=production PORT=3000 node dist/index.js > server.log 2>&1 &
+          echo $! > server.pid
           for i in $(seq 1 30); do curl -sf http://localhost:3000/health && break; sleep 1; done
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
       - name: Accessibility
+        timeout-minutes: 8
         run: node scripts/a11y.mjs http://localhost:3000
+      # The server lets one address make 5 new designs an hour, so the two end to end
+      # scripts each get a fresh server start (the wedding one makes 5, the other 4).
       - name: The wedding rite, end to end (desktop and an emulated iPhone 13)
+        timeout-minutes: 8
         run: node scripts/wedding-e2e.mjs http://localhost:3000
       - name: Phone tap map (every tap plants, launches or rests as it should)
+        timeout-minutes: 5
         run: node scripts/tapmap.mjs http://localhost:3000
+      - name: Start the site again for the land designer
+        run: |
+          kill "$(cat server.pid)" || true
+          sleep 2
+          JWT_SECRET="$(openssl rand -hex 32)" WEDDING_STORE=memory NODE_ENV=production PORT=3000 node dist/index.js > server-space.log 2>&1 &
+          echo $! > server.pid
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/health && break; sleep 1; done
+      - name: The land designer, end to end (starters, gardens, guilds, the planting day, the library, photos, privacy)
+        timeout-minutes: 8
+        run: node scripts/space-e2e.mjs http://localhost:3000
       - name: Server log
         if: failure()
-        run: cat server.log
+        run: |
+          cat server.log
+          cat server-space.log 2>/dev/null || true
