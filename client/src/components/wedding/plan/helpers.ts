@@ -6,7 +6,7 @@
  */
 
 import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
-import { forLandDesign, booksLayout, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
+import { forLandDesign, forTogether, booksLayout, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
 import { PLANTS, layerHint, plantById, plantPlural, plantWord, suitsHere, withZone, type Plant } from "@shared/wedding/plants";
@@ -34,6 +34,8 @@ export interface DesignWords {
   years: string;
   nameHint: string;
   first: string;
+  /** the same choice for a thing that is not a plant: a house, a path, music, a day of work */
+  firstThing: string;
   later: string;
   laterIn: string;
   roundHint: string;
@@ -52,6 +54,7 @@ const WEDDING_WORDS: DesignWords = {
   years: "Years from the wedding",
   nameHint: "The words the speech will use.",
   first: "Planted on the wedding day",
+  firstThing: "For the wedding day",
   later: "A later season",
   laterIn: "A later season",
   roundHint: "Such as First anniversary.",
@@ -68,6 +71,7 @@ const TOGETHER_WORDS: DesignWords = {
   ...WEDDING_WORDS,
   years: "Years from the day",
   first: "Planted on the day",
+  firstThing: "For the day",
   mound: "Mound",
   booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a mixed garden that grows like a meadow, the family tree at the heart and a mound beside it. Scaled to your land. Move anything.",
   counts: (c) => countsFor(c, "on the day", "in later seasons"),
@@ -78,6 +82,7 @@ const LAND_WORDS: DesignWords = {
   years: "Years from planting",
   nameHint: "The name you will know it by, here and on paper.",
   first: "In the first planting",
+  firstThing: "From the start",
   later: "In a later season",
   laterIn: "In a later season",
   roundHint: "Such as The second spring.",
@@ -109,7 +114,7 @@ export function notesFor(plan: Plan): LandNote[] {
 export function startLayout(land: Land, kind?: DesignKind): ItemIn[] {
   const items = booksLayout(withZone(land));
   // a land design starts with no planting day, so nothing in its layout is a gift
-  return kind === "land" ? withoutGifts({ kind: "land" }, forLandDesign(items)) : items;
+  return kind === "land" ? withoutGifts({ kind: "land" }, forLandDesign(items)) : kind === "together" ? forTogether(items) : items;
 }
 
 function countsFor(c: { day: number; later: number }, first: string, later: string): string {
@@ -590,6 +595,12 @@ const PLACE_GIFT: Partial<Record<ItemRole, ItemIn["gift"]>> = {
   building: { open: false },
   zone: { open: false },
 };
+/** "the pond", but never "the a home for wild neighbors": a name that already has its article keeps it. */
+export const withThe = (name: string): string => (/^(a|an|the|another|more|my|our) /i.test(name) ? name : `the ${name}`);
+
+/** "another pond", but "more log hives": a plural name cannot take "another". */
+export const anotherOf = (word: string): string => (/[^s]s$/i.test(word.trim()) ? `more ${word}` : `another ${word}`);
+
 const PLACE_BASE: Partial<Record<ItemRole, string>> = { habitat: "a home for wild neighbors", zone: "a named area", building: "a building" };
 
 /** The room a new place takes, scaled down on a small plot. */
@@ -717,7 +728,7 @@ export function placeItem(role: ItemRole, at: Point, plan: Pick<Plan, "items" | 
   const word = roleLabel(role, kindOf(plan)).toLowerCase();
   const exists = plan.items.some((i) => i.role === role);
   const named = PLACE_BASE[role];
-  const base = named ? (exists ? `another ${named.replace(/^an? /, "")}` : named) : role === "mound" ? (plan.kind === "land" ? "the mound" : "the wedding mound") : role === "sleep-shelter" ? "the summer sleeping place" : role === "gazebo" ? "the gazebo of living wood" : `${exists ? "another" : "the"} ${word}`;
+  const base = named ? (exists ? anotherOf(named.replace(/^an? /, "")) : named) : role === "mound" ? (kindOf(plan) === "wedding" ? "the wedding mound" : "the mound") : role === "sleep-shelter" ? "the summer sleeping place" : role === "gazebo" ? "the gazebo of living wood" : exists ? anotherOf(word) : `the ${word}`;
   return {
     role,
     label: clipLabel(label?.trim() || base),
@@ -837,7 +848,7 @@ export function lineItem(role: ItemRole, path: Point[], plan: Pick<Plan, "items"
   const pts = path.slice(0, LIMITS.pathPoints).map((p) => onLand(p, plan.land));
   const word = LINE_WORD[role] ?? "line";
   const exists = plan.items.some((i) => i.role === role);
-  return { role, label: clipLabel(`${exists ? "another" : "the"} ${word}`), at: pts[0], path: pts, qty: 1, when: "day", gift: { open: false } };
+  return { role, label: clipLabel(exists ? anotherOf(word) : `the ${word}`), at: pts[0], path: pts, qty: 1, when: "day", gift: { open: false } };
 }
 
 /** "34 m long, 5 points". */

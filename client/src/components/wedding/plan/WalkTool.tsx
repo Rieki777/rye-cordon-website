@@ -17,6 +17,7 @@ import { Button, Notice } from "@/components/wedding/kit";
 import { MapViewContext, zoomStep } from "@/components/wedding/map/view";
 import { PHONE_LINE, accuracyOnMap, accuracyWords, fitFromPairs, fitKey, parseFit, placeAtReading, toMap, tooCoarse, type Fit, type Pair, type Reading } from "@shared/wedding/walk";
 import type { Land, Point } from "@shared/wedding/types";
+import { withThe } from "./helpers";
 
 /* ---------------- keeping the fit on this phone ---------------- */
 
@@ -329,7 +330,7 @@ export function WalkControls({ walk, land, chosen, onPut, onDone }: WalkControls
 
       {live && fit && !tie ? (
         <>
-          <p className="m-0 text-[15px]">{chosen ? `Ready to place the ${chosen}. Stand in its spot and tap Put it here.` : "Choose a plant or a place from the palette, then stand in its spot and tap Put it here."}</p>
+          <p className="m-0 text-[15px]">{chosen ? `Ready to place ${withThe(chosen)}. Stand in its spot and tap Put it here.` : "Choose a plant or a place from the palette, then stand in its spot and tap Put it here."}</p>
           <div className="wr-btnrow">
             <Button onClick={onPut} disabled={!chosen}>
               Put it here

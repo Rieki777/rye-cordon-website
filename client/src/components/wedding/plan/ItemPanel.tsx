@@ -329,12 +329,12 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
 
       <h3 className="wr-eyebrow mb-0 mt-4">When</h3>
       <Segmented
-        label="Planted"
+        label={ROLE_KIND[item.role] === "plant" ? "Planted" : "It comes"}
         hideLabel
         value={item.when}
         onChange={(when) => void patch({ when })}
         options={[
-          { value: "day", label: words.first },
+          { value: "day", label: ROLE_KIND[item.role] === "plant" ? words.first : words.firstThing },
           { value: "later", label: words.later },
         ]}
       />

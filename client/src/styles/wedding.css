@@ -290,6 +290,14 @@ button.wr-chip {
   min-height: 44px;
   cursor: pointer;
 }
+/* a chip that is the chosen one of its row has to look chosen, the way a segment does */
+button.wr-chip[aria-pressed="true"] {
+  background: var(--wr-sage);
+  border-color: var(--wr-forest);
+  box-shadow: inset 0 0 0 1px var(--wr-forest);
+  color: var(--wr-forest-dark);
+  font-weight: 600;
+}
 .wr-stat {
   margin: 0;
 }

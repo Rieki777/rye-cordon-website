@@ -10,6 +10,7 @@ import { CircleCheck, CircleHelp, TriangleAlert } from "lucide-react";
 import { Button, Card, Select, TextArea } from "@/components/wedding/kit";
 import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
+import { designingAlone } from "@shared/wedding/terms";
 import type { LandNote } from "@shared/wedding/land";
 import { who } from "@shared/wedding/terms";
 import type { Item, Note, Plan, Point, Seat, Suggestion } from "@shared/wedding/types";
@@ -85,7 +86,7 @@ function Thread({ note, plan, seat, items, now, onShow }: { note: Note; plan: Pl
   return (
     <Card as="article" tone="gold" aria-label={`Note about ${item ? item.label : "the land"}`} className="flex flex-col gap-2">
       <div className="flex items-start justify-between gap-2">
-        <h3 className="wr-eyebrow m-0">Talking it over{item ? `, ${item.label}` : ""}</h3>
+        <h3 className="wr-eyebrow m-0">{designingAlone(plan) ? "A note" : "Talking it over"}{item ? `, ${item.label}` : ""}</h3>
         <button type="button" className="min-h-9 flex-none text-sm underline underline-offset-4 [@media(pointer:coarse)]:min-h-11" onClick={() => onShow(note)}>
           Show on the map
         </button>
@@ -105,7 +106,7 @@ function Thread({ note, plan, seat, items, now, onShow }: { note: Note; plan: Pl
           Reply
         </Button>
         <Button variant={note.agreedAt ? "solid" : "outline"} aria-pressed={!!note.agreedAt} onClick={() => void act({ step: "note.agree", id: note.id, agreed: !note.agreedAt })}>
-          We agreed
+          {designingAlone(plan) ? "Settled" : "We agreed"}
         </Button>
         <Button variant="quiet" onClick={() => void act({ step: "note.remove", id: note.id })}>
           Remove
@@ -134,7 +135,7 @@ export function Talking({
     <Card as="section" aria-labelledby="talking" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <h2 id="talking" className="wr-eyebrow m-0">
-          Talking it over
+          {designingAlone(plan) ? "Notes on the design" : "Talking it over"}
         </h2>
         <Button variant="outline" onClick={onStart}>
           Start a note

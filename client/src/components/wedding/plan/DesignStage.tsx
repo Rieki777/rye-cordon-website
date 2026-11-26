@@ -45,6 +45,7 @@ import { plantById, plantWord } from "@shared/wedding/plants";
 import type { Step } from "@shared/wedding/steps";
 import type { GaugeGo } from "@shared/wedding/wholeness";
 import { LINE_ROLES, type Item, type ItemRole, type Land, type Layer, type Note, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
+import { COMPASS_WORDS, frostWords } from "@shared/wedding/place";
 import EditorMap, { type Tool } from "./EditorMap";
 import { ScrollFade } from "./Rail";
 import GrowsHere from "./GrowsHere";
@@ -88,6 +89,7 @@ import {
   sizeWords,
   summarySize,
   undoPoint,
+  withThe,
   editedLineStep,
   softShapeStep,
   tracedLineStep,
@@ -283,9 +285,9 @@ export function PlaceSummary({ land }: { land: Land }) {
   const bits: string[] = [];
   bits.push(`${cap(CLIMATE_WORD[land.climate])} climate`);
   if (land.zone ?? f?.zone) bits.push(`hardiness zone ${land.zone ?? f?.zone}`);
-  if (f?.lastFrost) bits.push(`last spring frost around ${f.lastFrost}`);
-  if (f?.windFrom) bits.push(`wind most often from the ${f.windFrom}`);
-  if (f?.slopePct !== undefined) bits.push(f.slopePct < 2 ? "the ground is nearly level" : `the ground falls about ${Math.round(f.slopePct)} percent${f.slopeFaces ? ` toward the ${f.slopeFaces}` : ""}`);
+  if (f?.lastFrost) bits.push(`last spring frost around ${frostWords(f.lastFrost) || f.lastFrost}`);
+  if (f?.windFrom) bits.push(`wind most often from ${COMPASS_WORDS[f.windFrom] ?? `the ${f.windFrom}`}`);
+  if (f?.slopePct !== undefined) bits.push(f.slopePct < 2 ? "the ground is nearly level" : `the ground falls about ${Math.round(f.slopePct)} percent${f.slopeFaces ? ` toward ${COMPASS_WORDS[f.slopeFaces] ?? `the ${f.slopeFaces}`}` : ""}`);
   return (
     <Card as="section" aria-labelledby="place-sum" className="flex flex-col gap-1 !p-3">
       <h2 id="place-sum" className="wr-eyebrow m-0">
@@ -450,10 +452,16 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     return () => window.clearTimeout(t);
   }, [undoFresh, undo]);
   const [undoing, setUndoing] = useState(false);
+  // after a step is taken back, the menu says so ("yet" would read wrong), until the next change can be undone
+  const [undoneOnce, setUndoneOnce] = useState(false);
+  useEffect(() => {
+    if (undo) setUndoneOnce(false);
+  }, [undo]);
   const doUndo = async () => {
     const u = undo;
     if (!u || undoing) return;
     setUndo(null);
+    setUndoneOnce(true);
     setUndoFresh(false);
     pending.current = null;
     setPastLine(null);
@@ -819,6 +827,17 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         setAreaAt(at);
         return setSaid("The oval shows where it would sit. Tap again to move it, or place it here.");
       }
+      // a child's tree brings its own tree when the palette holds something else, so it is never turned away below
+      if (t === "child") {
+        const tree = c.kind === "plant" && plantsFor("child-tree", p.land).some((x) => x.id === c.plantId) ? c : { kind: "plant" as const, role: "child-tree" as ItemRole, plantId: plantsFor("child-tree", p.land)[0]?.id ?? "" };
+        return guard([at], async () => {
+          const r = await addItem(childItem(tree, childName.current, at, p));
+          if (r) {
+            childName.current = "";
+            setChildKey((k) => k + 1);
+          }
+        });
+      }
       if (!isPlantChoice(c)) return setSaid("Rows and areas are for plants. Choose a plant first.");
       if (t === "row") {
         if (!rs) {
@@ -833,16 +852,6 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       if (t === "area") {
         setAreaAt(at);
         return setSaid("The oval shows where it would sit. Tap again to move it, or place it here.");
-      }
-      if (t === "child") {
-        const tree = c.kind === "plant" && plantsFor("child-tree", p.land).some((x) => x.id === c.plantId) ? c : { kind: "plant" as const, role: "child-tree" as ItemRole, plantId: plantsFor("child-tree", p.land)[0]?.id ?? "" };
-        return guard([at], async () => {
-          const r = await addItem(childItem(tree, childName.current, at, p));
-          if (r) {
-            childName.current = "";
-            setChildKey((k) => k + 1);
-          }
-        });
       }
     },
     [addItem, putChoice, guard, designAct],
@@ -1179,7 +1188,10 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       ) : tool === "walk" ? (
         walkOverlay
       ) : null;
-    const shownMarks = Object.values(marks);
+    // the suggestions a Grow card draws (a windbreak, a swale, where scent would carry) step back while the land itself is
+    // being worked on: over the property line, the scale pins or a walk they only hide what the hand is reaching for
+    const landWork = tool === "boundary" || tool === "scale" || tool === "walk" || (wide ? sideTab === "land" : phoneTab === "land");
+    const shownMarks = landWork ? [] : Object.values(marks);
     const ghost = tool === "area" && areaAt && choice ? (choice.kind === "place" && choice.role === "zone" ? placeArea("zone", plan.land) : isPlantChoice(choice) ? areaDefault(choice.role, plan.land) : null) : null;
     const hello = welcome && welcomeFoot ? <Welcome key={welcome.n} at={{ x: welcomeFoot.cx, y: welcomeFoot.cy }} r={Math.max(welcomeFoot.rx, welcomeFoot.ry)} landW={w} /> : null;
     if (!toolOverlay && !shownMarks.length && !(ghost && areaAt) && !hello) return undefined;
@@ -1191,7 +1203,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         {hello}
       </>
     );
-  }, [tool, scalePins, w, editingLine, plan.land, corner, draw, walkOverlay, marks, areaAt, choice, welcome, welcomeFoot]);
+  }, [tool, scalePins, w, editingLine, plan.land, corner, draw, walkOverlay, marks, areaAt, choice, welcome, welcomeFoot, wide, sideTab, phoneTab]);
 
   if (!began) {
     return (
@@ -1222,11 +1234,13 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         : !choice
           ? "Choose a plant or a place from the palette."
           : tool === "place"
-            ? `Tap the land to place the ${what}.`
+            ? `Tap the land to place ${withThe(what ?? "")}.`
             : tool === "row"
               ? rowStart
                 ? "Tap where the row ends."
-                : `Tap where the row of ${what} starts.`
+                : isPlantChoice(choice)
+                  ? `Tap where the row of ${what} starts.`
+                  : "A row is for plants. Choose a plant from the palette first."
               : tool === "area"
                 ? choice?.kind === "place" && choice.role === "zone"
                   ? "Tap the land where the area goes. A soft oval shows its place, and you name it and set its size after."
@@ -1287,7 +1301,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   if (tool === "child") toolControls.push(<ChildName key={`child-${childKey}`} into={childName} />);
   if (tool === "line" && choice?.kind === "line")
     toolControls.push(
-      <LineControls key="line" name={roleLabel(choice.role).toLowerCase()} points={draw.length} onFinish={() => void finishLine()} onUndo={() => setDraw(undoPoint(draw))} onCancel={endTool} />,
+      <LineControls key="line" name={roleLabel(choice.role).toLowerCase()} points={draw.length} onFinish={() => void finishLine()} onUndo={() => { setDraw(undoPoint(draw)); setSaid(draw.length > 1 ? `Took back the last point. ${draw.length - 1} left.` : "Took back the last point."); }} onCancel={endTool} />,
       <Segmented
         key="line-kind"
         label="What kind of line"
@@ -1330,7 +1344,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         corners={plan.land.boundary?.length ?? 0}
         corner={corner}
         onClose={() => void closeBoundary()}
-        onUndo={() => setDraw(undoPoint(draw))}
+        onUndo={() => { setDraw(undoPoint(draw)); setSaid(draw.length > 1 ? `Took back the last corner. ${draw.length - 1} left.` : "Took back the last corner."); }}
         onSoftShape={() => void designAct(softShapeStep(plan.land, plan.id), "The line is a soft shape now.")}
         onRemoveCorner={() => corner !== null && plan.land.boundary && void changeBoundary(cornerRemove(plan.land.boundary, corner), null)}
         onAddAfter={() => corner !== null && plan.land.boundary && void changeBoundary(cornerInsert(plan.land.boundary, corner), corner + 1)}
@@ -1489,7 +1503,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       <div className="flex flex-col gap-1">
         <Button variant="quiet" className="w-full !justify-start" disabled={!undo || undoing} onClick={() => void doUndo()}>
           <Undo2 aria-hidden size={16} />
-          {undo ? `Undo: ${undo.said.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase())}` : "Nothing to undo yet"}
+          {undo ? `Undo: ${undo.said.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase())}` : (undoneOnce ? "Nothing more to undo" : "Nothing to undo yet")}
         </Button>
         <Button variant="quiet" className="w-full !justify-start" onClick={() => setAsking(true)}>
           Start this design over
