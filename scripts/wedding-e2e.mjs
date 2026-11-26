@@ -1336,6 +1336,12 @@ async function landDesigner(opts, label) {
       await openTab(pg, "Land");
       const one = (await items()).find((i) => i.label === OWN);
       must(one, "the shrub to select is not on the server");
+      // the check before this one zoomed the map in and wrote the names on it: see the whole land again, with no names, so the shrub is in sight and nothing is written over it
+      const whole = pg.getByRole("button", { name: "See the whole land", exact: true });
+      if ((await whole.count()) && (await whole.first().isEnabled())) await press(pg, whole.first());
+      const names = pg.getByRole("checkbox", { name: /^Names/ });
+      if ((await names.count()) && (await names.first().isChecked())) await names.first().uncheck();
+      await pg.waitForTimeout(400);
       await mapSvg(pg).locator(`[data-hit="${one.id}"]`).click();
       const details = pg.getByRole("tablist", { name: "Beside the map" }).getByRole("tab", { name: "Details", exact: true });
       await until(async () => (await details.getAttribute("aria-selected")) === "true", 4000, "the Details tab to come forward by itself");
