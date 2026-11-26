@@ -26,10 +26,11 @@ export interface DeleteWaitWords {
  * What the banner says. `asker` is how the one who asked is named
  * (their name, or "Your beloved"); `isLand` says "design" in place of "wedding".
  */
-export function deleteWaitWords(ask: { by: Seat; at: string }, me: Seat, asker: string, isLand: boolean): DeleteWaitWords {
+export function deleteWaitWords(ask: { by: Seat; at: string }, me: Seat, asker: string, isLand: boolean, together = false): DeleteWaitWords {
   const at = new Date(ask.at);
   const when = new Date(at.getTime() + DELETE_WAIT_MS);
-  const what = isLand ? "design" : "wedding";
+  // a couple already together have no wedding to delete: theirs is a Space of Love
+  const what = isLand ? "design" : together ? "Space of Love" : "wedding";
   const mine = ask.by === me;
   const whoAsked = mine ? "You" : asker;
   return {
