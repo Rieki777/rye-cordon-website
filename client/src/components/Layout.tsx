@@ -241,13 +241,14 @@ export default function Layout({ children }: LayoutProps) {
           </div>
 
           {/* Mobile: Work With Me CTA + hamburger */}
-          <div className="xl:hidden flex items-center gap-2 shrink-0 pl-2">
-            <Link href="/roles" className="nav-btn nav-btn-solid hidden min-[375px]:inline-flex">
+          {/* with very large text the button gives way first, so the menu always stays on screen */}
+          <div className="xl:hidden flex items-center gap-2 min-w-0 pl-2">
+            <Link href="/roles" className="nav-btn nav-btn-solid hidden min-[375px]:inline-flex min-w-0 overflow-hidden">
               Open roles
             </Link>
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
-              className={`p-3 -mr-1 min-w-[44px] min-h-[44px] flex items-center justify-center ${night ? "text-[#24261d]" : "text-emerald-deep"}`}
+              className={`p-3 -mr-1 min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center ${night ? "text-[#24261d]" : "text-emerald-deep"}`}
               aria-label="Toggle menu"
               aria-expanded={mobileOpen}
               aria-controls="mobile-menu"
