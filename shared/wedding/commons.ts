@@ -546,6 +546,16 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
     for (const v of Object.values(s.vows ?? {})) add(v, "our words");
   }
   add(plan.couple.howWeMet, "how we met");
+  // lane LOVE: the love story and the birth details never reach a shared copy
+  {
+    const love = plan.couple.love ?? {};
+    add(love.metPlace, "how we met");
+    add(love.hour, "how we met");
+    add(love.daysWords, "how we met");
+    for (const h of Object.values(love.hands ?? {})) add(h, "how we met");
+    // a birth town is a common word (Orange, Victoria) and is never copied anyway; the date is looked for
+    for (const b of Object.values(love.birth ?? {})) if (b) add(b.date, "a birth date", 8);
+  }
   add(plan.settings.forWhom, "who the land is for");
   for (const p of plan.land.places) {
     add(p.name, "a place we visited");
@@ -604,6 +614,8 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
   // the telling words of the most private words, looked for in what the couple types for the share
   for (const seat of ["a", "b"] as const) for (const v of Object.values(plan.couple.seats[seat]?.vows ?? {})) addWords(v, "a word from our vows");
   addWords(plan.couple.howWeMet, "a word from how we met");
+  // lane LOVE
+  for (const t of [plan.couple.love?.metPlace, plan.couple.love?.hour, plan.couple.love?.daysWords, ...Object.values(plan.couple.love?.hands ?? {})]) addWords(t, "a word from our love story");
   addWords(plan.settings.forWhom, "a word from who the land is for");
   for (const j of src.after?.journal ?? []) {
     // the app's own note about a takedown is not the couple's words

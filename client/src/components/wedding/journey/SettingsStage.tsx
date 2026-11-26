@@ -20,6 +20,7 @@ import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
 import { useStage } from "@/components/wedding/nav";
 import { ForWhom } from "@/components/wedding/ring/KinSection";
 import { WhoIHopeToMeet } from "@/components/wedding/ring/WhoIHopeToMeet";
+import { LandLoveStory } from "@/components/wedding/love/LandLoveStory";
 import { linkFor, useWedding } from "@/components/wedding/store";
 import { LAND_COPY, PRIVACY_NOTE, SETTINGS_MORE, STAGE_COPY, TAKEN_DOWN, TAKEN_DOWN_BEFORE } from "@shared/wedding/copy";
 import { COMMONS_LIMITS, leaks, publicCopy } from "@shared/wedding/commons";
@@ -343,7 +344,9 @@ export default function SettingsStage() {
             <WhoIHopeToMeet />
           </div>
         </details>
-      ) : null}
+      ) : (
+        <LandLoveStory />
+      )}
 
       {isLand ? null : (
       <>

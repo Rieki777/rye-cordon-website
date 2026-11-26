@@ -8,6 +8,7 @@
  */
 
 import { defaultLand, spotNumbers } from "./land";
+import { applyLove, LoveRefusal } from "./love/story";
 import { circleOpen } from "./stages";
 import { STEP_ROLES, StepError, type ItemIn, type Step } from "./steps";
 import { who } from "./terms";
@@ -1164,6 +1165,17 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (!ask) break;
       if (ask.by !== seat()) throw new StepError("not-allowed", "only the one who asked");
       delete mut("priv").deleteAsk;
+      break;
+    }
+    // lane LOVE: the love story, and each partner's own birth details (shared/wedding/love/story.ts)
+    case "love.set":
+    case "love.birth": {
+      try {
+        applyLove(mut("plan").couple, step, seat(), ctx.now.slice(0, 10));
+      } catch (e) {
+        if (e instanceof LoveRefusal) throw new StepError(e.code, e.message);
+        throw e;
+      }
       break;
     }
     default: {

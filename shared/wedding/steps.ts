@@ -7,6 +7,7 @@
  */
 
 import { z } from "zod";
+import { LOVE_STEPS } from "./love/story";
 import { stripHidden } from "./text";
 import { COMPASS, LIMITS, type Role } from "./types";
 
@@ -223,6 +224,8 @@ export const stepSchema = z.discriminatedUnion("step", [
   s("guestLink.set", { on: z.boolean() }),
   s("delete.ask", {}),
   s("delete.cancel", {}),
+  // lane LOVE: the love story and each partner's own birth details (shared/wedding/love/story.ts)
+  ...LOVE_STEPS,
 ]);
 
 export type Step = z.infer<typeof stepSchema>;
@@ -250,6 +253,8 @@ export const STEP_ROLES: Record<StepName, Role[]> = {
   "journal.add": CIRCLE, "journal.remove": P, "kin.add": P, "kin.remove": P,
   "addon.set": P, "reflect.share": P, "reflect.unshare": P, "email.set": P,
   "link.rotate": P, "guestLink.set": P, "delete.ask": P, "delete.cancel": P,
+  // lane LOVE
+  "love.set": P, "love.birth": P,
 };
 
 /** Why a step was refused. The client turns these into kind words. */

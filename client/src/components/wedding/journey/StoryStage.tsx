@@ -10,33 +10,35 @@
  * A land design begun alone has no one to say how they met, so in place of that
  * card it has "Who I hope to meet" (the ring's WhoIHopeToMeet), kept in the
  * design's one story field.
+ *
+ * The heart of this stage is the love story (lane LOVE,
+ * client/src/components/wedding/love/): how we met, with a date as loose as
+ * they like, the hour we first talked, what each one's hands made, the three
+ * days, the day we both knew, our story in our own words, then each one's
+ * Human Design and Gene Keys side by side (a lazy chunk). Before it, three
+ * prompts wrote labeled lines into the one story text; `MET_PROMPTS`,
+ * `metParts` and `composeMet` stay here as the way those old lines are read,
+ * and the love story lifts them into their own places (shared/wedding/love/story.ts).
  */
 
-import { useEffect, useRef, useState } from "react";
-import { Link } from "wouter";
-import { Button, ButtonRow, CanonPanel, Card, Check, Notice, Page, Segmented } from "@/components/wedding/kit";
+import { useEffect, useState } from "react";
+import { Button, ButtonRow, Card, Notice, Page, Segmented } from "@/components/wedding/kit";
 import { KeptField, KeptTextArea } from "@/components/wedding/kit/Kept";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
 import { welcomeKey } from "@/components/wedding/journey/welcome";
+import { LazyCharts } from "@/components/wedding/love/LazyCharts";
+import { LoveStory } from "@/components/wedding/love/LoveStory";
 import { useStage } from "@/components/wedding/nav";
 import { WhoIHopeToMeetBody } from "@/components/wedding/ring/WhoIHopeToMeet";
 import { linkFor, useWedding } from "@/components/wedding/store";
-import type { CanonPanel as CanonData } from "@shared/wedding/canon";
 import { NEW_WAY, STAGE_COPY, TOGETHER_STORY, WHO_MEET } from "@shared/wedding/copy";
 import { openingWords, other, who } from "@shared/wedding/terms";
-import { LIMITS, type Seat, type Word } from "@shared/wedding/types";
+import { type Seat, type Word } from "@shared/wedding/types";
 
-/* ---------------- how we met: three gentle prompts that write the one text ---------------- */
+/* ---------------- how we met: the old prompts' lines, read back ---------------- */
 
-/** How the books tell a courtship's beginning. Close paraphrase, with book and chapter. */
-export const MEETING_CANON: CanonData = {
-  paraphrase: [
-    "In the books' telling of one courtship, two young people see each other at a great summer festival where many villages have come together. They speak for an hour at the edge of the dancing, then each goes home and thinks of the other for a month.",
-    "Some time later the young man travels to her village and stays three days. He brings a small carved object he made with his own hands, not as a gift to give, but something to be seen, as evidence of his hands.",
-    "It is a story the books tell, and not a rule. Your own meeting is yours.",
-  ],
-  source: ["Book 8 part 2, Rites of Love: Wedding rites, the deep teaching"],
-};
+/** How the books tell a courtship's beginning, now kept with the love story's words. */
+export { MEETING_CANON } from "@shared/wedding/love/copy";
 
 export type MetKey = "where" | "hour" | "hands";
 
@@ -120,10 +122,6 @@ export default function StoryStage() {
   const [writing, setWriting] = useState(!!mine.ownWords);
   const [invite, setInvite] = useState<string | null>(null);
   const [welcome, setWelcome] = useState(false);
-  // the story as last sent, so two of its fields kept close together never undo each other
-  const story = useRef(plan.couple.howWeMet);
-  const seen = useRef(plan.couple.howWeMet);
-  if (seen.current !== plan.couple.howWeMet) story.current = seen.current = plan.couple.howWeMet;
 
   // the invitation, until the beloved has used it
   useEffect(() => {
@@ -282,68 +280,10 @@ export default function StoryStage() {
           </div>
         </Card>
       ) : (
-        <Card className="mt-6">
-          <h2 className="m-0 text-[1.3rem] font-medium">{together ? TOGETHER_STORY.metTitle : "How we met"}</h2>
-          {plan.kind === "land" ? null : (
-            <div className="mt-2">
-              <p className="wr-hint">
-                {together ? "Three small questions, if they help you look back. Each answer is written into the story below." : "Three small questions, if they help you begin. Each answer is written into the story below, and you can change it there."}
-              </p>
-              {MET_PROMPTS.map((p) => {
-                const text = metParts(plan.couple.howWeMet)[p.key];
-                const words = together ? p.lookBack : p;
-                return (
-                  <KeptField
-                    key={p.key}
-                    label={words.label}
-                    hint={words.hint}
-                    saved={text}
-                    maxLength={200}
-                    autoComplete="off"
-                    onKeep={(typed) => {
-                      const v = typed.replace(/\s+/g, " ").trim();
-                      if (v === metParts(story.current)[p.key]) return true;
-                      const next = composeMet(story.current, p.key, v);
-                      if (next.length > LIMITS.story) return false;
-                      story.current = next;
-                      return act({ step: "couple.story", howWeMet: next || null });
-                    }}
-                  />
-                );
-              })}
-              <CanonPanel panel={MEETING_CANON} className="mt-3" />
-            </div>
-          )}
-          <KeptTextArea
-            label={together ? TOGETHER_STORY.metLabel : "In a few lines, if you like"}
-            hint={together ? "Where you began, what you have built, and what you now want to plant. Only the two of you see this. You can put it in your keepsake book if you like." : "Only the two of you see this. You can put it in your keepsake book if you like."}
-            saved={plan.couple.howWeMet ?? ""}
-            maxLength={1200}
-            rows={5}
-            onKeep={(typed) => {
-              const v = typed.trim();
-              if (v === (story.current ?? "")) return true;
-              story.current = v;
-              return act({ step: "couple.story", howWeMet: v || null });
-            }}
-          />
-          <div className="mt-4">
-            <Check
-              label="We have children"
-              checked={!!plan.couple.children}
-              onChange={(e) => void act({ step: "couple.story", children: e.target.checked })}
-            />
-          </div>
-          {plan.couple.children ? (
-            <p className="wr-hint mt-2">
-              The books have words for taking a beloved&apos;s children into your family. You will find them in{" "}
-              <Link className="underline underline-offset-4" href={href("conditions")}>
-                the seven conditions
-              </Link>
-              , under the kin rite.
-            </p>
-          ) : null}
-        </Card>
+        <>
+          <LoveStory />
+          <LazyCharts />
+        </>
       )}
 
       <ButtonRow className="mt-8">

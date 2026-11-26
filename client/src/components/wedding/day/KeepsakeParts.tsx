@@ -10,6 +10,7 @@
 import { itemName } from "@shared/wedding/geometry";
 import { dayWords } from "@shared/wedding/dayWords";
 import { noteBy, namingKind } from "@shared/wedding/terms";
+import { loveTelling } from "@shared/wedding/love/story";
 import { ROLE_KIND, VOW_PARTS, type Journal, type Seat, type View, type VowPart } from "@shared/wedding/types";
 import { clockTime, longDate, printName, scrub } from "./logic";
 
@@ -73,7 +74,7 @@ export function keepsakeData(view: View, leftOut: readonly string[] = []): Keeps
   const items = new Map(plan.items.map((i) => [i.id, i]));
   const household = new Map(circle.households.map((h) => [h.id, h]));
 
-  const met = w.land ? "" : clean(plan.couple.howWeMet);
+  const met = w.land ? "" : clean(loveTelling(plan));
 
   const households = circle.households
     .filter((h) => !leftOut.includes(h.id))

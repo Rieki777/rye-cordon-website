@@ -455,12 +455,52 @@ export interface Plan {
     together?: boolean;
     howWeMet?: string;
     children?: boolean;
+    /** lane LOVE: the love story and each partner's own birth details. Partners only. */
+    love?: LoveStory;
   };
   land: Land;
   items: Item[];
   notes: Note[];
   elders: { suggestions: Suggestion[]; blessedAt?: string };
   settings: Settings;
+}
+
+/* ---------------- lane LOVE: the love story ---------------- */
+
+/** A date as exact or as loose as a couple likes: "2019", "2019-spring", "2019-06", "2019-06-14". */
+export type LooseDate = string;
+
+/**
+ * One partner's own birth details, as they typed them. Nothing derived from
+ * them is ever stored: the chart is worked out in the browser each time.
+ */
+export interface Birth {
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:MM, local time where they were born, when known or chosen */
+  time?: string;
+  /** with no time: roughly when in the day */
+  about?: "morning" | "afternoon" | "evening" | "night" | "unknown";
+  /** the time was chosen from a window of the day, not read off a record */
+  chosen?: boolean;
+  /** the IANA time zone the time is read in */
+  zone: string;
+  /** the birth town as picked from the list, if one was */
+  place?: string;
+}
+
+/** The love story (shared/wedding/love/story.ts). Every part optional, every part private to the two partners. */
+export interface LoveStory {
+  metPlace?: string;
+  metOn?: LooseDate;
+  hour?: string;
+  /** what each one's hands made for the other; each writes their own */
+  hands?: Partial<Record<Seat, string>>;
+  daysFrom?: LooseDate;
+  daysTo?: LooseDate;
+  daysWords?: string;
+  /** each partner's own; only they may set or remove it */
+  birth?: Partial<Record<Seat, Birth>>;
 }
 
 /* ---------------- the circle ---------------- */
