@@ -15,7 +15,7 @@ import { StepError, stepSchema, type Step } from "../../shared/wedding/steps";
 import { LIMITS, type Actor, type Docs, type Links, type Seat } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
 import { isTooFast } from "../questReply";
-import { deriveKey, isKeyShape, isSid, liveKeys, sidOf, type KeyKind } from "./keys";
+import { deriveKey, isKeyShape, isSid, liveKeys, sha256hex, sidOf, type KeyKind } from "./keys";
 import { addressOf, createLimiter, type Bucket } from "./limits";
 import { addLibraryRoutes, createLibrary, type LibraryClient } from "./library";
 import { addNeighborRoutes, createNeighbors, type NeighborsClient } from "./neighbors";
@@ -33,13 +33,17 @@ import {
   readSwitch,
   roleOf,
   setSessionCookie,
+  MAGIC_MINUTES,
   signMagic,
   signSession,
   signSwitch,
   type Session,
   type SessionKind,
 } from "./session";
-import { sniffImage, storeFromEnv, type WeddingStore } from "./store";
+import { acceptImage } from "./imagefile";
+import { signingSecret } from "./secret";
+import { storeFromEnv, storeLine, watchStore, type StoreHealth, type WeddingStore } from "./store";
+import { designTitle } from "../../shared/wedding/terms";
 
 export interface WeddingOptions {
   store?: WeddingStore;
@@ -53,14 +57,18 @@ export interface WeddingOptions {
   place?: PlaceClient;
   /** the open wild neighbors lookup (tests give a fake) */
   neighbors?: NeighborsClient;
+  /** how many designs the public index lists (tests) */
+  commonsIndexMax?: number;
 }
 
 export interface WeddingHandle {
   repo: WeddingRepo;
-  /** housekeeping: finish due deletions and drop weddings nobody began. Returns how many went. */
+  /** housekeeping: finish due deletions, drop weddings nobody began, photos nobody attached and used sign-in records. Returns how many weddings went. */
   sweep(): Promise<number>;
   /** resolves when background work (sign-in emails) is done */
   settled(): Promise<void>;
+  /** can the wedding store be used? /health reports this */
+  health(): StoreHealth;
 }
 
 type ErrCode = StepError["code"] | "closed" | "slow-down";
@@ -114,7 +122,7 @@ function sessionOk(docs: Docs, s: Session): boolean {
     case "guest":
       return g.guest > 0 && g.guest === s.gen;
     case "hh":
-      return !!s.hid && s.hid in g.households && g.households[s.hid] === s.gen;
+      return !!s.hid && Object.prototype.hasOwnProperty.call(g.households, s.hid) && g.households[s.hid] === s.gen;
   }
 }
 
@@ -165,13 +173,43 @@ function genFor(docs: Docs, kind: SessionKind, hid?: string): number {
 }
 
 export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHandle {
+  // no secret, no server: throws here, at startup, with a plain message (secret.ts)
+  signingSecret();
   const now = opts.now ?? Date.now;
-  const store = opts.store ?? storeFromEnv();
+  const chosen = opts.store ? null : storeFromEnv();
+  const store: WeddingStore = opts.store ?? chosen!;
+  if (chosen) console.log(storeLine(chosen.kind));
   const mailer = opts.mailer ?? resendMailer;
   const repo = new WeddingRepo(store, now);
   const limiter = createLimiter(opts.limits, now);
-  const usedMagic = new Map<string, number>();
   const pending = new Set<Promise<unknown>>();
+
+  /* ---- is the store really usable? A broken bucket must never look healthy. ---- */
+  const health: StoreHealth = chosen ? watchStore(store, chosen.kind) : { ok: true, store: "given" };
+
+  /* ---- a sign-in link works once: its use is kept in the store, so a restart cannot open it again ---- */
+  const MAGIC_KEEP_MS = (MAGIC_MINUTES + 5) * 60 * 1000;
+  const magicKey = (jti: string) => `weddings/magic/${sha256hex(jti)}.json`;
+  const usedNow = new Set<string>();
+  /** true the first time a jti is used, false ever after */
+  async function useMagic(jti: string): Promise<boolean> {
+    if (usedNow.has(jti)) return false;
+    usedNow.add(jti);
+    if (await store.get(magicKey(jti))) return false;
+    await store.put(magicKey(jti), JSON.stringify({ at: now() }));
+    return true;
+  }
+  async function sweepMagic() {
+    for (const k of await store.list("weddings/magic/")) {
+      try {
+        const at = (JSON.parse((await store.get(k)) ?? "null") as { at?: number } | null)?.at;
+        if (typeof at !== "number" || now() - at > MAGIC_KEEP_MS) await store.del(k);
+      } catch {
+        await store.del(k).catch(() => undefined);
+      }
+    }
+    usedNow.clear();
+  }
 
   const ctxNow = (): ApplyCtx => ({ now: new Date(now()).toISOString(), id: () => nanoid(10) });
 
@@ -293,9 +331,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       if (p.data.magic) {
         const token = p.data.magic.startsWith("m.") ? p.data.magic.slice(2) : p.data.magic;
         const m = await readMagic(token);
-        if (!m || usedMagic.has(m.jti)) return fail(res, "not-found");
-        usedMagic.set(m.jti, now());
-        for (const [j, t] of Array.from(usedMagic)) if (now() - t > 60 * 60 * 1000) usedMagic.delete(j);
+        if (!m || !(await useMagic(m.jti))) return fail(res, "not-found");
         const docs = await repo.load(m.wid);
         if (!docs) return fail(res, "not-found");
         if (docs.priv.disabled) return fail(res, "resting");
@@ -369,19 +405,27 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     route(async (req, res) => {
       const p = magicSchema.safeParse(req.body);
       if (limiter.over("mail", addressOf(req))) return fail(res, "slow-down");
-      res.json({ ok: true }); // the same answer whoever the email belongs to
+      res.json({ ok: true }); // the same answer whoever the email belongs to, and however often it is asked
       if (!p.success) return;
-      const email = p.data.email.toLowerCase();
+      const email = p.data.email.trim().toLowerCase();
+      // one mail to an address in a window, whatever the number of designs it holds and whoever asks.
+      // Counted for every address asked about, known or not, so the count says nothing either.
+      if (limiter.over("mailTo", sha256hex(email))) return;
       const origin = originOf(req);
       const job = (async () => {
+        const links: { title: string; token: string }[] = [];
+        const seen = new Set<string>();
         for (const rec of await repo.emailList(email)) {
+          if (seen.has(`${rec.wid}|${rec.seat}`)) continue;
+          seen.add(`${rec.wid}|${rec.seat}`);
           const docs = await repo.load(rec.wid);
           if (!docs || docs.priv.disabled) continue;
           if (!docs.plan.couple.seats[rec.seat].joined) continue;
           if (docs.priv.emails[rec.seat]?.trim().toLowerCase() !== email) continue;
-          const token = await signMagic(rec.wid, rec.seat, nanoid(16));
-          await mailer(magicMail(email, origin, token));
+          links.push({ title: designTitle(docs.plan), token: await signMagic(rec.wid, rec.seat, nanoid(16)) });
+          if (links.length >= 20) break;
         }
+        if (links.length) await mailer(magicMail(email, origin, links));
       })().catch(() => console.warn("[Wedding] sign-in email failed"));
       pending.add(job);
       void job.finally(() => pending.delete(job));
@@ -409,11 +453,18 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     "/do",
     route(async (req, res) => {
       const { sess, actor } = await auth(req);
-      if (limiter.over("steps", sess.wid)) return fail(res, "slow-down");
+      const partner = actor.role === "partner";
+      // per session and per address first, before the step is even read, so junk costs only its sender
+      if (limiter.over(partner ? "stepsPartner" : "stepsGuest", `${sess.wid}|${sess.sid}|${sess.gid}`)) return fail(res, "slow-down");
+      if (limiter.over("stepsAddr", addressOf(req))) return fail(res, "slow-down");
       const p = stepSchema.safeParse(req.body);
       if (!p.success) return fail(res, "bad");
       const step: Step = p.data;
       if (GIVING.has(step.step) && limiter.over("give", addressOf(req))) return fail(res, "slow-down");
+      // the design's own budget holds the circle back, never the partners, and counts only steps that applied
+      if (!partner && limiter.full("steps", sess.wid)) return fail(res, "slow-down");
+      // a note may carry only a photo this very browser sent to this design
+      if (step.step === "journal.add" && step.photo && !(await photos.sentBy(sess.wid, step.photo.id, sess.gid))) return fail(res, "not-found");
 
       const ctx = ctxNow();
       let pictureBefore: string | undefined;
@@ -426,6 +477,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
         return { docs: a.docs, touched: a.touched, result: a };
       });
       if (!out) throw new HttpError("closed");
+      if (!partner) limiter.count("steps", sess.wid);
       const applied = out.result;
       // a step that took the picture away, or swapped it, leaves the old bytes behind: delete them
       if (pictureBefore && !applied.deleteNow && out.docs.plan.land.image?.id !== pictureBefore) {
@@ -472,11 +524,13 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       if (w === null || h === null || !Buffer.isBuffer(body) || !body.length || body.length > LIMITS.imageBytes) {
         return fail(res, "bad");
       }
-      const type = sniffImage(body);
-      if (!type) return fail(res, "bad");
+      // what is hidden in the file (EXIF with the place it was taken, XMP, comments) goes before it is kept,
+      // and its true size must be the one declared: the picture can become public when the design is shared
+      const clean = acceptImage(body, { w, h }, LIMITS.imagePx);
+      if (!clean) return fail(res, "bad");
 
       const id = nanoid(16);
-      await repo.putGround(sess.wid, id, body, type);
+      await repo.putGround(sess.wid, id, clean.body, clean.type);
       const ctx = ctxNow();
       let old: string | undefined;
       let out;
@@ -600,6 +654,8 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
         return { docs: { ...d, priv }, touched: ["priv"], result: null };
       });
       if (!out) return void switchPage(res, 404, "<p>That wedding is gone.</p>");
+      // a resting design's public copy stops being served, and is listed again when it wakes
+      await commons.rest(s.wid, to === "off");
       switchPage(res, 200, to === "off" ? "<p>This wedding is now resting.</p>" : "<p>This wedding is awake again.</p>");
     }),
   );
@@ -651,9 +707,10 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
   });
 
   /* ---- the commons: share a design with everyone, and the public library under /api/space ---- */
-  mountCommons({
+  const commons = mountCommons({
     app, router, repo, store, mailer, limiter, now, ctx: ctxNow, route, fail, auth, check,
     refuse: (code) => new HttpError(code),
+    ...(opts.commonsIndexMax ? { indexMax: opts.commonsIndexMax } : {}),
     track: (job) => {
       pending.add(job);
       void job.finally(() => pending.delete(job));
@@ -661,6 +718,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
   });
 
   router.use((_req, res) => fail(res, "not-found"));
+  // bad JSON, a body too large, a broken percent sequence in the address: the usual JSON answer, no stack, no page
   router.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     void err;
     if (!res.headersSent) fail(res, "bad");
@@ -668,9 +726,28 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
 
   app.use("/api/w", router);
 
+  /** the regular sweep for photos: every design's photos nobody attached, and files left without their partner */
+  async function sweepPhotos() {
+    for (const k of await store.list("weddings/index/")) {
+      const wid = k.slice("weddings/index/".length).replace(/\.json$/, "");
+      try {
+        const docs = await repo.load(wid);
+        if (docs) await photos.sweep(wid, docs);
+      } catch (e) {
+        console.warn("[Wedding] photo sweep skipped one:", (e as Error).message);
+      }
+    }
+  }
+
   return {
     repo,
-    sweep: () => repo.sweep(),
+    health: () => ({ ok: health.ok, store: health.store, ...(health.error ? { error: health.error } : {}) }),
+    sweep: async () => {
+      const gone = await repo.sweep();
+      await sweepPhotos();
+      await sweepMagic();
+      return gone;
+    },
     settled: async () => {
       while (pending.size) await Promise.allSettled(Array.from(pending));
     },

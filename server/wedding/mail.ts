@@ -47,18 +47,43 @@ export function originOf(req: Request): string {
   return `${req.protocol}://${req.get("host") ?? "localhost"}`;
 }
 
-export function magicMail(to: string, origin: string, token: string): Mail {
-  return {
-    to,
-    subject: "Your link back to your wedding",
-    text: [
-      "Here is your way back in. It works once, for the next 30 minutes.",
-      "",
-      `${origin}/w#m.${token}`,
-      "",
-      "If you did not ask for this, you can leave it be. Nothing changes.",
-    ].join("\n"),
-  };
+/**
+ * Words someone else typed, made safe to stand in a mail to Rye or to a
+ * partner: no links of any kind (with or without a scheme, and bare domains),
+ * no control or invisible characters, a few lines at most, each one marked as
+ * a quote. A reporter can then never forge a line of the mail itself, such as
+ * a take-down link.
+ */
+const BARE_DOMAIN = new RegExp(String.raw`(?<![\p{L}\p{N}@-])(?:[\p{L}\p{N}-]+\.)+[a-z]{2,}(?:[/:?#]\S*)?(?![\p{L}\p{N}])`, "giu");
+
+export function quoted(text: string, maxLines = 12): string {
+  const lines = text
+    .replace(/[\u2028\u2029]/g, "\n")
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, " ")
+    .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S*/gi, "[link removed]")
+    .replace(/\bwww\.\S*/gi, "[link removed]")
+    .replace(BARE_DOMAIN, "[link removed]")
+    .split(/\r?\n|\r/)
+    .map((l) => l.replace(/ +/g, " ").trim())
+    .filter(Boolean)
+    .slice(0, maxLines);
+  return (lines.length ? lines : ["(nothing)"]).map((l) => `> ${l}`).join("\n");
+}
+
+/** One mail, whatever the number of designs this address holds: a link for each. */
+export function magicMail(to: string, origin: string, links: { title: string; token: string }[]): Mail {
+  const one = links.length === 1;
+  const text: string[] = [
+    one ? "Here is your way back in. It works once, for the next 30 minutes." : "Here are your ways back in, one for each design. Each works once, for the next 30 minutes.",
+  ];
+  for (const l of links) {
+    text.push("");
+    if (!one) text.push(quoted(l.title, 1));
+    text.push(`${origin}/w#m.${l.token}`);
+  }
+  text.push("", "If you did not ask for this, you can leave it be. Nothing changes.");
+  return { to, subject: one ? "Your link back to your wedding" : "Your links back to your designs", text: text.join("\n") };
 }
 
 export function reportMail(opts: { wid: string; role: string; reason: string; offLink: string; onLink: string }): Mail {
@@ -68,8 +93,10 @@ export function reportMail(opts: { wid: string; role: string; reason: string; of
     text: [
       `Wedding: ${opts.wid}`,
       `Reported from the ${opts.role} view`,
-      `Reason: ${opts.reason}`,
+      "The reason, as the reporter typed it (links taken out):",
+      quoted(opts.reason),
       "",
+      "The only real links in this email are the two below.",
       `Switch it off: ${opts.offLink}`,
       `Switch it back on: ${opts.onLink}`,
       "",

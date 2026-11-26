@@ -8,23 +8,37 @@
  * are never sent the journal). The one who sent a photo may read it for ten
  * minutes, which is how the page shows it before the note is saved.
  *
- * A small file next to each photo (photometa-<id>) remembers who sent it and
- * when, so a photo never attached to a note is swept an hour later, whichever
- * server process happens to be running.
+ * A small file next to each photo (photometa-<id>) remembers who sent it,
+ * when, and how many bytes it holds, so a photo never attached to a note is
+ * swept an hour later, on the next upload or by the server's regular sweep.
+ *
+ * Before anything is stored, the server takes out whatever is hidden in the
+ * file (EXIF with its place, XMP, comments: imagefile.ts) and checks the true
+ * size against the one the browser declared. A design holds at most so many
+ * photos and so many bytes of them, attached or not, and only a few that are
+ * not yet on a note: a fresh guest cookie is a new person, so the cap per
+ * person alone could never stop the store being filled.
  */
 
 import express, { type Request, type RequestHandler, type Response, type Router } from "express";
 import { nanoid } from "nanoid";
 import { LIMITS, type Actor, type Docs } from "../../shared/wedding/types";
+import { acceptImage } from "./imagefile";
 import type { Limiter } from "./limits";
 import type { Session } from "./session";
-import { sniffImage, type WeddingStore } from "./store";
+import type { WeddingStore } from "./store";
 
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 /** the sender may read their own photo this long after sending it */
 export const GRACE_MS = 10 * 60 * 1000;
 /** a photo not attached to any note by now is deleted */
 export const UNATTACHED_MS = 60 * 60 * 1000;
+/** per design: photos not yet on a note */
+export const MAX_UNATTACHED = 20;
+/** per design: every photo kept, attached or not */
+export const MAX_PHOTOS = LIMITS.photos + MAX_UNATTACHED;
+/** per design: the bytes of every photo kept, attached or not */
+export const MAX_PHOTO_BYTES = 300_000_000;
 
 const photoKey = (wid: string, id: string) => `weddings/${wid}/photo-${id}`;
 const metaKey = (wid: string, id: string) => `weddings/${wid}/photometa-${id}`;
@@ -35,9 +49,11 @@ interface Meta {
   at: number;
   w: number;
   h: number;
+  /** absent on a photo kept before the server counted bytes: counted as the largest a photo may be */
+  bytes?: number;
 }
 
-type Code = "bad" | "not-allowed" | "not-found" | "slow-down";
+type Code = "bad" | "full" | "not-allowed" | "not-found" | "slow-down";
 
 export interface PhotoDeps {
   router: Router;
@@ -71,6 +87,10 @@ const whole = (v: unknown): number | null => {
 export interface PhotoHandle {
   /** after a step: delete the photos of notes that are gone */
   afterStep(wid: string, before: string[], docs: Docs): Promise<void>;
+  /** the regular sweep for one design: photos nobody attached within the hour, and any file left without its partner */
+  sweep(wid: string, docs: Docs): Promise<void>;
+  /** did this browser (its guest id) send this photo to this design? Only such a photo may go on its note. */
+  sentBy(wid: string, id: string, gid: string): Promise<boolean>;
 }
 
 export function mountPhotos(d: PhotoDeps): PhotoHandle {
@@ -85,21 +105,53 @@ export function mountPhotos(d: PhotoDeps): PhotoHandle {
     }
   };
 
-  /** photos nobody attached to a note within the hour */
-  async function sweep(wid: string, docs: Docs) {
+  // one upload at a time per design, so two at once cannot both slip under a cap
+  const lanes = new Map<string, Promise<unknown>>();
+  function serial<T>(wid: string, fn: () => Promise<T>): Promise<T> {
+    const prev = lanes.get(wid) ?? Promise.resolve();
+    const next = prev.then(fn, fn);
+    const tail = next.catch(() => undefined);
+    lanes.set(wid, tail);
+    void tail.then(() => {
+      if (lanes.get(wid) === tail) lanes.delete(wid);
+    });
+    return next;
+  }
+
+  /**
+   * Sweep what should go (photos nobody attached within the hour, a photo or
+   * a note of one whose partner file is missing) and count what stays.
+   */
+  async function sweepAndCount(wid: string, docs: Docs): Promise<{ photos: number; unattached: number; bytes: number }> {
     const kept = new Set(photoIds(docs));
-    const prefix = `weddings/${wid}/photometa-`;
-    for (const k of await store.list(prefix)) {
-      const id = k.slice(prefix.length);
-      if (kept.has(id)) continue;
+    const metaPrefix = `weddings/${wid}/photometa-`;
+    const photoPrefix = `weddings/${wid}/photo-`;
+    const keys = await store.list(`weddings/${wid}/photo`);
+    const photos = new Set(keys.filter((k) => k.startsWith(photoPrefix)).map((k) => k.slice(photoPrefix.length)));
+    const metas = new Set(keys.filter((k) => k.startsWith(metaPrefix)).map((k) => k.slice(metaPrefix.length)));
+    const out = { photos: 0, unattached: 0, bytes: 0 };
+    for (const id of Array.from(new Set([...Array.from(photos), ...Array.from(metas)]))) {
       let m: Meta | null = null;
-      try {
-        m = JSON.parse((await store.get(k)) ?? "null") as Meta | null;
-      } catch {
-        m = null;
+      if (metas.has(id)) {
+        try {
+          m = JSON.parse((await store.get(metaKey(wid, id))) ?? "null") as Meta | null;
+        } catch {
+          m = null;
+        }
       }
-      if (!m || now() - m.at >= UNATTACHED_MS) await drop(wid, id);
+      const attached = kept.has(id);
+      // a photo without its note of who sent it, or a note without its photo, is an orphan unless a journal note holds it
+      const orphan = !photos.has(id) || (!m && !attached);
+      const stale = !attached && (!m || now() - m.at >= UNATTACHED_MS);
+      if (orphan || stale) {
+        await drop(wid, id);
+        continue;
+      }
+      out.photos += 1;
+      if (!attached) out.unattached += 1;
+      out.bytes += typeof m?.bytes === "number" && m.bytes > 0 ? m.bytes : LIMITS.photoBytes;
     }
+    return out;
   }
 
   const body = express.raw({ type: PHOTO_TYPES, limit: LIMITS.photoBytes });
@@ -117,15 +169,20 @@ export function mountPhotos(d: PhotoDeps): PhotoHandle {
       if (w === null || h === null || !Buffer.isBuffer(raw) || !raw.length || raw.length > LIMITS.photoBytes) {
         return fail(res, "bad");
       }
-      const type = sniffImage(raw);
-      if (!type) return fail(res, "bad");
-      const id = nanoid(16);
-      await store.putBytes(photoKey(sess.wid, id), raw, type);
-      const meta: Meta = { gid: sess.gid, at: now(), w, h };
-      await store.put(metaKey(sess.wid, id), JSON.stringify(meta));
-      // a small tidy-up while we are here
-      await sweep(sess.wid, docs).catch(() => undefined);
-      res.json({ id, w, h });
+      // what is hidden in the file goes, and its true size must be the one declared
+      const clean = acceptImage(raw, { w, h }, LIMITS.imagePx);
+      if (!clean) return fail(res, "bad");
+      const answer = await serial(sess.wid, async () => {
+        const n = await sweepAndCount(sess.wid, docs);
+        if (n.unattached >= MAX_UNATTACHED || n.photos >= MAX_PHOTOS || n.bytes + clean.body.length > MAX_PHOTO_BYTES) return null;
+        const id = nanoid(16);
+        await store.putBytes(photoKey(sess.wid, id), clean.body, clean.type);
+        const meta: Meta = { gid: sess.gid, at: now(), w, h, bytes: clean.body.length };
+        await store.put(metaKey(sess.wid, id), JSON.stringify(meta));
+        return id;
+      });
+      if (!answer) return fail(res, "full");
+      res.json({ id: answer, w, h });
     }),
   );
 
@@ -161,6 +218,18 @@ export function mountPhotos(d: PhotoDeps): PhotoHandle {
       if (!before.length) return;
       const keep = new Set(photoIds(docs));
       for (const id of before) if (!keep.has(id)) await drop(wid, id);
+    },
+    async sweep(wid, docs) {
+      await serial(wid, () => sweepAndCount(wid, docs));
+    },
+    async sentBy(wid, id, gid) {
+      if (!ID.test(id)) return false;
+      try {
+        const m = JSON.parse((await store.get(metaKey(wid, id))) ?? "null") as Meta | null;
+        return !!m && m.gid === gid;
+      } catch {
+        return false;
+      }
     },
   };
 }

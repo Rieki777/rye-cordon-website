@@ -16,6 +16,7 @@ vi.mock("../../shared/wedding/land", () => ({
 import { joinSeatB, newDocs } from "../../shared/wedding/apply";
 import { StepError } from "../../shared/wedding/steps";
 import { LIMITS } from "../../shared/wedding/types";
+import { viewFor } from "../../shared/wedding/view";
 import { ELDER, freshWedding, GUEST, GUEST2, hh, itemIn, makeCtx, PA, PB, run, seededWedding } from "./testkit";
 
 const code = (fn: () => unknown) => {
@@ -428,13 +429,50 @@ describe("households and claims", () => {
     expect(code(() => run(docs, { step: "claim.confirm", id: ids.pending, yes: true }, GUEST))).toBe("not-allowed");
   });
 
-  it("claims it back on a new phone when the name matches", () => {
+  it("claims a household's claim back on a new phone of that same household, when the name matches", () => {
     const { docs, ids } = seededWedding();
-    const phone2 = { role: "guest" as const, guestId: "newphone" };
+    const phone2 = hh(ids.hhA, "newphone");
     const r = run(docs, { step: "claim.mine", id: ids.claimA, name: "  rosa LINDQVIST " }, phone2);
     expect(r.docs.circle.claims.find((c) => c.id === ids.claimA)!.guestId).toBe("newphone");
     expect(code(() => run(docs, { step: "claim.mine", id: ids.claimA, name: "Someone Else" }, phone2))).toBe("not-yours");
     expect(code(() => run(docs, { step: "claim.mine", id: "ghost", name: "x" }, phone2))).toBe("not-found");
+  });
+
+  it("never lets claim.mine seize a claim that belongs to someone else", () => {
+    const { docs, ids } = seededWedding();
+    const stranger = { role: "guest" as const, guestId: "stranger" };
+    // a household's claim: not from the open guest link, and not from another household, name or not
+    expect(code(() => run(docs, { step: "claim.mine", id: ids.claimA, name: "Rosa Lindqvist" }, stranger))).toBe("not-yours");
+    expect(code(() => run(docs, { step: "claim.mine", id: ids.claimA, name: "Rosa Lindqvist", email: "rosa@guest.example" }, stranger))).toBe("not-yours");
+    expect(code(() => run(docs, { step: "claim.mine", id: ids.claimA, name: "Rosa Lindqvist" }, hh(ids.hhB, "gB")))).toBe("not-yours");
+    // a claim made through the guest link: only with the email kept for it
+    expect(code(() => run(docs, { step: "claim.mine", id: ids.pending, name: "Pending Pat" }, stranger))).toBe("not-yours");
+    expect(code(() => run(docs, { step: "claim.mine", id: ids.pending, name: "Pending Pat", email: "someone@else.example" }, stranger))).toBe("not-yours");
+    expect(code(() => run(docs, { step: "claim.mine", id: ids.pending, name: "Pending Pat", email: "pat@guest.example" }, hh(ids.hhA, "gA")))).toBe("not-yours");
+    const ok = run(docs, { step: "claim.mine", id: ids.pending, name: "pending pat", email: " PAT@guest.example " }, stranger);
+    expect(ok.docs.circle.claims.find((c) => c.id === ids.pending)!.guestId).toBe("stranger");
+    // a claim the couple entered for someone with no phone is the couple's to hand over
+    const d = structuredClone(docs);
+    d.circle.claims.push({ id: "cc1", itemId: ids.apple, guestId: "couple", name: "Grandpa", qty: 1, createdAt: "t", byCouple: true });
+    d.priv.guestEmails.cc1 = "grandpa@example.com";
+    expect(code(() => run(d, { step: "claim.mine", id: "cc1", name: "Grandpa", email: "grandpa@example.com" }, stranger))).toBe("not-yours");
+  });
+
+  it("lets only a partner keep or clear the email a guest can find their claim with", () => {
+    const { docs, ids } = seededWedding();
+    const set = run(docs, { step: "claim.email", id: ids.claimB, email: "tunde.new@guest.example" }, PA);
+    expect(set.docs.priv.guestEmails[ids.claimB]).toBe("tunde.new@guest.example");
+    expect(viewFor(set.docs, GUEST).circle.claims.some((c) => (c as { email?: string }).email)).toBe(false);
+    const cleared = run(set.docs, { step: "claim.email", id: ids.claimB, email: null }, PA);
+    expect(cleared.docs.priv.guestEmails[ids.claimB]).toBeUndefined();
+    for (const who of [GUEST, ELDER, hh(ids.hhB, "gB")]) {
+      expect(code(() => run(docs, { step: "claim.email", id: ids.claimB, email: "x@example.com" }, who))).toBe("not-allowed");
+    }
+    expect(code(() => run(docs, { step: "claim.email", id: "ghost", email: "x@example.com" }, PA))).toBe("not-found");
+    // a guest's own claim on another phone, once the couple kept the address it gives
+    const pat = run(docs, { step: "claim.email", id: ids.pending, email: "pat.two@guest.example" }, PA);
+    const moved = run(pat.docs, { step: "claim.mine", id: ids.pending, name: "Pending Pat", email: "pat.two@guest.example" }, { role: "guest", guestId: "patphone2" });
+    expect(moved.docs.circle.claims.find((c) => c.id === ids.pending)!.guestId).toBe("patphone2");
   });
 });
 

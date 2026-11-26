@@ -9,7 +9,9 @@
  *
  * Reading, for everyone, under /api/space: the list, one public copy, its
  * picture when it was ticked, and a way to report a design. These routes have
- * no session, set no cookie and are cached for a minute.
+ * no session and set no cookie. Only the list is cached (a minute); a design
+ * and its picture are asked again every time, so a take-down, "make private"
+ * or Rye's switch is seen at once. A design Rye switched off is not served.
  *
  * Taking a reported design down: the report mail carries one signed link,
  * good for 30 days, signed the way the wedding report's switch link is. It
@@ -40,6 +42,7 @@ import {
   leaks,
   publicCopy,
   thumbOf,
+  titleOk,
   type IndexEntry,
   type PublicDesign,
   type Thumb,
@@ -48,11 +51,13 @@ import { TAKEN_DOWN } from "../../shared/wedding/copy";
 import { LIMITS, type Actor, type After, type Climate, type Docs, type Journal } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
 import { ENV } from "../_core/env";
+import { cleanImage } from "./imagefile";
 import { liveKeys } from "./keys";
 import { addressOf, type Limiter } from "./limits";
-import { originOf, type Mail, type Mailer } from "./mail";
+import { originOf, quoted, type Mail, type Mailer } from "./mail";
 import type { MutateResult, WeddingRepo } from "./repo";
 import type { Session } from "./session";
+import { secretBytes } from "./secret";
 import type { WeddingStore } from "./store";
 
 const CLIMATES: Climate[] = ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"];
@@ -63,10 +68,12 @@ export const designKey = (id: string) => `weddings/commons/designs/${id}.json`;
 export const pictureKey = (id: string) => `weddings/commons/designs/${id}.img`;
 /** private: which design a public copy came from. Never served and never listed. */
 export const ownerKey = (id: string) => `weddings/commons/owners/${id}.json`;
+/** private: present while the design behind a public copy is switched off by Rye. Its copy is then not served. */
+export const restingKey = (id: string) => `weddings/commons/resting/${id}.json`;
 
 /* ---- the take-down link: signed with the same secret and method as the wedding report's switch link ---- */
 export const TAKEDOWN_DAYS = 30;
-const secret = () => new TextEncoder().encode(ENV.cookieSecret || "dev-only-not-secret");
+const secret = secretBytes;
 
 /** A link good for TAKEDOWN_DAYS days (or until `expires`, a time string or epoch seconds), naming only the public id. */
 export async function signTakedown(id: string, expires: string | number = `${TAKEDOWN_DAYS}d`): Promise<string> {
@@ -106,6 +113,8 @@ export interface CommonsDeps {
   refuse: (code: "bad" | "closed" | "not-allowed") => Error;
   /** keep background work (a report mail) in view so tests can wait for it */
   track: (job: Promise<unknown>) => void;
+  /** how many designs the index lists (tests set a small one) */
+  indexMax?: number;
 }
 
 const shareSchema = z.union([
@@ -124,10 +133,13 @@ export interface Commons {
   unshare(id: string): Promise<void>;
   /** the index as stored, newest first */
   index(): Promise<IndexEntry[]>;
+  /** Rye switched a design off (true) or back on (false): its public copy stops being served, or is listed again */
+  rest(wid: string, resting: boolean): Promise<void>;
 }
 
 export function mountCommons(d: CommonsDeps): Commons {
   const { store, repo } = d;
+  const indexMax = d.indexMax ?? COMMONS_LIMITS.indexMax;
 
   /* ---- one writer at a time, by name ---- */
   const lanes = new Map<string, Promise<unknown>>();
@@ -154,30 +166,86 @@ export function mountCommons(d: CommonsDeps): Commons {
     }
   }
 
-  /** Read, change, write, read back. `change` must give the same answer on the same list. */
-  function changeIndex(change: (list: IndexEntry[]) => IndexEntry[]): Promise<void> {
+  /**
+   * Read, change, write, read back. `change` must give the same answer on the same list.
+   * Answers the lines that no longer fit under the cap, so they can be taken down as a whole.
+   */
+  function changeIndex(change: (list: IndexEntry[]) => IndexEntry[]): Promise<IndexEntry[]> {
     return serial("index", async () => {
       for (let tries = 0; tries < 4; tries++) {
-        const next = change(await readIndex()).slice(0, COMMONS_LIMITS.indexMax);
+        const all = change(await readIndex());
+        const next = all.slice(0, indexMax);
         const body = JSON.stringify({ v: 1, designs: next });
         await store.put(INDEX_KEY, body);
-        if (JSON.stringify({ v: 1, designs: await readIndex() }) === body) return;
+        if (JSON.stringify({ v: 1, designs: await readIndex() }) === body) return all.slice(indexMax);
       }
       throw new Error("the commons index could not be written");
     });
   }
 
-  const putLine = (e: IndexEntry) => changeIndex((list) => [e, ...list.filter((x) => x.id !== e.id)].sort((a, b) => (a.renewedAt < b.renewedAt ? 1 : a.renewedAt > b.renewedAt ? -1 : 0)));
-  const dropLine = (id: string) => changeIndex((list) => list.filter((x) => x.id !== id));
+  const ownerOf = async (id: string): Promise<string | null> => {
+    try {
+      const rec = JSON.parse((await store.get(ownerKey(id))) ?? "null") as { wid?: unknown } | null;
+      return rec && typeof rec.wid === "string" ? rec.wid : null;
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * A design pushed out of a full index is not left half shared (a public copy
+   * nobody can find, a design that still says it is shared): its copy goes,
+   * and its design is marked private again.
+   */
+  async function pushOut(id: string): Promise<void> {
+    const wid = await ownerOf(id);
+    await serial(wid ? `design:${wid}` : `takedown:${id}`, async () => {
+      await unshare(id);
+      if (!wid) return;
+      await repo.mutate(wid, (cur): MutateResult<null> =>
+        cur.plan.shared?.id === id ? { docs: withShared(cur, null, d.ctx()), touched: ["plan"], result: null } : { docs: cur, touched: [], result: null },
+      );
+    });
+  }
+
+  const putLine = async (e: IndexEntry) => {
+    const out = await changeIndex((list) => [e, ...list.filter((x) => x.id !== e.id)].sort((a, b) => (a.renewedAt < b.renewedAt ? 1 : a.renewedAt > b.renewedAt ? -1 : 0)));
+    for (const x of out) if (x.id !== e.id) await pushOut(x.id).catch(() => console.warn("[Commons] could not take down a design pushed out of the index"));
+  };
+  const dropLine = async (id: string) => {
+    await changeIndex((list) => list.filter((x) => x.id !== id));
+  };
 
   async function unshare(id: string): Promise<void> {
     if (!COMMONS_ID.test(id)) return;
     await store.del(designKey(id));
     await store.del(pictureKey(id));
     await store.del(ownerKey(id));
+    await store.del(restingKey(id));
     await dropLine(id);
     thumbs.delete(id);
   }
+
+  /**
+   * Rye's switch for a shared design: while it rests its public copy is not
+   * served and not listed; waking it lists it again. The copy itself is kept,
+   * so waking needs nothing from its people.
+   */
+  async function rest(wid: string, resting: boolean): Promise<void> {
+    const docs = await repo.load(wid);
+    const id = docs?.plan.shared?.id;
+    if (!id || !COMMONS_ID.test(id)) return;
+    if (resting) {
+      await store.put(restingKey(id), JSON.stringify({ at: new Date(d.now()).toISOString() }));
+      await dropLine(id);
+      thumbs.delete(id);
+      return;
+    }
+    await store.del(restingKey(id));
+    const raw = await store.get(designKey(id));
+    if (raw) await putLine(indexEntry(JSON.parse(raw) as PublicDesign));
+  }
+  const isResting = async (id: string) => (await store.get(restingKey(id))) !== null;
   // deleting a design, however it comes about, takes its public copy with it
   repo.onGone = (shared) => unshare(shared.id);
 
@@ -191,6 +259,7 @@ export function mountCommons(d: CommonsDeps): Commons {
       if (!p.success) return d.fail(res, "bad");
       if (d.limiter.over("share", sess.wid)) return d.fail(res, "slow-down");
       const input = p.data;
+      const addr = addressOf(req);
 
       const answered = await serial(`design:${sess.wid}`, async () => {
         const docs = await repo.load(sess.wid);
@@ -208,10 +277,15 @@ export function mountCommons(d: CommonsDeps): Commons {
           return { view: viewFor(out.docs, actor) };
         }
 
+        // a design shared for the first time also counts against the address, by the day, so the library cannot be flooded
+        if (!existing && d.limiter.over("shareAddr", addr)) return { slow: true as const };
         const now = d.ctx().now;
         const id = existing?.id ?? nanoid(12);
         const image = docs.plan.land.image;
-        const bytes = input.picture === true && image ? await repo.getGround(sess.wid, image.id) : null;
+        const stored = input.picture === true && image ? await repo.getGround(sess.wid, image.id) : null;
+        // cleaned once more on the way out: a picture kept before the server stripped uploads may still carry EXIF
+        const clean = stored ? cleanImage(stored.body) : null;
+        const bytes = clean ? { body: clean.body, contentType: clean.type } : null;
         const shared = {
           id,
           title: input.title,
@@ -222,7 +296,7 @@ export function mountCommons(d: CommonsDeps): Commons {
           renewedAt: now,
         };
         const copy = publicCopy(docs, shared);
-        if (copy.title.length < COMMONS_LIMITS.titleMin) throw d.refuse("bad");
+        if (!titleOk(copy.title)) throw d.refuse("bad");
         // nothing private may stand in the copy: this is the last check before it is written
         const found = leaks(copy, docs, Array.from(liveKeys(docs).keys()));
         if (found.length) return { refused: found };
@@ -251,6 +325,7 @@ export function mountCommons(d: CommonsDeps): Commons {
         }
       });
 
+      if ("slow" in answered) return d.fail(res, "slow-down");
       if ("refused" in answered) {
         res.status(422).json({ error: "private", found: answered.refused });
         return;
@@ -261,8 +336,11 @@ export function mountCommons(d: CommonsDeps): Commons {
 
   /* ---- reading: everyone, no session, no cookie ---- */
   const pub = express.Router();
+  // Only the list may sit in a shared cache, for a minute. One design and its picture are asked
+  // again every time (no-cache, with the ETag Express gives them, so an unchanged one costs a 304):
+  // after a take-down, "make private" or Rye's switch they stop at once.
   pub.use((_req, res, next) => {
-    res.set("Cache-Control", "public, max-age=60");
+    res.set("Cache-Control", "no-cache");
     res.set("X-Content-Type-Options", "nosniff");
     next();
   });
@@ -317,6 +395,7 @@ export function mountCommons(d: CommonsDeps): Commons {
       );
       const slice = all.slice((page - 1) * COMMONS_LIMITS.perPage, page * COMMONS_LIMITS.perPage);
       const designs = await Promise.all(slice.map(async (e) => ({ ...e, thumb: await thumbFor(e) })));
+      res.set("Cache-Control", "public, max-age=60");
       res.json({ designs, total: all.length, page, pages: Math.max(1, Math.ceil(all.length / COMMONS_LIMITS.perPage)) });
     }),
   );
@@ -328,7 +407,7 @@ export function mountCommons(d: CommonsDeps): Commons {
       if (!id) return send(res, 404, "not-found");
       if (d.limiter.over("spaceRead", addressOf(req))) return send(res, 429, "slow-down");
       const raw = await store.get(designKey(id));
-      if (!raw) return send(res, 404, "not-found");
+      if (!raw || (await isResting(id))) return send(res, 404, "not-found");
       res.type("json").send(raw);
     }),
   );
@@ -340,7 +419,7 @@ export function mountCommons(d: CommonsDeps): Commons {
       if (!id) return send(res, 404, "not-found");
       if (d.limiter.over("spaceRead", addressOf(req))) return send(res, 429, "slow-down");
       const got = await store.getBytes(pictureKey(id));
-      if (!got) return send(res, 404, "not-found");
+      if (!got || (await isResting(id))) return send(res, 404, "not-found");
       res.set("Content-Security-Policy", "default-src 'none'");
       res.type(got.contentType).send(Buffer.from(got.body));
     }),
@@ -355,7 +434,7 @@ export function mountCommons(d: CommonsDeps): Commons {
       if (!p.success) return send(res, 400, "bad");
       if (d.limiter.over("spaceReport", addressOf(req))) return send(res, 429, "slow-down");
       const raw = await store.get(designKey(id));
-      if (!raw) return send(res, 404, "not-found");
+      if (!raw || (await isResting(id))) return send(res, 404, "not-found");
       let title = "";
       try {
         title = (JSON.parse(raw) as PublicDesign).title;
@@ -369,10 +448,13 @@ export function mountCommons(d: CommonsDeps): Commons {
         subject: "A shared design was reported",
         text: [
           `Design: ${id}`,
-          `Title: ${title}`,
-          `Page: ${originOf(req)}/space/d/${id}`,
-          `Reason: ${p.data.reason}`,
+          "Its title, as its people typed it (links taken out):",
+          quoted(title, 2),
+          "The reason, as the reporter typed it (links taken out):",
+          quoted(p.data.reason),
           "",
+          "The only real links in this email are the two below.",
+          `Page: ${originOf(req)}/space/d/${id}`,
           `Take it down: ${link}`,
           `The link opens a page that asks you to confirm first, and it works for ${TAKEDOWN_DAYS} days. Until you press its button the design stays up.`,
           "Taking it down removes the public copy, its picture and its line in the library. The design itself is not touched, and its people see a note in their settings.",
@@ -458,5 +540,5 @@ export function mountCommons(d: CommonsDeps): Commons {
   pub.use((_err: unknown, _req: Request, res: Response, _next: express.NextFunction) => send(res, 400, "bad"));
   d.app.use("/api/space", pub);
 
-  return { unshare, index: readIndex };
+  return { unshare, index: readIndex, rest };
 }

@@ -4,10 +4,12 @@
  * partners see everything of the plan and the circle, elders see the plan and
  * may leave suggestions, households and guests see the land, the gifts, their
  * own claims and the first names of the others (when the couple allows it).
+ * Everyone but the partners gets a plan built from a list of named fields
+ * (planForOthers), so a private field added later is never sent by default.
  */
 
 import { firstName } from "./terms";
-import type { Actor, After, Circle, CircleView, ClaimView, Day, Docs, Offer, Plan, Rhyme, View } from "./types";
+import type { Actor, After, Circle, CircleView, ClaimView, Day, Docs, Item, Land, Offer, Plan, Rhyme, Settings, View } from "./types";
 
 const live = <T extends { releasedAt?: string }>(list: T[]) => list.filter((c) => !c.releasedAt);
 
@@ -27,6 +29,53 @@ const emptyCircle = (): CircleView => ({
   gatherings: [],
 });
 
+/** copy only the named fields that are there: a field is sent because it is named here, never by default */
+function pick<T extends object, K extends keyof T>(src: T, keys: readonly K[]): Pick<T, K> {
+  const out = {} as Pick<T, K>;
+  for (const k of keys) if (src[k] !== undefined) out[k] = structuredClone(src[k]);
+  return out;
+}
+
+/** what of an item the circle and the elders are sent: the map and the gift, and a child's name only to the circle */
+const ITEM_FIELDS = [
+  "id", "role", "plantId", "custom", "label", "at", "row", "area", "path", "layer", "windows", "growing", "style", "mix",
+  "qty", "when", "round", "variety", "size", "partnerOf", "companionOf", "childName", "gift", "touchedBy", "touchedAt",
+] as const satisfies readonly (keyof Item)[];
+const GIFT_FIELDS = ["open", "talkFirst", "findIt", "date", "note"] as const satisfies readonly (keyof Item["gift"])[];
+/** the land as the map draws it. Never the places they visited, nor what the place lookup found beyond the climate, zone and ecoregion kept on the land itself. */
+const LAND_FIELDS = ["mode", "widthM", "depthM", "hemisphere", "climate", "zone", "upIs", "slopeFaces", "waterRunsTo", "windFrom", "gate", "boundary", "boundarySoft", "image", "ecoregion"] as const satisfies readonly (keyof Land)[];
+/** never who the land is for */
+const SETTINGS_FIELDS = ["showNames", "speakers", "crowning", "familyDay", "holidays"] as const satisfies readonly (keyof Settings)[];
+/** a seat's word, name and whether they joined: never their opening words or their part of our words */
+const SEAT_FIELDS = ["word", "name", "joined"] as const;
+
+/**
+ * The plan for anyone who is not a partner, built field by field. A new
+ * private field added to the plan is never sent to them until it is named here.
+ */
+function planForOthers(p: Plan, role: Actor["role"]): Plan {
+  const seat = (s: Plan["couple"]["seats"]["a"]) => pick(s, SEAT_FIELDS);
+  const items = p.items.map((it) => {
+    const out = { ...pick(it, ITEM_FIELDS), gift: pick(it.gift, GIFT_FIELDS) } as Item;
+    // an elder brings no gift: a child's name is for the circle that brings the trees
+    if (role === "elder") delete out.childName;
+    return out;
+  });
+  const plan: Plan = {
+    ...pick(p, ["v", "id", "kind", "name", "plantingDay", "createdAt", "updatedAt"] as const),
+    couple: {
+      seats: { a: seat(p.couple.seats.a), b: seat(p.couple.seats.b) },
+      ...(p.couple.together ? { together: true } : {}),
+    },
+    land: { ...pick(p.land, LAND_FIELDS), places: [] } as Land,
+    items,
+    notes: [],
+    elders: { suggestions: role === "elder" ? structuredClone(p.elders.suggestions) : [], ...(p.elders.blessedAt ? { blessedAt: p.elders.blessedAt } : {}) },
+    settings: pick(p.settings, SETTINGS_FIELDS) as Settings,
+  };
+  return plan;
+}
+
 export function viewFor(docs: Docs, actor: Actor): View {
   const base = {
     role: actor.role,
@@ -35,11 +84,9 @@ export function viewFor(docs: Docs, actor: Actor): View {
     guestId: actor.guestId,
     v: versions(docs, actor),
   };
-  const plan = structuredClone(docs.plan);
-  // "Our words" belong to the two of them until they are spoken
-  if (actor.role !== "partner") for (const s of Object.values(plan.couple.seats)) delete s.vows;
-  // how we met, or who one person hopes to meet, is written for the partners' own pages: no one else is sent it
-  if (actor.role !== "partner") delete plan.couple.howWeMet;
+  // partners see the whole plan; everyone else only the fields planForOthers names
+  // ("Our words", opening words, how we met, who the land is for and the places visited stay with the two of them)
+  const plan = actor.role === "partner" ? structuredClone(docs.plan) : planForOthers(docs.plan, actor.role);
 
   if (actor.role === "partner") {
     const seat = actor.seat ?? "a";
@@ -88,7 +135,6 @@ export function viewFor(docs: Docs, actor: Actor): View {
   }
 
   if (actor.role === "elder") {
-    plan.notes = [];
     const d = docs.day;
     const day: Day = { v: d.v, order: [], phase: "before", at: 0, arrived: [], planted: [], eve: {} };
     if (d.date) day.date = d.date;
@@ -99,8 +145,6 @@ export function viewFor(docs: Docs, actor: Actor): View {
   }
 
   // household and guest
-  plan.notes = [];
-  plan.elders.suggestions = [];
   const showNames = docs.plan.settings.showNames;
   const isMine = (c: { guestId?: string; householdId?: string }) =>
     (!!c.guestId && c.guestId === actor.guestId) ||

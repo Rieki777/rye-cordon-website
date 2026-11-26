@@ -110,20 +110,52 @@ export interface Source {
 /* ---------------- cleaning ---------------- */
 
 const EMAIL = /[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+/g;
+/** a bare domain, with or without a path: evil.example, evil.example/x */
+const DOMAIN = new RegExp(String.raw`(?<![\p{L}\p{N}@._-])(?:[\p{L}\p{N}-]+\.)+[a-z]{2,}(?:[/:?#][^\s]*)?(?![\p{L}\p{N}])`, "giu");
+/** a pair of coordinates in decimal degrees: 46.0312, 8.0187 or 46.03N 8.01E */
+const COORDS = /[-+]?\d{1,3}[.,]\d{2,}\s*°?\s*[NSns]?\s*[,;/ ]\s*[-+]?\d{1,3}[.,]\d{2,}\s*°?\s*[EWew]?/g;
+/** a coordinate in degrees and minutes: 46°02'13"N */
+const DMS = /\d{1,3}\s*°\s*\d{1,2}\s*['′]\s*(?:\d{1,2}(?:[.,]\d+)?\s*["″])?\s*[NSEWnsew]?/g;
+const STREET_WORDS = "street|st|road|rd|lane|ln|avenue|ave|way|drive|dr|boulevard|blvd|court|ct|close|crescent|terrace|row|highway|hwy|route|rte";
+/** a number and a street: 12 Mill Lane */
+const STREET = new RegExp(`\\b\\d{1,5}[a-z]?,?\\s+(?:[\\p{L}'.-]+\\s+){0,3}(?:${STREET_WORDS})\\b\\.?`, "giu");
+/** a street and a number: Mühlweg 12, Via Roma 5, Rue de la Paix 3 */
+const STREET_AFTER = new RegExp(
+  String.raw`(?:\b(?:via|rue|calle|rua|avenida|chemin|strada)\s+(?:[\p{L}'.-]+\s+){0,3}|[\p{L}-]*(?:strasse|straße|weg|gasse|platz|allee|ring|laan|straat|gatan|vej|veien)\s+)\d{1,5}[a-z]?\b`,
+  "giu",
+);
 
-/** The same cleaning as everywhere else: no web addresses, no emails, no control characters, one line of spaces, a length cap. */
+/** characters a person cannot see: zero widths, joiners, direction overrides, soft hyphens and the like */
+const INVISIBLE = new RegExp(String.raw`[\p{Cf}\u034f\u115f\u1160\u3164\uffa0]`, "gu");
+const MARKS = new RegExp(String.raw`\p{M}`, "gu");
+const LETTER = new RegExp(String.raw`\p{L}`, "u");
+
+/** The same cleaning as everywhere else: no web addresses (with or without https://), no emails, no coordinates or street addresses, no control or invisible characters, one line of spaces, a length cap. */
 export function cleanText(text: unknown, max: number): string {
   if (typeof text !== "string") return "";
-  return stripUrls(text)
-    .replace(EMAIL, " ")
+  // the invisible go first, so they cannot hide a name or a link from what follows
+  const visible = text
+    .normalize("NFC")
+    .replace(INVISIBLE, "")
     // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029]/g, " ");
+  return stripUrls(visible)
+    .replace(EMAIL, " ")
+    .replace(DOMAIN, " ")
+    .replace(COORDS, " ")
+    .replace(DMS, " ")
+    .replace(STREET, " ")
+    .replace(STREET_AFTER, " ")
     .replace(/[ \t]{2,}/g, " ")
+    .replace(/ +([,.;:!?])/g, "$1")
     .replace(/\n{3,}/g, "\n\n")
     .trim()
     .slice(0, max)
     .trim();
 }
+
+/** A title must hold letters a person can see: one made of invisible characters, marks or digits alone is refused. */
+export const titleOk = (title: string): boolean => title.length >= COMMONS_LIMITS.titleMin && LETTER.test(title);
 
 const num = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) ? Math.round(n * 100) / 100 : 0);
 const pt = (p: Point): Point => ({ x: num(p.x), y: num(p.y) });
@@ -328,7 +360,26 @@ function strings(v: unknown, out: string[], keys: string[], path = ""): void {
   }
 }
 
-const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+/**
+ * Text as it is compared: compatibility forms folded (full-width letters,
+ * ligatures), invisible characters gone, accents taken off (Jóhnathan is
+ * Johnathan), lower case, one space between words.
+ */
+const norm = (s: string) =>
+  s
+    .normalize("NFKD")
+    .replace(INVISIBLE, "")
+    .replace(MARKS, "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Letters written one by one with spaces or dots between ("J o h n", "j.o.h.n") joined up again, for comparing. */
+const SPACED = new RegExp(String.raw`(?<![\p{L}\p{N}])\p{L}(?:[\s.·*_-]+\p{L}(?![\p{L}\p{N}]))+`, "gu");
+function squash(s: string): string {
+  return s.replace(SPACED, (run) => run.replace(/[\s.·*_-]+/g, ""));
+}
 
 /** Does `needle` stand as its own word or phrase inside `hay` (both already normalized)? */
 function stands(hay: string, needle: string): boolean {
@@ -375,38 +426,38 @@ export function privateStrings(src: Source, signature = ""): { text: string; sho
     for (const r of n.replies) add(r.text, "a note");
   }
   for (const s of plan.elders.suggestions) {
-    add(s.name, "an elder's name");
+    add(s.name, "an elder's name", 2);
     add(s.text, "an elder's words");
   }
   for (const it of plan.items) {
-    add(it.childName, "a child's name");
+    add(it.childName, "a child's name", 2);
     add(it.round, "a later planting's name");
     add(it.variety, "a variety note");
     add(it.gift.findIt, "a gift note");
     add(it.gift.note, "a gift note");
   }
   for (const h of src.circle?.households ?? []) {
-    add(h.name, "a household's name");
+    add(h.name, "a household's name", 2);
     add(h.praise, "a household's praise");
   }
   for (const c of src.circle?.claims ?? []) {
-    add(c.name, "a guest's name");
+    add(c.name, "a guest's name", 2);
     add(c.note, "a claim note");
   }
   for (const o of src.circle?.offers ?? []) {
-    add(o.name, "a guest's name");
+    add(o.name, "a guest's name", 2);
     add(o.text, "an offer");
   }
   for (const r of src.circle?.rhymes ?? []) {
-    add(r.name, "a guest's name");
+    add(r.name, "a guest's name", 2);
     add(r.text, "a rhyme");
   }
   for (const j of src.after?.journal ?? []) {
-    add(j.name, "a journal name");
+    add(j.name, "a journal name", 2);
     add(j.text, "the journal");
   }
   for (const k of src.after?.kin ?? []) {
-    add(k.name, "a family name");
+    add(k.name, "a family name", 2);
     add(k.note, "a family note");
   }
   for (const e of Object.values(src.priv?.emails ?? {})) add(e, "an email", 5);
@@ -429,8 +480,9 @@ export function leaks(pub: PublicDesign, docs: Source, extra: string[] = []): st
   const keys: string[] = [];
   strings(pub, texts, keys);
   const hay = norm(texts.join("\n"));
+  const squashed = squash(hay);
   const found: string[] = [];
-  for (const p of privateStrings(docs, pub.by ?? "")) if (stands(hay, p.text)) found.push(p.shown);
+  for (const p of privateStrings(docs, pub.by ?? "")) if (stands(hay, p.text) || stands(squashed, p.text)) found.push(p.shown);
   for (const x of extra) {
     const t = norm(x);
     if (t.length >= 8 && hay.includes(t)) found.push(x);

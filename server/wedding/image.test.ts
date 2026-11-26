@@ -9,15 +9,17 @@ import type { AddressInfo } from "net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LIMITS, type Links } from "../../shared/wedding/types";
 import { registerWeddingRoutes, type WeddingHandle } from "./index";
+import { jpegOf, pngOf, webpOf } from "./imagefixtures";
 import { groundKey } from "./repo";
 import { memoryStore, type WeddingStore } from "./store";
 
 const T0 = Date.parse("2026-11-25T10:00:00.000Z");
 const DAY = 24 * 60 * 60 * 1000;
 
-const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
-const JPG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9, 9]);
-const WEBP = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 7, 7]);
+// small real files, 800 by 600 (the size the upload declares unless a test says otherwise)
+const PNG = pngOf(800, 600);
+const JPG = jpegOf(800, 600);
+const WEBP = webpOf(800, 600);
 
 interface Reply {
   status: number;
@@ -81,10 +83,12 @@ function setup(limits: Record<string, number> = {}) {
   const ctx = { server: undefined as unknown as ReturnType<ReturnType<typeof express>["listen"]>, base: "", store: memoryStore() as WeddingStore, handle: undefined as unknown as WeddingHandle, clock: T0 };
   beforeAll(async () => {
     const app = express();
+    // as in the real server: one proxy in front, so the test browsers' addresses come from X-Forwarded-For
+    app.set("trust proxy", 1);
     ctx.handle = registerWeddingRoutes(app, {
       store: ctx.store,
       now: () => ctx.clock,
-      limits: { create: 1000, give: 1000, mail: 1000, report: 1000, steps: 100000, image: 1000, ...limits },
+      limits: { create: 1000, give: 1000, mail: 1000, report: 1000, steps: 100000, stepsPartner: 100000, stepsGuest: 100000, stepsAddr: 100000, image: 1000, ...limits },
       mailer: async () => true,
     });
     ctx.server = app.listen(0);
@@ -121,7 +125,8 @@ describe("ground picture", () => {
 
   it("takes a picture, puts it under the map, and gives it back", async () => {
     const W = await land();
-    const r = await W.a.upload(W.sid, JPG, "image/jpeg", 1200, 900);
+    const big = jpegOf(1200, 900);
+    const r = await W.a.upload(W.sid, big, "image/jpeg", 1200, 900);
     expect(r.status).toBe(200);
     const img = r.body.view.plan.land.image;
     expect(img).toMatchObject({ pxW: 1200, pxH: 900, at: { x: 0, y: 0 }, scaled: false });
@@ -132,7 +137,7 @@ describe("ground picture", () => {
     // the second partner sees it in their view too
     const g = await W.bb.image(W.sidB, img.id);
     expect(g.status).toBe(200);
-    expect(Array.from(g.bytes)).toEqual(Array.from(JPG));
+    expect(Array.from(g.bytes)).toEqual(Array.from(big));
     expect(g.headers.get("content-type")).toBe("image/jpeg");
     expect(g.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
     expect(g.headers.get("x-content-type-options")).toBe("nosniff");
@@ -198,7 +203,10 @@ describe("ground picture", () => {
       expect((await W.a.upload(W.sid, PNG, "image/png", w, h)).status).toBe(400);
     }
     expect((await W.a.raw("POST", "/api/w/image", { sid: W.sid, type: "image/png", body: PNG as unknown as BodyInit })).status).toBe(400);
-    expect((await W.a.upload(W.sid, PNG, "image/png", 16, LIMITS.imagePx)).status).toBe(200);
+    expect((await W.a.upload(W.sid, pngOf(16, LIMITS.imagePx), "image/png", 16, LIMITS.imagePx)).status).toBe(200);
+    // the size declared must be the file's own
+    expect((await W.a.upload(W.sid, PNG, "image/png", 801, 600)).status).toBe(400);
+    expect((await W.a.upload(W.sid, pngOf(LIMITS.imagePx + 1, 20), "image/png", 20, 20)).status).toBe(400);
   });
 
   it("needs a session, and only partners may upload", async () => {

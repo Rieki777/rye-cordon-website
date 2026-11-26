@@ -541,6 +541,8 @@ describe("the routes", () => {
 
   beforeAll(async () => {
     const app = express();
+    // as in the real server: one proxy in front, so the test browsers' addresses come from X-Forwarded-For
+    app.set("trust proxy", 1);
     registerWeddingRoutes(app, {
       store: memoryStore(),
       limits: { create: 1000, library: 5 },

@@ -87,6 +87,19 @@ function cleanGift(g: Omit<ItemIn["gift"], "date"> & { date?: string | null }): 
   return out;
 }
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const sameEmail =(a: string | undefined, b: string | undefined) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+/** an id that really is a key of this plain object, never one it inherits ("constructor", "__proto__") */
+const owns = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+
+/** A song's address: only http and https are kept. Anything else (javascript:, data:, file:) is refused. */
+export function isWebAddress(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
 const onLand = (land: Pick<Land, "widthM" | "depthM">, p: Point) =>
   p.x >= 0 && p.x <= land.widthM && p.y >= 0 && p.y <= land.depthM;
 const clampTo = (land: Pick<Land, "widthM" | "depthM">, p: Point): Point => ({
@@ -260,7 +273,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
   };
 
   /** does this actor hold this claim? */
-  const owns = (c: Claim) =>
+  const holds = (c: Claim) =>
     (!!actor.guestId && c.guestId === actor.guestId) || (!!actor.householdId && c.householdId === actor.householdId);
 
   const liveClaim = (id: string) => {
@@ -275,7 +288,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     const c = circle.claims.find((x) => x.id === id)!;
     c.releasedAt = ctx.now;
     if (docs.day.arrived.includes(id)) mut("day").arrived = docs.day.arrived.filter((x) => x !== id);
-    if (id in docs.priv.guestEmails) delete mut("priv").guestEmails[id];
+    if (owns(docs.priv.guestEmails, id)) delete mut("priv").guestEmails[id];
   }
 
   /** build a stored item from what a partner sent */
@@ -349,6 +362,13 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
   switch (step.step) {
     /* ---- the couple ---- */
     case "couple.set": {
+      // the other seat's word, name and opening words may be set for them only until they join;
+      // after that each writes their own
+      if (step.seat !== seat() && docs.plan.couple.seats[step.seat].joined) {
+        if (step.word !== undefined || step.name !== undefined || step.ownWords !== undefined) {
+          throw new StepError("not-allowed", "their own name, word and opening words");
+        }
+      }
       const s = mut("plan").couple.seats[step.seat];
       if (step.word) s.word = step.word;
       if (step.name !== undefined) {
@@ -596,7 +616,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       for (const n of plan.notes) if (n.itemId === step.id) delete n.itemId;
       for (const s of plan.elders.suggestions) if (s.itemId === step.id) delete s.itemId;
       const day = docs.day;
-      if (day.order.includes(step.id) || day.spots?.[step.id] !== undefined || day.planted.includes(step.id)) {
+      if (day.order.includes(step.id) || (!!day.spots && owns(day.spots, step.id)) || day.planted.includes(step.id)) {
         const d = mut("day");
         d.order = d.order.filter((x) => x !== step.id);
         if (d.spots) delete d.spots[step.id];
@@ -734,7 +754,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       mut("circle");
       for (const c of live) releaseClaim(c.id);
       out.circle.households = out.circle.households.filter((h) => h.id !== step.id);
-      delete mut("priv").gens.households[step.id];
+      if (owns(docs.priv.gens.households, step.id)) delete mut("priv").gens.households[step.id];
       break;
     }
 
@@ -777,7 +797,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
     case "claim.release": {
       const c = liveClaim(step.id);
-      if (!isPartner && !owns(c)) throw new StepError("not-yours", "claim");
+      if (!isPartner && !holds(c)) throw new StepError("not-yours", "claim");
       releaseClaim(c.id);
       break;
     }
@@ -791,9 +811,27 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       break;
     }
     case "claim.mine": {
+      // On a new phone: "this one is mine". It may never seize a claim that belongs to a live other person:
+      // a household's claim only to a session of that same household; a claim made through the open guest
+      // link only with the email that was kept for it (the couple can set one with claim.email); nothing else.
       const c = liveClaim(step.id);
       if (!sameName(c.name, step.name)) throw new StepError("not-yours", "claim");
+      if (c.householdId) {
+        if (actor.role !== "household" || actor.householdId !== c.householdId) throw new StepError("not-yours", "claim");
+      } else {
+        const kept = owns(docs.priv.guestEmails, c.id) ? docs.priv.guestEmails[c.id] : undefined;
+        if (c.byCouple || actor.role !== "guest" || !sameEmail(kept, step.email)) throw new StepError("not-yours", "claim");
+      }
+      if (c.guestId === actor.guestId) break;
       mut("circle").claims.find((x) => x.id === c.id)!.guestId = actor.guestId;
+      break;
+    }
+    case "claim.email": {
+      // the couple keeps (or clears) the email a guest can use to say "this one is mine" on another phone
+      const c = liveClaim(step.id);
+      const p = mut("priv");
+      if (step.email?.trim()) p.guestEmails[c.id] = step.email.trim();
+      else if (owns(p.guestEmails, c.id)) delete p.guestEmails[c.id];
       break;
     }
 
@@ -858,6 +896,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
     case "song.add": {
       if (docs.circle.songs.length >= MAX_SONGS) throw new StepError("full", "songs");
+      if (step.url && !isWebAddress(step.url)) throw new StepError("bad", "a song's address is http or https");
       id = ctx.id();
       mut("circle").songs.push({ id, title: step.title, ...(step.url ? { url: step.url } : {}) });
       break;
@@ -945,7 +984,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
     case "day.arrive": {
       const c = liveClaim(step.claimId);
-      if (!isPartner && !owns(c)) throw new StepError("not-yours", "claim");
+      if (!isPartner && !holds(c)) throw new StepError("not-yours", "claim");
       const d = mut("day");
       d.arrived = d.arrived.filter((x) => x !== c.id);
       if (step.here) d.arrived.push(c.id);
@@ -954,7 +993,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     case "item.planted": {
       itemOrThrow(step.itemId);
       if (!isPartner) {
-        const held = docs.circle.claims.some((c) => c.itemId === step.itemId && isLive(c) && owns(c));
+        const held = docs.circle.claims.some((c) => c.itemId === step.itemId && isLive(c) && holds(c));
         if (!held) throw new StepError("not-yours", "item");
       }
       const d = mut("day");
@@ -992,6 +1031,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       const after = docs.after;
       if (after.journal.length >= LIMITS.journal) throw new StepError("full", "journal");
       if (step.photo && after.journal.filter((j) => j.photo).length >= LIMITS.photos) throw new StepError("full", "photos");
+      // a photo goes on one note only: borrowing another note's photo (a private one, say) would show it to whoever reads the new note
+      if (step.photo && after.journal.some((j) => j.photo?.id === step.photo!.id)) throw new StepError("taken", "photo");
       if (step.itemId) itemOrThrow(step.itemId);
       id = ctx.id();
       if (isPartner) {
@@ -1009,7 +1050,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         });
       } else {
         if (!step.itemId || !step.name) throw new StepError("bad", "a guest names the tree and themselves");
-        const held = docs.circle.claims.some((c) => c.itemId === step.itemId && isLive(c) && owns(c));
+        const held = docs.circle.claims.some((c) => c.itemId === step.itemId && isLive(c) && holds(c));
         if (!held) throw new StepError("not-yours", "item");
         const name = needText(step.name);
         const text = needText(step.text);
@@ -1071,7 +1112,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           break;
         case "household": {
           if (!step.id) throw new StepError("bad", "household id");
-          if (!(step.id in gens.households)) throw new StepError("not-found", "household");
+          if (!owns(gens.households, step.id) || !docs.circle.households.some((h) => h.id === step.id)) throw new StepError("not-found", "household");
           gens.households[step.id] += 1;
           break;
         }

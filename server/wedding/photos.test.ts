@@ -11,15 +11,17 @@ import type { AddressInfo } from "net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LIMITS, type Links } from "../../shared/wedding/types";
 import { registerWeddingRoutes, type WeddingHandle } from "./index";
+import { jpegOf, pngOf, webpOf } from "./imagefixtures";
 import { GRACE_MS, UNATTACHED_MS } from "./photos";
 import { memoryStore, type WeddingStore } from "./store";
 
 const T0 = Date.parse("2026-11-25T10:00:00.000Z");
 const MIN = 60 * 1000;
 
-const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
-const JPG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9, 9]);
-const WEBP = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 7, 7]);
+// small real files, 800 by 600 (the size the upload declares unless a test says otherwise)
+const PNG = pngOf(800, 600);
+const JPG = jpegOf(800, 600);
+const WEBP = webpOf(800, 600);
 
 interface Reply {
   status: number;
@@ -81,10 +83,12 @@ function setup(limits: Record<string, number> = {}) {
   const ctx = { server: undefined as unknown as ReturnType<ReturnType<typeof express>["listen"]>, base: "", store: memoryStore() as WeddingStore, handle: undefined as unknown as WeddingHandle, clock: T0 };
   beforeAll(async () => {
     const app = express();
+    // as in the real server: one proxy in front, so the test browsers' addresses come from X-Forwarded-For
+    app.set("trust proxy", 1);
     ctx.handle = registerWeddingRoutes(app, {
       store: ctx.store,
       now: () => ctx.clock,
-      limits: { create: 1000, give: 1000, mail: 1000, report: 1000, steps: 100000, image: 1000, photo: 1000, ...limits },
+      limits: { create: 1000, give: 1000, mail: 1000, report: 1000, steps: 100000, stepsPartner: 100000, stepsGuest: 100000, stepsAddr: 100000, image: 1000, photo: 1000, ...limits },
       mailer: async () => true,
     });
     ctx.server = app.listen(0);
@@ -132,7 +136,8 @@ describe("journal photos", () => {
 
   it("takes a photo from a partner, keeps it with a note, and gives it back with the right headers", async () => {
     const W = await land();
-    const up = await W.a.upload(W.sid, JPG, "image/jpeg", 1200, 900);
+    const big = jpegOf(1200, 900);
+    const up = await W.a.upload(W.sid, big, "image/jpeg", 1200, 900);
     expect(up.status).toBe(200);
     expect(up.body.id).toMatch(/^[A-Za-z0-9_-]{16}$/);
     expect(await photoKeys(W.wid)).toEqual([`weddings/${W.wid}/photo-${up.body.id}`]);
@@ -141,7 +146,7 @@ describe("journal photos", () => {
 
     const g = await W.bb.photo(W.sidB, up.body.id);
     expect(g.status).toBe(200);
-    expect(Array.from(g.bytes)).toEqual(Array.from(JPG));
+    expect(Array.from(g.bytes)).toEqual(Array.from(big));
     expect(g.headers.get("content-type")).toBe("image/jpeg");
     expect(g.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
     expect(g.headers.get("x-content-type-options")).toBe("nosniff");

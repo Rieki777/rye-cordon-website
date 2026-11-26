@@ -164,15 +164,21 @@ export const stepSchema = z.discriminatedUnion("step", [
   s("claim.release", { id }),
   /** the couple answers a "talk with us first" claim */
   s("claim.confirm", { id, yes: z.boolean() }),
-  /** on a new phone: "this one is mine", matched by the name used when claiming */
-  s("claim.mine", { id, name: text(LIMITS.name) }),
+  /**
+   * On a new phone: "this one is mine", matched by the name used when claiming. A household's claim moves
+   * only to that household's own link; a claim made through the open guest link needs the email kept for it.
+   */
+  s("claim.mine", { id, name: text(LIMITS.name), email: z.string().trim().email().max(320).optional() }),
+  /** the couple keeps (or clears, with null) the email a guest can use to find their claim on another phone */
+  s("claim.email", { id, email: z.string().trim().email().max(320).nullable() }),
   s("offer.add", { name: text(LIMITS.name), text: text(LIMITS.note) }),
   s("offer.place", { id, itemId: id }),
   s("offer.decline", { id }),
   // the festivities
   s("rhyme.add", { name: text(LIMITS.name), text: text(LIMITS.rhyme) }),
   s("rhyme.hide", { id, hidden: z.boolean() }),
-  s("song.add", { title: text(LIMITS.name), url: z.string().trim().url().max(LIMITS.url).optional() }),
+  /** a song, and where to hear it: an http or https address only */
+  s("song.add", { title: text(LIMITS.name), url: z.string().trim().url().max(LIMITS.url).regex(/^https?:\/\//i).optional() }),
   s("song.remove", { id }),
   s("gathering.add", { date: ymd, time: hm.optional(), title: text(LIMITS.name), where: softText(LIMITS.name).optional(), note: softText(LIMITS.note).optional() }),
   s("gathering.update", { id, date: ymd.optional(), time: hm.nullable().optional(), title: text(LIMITS.name).optional(), where: softText(LIMITS.name).optional(), note: softText(LIMITS.note).optional() }),
@@ -229,7 +235,7 @@ export const STEP_ROLES: Record<StepName, Role[]> = {
   "suggestion.add": ["elder"], "suggestion.decide": P, "elders.bless": P,
   "settings.set": P,
   "household.add": P, "household.update": P, "household.remove": P,
-  "claim.add": CIRCLE, "claim.release": CIRCLE, "claim.confirm": P, "claim.mine": GUESTS,
+  "claim.add": CIRCLE, "claim.release": CIRCLE, "claim.confirm": P, "claim.mine": GUESTS, "claim.email": P,
   "offer.add": GUESTS, "offer.place": P, "offer.decline": P,
   "rhyme.add": CIRCLE, "rhyme.hide": P, "song.add": P, "song.remove": P,
   "gathering.add": P, "gathering.update": P, "gathering.remove": P,

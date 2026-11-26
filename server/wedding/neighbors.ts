@@ -23,6 +23,7 @@
 import type { Request, Response, Router } from "express";
 import { roundPin, validPin } from "../../shared/wedding/place";
 import { GBIF_FACET, NEIGHBORS, type GbifFacet } from "../../shared/wedding/neighbors";
+import { hostOf, outbound, type Outbound } from "./outbound";
 
 const BASE = "https://api.gbif.org/v1/occurrence/search";
 export const NEIGHBORS_CREDIT = "Records from GBIF.org";
@@ -49,6 +50,8 @@ export interface NeighborsOptions {
   now?: () => number;
   timeoutMs?: number;
   retryDelayMs?: number;
+  /** the server's budget for outside hosts. Default: the shared one, unless a test gives its own fetch. */
+  outbound?: Outbound | null;
 }
 
 /** our taxa grouped by the facet they are counted under */
@@ -82,6 +85,7 @@ export function createNeighbors(opts: NeighborsOptions = {}): NeighborsClient {
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
   const retryDelayMs = opts.retryDelayMs ?? 400;
   const groups = byFacet();
+  const budget = opts.outbound !== undefined ? opts.outbound : opts.fetch ? null : outbound;
 
   const cache = new Map<string, { at: number; seen: Record<string, number> }>();
   const running = new Map<string, Promise<SeenResult>>();
@@ -98,6 +102,8 @@ export function createNeighbors(opts: NeighborsOptions = {}): NeighborsClient {
 
   /** one request; the parsed counts, or whether it is worth trying again (never throws) */
   async function once(url: string): Promise<{ counts: Map<number, number> } | { retry: boolean }> {
+    // the whole server's share of GBIF is spent: answer as if it were down
+    if (budget && !budget.take(hostOf(url))) return { retry: false };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {

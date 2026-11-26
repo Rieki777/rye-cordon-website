@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { COMMONS_ID, indexEntry, leaks, planOfPublic, publicCopy, thumbOf, type PublicDesign } from "../../shared/wedding/commons";
 import { demoDocs } from "../../shared/wedding/demo";
 import type { Docs, Shared } from "../../shared/wedding/types";
+import { pngOf } from "./imagefixtures";
 import type { Mail } from "./mail";
 import { registerWeddingRoutes, type WeddingHandle } from "./index";
 import { TAKEN_DOWN } from "../../shared/wedding/copy";
@@ -199,7 +200,8 @@ interface Reply {
   bytes: Uint8Array;
 }
 let ipCounter = 0;
-const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+// a small real picture, 800 by 600, as the upload declares
+const PNG = pngOf(800, 600);
 
 class Browser {
   jar = new Map<string, string>();
@@ -257,10 +259,12 @@ function setup(limits: Record<string, number> = {}, wrap: (s: WeddingStore) => W
   };
   beforeAll(async () => {
     const app = express();
+    // as in the real server: one proxy in front, so the test browsers' addresses come from X-Forwarded-For
+    app.set("trust proxy", 1);
     ctx.handle = registerWeddingRoutes(app, {
       store: wrap(ctx.store),
       now: () => ctx.clock,
-      limits: { create: 1000, give: 1000, mail: 1000, report: 1000, steps: 100000, image: 1000, share: 1000, spaceRead: 100000, spaceReport: 1000, ...limits },
+      limits: { create: 1000, give: 1000, mail: 1000, report: 1000, steps: 100000, stepsPartner: 100000, stepsGuest: 100000, stepsAddr: 100000, image: 1000, share: 1000, shareAddr: 1000, spaceRead: 100000, spaceReport: 1000, ...limits },
       mailer: async (m) => {
         ctx.mails.push(m);
         return true;
@@ -298,7 +302,7 @@ describe("sharing, renewing and making private", () => {
     const stranger = new Browser(ctx.base);
     const got = await stranger.raw("GET", `/api/space/designs/${id}`);
     expect(got.status).toBe(200);
-    expect(got.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(got.headers.get("cache-control")).toBe("no-cache");
     expect(got.headers.getSetCookie()).toEqual([]);
     expect(stranger.jar.size).toBe(0);
     expect(got.body).toMatchObject({ id, kind: "land", title: "Hill Farm food forest", about: "Our first year.", by: "A friend of the land", picture: false });

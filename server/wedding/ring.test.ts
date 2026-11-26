@@ -620,7 +620,7 @@ describe("kin and who the land is for", () => {
     expect(gone.docs.after.kin).toBeUndefined();
   });
 
-  it("lets partners say who the land is for, shows it to everyone, and lets them take it out", () => {
+  it("lets partners say who the land is for, keeps it to the two of them, and lets them take it out", () => {
     const empty = render(stages.living, "partner");
     expect(empty).toContain("Who this land is for");
     expect(empty).toContain("This land is for");
@@ -630,9 +630,10 @@ describe("kin and who the land is for", () => {
     const mine = render(stages.living, "partner", said);
     expect(mine).toContain("Our children, and theirs.");
     expect(mine).toContain("Take it out");
+    // who the land is for is the partners' own words: a household is never sent them (shared/wedding/view.ts)
     const theirs = render(stages.living, "household", said);
-    expect(theirs).toContain("Who this land is for");
-    expect(theirs).toContain("Our children, and theirs.");
+    expect(theirs).not.toContain("Who this land is for");
+    expect(theirs).not.toContain("Our children, and theirs.");
     expect(theirs).not.toContain("Take it out");
     expect(render(stages.living, "household")).not.toContain("Who this land is for");
     const set = run(freshWedding(), { step: "settings.set", forWhom: "Our children." }, PA);

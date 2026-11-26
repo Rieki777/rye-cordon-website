@@ -100,10 +100,12 @@ function suite(kind: string, makeStore: () => WeddingStore) {
     beforeAll(async () => {
       store = makeStore();
       const app = express();
+      // as in the real server: one proxy in front, so the test browsers' addresses come from X-Forwarded-For
+      app.set("trust proxy", 1);
       handle = registerWeddingRoutes(app, {
         store,
         now: () => clock,
-        limits: { create: 1000, give: 1000, mail: 1000, report: 1000, steps: 100000 },
+        limits: { create: 1000, give: 1000, mail: 1000, report: 1000, steps: 100000, stepsPartner: 100000, stepsGuest: 100000, stepsAddr: 100000 },
         mailer: async (m) => {
           mails.push(m);
           return true;
@@ -530,6 +532,8 @@ function suite(kind: string, makeStore: () => WeddingStore) {
     it("answers 429 when an address goes over a limit", async () => {
       const store2 = memoryStore();
       const app = express();
+      // as in the real server: one proxy in front, so the test browsers' addresses come from X-Forwarded-For
+      app.set("trust proxy", 1);
       registerWeddingRoutes(app, { store: store2, now: () => clock, limits: { create: 2, give: 2, mail: 2, report: 1, steps: 6 }, mailer: async () => true });
       const s = app.listen(0);
       await new Promise<void>((r) => s.once("listening", r));
@@ -558,9 +562,12 @@ function suite(kind: string, makeStore: () => WeddingStore) {
         expect((await claim("a")).status).toBe(200);
         expect((await claim("b")).status).toBe(200);
         expect((await claim("c")).status).toBe(429);
-        // per wedding: 6 steps an hour in all (two by the couple, three claims, one more)
+        // per design: 6 of the circle's steps an hour that applied (the two claims and four more);
+        // the refused third claim is not counted, and the partners are never held back by the circle
+        for (let n = 0; n < 4; n++) expect((await g.do(gs, { step: "item.planted", itemId: item.body.id, planted: n % 2 === 0 })).status).toBe(200);
+        expect((await g.do(gs, { step: "item.planted", itemId: item.body.id, planted: true })).status).toBe(429);
         expect((await w.do(sid, { step: "day.at", at: 1 })).status).toBe(200);
-        expect((await w.do(sid, { step: "day.at", at: 2 })).status).toBe(429);
+        expect((await w.do(sid, { step: "day.at", at: 2 })).status).toBe(200);
         // mail
         const m = new Browser(url);
         expect((await m.req("POST", "/api/w/magic", { body: { email: "a@b.co" } })).status).toBe(200);

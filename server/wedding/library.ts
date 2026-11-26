@@ -21,6 +21,7 @@ import {
   type LibraryPlant,
 } from "../../shared/wedding/library";
 import type { Layer } from "../../shared/wedding/types";
+import { hostOf, outbound, type Outbound } from "./outbound";
 
 const BASE = "https://permapeople.org/api";
 const MAX_IN_FLIGHT = 4;
@@ -48,6 +49,8 @@ export interface LibraryOptions {
   now?: () => number;
   timeoutMs?: number;
   retryDelayMs?: number;
+  /** the server's budget for outside hosts. Default: the shared one, unless a test gives its own fetch. */
+  outbound?: Outbound | null;
 }
 
 /** lower case, one space between words */
@@ -71,6 +74,7 @@ export function createLibrary(opts: LibraryOptions = {}): LibraryClient {
   const now = opts.now ?? Date.now;
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
   const retryDelayMs = opts.retryDelayMs ?? 400;
+  const budget = opts.outbound !== undefined ? opts.outbound : opts.fetch ? null : outbound;
 
   const cache = new Map<string, { at: number; plants: LibraryPlant[] }>();
   const running = new Map<string, Promise<LibraryResult>>();
@@ -93,6 +97,8 @@ export function createLibrary(opts: LibraryOptions = {}): LibraryClient {
     const keyId = e.PERMAPEOPLE_KEY_ID;
     const secret = e.PERMAPEOPLE_KEY_SECRET;
     if (!keyId || !secret) return { retry: false };
+    // the whole server's share of Permapeople is spent: answer as if it were down
+    if (budget && !budget.take(hostOf(BASE + path))) return { retry: false };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {

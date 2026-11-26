@@ -407,7 +407,9 @@ describe("GET /api/w/neighbors", () => {
 
   beforeAll(async () => {
     const app = express();
-    registerWeddingRoutes(app, { store: memoryStore(), limits: { create: 1000, steps: 100000, place: 100, neighbors: 4 }, neighbors: client, place, mailer: async () => true });
+    // as in the real server: one proxy in front, so the test browsers' addresses come from X-Forwarded-For
+    app.set("trust proxy", 1);
+    registerWeddingRoutes(app, { store: memoryStore(), limits: { create: 1000, steps: 100000, stepsPartner: 100000, stepsGuest: 100000, stepsAddr: 100000, place: 100, neighbors: 4 }, neighbors: client, place, mailer: async () => true });
     server = app.listen(0);
     await new Promise<void>((r) => server.once("listening", r));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -471,6 +473,8 @@ describe("GET /api/w/neighbors", () => {
 describe("the offline answer", () => {
   it("is an empty list marked offline, with the credit, and never an error", async () => {
     const app = express();
+    // as in the real server: one proxy in front, so the test browsers' addresses come from X-Forwarded-For
+    app.set("trust proxy", 1);
     const down = (async () => json({}, 503)) as unknown as typeof fetch;
     const place = { lookup: async (lat: number, lon: number) => ({ lat, lon, koppen: "Cfb", zone: 9, credit: "x", at: "2026-11-25T00:00:00.000Z" }) };
     registerWeddingRoutes(app, { store: memoryStore(), limits: { create: 1000 }, neighbors: createNeighbors({ fetch: down, retryDelayMs: 1 }), place, mailer: async () => true });

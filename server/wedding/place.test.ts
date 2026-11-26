@@ -959,11 +959,13 @@ describe("POST /api/w/place", () => {
 
   beforeAll(async () => {
     const app = express();
+    // as in the real server: one proxy in front, so the test browsers' addresses come from X-Forwarded-For
+    app.set("trust proxy", 1);
     handle = registerWeddingRoutes(app, {
       store: memoryStore(),
       now: () => T0,
       place,
-      limits: { create: 1000, steps: 100000, place: 3 },
+      limits: { create: 1000, steps: 100000, stepsPartner: 100000, stepsGuest: 100000, stepsAddr: 100000, place: 3 },
       mailer: async () => true,
     });
     server = app.listen(0);

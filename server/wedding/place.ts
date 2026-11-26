@@ -49,6 +49,7 @@ import {
   type EcoTable,
 } from "../../shared/wedding/place";
 import type { Climate, Docs, PlaceFacts, View } from "../../shared/wedding/types";
+import { hostOf, outbound, type Outbound } from "./outbound";
 
 const ARCHIVE = "https://archive-api.open-meteo.com/v1/archive";
 const ELEVATION = "https://api.open-meteo.com/v1/elevation";
@@ -78,6 +79,8 @@ export interface PlaceOptions {
   retryDelayMs?: number;
   /** the ecoregion grid: data, null for none, or a loader. Default: the files beside this one. */
   eco?: EcoData | null | (() => Promise<EcoData | null>);
+  /** the server's budget for outside hosts. Default: the shared one, unless a test gives its own fetch. */
+  outbound?: Outbound | null;
 }
 
 /* ---------------- the ecoregion files ---------------- */
@@ -129,6 +132,7 @@ export function createPlace(opts: PlaceOptions = {}): PlaceClient {
   const now = opts.now ?? Date.now;
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
   const retryDelayMs = opts.retryDelayMs ?? 500;
+  const budget = opts.outbound !== undefined ? opts.outbound : opts.fetch ? null : outbound;
 
   const cache = new Map<string, { at: number; facts: PlaceFacts }>();
   const running = new Map<string, Promise<PlaceFacts | null>>();
@@ -161,6 +165,8 @@ export function createPlace(opts: PlaceOptions = {}): PlaceClient {
 
   /** one request; the parsed body, or whether it is worth trying again (never throws) */
   async function once(url: string): Promise<{ body: unknown } | { retry: boolean }> {
+    // the whole server's share of this host is spent: answer as if it were down
+    if (budget && !budget.take(hostOf(url))) return { retry: false };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {
