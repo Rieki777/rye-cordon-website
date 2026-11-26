@@ -38,6 +38,14 @@ jobs:
         run: node scripts/a11y.mjs http://localhost:3000
       # The server lets one address make 5 new designs an hour, so the two end to end
       # scripts each get a fresh server start (the wedding one makes 5, the other 4).
+      # the access scan makes a design of its own, and a server lets one address begin five an hour: a fresh server for the next script
+      - name: Start the site again for the wedding rite
+        run: |
+          kill "$(cat server.pid)" || true
+          sleep 2
+          JWT_SECRET="$(openssl rand -hex 32)" WEDDING_STORE=memory NODE_ENV=production PORT=3000 node dist/index.js > server-rite.log 2>&1 &
+          echo $! > server.pid
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/health && break; sleep 1; done
       - name: The wedding rite, end to end (desktop and an emulated iPhone 13)
         timeout-minutes: 8
         run: node scripts/wedding-e2e.mjs http://localhost:3000
@@ -58,4 +66,5 @@ jobs:
         if: failure()
         run: |
           cat server.log
+          cat server-rite.log 2>/dev/null || true
           cat server-space.log 2>/dev/null || true
