@@ -4,6 +4,35 @@ Written on 2026-11-26, after one full walk of the app from both sides: the peopl
 
 The order is by weight: the first group touches whether a person can lose their work or be surprised; the second is about ease on a phone; the third is polish.
 
+## 0. What "Share locations" will stand on
+
+Rye decided on 2026-11-26 that the speech will not be run live from phones: each person gets a page that shows where their things go, and later their own dot on the map (the first item of `docs/plans/space-of-love-next.md`). The day's phone choreography was walked once, as it is, and it works: on the live site "Your turn" reached the household's phone in under a second and the planted count in about three. It was not polished. These notes are about the two parts the new build will reuse: how a household finds its spots today, and Walk the land.
+
+### What already works, and can be kept
+
+- **Every thing has a numbered spot and a walk from the gate.** A household that chose an apple reads "you will stand on spot 47" and "From the gate, walk about 45 m north and 8 m east. It is near the sleeping place." A row planted on the day gets one number and "The row runs east from there", with "Your stretch is plants 1 to 3 of 10". A thing with no spot says "bring it to the gate".
+- **The map on a gift's page rings my spots in gold**, each with its number and my name, and it shows all of my spots at once, not only the one whose page is open.
+- **Walk the land's fit is exact.** With a made-up location: tied the map at two spots 75 m apart, walked to a point 25 m east and 15 m south of the first, and "Put it here" placed the tree at exactly that point on the map. The live dot stood on the same point and moved with the location. The walk on a phone with a real location (the land walk) read "Good to about 5 meters" and placed things where the person stood.
+
+### What the new page will need, seen from a household's phone
+
+- **There is no one page of "where my things go".** Before the day begins, the household's day page lists numbers and walks with no map. The map with my spots is on each gift's page, and on the "Your turn" screen, which is going away. The new page is this list and that map together.
+- **The gate has no name on the map.** Every walk starts "From the gate", and on a phone the gate is a small painted thing at the land's edge with no label. Name it, and draw a faint line from the gate to each of my spots.
+- **The walks are in compass words.** "45 m north and 8 m east" needs a person to know north; the map has a small N arrow and nothing else. Once a person's dot is on the map this matters less, but until then "from the gate, toward the pond, a little left of the sleeping place" (landmarks first, meters second) would be easier to follow, and the phone's compass could turn the map to face the way they are standing.
+- **My spots are small.** The map is about 356 by 261 px on a phone with around 70 rings on it, each about 12 px. Mine are gold but no larger. Open the map already zoomed to fit the gate and my spots, draw my rings larger, and quiet everyone else's numbers.
+- **A row shows the whole row, not my part.** The gold band runs the row's full length, and "plants 1 to 3 of 10" needs someone to know which end is the start. Mark my stretch on the map, with the end to count from.
+- **Things for a later season are not on the day's list.** They show only after the day, under "Plants you are bringing for later". The new page should say which planting day each thing belongs to.
+- **Two stretches by one person are two entries** (see 1.5).
+
+### What Walk the land will need before others can use it
+
+- **It lives in the design's Land tab**, so only the people putting the day on can reach it. A household has no way to see a dot.
+- **The fit is kept in the designer's own browser only** (`wr-walk-fit-<plan id>` in local storage, with the land's exact latitude and longitude). The design holds nothing of it, so a second phone, or the same person on another device, has to tie the map again. Rye's yes to keeping the fit in the design is recorded in the next list. When it is kept, it is the exact place of the land: it must never go into a shared copy, and a household's view should carry only what its dot needs.
+- **Nothing says how good the fit is.** Two taps always produce a fit. If the map's scale is a guess (a picture whose scale was never set), the fit quietly stretches the land. The fit already knows the ratio between the map's meters and the earth's: show it when it is off by more than a few percent ("your map is about 8 percent smaller than the land; set the scale, or tie it again").
+- **Small land.** The tool says a phone is too coarse for a small yard. On the live walk the yard was 149 square meters, where 5 meters of error is a third of the land: for small land the page should lead with landmarks and spot numbers, and offer the dot as a rough help.
+- **The dot is only a dot.** No ring for how sure it is, and no heading. Both help a person choose between two near spots.
+- **On a phone each "Put it here" opens the thing's sheet over the walk card** (see 2.2). The same care applies to the new page: the map and my list should stay on screen while I walk.
+
 ## 1. So nobody is lost or surprised
 
 ### 1.1 A land design never shows its private link
