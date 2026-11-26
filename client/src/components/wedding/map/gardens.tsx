@@ -208,7 +208,8 @@ export const Garden = memo(function Garden({ item, foot, season, ink, w, d, art,
       const pick = Math.floor(tr() * FRUIT_LEAF.length);
       const leaf = winter ? null : season === "autumn" ? FRUIT_AUTUMN[pick] : season === "spring" ? mix(FRUIT_LEAF[pick], "#b8d870", 0.28) : FRUIT_LEAF[pick];
       const r = (across * (0.86 + tr() * 0.28)) / 2;
-      return crown({ cx: p.x, cy: p.y, r, u, rnd: tr, season, ink, later: false, leaf, blossom: !ink && season === "spring" ? FRUIT_BLOSSOM[pick] : undefined, fruit: !ink && season === "autumn" && pick % 2 === 0 ? "#c43d2a" : undefined, art, plain: true }, `t${i}`);
+      // blossom, fruit and leaf tone have their own stream, so each tree keeps its shape through the year
+      return crown({ cx: p.x, cy: p.y, r, u, rnd: tr, paint: rng(`tree:${item.id}:${i}:paint`), geo: ink ? undefined : `tree:${item.id}:${i}`, season, ink, later: false, leaf, blossom: !ink && season === "spring" ? FRUIT_BLOSSOM[pick] : undefined, fruit: !ink && season === "autumn" && pick % 2 === 0 ? "#c43d2a" : undefined, art, plain: true }, `t${i}`);
     });
     const ringR = Math.max(across * 0.85, 1 * u, youngNow && years === 0 ? 1.15 : 0);
     const between = spots(x0 + gw * 0.03, y0 + gh * 0.03, gw * 0.94, gh * 0.94, Math.max(3.3, 2.4 * u) * coarse, 40, rnd, 0.3);

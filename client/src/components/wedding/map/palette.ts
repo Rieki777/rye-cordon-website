@@ -99,10 +99,17 @@ export function rng(seed: string): () => number {
 
 /* ---------------- color helpers ---------------- */
 
+// a map of a thousand plants asks for the same few dozen colors again and again: each is read once
+const PARSED = new Map<string, [number, number, number]>();
 function parse(hex: string): [number, number, number] {
+  const got = PARSED.get(hex);
+  if (got) return got;
   const h = hex.replace("#", "");
   const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h.padEnd(6, "0");
-  return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
+  const out: [number, number, number] = [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
+  if (PARSED.size > 4000) PARSED.clear();
+  PARSED.set(hex, out);
+  return out;
 }
 
 const to2 = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");

@@ -223,6 +223,12 @@ export const PlantMarks = memo(
     // a row of shrubs is one flowing hedge; a row of trees stands up out of it
     const hedge = inRow && shrub && !isLayer;
     const rowPts: Point[] = [];
+    // the blossom and fruit dots of the patch's smallest plants, by color, drawn as one path each
+    const pooled = new Map<string, Point[]>();
+    const pool = many && !ink ? (color: string, pts: Point[]) => pooled.set(color, [...(pooled.get(color) ?? []), ...pts]) : undefined;
+    // and in winter the bare limbs of those smallest plants, as one path (a fainter one for plants that come later)
+    const limbs = { now: "", later: "", nowTwigs: "", laterTwigs: "" };
+    const limbPool = many && !ink ? (d: string, twigs: string, isLater: boolean) => void (isLater ? ((limbs.later += d), (limbs.laterTwigs += twigs)) : ((limbs.now += d), (limbs.nowTwigs += twigs))) : undefined;
 
     // a row is planted by hand: no two plants stand quite on the string
     const along = item.row && item.at ? Math.atan2(item.row.y - item.at.y, item.row.x - item.at.x) + Math.PI / 2 : 0;
@@ -245,9 +251,11 @@ export const PlantMarks = memo(
     pts.forEach((pt, i) => {
       const seed = `${item.id}:${i}`;
       const rnd = rng(seed);
+      // the season's colors and pictures come from a stream of their own, so every shape stays the same from season to season
+      const paint = rng(`${seed}:paint`);
       // a hedge is kept a little narrower than its shrubs would grow alone, so the trees of the fence stand clear above it
       const r = (nominal * (many ? 0.84 + rnd() * 0.32 : 1) * (hedge ? 0.82 : 1)) / 2;
-      const base = leafFor(leaf, evergreen, plant?.colors.autumn, small, season, rnd);
+      const base = leafFor(leaf, evergreen, plant?.colors.autumn, small, season, paint);
       let p = pt;
       if (item.row && many) {
         const t = pts.length > 1 ? i / (pts.length - 1) : 0;
@@ -263,18 +271,18 @@ export const PlantMarks = memo(
       let blossomP = blossomHere;
       let fruitP = fruitHere;
       if (hedge && !ink && base !== null) {
-        const k = Math.floor(rnd() * HEDGE_GREEN.length);
+        const k = Math.floor(paint() * HEDGE_GREEN.length);
         leafHere = season === "autumn" ? HEDGE_AUTUMN[k] : season === "spring" ? mix(HEDGE_GREEN[k], "#b8d870", 0.25) : HEDGE_GREEN[k];
-        const turn = rnd();
+        const turn = paint();
         if (season === "spring" && turn < 0.42) blossomP = HEDGE_BLOSSOM[Math.floor(turn * 9.5)];
         if ((season === "summer" || season === "autumn") && turn < 0.4) fruitP = HEDGE_FRUIT[Math.floor(turn * 10)];
       }
       if (isLayer) {
         const dot = blossomHere ?? fruitHere ?? (plant ? undefined : season === "spring" ? "#f6d9e4" : season === "summer" || season === "autumn" ? "#d0663f" : undefined);
-        marks.push(<g key={i}>{layerGlyph({ layer: item.layer!, cx: p.x, cy: p.y, r, u, ink, later, season, base, dot, rnd, seed, art, conifer, words: `${words} ${item.label.toLowerCase()}`, blossom: blossomHere, fruit: fruitHere })}</g>);
+        marks.push(<g key={i}>{layerGlyph({ layer: item.layer!, cx: p.x, cy: p.y, r, u, ink, later, season, base, dot, rnd, paint, seed, art, conifer, words: `${words} ${item.label.toLowerCase()}`, blossom: blossomHere, fruit: fruitHere })}</g>);
         return;
       }
-      marks.push(crown({ cx: p.x, cy: p.y, r, u, rnd, season, ink, leaf: leafHere, shrub, conifer, blossom: blossomP, fruit: fruitP, art, light: inRow, later: later && (ink || !inRow), soft: later && inRow }, i));
+      marks.push(crown({ cx: p.x, cy: p.y, r, u, rnd, paint, geo: ink ? undefined : seed, dots: pool, limbs: limbPool, season, ink, leaf: leafHere, shrub, conifer, blossom: blossomP, fruit: fruitP, art, light: inRow, later: later && (ink || !inRow), soft: later && inRow }, i));
     });
 
     // a soft wash under a whole grove or patch, so it reads as one place, and the small wild things that grow there
@@ -389,6 +397,13 @@ export const PlantMarks = memo(
           <path d={`M${n2(item.at.x)} ${n2(item.at.y)}L${n2(item.row.x)} ${n2(item.row.y)}`} fill="none" stroke={SEPIA} strokeOpacity={0.4} strokeWidth={n2(0.11 * u)} strokeDasharray={`${n2(0.7 * u)} ${n2(1.1 * u)}`} strokeLinecap="round" />
         )}
         {marks}
+        {limbs.now && <path d={limbs.now} fill="none" stroke="#8f8470" strokeWidth={n2(0.15 * u)} strokeLinecap="round" strokeOpacity={0.9} />}
+        {limbs.later && <path d={limbs.later} fill="none" stroke="#8f8470" strokeWidth={n2(0.15 * u)} strokeLinecap="round" strokeOpacity={0.9} opacity={0.6} />}
+        {limbs.nowTwigs && <path d={limbs.nowTwigs} fill="none" stroke="#8f8470" strokeWidth={n2(0.09 * u)} strokeLinecap="round" strokeOpacity={0.8} />}
+        {limbs.laterTwigs && <path d={limbs.laterTwigs} fill="none" stroke="#8f8470" strokeWidth={n2(0.09 * u)} strokeLinecap="round" strokeOpacity={0.8} opacity={0.6} />}
+        {Array.from(pooled.entries()).map(([color, pts]) => (
+          <path key={color} d={dotsPath(pts)} stroke={color} strokeWidth={n2(0.26 * u)} strokeLinecap="round" fill="none" />
+        ))}
         {/* the family tree wears a thin band of gold, as it does in the couple's own drawing */}
         {!ink && item.role === "family-tree" && item.at && !many && (
           <circle cx={n2(item.at.x)} cy={n2(item.at.y)} r={n2(Math.max(nominal * 0.56, 1.1 * u))} fill="none" stroke="#d9a23a" strokeWidth={n2(0.34 * u)} strokeOpacity={later ? 0.5 : 0.95} />

@@ -580,6 +580,7 @@ export interface SpotPlace {
  * `print`: every stake is a disc; one that would cover another moves to the nearest free place.
  */
 export function planSpots(wishes: SpotWish[], r: number, mode: "quiet" | "fit" | "print", bounds: { w: number; d: number }): Map<string, SpotPlace> {
+  if (mode === "print") return placePrintSpots(wishes, r, bounds);
   const out = new Map<string, SpotPlace>();
   const discs: Point[] = [];
   const free = (p: Point) => discs.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= r * 2.08);
@@ -595,24 +596,93 @@ export function planSpots(wishes: SpotWish[], r: number, mode: "quiet" | "fit" |
       out.set(s.id, { ...here, as: "disc" });
       continue;
     }
-    if (mode !== "print") {
-      out.set(s.id, { ...here, as: "dot" });
+    out.set(s.id, { ...here, as: "dot" });
+  }
+  return out;
+}
+
+/**
+ * Where each number goes on a printed map, where every stake gets a full
+ * numbered disc and the middle of a design is often crowded. In order (the
+ * first ones first, then as given), each number:
+ *
+ * 1. stays on its stake when it covers no other number and no leader line;
+ * 2. or is nudged a little (less than its own radius), so it still sits on
+ *    its stake and needs no line;
+ * 3. or moves out in rings to the nearest free place, on a leader line back
+ *    to the stake. Of the places in the nearest ring with room, the one whose
+ *    line crosses the fewest other numbers wins;
+ * 4. or, in a cluster too tight for that, goes to the nearest free place
+ *    anywhere on the map, still on a leader line.
+ *
+ * Numbers keep a little paper between them (`gap` times the radius from
+ * center to center). It uses no randomness: the same design always prints
+ * the same way.
+ */
+export function placePrintSpots(wishes: SpotWish[], r: number, bounds: { w: number; d: number }, gap = 2.3): Map<string, SpotPlace> {
+  const out = new Map<string, SpotPlace>();
+  const discs: Point[] = [];
+  const leaders: [Point, Point][] = [];
+  const inside = (c: Point) => c.x >= r && c.y >= r && c.x <= bounds.w - r && c.y <= bounds.d - r;
+  // a disc may not cover another disc, nor sit on a leader line already drawn
+  const free = (c: Point) => inside(c) && discs.every((q) => Math.hypot(q.x - c.x, q.y - c.y) >= r * gap) && leaders.every(([a, b]) => toSegment(c, a, b) >= r * 1.05);
+  // how many numbers a new leader line would run under
+  const crossings = (a: Point, b: Point) => discs.reduce((n, q) => n + (toSegment(q, a, b) < r * 1.05 ? 1 : 0), 0);
+  const ordered = wishes.map((s, i) => ({ s, i })).sort((a, b) => Number(!!b.s.first) - Number(!!a.s.first) || a.i - b.i).map(({ s }) => s);
+  const put = (id: string, at: Point, from?: Point) => {
+    discs.push(at);
+    if (from) leaders.push([from, at]);
+    out.set(id, { x: at.x, y: at.y, as: "disc", from });
+  };
+  for (const s of ordered) {
+    const here = { x: s.x, y: s.y };
+    if (free(here)) {
+      put(s.id, here);
       continue;
     }
-    // print: walk outward in rings until the number has a place of its own
-    let found: Point | null = null;
-    for (let ring = 1; ring <= 9 && !found; ring++) {
+    // a small nudge, so the disc still sits on its stake
+    let nudged: Point | null = null;
+    for (const k of [0.45, 0.85]) {
+      for (let j = 0; j < 8 && !nudged; j++) {
+        const a = (j / 8) * Math.PI * 2;
+        const c = { x: s.x + Math.cos(a) * r * k, y: s.y + Math.sin(a) * r * k };
+        if (free(c)) nudged = c;
+      }
+      if (nudged) break;
+    }
+    if (nudged) {
+      put(s.id, nudged);
+      continue;
+    }
+    // rings outward: the nearest ring with room, and in it the line that crosses the fewest numbers
+    let best: { c: Point; x: number } | null = null;
+    for (let ring = 1; ring <= 12 && !best; ring++) {
       const far = r * (1.1 + ring * 1.15);
       const turns = 8 + ring * 4;
-      for (let k = 0; k < turns && !found; k++) {
+      for (let k = 0; k < turns; k++) {
         const a = (k / turns) * Math.PI * 2 + ring * 0.4;
         const c = { x: s.x + Math.cos(a) * far, y: s.y + Math.sin(a) * far };
-        if (c.x > r && c.y > r && c.x < bounds.w - r && c.y < bounds.d - r && free(c)) found = c;
+        if (!free(c)) continue;
+        const x = crossings(here, c);
+        if (!best || x < best.x) best = { c, x };
+        if (x === 0) break;
       }
     }
-    const at = found ?? here;
-    discs.push(at);
-    out.set(s.id, { ...at, as: "disc", from: found ? here : undefined });
+    // a cluster too tight for that: the nearest free place anywhere, on a grid of half a disc
+    if (!best) {
+      let near: { c: Point; far: number } | null = null;
+      const step = r * 0.5;
+      for (let y = r; y <= bounds.d - r; y += step)
+        for (let x = r; x <= bounds.w - r; x += step) {
+          const c = { x, y };
+          const far = Math.hypot(x - s.x, y - s.y);
+          if ((!near || far < near.far) && free(c)) near = { c, far };
+        }
+      if (near) best = { c: near.c, x: 0 };
+    }
+    // a map with no room at all left (never on a real design): the number stays on its stake
+    if (best) put(s.id, best.c, here);
+    else put(s.id, here);
   }
   return out;
 }

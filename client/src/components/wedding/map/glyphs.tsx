@@ -33,6 +33,8 @@ export interface GlyphProps {
   /** blossom or fruit color to dot a low tree with, already chosen for the season */
   dot?: string;
   rnd: () => number;
+  /** the stream for what changes with the season (tone, painting), so the shapes keep to `rnd` alone; `rnd` when left out */
+  paint?: () => number;
   /** a name for the shapes' random wobble, so a patch looks the same each render */
   seed: string;
   art?: Art | null;
@@ -66,6 +68,7 @@ function leafPath(cx: number, cy: number, a: number, from: number, to: number, w
 
 export function layerGlyph(g: GlyphProps): ReactNode {
   const { layer, cx, cy, r, u, ink, later, season, base, rnd, art } = g;
+  const paint = g.paint ?? rnd;
 
   // the three woody layers are crowns: tall, low, and bushy
   if (layer <= 3) {
@@ -77,6 +80,8 @@ export function layerGlyph(g: GlyphProps): ReactNode {
       r: layer === 1 ? r : r * 0.96,
       u,
       rnd,
+      paint: g.paint,
+      geo: g.paint && !ink ? g.seed : undefined,
       season,
       ink,
       later,
@@ -101,7 +106,7 @@ export function layerGlyph(g: GlyphProps): ReactNode {
     const words = g.words ?? "";
     let name = named(art, kind, words);
     if (!name && layer === 9) name = WET_WORDS.find(([re]) => re.test(words))?.[1] ?? "wet.lily";
-    if (!name) name = anyOf(art, kind, rnd);
+    if (!name) name = anyOf(art, kind, paint);
     if (name && art.cut[name]) {
       if (!later) return painted(art, name, cx, cy, { size: r * 2.3, ...mark });
       return (
@@ -114,7 +119,7 @@ export function layerGlyph(g: GlyphProps): ReactNode {
   }
 
   /* ---- plain shapes, and ink ---- */
-  const main = ink ? "#ffffff" : bare ? BARE : tone(base as string, rnd);
+  const main = ink ? "#ffffff" : bare ? BARE : tone(base as string, paint);
   const light = ink ? "#ffffff" : shade(main, 0.26);
   const edge = ink ? INK : bare ? BARE : mix(shade(main, -0.34), SEPIA, 0.35);
   const fo = ink ? 1 : bare ? 0.2 : later ? 0.55 : 0.9;
