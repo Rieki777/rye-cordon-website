@@ -1269,6 +1269,13 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
 @keyframes ex-tap { 0%, 100% { transform: scale(1); } 15% { transform: scale(.82); } 30% { transform: scale(1); } }
 @keyframes ex-ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(2.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ex-plant-hint i, .ex-plant-hint i::after { animation: none; } }
+/* a clearing between the cards on a phone, open land to plant in; wider
+   screens have land beside the cards, so it folds away there */
+.lg-clearing { display: none; }
+@media (max-width: 859px) {
+  .lg-clearing { display: flex; align-items: center; justify-content: center; height: 38svh; min-height: 220px; }
+  html:not(.lg-planted) .lg-clearing .ex-plant-hint { margin: 0 auto; }
+}
 
 /* the expedition scoreboard: the quote, then three plain rows */
 .xp-score { border: 1.5px solid var(--ink); border-radius: 10px; background: #fbf7ec; padding: 18px 18px 8px; box-shadow: 5px 7px 0 rgba(201,184,143,.95); }
@@ -1463,14 +1470,15 @@ html { scroll-padding-top: 5.5rem; scroll-padding-bottom: 4.5rem; }
    (claude/builder) New rules for this feature live in this block only.
    ========================================================================== */
 
-/* see my forest: the cards step aside right where you are, no scrolling */
-html.lg-seeing .ex-wrap > *, html.lg-seeing .ex-index, html.lg-seeing .lg-guide, html.lg-seeing #base-camp > *,
-html.lg-building .ex-wrap > *, html.lg-building .ex-index, html.lg-building #base-camp > * { opacity: .05 !important; transition: opacity .6s ease; pointer-events: none; }
+/* see my forest: the cards step aside right where you are, no scrolling.
+   .lg-cards marks the card column on pages laid out without .ex-wrap */
+html.lg-seeing .ex-wrap > *, html.lg-seeing .lg-cards > *, html.lg-seeing .ex-index, html.lg-seeing .lg-guide, html.lg-seeing #base-camp > *,
+html.lg-building .ex-wrap > *, html.lg-building .lg-cards > *, html.lg-building .ex-index, html.lg-building #base-camp > * { opacity: .05 !important; transition: opacity .6s ease; pointer-events: none; }
 /* while building, the cards stay faintly visible so you can see where the land is open */
-html.lg-building .ex-wrap > *, html.lg-building #base-camp > * { opacity: .16 !important; }
-#base-camp > * { transition: opacity .6s ease; }
+html.lg-building .ex-wrap > *, html.lg-building .lg-cards > *, html.lg-building #base-camp > * { opacity: .16 !important; }
+#base-camp > *, .lg-cards > * { transition: opacity .6s ease; }
 /* for the moment a tap is checked, the faded cards still count as cards */
-html.lg-hittest .ex-wrap > *, html.lg-hittest .ex-index, html.lg-hittest #base-camp > * { pointer-events: auto !important; }
+html.lg-hittest .ex-wrap > *, html.lg-hittest .lg-cards > *, html.lg-hittest .ex-index, html.lg-hittest #base-camp > * { pointer-events: auto !important; }
 html.lg-building body { cursor: crosshair; }
 
 .lg-see, .lg-build, .lg-hut-pop { background: rgba(248,242,227,.98); border: 1.5px solid #24261d; color: #24261d; }
@@ -1514,8 +1522,8 @@ html.lg-building body { cursor: crosshair; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html.lg-seeing .ex-wrap > *, html.lg-seeing .ex-index, html.lg-seeing .lg-guide, html.lg-seeing #base-camp > *,
-  html.lg-building .ex-wrap > *, html.lg-building .ex-index, html.lg-building #base-camp > *, .ex-wrap > *, #base-camp > * { transition: none !important; }
+  html.lg-seeing .ex-wrap > *, html.lg-seeing .lg-cards > *, html.lg-seeing .ex-index, html.lg-seeing .lg-guide, html.lg-seeing #base-camp > *,
+  html.lg-building .ex-wrap > *, html.lg-building .lg-cards > *, html.lg-building .ex-index, html.lg-building #base-camp > *, .ex-wrap > *, .lg-cards > *, #base-camp > * { transition: none !important; }
   .lg-see, .lg-build, .lg-hut-pop { animation: none; }
   .lg-tile { transition: none; }
   .lg-tile:hover { transform: none; }

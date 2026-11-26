@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
+import Clearing from "@/components/living/Clearing";
 import { GAMES, ROLES, type GameId, type Role } from "@/data/roles";
 
 const ACTION: Record<Role["kind"], string> = {
@@ -53,6 +54,8 @@ export default function Roles() {
               </Link>
             </div>
           </section>
+
+          <Clearing />
 
           <div className="roles-filter mt-10" role="group" aria-label="Show roles from">
             <button type="button" aria-pressed={game === "all"} onClick={() => setGame("all")}>
@@ -108,6 +111,8 @@ export default function Roles() {
               );
             })}
           </ul>
+
+          <Clearing />
 
           <section className="ex-card mt-12 md:max-w-[860px] md:mx-auto text-center" aria-labelledby="roles-none">
             <h2 id="roles-none" className="mpe-display text-3xl md:text-4xl">Don't see your role yet?</h2>

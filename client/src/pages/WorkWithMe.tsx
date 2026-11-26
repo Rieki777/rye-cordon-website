@@ -9,6 +9,7 @@ import { Link } from "wouter";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, ArrowDown, ArrowUpRight, ShieldCheck } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
+import Clearing from "@/components/living/Clearing";
 import { TrailMap, Waypoint, TrailIndex } from "@/components/expedition/Trail";
 import { Reveal } from "@/components/games/GameSections";
 import VillageGame from "@/components/work/VillageGame";
@@ -547,11 +548,15 @@ export default function WorkWithMe() {
           <TrailMap>
             <Hero />
             <VillageGame />
+            <Clearing />
             <Storyteller />
+            <Clearing />
             <Guide />
             <Crewmate />
+            <Clearing />
             <Wildcard />
             <HowItBegins />
+            <Clearing />
             <Questions />
             <Choose />
           </TrailMap>

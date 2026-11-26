@@ -48,6 +48,7 @@ const FLOWERS = new Set(["hibiscus", "comfrey", "tulsi", "nasturtium", "passionf
 const SKY = 0.17;
 const isGround = (u: number, v: number, narrow = false) => v > (narrow ? 0.235 : 0.255) || (!narrow && v > SKY && (u < 0.2 || u > 0.8));
 const SKY_END = 0.235; // airships fly above this line
+const CONTROLS = "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[contenteditable]";
 const SKIP =
   "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[role=dialog],[contenteditable],p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,img,video,figure,iframe,svg,canvas,table,.ex-card,.mpe-card,header,nav,footer,[data-no-sprout],.zep-screen";
 
@@ -169,14 +170,15 @@ export default function LivingGround({
       } catch {
         /* storage blocked: counted as a returning traveler */
       }
-      fetch("/api/trail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plants: batch, first }), keepalive: true })
+      fetch("/api/trail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plants: batch, first, p: painting }), keepalive: true })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => d && window.dispatchEvent(new CustomEvent("trail:stats", { detail: { plants: d.plants, travelers: d.travelers } })))
         .catch(() => {});
       if (outbox.length) sendT = window.setTimeout(sendTrail, 4000);
     };
     const loadOthers = () => {
-      fetch("/api/trail")
+      // the home page asks plainly, so its cached answer is shared with older pages
+      fetch(painting === "coastal" ? "/api/trail" : `/api/trail?p=${painting}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((d: { plants: number; travelers: number; recent: Array<{ id: string; u: number; v: number }> } | null) => {
           if (!d) return;
@@ -238,7 +240,7 @@ export default function LivingGround({
         found: Array.from(found),
         ships: Array.from(shipsFound),
         village: village.filter((h) => !h.dying).map((h) => ({ id: h.b.id, u: r5(h.u), v: r5(h.v), s: r5(h.size) })),
-      });
+      }, painting);
     };
     const persist = () => {
       clearTimeout(saveT);
@@ -331,10 +333,30 @@ export default function LivingGround({
       kick();
     };
 
+    // a card, a panel or anything else with its own paper over the painting
+    // hides the land under it, so a tap there is never a planting. Every page
+    // names its cards differently, so this reads the paint, not the class.
+    // Cached per element: hovering asks on every move.
+    const paper = new WeakMap<Element, boolean>();
+    const onPaper = (el: Element): boolean => {
+      const known = paper.get(el);
+      if (known !== undefined) return known;
+      let hit = false;
+      if (el !== document.body && el !== document.documentElement) {
+        const cs = getComputedStyle(el);
+        const ch = cs.backgroundColor.match(/[\d.]+/g);
+        const alpha = ch && ch.length >= 3 ? (ch.length > 3 ? Number(ch[3]) : 1) : 0;
+        hit = alpha >= 0.35 || cs.backgroundImage !== "none";
+        if (!hit && el.parentElement) hit = onPaper(el.parentElement);
+      }
+      paper.set(el, hit);
+      return hit;
+    };
+
     // plants grow only on open meadow: never in the sky, the water or the roots
     const isLand = (target: EventTarget | null, x: number, y: number) => {
       if (!(target instanceof Element)) return false;
-      if (target.closest(SKIP)) return false;
+      if (target.closest(SKIP) || onPaper(target)) return false;
       if (y <= 70) return false; // not under the header
       return zoneAt(x, y) === "meadow";
     };
@@ -350,7 +372,7 @@ export default function LivingGround({
     let skyArmed = false;
     const isSky = (target: Element | null, x: number, y: number) => {
       if (!target) return false;
-      if (target.closest(SKIP)) return false;
+      if (target.closest(SKIP) || onPaper(target)) return false;
       // wherever the painted sky shows, at any depth of the page
       return y > 70 && zoneAt(x, y) === "sky";
     };
@@ -1084,6 +1106,10 @@ export default function LivingGround({
       }
       ptr.down = false;
       if (e.pointerType === "mouse") return;
+      // a phone snaps a tap onto whatever is near the finger (a card's picture
+      // beside a thin strip of land, say). What counts is what's under the
+      // finger, unless the tap really went to a link or a button.
+      const hit = e.target instanceof Element && e.target.closest(CONTROLS) ? e.target : document.elementFromPoint(e.clientX, e.clientY);
       // a tap that stops a fling is not a planting
       if (performance.now() - lastScrollT < 320) return;
       // the tap that brings the cards back is not a planting either
@@ -1092,16 +1118,16 @@ export default function LivingGround({
       if (mode === "build") {
         if (moved < 12 && performance.now() - ptr.st < 600) {
           e_touch = true;
-          buildTap(e.target, e.clientX, e.clientY);
+          buildTap(hit, e.clientX, e.clientY);
           e_touch = false;
         }
         return;
       }
-      if (moved < 12 && performance.now() - ptr.st < 500 && isLand(e.target, e.clientX, e.clientY)) {
+      if (moved < 12 && performance.now() - ptr.st < 500 && isLand(hit, e.clientX, e.clientY)) {
         e_touch = true;
         spawn(e.clientX, e.clientY);
         e_touch = false;
-      } else if (moved < 12 && performance.now() - ptr.st < 500 && isSky(e.target as Element, e.clientX, e.clientY)) {
+      } else if (moved < 12 && performance.now() - ptr.st < 500 && isSky(hit as Element | null, e.clientX, e.clientY)) {
         e_touch = true;
         launch(e.clientX, e.clientY);
         e_touch = false;
@@ -1160,7 +1186,7 @@ export default function LivingGround({
     let floatT = 0;
     let restoreT2 = 0;
     const restore = () => {
-      const s = loadForest();
+      const s = loadForest(painting);
       const old = performance.now() - 60000; // long since grown: no bounce, no ripple
       const drawn = W < 760 ? 34 : 72;
       held = s.plants.slice(0, Math.max(0, s.plants.length - drawn)) as typeof held;
@@ -1421,10 +1447,10 @@ export default function LivingGround({
 }
 
 /* The field guide: a small chip that counts what you've grown. */
-export function FieldGuide() {
+export function FieldGuide({ painting = "coastal" }: { painting?: string }) {
   const api = useRef<ForestApi | null>(null);
   // what you grew last time, so the chip is right from the first paint
-  const [boot] = useState(() => forestSummary());
+  const [boot] = useState(() => forestSummary(loadForest(painting)));
   const [found, setFound] = useState<string[]>(boot.ids);
   const [films, setFilms] = useState<string[]>([]);
   const [sound, setSound] = useState(false);
@@ -1745,7 +1771,7 @@ export function FieldGuide() {
 
   return (
     <>
-      <LivingGround onFound={onFound} onShip={onShip} onVillage={onVillage} onPickHut={setHutPick} apiRef={api} />
+      <LivingGround painting={painting} onFound={onFound} onShip={onShip} onVillage={onVillage} onPickHut={setHutPick} apiRef={api} />
       {/* the chip comes first, so Tab moves from it straight into the open panel */}
       <div ref={guideRef} className={`lg-guide${atTop && !open ? " is-top" : ""}`} data-no-sprout>
         {showBuildChip && view === "normal" && !open && (
