@@ -260,7 +260,7 @@ export default function StoryStage() {
           />
         ) : null}
 
-        <h3 className="mb-0 mt-6 font-mono text-[0.74rem] font-medium uppercase tracking-[0.1em] text-[var(--wr-label)]">As each of you will say them</h3>
+        <h3 className="mb-0 mt-6 font-mono text-[0.8rem] font-medium uppercase tracking-[0.1em] text-[var(--wr-label)]">As each of you will say them</h3>
         {(["a", "b"] as Seat[]).map((seat) => (
           <figure key={seat} className="m-0 mt-3">
             <figcaption className="text-[0.95rem] text-[var(--wr-soft)]">

@@ -71,7 +71,7 @@
 .wr-eyebrow {
   margin: 0 0 8px;
   font-family: var(--wr-mono);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -219,7 +219,7 @@
   border-radius: 999px;
   background: var(--wr-card);
   font-family: var(--wr-mono);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--wr-soft);
@@ -248,7 +248,7 @@ button.wr-chip {
 }
 .wr-stat dt {
   font-family: var(--wr-mono);
-  font-size: 0.7rem;
+  font-size: 0.8rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--wr-label);
@@ -283,7 +283,7 @@ button.wr-chip {
   padding: 0;
   margin-bottom: 6px;
   font-family: var(--wr-mono);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--wr-label);
@@ -321,7 +321,7 @@ button.wr-chip {
 .wr-seg-sub {
   display: block;
   font-family: var(--wr-mono);
-  font-size: 0.64rem;
+  font-size: 0.8rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   opacity: 0.85;
@@ -335,7 +335,7 @@ button.wr-chip {
 }
 .wr-label {
   font-family: var(--wr-mono);
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -430,7 +430,7 @@ textarea.wr-input {
 }
 .wr-progress-value {
   font-family: var(--wr-mono);
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   letter-spacing: 0.08em;
   color: var(--wr-soft);
 }
@@ -551,7 +551,7 @@ textarea.wr-input {
   min-height: 44px;
   padding: 8px 14px;
   font-family: var(--wr-mono);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -577,7 +577,7 @@ textarea.wr-input {
   padding: 0;
   list-style: none;
   font-family: var(--wr-mono);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   line-height: 1.5;
   letter-spacing: 0.04em;
   color: var(--wr-label);
@@ -634,6 +634,22 @@ textarea.wr-input {
   flex: none;
   scroll-snap-align: center;
 }
+/* on a phone the row scrolls: a pill brought into view never stops under the fade */
+.wr-stagenav {
+  scroll-padding-inline: 28px;
+}
+/* on a wide screen there is room for every stage: the row wraps onto two lines, and nothing is ever cut */
+@media (min-width: 1024px) {
+  .wr-stagenav {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    scroll-snap-type: none;
+  }
+  .wr-stagenav-wrap::before,
+  .wr-stagenav-wrap::after {
+    display: none;
+  }
+}
 .wr-stage-link {
   display: inline-flex;
   align-items: center;
@@ -645,7 +661,7 @@ textarea.wr-input {
   background: var(--wr-card);
   color: var(--wr-ink);
   font-family: var(--wr-mono);
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   text-decoration: none;
@@ -682,7 +698,7 @@ textarea.wr-input {
 .wr-notice-title {
   margin: 0 0 2px;
   font-family: var(--wr-mono);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }

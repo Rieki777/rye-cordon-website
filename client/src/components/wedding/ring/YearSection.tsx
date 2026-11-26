@@ -84,7 +84,7 @@ export function YearSection({ today = todayYmd() }: { today?: string }) {
             <li key={e.id}>
               <details className="rounded-lg">
                 <summary className="flex min-h-[44px] cursor-pointer items-center gap-3 py-1">
-                  <span aria-hidden="true" className="flex h-[26px] w-[26px] flex-none items-center justify-center rounded-full border-[1.5px] text-xs" style={{ fontFamily: "var(--wr-mono)", borderColor: "var(--wr-forest)", color: "var(--wr-forest)" }}>
+                  <span aria-hidden="true" className="flex h-[26px] w-[26px] flex-none items-center justify-center rounded-full border-[1.5px] text-[0.8rem]" style={{ fontFamily: "var(--wr-mono)", borderColor: "var(--wr-forest)", color: "var(--wr-forest)" }}>
                     {i + 1}
                   </span>
                   <span className="min-w-0 flex-1">

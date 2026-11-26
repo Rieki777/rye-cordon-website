@@ -117,7 +117,7 @@ function Conditions({ seat }: { seat: Seat }) {
                   >
                     <span
                       aria-hidden="true"
-                      className="flex h-[26px] w-[26px] flex-none items-center justify-center rounded-full border-[1.5px] text-xs"
+                      className="flex h-[26px] w-[26px] flex-none items-center justify-center rounded-full border-[1.5px] text-[0.8rem]"
                       style={{
                         fontFamily: "var(--wr-mono)",
                         borderColor: "var(--wr-forest)",

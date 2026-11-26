@@ -60,5 +60,5 @@ export function OfflineLine() {
 
 /** The small mono label used over a block. */
 export function Label({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <p className={`m-0 [font-family:var(--wr-mono)] text-[0.75rem] font-medium uppercase tracking-[0.12em] text-[#5C4A2E] ${className}`}>{children}</p>;
+  return <p className={`m-0 [font-family:var(--wr-mono)] text-[0.8rem] font-medium uppercase tracking-[0.12em] text-[#5C4A2E] ${className}`}>{children}</p>;
 }
