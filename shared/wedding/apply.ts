@@ -417,6 +417,18 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       else delete plan.plantingDay;
       break;
     }
+    case "gifts.openFirst": {
+      // Only the plants of the first planting open: a house, a pond or a path is not something a household carries in,
+      // and what waits for a later season is called on its own day. What is already open keeps its own choices.
+      const plan = mut("plan");
+      for (const it of plan.items) {
+        if (ROLE_KIND[it.role] !== "plant" || it.when !== "day" || it.gift.open) continue;
+        it.gift = cleanGift({ ...it.gift, open: true });
+        it.touchedBy = seat();
+        it.touchedAt = ctx.now;
+      }
+      break;
+    }
     case "plan.name": {
       const plan = mut("plan");
       if (step.name?.trim()) plan.name = step.name.trim();
