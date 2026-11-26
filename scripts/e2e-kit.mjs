@@ -249,7 +249,7 @@ export async function addHousehold(page, name, praise, first) {
   await field.or(add).first().waitFor();
   if (!(await field.count())) await press(page, add);
   await page.getByLabel("Household", { exact: true }).fill(name);
-  await page.getByLabel("What we admire in what you grow, make or tend").fill(praise);
+  await page.getByLabel(/^What (we|I) admire in what you grow, make or tend$/).fill(praise);
   await press(page, page.getByRole("button", { name: "Save this household" }));
   await until(async () => LINK_RE.test(await mainText(page)), 8000, `the private link of ${name}`).catch(async (e) => {
     const v = await (await page.context().request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sidOf(page) } })).json().catch(() => null);
@@ -278,6 +278,17 @@ export async function openGift(page, pattern) {
   const u = new URL(page.url());
   await page.goto(`${u.origin}${href}${u.hash}`);
   await ready(page);
+}
+
+/**
+ * The name of the first open apple in the circle, as the page spells it ("The apple by the garden", "The apple by the sleeping place":
+ * the generated layout decides). A gift is picked this way and never by one exact label.
+ */
+export async function pickApple(page) {
+  const link = page.getByRole("link", { name: /^the apple by the /i }).first();
+  await link.waitFor({ timeout: 15000 });
+  const label = (await link.getAttribute("aria-label")) ?? (await link.innerText());
+  return label.split("\n")[0].replace(/\s+Still open.*$/i, "").replace(/\s+/g, " ").trim();
 }
 
 /** Claim a gift as a household: open it from the circle, give a name, take it. */

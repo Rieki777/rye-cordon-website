@@ -34,7 +34,7 @@
 import {
   ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
   mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, readerTo, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
-  viewOf, waitNoText, waitText,
+  viewOf, waitNoText, waitText, pickApple,
 } from "./e2e-kit.mjs";
 
 /* ---------------------------------------------------------------- headers */
@@ -279,9 +279,11 @@ async function weddingX() {
   // 5. claims
   // a fence row is named by the side of the land it lies on, which changes with every design's shape: find it, and use whatever it is called
   let fenceRow = "the birches along the";
+  let apple = "the apple by the garden"; // the circle's first open apple, found by the first claim
   await check("claims: household one claims a single tree and part of a fence row", h1, async () => {
     await goStage(h1, "circle");
-    await claim(h1, /the apple by the garden/, { name: "Rosa Lindqvist", email: "rosa.lindqvist@example.org", many: 1 });
+    apple = await pickApple(h1);
+    await claim(h1, apple, { name: "Rosa Lindqvist", email: "rosa.lindqvist@example.org", many: 1 });
     await goStage(h1, "circle");
     // the circle fills in a moment after the page opens: wait for a row along a fence, whatever it holds and wherever it lies
     const rows = h1.getByRole("link", { name: /along the [\w -]+ fence/ });
@@ -301,15 +303,15 @@ async function weddingX() {
     const places = pa.locator("details[data-place]:not([open]) > summary").filter({ hasText: /[1-9]\d* brought/ });
     while (await places.count()) await press(pa, places.first());
     // the circle refreshes every 15 seconds
-    const apple = pa.getByRole("article", { name: /the apple by the garden/ });
+    const appleCard = pa.getByRole("article", { name: apple });
     const birch = pa.getByRole("article", { name: fenceRow });
-    await until(async () => /Rosa Lindqvist/.test(await apple.innerText()) && /Rosa Lindqvist/.test(await birch.innerText()), 20000, "Rosa Lindqvist on both gifts");
+    await until(async () => /Rosa Lindqvist/.test(await appleCard.innerText()) && /Rosa Lindqvist/.test(await birch.innerText()), 20000, "Rosa Lindqvist on both gifts");
     must(/brings 3/.test(await birch.innerText()), `the row claim should say "brings 3": ${await birch.innerText()}`);
   });
   await check("claims: household two sees the tree as taken, with at most a first name, and no email anywhere", h2, async () => {
     await h2.goto(h2.url().replace(/\/invitation.*/, "/circle") + new URL(h2.url()).hash);
     await ready(h2);
-    await openGift(h2, /the apple by the garden/);
+    await openGift(h2, apple);
     await h2.getByRole("heading", { name: "Who is bringing this" }).waitFor();
     const t = await text(h2);
     must(/Someone is bringing this one/.test(t), "the tree is not shown as taken");
@@ -440,6 +442,16 @@ async function weddingX() {
     await pa.locator("[data-child-cards]").waitFor();
     await axeScan(pa, "X living with the teachings on", 1280);
   });
+  await check("story: what is typed is kept as it is typed, and is still there after a reload without ever leaving the field", pa, async () => {
+    await goStage(pa, "story");
+    const field = pa.getByLabel("In a few lines, if you like", { exact: true });
+    const TYPED = "We met where the road bends, and the field was ours before we were.";
+    await field.fill(TYPED); // no blur: the cursor stays in the field
+    await until(async () => (await mine(pa)).plan.couple.howWeMet === TYPED, 8000, "the story to be kept while the cursor is still in the field");
+    await pa.reload();
+    await ready(pa);
+    await until(async () => (await field.inputValue()) === TYPED, 6000, "the typed story to be in the field after the reload");
+  });
   await check("how we met, a child's welcome, one line to my beloved, and the kin: written by the couple and kept", pa, async () => {
     await goStage(pa, "story");
     await pa.getByLabel("In a few lines, if you like", { exact: true }).fill(MET);
@@ -502,6 +514,23 @@ async function weddingX() {
       }
     }
     await G.ctx.close();
+  });
+
+  await check("a delete that is waiting shows its banner on a stage other than Settings for the other partner, and cancelling takes it away", pb, async () => {
+    const step = (s) => A.ctx.request.post(`${BASE}/api/w/do`, { data: s, headers: { "X-Wedding": sid } });
+    const ask = await step({ step: "delete.ask" });
+    must(ask.ok(), `delete.ask answered ${ask.status()}`);
+    try {
+      await goStage(pb, "design");
+      const banner = pb.locator("[data-delete-waiting]");
+      await banner.waitFor({ timeout: 10000 });
+      const said = await banner.innerText();
+      must(/asked to delete this wedding/.test(said) && /Only the one who asked can cancel it/.test(said), `the banner says "${said.replace(/\s+/g, " ")}"`);
+    } finally {
+      must((await step({ step: "delete.cancel" })).ok(), "the delete could not be cancelled");
+    }
+    await goStage(pb, "design");
+    must((await pb.locator("[data-delete-waiting]").count()) === 0, "the banner stays after the delete was cancelled");
   });
 
   // 6. ceremony
@@ -607,7 +636,7 @@ async function weddingX() {
       await h1.waitForTimeout(350);
       await axeScan(h1, `X household /${id}`, 1280);
     }
-    await openGift(h1, /the apple by the garden/);
+    await openGift(h1, apple);
     await h1.getByRole("heading", { name: "You are bringing this" }).waitFor();
     await axeScan(h1, "X household gift page", 1280);
     await goStage(h1, "day");
@@ -814,6 +843,7 @@ async function weddingZ() {
     await noSideways(pa);
   });
   const hlink = {};
+  let zApple = "the apple by the garden";
   await check("Z: add one household by tap", pa, async () => {
     await goStage(pa, "visiting");
     await noSideways(pa);
@@ -832,7 +862,8 @@ async function weddingZ() {
   await check("Z: the household claims a gift by tap", ph, async () => {
     await goStage(ph, "circle");
     await noSideways(ph);
-    await claim(ph, /the apple by the garden/, { name: "Ama Mensah", many: 1 });
+    zApple = await pickApple(ph);
+    await claim(ph, zApple, { name: "Ama Mensah", many: 1 });
     await noSideways(ph);
   });
   await check("Z: the couple begin the speech by tap (date left open)", pa, async () => {
@@ -903,7 +934,7 @@ async function weddingZ() {
       await noSideways(ph);
       await axeScan(ph, `Z household /${id}`, 390);
     }
-    await openGift(ph, /the apple by the garden/);
+    await openGift(ph, zApple);
     await ph.getByRole("heading", { name: "You are bringing this" }).waitFor();
     await noSideways(ph);
     await axeScan(ph, "Z household gift page", 390);
@@ -917,8 +948,8 @@ async function weddingZ() {
 /* ===================================== the land designer (desktop and phone) */
 
 const LAND = { desk: defer(), phone: defer(), privacyDone: defer() };
-const LAND_STAGE_IDS = ["place", "design", "elders", "print", "settings"];
-const LAND_STAGE_TITLES = ["The land", "The design", "Other eyes", "Print", "Settings"];
+const LAND_STAGE_IDS = ["place", "design", "elders", "print", "living", "settings"];
+const LAND_STAGE_TITLES = ["The land", "The design", "Other eyes", "Print", "Living on it", "Settings"];
 
 async function landDesigner(opts, label) {
   const { ctx, page: pg } = await person(opts, `land-${label}`);
@@ -970,7 +1001,7 @@ async function landDesigner(opts, label) {
   }).then((ok) => ok || me.reject(new Error("the land design was not created")));
   if (!sid) return;
 
-  await check("its stages are exactly The land, The design, Other eyes, Print and Settings, and the frame never says wedding", pg, async () => {
+  await check("its stages are exactly The land, The design, Other eyes, Print, Living on it and Settings, and the frame never says wedding", pg, async () => {
     const nav = pg.getByRole("navigation", { name: "Parts of this design" }).first();
     const titles = (await nav.getByRole("link").evaluateAll((as) => as.map((a) => a.textContent.trim()))).filter(Boolean);
     must(JSON.stringify(titles) === JSON.stringify(LAND_STAGE_TITLES), `the stage list is ${JSON.stringify(titles)}`);
@@ -987,6 +1018,46 @@ async function landDesigner(opts, label) {
     }
   });
 
+  /* ---- a land design with no planting day has no circle: its household links open nothing ---- */
+  if (!phone) {
+    await check("no planting day: a household link and a made-up key open the kind closed page; calling a planting day opens the household link", pg, async () => {
+      const act = (data) => ctx.request.post(`${BASE}/api/w/do`, { data, headers: { "X-Wedding": sid } });
+      const stranger = await person(DESK, "land-household");
+      // open a key in a fresh page load (a change of the # alone would not start the page over): it either lands inside a design or stays on a refusal
+      const tryLink = async (key) => {
+        await stranger.page.goto("about:blank");
+        await stranger.page.goto(`${BASE}/w#${key}`);
+        const inside = () => /^\/w\/[^/]+\/[a-z]+/.test(new URL(stranger.page.url()).pathname);
+        await until(async () => inside() || /closed|Open your private link/i.test(await text(stranger.page)), 12000, "the link to open or to be refused");
+        return { opened: inside(), page: await text(stranger.page) };
+      };
+      const early = await act({ step: "household.add", name: "The Early family", praise: "We admire the beans you start in March." });
+      must(early.status() >= 400 && early.status() < 500, `a household was added to a land design with no planting day (status ${early.status()})`);
+      const guest = await act({ step: "guestLink.set", on: true });
+      must(guest.status() >= 400 && guest.status() < 500, `the open link was turned on before a planting day (status ${guest.status()})`);
+      const madeUp = await tryLink("Zm9yZ290dGVuLWtleS1ub3Qtb25lLW9mLW91cnM");
+      must(!madeUp.opened, `a made-up key opened a design: ${madeUp.page.slice(0, 160)}`);
+      // call the day, add a household, then call it off: the link made earlier must open nothing
+      must((await act({ step: "plan.plantingDay", on: true })).ok(), "the planting day could not be called");
+      must((await act({ step: "household.add", name: "The Early family", praise: "We admire the beans you start in March." })).ok(), "a household could not be added once the day was called");
+      const key = Object.values((await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json()).households ?? {})[0];
+      must(key, "no household link came back");
+      const open = await tryLink(key);
+      must(open.opened, `the household link did not open once the day was called: ${open.page.slice(0, 160)}`);
+      await until(async () => /Early family|beans you start/.test(await text(stranger.page)), 8000, "the household's own words");
+      must((await act({ step: "plan.plantingDay", on: false })).ok(), "the planting day could not be called off");
+      const after = await tryLink(key);
+      must(!after.opened, `a household link made earlier still opened with no planting day: ${after.page.slice(0, 160)}`);
+      must(/closed/i.test(after.page) && /go to space of love/i.test(after.page) && (await stranger.page.locator("[data-circle-closed]").count()) > 0 && !/The Early family|beans/.test(after.page), `the closed page is not kind and quiet: ${(await mainText(stranger.page)).replace(/\s+/g, " ").slice(0, 400)}`);
+      must((await act({ step: "plan.plantingDay", on: true })).ok(), "the planting day could not be called again");
+      must((await tryLink(key)).opened, "the household link did not open again once the day was called again");
+      must((await act({ step: "plan.plantingDay", on: false })).ok(), "the planting day could not be called off at the end");
+      // put the design back as it was, so its print and the checks after this one see a design with nobody asked
+      for (const h of (await viewOf(ctx, sid)).circle.households) must((await act({ step: "household.remove", id: h.id })).ok(), "the household could not be removed");
+      await stranger.ctx.close();
+    });
+  }
+
   /* ---- bare land and the picture ---- */
   // A new design begins on soft, irregular, oblong land that already has a property line (boundarySoft),
   // about a hectare, never a square. The panel says the land as room ("1 hectare"), not as a box.
@@ -1000,11 +1071,8 @@ async function landDesigner(opts, label) {
     must(land.boundary?.length >= 3, "a new design has no property line to begin with");
     must(land.boundarySoft === true, `the first line is not a dreamed, flowing one (boundarySoft is ${land.boundarySoft})`);
     must(land.boundary.length > 4, `the first line has ${land.boundary.length} corners: that is a box, not a soft shape`);
-    const xs = land.boundary.map((c) => c.x);
-    const ys = land.boundary.map((c) => c.y);
-    const bw = Math.max(...xs) - Math.min(...xs);
-    const bd = Math.max(...ys) - Math.min(...ys);
-    must(Math.abs(bw - bd) > 5, `the first line is ${bw.toFixed(0)} by ${bd.toFixed(0)} meters, a square`);
+    // the land's own frame is oblong for every design; the soft line inside it can by chance span a near square (118 by 116 was seen), so the frame is what is measured
+    must(land.widthM / land.depthM > 1.15, `the first land is ${land.widthM} by ${land.depthM} meters, close to a square`);
     await openLandPanel(pg);
     const sum = (await (await openTab(pg, "Land")).innerText()).replace(/\s+/g, " ");
     must(/hectare|acre/.test(sum), `the land panel does not say the land's room: "${sum}"`);

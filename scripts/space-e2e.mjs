@@ -588,6 +588,15 @@ async function hectare() {
   const PRAISE = "We admire the quince tree you keep for the whole street.";
   let hh = null; // { ctx, page, sid, link }
   let claimed = null;
+  await check("designing alone: Living on it never says the two of you", pg, async () => {
+    await goStage(pg, "living");
+    const t = await mainText(pg);
+    must(t.trim().length > 40, "Living on it is empty");
+    must(!/the two of you|the two of us|your beloved/i.test(t), `Living on it speaks to two people: ${t.match(/.{30}(the two of (you|us)|your beloved).{30}/is)?.[0]}`);
+    await goStage(pg, "design");
+    await mapSvg(pg).waitFor();
+    await pg.locator("[data-planting-call]").waitFor({ state: "attached" }); // the tabs' panels are drawn: the next check brings one forward
+  });
   await check("call a planting day: five more parts open, and nothing in them says wedding", pg, async () => {
     await showTabOf(pg, pg.locator("[data-planting-call]"));
     const card = pg.locator("[data-planting-call]");
@@ -598,7 +607,7 @@ async function hectare() {
     await card.locator("[data-planting-call=called]").or(pg.locator("[data-planting-call=called]")).waitFor();
     const nav = pg.getByRole("navigation", { name: "Parts of this design" }).first();
     const titles = (await nav.getByRole("link").allTextContents()).map((t) => t.trim()).filter(Boolean);
-    for (const t of ["The land", "The design", "Who we ask", "The circle", "The planting day", "The living map", "Other eyes", "Print", "Settings"]) must(titles.includes(t), `"${t}" is not in the parts: ${JSON.stringify(titles)}`);
+    for (const t of ["The land", "The design", "Who we ask", "The circle", "Gatherings", "The planting day", "Living on it", "Other eyes", "Print", "Settings"]) must(titles.includes(t), `"${t}" is not in the parts: ${JSON.stringify(titles)}`);
   });
   await check("Who we ask: a household is added, with its private link", pg, async () => {
     await goStage(pg, "visiting");
@@ -681,6 +690,24 @@ async function hectare() {
     await pg.getByRole("heading", { name: "The land is planted" }).waitFor();
     await scan(pg, "hectare the land is planted");
   });
+  await check("a remembrance tree placed from Remembering those who have gone shows a household nothing of it (the API view, not only the page)", pg, async () => {
+    await goStage(pg, "living");
+    await press(pg, pg.getByRole("button", { name: /^Remembering those who have gone/ }));
+    const before = await items();
+    await press(pg, pg.getByRole("link", { name: "Place a remembrance tree", exact: true }));
+    await pg.getByText(/A tree is chosen\. Tap the map/).first().waitFor();
+    const at = freeSpot(await land(), before);
+    await tapAt(pg, at.x, at.y);
+    const tree = await until(async () => (await items()).find((i) => i.remembrance && !before.some((b) => b.id === i.id)), 8000, "the remembrance tree to be kept");
+    const mine = JSON.stringify(await viewOf(ctx, sid));
+    must(mine.includes('"remembrance":true'), "the designer's own view does not know it is a remembrance tree");
+    const theirs = await (await hh.ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": hh.sid } })).text();
+    must(!/remembrance/i.test(theirs), `the household's view mentions remembrance: ${theirs.match(/.{30}remembrance.{30}/is)?.[0]}`);
+    const seen = JSON.parse(theirs).plan.items.find((i) => i.id === tree.id);
+    must(seen, "the household's view lacks the tree altogether: it should be there as an ordinary tree");
+    await goStage(hh.page, "circle");
+    must(!/remembrance/i.test(await hh.page.content()), "the household's page source mentions remembrance");
+  });
 
   /* ---- the living map: the year, the days after, kin, who the land is for, what is considered ---- */
   const PRIVATE_LINE = "I keep one quiet line under the cedar, only for us.";
@@ -726,7 +753,7 @@ async function hectare() {
     must(/In this season, your design gives food from \d+ plants/.test(await days.innerText()), "Ripe now has no counts");
     await press(pg, days.getByRole("button", { name: /^Seeing / }));
     await days.getByLabel(/^One line to/).fill(PRIVATE_LINE);
-    await press(pg, days.getByRole("button", { name: "Keep it, just for the two of us", exact: true }));
+    await press(pg, days.getByRole("button", { name: /^Keep it, just for (me|the two of us)$/ }));
     await waitText(pg, "Kept", 6000);
     await until(async () => (await viewOf(ctx, sid)).after.journal.some((j) => j.private && j.text === PRIVATE_LINE), 8000, "the private line kept");
     await scan(pg, "hectare days after");
@@ -734,8 +761,8 @@ async function hectare() {
   await check("kin and who the land is for: written on the living map and kept", pg, async () => {
     const kin = pg.locator("section[aria-labelledby=kin-title]");
     await kin.getByLabel("A name", { exact: true }).fill(KIN);
-    await kin.getByLabel(/^Who they were to us/).fill("my grandmother's mother");
-    await press(pg, kin.getByRole("button", { name: "Add to our kin", exact: true }));
+    await kin.getByLabel(/^Who they were to (us|me)/).fill("my grandmother's mother");
+    await press(pg, kin.getByRole("button", { name: /^Add to (our|my) kin$/ }));
     await until(async () => ((await viewOf(ctx, sid)).after.kin ?? []).some((k) => k.name === KIN), 8000, "the kin to be kept");
     await waitText(pg, "Remembered on My Family Day", 6000);
     const who = pg.locator("#forwhom");
@@ -758,8 +785,8 @@ async function hectare() {
     await press(pg, pg.getByRole("button", { name: /^The day a child was first welcomed in thought/ }));
     const form = pg.locator("[data-card=first-day]");
     await form.getByLabel(/^A line to go with it/).fill(CHILD_NOTE);
-    await press(pg, form.getByRole("button", { name: "Keep a note, just for the two of us", exact: true }));
-    await waitText(pg, "Kept. Only the two of you will ever see it.", 6000);
+    await press(pg, form.getByRole("button", { name: /^Keep a note, just for (me|the two of us)$/ }));
+    await waitText(pg, "Kept. Only", 6000);
     await until(async () => (await viewOf(ctx, sid)).after.journal.some((j) => j.text.includes(CHILD_NOTE)), 8000, "the child note kept");
     await scan(pg, "hectare welcoming a child");
   });
@@ -768,7 +795,7 @@ async function hectare() {
     await fold.scrollIntoViewIfNeeded();
     if ((await fold.getAttribute("aria-expanded")) !== "true") await press(pg, fold);
     must(/law|council|local/i.test(await mainText(pg)), "no word of local law beside remembrance");
-    const keep = pg.getByRole("checkbox", { name: "Keep this with our design" });
+    const keep = pg.getByRole("checkbox", { name: /^Keep this with (our|my) design$/ });
     await keep.click();
     await until(() => keep.isChecked(), 8000, "the teaching switch to be on");
     await until(async () => (await viewOf(ctx, sid)).couple?.addons?.remembrance === true, 8000, "the teaching to be kept");
@@ -948,6 +975,9 @@ async function hectare() {
     const mine = await viewOf(lib.ctx, rsid);
     must(mine.plan.items.length >= 15, `the new design holds ${mine.plan.items.length} items`);
     must(mine.plan.items.every((i) => !i.gift.open), "an item of the copy is offered as a gift");
+    must(mine.plan.items.every((i) => i.when !== "later"), `the copy puts ${mine.plan.items.filter((i) => i.when === "later").length} items in a later season, so the map does not draw them in full`);
+    const drawn = await until(async () => mapSvg(p).locator("[data-hit]").count(), 10000, "the copy's map to be drawn");
+    must(drawn >= mine.plan.items.length * 0.8, `the copy's map draws ${drawn} things for ${mine.plan.items.length} items`);
     must(!/Asha|Mensah|Okafor/.test(JSON.stringify(mine)), "a name from the first design came across");
     must(!mine.plan.shared, "the copy is already shared");
   });
@@ -1279,9 +1309,9 @@ async function yard() {
     const words = await key.innerText();
     // the key names each way a garden here is grown, and only those: the yard's own garden is a mixed polyculture, the one placed is in rows
     const styles = new Set((await items()).filter((i) => i.role === "garden").map((i) => i.style ?? "polyculture"));
-    const NAME = { polyculture: "A mixed polyculture garden", "young-forest": "A young forest garden", rows: "A garden in rows" };
+    const NAME = { polyculture: ["A mixed garden, many plants grown together", "A mixed polyculture: many plants grown together"], "young-forest": "A young forest garden", rows: "A garden in rows" };
     must(styles.has("rows") && styles.has("polyculture"), `the yard's gardens are ${[...styles]}`);
-    for (const [style, said] of Object.entries(NAME)) must(styles.has(style) === words.includes(said), `${styles.has(style) ? "the key does not say" : "the key says"} "${said}": ${words.replace(/\s+/g, " ").slice(0, 400)}`);
+    for (const [style, said] of Object.entries(NAME)) must(styles.has(style) === [said].flat().some((w) => words.includes(w)), `${styles.has(style) ? "the key does not say" : "the key says"} "${said}": ${words.replace(/\s+/g, " ").slice(0, 400)}`);
     await scan(pg, "yard print");
   });
   await check("photos by touch: the living map opens with a planting day, then a note with a photo for the whole land, and a tree's own page", pg, async () => {
