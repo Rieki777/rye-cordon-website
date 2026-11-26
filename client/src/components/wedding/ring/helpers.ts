@@ -73,9 +73,13 @@ export function cleanAnswers(drafts: Record<string, string>): Record<string, str
   return out;
 }
 
+/** where the circle's gift pages keep the name a guest gave (`useRememberedName` in circle/ui.tsx) */
+export const GIFT_NAME_KEY = "wr-guest-name";
+
 export function readName(planId: string, store: TextStore | null = defaultStore()): string {
   try {
-    return (store?.getItem(nameKey(planId)) ?? "").slice(0, LIMITS.name);
+    // the name given on a gift page (the circle keeps it under its own key) serves here too, so nobody types it twice
+    return (store?.getItem(nameKey(planId)) || store?.getItem(GIFT_NAME_KEY) || "").slice(0, LIMITS.name);
   } catch {
     return "";
   }

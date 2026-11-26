@@ -220,7 +220,7 @@ function weddingWords(plan: WordsPlan): DayWords {
       guestShareText: together ? `Come and choose a gift for ${coupleTitle(plan)}'s land.` : `Come and choose a gift for ${coupleTitle(plan)}'s wedding land.`,
     },
     invitation: {
-      heading: INVITE.married,
+      heading: together ? INVITE.together : INVITE.married,
       mapLabel: "The couple's land from above. Glowing spots carry the names of guests who have already chosen a gift.",
     },
     declined: (host) => `${host} thank you, and cannot place this one right now.`,

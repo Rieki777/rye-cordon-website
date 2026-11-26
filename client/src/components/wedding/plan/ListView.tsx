@@ -114,7 +114,7 @@ export default function ListView({ plan, claims, selectedId, onEdit }: ListViewP
             {isLine(it.role) || it.role === "garden" ? "" : `, ${ROLE_KIND[it.role] === "plant" ? `${it.qty} ${it.qty === 1 ? "plant" : "plants"}` : it.qty > 1 ? `${it.qty} of them` : "one"}`}
             {it.row ? ", in a row" : it.area && ROLE_KIND[it.role] === "plant" ? ", in an area" : ""}
             {". "}
-            {it.when === "day" ? `${words.first}.` : it.round ? `${words.laterIn}: ${it.round}.` : `${words.laterIn}.`}
+            {it.when === "day" ? `${ROLE_KIND[it.role] === "plant" ? words.first : words.firstThing}.` : it.round ? `${words.laterIn}: ${it.round}.` : `${words.laterIn}.`}
             {words.land ? "" : ` ${giftStatus(it, claims)}.`}
             {it.growing ? ` ${growingLabel(it.growing)}.` : ""}
           </p>

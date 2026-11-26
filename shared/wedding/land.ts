@@ -732,6 +732,19 @@ export function forLandDesign(items: ItemIn[]): ItemIn[] {
     });
 }
 
+/**
+ * The books' layout for a couple already together, who marry a land and not each other: the same things, the same
+ * gifts for their circle, with no wedding in any name or note.
+ */
+export function forTogether(items: ItemIn[]): ItemIn[] {
+  return items.map((i) => {
+    const label = i.role === "mound" ? "the mound" : i.role === "feast" ? "the feast" : i.label;
+    const round = i.round === "First anniversary" ? "A year on" : i.round;
+    const note = i.gift.note?.replace("before the wedding", "before the day");
+    return { ...i, label, ...(round ? { round } : {}), gift: { ...i.gift, ...(note ? { note } : {}) } };
+  });
+}
+
 /** The starter design from the books, scaled to the land. */
 export function booksLayout(land: Land): ItemIn[] {
   const { widthM: W, depthM: D } = land;

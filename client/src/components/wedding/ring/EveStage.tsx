@@ -12,6 +12,7 @@ import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
 import { STAGE_COPY } from "@shared/wedding/copy";
 import { eveList, plantCounts, plantingWindow } from "@shared/wedding/land";
+import { unwed } from "@shared/wedding/terms";
 import { seasonOn } from "@shared/wedding/year";
 import { countSentence, dayWords } from "./helpers";
 
@@ -88,7 +89,7 @@ function Eve() {
             </Notice>
           ) : (
             <Notice tone="ask" title="No date yet">
-              <p>Once the wedding has a date, this page can say how the season suits planting.</p>
+              <p>{unwed(view.plan, "Once the wedding has a date, this page can say how the season suits planting.")}</p>
               <ButtonRow>
                 <Button variant="outline" href={href("day")}>
                   Set the date

@@ -12,6 +12,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button, ButtonRow, Card, Chip, Hand, Page, TextArea } from "@/components/wedding/kit";
+import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { ADDONS, CONDITIONS, KIN_WORDS, PRIVACY_NOTE, REMEMBRANCE, STAGE_COPY } from "@shared/wedding/copy";
 import { other, who } from "@shared/wedding/terms";
@@ -33,6 +34,7 @@ export default function ConditionsStage() {
 
 function Conditions({ seat }: { seat: Seat }) {
   const { view, act, busy, error, sample } = useWedding();
+  const { href } = useStage();
   const c = STAGE_COPY.conditions;
   const plan = view.plan;
   const me = who(plan, seat);
@@ -253,6 +255,12 @@ function Conditions({ seat }: { seat: Seat }) {
           })}
         </ul>
       </section>
+
+      <ButtonRow className="mt-8">
+        <Button href={href("place")} size="large">
+          On to finding the place
+        </Button>
+      </ButtonRow>
     </Page>
   );
 }

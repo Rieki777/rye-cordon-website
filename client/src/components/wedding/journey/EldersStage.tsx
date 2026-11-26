@@ -16,10 +16,11 @@ import MapFrame from "@/components/wedding/map/MapFrame";
 import { Button, ButtonRow, Card, Chip, Empty, Field, Notice, Page, Select, Sheet, TextArea } from "@/components/wedding/kit";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
 import { aboutGroups, aboutSpot } from "@/components/wedding/journey/elderAbout";
+import { useStage } from "@/components/wedding/nav";
 import { linkFor, useWedding } from "@/components/wedding/store";
 import { ELDER_PROMPTS, LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
 import { itemName } from "@shared/wedding/geometry";
-import { coupleTitle, designingAlone, designTitle } from "@shared/wedding/terms";
+import { coupleTitle, designingAlone, designTitle, who } from "@shared/wedding/terms";
 import { LIMITS, ROLE_KIND, type Item, type Plan, type Point, type Suggestion } from "@shared/wedding/types";
 
 const NAME_KEY = "wr-elder-name";
@@ -101,7 +102,7 @@ function ElderFace() {
     <Page
       wide
       eyebrow={isLand ? LAND_COPY.elderEyebrow : "For our elders. You can look and suggest"}
-      title={isLand ? `${designTitle(plan)} ${LAND_COPY.elderAsks}` : `${designTitle(plan)} ask for your eyes`}
+      title={isLand ? `${designTitle(plan)} ${LAND_COPY.elderAsks}` : `${coupleTitle(plan)} ${[who(plan, "a").name, who(plan, "b").name].filter(Boolean).length === 1 ? "asks" : "ask"} for your eyes`}
       lead={isLand ? LAND_COPY.elderLead : "This is the land we have designed. Tap anywhere on it to leave a thought. What are we not seeing yet?"}
     >
       {blessed ? (
@@ -235,6 +236,7 @@ function ElderFace() {
 
 function CoupleFace() {
   const { view, act, links, sample } = useWedding();
+  const { href } = useStage();
   const plan = view.plan;
   const isLand = plan.kind === "land";
   const copy = isLand ? LAND_COPY.elders : STAGE_COPY.elders;
@@ -387,6 +389,14 @@ function CoupleFace() {
           </>
         )}
       </section>
+
+      {isLand ? null : (
+        <ButtonRow className="mt-8">
+          <Button href={href("visiting")} size="large">
+            On to the visiting
+          </Button>
+        </ButtonRow>
+      )}
     </Page>
   );
 }

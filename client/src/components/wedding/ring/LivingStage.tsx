@@ -25,6 +25,7 @@ import { num } from "@/components/wedding/kit/num";
 import { SOURCES } from "@shared/wedding/canon";
 import { ADDONS, KINFOLK, LAND_COPY, LIVING, STAGE_COPY } from "@shared/wedding/copy";
 import type { Item, Journal, Season, Years } from "@shared/wedding/types";
+import { isCare } from "@shared/wedding/dayWords";
 import { ChildCards } from "./ChildCards";
 import { DaysAfter } from "./DaysAfter";
 import { Tellings } from "./FirstNight";
@@ -82,7 +83,8 @@ function LivingMap() {
   const planted = useMemo(() => inGroundIds(plan, view.day.planted), [plan, view.day.planted]);
   const groundSet = useMemo(() => new Set(planted), [planted]);
   const inGround = total.filter((i) => groundSet.has(i.id)).length;
-  const later = useMemo(() => groupLater(plan.items), [plan.items]);
+  // care after a birth is asked of the circle, not planted: it has its own card there, and is no planting
+  const later = useMemo(() => groupLater(plan.items.filter((i) => !isCare(i))), [plan.items]);
   const itemById = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
 
   const noteCounts = new Map<string, number>();

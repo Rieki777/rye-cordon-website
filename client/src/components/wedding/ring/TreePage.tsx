@@ -21,8 +21,8 @@ import { REMEMBRANCE } from "@shared/wedding/copy";
 import { isRemembrance, readRemembrance, remembranceText } from "@shared/wedding/remembrance";
 import { itemName } from "@shared/wedding/geometry";
 import { dayWords as wordsFor } from "@shared/wedding/dayWords";
-import { designingAlone, namingKind } from "@shared/wedding/terms";
-import { LIMITS, ROLE_KIND, type Item, type Journal } from "@shared/wedding/types";
+import { coupleTitle, designingAlone, namingKind, who } from "@shared/wedding/terms";
+import { LIMITS, ROLE_KIND, type Item, type Journal, type Plan } from "@shared/wedding/types";
 import { joinNames, longDate, scrub } from "../day/logic";
 import { NamesHere } from "./NamesHere";
 import { NotePhoto } from "./Photo";
@@ -31,6 +31,13 @@ import { isInGround } from "./helpers";
 import { ageYears, bringersOf, growth, meters, notesOf, plantedYear, rowStart, stampLong, stopFor, yearOfDay, yearRow, yearsWords } from "./photos";
 
 const heading = "m-0 mb-3 text-2xl font-medium";
+
+/** Who tends this land, as a household or a guest reads it: "me" and "us" on their phone would mean themselves. */
+export function hostNames(plan: Pick<Plan, "couple" | "kind">): string {
+  const named = (["a", "b"] as const).map((seat) => who(plan, seat).name).filter(Boolean);
+  if (named.length) return named.join(" and ");
+  return plan.kind === "land" ? "the people who tend this land" : coupleTitle(plan);
+}
 
 export default function TreePage({ item, nowYear = new Date().getFullYear() }: { item: Item; nowYear?: number }) {
   const { view } = useWedding();
@@ -63,7 +70,7 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
   const now = age !== undefined ? grew.find((g) => g.years === stopFor(age)) : undefined;
   const full = grew.length ? grew[grew.length - 1] : undefined;
 
-  const who = names.length ? `Brought by ${joinNames(names)}.` : count > 0 ? "A friend is bringing this one." : isPlant ? (designingAlone(plan) ? "Brought by me." : "Brought by us.") : designingAlone(plan) ? "This is mine." : "This is ours.";
+  const who = names.length ? `Brought by ${joinNames(names)}.` : count > 0 ? "A friend is bringing this one." : isPlant ? (!partner ? `Brought by ${hostNames(plan)}.` : designingAlone(plan) ? "Brought by me." : "Brought by us.") : !partner ? "This one belongs to the land." : designingAlone(plan) ? "This is mine." : "This is ours.";
   // a pond or a house is built, not planted: its page says nothing about the ground
   const when = !isPlant
     ? inGround || alone

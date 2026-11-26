@@ -59,6 +59,12 @@ export function NoteList({ notes, tree, empty = "No notes yet." }: { notes: Jour
 }
 
 /** add a note, with a photo if the person likes. A guest or household names themselves. */
+/** Who reads a journal note: said where a designer writes one, so nothing written alone is a surprise once people are asked in. */
+export const READERS_NOTE = {
+  land: "The people you ask to the land can read these notes and photos.",
+  wedding: "Everyone in your circle can read these notes and photos.",
+};
+
 export function NoteForm({ itemId, guest, id }: { itemId?: string; guest: boolean; id?: string }) {
   const { view, act, busy, error } = useWedding();
   const planId = view.plan.id;
@@ -94,6 +100,7 @@ export function NoteForm({ itemId, guest, id }: { itemId?: string; guest: boolea
       {guest ? <Field label="Your name" value={name} maxLength={LIMITS.name} autoComplete="name" onChange={(e) => setName(e.target.value)} required /> : null}
       <TextArea label="Add a note" rows={3} maxLength={LIMITS.note} value={text} onChange={(e) => setText(e.target.value)} required />
       <PhotoPicker key={round} value={photo} onChange={setPhoto} land={land} />
+      {guest ? null : <p className="wr-hint m-0">{READERS_NOTE[land ? "land" : "wedding"]}</p>}
       <ButtonRow>
         <Button type="submit" disabled={busy || !ready}>
           Add the note

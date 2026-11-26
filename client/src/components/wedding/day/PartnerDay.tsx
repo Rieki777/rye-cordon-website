@@ -21,7 +21,7 @@ import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { DAY } from "@shared/wedding/copy";
 import { ROUNDS, dayWords, laterRounds, type DayWords } from "@shared/wedding/dayWords";
 import { plantingWindow, speechMinutes, type SpeechLine } from "@shared/wedding/land";
-import { crownLine, other, togetherWords } from "@shared/wedding/terms";
+import { crownLine, openingWords, other, togetherWords } from "@shared/wedding/terms";
 import { VOW_PARTS, type DayPhase, type Item, type Seat } from "@shared/wedding/types";
 import { PART_COPY } from "@shared/wedding/wordsCopy";
 import { Big, Label, OfflineLine, Quiet } from "./bits";
@@ -106,6 +106,17 @@ function Before() {
         <p className="mt-1 text-[#4A3F30]">
           {countWords(counts)} to name, about {minutes} {minutes === 1 ? "minute" : "minutes"}. Each one is read in the walking order, and its bringer goes to the numbered spot.
         </p>
+        {plan.kind === "land" ? null : (
+          <div className="mt-3 rounded-xl border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] px-4 py-3" data-opening-words>
+            <h3 className="m-0 font-mono text-[0.8rem] font-medium uppercase tracking-[0.1em] text-[#4A3F30]">Before the first plant</h3>
+            {([plan.settings.speakers[0] ?? "a", other(plan.settings.speakers[0] ?? "a")] as Seat[]).map((s) => (
+              <p key={s} className="m-0 mt-2 text-[1.15rem] leading-snug">
+                <span className="block text-[0.95rem] text-[#4A3F30]">{speakerName(plan, s)} says</span>
+                {openingWords(plan, s)}
+              </p>
+            ))}
+          </div>
+        )}
         {!lines.length ? <p className="text-[#4A3F30]">Nothing has a place on the land yet. Place your plants in the design first.</p> : null}
         {lines.length ? (
           <details className="wr-noprint mt-3 rounded-xl border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] px-3 py-1">

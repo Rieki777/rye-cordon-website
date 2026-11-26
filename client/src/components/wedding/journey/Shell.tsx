@@ -108,7 +108,7 @@ function DeleteWaiting() {
   // the one who asked, named as Settings names them
   const named = who(view.plan, ask.by);
   const themWords = isLand ? (named.name ?? "Your co-designer") : named.call.charAt(0).toUpperCase() + named.call.slice(1);
-  const w = deleteWaitWords(ask, me, themWords, isLand);
+  const w = deleteWaitWords(ask, me, themWords, isLand, !!view.plan.couple.together);
   return (
     <div className="wr-noprint mx-auto w-full max-w-[44rem] px-4" data-delete-waiting>
       <Notice tone="care" title={false}>

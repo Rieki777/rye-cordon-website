@@ -13,7 +13,7 @@ import { useStage } from "@/components/wedding/nav";
 import { STAGE_COPY } from "@shared/wedding/copy";
 import { ROLE_NAME } from "@shared/wedding/geometry";
 import { leftToClaim } from "@shared/wedding/land";
-import { LIMITS, type ClaimView, type Household, type Item, type ItemRole, type Offer } from "@shared/wedding/types";
+import { LIMITS, ROLE_KIND, type ClaimView, type Household, type Item, type ItemRole, type Offer } from "@shared/wedding/types";
 import BooksGifts, { FirstNightLine } from "./BooksGifts";
 import { useCircleData } from "./data";
 import { bringersLine, comingWords, dateWords, giftLists, isComing, offerState, placeLists } from "./helpers";
@@ -21,6 +21,15 @@ import { isFirstNight } from "@shared/wedding/dayWords";
 import { AskFirst, MiniBar, Plain, Stepper, useTry } from "./ui";
 
 type Filter = "all" | "open" | "coming" | "mine" | "waiting" | "offers";
+
+/** A plant of the first planting that is still closed to the circle. */
+export const firstPlantingClosed = (i: Pick<Item, "role" | "when" | "gift">): boolean => ROLE_KIND[i.role] === "plant" && i.when === "day" && !i.gift.open;
+
+export const OPEN_FIRST = { button: "Open the first planting to the circle" };
+
+/** What the empty circle says when the design has plants nobody can choose yet. */
+export const openFirstWords = (n: number): string =>
+  `Nothing is open to bring yet, so a person who opens their link finds an empty list. ${n === 1 ? "The one planting of the first planting can be opened" : `All ${n} plantings of the first planting can be opened`} in one step, and you can close any of them again in the design.`;
 
 const NEW_KINDS: ItemRole[] = ["work", "material", "tool", "animal", "feast", "music", "craft"];
 
@@ -33,6 +42,9 @@ export default function Registry({ id }: { id?: string }) {
   const offers = view.circle.offers;
 
   const gifts = items.filter((i) => i.gift.open);
+  // the plants of the first planting that nobody can choose yet: a land design begins with all of them closed
+  const firstClosed = items.filter((i) => firstPlantingClosed(i)).length;
+  const opening = useTry();
   // a gift the couple closed after people chose it stays here, so those claims can still be answered
   const closedWithClaims = items.filter((i) => !i.gift.open && claims.some((cl) => cl.itemId === i.id));
   const shown = [...gifts, ...closedWithClaims];
@@ -147,8 +159,24 @@ export default function Registry({ id }: { id?: string }) {
           </h2>
           {groups.length === 0 ? (
             <div className="mt-3">
-              <Empty action={<Button href={href("design")}>Open the design</Button>}>
-                {gifts.length === 0 ? "Nothing is open to bring yet. Open one in the design and it appears here." : filter === "open" ? "Everything has someone bringing it." : filter === "mine" ? "You are not bringing anything yet." : w.land ? "Nobody has chosen anything yet." : "Nobody has chosen a gift yet."}
+              <Empty
+                action={
+                  gifts.length === 0 && firstClosed > 0 ? (
+                    <>
+                      <Button disabled={opening.busy} onClick={() => void opening.run({ step: "gifts.openFirst" })} data-open-first>
+                        {OPEN_FIRST.button}
+                      </Button>
+                      <Button variant="outline" href={href("design")}>
+                        Open the design
+                      </Button>
+                    </>
+                  ) : (
+                    <Button href={href("design")}>Open the design</Button>
+                  )
+                }
+              >
+                {gifts.length === 0 && firstClosed > 0 ? openFirstWords(firstClosed)
+                  : gifts.length === 0 ? "Nothing is open to bring yet. Open one in the design and it appears here." : filter === "open" ? "Everything has someone bringing it." : filter === "mine" ? "You are not bringing anything yet." : w.land ? "Nobody has chosen anything yet." : "Nobody has chosen a gift yet."}
               </Empty>
             </div>
           ) : (

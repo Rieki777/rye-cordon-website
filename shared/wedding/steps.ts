@@ -128,6 +128,8 @@ export const stepSchema = z.discriminatedUnion("step", [
   s("plan.name", { name: softText(LIMITS.name).nullable() }),
   /** a land design calls its people to a planting day, or calls it off (refused once anyone has claimed a gift) */
   s("plan.plantingDay", { on: z.boolean() }),
+  /** every plant of the first planting becomes something the circle can bring, in one step (a land design's things begin closed) */
+  s("gifts.openFirst", {}),
   s("place.add", { name: text(LIMITS.name), note: softText(LIMITS.note).optional(), felt: softText(LIMITS.note).optional() }),
   s("place.update", { id, name: text(LIMITS.name).optional(), note: softText(LIMITS.note).optional(), felt: softText(LIMITS.note).optional(), knewOn: ymd.nullable().optional() }),
   /** we went back to this place */
@@ -232,7 +234,7 @@ const CIRCLE: Role[] = ["partner", "household", "guest"];
 
 /** Who may take each step. apply.ts adds the finer rules (a guest releases only their own claim, and so on). */
 export const STEP_ROLES: Record<StepName, Role[]> = {
-  "couple.set": P, "couple.story": P, "land.set": P, "plan.name": P, "plan.plantingDay": P,
+  "couple.set": P, "couple.story": P, "land.set": P, "plan.name": P, "plan.plantingDay": P, "gifts.openFirst": P,
   "place.add": P, "place.update": P, "place.remove": P, "place.choose": P, "place.visit": P, "place.unvisit": P,
   "item.add": P, "item.addMany": P, "item.update": P, "item.remove": P, "items.replace": P,
   "note.add": P, "note.reply": P, "note.agree": P, "note.remove": P,

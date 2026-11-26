@@ -537,7 +537,7 @@ function NewInner() {
 
         <details className="mt-6 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
           <summary className="flex min-h-[44px] cursor-pointer items-center text-[1rem] font-medium">How this is kept private</summary>
-          {(way === "land" ? LAND_COPY.privacy : PRIVACY_NOTE).map((p) => (
+          {(way === "land" ? LAND_COPY.privacy : PRIVACY_NOTE.map((p) => p.replace(` ${NEW_WAY.wedding.hint}`, ""))).map((p) => (
             <p key={p.slice(0, 20)} className="mt-3 text-[0.98rem] text-[var(--wr-soft)]">
               {p}
             </p>

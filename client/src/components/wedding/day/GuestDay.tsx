@@ -18,10 +18,16 @@ import { SeedNote } from "@/components/wedding/circle/ui";
 import { itemName } from "@shared/wedding/geometry";
 import { spotNumbers, walkTo } from "@shared/wedding/land";
 import { firstName, namingKind } from "@shared/wedding/terms";
-import type { Item } from "@shared/wedding/types";
+import { ROLE_KIND, type Item } from "@shared/wedding/types";
 import { Big, Label, OfflineLine, Quiet } from "./bits";
 import { useBuzzOnTurn, useOnline, useWakeLock } from "./hooks";
 import { careLine, claimsToArrive, dayLines, plantingSplit, roundLines, scrub, seasonOf, speakerFor, stretchText, whenText } from "./logic";
+
+/** A tree goes into the ground. A song, a loaf or a day of work is simply here, and a hive or a bench is in its place. */
+export function plantedWords(item: Pick<Item, "role" | "at">): { ask: string; done: string } {
+  if (ROLE_KIND[item.role] === "plant") return { ask: "It is in the ground", done: "It is in the ground. Thank you." };
+  return item.at ? { ask: "It is in its place", done: "It is in its place. Thank you." } : { ask: "It is here", done: "It is here. Thank you." };
+}
 
 function useGuestFacts() {
   const { view, error } = useWedding();
@@ -265,12 +271,12 @@ function Planting({ f }: { f: Facts }) {
                 {on ? (
                   <>
                     <p className="m-0 mb-2 text-[1.3rem] font-semibold text-[#234029]" role="status">
-                      It is in the ground. Thank you.
+                      {plantedWords(g.item).done}
                     </p>
                     <Quiet onClick={() => void act({ step: "item.planted", itemId: g.item.id, planted: false })}>Not yet</Quiet>
                   </>
                 ) : (
-                  <Big onClick={() => void act({ step: "item.planted", itemId: g.item.id, planted: true })}>It is in the ground</Big>
+                  <Big onClick={() => void act({ step: "item.planted", itemId: g.item.id, planted: true })}>{plantedWords(g.item).ask}</Big>
                 )}
               </div>
             </Card>

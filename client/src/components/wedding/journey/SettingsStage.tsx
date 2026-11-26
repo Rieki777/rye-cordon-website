@@ -436,7 +436,7 @@ export default function SettingsStage() {
           <p className="mt-2">{SAMPLE_LINKS_NOTE}</p>
         ) : all ? (
           <>
-            {linkCard("me", isLand ? LAND_COPY.mine : "My private link", isLand ? LAND_COPY.meNote : "Keep it like a house key. It opens your wedding as you.", all.me)}
+            {linkCard("me", isLand ? LAND_COPY.mine : "My private link", isLand ? LAND_COPY.meNote : unwed(plan, "Keep it like a house key. It opens your wedding as you."), all.me)}
             {linkCard(
               "invite",
               isLand ? LAND_COPY.inviteTitle : "Invitation for your beloved",
@@ -499,7 +499,7 @@ export default function SettingsStage() {
           <>
             <Notice tone="care" title="A delete is waiting">
               <p className="m-0">
-                {ask.by === me ? "You" : otherOne(ask.by)} asked to delete this {isLand ? "design" : "wedding"} on {fmt(new Date(ask.at))}. It will be deleted on {fmt(deadline)}. Until then, you can both download a copy.
+                {ask.by === me ? "You" : otherOne(ask.by)} asked to delete this {isLand ? "design" : plan.couple.together ? "Space of Love" : "wedding"} on {fmt(new Date(ask.at))}. It will be deleted on {fmt(deadline)}. Until then, you can both download a copy.
               </p>
             </Notice>
             {ask.by === me ? (

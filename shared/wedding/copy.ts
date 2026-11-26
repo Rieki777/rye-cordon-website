@@ -317,6 +317,8 @@ export const PRIVACY_NOTE: string[] = [
 export const INVITE = {
   cameToTell: "We came to tell you.",
   married: "We will be married at dawn",
+  /** a couple already together marry a land, not each other */
+  together: "We will plant our land at dawn",
   welcome: "Come as you are, and bring what your hands can carry. We would love to plant this land with you.",
   how: "Look at the map. Every tree, tool and helping hand has a place on it. Tap one that calls to you and it becomes yours. You can also offer something that is not on the list.",
   wish: "A wish, if it feels right to you",

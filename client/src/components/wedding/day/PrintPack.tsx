@@ -14,7 +14,7 @@ import { useWedding } from "@/components/wedding/store";
 import { num } from "@/components/wedding/kit/num";
 import { cap } from "@/components/wedding/kit/cap";
 import { eveList, leftToClaim, spotNumbers } from "@shared/wedding/land";
-import { crownLine, firstName, togetherWords, namingKind } from "@shared/wedding/terms";
+import { crownLine, firstName, openingWords, togetherWords, namingKind } from "@shared/wedding/terms";
 import { VOW_PARTS, type Compass, type Seat, type View } from "@shared/wedding/types";
 import { PART_COPY, PLANT_LIST, WORDS_PRINT } from "@shared/wedding/wordsCopy";
 import { SEED, dayWords } from "@shared/wedding/dayWords";
@@ -250,6 +250,15 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
           <h2 id="wp-speech-h" className="wp-h1">
             The speech
           </h2>
+          <div className="wp-words wp-words-first">
+            <h3 className="wp-h2">Before the first plant</h3>
+            {seats.map((s) => (
+              <p key={s} className="wp-words-line">
+                <small>{speakerName(plan, s)} says</small>
+                {scrub(openingWords(plan, s))}
+              </p>
+            ))}
+          </div>
           {lines.length ? (
             <ol className="wp-speech">
               {lines.map((l) => (
