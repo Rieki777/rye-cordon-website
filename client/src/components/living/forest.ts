@@ -106,7 +106,7 @@ export const BUILDINGS: Building[] = [
 type Listener = (offset: number, height: number) => void;
 const listeners = new Set<Listener>();
 /** bump when the paintings change, so cached copies (7 days) are not shown */
-export const PAINT_V = "city1";
+export const PAINT_V = "lum1";
 
 export const paint = { offset: 0, height: 0, width: 0 };
 export function publishPaint(offset: number, height: number, width: number) {

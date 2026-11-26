@@ -54,10 +54,13 @@ export default function ScrollPainting({
       ih = img.offsetHeight;
       iw = img.offsetWidth;
       const travel = Math.max(0, ih - window.innerHeight);
-      const scrollable = Math.max(
-        1,
-        document.documentElement.scrollHeight - window.innerHeight
-      );
+      // the painting reaches its roots as the footer arrives, so the soil
+      // shows in the open strip above the footer instead of behind it
+      const foot = document.querySelector<HTMLElement>("footer");
+      const end = foot
+        ? foot.getBoundingClientRect().top + window.scrollY - window.innerHeight
+        : document.documentElement.scrollHeight - window.innerHeight;
+      const scrollable = Math.max(1, end);
       if (reduce) {
         // no parallax: the painting holds still, like a fixed backdrop
         target = 0;

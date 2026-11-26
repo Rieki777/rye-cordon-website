@@ -306,6 +306,14 @@ export default function Layout({ children }: LayoutProps) {
       {/* Main content */}
       <main id="main-content" className="flex-1 page-enter" key={pageKey(location)}>{children}</main>
 
+      {/* the underground: on painted pages, open soil above the footer for growing mycelium */}
+      <div className="lg-underground" aria-hidden="true">
+        <p className="lg-soil-hint">
+          <i />
+          tap the soil twice to grow mycelium
+        </p>
+      </div>
+
       {/* Footer */}
       <footer className={`text-cream/90 relative z-10 ${night ? "bg-[#24261d] border-t-[1.5px] border-[#24261d]" : "bg-emerald-deep"}`}>
         <div className="container py-12 md:py-16">
