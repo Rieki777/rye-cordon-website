@@ -1276,6 +1276,8 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
   .lg-clearing { display: flex; align-items: center; justify-content: center; height: 38svh; min-height: 220px; }
   html:not(.lg-planted) .lg-clearing .ex-plant-hint { margin: 0 auto; }
 }
+/* the reel's phone feed fills the screen, so its captions keep the corner */
+@media (max-width: 767px) { html:has(.reel-wrap) .lg-guide { display: none; } }
 
 /* the expedition scoreboard: the quote, then three plain rows */
 .xp-score { border: 1.5px solid var(--ink); border-radius: 10px; background: #fbf7ec; padding: 18px 18px 8px; box-shadow: 5px 7px 0 rgba(201,184,143,.95); }
