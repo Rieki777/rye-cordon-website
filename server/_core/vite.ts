@@ -6,7 +6,7 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 import { injectMeta, metaFor } from "../../shared/pageMeta";
-import { isRealPage, isWeddingPage, notFoundHead, staticCacheControl, staticContentType, WEDDING_PAGE_HEADERS, weddingHead } from "./http";
+import { isRealPage, isWeddingPage, notFoundHead, staticCacheControl, staticContentType, WEDDING_PAGE_HEADERS, weddingHead, pagePolicy } from "./http";
 import { getBlogPostBySlug } from "../../client/src/data/blogPosts";
 import { getEdition } from "../../client/src/data/books";
 
@@ -86,6 +86,7 @@ export function serveStatic(app: Express) {
   // so search engines don't index them.
   const indexPath = path.resolve(distPath, "index.html");
   let template: string | null = null;
+  let policy: string | null = null;
   app.use("*", (req, res) => {
     const pathname = req.originalUrl.split("?")[0];
     const real = isRealPage(pathname, lookups);
@@ -95,7 +96,9 @@ export function serveStatic(app: Express) {
     if (wedding) res.set(WEDDING_PAGE_HEADERS);
     try {
       template ??= fs.readFileSync(indexPath, "utf-8");
+      policy ??= pagePolicy(template);
       res.set("Content-Type", "text/html; charset=utf-8");
+      res.set("Content-Security-Policy", policy);
       const html = injectMeta(template, metaFor(real ? pathname : "/__not-found__", lookups));
       res.send(!real ? notFoundHead(html) : wedding ? weddingHead(html) : html);
     } catch {

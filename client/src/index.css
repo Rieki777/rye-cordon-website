@@ -1289,6 +1289,7 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
 .lg-underground { display: none; }
 html:has(.fj-painting) .lg-underground { display: flex; align-items: flex-end; justify-content: center; height: clamp(220px, 34svh, 340px); padding-bottom: 18px; }
 .lg-soil-hint { display: none; }
+html.paint-short .lg-underground { display: none !important; }
 html:has(.fj-painting):not(.lg-netted) .lg-soil-hint { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0 auto; pointer-events: none; font: 600 1.35rem/1 'Caveat', cursive; color: #fbe7b4; background: rgba(36,24,12,.86); padding: 10px 16px 9px; border-radius: 14px; }
 .lg-soil-hint i { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #f6ce80; background: rgba(59,42,26,.55); position: relative; animation: ex-tap 1.8s ease-out infinite; }
 .lg-soil-hint i::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid #ffe7aa; animation: ex-ring 1.8s ease-out infinite; }
@@ -1515,7 +1516,7 @@ html.lg-building body { cursor: crosshair; }
 .lg-build { position: fixed; z-index: 46; right: 22px; bottom: 22px; width: 400px; max-width: calc(100vw - 32px); border-radius: 12px; box-shadow: 8px 10px 0 rgba(201,184,143,.95); padding: 12px 12px 10px; animation: lg-in .35s ease-out both; }
 .lg-build-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
 .lg-build-title { font-size: 1.3rem; line-height: 1.1; margin: 2px 0 0; }
-.lg-build-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.lg-build-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; }
 .lg-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .lg-tile { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-height: 80px; padding: 6px 3px; border: 1.5px solid rgba(36,38,29,.32); border-radius: 8px; background: #fbf7ec; color: #24261d; cursor: pointer; font: 500 .58rem/1.15 'IBM Plex Mono', monospace; letter-spacing: .03em; text-transform: uppercase; text-align: center; transition: transform .15s ease, border-color .15s ease, background-color .15s ease; }
 .lg-tile:hover { border-color: #24261d; transform: translateY(-1px); }
@@ -1591,3 +1592,10 @@ html.lg-building body { cursor: crosshair; }
 .lg-toast, .lg-hint { pointer-events: none; }
 html.lg-seeing .lg-guide > *, html.lg-lookout .lg-guide > * { pointer-events: none !important; }
 @media (max-width: 767px) { .lg-guide.is-top > * { pointer-events: none; } }
+
+/* very large text: the older pages' buttons never wrapped and their grid
+   columns wouldn't shrink, so the page spilled sideways. Inside the page,
+   a button may wrap onto two lines and grow taller; a column may shrink. */
+main .inline-flex.whitespace-nowrap { white-space: normal; max-width: 100%; height: auto; min-height: 2.25rem; text-align: center; }
+main .grid > * { min-width: 0; }
+main :is(h1, h2, h3, p, a, li) { overflow-wrap: anywhere; }

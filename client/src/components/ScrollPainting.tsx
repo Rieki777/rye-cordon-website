@@ -61,13 +61,15 @@ export default function ScrollPainting({
         ? foot.getBoundingClientRect().top + window.scrollY - window.innerHeight
         : document.documentElement.scrollHeight - window.innerHeight;
       const scrollable = Math.max(1, end);
-      if (reduce) {
-        // no parallax: the painting holds still, like a fixed backdrop
-        target = 0;
-        return;
-      }
       const p = Math.min(1, Math.max(0, window.scrollY / scrollable));
-      target = p * travel;
+      // on a short page the painting would rush from sky to soil in a few
+      // hundred pixels and skip the meadows; it never moves more than three
+      // times as fast as the page, and a short page stops before the roots
+      // every page reaches at least the first meadow band, even a short one
+      const meadow = Math.min(travel, Math.max(0, ih * 0.36 - window.innerHeight * 0.5));
+      const reach = Math.max(meadow, Math.min(travel, scrollable * 3));
+      target = p * reach;
+      document.documentElement.classList.toggle("paint-short", reach + window.innerHeight * 0.7 < ih * 0.8);
     };
 
     const apply = (v: number) => {
@@ -82,11 +84,19 @@ export default function ScrollPainting({
       raf = current === target ? 0 : requestAnimationFrame(frame);
     };
 
+    // reduced motion: no parallax while you scroll. The painting holds still,
+    // then cuts (no slide) to the depth that matches where you stopped, so the
+    // meadows and the soil are still there to plant.
+    let settleT = 0;
     const kick = () => {
       measure();
       if (reduce) {
-        current = target;
-        apply(current);
+        clearTimeout(settleT);
+        settleT = window.setTimeout(() => {
+          measure();
+          current = target;
+          apply(current);
+        }, 220);
         return;
       }
       if (!raf) raf = requestAnimationFrame(frame);
@@ -114,6 +124,8 @@ export default function ScrollPainting({
 
     return () => {
       cancelAnimationFrame(raf);
+      clearTimeout(settleT);
+      document.documentElement.classList.remove("paint-short");
       img.removeEventListener("load", onLoad);
       mq.removeEventListener?.("change", onMotionPref);
       window.removeEventListener("scroll", kick);
