@@ -26,7 +26,7 @@ import { SampleProvider, type SampleAs } from "../../client/src/components/weddi
 import { demoDocs } from "../../shared/wedding/demo";
 import { areaWords, landArea } from "../../shared/wedding/geometry";
 import { plantCounts, speechLines, spotNumbers } from "../../shared/wedding/land";
-import { designTitle } from "../../shared/wedding/terms";
+import { designTitle, openingWords } from "../../shared/wedding/terms";
 import { ROLE_KIND, type Actor, type Claim, type Docs, type Item, type Layer, type View } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
 import { PART_COPY, PLANT_LIST } from "../../shared/wedding/wordsCopy";
@@ -179,6 +179,13 @@ describe("the print pack in the sample wedding", () => {
 
   it("never prints an @ sign", () => {
     expect(html).not.toContain("@");
+  });
+
+  it("prints each partner's opening words before the first plant, and the closing words after the last", () => {
+    const t = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(t).toContain("Before the first plant");
+    for (const seat of ["a", "b"] as const) expect(html).toContain(esc(openingWords(docs.plan, seat)));
+    expect(t.indexOf("Before the first plant")).toBeLessThan(t.indexOf("After the last plant"));
   });
 
   it("lists every speech line", () => {
