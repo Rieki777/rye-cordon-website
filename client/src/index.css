@@ -1020,6 +1020,9 @@ html.mpe-night body { background: transparent; }
 /* over plantable land the cursor becomes a seed */
 html.lg-plantable body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%23f8f2e3' fill-opacity='.85' stroke='%239a4a26' stroke-width='1.2'/%3E%3Cpath d='M14 21v-7' stroke='%234b6b3a' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M14 14c0-3 2.2-5 5.2-5 0 3-2.2 5-5.2 5Z' fill='%234b6b3a'/%3E%3Cpath d='M14 16c0-2.3-1.8-3.9-4.2-3.9 0 2.3 1.8 3.9 4.2 3.9Z' fill='%236b8f4a'/%3E%3C/svg%3E") 14 14, crosshair; }
 
+/* over the soil: a spore, for growing mycelium */
+html.lg-soil body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%233b2a1a' fill-opacity='.7' stroke='%23f6ce80' stroke-width='1.2'/%3E%3Ccircle cx='14' cy='14' r='3' fill='%23ffe7aa'/%3E%3Cpath d='M14 11V5M14 17v6M11 14H5M17 14h6' stroke='%23f6ce80' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E") 14 14, crosshair; }
+
 /* the seed fills in as the forest grows */
 .seed-lit { transform-box: fill-box; transform-origin: center; animation: seed-lit .9s cubic-bezier(.2,1.6,.4,1) both; }
 @keyframes seed-lit { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
@@ -1271,6 +1274,14 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
 @media (prefers-reduced-motion: reduce) { .ex-plant-hint i, .ex-plant-hint i::after { animation: none; } }
 /* a clearing between the cards on a phone, open land to plant in; wider
    screens have land beside the cards, so it folds away there */
+/* the underground strip above the footer: only where a painting is behind the page */
+.lg-underground { display: none; }
+html:has(.fj-painting) .lg-underground { display: flex; align-items: flex-end; justify-content: center; height: clamp(220px, 34svh, 340px); padding-bottom: 18px; }
+.lg-soil-hint { display: none; }
+html:has(.fj-painting):not(.lg-netted) .lg-soil-hint { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0 auto; pointer-events: none; font: 600 1.35rem/1 'Caveat', cursive; color: #fbe7b4; text-shadow: 0 0 8px #2b1d10, 0 0 3px #2b1d10; }
+.lg-soil-hint i { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #f6ce80; background: rgba(59,42,26,.55); position: relative; animation: ex-tap 1.8s ease-out infinite; }
+.lg-soil-hint i::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid #ffe7aa; animation: ex-ring 1.8s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .lg-soil-hint i, .lg-soil-hint i::after { animation: none; } }
 .lg-clearing { display: none; }
 @media (max-width: 859px) {
   .lg-clearing { display: flex; align-items: center; justify-content: center; height: 38svh; min-height: 220px; }

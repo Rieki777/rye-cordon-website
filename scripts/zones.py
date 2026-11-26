@@ -5,6 +5,10 @@ grow, where water and soil are. Output: client/public/images/paintings/<id>-zone
 tap does. New paintings can ship a hand-painted mask in the same colors instead.
 
   python scripts/zones.py
+
+Note: since the luminous paintings (PAINT_V lum1) the shipped masks were
+painted from each painting's own colors, band by band, and are finer than
+this script makes. Running it overwrites them; only do that for a new painting.
 """
 import colorsys
 from pathlib import Path

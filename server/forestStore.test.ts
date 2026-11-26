@@ -4,7 +4,7 @@ import { FOREST_KEY, clearForest, forestKey, forestSummary, forestTally, loadFor
 describe("parseForest", () => {
   it("returns an empty forest for nothing, junk or another version", () => {
     for (const raw of [null, "", "not json", "[]", JSON.stringify({ v: 2, plants: [] })]) {
-      expect(parseForest(raw)).toEqual({ v: 1, plants: [], found: [], ships: [], village: [] });
+      expect(parseForest(raw)).toEqual({ v: 1, plants: [], found: [], ships: [], village: [], nets: [], fungi: [] });
     }
   });
 
@@ -56,8 +56,8 @@ describe("a garden on every page", () => {
       expect(loadForest().plants.map((p) => p.id)).toEqual(["mango"]);
       expect(loadForest("contact").plants).toEqual([]);
       // the whole forest, and the whole forest but one garden
-      expect(forestTally()).toEqual({ plants: 2, buildings: 1, gardens: 3 });
-      expect(forestTally("roles")).toEqual({ plants: 1, buildings: 1, gardens: 2 });
+      expect(forestTally()).toEqual({ plants: 2, buildings: 1, networks: 0, gardens: 3 });
+      expect(forestTally("roles")).toEqual({ plants: 1, buildings: 1, networks: 0, gardens: 2 });
       clearForest();
       expect(mem.size).toBe(0);
     } finally {
