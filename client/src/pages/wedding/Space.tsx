@@ -92,9 +92,14 @@ export default function Space() {
               {SPACE.sample}
             </Button>
           </ButtonRow>
-          <p className="wr-hint mt-3">
-            {SPACE.openNote} {SPACE.sampleNote}
-          </p>
+          <ul className="wr-hint m-0 mt-3 flex list-none flex-col gap-1 p-0">
+            <li>
+              <span className="font-semibold">{SPACE.open}:</span> {SPACE.openNote}
+            </li>
+            <li>
+              <span className="font-semibold">{SPACE.sample}:</span> {SPACE.sampleNote}
+            </li>
+          </ul>
         </section>
 
         <section aria-labelledby="space-library" className="mt-8 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">

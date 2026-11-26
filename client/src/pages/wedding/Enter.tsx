@@ -43,6 +43,14 @@ export default function Enter() {
   const [circle, setCircle] = useState(false);
   const [shut, setShut] = useState(false);
 
+  // A new link pasted over this page changes only the part after the #, which loads nothing by itself:
+  // read the new key by loading the page again, so "open the new one" works in the same tab too.
+  useEffect(() => {
+    const again = () => window.location.reload();
+    window.addEventListener("hashchange", again);
+    return () => window.removeEventListener("hashchange", again);
+  }, []);
+
   useEffect(() => {
     const hash = window.location.hash;
     const how = keyFromHash(hash);
